@@ -304,6 +304,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
             workspace: selected.workspace,
             approvalMode: selected.approvalMode,
             sandbox: selected.sandbox,
+            messageKey,
           },
           // On the machine the source Session is on: the Workspace being carried over is a
           // directory THERE, and this server would refuse a path it does not have
@@ -384,7 +385,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         const created = await api.createSession(
           projectId,
           target.agentId,
-          { approvalMode: selected.approvalMode, sandbox: selected.sandbox },
+          { approvalMode: selected.approvalMode, sandbox: selected.sandbox, messageKey },
           null,
         );
         createdId = created.session.sessionId;

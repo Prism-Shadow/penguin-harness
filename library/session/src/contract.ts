@@ -162,6 +162,11 @@ export interface SessionCreateRequest {
    */
   noLooserThan?: ShownPermission;
   /**
+   * The key of the message this Session is made for (TaskCreateRequest.messageKey). The same
+   * request again, when the first got no answer, is answered with the Session made then.
+   */
+  messageKey?: string;
+  /**
    * Creating-client hint stored on the Session row: "cli" when the CLI creates the
    * Session through the API, "org" when the organization runtime opened it (a desk or a
    * ticket session — company mode's own, kept out of development mode's lists whether or

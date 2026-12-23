@@ -785,6 +785,8 @@ export function agentSessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
   // Serves every row straight from the DB, whichever client created it (legacy CLI-direct
+  /** The Sessions made for a first message, by its key and all that was asked for. */
+  const begun = new SentMessages<SessionCreateResponse>();
   // Traces were adopted by the boot sweep; see SessionService.listSessions) — unless the
   // caller asks for the user's own rows only (`excludeOrg=1`, development mode's list) or for
   // a category, a Workspace group or counts, none of which holds a company Session.
@@ -884,19 +886,30 @@ export function agentSessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       // An explicitly specified Workspace must be an existing directory (never auto-created); reachability is determined by file permissions.
       workspace = await assertWorkspaceAllowed({ workspace });
     }
-    const session = await deps.sessionService.createSession({
-      projectId,
-      agentId,
-      ...(modelId !== undefined ? { modelId } : {}),
-      ...(provider !== undefined ? { provider } : {}),
-      ...(workspace !== undefined ? { workspace } : {}),
-      ...(approvalMode !== undefined ? { approvalMode } : {}),
-      ...(sandbox !== undefined ? { sandbox, isAdmin: c.var.user.isAdmin } : {}),
-      ...(noLooserThan !== undefined ? { noLooserThan } : {}),
-      ...(client !== undefined ? { client } : {}),
-      ...(source !== undefined ? { source } : {}),
+    const messageKey = parseMessageKey(body);
+    const create = async (): Promise<SessionCreateResponse> => ({
+      session: await deps.sessionService.createSession({
+        projectId,
+        agentId,
+        ...(modelId !== undefined ? { modelId } : {}),
+        ...(provider !== undefined ? { provider } : {}),
+        ...(workspace !== undefined ? { workspace } : {}),
+        ...(approvalMode !== undefined ? { approvalMode } : {}),
+        ...(sandbox !== undefined ? { sandbox, isAdmin: c.var.user.isAdmin } : {}),
+        ...(noLooserThan !== undefined ? { noLooserThan } : {}),
+        ...(client !== undefined ? { client } : {}),
+        ...(source !== undefined ? { source } : {}),
+      }),
     });
-    return c.json({ session } satisfies SessionCreateResponse, 201);
+    const asked =
+      messageKey && JSON.stringify([messageKey, projectId, agentId, Object.entries(body).sort()]);
+    const answer = await begun.once(
+      c.var.user.userId,
+      asked,
+      create,
+      ({ session }) => deps.sessionsRepo.findById(session.sessionId) !== null,
+    );
+    return c.json(answer, 201);
   });
 
   return app;

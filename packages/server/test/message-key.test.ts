@@ -10,6 +10,8 @@
  * - Given another person's message under the same key, or one under another key or none, it is a
  *   message of its own.
  * - Given a message to a subagent that comes again under its key, it goes to it once.
+ * - Given a Session asked for again for the same first message, it is the one made the first time;
+ *   for another message, on another model, or once that one is deleted, it is a new one.
  * - Given a page that asks after a message, it hears what the message was answered with, waiting
  *   for one that is still being taken in; for one that never came, only how far back the server
  *   knows.
@@ -157,6 +159,29 @@ describe("a message sent under a key", () => {
       expect(await res.json()).toEqual({ outcome: "started" });
     }
     expect(reached).toHaveBeenCalledTimes(2);
+  });
+
+  it("begins one Session, however often that is asked for", async () => {
+    const make = async (messageKey?: string, more: object = {}) => {
+      const body = { ...(messageKey === undefined ? {} : { messageKey }), ...more };
+      const res = await member.post(
+        "/api/projects/key_member-p/agents/default_agent/sessions",
+        body,
+      );
+      expect(res.status).toBe(201);
+      return ((await res.json()) as { session: { sessionId: string } }).session.sessionId;
+    };
+    const [first, again] = await Promise.all([make("k10"), make("k10")]);
+    expect(again).toBe(first);
+    const others = [
+      await make("k11"),
+      await make("k10", { approvalMode: "always-ask" }),
+      await make(),
+      await make(),
+    ];
+    expect(new Set([first, ...others]).size).toBe(5);
+    expect((await member.delete(`/api/sessions/${first}`)).status).toBeLessThan(300);
+    expect(await make("k10")).not.toBe(first);
   });
 
   it("is only answered for as far back as the server knows", async () => {

@@ -13,6 +13,8 @@
  * - Given the server hangs, so that the page gives up waiting, and works again later: the message
  *   goes once and its box is empty, whether the person stayed, went to another conversation and
  *   came back, or had sent it so late that the connection was given up first.
+ * - Given the server made the Session for a first message, but its answer was lost, the next Enter
+ *   sends the message to that Session; no empty one is left.
  * - Given the same words were sent just before and still wait for the run, a second message that
  *   gets lost is not taken for the first: its text stays, and the next Enter sends it.
  * - Given the server died between taking a first message and writing it down, the Session it left
@@ -27,6 +29,7 @@ import { watchSocket } from "./api-socket.mjs";
 import { composer, mockProject, send, sentMessages } from "./home-send.mjs";
 
 const isTask = (call) => call.method === "POST" && /\/sessions\/[^/]+\/tasks$/.test(call.path);
+const isCreate = (call) => call.method === "POST" && /\/agents\/[^/]+\/sessions$/.test(call.path);
 const isSteer = (call) => call.method === "POST" && /\/sessions\/[^/]+\/steer$/.test(call.path);
 const isQuestion = (call) => /\/sessions\/[^/]+\/sent\/[^/]+$/.test(call.path);
 
@@ -241,6 +244,24 @@ test("a message left with a hanging server is not in the box on return", async (
   wake();
   await expect(box).toHaveValue("");
   await expect(sentMessages(page)).toHaveText(["the first message", "alpha once"]);
+});
+
+test("a new chat whose Session was made without an answer goes on in it", async ({ page }) => {
+  const project = await mockProject(page, "oncecreate");
+  const frames = await watchSocket(page);
+  await page.goto("/chat/new");
+  await expect(composer(page)).toBeFocused();
+  await write(page, "alpha once");
+  const cut = frames.cutAt(isCreate, "answer");
+  await page.keyboard.press("Enter");
+  await cut;
+  await expect(send(page).filter({ visible: true })).toBeEnabled();
+  await expect(composer(page)).toHaveValue("alpha once");
+  await page.keyboard.press("Enter");
+  await page.waitForURL(/\/chat\/session-/);
+  await expect(sentMessages(page)).toHaveText("alpha once");
+  const list = await page.request.get(`${project}/agents/default_agent/sessions`);
+  expect((await list.json()).sessions).toHaveLength(1);
 });
 
 /** What stands in the conversation or waits for its answer, in these words. */

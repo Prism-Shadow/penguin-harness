@@ -1018,6 +1018,7 @@ export function DraftView({
         body.modelId = modelInfo.modelId;
         body.provider = modelInfo.provider;
         if (workspace.trim()) body.workspace = workspace.trim();
+        body.messageKey = key;
         // Created ON the machine that owns the workspace: that server runs the agent in it.
         const created = await api.createSession(projectId, resolvedAgentId, body, workspaceMachine);
         createdId = created.session.sessionId;
