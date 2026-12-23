@@ -74,7 +74,13 @@ const NO_ACTIONS: ReadonlyMap<number, A2uiActions> = new Map();
 export interface StreamRenderContext {
   /** approvalKey(origin, toolCallId) → pending approval (disambiguates by origin when parent/child session tool_call_ids collide). */
   pendingApprovals: ReadonlyMap<string, PendingApproval>;
-  onApprove: (toolCallId: string, decision: "allow" | "deny", origin: string[]) => Promise<void>;
+  /** `id` is that of the question the card showed: another one may have taken its place since. */
+  onApprove: (
+    toolCallId: string,
+    decision: "allow" | "deny",
+    origin: string[],
+    id?: string,
+  ) => Promise<void>;
   /**
    * "Move to background" on an executing tool call: the call hands its work back as a
    * background task and the turn carries on. Only honored on main-session items — a

@@ -618,18 +618,31 @@ export interface RuntimeSession {
 export interface Approvals {
   readonly size: number;
   list(): PendingApproval[];
+  /**
+   * `signal` withdraws the question: it is answered `deny` and leaves the list. `outside` names the
+   * paths that lead out of the workspace, for the person to see.
+   */
   wait(
     toolCall: AmspRecord<ToolCallPayload>,
     reason?: ApprovalReason,
+    signal?: AbortSignal,
     outside?: OutsidePath[],
   ): Promise<ApprovalDecision>;
-  decide(toolCallId: string, decision: ApprovalDecision): boolean;
+  /** The questions asked under this `tool_call_id`, answered or not, each as its call's origin (`[]`: the Session's own). */
+  askedUnder(toolCallId: string): readonly (readonly string[])[];
+  /** `origin` is the subagent whose call is meant; without it, the Session's own call. */
+  decide(toolCallId: string, decision: ApprovalDecision, origin?: readonly string[]): boolean;
   denyAll(): void;
   denyMain(): void;
 }
 
 /** One pending approval, as the approval subscription replays it. */
 export interface PendingApproval {
+  /**
+   * The question's own id, made when it is asked. A `tool_call_id` comes from the provider and can
+   * repeat, so an answer names this one.
+   */
+  id: string;
   toolCall: AmspRecord<ToolCallPayload>;
   origin?: string[];
   /** Why the call asks, when the mode did not send it here (a command-policy `ask` rule). */

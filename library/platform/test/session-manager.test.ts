@@ -796,13 +796,20 @@ describe("session-manager", () => {
     expect(runInputs[1]).toEqual(["follow-up 1"]);
     expect(manager.pendingFollowUpCount("session-1")).toBe(1);
 
+    const allow = () =>
+      manager.decideApproval(
+        "session-1",
+        "tc-1",
+        "allow",
+        manager.pendingApprovals("session-1")[0]!.id,
+      );
     // Finishing each run starts the next queued input, in order, one at a time.
     await waitFor(() => manager.pendingApprovalCount("session-1") === 1);
-    manager.decideApproval("session-1", "tc-1", "allow");
+    allow();
     await waitFor(() => runInputs.length === 3);
     expect(runInputs[2]).toEqual(["follow-up 2"]);
     await waitFor(() => manager.pendingApprovalCount("session-1") === 1);
-    manager.decideApproval("session-1", "tc-1", "allow");
+    allow();
     await waitFor(
       () =>
         manager.statusOf("session-1") === "idle" && manager.pendingFollowUpCount("session-1") === 0,
@@ -903,6 +910,37 @@ describe("session-manager", () => {
       .filter((m) => (m.payload as { type?: string }).type === "text")
       .map((m) => (m.payload as { text: string }).text);
     expect(texts).toContain("decision=allow");
+  });
+
+  it("a call asked about twice: a late second yes to the first question answers nothing", async () => {
+    const manager = makeManager(
+      loaderOf(
+        fakeSession("session-1", {
+          async *run(_input: AmspRecord[], opts: { approve: ApproveFn; signal: AbortSignal }) {
+            const tc = toolCall({ name: "write_file", arguments: "{}", toolCallId: "tc-1" });
+            yield tc;
+            const decisions = [await opts.approve(tc), await opts.approve(tc)];
+            yield assistantText(decisions.join(", "));
+          },
+        }),
+      ),
+    );
+    const questions = (): string[] => manager.pendingApprovals("session-1").map(({ id }) => id);
+    await manager.startTask("session-1", [userText("go")]);
+    await waitFor(() => questions().length === 1);
+    const [first] = questions();
+    expect(manager.decideApproval("session-1", "tc-1", "allow", first)).toBe(true);
+    await waitFor(() => questions().length === 1);
+    const [second] = questions();
+    expect(second).not.toBe(first);
+
+    expect(manager.decideApproval("session-1", "tc-1", "allow", first)).toBe(false);
+    // One without an id may be meant for the first as well.
+    expect(() => manager.decideApproval("session-1", "tc-1", "allow")).toThrow(/stays open/);
+    expect(questions()).toEqual([second]);
+    expect(manager.decideApproval("session-1", "tc-1", "deny", second)).toBe(true);
+    await waitFor(() => manager.statusOf("session-1") === "idle");
+    expect(recorded.map((m) => (m.payload as { text?: string }).text)).toContain("allow, deny");
   });
 
   it("deny-all / read-only decide automatically (no human handoff)", async () => {

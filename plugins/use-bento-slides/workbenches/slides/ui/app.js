@@ -734,7 +734,7 @@ async function pendingApprovals(sessionId) {
   }
 }
 
-async function decideApproval(sessionId, toolId, decision) {
+async function decideApproval(sessionId, toolId, decision, id) {
   if (!sdk || followedId !== sessionId || decidingCalls.has(toolId)) return;
   const pending = decidingCalls;
   pending.add(toolId);
@@ -742,7 +742,7 @@ async function decideApproval(sessionId, toolId, decision) {
   const path =
     "/sessions/" + encodeURIComponent(sessionId) + "/approvals/" + encodeURIComponent(toolId);
   try {
-    await sdk.transport.post(path, { decision });
+    await sdk.transport.post(path, { decision, id });
   } catch (error) {
     if (followedId === sessionId) notice(String(error.message || error));
   } finally {
@@ -762,7 +762,7 @@ function renderTalk() {
     retry: ask,
     approvals,
     decidingCalls,
-    decide: (id, decision) => decideApproval(sessionId, id, decision),
+    decide: (toolId, decision, id) => decideApproval(sessionId, toolId, decision, id),
   });
   $("stop").hidden = !running || !sdk;
   models.draw();

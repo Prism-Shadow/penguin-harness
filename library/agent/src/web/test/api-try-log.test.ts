@@ -389,7 +389,9 @@ describe("the panel", () => {
       }
       if (req.path === APPROVALS) {
         return json({
-          approvals: [{ tool_call: call("call_9", '{"cmd":"rm -rf build"}').payload }],
+          approvals: [
+            { id: "question-1", tool_call: call("call_9", '{"cmd":"rm -rf build"}').payload },
+          ],
         });
       }
       if (req.path === `${APPROVALS}/call_9`) {
@@ -420,7 +422,7 @@ describe("the panel", () => {
     );
     await (buttons!.props.onDecide as (d: "allow" | "deny") => Promise<void>)("allow");
     await running;
-    expect(answered).toEqual({ decision: "allow" });
+    expect(answered).toEqual({ decision: "allow", id: "question-1" });
     expect(find(ApiTryView(viewProps(h.state)), ApprovalButtons)).toHaveLength(0);
     expect(h.state.result?.run.status).toBe("completed");
   });

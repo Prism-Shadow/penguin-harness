@@ -31,7 +31,7 @@ import { Hono } from "hono";
 import type { AgentResponse, SessionResponse, TaskResponse } from "@prismshadow/amsp";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import { readJson, requireEnum } from "../http/validate.js";
+import { optionalString, readJson, requireEnum } from "../http/validate.js";
 import { DEFAULT_API_CONCURRENT_RUNS } from "@prismshadow/penguin-library-agent-api";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { Settings } from "@prismshadow/penguin-library-setting";
@@ -62,7 +62,12 @@ export interface AmspRouteDeps
   manager: RunStreamDeps["manager"] &
     SessionHistoryDeps["manager"] &
     ApprovalsDeps["manager"] & {
-      decideApproval(sessionId: string, toolCallId: string, decision: "allow" | "deny"): boolean;
+      decideApproval(
+        sessionId: string,
+        toolCallId: string,
+        decision: "allow" | "deny",
+        id?: string,
+      ): boolean;
       endQuiescenceWaits(sessionId: string): boolean;
     };
 }
@@ -176,7 +181,8 @@ export function amspRoutes(deps: AmspRouteDeps): Hono<AppEnv> {
     const body = await readJson(c);
     const decision = requireEnum(body, "decision", ["allow", "deny"] as const);
     // The same registry the Web App's approval card answers: whichever answer comes first wins.
-    if (!deps.manager.decideApproval(sessionId, toolCallId, decision)) {
+    const id = optionalString(body, "id");
+    if (!deps.manager.decideApproval(sessionId, toolCallId, decision, id)) {
       throw new HttpError(
         404,
         "approval_not_found",

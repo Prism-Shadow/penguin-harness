@@ -136,10 +136,10 @@ curl -N http://localhost:7364/api/amsp/v1/agents/demo/coder/runs \
 | GET | `/sessions/:sessionId/stream` | 会话的记录，在写入时跨运行推送，见 [Session 流](/amsp#session-流) |
 | GET | `/sessions/:sessionId/messages` | 历史，全量或按 Task 分窗，见[历史](/amsp#历史) |
 | GET | `/sessions/:sessionId/trace-image` | 历史读取或流上的帧引用的一张图片 |
-| GET | `/sessions/:sessionId/approvals` | `{approvals: [{tool_call, origin?}]}`，即等待回答的调用；带 `?wait=<1–60>` 时挂起，直到有调用进入等待。见[审批](/amsp#审批) |
+| GET | `/sessions/:sessionId/approvals` | `{approvals: [{id, tool_call, origin?}]}`，即等待回答的调用；带 `?wait=<1–60>` 时挂起，直到有调用进入等待。见[审批](/amsp#审批) |
 | POST | `/sessions/:sessionId/tasks` | `{input}` → `202` `{session_id}`：不占用连接的一次运行 |
 | POST | `/sessions/:sessionId/abort` | 中断了运行时（停止了 Task，或结束了运行对后台回报的等待）返回 `202`，没有运行时返回 `204` |
-| POST | `/sessions/:sessionId/approvals/:toolCallId` | `{decision: "allow" \| "deny"}`；返回 `204`，已被回答时返回 `404` `approval_not_found` |
+| POST | `/sessions/:sessionId/approvals/:toolCallId` | `{decision: "allow" \| "deny", id?}`；返回 `204`，已被回答时返回 `404` `approval_not_found`。`id` 取列表里该审批自己的值 |
 
 每条 `/sessions/:sessionId` 路由只对密钥所属 Agent 的 API 会话作答，其他 id 一律返回 `404` `session_not_found`。
 
@@ -196,6 +196,7 @@ type InputItem =
 | 404 | `agent_not_found` | 没有这个 Agent、它的 API 未开启，或密钥属于另一个 Agent |
 | 404 | `session_not_found` | 没有这个 Session、它不是 API 会话，或它属于另一个 Agent |
 | 404 | `approval_not_found` | 该审批已被回答，或从未存在 |
+| 409 | `approval_ambiguous` | 以同一个 `tool_call_id` 出现过不止一个审批，而回答没有带 `id`；请带上所指那个的 `id` |
 | 404 | `not_found` | 该路径没有路由 |
 | 409 | `task_in_progress`、`compacting` | 会话正忙 |
 | 409 | `resync_required` | Session 流的 `Last-Event-ID`（或 `lastEventId`）已不在服务器的缓冲中；读取历史，再不带它订阅 |
@@ -250,7 +251,7 @@ console.log(second.text, second.usage.total);
 
 ### 审批
 
-当审批模式让某次调用等待时，客户端替你回答，无论你是在迭代还是只等待结果。只要流上有已完成、尚无 `approval_decision` 的 `tool_call`，客户端就保持一个对 `GET …/sessions/:sessionId/approvals?wait=30` 的请求，把它返回的每次调用交给 `onApproval` 一次，再提交回答。没有回调或回调抛出异常时，回答 `deny`。每次调用都有了决定或运行结束时，它即停止。
+当审批模式让某次调用等待时，客户端替你回答，无论你是在迭代还是只等待结果。只要流上有已完成、尚无 `approval_decision` 的 `tool_call`，客户端就保持一个对 `GET …/sessions/:sessionId/approvals?wait=30` 的请求，把它返回的每次调用交给 `onApproval`，再提交回答。回答之后，如果调用中的某个路径此时已指向工作区之外，同一次调用会再次询问。没有回调或回调抛出异常时，回答 `deny`。每次调用都有了决定或运行结束时，它即停止。
 
 ```ts
 import { parseArguments } from "@prismshadow/amsp";
@@ -267,7 +268,7 @@ const result = await client.run({
 - `onApproval(toolCall, origin, { sessionId })` 收到 `tool_call` 记录的载荷、子 Agent 调用所经的子 Session 链（主会话的调用为 `undefined`），以及这次运行的 Session id。
 - 记录把工具调用的参数作为 JSON 字符串传送，`parseArguments` 把它转成对象：没有参数时为 `{}`，解析不成对象时为 `null`。
 - 已经有人在 Web App 里回答过的审批不算错误。服务器因其他原因拒绝接受的回答（例如运行途中密钥被删除）会以那个 `AmspHttpError` 结束运行，并断开连接，让服务器中止运行，而不是一直等下去。
-- 自行读取流的程序可以用 `client.approvals(sessionId, wait?)` 和 `client.approve(sessionId, toolCallId, decision)` 手动列出和回答。
+- 自行读取流的程序可以用 `client.approvals(sessionId, wait?)` 和 `client.approve(sessionId, toolCallId, decision, id)` 手动列出和回答。
 
 ### 中止
 
@@ -358,7 +359,12 @@ class AgentClient {
   messages(sessionId: string, page?: { tailLimit: number } | { before: string; limit?: number }): Promise<MessagesResponse>;
   approvals(sessionId: string, wait?: number): Promise<PendingApproval[]>;
   abort(sessionId: string): Promise<boolean>;
-  approve(sessionId: string, toolCallId: string, decision: "allow" | "deny"): Promise<void>;
+  approve(
+    sessionId: string,
+    toolCallId: string,
+    decision: "allow" | "deny",
+    id?: string,
+  ): Promise<void>;
 }
 
 interface RunOptions {
