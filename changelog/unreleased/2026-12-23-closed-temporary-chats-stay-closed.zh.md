@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `session`
+- **PR:** [#2448](https://github.com/Prism-Shadow/penguin-harness/pull/2448)
 
 [English](2026-12-23-closed-temporary-chats-stay-closed.md)
 
