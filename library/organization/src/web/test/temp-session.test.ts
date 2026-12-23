@@ -41,11 +41,12 @@ describe("temporary session list", () => {
     expect(ids(withOpened(one, entry("b")))).toEqual(["sess_b", "sess_a"]);
   });
 
-  it("moves a session opened again to the top, listed once and with the title it was opened under", () => {
+  it("leaves a session opened again in its place, listed once and with the title it was opened under", () => {
     const list = [entry("c"), entry("b"), entry("a")];
     const next = withOpened(list, entry("a", { title: "Renamed" }));
-    expect(ids(next)).toEqual(["sess_a", "sess_c", "sess_b"]);
-    expect(next[0]!.title).toBe("Renamed");
+    expect(ids(next)).toEqual(["sess_c", "sess_b", "sess_a"]);
+    expect(next[2]!.title).toBe("Renamed");
+    expect(withOpened(list, entry("b"))).toBe(list);
   });
 
   it("removes a dismissed session and keeps the rest in order", () => {

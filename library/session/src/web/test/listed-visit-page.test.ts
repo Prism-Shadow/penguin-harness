@@ -28,6 +28,7 @@ beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   root = createRoot(document.createElement("div"));
   list.mockClear();
+  window.history.replaceState(null, "", "/chat/s1");
 });
 afterEach(() => act(async () => root.unmount()));
 
@@ -47,6 +48,18 @@ it("lists it again once its page was hidden, or come back to while it faded", as
   expect(list).toHaveBeenCalledTimes(2);
   await draw(page("s1", { arrival: 2 }));
   expect(list).toHaveBeenCalledTimes(3);
+});
+
+it("does not list one that is only shown on the way to another conversation", async () => {
+  await draw(page("s1"));
+  await draw(page("s1", { shown: false }));
+  window.history.replaceState(null, "", "/chat/s2");
+  await draw(page("s1", { arrival: 1 }));
+  await draw(page("s1", { shown: false }));
+  expect(list).toHaveBeenCalledTimes(1);
+  window.history.replaceState(null, "", "/chat/s1");
+  await draw(page("s1", { arrival: 2 }));
+  expect(list).toHaveBeenCalledTimes(2);
 });
 
 it("does not list it again where its page is built anew, or run twice in development", async () => {
