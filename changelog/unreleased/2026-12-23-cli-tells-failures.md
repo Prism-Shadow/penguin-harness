@@ -1,0 +1,16 @@
+# `penguin session input` and `--json` say when something failed
+
+- **Date:** 2026-12-23
+- **Type:** fix
+- **Scope:** `cli`, `session`, `plugins`, `docs`
+
+[中文版](2026-12-23-cli-tells-failures.zh.md)
+
+After a run that failed, `penguin session input` without `-m` printed an older answer and exited 0, as if all were well. It now names the reason and exits 1. When `penguin run --json` or `penguin session input --json` fails itself, stdout holds an object that says why; it was empty.
+
+## Details
+
+- `penguin session input` without `-m` still prints the last answer. If the last run failed or was stopped, the reason is on stderr, and the exit code is 1. With `--json`, an idle Session adds `lastRun` (`completed`, `failed` or `aborted`), and the last two add `error`. `status` stays `idle`.
+- When the command itself fails, for example because the Session is busy or PenguinHarness is gone, `--json` prints `status: "failed"` and `error: {code, message}`. The exit code stays 1, and stderr stays as it was.
+- If the connection is lost after the message was sent, `status` is `unknown` and the code is `connection_lost`, since the run may be going on.
+- The `penguin-orchestration` Skill tells Agents about both, so an Agent does not take an older answer for the result of a failed run, or send a message twice.

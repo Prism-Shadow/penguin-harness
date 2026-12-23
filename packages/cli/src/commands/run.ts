@@ -73,6 +73,7 @@ import {
 } from "../server-session.js";
 import { SessionStream, watchTask } from "../server-task.js";
 import type { TaskEnd } from "../task-outcome.js";
+import { printsJson, type JsonProgress } from "../json-failure.js";
 import { hasTerminal, leaveBehind, modeAsks, UnaskedApproval } from "../unasked-approval.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
@@ -160,6 +161,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
       const mode = resolveApprovalMode(opts.approve, t);
       const thinking = resolveThinkingLevel(opts.thinking, t);
       const json = opts.json === true;
+      const progress: JsonProgress = json ? printsJson() : {};
       // The title is checked BEFORE the Session is created, so a bad title fails fast
       // without leaving an orphaned Session (the server enforces the same rule).
       const title = opts.title === undefined ? undefined : checkSessionTitle(String(opts.title), t);
@@ -226,6 +228,8 @@ export function registerRunCommand(run: Command, t: Messages): void {
         }
       }
 
+      progress.sessionId = session.sessionId;
+
       // The level is pinned on the Session, never sent with the task: core applies it from
       // the Session's next LLM request (and every context opened from then on).
       const effectiveThinking = thinking ?? callerThinking;
@@ -240,6 +244,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
       };
 
       const postAndLeave = async () => {
+        progress.sent = true;
         await client.request("POST", `/api/sessions/${session.sessionId}/tasks`, taskBody);
         return leaveBehind(client, session.sessionId, t, { waited: false });
       };
@@ -292,6 +297,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
       const stream = new SessionStream(client, session.sessionId, t);
       const renderer = json ? undefined : new StreamRenderer(out, t);
       const texts: string[] = [];
+      progress.texts = texts;
       let interrupted = false;
       /** The run's Task completed and it waits for owed background reports (see watchTask). */
       let awaitingReports = false;
@@ -323,6 +329,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
       const unasked = new UnaskedApproval(client, session.sessionId, t);
       try {
         await stream.waitReady();
+        progress.sent = true;
         await client.request("POST", `/api/sessions/${session.sessionId}/tasks`, taskBody);
         // The soft-yield clock starts once the task is actually posted: the budget bounds
         // the wait for THIS turn, never the connection setup.

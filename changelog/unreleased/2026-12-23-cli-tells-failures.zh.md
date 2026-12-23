@@ -1,0 +1,16 @@
+# `penguin session input` 和 `--json` 会说明哪里失败了
+
+- **Date:** 2026-12-23
+- **Type:** fix
+- **Scope:** `cli`, `session`, `plugins`, `docs`
+
+[English](2026-12-23-cli-tells-failures.md)
+
+运行失败之后，不带 `-m` 的 `penguin session input` 过去会打印更早的回答并退出 0，就像一切正常。现在它会写明原因并退出 1。`penguin run --json` 或 `penguin session input --json` 自身失败时，stdout 上有一个说明原因的对象，过去是空的。
+
+## 细节
+
+- 不带 `-m` 的 `penguin session input` 仍然打印最后一次回答。如果上一次运行失败或被停止，原因写在 stderr 上，退出码为 1。带 `--json` 时，空闲的 Session 会加上 `lastRun`（`completed`、`failed` 或 `aborted`），后两种还会加上 `error`。`status` 仍为 `idle`。
+- 命令自身失败时（例如 Session 正忙，或 PenguinHarness 已经不在），`--json` 会打印 `status: "failed"` 和 `error: {code, message}`。退出码仍为 1，stderr 不变。
+- 如果连接在消息发出之后断开，`status` 为 `unknown`，代码为 `connection_lost`，因为运行可能仍在继续。
+- `penguin-orchestration` Skill 说明了这两点，因此 Agent 不会把更早的回答当作失败运行的结果，也不会重复发送消息。

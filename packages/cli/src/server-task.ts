@@ -23,6 +23,7 @@ import { denyActivePrompt, ServerClient, humanizeTokens } from "@prismshadow/pen
 import type { StreamRenderer } from "./render.js";
 import { dim } from "./render.js";
 import { TaskOutcome, type TaskEnd } from "./task-outcome.js";
+import { ConnectionLostError } from "./json-failure.js";
 
 /** Server events the watcher understands (structural subset of the server's ServerEvent union). */
 interface ServerEventFrame {
@@ -145,7 +146,7 @@ export class SessionStream {
     this.attempts += 1;
     if (this.attempts > SessionStream.MAX_RECONNECTS) {
       const detail = err instanceof Error ? err.message : String(err ?? "connection lost");
-      throw new Error(this.t.client.streamLost(detail));
+      throw new ConnectionLostError(this.t.client.streamLost(detail));
     }
     await new Promise((resolve) => setTimeout(resolve, 300 * this.attempts));
   }
@@ -158,7 +159,9 @@ export class SessionStream {
   async waitReady(): Promise<"idle" | "running" | "compacting"> {
     for (;;) {
       const frame = await this.next();
-      if (frame === null) throw new Error(this.t.client.streamLost("closed before ready"));
+      if (frame === null) {
+        throw new ConnectionLostError(this.t.client.streamLost("closed before ready"));
+      }
       if (frame.event !== "server_event") continue;
       const ev = JSON.parse(frame.data) as ServerEventFrame;
       if (ev.type === "task_state" && ev.state !== undefined) {
