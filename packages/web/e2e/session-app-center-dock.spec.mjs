@@ -63,7 +63,10 @@ test("the catalog in a conversation opens a native app beside its original draft
   await chat.getByRole("button", { name: "Shortcuts", exact: true }).click();
   const openCatalog = page.getByRole("menuitem", { name: "Open App Center", exact: true });
   // At rest: the menu grows into its place.
-  await openCatalog.click({ trial: true });
+  const menu = page.getByTestId("dock-launcher-fan");
+  await expect(menu).toBeVisible();
+  await expect(menu).not.toHaveAttribute("data-starting-style");
+  await menu.evaluate((el) => Promise.allSettled(el.getAnimations().map((a) => a.finished)));
   const before = await openCatalog.boundingBox();
   const configured = socket.nextAnswer(
     (call) => call.method === "GET" && call.path.endsWith("/agents/default_agent/config"),
@@ -243,6 +246,7 @@ for (const lang of ["en", "zh"]) {
     const add = chat.getByTestId("dock-add").filter({ visible: true }).first();
     await add.click();
     const rows = page.getByRole("menu").locator('[data-testid^="dock-add-"]');
+    await expect(rows.first()).toBeVisible();
     expect(await labels(rows)).toEqual(choices);
     await expect(page.getByTestId("dock-add-hide")).toHaveCount(0);
     await rows.first().focus();
