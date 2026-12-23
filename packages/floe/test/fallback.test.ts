@@ -45,6 +45,41 @@ describe("a reply where blocks cannot be drawn", () => {
     expect(toFallback(reply("evolution.md"))).toMatchSnapshot();
   });
 
+  it("never lets points that people gave read as verified", () => {
+    const run = (marks: readonly [string, string], rest = 'outcome="improved"', lang?: "zh") =>
+      toFallback(
+        `<Evolution phase="done" ${rest} versions={["V1", "V2"]} scores={[
+  {name: "Total", values: [66, 100], max: 100, total: true},
+  {name: "Amount", values: [46, 80], max: 80${marks[0]}}, {name: "Clear", values: [20, 20], max: 20${marks[1]}}]} />`,
+        lang === undefined ? {} : { lang },
+      );
+    // Nothing measured: one line over the table and no marks, however many rows the report marked.
+    for (const marks of [
+      [", judged: true", ", judged: true"],
+      ["", ", judged: true"],
+      ["", ""],
+    ] as const) {
+      const text = run(marks);
+      expect(text).toContain("\n\nAll points are the judges' opinion\n\n| Criterion |");
+      expect(text).toContain("| Amount |");
+      expect(text).toContain("| Clear |");
+    }
+    expect(run(["", ""], 'outcome="kept"')).toContain("All points are the reviewers' opinion");
+    expect(run(["", ""], 'outcome="improved"', "zh")).toContain("得分全部是评委的判断");
+    expect(run(["", ""], 'outcome="kept"', "zh")).toContain("得分全部是复核者的判断");
+    // A mix: every row says which it is, marked or not; the total is a sum of both.
+    for (const mixed of [
+      run([", measured: true", ""]),
+      run([", measured: true", ", judged: true"]),
+      run([", measured: true", ""], 'outcome="improved" trials={{passed: [9, 14], total: 16}}'),
+    ]) {
+      expect(mixed).toContain("| **Total** |");
+      expect(mixed).toContain("| Amount (measured) |");
+      expect(mixed).toContain("| Clear (scored by judges) |");
+      expect(mixed).not.toContain("opinion");
+    }
+  });
+
   it("shows no markup, broken blocks included", () => {
     expect(toFallback(reply("broken.md"))).not.toMatch(
       /<\/?(Card|Stat|Chart|Steps|Step|Callout|Select|Toggle|Row)/,
