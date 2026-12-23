@@ -96,9 +96,14 @@ for (const { width, size, lang, last } of [
     const names = page.locator("[data-store-open]");
     await expect(names.first()).toBeVisible();
     expect(await cutOff(names)).toEqual([]);
-    // The tabs that have no room are in the menu at the end of their row.
+    // The tabs that have no room are in the menu at the end of their row, which lists them all.
+    const tabs = await page.getByRole("tab").allInnerTexts();
+    expect(tabs.at(-1)).toBe(last);
     await page.locator('[data-slot="tabs-menu"]:visible').click();
-    await page.getByRole("menu").getByText(last, { exact: true }).click();
+    const entries = page.getByRole("menuitemradio");
+    await expect(entries).toHaveText(tabs);
+    for (const entry of await entries.all()) await expect(entry).toBeEnabled();
+    await entries.last().click();
     await expect(page.getByRole("tab", { name: last, exact: true })).toHaveAttribute(
       "aria-selected",
       "true",
@@ -107,7 +112,7 @@ for (const { width, size, lang, last } of [
 }
 
 for (const width of [320, 776]) {
-  test(`the button under a reply leaves the time beside it alone at ${width}px`, async ({
+  test(`the button under a reply covers no figure and names the time at ${width}px`, async ({
     page,
   }) => {
     await open(page, "/chat/s-hooks-index", width, "xl");
@@ -133,6 +138,10 @@ for (const width of [320, 776]) {
       }),
     );
     expect(over).toEqual([]);
+    // A figure that has no room beside the button, the time at last, is one press away.
+    await more.last().click();
+    const elapsed = page.locator("dl > div").filter({ hasText: "Elapsed" });
+    await expect(elapsed).toHaveText(/^Elapsed\d/);
   });
 }
 
