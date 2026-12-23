@@ -259,8 +259,17 @@ export function KeyAuthDialog({
         onAppliedRef.current(nextApplied, next.defaultOffer);
       }
     } catch (cause) {
+      const code = cause instanceof ApiError ? cause.code : undefined;
+      // It is saved already, or being saved: an earlier try got through and its answer was lost.
+      // Asking for the state tells which.
+      if (code?.endsWith("_auth_not_retryable")) {
+        setPhase("waiting");
+        return;
+      }
       setError(failureNode(cause, { what: "a provider key could not be saved" }));
-      setRetryableApply(true);
+      const gone = code === endpoints.flowNotFoundCode;
+      if (gone) setFlow(null);
+      setRetryableApply(!gone);
       setPhase("failed");
     }
   };
@@ -271,7 +280,8 @@ export function KeyAuthDialog({
     ) : (
       <Button
         disabled={
-          phase === "starting" || phase === "waiting" || phase === "applying" || retrySeconds > 0
+          // While it waits the button opens the same page again: its tab may have been closed.
+          phase === "starting" || phase === "applying" || retrySeconds > 0
         }
         onClick={() => {
           if (flow !== null) {

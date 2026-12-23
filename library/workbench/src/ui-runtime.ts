@@ -15,6 +15,7 @@
  * The manifest and the declarations are the server's own and never served. Files are read
  * where they lie on each request, so a new Web App build is picked up without a restart.
  */
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import type { FileHandle } from "node:fs/promises";
 import path from "node:path";
@@ -114,6 +115,39 @@ export function requireUiRuntime(source: WebFiles): UiRuntime {
       `no ${UI_RUNTIME_DIR}/${MANIFEST_FILE} ${where}. ` +
       `Run the workbench on a server whose Web App includes it, or write the pages in plain JavaScript.`,
   );
+}
+
+/**
+ * The runtime as pages are compiled against it, its manifest and its declarations, as a text that
+ * differs when either does; null when `source` carries none that can be read.
+ */
+export async function uiRuntimeIdentity(source: WebFiles): Promise<string | null> {
+  try {
+    const manifest = openUiRuntime(source)?.manifest;
+    if (manifest === undefined) return null;
+    const files: [string, Uint8Array][] = [];
+    if (source.kind === "mem") {
+      const prefix = `${UI_RUNTIME_DIR}/${manifest.types}/`;
+      for (const [key, body] of source.files) if (key.startsWith(prefix)) files.push([key, body]);
+    } else {
+      const dir = path.join(source.dir, UI_RUNTIME_DIR, ...manifest.types.split("/"));
+      for (const entry of await fs.promises.readdir(dir, {
+        recursive: true,
+        withFileTypes: true,
+      })) {
+        if (!entry.isFile()) continue;
+        const abs = path.join(entry.parentPath, entry.name);
+        files.push([path.relative(dir, abs), await fs.promises.readFile(abs)]);
+      }
+    }
+    const hash = createHash("sha256").update(JSON.stringify(manifest));
+    for (const [rel, body] of files.sort(([a], [b]) => (a < b ? -1 : 1))) {
+      hash.update(`\0${rel}\0${body.byteLength}\0`).update(body);
+    }
+    return hash.digest("hex");
+  } catch {
+    return null;
+  }
 }
 
 /** Whether a path in the runtime is a page's to load: not the manifest, not the declarations. */
