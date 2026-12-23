@@ -16,12 +16,13 @@ import type {
   RegionId,
 } from "../../../../docs/map/src/types";
 import { siteHref } from "../../lib/map/address";
-import { loadRegion, world } from "../../lib/map/data";
+import { loadRegion } from "../../lib/map/data";
 import type { NodeIndex, ViewItem } from "../../lib/map/views/types";
 import { S } from "../../lib/strings";
 import { artOf } from "./map-art";
 import { MapIcon, iconOf } from "./map-icon";
 import { PlaceLink } from "./place-link";
+import { SourceLink, sourceUrl } from "./source-link";
 
 /** The text as it is written, for when the chunk that formats it does not arrive. */
 function PlainText({ text }: { text: string }) {
@@ -58,35 +59,6 @@ export function useDetails(regions: readonly RegionId[]): ReadonlyMap<string, Ma
     };
   }, [wanted]);
   return details;
-}
-
-function sourceUrl(path: string, line?: number): string {
-  const at = line === undefined ? "" : `#L${line}`;
-  return `https://github.com/Prism-Shadow/penguin-harness/blob/${world.commit || "main"}/${path}${at}`;
-}
-
-function SourceLink({ path, line }: { path: string; line?: number }) {
-  return (
-    <a
-      className="map-source"
-      href={sourceUrl(path, line)}
-      target="_blank"
-      rel="noreferrer"
-      title={line === undefined ? path : `${path}:${line}`}
-    >
-      {/* A long path breaks at its slashes, never inside a name. */}
-      {path.split("/").map((part, index, parts) => (
-        <span key={index}>
-          {part}
-          {index < parts.length - 1 && (
-            <>
-              /<wbr />
-            </>
-          )}
-        </span>
-      ))}
-    </a>
-  );
 }
 
 function Block({ title, children }: { title: string; children: ReactNode }) {

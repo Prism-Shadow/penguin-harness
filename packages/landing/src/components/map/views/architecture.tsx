@@ -1,7 +1,9 @@
 /** What it is made of: a stack of coloured layers, as people know it from Android. */
 import {
+  CORE_PLUGINS,
   ENGINE,
   EXTENSIONS,
+  PLUGINS,
   SYSTEM,
   architecture,
   capabilityGroups,
@@ -49,7 +51,7 @@ export function ArchitectureView(props: ViewProps) {
           {capabilityGroups(nodes).map(({ id, capabilities }) => (
             <section key={id}>
               <GroupName id={id} />
-              <Boxes ids={capabilities} icon="art" />
+              <Boxes ids={capabilities} icon="art" iconSize={28} />
             </section>
           ))}
         </div>
@@ -79,7 +81,9 @@ export function ArchitectureView(props: ViewProps) {
           count={<Count id="extensions" />}
           className="mv-side"
         >
-          <Boxes ids={EXTENSIONS} />
+          <Boxes ids={EXTENSIONS}>
+            {(one) => <Box id={one} title={one === CORE_PLUGINS ? PLUGINS : undefined} />}
+          </Boxes>
         </Layer>
       </div>
     </Diagram>

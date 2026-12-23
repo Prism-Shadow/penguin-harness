@@ -5,7 +5,7 @@
  * turns what the reader does into addresses.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { KeyboardEvent, MouseEvent } from "react";
+import type { MouseEvent } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import {
   SiteSearchDialog,
@@ -176,6 +176,8 @@ export function MapPage() {
 
   // ---- keeping the choice in sight ---------------------------------------------------------
   const stage = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  const [side, setSide] = useState<"left" | "right">("right");
   const lastView = useRef(view);
   useEffect(() => {
     if (lastView.current !== view) window.scrollTo(0, 0);
@@ -184,7 +186,11 @@ export function MapPage() {
   useEffect(() => {
     if (selected === null || !open) return;
     const box = stage.current?.querySelector<HTMLElement>('.mv [aria-pressed="true"]');
-    box?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (!box) return;
+    box.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    // Where the panel lies over the diagram, it takes the side the box is not on.
+    const { left, right } = box.getBoundingClientRect();
+    setSide((left + right) / 2 > window.innerWidth * 0.6 ? "left" : "right");
   }, [selected, open]);
 
   // ---- search ------------------------------------------------------------------------------
@@ -218,11 +224,14 @@ export function MapPage() {
     node ? node.line[locale] : S.map.description,
   );
 
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || event.defaultPrevented || selected === null) return;
-    event.preventDefault();
-    clear();
-  };
+  useEffect(() => {
+    if (selected === null || searching) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) clear();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [selected, searching, clear]);
   const onStageClick = (event: MouseEvent) => {
     const on = event.target as Element;
     if (selected !== null && !on.closest("a, button, input, label, summary, code, pre")) clear();
@@ -238,7 +247,7 @@ export function MapPage() {
   );
   return (
     <PlaceHref.Provider value={hrefOf}>
-      <div className="map site-ui" onKeyDown={onKeyDown}>
+      <div className="map site-ui">
         <header className="map-top">
           <h1>{S.map.title}</h1>
           <p>{S.map.lead}</p>
@@ -246,6 +255,19 @@ export function MapPage() {
             <MapIcon name="search" />
             <span>{S.map.search.button}</span>
             <kbd>{currentSearchShortcutLabel()}</kbd>
+          </button>
+          {/* On a narrow page the examples are under the diagram, out of sight. */}
+          <button
+            type="button"
+            className="map-examples-button"
+            onClick={() => {
+              if (selected !== null) clear();
+              requestAnimationFrame(() =>
+                panel.current?.scrollIntoView({ block: "center", behavior: "smooth" }),
+              );
+            }}
+          >
+            {S.map.example.menu}
           </button>
         </header>
         <Tabs view={view} />
@@ -277,46 +299,48 @@ export function MapPage() {
               />
             )}
           </div>
-          <aside className="map-panel" aria-label={S.map.panel.label}>
-            {journey ? (
-              <ExamplePanel
-                journey={journey}
-                step={step}
-                nodes={nodes}
-                locale={locale}
-                onStep={(next) => toStep(journey.id, next)}
-                onClose={clear}
-              />
-            ) : node ? (
-              <DetailPanel
-                key={node.id}
-                node={node}
-                nodes={nodes}
-                thread={thread}
-                locale={locale}
-                elsewhere={
-                  home === view
-                    ? null
-                    : { name: S.map.views[home].name, href: writeAddress({ id: node.id }) }
-                }
-                onClose={clear}
-              />
-            ) : item ? (
-              <ItemPanel
-                key={selected}
-                item={item}
-                view={S.map.views[view].name}
-                nodes={nodes}
-                locale={locale}
-                onClose={clear}
-              />
-            ) : (
-              <div className="map-start">
-                {examples}
-                {legend}
-              </div>
-            )}
-          </aside>
+          <div className="map-side" data-side={side}>
+            <aside ref={panel} className="map-panel" aria-label={S.map.panel.label}>
+              {journey ? (
+                <ExamplePanel
+                  journey={journey}
+                  step={step}
+                  nodes={nodes}
+                  locale={locale}
+                  onStep={(next) => toStep(journey.id, next)}
+                  onClose={clear}
+                />
+              ) : node ? (
+                <DetailPanel
+                  key={node.id}
+                  node={node}
+                  nodes={nodes}
+                  thread={thread}
+                  locale={locale}
+                  elsewhere={
+                    home === view
+                      ? null
+                      : { name: S.map.views[home].name, href: writeAddress({ id: node.id }) }
+                  }
+                  onClose={clear}
+                />
+              ) : item ? (
+                <ItemPanel
+                  key={selected}
+                  item={item}
+                  view={S.map.views[view].name}
+                  nodes={nodes}
+                  locale={locale}
+                  onClose={clear}
+                />
+              ) : (
+                <div className="map-start">
+                  {examples}
+                  {legend}
+                </div>
+              )}
+            </aside>
+          </div>
         </div>
         <SiteSearchDialog<PlaceResult>
           open={searching}

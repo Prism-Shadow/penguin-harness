@@ -1,281 +1,265 @@
 import { expect, test } from "@playwright/test";
 
-/** A place on the canvas, by its id. */
-const place = (page, id) => page.locator(`.map-face[data-place="${id}"]`);
+const VIEWS = ["architecture", "runtime", "task", "code", "ecosystem", "release", "conventions"];
+const diagram = (page) => page.locator(".mv");
+/** A box of the open diagram, by the id of its place. */
+const box = (page, id) => diagram(page).locator(`[data-box="${id}"]`);
 const panel = (page) => page.getByRole("complementary");
-const canvas = (page) => page.getByRole("region", { name: /map of penguinharness|地图/i });
-
-/** The map has come to rest: two looks a moment apart find it in the same spot. */
-async function still(page) {
-  const layer = page.locator(".map-layer");
-  let before = "";
-  await expect
-    .poll(async () => {
-      const now = await layer.getAttribute("style");
-      const same = now === before;
-      before = now;
-      return same;
-    })
-    .toBe(true);
-}
+const tab = (page, name) =>
+  page.getByRole("navigation", { name: "Views" }).getByRole("link", { name });
 
 async function open(page, path = "/map/", { locale = "en", width = 1440, height = 900 } = {}) {
   await page.setViewportSize({ width, height });
   await page.addInitScript((lang) => localStorage.setItem("penguin-site.lang", lang), locale);
   await page.goto(path);
-  await expect(page.locator(".map-place, .map-outline").first()).toBeVisible();
+  await expect(diagram(page).locator("button").first()).toBeVisible();
 }
 
-test("opens on the capabilities, and zooming in says more about them", async ({ page }) => {
+test("opens on the whole stack, on one screen", async ({ page }) => {
   await open(page);
-  await expect(place(page, "capabilities/chat")).toBeVisible();
-  await expect(place(page, "libraries")).toBeVisible();
-  await expect(place(page, "libraries/session")).toHaveCount(0);
-  await expect(place(page, "capabilities/chat").locator(".map-line")).toHaveCount(0);
-  await place(page, "capabilities/chat").hover();
-  await expect(async () => {
-    await page.mouse.wheel(0, -240);
-    await expect(place(page, "capabilities/chat").locator(".map-line")).toBeVisible({
-      timeout: 300,
-    });
-  }).toPass();
-  await still(page);
-  await expect(page).toHaveURL(/\/map\/capabilities/);
+  for (const name of ["Scenarios", "Ways in", "Capabilities", "Libraries", "Engine", "System"])
+    await expect(diagram(page).getByRole("region", { name })).toBeInViewport({ ratio: 1 });
+  await expect(diagram(page).getByRole("region", { name: "Extensions" })).toBeInViewport({
+    ratio: 1,
+  });
 });
 
-test("names what is in every region from afar, and what a thread touches in the same spot", async ({
+test("one click says what a box is, one more goes on to what it is connected with", async ({
   page,
 }) => {
   await open(page);
-  const slot = (region) => page.locator(`.map-place[data-region="${region}"] > .map-slot`);
-  for (const region of ["scenarios", "entrances", "libraries", "engine", "extensions", "rules"])
-    await expect(slot(region).locator("> *").first()).toBeVisible();
-  await expect(slot("entrances")).toContainText("Desktop");
-  await slot("entrances").getByRole("link", { name: "CLI" }).click();
-  await expect(page).toHaveURL(/\/map\/entrances\/cli\/$/);
-});
-
-test("the parts of a capability say where they are in the code", async ({ page }) => {
-  await open(page, "/map/capabilities/chat/?inside");
-  const card = page.locator('.map-place:has(> [data-place="capabilities/chat/approvals"])');
-  await expect(card.locator("code").first()).toHaveText(/\.ts/);
-});
-
-test("cards in a crowded place still say what they are, not only their names", async ({ page }) => {
-  for (const [id, one, width, height] of [
-    ["repositories", "repositories/penguin-harness", 1440, 900],
-    ["engine/packages", "engine/core", 1024, 768],
-    ["extensions/plugins", "extensions/plugins/goal", 1024, 768],
-  ]) {
-    await open(page, `/map/${id}/`, { width, height });
-    await expect(place(page, one).locator(".map-line")).toBeVisible();
-  }
-});
-
-test("libraries stand in bands, each with its sentence", async ({ page }) => {
-  await open(page, "/map/libraries/");
-  await expect(page.locator(".map-band")).toHaveCount(3);
-  await expect(place(page, "libraries/session").locator(".map-line")).toBeVisible();
-});
-
-test("a capability shows what carries it, and Back returns to the whole map", async ({ page }) => {
-  await open(page);
-  await place(page, "capabilities/chat").click();
+  const before = await box(page, "libraries/session").boundingBox();
+  await box(page, "capabilities/chat").click();
   await expect(page).toHaveURL(/\/map\/capabilities\/chat\/$/);
   await expect(panel(page).getByRole("heading", { level: 2, name: "Chat" })).toBeVisible();
-  await expect(page.locator('.map-slot [data-place="libraries/session"]')).toBeVisible();
+  await expect(box(page, "capabilities/chat")).toHaveAttribute("aria-pressed", "true");
+  // What carries it stays strong, the rest steps back, and nothing has moved.
+  await expect(box(page, "libraries/session")).toHaveCSS("opacity", "1");
+  await expect(box(page, "libraries/toolchain")).not.toHaveCSS("opacity", "1");
+  expect(await box(page, "libraries/session").boundingBox()).toEqual(before);
   // A command names the file that registers it, as a link to the source.
   await expect(panel(page).locator(".map-commands .map-source").first()).toHaveAttribute(
     "href",
     /^https:\/\/github\.com\/Prism-Shadow\/penguin-harness\/blob\/(?:[0-9a-f]{40}|main)\/.+#L\d+$/,
   );
+  await panel(page).getByRole("link", { name: "session", exact: true }).click();
+  await expect(box(page, "libraries/session")).toHaveAttribute("aria-pressed", "true");
+  await page.goBack();
+  await expect(box(page, "capabilities/chat")).toHaveAttribute("aria-pressed", "true");
   await page.goBack();
   await expect(page).toHaveURL(/\/map\/$/);
-  await expect(panel(page)).toHaveCount(0);
+  await expect(box(page, "libraries/toolchain")).toHaveCSS("opacity", "1");
 });
 
-test("an address opens the map where it points", async ({ page }) => {
-  await open(page, "/map/capabilities/chat/?inside");
-  await expect(place(page, "capabilities/chat/approvals")).toBeInViewport();
-  await page.goto("/map/libraries/session/");
-  await expect(place(page, "libraries/session")).toHaveAttribute("aria-current", "true");
-  await expect(place(page, "libraries/session")).toBeInViewport();
-  // A region too, where it takes some scale to open.
-  await page.setViewportSize({ width: 1024, height: 768 });
-  await page.goto("/map/libraries/");
-  await expect(place(page, "libraries/session")).toBeInViewport();
+test("the box again, Escape or the empty page lets go of it", async ({ page }) => {
+  await open(page);
+  const chat = box(page, "capabilities/chat");
+  for (const letGo of [
+    () => chat.click(),
+    () => page.keyboard.press("Escape"),
+    () => page.locator(".map-says").click({ position: { x: 4, y: 4 } }),
+  ]) {
+    await chat.click();
+    await expect(chat).toHaveAttribute("aria-pressed", "true");
+    await letGo();
+    await expect(chat).toHaveAttribute("aria-pressed", "false");
+    await expect(page).toHaveURL(/\/map\/$/);
+  }
+});
+
+test("says a box's sentence beside it, under the pointer and under the focus", async ({ page }) => {
+  await open(page);
+  await box(page, "entrances/desktop").hover();
+  await expect(page.locator(".mv-sentence")).toHaveText(/install it and start/);
+  await page.mouse.move(5, 5);
+  await expect(page.locator(".mv-sentence")).toHaveCount(0);
+});
+
+test("the tabs are pages of their own, and Back goes through them", async ({ page }) => {
+  await open(page);
+  await tab(page, "Code").click();
+  await expect(page).toHaveURL(/\?view=code$/);
+  await expect(page.locator(".mv-code")).toBeVisible();
+  await expect(tab(page, "Code")).toHaveAttribute("aria-current", "page");
+  await tab(page, "Release").click();
+  await expect(page.locator(".mv-release")).toBeVisible();
+  await page.goBack();
+  await expect(page.locator(".mv-code")).toBeVisible();
+  await page.goBack();
+  await expect(page.locator(".mv-architecture")).toBeVisible();
+});
+
+test("an address opens the view that answers it", async ({ page }) => {
+  await open(page, "/map/libraries/session/");
+  await expect(page.locator(".mv-code")).toBeVisible();
+  await expect(panel(page).getByRole("heading", { level: 2, name: "session" })).toBeVisible();
+  await page.goto("/map/libraries/session/?view=architecture");
+  await expect(page.locator(".mv-architecture")).toBeVisible();
+  await expect(box(page, "libraries/session")).toHaveAttribute("aria-pressed", "true");
+  await panel(page).getByRole("link", { name: "See it in Code" }).click();
+  await expect(page).toHaveURL(/\/map\/libraries\/session\/$/);
+  // A whole area has its text, and nothing in the picture steps back.
+  await page.goto("/map/capabilities/");
+  await expect(panel(page).getByRole("heading", { level: 2 })).toHaveText("Capabilities");
+  await expect(box(page, "libraries/session")).toHaveCSS("opacity", "1");
   // A place that has gone leads to the nearest one that has not.
   await page.goto("/map/capabilities/chat/no-such-place/");
   await expect(page).toHaveURL(/\/map\/capabilities\/chat\/$/);
 });
 
-test("the map and the text of a place stay when the text cannot be formatted", async ({ page }) => {
+test("the diagram and the text of a place stay when the text cannot be formatted", async ({
+  page,
+}) => {
   await page.route(/map-markdown/, (route) => route.abort());
   await open(page, "/map/capabilities/chat/");
   await expect(page.locator(".map-about p").first()).toContainText("Session");
-  await expect(place(page, "capabilities/chat")).toBeVisible();
+  await expect(box(page, "capabilities/chat")).toBeVisible();
 });
 
-test("finds a place by name and flies there", async ({ page }) => {
+test("finds a place by name, and marks what holds it", async ({ page }) => {
   await open(page);
   await page.keyboard.press("Control+k");
   await page.keyboard.type("compaction");
   await expect(page.getByRole("option").first()).toContainText(/compaction/i);
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/compaction/);
-  await still(page);
-  const id = new URL(page.url()).pathname.replace(/^\/map\/|\/$/g, "");
-  await expect(place(page, id)).toBeInViewport();
-  await expect(panel(page)).toBeVisible();
+  await expect(page).toHaveURL(/\/map\/capabilities\/session\/compaction\/$/);
+  await expect(panel(page).getByRole("heading", { level: 2 })).toHaveText(/compaction/i);
+  await expect(box(page, "capabilities/session")).toHaveAttribute("aria-pressed", "true");
 });
 
-test("works from the keyboard alone", async ({ page }) => {
+test("works from the keyboard alone, in reading order", async ({ page }) => {
   await open(page);
-  const focused = () => page.evaluate(() => document.activeElement?.dataset?.place ?? "");
-  for (let press = 0; press < 60 && (await focused()) === ""; press++)
+  await box(page, "scenarios/robots").focus();
+  const focused = () => page.evaluate(() => document.activeElement.dataset.box ?? null);
+  const order = [];
+  for (let press = 0; press < 12; press++) {
+    const id = await focused();
+    if (id) order.push(id.split("/")[0]);
     await page.keyboard.press("Tab");
-  await expect(canvas(page).locator("a:focus")).toHaveCount(1);
-  for (let press = 0; press < 4 && !/^capabilities\/[^/]+$/.test(await focused()); press++) {
-    const before = await focused();
-    await page.keyboard.press("ArrowDown");
-    await expect.poll(focused).not.toBe(before);
   }
+  expect([...new Set(order)]).toEqual(["scenarios", "entrances", "capabilities"]);
   const id = await focused();
-  expect(id).toMatch(/^capabilities\/[^/]+$/);
-  await page.keyboard.press("ArrowRight");
-  await expect.poll(focused).not.toBe(id);
-  const next = await focused();
-  await page.keyboard.press("Space");
-  await expect(page).toHaveURL(new RegExp(`/map/${next}/$`));
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(new RegExp(`/map/${next}/\\?inside$`));
-  // Out again, one step at a time, to the whole map.
-  await expect(async () => {
-    await page.keyboard.press("Escape");
-    expect(new URL(page.url()).pathname).toBe("/map/");
-  }).toPass();
+  await expect(box(page, id)).toHaveAttribute("aria-pressed", "true");
+  await expect(panel(page).getByRole("heading", { level: 2 })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/map\/$/);
+  expect(await focused()).toBe(id);
 });
 
-test("walks a worked example over the map", async ({ page }) => {
+test("numbers the steps of an example in the diagram", async ({ page }) => {
   await open(page);
-  await page.getByRole("button", { name: "Follow an example" }).click();
-  await page.locator(".map-choices button").first().click();
+  await panel(page).getByRole("button").first().click();
   await expect(page).toHaveURL(/example=.+&step=1$/);
+  await expect(page.locator(".mv-mark").first()).toBeVisible();
+  const last = await panel(page).getByRole("listitem").count();
+  const numbers = (await page.locator(".mv-mark").allTextContents()).flatMap((text) =>
+    text.split(", ").map(Number),
+  );
+  expect(numbers.sort((a, b) => a - b)).toEqual(Array.from({ length: last }, (_, at) => at + 1));
   await panel(page).getByRole("button", { name: "Next" }).click();
   await expect(page).toHaveURL(/step=2$/);
-  await still(page);
-  await expect(page.locator('.map-place[data-step="current"]')).toHaveCount(1);
   await expect(panel(page).locator('[aria-current="step"]')).toContainText("2");
+  await expect(page.locator('.mv [aria-pressed="true"] .mv-mark')).toHaveText(/2/);
 });
 
-test("opens as a list on a phone, with the map one press away", async ({ page }) => {
-  await open(page, "/map/", { width: 360, height: 740 });
-  const list = page.getByRole("navigation", { name: "The map as a list" });
-  await list.getByRole("link", { name: "Chat", exact: true }).click();
-  await expect(panel(page).getByRole("heading", { level: 2, name: "Chat" })).toBeVisible();
-  await page.getByRole("button", { name: "Map", exact: true }).click();
-  await expect(place(page, "capabilities/chat")).toBeInViewport();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(360);
-});
-
-/** Text on the canvas that is cut off, or lies over other text or under a line. */
-const untidy = async (page) => {
-  // The minimap goes a moment after the map has come to rest.
-  await expect(page.locator(".map-minimap[data-shown]")).toHaveCount(0);
-  await expect(page.locator(".map-minimap")).toBeHidden();
-  return page.evaluate(() => {
-    const stage = document.querySelector(".map-stage").getBoundingClientRect();
-    const words = [
-      ...document.querySelectorAll(
-        ".map-title, .map-line, .map-stat, .map-meter, .map-holds > span, .map-slot > *, .map-code > span > *, .map-ties > *, .map-reach > span > *, .map-band > *, .map-step",
-      ),
-    ].filter((one) => Number(getComputedStyle(one).opacity) > 0.05);
-    const boxes = words.map((one) => {
-      const range = document.createRange();
-      range.selectNodeContents(one);
-      return { one, box: range.getBoundingClientRect(), text: one.textContent };
-    });
-    const found = [];
-    for (const { one, box, text } of boxes) {
-      if (one.scrollHeight > one.clientHeight + 2) found.push(`cut: ${text}`);
-      // Text ends where its card does; only a step's number stands on the card's corner.
-      if (one.matches(".map-step")) continue;
-      const card = (one.closest(".map-face") ?? one.closest(".map-place"))?.getBoundingClientRect();
-      if (card && box.height > 0 && (box.bottom > card.bottom + 1 || box.right > card.right + 1))
-        found.push(`past its card: ${text}`);
+test("where the panel has no room of its own, it leaves the chosen box in sight", async ({
+  page,
+}) => {
+  for (const [width, height] of [
+    [1024, 768],
+    [390, 844],
+  ]) {
+    await open(page, "/map/", { width, height });
+    for (const id of ["scenarios/robots", "capabilities/resources", "extensions/anatomy/skills"]) {
+      await box(page, id).click();
+      await expect(box(page, id)).toHaveAttribute("aria-pressed", "true");
+      await expect
+        .poll(
+          () =>
+            box(page, id).evaluate((one) => {
+              const { left, top, width: w, height: h } = one.getBoundingClientRect();
+              return [0.1, 0.9].every((at) =>
+                one.contains(document.elementFromPoint(left + w * at, top + h / 2)),
+              );
+            }),
+          { message: `${id} at ${width}` },
+        )
+        .toBe(true);
+      await page.keyboard.press("Escape");
     }
-    for (const [i, a] of boxes.entries()) {
-      if (a.box.right < stage.left || a.box.left > stage.right) continue;
-      if (a.box.bottom < stage.top || a.box.top > stage.bottom) continue;
-      for (const b of boxes.slice(i + 1)) {
-        const w = Math.min(a.box.right, b.box.right) - Math.max(a.box.left, b.box.left);
-        const h = Math.min(a.box.bottom, b.box.bottom) - Math.max(a.box.top, b.box.top);
+  }
+});
+
+/** Text of the open diagram that is cut off, leaves its box, or lies over other text or a line. */
+const untidy = (page) =>
+  page.evaluate(() => {
+    const root = document.querySelector(".mv");
+    const found = [];
+    const words = [];
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      const text = walk.currentNode.data.trim();
+      const parent = walk.currentNode.parentElement;
+      if (
+        !text ||
+        parent.closest(".mv-mark, .mv-sentence, .sr-only, svg") ||
+        !parent.checkVisibility()
+      )
+        continue;
+      const range = document.createRange();
+      range.selectNodeContents(walk.currentNode);
+      const rect = range.getBoundingClientRect();
+      if (rect.width === 0) continue;
+      words.push({ text, rect });
+      if (parseFloat(getComputedStyle(parent).fontSize) < 12) found.push(`small: ${text}`);
+      const around = parent.closest(".mv-box, .mv-layer, .mv-frame, li, td");
+      const room = around?.getBoundingClientRect();
+      if (
+        room &&
+        (rect.left < room.left - 1 ||
+          rect.right > room.right + 1 ||
+          rect.top < room.top - 1 ||
+          rect.bottom > room.bottom + 1)
+      )
+        found.push(`leaves its box: ${text}`);
+      for (let at = parent; at !== root; at = at.parentElement)
+        if (getComputedStyle(at).overflowX !== "visible" && at.scrollWidth > at.clientWidth + 1)
+          found.push(`cut: ${text}`);
+    }
+    for (const [i, a] of words.entries())
+      for (const b of words.slice(i + 1)) {
+        const w = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
+        const h = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
         if (w > 1 && h > 3) found.push(`over: ${a.text} / ${b.text}`);
       }
-    }
-    // A line keeps clear of every word, and at rest nothing lies on the map but the buttons.
-    for (const path of document.querySelectorAll(".map-lines path")) {
+    for (const path of root.querySelectorAll(".mv-arrows path")) {
       const matrix = path.getScreenCTM();
-      const steps = Math.ceil((path.getTotalLength() * matrix.a) / 4);
+      const length = path.getTotalLength();
       const crossed = new Set();
-      for (let step = 0; step <= steps; step++) {
-        const at = path
-          .getPointAtLength((path.getTotalLength() * step) / steps)
-          .matrixTransform(matrix);
-        for (const { box, text } of boxes)
-          if (at.x > box.left && at.x < box.right && at.y > box.top && at.y < box.bottom)
+      for (let at = 0; at <= length; at += 4) {
+        const { x, y } = path.getPointAtLength(at).matrixTransform(matrix);
+        for (const { text, rect } of words)
+          if (x > rect.left && x < rect.right && y > rect.top + 2 && y < rect.bottom - 2)
             crossed.add(text);
       }
       for (const text of crossed) found.push(`line through: ${text}`);
     }
-    const minimap = document.querySelector(".map-minimap");
-    if (minimap && getComputedStyle(minimap).visibility !== "hidden") found.push("minimap");
+    if (document.documentElement.scrollWidth > innerWidth) found.push("the page scrolls sideways");
     return found;
   });
-};
 
-test("no text is cut or covered in the regions of a phone's map", async ({ page }) => {
-  test.slow();
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  for (const region of ["scenarios", "libraries", "engine", "rules", "repositories"]) {
-    await open(page, `/map/${region}/`, { width: 360, height: 740 });
-    await page.locator(".map-tools > .map-tool").click();
-    await expect(place(page, region)).toBeVisible();
-    await still(page);
-    expect(await untidy(page), region).toEqual([]);
-  }
-});
-
-for (const [locale, width, height] of [
-  ["en", 1440, 900],
-  ["zh", 1440, 900],
-  ["en", 1024, 768],
-])
-  test(`no text is cut or covered at any zoom, ${locale} at ${width}`, async ({ page }) => {
-    test.slow();
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await open(page, "/map/", { locale, width, height });
-    expect(await untidy(page)).toEqual([]);
-    for (const id of ["chat", "session", "model", "resources"]) {
-      await place(page, `capabilities/${id}`).click();
-      await still(page);
-      expect(await page.locator(".map-lines path").count()).toBeGreaterThan(0);
-      expect(await untidy(page), id).toEqual([]);
-    }
-    await page.goto("/map/");
-    for (const region of ["scenarios", "entrances", "libraries", "engine", "extensions", "rules"]) {
-      await page.goto(`/map/${region}/`);
-      await still(page);
-      expect(await untidy(page), region).toEqual([]);
-    }
-    await page.goto("/map/");
-    await place(page, "capabilities/model").hover();
-    for (let turn = 0; turn < 14; turn++) {
-      await page.mouse.wheel(0, -90);
-      await still(page);
-      expect(await untidy(page), `turn ${turn}`).toEqual([]);
-    }
-    await page.goto("/map/capabilities/session/");
-    await still(page);
-    expect(await untidy(page)).toEqual([]);
-  });
+for (const width of [1440, 1024, 390])
+  for (const locale of ["en", "zh"])
+    test(`no text is cut or covered in any view, ${locale} at ${width}`, async ({ page }) => {
+      test.slow();
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      for (const view of VIEWS) {
+        await open(page, `/map/?view=${view}`, { locale, width, height: 900 });
+        await page.evaluate(() => document.fonts.ready);
+        expect(await untidy(page), view).toEqual([]);
+        await diagram(page).locator("[data-box]").first().click();
+        await expect(diagram(page).locator('[aria-pressed="true"]').first()).toBeVisible();
+        expect(await untidy(page), `${view}, a box chosen`).toEqual([]);
+      }
+    });

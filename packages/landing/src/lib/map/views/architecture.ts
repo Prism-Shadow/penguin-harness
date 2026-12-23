@@ -98,8 +98,13 @@ export const SYSTEM: readonly { id: string; title: Text; library: string }[] = [
   },
 ];
 
-/** What an extension may carry. */
+/** The plugins that come with it stand here as one box: each has its own place in Ecosystem. */
+export const CORE_PLUGINS = "extensions/plugins";
+export const PLUGINS: Text = { zh: "内置插件", en: "Built-in plugins" };
+
+/** The plugins, then what one may carry. */
 export const EXTENSIONS = [
+  CORE_PLUGINS,
   "extensions/anatomy/skills",
   "extensions/anatomy/hooks",
   "extensions/anatomy/mcp-servers",
@@ -107,7 +112,7 @@ export const EXTENSIONS = [
   "extensions/anatomy/server-modules",
 ] as const;
 
-/** Lines no import shows: a way in and the package behind it. */
+/** Lines no import shows. */
 const BEHIND: readonly (readonly [string, string])[] = [
   ["entrances/desktop", "engine/server"],
   ["entrances/web", "engine/server"],
@@ -119,6 +124,8 @@ const BEHIND: readonly (readonly [string, string])[] = [
   ["entrances/api", "engine/amsp"],
   ["entrances/api", "engine/core"],
   ["extensions/anatomy/workbenches", "libraries/workbench"],
+  ["capabilities/chat", "engine/disk/traces"],
+  ["capabilities/chat", "capabilities/model/connect"],
 ];
 /** The ways in that show every capability. */
 const WHOLE = ["entrances/desktop", "entrances/web"] as const;
@@ -136,6 +143,8 @@ function near(id: string, nodes: NodeIndex, index: AtlasIndex | null): Iterable<
   if (node?.kind === "scenario")
     for (const one of own)
       if (nodes.get(one)?.kind === "capability") add(threadOf(one, nodes, edges));
+  if (id === CORE_PLUGINS)
+    for (const one of childrenOf(nodes, id)) add(threadOf(one, nodes, edges));
   for (const [a, b] of BEHIND) {
     if (a === id) found.add(b);
     if (b === id) found.add(a);
