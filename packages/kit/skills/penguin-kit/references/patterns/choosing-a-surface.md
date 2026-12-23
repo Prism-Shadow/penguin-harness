@@ -107,6 +107,7 @@ Rules for every surface:
 12. Only one popover or menu is open at a time; opening another closes the first.
 13. Below 640px, a popover with more than one field becomes a drawer, and a sheet takes the full width.
 14. If a dialog’s body scrolls by more than about one screen, it should be a sheet or a page.
+15. A dialog is one surface: no band and no rule at its footer. Its buttons stand on one line, or all of them stack with the primary one on top. Content that scrolls is cut at a hairline, never faded.
 
 ### Copy
 

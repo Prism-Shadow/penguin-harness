@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/dialog#api-reference
 ---
 
-{/* en: sha256:66a896914635 */}
+{/* en: sha256:e044c4e2b50c */}
 
 <ComponentPreview name="sheet-demo" />
 
@@ -62,7 +62,7 @@ Sheet
 
 侧边面板停靠在所在的边上：紧贴边缘，直角，与页面相接的一侧有一条细线。它投下面板级的阴影：浅色模式为 `shadow-28`，深色模式为 `shadow-64`。
 
-内容可能比侧边面板高时，把头部和底部栏之间的内容放进 `SheetBody`。这时只有它滚动：头部和底部栏留在原位，还能滚动的那一侧边缘渐隐，键盘用户可以用 Tab 聚焦它再滚动。
+内容可能比侧边面板高时，把头部和底部栏之间的内容放进 `SheetBody`。这时只有它滚动：头部和底部栏留在原位，哪一侧还有内容，哪一侧就有一条细线，键盘用户可以用 Tab 聚焦它再滚动。
 
 左右两侧的面板里，底部栏的操作按钮按面板宽度纵向排列。顶部和底部的面板横跨整个窗口，按钮按自身宽度横排在末端。
 
@@ -70,7 +70,7 @@ Sheet
 
 ## 初始焦点 \{#initial-focus\}
 
-**这里与 shadcn/ui 不同**：侧边面板打开时，焦点落在页脚之外的第一个控件上，没有则落在关闭按钮上，所以立刻按 Enter 不会误确认。要聚焦别的元素，给 `initialFocus` 传一个 ref；传 `false` 则焦点留在触发按钮上。
+**这里与 shadcn/ui 不同**：侧边面板打开时，焦点落在页脚之外的第一个控件上，没有则落在面板本身上，所以立刻按 Enter 不会误确认。要聚焦别的元素，给 `initialFocus` 传一个 ref；传 `false` 则焦点留在触发按钮上。
 
 ```tsx
 import * as React from "react"

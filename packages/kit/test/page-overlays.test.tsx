@@ -30,6 +30,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  EscapeStep,
   FloatingPanel,
   FloatingPanelContent,
   HoverCard,
@@ -474,6 +475,70 @@ describe("a page's overlays", () => {
     expect(popup("dialog-content")!.hasAttribute("data-open")).toBe(true)
   })
 
+  // What was open in it takes the focus along as it closes: the dialog is left with where it was before.
+  const INSIDE: Record<string, [open: () => void, make: () => React.ReactNode]> = {
+    "a menu": [() => tap("more"), () => (
+      <DropdownMenu><DropdownMenuTrigger id="more">More</DropdownMenuTrigger><DropdownMenuContent><DropdownMenuItem>Copy</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
+    )],
+    "a context menu": [
+      () => document.getElementById("area")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })),
+      () => <ContextMenu><ContextMenuTrigger id="area">Files</ContextMenuTrigger><ContextMenuContent><ContextMenuItem>Copy</ContextMenuItem></ContextMenuContent></ContextMenu>,
+    ],
+    "a popover with a field": [() => tap("more"), () => (
+      <Popover><PopoverTrigger id="more">Filter</PopoverTrigger><PopoverContent><input id="inside" /></PopoverContent></Popover>
+    )],
+    "a list": [() => tap("more"), () => (
+      <Select><SelectTrigger id="more"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="a">A</SelectItem></SelectContent></Select>
+    )],
+    "a list with a field": [() => {}, () => (
+      <Combobox items={["Oslo"]} open><ComboboxInput /><ComboboxContent><ComboboxList><ComboboxItem value="Oslo">Oslo</ComboboxItem></ComboboxList></ComboboxContent></Combobox>
+    )],
+    "a hint": [() => {}, () => <Tooltip open><TooltipTrigger>Save</TooltipTrigger><TooltipContent>Saves it</TooltipContent></Tooltip>],
+    "a hover card": [() => {}, () => <HoverCard open><HoverCardTrigger>Ada</HoverCardTrigger><HoverCardContent><button>Follow</button></HoverCardContent></HoverCard>],
+    "an explanation": [() => (document.querySelector('[data-slot="dialog-content"] [data-slot^="info-popover"]') as HTMLElement).click(), () => <InfoPopover subject="Budget">Per month.</InfoPopover>],
+    "nothing": [() => {}, () => null],
+  }
+  const tap = (id: string) => document.getElementById(id)!.click()
+  describe.each(Object.entries(INSIDE))("a dialog left with %s open in it", (_, [open, make]) => {
+    it.each(["still there", "gone", "all gone"] as const)("holds the keyboard on return, its field %s", async (fate) => {
+      let drop = () => {}
+      function Body() {
+        const [gone, setGone] = React.useState(false)
+        drop = () => setGone(true)
+        return (
+          <>
+            {!(gone && fate === "all gone") && <input id="first" />}
+            {!gone && <Name />}
+            {make()}
+          </>
+        )
+      }
+      await draw(
+        <>
+          <textarea id="message" />
+          <Dialog open><DialogContent showCloseButton={fate !== "all gone"}><DialogTitle>Folder</DialogTitle><Body /></DialogContent></Dialog>
+        </>
+      )
+      const name = document.getElementById("name") as HTMLInputElement
+      await act(async () => {
+        name.focus()
+        name.setSelectionRange(2, 4)
+      })
+      await act(async () => open())
+      await settle()
+      await move("left")
+      await move("away")
+      if (fate !== "still there") await act(async () => drop())
+      act(() => document.getElementById("message")!.focus())
+      await move("here")
+      await settle()
+      const at = document.activeElement as HTMLInputElement
+      expect(popup("dialog-content")!.contains(at)).toBe(true)
+      if (fate === "still there") expect([at, at.selectionStart, at.selectionEnd]).toEqual([name, 2, 4])
+      if (fate === "gone") expect(at.id).toBe("first")
+    })
+  })
+
   it("a closed dialog asks for no render of its own, so its page's late effects wait for the next frame", async () => {
     const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
     const early: boolean[] = []
@@ -543,6 +608,91 @@ describe("a page's overlays", () => {
     })
     expect(menu()).toBeNull()
     expect(document.activeElement).toBe(more)
+  })
+
+  it("Escape gives a button that the mouse pressed no focus, also when the editor was kept first", async () => {
+    const mouse = (el: HTMLElement) =>
+      act(async () => {
+        const down = new MouseEvent("pointerdown", { bubbles: true, cancelable: true })
+        Object.defineProperty(down, "pointerType", { value: "mouse" })
+        el.dispatchEvent(down)
+        if (el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, detail: 1 }))) el.focus()
+        el.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }))
+      })
+    let kept = false
+    function Rule() {
+      const [editing, setEditing] = React.useState(false)
+      return (
+        <>
+          <button id="edit" disabled={editing} onClick={() => setEditing(true)}>Edit</button>
+          {editing && <EscapeStep onEscape={() => kept || setEditing(false)} />}
+          {editing && <input autoFocus />}
+          {editing && <button id="save" onClick={() => setEditing(false)}>Save</button>}
+        </>
+      )
+    }
+    await draw(<Dialog open><DialogContent><DialogTitle>Rules</DialogTitle><Rule /></DialogContent></Dialog>)
+    const byId = (id: string) => document.getElementById(id)
+    for (const close of [() => press("Escape"), async () => {
+      kept = true
+      await press("Escape")
+      expect(byId("save")).not.toBeNull()
+      await mouse(byId("save")!)
+    }]) {
+      await mouse(byId("edit")!)
+      await close()
+      await settle()
+      expect(byId("save")).toBeNull()
+      expect(document.activeElement).not.toBe(byId("edit"))
+    }
+  })
+
+  it.each([
+    ["dialog", true],
+    ["sheet", true],
+    ["drawer", true],
+    ["dialog", false],
+  ] as const)("Escape takes back the editor open in a %s first (in a page: %s)", async (kind, inPage) => {
+    const closed = vi.fn()
+    function Rule() {
+      const [editing, setEditing] = React.useState(0)
+      return (
+        <>
+          <button id="edit" disabled={editing > 0} onClick={() => setEditing(2)}>Edit</button>
+          {editing > 0 && <EscapeStep onEscape={() => setEditing(0)} />}
+          {editing > 0 && <input id="rule" autoFocus />}
+          {editing > 1 && <EscapeStep onEscape={() => setEditing(1)} />}
+          {editing > 1 && <i id="inner" />}
+        </>
+      )
+    }
+    const all = {
+      dialog: <Dialog defaultOpen onOpenChange={closed}><DialogContent><DialogTitle>Rules</DialogTitle><Rule /></DialogContent></Dialog>,
+      sheet: <Sheet defaultOpen onOpenChange={closed}><SheetContent><SheetTitle>Rules</SheetTitle><Rule /></SheetContent></Sheet>,
+      drawer: <Drawer defaultOpen onOpenChange={closed}><DrawerContent><DrawerTitle>Rules</DrawerTitle><Rule /></DrawerContent></Drawer>,
+    }
+    await draw(all[kind], inPage)
+    const edit = document.getElementById("edit")!
+    await act(async () => {
+      edit.focus()
+      edit.click()
+    })
+    await press("Escape")
+    expect([!!document.getElementById("inner"), !!document.getElementById("rule")]).toEqual([false, true])
+    await press("Escape")
+    await settle()
+    expect(document.getElementById("rule")).toBeNull()
+    expect(document.activeElement).toBe(edit)
+    // Held down, the key does nothing more.
+    await act(async () => {
+      edit.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", repeat: true, bubbles: true, cancelable: true }))
+    })
+    expect(closed).not.toHaveBeenCalled()
+    await act(async () => edit.dispatchEvent(new KeyboardEvent("keyup", { key: "Escape", bubbles: true })))
+    await press("Escape")
+    await settle()
+    expect(closed).toHaveBeenCalledTimes(1)
+    expect(closed.mock.calls[0]![0]).toBe(false)
   })
 
   it("every portal of the kit's overlays goes through the page's layer", () => {

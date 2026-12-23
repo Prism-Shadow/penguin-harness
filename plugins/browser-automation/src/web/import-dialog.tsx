@@ -6,7 +6,7 @@
  * all worded here from the server's codes. The browser imported from is only read.
  */
 import { browserState } from "./browser-store";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type {
   BuiltinBrowserImportResult,
   BuiltinBrowserImportSource,
@@ -15,6 +15,7 @@ import {
   Button,
   Checkbox,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -91,6 +92,18 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
     };
   }, [open]);
 
+  // The list comes after the dialog has opened: the focus goes to the browser chosen, or to the one
+  // button there is, unless the person has moved it meanwhile.
+  const contentRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const content = contentRef.current;
+    if (sources === null || content === null || document.activeElement !== content) return;
+    const chosen =
+      content.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]') ??
+      content.querySelector<HTMLElement>('[data-slot="dialog-footer"] button');
+    chosen?.focus({ preventScroll: true });
+  }, [sources]);
+
   const source = sources?.find((s) => s.id === sourceId) ?? null;
   const extensionSource = sources?.find((s) => s.via === "extension") ?? null;
   const request = importRequest(source, { cookies, history, domains });
@@ -142,6 +155,11 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
         )}
         <Button onClick={onClose}>{S.builtinBrowser.importDone}</Button>
       </>
+    ) : sources?.length === 0 ? (
+      // Nothing to import: no button that can't be pressed, only the way out.
+      <Button variant="outline" onClick={onClose}>
+        {S.common.close}
+      </Button>
     ) : (
       <>
         <Button variant="outline" onClick={onClose} disabled={running}>
@@ -165,7 +183,7 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
         if (!next && !running) onClose();
       }}
     >
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent ref={contentRef} className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{S.builtinBrowser.importTitle}</DialogTitle>
           {result === null && <DialogDescription>{S.builtinBrowser.importIntro}</DialogDescription>}
@@ -182,104 +200,106 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
         ) : sources.length === 0 ? (
           <p className="text-sm text-muted-foreground">{S.builtinBrowser.importNone}</p>
         ) : (
-          <FieldGroup className="gap-6">
-            <FieldSet>
-              <FieldLegend variant="label">{S.builtinBrowser.importSource}</FieldLegend>
-              <RadioGroup
-                aria-label={S.builtinBrowser.importSource}
-                value={sourceId}
-                onValueChange={(next) => setSourceId(next as string)}
-                className="gap-4"
-              >
-                {groupSources(sources).map((group) => (
-                  <div key={group.key} className="flex flex-col gap-2">
-                    <p className="text-xs font-medium text-muted-foreground">
-                      {group.key === "extension"
-                        ? S.builtinBrowser.importExtensionGroup
-                        : group.browserName}
-                    </p>
-                    {group.sources.map((s) => (
-                      <Field
-                        key={s.id}
-                        orientation="horizontal"
-                        data-disabled={!sourceImportable(s) || running || undefined}
-                      >
-                        <RadioGroupItem
-                          id={`${id}-${s.id}`}
-                          value={s.id}
-                          disabled={!sourceImportable(s) || running}
-                        />
-                        <FieldContent>
-                          <FieldLabel htmlFor={`${id}-${s.id}`} className="font-normal">
-                            <span className="min-w-0 wrap-anywhere">{s.profileName}</span>
-                            {s.profileName !== s.profile && (
-                              <span className="text-muted-foreground">{s.profile}</span>
+          <DialogBody>
+            <FieldGroup className="gap-6">
+              <FieldSet>
+                <FieldLegend variant="label">{S.builtinBrowser.importSource}</FieldLegend>
+                <RadioGroup
+                  aria-label={S.builtinBrowser.importSource}
+                  value={sourceId}
+                  onValueChange={(next) => setSourceId(next as string)}
+                  className="gap-4"
+                >
+                  {groupSources(sources).map((group) => (
+                    <div key={group.key} className="flex flex-col gap-2">
+                      <p className="text-xs font-medium text-muted-foreground">
+                        {group.key === "extension"
+                          ? S.builtinBrowser.importExtensionGroup
+                          : group.browserName}
+                      </p>
+                      {group.sources.map((s) => (
+                        <Field
+                          key={s.id}
+                          orientation="horizontal"
+                          data-disabled={!sourceImportable(s) || running || undefined}
+                        >
+                          <RadioGroupItem
+                            id={`${id}-${s.id}`}
+                            value={s.id}
+                            disabled={!sourceImportable(s) || running}
+                          />
+                          <FieldContent>
+                            <FieldLabel htmlFor={`${id}-${s.id}`} className="font-normal">
+                              <span className="min-w-0 wrap-anywhere">{s.profileName}</span>
+                              {s.profileName !== s.profile && (
+                                <span className="text-muted-foreground">{s.profile}</span>
+                              )}
+                            </FieldLabel>
+                            {s.via === "extension" && (
+                              <FieldDescription>
+                                {S.builtinBrowser.importExtensionHint}
+                              </FieldDescription>
                             )}
-                          </FieldLabel>
-                          {s.via === "extension" && (
-                            <FieldDescription>
-                              {S.builtinBrowser.importExtensionHint}
-                            </FieldDescription>
-                          )}
-                        </FieldContent>
-                      </Field>
-                    ))}
-                  </div>
-                ))}
-              </RadioGroup>
-            </FieldSet>
-            <FieldSet>
-              <FieldLegend variant="label">{S.builtinBrowser.importWhat}</FieldLegend>
-              <FieldGroup className="gap-3">
-                <Field orientation="horizontal">
-                  <Checkbox
-                    id={`${id}-cookies`}
-                    checked={cookies && source?.hasCookies === true}
-                    disabled={source?.hasCookies !== true || running}
-                    onCheckedChange={(on) => setCookies(on)}
-                  />
-                  <FieldLabel htmlFor={`${id}-cookies`} className="font-normal">
-                    {S.builtinBrowser.importCookies}
-                  </FieldLabel>
-                </Field>
-                <Field orientation="horizontal">
-                  <Checkbox
-                    id={`${id}-history`}
-                    checked={history && source?.hasHistory === true}
-                    disabled={source?.hasHistory !== true || running}
-                    onCheckedChange={(on) => setHistory(on)}
-                  />
-                  <FieldLabel htmlFor={`${id}-history`} className="font-normal">
-                    {S.builtinBrowser.importHistory}
-                  </FieldLabel>
-                </Field>
-              </FieldGroup>
-            </FieldSet>
-            {/* Filters cookies only: history is small and not a credential. */}
-            <Field data-disabled={!cookiesChosen || running || undefined}>
-              <FieldLabel htmlFor={`${id}-domains`}>{S.builtinBrowser.importDomains}</FieldLabel>
-              <Input
-                id={`${id}-domains`}
-                aria-describedby={`${id}-domains-hint`}
-                placeholder={S.builtinBrowser.importDomainsPlaceholder}
-                value={domains}
-                disabled={!cookiesChosen || running}
-                onChange={(e) => setDomains(e.target.value)}
-              />
-              <FieldDescription id={`${id}-domains-hint`}>
-                {S.builtinBrowser.importDomainsHint}
-              </FieldDescription>
-            </Field>
-            {source !== null &&
-              cookiesChosen &&
-              keychainPromptLikely(navigator.userAgent, source.browser) && (
-                <FieldDescription>{S.builtinBrowser.importKeychainNote}</FieldDescription>
+                          </FieldContent>
+                        </Field>
+                      ))}
+                    </div>
+                  ))}
+                </RadioGroup>
+              </FieldSet>
+              <FieldSet>
+                <FieldLegend variant="label">{S.builtinBrowser.importWhat}</FieldLegend>
+                <FieldGroup className="gap-3">
+                  <Field orientation="horizontal">
+                    <Checkbox
+                      id={`${id}-cookies`}
+                      checked={cookies && source?.hasCookies === true}
+                      disabled={source?.hasCookies !== true || running}
+                      onCheckedChange={(on) => setCookies(on)}
+                    />
+                    <FieldLabel htmlFor={`${id}-cookies`} className="font-normal">
+                      {S.builtinBrowser.importCookies}
+                    </FieldLabel>
+                  </Field>
+                  <Field orientation="horizontal">
+                    <Checkbox
+                      id={`${id}-history`}
+                      checked={history && source?.hasHistory === true}
+                      disabled={source?.hasHistory !== true || running}
+                      onCheckedChange={(on) => setHistory(on)}
+                    />
+                    <FieldLabel htmlFor={`${id}-history`} className="font-normal">
+                      {S.builtinBrowser.importHistory}
+                    </FieldLabel>
+                  </Field>
+                </FieldGroup>
+              </FieldSet>
+              {/* Filters cookies only: history is small and not a credential. */}
+              <Field data-disabled={!cookiesChosen || running || undefined}>
+                <FieldLabel htmlFor={`${id}-domains`}>{S.builtinBrowser.importDomains}</FieldLabel>
+                <Input
+                  id={`${id}-domains`}
+                  aria-describedby={`${id}-domains-hint`}
+                  placeholder={S.builtinBrowser.importDomainsPlaceholder}
+                  value={domains}
+                  disabled={!cookiesChosen || running}
+                  onChange={(e) => setDomains(e.target.value)}
+                />
+                <FieldDescription id={`${id}-domains-hint`}>
+                  {S.builtinBrowser.importDomainsHint}
+                </FieldDescription>
+              </Field>
+              {source !== null &&
+                cookiesChosen &&
+                keychainPromptLikely(navigator.userAgent, source.browser) && (
+                  <FieldDescription>{S.builtinBrowser.importKeychainNote}</FieldDescription>
+                )}
+              {source !== null && cookiesChosen && appBoundLikely(navigator.userAgent, source) && (
+                <FieldDescription>{S.builtinBrowser.importAppBoundHint(route)}</FieldDescription>
               )}
-            {source !== null && cookiesChosen && appBoundLikely(navigator.userAgent, source) && (
-              <FieldDescription>{S.builtinBrowser.importAppBoundHint(route)}</FieldDescription>
-            )}
-            {error !== null && <FieldError>{error}</FieldError>}
-          </FieldGroup>
+              {error !== null && <FieldError>{error}</FieldError>}
+            </FieldGroup>
+          </DialogBody>
         )}
         <DialogFooter>{footer}</DialogFooter>
       </DialogContent>

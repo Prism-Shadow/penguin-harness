@@ -4,6 +4,7 @@ import { Tabs, TabsList, TabsTrigger } from "@prismshadow/penguin-kit";
 import type { LocatedShortcut } from "./arrangement";
 import {
   S,
+  useTitleRow,
   localizedText,
   useInstallManifest,
   workbenchAppPath,
@@ -146,9 +147,11 @@ function AgentWorkbenchWindow(props: WindowProps) {
   useEffect(() => setSelectedAppPath(props.appKey, path), [props.appKey, path]);
   // The window's address keeps where the page is, per page of the workbench.
   const { at, onLocation, onNavigate, place } = useWindowFrameAddress(props.appKey, shown?.key);
+  // The page's own title is on the row.
+  const titled = useTitleRow() && shown?.titleRow === true;
   return (
     <section aria-label={props.title} className="flex h-full min-h-0 flex-col">
-      <h1 className="sr-only">{props.title}</h1>
+      {!titled && <h1 className="sr-only">{props.title}</h1>}
       {props.exitFullScreen && (
         <>
           <FullScreenActions
@@ -187,6 +190,7 @@ function AgentWorkbenchWindow(props: WindowProps) {
             projectId={projectId}
             agentId={shortcut.agentId}
             tab={shown}
+            name={props.title}
             at={at}
             onLocation={onLocation}
             onNavigate={onNavigate}

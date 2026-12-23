@@ -76,10 +76,8 @@ export function DeleteConfirm({
           <AlertDialogDescription>{body}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel size="sm" disabled={busy}>
-            {S.storage.cancel}
-          </AlertDialogCancel>
-          <Button size="sm" variant="destructive" disabled={busy} onClick={onConfirm}>
+          <AlertDialogCancel disabled={busy}>{S.storage.cancel}</AlertDialogCancel>
+          <Button variant="destructive" disabled={busy} onClick={onConfirm}>
             {busy && <Spinner />}
             {S.storage.delete}
           </Button>

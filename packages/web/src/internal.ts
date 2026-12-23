@@ -82,6 +82,7 @@ export {
   RowIcon,
   useSidebarFolded,
 } from "./web-app/sidebar/fold-row";
+export * from "./lib/keep-equal";
 export * from "./lib/plugin-modules";
 export * from "./lib/project-change-events";
 export * from "./lib/project-scope";
@@ -443,6 +444,8 @@ export * from "./lib/frame-messages";
 export * from "./lib/host-history";
 export * from "./lib/machine-catalogs";
 export * from "./lib/page-frame";
+export * from "./lib/frame-title-row";
+export * from "./lib/title-row";
 export * from "./lib/page-workspace";
 export * from "./lib/palette-actions";
 // The search palette: `openPalette({ scope, query })` opens it from anywhere (the sidebar's Search

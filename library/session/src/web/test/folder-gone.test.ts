@@ -74,7 +74,9 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+let drawn = 0;
 function Chat({ id, running }: { id: string; running: boolean }) {
+  drawn++;
   const { folder, refusedForFolder } = useFolderGone(id, running);
   refuse = refusedForFolder;
   return folder.trouble !== null
@@ -114,6 +116,11 @@ describe("the line over the message box", () => {
     await mount(chat());
     await wait(100);
     expect(line()).toBeNull();
+    // Nor does the answer draw the conversation again.
+    drawn = 0;
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await wait(100);
+    expect(drawn).toBe(0);
     wrong = null;
     await act(async () => window.dispatchEvent(new Event("focus")));
     await wait(100);

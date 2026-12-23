@@ -19,6 +19,7 @@ import type { MessagingChannel } from "@prismshadow/penguin-library-messaging/vo
 import {
   Button,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogFooter,
   DialogHeader,
@@ -71,19 +72,11 @@ export function MessagingBindingModal({
         if (!open) requestClose();
       }}
     >
-      {/* The settings-dialog block: a fixed header, the form scrolling under it, and a fixed
-          save row. */}
-      <DialogContent className="flex max-h-[calc(100dvh-2rem)] flex-col gap-0 overflow-hidden p-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:max-w-xl">
-        <DialogHeader className="border-b px-6 py-4">
+      <DialogContent className="sm:max-w-xl">
+        <DialogHeader>
           <DialogTitle>{S.messaging.dialogTitle}</DialogTitle>
         </DialogHeader>
-        {/* A tab stop, so the keyboard reaches what is below the fold. */}
-        <div
-          role="region"
-          aria-label={S.messaging.dialogTitle}
-          tabIndex={0}
-          className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-6 scroll-fade-y [--scroll-fade-size:--spacing(8)]"
-        >
+        <DialogBody className="flex flex-col gap-6">
           <MessagingBindingBody b={b} />
           {/* The Save action lives in the footer; the collapsed FAQ trails the body. */}
           {b.form !== null && (
@@ -92,8 +85,8 @@ export function MessagingBindingModal({
               machineAlias={b.location?.alias ?? null}
             />
           )}
-        </div>
-        <DialogFooter className="m-0 shrink-0 rounded-none border-t px-6 py-3">
+        </DialogBody>
+        <DialogFooter>
           <Button variant="outline" disabled={b.busy} onClick={requestClose}>
             {S.common.close}
           </Button>
