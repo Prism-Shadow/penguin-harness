@@ -96,7 +96,6 @@ interface KeyRuleScope {
  *   - `penguin.chatRouteApplied.<field>` (features/chat/body/draft-view.tsx) is `sessionStorage`,
  *     not `localStorage`: it is scoped to one tab's history and dies with the tab, so it
  *     cannot outlive a data root.
- *   - `penguin.tab` (library/session's chat/use-returned-messages.ts) is `sessionStorage` too.
  *   - `penguin.ooo` (the shared UI package's site comments, among others) is the product's
  *     domain inside an example URL in a doc comment. It is not a storage key.
  */
@@ -119,6 +118,12 @@ export const KEY_RULES: readonly KeyRule[] = [
     key: "penguin.background.settings",
     scope: "browser",
     why: "Wallpaper transparency, display mode and alignment for this browser.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.takesBackAs",
+    scope: "browser",
+    why: "A random name this browser takes returned messages under, so that two devices do not take the same one; it says nothing about a server.",
   },
   {
     kind: "exact",
