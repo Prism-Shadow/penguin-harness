@@ -93,7 +93,7 @@ export function LauncherBall({
       className={`anim-pop relative flex touch-none select-none items-center justify-center rounded-full border shadow-sm transition-[color,box-shadow] duration-150 hover:shadow-lg ${
         surface === "accent"
           ? "launcher-accent"
-          : `ui-glass border-line/80 bg-surface hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${lit ? "text-fg" : "text-fg-muted"}`
+          : `ui-glass border-line/80 bg-overlay hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${lit ? "text-fg" : "text-fg-muted"}`
       } ${dragging ? "cursor-grabbing" : "cursor-default"} ${className}`}
     >
       {glyph}
@@ -104,7 +104,7 @@ export function LauncherBall({
       {caption !== undefined && (
         <span
           aria-hidden
-          className="ui-glass pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md border border-line/80 bg-surface px-2 py-0.5 text-[length:var(--ui-text-code-size)] font-medium leading-5 shadow-sm transition-colors duration-150"
+          className="ui-glass pointer-events-none absolute left-1/2 -translate-x-1/2 whitespace-nowrap rounded-md border border-line/80 bg-overlay px-2 py-0.5 text-[length:var(--ui-text-code-size)] font-medium leading-5 shadow-sm transition-colors duration-150"
           style={{
             top: size + CAPTION_GAP,
             height: captionHeight === undefined ? undefined : captionHeight - CAPTION_GAP,
@@ -200,7 +200,7 @@ export function LauncherFan({
           className={
             listBounds
               ? `flex items-center ${ICON_GAP.menu} ${menuRowClass} text-sm ${menuRowTone()}`
-              : `ui-glass absolute flex items-center justify-center rounded-full border border-line/80 bg-surface text-fg-muted shadow-sm transition-colors duration-150 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+              : `ui-glass absolute flex items-center justify-center rounded-full border border-line/80 bg-overlay text-fg-muted shadow-sm transition-colors duration-150 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                   phase === "closing" ? "launcher-fan-out" : "launcher-fan-in"
                 }`
           }
@@ -287,10 +287,10 @@ export function LauncherDismiss({
         left: corner === "left" ? -DISMISS_OVERHANG : undefined,
         right: corner === "right" ? -DISMISS_OVERHANG : undefined,
       }}
-      className={`absolute flex items-center justify-center rounded-full border shadow-sm transition-colors duration-150 ${
+      className={`absolute flex items-center justify-center rounded-full border shadow-sm transition-[color,opacity] duration-150 ${
         surface === "accent"
           ? "launcher-accent"
-          : "ui-glass border-line/80 bg-surface text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          : "ui-glass border-line/80 bg-overlay text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       } ${className}`}
     >
       <CloseIcon size={ICON_SIZE.launcherDismiss} />
@@ -342,7 +342,7 @@ export function LauncherEdgeHandle({
       className={`flex items-center justify-center border shadow-sm transition-colors duration-150 ${
         surface === "accent"
           ? "launcher-accent"
-          : "ui-glass border-line/80 bg-surface text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          : "ui-glass border-line/80 bg-overlay text-fg-muted hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       } ${shape} ${className}`}
     >
       <GlyphIcon
