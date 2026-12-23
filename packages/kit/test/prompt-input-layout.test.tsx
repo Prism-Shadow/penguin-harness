@@ -13,6 +13,7 @@ import {
   PromptInputHeader,
   PromptInputSubmit,
   PromptInputTextarea,
+  usePromptInput,
 } from "../src/components/prompt-input"
 
 // The message box's layouts (DESIGN.md §Motion, §Shape): one line, the text over a row of
@@ -158,6 +159,24 @@ describe("the message box's layouts", () => {
     expect(onSubmit).toHaveBeenCalledOnce()
     expect(form().hasAttribute("data-expanded")).toBe(false)
   })
+})
+
+it("opens with a draft in one render, Send ready", () => {
+  let drawn = 0
+  const Counted = () => {
+    usePromptInput()
+    drawn++
+    return null
+  }
+  show(
+    <PromptInput defaultHasText>
+      <PromptInputTextarea value="A draft" onChange={() => {}} />
+      <PromptInputSubmit />
+      <Counted />
+    </PromptInput>
+  )
+  expect(host!.querySelector<HTMLButtonElement>('[data-slot="prompt-input-submit"]')!.disabled).toBe(false)
+  expect(drawn).toBe(1)
 })
 
 describe("a list open over the text", () => {

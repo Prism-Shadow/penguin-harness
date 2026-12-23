@@ -132,6 +132,7 @@ function PromptInput({
   maxFiles,
   onFilesRejected,
   defaultFiles,
+  defaultHasText = false,
   globalDrop = false,
   variant = "filled",
   inline = false,
@@ -165,6 +166,11 @@ function PromptInput({
   globalDrop?: boolean
   /** Files staged when the composer mounts (a restored draft). */
   defaultFiles?: File[]
+  /**
+   * The composer mounts with text in it (a restored draft): Send can be pressed from the first
+   * frame, without a second render.
+   */
+  defaultHasText?: boolean
   onSubmit?: (
     message: PromptInputMessage,
     event: React.FormEvent<HTMLFormElement>
@@ -183,7 +189,7 @@ function PromptInput({
       url: file.type.startsWith("image/") && typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : undefined,
     }))
   )
-  const [hasText, setHasText] = React.useState(false)
+  const [hasText, setHasText] = React.useState(defaultHasText)
   const [dragging, setDragging] = React.useState(false)
   const fileInputRef = React.useRef<HTMLInputElement>(null)
   const textareaRef = React.useRef<HTMLTextAreaElement | null>(null)

@@ -4401,6 +4401,7 @@ export function ChatInput({
               inline={!dictation.active && !tallDraft}
               expanded={expanded}
               onExpandedChange={setExpanded}
+              defaultHasText={text.trim() !== ""}
             >
               {commandLists}
               {headerChipsNode}
