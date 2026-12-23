@@ -40,6 +40,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
@@ -95,18 +96,20 @@ export function FileDropZone({ onFiles }: { onFiles: (files: File[]) => void }) 
     onFilesRef.current = onFiles;
   });
 
-  useEffect(() => {
-    const region = regionRef?.current;
-    if (!region) return;
+  // Before the paint: a file dropped in the frame in which the page comes is the page's too, or the
+  // browser would open it in place of the app. The region is around this and has its ref after it,
+  // so it is asked for when a drag is there.
+  useLayoutEffect(() => {
+    if (!regionRef) return;
     /** Is this node the chat area or inside it? A null relatedTarget (drag left the window) is not. */
     const within = (node: EventTarget | null): boolean =>
-      node instanceof Node && region.contains(node);
+      node instanceof Node && regionRef.current?.contains(node) === true;
     const apply = (signal: DragSignal, e: DragEvent, inside: boolean): DropRegionAction => {
       const action = dropRegionAction(signal, isFileDrag(e.dataTransfer?.types), inside);
       // dragover fires tens of times a second; only a real change is routed through state.
       if (activeRef.current !== action.active) {
         activeRef.current = action.active;
-        setActive(action.active ? region : null);
+        setActive(action.active ? regionRef.current : null);
       }
       if (action.claim) {
         e.preventDefault();
@@ -140,6 +143,7 @@ export function FileDropZone({ onFiles }: { onFiles: (files: File[]) => void }) 
       window.removeEventListener("dragleave", onDragLeave);
       window.removeEventListener("drop", onDrop);
       window.removeEventListener("dragend", onDragEnd);
+      if (!activeRef.current) return;
       activeRef.current = false;
       setActive(null);
     };
