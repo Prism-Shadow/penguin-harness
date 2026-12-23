@@ -336,8 +336,12 @@ export function before(
 export const reachesBack = ({ after = 0 }: SendingMark, items: readonly ChatItem[]): boolean =>
   items.some((item) => isSent(item) && (item.atMs ?? Infinity) <= after);
 
-/** Whether a post ended without an answer: the server may have the message all the same. */
-export const answerLost = (e: unknown): boolean => e instanceof ApiError && e.status === 0;
+/**
+ * Whether a call ended without the server's own answer: the connection ended, or a gateway or a
+ * server still starting spoke in its place. After a post it may have the message all the same.
+ */
+export const answerLost = (e: unknown): boolean =>
+  e instanceof ApiError && (e.status === 0 || (e.code === "not_the_server" && e.status >= 500));
 
 /** The Session a first message began, and the staged images and files that went along. */
 export interface Landed {

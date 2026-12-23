@@ -9,7 +9,8 @@
  *   can read the question before the message, which came over another connection.
  * - Given a server that started since, or one too old for keys, the transcript is read afresh and
  *   says so, or nobody can say.
- * - Given a server that is out of reach, the page asks until it answers, and stops when it is left.
+ * - Given a server that is out of reach or still starting, the page asks until it answers, and
+ *   stops when it is left.
  * - Given a first message, the question goes to the machine its new Session is on. Only a message
  *   in that Session's transcript says that it arrived: its row says "started" before the run has
  *   written anything, and a server that ends in between has lost the message.
@@ -97,12 +98,24 @@ describe("a message whose answer never came", () => {
     expect(await whereArrived(mark, HERE)).toEqual(landed);
   });
 
-  it("is asked for until the server is back, while the page is there", async () => {
+  it.each<[string, () => Response]>([
+    [
+      "is back",
+      () => {
+        throw new TypeError("Failed to fetch");
+      },
+    ],
+    [
+      "has started",
+      () =>
+        new Response("penguin-server is starting", {
+          status: 503,
+          headers: { "retry-after": "1" },
+        }),
+    ],
+  ])("is asked for until the server %s, while the page is there", async (_, down) => {
     taken = { sessionId: HERE };
     let there = true;
-    const down = () => {
-      throw new TypeError("Failed to fetch");
-    };
     server.answer(down);
     const fate = whereArrived(mark, HERE, () => there);
     await vi.advanceTimersByTimeAsync(20_000);
