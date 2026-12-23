@@ -8,6 +8,8 @@
  *   whether it starts a Task, waits in the queue, interrupts, starts a goal, steers the run or
  *   goes to a subagent.
  * - Given a Session stricter than what the page showed, the message leaves it as it is.
+ * - Given a Session on a mode a newer version wrote, which asks for everything here, a message
+ *   never puts it on a looser one, and one that names that mode is taken.
  * - Given a page that showed a sandbox stricter than the Session's, each half of it is held to; a
  *   member's message is not refused over the half that stays above the server's settings.
  * - Given a level this server cannot enforce, or a `noLooserThan` nobody can read, the message is
@@ -97,6 +99,16 @@ describe("a message sent beside a permission button", () => {
     };
     expect(await send("a Task", { noLooserThan })).toBe(202);
     expect(found).toEqual([{ approvalMode: "always-ask", mode: "read-only", network: "none" }]);
+  });
+
+  it.each([
+    ["allow-all", "ask-twice"],
+    ["ask-twice", "ask-twice"],
+    ["deny-all", "deny-all"],
+  ])("a Session on a mode only a newer version knows, shown %s, runs on %s", async (shown, on) => {
+    session({ approvalMode: "ask-twice" as "always-ask" });
+    expect(await send("a Task", { noLooserThan: { approvalMode: shown } })).toBe(202);
+    expect(found).toMatchObject([{ approvalMode: on }]);
   });
 
   it("holds each half of the sandbox to what was shown, above the settings or not", async () => {
