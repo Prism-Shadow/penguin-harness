@@ -7,7 +7,14 @@
  * The popup's size is settled as it opens (use-model-picker.ts): searching or choosing another
  * provider changes what is in it, and nothing around it moves.
  */
-import { useSyncExternalStore, type ReactElement, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useMemo,
+  useSyncExternalStore,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import type { ModelInfo } from "@prismshadow/penguin-server/api";
 import {
   Dialog,
@@ -20,7 +27,7 @@ import {
   SheetTitle,
   cn,
 } from "@prismshadow/penguin-kit";
-import { ModelPickerPanel } from "./model-picker-panel";
+import { ModelPickerPanel, type ModelPickerPanelProps } from "./model-picker-panel";
 import { useModelPicker, type ModelPicker, type ModelPickerOptions } from "./use-model-picker";
 
 /** Narrower than this the picker's two columns do not fit: it is a sheet. */
@@ -34,16 +41,29 @@ function onNarrow(changed: () => void) {
   return () => media.removeEventListener("change", changed);
 }
 
+/** What the popup itself depends on; everything else in the picker happens inside it. */
+interface Frame {
+  settled: ModelPicker["settled"];
+  solo: boolean;
+  keyed: boolean;
+}
+
 /** The popup's width, and its height as it opened: never more than there is room for. */
-const widthOf = (picker: ModelPicker) =>
-  // The names keep their size where a theme packs closer.
-  picker.solo || !picker.catalog.keyed
-    ? "w-[max(calc(var(--spacing)*96),24rem)]"
+const widthOf = ({ solo, keyed }: Frame) =>
+  // The names keep their size where a theme packs closer; the narrow one holds the thinking level
+  // on one line in English too.
+  solo || !keyed
+    ? "w-[max(calc(var(--spacing)*104),26rem)]"
     : "w-[max(calc(var(--spacing)*140),35rem)]";
-const heightOf = (picker: ModelPicker, layout: "popup" | "sheet", around: number, room: string) =>
-  picker.settled === null || !picker.catalog.keyed
+const heightOf = (
+  { settled, keyed }: Frame,
+  layout: "popup" | "sheet",
+  around: number,
+  room: string,
+) =>
+  settled === null || !keyed
     ? undefined
-    : { height: `min(calc(var(--spacing) * ${picker.settled[layout] + around}), ${room})` };
+    : { height: `min(calc(var(--spacing) * ${settled[layout] + around}), ${room})` };
 
 interface ModelPickerPopupProps extends ModelPickerOptions {
   open: boolean;
@@ -59,7 +79,33 @@ interface ModelPickerPopupProps extends ModelPickerOptions {
   foot?: ReactNode;
 }
 
-export function ModelPickerPopup({
+const Picker = createContext<ModelPicker | null>(null);
+
+/**
+ * The picker's state stays above the popup and reaches the panel past it, so an arrow key or a
+ * letter draws what is in the popup and leaves the popup, its place and its button alone.
+ */
+export function ModelPickerPopup(props: ModelPickerPopupProps) {
+  const narrow = useSyncExternalStore(onNarrow, narrowNow, () => false);
+  const picker = useModelPicker(props);
+  const { settled, solo, reset } = picker;
+  const { keyed } = picker.catalog;
+  const popup = useMemo(
+    () => <PickerFrame {...props} narrow={narrow} frame={{ settled, solo, keyed }} reset={reset} />,
+    [props, narrow, settled, solo, keyed, reset],
+  );
+  return <Picker value={picker}>{popup}</Picker>;
+}
+
+function PanelInPopup(props: Omit<ModelPickerPanelProps, "picker">) {
+  const picker = useContext(Picker);
+  return picker === null ? null : <ModelPickerPanel {...props} picker={picker} />;
+}
+
+function PickerFrame({
+  narrow,
+  frame,
+  reset,
   open,
   onOpenChange,
   title,
@@ -69,16 +115,13 @@ export function ModelPickerPopup({
   align = "start",
   foot,
   ...options
-}: ModelPickerPopupProps) {
-  const narrow = useSyncExternalStore(onNarrow, narrowNow, () => false);
-  const picker = useModelPicker({ ...options, open });
+}: ModelPickerPopupProps & { narrow: boolean; frame: Frame; reset: () => void }) {
   const layout = narrow ? "sheet" : "popup";
   const closed = (next: boolean) => {
-    if (!next) picker.reset();
+    if (!next) reset();
   };
   const panel = (
-    <ModelPickerPanel
-      picker={picker}
+    <PanelInPopup
       layout={layout}
       {...options}
       foot={foot}
@@ -88,7 +131,7 @@ export function ModelPickerPopup({
   );
   // The search box, and at the foot what the host adds or, under the providers, the way to the
   // Models page.
-  const around = 11 + (foot || (options.stay !== true && !narrow && !picker.solo) ? 11 : 0);
+  const around = 11 + (foot || (options.stay !== true && !narrow && !frame.solo) ? 11 : 0);
   const sheet = (
     <Sheet open={open && narrow} onOpenChange={onOpenChange} onOpenChangeComplete={closed}>
       <SheetContent
@@ -96,7 +139,7 @@ export function ModelPickerPopup({
         showCloseButton={false}
         // The list says what it hides, so the sheet's own hint for that goes.
         className="gap-0 overflow-hidden rounded-t-xl p-0 after:hidden"
-        style={heightOf(picker, layout, around + (picker.solo ? 1 : 12), "88dvh")}
+        style={heightOf(frame, layout, around + (frame.solo ? 1 : 12), "88dvh")}
         initialFocus={() => firstFocus("sheet-content")}
       >
         <SheetTitle className="sr-only">{title}</SheetTitle>
@@ -113,9 +156,9 @@ export function ModelPickerPopup({
             // Opened many times a day, it only fades, as the command palette does.
             className={cn(
               "gap-0 overflow-hidden p-0 [--motion-from-scale:1] after:hidden sm:max-w-none",
-              widthOf(picker),
+              widthOf(frame),
             )}
-            style={heightOf(picker, layout, around, "100dvh - 2rem")}
+            style={heightOf(frame, layout, around, "100dvh - 2rem")}
             initialFocus={() => firstFocus("dialog-content")}
           >
             <DialogTitle className="sr-only">{title}</DialogTitle>
@@ -136,9 +179,9 @@ export function ModelPickerPopup({
           align={align}
           className={cn(
             "max-w-[calc(100vw-2rem)] gap-0 overflow-hidden rounded-xl p-0",
-            widthOf(picker),
+            widthOf(frame),
           )}
-          style={heightOf(picker, layout, around, "var(--available-height)")}
+          style={heightOf(frame, layout, around, "var(--available-height)")}
         >
           {panel}
         </PopoverContent>
