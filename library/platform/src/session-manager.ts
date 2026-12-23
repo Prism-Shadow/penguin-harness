@@ -1014,11 +1014,14 @@ export class SessionManager {
   /**
    * Messages no run is going to deliver any more, waiting for the composer to take them back (see
    * RuntimeEntry.returnedSteering). A Session that is not loaded answers with what its queues left
-   * behind; settle those first ({@link settleQueued}).
+   * behind; settle those first ({@link settleQueued}). Only what `by`, the signed-in person who
+   * asks, may take back: nobody else is shown it.
    */
-  returnedSteeringOf(sessionId: string): PendingSteeringInfo[] {
+  returnedSteeringOf(sessionId: string, by: string | undefined): PendingSteeringInfo[] {
     const entry = this.entries.get(sessionId);
-    return (entry?.returnedSteering ?? this.leftBehind(sessionId)).map((p) => p.info);
+    return (entry?.returnedSteering ?? this.leftBehind(sessionId))
+      .filter((p) => belongsTo(p, by))
+      .map((p) => p.info);
   }
 
   /**

@@ -344,7 +344,7 @@ describe("steer route", () => {
     // Off the queue (nothing is going to deliver it now) but not gone: handed back, under the
     // same id, so the composer can take it from there.
     expect(t.deps.manager.pendingSteeringOf(SID)).toEqual([]);
-    expect(t.deps.manager.returnedSteeringOf(SID)).toEqual([queued]);
+    expect(t.deps.manager.returnedSteeringOf(SID, "steerer")).toEqual([queued]);
 
     // And the recall returns the whole message, attachment included, exactly as a queued one
     // would have — this is what puts it back in the input box.
@@ -355,7 +355,7 @@ describe("steer route", () => {
       images: [],
       files: [{ fileName: "notes.txt", dataUrl: data }],
     });
-    expect(t.deps.manager.returnedSteeringOf(SID)).toEqual([]);
+    expect(t.deps.manager.returnedSteeringOf(SID, "steerer")).toEqual([]);
 
     // Taken once only: a second attempt (another tab racing the same handback) is a 409.
     const again = await api.delete(`/api/sessions/${SID}/steer/${queued!.id}`);
@@ -396,7 +396,7 @@ describe("steer route", () => {
 
     // Shifted out by the delivery, so the run had nothing left to hand back.
     expect(t.deps.manager.pendingSteeringOf(sid2)).toEqual([]);
-    expect(t.deps.manager.returnedSteeringOf(sid2)).toEqual([]);
+    expect(t.deps.manager.returnedSteeringOf(sid2, "steerer")).toEqual([]);
   });
 
   it("recall after delivery → 409 not_pending; the mirror entry is left for the stream shift to retire", async () => {

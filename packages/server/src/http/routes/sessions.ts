@@ -20,6 +20,7 @@ import type {
   SessionDrivers,
   SessionIndex,
   SessionOrigins,
+  PendingSteeringInfo,
 } from "@prismshadow/penguin-library-session";
 import type {
   Access,
@@ -513,6 +514,20 @@ async function recalledResponse(recall: RecallStore): Promise<RecalledMessageRes
 /** Who asks, unless it is the local API token, which acts for nobody in particular. */
 const signedIn = (c: Context<AppEnv>): string | undefined =>
   c.var.sessionVia === "token" ? undefined : c.var.user.userId;
+
+/**
+ * A Session's server event for one reader: of the messages no run delivered, a state names all, and
+ * the reader is told of their own (`own`) alone.
+ */
+function withOwnReturned(data: string, own: () => readonly PendingSteeringInfo[]): string {
+  if (!data.includes('"returnedSteering"')) return data;
+  const event = JSON.parse(data) as ServerEvent;
+  if (event.type !== "task_state" || event.returnedSteering === undefined) return data;
+  const { returnedSteering, ...state } = event;
+  const ids = new Set(own().map((message) => message.id));
+  const left = returnedSteering.filter((message) => ids.has(message.id));
+  return JSON.stringify(left.length > 0 ? { ...state, returnedSteering: left } : state);
+}
 
 /** The message as the composer sent it, its files read from the disk and left there. */
 async function messageOf(recall: RecallStore): Promise<RecalledMessageResponse> {
@@ -1280,7 +1295,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     // caused by a stale running/idle in the list; followed by replaying all still-pending
     // approval requests.
     const pendingSteering = deps.manager.pendingSteeringOf(row.sessionId);
-    const returnedSteering = deps.manager.returnedSteeringOf(row.sessionId);
+    const returnedSteering = deps.manager.returnedSteeringOf(row.sessionId, signedIn(c));
     const pendingFollowUps = deps.manager.pendingFollowUpsOf(row.sessionId);
     const subagents = deps.manager.subagentsOf(row.sessionId);
     const initialEvents: ServerEvent[] = [
@@ -1312,6 +1327,8 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       initialEvents,
       // The Web App's own stream: images go as links, not as the bytes (stream-images.ts).
       imageLinks: { images: streamImagesOf(channel), sessionId: row.sessionId },
+      serverEventData: (data) =>
+        withOwnReturned(data, () => deps.manager.returnedSteeringOf(row.sessionId, signedIn(c))),
       revocation: streamRevocation(c, c.var.user, deps),
       authorize: () => {
         resolveSession(c);
