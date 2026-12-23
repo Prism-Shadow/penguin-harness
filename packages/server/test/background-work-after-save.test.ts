@@ -29,7 +29,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import type { AmspRecord } from "@prismshadow/penguin-core";
+import type { AmspRecord, BackgroundSubagentInfo } from "@prismshadow/penguin-core";
 import { parseBackgroundTaskDoneMessage } from "@prismshadow/penguin-core";
 import type { SessionManager } from "@prismshadow/penguin-library-platform/session-manager";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -405,7 +405,7 @@ it("the Agent reaches a subagent that runs on after a save, and there is one of 
 });
 
 /** A second subagent, and a save; then the first one ends, and its report starts a Task on the new runtime. */
-async function reportBesideAnother(): Promise<{ subagentId?: string; sessionId: string }> {
+async function reportBesideAnother(): Promise<BackgroundSubagentInfo> {
   const [first] = (await manager()).subagentsOf(parent);
   script.set("AND ANOTHER", () =>
     toolCall("other", "run_subagent", { prompt: "CHILD OTHER", run_in_background: true }),
@@ -436,7 +436,7 @@ it.each([
   await idle();
   const begun = (
     await t.deps.traceService.readMessages("default_project", "default_agent", other.sessionId)
-  ).filter(({ payload }) => payload.type === "task_begin");
+  ).filter(({ payload }) => (payload as { type?: string }).type === "task_begin");
   expect(begun).toHaveLength(1);
 });
 
@@ -568,7 +568,8 @@ await import(${JSON.stringify(fixture)});`,
   await launch(WORK["a command finishes"]);
   script.set("AND A SUBAGENT", WORK["a subagent completes"].launch);
   await task("AND A SUBAGENT");
-  await expect.poll(serversAlive, "the parent's and the subagent's").toEqual([true, true]);
+  // The parent's and the subagent's.
+  await expect.poll(serversAlive).toEqual([true, true]);
   await save(2);
   await expect.poll(serversAlive).toEqual([false, true, false, true]);
   WORK["a subagent completes"].end();

@@ -26,8 +26,6 @@ function payloads(records: readonly AmspRecord[]) {
     );
 }
 const project = "default_project";
-/** An input_subagent wait longer than any child round here takes, even on a loaded machine. */
-const ROUND_WINDOW_MS = 30000;
 const agent = "default_agent";
 /** One MMSP usage bucket of `n` text Tokens (MMSP 0.6.0 splits every bucket by modality). */
 const text = (n: number) => ({ text: n, image: 0, video: 0, audio: 0, tool: 0 });
@@ -99,8 +97,11 @@ it("addresses and stops original child Sessions by true ID across authorized par
     const url = "/api/sessions/" + parent;
     async function task(key: string, name: string, args: Record<string, unknown>, from = url) {
       pending.set(key, { name, args });
-      const res = await client.post(from + "/tasks", { input: [{ type: "text", text: key }] });
-      expect(res.status, await res.clone().text()).toBeLessThan(300);
+      // Refused while a turn runs that a subagent's report started just before.
+      const input = [{ type: "text", text: key }];
+      await expect
+        .poll(async () => (await client.post(from + "/tasks", { input })).status)
+        .toBeLessThan(300);
       await expect
         .poll(
           async () => ({
@@ -168,10 +169,6 @@ it("addresses and stops original child Sessions by true ID across authorized par
       await task("PARENT_" + step, "input_subagent", {
         subagent_id: step === "FULL_ID" ? ids[index] : handles[index],
         prompt: marker,
-        // The window outlasts the child's whole round, so the round always ends inside the
-        // call: a round that outlived it would report back later and start a parent turn
-        // that races the next post.
-        yield_time_ms: ROUND_WINDOW_MS,
       });
       const actual = await trace(ids[index]!);
       expect(payloads(actual).some((r) => r.role === "user" && r.text?.includes(marker))).toBe(
@@ -194,7 +191,6 @@ it("addresses and stops original child Sessions by true ID across authorized par
         {
           subagent_id: address,
           prompt: marker,
-          yield_time_ms: ROUND_WINDOW_MS,
         },
         "/api/sessions/" + otherId,
       );
@@ -285,7 +281,6 @@ it("addresses and stops original child Sessions by true ID across authorized par
     await task("PARENT_PREFIXED", "input_subagent", {
       subagent_id: "subagent-" + handles[0],
       prompt: "DELIVERY_PREFIXED_HANDLE",
-      yield_time_ms: ROUND_WINDOW_MS,
     });
     expect(
       payloads(await trace(ids[0]!)).some(
