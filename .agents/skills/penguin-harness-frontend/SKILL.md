@@ -137,8 +137,8 @@ before any request. The helpers decide, so a call site never does:
   to fold for it (`keepDockBack` in `packages/web/src/web-app/app-layout.tsx`). A figure that arrives or
   grows pushes no button aside.
 - **The folded sidebar carries navigation only** (owner, 2026-10-03): the open one's own rows as their
-  icons, which never move, and one way back to the last conversation. No mode switch of its own; that is
-  in the Project switcher's menu.
+  icons, which never move, and one way back to the last conversation. In company mode the all-hands
+  channel stands there instead. No mode switch of its own; that is in the Project switcher's menu.
 - **Every scroll container is a containing block** (`packages/web/src/styles.css`). Leave it so, or an
   absolute child gives the shell a second scrollbar. That bug shipped three times.
 
