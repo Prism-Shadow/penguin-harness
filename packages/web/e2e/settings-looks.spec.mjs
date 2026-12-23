@@ -539,22 +539,30 @@ for (const width of [1440, 1024, 390]) {
       page,
     }) => {
       await open(page, "keyboard", { width, textSize });
-      const cards = await page
-        .locator(`${PAGE} [data-slot=inset-group]`)
-        .evaluateAll((all) =>
-          all.map((card) =>
-            [...card.querySelectorAll("[data-slot=item]")].map(
-              (row) => row.getBoundingClientRect().height,
-            ),
+      const cards = await page.locator(`${PAGE} [data-slot=inset-group]`).evaluateAll((all) =>
+        all.map((card) => ({
+          heights: [...card.querySelectorAll("[data-slot=item]")].map(
+            (row) => row.getBoundingClientRect().height,
           ),
-        );
-      expect(cards.flat().length).toBeGreaterThan(10);
-      for (const heights of cards)
+          wraps: [...card.querySelectorAll("[data-slot=item-description]")].some(
+            (words) =>
+              words.getBoundingClientRect().height >
+              1.5 * parseFloat(getComputedStyle(words).lineHeight),
+          ),
+        })),
+      );
+      expect(cards.flatMap((card) => card.heights).length).toBeGreaterThan(10);
+      for (const { heights } of cards)
         expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(1);
-      // On a phone the keys take room from the text, or stand under it, and one card can be taller
-      // as a whole. Where there is room the cards agree too.
-      if (width > 390)
-        expect(Math.max(...cards.flat()) - Math.min(...cards.flat())).toBeLessThan(1);
+      // Beside the sidebar at 1024 px the largest text has no room for the longest line of words:
+      // its card is taller as a whole. Everywhere else past a phone every line is whole.
+      if (width > 390 && !(width === 1024 && textSize === "xl"))
+        expect(cards.some((card) => card.wraps)).toBe(false);
+      // On a phone the keys take room from the text too. The cards whose words are whole agree.
+      if (width > 390) {
+        const rows = cards.filter((card) => !card.wraps).flatMap((card) => card.heights);
+        expect(Math.max(...rows) - Math.min(...rows)).toBeLessThan(1);
+      }
     });
   }
 }
