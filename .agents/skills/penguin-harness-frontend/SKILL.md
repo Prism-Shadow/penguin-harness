@@ -187,6 +187,10 @@ before any request. The helpers decide, so a call site never does:
 - A key press renders the field and what shows its value, never the list or the conversation beside it.
 - A change renders only what shows it. Setting a value to what it already is, or a refetch that returns
   the same, renders nothing.
+- What is closed or unchanged asks for no render from a layout effect, its cleanup or a ref: React then
+  runs all late effects of the arriving page and that render in the commit's own frame, not in the next.
+  In a CPU profile it is `performSyncWorkOnRoot` under `commitRoot`, and
+  `packages/web/e2e/switch-quiet-commit.spec.mjs` names who asked.
 - A long list draws what is in view: `content-visibility` with the height its rows will have
   (`library/session/src/web/session-list/gradual-rows.tsx`), or the kit's `MessageScroller` and `LogView`.
 - An attribute that turns on a large wrapper can have everything below it styled again.
