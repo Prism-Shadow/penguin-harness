@@ -350,11 +350,17 @@ for (const [platform, locale, textSize] of [
         await shoot(width);
       if (cut === null) return;
       // The whole of a title that is cut is there when it is pointed at.
-      await app
+      const title = app
         .locator("[data-session-toolbar] h1, .pk-page-header h1")
         .filter({ visible: true })
-        .first()
-        .hover({ timeout: 15_000 });
+        .first();
+      // As a hand comes, in more than one move: a cut line draws itself anew at the first one, to have
+      // its hint, and a pointer that then never moves again is not over the new line.
+      await title.hover({ position: { x: 12, y: 8 }, timeout: 15_000 });
+      await app.evaluate(
+        () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+      );
+      await title.hover({ timeout: 15_000 });
       await expect
         .soft(
           app.locator('[data-slot="tooltip-content"]', { hasText: cut.text }).first(),
