@@ -38,6 +38,11 @@ export interface FloeStrings {
     name: string;
     running: string;
     outcome: { improved: string; kept: string; rolled_back: string };
+    /** Under the outcome of an upgrade that was taken back after the report. */
+    undone: string;
+    undoneTag: string;
+    /** Opens the points, the check and the causes behind the outcome. */
+    details: string;
     phase: { baseline: string; review: string; optimize: string; verify: string };
     /** What the run is doing now, in one sentence. */
     doing: { baseline: string; review: string; optimize: string; verify: string };
@@ -53,13 +58,13 @@ export interface FloeStrings {
     score: string;
     agent: string;
     unchanged: string;
-    learned: string;
     skill: string;
     agentsMd: string;
     chart: string;
     axis: string;
     /** Before the criteria a reader can add to the chart, one at a time. */
     compare: string;
+    compareNone: string;
     criterion: string;
     change: string;
     outOf: (max: string) => string;
@@ -75,8 +80,10 @@ export interface FloeStrings {
     byJudges: (kept: boolean) => string;
     /** Over a table in which nothing was measured. A run that kept its version had reviewers only. */
     allOpinion: (kept: boolean) => string;
-    /** Under such a score: no test was possible, or the report only shows that none was run. */
-    noTest: (possible: boolean) => string;
+    /**
+     * Under such a score. No test was possible, or the report only shows that none was run.
+     */
+    opinion: (kept: boolean, testPossible: boolean) => string;
     sibling: string;
     retest: string;
     checkPassed: string;
@@ -125,6 +132,9 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
       name: "Self-evolution",
       running: "Running",
       outcome: { improved: "Upgraded", kept: "Unchanged", rolled_back: "Rolled back" },
+      undone: "This upgrade was undone later. The report shows the run as it was.",
+      undoneTag: "Undone",
+      details: "Details",
       phase: { baseline: "Answer", review: "Review", optimize: "Learn", verify: "Retest" },
       doing: {
         baseline: "Doing the task properly first",
@@ -146,12 +156,12 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
       score: "Blind score",
       agent: "Agent version",
       unchanged: "not changed",
-      learned: "Learned",
       skill: "Skill",
       agentsMd: "Standing rule",
       chart: "Score by version",
       axis: "Share of full marks, %",
       compare: "Compare with",
+      compareNone: "None",
       criterion: "Criterion",
       change: "Change",
       outOf: (max) => `of ${max}`,
@@ -166,7 +176,8 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
           : `Measured: every version ran the same ${trials} trials`,
       byJudges: (kept) => `Scored by ${kept ? "reviewers" : "judges"}`,
       allOpinion: (kept) => `All points are the ${kept ? "reviewers'" : "judges'"} opinion`,
-      noTest: (possible) => (possible ? "No test was run" : "No test could be run"),
+      opinion: (kept, testPossible) =>
+        `All points are the ${kept ? "reviewers'" : "judges'"} opinion. ${testPossible ? "No test was run." : "No test could be run."}`,
       sibling: "Checked on another task",
       retest: "Second independent retest",
       checkPassed: "Passed",
@@ -210,6 +221,9 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
       name: "自进化",
       running: "进行中",
       outcome: { improved: "已升级", kept: "未改动", rolled_back: "已退回" },
+      undone: "这次升级后来已撤销，报告保留当时的记录。",
+      undoneTag: "已撤销",
+      details: "详情",
       phase: { baseline: "作答", review: "评审", optimize: "学习", verify: "复测" },
       doing: {
         baseline: "先认真完成一遍任务",
@@ -229,12 +243,12 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
       score: "盲评总分",
       agent: "智能体版本",
       unchanged: "未变",
-      learned: "学到",
       skill: "Skill",
       agentsMd: "长期规则",
       chart: "各版本得分",
       axis: "得分占满分的比例，%",
       compare: "对照",
+      compareNone: "无",
       criterion: "指标",
       change: "变化",
       outOf: (max) => `满分 ${max}`,
@@ -247,7 +261,8 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
         trials === undefined ? "实测" : `实测：每个版本都跑同样的 ${trials} 道测试`,
       byJudges: (kept) => `由${kept ? "复核者" : "评委"}打分`,
       allOpinion: (kept) => `得分全部是${kept ? "复核者" : "评委"}的判断`,
-      noTest: (possible) => (possible ? "没有运行测试" : "没有可运行的测试"),
+      opinion: (kept, testPossible) =>
+        `得分全部是${kept ? "复核者" : "评委"}的判断，${testPossible ? "没有运行测试" : "没有可运行的测试"}。`,
       sibling: "换一道同类题检查",
       retest: "第二次独立复测",
       checkPassed: "通过",

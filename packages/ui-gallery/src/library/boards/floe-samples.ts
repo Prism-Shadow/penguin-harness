@@ -19,6 +19,8 @@ export interface EvolutionSample {
   id: string;
   caption: string;
   reply: string;
+  /** The conversation shows that the upgrade was taken back after the report. */
+  undone?: boolean;
 }
 
 export function evolutionSamples(t: FloeStringsTable): EvolutionSample[] {
@@ -60,9 +62,25 @@ export function evolutionSamples(t: FloeStringsTable): EvolutionSample[] {
 ${reportButtons(t, true)}`,
     },
     {
+      id: "undone",
+      caption: t.undone,
+      undone: true,
+      reply: `<Evolution phase="done" outcome="improved" agent={{ from: 4, to: 5 }} versions={["V1", "V2"]}
+  scores={${scores([
+    [60, 100],
+    [0, 40],
+    [40, 40],
+    [20, 20],
+  ])}}
+  ${check(70, 85)} ${causes} ${lesson} />
+
+${reportButtons(t, true)}`,
+    },
+    {
       id: "rolled-back",
       caption: t.rolledBack,
       reply: `<Evolution phase="done" outcome="rolled_back" agent={{ from: 4, to: 4 }} versions={["V1", "V2", "V3"]}
+  rejected={${js(t.rolledBackReasons.map((reason, i) => ({ version: `V${i + 2}`, reason })))}}
   scores={${scores(
     [
       [62, 58, 60],

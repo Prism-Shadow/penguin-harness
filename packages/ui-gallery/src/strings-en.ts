@@ -1624,7 +1624,12 @@ export const en: GalleryStrings = {
       evolutionHint:
         "Each way a run can end, and how it looks while it goes on. The scores are made up for this board, not from a real run.",
       improved: "Upgraded",
+      undone: "Upgraded, and undone later",
       rolledBack: "The score did not rise: rolled back",
+      rolledBackReasons: [
+        "Scored 58, against 62 without the lesson",
+        "Scored 60, against 62 without the lesson",
+      ],
       attemptsApart: "Two attempts, the second lower still",
       attemptsTied: "Two attempts that scored the same",
       attemptsLevel: "Two attempts that scored what the old version did",

@@ -8,7 +8,7 @@
  *   reply pipeline, a page with no conversation its own light one. Without a provider the text is
  *   set as plain paragraphs, so this module pulls in no Markdown stack of its own.
  */
-import { createContext, useContext } from "react";
+import { createContext, useContext, useSyncExternalStore } from "react";
 import type { ComponentType, ReactElement, ReactNode } from "react";
 import { useA2uiActions } from "../a2ui/actions";
 import type { A2uiActions } from "../a2ui/actions";
@@ -58,6 +58,15 @@ export type FloeHost = A2uiActions;
 
 export function useFloeHost(): FloeHost {
   return useA2uiActions();
+}
+
+const never = () => () => {};
+
+/** What came of a message the reader sent after this reply, or undefined while nothing did. */
+export function useLaterResult(text: string | undefined): string | undefined {
+  const { later } = useFloeHost();
+  const read = () => (text === undefined ? undefined : later?.resultOf(text));
+  return useSyncExternalStore(later?.subscribe ?? never, read, read);
 }
 
 /** The blocks' own words in the reply's language. */

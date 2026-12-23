@@ -20,10 +20,11 @@ import { Chart } from "./chart";
 import { FloeCallout, FloeDetails, FloeTabs } from "./containers";
 import { FloeChoice, FloeInput, FloeSelect, FloeSlider, FloeToggle } from "./controls";
 import { EvolutionCard, EvolutionPending } from "./evolution/evolution-card";
+import { tookBack } from "./evolution/evolution-model";
 import { Evidence, hasEvidence } from "./evidence";
 import { flowGroups, holdsPlates } from "./flow";
 import type { FlowGroup } from "./flow";
-import { useFloeHost, useFloeMarkdown } from "./host";
+import { useFloeHost, useFloeMarkdown, useLaterResult } from "./host";
 import { Plate, useFloeDepth } from "./plate";
 import type { RevealArrival } from "../prose/stream-arrivals";
 import { useFloeScope } from "./scope";
@@ -232,38 +233,48 @@ function draw(
     case "Button":
       return <FloeButton {...block.props} />;
     case "Evolution":
-      return (
-        <EvolutionCard
-          {...block.props}
-          busy={busy}
-          {...(actions !== undefined && actions.length > 0
-            ? {
-                actions: actions.map((button, i) => (
-                  <ReportButton key={button.id} node={button} quiet={i > 0} />
-                )),
-              }
-            : {})}
-        />
-      );
+      return <Report {...block.props} busy={busy} buttons={actions ?? []} />;
     case "State":
       return null;
   }
 }
 
-/** A report's button: the first is the one asked for, the ones after it are quieter. */
-const ReportButton = memo(function ReportButton({
-  node,
-  quiet,
-}: {
-  node: FloeElement;
-  quiet: boolean;
-}) {
+/** A report and its buttons, the undo among them closed once the conversation shows it was done. */
+function Report({
+  buttons,
+  ...props
+}: FloePropsMap["Evolution"] & { busy: boolean; buttons: readonly FloeElement[] }) {
   const { scope } = useFloeScope();
-  const { props, hidden } = resolveProps(node, scope);
-  return hidden || props === null ? null : (
-    <FloeButton {...(props as FloePropsMap["Button"])} quiet={quiet} />
+  const shown = buttons.flatMap((node) => {
+    const { props: button, hidden } = resolveProps(node, scope);
+    return hidden || button === null
+      ? []
+      : [{ id: node.id, ...(button as FloePropsMap["Button"]) }];
+  });
+  // The one that names its run (`anytime`) is the undo, and only an upgrade has one.
+  const undo =
+    props.outcome === "improved" ? shown.find(({ anytime }) => anytime === true)?.send : undefined;
+  const undone = tookBack(useLaterResult(undo));
+  return (
+    <EvolutionCard
+      {...props}
+      undone={undone}
+      {...(shown.length > 0
+        ? {
+            // The first is the one asked for, the ones after it are quieter.
+            actions: shown.map(({ id, ...button }, i) => (
+              <FloeButton
+                key={id}
+                {...button}
+                quiet={i > 0}
+                spent={undone && button.send === undo}
+              />
+            )),
+          }
+        : {})}
+    />
   );
-});
+}
 
 function Toned({ tone, children }: { tone: keyof typeof TONE_INK; children: string }) {
   return <span className={TONE_INK[tone]}>{children}</span>;

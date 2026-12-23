@@ -126,6 +126,26 @@ test("a self-evolution report keeps its buttons in the card", async ({ page }) =
   await expect(composer(page)).toHaveValue("");
   await report.getByRole("button", { name: "Undo this upgrade" }).click();
   await expect(composer(page)).toHaveValue("Undo this upgrade");
+
+  // The command's own output is what closes it: the mock runs what follows the button's words.
+  const printed = "Undone: the Agent is back at version 4 (it was 5).";
+  await send(page, `Undo this upgrade files rewrite test echo '${printed}'`);
+  await expect(page.getByText("The file was rewritten.")).toBeVisible({ timeout: 30_000 });
+  await expect(report).toContainText("后来已撤销");
+  await expect(report.getByRole("button", { name: "Undo this upgrade" })).toBeDisabled();
+  await page.reload();
+  await expect(report).toContainText("后来已撤销");
+});
+
+test("a report's evidence is one key press away", async ({ page }) => {
+  await openChat(page, "floedetails");
+  await send(page, "floe reply evolution");
+  const report = block(page, "Evolution");
+  await expect(report).toContainText("v5", { timeout: 30_000 });
+  await expect(report).not.toContainText("Used the statewide floor");
+  await report.getByRole("button", { name: "详情" }).press("Enter");
+  await expect(report).toContainText("Used the statewide floor");
+  await expect(report.getByRole("table")).toContainText("Amount owed");
 });
 
 test("a subagent's panel draws the same card", async ({ page }) => {
