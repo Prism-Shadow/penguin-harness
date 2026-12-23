@@ -6,6 +6,8 @@
  * - A state, a title or a new conversation draws its own folder; a list read again that says the
  *   same draws none.
  * - A folded one is drawn for none of its conversations, and folds away with the rows it had.
+ * - A folder that a change reaches out of view draws the row that changed, and no other row: its
+ *   list stands still there, which is no news for the rows.
  * - What all rows are drawn from (a pin, what was read, a drag) draws every folder.
  * - A folder that was not drawn for a while still acts on the list as it is now: its fold keeps
  *   the other folds, its menu names what the list holds by then.
@@ -159,9 +161,15 @@ function List({ mode = "workspace", rows, over = {} }: World) {
     ? h("div", null, renderMainGroupByAgent(list))
     : h("div", null, ...renderMainGroupByWorkspace(list).map((section) => section.body));
 }
+/** The rows drawn since the last look: each asks for its contributed marks as it is drawn. */
+const rowsDrawn: string[] = [];
+const rowsNow = () => [...new Set(rowsDrawn.splice(0))].sort();
 const EXTENSIONS = {
   rows: { sessionEntries: [], workspaceEntries: [] } as never,
-  marks: () => ({}),
+  marks: (s: SessionInfo) => {
+    rowsDrawn.push(s.sessionId);
+    return {};
+  },
 };
 const page = (world: World) =>
   h(
@@ -176,6 +184,7 @@ const withRow = (sessionId: string, over: Partial<SessionInfo>) =>
 
 beforeEach(() => {
   drawn.length = 0;
+  rowsDrawn.length = 0;
   blocks.clear();
   deleting.mockReset();
   // jsdom has none, and a list that changed asks for reduced motion.
@@ -206,6 +215,29 @@ describe.each([
     await view.rerender(page({ mode, rows: [...ROWS(), row("c3", "c")] }));
     expect(drawnNow()).toEqual([keyOf("b"), keyOf("c")]);
     expect(view.container.textContent).toContain("c3");
+  });
+
+  it("draws the row that changed, and no other, as its folder goes out of view and back", async () => {
+    const rows = ROWS();
+    const view = await mount(page({ mode, rows }));
+    const list = [...view.container.querySelectorAll("[data-session-rows]")][1]!;
+    expect(list.textContent).toContain("b1");
+    const scrolled = (skipped: boolean) =>
+      run(() =>
+        list.dispatchEvent(
+          Object.assign(new Event("contentvisibilityautostatechange"), { skipped }),
+        ),
+      );
+    for (const [skipped, title] of [
+      [true, "out of view"],
+      [false, "in view"],
+    ] as const) {
+      await scrolled(skipped);
+      rowsNow();
+      const next = rows.map((s) => (s.sessionId === "b1" ? { ...s, title } : s));
+      await view.rerender(page({ mode, rows: next }));
+      expect(rowsNow()).toEqual(["b1"]);
+    }
   });
 
   it("draws nothing for a list read again that says the same", async () => {

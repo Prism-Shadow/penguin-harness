@@ -31,17 +31,15 @@ type RowBaseProps = Omit<
 /**
  * Per-row active subscription bridge: clicking a row flips only the two affected rows'
  * `useSyncExternalStore` boolean without re-rendering MainSidebar, groups, MotionList, or
- * sibling rows. Forwards `ref` to `SidebarSessionRow` for MotionList popLayout exits. In a long
- * list that just opened it keeps its place until its turn to be drawn comes (gradual-rows.tsx).
+ * sibling rows. In a long list that just opened it keeps its place until its turn to be drawn
+ * comes (gradual-rows.tsx).
  */
 const LiveSidebarSessionRow = memo(function LiveSidebarSessionRow({
-  ref,
   activeSessionStore,
   sessionSeen,
   s,
   ...rest
 }: RowBaseProps & {
-  ref?: Ref<HTMLElement>;
   activeSessionStore: SidebarActiveSessionStore;
   sessionSeen: Parameters<typeof sessionRowActivity>[1];
 }) {
@@ -54,18 +52,22 @@ const LiveSidebarSessionRow = memo(function LiveSidebarSessionRow({
   // the whole transition sequence is testable without a DOM.
   const activity = sessionRowActivity(s, sessionSeen, active ? s.sessionId : null);
   const { drawn, waited } = useDrawn();
-  if (!drawn) return <WaitingRow ref={ref as Ref<HTMLLIElement>} />;
-  return (
-    <SidebarSessionRow
-      ref={ref}
-      s={s}
-      active={active}
-      activity={activity}
-      inPlace={waited}
-      {...rest}
-    />
-  );
+  if (!drawn) return <WaitingRow />;
+  return <SidebarSessionRow s={s} active={active} activity={activity} inPlace={waited} {...rest} />;
 });
+
+/**
+ * What the MotionList holds for a row. It hands its child a ref while the list moves and none while
+ * it stands still (out of view), and a changed ref draws a component again whatever else is the
+ * same: every row, for one that changed. So the ref ends here. The list finds the element of a row
+ * that leaves by the row's `MotionItem` then.
+ */
+function RowPlace({
+  ref: _ref,
+  ...row
+}: ComponentProps<typeof LiveSidebarSessionRow> & { ref?: Ref<HTMLElement> }) {
+  return <LiveSidebarSessionRow {...row} />;
+}
 
 /** Manual sort only: the drag scope (the group's key) and the group's FULL ordered list. A drop commits every loaded row of the partition, not the display-capped slice the user happens to see. */
 export interface DragRowScope {
@@ -128,7 +130,7 @@ export const SessionRows = memo(
                 : ("above" as const)
               : null;
           return (
-            <LiveSidebarSessionRow
+            <RowPlace
               key={s.sessionId}
               layoutDependency={layoutDependency}
               activeSessionStore={from.activeSessionStore}
