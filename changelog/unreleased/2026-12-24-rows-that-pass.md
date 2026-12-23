@@ -6,7 +6,7 @@
 
 [中文版](2026-12-24-rows-that-pass.zh.md)
 
-When a run of steps opened, closed or scrolled while the pointer was still, every step that passed under it lit up and faded again. Now only the step you point at lights up, and a long run opens more smoothly on a busy computer.
+When a run of steps opened, closed or scrolled while the pointer was still, every step that passed under it lit up and faded again. Now only the step you point at lights up, and a long run at the end of a conversation opens and closes more smoothly.
 
 ## Details
 
