@@ -50,9 +50,10 @@ import { S, machineForTerminal, usePageArrival } from "@prismshadow/penguin-web/
 import {
   createShell,
   dockVersion,
+  emptyTerminal,
+  noteShells,
   ownTerminals,
   selectTerminal,
-  shellEndedAway,
   shownTerminalId,
   subscribeDock,
   terminalMachineOf,
@@ -214,7 +215,7 @@ export function TerminalPanel({
     void refreshTerminals().then(async () => {
       if (left) return;
       // One that ended meanwhile is there to be seen first; the next one is the reader's to start.
-      const over = latest.current.ended.length > 0 || shellEndedAway(asked, docked);
+      const over = latest.current.ended.length > 0 || emptyTerminal(asked, docked) !== "start";
       const none = ownTerminals(asked).length === 0 && !over;
       if (none && heardFrom(terminalMachineOf(asked))) await createShell(asked, true, docked);
       if (!left) setCheckedOwner(owner);
@@ -223,15 +224,27 @@ export function TerminalPanel({
       left = true;
     };
   }, [active, sessionId, owner, covered, docked]);
-  const endedAway = useHeld(shellEndedAway(group, docked), leaving);
-  // A panel that came back with the window waits for its Session before it speaks of its shells.
-  const checking = sessionId === null ? endedAway : checkedOwner !== owner;
+  const empty = useHeld(emptyTerminal(group, docked), leaving);
+  const checking = sessionId === null ? empty === "wait" : checkedOwner !== owner;
   const hold = leaving || covered || (machine !== null && !heard);
   // The list may still have a shell whose end the view has just heard of.
   const live = ownTerminals(group).filter((shell) => !ended.some(({ id }) => id === shell.id));
   const shells = useHeld([...live, ...ended], hold);
   const shown = useHeld(shownTerminalId(group, docked, ended), hold);
   const drawn = useHeld(active, leaving);
+  // How the reader leaves it is what the panel goes by when it comes back empty. One whose shells
+  // went before their eyes has nothing to say about it; those of a list not read again since it
+  // came back may have ended long before.
+  const any = shells.length > 0;
+  const seenIn = useRef<string | null>(null);
+  const endedAway = empty === "ended" && seenIn.current !== sessionId;
+  useEffect(() => {
+    if (!active || sessionId === null || checking) seenIn.current = null;
+    else if (any) {
+      seenIn.current = sessionId;
+      noteShells(sessionId, "open");
+    } else if (seenIn.current === sessionId) noteShells(sessionId, "closed");
+  }, [active, sessionId, checking, any]);
 
   // A shell's × ends the shell itself (server-side) — an easy mis-click beside its tab, so it
   // confirms first.

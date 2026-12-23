@@ -14,6 +14,10 @@
  *   shell for that Session.
  * - Brought back by the window's load after its shell ended, the panel says that it ended and
  *   starts none until the button is pressed; closed and opened again, it starts one as usual.
+ * - Given the reader closed the last shell, the panel does not say on the return that one has ended,
+ *   and starts none.
+ * - Left before its first shell could start, the panel starts it on the return, and says nothing of
+ *   one that has ended.
  * - Given a conversation with a terminal open is left for one without a shell, its panel keeps its
  *   own shell's tab and screen while it is still drawn, and sends nothing: no list is read, and no
  *   shell is started for the other conversation, also when the answer it waited for comes late.
@@ -335,6 +339,59 @@ describe("the terminal panel opened for a Session from its tool entry", () => {
     terminal.openTerminalPanel();
     await panel.show(false);
     await panel.show(true);
+    await waitFor(() => writes(fake).length > 0);
+    expect(document.body.textContent).not.toContain(S.terminal.shellEnded);
+  });
+
+  it("has no word on the return of a last shell the reader closed", async () => {
+    const fake = stubFetch(answer);
+    const sessionId = await conversationWith([{ id: "a", seq: 1 }]);
+    await renderPanel(scopeOf(sessionId));
+    await waitFor(() => screenId() === "a");
+    const closeLast = async (id: string) => {
+      await click(button(`${S.terminal.killShell}: 1: sh-${id}`));
+      await click(button(S.terminal.killShell));
+      await waitFor(() => tabs().length === 0);
+    };
+    await closeLast("a");
+
+    dock.setDockScope("session-elsewhere");
+    await unmountAll();
+    dock.setDockScope(sessionId);
+    await renderPanel(scopeOf(sessionId));
+    await waitFor(() => newTerminal() !== null);
+    await settle();
+    expect(document.body.textContent).toContain(S.terminal.noShells);
+    expect(writes(fake)).toEqual(["DELETE"]);
+
+    await click(newTerminal()!);
+    await waitFor(() => screenId() === "created-1");
+    await closeLast("created-1");
+    expect(document.body.textContent).toContain(S.terminal.noShells);
+  });
+
+  it("starts its first shell on the return when it was left before that", async () => {
+    let hear = () => {};
+    const heard = new Promise<void>((resolve) => (hear = resolve));
+    const fake = stubFetch(async (request) => {
+      await heard;
+      return answer(request);
+    });
+    const sessionId = "session-left-early";
+    held.clear();
+    const open = () => {
+      dock.setDockScope(sessionId);
+      terminal.setDockConversation({ sessionId, workspace: "/work", machineId: null });
+    };
+    open();
+    terminal.openTerminalPanel();
+    await renderPanel(scopeOf(sessionId));
+    dock.setDockScope("session-elsewhere");
+    await unmountAll();
+
+    hear();
+    open();
+    await renderPanel(scopeOf(sessionId));
     await waitFor(() => writes(fake).length > 0);
     expect(document.body.textContent).not.toContain(S.terminal.shellEnded);
   });

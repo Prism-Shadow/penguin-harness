@@ -295,7 +295,7 @@ function sanitizeScope(key: string, stored: unknown): ScopeLayout {
         borrowed: native.borrowed && findTab(native.id, layout) !== null,
       });
   if (loans.size) contextualPanels.set(layout, loans);
-  markBroughtBack(layout);
+  markBroughtBack(layout, "load");
   return layout;
 }
 
@@ -426,22 +426,28 @@ export function frontDockPages(): DockedPage[] {
     .filter((page) => page !== null);
 }
 
-/** Tabs that were here before the conversation came on screen, by its return or the window's load. */
-const broughtBack = new WeakMap<ScopeLayout, Set<string>>();
+/** What a tab came back with first: the window's load, or its conversation's return in this one. */
+type BroughtBack = "load" | "return";
 
-function markBroughtBack(entry: ScopeLayout): void {
-  broughtBack.set(entry, new Set([...entry.right.tabs, ...entry.bottom.tabs].map(tabKey)));
+/** Tabs that were here before the conversation came on screen, until they are closed. */
+const broughtBack = new WeakMap<ScopeLayout, Map<string, BroughtBack>>();
+
+function markBroughtBack(entry: ScopeLayout, by: BroughtBack): void {
+  const back = broughtBack.get(entry) ?? new Map<string, BroughtBack>();
+  for (const key of [...entry.right.tabs, ...entry.bottom.tabs].map(tabKey))
+    if (!back.has(key)) back.set(key, by);
+  broughtBack.set(entry, back);
 }
 
 /**
- * Whether a panel's tab (or the page standing in for it) came back with its conversation, rather
- * than being opened in it since.
+ * What brought a panel's tab (or the page standing in for it) back; null for one opened since its
+ * conversation came on screen.
  */
-export function panelBroughtBack(panel: string): boolean {
+export function panelBroughtBack(panel: string): BroughtBack | null {
   const back = broughtBack.get(layout);
-  if (!back?.size) return false;
+  if (!back?.size) return null;
   const standsIn = [...(contextualPanels.get(layout) ?? [])].find(([, loan]) => loan.id === panel);
-  return back.has(standsIn?.[0] ?? panel);
+  return back.get(standsIn?.[0] ?? panel) ?? null;
 }
 
 function storedArea(area: DockAreaState, pages: ReadonlyMap<string, unknown>) {
@@ -707,7 +713,7 @@ function switchScope(target: string, mayHandOver: boolean): void {
   }
   scope = target;
   layout = scopes[scope] ?? emptyScope();
-  if (!handedOver) markBroughtBack(layout);
+  if (!handedOver) markBroughtBack(layout, "return");
   // The incoming arrangement's fullscreen is checked against what it holds now.
   reconcileFullscreen();
   notify();
