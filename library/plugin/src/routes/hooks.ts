@@ -339,6 +339,7 @@ export function agentHooksRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     // half-written package behind.
     await replaceSkillDirectory(dir, hook.files);
     deps.manager.invalidateAgentRuntimes(projectId, agentId);
+    deps.installsChanged?.(projectId, agentId);
     return c.json(
       { hooks: await installedItems(projectId, agentId) } satisfies AgentHooksResponse,
       201,
@@ -398,6 +399,7 @@ export function agentHooksRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     await requireInstalled(projectId, agentId, name);
     await removeHook(deps.config.root, projectId, agentId, name);
     deps.manager.invalidateAgentRuntimes(projectId, agentId);
+    deps.installsChanged?.(projectId, agentId);
     return c.body(null, 204);
   });
 

@@ -281,6 +281,13 @@ export type ServerEvent =
    */
   | { type: "tool_bindings_changed"; projectId: string }
   /**
+   * What an Agent has installed changed through this server: a plugin, a Skill, a hook package or
+   * an MCP server was installed, imported, updated or uninstalled. A tab that shows the Agent's
+   * lists reads `GET …/agents/:agentId/plugins` again. On the user channel of everyone who can
+   * see the Project. A file edited by hand raises no event.
+   */
+  | { type: "agent_installs_changed"; projectId: string; agentId: string }
+  /**
    * A library plugin's server module changed on this server, through an Agent install or the
    * administrator's decision (PRFC-0031): it was enabled, asked for, declined or stopped. No
    * payload: a page re-reads what it shows (an Agent's plugins, the Plugins page, the
