@@ -1514,7 +1514,7 @@ export const MessageStream = memo(function MessageStream({
         }
       } else if (!returningRef.current && placeRef.current !== null && edges.height > 0) {
         // The reader is parked here: a notice above the page moves the header, not the text.
-        const frame = Number(document.timeline.currentTime ?? Number.NaN);
+        const frame = Number(document.timeline?.currentTime ?? Number.NaN);
         held = holdPlace(el, follow, edges, placeRef.current, frame);
         lastTopRef.current = el.scrollTop;
       }
