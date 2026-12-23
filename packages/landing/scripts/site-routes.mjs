@@ -49,6 +49,12 @@ function slugsIn(dir) {
  */
 
 /**
+ * The site's own share card, for every page without one. Facebook caches a card by its address, so
+ * a changed picture needs a new number here, in index.html and in src/lib/document-meta.ts.
+ */
+const SITE_CARD = "/og-cover.png?v=2";
+
+/**
  * The AMSP page's name for crawlers and link unfurlers, in English like the rest of the static
  * shell (the page sets the reader's language at runtime). `image` is a file under public/,
  * rendered by `node scripts/capture-og-cover.mjs amsp`.
@@ -78,13 +84,13 @@ export function pageRoutes() {
 export function hubRoutes() {
   return hubRouteList(loadHub()).map(({ route, title, description }) => ({
     route,
-    meta: { title, description, image: "/og-cover.png", imageAlt: "PenguinHarness" },
+    meta: { title, description, image: SITE_CARD, imageAlt: "PenguinHarness" },
   }));
 }
 
 /** Blog routes, one per post plus the list page. */
 export function blogRoutes() {
-  const card = { image: "/og-cover.png", imageAlt: en.siteName };
+  const card = { image: SITE_CARD, imageAlt: en.siteName };
   return [
     {
       route: "/blog/",

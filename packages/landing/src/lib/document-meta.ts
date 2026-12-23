@@ -41,7 +41,7 @@ export function useDocumentMeta(
   description: string | undefined,
   {
     type = "website",
-    image = "og-cover.png",
+    image = "og-cover.png?v=2",
     imageAlt = "PenguinHarness",
   }: {
     type?: "article" | "website";

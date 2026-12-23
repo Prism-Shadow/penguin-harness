@@ -64,7 +64,7 @@ const routes = [...pageRoutes(), ...blogRoutes(), ...rfcRoutes(), ...hubRoutes()
 for (const { route, meta } of routes) {
   // A page's own share card must ship with it: unfurlers fetch it by absolute URL, so a missing
   // file would only show up as a broken preview after the deploy.
-  if (meta !== undefined && !existsSync(join(dist, meta.image))) {
+  if (meta !== undefined && !existsSync(join(dist, meta.image.split("?")[0]))) {
     throw new Error(
       `[postbuild] ${route} names ${meta.image}, which is not in public/ — render it with scripts/capture-og-cover.mjs`,
     );
