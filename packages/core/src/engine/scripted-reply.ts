@@ -3,10 +3,10 @@
  * loop like the model's own: an LLM object that has its answers ready. The first request brings
  * the calls, which go through approval and run as any call does; the next one brings the text.
  * Everything that reads a Session's records — hosts, the Trace, a resume — therefore meets an
- * ordinary turn, only without `token_usage`, and the model's history receives it too.
+ * ordinary turn, only without `token_usage`. The model's history receives it too, the calls as
+ * notes that they were not its own (see llm/hook-calls.ts).
  * Docs: /docs/agent-loop § "Stop hooks".
  */
-import { randomUUID } from "node:crypto";
 import { assistantText, partialText, partialToolCall, toolCall } from "@prismshadow/amsp/records";
 import type { AmspRecord, TextPayload, ToolCallPayload } from "@prismshadow/amsp/records";
 import type {
@@ -15,6 +15,7 @@ import type {
   LLMOutcome,
   ScriptedReply,
 } from "../interfaces/index.js";
+import { hookCallId } from "../llm/hook-calls.js";
 
 export class ScriptedLLM implements LLMInterface {
   readonly withholdsThinking = true;
@@ -29,7 +30,7 @@ export class ScriptedLLM implements LLMInterface {
       toolCall({
         name: call.name,
         arguments: JSON.stringify(call.arguments),
-        toolCallId: `call_${randomUUID().replaceAll("-", "").slice(0, 24)}`,
+        toolCallId: hookCallId(),
       }),
     );
     this.answers = [calls, reply.text ? [assistantText(reply.text)] : []].filter(
