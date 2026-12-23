@@ -104,9 +104,7 @@ export function PageActions({
                 />
               }
             >
-              {/* Simple Icons has no OpenAI mark, so this is the kit's generic provider glyph
-                  (ModelSelectorLogo with no mark): a brand is never drawn as a letter. */}
-              <ModelSelectorLogo provider="OpenAI" />
+              {brandMark("openai")}
               {t.openIn("ChatGPT")}
             </DropdownMenuItem>
             <DropdownMenuItem

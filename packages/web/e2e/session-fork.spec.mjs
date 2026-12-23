@@ -18,6 +18,8 @@
  */
 import { test, expect } from "@playwright/test";
 import { login, ADMIN_ID, ADMIN_PASSWORD } from "./auth.mjs";
+import { setAccountPrefs } from "./account-prefs.mjs";
+import { watchApi } from "./api-socket.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -33,6 +35,8 @@ async function errorRecordCount(page, projectId) {
 
 test("fork from reply: button order + confirm gate + clean fork deletion", async ({ page }) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+  // The account is shared with other specs, which leave it in English.
+  await setAccountPrefs(page.request, { lang: "zh" });
 
   const projects = await (await page.request.get(`${BASE}/api/projects`)).json();
   const projectId = projects.projects[0].projectId;
@@ -63,16 +67,8 @@ test("fork from reply: button order + confirm gate + clean fork deletion", async
   ).json();
   const sourceId = sess.session.sessionId;
 
-  // Record every /api request (method + url + status) to prove which ids get re-fetched.
-  const apiLog = [];
-  page.on("request", (r) => {
-    if (r.url().includes("/api/"))
-      apiLog.push({ t: Date.now(), kind: "req", m: r.method(), url: r.url() });
-  });
-  page.on("response", (r) => {
-    if (r.url().includes("/api/"))
-      apiLog.push({ t: Date.now(), kind: "res", status: r.status(), url: r.url() });
-  });
+  // Every call the page makes, to prove which ids get re-fetched.
+  const { api, sent } = await watchApi(page);
 
   await page.goto(`${BASE}/chat/${sourceId}`);
   const ta = page.getByPlaceholder(/输入消息/);
@@ -109,10 +105,8 @@ test("fork from reply: button order + confirm gate + clean fork deletion", async
   await page.getByRole("button", { name: "取消" }).click();
   await expect(page.getByText("将把这段对话（截至这条回复）复制为一个新对话")).toHaveCount(0);
   expect(page.url()).toContain(sourceId);
-  expect(
-    apiLog.filter((e) => e.kind === "req" && /\/api\/sessions\/[^/]+\/fork$/.test(e.url)),
-    "cancel fires no fork request",
-  ).toHaveLength(0);
+  const forks = () => sent("POST", /\/api\/sessions\/[^/]+\/fork$/);
+  expect(forks(), "cancel fires no fork request").toHaveLength(0);
 
   // Confirm: the fork request fires and the app navigates to the new Session.
   await page.getByText("Command finished; the result looks as expected.").first().hover();
@@ -124,6 +118,7 @@ test("fork from reply: button order + confirm gate + clean fork deletion", async
   );
   const forkId = decodeURIComponent(page.url().split("/chat/")[1]);
   expect(forkId).not.toBe(sourceId);
+  expect(forks(), "the fork went over a way this spec watches").toHaveLength(1);
   // The fork carries the copied transcript.
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
 
@@ -134,16 +129,16 @@ test("fork from reply: button order + confirm gate + clean fork deletion", async
 
   // Delete the fork (it is the open chat — the standard try-then-discard fork flow).
   const sidebar = page.getByRole("complementary");
-  const forkRow = sidebar.locator("li", { hasText: "(1)" }).first();
-  await forkRow.hover();
-  await forkRow.getByRole("button", { name: "对话选项" }).click();
-  await page.getByRole("button", { name: "删除对话" }).click();
+  const forkRow = sidebar.locator('[data-sidebar="menu-item"]', { hasText: "(1)" });
+  await forkRow.first().hover();
+  await forkRow.first().getByRole("button", { name: "更多操作" }).click();
+  await page.getByRole("menuitem", { name: "删除", exact: true }).click();
   const tDelete = Date.now();
-  await page.getByRole("button", { name: "删除", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "删除", exact: true }).click();
 
   // The app must land somewhere else and the fork row must be gone.
   await page.waitForURL((u) => !u.pathname.includes(forkId), { timeout: 15_000 });
-  await expect(sidebar.locator("li", { hasText: "(1)" })).toHaveCount(0);
+  await expect(forkRow).toHaveCount(0);
   // Generous window: a stray poll, an SSE reconnect or a late-settling effect all get time to
   // show themselves before the count below is taken.
   await page.waitForTimeout(5000);
@@ -159,14 +154,14 @@ test("fork from reply: button order + confirm gate + clean fork deletion", async
 
   // The two supporting facts, kept because they name the culprit when the count does move:
   // nothing may request the deleted id again, and nothing may 4xx at all.
-  const strays = apiLog.filter(
-    (e) => e.t >= tDelete && e.kind === "req" && e.m !== "DELETE" && e.url.includes(forkId),
+  const strays = api.filter(
+    (e) => e.at >= tDelete && e.method !== "DELETE" && e.path.includes(forkId),
   );
   expect(
     strays,
     `no follow-up requests for the deleted fork id: ${JSON.stringify(strays)}`,
   ).toHaveLength(0);
-  const errors = apiLog.filter((e) => e.t >= tDelete && e.kind === "res" && e.status >= 400);
+  const errors = api.filter((e) => e.at >= tDelete && e.status >= 400);
   expect(errors, `no error responses after fork deletion: ${JSON.stringify(errors)}`).toHaveLength(
     0,
   );

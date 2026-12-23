@@ -23,8 +23,15 @@ export function leastScroll(
  * the list's top and of the fade at its bottom. The row may take a moment to be drawn, and in a
  * folder that is opening the list follows as the folder grows. Only the list itself is scrolled:
  * `scrollIntoView` would also move what holds it, such as the phone's drawer on its way in.
+ *
+ * `arriving`: the list is new, or folded away as this begins: it is seen in its place from its first
+ * frame on the screen, be it this one or a later one.
  */
-export function bringIntoView(find: () => HTMLElement | null, stop: () => boolean): void {
+export function bringIntoView(
+  find: () => HTMLElement | null,
+  stop: () => boolean,
+  arriving = false,
+): void {
   const until = performance.now() + LONGEST_MS;
   const step = () => {
     if (stop()) return;
@@ -36,9 +43,19 @@ export function bringIntoView(find: () => HTMLElement | null, stop: () => boolea
     if (row && list && !follow(row, list)) return;
     if (performance.now() < until) requestAnimationFrame(step);
   };
-  // Not in this frame: the rows are measuring where they stood before the change, and would take
-  // the scroll for a move of their own and glide.
-  requestAnimationFrame(step);
+  // Otherwise not in this frame: the rows are measuring where they stood before the change, and
+  // would take the scroll for a move of their own and glide.
+  const row = arriving ? find() : null;
+  if (!arriving) requestAnimationFrame(step);
+  else if (row?.checkVisibility?.() === false) {
+    // Still folded away it has nowhere to scroll. The box its rows stand in has its size in the
+    // list's first frame; the row itself is skipped for one more (`content-visibility`).
+    const back = new ResizeObserver(() => {
+      back.disconnect();
+      step();
+    });
+    back.observe(row.closest("[data-session-rows]") ?? row);
+  } else step();
 }
 
 /** One step of it. Returns whether the row's folder is still opening. */

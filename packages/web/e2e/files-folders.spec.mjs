@@ -114,8 +114,10 @@ test("new folders and text files are made where asked, and a taken name changes 
   expect(fs.readFileSync(path.join(dir, "drafts", "plan.txt"), "utf8")).toBe("");
 
   // The blank space under the tree creates at the root; a taken name is refused there.
-  const tree = await dock.locator("[data-tree-scroll]").boundingBox();
-  await page.mouse.click(tree.x + 30, tree.y + tree.height - 12, { button: "right" });
+  // (Playwright waits until the panel stands still, which the open file has just moved.)
+  const tree = dock.locator("[data-tree-scroll]");
+  const { height } = await tree.boundingBox();
+  await tree.click({ button: "right", position: { x: 30, y: height - 12 } });
   await page.getByRole("menuitem", { name: "新建文本文件" }).click();
   await page.getByRole("dialog").getByRole("textbox").fill("README.md");
   await page.getByRole("dialog").getByRole("button", { name: "创建" }).click();

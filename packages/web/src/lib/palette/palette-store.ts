@@ -89,6 +89,18 @@ export function closePalette(): void {
   set({ ...state, open: false });
 }
 
+/**
+ * Closes the panel unused (Escape, its chord, a press beside it): the caret is back where it was
+ * before the press is over. Left until the panel has faded, the letters typed meanwhile would be
+ * lost in its field. A chosen row closes it with `closePalette`: what is typed then is for the
+ * page the row leads to, which takes the caret itself.
+ */
+export function dismissPalette(): void {
+  // The dialog holds the focus for as long as it is drawn open.
+  flushSync(closePalette);
+  paletteTrigger()?.focus();
+}
+
 /** The closed panel has left the screen: whoever waited for the keyboard has it now. */
 export function paletteGone(): void {
   if (!leaving) return;
@@ -114,7 +126,7 @@ export function afterPalette(fn: () => void): () => void {
 
 /** A chord's toggle: opens on `options`, or closes the panel when it is already open. */
 export function togglePalette(options: PaletteOpenOptions = {}): void {
-  if (state.open) closePalette();
+  if (state.open) dismissPalette();
   else openPalette(options);
 }
 

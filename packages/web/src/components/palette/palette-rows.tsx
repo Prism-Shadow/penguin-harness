@@ -27,6 +27,7 @@ import { Button } from "@prismshadow/penguin-kit";
 import { afterPaint } from "../../lib/palette/frames";
 import { clipToMatch, litParts, type MatchRange } from "../../lib/palette/palette-match";
 import {
+  ASIDE,
   firstDrawn,
   followed,
   further,
@@ -37,18 +38,16 @@ import {
 } from "../../lib/palette/palette-drawn";
 import {
   HEADING_REM,
-  ROW_REM,
   moveFrom,
   scrollFor,
   type PaletteEntry,
   type PaletteMove,
   type PaletteView,
 } from "../../lib/palette/palette-view";
-import type { StandingRow } from "../../lib/palette/palette-arrange";
 import type { PaletteItem } from "../../lib/palette/palette-types";
 
 /** The list's height before it is measured, in rem: what its box is given on a tall window. */
-const FULL_ROOM_REM = 26;
+export const FULL_ROOM_REM = 26;
 
 export interface PaletteListHandle {
   move: (move: PaletteMove) => void;
@@ -64,8 +63,10 @@ export interface PaletteListHandle {
    * none, and once the reader moved the highlight.
    */
   first: () => PaletteItem | null | undefined;
-  /** The rows on the page for the view with this key, from the first down to the lit one. */
-  standing: (key: string) => readonly StandingRow[];
+  /** The entries on the page of the view with this key, from its first down to the last drawn. */
+  standing: (key: string) => readonly PaletteEntry[];
+  /** The list's height in rem. */
+  height: () => number;
 }
 
 /** The lit row as it was last written on the page. */
@@ -76,7 +77,7 @@ interface LitRow {
   at: number;
 }
 
-const NONE: readonly StandingRow[] = [];
+const NONE: readonly PaletteEntry[] = [];
 const rowOf = (view: PaletteView, at: number): PaletteItem | null => {
   const entry = view.entries[at];
   return entry?.kind === "row" ? entry.item : null;
@@ -89,7 +90,6 @@ export function PaletteRows({
   view,
   place,
   waits,
-  unlit,
   superseded,
   wide,
   describe,
@@ -107,9 +107,7 @@ export function PaletteRows({
   place: string;
   /** More of the view comes in the next frame: rows drawn now would only move. */
   waits: boolean;
-  /** Which row comes first is not known yet: none is lit until it is, or the reader picks one. */
-  unlit: boolean;
-  /** Another view is due in this very frame: writing more of this one would be for nothing. */
+  /** Another view is due in this very frame, or the panel closes: no more of this one is written. */
   superseded: () => boolean;
   /** Whether a row has room for a long detail. */
   wide: boolean;
@@ -172,8 +170,24 @@ export function PaletteRows({
     shown.current = { element, item };
   }, [onLit]);
 
-  // Until the reader moves the highlight it stays on the first row, however the rows arrive; once
-  // moved, it follows its row through the answers that arrive later.
+  const show = (top: number) => {
+    room.current.top = top;
+    setDrawn((d) => scrolledTo(d, top, room.current.height));
+  };
+
+  /** Scrolls a list too short for the rows before it to the one the highlight starts on. */
+  const reveal = () => {
+    if (moved.current || at.current === -1 || box.current === null) return;
+    const top = scrollFor(view, at.current, room.current.top, room.current.height);
+    if (top === room.current.top) return;
+    show(top);
+    box.current.scrollTop = top * room.current.rem;
+  };
+  const revealed = useRef(reveal);
+  revealed.current = reveal;
+
+  // The highlight starts where the view says; from then on it follows its row through the answers
+  // that arrive later. The list is scrolled for it only as it goes to another place.
   useLayoutEffect(() => {
     placedRef.current = placed;
     const last = settled.current;
@@ -184,12 +198,17 @@ export function PaletteRows({
         if (room.current.top !== 0 && box.current !== null) box.current.scrollTop = 0;
         room.current.top = 0;
       }
-      const lit = litRow.current?.item.id;
-      const same = view.entries.findIndex((e) => e.kind === "row" && e.item.id === lit);
+      const lit = litRow.current;
+      const same =
+        lit !== null && (moved.current || lit.view.key === view.key)
+          ? view.entries.findIndex((e) => e.kind === "row" && e.item.id === lit.item.id)
+          : -1;
       // A row that is gone (a search forgotten) leaves the highlight to the one after it.
-      const next = view.rows.find((i) => i >= at.current) ?? view.rows.at(-1);
-      const first = unlit ? -1 : view.rows[0];
-      at.current = (!moved.current ? first : same !== -1 ? same : next) ?? -1;
+      const next = view.rows.find((i) => i >= at.current) ?? view.rows.at(-1) ?? -1;
+      const to = same !== -1 ? same : moved.current ? next : view.start;
+      const stays = last?.key === view.key && to === at.current;
+      at.current = to;
+      if (!stays) reveal();
     }
     light();
   });
@@ -213,19 +232,15 @@ export function PaletteRows({
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       room.current = { ...room.current, rem, height: height / rem };
       setDrawn((d) => resizedTo(d, room.current.top, room.current.height));
+      revealed.current();
     });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
 
-  const show = (top: number) => {
-    room.current.top = top;
-    setDrawn((d) => scrolledTo(d, top, room.current.height));
-  };
-
   useImperativeHandle(ref, () => ({
     move: (move) => {
-      const page = Math.max(1, Math.floor(room.current.height / ROW_REM) - 1);
+      const page = Math.max(1, Math.floor(room.current.height / view.row) - 1);
       const next = moveFrom(view, at.current, move, page);
       if (next === -1) return;
       moved.current = true;
@@ -243,17 +258,18 @@ export function PaletteRows({
     next: () => rowOf(view, at.current),
     first: () => {
       const first = rowOf(view, at.current);
-      if (first === null || moved.current || at.current !== view.rows[0]) return null;
+      if (first === null || moved.current) return null;
       const row = litRow.current;
       if (row !== null && row.view.key === view.key && row.item.id === first.id) return first;
       return waits || unfinished ? undefined : null;
     },
+    height: () => room.current.height,
     standing: (key) => {
-      const row = litRow.current;
-      if (row === null || row.view.key !== key) return NONE;
-      return row.view.entries
-        .slice(0, row.at + 1)
-        .flatMap((e) => (e.kind === "row" ? [{ section: e.section, id: e.item.id }] : []));
+      let last = -1;
+      let from = view;
+      for (const [i, { view: of, top }] of placedRef.current)
+        if (of.key === key && top !== ASIDE && i > last) [last, from] = [i, of];
+      return last === -1 ? NONE : from.entries.slice(0, last + 1);
     },
   }));
 
@@ -303,13 +319,14 @@ export function PaletteRows({
                 item={entry.item}
                 text={from.text}
                 top={top}
+                height={from.row}
                 wide={wide}
                 place={at}
                 of={of}
                 section={describe(entry.section)}
               />
             ) : (
-              <PaletteLine key={i - now.base} entry={entry} top={top} />
+              <PaletteLine key={i - now.base} entry={entry} top={top} height={from.row} />
             ),
           )}
           {/* Always the last child: the entries before it come and go without any of them becoming
@@ -327,16 +344,19 @@ export function PaletteRows({
 const PaletteLine = memo(function PaletteLine({
   entry,
   top,
+  height,
 }: {
   entry: Exclude<PaletteEntry, { kind: "row" }>;
   top: number;
+  /** A row's, which a sentence takes too. */
+  height: number;
 }) {
   if (entry.kind === "note")
     return (
       <p
         role="presentation"
         className="absolute inset-x-5 flex items-center truncate text-xs text-muted-foreground"
-        style={{ top: `${top}rem`, height: `${ROW_REM}rem` }}
+        style={{ top: `${top}rem`, height: `${height}rem` }}
       >
         {entry.text}
       </p>
@@ -357,7 +377,7 @@ const PaletteLine = memo(function PaletteLine({
           size="xs"
           aria-hidden
           tabIndex={-1}
-          className="ms-auto h-auto min-h-0 shrink-0 p-0 text-xs font-normal text-muted-foreground no-underline hover:text-foreground hover:no-underline"
+          className="ms-auto h-full min-h-0 shrink-0 items-end p-0 text-xs font-normal text-muted-foreground no-underline hover:text-foreground hover:no-underline"
           onClick={entry.action.run}
         >
           {entry.action.label}
@@ -380,6 +400,7 @@ const PaletteRow = memo(function PaletteRow({
   item,
   text,
   top,
+  height,
   wide,
   place,
   of,
@@ -390,6 +411,7 @@ const PaletteRow = memo(function PaletteRow({
   item: PaletteItem;
   text: string;
   top: number;
+  height: number;
   wide: boolean;
   place: number;
   of: number;
@@ -408,14 +430,15 @@ const PaletteRow = memo(function PaletteRow({
       // ui-allow raw-control: the kit's command items move the highlight among mounted rows; these are the few on screen
       role="option"
       aria-selected="false"
-      aria-describedby={item.detail === undefined ? section : `${section} ${id}-detail`}
+      // Its name is all it says; the group's may be scrolled away.
+      aria-describedby={section}
       // Only the rows on screen are in the page: these say where each stands among them all.
       aria-posinset={place}
       aria-setsize={of}
       data-at={at}
       data-value={item.id}
-      className="absolute inset-x-2 flex cursor-default items-center gap-3 rounded-lg px-2.5 text-sm select-none contain-strict aria-selected:bg-highlight"
-      style={{ top: `${top}rem`, height: `${ROW_REM}rem` }}
+      className="group absolute inset-x-2 flex cursor-default items-center gap-3 rounded-lg ps-2.5 pe-3 text-sm select-none contain-strict aria-selected:bg-highlight"
+      style={{ top: `${top}rem`, height: `${height}rem` }}
     >
       <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
         {item.icon}
@@ -431,11 +454,18 @@ const PaletteRow = memo(function PaletteRow({
         </span>
         {/* Both stand there empty too: a row keeps its shape as it goes from one item to another. */}
         <span
-          id={`${id}-detail`}
-          className="min-w-0 grow basis-10 truncate text-xs text-muted-foreground"
+          // On the highlight the muted ink is too pale for small print in one of the themes.
+          className="min-w-0 grow basis-10 truncate text-xs text-muted-foreground group-aria-selected:text-foreground/75"
         >
           <Lit text={detail.text} ranges={detail.ranges} />
         </span>
+      </span>
+      <span
+        data-palette-state=""
+        data-waits={item.state?.waits}
+        className="shrink-0 text-xs text-muted-foreground empty:hidden data-waits:font-medium data-waits:text-foreground"
+      >
+        {wide ? item.state?.label : (item.state?.short ?? item.state?.label)}
       </span>
       <kbd className="shrink-0 font-sans text-xs text-muted-foreground empty:hidden">
         {item.shortcut}

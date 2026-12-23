@@ -238,20 +238,27 @@
    inside it) lives in the shared UI package too, beside its component:
    packages/ui/src/components/chat/channel-bubble/channel-bubble.css. */
 
-/* The input stays at the visible end. A swipe reaches notices and queued messages above it. */
-.dock-composer-scroll {
+/* A low window with a panel open below (composer-height.ts). The text gives way before what stands
+   around it, and never gets taller here than it is where everything fits. */
+.dock-composer-short:not([data-expanded]) [data-slot="composer"] textarea {
+  max-height: var(--dock-composer-text-max-height);
+  min-height: var(--dock-composer-text-min-height);
+}
+
+/* Where even one line of it leaves too little, the input stays at the visible end. A swipe reaches
+   notices and queued messages above it. The scrollbar has the room the foot keeps for the
+   transcript's, so the box is as wide as before. The conversation runs on behind the foot, whose
+   cards let it through where they are cut: the page's ground covers it. */
+.dock-composer-scroll:not([data-expanded]) {
+  background: var(--background);
   max-height: var(--dock-composer-max-height);
   display: flex;
   flex-direction: column-reverse;
   overflow-y: auto;
   overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
   pointer-events: auto;
-}
-
-/* Let the textarea scroll its own caret into view when the whole draft cannot fit. */
-.dock-composer-scroll [data-slot="composer"] textarea {
-  max-height: var(--dock-composer-max-height);
-  min-height: min(60px, var(--dock-composer-max-height));
 }
 
 /* ---------- What a conversation's menu is about, while it is open ---------- */

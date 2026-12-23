@@ -50,6 +50,9 @@ export function maxWidthFor(windowWidth: number): number {
  */
 export const RESIZE_HANDLE_PX = 6;
 
+/** What the window has to gain past the width at which the sidebar left, before it comes back (px). */
+const RETURN_MARGIN = 48;
+
 /** Keep the conversation usable when the navigation column takes a larger share of the window. */
 export function dockWidthFor(preferred: number, hostWidth: number): number {
   return Math.max(0, Math.min(preferred, hostWidth - MIN_CONVERSATION_WIDTH - RESIZE_HANDLE_PX));
@@ -69,11 +72,17 @@ export function dockWidthCss(preferred: number): string {
  * in a host this wide (the window less the expanded navigation column): the dock's own minimum
  * and the chat's do not both fit. The app shell answers by stepping its sidebar to the rail
  * while this holds, and bringing it back when the dock closes.
+ *
+ * `crowded`: it did so until now. That holds on until the window has gained a margin, and while
+ * it is so narrow that both docks are one surface. There would be room for the sidebar then, but
+ * a window dragged across both widths would take it away and bring it back each way.
  */
-export function rightDockCrowdsChat(hostWidth: number): boolean {
-  if (!docksOnScreen() || isNarrow() || !isDockVisible("right")) return false;
+export function rightDockCrowdsChat(hostWidth: number, crowded = false): boolean {
+  if (!docksOnScreen() || !isDockVisible("right")) return false;
+  if (isNarrow()) return crowded;
   if (fullscreenDock() === "right") return false;
-  return hostWidth - MIN_CONVERSATION_WIDTH - RESIZE_HANDLE_PX < MIN_WIDTH;
+  const room = hostWidth - MIN_CONVERSATION_WIDTH - RESIZE_HANDLE_PX;
+  return room < MIN_WIDTH + (crowded ? RETURN_MARGIN : 0);
 }
 
 /**

@@ -152,6 +152,22 @@ describe.each(Object.entries(KINDS))("focus around a %s", (_name, kit) => {
     expect(by("second").dataset.done).toBe("")
   })
 
+  it.each(["message", "first"])("gives a second menu its first key, pressed in the %s", async (where) => {
+    const first = menu()!
+    first.getAnimations = () => [{ finished: new Promise(() => {}) } as unknown as Animation]
+    await fire(first, key({ key: "c", code: "KeyC" }))
+    await fire(by("second"), mouse(kit.open.type, kit.open.button))
+    expect(first.isConnected).toBe(true)
+    // It has no focus yet: that is still in the message box, or in the menu that fades out.
+    const at = where === "first" ? first : by("message")
+    await React.act(async () => at.focus())
+    expect(document.activeElement).toBe(at)
+    const press = key({ key: "d", code: "KeyD" })
+    await fire(at, press)
+    expect(press.defaultPrevented).toBe(true)
+    expect(by("second").dataset.done).toBe("")
+  })
+
   it("leaves the keys to the menu while its submenu is open beside it", async () => {
     const trigger = document.querySelector<HTMLElement>('[role="menuitem"][aria-haspopup="menu"]')!
     await React.act(async () => trigger.focus())

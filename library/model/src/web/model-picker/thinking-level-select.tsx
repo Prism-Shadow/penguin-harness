@@ -147,16 +147,26 @@ export function ThinkingLevelSelect({
  * The thinking level as the conversation composer's model label shows it (its short name, muted
  * after the model's), or undefined where the model offers no choice; "…" while it loads.
  */
-export function thinkingLevelSuffix(row: ThinkingRow | null | undefined, value: string | null): string | undefined {
+export function thinkingLevelSuffix(
+  row: ThinkingRow | null | undefined,
+  value: string | null,
+): string | undefined {
   const levels = pickerLevels(row);
   if (!offersThinkingChoice(levels)) return undefined;
   if (value === null) return "…";
-  return pickerLevelLabel(S.chat.thinkingLevelNames, thinkingOnOffNames(), levels, appliedLevel(row, value)) ?? "—";
+  return (
+    pickerLevelLabel(
+      S.chat.thinkingLevelNames,
+      thinkingOnOffNames(),
+      levels,
+      appliedLevel(row, value),
+    ) ?? "—"
+  );
 }
 
 /**
- * The thinking level as a row of choices, heading the model menu the composer's one label opens
- * (model-select.tsx, "plain"): the model's levels by their short names. A pick reports as
+ * The thinking level as a row of choices, at the foot of the model picker the composer's one label
+ * opens (model-select.tsx, "plain"): the model's levels by their short names. A pick reports as
  * ThinkingLevelSelect's does. Nothing where the model offers no choice.
  */
 export function ThinkingLevelChoices({
@@ -175,7 +185,7 @@ export function ThinkingLevelChoices({
   const onOff = thinkingOnOffNames();
   const applied = value === null ? null : appliedLevel(row, value);
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-3 py-2">
+    <div className="flex min-w-0 grow flex-wrap items-center gap-x-3 gap-y-1.5 ps-2.5 pe-1">
       <span className="shrink-0 grow-9999 text-sm text-muted-foreground">
         {S.chat.thinkingLevel}
       </span>

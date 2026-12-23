@@ -53,9 +53,9 @@ function MenuPopup({
     const early = (event: KeyboardEvent) => {
       const { key, code, shiftKey } = event
       const menu = id === undefined ? null : document.getElementById(id)
-      const at = document.activeElement
+      const at = event.target as Element
       // The focus has gone somewhere since: into this menu, or where something has put it.
-      if (at?.closest(OPEN_MENU) || !(at === from || at === document.body || at?.closest(IN_MENU))) return
+      if (at.closest(OPEN_MENU) || !(at === from || at === document.body || at.closest(IN_MENU))) return
       if (!menu || event.isComposing) return
       if (event.metaKey || event.ctrlKey || event.altKey || key === "Shift") return
       event.preventDefault()

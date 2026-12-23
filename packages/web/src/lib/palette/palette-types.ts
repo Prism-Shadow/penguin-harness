@@ -74,6 +74,11 @@ export interface PaletteItem {
   shortcut?: string | null;
   run: () => void;
   secondary?: PaletteSecondary;
+  /**
+   * What it is doing now, in a word at the row's end; `waits` when it is the person's turn. `short`
+   * says it where the panel is narrow, so that the name keeps its room.
+   */
+  state?: { label: string; short?: string; waits?: boolean };
   /** Its actions act on the panel itself, which stays open (a recent search, run again). */
   staysOpen?: boolean;
 }
@@ -86,6 +91,10 @@ export interface PaletteSourceResult {
   retry?: () => void;
   /** How many things there are, when `items` holds fewer of them. */
   total?: number;
+  /** How many this group is about, of which `items` are the first: its heading says so. */
+  of?: number;
+  /** For a source that `starts`: the item the highlight begins on, when that is not the first. */
+  start?: string;
   /** There may be more than the source can tell: the count is what it knows of, and says so. */
   more?: boolean;
   /**
@@ -111,6 +120,19 @@ export interface PaletteSource {
    * model or draws costly marks. The field and the sources that answer from memory paint first.
    */
   defer?: boolean;
+  /** It has something to say only while nothing is typed: a few rows, all of them listed. */
+  recentOnly?: boolean;
+  /**
+   * The heading over rows that come once its group stands on the page, where every row keeps its
+   * place: they are listed below all of them.
+   */
+  laterHeading?: () => string;
+  /**
+   * While nothing is typed the highlight starts on this source's first item, or the one its answer
+   * names (`start`), wherever in the list that stands. No row is listed before the source has
+   * answered: its group would push them down.
+   */
+  starts?: boolean;
   use: (query: PaletteQuery) => PaletteSourceResult;
 }
 

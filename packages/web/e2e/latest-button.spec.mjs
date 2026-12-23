@@ -51,7 +51,10 @@ async function longConversation(page) {
   });
   expect(task.ok(), await task.text()).toBeTruthy();
   await page.goto(`/chat/${sessionId}`);
-  await expect(page.locator(PANE).getByText(/^Paragraph 40\./)).toBeVisible({ timeout: 60_000 });
+  // Written to its end: until then the transcript still follows, and the newest lines fade in.
+  await expect(page.locator(PANE).getByText(/^Paragraph 80\./)).toBeVisible({ timeout: 60_000 });
+  await expect(page.locator(`${PANE} [data-slot="message-footer"]`).last()).toBeVisible();
+  await expect.poll(async () => (await look(page)).faded).toEqual([]);
 }
 
 /** What the reader sees of the transcript's lines, and everything painted over them. */
@@ -60,7 +63,9 @@ const look = (page) =>
     const pane = document.querySelector("[data-pane]");
     const view = pane.querySelector("[data-find-region]");
     const foot = pane.querySelector('[data-slot="prompt-input-dock"] > *').getBoundingClientRect();
-    const button = pane.querySelector('[data-slot="message-scroller-floating-button"]:not([inert])');
+    const button = pane.querySelector(
+      '[data-slot="message-scroller-floating-button"]:not([inert])',
+    );
     const box = view.getBoundingClientRect();
     // What the pointer passes through can still be painted: everything answers for this look.
     const all = document.createElement("style");
@@ -85,13 +90,15 @@ const look = (page) =>
             if (button?.contains(el)) break;
             const style = getComputedStyle(el);
             const clear = style.backgroundColor === "rgba(0, 0, 0, 0)" || style.opacity === "0";
-            if (!clear || style.backgroundImage !== "none") over.push([el.dataset.slot ?? el.className, Math.round(x), Math.round(y)]);
+            if (!clear || style.backgroundImage !== "none")
+              over.push([el.dataset.slot ?? el.className, Math.round(x), Math.round(y)]);
           }
         }
       }
       for (let el = node.parentElement; el; el = el.parentElement) {
         const style = getComputedStyle(el);
-        if (style.maskImage !== "none" || style.opacity !== "1") faded.push(el.dataset.slot ?? el.className);
+        if (style.maskImage !== "none" || style.opacity !== "1")
+          faded.push(el.dataset.slot ?? el.className);
       }
     }
     all.remove();
@@ -102,7 +109,10 @@ const look = (page) =>
       faded: [...new Set(faded)],
       lowest: Math.max(...lines.map(([, bottom]) => bottom)) - foot.top,
       lastLineClear: foot.top - last.bottom,
-      button: button && { ...button.getBoundingClientRect().toJSON(), toFoot: foot.top - button.getBoundingClientRect().bottom },
+      button: button && {
+        ...button.getBoundingClientRect().toJSON(),
+        toFoot: foot.top - button.getBoundingClientRect().bottom,
+      },
       topLine: lines[0]?.[0],
     };
   });
@@ -110,14 +120,19 @@ const look = (page) =>
 test.use({ viewport: { width: 1080, height: 800 } });
 
 for (const draft of ["", "a draft\nof two lines"]) {
-  test(`only the button's circle covers the transcript, composer ${draft ? "with a draft" : "empty"}`, async ({ page }) => {
+  test(`only the button's circle covers the transcript, composer ${draft ? "with a draft" : "empty"}`, async ({
+    page,
+  }) => {
     await longConversation(page);
     if (draft) {
       await page.locator(TEXT).fill(draft);
       await page.waitForTimeout(400);
     }
     const end = await look(page);
-    expect(Math.abs(end.gap), "the transcript ends where the foot's content begins").toBeLessThanOrEqual(1);
+    expect(
+      Math.abs(end.gap),
+      "the transcript ends where the foot's content begins",
+    ).toBeLessThanOrEqual(1);
     expect(end.button, "no button at the end").toBeNull();
     expect(end.lastLineClear, "the last line stands clear of the foot").toBeGreaterThanOrEqual(16);
 
@@ -125,7 +140,10 @@ for (const draft of ["", "a draft\nof two lines"]) {
     const room = await view.evaluate((el) => el.scrollHeight - el.clientHeight);
     let reached = 0;
     for (let i = 1; i <= 10; i++) {
-      await view.evaluate((el, top) => el.scrollTo({ top }), Math.round(room - (room * i) / 11 - i * 7));
+      await view.evaluate(
+        (el, top) => el.scrollTo({ top }),
+        Math.round(room - (room * i) / 11 - i * 7),
+      );
       await expect(page.locator(BUTTON)).toBeVisible();
       await page.waitForTimeout(500);
       const at = await look(page);
@@ -159,7 +177,9 @@ test("the button moves no line as it comes, and is gone at the end", async ({ pa
     .toBeLessThanOrEqual(1);
 });
 
-test("in a channel too, only the button covers the messages, and it is as wide as its label", async ({ page }) => {
+test("in a channel too, only the button covers the messages, and it is as wide as its label", async ({
+  page,
+}) => {
   const admin = await request.newContext();
   await login(admin, ADMIN_ID, ADMIN_PASSWORD);
   const on = await admin.put(`${BASE}/api/admin/settings`, { data: { companyMode: true } });
@@ -168,13 +188,19 @@ test("in a channel too, only the button covers the messages, and it is as wide a
   const api = await signIn(page, "latestchannel");
   // Its own organization per run, so the spec can be repeated on one data root.
   const orgId = `latest_${Date.now().toString(36)}`;
-  const org = await page.request.post(`${api}/organizations`, { data: { orgId, mission: "Read to the end." } });
+  const org = await page.request.post(`${api}/organizations`, {
+    data: { orgId, mission: "Read to the end." },
+  });
   expect(org.ok(), await org.text()).toBeTruthy();
   const post = async (text) => {
-    const sent = await page.request.post(`${api}/organizations/${orgId}/channels/default_channel/messages`, { data: { text } });
+    const sent = await page.request.post(
+      `${api}/organizations/${orgId}/channels/default_channel/messages`,
+      { data: { text } },
+    );
     expect(sent.ok(), await sent.text()).toBeTruthy();
   };
-  for (let i = 1; i <= 30; i++) await post(`Message ${i}. ${"Long enough to wrap onto a second line. ".repeat(4)}`);
+  for (let i = 1; i <= 30; i++)
+    await post(`Message ${i}. ${"Long enough to wrap onto a second line. ".repeat(4)}`);
   await page.goto(`/org/${api.split("/").pop()}/${orgId}/channels/default_channel`);
   const stream = page.locator('[data-slot="message-scroller-viewport"]');
   await expect(stream.getByText(/^Message 30\./)).toBeVisible({ timeout: 30_000 });
@@ -206,5 +232,8 @@ test("in a channel too, only the button covers the messages, and it is as wide a
     return range.getBoundingClientRect().width;
   });
   expect(bar.width - label, "as wide as its label").toBeLessThanOrEqual(32);
-  expect(Math.abs(bar.x + bar.width / 2 - column.x - column.width / 2), "centred").toBeLessThanOrEqual(1);
+  expect(
+    Math.abs(bar.x + bar.width / 2 - column.x - column.width / 2),
+    "centred",
+  ).toBeLessThanOrEqual(1);
 });

@@ -37,14 +37,18 @@ PR CI also runs `page-switch.spec.mjs`: a change of page read on every painted f
 never two pages through each other, and the message box in its place from its first frame, while
 the messages are read and when they cannot be.
 
+PR CI also runs `model-picker.spec.mjs`: the `/model` dialog and the message box's picker have the
+same four edges on every painted frame while a search is typed and emptied and another provider is
+chosen; a low window opens on the current model, and a small phone's sheet fits the window.
+
 PR CI also runs `dock.spec.mjs` and `terminal.spec.mjs`, the only browser tests that run a real
 shell through the server: each conversation keeps its own dock tabs (nothing of one shows in
 another), a new shell starts in the conversation's Workspace, a failed shell create surfaces as
 a toast and a later attempt recovers, and a shell keeps its screen across a reload.
 
 ```sh
-pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs page-switch.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
-SKIP_BUILD=1 pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs page-switch.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
+pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs page-switch.spec.mjs model-picker.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
+SKIP_BUILD=1 pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs page-switch.spec.mjs model-picker.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
 ```
 
 `copy-style.spec.mjs` is run on demand, not in CI: copying selected text in the dark theme —
@@ -67,3 +71,18 @@ The runner (`run.sh`) is POSIX-only and deliberately stays that way: `pnpm test`
 invokes it (only the separate `test:e2e` script does), so a Windows checkout builds and
 tests fine without it. To run the browser e2e on Windows, use Git-Bash
 (`bash e2e/run.sh` from `packages/web`).
+
+## Calls to the server
+
+Most API calls of a page ride its API socket, not plain HTTP. `page.on("request")` and
+`page.route` see only what stays on HTTP (`/api/me`, `/api/terminals/**`, uploads, downloads,
+file contents, frames of apps). A check that a call was **not** made can't fail with them.
+Use `api-socket.mjs`:
+
+- `watchApi(page)` records every call, whichever way it travels: `api`, `sent(method, path)`.
+- `watchSocket(page)` holds back, answers or silences calls on the socket.
+
+## What a spec looks for
+
+Find controls by role and name first, then by `data-slot` or a test id. A hook that the source no
+longer has makes a check for its absence pass for ever.
