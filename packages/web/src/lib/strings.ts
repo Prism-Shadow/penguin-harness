@@ -5864,7 +5864,8 @@ export const zh = {
         "这段对话有一部分没有保存：运行 PenguinHarness 的电脑磁盘已满。请保持 PenguinHarness 运行，腾出空间后会自动保存。",
       no_permission:
         "这段对话有一部分没有保存：PenguinHarness 没有写入数据文件夹的权限。请保持它运行，恢复权限后会自动保存。",
-      other: "这段对话有一部分没有保存：PenguinHarness 无法写入数据文件夹。请保持它运行，原因见它的日志。",
+      other:
+        "这段对话有一部分没有保存：PenguinHarness 无法写入数据文件夹。请保持它运行，原因见它的日志。",
     },
     /** Above the composer while the conversation's machine reads as needing a restart. */
     machineRestartNeeded: {
