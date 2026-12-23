@@ -2179,6 +2179,7 @@ export class SessionApiRoutes {
       schedulesRepo: this.schedulesRepo,
       sessionService,
       sessionsRepo,
+      projectEvents: this.projectEvents,
       traceIndex: this.traceIndex,
       workbenches: this.workbenches,
       drafts: this.drafts,
