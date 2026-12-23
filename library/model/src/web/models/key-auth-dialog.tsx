@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useInsertionEffect, useRef, useState, type ReactNode } from "react";
 import type { DefaultModelOffer } from "@prismshadow/penguin-server/api";
 import type {
   PlatformAuthFlowErrorCode,
@@ -112,7 +112,9 @@ export function KeyAuthDialog({
     });
   };
 
-  useEffect(
+  // An insertion effect ends as the dialog is closed. The others also end as its page is left, and
+  // the start under way goes on through that.
+  useInsertionEffect(
     () => () => {
       startGenerationRef.current += 1;
     },
