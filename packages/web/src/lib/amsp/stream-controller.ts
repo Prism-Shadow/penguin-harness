@@ -143,6 +143,16 @@ export const TAIL_UNITS = 20;
  */
 export const FIRST_PAINT_BYTES = 64 * 1024;
 
+/** The newest Tasks that fit the first-paint budget. */
+const FIRST_PAINT: HistoryStreamQuery = {
+  kind: "tail",
+  limit: TAIL_UNITS,
+  budget: FIRST_PAINT_BYTES,
+};
+
+/** What a visit reads first: the first paint, and the fill behind it. */
+export const FIRST_READ: HistoryStreamQuery = { ...FIRST_PAINT, fill: true };
+
 /** Scroll-up backfill window size: each scroll to the top adds 20 more Q&A pairs. */
 export const OLDER_UNITS = 20;
 
@@ -1167,13 +1177,8 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     }
   };
 
-  /** The first read's shape: the newest Tasks that fit the first-paint budget. */
-  const firstPaint = (fill: boolean): HistoryStreamQuery => ({
-    kind: "tail",
-    limit: TAIL_UNITS,
-    budget: FIRST_PAINT_BYTES,
-    ...(fill ? { fill: true } : {}),
-  });
+  /** The first read again (a rebuild, a retry), without the fill while one runs already. */
+  const firstPaint = (fill: boolean): HistoryStreamQuery => (fill ? FIRST_READ : FIRST_PAINT);
 
   /** Whole values fetched so far, by ref: a rebuilt item takes them back (folded-bodies.ts). */
   const bodyCache = new BodyCache();
@@ -1315,7 +1320,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     },
     load: () => {
       epoch += 1;
-      return load(epoch, undefined, { query: firstPaint(true) });
+      return load(epoch, undefined, { query: FIRST_READ });
     },
     retry: async () => {
       if (disposed || !failed) return;
