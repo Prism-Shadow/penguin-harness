@@ -1442,9 +1442,12 @@ export function ChatInput({
   // its uploads carry on; a session composer stashes a non-empty tray in the in-memory UI state
   // store across unmount/eviction; any other composer owns one for its life and drops it on unmount.
   const [tray] = useState(() => draftUploads?.tray ?? savedComposer?.tray ?? new AttachmentTray());
+  /** The tray went on to another conversation (sent-draft.ts `passOn`), which keeps it from then on. */
+  const trayGone = useRef(false);
   useEffect(() => {
     if (draftUploads?.tray === tray) return undefined;
     return () => {
+      if (trayGone.current) return;
       // Read the latest session id via ref so an in-place id heal never stashes/disposes the
       // live tray under the old id, and resolve healed ids on unmount so no orphan is created.
       const latestUi = persistUiRef.current;
@@ -2395,7 +2398,10 @@ export function ChatInput({
       handOver: () => {
         const rest = left();
         handedOver = true;
-        return rest;
+        if (draftUploads?.tray === tray) return rest;
+        tray.clearSent(took.attachments, machineId);
+        trayGone.current = true;
+        return { ...rest, tray };
       },
     };
   };

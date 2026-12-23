@@ -12,8 +12,8 @@
  * - Given a message the server never got, it is still in the box.
  * - Given the first message sent from home and slow to go, Send says so, before and after Back and
  *   Forward; another Enter sends nothing, and what was typed meanwhile goes to the conversation.
- * - Given a message handed to another Agent or model, what is typed after it goes along to the
- *   conversation it began, whether the answer comes late or never.
+ * - Given a message handed to another Agent or model, what is typed or attached after it goes along
+ *   to the conversation it began, whether the answer comes late or never.
  * - Given a goal whose answer was lost, the box is empty after the reload, however many rounds
  *   the goal has run since.
  * - Given a conversation left and opened again while its message is on its way, Send says so and
@@ -198,16 +198,25 @@ for (const command of ["/agent", "/model"]) {
     await page.keyboard.press("Enter");
     await posted;
     await page.keyboard.type(" and later");
+    await attach(page, NEXT);
     held.resolve();
     await expect(page).not.toHaveURL(from);
     await expect(sentMessages(page)).toHaveText(["over to you"]);
     await expect(box).toHaveValue("and later");
     await expect(box).toBeFocused();
+    const attached = page
+      .locator('[data-pane] [data-slot="composer"]')
+      .filter({ visible: true })
+      .getByText(NEXT.name, { exact: true });
+    await expect(attached).toBeVisible();
+    await page.reload();
+    await expect(attached).toBeVisible();
 
     // Its answer never comes.
     await page.goto(from);
     await expect(sentMessages(page)).toHaveText("the first message");
     await expect(box).toHaveValue("");
+    await expect(attached).toHaveCount(0);
     await pickLast(page, command);
     await box.focus();
     await write(page, "once more");

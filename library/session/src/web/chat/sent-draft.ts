@@ -11,14 +11,20 @@
  * longer knows, the transcript of the conversation it was written in or began.
  */
 import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
-import type { ChatItem, ComposerReference } from "@prismshadow/penguin-web/internal";
+import type {
+  AttachmentTray,
+  ChatItem,
+  ComposerReference,
+} from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
   api,
   createStreamModel,
   forgetSentFiles,
+  keepFiles,
   pushMessages,
   randomHex,
+  sessionFilesDraft,
 } from "@prismshadow/penguin-web/internal";
 import {
   clearDraft,
@@ -53,8 +59,11 @@ export interface SentDraft {
    * last when it is off the page and another one may have been written in since.
    */
   left: (kept?: Partial<Pick<DraftRest, "text" | "references">>) => DraftRest;
-  /** `left()` for another composer to take over; this one then has nothing left. */
-  handOver: () => DraftRest;
+  /**
+   * `left()` for another composer to take over, with the tray of what was attached since, unless
+   * the draft keeps that itself; this one then has nothing left.
+   */
+  handOver: () => DraftRest & { tray?: AttachmentTray };
 }
 
 export interface DraftRest {
@@ -103,7 +112,7 @@ export function passOn(
   userId: string | null,
   uiScopeKey: string | null,
 ): void {
-  const { text, skills, references } = sent.handOver();
+  const { text, skills, references, tray } = sent.handOver();
   const id = randomHex(16);
   const keep = (text: string) => {
     if (userId === null) return;
@@ -113,9 +122,12 @@ export function passOn(
   // In the same step as `handOver`, so that no key falls between the two boxes.
   holdTyping(sent.box, sessionId, text, keep);
   if (text !== "" || skills.length > 0) keep(text);
-  if (references.length === 0) return;
   const composer = ensureSessionUiSnapshot(uiScopeKey, sessionId)?.composer;
-  if (composer) composer.references = references;
+  if (!composer) return;
+  if (references.length > 0) composer.references = references;
+  if (tray === undefined) return;
+  composer.tray = tray;
+  if (userId !== null) keepFiles(tray, sessionFilesDraft(userId, sessionId));
 }
 
 /** The mark a sent message leaves on its draft; `at` says where it was posted, once it was. */
