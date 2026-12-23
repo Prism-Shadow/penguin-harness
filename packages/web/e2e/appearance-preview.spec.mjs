@@ -4,6 +4,8 @@
  * - Given a window high enough, the preview stays under the bar as the same whole card while the
  *   page scrolls; given a low one, it scrolls away.
  * - Given the text size's slider held, only the preview is drawn at the new size; let go, the app is.
+ * - Given a click on its track, the knob ends under the pointer; given Esc while it is held, nothing
+ *   is changed and the page stays open.
  * - Given any choices, Undo in the top row puts the look back as it was when the page was opened.
  * - Given the keyboard, every control on the page stops clear of the preview, and the arrow keys
  *   change the theme by its pictures.
@@ -117,6 +119,60 @@ test("the size's slider scales the preview while it is held, and the app when it
   expect((await places(page)).card.height).toBe(card.height);
 });
 
+test("a click on the slider's track leaves the knob under the pointer", async ({ page }) => {
+  await open(page);
+  // The knob glides to the place pressed: with motion, and let go before it is there.
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const row = page.locator("[data-settings-anchor=text-size]");
+  await row.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const knob = row.locator("[data-slot=slider-thumb]");
+  const [track, from] = [
+    await row.locator("[data-slot=slider]").boundingBox(),
+    await knob.boundingBox(),
+  ];
+  const at = track.x + track.width * 0.96;
+  await page.mouse.move(at, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect
+    .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontSize))
+    .toBe("20px");
+  await page.waitForTimeout(1200);
+  const to = await knob.boundingBox();
+  expect(Math.abs(to.x + to.width / 2 - at)).toBeLessThan(8);
+  expect(Math.abs(to.y + to.height / 2 - (from.y + from.height / 2))).toBeLessThan(2);
+});
+
+test("Esc lets go of the slider's knob with nothing changed, and stays on the page", async ({
+  page,
+}) => {
+  await open(page);
+  const row = page.locator("[data-settings-anchor=text-size]");
+  await row.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  const [knob, track] = [
+    await row.locator("[data-slot=slider-thumb]").boundingBox(),
+    await row.locator("[data-slot=slider]").boundingBox(),
+  ];
+  const slider = page.getByRole("slider", { name: "Font size" });
+  const y = knob.y + knob.height / 2;
+  await page.mouse.move(knob.x + knob.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(track.x + track.width - 8, y, { steps: 5 });
+  await expect(slider).toHaveAttribute("aria-valuetext", "XL");
+  await page.keyboard.press("Escape");
+  await expect(slider).toHaveAttribute("aria-valuetext", "M");
+  await page.mouse.move(track.x + 8, y, { steps: 5 });
+  await page.mouse.up();
+  await expect(slider).toHaveAttribute("aria-valuetext", "M");
+  await expect(page).toHaveURL(/\/settings\/appearance$/);
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe(
+    "16px",
+  );
+  // The next change by the keyboard is taken.
+  await page.keyboard.press("ArrowRight");
+  await expect(slider).toHaveAttribute("aria-valuetext", "L");
+});
+
 test("Undo puts back what was changed since the page was opened", async ({ page }) => {
   await open(page);
   const undo = page.getByRole("button", { name: "Undo changes" });
@@ -129,8 +185,12 @@ test("Undo puts back what was changed since the page was opened", async ({ page 
   await expect(knob).toHaveAttribute("aria-valuetext", "L");
   await expect(page.locator("html")).toHaveClass(/dark/);
   expect(await theme(page)).toBe("doodle");
-  await undo.click();
+  await undo.focus();
+  await page.keyboard.press("Enter");
   await expect(page.locator("html")).not.toHaveClass(/dark/);
+  // It has nothing left to undo, and the keyboard's place is still on it.
+  await expect(undo).toBeDisabled();
+  await expect(undo).toBeFocused();
   expect(await theme(page)).toBe("modern");
   await expect(knob).toHaveAttribute("aria-valuetext", "M");
   await expect(undo).toBeDisabled();

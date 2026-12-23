@@ -145,25 +145,25 @@ describe("the Appearance page", () => {
 
   it("puts back what was changed here since it was opened, and nothing that came from elsewhere", async () => {
     await open();
-    expect(undo().disabled).toBe(true);
+    expect(undo().getAttribute("aria-disabled")).toBe("true");
     await pick(T.theme, "Console");
     await pick(T.theme, "Doodle");
     await pick(T.colorMode, T.themeDark);
     await click(button("elsewhere"));
-    expect(undo().disabled).toBe(false);
+    expect(undo().getAttribute("aria-disabled")).not.toBe("true");
     await click(undo());
     expect(document.documentElement.dataset.theme).toBe("modern");
     expect(document.documentElement.classList.contains("dark")).toBe(false);
     expect(stored("fontCjk")).toBe("system");
-    expect(undo().disabled).toBe(true);
+    expect(undo().getAttribute("aria-disabled")).toBe("true");
   });
 
   it("is off again once a choice is changed back by hand", async () => {
     await open();
     await pick(T.colorMode, T.themeDark);
-    expect(undo().disabled).toBe(false);
+    expect(undo().getAttribute("aria-disabled")).not.toBe("true");
     await pick(T.colorMode, T.followSystem);
-    expect(undo().disabled).toBe(true);
+    expect(undo().getAttribute("aria-disabled")).toBe("true");
   });
 });
 

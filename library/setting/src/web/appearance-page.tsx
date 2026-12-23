@@ -183,7 +183,8 @@ const FaceChoices = memo(FaceRow) as typeof FaceRow;
 
 /**
  * The text size as a slider with a step for each size. While it is dragged only the preview is
- * drawn at the new size; letting go, or an arrow key, sets it. The page grows or shrinks
+ * drawn at the new size; letting go, or an arrow key, sets it. Esc lets go of the knob with nothing
+ * changed, and so does a finger whose press turns out to scroll the page. The page grows or shrinks
  * under the hand then, so the slider's knob is kept where the hand left it.
  */
 const TextSizeRow = memo(function TextSizeRow({
@@ -199,9 +200,37 @@ const TextSizeRow = memo(function TextSizeRow({
   const box = useRef<HTMLDivElement>(null);
   const hold = useHoldInPlace(box, "[data-slot=slider-thumb]");
   const [at, setAt] = useState<TextSize | null>(null);
+  /** The press now on the slider was given up: what it still says is not taken. */
+  const dropped = useRef(false);
   const shown = at ?? value;
   const sizeOf = (next: number | readonly number[]) =>
     TEXT_SIZES[typeof next === "number" ? next : (next[0] ?? 0)] ?? value;
+  const rest = () => {
+    stage.current?.style.removeProperty("zoom");
+    setAt(null);
+  };
+  const press = () => {
+    dropped.current = false;
+    const drop = () => {
+      dropped.current = true;
+      rest();
+    };
+    const key = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      drop();
+    };
+    const end = (event: PointerEvent) => {
+      if (event.type === "pointercancel") drop();
+      window.removeEventListener("keydown", key, true);
+      window.removeEventListener("pointerup", end, true);
+      window.removeEventListener("pointercancel", end, true);
+    };
+    window.addEventListener("keydown", key, true);
+    window.addEventListener("pointerup", end, true);
+    window.addEventListener("pointercancel", end, true);
+  };
   return (
     <SettingsRow
       anchor="text-size"
@@ -220,8 +249,16 @@ const TextSizeRow = memo(function TextSizeRow({
         <span aria-hidden className="text-xs @max-[14rem]:hidden">
           A
         </span>
-        <div className="w-[234px] min-w-0">
+        <div
+          className="w-[234px] min-w-0"
+          onPointerDownCapture={press}
+          onKeyDownCapture={() => {
+            dropped.current = false;
+          }}
+        >
           <Slider
+            // A finger may begin to scroll the page on it.
+            className="*:touch-pan-y!"
             min={0}
             max={TEXT_SIZES.length - 1}
             step={1}
@@ -229,16 +266,17 @@ const TextSizeRow = memo(function TextSizeRow({
             aria-label={S.settings.fontSize}
             getAriaValueText={(_text, index) => S.settings.textSizeNames[sizeOf(index)]}
             onValueChange={(next) => {
+              if (dropped.current) return;
               const size = sizeOf(next);
               setAt(size);
               // Straight to the preview: nothing else on the page is drawn while the knob is held.
               stage.current?.style.setProperty("zoom", `${px(size) / px(value)}`);
             }}
             onValueCommitted={(next) => {
+              if (dropped.current) return;
               const size = sizeOf(next);
               hold(() => {
-                stage.current?.style.removeProperty("zoom");
-                setAt(null);
+                rest();
                 onChange(size);
               });
             }}
@@ -482,11 +520,13 @@ export function AppearancePage() {
           variant="ghost"
           size="sm"
           disabled={!changed}
+          // Pressed, it turns itself off: the keyboard's place stays on it.
+          focusableWhenDisabled
           onClick={() => {
             try {
               undo();
             } catch {
-              toastError(S.settings.background.storageError);
+              toastError(S.settings.undoFailed);
             }
           }}
         >

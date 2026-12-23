@@ -1165,6 +1165,8 @@ export const en: Strings = {
       comment: "Install",
     },
     undoChanges: "Undo changes",
+    undoFailed:
+      "Could not undo the changes. Check this browser's local storage space or permissions.",
     themeNames: { github: "Primer", modern: "Frost", geek: "Console", doodle: "Doodle" },
     themePackFailed: (name: string, shown: string) =>
       `${name}'s stylesheet did not load; showing ${shown}.`,

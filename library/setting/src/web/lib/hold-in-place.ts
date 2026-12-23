@@ -29,9 +29,19 @@ const EDGE = 16;
 /** How far the column may pass the page's edge: less than the margin its cards stand in. */
 const MARGIN = 8;
 
-/** The middle of what the pointer rests on. */
+/**
+ * The middle of what the pointer rests on, where it comes to rest: a knob that still glides to the
+ * place just pressed is measured at the end of that way, not on it.
+ */
 function middle(el: Element): [number, number] {
+  const ways = el.getAnimations().map((way) => ({ way, at: way.currentTime }));
+  for (const { way } of ways) {
+    const end = Number(way.effect?.getComputedTiming().endTime);
+    // Just short of the end, which would finish it.
+    if (Number.isFinite(end)) way.currentTime = end - 0.01;
+  }
   const box = el.getBoundingClientRect();
+  for (const { way, at } of ways) way.currentTime = at;
   return [box.left + box.width / 2, box.top + box.height / 2];
 }
 

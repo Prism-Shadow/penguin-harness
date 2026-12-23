@@ -1302,6 +1302,7 @@ export const zh = {
     },
     /** Appearance: puts back everything changed since the page was opened. */
     undoChanges: "撤销改动",
+    undoFailed: "无法撤销改动，请检查此浏览器的本地存储空间或权限。",
     /** Display names of the built-in themes, keyed by their ids. */
     themeNames: { github: "朴素", modern: "白领", geek: "极客", doodle: "卡通" },
     /** The theme row's line while the chosen imported pack's stylesheet has not loaded. */
