@@ -32,7 +32,7 @@
  */
 import { useId } from "react";
 import type { ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { bodyPortal } from "../body-portal/body-portal";
 import { ICON_SIZE } from "../../../icon-scale";
 import { useUiStrings } from "../../../strings";
 import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
@@ -95,7 +95,7 @@ export function InfoPopover({
       </button>
       {open &&
         position &&
-        createPortal(
+        bodyPortal(
           <div
             ref={panelRef}
             id={panelId}
@@ -113,7 +113,6 @@ export function InfoPopover({
           >
             {children}
           </div>,
-          document.body,
         )}
     </>
   );

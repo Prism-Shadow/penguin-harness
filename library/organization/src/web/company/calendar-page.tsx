@@ -21,7 +21,6 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 import type { OrgCalendarOutcome } from "@prismshadow/penguin-server/api";
 import type {
@@ -29,6 +28,7 @@ import type {
   OrgChartResponse,
 } from "@prismshadow/penguin-library-organization/types";
 import {
+  bodyPortal,
   Button,
   Card,
   ConfirmModal,
@@ -1130,7 +1130,7 @@ function DayOverflow({
       </button>
       {open &&
         position &&
-        createPortal(
+        bodyPortal(
           <div
             ref={panelRef}
             id={panelId}
@@ -1162,7 +1162,6 @@ function DayOverflow({
             </div>
             <div className="space-y-1 overflow-y-auto p-1">{children(close)}</div>
           </div>,
-          document.body,
         )}
     </>
   );

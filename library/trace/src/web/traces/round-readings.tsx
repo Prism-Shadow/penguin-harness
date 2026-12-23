@@ -12,8 +12,8 @@
  * written, which is worth reading).
  */
 import { useId, useState } from "react";
-import { createPortal } from "react-dom";
 import {
+  bodyPortal,
   GlyphIcon,
   ICON_SIZE,
   KeyValue,
@@ -140,7 +140,7 @@ export function ContextRingButton({
       </button>
       {open &&
         position &&
-        createPortal(
+        bodyPortal(
           <div
             ref={panelRef}
             id={panelId}
@@ -164,7 +164,6 @@ export function ContextRingButton({
               ))}
             </KeyValue>
           </div>,
-          document.body,
         )}
     </>
   );

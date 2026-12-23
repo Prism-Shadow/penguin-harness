@@ -8,7 +8,7 @@
  */
 import { Children, isValidElement, useId, useState } from "react";
 import type { ChangeEvent, ReactNode, SelectHTMLAttributes } from "react";
-import { createPortal } from "react-dom";
+import { bodyPortal } from "../../overlays/body-portal/body-portal";
 import { ChevronDown } from "../../icons/marks/marks";
 import {
   ChoiceCheck,
@@ -120,7 +120,7 @@ export function Select({
       </button>
       {open &&
         position &&
-        createPortal(
+        bodyPortal(
           <div
             ref={panelRef}
             role="listbox"
@@ -151,7 +151,6 @@ export function Select({
               </button>
             ))}
           </div>,
-          document.body,
         )}
     </>
   );

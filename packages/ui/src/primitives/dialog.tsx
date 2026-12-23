@@ -16,8 +16,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { createPortal } from "react-dom";
 import type { HTMLAttributes, ReactNode, Ref } from "react";
+import { bodyPortal } from "../components/overlays/body-portal/body-portal";
 import { CloseButton } from "../components/actions/close-button/close-button";
 import { useDialogLayer } from "../components/overlays/esc-layers/esc-layers";
 import { InfoPopover } from "../components/overlays/info-popover/info-popover";
@@ -224,7 +224,7 @@ export function DialogContent({
       : "rounded-t-lg"
   } border border-line bg-surface pb-[env(safe-area-inset-bottom)] shadow-xl sm:rounded-lg sm:pb-0`;
 
-  return createPortal(
+  return bodyPortal(
     <div
       className="ui-scrim anim-fade fixed inset-0 z-modal flex items-end justify-center bg-[var(--ui-overlay-backdrop)] p-0 pt-[var(--window-band-height,0px)] sm:items-center sm:p-4 sm:pt-[calc(var(--window-band-height,0px)+1rem)]"
       onMouseDown={(e) => {
@@ -253,7 +253,6 @@ export function DialogContent({
         {children}
       </div>
     </div>,
-    document.body,
   );
 }
 

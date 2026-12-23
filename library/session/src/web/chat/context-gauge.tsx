@@ -74,9 +74,9 @@
  */
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 
-import { createPortal } from "react-dom";
 import type { SessionContextResponse } from "@prismshadow/penguin-server/api";
 import {
+  bodyPortal,
   ConfirmModal,
   ContextRing,
   Input,
@@ -254,7 +254,7 @@ export function ContextGauge({
       />
       {open &&
         position &&
-        createPortal(
+        bodyPortal(
           <div
             ref={panelRef}
             id={panelId}
@@ -285,7 +285,6 @@ export function ContextGauge({
               onProposeThreshold={(tokens) => setProposal(tokens)}
             />
           </div>,
-          document.body,
         )}
       {proposal !== null && (
         <ThresholdDialog
