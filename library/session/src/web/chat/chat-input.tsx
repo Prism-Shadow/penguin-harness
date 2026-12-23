@@ -177,7 +177,6 @@ import {
   ItemDescription,
   Kbd,
   MotionItem,
-  MotionList,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -290,7 +289,7 @@ import { Presence, FadeSwap } from "./presence";
 import { ContextGauge } from "./context-gauge";
 
 import { ReferenceChip } from "./reference-chip";
-import { QueuedMessageLine, QueuedSteering, queuedSummary } from "./queued-steering";
+import { QueuedMessageLine, QueuedRows, QueuedSteering, queuedSummary } from "./queued-steering";
 import { readSteerMode, writeSteerMode } from "./steer-mode";
 import type { SteerMode } from "./steer-mode";
 import { imageQualityOf, useUploadOriginal } from "./upload-original";
@@ -3278,38 +3277,36 @@ export function ChatInput({
         </Presence>
 
         <Presence show={pendingFollowUps.length > 0} className="flow-root">
-          <div className="relative mb-2 flex flex-col gap-1">
-            <MotionList>
-              {pendingFollowUps.map((p) => (
-                <MotionItem key={p.id}>
-                  <QueuedMessageLine
-                    text={
-                      p.interrupt
-                        ? S.chat.interruptQueuedItem(queuedSummary(p))
-                        : S.chat.followUpQueuedItem(queuedSummary(p))
-                    }
-                    disabled={recallingId !== null || busy}
-                    {...(hasRecallFollowUp
-                      ? {
-                          onRecall: () => {
-                            const fn = liveRef.current.onRecallFollowUp;
-                            if (fn) void liveRef.current.recallQueued(p.id, fn);
-                          },
-                        }
-                      : {})}
-                    {...(hasInterruptFollowUp && !p.interrupt
-                      ? {
-                          onInterrupt: () => {
-                            const fn = liveRef.current.onInterruptFollowUp;
-                            if (fn) void liveRef.current.interruptQueued(p.id, fn);
-                          },
-                        }
-                      : {})}
-                  />
-                </MotionItem>
-              ))}
-            </MotionList>
-          </div>
+          <QueuedRows items={pendingFollowUps}>
+            {pendingFollowUps.map((p) => (
+              <MotionItem key={p.id} render={<li />}>
+                <QueuedMessageLine
+                  text={
+                    p.interrupt
+                      ? S.chat.interruptQueuedItem(queuedSummary(p))
+                      : S.chat.followUpQueuedItem(queuedSummary(p))
+                  }
+                  disabled={recallingId !== null || busy}
+                  {...(hasRecallFollowUp
+                    ? {
+                        onRecall: () => {
+                          const fn = liveRef.current.onRecallFollowUp;
+                          if (fn) void liveRef.current.recallQueued(p.id, fn);
+                        },
+                      }
+                    : {})}
+                  {...(hasInterruptFollowUp && !p.interrupt
+                    ? {
+                        onInterrupt: () => {
+                          const fn = liveRef.current.onInterruptFollowUp;
+                          if (fn) void liveRef.current.interruptQueued(p.id, fn);
+                        },
+                      }
+                    : {})}
+                />
+              </MotionItem>
+            ))}
+          </QueuedRows>
         </Presence>
         <Presence show={pendingFollowUps.length === 0 && queuedFollowUps > 0} className="flow-root">
           <BoxHint>{S.chat.followUpQueuedChip(queuedFollowUps)}</BoxHint>
