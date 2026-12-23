@@ -1,28 +1,28 @@
 import * as React from "react"
 
-/** What a press that closes a row finds, in px, read while the layout is clean. */
+// What a press that closes a row finds, in px, read while the layout is clean.
 type Press = {
-  /** How far the line stands from its own place in the row: more than 0 while it is pinned. */
+  // How far the line stands from its own place in the row: more than 0 while it is pinned.
   by: number
-  /** The space above the body. */
+  // The space above the body.
   gap: number
-  /** How much of the body the pinned head covers. */
+  // How much of the body the pinned head covers.
   covered: number
   scrollTop: number
 }
 
 export type HeldLine = {
   open: boolean
-  /** The body's inner box. */
+  // The body's inner box.
   body: React.RefObject<HTMLDivElement | null>
-  /** Set by the press that closes the row; null at any other time. */
+  // Set by the press that closes the row; null at any other time.
   press: React.RefObject<Press | null>
 }
 
 const viewOf = (el: HTMLElement | null) =>
   el?.closest<HTMLElement>("[data-slot=message-scroller-viewport]") ?? null
 
-/** Where the pressed line stands. Null outside a MessageScroller, where nothing is pinned. */
+// Where the pressed line stands. Null outside a MessageScroller, where nothing is pinned.
 export function readPress(row: HTMLElement | null, body: HTMLElement | null): Press | null {
   const view = viewOf(row)
   const head = row?.querySelector<HTMLElement>(":scope > [data-sticky-head]")
@@ -38,18 +38,16 @@ export function readPress(row: HTMLElement | null, body: HTMLElement | null): Pr
   }
 }
 
-/**
- * Keeps the line of a row in its place while a press on it closes the row. Pinned at the top of a
- * MessageScroller, the line's own place lies above the view: as the row closes the line would go
- * back there, out of sight. So the view goes to that place in the same frame, and the body starts
- * as far above the line as the view has moved. Nothing on the page moves, the body folds from what
- * can be seen of it, and what the pinned head covered stays covered.
- *
- * Opened again before it has closed, the row gets its whole body back once the opening has run,
- * and the view goes back with it.
- *
- * Call it below the collapsible's panel: its effect has to run before the panel measures.
- */
+// Keeps the line of a row in its place while a press on it closes the row. Pinned at the top of a
+// MessageScroller, the line's own place lies above the view: as the row closes the line would go
+// back there, out of sight. So the view goes to that place in the same frame, and the body starts
+// as far above the line as the view has moved. Nothing on the page moves, the body folds from what
+// can be seen of it, and what the pinned head covered stays covered.
+//
+// Opened again before it has closed, the row gets its whole body back once the opening has run,
+// and the view goes back with it.
+//
+// Call it below the collapsible's panel: its effect has to run before the panel measures.
 export function useHeldLine({ open, body: bodyRef, press }: HeldLine) {
   const above = React.useRef(0)
   React.useLayoutEffect(() => {
