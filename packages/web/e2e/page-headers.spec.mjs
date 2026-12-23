@@ -362,7 +362,9 @@ async function survey(widths) {
     for (const until = performance.now() + 3000; same < 3 && performance.now() < until;) {
       await new Promise((done) => setTimeout(done, 100));
       const { left, right } = [
-        ...document.querySelectorAll("[data-session-toolbar] h1, .pk-page-header h1"),
+        ...document.querySelectorAll(
+          '[data-session-toolbar] h1, .pk-page-header h1, [data-top-row] [aria-level="1"]',
+        ),
       ]
         .find((el) => el.checkVisibility({ visibilityProperty: true }))
         .getBoundingClientRect();
@@ -414,7 +416,7 @@ for (const [platform, locale, textSize] of [
       if (cut === null) return;
       // The whole of a title that is cut is there when it is pointed at.
       const title = app
-        .locator("[data-session-toolbar] h1, .pk-page-header h1")
+        .locator('[data-session-toolbar] h1, .pk-page-header h1, [data-top-row] [aria-level="1"]')
         .filter({ visible: true })
         .first();
       // As a hand comes, in more than one move: a cut line draws itself anew at the first one, to have
@@ -426,7 +428,10 @@ for (const [platform, locale, textSize] of [
       await title.hover({ timeout: 15_000 });
       await expect
         .soft(
-          app.locator('[data-slot="tooltip-content"]', { hasText: cut.text }).first(),
+          app
+            .locator('[data-slot="tooltip-content"]', { hasText: cut.text })
+            .or(app.locator(`h2[title="${cut.text}"]`))
+            .first(),
           `${entry.name} at ${cut.width}${cut.folded ? " folded" : ""}: the whole title`,
         )
         .toBeVisible();
