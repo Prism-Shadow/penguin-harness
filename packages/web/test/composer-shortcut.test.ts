@@ -111,7 +111,13 @@ describe("message send shortcut", () => {
           CompanyProvider,
           null,
           h(GeneralPage),
-          h(ChannelComposer, { candidates: [], names: new Map(), initialText: "Draft", onSend }),
+          h(ChannelComposer, {
+            channel: "general",
+            candidates: [],
+            names: new Map(),
+            initialText: "Draft",
+            onSend,
+          }),
         ),
       ),
     );
@@ -150,6 +156,7 @@ describe("message send shortcut", () => {
     const onSend = vi.fn(async (_message: string) => true);
     await mountInWorld(
       h(ChannelComposer, {
+        channel: "general",
         candidates: [{ principal: "user:alice", id: "alice", kind: "member", label: "alice" }],
         names: new Map(),
         onSend,

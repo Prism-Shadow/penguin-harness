@@ -98,7 +98,7 @@ export function takeUpDraftUploads(user: string, project: string, tray: Attachme
     const { images, audio, files } = before.tray.getSnapshot();
     tray.bringBack([
       ...images.map((image) => ({ ...image, size: 0, type: "", upload: null })),
-      ...audio.map((clip) => ({ ...clip, kind: "file" as const, clip: true })),
+      ...audio.map((clip) => ({ ...clip, kind: "file" as const, clip: true, upload: null })),
       ...files.map((file) => ({ ...file, upload: null })),
     ]);
     discard(before);

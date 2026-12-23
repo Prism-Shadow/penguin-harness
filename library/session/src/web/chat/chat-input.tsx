@@ -1559,7 +1559,7 @@ export function ChatInput({
   /** The tray went on with the conversation (sent-draft.ts `passOn`), which keeps it from then on. */
   const trayGone = useRef(false);
   /** Whether a recording is under way (clipRecording, below). */
-  const recordsRef = useRef(() => false);
+  const recordsRef = useRef((): boolean => false);
   const takeTrayRef = useRef(onLeaveTray);
   takeTrayRef.current = onLeaveTray;
   useEffect(() => {
