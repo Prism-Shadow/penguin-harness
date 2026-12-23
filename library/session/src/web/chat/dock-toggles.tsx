@@ -32,6 +32,9 @@ import {
   useOwnDocks,
 } from "../dock";
 
+/** Over the corner of the icon, which has room beside it in its button. */
+const ON_ICON = "end-1";
+
 /**
  * One panel toggle: an icon-only kit Toggle, pressed while its panel is on screen, named by its
  * label and hinted by its tooltip (the label with its shortcut, or why it cannot open). An
@@ -83,7 +86,11 @@ function PanelToggle({
         }
       >
         <Icon aria-hidden />
-        {pending ? <CornerStatus status="pending" /> : keptBack && <CornerIcon icon={EyeOffIcon} />}
+        {pending ? (
+          <CornerStatus status="pending" className={ON_ICON} />
+        ) : (
+          keptBack && <CornerIcon icon={EyeOffIcon} className={ON_ICON} />
+        )}
       </TooltipTrigger>
       <TooltipContent>{`${tooltip}${notes}`}</TooltipContent>
     </Tooltip>

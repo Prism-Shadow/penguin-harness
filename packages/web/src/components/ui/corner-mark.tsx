@@ -85,9 +85,19 @@ export function CornerStatus({ status, className }: { status: RunStatus; classNa
 }
 
 /** What else an icon says on its corner, in the quiet tone. */
-export function CornerIcon({ icon: Icon }: { icon: ComponentType<SVGProps<SVGSVGElement>> }) {
+export function CornerIcon({
+  icon: Icon,
+  className,
+}: {
+  icon: ComponentType<SVGProps<SVGSVGElement>>;
+  className?: string;
+}) {
   return (
-    <span aria-hidden data-corner-icon className={cn(CORNER_ICON, "text-muted-foreground")}>
+    <span
+      aria-hidden
+      data-corner-icon
+      className={cn(CORNER_ICON, "text-muted-foreground", className)}
+    >
       <Icon className="size-2.75" />
     </span>
   );
