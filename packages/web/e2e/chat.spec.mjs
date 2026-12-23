@@ -1,17 +1,18 @@
 import { test, expect } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import { answer } from "./approvals.mjs";
-import { setAccountPrefs } from "./account-prefs.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
-const U = "e2euser";
+// A new account each time: a run after another would find that one's conversations in its sidebar.
+const user = () => `e2euser_${randomUUID().slice(0, 8)}`;
 const P = "password123";
 
 test("chat + tool approval + stats/cost/copy + traces + files", async ({ page }) => {
   // --- seed via API (cookies land in the browser context) ---
-  await provisionAndLogin(page.request, U, P);
+  await provisionAndLogin(page.request, user(), P);
   // Compact mode lets the reader close and reopen a group during an approval.
   // Standard mode keeps it open until a decision is made.
   await setAccountPrefs(page.request, { activityDisplayMode: "compact", currency: "USD" });
@@ -320,7 +321,9 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
     .poll(() => page.evaluate(() => document.documentElement.dataset.accent))
     .toBe("ocean");
   // 大 is the old default (18px); the new default, 中, is 16px.
-  await settings.getByRole("radio", { name: "大", exact: true }).click();
+  const textSize = settings.getByRole("slider", { name: "字号" });
+  await textSize.press("ArrowRight");
+  await expect(textSize).toHaveAttribute("aria-valuetext", "大");
   await expect
     .poll(() => page.evaluate(() => document.documentElement.style.fontSize))
     .toBe("18px");

@@ -35,9 +35,6 @@ const PagePopup = closingPopupOfPage(PopoverPrimitive.Popup)
  *
  * The panel opens above the "?" so the value it explains, which sits beside or under the "?",
  * stays in view; with no room above it flips below (Base UI's collision handling).
- *
- * The decisions are the pure `reduceInfoPopover` (lib/info-popover-state); the component owns the
- * timer.
  */
 
 function InfoPopover({

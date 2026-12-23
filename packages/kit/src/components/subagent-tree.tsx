@@ -49,12 +49,13 @@ function widestStatus(root: HTMLElement) {
   return Math.ceil(widest)
 }
 
+// The status column is as wide as the widest status the tree shows (measured into
+// `--subagent-status-width`), so a tree whose longest word is "Running" leaves no room for "1
+// waiting".
 /**
  * Every agent of a run and who spawned whom, as a keyboard tree (Tree underneath: one tab stop,
  * arrows to walk, Enter to select). Selecting a row is the drill-in: open that agent's own
- * transcript in `onValueChange`. Its name is "Agents" unless you give it one. The status column
- * is as wide as the widest status the tree shows (measured into `--subagent-status-width`), so a
- * tree whose longest word is "Running" leaves no room for "1 waiting".
+ * transcript in `onValueChange`. Its name is "Agents" unless you give it one.
  */
 function SubagentTree({ className, ref, ...props }: React.ComponentProps<typeof Tree>) {
   const t = useKitStrings()
@@ -117,15 +118,13 @@ function SubagentTreeItem({
   )
 }
 
+// The status is a column of one width on every row (empty when done), so the figures before it
+// share one right edge. When the row is short of room the tag goes first (whole), then the name
+// truncates; the figures and the status never give way.
 /**
  * The agent's row: SubagentChip's parts (avatar, name, tag, description), then `SubagentTreeMeta`,
- * then the status at the end, as a mark and a word: a spinner and "Running", Status's hourglass
- * and "Waiting" while an approval waits, a mark and a word when it failed or was stopped, nothing
- * when it is done. The status is a column of one width on every row (empty when done), so the
- * figures before it share one right edge at any width. When the row is short of room the tag goes
- * first (whole), then the name truncates; the figures and the status never give way.
- * `statusLabel` replaces the word, for a parent that says how many wait under it
- * ("1 waiting").
+ * then the status at the end as a mark and a word (nothing when it is done). `statusLabel` replaces
+ * the word, for a parent that says how many wait under it ("1 waiting").
  */
 function SubagentTreeRow({
   className,

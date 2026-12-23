@@ -139,10 +139,10 @@ export function AvatarCropDialog({
           />
         </div>
         <DialogFooter>
-          <Button size="sm" variant="outline" onClick={onCancel} disabled={busy}>
+          <Button variant="outline" onClick={onCancel} disabled={busy}>
             {S.common.cancel}
           </Button>
-          <Button size="sm" disabled={busy} onClick={() => onConfirm(crop)}>
+          <Button disabled={busy} onClick={() => onConfirm(crop)}>
             {S.profile.useAvatar}
           </Button>
         </DialogFooter>

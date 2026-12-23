@@ -195,6 +195,7 @@ The form. Accepts every `<form>` prop except `onSubmit`, which takes the message
 | `multiple` | `boolean` | `true` | Whether more than one file can be staged. |
 | `maxFiles` | `number` | - | The most files that can be staged. |
 | `defaultFiles` | `File[]` | - | Files staged when the composer mounts. |
+| `defaultHasText` | `boolean` | `false` | The composer mounts with text in it, such as a restored draft, so Send works from the first frame. |
 | `onFilesRejected` | `(files: File[]) => void` | - | Files that were offered but not staged. |
 | `globalDrop` | `boolean` | `false` | Accept files dropped anywhere on the page. |
 | `variant` | `"filled" \| "raised"` | `"filled"` | `filled` is a soft filled field with outlined toolbar pills. `raised` is a card for a conversation, with ghost toolbar controls. It has no shadow until you type, so give the page a ground a step darker. |

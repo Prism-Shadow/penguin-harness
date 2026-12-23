@@ -32,6 +32,10 @@ const EXPLAINED: Record<string, { most: number; why: string }> = {
     most: 2,
     why: "beside the words that say the turn is running",
   },
+  "library/setting/src/web/background-controls.tsx": {
+    most: 1,
+    why: "a place in the picture's position grid, which its radio button names",
+  },
   "library/setting/src/web/plugin-group-page.tsx": {
     most: 1,
     why: "beside the words of the group's state",

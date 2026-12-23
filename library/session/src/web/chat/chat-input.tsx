@@ -3425,6 +3425,9 @@ export function ChatInput({
           textareaRef.current?.focus();
           return;
         }
+        // A press in the command palette over the page is none beside the field: what it leads to closes it.
+        const target = details.event?.target;
+        if (target instanceof Element && target.closest('[data-slot="dialog-content"]')) return;
         rememberEmptiedGoalBudget();
         setGoalBudgetEditorOpen(false);
       }}
@@ -4522,6 +4525,7 @@ export function ChatInput({
               inline={!dictation.active && !tallDraft}
               expanded={expanded}
               onExpandedChange={setExpanded}
+              defaultHasText={text.trim() !== ""}
             >
               {commandLists}
               {headerChipsNode}

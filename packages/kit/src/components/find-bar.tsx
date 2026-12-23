@@ -222,6 +222,8 @@ interface FindBarState {
   /** The current hit, from 0; -1 for none. */
   index: number
   count: number
+  /** The count is not final yet: "No results" waits for it. */
+  searching?: boolean
   onNext?: () => void
   onPrevious?: () => void
   onClose?: () => void
@@ -241,6 +243,7 @@ function FindBar({
   onQueryChange,
   index,
   count,
+  searching,
   onNext,
   onPrevious,
   onClose,
@@ -277,8 +280,8 @@ function FindBar({
     [onClose, finalFocus]
   )
   const value = React.useMemo(
-    () => ({ query, onQueryChange, index, count, onNext, onPrevious, onClose: close, matchCase, onMatchCaseChange }),
-    [query, onQueryChange, index, count, onNext, onPrevious, close, matchCase, onMatchCaseChange]
+    () => ({ query, onQueryChange, index, count, searching, onNext, onPrevious, onClose: close, matchCase, onMatchCaseChange }),
+    [query, onQueryChange, index, count, searching, onNext, onPrevious, close, matchCase, onMatchCaseChange]
   )
   return (
     <FindBarContext.Provider value={value}>
@@ -373,21 +376,22 @@ function FindBarControls({ className, children, ...props }: React.ComponentProps
   )
 }
 
-/** "3/12", "No results", or nothing while the query is empty. A live region. */
+/** "3/12", "No results", or nothing while the query is empty or `searching` has found nothing yet. A live region. */
 function FindBarCount({ className, ...props }: React.ComponentProps<"span">) {
   const t = useKitStrings()
-  const { query, index, count } = React.useContext(FindBarContext)
+  const { query, index, count, searching } = React.useContext(FindBarContext)
+  const none = count === 0 && !searching
   const label =
-    query === "" ? "" : count === 0 ? t.noResults : t.matchCount.replace("{index}", String(index + 1)).replace("{count}", String(count))
+    query === "" ? "" : count === 0 ? (none ? t.noResults : "") : t.matchCount.replace("{index}", String(index + 1)).replace("{count}", String(count))
   return (
     <InputGroupText
       data-slot="find-bar-count"
       data-idle={query === "" ? "" : undefined}
-      data-empty={query !== "" && count === 0 ? "" : undefined}
+      data-empty={query !== "" && none ? "" : undefined}
       className={cn("pk-find-bar-count", className)}
       {...props}
     >
-      <span aria-hidden>{query === "" ? "" : count === 0 ? t.noResults : `${index + 1}/${count}`}</span>
+      <span aria-hidden>{count > 0 && query !== "" ? `${index + 1}/${count}` : label}</span>
       <span role="status" className="sr-only">
         {label}
       </span>

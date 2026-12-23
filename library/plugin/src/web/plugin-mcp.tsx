@@ -417,7 +417,7 @@ export function McpSetUpModal({
               )}
             {error !== null && <p className="text-xs text-destructive">{error}</p>}
           </FieldGroup>
-          <DialogFooter className="mt-6">
+          <DialogFooter className="mt-2">
             <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>
               {S.common.cancel}
             </Button>

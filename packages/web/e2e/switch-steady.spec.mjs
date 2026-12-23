@@ -939,6 +939,68 @@ test("a notice about the model's window stands there when a conversation is open
   }
 });
 
+test("the find bar says that nothing was found only when it has read everything", async ({
+  page,
+}) => {
+  test.setTimeout(600_000);
+  const NONE = "没有结果";
+  const projectId = await setUp(page);
+  const short = await conversation(page, projectId, "Short", 1, 5);
+  const id = await conversation(page, projectId, "Count", 36, 300);
+  await page.goto(`${BASE}/chat/${short}`);
+  await expect(row(page, id)).toBeVisible();
+  await expect(page.locator("[data-pane] [data-stream-block]").last()).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+f");
+  const field = page.getByRole("search").locator("input");
+  /**
+   * What the counter says over the conversation, from the step on until it has said nothing new for
+   * two seconds: each frame that differs from the one before.
+   */
+  const said = async (over, step) => {
+    await page.evaluate((over) => {
+      window.__said = [];
+      window.__saidAt = performance.now();
+      const look = () => {
+        const text = document.querySelector(
+          "[data-slot=find-bar-count] [aria-hidden]",
+        )?.textContent;
+        const there = document.querySelector(`[data-workspace-page="chat:${over}"][data-pane]`);
+        if (there && text !== undefined && text !== window.__said.at(-1)) {
+          window.__said.push(text);
+          window.__saidAt = performance.now();
+        }
+        window.__sayLook = requestAnimationFrame(look);
+      };
+      look();
+    }, over);
+    await step();
+    await page.waitForFunction(
+      () => window.__said.length > 0 && performance.now() - window.__saidAt > 2000,
+    );
+    return page.evaluate(() => {
+      cancelAnimationFrame(window.__sayLook);
+      return window.__said;
+    });
+  };
+  // Far up in the long conversation: loaded with it, and not on the page until find reads it.
+  const word = "Count 20. Some";
+  const none = await said(short, () => field.fill(word));
+  expect(none).toEqual(["", NONE]);
+  for (const visit of ["first", "second"]) {
+    const there = await said(id, () => row(page, id).click());
+    expect.soft(there.at(-1), `${visit} visit: ${there.join(" | ")}`).toMatch(/^1\/[1-9]/);
+    expect.soft(there, `${visit} visit`).not.toContain(NONE);
+    const back = await said(short, () => row(page, short).click());
+    expect.soft(back.at(-1), back.join(" | ")).toBe(NONE);
+  }
+  await row(page, id).click();
+  await field.fill("");
+  await expect(page.locator("[data-pane] [data-stream-spacer]").first()).toBeAttached();
+  const far = await said(id, () => field.fill(word));
+  expect(far.at(-1), far.join(" | ")).toMatch(/^1\/[1-9]/);
+  expect(far).not.toContain(NONE);
+});
+
 test("the find bar comes and goes without moving what the reader is reading", async ({ page }) => {
   test.setTimeout(600_000);
   // Past the 20 rows from which only the ones around the screen are mounted.
