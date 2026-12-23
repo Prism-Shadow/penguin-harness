@@ -72,7 +72,7 @@ import { runEnd } from "./run-end";
 import { useTranscriptAnnouncement } from "./use-transcript-announcement";
 import { readOnlyActions } from "./a2ui-answered";
 
-import { WaitingRow, awaitedAnswer, useAnswerRoom } from "./waiting-row";
+import { AnswerRoom, WaitingRow, awaitedAnswer } from "./waiting-row";
 import { SessionWorkGroup, isWorkItem } from "./work-group";
 import { ElidedBodiesContext } from "./elided-body";
 import { HistoryTransferLine } from "./history-loading";
@@ -1485,10 +1485,8 @@ export const MessageStream = memo(function MessageStream({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [menuOpen, follow]);
 
-  // Where the answer will be, until the model sends the first of it (waiting-row.tsx); its room
-  // is kept before anything below reads how tall the transcript is.
+  // Where the answer will be, until the model sends the first of it (waiting-row.tsx).
   const awaited = awaitedAnswer(items, ctx.taskRunning);
-  useAnswerRoom(scrollRef, awaited !== null);
 
   // Prepend scroll anchoring runs synchronously before paint when older history lands above the
   // viewport while scrolled up. Ordinary mount, session switch, and streaming growth defer layout
@@ -1910,6 +1908,7 @@ export const MessageStream = memo(function MessageStream({
                       </WayToEndContext.Provider>
                     </ReplyTableRule>
                     {awaited !== null && <WaitingRow key={awaited.id} awaited={awaited} />}
+                    <AnswerRoom viewport={scrollRef} waiting={awaited !== null} />
                   </VirtualScrollContext.Provider>
                 </EnterRefContext.Provider>
               </ElidedBodiesContext.Provider>
