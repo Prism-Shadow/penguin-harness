@@ -1916,10 +1916,10 @@ export function ModelsPage() {
             reads why nothing here is editable behind the title's "?". The groups scroll under the
             header, which stands on the window's top row; on a phone it scrolls with them, as its
             two rows would take too much of the screen. The notices sit under it. From the
-            lg width up the search and all the buttons fit one line in both languages, for which
-            the title keeps only its own width; below it the search has its own line. */}
+            lg width up the search and all the buttons fit one line in both languages; below it
+            the search has its own. */}
       <PageHeader collapseBelow="lg">
-        <PageHeaderContent className="basis-auto">
+        <PageHeaderContent>
           <PageHeaderTitle>
             {S.models.title}
             {!isOwner && (
