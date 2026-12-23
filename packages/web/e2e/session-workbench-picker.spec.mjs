@@ -180,6 +180,8 @@ test("an App Center workbench lists archived Sessions and closes only their sele
   await expect(childRow).toHaveCount(0);
   await search.fill("Working terminal");
   await expect(old).toHaveCount(0);
+  // The rows of before the search fade out first; the one to press is there with the answer.
+  await expect(page.getByRole("status").filter({ hasText: "Loading" })).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 800 });
   const match = page
     .getByRole("region", { name: "Terminal", exact: true })
