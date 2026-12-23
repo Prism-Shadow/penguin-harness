@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `desktop`
+- **PR:** [#2458](https://github.com/Prism-Shadow/penguin-harness/pull/2458)
 
 [English](2026-12-23-desktop-user-path-chinese-folders.md)
 
