@@ -86,6 +86,7 @@ import { probeSession } from "../api/session-probe";
 import { openMachineEvents, openUserEvents } from "../api/sse";
 import { publishMachinesChanged, useMachines } from "./machines";
 import type { UserEventHandler } from "./user-events";
+import { forgetSessionFiles } from "../lib/attachment-tray/kept-files";
 import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "../lib/workbench-tabs";
 import { publishUserEvent } from "../lib/amsp/user-events";
 import { mergeCounts, mostRecentFirst } from "../lib/session-merge";
@@ -2005,6 +2006,8 @@ export function applyUserEvent(
   // action echoed back, another tab's, or one of the archive page's batches (one event per
   // Session). The store gathers them and applies a batch as one update.
   if (ev.type === "session_archived" || ev.type === "session_deleted") {
+    // Deleted wherever it was: in a list, on its archived page, one of a group in Settings.
+    if (ev.type === "session_deleted") forgetSessionFiles(ev.sessionId);
     store.getState().noteListingChange(
       ev.type === "session_deleted"
         ? { kind: "deleted", sessionId: ev.sessionId, projectId: ev.projectId }

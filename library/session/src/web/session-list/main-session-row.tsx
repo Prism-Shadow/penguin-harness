@@ -25,50 +25,31 @@ import {
   type DragEvent as ReactDragEvent,
   type Ref,
 } from "react";
+import { AlarmClockIcon, MessageSquareDotIcon, PinIcon, SendIcon } from "kubai-icons-react/line";
 import {
-  ActivityIcon,
-  AlarmClockIcon,
-  ChevronsDownUpIcon,
-  ExternalLinkIcon,
-  HourglassIcon,
-  MessageSquareDotIcon,
-  PinIcon,
-  SendIcon,
-} from "kubai-icons-react/line";
-import {
-  ContextMenu,
-  ContextMenuContent,
   ContextMenuTrigger,
   MotionItem,
   SidebarMenuButton,
   SidebarMenuItem,
-  Spinner,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
   cn,
-  toast,
 } from "@prismshadow/penguin-kit";
-import { withEntries, MainRowExtensions } from "./index";
+import { MainRowExtensions } from "./index";
+import { conversationMenu } from "./menus";
 import {
-  CONTEXT_MENU_ACTIONS,
   LineIcon,
-  RegistryIcon,
   RowActionsMenu,
-  RowMenuItems,
+  ROW_MENU_MARK,
+  RowContextMenu,
   S,
+  WorkMark,
   backgroundSourceMark,
-  getLatestPageWorkspace,
   sessionActivityLabel,
-  sessionRowActions,
-  writeClipboard,
+  sessionWorkLabel,
 } from "@prismshadow/penguin-web/internal";
-import type {
-  OpenPage,
-  RowActionItem,
-  SessionActivity,
-  SessionRowAction,
-} from "@prismshadow/penguin-web/internal";
+import type { RowActionItem, SessionActivity } from "@prismshadow/penguin-web/internal";
 
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 
@@ -80,14 +61,12 @@ import { rowGlyph, type RowGlyph } from "./row-glyph";
 export function glyphLabel(glyph: RowGlyph): string {
   switch (glyph.kind) {
     case "approvals":
-      return S.chat.pendingApprovals(glyph.count);
     case "running":
     case "compacting":
-      return sessionActivityLabel(glyph.kind);
+    case "background":
+      return sessionWorkLabel(glyph);
     case "unread":
       return sessionActivityLabel("completedUnread");
-    case "background":
-      return S.chat.backgroundTasks(glyph.count);
     case "pinned":
       return S.chat.pinnedSession;
     default:
@@ -95,30 +74,18 @@ export function glyphLabel(glyph: RowGlyph): string {
   }
 }
 
-/** The mark's drawing: a spinner for live work, else a line icon, each kind its own shape. */
+/** The mark's drawing: what goes on as every list draws it, else a line icon of its own shape. */
 function GlyphMark({ glyph }: { glyph: RowGlyph }) {
   switch (glyph.kind) {
     case "approvals":
-      // The warning tone mixed halfway to the ink (the kit's warning badge mixes its text so): a
-      // pack's warning is a fill-grade tone, under 3:1 on a light sidebar alone; half holds
-      // 3.1:1 on the selected fill in every pack.
-      return (
-        <LineIcon
-          icon={HourglassIcon}
-          box={14}
-          className="text-[color-mix(in_oklab,var(--warning)_50%,var(--foreground))]"
-        />
-      );
     case "running":
-      return <Spinner aria-hidden className="size-3.5 text-muted-foreground" />;
     case "compacting":
-      return <LineIcon icon={ChevronsDownUpIcon} box={14} className="text-muted-foreground" />;
+    case "background":
+      return <WorkMark kind={glyph.kind} />;
     case "unread":
       return <LineIcon icon={MessageSquareDotIcon} box={14} className="text-info" />;
     case "scheduled":
       return <LineIcon icon={AlarmClockIcon} box={14} className="text-muted-foreground" />;
-    case "background":
-      return <LineIcon icon={ActivityIcon} box={14} className="text-muted-foreground" />;
     case "relay":
       return <LineIcon icon={SendIcon} box={14} className="text-muted-foreground" />;
     case "pinned":
@@ -170,8 +137,6 @@ function TrailingGlyph({ glyph }: { glyph: RowGlyph | null }) {
   );
 }
 
-const EMPTY_MENU: readonly RowActionItem[] = [];
-
 /**
  * Where the "more" button stands on a row with a mark: in the box before the mark (the row's end
  * padding, the mark's box and the gap: 1 + 5 + 2 units), which the row keeps empty for it from
@@ -199,12 +164,7 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   onDragLeave,
   onDrop,
   onOpen,
-  onNavigate,
-  onTogglePin,
-  onRename,
-  onMessaging,
-  onDelete,
-  onArchive,
+  acts,
 }: {
   /** The row's element, for the list's MotionList (it lifts a leaving row out of the flow). */
   ref?: Ref<HTMLElement>;
@@ -240,30 +200,9 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   onDragLeave?: (e: ReactDragEvent) => void;
   onDrop?: (e: ReactDragEvent) => void;
   onOpen: (s: SessionInfo) => void;
-  onNavigate?: () => void;
-  onTogglePin: (s: SessionInfo) => void;
-  onRename: (s: SessionInfo) => void;
-  onMessaging: (s: SessionInfo) => void;
-  onDelete: (s: SessionInfo) => void;
-  onArchive: (s: SessionInfo) => void;
+  /** What its menu does (conversation-acts.tsx). */
+  acts: (s: SessionInfo) => Parameters<typeof conversationMenu>[1]["run"];
 }) {
-  /** Run one action on this Session (the menu has closed first). */
-  const run = (action: SessionRowAction) => {
-    const handler: Record<SessionRowAction, (x: SessionInfo) => void> = {
-      pin: onTogglePin,
-      rename: onRename,
-      // The menu closes under the reader, so a toast is the confirmation that survives it —
-      // once the write has landed.
-      copy: (x) => {
-        void writeClipboard(x.sessionId).then((ok) => ok && toast.success(S.common.copied));
-      },
-      messaging: onMessaging,
-      archive: onArchive,
-      delete: onDelete,
-    };
-    handler[action](s);
-  };
-  // (rowState built lazily inside buildMenu)
   const extensions = useContext(MainRowExtensions);
   if (extensions === null) throw new Error("Session row mounted outside contributed list");
   const { rows } = extensions;
@@ -271,60 +210,22 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
   const [openEntry, setOpenEntry] = useState<string | null>(null);
   // The context menu counts as open until its exit ends: focus comes back to the row only then,
   // so the mark would otherwise fade back in for that moment and straight out again.
-  // Keep Base UI ContextMenu mounted (touch long-press, edge flip, keyboard Shift+F10/ContextMenu)
-  // and lazy-mount only ContextMenuContent while open or exiting.
   const [menuShown, setMenuShown] = useState(false);
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
   const selectedEntry = rows.sessionEntries.find((entry) => entry.id === openEntry);
   const EntryDialog = selectedEntry?.Dialog;
-  // Build menu items lazily only while a menu is open, and read the latest PageWorkspace snapshot
-  // on demand so switching sessions never subscribes all 40+ sidebar rows to workspace changes.
-  const buildMenu = useCallback((): RowActionItem[] => {
-    const rowState = { pinned };
-    const items: RowActionItem[] = withEntries(
-      sessionRowActions(CONTEXT_MENU_ACTIONS, rowState, run).filter(
-        (item) => !rows.sessionEntries.some((entry) => entry.id === item.id),
-      ),
-      rows.sessionEntries.map((entry) => ({
-        id: entry.id,
-        label: entry.label(),
-        icon: <RegistryIcon name={entry.icon} />,
-        onSelect: () => setOpenEntry(entry.id),
-      })),
-    );
-    const workspace = getLatestPageWorkspace();
-    if (workspace) {
-      const id = "chat:" + s.sessionId;
-      const page: OpenPage = workspace.layout.pages.find((entry) => entry.id === id) ?? {
-        id,
-        kind: "session",
-        title: s.title ?? S.chat.defaultSessionTitle,
-        path: "/chat/" + encodeURIComponent(s.sessionId),
-      };
-      items.unshift({
-        id: "separate",
-        label: S.pageWorkspace.separate,
-        icon: <LineIcon icon={ExternalLinkIcon} />,
-        onSelect: () => {
-          workspace.separate(page);
-          onNavigate?.();
-        },
-      });
-    }
-    return items;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    pinned,
-    rows.sessionEntries,
-    s,
-    onNavigate,
-    onTogglePin,
-    onRename,
-    onMessaging,
-    onDelete,
-    onArchive,
-  ]);
-  const contextItems = menuShown ? buildMenu() : EMPTY_MENU;
+  // Built only as a menu opens; the acts read the page then, so switching conversations never
+  // subscribes the sidebar's rows to it.
+  const buildMenu = useCallback(
+    (): RowActionItem[] =>
+      conversationMenu(s, {
+        pinned,
+        run: acts(s),
+        entries: rows.sessionEntries,
+        onEntry: setOpenEntry,
+      }),
+    [pinned, rows.sessionEntries, s, acts],
+  );
   const title = s.title ?? S.chat.defaultSessionTitle;
   const glyph = rowGlyph({
     approvals: s.pendingApprovalCount,
@@ -344,14 +245,7 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
       {EntryDialog && <EntryDialog session={s} onClose={() => setOpenEntry(null)} />}
       {/* The row's place in the list's MotionList: it fades in where it lands, out as it
           leaves, and glides when the order changes. */}
-      <ContextMenu
-        onOpenChange={(open) => {
-          if (open) setMenuShown(true);
-        }}
-        onOpenChangeComplete={(open) => {
-          if (!open) setMenuShown(false);
-        }}
-      >
+      <RowContextMenu getItems={buildMenu} onShownChange={setMenuShown}>
         <MotionItem
           ref={ref}
           fadeIn={!inPlace}
@@ -391,7 +285,7 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
                 // From `md` up the "more" button takes a box inside the row (the empty end box, or
                 // the one before the mark), so the row keeps no gutter for it; on a phone it always
                 // shows, so the row keeps a gutter for it and the mark stands just before it.
-                className="max-md:pe-7 md:pe-1"
+                className={cn("max-md:pe-7 md:pe-1", ROW_MENU_MARK)}
               />
             }
           >
@@ -419,12 +313,7 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
             {...(glyph !== null ? { className: MARKED_ACTION } : {})}
           />
         </MotionItem>
-        {menuShown && (
-          <ContextMenuContent className="min-w-40">
-            <RowMenuItems items={contextItems} kind="context" />
-          </ContextMenuContent>
-        )}
-      </ContextMenu>
+      </RowContextMenu>
     </>
   );
 });

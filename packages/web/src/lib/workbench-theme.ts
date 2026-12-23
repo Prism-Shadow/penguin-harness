@@ -457,7 +457,9 @@ export function themeWorkbenchFrame(frame: HTMLIFrameElement | null, theme: Work
  * `window` — which is where the command palette listens. Its shortcuts must still work
  * after the reader clicks into the full-page workbench.
  * The frame is same-origin (that is what lets the theme be written into it), so the same
- * listener can be attached to its document and the event re-raised on the app's window.
+ * listener can be attached to its document and the event re-raised on the app's window, as it was:
+ * a held key says that it repeats, and one let go is heard too, or a command would run again and
+ * again.
  *
  * Returns a function that detaches it, and does nothing at all for a frame of another origin.
  */
@@ -477,6 +479,10 @@ export function forwardFrameKeys(
       metaKey: e.metaKey,
       shiftKey: e.shiftKey,
       altKey: e.altKey,
+      modifierAltGraph: e.getModifierState("AltGraph"),
+      location: e.location,
+      repeat: e.repeat,
+      isComposing: e.isComposing,
       bubbles: true,
       cancelable: true,
     });
@@ -485,13 +491,13 @@ export function forwardFrameKeys(
   };
   try {
     doc = frame?.contentDocument ?? null;
-    doc?.addEventListener("keydown", onKey);
+    for (const type of ["keydown", "keyup"] as const) doc?.addEventListener(type, onKey);
   } catch {
     doc = null; // Not our document to listen to.
   }
   return () => {
     try {
-      doc?.removeEventListener("keydown", onKey);
+      for (const type of ["keydown", "keyup"] as const) doc?.removeEventListener(type, onKey);
     } catch {
       // The frame is gone; nothing to detach.
     }

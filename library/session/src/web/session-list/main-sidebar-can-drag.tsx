@@ -1,6 +1,5 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import { loadPinnedSessions } from "./pinned-sessions";
 import { loadWorkspaceRegistry } from "./workspace-registry";
 import {
   DRAG_POINTER_QUERY,
@@ -23,7 +22,6 @@ export function useMainSidebarCanDrag(scope: ReturnType<typeof useMainSidebarSea
     groupMode,
     setCollapsedGroups,
     setPinnedGroups,
-    setPinnedSessions,
     setSessionOrder,
     setGroupOrder,
     setRegisteredWorkspaces,
@@ -70,7 +68,6 @@ export function useMainSidebarCanDrag(scope: ReturnType<typeof useMainSidebarSea
     setSetsFor(currentProjectId);
     setCollapsedGroups(loadGroupSet(collapseStoreKey));
     setPinnedGroups(loadGroupSet(pinStoreKey));
-    setPinnedSessions(loadPinnedSessions(currentProjectId));
     setSessionOrder(loadSessionOrder(currentProjectId, groupMode));
     setGroupOrder(loadGroupOrder(currentProjectId, groupMode));
     setRegisteredWorkspaces(loadWorkspaceRegistry(currentProjectId));
@@ -78,20 +75,10 @@ export function useMainSidebarCanDrag(scope: ReturnType<typeof useMainSidebarSea
     setOpenLists(new Set());
     setUnreadLists(new Set());
   }
-  /** Session pending delete confirmation (null = none). */
-  const [deletingSession, setDeletingSession] = useState<SessionInfo | null>(null);
-  const [deletingBusy, setDeletingBusy] = useState(false);
   /** Parked draft conversation pending delete confirmation (null = none). */
   const [deletingDraft, setDeletingDraft] = useState<DraftSessionEntry | null>(null);
   /** Parked draft conversations of this user × Project, newest first (reactive module store). */
   const draftEntries = useDraftSessions(user?.userId ?? null, currentProjectId);
-  /** Session currently being renamed (null = none) and the title being typed. */
-  const [renamingSession, setRenamingSession] = useState<SessionInfo | null>(null);
-  const [renameText, setRenameText] = useState("");
-  const [renameBusy, setRenameBusy] = useState(false);
-  const [renameError, setRenameError] = useState<ReactNode>(null);
-  /** Session whose messaging-binding dialog is open (null = none). */
-  const [messagingSession, setMessagingSession] = useState<SessionInfo | null>(null);
   return {
     ...scope,
     canDrag,
@@ -114,22 +101,8 @@ export function useMainSidebarCanDrag(scope: ReturnType<typeof useMainSidebarSea
     keepsRow,
     shownGroup,
     setShownGroup,
-    deletingSession,
-    setDeletingSession,
-    deletingBusy,
-    setDeletingBusy,
     deletingDraft,
     setDeletingDraft,
     draftEntries,
-    renamingSession,
-    setRenamingSession,
-    renameText,
-    setRenameText,
-    renameBusy,
-    setRenameBusy,
-    renameError,
-    setRenameError,
-    messagingSession,
-    setMessagingSession,
   };
 }

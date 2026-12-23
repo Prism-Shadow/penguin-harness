@@ -14,8 +14,6 @@
  * a pure membership test and a row that never renders is never asked about.
  */
 
-import { withChange } from "@prismshadow/penguin-web/internal";
-
 /** Minimal storage interface (the subset of localStorage used here); tests inject an in-memory implementation. */
 export interface PinnedSessionsStorage {
   getItem(key: string): string | null;
@@ -51,20 +49,15 @@ export function loadPinnedSessions(
   }
 }
 
-/**
- * Stores what changed of a Project's pinned ids: the browser's other windows pin into the same set
- * (withChange). Best-effort: quota limits / private browsing fail silently.
- */
+/** Writes a Project's pinned ids on every change (best-effort: quota limits / private browsing fail silently). */
 export function savePinnedSessions(
   projectId: string | null,
-  was: ReadonlySet<string>,
-  now: ReadonlySet<string>,
+  pinned: ReadonlySet<string>,
   storage?: PinnedSessionsStorage,
 ): void {
   if (projectId === null) return;
   try {
-    const next = withChange(loadPinnedSessions(projectId, storage), was, now);
-    (storage ?? localStorage).setItem(pinnedSessionsKey(projectId), JSON.stringify([...next]));
+    (storage ?? localStorage).setItem(pinnedSessionsKey(projectId), JSON.stringify([...pinned]));
   } catch {
     /* best-effort persistence (quota limits / private browsing) */
   }

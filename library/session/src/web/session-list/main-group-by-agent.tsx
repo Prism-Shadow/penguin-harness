@@ -1,11 +1,10 @@
-import { SettingsIcon } from "kubai-icons-react/line";
 import { AgentAvatar } from "@prismshadow/penguin-kit";
-import { LineIcon, S, agentDisplayName } from "@prismshadow/penguin-web/internal";
+import { S, agentDisplayName } from "@prismshadow/penguin-web/internal";
 import { employmentsOf } from "@prismshadow/penguin-web/internal-hub";
 
 import { GroupBlock } from "./main-group-block";
-import { GroupMenu, groupNewChatItem, groupPinItem } from "./main-group-overflow-menu";
 import { ListWaiting } from "./list-parts";
+import { agentMenu } from "./menus";
 import type { MainSidebarState } from "./main-sidebar-controller";
 
 export function renderMainGroupByAgent(scope: MainSidebarState) {
@@ -66,24 +65,15 @@ export function renderMainGroupByAgent(scope: MainSidebarState) {
             {...(employeeNote === null ? {} : { title: employeeNote })}
             header={drag.header}
             dropEdge={drag.dropEdge}
-            menu={
-              <GroupMenu
-                label={S.chat.moreActions}
-                items={[
-                  // New chat: enters the draft with this group's Agent (every option lives on the
-                  // draft card).
-                  groupNewChatItem(S.chat.newSessionMenu, () =>
-                    newChat({ agentId: agent.agentId }),
-                  ),
-                  groupPinItem(pinned, () => togglePin(agent.agentId)),
-                  {
-                    id: "settings",
-                    label: S.agent.settings,
-                    icon: <LineIcon icon={SettingsIcon} />,
-                    onSelect: () => go(`/agents/${agent.agentId}`),
-                  },
-                ]}
-              />
+            menu={() =>
+              agentMenu({
+                pinned,
+                // New chat: enters the draft with this group's Agent (every option lives on the
+                // draft card).
+                onNewChat: () => newChat({ agentId: agent.agentId }),
+                onTogglePin: () => togglePin(agent.agentId),
+                onSettings: () => go(`/agents/${agent.agentId}`),
+              })
             }
           >
             {() =>

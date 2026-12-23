@@ -69,11 +69,14 @@ export type {
 export {
   MainSidebarFragments,
   renderMainSessionDialogs,
+  conversationMenu,
   renderMainSessionList,
+  useConversationActs,
   useMainSidebarController,
+  usePinnedSessions,
   useSidebarApps,
 } from "./session-list";
-export type { MainSidebarState } from "./session-list";
+export type { ConversationActOptions, ConversationActs, MainSidebarState } from "./session-list";
 
 // The dock's public face: the panel registry the other modules' panels register through, the
 // state the app's own surfaces subscribe to, and the terminal the dock hosts.
@@ -87,8 +90,10 @@ export {
   detachDockPage,
   dockActiveKey,
   dockVersion,
+  isDockVisible,
   isNarrow,
   isTabShown,
+  keptDockPage,
   launcherHiddenVersion,
   openPanel,
   ownTerminals,
@@ -98,10 +103,13 @@ export {
   rightDockCrowdsChat,
   selectTerminal,
   setCloseGuard,
+  shellEndedAway,
+  showDockPage,
   shownTerminalId,
   subscribeDock,
   subscribeLauncherHidden,
   subscribeTerminalPanelOffered,
+  tabHome,
   tabKey,
   terminalMachineOf,
   terminalPanelOffered,

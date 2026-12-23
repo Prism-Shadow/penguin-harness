@@ -52,30 +52,13 @@ function session(
   };
 }
 
-const NONE: ReadonlySet<string> = new Set();
-
 describe("persisted pins (per-Project localStorage)", () => {
-  it("two windows keep each other's pins: each writes only what it changed", () => {
-    const s = memoryStorage();
-    savePinnedSessions("p1", NONE, new Set(["old"]), s);
-    // Both loaded the same set; neither has heard of the other since.
-    const one = loadPinnedSessions("p1", s);
-    const two = loadPinnedSessions("p1", s);
-    savePinnedSessions("p1", two, togglePinnedSession(two, "two"), s);
-    const pinned = togglePinnedSession(one, "one");
-    savePinnedSessions("p1", one, pinned, s);
-    expect(loadPinnedSessions("p1", s)).toEqual(new Set(["old", "two", "one"]));
-    // Taking one off takes that one only.
-    savePinnedSessions("p1", pinned, togglePinnedSession(pinned, "old"), s);
-    expect(loadPinnedSessions("p1", s)).toEqual(new Set(["two", "one"]));
-  });
-
   it("nothing stored — or no Project yet — is the empty set, and reading never writes", () => {
     const s = memoryStorage();
     expect(loadPinnedSessions("p1", s).size).toBe(0);
     expect(loadPinnedSessions(null, s).size).toBe(0);
     expect(s.map.size).toBe(0); // load never writes; save without a Project is a no-op
-    savePinnedSessions(null, NONE, new Set(["a"]), s);
+    savePinnedSessions(null, new Set(["a"]), s);
     expect(s.map.size).toBe(0);
   });
 
@@ -84,7 +67,7 @@ describe("persisted pins (per-Project localStorage)", () => {
     let set = loadPinnedSessions("p1", s);
     set = togglePinnedSession(set, "session-a");
     set = togglePinnedSession(set, "session-b");
-    savePinnedSessions("p1", NONE, set, s);
+    savePinnedSessions("p1", set, s);
     const restored = loadPinnedSessions("p1", s);
     expect(restored).toEqual(new Set(["session-a", "session-b"]));
     expect(restored).not.toBe(set);
@@ -92,8 +75,8 @@ describe("persisted pins (per-Project localStorage)", () => {
 
   it("Projects are isolated: each key holds its own set", () => {
     const s = memoryStorage();
-    savePinnedSessions("p1", NONE, new Set(["a"]), s);
-    savePinnedSessions("p2", NONE, new Set(["b", "c"]), s);
+    savePinnedSessions("p1", new Set(["a"]), s);
+    savePinnedSessions("p2", new Set(["b", "c"]), s);
     expect([...loadPinnedSessions("p1", s)]).toEqual(["a"]);
     expect(loadPinnedSessions("p2", s)).toEqual(new Set(["b", "c"]));
     expect(loadPinnedSessions("p3", s).size).toBe(0);
@@ -111,7 +94,7 @@ describe("persisted pins (per-Project localStorage)", () => {
 
   it("storage throwing (quota/private mode): save does not throw, load yields empty", () => {
     const broken = blockedStorage();
-    expect(() => savePinnedSessions("p1", NONE, new Set(["a"]), broken)).not.toThrow();
+    expect(() => savePinnedSessions("p1", new Set(["a"]), broken)).not.toThrow();
     expect(loadPinnedSessions("p1", broken).size).toBe(0);
   });
 

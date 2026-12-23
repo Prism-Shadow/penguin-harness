@@ -9,6 +9,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 
 import { deleteWorkspaceGroup, isOutdatedMachine } from "./delete-workspace";
+import { afterLeaving } from "./leaving-row";
 import { releaseSessionCache } from "../lib/session-cache-release";
 import {
   registerWorkspace,
@@ -45,6 +46,7 @@ export function useMainSidebarApplyRegistryChange(
     newChat,
     archiveGroup,
     mineRef,
+    leftRef,
   } = scope;
 
   /** Persist-if-changed for every registry mutation (register / alias / unregister share the same-reference fast exit). */
@@ -66,12 +68,15 @@ export function useMainSidebarApplyRegistryChange(
     setShownGroup(workspaceGroupKey(path, machineId ?? null));
   };
 
+  const groupElement = (key: string) =>
+    [...(rootRef.current?.querySelectorAll<HTMLElement>("[data-group-key]") ?? [])].find(
+      (el) => el.dataset.groupKey === key,
+    );
+
   // Every render until the folder is drawn: the group list is what brings it.
   useEffect(() => {
     if (shownGroup === null) return;
-    const group = [
-      ...(rootRef.current?.querySelectorAll<HTMLElement>("[data-group-key]") ?? []),
-    ].find((el) => el.dataset.groupKey === shownGroup);
+    const group = groupElement(shownGroup);
     if (group === undefined) return;
     group.scrollIntoView({ block: "nearest" });
     setShownGroup(null);
@@ -121,6 +126,7 @@ export function useMainSidebarApplyRegistryChange(
     if (!deletingWorkspace || deletingWorkspaceBusy || currentProjectId === null) return;
     setDeletingWorkspaceBusy(true);
     const target = deletingWorkspace;
+    leftRef.current = afterLeaving(groupElement(target.key));
     const projectId = currentProjectId;
     try {
       const outcome = await deleteWorkspaceGroup(target, {
