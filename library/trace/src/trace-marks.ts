@@ -25,7 +25,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { closeSync, fstatSync, openSync, readSync, statSync } from "node:fs";
 import { crc32 } from "node:zlib";
 import { CACHE_VERSION } from "./message-window.js";
-import type { ScanState } from "./message-window.js";
+import type { ScanState, ToolRun } from "./message-window.js";
 import { cacheable } from "@prismshadow/penguin-library-session/mtime-gate";
 
 /** How far marks lie apart: a segment costs a few milliseconds to parse. */
@@ -104,9 +104,31 @@ function recordOf<T extends CachedRecord>(raw: string | null, from: MadeFrom): T
   }
 }
 
+/**
+ * A mark as it is kept. In a Task of thousands of steps every mark carries the runs of all its
+ * tools so far; those the mark before begins with, too, are only counted (`runs`).
+ */
+type KeptMark = TraceMark & { runs: number };
+
+const withRuns = <T extends TraceMark>(mark: T, toolIntervals: ToolRun[]): T => ({
+  ...mark,
+  state: { ...mark.state, task: { ...mark.state.task, toolIntervals } },
+});
+
 /** The marks of a file as they are kept. */
 export function serializeMarks(from: MadeFrom, marks: readonly TraceMark[]): string {
-  return JSON.stringify({ ...headerOf(from), marks });
+  let before: ToolRun[] = [];
+  const kept = marks.map((mark): KeptMark => {
+    const all = mark.state.task.toolIntervals;
+    const differs = all.findIndex(([start, end], i) => {
+      const run = before[i];
+      return run === undefined || run[0] !== start || run[1] !== end;
+    });
+    const runs = differs < 0 ? all.length : differs;
+    before = all;
+    return withRuns({ ...mark, runs }, all.slice(runs));
+  });
+  return JSON.stringify({ ...headerOf(from), marks: kept });
 }
 
 /** The marks kept for a file, in file order, and whether it still is the file they were made in. */
@@ -114,8 +136,13 @@ export function deserializeMarks(
   raw: string | null,
   from: MadeFrom,
 ): { marks: TraceMark[]; sameFile: boolean } {
-  const record = recordOf<CachedRecord & { marks: TraceMark[] }>(raw, from);
-  return { marks: record?.marks ?? [], sameFile: record?.stamp === from.stamp };
+  const record = recordOf<CachedRecord & { marks: KeptMark[] }>(raw, from);
+  let all: ToolRun[] = [];
+  const marks = (record?.marks ?? []).map(({ runs, ...mark }): TraceMark => {
+    all = [...all.slice(0, runs), ...mark.state.task.toolIntervals];
+    return withRuns(mark, all);
+  });
+  return { marks, sameFile: record?.stamp === from.stamp };
 }
 
 /** What a file leaves to the next one, as it is kept for a file that a later one follows (trace_files.page_stats). */
