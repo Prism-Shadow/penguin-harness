@@ -185,6 +185,9 @@ function analyze({ frames, wheels, writes }, stillFrom) {
     const d = moved(prev, f);
     travel += d;
     path.push({ t: f.t, travel });
+    // Before the browser could show the gesture, only following moves the text: a sample taken
+    // between the reply growing and the snap in the same frame reads as down, then up.
+    if (f.t < freeAt) continue;
     if (d > 0.5) movedDown = true;
     else if (movedDown && d < -0.5) {
       bounces.push({ kind: "after-up", t: Math.round(f.t - first.ts), by: -d });
