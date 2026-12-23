@@ -61,7 +61,7 @@ import {
   topDialog,
   whereIs,
 } from "./helpers/agent-app";
-import { button, click, run, settle, type, unmountAll } from "./helpers/dom";
+import { button, click, menuItem, run, settle, type, unmountAll } from "./helpers/dom";
 import { hint } from "./helpers/kit-dom";
 
 const workbench = (id: string, over: Partial<WorkbenchInfo> = {}): WorkbenchInfo => ({
@@ -199,13 +199,6 @@ const listed = () =>
   );
 
 const menu = () => document.querySelector<HTMLElement>('[role="menu"]');
-const menuItem = (label: string) => {
-  const found = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
-    (row) => spoken(row) === label,
-  );
-  if (found === undefined) throw new Error(`no menu row ${JSON.stringify(label)}`);
-  return found;
-};
 
 /** A right-click, which focuses the button it lands on first, as a browser's press does. */
 async function rightClick(target: Element, x = 40, y = 60): Promise<boolean> {

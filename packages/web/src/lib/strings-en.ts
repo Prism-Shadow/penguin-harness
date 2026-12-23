@@ -1594,6 +1594,9 @@ export const en: Strings = {
       moveTo: "Move to…",
       moveForward: "Move forward",
       moveBackward: "Move backward",
+      /** Why it can't be moved further, at the entry's end. */
+      isFirst: "Already first",
+      isLast: "Already last",
       removeFromFolder: "Remove from group",
       removeFromAppCenter: "Hide from the App Center",
       viewInSettings: "View in Agent settings",
@@ -1601,6 +1604,7 @@ export const en: Strings = {
       rename: "Rename",
       dissolve: "Ungroup",
       restoreDefault: "Restore default order",
+      isDefault: "Already default",
       /** Opens the new-folder dialog: the empty space's first row, and the first row of "Move to…". */
       newFolder: "New group…",
       /** The first row of the "Move to…" page, back to the menu. */

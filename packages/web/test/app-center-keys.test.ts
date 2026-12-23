@@ -26,6 +26,9 @@
  *
  * Given a card that an Undo takes away while it has the focus,
  * Then the focus goes to what came back; and with no card left to go to, to the search box.
+ *
+ * Given an open menu,
+ * Then every entry shows a key, but the submenu, and the key runs it.
  */
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -39,6 +42,7 @@ import { AGENT_ID, agentServer, mountAgentApp, topDialog } from "./helpers/agent
 import {
   button,
   click,
+  entryWords,
   menuItem,
   settle,
   type,
@@ -142,6 +146,14 @@ const undo = async () => {
   await click(buttons.find((found) => found.textContent?.startsWith(en.common.undo))!);
   await settle();
 };
+/** Each entry of the open menu with the key it shows and answers to. */
+const keysShown = () =>
+  Object.fromEntries(
+    [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].map((row) => [
+      entryWords(row),
+      row.dataset["hotkey"],
+    ]),
+  );
 const says = (line: string) => document.body.textContent?.includes(line) === true;
 
 beforeEach(() => {
@@ -280,6 +292,43 @@ it("asks for the focused group's new name on F2", async () => {
   // The old name is chosen, so typing replaces it.
   const field = document.activeElement as HTMLInputElement;
   expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(["Work", 0, 4]);
+});
+
+it("shows a key at every entry of an app's, a group's and the page's menu, and answers to it", async () => {
+  await open(GROUPED);
+  const { menu } = en.appCenter;
+  await openMenu(card("delta"));
+  expect(keysShown()).toEqual({
+    [menu.open]: "o",
+    [menu.openFullScreen]: "f",
+    [menu.viewInSettings]: "s",
+    [menu.moveTo]: undefined,
+    [menu.moveForward]: "k",
+    [menu.moveBackward]: "j",
+    [menu.removeFromAppCenter]: "backspace",
+  });
+  expect(document.querySelector('[role="menuitem"]:not([aria-haspopup]) svg')).toBeNull();
+  await press("k");
+  await waitForMotion(() => document.querySelector('[role="menu"]') === null);
+  expect(shown()).toEqual(["alpha", "delta", "Work"]);
+
+  // One that can't be used now says why in the key's place.
+  await openMenu(card("alpha"));
+  expect(keysShown()).toMatchObject({ [`${menu.moveForward}${menu.isFirst}`]: undefined });
+  await press("Escape");
+  await waitForMotion(() => document.querySelector('[role="menu"]') === null);
+
+  await openMenu(group());
+  expect(keysShown()).toEqual({
+    [menu.open]: "o",
+    [menu.rename]: "r",
+    [menu.moveForward]: "k",
+    [menu.moveBackward]: "j",
+    [menu.dissolve]: "backspace",
+  });
+  await press("r");
+  await settle();
+  expect(topDialog().textContent).toContain(en.appCenter.renameTitle);
 });
 
 it("takes a move back", async () => {

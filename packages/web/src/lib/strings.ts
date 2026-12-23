@@ -1742,6 +1742,9 @@ export const zh = {
       moveTo: "移动到…",
       moveForward: "向前移动",
       moveBackward: "向后移动",
+      /** Why it can't be moved further, at the entry's end. */
+      isFirst: "已在最前",
+      isLast: "已在最后",
       removeFromFolder: "移出分组",
       removeFromAppCenter: "从应用中心隐藏",
       viewInSettings: "在 Agent 设置中查看",
@@ -1749,6 +1752,7 @@ export const zh = {
       rename: "重命名",
       dissolve: "解散分组",
       restoreDefault: "恢复默认排列",
+      isDefault: "已是默认",
       /** Opens the new-folder dialog: the empty space's first row, and the first row of "Move to…". */
       newFolder: "新建分组…",
       /** The first row of the "Move to…" page, back to the menu. */

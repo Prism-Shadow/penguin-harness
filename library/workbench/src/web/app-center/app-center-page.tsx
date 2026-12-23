@@ -85,7 +85,6 @@ import {
   DestinationGrid,
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuTrigger,
   Empty,
   EmptyContent,
@@ -109,14 +108,7 @@ import {
   cn,
   moveFocusInGrid,
 } from "@prismshadow/penguin-kit";
-import {
-  CircleAlertIcon,
-  EllipsisIcon,
-  EyeOffIcon,
-  FolderPlusIcon,
-  LayoutGridIcon,
-  RotateCcwIcon,
-} from "lucide-react";
+import { CircleAlertIcon, EllipsisIcon, FolderPlusIcon, LayoutGridIcon } from "lucide-react";
 import {
   APP_CENTER_PATH,
   S,
@@ -128,6 +120,7 @@ import {
   launchApp,
   localizedText,
   offerUndo,
+  RowMenuItems,
   openFullPage,
   pageSessionId,
   panelHost,
@@ -200,7 +193,7 @@ import { NewFolderDialog } from "./new-folder-dialog";
 import { systemShortcutsOf } from "./system-tiles";
 import { HiddenWorkbenchesDialog } from "./hidden-workbenches-dialog";
 import { LegacyBenchmarkOffer } from "./legacy-benchmark-redirect";
-import { AppMenu, FolderMenu, GridMenu, type GridActions } from "./tile-menus";
+import { AppMenu, FolderMenu, GridMenu, pageEntries, type GridActions } from "./tile-menus";
 import { DROP_AREA, useTileDrag, type Drop, type Dragged } from "./tile-drag";
 import { useArriving } from "./use-arriving";
 import { searchApps } from "./app-search";
@@ -872,20 +865,14 @@ export function AppCenterPage() {
           <TooltipContent>{S.chat.moreActions}</TooltipContent>
         </Tooltip>
         <DropdownMenuContent align="end" className="w-60">
-          {newFolderFolded && (
-            <DropdownMenuItem onClick={() => setNewFolderPicked([])}>
-              <FolderPlusIcon />
-              {S.appCenter.newFolderAction}
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem onClick={() => setShowHidden(true)}>
-            <EyeOffIcon />
-            {S.appCenter.hiddenWorkbenches}
-          </DropdownMenuItem>
-          <DropdownMenuItem disabled={layout === null} onClick={() => setRestoring(true)}>
-            <RotateCcwIcon />
-            {S.appCenter.menu.restoreDefault}
-          </DropdownMenuItem>
+          <RowMenuItems
+            items={[
+              ...(newFolderFolded ? [pageEntries.newFolder(() => setNewFolderPicked([]))] : []),
+              pageEntries.hidden(() => setShowHidden(true)),
+              pageEntries.restore(layout !== null, () => setRestoring(true)),
+            ]}
+            kind="dropdown"
+          />
         </DropdownMenuContent>
       </DropdownMenu>
       {hasWorkbench && createWithAi("sm")}
