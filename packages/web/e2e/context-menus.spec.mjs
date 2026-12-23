@@ -598,6 +598,12 @@ test("words typed at once after New chat in a folder's menu are in the new chat"
       await item.locator('[data-sidebar="menu-action"]').click();
       await expect(openMenu(page)).toBeVisible();
     },
+    "the … button with a key": async () => {
+      const item = folder.locator('xpath=ancestor::*[@data-sidebar="menu-item"][1]');
+      await item.locator('[data-sidebar="menu-action"]').focus();
+      await page.keyboard.press("Enter");
+      await expect(openMenu(page)).toBeVisible();
+    },
   };
   const presses = {
     "a click": () => entry(page, "New chat").click(),

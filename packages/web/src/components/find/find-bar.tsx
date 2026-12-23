@@ -43,18 +43,30 @@
  * quiet spell, and any hit that has left the document gets one re-index to settle before the
  * bar gives up on it (`revealHit`'s "gone").
  *
- * **Composition.** A `Card` floating at the top end of the window: the kit's `FindBar` (input,
- * count, match case, previous, next, close); under it, while every region is searched, the hits as
- * the kit's `Command` list (`CommandGroup` per region, `CommandItem` per hit, the current hit its
- * selected item — the query field drives it, so the list never filters on its own); then the
- * "load earlier content" `Item`, and the scope switch with its chord.
+ * **Where it stands.** In the conversation's header (find-slot.tsx): in the room between the title
+ * and the buttons, or on a line of its own under them, so it covers neither and the text being
+ * read does not move. With no conversation header on screen it floats at the window's end: at
+ * the bottom of a page whose header holds its own search and buttons, else at the top.
  *
- * The card is not one of the kit's layers (a popover or a dialog): an open layer suspends every
+ * **Composition.** One row: the kit's `FindBar` (input, count, match case, scope, previous, next,
+ * close) and, while there is some, the "load earlier content" button. While every region
+ * is searched, the hits hang under the row as the kit's `Command` list (`CommandGroup` per region,
+ * `CommandItem` per hit, the current hit its selected item: the query field drives it, so the list
+ * never filters on its own).
+ *
+ * The bar is not one of the kit's layers (a popover or a dialog): an open layer suspends every
  * global shortcut, and the bar answers `find.open` / `find.all` while it is open, and stays open
- * while the reader works in the page. Nothing here is portaled, so a dialog opened over it still
- * covers it.
+ * while the reader works in the page.
  */
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
+import { createPortal } from "react-dom";
+import { HistoryIcon, LayersIcon } from "lucide-react";
 
 import {
   Button,
@@ -71,13 +83,11 @@ import {
   FindBarMatchCase,
   FindBarNext,
   FindBarPrevious,
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
+  InputGroupButton,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  cn,
 } from "@prismshadow/penguin-kit";
 import { S } from "../../lib/strings";
 import { revealCollapsedIn } from "../../lib/find-expand";
@@ -92,11 +102,14 @@ import {
   revealHit,
   type FindHit,
   type FindRegion,
+  type RevealResult,
 } from "../../lib/find-dom";
+import { sayReaderJump } from "../../lib/reader-jump";
 
 import { stepMatchIndex } from "../../lib/find-text";
 import { onCommand } from "../../lib/shortcuts/dispatcher";
 import { ChordKbd, CommandKbd } from "../ui/chord-kbd";
+import { findSlotFor, openSlot, pageHeaderShown, useFindSlots } from "./find-slot";
 import type { Chord } from "../../lib/shortcuts/types";
 
 /** The fixed keys the query field answers to, shown beside the buttons that do the same. */
@@ -116,6 +129,9 @@ const REVEAL_SETTLE_MS = 300;
 const SNIPPET_RADIUS = 40;
 /** Result rows drawn at once; the rest are counted (S.find.moreRows) instead of rendered. */
 const MAX_ROWS = 50;
+/** The bar fades in on the panel that is marked as opening. */
+const OPENING =
+  "transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) data-opening:starting:opacity-0";
 
 /** A position in the document: a hit's start, kept across the backfill that prepends above it. */
 interface Position {
@@ -129,6 +145,11 @@ interface Anchor {
   at: Position | null;
   /** How many hits lay above it when the backfill was asked for. */
   above: number;
+}
+
+function goToHit(hit: FindHit): RevealResult {
+  sayReaderJump(hit.range.startContainer.parentElement);
+  return revealHit(hit);
 }
 
 /** The name of a region kind, for the scope button and the result rows. */
@@ -215,6 +236,9 @@ export function FindBar() {
   const [moreRegions, setMoreRegions] = useState<HTMLElement[]>([]);
   /** Bumped to ask for a re-index without any other input changing. */
   const [generation, setGeneration] = useState(0);
+  /** The header the bar stands in; null while it floats. */
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const slots = useFindSlots();
 
   const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -227,6 +251,8 @@ export function FindBar() {
   openRef.current = open;
   /** Where focus goes when the bar closes. */
   const restoreRef = useRef<HTMLElement | null>(null);
+  /** The query field holds the keyboard: it keeps it when the bar moves to another header. */
+  const typingRef = useRef(false);
 
   /** A re-index was asked for by a mutation: keep the reader's selection where it was. */
   const keepRef = useRef(false);
@@ -274,6 +300,7 @@ export function FindBar() {
         if (target === null) return false;
         restoreRef.current = active instanceof HTMLElement ? active : null;
         setRegion(target.element);
+        setSlot(findSlotFor(target.element));
       }
       // A backfill's anchor counts hits in the scope it was asked in.
       anchorRef.current = null;
@@ -293,6 +320,23 @@ export function FindBar() {
       for (const off of offs) off();
     };
   }, []);
+
+  // It fades in at its place when it opens, as the command palette does (DESIGN.md, "No motion on
+  // frequent keyboard actions"), and only then: an open bar that moves to another header stands
+  // there at once. Marked here, before a focus below makes the browser work out its first style.
+  useLayoutEffect(() => {
+    if (open) panelRef.current?.setAttribute("data-opening", "");
+  }, [open]);
+  // Another conversation came on screen under the open bar: it moves to that one's header.
+  useLayoutEffect(() => {
+    if (open) setSlot(findSlotFor(region));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slots]);
+  useLayoutEffect(() => {
+    if (!open || slot === null) return;
+    if (typingRef.current) inputRef.current?.focus();
+    return openSlot(slot);
+  }, [open, slot]);
 
   // Focus the query field when the bar opens (and hand focus back when it closes).
   useEffect(() => {
@@ -374,7 +418,7 @@ export function FindBar() {
     const hit = revealAfterRef.current ? next[index] : undefined;
     revealAfterRef.current = false;
     if (hit !== undefined) {
-      if (revealHit(hit) === "scrolled") {
+      if (goToHit(hit) === "scrolled") {
         revealedRef.current = index;
       } else if (!goneTriedRef.current) {
         // The index this was built from has since left the document (a stream trimmed its
@@ -437,7 +481,7 @@ export function FindBar() {
     goneTriedRef.current = false;
     const hit = hitsRef.current[index];
     if (hit === undefined) return;
-    if (revealHit(hit) === "gone") {
+    if (goToHit(hit) === "gone") {
       goneTriedRef.current = true;
       keepRef.current = true;
       revealAfterRef.current = true;
@@ -505,129 +549,185 @@ export function FindBar() {
     else groups.push({ region: hit.region, hits: [{ hit, index }] });
   });
 
-  return (
-    <Card
-      ref={panelRef}
-      size="sm"
-      data-find-skip
-      onKeyDown={onPanelKeyDown}
-      className="fixed end-3 top-[calc(var(--window-band-height,0px)+0.75rem)] z-handle max-h-[70vh] w-[27rem] max-w-[calc(100vw-1.5rem)] gap-0 overflow-hidden py-0 shadow-lg"
-    >
-      {/* The current hit is the list's selected item, and the query field drives it: Enter and F3
-          step (Shift backward), and ↓ ↑ too, as a browser's find bar does. The field sits inside
-          the Command root so the selected hit scrolls into view in the list as it moves. */}
-      <Command
-        shouldFilter={false}
-        vimBindings={false}
-        value={current >= 0 ? `hit-${current}` : ""}
-        label={S.find.resultsLabel}
-        className="min-h-0 bg-transparent"
+  const row = (
+    // On a line too short for both, the button beside the field goes under it. On the shortest the
+    // field's own controls do too, or they would leave no room to read the query; under a finger
+    // they are larger, so it comes sooner.
+    <div className="@container/find-row flex w-full flex-wrap items-center gap-1">
+      <KitFindBar
+        className="min-w-0 grow basis-56 @max-[20rem]/find-row:h-auto @max-[20rem]/find-row:flex-wrap pointer-coarse:@max-[26rem]/find-row:flex-wrap"
+        query={query}
+        onQueryChange={onQueryChange}
+        index={current}
+        count={hits.length}
+        onNext={() => step(1)}
+        onPrevious={() => step(-1)}
+        onClose={close}
+        matchCase={caseSensitive}
+        onMatchCaseChange={setCaseSensitive}
       >
-        <div className="shrink-0 p-1.5">
-          <KitFindBar
-            query={query}
-            onQueryChange={onQueryChange}
-            index={current}
-            count={hits.length}
-            onNext={() => step(1)}
-            onPrevious={() => step(-1)}
-            onClose={close}
-            matchCase={caseSensitive}
-            onMatchCaseChange={setCaseSensitive}
+        <FindBarInput
+          ref={inputRef}
+          className="placeholder-shown:text-ellipsis"
+          placeholder={allRegions ? S.find.placeholderAll : S.find.placeholder}
+          onFocus={() => (typingRef.current = true)}
+          onBlur={() => (typingRef.current = false)}
+        />
+        <FindBarControls className="@max-[20rem]/find-row:w-full @max-[20rem]/find-row:justify-end @max-[20rem]/find-row:pb-1 pointer-coarse:pb-0! pointer-coarse:@max-[26rem]/find-row:w-full pointer-coarse:@max-[26rem]/find-row:justify-end">
+          <FindBarCount />
+          <FindBarMatchCase aria-label={S.find.caseSensitive} />
+          {/* Widening covers everything on screen; narrowing goes back to the region the command
+              found the focus in. Both re-index from scratch (a new query, in effect). The tooltip
+              holds the chord that does the same from the keyboard. */}
+          {scopeLabel !== null && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <InputGroupButton
+                    size="icon-xs"
+                    aria-label={scopeLabel}
+                    className={cn(allRegions && "bg-accent text-foreground")}
+                    onMouseDown={keepFocus}
+                    onClick={() => {
+                      anchorRef.current = null;
+                      setAllRegions((v) => !v);
+                    }}
+                  />
+                }
+              >
+                <LayersIcon />
+              </TooltipTrigger>
+              <TooltipContent>
+                {scopeLabel} <CommandKbd id={allRegions ? "find.open" : "find.all"} />
+              </TooltipContent>
+            </Tooltip>
+          )}
+          {/* Each step and close button names the key that does the same from the field. */}
+          <Tooltip>
+            <TooltipTrigger render={<FindBarPrevious aria-label={S.find.prev} />} />
+            <TooltipContent>
+              {S.find.prev} <ChordKbd chord={KEY_PREVIOUS} />
+            </TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger render={<FindBarNext aria-label={S.find.next} />} />
+            <TooltipContent>
+              {S.find.next} <ChordKbd chord={KEY_NEXT} />
+            </TooltipContent>
+          </Tooltip>
+          <Tooltip>
+            <TooltipTrigger render={<FindBarClose aria-label={S.find.close} />} />
+            <TooltipContent>
+              {S.find.close} <ChordKbd chord={KEY_CLOSE} />
+            </TooltipContent>
+          </Tooltip>
+        </FindBarControls>
+      </KitFindBar>
+      {query !== "" && moreRegions.length > 0 && (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="sm"
+                className="ms-auto pointer-coarse:min-h-10 pointer-coarse:min-w-10"
+                aria-label={S.find.loadMoreAction}
+                onMouseDown={keepFocus}
+                onClick={loadMore}
+              />
+            }
           >
-            <FindBarInput ref={inputRef} placeholder={S.find.placeholder} />
-            <FindBarControls>
-              <FindBarCount />
-              <FindBarMatchCase aria-label={S.find.caseSensitive} />
-              {/* Each step and close button names the key that does the same from the field. */}
-              <Tooltip>
-                <TooltipTrigger render={<FindBarPrevious aria-label={S.find.prev} />} />
-                <TooltipContent>
-                  {S.find.prev} <ChordKbd chord={KEY_PREVIOUS} />
-                </TooltipContent>
-              </Tooltip>
-              <Tooltip>
-                <TooltipTrigger render={<FindBarNext aria-label={S.find.next} />} />
-                <TooltipContent>
-                  {S.find.next} <ChordKbd chord={KEY_NEXT} />
-                </TooltipContent>
-              </Tooltip>
-              <Tooltip>
-                <TooltipTrigger render={<FindBarClose aria-label={S.find.close} />} />
-                <TooltipContent>
-                  {S.find.close} <ChordKbd chord={KEY_CLOSE} />
-                </TooltipContent>
-              </Tooltip>
-            </FindBarControls>
-          </KitFindBar>
-        </div>
-        {allRegions && shown.length > 0 && (
-          <CommandList className="max-h-none min-h-0 flex-1 border-t">
-            {groups.map((group, g) => (
-              <CommandGroup key={`${group.region}:${g}`} heading={regionLabel(group.region)}>
-                {group.hits.map(({ hit, index }) => {
-                  const snippet = hitSnippet(hit, SNIPPET_RADIUS);
-                  return (
-                    <CommandItem
-                      key={index}
-                      value={`hit-${index}`}
-                      onMouseDown={keepFocus}
-                      onSelect={() => goTo(index)}
-                    >
-                      <span className="min-w-0 flex-1 truncate text-muted-foreground">
-                        {snippet.before}
-                        <mark className="bg-transparent font-medium text-foreground">
-                          {snippet.hit}
-                        </mark>
-                        {snippet.after}
-                      </span>
-                    </CommandItem>
-                  );
-                })}
-              </CommandGroup>
-            ))}
-            {hits.length > shown.length && (
-              <p className="px-3 py-2 text-xs text-muted-foreground">
-                {S.find.moreRows(hits.length - shown.length)}
-              </p>
-            )}
-          </CommandList>
+            <HistoryIcon />
+            <span className="hidden @min-[30rem]/find-row:inline">{S.find.loadMoreAction}</span>
+          </TooltipTrigger>
+          <TooltipContent>{S.find.loadMore}</TooltipContent>
+        </Tooltip>
+      )}
+    </div>
+  );
+  const results = allRegions && shown.length > 0 && (
+    <CommandList className={cn("max-h-none min-h-0 flex-1", slot === null && "border-y")}>
+      {groups.map((group, g) => (
+        <CommandGroup key={`${group.region}:${g}`} heading={regionLabel(group.region)}>
+          {group.hits.map(({ hit, index }) => {
+            const snippet = hitSnippet(hit, SNIPPET_RADIUS);
+            return (
+              <CommandItem
+                key={index}
+                value={`hit-${index}`}
+                onMouseDown={keepFocus}
+                onSelect={() => goTo(index)}
+              >
+                <span className="min-w-0 flex-1 truncate text-muted-foreground">
+                  {snippet.before}
+                  <mark className="bg-transparent font-medium text-foreground">{snippet.hit}</mark>
+                  {snippet.after}
+                </span>
+              </CommandItem>
+            );
+          })}
+        </CommandGroup>
+      ))}
+      {hits.length > shown.length && (
+        <p className="px-3 py-2 text-xs text-muted-foreground">
+          {S.find.moreRows(hits.length - shown.length)}
+        </p>
+      )}
+    </CommandList>
+  );
+  // The current hit is the list's selected item, and the query field drives it: Enter and F3 step
+  // (Shift backward), and ↓ ↑ too, as a browser's find bar does. The field sits inside the Command
+  // root so the selected hit scrolls into view in the list as it moves.
+  const command = {
+    shouldFilter: false,
+    vimBindings: false,
+    value: current >= 0 ? `hit-${current}` : "",
+    label: S.find.resultsLabel,
+  };
+
+  if (slot === null) {
+    const low = pageHeaderShown();
+    return (
+      <Card
+        ref={panelRef}
+        size="sm"
+        data-find-skip
+        data-find-panel
+        onKeyDown={onPanelKeyDown}
+        className={cn(
+          OPENING,
+          "fixed end-3 z-handle max-h-[70vh] w-[27rem] max-w-[calc(100vw-1.5rem)] gap-0 overflow-hidden py-0 shadow-lg",
+          low ? "bottom-3" : "top-[calc(var(--window-band-height,0px)+0.75rem)]",
+        )}
+      >
+        {/* At the bottom the results grow upwards, so the field stays where it is. */}
+        <Command {...command} className={cn("min-h-0 bg-transparent", low && "flex-col-reverse")}>
+          <div className="shrink-0">{row}</div>
+          {results}
+        </Command>
+      </Card>
+    );
+  }
+  return createPortal(
+    <div
+      ref={panelRef}
+      data-find-skip
+      data-find-panel
+      onKeyDown={onPanelKeyDown}
+      className={cn(OPENING, "relative w-full")}
+    >
+      <Command {...command} className="h-auto overflow-visible rounded-none! bg-transparent p-0">
+        {row}
+        {results && (
+          <Card
+            size="sm"
+            className="absolute inset-x-0 top-[calc(100%+0.25rem)] max-h-[min(24rem,50vh)] gap-0 overflow-hidden py-0 shadow-lg"
+          >
+            {results}
+          </Card>
         )}
       </Command>
-
-      {query !== "" && moreRegions.length > 0 && (
-        <Item size="sm" className="shrink-0 rounded-none border-0 border-t">
-          <ItemContent>
-            <ItemDescription>{S.find.loadMore}</ItemDescription>
-          </ItemContent>
-          <ItemActions>
-            <Button variant="outline" size="xs" onMouseDown={keepFocus} onClick={loadMore}>
-              {S.find.loadMoreAction}
-            </Button>
-          </ItemActions>
-        </Item>
-      )}
-
-      {scopeLabel !== null && (
-        <div className="flex shrink-0 items-center border-t p-1">
-          {/* Widening covers everything on screen; narrowing goes back to the region the command
-              found the focus in. Both re-index from scratch (a new query, in effect). The chord
-              that does the same from the keyboard sits beside the words. */}
-          <Button
-            variant="ghost"
-            size="xs"
-            onMouseDown={keepFocus}
-            onClick={() => {
-              anchorRef.current = null;
-              setAllRegions((v) => !v);
-            }}
-            className="text-muted-foreground"
-          >
-            {scopeLabel}
-            <CommandKbd id={allRegions ? "find.open" : "find.all"} />
-          </Button>
-        </div>
-      )}
-    </Card>
+    </div>,
+    slot,
   );
 }

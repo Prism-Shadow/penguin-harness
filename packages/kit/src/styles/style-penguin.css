@@ -5127,7 +5127,7 @@
   /* The handle holds the pointer while it is dragged, so it alone carries the cursor and keeps the
      text from being selected: both are inherited, and on the wrapper they restyled the page. */
   .pk-sidebar-resize-handle {
-    @apply cursor-col-resize select-none outline-none after:absolute after:inset-y-0 after:start-1/2 after:w-0.5 after:-translate-x-1/2 after:transition-colors hover:after:bg-sidebar-border focus-visible:after:bg-ring focus-visible:after:w-0.5;
+    @apply cursor-col-resize select-none outline-none after:absolute after:inset-y-0 after:start-1/2 after:w-0.5 after:-translate-x-1/2 after:transition-colors hover:after:bg-ring/60 focus-visible:after:bg-ring focus-visible:after:w-0.5;
   }
 
   [data-slot="sidebar-wrapper"][data-resizing] {
@@ -6964,12 +6964,22 @@
   }
 
   /* MARK: Find Bar */
+  /* Under a finger each button is 40px, and the bar as tall as they are. */
+  .pk-find-bar {
+    @apply pointer-coarse:h-auto pointer-coarse:min-h-[40px];
+  }
+
+  .pk-find-bar-controls > .pk-input-group-button-size-icon-xs {
+    @apply pointer-coarse:size-[40px];
+  }
+
+  /* It takes no room from the field's hint while there is nothing to count. */
   .pk-find-bar-count {
-    @apply min-w-10 justify-end font-sans text-xs whitespace-nowrap text-muted-foreground tabular-nums data-empty:text-destructive;
+    @apply min-w-10 data-idle:min-w-0 justify-end font-sans text-xs whitespace-nowrap text-muted-foreground tabular-nums data-empty:text-destructive;
   }
 
   .pk-find-bar-controls {
-    @apply gap-0.5;
+    @apply gap-0.5 pointer-coarse:gap-0 pointer-coarse:py-0;
   }
 
   .pk-find-bar-match-case {

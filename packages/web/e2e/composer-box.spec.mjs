@@ -441,10 +441,14 @@ test("after a queued message is sent at once the view goes on with its answer", 
       await toggle.click();
       await page.waitForTimeout(600);
     } else if (round === 1) {
-      await page.getByRole("button", { name: /^权限/ }).click();
-      await expect(page.locator('[role="menu"], [role="listbox"]')).toBeVisible();
+      const list = page.getByRole("dialog", { name: "选择模型" });
+      await page
+        .locator('[data-pane] [data-slot="prompt-input-details"] button')
+        .filter({ hasText: MODEL.modelId })
+        .click();
+      await expect(list).toBeVisible();
       await page.keyboard.press("Escape");
-      await expect(page.locator('[role="menu"], [role="listbox"]')).toHaveCount(0);
+      await expect(list).toBeHidden();
     }
     await rows.first().getByRole("button", { name: "打断" }).click();
     await expect(rows).toHaveCount(0);

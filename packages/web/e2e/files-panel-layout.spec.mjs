@@ -9,6 +9,8 @@
  * - Under 480 px the panes share one column. A drag of the panel's edge through that width and back
  *   keeps the open file's element with its scroll, the tree's width, and the keyboard where it was:
  *   in the composer, in the file being edited at its caret, in the document's find field.
+ * - In the narrowest panel and the largest text the file's icon buttons take a line together, in the
+ *   preview and in the source: none stands alone.
  * - What is being read in the open file stays at its top edge while the window gets narrower, past
  *   the width where the panel moves to the bottom, and wide again. (In between, the panel can be
  *   kept behind its button while the sidebar needs the room: switch-steady-sidebar.spec.mjs.)
@@ -207,6 +209,27 @@ test("a new width of the panel lays its panes out once", async ({ page }) => {
     const { first, last } = await at(px);
     expect(first, `dragged, at ${px}`).toEqual(last);
   }
+});
+
+test("the file's icon buttons take one line together in the narrowest panel", async ({ page }) => {
+  await openGuide(page);
+  await page.evaluate(() => {
+    document.documentElement.style.fontSize = "20px";
+  });
+  const drag = await press(page, panelEdge(page));
+  await drag.by(900);
+  await drag.release();
+  await settled(panel(page));
+  const lines = () =>
+    Promise.all(
+      ["编辑", "下载", "在文档中查找"].map(async (name) => {
+        const box = await panel(page).getByRole("button", { name, exact: true }).boundingBox();
+        return Math.round(box.y + box.height / 2);
+      }),
+    ).then((middles) => new Set(middles).size);
+  expect(await lines(), "in the preview").toBe(1);
+  await panel(page).getByRole("radio", { name: "源码" }).click();
+  expect(await lines(), "in the source").toBe(1);
 });
 
 test("the open file stays at what is being read as the window gets narrow and wide again", async ({
