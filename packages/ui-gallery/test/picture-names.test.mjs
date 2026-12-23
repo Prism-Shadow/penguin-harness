@@ -2,9 +2,8 @@ import { describe, expect, it } from "vitest";
 import { namedPages, report } from "../scripts/picture-names.mjs";
 
 const IDS = ["chat", "settings", "login"];
-const entry = (sha: string, message: string) =>
-  `${sha}\0${message.split("\n")[0]}\0${message}\n\x01\n`;
-const picture = (id: string, state: string, view = "phone", look = "dark-zh", times = 2) => ({
+const entry = (sha, message) => `${sha}\0${message.split("\n")[0]}\0${message}\n\x01\n`;
+const picture = (id, state, view = "phone", look = "dark-zh", times = 2) => ({
   id,
   view,
   look,
@@ -38,7 +37,7 @@ describe("the pages a branch names", () => {
 });
 
 describe("what the picture check says", () => {
-  const none = { named: new Map<string, string>(), one: [], unknown: [] };
+  const none = { named: new Map(), one: [], unknown: [] };
 
   it("is red for a changed page nobody named, with its place and the line to copy", () => {
     const { red, lines } = report({
