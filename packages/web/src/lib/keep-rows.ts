@@ -1,0 +1,32 @@
+/**
+ * A list read again, with the rows that have not changed: what a server answers is new objects
+ * throughout, and a row drawn from its object would be drawn again for every one of them.
+ */
+
+type Fields = Record<string, unknown>;
+
+/** Whether two values as JSON has them say the same: every key of both, nested ones included. */
+function saysTheSame(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  const kind: unknown = Object.getPrototypeOf(a);
+  // A Map, a Date and their like keep what they say out of their keys.
+  if (kind !== Object.prototype && kind !== Array.prototype) return false;
+  if (Object.getPrototypeOf(b) !== kind) return false;
+  let more = 0;
+  for (const key in a) {
+    if (!(key in b) || !saysTheSame((a as Fields)[key], (b as Fields)[key])) return false;
+    more += 1;
+  }
+  for (const _ in b) more -= 1;
+  return more === 0;
+}
+
+/** `rows`, each as the object `held` has for it where the two say the same in every field. */
+export function keepRows<T>(held: readonly T[], rows: readonly T[], idOf: (row: T) => string): T[] {
+  const before = new Map(held.map((row) => [idOf(row), row]));
+  return rows.map((row) => {
+    const old = before.get(idOf(row));
+    return old !== undefined && saysTheSame(old, row) ? old : row;
+  });
+}

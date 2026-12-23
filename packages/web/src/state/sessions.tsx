@@ -93,6 +93,7 @@ import { openMachineEvents, openUserEvents } from "../api/sse";
 import { publishMachinesChanged, useMachines } from "./machines";
 import type { UserEventHandler } from "./user-events";
 import { useAskBeforeLeaving } from "../lib/use-ask-before-leaving";
+import { keepRows } from "../lib/keep-rows";
 import { forgetSessionFiles } from "../lib/attachment-tray/kept-files";
 import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "../lib/workbench-tabs";
 import { publishUserEvent } from "../lib/amsp/user-events";
@@ -1486,7 +1487,11 @@ export function createSessionsStore() {
               settled(s) ? { ...s, status: "idle" as const, pendingApprovalCount: 0 } : s,
             );
           set({
-            sessions: [...nextSessions, ...atWork, ...held],
+            sessions: keepRows(
+              get().sessions,
+              [...nextSessions, ...atWork, ...held],
+              (s) => s.sessionId,
+            ),
             // Who could not say whether they hold a Session: the chat page must not take this
             // server's "no such Session" for the answer while one of them is silent or asked.
             // A resting machine being probed again stays silent until it answers: a page that
