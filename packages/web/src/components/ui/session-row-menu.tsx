@@ -330,9 +330,12 @@ export function RowActionsMenu({
 }) {
   const [engaged, setEngaged] = useState(false);
   const [open, setOpen] = useState(false);
+  // Until the menu has faded out: the entry that was pressed has the focus, and would take it along.
+  const [shown, setShown] = useState(false);
   const handleOpenChange = useCallback(
     (next: boolean) => {
       setOpen(next);
+      if (next) setShown(true);
       onOpenChange?.(next);
     },
     [onOpenChange],
@@ -344,8 +347,7 @@ export function RowActionsMenu({
   if (!engaged) {
     const openNow = () => {
       setEngaged(true);
-      setOpen(true);
-      onOpenChange?.(true);
+      handleOpenChange(true);
     };
     return (
       <SidebarMenuAction
@@ -371,9 +373,13 @@ export function RowActionsMenu({
       </SidebarMenuAction>
     );
   }
-  const resolved = open ? (getItems ? getItems() : (items ?? [])) : EMPTY_ITEMS;
+  const resolved = shown ? (getItems ? getItems() : (items ?? [])) : EMPTY_ITEMS;
   return (
-    <DropdownMenu open={open} onOpenChange={handleOpenChange}>
+    <DropdownMenu
+      open={open}
+      onOpenChange={handleOpenChange}
+      onOpenChangeComplete={(isOpen) => !isOpen && setShown(false)}
+    >
       <DropdownMenuTrigger
         onContextMenu={(e) => {
           e.preventDefault();

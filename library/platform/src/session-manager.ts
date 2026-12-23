@@ -43,6 +43,8 @@ import type {
   SessionOrigins,
   PendingSteeringEntry,
   QueuedFollowUp,
+  QueuedMessage,
+  QueuedMessages,
   RecallStore,
   RecallableFile,
   RunOpts,
@@ -82,6 +84,7 @@ import {
   parseInPlaceModelSwitch,
   parseUserSteeringText,
   serverShutdownAbortReason,
+  settleTrace,
   tracesDir,
   updatedModel,
   userText,
@@ -359,11 +362,11 @@ export function createCoreSessionLoader(
         ...(opts.confineSpawn ? { confineSpawn: opts.confineSpawn } : {}),
         ...(opts.assembly ? { assembly: opts.assembly } : {}),
       });
-      const located = await findLatestTraceFile(
-        tracesDir(root, row.projectId, row.agentId),
-        row.sessionId,
-      );
-      if (located) {
+      const traces = tracesDir(root, row.projectId, row.agentId);
+      // The disk may have refused the very record that says whether there is a Trace, and it may
+      // still be in memory. While it goes on refusing, resumeSession says so.
+      const settled = await settleTrace(traces, row.sessionId);
+      if (!settled || (await findLatestTraceFile(traces, row.sessionId)) !== null) {
         // With a Trace: rebuild via "Session Recovery" (history injected via setHistory,
         // carrying over any residual state).
         // core's recognizable recovery failures (Workspace deleted / Model removed from
@@ -470,6 +473,8 @@ export interface SessionManagerDeps {
   /** The in-memory state this manager works on (see agent-state.ts). Optional: a manager built without one — unit tests — gets an empty state of its own. */
   state?: AgentStateStore;
   sessions: SessionIndex;
+  /** What a stopped server leaves of the queues (see QueuedMessages). Optional: without it, as in unit tests, they live in memory only. */
+  queuedMessages?: QueuedMessages;
   channels: ChannelHub;
   loader: SessionLoader;
   /** Session-origin registry (session_meta is the single source of truth; subagent registration records the forwarded meta's source here). */
@@ -538,6 +543,9 @@ function hasBackgroundWork(runtime: RuntimeSession): boolean {
 /** Active-table idle eviction: same convention as the SSE channel (an idle entry with no activity for 30 minutes releases its memory). */
 const ENTRY_IDLE_MS = 30 * 60 * 1000;
 const ENTRY_SWEEP_INTERVAL_MS = 60 * 1000;
+/** How long a returned message is the page's that read it last: a page asks again every minute. */
+const TAKING_MS = 3 * 60 * 1000;
+
 /** How often the rows of subagents that the database's disk refused are written again. */
 const REFUSED_ROWS_RETRY_MS = 3000;
 
@@ -592,13 +600,25 @@ function matchesModel(a: ModelRefDto, b: ModelRefDto): boolean {
   return a.provider === b.provider && a.modelId === b.modelId;
 }
 
+/** The `task_state` display info of one waiting message: its handle and what it carries. */
+function waitingInfo(id: string, recall: RecallStore): PendingSteeringInfo {
+  return {
+    id,
+    text: recall.text,
+    images: recall.images.length,
+    files: recall.files.length,
+  };
+}
+
+/** Whether `by` may take a message back that no run delivered: its sender, or anybody when it has none. */
+function belongsTo(message: PendingSteeringEntry, by: string | undefined): boolean {
+  return message.sender === null || message.sender === by;
+}
+
 /** The `task_state` display info of one queued follow-up (see PendingFollowUpInfo). */
 function followUpInfo(f: QueuedFollowUp): PendingFollowUpInfo {
   return {
-    id: f.id,
-    text: f.recall.text,
-    images: f.recall.images.length,
-    files: f.recall.files.length,
+    ...waitingInfo(f.id, f.recall),
     ...(f.interrupt ? { interrupt: true as const } : {}),
   };
 }
@@ -628,6 +648,27 @@ function isInPlaceHandoff(msg: AmspRecord, sessionId: string): boolean {
   const p = msg.payload as { type?: string; role?: string; text?: string };
   if (msg.type !== "model_msg" || p.type !== "text" || p.role !== "user") return false;
   return typeof p.text === "string" && parseInPlaceModelSwitch(p.text, sessionId) !== null;
+}
+
+/**
+ * Whether these main-session records hold a message a run was given (see QueuedMessage). A Task's
+ * input keeps the record it was sent as, timestamp included. Steering is recorded as a new text
+ * around the same words when it is delivered, and so is a message of attachments alone, as the
+ * paths they were stored under: those two are known by the time the run was given them.
+ */
+function recordsMessage(records: readonly AmspRecord[], message: QueuedMessage): boolean {
+  const { sentAt, takenAt, recall } = message;
+  return records.some((m) => {
+    const p = m.payload as { type?: string; role?: string; text?: string };
+    if (m.type !== "model_msg" || p.role !== "user") return false;
+    if (m.timestamp === sentAt) return true;
+    return (
+      p.type === "text" &&
+      takenAt !== null &&
+      m.timestamp >= takenAt &&
+      (recall.text === "" || parseUserSteeringText(p.text ?? "")?.includes(recall.text) === true)
+    );
+  });
 }
 
 function runSubagentCall(msg: AmspRecord): { toolCallId: string; prompt: string } | null {
@@ -768,6 +809,8 @@ export class SessionManager {
   /** Each Project's model config as last seen (see noticeModelConfigEdit). */
   private readonly modelConfigSeen = new Map<string, { table: unknown; models: string }>();
   /** Hosted subagent children tracked while their parent entry is loaded. */
+  /** Which page is taking a returned message, and until when no other one may ({@link returnedMessage}). */
+  private readonly takers = new Map<string, { page: string; until: number }>();
   private readonly hostedChildren = new Map<string, HostedChildState>();
   /** Rounds sent to a subagent that another runtime drives and not over yet (accessHostedSubagent). */
   private readonly hostedRounds = new Set<HostedRound>();
@@ -936,9 +979,142 @@ export class SessionManager {
     return (this.entries.get(sessionId)?.pendingSteering ?? []).map((p) => p.info);
   }
 
-  /** Steering a finished run never delivered, waiting for the composer to take it back (see RuntimeEntry.returnedSteering). */
-  returnedSteeringOf(sessionId: string): PendingSteeringInfo[] {
-    return (this.entries.get(sessionId)?.returnedSteering ?? []).map((p) => p.info);
+  /**
+   * Messages no run is going to deliver any more, waiting for the composer to take them back (see
+   * RuntimeEntry.returnedSteering). A Session that is not loaded answers with what its queues left
+   * behind; settle those first ({@link settleQueued}). Only what `by`, the signed-in person who
+   * asks, may take back: nobody else is shown it.
+   */
+  returnedSteeringOf(sessionId: string, by: string | undefined): PendingSteeringInfo[] {
+    const entry = this.entries.get(sessionId);
+    return (entry?.returnedSteering ?? this.leftBehind(sessionId))
+      .filter((p) => belongsTo(p, by))
+      .map((p) => p.info);
+  }
+
+  /**
+   * Decides, for a Session that is not loaded, about the messages its last run was given and is
+   * not known to have recorded: the process ended in between. The Trace has the last word. A
+   * message it holds was sent, and its row goes; one it does not hold waits again, for the
+   * composer to take back. Never both, so nothing is sent twice.
+   */
+  async settleQueued(sessionId: string): Promise<void> {
+    if (!this.entries.has(sessionId)) await this.settleTaken(sessionId);
+  }
+
+  /**
+   * Whether this server holds the message `id` stands for (`messageId` of startTask and steer),
+   * and no run has recorded it yet: how a sender whose answer got lost with the server before
+   * this one hears that the message arrived.
+   */
+  async holdsMessage(sessionId: string, id: string): Promise<boolean> {
+    await this.settleQueued(sessionId);
+    return this.deps.queuedMessages?.listBySession(sessionId).some((m) => m.id === id) ?? false;
+  }
+
+  private async settleTaken(sessionId: string): Promise<void> {
+    const queued = this.deps.queuedMessages;
+    const taken = (queued?.listBySession(sessionId) ?? []).filter((m) => m.takenAt !== null);
+    const row = taken.length > 0 ? this.deps.sessions.findById(sessionId) : null;
+    if (queued === undefined || row === null) return;
+    // Back to the time the oldest of them was sent: a run stopped before its first request has its
+    // input in the Trace and its row still here, and any number of such runs can follow each other.
+    const since = taken.reduce(
+      (first, m) => (m.sentAt < first ? m.sentAt : first),
+      taken[0]!.sentAt,
+    );
+    let open = taken;
+    try {
+      let cursor: MessageCursor | null = null;
+      do {
+        const page: MessagesPageResult | undefined = await this.deps.traces?.readMessagesPage?.(
+          row.projectId,
+          row.agentId,
+          sessionId,
+          cursor ? { kind: "before", cursor, limit: 4 } : { kind: "tail", limit: 2 },
+        );
+        const records: AmspRecord[] = (page?.messages ?? []).filter((m) => !m.origin?.length);
+        open = open.filter((message) => !recordsMessage(records, message));
+        const older: boolean = records.length > 0 && records.every((m) => m.timestamp < since);
+        cursor = open.length > 0 && !older && page?.before ? decodeCursor(page.before) : null;
+      } while (cursor);
+    } catch (err) {
+      // Undecided until the Trace can be read: neither shown nor forgotten.
+      this.log(
+        `[session] messages of ${sessionId} not settled: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return;
+    }
+    for (const message of taken) {
+      if (open.includes(message)) queued.setTaken(message.id, null);
+      else queued.remove(message.id);
+    }
+  }
+
+  /** What an earlier runtime's queues left behind for this Session, oldest first (see QueuedMessages). */
+  private leftBehind(sessionId: string): PendingSteeringEntry[] {
+    return (this.deps.queuedMessages?.listBySession(sessionId) ?? [])
+      .filter((m) => m.takenAt === null)
+      .map(({ id, recall, sender }) => ({
+        info: waitingInfo(id, recall),
+        input: [],
+        recall,
+        sender,
+      }));
+  }
+
+  /**
+   * Writes a message down before it joins a queue or starts a run: the sender hears that it was
+   * taken only about a message that outlives this process. A person's alone; what the harness
+   * sends for itself (a schedule, an organization's trigger, a workbench) is not somebody's to
+   * take back into a composer. `sender` is the person, where one is signed in: it is theirs only.
+   *
+   * One sent again after a server that stopped replaces what that server left of it.
+   */
+  private keepQueued(
+    entry: RuntimeEntry,
+    message: { id: string; input: readonly AmspRecord[]; recall: RecallStore },
+    sender: string | undefined,
+  ): void {
+    const { id, input, recall } = message;
+    if (this.deps.queuedMessages === undefined || !isHumanInput(input)) return;
+    const own = input.find(isPlainText("user")) ?? input[0];
+    entry.returnedSteering = entry.returnedSteering.filter((p) => p.info.id !== id);
+    this.deps.queuedMessages.add({
+      id,
+      sessionId: entry.sessionId,
+      sender: sender ?? null,
+      recall,
+      sentAt: own?.timestamp ?? new Date().toISOString(),
+    });
+  }
+
+  /** Marks a waiting message as given to the entry's run, from `at` on, until the run has recorded it. */
+  private giveToRun(entry: RuntimeEntry, id: string, at: string): void {
+    entry.takenMessages.push(id);
+    this.updateQueued((queued) => queued.setTaken(id, at));
+  }
+
+  /** The run has recorded what it was given: those messages are the Trace's now. */
+  private forgetTaken(entry: RuntimeEntry): void {
+    const taken = entry.takenMessages;
+    if (taken.length === 0) return;
+    entry.takenMessages = [];
+    this.updateQueued((queued) => {
+      for (const id of taken) queued.remove(id);
+    });
+  }
+
+  /** A write behind a queue that has already moved: it must not stop a run, so a failure is logged. */
+  private updateQueued(write: (queued: QueuedMessages) => void): void {
+    if (this.deps.queuedMessages === undefined) return;
+    try {
+      write(this.deps.queuedMessages);
+    } catch (err) {
+      this.log(
+        `[session] queued messages not updated: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
   }
 
   /**
@@ -1183,7 +1359,8 @@ export class SessionManager {
       pendingInputs: [],
       pendingBootstrap: [],
       pendingSteering: [],
-      returnedSteering: [],
+      returnedSteering: this.leftBehind(row.sessionId),
+      takenMessages: [],
       lastActivityMs: Date.now(),
       backgroundTasks: backgroundTaskCounts(session),
     };
@@ -1793,6 +1970,8 @@ export class SessionManager {
        * API token, schedules without a creator, the Agent API, company mode, the bridge.
        */
       driver?: string;
+      /** The message's own name, the same when it is sent again: its recall handle (see holdsMessage). */
+      messageId?: string;
     },
     /**
      * Throws once the sender has given the message up (http/given-up.ts). Asked under the lock,
@@ -1834,10 +2013,18 @@ export class SessionManager {
       // Neither started nor queued on a runtime stranded on a model it cannot reach.
       assertNotStranded(entry);
       assertWanted?.();
+      // The original content goes with the message, so a recall can hand it back, and so the
+      // queued line shows what is waiting (see recallFollowUp). Callers that know more than the
+      // input carries pass their own; the rest get it read off the input.
+      const message = {
+        id: opts?.messageId ?? randomUUID(),
+        input,
+        recall: opts?.recall ?? recallStoreOf(input),
+      };
       if (
         opts?.steerIfBusy &&
         entry.status === "running" &&
-        this.steerRunning(entry, input, opts.recall ?? recallStoreOf(input), opts.driver)
+        this.steerRunning(entry, message, opts.driver)
       ) {
         return { sessionId: entry.sessionId, queued: false, steered: true };
       }
@@ -1857,12 +2044,13 @@ export class SessionManager {
         (entry.status !== "idle" || hostedRunning || entry.followUps.length > 0)
       ) {
         this.assertQueueRoom(entry);
+        const withHooks = stillWanted(
+          hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
+        );
+        this.keepQueued(entry, message, opts.driver);
         this.enqueueInterrupt(entry, {
-          id: randomUUID(),
-          input: stillWanted(
-            hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
-          ),
-          recall: opts.recall ?? recallStoreOf(input),
+          ...message,
+          input: withHooks,
           ...(opts.driver !== undefined ? { driver: opts.driver } : {}),
         });
         return { sessionId: entry.sessionId, queued: true };
@@ -1872,15 +2060,13 @@ export class SessionManager {
         (opts?.queueIfBusy || opts?.steerIfBusy)
       ) {
         this.assertQueueRoom(entry);
+        const withHooks = stillWanted(
+          hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
+        );
+        this.keepQueued(entry, message, opts.driver);
         entry.followUps.push({
-          id: randomUUID(),
-          input: stillWanted(
-            hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
-          ),
-          // The original content rides the queue so a recall can hand it back, and so the
-          // queued line shows what is waiting (see recallFollowUp). Callers that know more
-          // than the input carries pass their own; the rest get it read off the input.
-          recall: opts.recall ?? recallStoreOf(input),
+          ...message,
+          input: withHooks,
           // Who queued it drives the run it becomes, not the run in progress now.
           ...(opts.driver !== undefined ? { driver: opts.driver } : {}),
         });
@@ -1891,11 +2077,14 @@ export class SessionManager {
         return { sessionId: entry.sessionId, queued: true };
       }
       this.assertIdle(entry);
-      this.launchTask(
-        entry,
-        stillWanted(hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input),
-        opts?.driver ?? null,
+      const withHooks = stillWanted(
+        hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
       );
+      // A run can take its time until its first request (an MCP server that is slow to connect).
+      // Until it has recorded the message, the row is all that a server that dies leaves of it.
+      this.keepQueued(entry, message, opts?.driver);
+      this.giveToRun(entry, message.id, new Date().toISOString());
+      this.launchTask(entry, withHooks, opts?.driver ?? null);
       return { sessionId: entry.sessionId, queued: false };
     });
   }
@@ -1953,6 +2142,10 @@ export class SessionManager {
       /** The user's own objective text (leading marker blocks stripped): what the plugin records, the goal_started event and the title material. */
       objective: string;
       budget: number;
+      /** The signed-in person who set it. The goal itself runs for nobody. */
+      sender?: string;
+      /** See startTask. */
+      messageId?: string;
     },
     /** As startTask's; asked before the start hook runs and after it. */
     assertWanted?: () => void,
@@ -2003,6 +2196,14 @@ export class SessionManager {
       // as harness-injected (the protocol text points back at the user message as the
       // objective). Later rounds are the stop hook's continues, which core stamps the same way.
       const input = [...args.messages, userText(started.context, "harness")];
+      // As in startTask. It comes back as the words it was written in, not as a goal.
+      const message = {
+        id: args.messageId ?? randomUUID(),
+        input: args.messages,
+        recall: { ...recallStoreOf(args.messages), text: args.objective },
+      };
+      this.keepQueued(entry, message, args.sender);
+      this.giveToRun(entry, message.id, new Date().toISOString());
       const ac = new AbortController();
       // A goal drives itself round after round: it runs for nobody (RuntimeEntry.runDriver).
       entry.runDriver = null;
@@ -2218,8 +2419,10 @@ export class SessionManager {
           this.publishState(entry, "idle");
         }
         const next = entry.followUps.shift();
-        if (next) this.launchTask(entry, next.input, next.driver ?? null);
-        else void this.state.current?.startBackgroundNoticeTask(sessionId);
+        if (next) {
+          this.giveToRun(entry, next.id, new Date().toISOString());
+          this.launchTask(entry, next.input, next.driver ?? null);
+        } else void this.state.current?.startBackgroundNoticeTask(sessionId);
       });
     } catch (err) {
       this.log(`[followup] auto-start failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -2572,9 +2775,16 @@ export class SessionManager {
    * keeps the composer's "steering queued" hint, content included, alive across reloads —
    * and the content itself is what a recall (recallSteering) hands back to the composer.
    */
-  steer(sessionId: string, input: AmspRecord[], recall: RecallStore, driver?: string): void {
+  steer(
+    sessionId: string,
+    input: AmspRecord[],
+    recall: RecallStore,
+    driver?: string,
+    messageId?: string,
+  ): void {
     const entry = this.entries.get(sessionId);
-    if (entry && this.steerRunning(entry, input, recall, driver)) {
+    const message = { id: messageId ?? randomUUID(), input, recall };
+    if (entry && this.steerRunning(entry, message, driver)) {
       return;
     }
     const hostedOwner = this.runningChildOwner(sessionId);
@@ -2591,7 +2801,7 @@ export class SessionManager {
   }
 
   /**
-   * Hands `input` to the entry's running Task as steering and mirrors it (see `steer`); false,
+   * Hands a message to the entry's running Task as steering and mirrors it (see `steer`); false,
    * with nothing changed, when there is no Task to take it — the Session is not running one, or
    * core refuses (no engine yet, or the run is settling).
    *
@@ -2600,21 +2810,23 @@ export class SessionManager {
    */
   private steerRunning(
     entry: RuntimeEntry,
-    input: AmspRecord[],
-    recall: RecallStore,
+    message: { id: string; input: AmspRecord[]; recall: RecallStore },
     driver?: string,
   ): boolean {
-    if (entry.status !== "running" || !entry.session.steer(input)) return false;
+    if (entry.status !== "running") return false;
+    const { id, input, recall } = message;
+    // Written down before core holds it: a write that fails refuses a message nobody has yet.
+    this.keepQueued(entry, message, driver);
+    if (!entry.session.steer(input)) {
+      this.updateQueued((queued) => queued.remove(id));
+      return false;
+    }
     if ((driver ?? null) !== (entry.runDriver ?? null)) entry.runDriver = null;
     entry.pendingSteering.push({
-      info: {
-        id: randomUUID(),
-        text: recall.text,
-        images: recall.images.length,
-        files: recall.files.length,
-      },
+      info: waitingInfo(id, recall),
       input,
       recall,
+      sender: driver ?? null,
     });
     entry.lastActivityMs = Date.now();
     this.publishState(entry, entry.status);
@@ -2628,8 +2840,13 @@ export class SessionManager {
    * the model (core's `unsteer` says so authoritatively; the mirror can lag behind delivery
    * until the `[user_steering]` message is observed on the stream), the run exited, or the
    * id is unknown — all the same outcome for the caller: nothing left to take back.
+   *
+   * A message its run never delivered is handed back the same way, whether that run ended in this
+   * process or in one before it (see `returnedSteeringOf`), and to its sender only: for `by`,
+   * anybody else, it is not there. Nothing else holds it from then on, so a composer reads it with
+   * `returnedMessage` first.
    */
-  recallSteering(sessionId: string, steerId: string): RecallStore {
+  recallSteering(sessionId: string, steerId: string, by?: string): RecallStore {
     const entry = this.entries.get(sessionId);
     if (entry) {
       const queued = entry.pendingSteering.findIndex((p) => p.info.id === steerId);
@@ -2639,6 +2856,7 @@ export class SessionManager {
         // has not reached the stream yet.
         if (entry.session.unsteer?.(pending.input) ?? false) {
           entry.pendingSteering.splice(queued, 1);
+          this.updateQueued((kept) => kept.remove(steerId));
           entry.lastActivityMs = Date.now();
           this.publishState(entry, entry.status);
           return pending.recall;
@@ -2647,12 +2865,25 @@ export class SessionManager {
       // Handed back when the run exited without delivering it: core's queue is gone, so there
       // is nothing to unsteer and the mirror is the only authority left — it holds exactly
       // what the drained stream never showed as delivered (see RuntimeEntry.returnedSteering).
-      const returned = entry.returnedSteering.findIndex((p) => p.info.id === steerId);
+      const returned = entry.returnedSteering.findIndex(
+        (p) => p.info.id === steerId && belongsTo(p, by),
+      );
       if (returned >= 0) {
         const [taken] = entry.returnedSteering.splice(returned, 1);
+        this.updateQueued((kept) => kept.remove(steerId));
+        this.takers.delete(steerId);
         entry.lastActivityMs = Date.now();
         this.publishState(entry, entry.status);
         return taken!.recall;
+      }
+    } else {
+      const left = this.leftBehind(sessionId).find(
+        (p) => p.info.id === steerId && belongsTo(p, by),
+      );
+      if (left) {
+        this.updateQueued((kept) => kept.remove(steerId));
+        this.takers.delete(steerId);
+        return left.recall;
       }
     }
     throw new HttpError(
@@ -2660,6 +2891,26 @@ export class SessionManager {
       "not_pending",
       "This steering message was already delivered to the model and can no longer be recalled.",
     );
+  }
+
+  /**
+   * What a message no run delivered says (`returnedSteeringOf`), left where it is; 409
+   * `not_pending` when it is not there to be taken back by `by`, the signed-in person who asks.
+   *
+   * The same person may have the conversation open on several devices, and each of them asks. The
+   * first `page` to do so has three minutes to put the message into its box and have it deleted, or
+   * to read it again; to the others it answers 409 `being_taken`.
+   */
+  returnedMessage(sessionId: string, id: string, by?: string, page = ""): RecallStore {
+    const returned = this.entries.get(sessionId)?.returnedSteering ?? this.leftBehind(sessionId);
+    const message = returned.find((p) => p.info.id === id && belongsTo(p, by));
+    if (message === undefined)
+      throw new HttpError(409, "not_pending", "This message is no longer here to be taken back.");
+    const taker = this.takers.get(id);
+    if (taker !== undefined && taker.page !== page && taker.until > Date.now())
+      throw new HttpError(409, "being_taken", "Another page is taking this message back.");
+    this.takers.set(id, { page, until: Date.now() + TAKING_MS });
+    return message.recall;
   }
 
   /**
@@ -2684,6 +2935,7 @@ export class SessionManager {
       );
     }
     entry.followUps.splice(i, 1);
+    this.updateQueued((kept) => kept.remove(followUpId));
     // Whoever sent it as a round is told.
     for (const round of this.hostedRounds) if (round.what.input === queued.input) round.cutShort();
     entry.lastActivityMs = Date.now();
@@ -3107,7 +3359,11 @@ export class SessionManager {
     for (const entry of this.entries.values()) {
       const background = backgroundTaskCounts(entry.session);
       if (entry.status !== "idle" || background.subagents > 0) work.chats += 1;
-      work.messages += entry.followUps.length + entry.pendingSteering.length;
+      // Only a person's are kept for the composer (keepQueued). What switches add to one stands
+      // behind the person's own record, so the first record tells whose it is.
+      work.messages += [...entry.followUps, ...entry.pendingSteering].filter((m) =>
+        isHumanInput(m.input.slice(0, 1)),
+      ).length;
       work.commands += background.processes;
     }
     return work;
@@ -3381,6 +3637,8 @@ export class SessionManager {
     // A switch first loads the Session the ordinary way; only a Session the ordinary load
     // refuses is loaded for the switch alone, and stays stranded on its model until it moves.
     const switchTo = loadOpts?.switchTo;
+    // Before anything runs on it: what the Trace holds from here on is this runtime's.
+    await this.settleTaken(row.sessionId);
     let session: RuntimeSession;
     let refusal: HttpError | undefined;
     try {
@@ -3449,7 +3707,8 @@ export class SessionManager {
       pendingInputs: [],
       pendingBootstrap: [],
       pendingSteering: [],
-      returnedSteering: [],
+      returnedSteering: this.leftBehind(currentId),
+      takenMessages: [],
       lastActivityMs: Date.now(),
       // Baselined on the DISCARDED runtime's counts when there was one: the replacement
       // resumes with empty registries, so a client that saw the old counts would keep its
@@ -3624,7 +3883,10 @@ export class SessionManager {
           // entry, in queue order — shift the display mirror and re-broadcast so the
           // composer's "steering queued" hint retires the moment the message is on stream.
           if (entry.pendingSteering.length > 0 && isDeliveredSteering(msg)) {
-            entry.pendingSteering.shift();
+            const delivered = entry.pendingSteering.shift()!;
+            // Core writes the record to the Trace after this step, so until then the Trace
+            // decides whether the message counts as sent (see settleQueued).
+            this.giveToRun(entry, delivered.info.id, msg.timestamp);
             this.publishState(entry, entry.status);
           }
           // The main session's own session_meta is streamed whenever it is written: a Session's
@@ -3720,6 +3982,7 @@ export class SessionManager {
           if (bt === "request_begin" && !compacting) {
             entry.pendingInputs = [];
             entry.pendingBootstrap = [];
+            this.forgetTaken(entry);
           }
         }
         // Re-fetch the channel before every publish (matches publishEvent): the channel
@@ -4419,6 +4682,8 @@ export abstract class Sessions {
        * API token, schedules without a creator, the Agent API, company mode, the bridge.
        */
       driver?: string;
+      /** The message's own name, the same when it is sent again: its recall handle (see holdsMessage). */
+      messageId?: string;
     },
     /**
      * Throws once the sender has given the message up (http/given-up.ts). Asked under the lock,
@@ -4463,6 +4728,10 @@ export abstract class Sessions {
       /** The user's own objective text (leading marker blocks stripped): what the plugin records, the goal_started event and the title material. */
       objective: string;
       budget: number;
+      /** The signed-in person who set it. The goal itself runs for nobody. */
+      sender?: string;
+      /** See startTask. */
+      messageId?: string;
     },
     /** As startTask's; asked before the start hook runs and after it. */
     assertWanted?: () => void,
@@ -4550,6 +4819,7 @@ export abstract class Sessions {
     input: AmspRecord[],
     recall: RecallStore,
     driver?: string,
+    messageId?: string,
   ): void;
   /**
    * Recall an undelivered steering message (#287): withdraw it from core's queue and the
@@ -4559,7 +4829,12 @@ export abstract class Sessions {
    * until the `[user_steering]` message is observed on the stream), the run exited, or the
    * id is unknown — all the same outcome for the caller: nothing left to take back.
    */
-  abstract recallSteering(sessionId: string, steerId: string): RecallStore;
+  abstract recallSteering(sessionId: string, steerId: string, by?: string): RecallStore;
+  /**
+   * What a message no run delivered says (`returnedSteeringOf`), left where it is; 409
+   * `not_pending` when it is not there to be taken back by `by`, the signed-in person who asks.
+   */
+  abstract returnedMessage(sessionId: string, id: string, by?: string, page?: string): RecallStore;
   /**
    * Recall a queued follow-up task (#287): remove it from the queue before it auto-starts,
    * re-broadcast state, and hand back its original content (plus the thinking level it was
@@ -4782,12 +5057,12 @@ export abstract class SessionServiceIface {
    * row's category (a possible Trace-head read per row, cached in the sources registry);
    * without `withCounts` the walk stops as soon as the requested page is complete.
    * `withCounts` classifies every row, a cursor or not, and returns per-category totals over
-   * the whole list — plus the same totals broken down by Workspace path, and each path's
-   * newest Session's `createdAt`, once over every category (`workspaceLatest`, the Workspace
-   * picker's "recently used") and once over the active ones (`workspaceLatestActive`) — so the
-   * sidebar can list every Workspace that holds active Sessions (not only the ones its loaded
-   * pages happen to touch) and place the groups by the recency of what they show, all without
-   * loading them. It also returns the user's own archived conversations with a run going on
+   * the whole list — plus the same totals broken down by Workspace path, the `createdAt` of each
+   * path's newest Session of any category (`workspaceLatest`, the Workspace picker's "recently
+   * used") and the last activity of its active ones (`workspaceLatestActive`) — so the sidebar
+   * can list every Workspace that holds active Sessions (not only the ones its loaded pages
+   * happen to touch) and place the groups by when they were last worked in, all without loading
+   * them. It also returns the user's own archived conversations with a run going on
    * (`archivedAtWork`): archiving stops no work, and what they ask has to reach the person.
    *
    * `workspaceGroup` filters the same way, to one Workspace group (see workspace-group.ts),
@@ -4976,6 +5251,7 @@ export class SessionsModule {
   @Use() private readonly log!: Log;
   @Use() private readonly settings!: Settings;
   @Use() private readonly sessionsRepo!: SessionIndex;
+  @Use() private readonly queuedMessages!: QueuedMessages;
   @Use() private readonly sources!: SessionOrigins;
   @Use() private readonly state!: AgentState;
   @Use() private readonly recorder!: UsageRecording;
@@ -5098,6 +5374,7 @@ export class SessionsModule {
     const manager = new SessionManager({
       state: this.state as AgentStateStore,
       sessions: sessionsRepo,
+      queuedMessages: this.queuedMessages,
       traces: this.traces,
       access: this.access,
       recordedChild: async (row) => {
