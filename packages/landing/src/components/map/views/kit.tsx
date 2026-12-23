@@ -211,6 +211,8 @@ export interface BoxProps {
   tone?: Tone;
   /** `art` is the product's own app icon where there is one, `line` a line icon. */
   icon?: "art" | "line";
+  /** The side of the app icon, in px. */
+  iconSize?: number;
   /** Shows its sentence inside; without it the sentence comes with the pointer. */
   line?: boolean;
   className?: string;
@@ -219,7 +221,16 @@ export interface BoxProps {
 }
 
 /** A box: a real button that chooses what it names. Nothing where the place is planned and hidden. */
-export function Box({ id, title, tone, icon, line = false, className = "", children }: BoxProps) {
+export function Box({
+  id,
+  title,
+  tone,
+  icon,
+  iconSize = 32,
+  line = false,
+  className = "",
+  children,
+}: BoxProps) {
   const { textOf, stateOf, markOf, toggle, locale, planned } = useDiagram();
   const text = textOf(id);
   if (!text || (text.node?.status === "planned" && !planned)) return null;
@@ -241,7 +252,7 @@ export function Box({ id, title, tone, icon, line = false, className = "", child
       aria-description={line ? undefined : text.line[locale]}
       onClick={() => toggle(id)}
     >
-      {art && <AppTileIcon art={art} size={32} />}
+      {art && <AppTileIcon art={art} size={iconSize} />}
       {drawn && <MapIcon name={drawn} />}
       <span className="mv-name">{(title ?? text.title)[locale]}</span>
       {line && <span className="mv-line">{text.line[locale]}</span>}
@@ -380,6 +391,11 @@ export interface Arrow {
   /** How far along that side, 0 to 1; the middle by default. */
   leaveAt?: number;
   arriveAt?: number;
+  /**
+   * Where the middle stretch between two facing sides runs: halfway, or close to the box it leaves
+   * or the one it reaches, for a line that has to pass a whole column.
+   */
+  turn?: "start" | "end";
   /** Groups lines, for a view that picks out one flow; `data-flow` on the line. */
   flow?: string;
 }
@@ -397,6 +413,7 @@ interface Drawn extends Arrow {
 
 const HEAD = 7;
 const ROUND = 6;
+const TURN = 14;
 const isAcross = (side: Side) => side === "left" || side === "right";
 
 function facing(a: DOMRect, b: DOMRect): [Side, Side] {
@@ -446,12 +463,16 @@ function drawArrow(arrow: Arrow, key: string, root: HTMLElement): Drawn | null {
     number,
   ];
   const end = { x: tip.x - into[0] * HEAD, y: tip.y - into[1] * HEAD };
+  const turn = (from: number, to: number) => {
+    const by = Math.sign(to - from) * TURN;
+    return arrow.turn === "start" ? from + by : arrow.turn === "end" ? to - by : (from + to) / 2;
+  };
   let points: Point[];
   if (isAcross(leave) && isAcross(arrive)) {
-    const x = (start.x + end.x) / 2;
+    const x = turn(start.x, end.x);
     points = [start, { x, y: start.y }, { x, y: end.y }, end];
   } else if (!isAcross(leave) && !isAcross(arrive)) {
-    const y = (start.y + end.y) / 2;
+    const y = turn(start.y, end.y);
     points = [start, { x: start.x, y }, { x: end.x, y }, end];
   } else {
     const corner = isAcross(leave) ? { x: end.x, y: start.y } : { x: start.x, y: end.y };

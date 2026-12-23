@@ -3,11 +3,7 @@
  * own look is in views/kit.css and in each view's file. Ink, lines and the accent are the site's.
  */
 .map {
-  --map-sea: #f3f4f6;
   --map-land: #fff;
-  --map-land-carry: #fafbfc;
-  --map-land-keep: #f6f7f9;
-  --map-cell: #fff;
   --map-tile: #f6f7f9;
   --map-hover: #eef1f5;
   --map-line: #e2e5ea;
@@ -16,7 +12,6 @@
   --map-muted: #5b6472;
   --map-lit: var(--color-brand-600);
   --map-lit-ink: var(--color-brand-700);
-  --map-lit-land: var(--color-brand-50);
   --map-raised: #fff;
   --map-shadow: 0 1px 2px rgb(17 24 39 / 0.06), 0 4px 16px rgb(17 24 39 / 0.08);
   /* The app icons' corner, as at home-screen size. */
@@ -29,11 +24,7 @@
   line-height: 1.45;
 }
 :root.dark .map {
-  --map-sea: #101010;
   --map-land: #1c1c1c;
-  --map-land-carry: #191919;
-  --map-land-keep: #161616;
-  --map-cell: #212121;
   --map-tile: #242424;
   --map-hover: #2c2c2c;
   --map-line: #2c2c2c;
@@ -42,7 +33,6 @@
   --map-muted: #a6a6a6;
   --map-lit: var(--color-brand-300);
   --map-lit-ink: var(--color-brand-200);
-  --map-lit-land: rgb(138 180 248 / 0.14);
   --map-raised: #1c1c1c;
   --map-shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 4px 16px rgb(0 0 0 / 0.35);
 }
@@ -55,7 +45,7 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding-top: 0.875rem;
+  padding-top: 0.75rem;
 }
 .map-top h1 {
   font-size: 1.25rem;
@@ -91,6 +81,17 @@
   width: 1rem;
   height: 1rem;
   flex-shrink: 0;
+}
+.map-examples-button {
+  display: none;
+  height: 2rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--map-line-strong);
+  border-radius: 6px;
+  background: var(--map-raised);
+}
+.map-examples-button:hover {
+  background: var(--map-hover);
 }
 .map-tabs {
   margin-top: 0.375rem;
@@ -130,14 +131,13 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr) 21.5rem;
   gap: 1.25rem;
-  align-items: start;
 }
 .map-stage {
   min-width: 0;
 }
 .map-says {
   display: flex;
-  min-height: 2.5rem;
+  min-height: 2.25rem;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
@@ -149,11 +149,14 @@
   align-items: center;
   gap: 0.375rem;
 }
+.map-side {
+  height: 100%;
+}
 .map-panel {
   position: sticky;
   top: 4.25rem;
   max-height: calc(100dvh - 5rem);
-  margin-top: 2.5rem;
+  margin-top: 2.25rem;
   overflow-y: auto;
   border: 1px solid var(--map-line);
   border-radius: 8px;
@@ -506,26 +509,31 @@
 }
 
 /* ---------- Smaller screens ---------- */
-/* Beside the diagram there is no room: what is chosen opens over its right side. */
+/* Beside the diagram there is no room: what is chosen opens over it, on the side the box is not. */
 @media (max-width: 1179px) {
   .map-body {
+    position: relative;
     grid-template-columns: minmax(0, 1fr);
   }
   .map-panel {
-    position: static;
-    max-height: none;
     margin-top: 0;
   }
-  .map-body[data-panel] .map-panel {
-    position: fixed;
-    z-index: 20;
-    top: 3.5rem;
+  .map-examples-button {
+    display: block;
+  }
+  .map-body[data-panel] .map-side {
+    position: absolute;
+    z-index: 5;
+    top: 2.25rem;
     right: 0;
     bottom: 0;
     width: 21.5rem;
-    max-height: none;
-    border-width: 0 0 0 1px;
-    border-radius: 0;
+  }
+  .map-body[data-panel] .map-side[data-side="left"] {
+    right: auto;
+    left: 0;
+  }
+  .map-body[data-panel] .map-panel {
     box-shadow: var(--map-shadow);
   }
 }
@@ -535,24 +543,32 @@
   }
   .map-search {
     width: auto;
+    margin-left: auto;
   }
   .map-search kbd,
   .map-top p {
     display: none;
   }
-  .map-search {
-    margin-left: auto;
+  .map-says {
+    align-items: flex-start;
+    padding: 0.5rem 0;
   }
-  .map-body[data-panel] .map-panel {
+  /* A sheet from below; the chosen box can be scrolled clear of it. */
+  .map-body[data-panel] {
+    padding-bottom: 52dvh;
+  }
+  .map-body[data-panel] .map-side {
+    position: fixed;
+    z-index: 20;
     top: auto;
     left: 0;
     width: auto;
     height: 52dvh;
+  }
+  .map-body[data-panel] .map-panel {
+    height: 100%;
+    max-height: none;
     border-width: 1px 0 0;
     border-radius: 12px 12px 0 0;
-  }
-  /* The chosen box can be scrolled clear of the sheet. */
-  .map-body[data-panel] {
-    padding-bottom: 52dvh;
   }
 }
