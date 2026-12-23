@@ -389,6 +389,17 @@ describe("PageHeaderActions in the page", () => {
     expect(shown()).toEqual(["Sort", "Import", "Put away", "Create"])
   })
 
+  it("keeps the menu's button, and the focus on it, while its only action is measured again", () => {
+    at(390)
+    const trigger = () => actions().querySelector<HTMLButtonElement>('[aria-label="More actions"]')!
+    const more = trigger()
+    more.focus()
+    draw(page(false, "Put it away"))
+    expect(shown()).toContain("More actions")
+    expect(trigger()).toBe(more)
+    expect(document.activeElement).toBe(more)
+  })
+
   it("takes its shape at once for who moves the page before the frame is drawn", () => {
     at(510)
     header = 390

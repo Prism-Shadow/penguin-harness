@@ -522,7 +522,8 @@ function PageHeaderActions({ className, children, ref, ...props }: React.Compone
     ...actions.filter((action) => action.rank !== "more" && inMenu(action)),
     ...actions.filter((action) => action.rank === "more"),
   ]
-  if (menu.length > 0) {
+  // Also while its last action is on the row to be measured: the button holds the focus.
+  if (menu.length > 0 || fit.folded) {
     // Before the solid button, which keeps the row's end.
     cells.splice(
       fit.solid ? cells.length - 1 : cells.length,

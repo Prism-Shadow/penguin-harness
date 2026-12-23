@@ -5421,6 +5421,11 @@
         > * > [data-slot="search-input"] {
           @apply w-48 flex-initial;
         }
+
+        /* Whole or in the menu: one that wrapped here would count as narrow enough, and stay so. */
+        > * > .pk-segmented {
+          @apply w-max max-w-none;
+        }
       }
     }
   }
