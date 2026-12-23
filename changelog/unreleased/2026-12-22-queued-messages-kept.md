@@ -12,7 +12,7 @@ A message is on disk before the server says it has it. When the server stops bef
 
 - Steering, follow-ups and the message a run begins with were kept in memory until the run recorded them. A run that waits for a slow MCP server could take seconds to do so. Each message a person sends now has a row in the new `queued_messages` table, until a run has recorded it or it is recalled.
 - After a restart nothing is sent by itself: the run the messages were for is over. All of them come back at once, in the order they were sent, with images, audio clips and files. A goal's message comes back as plain words.
-- A message that a run was given just before the stop is looked up in the Trace. It comes back only when the Trace does not hold it, so it is never sent twice.
+- A message that a run was given just before the stop is looked up in the Trace, however many runs were stopped before it. It comes back only when the Trace does not hold it, so it is never sent twice.
 - Several messages that come back at once now keep their order in the composer. They used to be reversed.
 - When the server has taken a message, only the sent words leave the composer. It used to be emptied, along with what had been typed meanwhile.
 - Inputs the server sends for itself, such as a schedule's, are not kept. `penguin` in the terminal does not show returned messages; they wait for the Web App.

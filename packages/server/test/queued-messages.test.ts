@@ -18,6 +18,8 @@
  *   as a Task's input or as delivered steering, it does not.
  * - Given a message that starts a run which does not get to its first request (an MCP server is
  *   slow to connect), and a server that dies, it comes back, and so does the one queued behind it.
+ * - Given several runs stopped before their first request, one after the other, and a server that
+ *   dies while the next one waits, only that one comes back: the others are in the transcript.
  * - Given a message the harness queued for itself, it is nobody's to take back.
  * - Given a Session that is deleted, its queued messages go with it.
  */
@@ -299,6 +301,29 @@ describe("messages no run has recorded, across the end of the server", () => {
     expect((await takeBack(back[0]!.id, next.api)).body).toMatchObject({ text: "the first words" });
     expect((await snapshot(next.api)).returnedSteering).toEqual([back[1]]);
     expect(mock.requests).toHaveLength(1);
+  });
+
+  it("messages whose runs were stopped before a request stay sent, however many there are", async () => {
+    await besideSlowTools();
+    const stopped = ["alpha", "beta", "gamma", "delta"];
+    const connecting = async () => {
+      const res = await api.get(`/api/sessions/${sid}/messages`);
+      const { messages } = (await res.json()) as MessagesResponse;
+      return messages.filter((m) => "type" in m.payload && m.payload.type === "mcp_connect_begin");
+    };
+    for (const [before, text] of stopped.entries()) {
+      await send(text);
+      // Each run gets as far as waiting for the server: Tasks of their own, not one run of words.
+      while ((await connecting()).length === before) await new Promise((go) => setTimeout(go, 20));
+      expect((await api.post(`/api/sessions/${sid}/abort`, {})).status).toBeLessThan(300);
+      await waitFor(() => t.deps.manager.statusOf(sid) === "idle", 15_000);
+    }
+    await send("epsilon");
+
+    const next = await afterCrash();
+
+    expect(await transcript(next.api)).toEqual(stopped);
+    expect((await snapshot(next.api)).returnedSteering).toMatchObject([{ text: "epsilon" }]);
   });
 
   it("what the harness queued for itself is not handed to anybody", async () => {

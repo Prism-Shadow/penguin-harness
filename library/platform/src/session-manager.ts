@@ -1027,16 +1027,27 @@ export class SessionManager {
     const taken = (queued?.listBySession(sessionId) ?? []).filter((m) => m.takenAt !== null);
     const row = taken.length > 0 ? this.deps.sessions.findById(sessionId) : null;
     if (queued === undefined || row === null) return;
-    let recorded: readonly AmspRecord[];
+    // Back to the time the oldest of them was sent: a run stopped before its first request has its
+    // input in the Trace and its row still here, and any number of such runs can follow each other.
+    const since = taken.reduce(
+      (first, m) => (m.sentAt < first ? m.sentAt : first),
+      taken[0]!.sentAt,
+    );
+    let open = taken;
     try {
-      // The newest Tasks are enough: a run that got as far as a request has no taken rows left.
-      const page = await this.deps.traces?.readMessagesPage?.(
-        row.projectId,
-        row.agentId,
-        sessionId,
-        { kind: "tail", limit: 2 },
-      );
-      recorded = (page?.messages ?? []).filter((m) => !m.origin?.length);
+      let cursor: MessageCursor | null = null;
+      do {
+        const page: MessagesPageResult | undefined = await this.deps.traces?.readMessagesPage?.(
+          row.projectId,
+          row.agentId,
+          sessionId,
+          cursor ? { kind: "before", cursor, limit: 4 } : { kind: "tail", limit: 2 },
+        );
+        const records: AmspRecord[] = (page?.messages ?? []).filter((m) => !m.origin?.length);
+        open = open.filter((message) => !recordsMessage(records, message));
+        const older: boolean = records.length > 0 && records.every((m) => m.timestamp < since);
+        cursor = open.length > 0 && !older && page?.before ? decodeCursor(page.before) : null;
+      } while (cursor);
     } catch (err) {
       // Undecided until the Trace can be read: neither shown nor forgotten.
       this.log(
@@ -1045,8 +1056,8 @@ export class SessionManager {
       return;
     }
     for (const message of taken) {
-      if (recordsMessage(recorded, message)) queued.remove(message.id);
-      else queued.setTaken(message.id, null);
+      if (open.includes(message)) queued.setTaken(message.id, null);
+      else queued.remove(message.id);
     }
   }
 
