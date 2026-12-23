@@ -137,7 +137,11 @@ class Fold {
     const back = this.folded ? null : this.left;
     const waited = at !== null && at === this.kept;
     if (!this.folded) this.left = this.kept = null;
-    if (back !== null && waited) return back.focus({ preventScroll: true });
+    // What had the focus may be gone from the list by now: then the search below finds a place.
+    if (back?.isConnected && waited) {
+      back.focus({ preventScroll: true });
+      if (document.activeElement === back) return;
+    }
     const [hides, shows] = this.folded ? ["open", "rail"] : ["rail", "open"];
     const going = at?.closest(`.pk-sidebar-container [data-only="${hides}"]`);
     if (!at || !going || !this.shell.contains(going)) return;

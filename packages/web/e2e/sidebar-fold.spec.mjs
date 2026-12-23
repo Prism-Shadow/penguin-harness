@@ -753,6 +753,15 @@ test("the focus on a conversation waits on the rail and comes back", async ({ pa
   await expect(page.getByRole("button", { name: "最近一次对话" })).toBeFocused();
   await fold("expanded");
   await expect(row).toBeFocused();
+
+  // Deleted while the sidebar is folded: the focus still goes to what one sees.
+  await fold("collapsed");
+  const deleted = await page.request.delete(`${BASE}/api/sessions/${session.sessionId}`);
+  await expect(deleted).toBeOK();
+  await expect(row).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "最近一次对话" })).toBeFocused();
+  await fold("expanded");
+  await expect(page.locator('[data-slot="sidebar-container"] button:focus')).toBeVisible();
 });
 
 test("a folded channel shows that messages wait beside its icon, which stays whole", async ({
