@@ -6,7 +6,7 @@
 
 [中文版](2026-12-23-sidebar-steady-on-switch.zh.md)
 
-In a narrower window there is no room for the sidebar, the conversation and its side panel together. Clicking a conversation that had its panel open used to fold the sidebar under the pointer and slide the text across the page. Now the list stays where it is and the conversation opens with its panel closed. The panel button has a dot to show that the panel is still open for this conversation, and pressing it brings the panel back.
+In a narrower window there is no room for the sidebar, the conversation and its side panel together. Clicking a conversation that had its panel open used to fold the sidebar under the pointer and slide the text across the page. Now the list stays where it is and the conversation opens with its panel closed. The panel button has a crossed-out eye to show that the panel is still open for this conversation, and pressing it brings the panel back.
 
 ## Details
 

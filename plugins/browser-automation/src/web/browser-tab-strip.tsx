@@ -18,7 +18,6 @@ import {
   DockTab,
   DockTabList,
   Spinner,
-  StatusDot,
   StatusIcon,
   Tabs,
   Tooltip,
@@ -113,7 +112,7 @@ export function BrowserTabStrip({
                   <TabIcon tab={tab} />
                   <span className="max-w-48 min-w-0 truncate">{label}</span>
                   {/* Named in the tab's tooltip, so the marks themselves are decoration. */}
-                  {working && <StatusDot status="running" />}
+                  {working && <StatusIcon status="running" className="size-3.5" />}
                   {heavy !== null && (
                     <StatusIcon
                       status="warning"

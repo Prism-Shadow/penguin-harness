@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/context-menu#api-reference
 ---
 
-{/* en: sha256:d8d5fa3c0c3e */}
+{/* en: sha256:66206a3ccfb4 */}
 
 <ComponentPreview
   name="context-menu-demo"
@@ -35,10 +35,10 @@ import {
 <ContextMenu>
   <ContextMenuTrigger>Right click here</ContextMenuTrigger>
   <ContextMenuContent>
-    <ContextMenuItem>Rename</ContextMenuItem>
-    <ContextMenuItem>Pin</ContextMenuItem>
-    <ContextMenuItem>Copy link</ContextMenuItem>
-    <ContextMenuItem>Archive</ContextMenuItem>
+    <ContextMenuItem hotkey="p">Pin</ContextMenuItem>
+    <ContextMenuItem hotkey="r">Rename</ContextMenuItem>
+    <ContextMenuItem hotkey="l">Copy link</ContextMenuItem>
+    <ContextMenuItem hotkey="a">Archive</ContextMenuItem>
   </ContextMenuContent>
 </ContextMenu>
 ```
@@ -88,9 +88,11 @@ ContextMenu
 
 <ComponentPreview name="context-menu-submenu" />
 
-## 快捷键 \{#shortcuts\}
+## 按键 \{#keys\}
 
-加上 `ContextMenuShortcut` 显示快捷键。
+给菜单项设 `hotkey`，它的末尾就会显示这个字母；菜单打开时按下它，就执行这一项。如果这次按键没有输入拉丁字母，就按键在键盘上的位置来认，所以开着中文输入法也能用。移除操作用 `hotkey="backspace"`：Mac 上显示 ⌫，其他系统显示 Delete，两个键都有效。
+
+同一个动作在每份菜单里都用同一个字母，字母表见[设计规则](/design/menus)。`ContextMenuShortcut` 用来显示在任何地方都能用的快捷键，比如 ⌘N：它只负责显示，不绑定按键。
 
 <ComponentPreview name="context-menu-shortcuts" />
 
@@ -101,6 +103,8 @@ ContextMenu
 <ComponentPreview name="context-menu-groups" />
 
 ## 图标 \{#icons\}
+
+对一个对象做操作的菜单只有文字、分组和快捷键，没有图标。图标用在需要区分事物、而不是装饰的地方，比如能打开这个文件的应用。
 
 <ComponentPreview name="context-menu-icons" />
 

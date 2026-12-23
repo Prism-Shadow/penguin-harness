@@ -132,7 +132,9 @@ function MotionList({ children, initial = false, animate = true }: MotionListPro
   return (
     <LazyMotion features={loadFeatures} strict>
       <TransitionsContext.Provider value={t}>
-        <AnimatePresence initial={initial} mode="popLayout">
+        {/* Lifting a leaving row out of the flow measures it and gives it a style sheet of its own,
+            which restyles the page once per row. A row that leaves at once has no fade to lift. */}
+        <AnimatePresence initial={initial} mode={animate ? "popLayout" : "sync"}>
           {children}
         </AnimatePresence>
       </TransitionsContext.Provider>
@@ -158,10 +160,15 @@ type MotionItemProps = Omit<React.HTMLAttributes<HTMLElement>, "onAnimationStart
   ref?: React.Ref<HTMLElement>
   /** The same id on a row in two lists of one `MotionListGroup` moves it between them. */
   layoutId?: string
+  /**
+   * Set `false` for a row that takes a place its list already showed (a placeholder it replaces):
+   * it is there at once. Defaults to `true`. Leaving and moving animate either way.
+   */
+  fadeIn?: boolean
 }
 
 /** One row of a `MotionList`. Give it a stable `key`. */
-function MotionItem({ render, className, children, ...props }: MotionItemProps) {
+function MotionItem({ render, className, children, fadeIn = true, ...props }: MotionItemProps) {
   const listed = React.useContext(TransitionsContext)
   // A row outside any MotionList times itself.
   const fallback = useListTransitions(listed == null)
@@ -176,7 +183,7 @@ function MotionItem({ render, className, children, ...props }: MotionItemProps) 
       data-slot={(own as Record<string, unknown>)["data-slot"] ?? "motion-item"}
       className={cn(own.className, className)}
       layout="position"
-      initial={{ opacity: 0 }}
+      initial={fadeIn ? { opacity: 0 } : false}
       animate={{ opacity: 1, transition: t.enter }}
       exit={{ opacity: 0, transition: t.exit }}
       transition={{ layout: t.layout }}
