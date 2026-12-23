@@ -7,7 +7,6 @@ import {
 import { Link } from "react-router";
 import {
   ContextMenuTrigger,
-  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSub,
@@ -237,9 +236,14 @@ export function createMainSidebarNavigation(
           >
             <span className="min-w-0 flex-1 truncate">{label}</span>
             {note !== null && (
-              <SidebarMenuBadge aria-hidden data-nav-count className="static shrink-0">
+              // In the row, not a `SidebarMenuBadge` over it, for which the row would keep room.
+              <span
+                aria-hidden
+                data-nav-count
+                className="shrink-0 text-xs font-medium tabular-nums"
+              >
                 {noteLabel(note)}
-              </SidebarMenuBadge>
+              </span>
             )}
           </RowFill>,
         )}
