@@ -245,6 +245,23 @@ test("the conversation a deletion leads to has no keyboard until it is opened by
   await expect(box(page)).toBeFocused();
 });
 
+test("after a delete from the title the keyboard goes on in the page", async ({ page }) => {
+  const { open, other } = await seed(page, "deletedtitle");
+  await page.goto(`${BASE}/chat/${open}`);
+  await expect(box(page)).toBeFocused();
+  // Folded, the sidebar has no row that could take the focus either.
+  await page.keyboard.press("ControlOrMeta+b");
+  await expect(page.locator('.ui-shell[data-sidebar="collapsed"]')).toBeVisible();
+  await page.locator("[data-pane] [data-session-toolbar] h1").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Delete" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(other));
+  await expect(page.locator("main")).toBeFocused();
+  await page.keyboard.press("Tab");
+  expect(await page.evaluate(() => document.activeElement.closest("main") !== null)).toBe(true);
+});
+
 test("Back to a conversation that was deleted from the list says so and has the words", async ({
   page,
 }) => {
