@@ -605,7 +605,7 @@ test("the row that has the focus keeps it as the sidebar folds and unfolds", asy
   }
 });
 
-test("a folded channel shows its unread count on the icon's corner, clear of its middle", async ({
+test("a folded channel shows that messages wait beside its icon, which stays whole", async ({
   page,
 }) => {
   await allowCompanyMode();
@@ -633,19 +633,19 @@ test("a folded channel shows its unread count on the icon's corner, clear of its
     const shown = (part) =>
       part.checkVisibility({ visibilityProperty: true, opacityProperty: true });
     const icon = el.querySelector(".sidebar-row-icon");
-    const { left, right, top, bottom } = icon.getBoundingClientRect();
-    const corner = [...icon.querySelectorAll("[data-corner-count]")].filter(shown).at(-1);
-    const box = corner?.getBoundingClientRect();
+    const drawing = icon.querySelector("svg").getBoundingClientRect();
+    const dot = [...icon.querySelectorAll("[data-corner-dot]")].filter(shown).at(-1);
+    const box = dot?.getBoundingClientRect();
     return {
       count: shown(el.parentElement.querySelector('[data-sidebar="menu-badge"]')),
-      corner: corner?.textContent,
-      // From the middle of the icon.
-      aside: box && [box.left - (left + right) / 2, (top + bottom) / 2 - box.bottom],
+      dot: box?.width,
+      // Past the drawing's edge and above it: over neither.
+      aside: box && Math.max(box.left - drawing.right, drawing.top - box.bottom),
     };
   });
   expect(seen.count).toBe(false);
-  expect(seen.corner).toBe("3");
-  expect(Math.min(...seen.aside)).toBeGreaterThan(0);
+  expect(seen.dot).toBeGreaterThan(4);
+  expect(seen.aside).toBeGreaterThan(-0.5);
   await expect(row).toHaveAccessibleName(/3/);
 });
 

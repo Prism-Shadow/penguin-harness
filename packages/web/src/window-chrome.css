@@ -547,8 +547,8 @@
    labels on the same two lines. */
 .sidebar-row {
   overflow: clip;
-  /* The count on a folded row's icon hangs over its corner. */
-  overflow-clip-margin: calc(var(--spacing) * 1.5);
+  /* The dot on a folded row's icon stands in the row's rounded corner. */
+  overflow-clip-margin: calc(var(--spacing) * 0.5);
   padding: 0;
 }
 .sidebar-row-fill {

@@ -22,7 +22,7 @@ import { isPlainClick } from "../../lib/shortcuts/plain-click";
 import { pageTitle } from "../index";
 import { isCurrentPath } from "./router-link";
 import { SIDEBAR_ROW, RowFill, useSidebarFolded } from "./fold-row";
-import { CornerCount } from "../../components/ui/corner-mark";
+import { CornerDot } from "../../components/ui/corner-mark";
 import { noteLabel } from "../../lib/nav-note";
 import { DestinationIcon } from "./nav-icon";
 import { isDesktopShellWindow, opensInOwnWindow } from "../../lib/account-menu";
@@ -164,7 +164,7 @@ export function createMainSidebarNavigation(
    * page two clicks down) and the App Center, whose one count covers the system apps' trails
    * (Plugins, Models and the Cost Center, each cleared on its page; lib/system-app-notes.ts) and
    * whose hint joins their sentences. Open, the row ends with the count and its word, and the hint
-   * says what they are; folded, the count is on the icon's corner and the hint names the row too.
+   * says what they are; folded, a dot is on the icon's corner and the hint names the row too.
    * The accessible name keeps the label as its prefix.
    *
    * A row with nowhere to go (company mode before there is an organization) keeps its place and
@@ -228,7 +228,7 @@ export function createMainSidebarNavigation(
                 <DestinationIcon name={icon} />
                 {note !== null && (
                   <span data-only="rail" className="absolute inset-0">
-                    <CornerCount count={note.count} className="-end-1.5" />
+                    <CornerDot />
                   </span>
                 )}
               </>
