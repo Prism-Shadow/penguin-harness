@@ -80,8 +80,11 @@ export function makeTraceHarness(
     sessions?: TraceSessionIndex;
     sources?: SessionSources;
     lookupPricing?: PricingLookup;
+    /** The database of an earlier harness, as after a restart. */
+    db?: ReturnType<typeof openDatabase>;
   } = {},
 ): {
+  db: ReturnType<typeof openDatabase>;
   traceIndex: TraceIndexService;
   service: TraceService;
   sources: SessionSources;
@@ -91,7 +94,7 @@ export function makeTraceHarness(
   refuseIndexWrites: (refuse: boolean) => void;
   close: () => void;
 } {
-  const db = openDatabase(":memory:");
+  const db = opts.db ?? openDatabase(":memory:");
   const sources = opts.sources ?? new SessionSources();
   const repo = wire(TraceIndexRepo, { db });
   const traceIndex = wire(TraceIndexService, { paths: { root }, repo, sources });
@@ -108,6 +111,7 @@ export function makeTraceHarness(
   const refuseIndexWrites = (refuse: boolean): void =>
     db.exec(`PRAGMA query_only = ${refuse ? "ON" : "OFF"}`);
   return {
+    db,
     traceIndex,
     service,
     sources,
