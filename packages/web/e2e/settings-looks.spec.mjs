@@ -806,7 +806,7 @@ const NOTHING = {
 };
 const MB = 1024 ** 2;
 /** What the server says of storage before its first measurement has ended, and after it. */
-function storageAnswers({ admin, categories }) {
+function storageAnswers({ admin, categories, bytes }) {
   const project = (projectId, bytes, agents) => ({
     projectId,
     name: projectId,
@@ -818,7 +818,7 @@ function storageAnswers({ admin, categories }) {
   const usage = {
     measuredAt: new Date(Date.now() - 180_000).toISOString(),
     measuring: false,
-    bytes: 1000.5 * MB,
+    bytes,
     categories,
     // The largest comes last by name, so an order shown before the sizes would change.
     projects: [
@@ -829,7 +829,7 @@ function storageAnswers({ admin, categories }) {
     ...(admin && {
       server: {
         root: "/Users/someone/.penguin/data",
-        bytes: 1000.5 * MB,
+        bytes,
         categories,
         otherProjects: { count: 2, bytes: 5 * MB },
         entries: [{ name: "web.db", category: "other", bytes: MB }],
@@ -855,6 +855,8 @@ const ONE_KIND = { ...NOTHING, other: 12 * MB };
 
 /** A first measurement that ends without one. */
 const FAILS = null;
+const FAILURE =
+  "EACCES: permission denied, scandir '/Users/someone/.penguin/data/website/a-folder-with-a-long-name'";
 for (const [who, looks, categories] of [
   ["an admin", { width: 1440 }, EVERY_KIND],
   ["an admin", { width: 390 }, EVERY_KIND],
@@ -864,6 +866,9 @@ for (const [who, looks, categories] of [
   ["a member", { width: 390 }, ONE_KIND],
   ["an admin", { width: 390 }, FAILS],
   ["a member", { width: 1440, textSize: "xl" }, FAILS],
+  ["an admin", { width: 390, lang: "en", textSize: "xl" }, ONE_KIND],
+  ["an admin", { width: 390, lang: "en", textSize: "xl" }, FAILS],
+  ["an admin", { width: 560, lang: "en" }, ONE_KIND],
 ]) {
   const kinds =
     categories === FAILS
@@ -877,9 +882,11 @@ for (const [who, looks, categories] of [
     const { unmeasured, usage } = storageAnswers({
       admin: who === "an admin",
       categories: categories ?? NOTHING,
+      // The widest figure and a narrow one: neither may move what stands beside or under it.
+      bytes: (categories === EVERY_KIND ? 1000.5 : 12) * MB,
     });
     const answer =
-      categories === FAILS ? { ...unmeasured, measuring: false, error: "EACCES" } : usage;
+      categories === FAILS ? { ...unmeasured, measuring: false, error: FAILURE } : usage;
     const socket = await watchSocket(page);
     const { promise: ended, resolve: end } = Promise.withResolvers();
     socket.answer("GET", "/api/me/storage", { status: 200, body: unmeasured });
@@ -904,9 +911,11 @@ for (const [who, looks, categories] of [
     const before = await boxes();
     end();
     await expect(waiting).toHaveCount(0);
-    if (categories === FAILS)
-      await expect(page.locator(`${PAGE} [role=alert]`)).toContainText("EACCES");
-    else await expect(page.getByRole("button", { name: "website", exact: true })).toBeVisible();
+    if (categories === FAILS) {
+      const alert = page.locator(`${PAGE} [role=alert]`);
+      await expect(alert).toContainText("EACCES");
+      expect(await alert.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    } else await expect(page.getByRole("button", { name: "website", exact: true })).toBeVisible();
     await page.waitForTimeout(500);
     expect(await boxes()).toEqual(before);
   });

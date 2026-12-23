@@ -268,8 +268,12 @@ export function FolderBreakdown({
                 </div>
               )}
             </ItemContent>
-            <ItemActions className={ordered ? undefined : "invisible"}>
-              <CopyButton value={folder.path} aria-label={S.storage.copyPath} />
+            <ItemActions>
+              <CopyButton
+                value={folder.path}
+                aria-label={S.storage.copyPath}
+                className={ordered ? undefined : "invisible"}
+              />
               <span className="flex w-18 justify-end text-sm tabular-nums">
                 {waiting ? <SizeSkeleton /> : measured && formatSize(folder.bytes)}
               </span>
@@ -281,6 +285,7 @@ export function FolderBreakdown({
                         size="icon-sm"
                         variant="ghost"
                         aria-label={S.storage.reveal}
+                        className={ordered ? undefined : "invisible"}
                         onClick={() => onReveal(folder.reveal)}
                       />
                     }

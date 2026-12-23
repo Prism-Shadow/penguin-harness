@@ -211,8 +211,8 @@ function LoadFailure({ reason, onRetry }: { reason: string; onRetry: () => void 
 /**
  * The first section: the space used, when it was measured, Refresh, and the bar by category.
  *
- * It keeps its height as the numbers come. Under a card of 28rem the status takes its own line, so
- * its words never push Refresh onto another. Opened while a measurement runs, the legend keeps the
+ * It keeps its height as the numbers come. The card's width alone says what shares a line: under
+ * 36rem the status has its own, under 22rem Refresh too, however wide the figure is. Opened while a measurement runs, the legend keeps the
  * room of every category at its widest size, whatever is found; opened with the numbers there, it
  * takes only what it needs.
  */
@@ -248,7 +248,7 @@ function UsageOverview({
       </InsetGroupLabel>
       <InsetGroupContent>
         <div className="flex flex-col gap-3 px-4 py-3">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 @xl:grid-cols-[auto_minmax(0,1fr)_auto]">
             {measured ? (
               <p className="text-2xl font-semibold tabular-nums">
                 {S.storage.used(formatSize(server?.bytes ?? usage.bytes))}
@@ -258,7 +258,7 @@ function UsageOverview({
                 {waiting && <Skeleton className="h-6 w-32" />}
               </div>
             )}
-            <div className="flex min-h-5 items-center text-sm @max-md:order-last @max-md:w-full">
+            <div className="flex min-h-5 items-center text-sm @max-xl:order-last @max-xl:col-span-2">
               {waiting ? (
                 <Measuring label={S.storage.firstMeasurement} />
               ) : (
@@ -268,7 +268,7 @@ function UsageOverview({
             <Button
               size="sm"
               variant="outline"
-              className="ms-auto"
+              className="@max-[22rem]:order-last @max-[22rem]:col-span-2 @max-[22rem]:justify-self-start"
               disabled={waiting || refreshing || (measured && usage.measuring)}
               onClick={onRefresh}
             >
@@ -298,7 +298,7 @@ function UsageOverview({
                 <UsageBarLegend />
               </UsageBar>
             ) : problem !== null ? (
-              <p role="alert" className="text-sm text-muted-foreground">
+              <p role="alert" className="min-w-0 text-sm wrap-anywhere text-muted-foreground">
                 {problem}
               </p>
             ) : (
@@ -313,7 +313,9 @@ function UsageOverview({
             )}
           </div>
           {measured && usage.error !== undefined && (
-            <p className="text-sm text-muted-foreground">{S.storage.measureFailed(usage.error)}</p>
+            <p className="text-sm wrap-anywhere text-muted-foreground">
+              {S.storage.measureFailed(usage.error)}
+            </p>
           )}
         </div>
       </InsetGroupContent>
