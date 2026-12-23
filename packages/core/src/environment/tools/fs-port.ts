@@ -2,7 +2,7 @@
  * The file-system port of the file tools. read_file, edit_file and write_file do their
  * file-system work through this interface rather than through `node:fs` directly, so that
  * the same tool code runs against two implementations: the harness process itself
- * (`localFs`), and a helper process the Session's sandbox confines exactly as it
+ * (`localFsPort`), and a helper process the Session's sandbox confines exactly as it
  * confines a command (see fs-worker.ts). Which one a call gets is the Environment's
  * decision, made from the Session's confiner at every call: an unconfined Session works
  * in-process, a confined one through the helper.
@@ -44,10 +44,6 @@ export interface FsFetchResult {
   bytes: Buffer;
 }
 
-/**
- * A port serves one tool call. Once that call's signal fires, its operations reject and begin
- * nothing new.
- */
 export interface FsPort {
   stat(target: string): Promise<FsStat>;
   /** The whole file; the caller has checked the size. */
@@ -61,15 +57,14 @@ export interface FsPort {
   mkdir(target: string): Promise<void>;
   /**
    * Writes atomically (temp file + rename); `followSymlinks` lands the content where a link
-   * points (see atomic-write.ts). With `ifVersion`, a file that is no longer the one `stat`
-   * described stays as it is, and the write rejects with code `ECHANGED`. When the call's signal
-   * fires before the rename has begun, `target` stays as it is, however much later the disk gets
-   * there.
+   * points (see atomic-write.ts). When `signal` fires before the rename has begun, the write
+   * rejects and `target` stays as it is. With `ifVersion`, so does a file that is no longer the
+   * one `stat` described, and the write rejects with code `ECHANGED`.
    */
   writeFileAtomic(
     target: string,
     content: Buffer,
-    opts: { mode?: number; followSymlinks?: boolean; ifVersion?: string },
+    opts: { mode?: number; followSymlinks?: boolean; signal?: AbortSignal; ifVersion?: string },
   ): Promise<void>;
   /** Downloads `url` whole; `maxBytes` caps the body, a declared or actual size beyond it rejects with code `ETOOBIG`. */
   fetch(url: string, opts: { maxBytes: number; signal?: AbortSignal }): Promise<FsFetchResult>;
@@ -78,72 +73,51 @@ export interface FsPort {
 /** The port a file tool works through: the primitives, and whether they run in the sandboxed helper — which decides how a refused effect is worded. */
 export interface ToolFs extends FsPort {
   readonly sandboxed: boolean;
-  /**
-   * The real path as the harness itself sees it, also for a confined Session: the one name of a
-   * file that all Sessions share.
-   */
-  hostRealpath(target: string): Promise<string>;
 }
 
-/** The port over this process's own file system, for a call that `signal` stops. */
-export function localFs(signal?: AbortSignal): ToolFs {
-  return {
-    sandboxed: false,
-    stat: statFile,
-    readFile: (target) => readFile(target),
-    async readRange(target, position, length) {
-      const fd = await open(target, "r");
-      try {
-        const buf = Buffer.alloc(length);
-        let filled = 0;
-        while (filled < length) {
-          const { bytesRead } = await fd.read(buf, filled, length - filled, position + filled);
-          if (bytesRead === 0) break;
-          filled += bytesRead;
-        }
-        return buf.subarray(0, filled);
-      } finally {
-        await fd.close();
+/** The port over this process's own file system: what an unconfined Session works through. */
+export const localFsPort: ToolFs = {
+  sandboxed: false,
+  stat: statFile,
+  readFile: (target) => readFile(target),
+  async readRange(target, position, length) {
+    const fd = await open(target, "r");
+    try {
+      const buf = Buffer.alloc(length);
+      let filled = 0;
+      while (filled < length) {
+        const { bytesRead } = await fd.read(buf, filled, length - filled, position + filled);
+        if (bytesRead === 0) break;
+        filled += bytesRead;
       }
-    },
-    async readdir(target) {
-      const entries = await readdir(target, { withFileTypes: true });
-      return entries.map((e) => ({
-        name: e.name,
-        isFile: e.isFile(),
-        isDirectory: e.isDirectory(),
-      }));
-    },
-    realpath: (target) => realpath(target),
-    hostRealpath: (target) => realpath(target),
-    readlink: (target) => readlink(target),
-    async mkdir(target) {
-      await mkdir(target, { recursive: true });
-    },
-    writeFileAtomic: (target, content, { ifVersion, ...opts }) =>
-      atomicWriteFile(target, content, {
-        ...opts,
-        ...(signal ? { signal } : {}),
-        ...(ifVersion === undefined ? {} : { verify: () => assertVersion(target, ifVersion) }),
-      }),
-    async fetch(url, opts) {
-      const res = await fetch(url, opts.signal ? { signal: opts.signal } : {});
-      const declared = Number(res.headers.get("content-length") ?? "");
-      if (Number.isFinite(declared) && declared > opts.maxBytes) throw tooBig(declared);
-      const bytes = Buffer.from(await res.arrayBuffer());
-      if (bytes.length > opts.maxBytes) throw tooBig(bytes.length);
-      return {
-        ok: res.ok,
-        status: res.status,
-        contentType: res.headers.get("content-type"),
-        bytes,
-      };
-    },
-  };
-}
-
-/** This process's file system, for a caller without a signal. */
-export const localFsPort: ToolFs = localFs();
+      return buf.subarray(0, filled);
+    } finally {
+      await fd.close();
+    }
+  },
+  async readdir(target) {
+    const entries = await readdir(target, { withFileTypes: true });
+    return entries.map((e) => ({ name: e.name, isFile: e.isFile(), isDirectory: e.isDirectory() }));
+  },
+  realpath: (target) => realpath(target),
+  readlink: (target) => readlink(target),
+  async mkdir(target) {
+    await mkdir(target, { recursive: true });
+  },
+  writeFileAtomic: (target, content, { ifVersion, ...opts }) =>
+    atomicWriteFile(target, content, {
+      ...opts,
+      ...(ifVersion === undefined ? {} : { verify: () => assertVersion(target, ifVersion) }),
+    }),
+  async fetch(url, opts) {
+    const res = await fetch(url, opts.signal ? { signal: opts.signal } : {});
+    const declared = Number(res.headers.get("content-length") ?? "");
+    if (Number.isFinite(declared) && declared > opts.maxBytes) throw tooBig(declared);
+    const bytes = Buffer.from(await res.arrayBuffer());
+    if (bytes.length > opts.maxBytes) throw tooBig(bytes.length);
+    return { ok: res.ok, status: res.status, contentType: res.headers.get("content-type"), bytes };
+  },
+};
 
 /**
  * A port that decides which port it is on first use: the Environment hands every tool call
@@ -164,7 +138,6 @@ export function lazyToolFs(resolve: () => ToolFs): ToolFs {
     readRange: (target, position, length) => get().readRange(target, position, length),
     readdir: (target) => get().readdir(target),
     realpath: (target) => get().realpath(target),
-    hostRealpath: (target) => get().hostRealpath(target),
     readlink: (target) => get().readlink(target),
     mkdir: (target) => get().mkdir(target),
     writeFileAtomic: (target, content, opts) => get().writeFileAtomic(target, content, opts),
