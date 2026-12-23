@@ -142,7 +142,7 @@ describe("task input audio clips", () => {
       fakeSession(sid, {
         saveAudioInput: async (input: AmspRecord[]) =>
           input.map((m) =>
-            m.payload.type === "text"
+            (m.payload as { type?: string }).type === "text"
               ? userText("what is said here?\n\n[attached file: /scratch/upload-0000000a.wav]")
               : inlineData("user", "penguin-file:upload-0000000a.wav", "audio/wav"),
           ),
