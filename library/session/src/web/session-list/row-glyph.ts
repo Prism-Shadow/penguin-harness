@@ -16,7 +16,8 @@
  * the conversation itself, and its menu.
  */
 import type { KubaiIconComponent } from "kubai-icons-react";
-import type { SessionActivity, SourceMark } from "@prismshadow/penguin-web/internal";
+import { URGENCY } from "@prismshadow/penguin-web/internal";
+import type { SessionActivity, SourceMark, Urgency } from "@prismshadow/penguin-web/internal";
 
 export type RowGlyph =
   | { kind: "approvals"; count: number }
@@ -55,8 +56,9 @@ export function rowGlyph(row: RowGlyphInput): RowGlyph | null {
   return null;
 }
 
-/** How much a mark asks of the person: an answer, some patience (live work), or nothing now. */
-export function glyphUrgency(glyph: RowGlyph | null): number {
-  if (glyph?.kind === "approvals") return 2;
-  return glyph?.kind === "running" || glyph?.kind === "compacting" ? 1 : 0;
+/** How much a mark asks of the person. */
+export function glyphUrgency(glyph: RowGlyph | null): Urgency {
+  if (glyph?.kind === "approvals") return URGENCY.answer;
+  const live = glyph?.kind === "running" || glyph?.kind === "compacting";
+  return live ? URGENCY.patience : URGENCY.nothing;
 }

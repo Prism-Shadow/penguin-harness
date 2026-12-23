@@ -32,11 +32,12 @@ describe("RunStatus", () => {
       const shown = () => document.querySelector<HTMLElement>(".ui-run")!.dataset.state;
       await view.rerender(status(false));
       expect(shown()).toBe("waiting");
-      await act(async () => void vi.advanceTimersByTime(160));
+      await act(async () => void vi.advanceTimersByTime(600));
+      expect(shown()).toBe("waiting");
       await view.rerender(status(true));
       await view.rerender(status(false));
       expect(shown()).toBe("waiting");
-      await act(async () => void vi.advanceTimersByTime(500));
+      await act(async () => void vi.advanceTimersByTime(1000));
       expect(shown()).toBe("running");
     } finally {
       vi.useRealTimers();

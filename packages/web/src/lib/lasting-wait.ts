@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 
-/** How long after an answer a run that goes on may ask again and never have stopped waiting. */
-export const WAIT_LASTS_MS = 300;
+/**
+ * How long after an answer a run that goes on may ask again and never have stopped waiting: an
+ * allowed command has to run first, and most are done within this.
+ */
+export const WAIT_LASTS_MS = 1000;
 
 /**
  * Whether a run waits for the person, as a mark or a line says it. True as soon as it asks. A run

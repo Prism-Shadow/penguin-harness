@@ -7,17 +7,23 @@
 import { act, createElement as h, useLayoutEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useLastingMark } from "../src/lib/lasting-mark";
+import { END_LASTS_MS, URGENCY, useLastingMark } from "../src/lib/lasting-mark";
 import { WAIT_LASTS_MS } from "../src/lib/lasting-wait";
 import { mount, unmountAll } from "./helpers/dom";
 
 type State = "asks" | "runs" | "compacts" | "unread" | "none";
-const URGENCY = { asks: 2, runs: 1, compacts: 1, unread: 0, none: 0 };
+const URGENCIES = {
+  asks: URGENCY.answer,
+  runs: URGENCY.patience,
+  compacts: URGENCY.patience,
+  unread: URGENCY.nothing,
+  none: URGENCY.nothing,
+};
 
 /** What the page showed, one entry per change. */
 let film: State[] = [];
 function Mark({ now }: { now: State }) {
-  const state = useLastingMark(now, (s) => URGENCY[s]);
+  const state = useLastingMark(now, (s) => URGENCIES[s]);
   useLayoutEffect(() => {
     if (film.at(-1) !== state) film.push(state);
   });
@@ -48,16 +54,40 @@ describe("useLastingMark", () => {
     const show = await start("runs");
     await show(["asks", 700], ["runs", 160], ["asks", 700], ["runs", 90], ["asks", 700]);
     expect(film).toEqual(["runs", "asks"]);
-    await show(["runs", 900], ["unread", 85], ["runs", 900]);
+    await show(["runs", 1100], ["unread", 85], ["runs", 1100]);
     expect(film).toEqual(["runs", "asks", "runs"]);
   });
 
-  it("goes from the last answer to the result, not over a run that was over at once", async () => {
+  it("waits on over an allowed command of 600 ms, and shows the run of one that takes 1.5 s", async () => {
     const show = await start("asks");
-    await show(["runs", 5], ["unread", WAIT_LASTS_MS - 6]);
+    await show(["runs", 600], ["asks", 700]);
     expect(film).toEqual(["asks"]);
+    await show(["runs", 999]);
+    expect(film).toEqual(["asks"]);
+    await show(["runs", 1]);
+    expect(film).toEqual(["asks", "runs"]);
+    await show(["runs", 500], ["asks", 0]);
+    expect(film).toEqual(["asks", "runs", "asks"]);
+  });
+
+  it("goes from the last answer to the result, not over a run that was over soon", async () => {
+    for (const ran of [5, 600]) {
+      film = [];
+      const show = await start("asks");
+      await show(["runs", ran], ["unread", END_LASTS_MS - 1]);
+      expect(film).toEqual(["asks"]);
+      await show(["unread", 1]);
+      expect(film).toEqual(["asks", "unread"]);
+      await unmountAll();
+    }
+  });
+
+  it("says a run is over a moment after it is", async () => {
+    const show = await start("runs");
+    await show(["unread", END_LASTS_MS - 1]);
+    expect(film).toEqual(["runs"]);
     await show(["unread", 1]);
-    expect(film).toEqual(["asks", "unread"]);
+    expect(film).toEqual(["runs", "unread"]);
   });
 
   it("shows a question, a start and what is as urgent from the same render", async () => {
@@ -75,7 +105,7 @@ describe("useLastingMark", () => {
 
   it("holds each time anew, also when nothing was drawn in between", async () => {
     const show = await start("asks");
-    await show(["runs", WAIT_LASTS_MS], ["none", WAIT_LASTS_MS - 1]);
+    await show(["runs", WAIT_LASTS_MS], ["none", END_LASTS_MS - 1]);
     expect(film).toEqual(["asks", "runs"]);
     await show(["none", 1]);
     expect(film).toEqual(["asks", "runs", "none"]);
