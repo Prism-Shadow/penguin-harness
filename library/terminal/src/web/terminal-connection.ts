@@ -31,7 +31,7 @@ const SILENCE_LIMIT_MS = 45_000;
  * suspended says nothing, so that tick probes instead of dropping.
  */
 const FROZEN_TICK_MS = HEARTBEAT_INTERVAL_MS * 3;
-/** How long a wake-up probe waits for its echo before the socket is declared dead. */
+/** How long a wake-up probe waits for any answer before the socket is declared dead. */
 const WAKE_PROBE_TIMEOUT_MS = 5_000;
 /**
  * A dial that never reaches `onOpen` is given up on after this long. A phone's network can
@@ -92,6 +92,11 @@ export class TerminalConnection {
   private inputQueue: { write?: () => void }[] | null = [];
   private writingInput = false;
   private restored = false;
+  /**
+   * A wake-up probe that nothing has answered yet. What is typed meanwhile waits: the socket may
+   * be dead, and the next one then gets it.
+   */
+  private question: object | null = null;
   private terminalId: string | null = null;
   private stopped = false;
   private attempt = 0;
@@ -120,6 +125,7 @@ export class TerminalConnection {
   stop(): void {
     this.stopped = true;
     this.inputQueue = null;
+    this.question = null;
     this.restored = false;
     this.clearRetry();
     this.stopHeartbeat();
@@ -131,6 +137,11 @@ export class TerminalConnection {
   /** True while a socket is open; false through every gap the user might type into. */
   get connected(): boolean {
     return this.socket !== null && this.dialTimer === null;
+  }
+
+  /** Whether what is typed can go out now, rather than wait its turn in the queue. */
+  private get takesInput(): boolean {
+    return this.restored && this.question === null;
   }
 
   /** Reserve at the gesture, complete when the browser answers (an empty completion skips it). */
@@ -145,13 +156,13 @@ export class TerminalConnection {
 
   withInputModes(write: () => void): void {
     // xterm.paste synchronously emits onData; those bytes belong to the current operation.
-    if (this.restored && (this.writingInput || this.inputQueue?.length === 0)) write();
+    if (this.takesInput && (this.writingInput || this.inputQueue?.length === 0)) write();
     else this.reserveInput()(write);
   }
 
   private flushInput(): void {
     const queue = this.inputQueue;
-    if (!queue || !this.restored || this.writingInput) return;
+    if (!queue || !this.takesInput || this.writingInput) return;
     this.writingInput = true;
     let written = 0;
     try {
@@ -177,7 +188,8 @@ export class TerminalConnection {
   /**
    * "The tab is back" / "the network is back". With no socket it collapses the backoff to
    * now; with one, it probes it — the socket a phone comes back to often looks open and is
-   * not, and waiting for the next heartbeat to notice is fifteen seconds of dead pane.
+   * not, and waiting for the next heartbeat to notice is fifteen seconds of dead pane. What is
+   * typed until it answers goes to it then, or to the next one if it never does.
    */
   wake(): void {
     if (this.stopped) return;
@@ -192,27 +204,24 @@ export class TerminalConnection {
       return;
     }
     const probed = this.socket;
-    const askedAt = Date.now();
-    this.lastSeenAt = askedAt;
+    this.lastSeenAt = Date.now();
     this.ping();
-    if (!this.answersProbes) return; // nothing to conclude from an unanswered probe
+    // Nothing to conclude from a probe that is never answered; one already out is enough.
+    if (!this.answersProbes || this.question !== null) return;
+    const question = (this.question = {});
     setTimeout(() => {
-      if (this.socket !== probed || this.stopped) return;
-      if (this.lastSeenAt > askedAt) return; // it answered
-      this.drop(probed);
+      if (this.question === question) this.drop(probed);
     }, WAKE_PROBE_TIMEOUT_MS);
   }
 
   /**
-   * "The view is looked at again", after a while off screen. Its heartbeat ran on meanwhile, so an
-   * open socket is taken as it is: a probe would give up on a server that is only busy, and lose
-   * what is typed until the next one. With the link down it reattaches now, and what is typed from
-   * here on waits for the Restore, as in a first attach.
+   * "The view is looked at again", after a while off screen: a wake, and with the link down, what
+   * is typed from here on waits for the Restore, as in a first attach.
    */
   resume(): void {
-    if (this.stopped || this.restored) return;
-    this.inputQueue ??= [];
-    if (this.socket === null) this.wake();
+    if (this.stopped) return;
+    if (!this.restored) this.inputQueue ??= [];
+    this.wake();
   }
 
   private async connect(): Promise<void> {
@@ -263,6 +272,10 @@ export class TerminalConnection {
         onMessage: (data) => {
           if (this.socket !== socket) return;
           this.lastSeenAt = Date.now();
+          if (this.question !== null) {
+            this.question = null;
+            this.flushInput();
+          }
           const frame = decodeFrame(data);
           if (!frame) return;
           // The heartbeat is this module's own traffic and never reaches the terminal.
@@ -281,6 +294,7 @@ export class TerminalConnection {
               this.inputQueue ??= [];
               this.flushInput();
               this.deps.onStatus("ready", "");
+              this.ping(); // learns now, not in fifteen seconds, whether this server answers
             });
             return;
           }
@@ -305,7 +319,8 @@ export class TerminalConnection {
   private drop(socket: AttachedSocket): void {
     if (this.socket !== socket) return;
     this.socket = null;
-    if (this.restored) this.inputQueue = null;
+    if (this.takesInput) this.inputQueue = null;
+    this.question = null;
     this.restored = false;
     this.stopHeartbeat();
     this.clearDial();

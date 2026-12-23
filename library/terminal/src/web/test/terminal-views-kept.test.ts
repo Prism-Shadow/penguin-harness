@@ -134,7 +134,9 @@ beforeEach(() => {
       send: (bytes) => {
         if (bytes[0] === TerminalOpcode.Input)
           stream.typed.push(new TextDecoder().decode(bytes.subarray(2)));
-        if (bytes[0] === TerminalOpcode.Ping) stream.asked += 1;
+        if (bytes[0] !== TerminalOpcode.Ping) return;
+        stream.asked += 1;
+        queueMicrotask(() => receive(encodeFrame(TerminalOpcode.Pong, "")));
       },
       close: () => void (stream.closed = true),
     };
@@ -212,7 +214,7 @@ it("brings the same screen back on the same stream", async () => {
   await show(session!);
 
   expect(screen()).toBe(before);
-  expect(attached("a")[0]!.asked, "a busy server would lose the link by a probe").toBe(asked);
+  expect(attached("a")[0]!.asked, "it asks whether the link still lives").toBe(asked + 1);
   expect(attached("a").map((stream) => stream.closed)).toEqual([false]);
 });
 
