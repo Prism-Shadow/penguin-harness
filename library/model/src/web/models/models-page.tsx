@@ -4151,6 +4151,21 @@ function ModelDialog({
           detectedEnvKeys,
         )
       : [];
+  // Detected first-party env fallback, shown like a stored key: where the key comes from, and no
+  // clear control, as an environment variable cannot be cleared from here. It stands on the
+  // choice's line, in the place the notes take once a key is typed, so typing moves nothing. The
+  // mask is the SAVED row's: once the draft resolves to another variable or to none (a proxy base
+  // URL typed over a vendor row), it is hidden rather than left promising a key the draft will
+  // not have.
+  const envKeyInUse = !form.credential?.apiKeyMasked &&
+    form.envKeyMasked !== undefined &&
+    liveEnvKey === form.envKey &&
+    !form.apiKeyInput && (
+      <>
+        <span className="font-mono">{form.envKeyMasked}</span>
+        <span className="ml-3 text-gray-400">{S.models.readFromEnv}</span>
+      </>
+    );
   // The add dialog's note on the protocol a new model will speak, inside its Details: the
   // group's (with blank fields following the group where it also names the endpoint, the user's
   // own endpoint where it does not), or — a custom / user-defined group with nothing to follow —
@@ -4328,12 +4343,14 @@ function ModelDialog({
                     { value: "model", label: S.models.keyScopeModel },
                   ]}
                 />
-                {groupKeyNotes.length > 0 && (
-                  <span className="min-w-0 flex-1 basis-40">{groupKeyNotes.join(" · ")}</span>
-                )}
               </>
             ) : (
               <span>{S.models.keyThisModelOnly}</span>
+            )}
+            {(envKeyInUse || groupKeyNotes.length > 0) && (
+              <span className="min-w-0 flex-1 basis-40">
+                {envKeyInUse || groupKeyNotes.join(" · ")}
+              </span>
             )}
           </div>
         )}
@@ -4355,22 +4372,9 @@ function ModelDialog({
             )}
           </div>
         )}
-        {/* Detected first-party env fallback, shown like a stored key (same slot, same mask
-            rule): the created-at position says where the key comes from instead, and there is
-            no clear control — an environment variable cannot be cleared from here. Typing a new
-            key hides this like the stored block; once saved, the stored key takes priority and
-            the display switches to the stored form. The mask is the SAVED row's: once the draft
-            resolves to another variable or to none (a proxy base URL typed over a vendor row),
-            it is hidden rather than left promising a key the draft will not have. */}
-        {!form.credential?.apiKeyMasked &&
-          form.envKeyMasked !== undefined &&
-          liveEnvKey === form.envKey &&
-          !form.apiKeyInput && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
-              <span className="font-mono">{form.envKeyMasked}</span>
-              <span className="text-gray-400">{S.models.readFromEnv}</span>
-            </div>
-          )}
+        {!canEdit && envKeyInUse && (
+          <div className="text-xs text-gray-500 dark:text-gray-400">{envKeyInUse}</div>
+        )}
       </div>
     ),
     // Base URL (required for custom / user-defined groups and explicit openai protocol — see
