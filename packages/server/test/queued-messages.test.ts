@@ -275,7 +275,7 @@ describe("messages no run has recorded, across the end of the server", () => {
       expect(await ask("phone")).toBe("being_taken");
       // The first page again, after a reload.
       expect(await ask("desktop")).toBe(200);
-      vi.setSystemTime(Date.now() + 60_000);
+      vi.setSystemTime(Date.now() + 3 * 60_000);
       expect(await ask("phone")).toBe(200);
       expect(await ask("desktop")).toBe("being_taken");
     } finally {

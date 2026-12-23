@@ -8,6 +8,9 @@
  * it knows that the words are there already. A request that did not get through is repeated the next
  * time the server offers the message.
  *
+ * A page whose draft is not stored has only its box. The message stays on the server until it has been
+ * sent from there, and the page goes on taking it, so that no other page does.
+ *
  * A person may have the conversation open on several devices. The server lets one page at a time take
  * a message, and the others ask again later, in case that page went away.
  */
@@ -22,21 +25,24 @@ export interface ReturnedMessages {
    * "later" when this time it could not be read, or another page is taking it.
    */
   read: (id: string) => Promise<RecalledMessageResponse | "later" | null>;
-  /** Whether the stored draft has its words. */
-  isInDraft: (id: string) => boolean;
+  /** Where its words are: in the draft, sent with it since, or neither. */
+  whereIs: (id: string) => "here" | "sent" | null;
   /** Writes the draft, with the message in it, at once. */
   putInDraft: (id: string, text: string) => void;
-  /** The server need not keep it any longer; false when it did not hear that. */
+  /** The server need not keep it any longer; false when it did not hear that, or still must. */
   letGo: (id: string) => Promise<boolean>;
 }
 
 /**
- * How long after a request that did not get through it is repeated, when no event comes before: no
- * less than the server keeps a message for the page that began to take it.
+ * How long after a request that did not get through it is repeated, when no event comes before. The
+ * server keeps a message for the page that takes it for three times as long.
  */
 export const ASK_AGAIN_MS = 60_000;
 
-type Draft = Pick<ReturnType<typeof useSessionDraft>, "tookBack" | "takeBack" | "confirmTaken">;
+type Draft = Pick<
+  ReturnType<typeof useSessionDraft>,
+  "whereIs" | "holds" | "isStored" | "takeBack" | "confirmTaken"
+>;
 
 const TAB_KEY = "penguin.tab";
 
@@ -56,14 +62,18 @@ function tabName(): string {
 }
 
 export function useReturnedMessages(sessionId: string | null, draft: Draft): ReturnedMessages {
-  const { tookBack, takeBack, confirmTaken } = draft;
+  const { whereIs, holds, isStored, takeBack, confirmTaken } = draft;
+  // One window can show the conversation twice, in a page that stores its draft and one that doesn't.
+  const page = () => (isStored ? tabName() : `${tabName()}-unstored`);
+  const pageRef = useRef(page);
+  pageRef.current = page;
   /** Those whose fault has been shown: it is not shown again with each attempt. */
   const told = useRef(new Set<string>());
   const read = useCallback(
     async (id: string) => {
       if (sessionId === null) return null;
       try {
-        return await api.readReturned(sessionId, id, tabName()).catch((e: unknown) => {
+        return await api.readReturned(sessionId, id, pageRef.current()).catch((e: unknown) => {
           // A server from before this: there a message comes with the request that removes it.
           if (has(e, 404)) return api.recallSteer(sessionId, id);
           throw e;
@@ -81,6 +91,10 @@ export function useReturnedMessages(sessionId: string | null, draft: Draft): Ret
   const letGo = useCallback(
     async (id: string) => {
       if (sessionId === null) return true;
+      if (whereIs(id) === "here" && !holds(id)) {
+        await api.readReturned(sessionId, id, pageRef.current()).catch(() => {});
+        return false;
+      }
       try {
         await api.dropReturned(sessionId, id);
       } catch (e) {
@@ -89,11 +103,11 @@ export function useReturnedMessages(sessionId: string | null, draft: Draft): Ret
       confirmTaken(id);
       return true;
     },
-    [sessionId, confirmTaken],
+    [sessionId, whereIs, holds, confirmTaken],
   );
   return useMemo(
-    () => ({ read, isInDraft: tookBack, putInDraft: takeBack, letGo }),
-    [read, tookBack, takeBack, letGo],
+    () => ({ read, whereIs, putInDraft: takeBack, letGo }),
+    [read, whereIs, takeBack, letGo],
   );
 }
 

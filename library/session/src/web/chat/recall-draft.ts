@@ -17,11 +17,15 @@
  *
  * Messages no run delivered come back on their own, and there can be several: a stopped run's
  * steering, or everything a stopped server had queued. Each goes in front of what is there, so
- * they are fetched newest first and end up in the order they were sent (nextReturned).
+ * they are fetched newest first and end up in the order they were sent (nextReturned). After a reload
+ * the draft brings back what it has of them, and the rest is put to it (notInTray).
  *
  * A stopped run's message put back by 「[修改]」 merges the same way, and brings the Skills it
  * was sent with into the selection (mergeRestoredSkills).
  */
+import type { RecalledMessageResponse } from "@prismshadow/penguin-server/api";
+import type { TraySnapshot } from "@prismshadow/penguin-web/internal";
+
 export interface RecalledDraftMerge {
   /** The new draft body: recalled text in front, the current draft behind. */
   text: string;
@@ -57,6 +61,25 @@ export function nextReturned<M extends { id: string }>(
   asked: ReadonlySet<string>,
 ): M | undefined {
   return returned.findLast((message) => !asked.has(message.id));
+}
+
+/**
+ * What was attached to a returned message and is not in the box: all of it after a reload that brought
+ * back the words alone, or the part that was not stored yet when the page went.
+ */
+export function notInTray(
+  message: RecalledMessageResponse,
+  tray: TraySnapshot,
+): Pick<RecalledMessageResponse, "images" | "audio" | "files"> {
+  const has = new Set<string | null>([
+    ...[...tray.images, ...tray.files].map((item) => item.url),
+    ...tray.audio.map((clip) => clip.src),
+  ]);
+  return {
+    images: message.images.filter((url) => !has.has(url)),
+    audio: message.audio?.filter((url) => !has.has(url)) ?? [],
+    files: message.files.filter((file) => !has.has(file.dataUrl)),
+  };
 }
 
 /**

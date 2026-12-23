@@ -15,6 +15,9 @@
  * - Given one that could not be read, or whose removal the server did not hear, the page asks again
  *   when it is offered again, and does not put it into the box a second time.
  * - Given one that another page is taking, this one leaves it alone and asks again a minute later.
+ * - Given a page that stores no draft, the server keeps the message until it was sent from the box,
+ *   and the page goes on taking it meanwhile.
+ * - Given a message that was sent on, nothing of it is put back, also when it had no words.
  * - Given a server that knows only the one request that hands over and removes, that one is used.
  */
 import { createElement as h, useState, type ComponentProps } from "react";
@@ -53,6 +56,8 @@ type Props = ComponentProps<typeof ChatInput>;
 const SESSION = "s-stopped";
 
 let draft: ReturnType<typeof useSessionDraft>;
+/** Whether the page stores its draft; one beside a tool does not. */
+let stores = true;
 /** The next list of returned messages, as the server's next event brings it. */
 let offer: (list: PendingSteeringInfo[]) => void;
 const listOf = (ids: readonly string[]): PendingSteeringInfo[] =>
@@ -61,7 +66,7 @@ const listOf = (ids: readonly string[]): PendingSteeringInfo[] =>
 function Composer({ offered }: { offered: readonly string[] }) {
   const [list, setList] = useState(() => listOf(offered));
   offer = setList;
-  draft = useSessionDraft(SESSION);
+  draft = useSessionDraft(stores ? SESSION : null);
   const props = {
     status: "idle",
     sessionId: SESSION,
@@ -103,6 +108,7 @@ const asked = () =>
 
 beforeEach(() => {
   stubLocalStorage(memoryStorage());
+  stores = true;
   vi.stubGlobal("matchMedia", () => ({
     matches: false,
     addEventListener() {},
@@ -195,7 +201,7 @@ it("leaves words alone that were sent before the server heard that they were tak
 
   answer = taken;
   await open("the words");
-  await waitFor(() => asked().length === 4);
+  await waitFor(() => asked().length === 3);
   await waitFor(
     () => localStorage.getItem(sessionDraftKey(ADMIN_ME.user.userId, SESSION)) === null,
   );
@@ -310,4 +316,56 @@ it("asks again in a minute when the server says nothing in between", async () =>
   await run(() => vi.advanceTimersByTimeAsync(1000));
   await waitFor(() => asked().length === 3);
   expect(box()).toBe("the words");
+});
+
+it("has the server keep a message that only an unstored box has, until it was sent", async () => {
+  stores = false;
+  const names = new Set<string | null>();
+  const working = answer;
+  answer = (request, id) => {
+    if (request.method === "GET") names.add(request.query.get("page"));
+    return working(request, id);
+  };
+  await open("the words");
+  await waitFor(() => asked().length === 2);
+  expect(box()).toBe("the words");
+  // Taken again with each list, so no other page has it meanwhile.
+  await run(() => offer(listOf(["the words"])));
+  await waitFor(() => asked().length === 3);
+  expect(asked()).toEqual(["GET the words", "GET the words", "GET the words"]);
+  expect(names).toEqual(new Set([`${sessionStorage.getItem("penguin.tab")}-unstored`]));
+
+  // After a reload it is there again.
+  await unmountAll();
+  await open("the words");
+  await waitFor(() => asked().length === 5);
+  expect(box()).toBe("the words");
+
+  draft.discard();
+  await run(() => offer(listOf(["the words"])));
+  await waitFor(() => asked().length === 6);
+  expect(asked().at(-1)).toBe("DELETE the words");
+});
+
+it("puts nothing of a message back that was sent, a picture alone included", async () => {
+  const picture = "data:image/png;base64,iVBORw0KGgo=";
+  answer = ({ method }) => {
+    if (method === "GET") return json({ text: "", images: [picture], files: [] });
+    throw new TypeError("the line is dead");
+  };
+  const shown = () => document.querySelectorAll(`img[src="${picture}"]`).length;
+  await open("a picture");
+  await waitFor(() => asked().length === 2);
+  expect(shown()).toBe(1);
+  draft.discard();
+  await unmountAll();
+
+  answer = () => new Response(null, { status: 204 });
+  await open("a picture");
+  await waitFor(() => asked().length === 3);
+  expect(asked().at(-1)).toBe("DELETE a picture");
+  expect(shown()).toBe(0);
+  await waitFor(
+    () => localStorage.getItem(sessionDraftKey(ADMIN_ME.user.userId, SESSION)) === null,
+  );
 });

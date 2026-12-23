@@ -14,7 +14,8 @@
  * pending timer first, otherwise it would write the just-cleared draft back.
  *
  * A message the server hands back is written with the text at once and named (`takeBack`) until the
- * server has let go of it: one that is offered again after a reload is not put in a second time.
+ * server has let go of it: one that is offered again after a reload is not put in a second time. Once
+ * the draft was sent, it is named as sent (`sentOn`), and nothing of it is put back at all.
  *
  * ChatPage keys session content blocks by sessionId, so ChatInput remounts accordingly, but
  * this hook is mounted on ChatPage itself and does not remount — switching sessions is
@@ -30,7 +31,7 @@ const SAVE_DEBOUNCE_MS = 300;
 
 /** Writes a Session's draft; an empty one leaves no entry behind. */
 function writeDraft(key: string, draft: DraftCache): void {
-  const { text, handoffAgentId, switchModelRef, skills, steeringSkills, tookBack } = draft;
+  const { text, handoffAgentId, switchModelRef, skills, steeringSkills, tookBack, sentOn } = draft;
   const kept = {
     text: text ?? "",
     ...(handoffAgentId ? { handoffAgentId } : {}),
@@ -38,6 +39,7 @@ function writeDraft(key: string, draft: DraftCache): void {
     ...(skills?.length ? { skills } : {}),
     ...(steeringSkills?.length ? { steeringSkills } : {}),
     ...(tookBack?.length ? { tookBack } : {}),
+    ...(sentOn?.length ? { sentOn } : {}),
   };
   if (kept.text === "" && Object.keys(kept).length === 1) clearDraft(key);
   else saveDraft(key, kept);
@@ -54,8 +56,12 @@ export function useSessionDraft(sessionId: string | null): {
   onSkillsChange: (names: string[], steering?: string[]) => void;
   /** Discard the current session's draft after a successful send. */
   discard: () => void;
-  /** Whether the draft has the words of the message `id` the server handed back. */
-  tookBack: (id: string) => boolean;
+  /** Where the words of the message `id` are that the server handed back: in this draft, sent with it since, or neither. */
+  whereIs: (id: string) => "here" | "sent" | null;
+  /** Whether the draft that names it is stored. Some pages store none, and a browser can be full. */
+  holds: (id: string) => boolean;
+  /** Whether this page stores its draft at all. */
+  isStored: boolean;
   /** It has them now: `text` is the draft with the message in it, and is written at once. */
   takeBack: (id: string, text: string) => void;
   /** The server has let go of it. */
@@ -73,6 +79,7 @@ export function useSessionDraft(sessionId: string | null): {
   const skillsRef = useRef<string[]>(initial.skills ?? []);
   const steeringSkillsRef = useRef(initial.steeringSkills ?? []);
   const tookBackRef = useRef(initial.tookBack ?? []);
+  const sentOnRef = useRef(initial.sentOn ?? []);
   const timer = useRef<number | null>(null);
 
   const cancelPending = useCallback(() => {
@@ -92,6 +99,7 @@ export function useSessionDraft(sessionId: string | null): {
       skills: skillsRef.current,
       steeringSkills: steeringSkillsRef.current,
       tookBack: tookBackRef.current,
+      sentOn: sentOnRef.current,
     });
   }, [cancelPending, key]);
 
@@ -107,6 +115,7 @@ export function useSessionDraft(sessionId: string | null): {
       skillsRef.current = initial.skills ?? [];
       steeringSkillsRef.current = initial.steeringSkills ?? [];
       tookBackRef.current = initial.tookBack ?? [];
+      sentOnRef.current = initial.sentOn ?? [];
     }
     return () => {
       if (timer.current !== null) {
@@ -169,13 +178,29 @@ export function useSessionDraft(sessionId: string | null): {
     handoffRef.current = null;
     switchModelRef.current = null;
     // A returned message that the server still offers stays named, or its words would come again.
-    if (key) writeDraft(key, { tookBack: loadDraft(key).tookBack });
+    if (seededKey.current === key) {
+      sentOnRef.current = [...sentOnRef.current, ...tookBackRef.current];
+      tookBackRef.current = [];
+    }
+    const { tookBack = [], sentOn = [] } = key ? loadDraft(key) : {};
+    if (key) writeDraft(key, { sentOn: [...sentOn, ...tookBack] });
   }, [cancelPending, key]);
   // The stored draft too: another window of this browser may have taken it in.
-  const tookBack = useCallback(
-    (id: string) =>
-      tookBackRef.current.includes(id) ||
-      (key ? loadDraft(key).tookBack?.includes(id) : false) === true,
+  const whereIs = useCallback(
+    (id: string) => {
+      const stored = key ? loadDraft(key) : {};
+      const has = (ids: readonly string[] | undefined) => ids?.includes(id) === true;
+      if (has(tookBackRef.current)) return "here";
+      if (has(sentOnRef.current) || has(stored.sentOn)) return "sent";
+      return has(stored.tookBack) ? "here" : null;
+    },
+    [key],
+  );
+  const holds = useCallback(
+    (id: string) => {
+      const { tookBack = [], sentOn = [] } = key ? loadDraft(key) : {};
+      return [...tookBack, ...sentOn].includes(id);
+    },
     [key],
   );
   const takeBack = useCallback(
@@ -190,9 +215,11 @@ export function useSessionDraft(sessionId: string | null): {
     (id: string) => {
       const others = (ids: readonly string[]) => ids.filter((taken) => taken !== id);
       tookBackRef.current = others(tookBackRef.current);
+      sentOnRef.current = others(sentOnRef.current);
       // The page may be at another conversation by now: the draft of this one is changed as stored.
-      const draft = key ? loadDraft(key) : {};
-      if (key && draft.tookBack) writeDraft(key, { ...draft, tookBack: others(draft.tookBack) });
+      const { tookBack = [], sentOn = [], ...draft } = key ? loadDraft(key) : {};
+      if (key && tookBack.length + sentOn.length > 0)
+        writeDraft(key, { ...draft, tookBack: others(tookBack), sentOn: others(sentOn) });
     },
     [key],
   );
@@ -204,7 +231,9 @@ export function useSessionDraft(sessionId: string | null): {
     onPendingModelChange,
     onSkillsChange,
     discard,
-    tookBack,
+    whereIs,
+    holds,
+    isStored: key !== null,
     takeBack,
     confirmTaken,
   };
