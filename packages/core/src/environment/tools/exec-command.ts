@@ -24,12 +24,7 @@ import type { AmspRecord } from "@prismshadow/amsp/records";
 import { DETACHED_TOOL_NOTE_PREFIX } from "../../interfaces/index.js";
 import type { EnvironmentServices, ToolDefinitionConfig } from "../../interfaces/index.js";
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "./types.js";
-import {
-  assertUsableCwd,
-  DEFAULT_EXEC_YIELD_MS,
-  isStopSignal,
-  resultForExit,
-} from "./command/index.js";
+import { DEFAULT_EXEC_YIELD_MS, isStopSignal, resultForExit } from "./command/index.js";
 import type { ManagedSession } from "./command/index.js";
 import { clampYield, collectUntil, reportLabel, tailForReport } from "./background/index.js";
 import { describeArgumentError, stringArgument } from "./tool-arguments.js";
@@ -117,7 +112,7 @@ export function createExecCommandTool(
 
       let session;
       try {
-        await assertUsableCwd(workdir);
+        await manager.usableCwd(workdir);
         signal?.throwIfAborted();
         session = manager.spawn({ cmd, cwd: workdir });
       } catch (err) {

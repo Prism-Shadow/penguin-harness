@@ -170,7 +170,7 @@ function hostEnvForChild(policy: ProxyEnvPolicy | null): NodeJS.ProcessEnv {
  * window still produces the old ENOENT. That is the rare case, and the only alternative is
  * re-reading Node's error after the fact, which is the string this exists to stop trusting.
  */
-export async function assertUsableCwd(cwd: string): Promise<void> {
+async function assertUsableCwd(cwd: string): Promise<void> {
   let found;
   try {
     // Never the sync call: on a network mount that is gone it would stop the whole server.
@@ -221,6 +221,8 @@ export class CommandSessionManager {
    * `rg` directory when present; injectable for unit tests).
    */
   private readonly pathAppend: () => string[];
+  /** The last look at a command's directory, settled or not (see usableCwd). */
+  private lastLook: Promise<void> = Promise.resolve();
   /** Single change listener (see onChange); null until the Environment subscribes. */
   private changeListener: (() => void) | null = null;
   /**
@@ -285,6 +287,17 @@ export class CommandSessionManager {
    */
   setVault(vault: Record<string, string>): void {
     this.vault = vault;
+  }
+
+  /**
+   * Settles when a command may start in `cwd`; rejects with the reason when it may not. One look
+   * at a time: commands then start in the order they came, and a disk that does not answer holds
+   * one of Node's four file threads, not one for each command that waits for it.
+   */
+  usableCwd(cwd: string): Promise<void> {
+    const look = this.lastLook.then(() => assertUsableCwd(cwd));
+    this.lastLook = look.catch(() => undefined);
+    return look;
   }
 
   /** Starts a command, returning an **unregistered** session (no process_id yet). */

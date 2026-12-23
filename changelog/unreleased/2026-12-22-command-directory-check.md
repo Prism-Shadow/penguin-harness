@@ -12,5 +12,6 @@ When a Session's directory is on a disk that no longer answers, such as a lost n
 ## Details
 
 - `exec_command` looks at the directory it starts in without blocking the server. The checks and their messages are the same.
+- The commands of a turn still start in the order the model gave them, so a command behind one that waits for its directory waits too.
 - A command that is interrupted while it waits for the directory does not start.
-- The Session itself still waits until the disk is back.
+- The Session itself still waits until the disk is back. When four calls hang on such a disk, in all Sessions together, commands of every Session wait as well, like all other file work of the server.
