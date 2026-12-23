@@ -5546,7 +5546,7 @@ export const zh = {
     statusRunning: "运行中",
     statusCompacting: "压缩中",
     /** Settled Session that finished since the user last opened it (the unread dot; a Session already read shows no glyph, so it needs no label). */
-    statusCompletedUnread: "运行完毕，未读",
+    statusCompletedUnread: "运行结束，未读",
     /** The background-task mark on a session row and the chat header's count: background processes plus background subagents still running. */
     backgroundTasks: (n: number) => `${n} 个后台任务`,
     /** The session row's alarm clock: at least one enabled scheduled task is bound to this conversation (a paused one draws no mark). */

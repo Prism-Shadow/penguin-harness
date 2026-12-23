@@ -32,7 +32,7 @@ export function ListWaiting({ rows }: { rows: number }) {
     <SidebarMenu compact role="status" aria-label={S.common.loading}>
       {Array.from({ length: rows }, (_, i) => (
         <SidebarMenuItem key={i}>
-          <SidebarMenuSkeleton className="h-6.5 ps-7.5" />
+          <SidebarMenuSkeleton className="h-(--sidebar-row) ps-7.5" />
         </SidebarMenuItem>
       ))}
     </SidebarMenu>
@@ -85,8 +85,9 @@ export function ListMoreRow({
           className="min-w-0 flex-1"
           layerClassName="flex items-center gap-2"
         >
-          {pending && <Spinner />}
           <span className="truncate">{pending ? S.common.loading : label}</span>
+          {/* After the words, so they start where the titles do. */}
+          {pending && <Spinner />}
         </CrossFade>
       </SidebarMenuButton>
     </MotionItem>

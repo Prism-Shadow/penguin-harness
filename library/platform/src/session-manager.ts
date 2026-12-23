@@ -4782,12 +4782,12 @@ export abstract class SessionServiceIface {
    * row's category (a possible Trace-head read per row, cached in the sources registry);
    * without `withCounts` the walk stops as soon as the requested page is complete.
    * `withCounts` classifies every row, a cursor or not, and returns per-category totals over
-   * the whole list — plus the same totals broken down by Workspace path, and each path's
-   * newest Session's `createdAt`, once over every category (`workspaceLatest`, the Workspace
-   * picker's "recently used") and once over the active ones (`workspaceLatestActive`) — so the
-   * sidebar can list every Workspace that holds active Sessions (not only the ones its loaded
-   * pages happen to touch) and place the groups by the recency of what they show, all without
-   * loading them. It also returns the user's own archived conversations with a run going on
+   * the whole list — plus the same totals broken down by Workspace path, the `createdAt` of each
+   * path's newest Session of any category (`workspaceLatest`, the Workspace picker's "recently
+   * used") and the last activity of its active ones (`workspaceLatestActive`) — so the sidebar
+   * can list every Workspace that holds active Sessions (not only the ones its loaded pages
+   * happen to touch) and place the groups by when they were last worked in, all without loading
+   * them. It also returns the user's own archived conversations with a run going on
    * (`archivedAtWork`): archiving stops no work, and what they ask has to reach the person.
    *
    * `workspaceGroup` filters the same way, to one Workspace group (see workspace-group.ts),
