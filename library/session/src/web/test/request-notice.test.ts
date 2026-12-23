@@ -214,7 +214,7 @@ describe("a fatal error's notice", () => {
       help: { fix: "key", label: "Change key" },
     });
     const unknown = inLang("en", () =>
-      llmErrorNotice(fatal({ errorCode: undefined, errorMessage: "boom" })),
+      llmErrorNotice(fatal({ errorCode: undefined, errorMessage: '{"error":{"message":"boom"}}' })),
     );
     expect(unknown).toMatchObject({
       title: "The request failed",
