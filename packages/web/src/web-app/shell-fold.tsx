@@ -171,6 +171,7 @@ export function ShellCard({ recessed, alone }: { recessed: boolean; alone: boole
       ref={ref}
       aria-hidden="true"
       data-slot="shell-card"
+      data-beside-sidebar=""
       data-recessed={recessed ? "" : undefined}
       className="shell-card rounded-xl bg-background shadow-sheet ring-1 ring-edge-soft"
     />

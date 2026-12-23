@@ -273,10 +273,11 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   const newChat = drafts.useNewChat();
   useEffect(
     () =>
-      onCommand("chat.new", () => {
-        if (!inDefaultMode) return false;
-        newChat();
-      }),
+      onCommand(
+        "chat.new",
+        () => newChat(),
+        () => inDefaultMode,
+      ),
     [inDefaultMode, newChat],
   );
 
@@ -376,7 +377,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
                 window — the seed password there is random and never shown, so "change it" is meaningless
                 nagging. Permanently dismissible (per-user ui_prefs); only rendered once hydrated
                 prefs confirm it was never dismissed, so it does not flash-then-vanish on load. */}
-          <div ref={noticesRef} data-shell-notices="" className="shrink-0">
+          <div ref={noticesRef} data-shell-notices="" data-beside-sidebar="" className="shrink-0">
             {passwordBannerMounted && (
               <AlertBanner
                 ref={passwordBannerRef}
@@ -498,21 +499,22 @@ function FoldingShell({
       return next;
     });
   }, [stepped]);
-  // The fold's commands. Each declines (returns false, so the browser's own key runs) when its
-  // effect could not be seen: the pinned sidebar exists only from the `md` breakpoint up (below it
-  // the drawer's own sidebar answers while open), and a contributed mode has no session search.
+  // The fold's commands. Each is there only while its effect can be seen: the pinned sidebar exists
+  // only from the `md` breakpoint up (below it the drawer's own sidebar answers while open), and a
+  // contributed mode has no session search.
   // That search is the column's own field: with the sidebar folded the command unfolds it first,
   // then declines so the column's handler opens the field in the same commit.
   useEffect(() => {
     const offs = [
-      onCommand("sidebar.toggle", () => {
-        if (!pinnedSidebarOnScreen()) return false;
-        toggleShown();
-      }),
-      onCommand("sessions.search", () => {
-        if (inDefaultMode && pinnedSidebarOnScreen() && shownCollapsed) toggleShown();
-        return false;
-      }),
+      onCommand("sidebar.toggle", toggleShown, pinnedSidebarOnScreen),
+      onCommand(
+        "sessions.search",
+        () => {
+          toggleShown();
+          return false;
+        },
+        () => inDefaultMode && pinnedSidebarOnScreen() && shownCollapsed,
+      ),
     ];
     return () => {
       for (const off of offs) off();

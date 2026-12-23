@@ -132,8 +132,8 @@
   .overflow-y-scroll {
     position: relative;
   }
-  /* Dragging the sidebar's edge writes `--sidebar-width` on the shell on every move, and an
-     inherited property restyles everything that inherits it. What a page, a composer or a dock
+  /* Dragging the sidebar's edge writes `--sidebar-width` on the sidebar, the card and the page on
+     every move, and an inherited property restyles everything that inherits it. What a page, a composer or a dock
      holds is where the elements are, by the thousand, and none of it reads the width: it stops at
      the container, which is styled once, and nothing under it is. The boxes and rows of the frame
      that do read it (window-chrome.css) hold the stop on what they hold. */

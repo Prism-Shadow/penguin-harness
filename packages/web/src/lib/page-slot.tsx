@@ -72,7 +72,11 @@ const SLOT_FADE =
  */
 export function PageUnderRow({ off = false, children }: { off?: boolean; children: ReactNode }) {
   const phone = useIsMobile();
-  return <PageBar disabled={off || phone}>{children}</PageBar>;
+  return (
+    <PageBar disabled={off || phone} data-beside-sidebar="">
+      {children}
+    </PageBar>
+  );
 }
 
 /** Positioned siblings keep their React and iframe instances when they change sides. */

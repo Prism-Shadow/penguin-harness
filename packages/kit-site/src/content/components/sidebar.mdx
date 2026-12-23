@@ -477,6 +477,8 @@ A thin edge strip that toggles the sidebar.
 
 `onValueCommitted` reports the new width in px after each drag, key press or double click. Store it and pass it back through the provider's `style`. The handle hides while the sidebar is collapsed, and on phones.
 
+During a drag the new width is only on the sidebar, so that the page beside it is not restyled with each move. An element outside it that reads `--sidebar-width` gets the new width when the edge is let go; give it `data-beside-sidebar` if it has to move with the edge.
+
 An app that keeps the width only once someone changes it passes `onReset` instead: a double click calls it, and the app forgets the width and renders its default.
 
 <ComponentPreview name="sidebar-resize-handle" type="block" />
