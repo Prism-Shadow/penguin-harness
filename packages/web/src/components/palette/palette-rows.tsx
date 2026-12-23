@@ -27,6 +27,7 @@ import { Button } from "@prismshadow/penguin-kit";
 import { afterPaint } from "../../lib/palette/frames";
 import { clipToMatch, litParts, type MatchRange } from "../../lib/palette/palette-match";
 import {
+  ASIDE,
   firstDrawn,
   followed,
   further,
@@ -43,7 +44,6 @@ import {
   type PaletteMove,
   type PaletteView,
 } from "../../lib/palette/palette-view";
-import type { StandingRow } from "../../lib/palette/palette-arrange";
 import type { PaletteItem } from "../../lib/palette/palette-types";
 
 /** The list's height before it is measured, in rem: what its box is given on a tall window. */
@@ -63,8 +63,8 @@ export interface PaletteListHandle {
    * none, and once the reader moved the highlight.
    */
   first: () => PaletteItem | null | undefined;
-  /** The rows on the page for the view with this key, from the first down to the lit one. */
-  standing: (key: string) => readonly StandingRow[];
+  /** The entries on the page of the view with this key, from its first down to the last drawn. */
+  standing: (key: string) => readonly PaletteEntry[];
 }
 
 /** The lit row as it was last written on the page. */
@@ -75,7 +75,7 @@ interface LitRow {
   at: number;
 }
 
-const NONE: readonly StandingRow[] = [];
+const NONE: readonly PaletteEntry[] = [];
 const rowOf = (view: PaletteView, at: number): PaletteItem | null => {
   const entry = view.entries[at];
   return entry?.kind === "row" ? entry.item : null;
@@ -88,7 +88,6 @@ export function PaletteRows({
   view,
   place,
   waits,
-  unlit,
   superseded,
   wide,
   describe,
@@ -106,8 +105,6 @@ export function PaletteRows({
   place: string;
   /** More of the view comes in the next frame: rows drawn now would only move. */
   waits: boolean;
-  /** Which row comes first is not known yet: none is lit until it is, or the reader picks one. */
-  unlit: boolean;
   /** Another view is due in this very frame, or the panel closes: no more of this one is written. */
   superseded: () => boolean;
   /** Whether a row has room for a long detail. */
@@ -187,8 +184,8 @@ export function PaletteRows({
   const revealed = useRef(reveal);
   revealed.current = reveal;
 
-  // Until the reader moves the highlight it stays where it starts, however the rows arrive; once
-  // moved, it follows its row through the answers that arrive later.
+  // The highlight starts where the view says; from then on it follows its row through the answers
+  // that arrive later. The list is scrolled for it only as it goes to another place.
   useLayoutEffect(() => {
     placedRef.current = placed;
     const last = settled.current;
@@ -199,13 +196,17 @@ export function PaletteRows({
         if (room.current.top !== 0 && box.current !== null) box.current.scrollTop = 0;
         room.current.top = 0;
       }
-      const lit = litRow.current?.item.id;
-      const same = view.entries.findIndex((e) => e.kind === "row" && e.item.id === lit);
+      const lit = litRow.current;
+      const same =
+        lit !== null && (moved.current || lit.view.key === view.key)
+          ? view.entries.findIndex((e) => e.kind === "row" && e.item.id === lit.item.id)
+          : -1;
       // A row that is gone (a search forgotten) leaves the highlight to the one after it.
-      const next = view.rows.find((i) => i >= at.current) ?? view.rows.at(-1);
-      const first = unlit ? -1 : view.start;
-      at.current = (!moved.current ? first : same !== -1 ? same : next) ?? -1;
-      reveal();
+      const next = view.rows.find((i) => i >= at.current) ?? view.rows.at(-1) ?? -1;
+      const to = same !== -1 ? same : moved.current ? next : view.start;
+      const stays = last?.key === view.key && to === at.current;
+      at.current = to;
+      if (!stays) reveal();
     }
     light();
   });
@@ -255,17 +256,17 @@ export function PaletteRows({
     next: () => rowOf(view, at.current),
     first: () => {
       const first = rowOf(view, at.current);
-      if (first === null || moved.current || at.current !== view.start) return null;
+      if (first === null || moved.current) return null;
       const row = litRow.current;
       if (row !== null && row.view.key === view.key && row.item.id === first.id) return first;
       return waits || unfinished ? undefined : null;
     },
     standing: (key) => {
-      const row = litRow.current;
-      if (row === null || row.view.key !== key) return NONE;
-      return row.view.entries
-        .slice(0, row.at + 1)
-        .flatMap((e) => (e.kind === "row" ? [{ section: e.section, id: e.item.id }] : []));
+      let last = -1;
+      let from = view;
+      for (const [i, { view: of, top }] of placedRef.current)
+        if (of.key === key && top !== ASIDE && i > last) [last, from] = [i, of];
+      return last === -1 ? NONE : from.entries.slice(0, last + 1);
     },
   }));
 

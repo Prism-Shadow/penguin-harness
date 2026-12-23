@@ -56,12 +56,7 @@ import { S } from "../../lib/strings";
 import { commandKeyHeld, modHeld } from "../../lib/shortcuts/mod-held";
 import type { Chord } from "../../lib/shortcuts/types";
 import { afterPaint } from "../../lib/palette/frames";
-import {
-  arrangeSections,
-  listedOf,
-  type SourceRows,
-  type StandingRow,
-} from "../../lib/palette/palette-arrange";
+import { arrangeSections, listedOf, type SourceRows } from "../../lib/palette/palette-arrange";
 import {
   closePalette,
   dismissPalette,
@@ -99,6 +94,8 @@ const ALL_RESULT_ROWS = 5;
 const TAB_ROWS = 50;
 /** Recent searches offered: the list is for things to open, and these stand among them. */
 const RECENT_QUERY_ROWS = 2;
+/** Their group's name among the sections. */
+const RECENT_QUERIES = "recent-queries";
 /** How long typing pauses before the new count is announced. */
 const ANNOUNCE_DELAY_MS = 600;
 /** How long the list may stand empty before a line in it says that the search goes on. */
@@ -401,7 +398,7 @@ function PalettePanel({
     stop = afterPaint(open);
     return () => stop();
   }, []);
-  /** The rows that keep their place. */
+  /** What keeps its place. */
   const standing = useCallback((key: string) => list.current?.standing(key), []);
   useEffect(() => {
     const callOff = () => {
@@ -715,8 +712,8 @@ const PaletteResults = memo(function PaletteResults({
   due: () => boolean;
   onGo: (next: { tab?: PaletteTab; text?: string }) => void;
   onLit: (lit: { id: string; item: PaletteItem } | null) => void;
-  /** The rows on the page for the view with this key that keep their place in the next one. */
-  standing: (key: string) => readonly StandingRow[] | undefined;
+  /** The entries on the page for the view with this key: they keep their place in the next one. */
+  standing: (key: string) => readonly PaletteEntry[] | undefined;
   /** These results are in the page. Returns the way to call off what it started. */
   onDrawn: () => (() => void) | undefined;
   onCommit?: (() => void) | undefined;
@@ -748,7 +745,22 @@ const PaletteResults = memo(function PaletteResults({
   const active = sources.filter((s) => answers.has(s.id));
   const placeKey = `${query.place.projectId ?? ""}\n${query.place.machine ?? ""}`;
   const key = `${tab}\n${placeKey}\n${text}`;
-  const sections = arrangeSections(
+  // On the page they are what the reader sees: read as this list is made, never kept.
+  const stood = standing(key) ?? [];
+  const starting = recent ? active.find((s) => s.starts === true) : undefined;
+  // With nothing typed the source the highlight starts on says which row that is; without one of
+  // those on this tab, the first row is known once no group before it can still bring any.
+  const leads = () => {
+    for (const s of starting === undefined ? active : [starting]) {
+      const { items, pending: due } = answers.get(s.id)!;
+      if (items.length > 0) return true;
+      if (due === true || (s.defer === true && !query.ready)) return false;
+    }
+    return query.ready;
+  };
+  // Until then none is listed: a group that came before those on the page would push them down.
+  const held = recent && query.ready && stood.length === 0 && !leads();
+  const arranged = arrangeSections(
     listedOnce(
       active.map((s) => {
         const { items, of = 0 } = answers.get(s.id)!;
@@ -769,10 +781,12 @@ const PaletteResults = memo(function PaletteResults({
     {
       perSource,
       others: S.commandPalette.headings.others,
-      // On the page they are what the reader sees: read as this list is made, never kept.
-      standing: standing(key) ?? [],
+      standing: stood.flatMap((e) =>
+        e.kind === "row" ? [{ section: e.section, id: e.item.id }] : [],
+      ),
     },
   );
+  const sections = held ? [] : arranged;
   const listed = sections.reduce((n, s) => n + s.items.length, 0);
   const pending = active.some((s) => answers.get(s.id)!.pending === true);
   // What the count says. A few of everything while nothing is typed on All: those listed.
@@ -789,10 +803,10 @@ const PaletteResults = memo(function PaletteResults({
   }
 
   const entries: PaletteEntry[] = [];
-  const queries = recent && tab === "all" ? recentQueries.slice(0, RECENT_QUERY_ROWS) : [];
+  const queries = recent && tab === "all" && !held ? recentQueries.slice(0, RECENT_QUERY_ROWS) : [];
   // Headings tell the groups apart; a tab that shows one group says what it is in its own name.
-  // Where a second group may still come the first has its heading from the start: one that joined
-  // it later would push the rows down.
+  // Where a second group may still come the first has its heading from the start, and one that
+  // stands without stays so: a heading that joined it later would push the rows down.
   const headed =
     sections.length + (queries.length > 0 ? 1 : 0) > 1 ||
     (active.length > 1 && (tab === "all" || !recent));
@@ -804,7 +818,7 @@ const PaletteResults = memo(function PaletteResults({
     if (queries.length === 0) return;
     entries.push({
       kind: "heading",
-      id: "recent-queries",
+      id: RECENT_QUERIES,
       label: S.commandPalette.headings.recentQueries,
       action: {
         label: S.commandPalette.clear,
@@ -814,7 +828,7 @@ const PaletteResults = memo(function PaletteResults({
     for (const q of queries)
       entries.push({
         kind: "row",
-        section: "recent-queries",
+        section: RECENT_QUERIES,
         item: {
           id: `recent-query:${q}`,
           title: q,
@@ -825,13 +839,21 @@ const PaletteResults = memo(function PaletteResults({
         },
       });
   };
+  // Under the first group: what is most often opened stays at the top, a press of Enter away. Once
+  // they stand on the page, under the groups that stand above them.
+  const sectionsStood = stood.flatMap((e) => (e.kind === "row" ? [e.section] : []));
+  const queriesAt = sectionsStood.indexOf(RECENT_QUERIES);
+  const over = new Set(sectionsStood.slice(0, Math.max(0, queriesAt)));
+  const groupsOver = queriesAt === -1 ? 1 : sections.filter((s) => over.has(s.id)).length;
   sections.forEach((section, i) => {
+    if (i === groupsOver) listQueries();
     const own = sources.find((s) => s.id === section.source);
     const answer = own && answers.get(own.id);
     const there = answer?.total ?? answer?.items.length ?? 0;
     // On All a group lists the best few of its finds: its heading leads to the others.
     const rest = !recent && tab === "all" && own !== undefined && there > perSource;
-    if (headed || rest)
+    const first = entries.length === 0 ? stood[0] : undefined;
+    if (first === undefined ? headed || rest : first.kind === "heading")
       entries.push({
         kind: "heading",
         id: section.id,
@@ -846,16 +868,13 @@ const PaletteResults = memo(function PaletteResults({
           : {}),
       });
     for (const item of section.items) entries.push({ kind: "row", section: section.id, item });
-    // Under the first group: what is most often opened stays at the top, a press of Enter away.
-    if (i === 0) listQueries();
   });
-  if (sections.length === 0) listQueries();
+  if (sections.length <= groupsOver) listQueries();
   if (tab !== "all" && listed > 0 && (total > listed || (more && listed >= TAB_ROWS)))
     entries.push({
       kind: "note",
       text: recent ? S.commandPalette.latestListed(listed) : S.commandPalette.firstListed(listed),
     });
-  const starting = recent ? active.find((s) => s.starts === true) : undefined;
   const rowRem = rowHeight(finger, pixelsPerRem());
   const from = starting && answers.get(starting.id)!;
   const startId = from?.start ?? from?.items[0]?.id;
@@ -888,17 +907,7 @@ const PaletteResults = memo(function PaletteResults({
       : untold
         ? S.commandPalette.noResults
         : S.commandPalette.count(total, more);
-  // Whether something is found is known once all have answered. With nothing typed the source it
-  // starts with says where the highlight begins; without one of those on this tab, the first row is
-  // known once no group before it can still bring any.
-  const leads = () => {
-    for (const s of starting === undefined ? active : [starting]) {
-      const { items, pending: due } = answers.get(s.id)!;
-      if (items.length > 0) return true;
-      if (due === true || (s.defer === true && !query.ready)) return false;
-    }
-    return query.ready;
-  };
+  // Whether something is found is known once all have answered.
   const certain = recent ? leads() : query.ready && !pending;
   link.current = { tabs, run, instead: again ?? searchAll, certain };
   useEffect(onDrawn);
@@ -960,8 +969,6 @@ const PaletteResults = memo(function PaletteResults({
         view={view}
         place={placeKey}
         waits={!query.ready}
-        // The last conversations lead: until they are here no other row is lit in their place.
-        unlit={recent && !certain}
         superseded={due}
         wide={wide}
         describe={(section) => `${listId}-in-${section}`}
@@ -984,7 +991,7 @@ const PaletteResults = memo(function PaletteResults({
       <div hidden>
         {[...new Set(entries.map((e) => (e.kind === "row" ? e.section : "")))].map((section) => (
           <span key={section} id={`${listId}-in-${section}`}>
-            {section === "recent-queries"
+            {section === RECENT_QUERIES
               ? S.commandPalette.headings.recentQueries
               : sections.find((s) => s.id === section)?.heading}
           </span>

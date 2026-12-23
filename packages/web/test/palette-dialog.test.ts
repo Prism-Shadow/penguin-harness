@@ -16,7 +16,9 @@
  * - recent searches stand under the first group, two of them, forgotten one by one or at once;
  * - a key that acts on the list acts on the list of what is typed, however fast it follows;
  * - an input method's word is searched once it is confirmed; until then the list stands as it was;
- * - Enter opens the row that is lit on the page; an answer that lands later joins below that row;
+ * - Enter opens the row that is lit on the page;
+ * - what is on the page stays where it is, and lit, whatever is found later: that joins below all
+ *   of it. With nothing typed no row is there before the group that leads;
  * - an Enter ahead of the finds opens the first row as soon as it is lit on the page, and typing on, a
  *   key that moves the highlight, another tab and closing call it off.
  */
@@ -315,7 +317,7 @@ describe("the palette panel", () => {
     expect(ran).toEqual(["agents:Researcher"]);
   });
 
-  describe("a row that is lit stays under the hand", () => {
+  describe("a row on the page stays under the hand", () => {
     const [UPLOAD] = items("conversations", ["Fix the flaky upload test on Windows"]);
     const [QUEUE] = items("commands", ["upload-queue.ts"]);
     const lit = "conversations:Fix the flaky upload test on Windows";
@@ -350,14 +352,17 @@ describe("the palette panel", () => {
     });
 
     it("lights no row the last list left where the first one is about to be", async () => {
-      told.set("conversations", { items: [], pending: true });
       await open();
-      expect(rows()[0]).toBe("agents:Code Reviewer");
+      await type(field(), "researcher");
+      await settle();
+      expect(rows()).toEqual(["agents:Researcher"]);
+      told.set("conversations", { items: [], pending: true });
+      await type(field(), "redesign");
+      await settle();
       expect(highlighted()).toBeUndefined();
       await act(async () => {
         told.delete("conversations");
         flushSync(() => redraws.get("conversations")!());
-        expect(rows()[0]).toBe("agents:Code Reviewer");
         expect(highlighted()).toBeUndefined();
         field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
       });
@@ -389,6 +394,98 @@ describe("the palette panel", () => {
       expect(rows()).toEqual([lit, "commands:upload-queue.ts"]);
       await key("Enter");
       expect(ran).toEqual([lit]);
+    });
+
+    /** Where each row and heading on the page stands. */
+    const places = () =>
+      new Map(
+        [...document.querySelectorAll<HTMLElement>("[role=option], [data-palette-heading]")].map(
+          (e) => [e.getAttribute("data-value") ?? `heading: ${e.textContent}`, e.style.top],
+        ),
+      );
+    /** What was on the page is where it was; what is new is below all of it. */
+    const joinsBelow = async (change: () => Promise<void>, late: string[]) => {
+      const before = places();
+      expect(before.size).toBeGreaterThan(0);
+      const [lit, last] = [highlighted(), rows().at(-1)];
+      await change();
+      const after = places();
+      for (const [what, top] of before) expect([what, after.get(what)]).toEqual([what, top]);
+      expect(highlighted()).toBe(lit);
+      const now = rows();
+      expect(now.slice(now.indexOf(last!) + 1)).toEqual(late);
+    };
+
+    it("keeps every row where it is when more comes under way in another Project", async () => {
+      await open();
+      const more = items("conversations", ["Elsewhere", "There too"]);
+      await joinsBelow(
+        () => answer("under-way", { items: more, total: 0 }),
+        ["conversations:Elsewhere", "conversations:There too"],
+      );
+    });
+
+    it("keeps the rows below the lit one too", async () => {
+      told.set("agents", { items: items("agents", ["Upload helper"]) });
+      told.set("conversations", { items: [UPLOAD!], pending: true });
+      await open();
+      await type(field(), "upload");
+      await settle();
+      const more = items("conversations", ["Upload", "Uploads of May"]);
+      await joinsBelow(
+        () => answer("conversations", { items: [UPLOAD!, ...more] }),
+        ["conversations:Upload", "conversations:Uploads of May"],
+      );
+    });
+
+    it("keeps the recent searches where they are, under the first group or alone", async () => {
+      for (const q of ["one", "two"]) rememberQuery("u", q);
+      const [one, two] = items("conversations", ["One", "Two"]);
+      told.set("conversations", { items: [one!] });
+      await open();
+      await joinsBelow(() => answer("conversations", { items: [one!, two!] }), []);
+      await key("Escape");
+      for (const id of ["conversations", "agents", "commands"]) told.set(id, { items: [] });
+      await open();
+      expect(rows()).toEqual(["recent-query:two", "recent-query:one"]);
+      await joinsBelow(
+        () => answer("agents", null),
+        AGENTS.map((a) => a.id),
+      );
+    });
+
+    it("puts no heading over rows that stood without one", async () => {
+      await open({ scope: "conversations" });
+      expect(places().size).toBe(2);
+      await joinsBelow(
+        () => answer("under-way", { items: items("conversations", ["Elsewhere"]), total: 0 }),
+        ["conversations:Elsewhere"],
+      );
+      expect(document.querySelectorAll("[data-palette-heading]")).toHaveLength(1);
+    });
+
+    it("keeps the highlight on its row when another conversation becomes the last one", async () => {
+      told.set("conversations", { start: "conversations:Redesign the palette" });
+      await open();
+      await joinsBelow(() => answer("conversations", { start: "conversations:Fix the dock" }), []);
+      await key("Enter");
+      expect(ran).toEqual(["conversations:Redesign the palette"]);
+    });
+
+    it("leaves a list that was scrolled where it is", async () => {
+      told.set("commands", { items: COMMANDS.slice(0, 30) });
+      await open({ scope: "commands" });
+      const list = document.querySelector<HTMLElement>("[data-palette-list]")!;
+      await act(async () => {
+        list.scrollTop = 400;
+        list.dispatchEvent(new Event("scroll"));
+      });
+      await settle();
+      const first = rows()[0];
+      expect(first).not.toBe("commands:Toggle sidebar");
+      await answer("commands", null);
+      expect(list.scrollTop).toBe(400);
+      expect(rows()[0]).toBe(first);
     });
 
     it("keeps the row a key went to, and all above it, where they are", async () => {
@@ -517,7 +614,7 @@ describe("the palette panel", () => {
       expect(named()).toBe(S.commandPalette.headings.ofMany("under-way", 8));
     });
 
-    it("lists those that come late below the lit row's group, which keeps its place", async () => {
+    it("lists those that come late below all that is there, which keeps its place", async () => {
       told.set("under-way", { items: [busy("One", "runs")], total: 0 });
       await open();
       const row = () => option("conversations:Redesign the palette")!.style.top;
@@ -525,13 +622,14 @@ describe("the palette panel", () => {
       await answer("under-way", { items: [busy("Asks", "asks"), busy("One", "runs")], total: 0 });
       expect(highlighted()).toBe("conversations:Redesign the palette");
       expect(row()).toBe(top);
-      expect(headings().slice(0, 3)).toEqual(["under-way", "conversations", "under-way elsewhere"]);
-      expect(rows().slice(0, 4)).toEqual([
-        "conversations:One",
-        "conversations:Redesign the palette",
-        "conversations:Fix the dock",
-        "conversations:Asks",
+      expect(headings()).toEqual([
+        "under-way",
+        "conversations",
+        "agents",
+        "commands",
+        "under-way elsewhere",
       ]);
+      expect(rows().at(-1)).toBe("conversations:Asks");
     });
 
     it("starts where the last conversations' answer says", async () => {
@@ -628,27 +726,17 @@ describe("the palette panel", () => {
     });
   });
 
-  it("lights nothing in an empty field until the last conversations have answered", async () => {
+  it("draws no row in an empty field until the last conversations have answered", async () => {
     told.set("conversations", { items: [], pending: true });
     await open();
-    expect(rows().length).toBeGreaterThan(0);
-    expect(highlighted()).toBeUndefined();
+    expect(rows()).toEqual([]);
+    expect(document.querySelectorAll("[data-palette-heading]")).toHaveLength(0);
     expect(field().hasAttribute("aria-activedescendant")).toBe(false);
+    expect(count()).toBe(S.commandPalette.searching);
     await key("Enter");
     expect(ran).toEqual([]);
     await answer("conversations", null);
     expect(ran).toEqual(["conversations:Redesign the palette"]);
-  });
-
-  it("goes to the rows that are there before that, when a key asks for one", async () => {
-    told.set("conversations", { items: [], pending: true });
-    await open();
-    await key("ArrowDown");
-    expect(highlighted()).toBe("agents:Code Reviewer");
-    await answer("conversations", null);
-    expect(highlighted()).toBe("agents:Code Reviewer");
-    await key("Enter");
-    expect(ran).toEqual(["agents:Code Reviewer"]);
   });
 
   it("lights the next group's first row when there are no conversations", async () => {

@@ -5,9 +5,9 @@
  * alone. A source is listed once, so what else one of the first found (behind the names of the
  * sources after it) is gathered in one last section.
  *
- * Sources answer one after another. Once a row is lit on the page for a query, it and all above it
- * stay where they are, whatever is found later: a hand on its way to Enter opens what it saw. What
- * comes after them is in the order above.
+ * Sources answer one after another. The rows on the page for a query stay where they are, whatever
+ * is found later: a hand on its way to a row, or to Enter, opens what it saw. What comes after them
+ * is in the order above.
  */
 import { namedBy, queryTokens, rankFound } from "./palette-match";
 import type { PaletteItem } from "./palette-types";
@@ -19,7 +19,7 @@ export interface SourceRows {
   items: readonly PaletteItem[];
   /** All its rows are listed, however few a group may have. */
   whole?: boolean;
-  /** The heading over those of a `whole` source that come once its group stands above the lit row. */
+  /** The heading over those of a `whole` source that come once its group stands above others. */
   later?: string;
 }
 
@@ -45,7 +45,7 @@ interface Ranked {
   rank: number;
 }
 
-/** Marks the group of what a section gets once it stands above the lit row. */
+/** Marks the group of what a section gets once it stands above another. */
 const LATER = "-later";
 
 const itemsOf = (rows: readonly Ranked[]): PaletteItem[] => rows.map((r) => r.item);
@@ -55,7 +55,7 @@ interface Listing {
   perSource: number;
   /** The last section's heading. */
   others: string;
-  /** The rows on the page for this very query, from the first down to the lit one. */
+  /** The rows on the page for this very query, from the first down to the last drawn. */
   standing?: readonly StandingRow[];
 }
 
@@ -93,7 +93,7 @@ function belowThem(
     }
     kept.at(-1)!.items.push(item);
   }
-  // Only the section of the lit row has room below that row; one before it has none left.
+  // Only the section of the last row has room below that row; one before it has none left.
   const open = kept.at(-1)?.id === standing.at(-1)!.section ? kept.at(-1) : undefined;
   const after: PaletteSection[] = [];
   const left: PaletteItem[] = [];

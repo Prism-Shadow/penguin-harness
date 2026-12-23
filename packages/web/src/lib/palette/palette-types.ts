@@ -123,14 +123,14 @@ export interface PaletteSource {
   /** It has something to say only while nothing is typed: a few rows, all of them listed. */
   recentOnly?: boolean;
   /**
-   * The heading over rows that come once its group stands above the lit row, which keeps its
-   * place: they are listed below that one's group.
+   * The heading over rows that come once its group stands on the page, where every row keeps its
+   * place: they are listed below all of them.
    */
   laterHeading?: () => string;
   /**
    * While nothing is typed the highlight starts on this source's first item, or the one its answer
-   * names (`start`), wherever in the list that stands, and on no other row before the source has
-   * answered.
+   * names (`start`), wherever in the list that stands. No row is listed before the source has
+   * answered: its group would push them down.
    */
   starts?: boolean;
   use: (query: PaletteQuery) => PaletteSourceResult;
