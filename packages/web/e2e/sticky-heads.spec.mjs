@@ -137,10 +137,11 @@ async function leaks(page, { from, speed, busy }) {
       (selector) => document.querySelector(selector).getBoundingClientRect().height,
     ),
   );
-  return page.evaluate(
+  const { over, ...found } = await page.evaluate(
     async ({ frames, box, heads }) => {
       let rows = 0;
       let folders = 0;
+      let over = null;
       const seen = new Set();
       for (const data of frames) {
         const image = new Image();
@@ -166,12 +167,20 @@ async function leaks(page, { from, speed, busy }) {
         };
         if (ink(heads[0] + heads[1], 0) > 2) rows++;
         if (ink(heads[0], 2) > 2) folders++;
+        if (rows + folders > 0) over ??= data;
         seen.add(data);
       }
-      return { frames: seen.size, rows, folders };
+      return { frames: seen.size, rows, folders, over };
     },
     { frames, box, heads },
   );
+  // The first such frame, to look at.
+  if (over !== null)
+    await test.info().attach(`from the ${from}, ${speed} px/s, busy for ${busy} ms`, {
+      body: Buffer.from(over, "base64"),
+      contentType: "image/png",
+    });
+  return found;
 }
 
 test("no row is ever drawn over a pinned head, also while the page is busy", async ({ page }) => {
