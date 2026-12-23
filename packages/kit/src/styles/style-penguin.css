@@ -4271,7 +4271,7 @@
   }
 
   .pk-prompt-input-microphone-meter-bars {
-    @apply h-5 w-14 gap-0.5 text-foreground motion-reduce:w-auto;
+    @apply h-5 gap-0.5 text-foreground;
   }
 
   .pk-prompt-input-microphone-meter-bar {
