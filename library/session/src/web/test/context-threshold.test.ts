@@ -65,7 +65,8 @@ const reached = (ready: () => boolean) => waitForMotion(ready, 10_000);
 /** The gauge with its panel open and the figures in it. */
 async function openPanel(
   over: Partial<ComponentProps<typeof ContextGauge>> = {},
-  shows = S.chat.contextFree,
+  // Read while waiting: `S` changes language when the provider mounts.
+  shows = () => S.chat.contextFree,
 ) {
   const change = vi.fn(async (_tokens: number) => {});
   const props: ComponentProps<typeof ContextGauge> = {
@@ -79,7 +80,7 @@ async function openPanel(
   };
   await mount(h(LocaleProvider, null, h(ContextGauge, props)));
   await click(document.querySelector("[data-slot=context-ring]")!.closest("button")!);
-  await reached(() => document.body.textContent!.includes(shows));
+  await reached(() => document.body.textContent!.includes(shows()));
   return change;
 }
 
@@ -146,7 +147,7 @@ describe("the threshold's row", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(console, "warn").mockImplementation(() => {});
     stubFetch(() => apiError(500, "internal"));
-    await openPanel({}, S.chat.contextBreakdownFailed);
+    await openPanel({}, () => S.chat.contextBreakdownFailed);
     const bar = limit().closest("dl")!.previousElementSibling!;
     expect(bar.getAttribute("aria-hidden")).toBe("true");
     expect(bar.children).toHaveLength(2);
