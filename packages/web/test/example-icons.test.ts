@@ -4,11 +4,14 @@
  * it is about, a plugin's here or a model service's own mark (library/model provider-mark.test.ts).
  * None falls back to the default app icon.
  */
-import { createElement, type ReactNode } from "react";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { APP_ICON_FILES } from "@prismshadow/penguin-kit";
-import { AiExamples } from "@prismshadow/penguin-library-agent/web/ai-create/ai-create-panel";
+import {
+  AiExamples,
+  type AiExample,
+} from "@prismshadow/penguin-library-agent/web/ai-create/ai-create-panel";
 import {
   scheduleExamples,
   scheduleSuggestions,
@@ -25,7 +28,7 @@ const IDEAS = {
   apps: Object.keys(en.appCenter.aiCreateExamples),
 };
 
-const drawn = (examples: { key: string; label: string; prompt: string; icon?: ReactNode }[]) => {
+const drawn = (examples: AiExample[]) => {
   const html = renderToStaticMarkup(
     createElement(AiExamples, { examples, value: "", onChange: () => undefined }),
   );
