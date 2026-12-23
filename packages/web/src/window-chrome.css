@@ -712,6 +712,10 @@
     --card-gap: 0px;
     --shell-gap: 0px;
   }
+  /* The bar's buttons stand centred above its hairline. */
+  .window-row-line {
+    height: calc((var(--pane-header-height) - 1px) / 2);
+  }
   :root[data-window-controls] .ui-shell .pk-app-shell-header {
     padding-inline-end: calc(var(--window-controls-width) + var(--spacing) * 2);
   }
