@@ -8,10 +8,15 @@ const POPUP = `${IN_MENU}, [role="dialog"], [role="alertdialog"]`
 const LEAVING = `${IN_MENU}, [role="dialog"][data-closed], [role="alertdialog"][data-closed]`
 const PORTAL = "[data-base-ui-portal]"
 
+const FIELD = 'input:not([type="checkbox"], [type="radio"]), textarea, [contenteditable]'
+const MENU_BUTTON = '[aria-haspopup="menu"]'
+
 // Something that had the focus: itself and what it stands in, nearest first, and its window or menu.
+// `pressed`: the mouse pressed it, a menu's button.
 interface Stand {
   path: HTMLElement[]
   popup: Element | null
+  pressed?: boolean
 }
 
 // What had the focus before each window, menu and popover.
@@ -26,6 +31,56 @@ function standOf(at: Element | null | undefined): Stand | null {
   for (let up = at.parentElement; up && up !== document.body && !up.matches(PORTAL); up = up.parentElement)
     path.push(up)
   return { path, popup }
+}
+
+let mouse = false
+
+// Whether the person has the mouse in hand: from a press of it until a key is pressed on a control of
+// the page. In a menu or a window neither says anything: what opened it counts.
+function mouseInHand() {
+  return mouse
+}
+
+if (typeof document !== "undefined") {
+  let isMouse = false
+  document.addEventListener(
+    "pointerdown",
+    (event) => {
+      isMouse = event.pointerType === "mouse"
+      if (!(event.target as Element).closest?.(POPUP)) mouse = true
+    },
+    true
+  )
+  document.addEventListener(
+    "keydown",
+    ({ target }) => {
+      if (!mouse || !(target instanceof Element) || target === document.body) return
+      if (target.closest(`${POPUP}, ${FIELD}`) || document.querySelector(`${IN_MENU}[data-open]`)) return
+      mouse = false
+    },
+    true
+  )
+  // Whoever is writing goes on writing after the menu: its button takes the focus from no field.
+  document.addEventListener(
+    "mousedown",
+    (event) => {
+      if (!isMouse || !(event.target as Element).closest?.(MENU_BUTTON)) return
+      if (document.activeElement?.matches(FIELD)) event.preventDefault()
+    },
+    true
+  )
+}
+
+const standNow = () => {
+  const now = standOf(document.activeElement)
+  return now && { ...now, pressed: mouse && now.path[0]!.matches(MENU_BUTTON) }
+}
+
+// A menu's button that the mouse pressed gives the focus up at once: Space would press it again, and
+// the next letter run an entry. Nothing has the focus then, and Tab goes on from the button.
+function giveFocus({ path: [el], pressed }: Stand) {
+  el!.focus({ preventScroll: true })
+  if (pressed && document.activeElement === el) el!.blur()
 }
 
 // Noted as the focus moves: a menu's entry leaves in the moment it opens a window, and nobody can
@@ -128,7 +183,7 @@ function useReturnFocus(popup: React.RefObject<HTMLElement | null>) {
       while (to && !tried.has(to)) {
         // What had it is on a page that was left: the page on screen has it now.
         if (to.path[0]?.closest("[inert]")) return
-        if (to.path.some((el, i) => focusOn(el, i > 0))) return
+        if (to.path.some((el, i) => focusOn(el, i > 0))) return to.pressed && giveFocus(to)
         tried.add(to)
         to = (to.popup && origins.get(to.popup)?.()) ?? null
       }
@@ -176,4 +231,4 @@ function WindowPopup({
   return <div {...props} />
 }
 
-export { dropHeldKey, origins, standOf, useReturnFocus, type Stand }
+export { dropHeldKey, giveFocus, mouseInHand, origins, standNow, standOf, useReturnFocus, type Stand }

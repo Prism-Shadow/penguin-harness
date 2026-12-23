@@ -2,11 +2,15 @@
  * Where the focus is once a window has closed. Someone who works with the keyboard goes on from
  * there, and an Enter that lands on another button does something they never asked for:
  *
- * - After Rename from a row's "…" button the focus is on that button, whether the window was saved
- *   with the mouse or left by a press beside it. The menu has faded with its entries by then.
+ * - After Rename from a row's "…" button, opened with a key, the focus is on that button, whether the
+ *   window was saved with the mouse or left by a press beside it. The menu has faded with its entries
+ *   by then.
+ * - Opened with the mouse, the words go on in the message box that had the focus. With none, what is
+ *   typed presses nothing: no Space on the button, no letter that archives.
  * - Enter held down as it saves does not open that menu again.
  * - What is typed right after Escape is in the message box, while the window still fades.
- * - After deleting a conversation it is on a row of the list, not on a button pressed before.
+ * - After deleting a conversation it is on a row of the list, not on a button pressed before; with the
+ *   mouse it is on no row, where a Space would open that conversation.
  * - After New group from the second page of an app's menu it is on the app.
  */
 import { test, expect } from "@playwright/test";
@@ -56,8 +60,8 @@ test("after Rename from a row's … button, the focus is on that button", async 
   const [id] = await open(page, "focusrename");
   const dialog = page.getByRole("dialog");
   const rename = async () => {
-    await row(page, id).hover();
-    await more(page, id).click();
+    await more(page, id).focus();
+    await page.keyboard.press("Enter");
     await entry(page, "Rename").click();
     await expect(dialog.getByRole("textbox")).toBeFocused();
   };
@@ -72,6 +76,66 @@ test("after Rename from a row's … button, the focus is on that button", async 
   await page.mouse.click(8, 400);
   await expect(dialog).toHaveCount(0);
   await expect(more(page, id)).toBeFocused();
+});
+
+/** Types on, and says what came of it: nothing may have been asked of the server, or opened. */
+async function typesOn(page, words) {
+  const asked = [];
+  const heard = (request) => {
+    if (request.method() !== "GET") asked.push(`${request.method()} ${request.url()}`);
+  };
+  const at = page.url();
+  page.on("request", heard);
+  await page.keyboard.type(words, { delay: 30 });
+  await page.waitForTimeout(500);
+  page.off("request", heard);
+  await expect(page.locator('[role="menu"], [role="dialog"], [role="alertdialog"]')).toHaveCount(0);
+  expect(page.url()).toBe(at);
+  return asked.filter((line) => /archive|DELETE|PATCH/.test(line));
+}
+
+test("the words go on in the message box after a row's … button was pressed", async ({ page }) => {
+  const [id] = await open(page, "focuswords");
+  const message = page.locator('[data-pane] [data-slot="composer"] textarea');
+  await message.fill("Hello ");
+  // Its first menu, and one after it.
+  for (const words of ["is all", " and more"]) {
+    const before = await message.inputValue();
+    await row(page, id).hover();
+    await more(page, id).click();
+    await entry(page, "Rename").click();
+    await expect(page.getByRole("dialog").getByRole("textbox")).toBeFocused();
+    await page.keyboard.press("Escape");
+    expect(await typesOn(page, words)).toEqual([]);
+    await expect(message).toHaveValue(before + words);
+  }
+  await row(page, id).hover();
+  await more(page, id).click();
+  await expect(entry(page, "Rename")).toBeVisible();
+  await page.keyboard.press("Escape");
+  expect(await typesOn(page, " a")).toEqual([]);
+  await expect(message).toHaveValue("Hello is all and more a");
+  await expect(row(page, id)).toBeVisible();
+});
+
+test("what is typed after a row's … button presses nothing without a field", async ({ page }) => {
+  const [id] = await open(page, "focusnofield");
+  await page.goto(`${BASE}/agents`);
+  await expect(row(page, id)).toBeVisible();
+  await page.evaluate(() => document.activeElement?.blur());
+  for (const leave of ["the menu", "Rename", "Delete"]) {
+    await row(page, id).hover();
+    await more(page, id).click();
+    await expect(entry(page, "Rename")).toBeVisible();
+    if (leave !== "the menu") {
+      await entry(page, leave).click();
+      const asks = page.locator('[role="dialog"], [role="alertdialog"]');
+      await expect(asks.locator(":focus")).toHaveCount(1);
+    }
+    await page.keyboard.press("Escape");
+    expect(await typesOn(page, " a d"), leave).toEqual([]);
+    await expect(row(page, id)).toBeVisible();
+  }
 });
 
 test("Enter held down as it saves a name does not open the menu again", async ({ page }) => {
@@ -117,6 +181,19 @@ test("after deleting a conversation the focus is on the next row", async ({ page
   // A button pressed before: the focus must not come back to it.
   await sidebar(page).getByRole("button", { name: "List options" }).click();
   await page.keyboard.press("Escape");
+  await more(page, id).focus();
+  await page.keyboard.press("Enter");
+  await entry(page, "Delete").click();
+  const ask = page.getByRole("alertdialog");
+  await ask.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(row(page, id)).toHaveCount(0);
+  await expect(row(page, other)).toBeFocused();
+});
+
+test("after deleting one with the mouse a Space opens no other", async ({ page }) => {
+  const [id, other] = await open(page, "focusdeletemouse");
+  await page.goto(`${BASE}/agents`);
   await row(page, id).hover();
   await more(page, id).click();
   await entry(page, "Delete").click();
@@ -124,7 +201,9 @@ test("after deleting a conversation the focus is on the next row", async ({ page
   await ask.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(ask).toHaveCount(0);
   await expect(row(page, id)).toHaveCount(0);
-  await expect(row(page, other)).toBeFocused();
+  await page.waitForTimeout(500);
+  expect(await typesOn(page, " a")).toEqual([]);
+  await expect(row(page, other)).toBeVisible();
 });
 
 test("after New group from an app's menu the focus is on the app", async ({ page }) => {

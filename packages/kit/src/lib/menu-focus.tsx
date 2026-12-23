@@ -1,7 +1,7 @@
 import * as React from "react"
 import { isApplePlatform } from "./hotkey"
 import { usePageLeft } from "./page-overlays"
-import { dropHeldKey, origins, standOf, type Stand } from "./return-focus"
+import { dropHeldKey, giveFocus, mouseInHand, origins, standNow, type Stand } from "./return-focus"
 
 const IN_MENU = '[role="menu"]'
 const OPEN_MENU = `${IN_MENU}[data-open]`
@@ -28,7 +28,7 @@ function MenuPopup({
   ...props
 }: React.ComponentProps<"div"> & {
   open: boolean
-  back: React.RefObject<HTMLElement | null>
+  back: React.RefObject<Stand | null>
   fromKey: () => boolean
 }) {
   const stepped = React.useRef(false)
@@ -42,8 +42,7 @@ function MenuPopup({
       let closing = true
       // After the commit: in it, Base UI's list puts the focus on the entry that was pressed.
       queueMicrotask(() => {
-        if (closing && document.activeElement?.closest(IN_MENU))
-          back.current?.focus({ preventScroll: true })
+        if (closing && back.current && document.activeElement?.closest(IN_MENU)) giveFocus(back.current)
       })
       return () => {
         closing = false
@@ -52,11 +51,10 @@ function MenuPopup({
     const note = (at: Element | null) => {
       if (!(at instanceof HTMLElement) || at === document.body) return
       if (at.closest(`${IN_MENU}, [data-base-ui-focus-guard]`)) return
-      back.current = at
-      stand.current = standOf(at)
+      back.current = stand.current = standNow()
     }
     // A second menu's is the entry it opened from.
-    stand.current = standOf(document.activeElement)
+    stand.current = standNow()
     note(document.activeElement)
     const from = document.activeElement
     const focus = (event: FocusEvent) => note(event.target as Element)
@@ -123,9 +121,10 @@ function MenuPopup({
 }
 
 // What a menu's Base UI popup takes for it. `toTrigger`: with nothing to go back to, the focus goes
-// to the menu's button. A right-click menu has none, nor has a menu with an anchor of its own.
+// to the menu's button, unless the mouse opened it. A right-click menu has none, nor has a menu with
+// an anchor of its own.
 function useMenuFocus(toTrigger: boolean, fromKey: () => boolean) {
-  const back = React.useRef<HTMLElement | null>(null)
+  const back = React.useRef<Stand | null>(null)
   const isPageLeft = usePageLeft()
   return {
     render: (props: React.ComponentProps<"div">, state: { open: boolean }) => (
@@ -142,10 +141,10 @@ function useMenuFocus(toTrigger: boolean, fromKey: () => boolean) {
         return !at?.isConnected || at === document.body || (at.closest(IN_MENU) && !at.closest(OPEN_MENU))
       }
       const to = back.current
-      if (to === null) return lost() ? toTrigger : false
+      if (to === null) return toTrigger && !mouseInHand() && lost()
       // After the commit: in it, the field of a window that an entry opens may get the focus.
       queueMicrotask(() => {
-        if (lost()) to.focus({ preventScroll: true })
+        if (lost()) giveFocus(to)
       })
       return false
     },
