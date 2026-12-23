@@ -111,9 +111,9 @@ function RunParts({ waiting, onShow }: { waiting: boolean; onShow: (() => void) 
             size="xs"
             data-testid="show-waiting-subagent"
             aria-label={`${label} · ${S.subagentPanel.showWaiting}`}
-            // Its padding stands outside the status, so the mark and the word stay where they are
-            // when the status turns into a button.
-            className="-mx-2 gap-1.5 px-2 font-normal whitespace-nowrap text-muted-foreground"
+            // Its padding and its border stand outside the status, so the mark and the word stay
+            // where they are when the status turns into a button.
+            className="-mx-2 max-w-none gap-1.5 px-[calc(--spacing(2)-1px)] font-normal whitespace-nowrap text-muted-foreground"
             onClick={onShow}
           />
         }
