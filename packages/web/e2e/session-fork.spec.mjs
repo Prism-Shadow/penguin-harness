@@ -132,7 +132,7 @@ test("fork from reply: button order + confirm gate + clean fork deletion", async
   const forkRow = sidebar.locator('[data-sidebar="menu-item"]', { hasText: "(1)" });
   await forkRow.first().hover();
   await forkRow.first().getByRole("button", { name: "更多操作" }).click();
-  await page.getByRole("menuitem", { name: "删除对话", exact: true }).click();
+  await page.getByRole("menuitem", { name: "删除", exact: true }).click();
   const tDelete = Date.now();
   await page.getByRole("alertdialog").getByRole("button", { name: "删除", exact: true }).click();
 

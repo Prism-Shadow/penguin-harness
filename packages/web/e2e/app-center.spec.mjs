@@ -720,7 +720,17 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
       }
       return offset();
     }
-    expect(await list.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+    // The list is no scroller of its own and shows its last row whole. The rows are measured, since
+    // the reach of a phone's row button past its row counts in the list's scrollHeight.
+    expect(
+      await list.evaluate((el) => {
+        const last = el.lastElementChild.getBoundingClientRect();
+        return {
+          overflow: getComputedStyle(el).overflowY,
+          cut: Math.max(0, Math.round(last.bottom - el.getBoundingClientRect().bottom)),
+        };
+      }),
+    ).toEqual({ overflow: "visible", cut: 0 });
     await scroll(1);
     await expect.poll(offset).toBeGreaterThan(0);
     expect(await list.evaluate((el) => el.scrollTop)).toBe(0);

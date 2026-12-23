@@ -156,6 +156,19 @@ for (const lang of ["zh", "en"]) {
       // A fill over what an earlier fill put there, untouched, goes straight in.
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(page.locator('[data-slot="composer"] textarea').first()).toHaveValue(prompt);
+      // The longest example again: the box gives way to the notices over it, so Send stays.
+      await firstSuggestion.click();
+      await expect(page.locator('[data-slot="composer"] textarea').first()).toHaveValue(
+        chat.exampleTasks.buildApp.prompt,
+      );
+      await expect(
+        page.locator('[data-slot="composer"] button[type="submit"]').first(),
+        `Send at ${width} px`,
+      ).toBeInViewport({ ratio: 1 });
+      await expect(
+        page.locator('[data-slot="prompt-input-details"]').first(),
+        `the row under the box at ${width} px`,
+      ).toBeInViewport({ ratio: 1 });
       await row.evaluate((el) => {
         el.parentElement.style.maxWidth = "";
         document.documentElement.style.fontSize = "";

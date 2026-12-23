@@ -7452,7 +7452,7 @@ export const zh = {
       untitledSession: "未命名会话",
       loadFailed: "员工列表加载失败",
       /** The group below the desks listing the ticket sessions opened from a ticket, each kept until removed. */
-      temporary: (n: number): string => `临时（${n}）`,
+      temporary: "临时",
       /** A Temporary entry's name on the collapsed rail, where no group header says where it belongs. */
       temporaryEntry: (title: string): string => `临时 · ${title}`,
       closeTemporary: "从「临时」中移除",

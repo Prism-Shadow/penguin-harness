@@ -302,7 +302,10 @@ test("the market writes a machine's server modules into this server's Project ta
   await confirm.getByRole("button", { name: "Uninstall from server", exact: true }).click();
   await expect.poll(() => listedFor("@example/office-only")).toBe(null);
   expect(writes()).toEqual(["DELETE " + tables]);
-  await page.keyboard.press("Escape");
+  // The window stays while the removal runs, then says that it is done.
+  await expect(page.getByRole("heading", { name: "office-only is uninstalled" })).toBeVisible();
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 
   // Install: a package only the machine's index offers is listed for it, here.
   const tool = page.locator('[data-plugin="office-tool"]');
@@ -313,7 +316,12 @@ test("the market writes a machine's server modules into this server's Project ta
   await guide.locator("[data-guide-install]").click();
   await expect.poll(() => listedFor("@example/office-tool")).toEqual([office]);
   expect(writes()).toEqual(["DELETE " + tables, "POST " + tables]);
-  expect(sent[1]?.body).toEqual({ specifier: "@example/office-tool@1.0.0", machineId: office });
+  // `run` is the id a cancel of this install names.
+  expect(sent[1]?.body).toEqual({
+    specifier: "@example/office-tool@1.0.0",
+    machineId: office,
+    run: expect.stringMatching(/^[0-9a-f]{32}$/),
+  });
 });
 
 test("two machines can open and close the same workbench independently in Apps", async ({
