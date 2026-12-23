@@ -101,8 +101,13 @@ export function AppearancePreview({
         )}
       >
         {image !== null && (
-          <div className="absolute inset-0 bg-background">
-            <div className="absolute inset-0" style={backgroundStyle(image, settings)} />
+          <div className="absolute inset-0 bg-background [container-type:size]">
+            {/* As wide as the window and made smaller as a whole, so a picture that keeps its own
+                size, or repeats, is as large beside the preview as it is beside the app. */}
+            <div
+              className="h-[calc(100cqh/var(--shrink))] w-screen origin-top-left scale-(--shrink) [--shrink:tan(atan2(100cqw,100vw))]"
+              style={backgroundStyle(image, settings)}
+            />
           </div>
         )}
         <div ref={stage} className="@container relative flex h-full">
@@ -148,7 +153,9 @@ const Exchange = memo(function Exchange({ wallpaper }: { wallpaper: boolean }) {
         </SidebarMenuButton>
         {words.chats.map((title, index) => (
           <SidebarMenuButton key={title} size="compact" isActive={index === 0} render={<div />}>
-            <span className="truncate">{title}</span>
+            <span className={cn("truncate", index !== 0 && "text-sidebar-foreground/80")}>
+              {title}
+            </span>
           </SidebarMenuButton>
         ))}
       </div>
@@ -161,7 +168,7 @@ const Exchange = memo(function Exchange({ wallpaper }: { wallpaper: boolean }) {
       >
         {/* Up from the message box, as in a conversation; what does not fit is left out whole. */}
         <div className="flex min-h-0 flex-1 flex-col-reverse flex-wrap gap-1.5 overflow-hidden *:w-full *:shrink-0">
-          <CodeBlock size="sm">
+          <CodeBlock>
             <CodeBlockContent>
               <CodeBlockLine className="text-(--code-comment)">{`# ${words.comment}`}</CodeBlockLine>
               <CodeBlockLine>
@@ -175,11 +182,7 @@ const Exchange = memo(function Exchange({ wallpaper }: { wallpaper: boolean }) {
             {[S.chat.workDone, S.chat.workGroupSteps(2), "8s"].join(" · ")}
           </p>
           <div className="flex justify-end pt-2">
-            <Bubble
-              variant="muted"
-              align="end"
-              className={cn(wallpaper && "*:bg-(--wallpaper-neutral-fill)")}
-            >
+            <Bubble variant="muted" align="end">
               <BubbleContent>{words.message}</BubbleContent>
             </Bubble>
           </div>
@@ -188,7 +191,7 @@ const Exchange = memo(function Exchange({ wallpaper }: { wallpaper: boolean }) {
           <PromptInputBody>
             <PromptInputTextarea
               placeholder={S.chat.inputPlaceholderShort}
-              className="@max-[15.5rem]:text-sm"
+              className="text-base @max-[15.5rem]:text-sm"
             />
           </PromptInputBody>
           <PromptInputFooter>

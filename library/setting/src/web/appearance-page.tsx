@@ -591,6 +591,8 @@ export function AppearancePage() {
           anchor="theme-packs"
           icon={PackageIcon}
           label={user?.isAdmin === true ? S.settings.themePacks.manage : S.settings.themePacks.view}
+          // A member configures nothing there.
+          action={S.settingsPage.open}
           description={S.settingsPage.scopeServer}
           to={settingsPath({ category: "appearance", sub: [THEME_PACKS_PAGE] })}
         />
