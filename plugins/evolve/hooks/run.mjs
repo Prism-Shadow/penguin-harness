@@ -213,7 +213,7 @@ export function goOn(run) {
   ])
     delete run[key];
   run.status = "running";
-  searchOn(run.cases[run.at]);
+  searchOn(run, run.cases[run.at]);
   saveRun(run);
 }
 
@@ -482,6 +482,18 @@ function finish(run, outcome, write) {
     language: run.language,
     request: run.request,
     evolution: evolutionOf(run),
+    confirmations: run.cases.flatMap((c, i) =>
+      (c.confirmations ?? []).map(({ step, passed, judges }) => ({
+        task: i,
+        step,
+        passed,
+        judges: judges.map(({ scores, ranking }) => ({
+          from: scores[c.base].total,
+          to: scores[step].total,
+          preferred: ranking[0],
+        })),
+      })),
+    ),
     report: reportText(run),
   });
   releaseAgent(run.agent_dir, run.run);

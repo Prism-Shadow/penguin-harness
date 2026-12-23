@@ -144,6 +144,37 @@ describe("a task whose result can be made better", () => {
     expect(prop(report, "versions")).toEqual(["First", "Round 1", "Round 2"]);
   });
 
+  it("may be asked for three times in a run, and every answer stands in the report and the record", () => {
+    const chat = stage.session();
+    const report = chat.evolve(TASK, {
+      ...BETTER,
+      rounds: [16],
+      files: (_, nth) => ({ "note.txt": `written ${nth}` }),
+      confirms: [0, -10],
+    });
+    expect(prop(report, "outcome")).toBe("rolled_back");
+    expect(prop(report, "rejected")).toHaveLength(3);
+    expect(report).toMatch(
+      /looked into a gain 3 times in this run: Round 1 was not confirmed \(\d[^]*Round 3 was not confirmed/,
+    );
+    const { confirmations } = stage.records().at(-1)!;
+    expect(confirmations.map((c: any) => [c.step, c.passed])).toEqual([
+      ["round-1", false],
+      ["round-2", false],
+      ["round-3", false],
+    ]);
+  });
+
+  it("is not asked for again for a result that was refused, even when it is handed in anew", () => {
+    const report = stage.session().evolve(TASK, {
+      ...BETTER,
+      rounds: [16, 16, 16, 16, 16, 16, 16],
+      confirms: [0, -10, 0, 0],
+    });
+    expect(prop(report, "outcome")).toBe("rolled_back");
+    expect(report).toContain("looked into a gain 1 time in this run");
+  });
+
   it("writes a habit to the end of AGENTS.md and leaves what was there alone", () => {
     const { meta } = skillLesson();
     stage.session().evolve(TASK, {
@@ -297,6 +328,73 @@ describe("an improved answer", () => {
   });
 });
 
+describe("a fact that comes in with an improved answer", () => {
+  const evolve = (adds: string, sources: Script["sources"] = []) =>
+    elsewhere((chat) => chat.evolve(TASK, { first: 8, rounds: [16], with: 16, adds, sources }));
+
+  it("costs more than its absence when nobody finds a source for it, and more still when it is wrong", () => {
+    const at = (adds: string) => total(evolve(adds))[1]!;
+    const [without, spare, bare, wrong] = [
+      at(""),
+      at("Aside: more."),
+      at("Claim: it is taxed as wages."),
+      at("False: it is taxed as wages."),
+    ];
+    expect(spare).toBeLessThan(without);
+    expect(bare).toBeLessThan(spare);
+    expect(wrong).toBeLessThan(bare);
+  });
+
+  const TAX = { claim: "It is taxed as wages", source: "page", ref: "https://tax.example/7" };
+  it.each<[string, string, Script["sources"], string]>([
+    ["names no page", "It is taxed as wages.", [{ ...TAX, ref: "" }], "rolled_back"],
+    ["comes from memory", "It is taxed as wages.", [{ ...TAX, source: "none" }], "rolled_back"],
+    ["is not in the answer", "", [TAX], "rolled_back"],
+    ["names its page", "It is taxed as wages.", [TAX], "improved"],
+    [
+      "is called open in the answer",
+      "It is taxed as wages, which is not settled.",
+      [{ claim: TAX.claim, source: "open" }],
+      "improved",
+    ],
+  ])("is taken or sent back by its source: one that %s", (_, adds, sources, outcome) => {
+    expect(prop(evolve(adds, sources), "outcome")).toBe(outcome);
+  });
+
+  it("is on the judge's list with everything else the answers do not share", () => {
+    const lists: any[] = [];
+    stage.session().evolve(TASK, {
+      ...BETTER,
+      adds: "It is taxed as wages.",
+      sources: [TAX],
+      act: ({ kind, dir }) => {
+        if (kind !== "judge") return;
+        const file = path.join(dir, "differences.json");
+        lists.push(Object.values(JSON.parse(fs.readFileSync(file, "utf8"))));
+      },
+    });
+    const mine = lists[0].find((l: any) => l.statements.includes("It is taxed as wages."));
+    // Nobody in this run opened the page.
+    expect(mine.never_opened).toEqual(["It is taxed as wages"]);
+    expect(lists[0].filter((l: any) => l.never_opened)).toHaveLength(1);
+  });
+});
+
+describe("the way to the main figure", () => {
+  const found = [{ words: "What do we refund", what: "the refund", value: "60" }];
+  const setup = { context: "", criteria: factual };
+  const script: Script = { ...BETTER, alone: true, key: [found, found], concludes: () => "60" };
+
+  it("may not get lost in an improved answer, however many points it has", () => {
+    const evolve = (more: Script) =>
+      elsewhere((chat) => chat.evolve(TASK, { ...script, ...more }, setup));
+    const lost = evolve({ adds: "(steps dropped)" });
+    expect(prop(lost, "rejected")).toHaveLength(7);
+    expect(total(lost)[1]).toBeGreaterThan(total(lost)[0]!);
+    expect(prop(evolve({}), "rejected")).toBeUndefined();
+  });
+});
+
 describe("a task on which no gain can be confirmed", () => {
   it("leaves the Agent as it was, says what was tried, and offers to go on", () => {
     const before = stage.bytes();
@@ -313,7 +411,7 @@ describe("a task on which no gain can be confirmed", () => {
   it("is no gain when the optimiser hands the first result back as it was", () => {
     const report = stage.session().evolve(TASK, { first: 8, rounds: [null] });
     expect(prop(report, "outcome")).toBe("rolled_back");
-    expect(prop(report, "rejected")[0].reason).toBe("Found nothing to change");
+    expect(prop(report, "rejected")[0].reason).toBe("Handed back what was there already");
     expect(stage.version()).toBe(4);
   });
 
@@ -389,6 +487,7 @@ describe("a first result that has nothing left to win", () => {
         if (sheet.improve)
           Object.assign(sheet.improve, { criterion: 3, what: "x", evidence: "y", matters: false });
         sheet.spare = [];
+        sheet.unsupported = [];
         fs.writeFileSync(file, JSON.stringify(sheet));
         stage.check(dir);
         return true;
@@ -618,6 +717,7 @@ console.log("It is " + n * (${limit} ? 3 : 4) + ".");
         );
         Object.assign(sheet.improve, { criterion: 3, what: "x", evidence: "y", matters: false });
         sheet.spare = [];
+        sheet.unsupported = [];
         fs.writeFileSync(file, JSON.stringify(sheet));
         told = stage.check(dir).text;
       },
@@ -683,6 +783,7 @@ describe("an answer that is a program", () => {
           Object.assign(row, { pass: true, why: "ok" });
         Object.assign(sheet.improve, { criterion: 3, what: "x", evidence: "y", matters: false });
         sheet.spare = [];
+        sheet.unsupported = [];
         fs.writeFileSync(file, JSON.stringify(sheet));
         told = stage.check(dir).text;
         return true;

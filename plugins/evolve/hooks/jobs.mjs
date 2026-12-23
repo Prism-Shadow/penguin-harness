@@ -15,6 +15,7 @@ import {
   writeText,
 } from "./files.mjs";
 import { readLesson } from "./lesson.mjs";
+import { addedErrors, asksForFigure, differing, UNSUPPORTED } from "./claims.mjs";
 import { READBACK, readBack } from "./readback.mjs";
 import { readAgreed, readConclusions, readStandard, standardSheet } from "./key.mjs";
 import { checkList, readCriteria } from "./score.mjs";
@@ -136,6 +137,10 @@ function wrongSource(row, criterion = {}) {
 /** The facts of a job by id, wherever its kind writes them down. */
 function rowsOf(dir) {
   const job = readJson(path.join(dir, "job.json"));
+  if (job.kind === "optimize") {
+    const { added = [] } = readJson(path.join(dir, "log.json")) ?? {};
+    return added.filter((row) => row.source !== "open").map((row, i) => [i, row]);
+  }
   if (job.kind === "key" || job.kind === "agree") {
     const { conclusions = [] } =
       (job.kind === "key" ? readJson(path.join(dir, "key.json")) : readJson(firstPartFile(dir))) ??
@@ -172,7 +177,7 @@ export function unverified(dir, calls) {
     .map(([id]) => id);
 }
 
-const pagesIn = (rows) =>
+export const pagesIn = (rows) =>
   rows.filter((row) => row?.source === "page").flatMap((row) => String(row.ref).match(PAGE) ?? []);
 /** The pages a reviewer took its facts from: a judge may start from them, not from its verdicts. */
 export const pagesOf = (dir) =>
@@ -246,36 +251,67 @@ function lower(job, verdicts, criterion, count) {
 }
 
 /**
- * Reads what the user could do without. Padding costs its criterion the last level, and a passage
- * that makes the main conclusion look uncertain the one before it as well.
+ * Reads a list of passages of each answer (`name` in the sheet), each with a yes or no (`flag`).
+ * A passage costs its criterion as many of the last levels as `cost` says.
  */
-function readSpare(job, value, verdicts) {
+function readPassages(job, value, verdicts, { name, flag, cost }) {
   if (!improves(job)) return { errors: [] };
   const errors = [];
   const inLevels = job.criteria.flatMap((c, i) => (c.levels ? [i + 1] : []));
   const found = {};
   for (const label of job.labels ?? ["pass"]) {
-    const at = job.labels ? `spare.${label}` : "spare";
+    const at = job.labels ? `${name}.${label}` : name;
     const rows = job.labels ? value?.[label] : value;
     if (!Array.isArray(rows)) {
-      errors.push(`${at} must be a list, empty when the user needs all of it`);
+      errors.push(`${at} must be a list, empty when there is no such passage`);
       continue;
     }
     found[label] = [];
     for (const row of rows) {
-      if (!isText(row?.part) || typeof row.clouds !== "boolean") {
-        errors.push(`${at}: every entry needs \`part\` and \`clouds\` (true or false)`);
+      if (!isText(row?.part) || typeof row[flag] !== "boolean") {
+        errors.push(`${at}: every entry needs \`part\` and \`${flag}\` (true or false)`);
       } else if (!inLevels.includes(row.criterion)) {
         errors.push(`${at}: \`criterion\` must be one of ${inLevels.join(", ")}`);
       } else {
-        const { criterion, part, clouds } = row;
-        found[label].push({ criterion: criterion - 1, part: part.trim(), clouds });
-        lower(job, verdicts[label], criterion, clouds ? 2 : 1);
+        const { criterion, part } = row;
+        const why = isText(row.why) ? { why: row.why.trim() } : {};
+        found[label].push({
+          criterion: criterion - 1,
+          part: part.trim(),
+          [flag]: row[flag],
+          ...why,
+        });
+        lower(job, verdicts[label], criterion, cost(row[flag]));
       }
     }
   }
-  return { errors, spare: job.labels ? found : found.pass };
+  return { errors, [name]: job.labels ? found : found.pass };
 }
+
+/** What the user could do without; more when it makes the main conclusion look uncertain. */
+const SPARE = { name: "spare", flag: "clouds", cost: (clouds) => (clouds ? 2 : 1) };
+/** A fact nobody can find a source for; more when a source says otherwise. */
+const CLAIMS = {
+  name: "unsupported",
+  flag: "wrong",
+  cost: (wrong) => (wrong ? UNSUPPORTED.wrong : UNSUPPORTED.open),
+};
+
+/** Whether the reader finds the way to the main figure in one place, and where. */
+function readSteps(job, value) {
+  if (!wantsSteps(job)) return { errors: [] };
+  const errors = [];
+  const found = {};
+  for (const label of job.labels ?? ["pass"]) {
+    const row = (job.labels ? value?.[label] : value) ?? {};
+    const at = job.labels ? `steps.${label}` : "steps";
+    if (typeof row.shown !== "boolean") errors.push(`${at}.shown must be true or false`);
+    else if (row.shown && !isText(row.where)) errors.push(`${at}.where is empty`);
+    found[label] = row.shown;
+  }
+  return { errors, steps: job.labels ? found : found.pass };
+}
+const wantsSteps = (job) => improves(job) && asksForFigure(job.criteria);
 
 /** Reads it; where it matters, the last level of its criterion does not hold, whatever the sheet says. */
 function readImprove(job, value, verdicts) {
@@ -359,8 +395,24 @@ async function openAnswers(dir, job) {
     ...(job.kind === "review" ? { causes: [] } : {}),
     ...(job.causes ? { causes: Object.fromEntries(labels.map((label) => [label, null])) } : {}),
     ...(job.ranking ? { ranking: [] } : {}),
-    ...(improves(job) ? { spare: byLabel(job, null), improve: byLabel(job, { ...IMPROVE }) } : {}),
+    ...(improves(job)
+      ? {
+          spare: byLabel(job, null),
+          unsupported: byLabel(job, null),
+          improve: byLabel(job, { ...IMPROVE }),
+        }
+      : {}),
+    ...(wantsSteps(job) ? { steps: byLabel(job, { shown: null, where: "" }) } : {}),
   });
+  if (job.labels && improves(job)) {
+    const text = (label) => readText(path.join(dir, label, "answer.md")) ?? "";
+    const answers = Object.fromEntries(labels.map((label) => [label, text(label)]));
+    const lists = Object.entries(differing(answers)).map(([label, statements]) => {
+      const never = job.never_opened?.[label] ?? [];
+      return [label, { statements, ...(never.length > 0 ? { never_opened: never } : {}) }];
+    });
+    writeJson(path.join(dir, "differences.json"), Object.fromEntries(lists));
+  }
   writeJson(path.join(dir, OPENED), { at: new Date().toISOString() });
   return [
     `Part 1 is in. Now do part 2: ${fs
@@ -457,13 +509,16 @@ const readers = {
   },
   optimize(dir) {
     const { errors = [] } = readers.work(dir);
-    const { faults } = readJson(path.join(dir, "log.json")) ?? {};
+    const { faults, added } = readJson(path.join(dir, "log.json")) ?? {};
     if (!Array.isArray(faults)) return { errors: [...errors, "log.json needs a list `faults`"] };
     const rows = faults.filter((f) => isText(f?.fault) && isText(f.change));
     if (rows.length < faults.length)
       errors.push("log.json: every entry of `faults` needs `fault` and `change`");
     errors.push(...tooLong(dir, readJson(path.join(dir, "job.json")).first_length));
-    return errors.length > 0 ? { errors } : { result: { faults: rows.slice(0, 6) } };
+    errors.push(...addedErrors(added, readText(path.join(dir, "answer.md")) ?? "", wrongSource));
+    if (errors.length > 0) return { errors };
+    const pages = pagesIn(added);
+    return { result: { faults: rows.slice(0, 6), added, ...(pages.length > 0 ? { pages } : {}) } };
   },
   case(dir, job) {
     const value = readJson(path.join(dir, "case.json"));
@@ -519,8 +574,10 @@ const readers = {
       : [];
     const lost = job.lost || Object.values(verdicts.pass).includes(false);
     const { errors: more, improve } = readImprove(job, value.improve, verdicts);
-    const { errors: padded, spare } = readSpare(job, value.spare, verdicts);
-    errors.push(...more, ...padded);
+    const { errors: padded, spare } = readPassages(job, value.spare, verdicts, SPARE);
+    const { errors: bare, unsupported } = readPassages(job, value.unsupported, verdicts, CLAIMS);
+    const { errors: unseen, steps } = readSteps(job, value.steps);
+    errors.push(...more, ...padded, ...bare, ...unseen);
     if (errors.length === 0 && lost && causes.length === 0) {
       errors.push("`causes` is empty although a check or a trial failed; say why it failed");
     }
@@ -534,7 +591,8 @@ const readers = {
         asked: column("check"),
         why: column("why"),
         causes: lost ? causes.slice(0, 4) : [],
-        ...(improve ? { improve, spare } : {}),
+        ...(improve ? { improve, spare, unsupported } : {}),
+        ...(steps === undefined ? {} : { steps }),
       },
     };
   },
@@ -569,8 +627,10 @@ const readers = {
     if (job.ranking && [...ranking].sort().join() !== [...labels].sort().join())
       errors.push(`\`ranking\` must hold ${labels.join(", ")}, each once`);
     const { errors: more, improve } = readImprove(job, value.improve, verdicts);
-    const { errors: padded, spare } = readSpare(job, value.spare, verdicts);
-    errors.push(...more, ...padded);
+    const { errors: padded, spare } = readPassages(job, value.spare, verdicts, SPARE);
+    const { errors: bare, unsupported } = readPassages(job, value.unsupported, verdicts, CLAIMS);
+    const { errors: unseen, steps } = readSteps(job, value.steps);
+    errors.push(...more, ...padded, ...bare, ...unseen);
     if (errors.length > 0) return { errors };
     const why = Object.fromEntries(
       Object.entries(value.checks).map(([id, row]) => [
@@ -584,7 +644,8 @@ const readers = {
       result: {
         verdicts,
         why,
-        ...(improve ? { improve, spare } : {}),
+        ...(improve ? { improve, spare, unsupported } : {}),
+        ...(steps === undefined ? {} : { steps }),
         ...(job.causes ? { causes } : {}),
         ...(job.ranking ? { ranking } : {}),
       },

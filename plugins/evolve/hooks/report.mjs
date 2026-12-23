@@ -68,7 +68,11 @@ const TEXT = {
     left: (files) => `Not overwritten, because you changed them meanwhile: ${files.join(", ")}.`,
     lost: ({ from, to }) => `Scored ${to}, against ${from} before it`,
     notConfirmed: () => "Two fresh judges did not both find it better",
-    unchanged: () => "Found nothing to change",
+    asked: (list) =>
+      `Two fresh judges at a time looked into a gain ${list.length} ${list.length === 1 ? "time" : "times"} in this run: ${list.map((a) => `${a.name} ${a.passed ? "was confirmed" : "was not confirmed"} (${a.from} → ${a.to})`).join(", ")}.`,
+    of: (name, title) => `${name} of “${title}”`,
+    ofOwn: (name) => `${name} of your own task`,
+    unchanged: () => "Handed back what was there already",
     missedLabel: "Add to the standard",
     missed: "The standard missed: ",
     onLabel: "Keep improving",
@@ -133,7 +137,11 @@ const TEXT = {
     left: (files) => `以下文件你在此期间改过，没有覆盖：${files.join("、")}。`,
     lost: ({ from, to }) => `得 ${to} 分，此前最好的是 ${from} 分`,
     notConfirmed: () => "两名新评委没有一致认为它更好",
-    unchanged: () => "没有找到要改的地方",
+    asked: (list) =>
+      `这次运行共 ${list.length} 次请两名新评委确认提高：${list.map((a) => `${a.name}${a.passed ? "得到确认" : "没有得到确认"}（${a.from} → ${a.to}）`).join("，")}。`,
+    of: (name, title) => `「${title}」的${name}`,
+    ofOwn: (name) => `你自己的任务的${name}`,
+    unchanged: () => "交回的就是已有的一版",
     missedLabel: "补充评分标准",
     missed: "评分标准漏了：",
     onLabel: "继续改进",
@@ -216,6 +224,7 @@ export function newsOf(run) {
     for (const r of c.rounds ?? []) {
       if (!r.scored) continue;
       const id = `round-${k}-${r.n}`;
+      if (r.refuted && c.limit) continue;
       if (r.refuted) news.push({ id: `${id}-refuted`, text: t.refuted() });
       else if (r.helped)
         news.push({ id, text: t.helped({ n: r.n, from: r.from_total, to: r.total }) });
@@ -263,7 +272,7 @@ function pointsOf(c) {
   const points = [{ n: 0, step: c.base, score: first }];
   for (const r of c.rounds ?? []) {
     if (!r.scored || r.lost) continue;
-    const score = seen[r.step] ?? (r.unchanged ? at[r.from] : r.score);
+    const score = seen[r.step] ?? (r.unchanged ? at[r.same_as ?? r.from] : r.score);
     at[r.step] = score;
     points.push({ n: r.n, step: r.step, score, round: r });
   }
@@ -376,6 +385,24 @@ function basisOf(run, c, t) {
     .join(t.join);
 }
 
+/** Every time a gain was to be confirmed, also the times it was refused; empty when it was one yes. */
+function askedOf(run, c) {
+  const t = TEXT[run.language];
+  const list = run.cases.flatMap((k) =>
+    (k.confirmations ?? []).map(({ step, passed, scores }) => {
+      const name = t.label(k.rounds.find((r) => r.step === step).n);
+      const [from, to] = [scores[k.base].total, scores[step].total];
+      return {
+        name: k === c ? name : k.title ? t.of(name, k.title) : t.ofOwn(name),
+        passed,
+        from,
+        to,
+      };
+    }),
+  );
+  return list.some((a) => !a.passed) ? list : [];
+}
+
 function headline(run, c, t) {
   const points = pointsOf(c);
   const from = points[0].score.total;
@@ -405,6 +432,8 @@ export function reportText(run) {
   const lines = [headline(run, c, t)];
   if (c.gain && run.better) lines.push(run.better.map(t.change).join("\n"));
   lines.push(basisOf(run, c, t));
+  const asked = askedOf(run, c);
+  if (asked.length > 0) lines.push(t.asked(asked));
   if (run.outcome === "improved") {
     const { lesson } = run.adopted;
     lines.push(

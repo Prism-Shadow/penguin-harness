@@ -83,6 +83,8 @@ export interface Script {
   /** What the optimiser puts behind the answer, and what it says that is good for. */
   adds?: string;
   accounts?: { part: string; without: string }[];
+  /** The facts an optimiser says came in, with their sources. */
+  sources?: { claim: string; source: string; ref?: string }[];
   /** What the two judges who confirm a gain see differently in an improved result. */
   confirms?: number[];
   /** Tries of the current version at the other tasks, by task: 8 when absent. */
@@ -269,7 +271,10 @@ export class Stage {
       const quality = rounds[Math.min(this.counts.rounds++, rounds.length - 1)]!;
       if (quality !== null) this.handIn(dir, kind, quality, script);
       const faults = [{ fault: "the sum was missing", change: "worked it out" }];
-      write(path.join(dir, "log.json"), JSON.stringify({ faults, longer: script.accounts }));
+      write(
+        path.join(dir, "log.json"),
+        JSON.stringify({ faults, longer: script.accounts, added: script.sources ?? [] }),
+      );
     } else if (kind === "trials") {
       const trials = script.trials![this.counts.authors++ % 2]!;
       write(path.join(dir, "trials.json"), JSON.stringify({ trials }));
@@ -321,6 +326,8 @@ export class Stage {
       if (sheet.improve) {
         Object.assign(sheet.improve, this.improve(q));
         sheet.spare = this.spare(path.join(dir, "work"));
+        sheet.unsupported = this.claims(path.join(dir, "work"));
+        if (sheet.steps) sheet.steps = this.steps(path.join(dir, "work"));
       }
       write(file, JSON.stringify(sheet));
     } else if (kind === "lesson") {
@@ -344,6 +351,8 @@ export class Stage {
         if (sheet.improve) {
           sheet.improve[letter] = this.improve(quality[letter]!);
           sheet.spare[letter] = this.spare(path.join(dir, letter));
+          sheet.unsupported[letter] = this.claims(path.join(dir, letter));
+          if (sheet.steps) sheet.steps[letter] = this.steps(path.join(dir, letter));
         }
         if (sheet.causes) sheet.causes[letter] = ["The dates were worked out in the head."];
       }
@@ -375,6 +384,20 @@ export class Stage {
     const criterion = quality < 8 ? 3 : quality < 12 ? 4 : 5;
     const matters = quality < 16;
     return { criterion, what: "say more", evidence: "the last line", matters };
+  }
+
+  /** Facts that stand on nothing: the lines an answer marks as a claim, or as a false one. */
+  private claims(dir: string) {
+    const lines = read(path.join(dir, "answer.md"))!.split("\n");
+    return lines
+      .filter((line) => /^(Claim|False):/.test(line))
+      .map((part) => ({ criterion: 3, part, wrong: part.startsWith("False"), why: "no source" }));
+  }
+
+  /** The way to the main figure is there unless an answer says that it dropped it. */
+  private steps(dir: string) {
+    const dropped = read(path.join(dir, "answer.md"))!.includes("(steps dropped)");
+    return { shown: !dropped, where: dropped ? "" : "The answer" };
   }
 
   /** What the user could do without: the lines an answer marks as an aside, or as a doubt. */

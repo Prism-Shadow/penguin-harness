@@ -8,7 +8,7 @@ import { textOf, thawSets } from "./cases.mjs";
 import { readText, visiblePath, writeJson, writeText } from "./files.mjs";
 import { copyWork } from "./jobs.mjs";
 import { skillFile } from "./lesson.mjs";
-import { judge } from "./rounds.mjs";
+import { judge } from "./judges.mjs";
 import { harmless } from "./score.mjs";
 import { doneJob, frozenWork, need, resultOf } from "./steps.mjs";
 

@@ -110,9 +110,13 @@ export function collect(run) {
       }
       if (job.kind !== "work") {
         const { result } = passed;
-        if (["review", "judge", "key", "agree"].includes(job.kind)) {
+        if (["review", "judge", "key", "agree", "optimize"].includes(job.kind)) {
           const calls = toolCalls(readSession(run.agent_dir, job.session));
-          result.open = unverified(job.dir, calls);
+          const open = unverified(job.dir, calls);
+          if (job.kind === "optimize") {
+            const rows = result.added.filter((row) => row.source !== "open");
+            result.never_opened = open.map((i) => rows[i].claim);
+          } else result.open = open;
         }
         writeJson(path.join(runDir(run), "results", `${job.step}.json`), result);
       }

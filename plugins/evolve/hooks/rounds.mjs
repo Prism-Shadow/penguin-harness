@@ -4,40 +4,23 @@
 // chosen by. A round without a gain is followed by another way of working, until there is a gain
 // or the run's limit is reached.
 import path from "node:path";
-import { judgeBrief, METHODS, optimizeBrief, reviewBrief, settleBrief } from "./briefs.mjs";
-import { measureOf, secretsOf, setOf, textOf } from "./cases.mjs";
-import { hashTree, lengthOf, readText, visiblePath, writeJson } from "./files.mjs";
-import { copyWork, holdAnswers, keyPages, liveData, pagesOf, roomFor } from "./jobs.mjs";
-import { checkList, FULL, gained, LITTLE, mean, score } from "./score.mjs";
+import { METHODS, optimizeBrief, reviewBrief, settleBrief } from "./briefs.mjs";
+import { measureOf, textOf } from "./cases.mjs";
 import {
-  doneJob,
-  frozenWork,
-  LETTERS,
-  need,
-  neutral,
-  pending,
-  resultOf,
-  shuffled,
-  want,
-} from "./steps.mjs";
-import { leaked, tells } from "./trials.mjs";
+  asGoodAsRefuted,
+  confirm,
+  moreConfirmations,
+  usedUp,
+  worthConfirming,
+} from "./confirm.mjs";
+import { lengthOf, writeJson } from "./files.mjs";
+import { copyWork, holdAnswers, roomFor } from "./jobs.mjs";
+import { answerOf, judge, missing, names, sameWork, taskOf } from "./judges.mjs";
+import { checkList, FULL, gained, LITTLE, mean, score } from "./score.mjs";
+import { doneJob, frozenWork, need, pending, resultOf, shuffled, want } from "./steps.mjs";
 
-/** A gain this large is worth confirming at once; a smaller one gets another round first. */
-const CLEAR = 15;
-/** Rounds that helped before the gain is confirmed whatever its size. */
-const HELPED = 2;
 /** The most rounds on one task before the user is asked whether to go on. */
 const MAX_ROUNDS = 7;
-/** The most rounds that are confirmed side by side, the latest ones. */
-const SIDE_BY_SIDE = 6;
-
-const answerOf = (run, step) => readText(path.join(frozenWork(run, step), "answer.md"));
-
-const taskOf = (run, c) => ({
-  workspace: visiblePath(run.workspace),
-  task: c.task,
-  lang: run.language,
-});
 
 // ---------------------------------------------------------------- the first score
 
@@ -110,102 +93,6 @@ export function review(run, c) {
   return true;
 }
 
-/** What a result has not reached, as the optimiser may read it: neither a trial nor the key. */
-function missing(run, c, criteria, sheets, whyOf, found) {
-  const safe = (text) =>
-    !tells(text, [secretsOf(c)], textOf(c)) && !leaked(text, setOf(run, c), textOf(c));
-  const lost = checkList(criteria).filter(
-    (k) => sheets.some((s) => s[k.id] !== true) && k.id in sheets[0],
-  );
-  return {
-    missing: lost.map((k) => ({
-      criterion: k.criterion,
-      asked: k.hidden ?? k.text,
-      // Why a key conclusion is wrong would say what the right one is.
-      why: k.key ? [] : whyOf(k.id).filter((w) => w && safe(w)),
-    })),
-    improve: found
-      .flatMap((f) => f.improve ?? [])
-      .filter((i) => safe(`${i.what} ${i.evidence}`))
-      .map(({ criterion, what, evidence }) => ({ criterion, what, evidence })),
-    spare: found.flatMap((f) => f.spare ?? []).filter((s) => safe(s.part)),
-  };
-}
-
-/** The criteria with a check that nobody could hold against anything, by name. */
-const names = (criteria, ids) => {
-  const unsure = checkList(criteria).filter((k) => k.open || ids.includes(k.id));
-  return [...new Set(unsure.map((k) => criteria[k.criterion].name))];
-};
-
-// ---------------------------------------------------------------- blind sets
-
-/**
- * Judges for one set of answers, `count` of them; every other one gets the order turned round.
- * Returns their scores by step once all are done, else null.
- */
-export function judge(run, c, prefix, steps, { count, confirming, ranking, causes, lesson }) {
-  const { criteria, trials } = measureOf(c, confirming);
-  const order = ((run.orders ??= {})[prefix] ??= shuffled(steps));
-  const jobs = Array.from({ length: count }, (_, i) => `${prefix}-${i + 1}`);
-  const placed = (i) => (i % 2 === 0 ? order : [...order].reverse());
-  const spec = { criteria, trials, ranking, causes, task_text: textOf(c) };
-  jobs.forEach((step, i) => {
-    const labels = placed(i).map((_, k) => LETTERS[k]);
-    need(run, step, "judge", { ...spec, labels }, (dir, check, real) => {
-      const copy = (from) => (to) => copyWork(frozenWork(run, from), to, neutral(run, lesson));
-      holdAnswers(real, Object.fromEntries(labels.map((l, k) => [l, copy(placed(i)[k])])));
-      const reviews = [1, 2].map((n) => doneJob(run, `${c.at}review-${n}`)).filter(Boolean);
-      return judgeBrief({
-        dir,
-        check,
-        criteria,
-        labels,
-        lengths: labels.map((_, k) => lengthOf(answerOf(run, placed(i)[k]))),
-        pages: [...new Set([...keyPages(c.key), ...reviews.flatMap((j) => pagesOf(j.dir))])],
-        data: reviews.flatMap((j) => liveData(j.dir)),
-        ranking,
-        causes,
-        ...taskOf(run, c),
-      });
-    });
-  });
-  if (!jobs.every((s) => doneJob(run, s))) return null;
-  const sheets = jobs.map((s, i) => {
-    const result = resultOf(run, s);
-    const at = (step) => LETTERS[placed(i).indexOf(step)];
-    return { ...result, at, of: (step) => result.verdicts[at(step)] };
-  });
-  // The trials ran once for each judge. One counts only if it passed every time.
-  const ids = criteria.flatMap((k) => k.trials ?? []);
-  const passed = (step) =>
-    Object.fromEntries(ids.map((id) => [id, sheets.every((s) => s.of(step)[id] === true)]));
-  return sheets.map((s) => ({
-    scores: Object.fromEntries(
-      order.map((step) => [step, score(criteria, { ...s.of(step), ...passed(step) }, s.open)]),
-    ),
-    unsure: s.open,
-    ...(ranking
-      ? { ranking: s.ranking.map((l) => placed(sheets.indexOf(s))[LETTERS.indexOf(l)]) }
-      : {}),
-    ...(causes
-      ? {
-          of: (step) => ({
-            causes: s.causes[s.at(step)],
-            ...missing(
-              run,
-              c,
-              criteria,
-              [{ ...s.of(step), ...passed(step) }],
-              (id) => [s.why[id]?.[s.at(step)]],
-              [{ improve: s.improve?.[s.at(step)], spare: s.spare?.[s.at(step)] }],
-            ),
-          }),
-        }
-      : {}),
-  }));
-}
-
 // ---------------------------------------------------------------- round after round
 
 /**
@@ -225,12 +112,13 @@ export function improve(run, c, atLimit) {
     const over =
       c.last || (c.rounds.length > 0 && atLimit(run)) || c.rounds.length >= (c.most ??= MAX_ROUNDS);
     if (over) c.last = true;
-    if (worthConfirming(c)) {
+    if (worthConfirming(run, c)) {
       const state = confirm(run, c);
       if (state === null) return false;
       if (state) return true;
     }
-    if (over) {
+    // Without a confirmation left no further round could count.
+    if (over || usedUp(run)) {
       c.limit = true;
       return true;
     }
@@ -242,7 +130,8 @@ export function improve(run, c, atLimit) {
 }
 
 /** Has the search on a case that ended without a gain go on, for as many rounds again. */
-export function searchOn(c) {
+export function searchOn(run, c) {
+  moreConfirmations(run);
   c.limit = false;
   c.last = false;
   c.most += MAX_ROUNDS;
@@ -278,7 +167,7 @@ function wantRound(run, c, round) {
 
 /** What the best result so far lost points for, the most costly criterion first. */
 function faultsOf(c) {
-  const { score: got, missing: lost, improve, spare = [], causes } = c.best;
+  const { score: got, missing: lost, improve, spare = [], unsupported = [], causes } = c.best;
   return {
     criteria: c.standard
       .map((k, i) => ({
@@ -294,9 +183,15 @@ function faultsOf(c) {
         in_the_way: spare
           .filter((m) => m.criterion === i)
           .map(({ part, clouds }) => ({ part, makes_the_conclusion_look_uncertain: clouds })),
+        without_a_source: unsupported
+          .filter((m) => m.criterion === i)
+          .map(({ part, wrong, why }) => ({ part, wrong, why })),
       }))
       .filter((row) => row.to_win > 0)
       .sort((a, b) => b.to_win - a.to_win),
+    ...(c.best.steps === false
+      ? { steps: "The reader cannot follow line by line how the main figure comes about." }
+      : {}),
     causes,
   };
 }
@@ -309,9 +204,11 @@ function scoreRound(run, c, round) {
     return true;
   }
   if (pending(run, round.step) || !doneJob(run, round.step)) return false;
-  const same = (step) => hashTree(frozenWork(run, step)) === hashTree(frozenWork(run, round.step));
-  if (same(round.from)) {
-    Object.assign(round, { scored: true, unchanged: true });
+  // Work that was there before is not judged again, least of all work that was not confirmed.
+  const known = [round.from, c.base, ...(c.refuted ?? [])];
+  const same_as = known.find((step) => sameWork(run, step, round.step));
+  if (same_as) {
+    Object.assign(round, { scored: true, unchanged: true, same_as });
     return true;
   }
   const steps = [...new Set([c.base, c.best.step, round.step])];
@@ -334,63 +231,4 @@ function scoreRound(run, c, round) {
   c.best = { step, score: scores[step], ...of(step) };
   c.start_score = scores[c.base];
   return true;
-}
-/**
- * Nothing scores above a result that has all the points. Where such a one was not confirmed, the
- * next that is as good, and ahead of the baseline, gets its own two judges.
- */
-function asGoodAsRefuted(c, scores, step) {
-  const best = scores[c.best.step].total;
-  return (
-    Boolean(c.refuted?.includes(c.best.step)) &&
-    FULL - best <= LITTLE &&
-    scores[step].total >= best &&
-    gained(c.standard, scores[c.base], scores[step]).better
-  );
-}
-
-/** Whether the best result is far enough ahead of the baseline to have that confirmed. */
-function worthConfirming(c) {
-  if (c.best.step === c.base || c.refuted?.includes(c.best.step)) return false;
-  const gain = c.best.score.total - c.start_score.total;
-  const helped = c.rounds.filter((r) => r.helped).length;
-  return gain >= CLEAR || FULL - c.best.score.total <= LITTLE || helped >= HELPED || c.last;
-}
-
-/**
- * Two fresh judges on the baseline and every round. True when both put the best result above the
- * baseline and would rather hand it over; null while they are at it.
- */
-function confirm(run, c) {
-  const n = (c.refuted?.length ?? 0) + 1;
-  const rounds = c.rounds.filter((r) => !r.unchanged && !r.lost).map((r) => r.step);
-  const steps = [...new Set([c.base, c.best.step, ...rounds.slice(-SIDE_BY_SIDE)])];
-  const sheets = judge(run, c, `${c.at}confirm-${n}`, steps, {
-    count: 2,
-    confirming: true,
-    ranking: true,
-  });
-  if (!sheets) return null;
-  const { criteria } = measureOf(c, true);
-  const { step } = c.best;
-  const ahead = (s) => s.ranking.indexOf(step) < s.ranking.indexOf(c.base);
-  const better = sheets.every(
-    (s) => gained(criteria, s.scores[c.base], s.scores[step]).better && ahead(s),
-  );
-  c.confirmed = {
-    judges: sheets.map(({ scores, ranking }) => ({ scores, ranking })),
-    scores: Object.fromEntries(steps.map((s) => [s, mean(sheets.map((x) => x.scores[s]))])),
-  };
-  c.open = names(
-    criteria,
-    sheets[0].unsure.filter((id) => sheets[1].unsure.includes(id)),
-  );
-  if (better) {
-    c.gain = { step, from: c.confirmed.scores[c.base], to: c.confirmed.scores[step] };
-    return true;
-  }
-  (c.refuted ??= []).push(step);
-  const round = c.rounds.find((r) => r.step === step);
-  Object.assign(round, { helped: false, refuted: true });
-  return false;
 }

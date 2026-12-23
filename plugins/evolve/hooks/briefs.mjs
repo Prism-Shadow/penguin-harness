@@ -6,6 +6,7 @@
 // whoever does the task sees no standard, trial, score or other try; the optimiser sees where
 // points were lost, but neither a trial nor the key; the lesson's author never sees the task it is
 // tried on; a judge sees letters, not versions, and of the review only its sources.
+import { asksForFigure } from "./claims.mjs";
 import { checkList } from "./score.mjs";
 import { standardExample, standardRules } from "./standard.mjs";
 import { PER_AUTHOR } from "./trials.mjs";
@@ -111,7 +112,7 @@ A result for the task below is there, and reviewers have said where it falls sho
 ${taskSection(task)}
 ## What you have
 - ${dir}/best/: the result as it is, \`answer.md\` and any files. A copy to work on lies in ${dir}/answer.md and ${dir}/files/.
-- ${dir}/faults.json: every criterion that lost points, what it did not reach, why, what a reviewer would change next, what is in the reader's way (\`in_the_way\`), and the points to be won. The reviewers can be wrong: look at the place before you act on it.${
+- ${dir}/faults.json: every criterion that lost points, what it did not reach, why, what a reviewer would change next, what is in the reader's way (\`in_the_way\`), which statements nobody could find a source for or are wrong (\`without_a_source\`), and the points to be won. The reviewers can be wrong: look at the place before you act on it.${
     notes
       ? `\n- ${dir}/notes/: what earlier rounds found and changed, and the checks they built.`
       : ""
@@ -127,7 +128,8 @@ ${taskSection(task)}
    - For a text or a design: read it as the person it is meant for, and mark each place where he would stop, doubt or misunderstand.
 4. ${method.text(dir)}
 5. Run all your checks again after every change. Keep what was right: a fault you bring in costs more than one you leave. His limits on form and length still hold.
-6. Make it fit a reader who has two minutes and then acts on it. Work what you gained into the place where it belongs: a better sentence, a line in the calculation, the source beside the figure. A section hung on at the end is nearly always the wrong place. For all that comes in, take out what he can do without. A case that did not happen, another figure that might have come out or a warning that fits everything does not come in at all, and nothing makes the main conclusion look less certain than it is. The first result has ${length.first} characters; above ${length.most} the check asks what each passage is good for.
+   A fact that comes in (a rule, a tax, a price, a deadline, what is customary) is held to the bar of those already there: open the page it stands on, and name that source beside it in the answer. Memory is no source, however sure you are. Where sources disagree or you find none, leave it out, or, when he needs it, say in the answer that it is open and who can tell him.
+6. Make it fit a reader who has two minutes and then acts on it. Work what you gained into the place where it belongs: a better sentence, a line in the calculation, the source beside the figure. A section hung on at the end is nearly always the wrong place. For all that comes in, take out what he can do without. Never that by which he can check the main figure: from his own figures to the conclusion, one line per step, together in one place, so that he can follow it with a pencil. A case that did not happen, another figure that might have come out or a warning that fits everything does not come in at all, and nothing makes the main conclusion look less certain than it is. The first result has ${length.first} characters; above ${length.most} the check asks what each passage is good for.
 7. Go on until your checks find nothing and nothing on the list is worth its points any more. If you find nothing to improve, leave the result as it is. That is an honest answer.
 
 ## How to hand it in
@@ -135,9 +137,11 @@ ${taskSection(task)}
 - ${dir}/files/: every file of the result, those you left alone included.
 - ${dir}/log.json: what you found and did, for whoever learns from it, the most important first, at most 6:
 \`\`\`json
-{ "faults": [{ "fault": "what was wrong", "cause": "why it came to that", "change": "what you did", "found_by": "the check that showed it" }] }
+{ "faults": [{ "fault": "what was wrong", "cause": "why it came to that", "change": "what you did", "found_by": "the check that showed it" }],
+  "added": [{ "claim": "its first words, copied exactly from answer.md", "source": "page", "ref": "the address you opened" }] }
 \`\`\`
   With nothing changed, \`faults\` is an empty list.
+  \`added\`: every fact that stands in your answer, but neither in the task nor in the first result. \`source\` is ${SOURCES}, or \`open\` when the answer itself says that it is not settled. An empty list when nothing came in.
 ${RULES}
 
 ${closing(check, "the answer and the log")}`;
@@ -393,12 +397,24 @@ const levelsPart = (criteria) =>
     : "";
 
 /** For whom the answer is, and what more of it costs. */
-const READER = ` The reader has two minutes and will act on what he reads. What he could do without costs points, and nothing is gained by it: a case that did not happen, another figure that might have come out, a warning that fits everything, the same thing said twice. A passage that makes the main conclusion look uncertain, or shows a wrong one as possible, costs more.`;
+const READER = ` The reader has two minutes and will act on what he reads. What he could do without costs points, and nothing is gained by it (the steps by which he can check the main figure are never spare): a case that did not happen, another figure that might have come out, a warning that fits everything, the same thing said twice. A passage that makes the main conclusion look uncertain, or shows a wrong one as possible, costs more.`;
 
 const sparePart = (criteria, each) =>
   criteria.some((c) => c.levels)
     ? `
 - \`spare\`: ${each ? "for each letter " : ""}a list of the passages this user could do without, however correct they are: \`{ "criterion": 0, "part": "its first words", "clouds": false }\`. \`criterion\` is the number of the criterion in levels the passage was written for, or the nearest one, \`clouds\` whether it makes the main conclusion look uncertain. An empty list when he needs all of it. Test each section: cut it in thought; would he do anything differently?`
+    : "";
+
+/** What stands on nothing, and whether the way to the main figure is there. */
+const claimsPart = (criteria, dir, each) =>
+  criteria.some((c) => c.levels)
+    ? `
+- \`unsupported\`: ${each ? `${dir}/differences.json has for each letter the statements that do not stand in every answer. Go through all of them; \`never_opened\` there names claims whose author cites a page he never opened. For each letter list` : "a list of"} the facts (a rule, a tax, a price, a deadline, what is customary) that are given as certain and that you cannot hold against a source: \`{ "criterion": 0, "part": "its first words", "wrong": false, "why": "one sentence" }\`. Look up the ones he would act on. \`wrong\` is \`true\` when a source says otherwise. \`criterion\` as for \`spare\`. What the task states, what follows from it by arithmetic and what the answer itself calls open are none. Such a claim costs more than its absence: he acts on it.`
+    : "";
+const stepsPart = (criteria, each) =>
+  criteria.some((c) => c.levels) && asksForFigure(criteria)
+    ? `
+- \`steps\`: ${each ? "for each letter " : ""}\`shown\`: can he check the main figure himself, because the answer leads from his own figures to it line by line in one place? Figures scattered over the text do not count. \`where\`: the first words of that place.`
     : "";
 
 /** The one thing to improve that everybody who scores has to name; a last level depends on it. */
@@ -432,7 +448,7 @@ Run \`${check}\`. ${measured ? "It" : "When part 1 is complete it"} puts the ans
 3. For what failed, name the cause: which step of the work was skipped or done wrong. Not the correct figure, not advice.${causesPart(criteria)}
 
 ## How to hand it in
-Fill in ${dir}/review.json, which part 1 leaves in your folder: \`pass\` and \`why\` (your evidence, one sentence) for every check, and \`causes\`: one short sentence per cause, the most costly first, at most 4, an empty list when nothing failed.${sparePart(criteria)}${improvePart(criteria)}
+Fill in ${dir}/review.json, which part 1 leaves in your folder: \`pass\` and \`why\` (your evidence, one sentence) for every check, and \`causes\`: one short sentence per cause, the most costly first, at most 4, an empty list when nothing failed.${sparePart(criteria)}${claimsPart(criteria, dir)}${stepsPart(criteria)}${improvePart(criteria)}
 ${languageRule(lang)}
 ${RULES}
 
@@ -559,7 +575,7 @@ Run \`${check}\`. ${measured ? "It" : "When part 1 is complete it"} puts the ans
 
 ## How to hand it in
 Fill in ${dir}/scores.json, which part 1 leaves in your folder:
-- for every check \`true\` or \`false\` under each letter, and in \`why\`, under the same letter, one short sentence: the place that shows it, or what is missing there.${sparePart(criteria, true)}${improvePart(criteria, true)}${
+- for every check \`true\` or \`false\` under each letter, and in \`why\`, under the same letter, one short sentence: the place that shows it, or what is missing there.${sparePart(criteria, true)}${claimsPart(criteria, dir, true)}${stepsPart(criteria, true)}${improvePart(criteria, true)}${
     causes
       ? `
 - \`causes\`: for each letter, why it lost points: which step of the work was skipped or done wrong, at most 4 short sentences, the most costly first, an empty list when it lost none. Not the correct figure, not advice.${causesPart(criteria, true)}`

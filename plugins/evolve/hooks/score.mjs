@@ -211,15 +211,19 @@ const musts = (criteria) =>
   criteria.flatMap((c, i) => (c.mandatory || settledKey(c).length > 0 ? [i] : []));
 
 /**
- * Whether one judge finds `fresh` better than `old`: more points, the key conclusion right, and
- * nothing lost on what must hold, which then is in `lost`.
+ * Whether one judge finds `fresh` better than `old`: more points, the key conclusion right, the
+ * way to the main figure still there, and nothing lost on what must hold, which then is in `lost`.
  */
 export function gained(criteria, old, fresh) {
   const lost = musts(criteria)
     .filter((i) => fresh.points[i] < old.points[i])
     .map((i) => criteria[i].name);
   return {
-    better: fresh.total > old.total && fresh.key !== false && lost.length === 0,
+    better:
+      fresh.total > old.total &&
+      fresh.key !== false &&
+      !(old.steps === true && fresh.steps === false) &&
+      lost.length === 0,
     lost,
   };
 }
