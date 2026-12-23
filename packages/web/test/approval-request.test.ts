@@ -4,7 +4,8 @@
  * - Given a command of several lines, then each of them is there, blanks included, in a box.
  * - Given any tool, then every argument is there with its whole value: a path is never
  *   shortened, and neither are a plugin's nested arguments.
- * - Given the model described the call, then that comes apart from what runs.
+ * - Given the model described the call, then that comes apart from what runs, in a box if it is
+ *   long, whether in lines or in one.
  * - Given characters nobody would see, in a value or in the description, then they are
  *   counted; given none, the count is zero.
  * - Given the server says a path leads outside the workspace, then the place it leads to is given.
@@ -61,6 +62,13 @@ describe("shownRequest", () => {
       { argument: "file_path", path: "/srv/a\u202etxt" },
     ]);
     expect(odd.outside).toEqual([{ path: "/srv/a<U+202E>txt", moved: false }]);
+  });
+
+  it("puts a long description in a box", () => {
+    const boxed = (description: string) =>
+      shown("exec_command", { cmd: "ls", description }).saidBoxed;
+    expect(["List the files", "a\nb\nc"].map(boxed)).toEqual([false, false]);
+    expect(["a\nb\nc\nd", "a word ".repeat(40)].map(boxed)).toEqual([true, true]);
   });
 
   it("names what the call gives twice", () => {
@@ -120,6 +128,7 @@ describe("shownRequest", () => {
     expect(shownRequest("list", "{}")).toEqual({
       parts: [],
       said: null,
+      saidBoxed: false,
       outside: [],
       repeated: "",
       hidden: 0,

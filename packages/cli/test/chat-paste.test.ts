@@ -160,6 +160,9 @@ describe("chat: a paste while a Task runs", () => {
       toolCall: toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "c1" }),
     });
     await question();
+    // A second after the paste, once the question was read: sooner the keys are the message's.
+    const now = Date.now();
+    vi.spyOn(Date, "now").mockReturnValue(now + 1000);
     // `y` and Enter arrive as two keystrokes, as a person types them.
     tty.type("y");
     await new Promise((resolve) => setImmediate(resolve));
