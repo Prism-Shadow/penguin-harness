@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `session`, `server`, `web`
+- **PR:** [#2388](https://github.com/Prism-Shadow/penguin-harness/pull/2388)
 
 [中文版](2026-12-23-message-permission-shown.zh.md)
 
