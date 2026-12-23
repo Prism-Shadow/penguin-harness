@@ -49,8 +49,9 @@ async function project(page, user, count) {
   return ids;
 }
 
-/** Opens every conversation of `ids` from the sidebar, one after the other. */
+/** Opens every conversation of `ids` from the sidebar, one after the other; it folds a long list. */
 async function visit(page, ids) {
+  await page.getByRole("button", { name: /^Show \d+ more chats?$/ }).click();
   for (const id of ids) {
     await row(page, id).click();
     await expect(page).toHaveURL(new RegExp(id));
