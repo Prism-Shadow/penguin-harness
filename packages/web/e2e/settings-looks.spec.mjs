@@ -8,6 +8,7 @@
 import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
+import { watchSocket } from "./api-socket.mjs";
 
 const BASE = process.env.BASE_URL;
 const THEMES = ["modern", "geek", "github", "doodle"];
@@ -790,6 +791,133 @@ for (const width of [1440, 390]) {
       if (found.length > 0) moved[path] = found;
     }
     expect(moved).toEqual({});
+  });
+}
+
+const NOTHING = {
+  traces: 0,
+  agentState: 0,
+  workspaces: 0,
+  scratchpads: 0,
+  caches: 0,
+  logs: 0,
+  plugins: 0,
+  other: 0,
+};
+const MB = 1024 ** 2;
+/** What the server says of storage before its first measurement has ended, and after it. */
+function storageAnswers({ admin, categories, bytes }) {
+  const project = (projectId, bytes, agents) => ({
+    projectId,
+    name: projectId,
+    path: `/Users/someone/.penguin/data/${projectId}`,
+    bytes,
+    categories: { ...NOTHING, traces: bytes },
+    agents: agents.map((name) => ({ agentId: name, name, bytes: MB, categories: NOTHING })),
+  });
+  const usage = {
+    measuredAt: new Date(Date.now() - 180_000).toISOString(),
+    measuring: false,
+    bytes,
+    categories,
+    // The largest comes last by name, so an order shown before the sizes would change.
+    projects: [
+      project("website", 700 * MB, ["Writer"]),
+      project("default_project", 300 * MB, ["General Agent"]),
+      project("empty", 0, []),
+    ],
+    ...(admin && {
+      server: {
+        root: "/Users/someone/.penguin/data",
+        bytes,
+        categories,
+        otherProjects: { count: 2, bytes: 5 * MB },
+        entries: [{ name: "web.db", category: "other", bytes: MB }],
+      },
+    }),
+  };
+  const unknown = (of) => ({ ...of, bytes: 0, categories: NOTHING });
+  const unmeasured = {
+    ...unknown(usage),
+    measuredAt: null,
+    measuring: true,
+    projects: usage.projects
+      .map((p) => ({ ...unknown(p), agents: [] }))
+      .sort((a, b) => (a.projectId < b.projectId ? -1 : 1)),
+    ...(admin && {
+      server: { ...unknown(usage.server), otherProjects: { count: 2, bytes: 0 }, entries: [] },
+    }),
+  };
+  return { unmeasured, usage };
+}
+const EVERY_KIND = Object.fromEntries(Object.keys(NOTHING).map((k, i) => [k, (i + 1.5) * 27 * MB]));
+const ONE_KIND = { ...NOTHING, other: 12 * MB };
+
+/** A first measurement that ends without one. */
+const FAILS = null;
+const FAILURE =
+  "EACCES: permission denied, scandir '/Users/someone/.penguin/data/website/a-folder-with-a-long-name'";
+for (const [who, looks, categories] of [
+  ["an admin", { width: 1440 }, EVERY_KIND],
+  ["an admin", { width: 390 }, EVERY_KIND],
+  ["an admin", { width: 390, lang: "en", textSize: "xl" }, EVERY_KIND],
+  ["an admin", { width: 1440, lang: "en" }, ONE_KIND],
+  ["a member", { width: 1440, textSize: "xl" }, EVERY_KIND],
+  ["a member", { width: 390 }, ONE_KIND],
+  ["an admin", { width: 390 }, FAILS],
+  ["a member", { width: 1440, textSize: "xl" }, FAILS],
+  ["an admin", { width: 390, lang: "en", textSize: "xl" }, ONE_KIND],
+  ["an admin", { width: 390, lang: "en", textSize: "xl" }, FAILS],
+  ["an admin", { width: 560, lang: "en" }, ONE_KIND],
+]) {
+  const kinds =
+    categories === FAILS
+      ? "none, it fails"
+      : categories === ONE_KIND
+        ? "one kind of file"
+        : "every kind of file";
+  test(`the storage sizes arrive where their place was kept (${who}, ${Object.values(looks).join(" ")}, ${kinds})`, async ({
+    page,
+  }) => {
+    const { unmeasured, usage } = storageAnswers({
+      admin: who === "an admin",
+      categories: categories ?? NOTHING,
+      // The widest figure and a narrow one: neither may move what stands beside or under it.
+      bytes: (categories === EVERY_KIND ? 1000.5 : 12) * MB,
+    });
+    const answer =
+      categories === FAILS ? { ...unmeasured, measuring: false, error: FAILURE } : usage;
+    const socket = await watchSocket(page);
+    const { promise: ended, resolve: end } = Promise.withResolvers();
+    socket.answer("GET", "/api/me/storage", { status: 200, body: unmeasured });
+    socket.answer("GET", "/api/me/storage?wait=1", async () => {
+      await ended;
+      return { status: 200, body: answer };
+    });
+    await open(page, "conversations", { height: 4000, ...looks });
+    const boxes = () =>
+      page.evaluate((root) => {
+        const all = document.querySelectorAll(
+          `${root} [data-slot=inset-group], ${root} [data-slot=inset-group-label], ${root} [data-slot=item]`,
+        );
+        return [...all].map((el) => {
+          const { top, height } = el.getBoundingClientRect();
+          return [Math.round(top), Math.round(height)];
+        });
+      }, PAGE);
+    const waiting = page.locator(`${PAGE} [data-slot=skeleton]`);
+    await expect(waiting.first()).toBeVisible();
+    await expect(page.locator(`${PAGE} [data-settings-anchor=temporary-files]`)).toBeVisible();
+    const before = await boxes();
+    end();
+    await expect(waiting).toHaveCount(0);
+    if (categories === FAILS) {
+      const alert = page.locator(`${PAGE} [role=alert]`);
+      await expect(alert).toContainText("EACCES");
+      expect(await alert.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    } else await expect(page.getByRole("button", { name: "website", exact: true })).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(await boxes()).toEqual(before);
   });
 }
 
