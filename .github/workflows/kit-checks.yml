@@ -36,6 +36,9 @@ jobs:
           - suite: Web 2
             shard: 2/2
             build: javascript
+          - suite: What the owner sees
+            build: javascript
+            web-chromium: true
     env:
       PENGUIN_BUILD_JS_ONLY: ${{ matrix.build == 'javascript' && '1' || '' }}
     steps:
@@ -44,7 +47,7 @@ jobs:
         with:
           build: ${{ matrix.build && '@prismshadow/penguin-server...,./plugins/**' || '' }}
           # It downloads while the build runs.
-          alongside: ${{ matrix.chromium && 'bash scripts/install-playwright-browsers.sh @prismshadow/penguin-ui-gallery chromium' || '' }}
+          alongside: ${{ matrix.chromium && 'bash scripts/install-playwright-browsers.sh @prismshadow/penguin-ui-gallery chromium' || matrix.web-chromium && 'bash scripts/install-playwright-browsers.sh @prismshadow/penguin-web chromium' || '' }}
 
       - name: Verify styles, public imports and Kit budgets
         if: matrix.suite == 'Kit and docs'
@@ -86,10 +89,23 @@ jobs:
         if: matrix.suite == 'Types and app'
         run: pnpm --filter @prismshadow/penguin-ui test
 
-      # Its last step refuses CSS it cannot place; only the production build takes it.
+      # Its last step refuses CSS it cannot place; only the production build takes it. The run
+      # makes it once, here, where the browser specs below use it.
       - name: Build the Web App for production
-        if: matrix.suite == 'Types and app'
+        if: matrix.suite == 'What the owner sees'
         run: pnpm --filter @prismshadow/penguin-web build
+
+      # Faults a person notices at once: something jumps, blinks, trembles, is cut or loses the
+      # keyboard. The list, with what a red spec means and which known faults are being repaired
+      # where, is packages/web/e2e/owner-sees.mjs; the run's summary says what broke in its words.
+      # The whole of packages/web/e2e runs on main's nightly only.
+      - name: Look at the app as a person does
+        if: matrix.suite == 'What the owner sees'
+        env:
+          SKIP_BUILD: "1"
+        run: |
+          specs=$(node packages/web/e2e/owner-sees.mjs)
+          pnpm --filter @prismshadow/penguin-web test:e2e $specs --retries=1 --trace=on-first-retry --reporter=list,./e2e/owner-sees-reporter.mjs
 
       - name: Build Gallery
         if: matrix.suite == 'Gallery'
@@ -112,5 +128,16 @@ jobs:
         with:
           name: gallery-diagnostics
           path: packages/ui-gallery/test-results
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Preserve what the browser showed
+        if: ${{ !cancelled() && matrix.suite == 'What the owner sees' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: owner-sees-diagnostics
+          path: |
+            packages/web/test-results/
+            packages/web/e2e-logs/
           if-no-files-found: ignore
           retention-days: 7
