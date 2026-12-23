@@ -124,7 +124,9 @@ describe.each(Object.entries(LEAVING))("%s right after a key", (_name, leave) =>
   it("does not bring back the text of a message that has gone", async () => {
     await openConversation();
     await now(() => draft.onTextChange("Sent"));
-    await now(() => draft.discard());
+    const sent = { sentAt: "2026-12-23T10:00:00.000Z", text: "Sent", skills: [], attachments: [] };
+    const left = () => ({ text: "", skills: [], references: [] });
+    await now(() => draft.discard({ ...sent, left }));
     await now(leave);
     expect(loadDraft(CONVERSATION).text).toBeUndefined();
   });
