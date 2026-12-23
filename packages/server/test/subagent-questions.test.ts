@@ -9,13 +9,14 @@
  *   decided; allowed then, the command runs.
  * - The same when the parent's call has waited its time and hands the turn back.
  * - Given two subagents whose calls have the same id (a provider without ids is given the
- *   function's name), both questions stay open; an answer says which one it means, and one that
- *   does not is refused (409), also once only one of them is left: its giver saw the other.
+ *   function's name), both questions stay open; an answer names the one it means by the question's
+ *   own id, and one that does not is refused (409), also once only one of them is left: its giver
+ *   saw the other.
  * - Given the Session's own call and its subagent's under one id, the own call answered twice (two
  *   pages, or a page and a terminal) never answers the subagent's.
  * - Whatever the order of the answers, each of them given twice at once and one without a name
  *   between them, the command that was allowed runs once and the refused one never. An answer
- *   without a name, as a page or a terminal from before `origin` sends it, says what to do.
+ *   without a name, as a page or a terminal from before the id sends it, says what to do.
  * - Given a run that is stopped while its subagent waits, the question is gone from the list, the
  *   count and every page (`approval_closed`), an answer to it finds nothing (404), and the
  *   subagent's record says it was stopped, not that a person refused.
@@ -122,8 +123,11 @@ describe("a subagent's open question", { timeout: 60_000 }, () => {
     ).toBe(202);
   const pending = (id = parent) => t.deps.manager.pendingApprovals(id);
   const ofChild = () => pending().filter((p) => (p.origin?.length ?? 0) > 0);
-  const answer = (callId: string, decision: "allow" | "deny", id = parent, origin?: string[]) =>
-    api.post(`/api/sessions/${id}/approvals/${callId}`, { decision, origin });
+  const answer = (callId: string, decision: "allow" | "deny", session = parent, id?: string) =>
+    api.post(`/api/sessions/${session}/approvals/${callId}`, { decision, id });
+  /** The id of the question that this Session's page shows for a subagent's call, or for its own. */
+  const questionOf = (child?: string, session = parent): string =>
+    pending(session).find((p) => p.origin?.[0] === child)!.id;
   /** Sends `text`, lets the subagent start, and waits until it asks. Its Session's id. */
   const untilItAsks = async (text: string): Promise<string> => {
     const before = ofChild().map((p) => p.origin![0]!);
@@ -191,17 +195,18 @@ describe("a subagent's open question", { timeout: 60_000 }, () => {
     const unnamed = await answer("toolu_same", "allow");
     expect(unnamed.status).toBe(409);
     expect(await unnamed.json()).toMatchObject({ error: { code: "approval_ambiguous" } });
-    expect((await answer("toolu_same", "allow", parent, ["session-ghost"])).status).toBe(404);
+    expect((await answer("toolu_same", "allow", parent, "no-such-question")).status).toBe(404);
     expect(pending()).toHaveLength(2);
 
-    expect((await answer("toolu_same", "allow", parent, [second])).status).toBe(204);
+    expect((await answer("toolu_same", "allow", parent, questionOf(second))).status).toBe(204);
     await idle(second);
     expect(await recordOf(second)).toContain("it-ran\\n");
     expect(ofChild().map((p) => p.origin)).toEqual([[first]]);
     // Whoever answers without a name now may still mean the one that is gone.
     expect((await answer("toolu_same", "allow")).status).toBe(409);
     expect(ofChild().map((p) => p.origin)).toEqual([[first]]);
-    // From the subagent's own page its call is the Session's own.
+    // Its own page shows the same question, and it is the only one there.
+    expect(questionOf(undefined, first)).toBe(questionOf(first));
     expect((await answer("toolu_same", "deny", first)).status).toBe(204);
     await idle(first);
     expect(await recordOf(first)).toContain("denied by user");
@@ -233,12 +238,13 @@ describe("a subagent's open question", { timeout: 60_000 }, () => {
   it("is never answered by a second answer to the Session's own call of the same id", async () => {
     const child = await bothAsk();
     expect((await answer("toolu_same", "allow")).status).toBe(409);
-    expect((await answer("toolu_same", "deny", parent, [])).status).toBe(204);
-    expect((await answer("toolu_same", "allow", parent, [])).status).toBe(404);
+    const own = questionOf();
+    expect((await answer("toolu_same", "deny", parent, own)).status).toBe(204);
+    expect((await answer("toolu_same", "allow", parent, own)).status).toBe(404);
     expect((await answer("toolu_same", "allow")).status).toBe(409);
     expect(pending().map((p) => p.origin)).toEqual([[child]]);
     expect(await recordOf(child)).not.toContain("approval_decision");
-    expect((await answer("toolu_same", "deny", parent, [child])).status).toBe(204);
+    expect((await answer("toolu_same", "deny", parent, questionOf(child))).status).toBe(204);
     await idle(child);
     await idle(parent);
   });
@@ -250,10 +256,10 @@ describe("a subagent's open question", { timeout: 60_000 }, () => {
     { allowed: "subagent", first: "subagent" },
   ])("runs only what was allowed: $allowed, answered first: $first", async (given) => {
     const child = await bothAsk();
-    const origins = { own: [] as string[], subagent: [child] };
+    const ids = { own: questionOf(), subagent: questionOf(child) };
     const twice = async (who: "own" | "subagent") => {
       const decision = given.allowed === who ? "allow" : "deny";
-      const both = [0, 1].map(() => answer("toolu_same", decision, parent, origins[who]));
+      const both = [0, 1].map(() => answer("toolu_same", decision, parent, ids[who]));
       expect((await Promise.all(both)).map((res) => res.status).sort()).toEqual([204, 404]);
     };
     const unnamed = async (status: number) => {
@@ -291,14 +297,14 @@ describe("a subagent's open question", { timeout: 60_000 }, () => {
   });
 
   /** Nothing is left to answer, anywhere, and nobody is named as the one who refused. */
-  const isGone = async (child: string, onChildPage: ServerEvent[]) => {
+  const isGone = async (child: string, onChildPage: ServerEvent[], id: string) => {
     await waitFor(() => pending().length === 0, 20_000);
     expect(pending(child)).toEqual([]);
     expect(closed()).toEqual([
-      { type: "approval_closed", toolCallId: "toolu_same", origin: [child] },
+      { type: "approval_closed", id, toolCallId: "toolu_same", origin: [child] },
     ]);
     expect(onChildPage.filter((e) => e.type === "approval_closed")).toEqual([
-      { type: "approval_closed", toolCallId: "toolu_same" },
+      { type: "approval_closed", id, toolCallId: "toolu_same" },
     ]);
     expect((await answer("toolu_same", "allow")).status).toBe(404);
     await idle(child);
@@ -312,9 +318,10 @@ describe("a subagent's open question", { timeout: 60_000 }, () => {
   it("goes with the run that is stopped", async () => {
     const child = await untilItAsks("spawn");
     const onChildPage = listen(child);
+    const id = questionOf(child);
     expect((await api.post(`/api/sessions/${parent}/abort`)).status).toBe(202);
     await idle(parent);
-    await isGone(child, onChildPage);
+    await isGone(child, onChildPage, id);
   });
 
   it("goes with the run, and the parent's page hears how the subagent ended", async () => {
@@ -338,8 +345,9 @@ describe("a subagent's open question", { timeout: 60_000 }, () => {
     const child = await untilItAsks("spawn aside");
     await idle(parent);
     const onChildPage = listen(child);
+    const id = questionOf(child);
     expect((await api.post(`/api/sessions/${child}/abort`)).status).toBe(202);
-    await isGone(child, onChildPage);
+    await isGone(child, onChildPage, id);
   });
 
   it.each([
@@ -359,12 +367,14 @@ describe("a subagent's open question", { timeout: 60_000 }, () => {
   it("is not the next question of the same subagent, even with one id for both", async () => {
     const child = await untilItAsks("spawn aside");
     await idle(parent);
+    const first = questionOf(child);
     expect((await api.post(`/api/sessions/${child}/abort`)).status).toBe(202);
     await idle(child);
     await send(child, "run it");
     await waitFor(() => pending(child).length === 1, 20_000);
     // The answer to the first, sent late.
-    expect((await answer("toolu_same", "allow", child, [])).status).toBe(404);
+    expect((await answer("toolu_same", "allow", child, first)).status).toBe(404);
+    expect((await answer("toolu_same#2", "allow", child, first)).status).toBe(404);
     expect(pending(child)[0]!.toolCall.payload.tool_call_id).toBe("toolu_same#2");
     expect((await api.post(`/api/sessions/${child}/abort`)).status).toBe(202);
     await idle(child);

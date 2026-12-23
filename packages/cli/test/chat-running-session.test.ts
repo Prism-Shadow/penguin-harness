@@ -347,14 +347,14 @@ describe("chat --resume on a Session that is still running", () => {
       toolCallId: "c1",
     });
     const session = runningSession([call]);
-    server.pendingApprovals = [{ type: "approval_request", toolCall: call }];
+    server.pendingApprovals = [{ type: "approval_request", id: "question-1", toolCall: call }];
     const chat = startChat(["--resume", "cec67b17"]);
     await vi.waitFor(() => expect(chat.printed()).toContain(t.approvePrompt("deny")));
     chat.type(`${line}\n`);
     await vi.waitFor(() =>
       expect(
         server.requests.find((r) => r.method === "POST" && r.path.endsWith("/approvals/c1"))?.body,
-      ).toEqual({ decision, origin: [] }),
+      ).toEqual({ decision, id: "question-1" }),
     );
     await endAndExit(chat, session);
   });
@@ -370,6 +370,7 @@ describe("chat --resume on a Session that is still running", () => {
     for (const origin of [["first"], ["second"]]) {
       server.emitServerEvent(SESSION_ID, {
         type: "approval_request",
+        id: `of ${origin[0]}`,
         toolCall: toolCall({
           name: "exec_command",
           arguments: `{"cmd":"echo ${origin[0]}"}`,
@@ -416,7 +417,7 @@ describe("chat --resume on a Session that is still running", () => {
     expect(chat.printed()).toContain(t.approveUnclear());
     expect(answers).toEqual([]);
     chat.type("n\r");
-    await vi.waitFor(() => expect(answers).toEqual([{ decision: "deny", origin: ["second"] }]));
+    await vi.waitFor(() => expect(answers).toEqual([{ decision: "deny", id: "of second" }]));
     expect(steerTexts(session)).toEqual([]);
     await vi.waitFor(() => expect(chat.printed()).toMatch(/> Steer why(\x1b\[\d+G)?$/));
     chat.type("\x15"); // Ctrl-U empties the line

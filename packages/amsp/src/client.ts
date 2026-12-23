@@ -96,6 +96,11 @@ const originKey = (origin: MessageOrigin[] | undefined): string => origin?.join(
 const approvalKey = (origin: MessageOrigin[] | undefined, toolCallId: string): string =>
   `${originKey(origin)} ${toolCallId}`;
 
+const asAnswer = (decision: ApprovalAnswer, id: string | undefined): ApprovalRequest => ({
+  decision,
+  ...(id !== undefined ? { id } : {}),
+});
+
 type Outcome = { ok: true } | { ok: false; error: unknown };
 
 const END: IteratorResult<AmspRecord> = { value: undefined, done: true };
@@ -235,7 +240,7 @@ class ApprovalLoop {
       try {
         await this.#transport.post(
           approvalPath(sessionId, approval.tool_call.tool_call_id),
-          { decision, origin: approval.origin ?? [] } satisfies ApprovalRequest,
+          asAnswer(decision, approval.id),
           { signal: this.#runSignal },
         );
       } catch (err) {
@@ -496,18 +501,15 @@ export class AgentClient {
 
   /**
    * Answers a pending approval; an {@link AmspHttpError} `approval_not_found` when it was already
-   * decided. `origin` is the approval's own, `[]` when it has none; without it, an answer under
-   * an id that several calls have used is refused (`approval_ambiguous`).
+   * decided. `id` is the approval's own; without it, an answer is refused once there was a second
+   * question under this `tool_call_id` (`approval_ambiguous`).
    */
   async approve(
     sessionId: string,
     toolCallId: string,
     decision: ApprovalAnswer,
-    origin?: MessageOrigin[],
+    id?: string,
   ): Promise<void> {
-    await this.#transport.post(approvalPath(sessionId, toolCallId), {
-      decision,
-      ...(origin !== undefined ? { origin } : {}),
-    } satisfies ApprovalRequest);
+    await this.#transport.post(approvalPath(sessionId, toolCallId), asAnswer(decision, id));
   }
 }

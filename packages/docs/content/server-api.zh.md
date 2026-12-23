@@ -1111,9 +1111,9 @@ type TaskInputPart =
 // POST /api/sessions/:sessionId/approvals/:toolCallId
 interface ApprovalDecisionRequest {
   decision: "allow" | "deny";
-  // 所指的是谁的调用：子 Agent 的与它的 approval_request 一致，Session 自己的传 []。
-  // 省略时：以该 id 请求过审批的调用方始终只有一个才接受，否则返回 409 approval_ambiguous
-  origin?: string[];
+  // 所回答的问题：它的 approval_request 的 id。省略时：以该 toolCallId 只提过一个问题才接受，
+  // 否则返回 409 approval_ambiguous
+  id?: string;
 }
 ```
 
@@ -1491,8 +1491,8 @@ Agent 在一轮中的第一条浏览器命令会为它的 Session 开始一份�
 
 ```ts
 export type ServerEvent =
-  | { type: "approval_request"; toolCall: AmspRecord<ToolCallPayload>; origin?: string[] }
-  | { type: "approval_closed"; toolCallId: string; origin?: string[] }
+  | { type: "approval_request"; id: string; toolCall: AmspRecord<ToolCallPayload>; origin?: string[] }
+  | { type: "approval_closed"; id: string; toolCallId: string; origin?: string[] }
   | {
       type: "task_state";
       state: "idle" | "running" | "compacting";
@@ -1557,7 +1557,7 @@ export type ServerEvent =
 | `org_budget` | 员工的预算进入警告、暂停或恢复状态 |
 
 - `approval_request` 覆盖 `always-ask` 模式下的每个调用，以及 `read-only` 模式下带 `rw` 或未知权限的调用。待处理的审批会在重连时重新发送。
-- `approval_closed` 结束一个没有得到回答的 `approval_request`：提问的运行已停止，或审批模式改变后由新模式回答了子 Agent 的调用。得到回答的审批则以 `approval_decision` 记录结束。子 Agent 的调用在它自己的流上也会收到这两个事件，不带它的 `origin`。
+- `approval_closed` 结束一个没有得到回答的 `approval_request`：提问的运行已停止。改变审批模式不会回答已经打开的问题。得到回答的审批则以 `approval_decision` 记录结束。子 Agent 的调用在它自己的流上也会收到这两个事件，不带它的 `origin`。
 - `task_state` 还携带排队的后续消息数量（`queued`）、仍在等待投递的插话消息（`pendingSteering`）、运行结束时没能投递的插话消息（`returnedSteering`）、排队的后续消息本身（`pendingFollowUps`）以及活跃的子 Agent（`subagents`）。字段缺失表示没有。
 - `session_title` 发送到 Session 的通道，以及 Project 所有者和成员的用户通道。
 - `session_state` 用 `sessionId` 指明是哪个 Session、用 `projectId` 指明所属 Project，因此 Session 列表的每一行都能保持实时，而不只是客户端当前打开的那个会话；列表还能据此认出本 Project 中自己尚未持有的 Session，再按 id 单独拉取；Web App 的侧边栏只在该 Session 为活跃时才显示这一行。事件携带重绘这一行所需的字段，无需重新拉取：刚写入的 `lastActiveAt`，以及 `hasTrace`。状态为 `running` 或 `compacting` 时 `hasTrace` 必为 true，因为正在运行的 Session 必然已经启动过 Task。它发送到 Project 所有者和成员的用户通道。

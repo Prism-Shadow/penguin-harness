@@ -1111,9 +1111,9 @@ type TaskInputPart =
 // POST /api/sessions/:sessionId/approvals/:toolCallId
 interface ApprovalDecisionRequest {
   decision: "allow" | "deny";
-  // Whose call is meant: a subagent's as its approval_request names it, [] for the Session's own.
-  // Omitted: taken while one single caller has asked under this id, else 409 approval_ambiguous
-  origin?: string[];
+  // The question that is answered: the id of its approval_request. Omitted: taken while only one
+  // question was ever asked under this toolCallId, else 409 approval_ambiguous
+  id?: string;
 }
 ```
 
@@ -1491,8 +1491,8 @@ Default (unnamed) SSE events carry raw AMSP records as single-line JSON: the sam
 
 ```ts
 export type ServerEvent =
-  | { type: "approval_request"; toolCall: AmspRecord<ToolCallPayload>; origin?: string[] }
-  | { type: "approval_closed"; toolCallId: string; origin?: string[] }
+  | { type: "approval_request"; id: string; toolCall: AmspRecord<ToolCallPayload>; origin?: string[] }
+  | { type: "approval_closed"; id: string; toolCallId: string; origin?: string[] }
   | {
       type: "task_state";
       state: "idle" | "running" | "compacting";
@@ -1557,7 +1557,7 @@ export type ServerEvent =
 | `org_budget` | An employee's budget was warned, paused or resumed |
 
 - `approval_request` covers every call under `always-ask`, and calls with `rw` or unknown permission under `read-only`. Pending approvals are sent again on reconnect.
-- `approval_closed` ends an `approval_request` that got no answer: the run that asked was stopped, or a changed approval mode answered a subagent's call. An answered one ends with its `approval_decision` record instead. For a subagent's call both are also sent on the subagent's own stream, without its `origin`.
+- `approval_closed` ends an `approval_request` that got no answer: the run that asked was stopped. A changed approval mode does not answer an open question. An answered one ends with its `approval_decision` record instead. For a subagent's call both are also sent on the subagent's own stream, without its `origin`.
 - `task_state` also carries the number of queued follow-ups (`queued`), the steering messages still waiting for delivery (`pendingSteering`), steering that the run ended without delivering (`returnedSteering`), the queued follow-ups themselves (`pendingFollowUps`) and the live subagent children (`subagents`). An absent field means none.
 - `session_title` is sent on the Session's channel and on the user channels of the Project's owner and members.
 - `session_state` names the Session by `sessionId` and its Project by `projectId`, so every row of a Session list stays live, not only the conversation a client has open, and a list can tell a Session of its own Project that it holds no row for, which it can then fetch by id; the Web App's sidebar shows that row only if the Session is active. It carries the row fields needed to redraw the row without refetching: `lastActiveAt` as just stamped, and `hasTrace`, which is true whenever the state is `running` or `compacting`, because a running Session has by definition started a Task. It is sent to the user channels of the Project's owner and members.

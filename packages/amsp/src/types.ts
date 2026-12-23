@@ -88,6 +88,8 @@ export interface SessionResponse {
 
 /** One tool call the server holds for a decision: the `tool_call` record's payload, and the child Session chain for a subagent's call. */
 export interface PendingApproval {
+  /** What the answer names; absent from a server older than it. */
+  id?: string;
   tool_call: ToolCallPayload;
   origin?: MessageOrigin[];
 }
@@ -101,11 +103,11 @@ export interface ApprovalsResponse {
 export interface ApprovalRequest {
   decision: "allow" | "deny";
   /**
-   * Whose call is meant: a subagent's as {@link PendingApproval} names it, `[]` for the main
-   * Session's own. A `tool_call_id` is unique within one Session only, so without it an answer
-   * under an id that several calls have used is refused (409 `approval_ambiguous`).
+   * The {@link PendingApproval} that is answered. A `tool_call_id` comes from the provider and can
+   * repeat, so without this an answer is refused once there was a second question under it (409
+   * `approval_ambiguous`).
    */
-  origin?: MessageOrigin[];
+  id?: string;
 }
 
 /** A history record: a record as the Trace holds it, with where it sits there (absent on a child's expanded records and on input not yet written). */

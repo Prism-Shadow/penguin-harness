@@ -614,8 +614,8 @@ export interface Approvals {
     reason?: ApprovalReason,
     signal?: AbortSignal,
   ): Promise<ApprovalDecision>;
-  /** The origins that have asked a person under this id, answered or not; `[]` is the Session's own call. */
-  askers(toolCallId: string): (readonly string[])[];
+  /** The questions asked under this `tool_call_id`, answered or not, each as its call's origin (`[]`: the Session's own). */
+  askedUnder(toolCallId: string): readonly (readonly string[])[];
   /** `origin` is the subagent whose call is meant; without it, the Session's own call. */
   decide(toolCallId: string, decision: ApprovalDecision, origin?: readonly string[]): boolean;
   denyAll(): void;
@@ -624,6 +624,11 @@ export interface Approvals {
 
 /** One pending approval, as the approval subscription replays it. */
 export interface PendingApproval {
+  /**
+   * The question's own id, made when it is asked. A `tool_call_id` comes from the provider and can
+   * repeat, so an answer names this one.
+   */
+  id: string;
   toolCall: AmspRecord<ToolCallPayload>;
   origin?: string[];
   /** Why the call asks, when the mode did not send it here (a command-policy `ask` rule). */

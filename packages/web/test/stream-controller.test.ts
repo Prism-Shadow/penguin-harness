@@ -608,6 +608,21 @@ describe("approval re-delivery (origin composite key + missing-card backfill)", 
     expect([...h.controller.pendingApprovals.keys()]).toEqual([approvalKey(["c2"], "t1")]);
   });
 
+  it("an answer to the first question about a call leaves a second one standing", async () => {
+    const h = createHarness();
+    const p = h.controller.load();
+    const tc = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "t1" });
+    h.resolveLoad([at(tc, "2026-07-05T00:00:00.000Z")]);
+    await p;
+    const key = approvalKey(undefined, "t1");
+    h.controller.handleServer({ type: "approval_request", id: "first", toolCall: tc });
+    h.controller.handleServer({ type: "approval_request", id: "second", toolCall: tc });
+    h.controller.resolveApproval(key, "first");
+    expect(h.controller.pendingApprovals.get(key)?.id).toBe("second");
+    h.controller.resolveApproval(key, "second");
+    expect(h.controller.pendingApprovals.size).toBe(0);
+  });
+
   it("an optimistic resolveApproval stamps this end's answer time, and the later approval_decision fills approvalAtMs without moving it", async () => {
     const h = createHarness();
     const p = h.controller.load();
@@ -618,8 +633,8 @@ describe("approval re-delivery (origin composite key + missing-card backfill)", 
     });
     h.resolveLoad([at(tc, "2026-07-05T00:00:00.000Z")]);
     await p;
-    h.controller.handleServer({ type: "approval_request", toolCall: tc });
-    h.controller.resolveApproval(approvalKey(undefined, "t1"));
+    h.controller.handleServer({ type: "approval_request", id: "first", toolCall: tc });
+    h.controller.resolveApproval(approvalKey(undefined, "t1"), "first");
     const card = findToolCard(h.controller.model, undefined, "t1") as ToolCallItem;
     // The injected clock: clicking removes the pending entry a broadcast before the decision
     // event, and the card carries the moment this end answered for that whole window.

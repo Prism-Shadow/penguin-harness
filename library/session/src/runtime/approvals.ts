@@ -25,6 +25,7 @@
  * has become since.
  * Docs: /docs/tools § "Approval".
  */
+import { randomUUID } from "node:crypto";
 import type { ApprovalMode, ApprovalReason, Approvals, PendingApproval } from "../session.js";
 import type {
   ApprovalContext,
@@ -61,15 +62,8 @@ const isSameCall = (a: AmspRecord<ToolCallPayload>, b: AmspRecord<ToolCallPayloa
   a.payload.name === b.payload.name &&
   a.payload.arguments === b.payload.arguments;
 
-const asPending = ({
-  toolCall,
-  origin,
-  reason,
-}: {
-  toolCall: AmspRecord<ToolCallPayload>;
-  origin?: string[] | undefined;
-  reason?: ApprovalReason | undefined;
-}): PendingApproval => ({
+const asPending = ({ id, toolCall, origin, reason }: PendingApproval): PendingApproval => ({
+  id,
   toolCall,
   ...(origin !== undefined ? { origin } : {}),
   ...(reason !== undefined ? { reason } : {}),
@@ -78,8 +72,8 @@ const asPending = ({
 /** Pending approval registry (see `callKey`), one per Session runtime. */
 export class ApprovalRegistry implements Approvals {
   private readonly pending = new Map<string, PendingEntry>();
-  /** Who has put a call to a person under each `tool_call_id`, the ones that ended included (see `askers`). */
-  private readonly asked = new Map<string, Map<string, readonly string[]>>();
+  /** Per `tool_call_id`, whose call each question was about, the ones that ended included. */
+  private readonly asked = new Map<string, (readonly string[])[]>();
   /** Inside a multi-entry change (`wait` replacing an entry, `denyAll`, `denyMain`): reported once, at its end. */
   private batching = false;
 
@@ -98,12 +92,12 @@ export class ApprovalRegistry implements Approvals {
   }
 
   /**
-   * The origins that have asked a person under this id, `[]` for the Session's own call. An
-   * answer that names none is clear only while there is one: with a second, its giver may have
-   * seen the other's question, even one that has ended since.
+   * The questions asked so far under this `tool_call_id`, each as the origin of its call. An answer
+   * without a question's id is clear only while there is one: with a second, its giver may have
+   * seen the other, even one that has ended since.
    */
-  askers(toolCallId: string): (readonly string[])[] {
-    return [...(this.asked.get(toolCallId)?.values() ?? [])];
+  askedUnder(toolCallId: string): readonly (readonly string[])[] {
+    return this.asked.get(toolCallId) ?? [];
   }
 
   /** All currently pending approvals (for subscription replay). */
@@ -127,9 +121,8 @@ export class ApprovalRegistry implements Approvals {
     const key = callKey(toolCall.origin, toolCall.payload.tool_call_id);
     const open = this.pending.get(key);
     if (open !== undefined && isSameCall(open.toolCall, toolCall)) return open.answer;
-    const { tool_call_id: id } = toolCall.payload;
-    const askers = this.asked.get(id) ?? new Map<string, readonly string[]>();
-    this.asked.set(id, askers.set(key, toolCall.origin ?? []));
+    const { tool_call_id: callId } = toolCall.payload;
+    this.asked.set(callId, [...this.askedUnder(callId), toolCall.origin ?? []]);
     return this.batch(() => {
       open?.close();
       let resolve!: (decision: ApprovalDecision) => void;
@@ -142,6 +135,7 @@ export class ApprovalRegistry implements Approvals {
         return true;
       };
       const entry: PendingEntry = {
+        id: randomUUID(),
         toolCall,
         ...(toolCall.origin !== undefined ? { origin: toolCall.origin } : {}),
         ...(reason !== undefined ? { reason } : {}),
@@ -234,19 +228,22 @@ export function makeApprove(args: {
   unattended?: () => boolean;
 }): ApproveFn {
   const { getMode, toolPermission, registry, publishRequest, unattended } = args;
+  const openQuestion = (toolCall: AmspRecord<ToolCallPayload>): PendingApproval | undefined =>
+    registry.list().find((pending) => isSameCall(pending.toolCall, toolCall));
   const manual = (
     toolCall: AmspRecord<ToolCallPayload>,
     { reason, signal }: ApprovalContext = {},
   ): Promise<ApprovalDecision> => {
     if (unattended?.() === true) return Promise.resolve<ApprovalDecision>("deny");
     const answer = registry.wait(toolCall, reason, signal);
-    if (!signal?.aborted) publishRequest(asPending({ toolCall, origin: toolCall.origin, reason }));
+    const question = openQuestion(toolCall);
+    if (question !== undefined) publishRequest(question);
     return answer;
   };
   return async (toolCall, context) => {
     // Asked already, and still open: the pages, the terminal and the messaging bridge show it. Its
     // answer is the person's, and is asked for once.
-    if (registry.list().some((pending) => isSameCall(pending.toolCall, toolCall))) {
+    if (openQuestion(toolCall) !== undefined) {
       return registry.wait(toolCall, context?.reason, context?.signal);
     }
     const mode = getMode(toolCall);

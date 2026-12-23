@@ -256,6 +256,7 @@ describe("the CLI's prompts in a terminal", () => {
       server.onTask = (session) => {
         server.emitServerEvent(session.sessionId, {
           type: "approval_request",
+          id: "question-1",
           toolCall: toolCall({ name: "exec_command", arguments: '{"cmd":"ls"}', toolCallId: "c1" }),
         });
         return [];
@@ -279,7 +280,7 @@ describe("the CLI's prompts in a terminal", () => {
       const answer = server.requests.find(
         (r) => r.method === "POST" && r.path.endsWith("/approvals/c1"),
       );
-      expect(answer?.body).toEqual({ decision: "allow", origin: [] });
+      expect(answer?.body).toEqual({ decision: "allow", id: "question-1" });
     },
     PROCESS_TIMEOUT,
   );
@@ -296,6 +297,7 @@ describe("the CLI's prompts in a terminal", () => {
         for (const origin of [["first"], ["second"]])
           say({
             type: "approval_request",
+            id: `of ${origin[0]}`,
             toolCall: toolCall({
               name: "exec_command",
               arguments: '{"cmd":"ls"}',
@@ -322,7 +324,7 @@ describe("the CLI's prompts in a terminal", () => {
       expect(answers).toEqual([]);
       run.type("n\r");
       expect(await run.exited).toBe(0);
-      expect(answers).toEqual([{ decision: "deny", origin: ["second"] }]);
+      expect(answers).toEqual([{ decision: "deny", id: "of second" }]);
     },
     PROCESS_TIMEOUT,
   );

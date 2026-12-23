@@ -89,6 +89,8 @@ import {
 
 /** A single pending approval (keyed by approvalKey(origin, toolCallId)). */
 export interface PendingApproval {
+  /** The question's own id, which its answer names; absent from a server older than it. */
+  id?: string;
   toolCall: AmspRecord<ToolCallPayload>;
   origin?: string[];
   /** Why it asks when the approval mode did not send it (a command-policy `ask` rule). */
@@ -284,7 +286,7 @@ export interface StreamController {
   /** Register that this end clicked an approval ("manual" label, persists across resync rebuilds). */
   markLocalDecision: (toolCallId: string) => void;
   /** Remove a pending approval by its composite key (optimistic update; also removed as a fallback when the event arrives). */
-  resolveApproval: (key: string) => void;
+  resolveApproval: (key: string, id: string | undefined) => void;
   dispose: () => void;
 }
 
@@ -739,6 +741,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       case "approval_request": {
         const toolCallId = ev.toolCall.payload.tool_call_id;
         const entry: PendingApproval = { toolCall: ev.toolCall };
+        if (ev.id !== undefined) entry.id = ev.id;
         if (ev.origin) entry.origin = ev.origin;
         if (ev.reason) entry.reason = ev.reason;
         pending.set(approvalKey(ev.origin, toolCallId), entry);
@@ -1376,9 +1379,10 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     markLocalDecision: (toolCallId) => {
       registerLocalDecision(model, toolCallId);
     },
-    resolveApproval: (key) => {
+    resolveApproval: (key, id) => {
       const entry = pending.get(key);
-      if (entry === undefined) return;
+      // Another question under the same call may have come since: that one still waits.
+      if (entry === undefined || entry.id !== id) return;
       pending.delete(key);
       // The local answer time, stamped as the pending entry goes: the approval_decision event
       // that sets approvalAtMs lands a broadcast later, and in that window an elapsed-time gate

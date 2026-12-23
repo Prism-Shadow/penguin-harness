@@ -100,7 +100,6 @@ import {
   pathParam,
   positiveIntParam,
   readJson,
-  optionalStringArray,
   requireEnum,
   requireString,
   requireValidId,
@@ -1246,6 +1245,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       },
       ...deps.manager.pendingApprovals(row.sessionId).map((p) => ({
         type: "approval_request" as const,
+        id: p.id,
         toolCall: p.toolCall,
         ...(p.origin !== undefined ? { origin: p.origin } : {}),
         ...(p.reason !== undefined ? { reason: p.reason } : {}),
@@ -1611,7 +1611,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       row.sessionId,
       pathParam(c, "toolCallId"),
       decision,
-      optionalStringArray(body, "origin"),
+      optionalString(body, "id"),
     );
     if (!ok) {
       throw new HttpError(

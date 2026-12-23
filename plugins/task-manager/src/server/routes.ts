@@ -97,8 +97,8 @@ export interface TaskRouteDeps {
   removeProcess?(sessionId: string, processId: string): "removed" | "running" | "not_found";
   /** Aborts a Session's current running turn. */
   abortSession?(sessionId: string): boolean;
-  /** Denies a pending tool approval; `origin` as the approval has it, `[]` for the Session's own call. */
-  denyApproval?(sessionId: string, toolCallId: string, origin: readonly string[]): boolean;
+  /** Denies a pending tool approval; `id` is the approval's own. */
+  denyApproval?(sessionId: string, toolCallId: string, id: string): boolean;
   /** Sends an OS signal to a spawned process group / pid; defaults to `sendProcessSignal`. */
   signalPid?(pid: number, signal: TaskProcessSignal): boolean;
 }
@@ -396,7 +396,7 @@ export function taskRoutes(deps: TaskRouteDeps): Hono<AppEnv> {
       (app) => app.toolCall.payload.tool_call_id === processId,
     );
     if (pending !== undefined) {
-      deps.denyApproval?.(sessionId, processId, pending.origin ?? []);
+      deps.denyApproval?.(sessionId, processId, pending.id);
       return c.body(null, 204);
     }
 

@@ -528,7 +528,7 @@ describe("taskRoutes actions (kill session & signal process)", () => {
     const deniedApprovals: Array<{
       sessionId: string;
       toolCallId: string;
-      origin: readonly string[];
+      id: string;
     }> = [];
 
     const app = taskRoutes(
@@ -576,8 +576,8 @@ describe("taskRoutes actions (kill session & signal process)", () => {
         ],
         pendingOf: () => [
           // A subagent's call under the same id: its row is the subagent's, not this one.
-          { toolCall: waiting, origin: ["s-child-2"] },
-          { toolCall: waiting },
+          { id: "question-2", toolCall: waiting, origin: ["s-child-2"] },
+          { id: "question-1", toolCall: waiting },
         ],
         signalPid: (pid, signal) => {
           signals.push({ pid, signal });
@@ -595,8 +595,8 @@ describe("taskRoutes actions (kill session & signal process)", () => {
           abortedSessions.push(sessionId);
           return true;
         },
-        denyApproval: (sessionId, toolCallId, origin) => {
-          deniedApprovals.push({ sessionId, toolCallId, origin });
+        denyApproval: (sessionId, toolCallId, id) => {
+          deniedApprovals.push({ sessionId, toolCallId, id });
           return true;
         },
       }),
@@ -644,7 +644,9 @@ describe("taskRoutes actions (kill session & signal process)", () => {
 
     // Signaling a pending approval denies it.
     expect((await postSignal("s-1", "tc-pending", "SIGTERM")).status).toBe(204);
-    expect(deniedApprovals).toEqual([{ sessionId: "s-1", toolCallId: "tc-pending", origin: [] }]);
+    expect(deniedApprovals).toEqual([
+      { sessionId: "s-1", toolCallId: "tc-pending", id: "question-1" },
+    ]);
 
     // Invalid signal, unknown process, or inaccessible session.
     expect((await postSignal("s-1", "proc-run", "SIGUSR99")).status).toBe(400);
@@ -683,6 +685,7 @@ describe("taskRoutes actions (kill session & signal process)", () => {
               ],
         pendingOf: () => [
           {
+            id: "question-1",
             origin: ["s-parent", "s-child"],
             toolCall: {
               type: "model_msg",

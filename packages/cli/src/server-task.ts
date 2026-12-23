@@ -34,6 +34,8 @@ interface ServerEventFrame {
   type: string;
   state?: "idle" | "running" | "compacting";
   contextWindow?: number | string;
+  /** The question an `approval_request` puts, or an `approval_closed` ends; its answer names it. */
+  id?: string;
   toolCall?: AmspRecord<ToolCallPayload>;
   /** The call that needs no answer any more (`approval_closed`). */
   toolCallId?: string;
@@ -202,7 +204,8 @@ class Question {
   private readonly gone = new AbortController();
   readonly signal = this.gone.signal;
 
-  constructor(readonly asks: string) {}
+  /** `id` tells it from another one about the same call. */
+  constructor(readonly id: string) {}
 
   close(closed: Closed): void {
     this.closed = closed;
@@ -215,7 +218,7 @@ const callKey = (toolCallId: string, origin?: readonly string[]): string =>
   [...(origin ?? []), toolCallId].join(" ");
 
 /** What a call wants to do, to tell a question told twice from another one. */
-const asks = ({ payload }: AmspRecord<ToolCallPayload>): string =>
+const requestOf = ({ payload }: AmspRecord<ToolCallPayload>): string =>
   `${payload.name} ${payload.arguments}`;
 
 export interface WatchTaskOptions {
@@ -337,13 +340,14 @@ export async function watchTask(
     const prompt = opts.approvalPrompt;
     const origin = ev.origin ?? [];
     const key = callKey(tc.payload.tool_call_id, origin);
+    const id = ev.id ?? requestOf(tc);
     const before = questions.get(key);
     if (before !== undefined) {
       // Told again after a reconnect; another call under the id means the one before has ended.
-      if (before.asks === asks(tc)) return;
+      if (before.id === id) return;
       takeBack(key, "stopped");
     }
-    const question = new Question(asks(tc));
+    const question = new Question(id);
     questions.set(key, question);
     const say = (line: string): void => {
       if (renderer !== undefined) renderer.noteQuestion(line);
@@ -355,7 +359,7 @@ export async function watchTask(
         await opts.client.request(
           "POST",
           `/api/sessions/${opts.sessionId}/approvals/${encodeURIComponent(tc.payload.tool_call_id)}`,
-          { decision, origin },
+          { decision, ...(ev.id !== undefined ? { id: ev.id } : {}) },
         );
         return null;
       } catch (err) {

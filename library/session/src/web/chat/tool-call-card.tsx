@@ -779,14 +779,18 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
                 <ConfirmationAction
                   decision="deny"
                   aria-label={S.chat.deny}
-                  onClick={() => ctx.onApprove(item.toolCallId, "deny", ctx.origin)}
+                  onClick={() =>
+                    ctx.onApprove(item.toolCallId, "deny", ctx.origin, pending.id)
+                  }
                 >
                   {S.chat.deny}
                 </ConfirmationAction>
                 <ConfirmationAction
                   decision="allow"
                   aria-label={S.chat.approve}
-                  onClick={() => ctx.onApprove(item.toolCallId, "allow", ctx.origin)}
+                  onClick={() =>
+                    ctx.onApprove(item.toolCallId, "allow", ctx.origin, pending.id)
+                  }
                 >
                   {S.chat.approve}
                 </ConfirmationAction>

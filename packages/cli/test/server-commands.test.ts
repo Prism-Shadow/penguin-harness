@@ -981,11 +981,12 @@ describe("an approval nobody here can give", () => {
     expect([...server.sessions.values()][0]!.aborts).toBe(0);
   });
 
-  it("answers a subagent's call by its name: another may wait under the same id", async () => {
+  it("answers the question by its own id: another may wait under the same tool call id", async () => {
     const answers: unknown[] = [];
     server.onTask = (session) => {
       server.emitServerEvent(session.sessionId, {
         type: "approval_request",
+        id: "question-1",
         toolCall: toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" }),
         origin: ["session-child"],
       });
@@ -996,7 +997,7 @@ describe("an approval nobody here can give", () => {
       server.finishRun(session.sessionId);
     };
     expect(await runPiped([...run, "--approve", "always-ask"], "y\n")).toBe(0);
-    expect(answers).toEqual([{ decision: "allow", origin: ["session-child"] }]);
+    expect(answers).toEqual([{ decision: "allow", id: "question-1" }]);
   });
 
   it("takes a question back when the subagent that asked is stopped, and answers nothing", async () => {

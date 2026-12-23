@@ -33,7 +33,7 @@
  * Approvals:
  * - Given a completed `tool_call` with no decision yet, one look at `approvals?wait=30` opens;
  *   the call it returns goes to `onApproval` once with its origin and Session, and the answer is
- *   posted with that origin; once the decision is on the stream no further look opens.
+ *   posted with that question's id; once the decision is on the stream no further look opens.
  * - Given a call the server decides itself, the open look is closed when its decision arrives and
  *   nothing is posted.
  * - Given no callback, or one that throws, the answer posted is `deny`.
@@ -448,6 +448,7 @@ describe("a run that fails", () => {
 describe("approvals", () => {
   const call = (id: string) => toolCall(id);
   const pending = (id: string, origin?: string[]) => ({
+    id: `question of ${id}`,
     tool_call: call(id).payload as ToolCallPayload,
     ...(origin ? { origin } : {}),
   });
@@ -479,7 +480,7 @@ describe("approvals", () => {
     const looks = fake.calls.filter((c) => c.path === APPROVALS);
     expect(looks).toHaveLength(1);
     const answers = fake.calls.filter((c) => c.path === answerPath("call_1"));
-    expect(answers.map((c) => c.body)).toEqual([{ decision: "allow", origin: ["child-1"] }]);
+    expect(answers.map((c) => c.body)).toEqual([{ decision: "allow", id: "question of call_1" }]);
   });
 
   it("closes the open look when the server decides the call itself, and posts nothing", async () => {
@@ -526,7 +527,7 @@ describe("approvals", () => {
     await clientOf(fake).run({ input: "x", ...(onApproval ? { onApproval } : {}) });
     expect(fake.calls.find((c) => c.path === answerPath("call_1"))?.body).toEqual({
       decision: "deny",
-      origin: [],
+      id: "question of call_1",
     });
   });
 
@@ -637,8 +638,8 @@ describe("the rest of the client", () => {
     const client = clientOf(fake);
     expect(await client.abort(SID)).toBe(true);
     expect(await client.abort(SID)).toBe(false);
-    await client.approve(SID, "call_9", "allow");
-    expect(fake.calls.at(-1)?.body).toEqual({ decision: "allow" });
+    await client.approve(SID, "call_9", "allow", "question-9");
+    expect(fake.calls.at(-1)?.body).toEqual({ decision: "allow", id: "question-9" });
   });
 
   it("parseArguments reads a call's arguments as an object, or null when they are not one", () => {
