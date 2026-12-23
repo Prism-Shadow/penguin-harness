@@ -123,7 +123,13 @@ describe("project command policy", () => {
   it("names the keys it does not know, which change nothing", async () => {
     const file = path.join(t.root, "projects", projectId, ".project_config.toml");
     const text = await fs.readFile(file, "utf8");
-    await fs.writeFile(file, text.replace(/^enabled = \w+$/m, "enabeld = true"));
+    // Before the seeded rules: a new Project's file has no switch of its own.
+    const at = text.indexOf("[[command_policy.rules]]");
+    expect(at).toBeGreaterThanOrEqual(0);
+    await fs.writeFile(
+      file,
+      `${text.slice(0, at)}[command_policy]\nenabeld = true\n${text.slice(at)}`,
+    );
     const dto = (await (await member.get(url)).json()) as CommandPolicyDto;
     expect(dto.enabled).toBe(false);
     expect(dto.unknownKeys).toEqual(["enabeld"]);

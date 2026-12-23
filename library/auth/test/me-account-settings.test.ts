@@ -65,8 +65,9 @@ describe("the account's Settings preferences", () => {
       activityDisplayMode: "compact",
       notifications: true,
       pluginsLayout: "cards",
+      sendShortcut: "mod-enter",
       uploadOriginalImages: true,
-      background: { transparency: 40, mode: "tile", position: "center top" },
+      background: { transparency: 40, mode: "tile", position: "center top", picture: "ice" },
     };
     expect((await ann.put("/api/me/prefs", settings)).status).toBe(200);
     expect(await prefsOf(ann)).toEqual({ lastProjectId: "ann-default_project", ...settings });
@@ -74,8 +75,10 @@ describe("the account's Settings preferences", () => {
     for (const bad of [
       { themeId: "two words" },
       { toolAliases: "yes" },
+      { sendShortcut: true },
       { uploadOriginalImages: "yes" },
       { background: { transparency: 40, position: "center top" } },
+      { background: { transparency: 40, mode: "tile", position: "center top", picture: "url(x)" } },
     ]) {
       const res = await ann.put("/api/me/prefs", { lang: "zh", ...bad });
       expect(res.status).toBe(400);
@@ -106,6 +109,8 @@ describe("the account's Settings preferences", () => {
     for (const image of [
       "data:image/gif;base64,R0lGODlhAQABAAAAACw=",
       "https://example.com/wallpaper.png",
+      // A script under a picture's name: the bytes are looked at, not only the type they claim.
+      `data:image/png;base64,${Buffer.from("<svg onload=alert(1)>").toString("base64")}`,
       `data:image/png;base64,${"A".repeat(BACKGROUND_IMAGE_MAX_CHARS)}`,
     ]) {
       expect((await ann.put("/api/me/background-image", { image })).status).toBe(400);

@@ -8,7 +8,7 @@
  * - Passed on, the files are the new chat's, beside those that waited there already.
  * - Left without that, the tray is dropped.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h, useState } from "react";
 import { useLeftFiles } from "@prismshadow/penguin-library-session/web/chat/left-files";
 import { AttachmentTray, draftUploads } from "@prismshadow/penguin-web/internal";
@@ -21,7 +21,10 @@ import {
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 
 const USER = ADMIN_ME.user.userId;
-const names = (tray: AttachmentTray) => tray.getSnapshot().files.map((f) => f.name);
+const names = (tray: AttachmentTray) => {
+  const { files, audio } = tray.getSnapshot();
+  return [...files, ...audio.map((clip) => ({ name: `heard: ${clip.name}` }))].map((f) => f.name);
+};
 const made: AttachmentTray[] = [];
 const trayWith = (name: string) => {
   const tray = new AttachmentTray();
@@ -84,15 +87,21 @@ describe("the files of a conversation that has gone", () => {
         upload: null,
       },
     ]);
+    vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:bells");
+    draftUploads(USER, PROJECT_ID).tray.addAudio(new File(["RIFF"], "bells.wav"), "audio/wav");
     const tray = trayWith("lamps.csv");
     await run(() => {
       goes("session-1");
     });
     expect(left.take("session-1", tray)).toBe(true);
     left.passOn(PROJECT_ID);
-    expect(names(draftUploads(USER, PROJECT_ID).tray).sort()).toEqual(["lamps.csv", "tides.csv"]);
+    expect(names(draftUploads(USER, PROJECT_ID).tray).sort()).toEqual([
+      "heard: bells.wav",
+      "lamps.csv",
+      "tides.csv",
+    ]);
     await run(() => goes(null));
-    expect(names(tray)).toHaveLength(2);
+    expect(names(tray)).toHaveLength(3);
     expect(left.tray).toBeNull();
   });
 

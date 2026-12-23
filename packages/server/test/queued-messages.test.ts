@@ -35,6 +35,8 @@
  *   it was sent under a key, the next server says under that key that the message arrived, until
  *   the composer has taken it; sent again under the same key instead, it is not handed back as
  *   well.
+ * - Given a message that starts a run at once, its row is written once and says so: a big picture
+ *   in it is not copied a second time while the sender waits.
  * - Given several runs stopped before their first request, one after the other, and a server that
  *   dies while the next one waits, only that one comes back: the others are in the transcript.
  * - Given a message one member of a Project sent, whether its run was stopped or the server was, it
@@ -461,6 +463,17 @@ describe("messages no run has recorded, across the end of the server", () => {
     ]);
   });
 
+  it("a recording without words, delivered on a full disk, doesn't come back either", async () => {
+    await steer({ audio: ["data:audio/wav;base64,UklGRi1XQVZF"] });
+    noRoom();
+    for (const go of answer) go();
+    await waitFor(() => mock.requests.length === 2, 15_000);
+    await waitFor(() => t.deps.manager.statusOf(sid) === "idle", 15_000);
+    expect(texts()).toHaveLength(1);
+    await restart();
+    expect((await snapshot()).returnedSteering).toBeUndefined();
+  });
+
   it("a waiting follow-up comes back though steering with the same words was delivered", async () => {
     await send("go on", { queueIfBusy: true });
     await send("go on", { queueIfBusy: true });
@@ -590,6 +603,15 @@ describe("messages no run has recorded, across the end of the server", () => {
     expect(again.status).toBe(202);
     expect((await snapshot(next.api)).returnedSteering).toBeUndefined();
     expect(mock.requests).toHaveLength(1);
+  });
+
+  it("a message that starts a run is written once, as given to it", async () => {
+    await besideSlowTools();
+    const roomAgain = noRoom();
+    await send("the first words");
+    const row = t.deps.db.prepare("SELECT taken_at FROM queued_messages WHERE session_id = ?");
+    expect(row.get(sid)).toEqual({ taken_at: expect.any(String) });
+    roomAgain();
   });
 
   it("messages whose runs were stopped before a request stay sent, however many there are", async () => {

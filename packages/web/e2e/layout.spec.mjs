@@ -711,9 +711,9 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   );
   // Single line = ~33px (py-2 + one text line); a wrapped header would measure ~48px+.
   const workHeader = page
-    .locator("button[aria-expanded]")
-    .filter({ hasText: "Waiting for you" })
-    .first();
+    .locator("[data-step-view]")
+    .filter({ has: allow })
+    .locator("[data-group-header]");
   expect(
     await workHeader.evaluate((el) => el.clientHeight),
     "work-group header stays single-line @390",

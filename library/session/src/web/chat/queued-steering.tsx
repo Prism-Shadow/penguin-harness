@@ -50,10 +50,11 @@ function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-/** What a row's text cannot show: its images and files, counted. */
-function attachmentCounts(p: { images: number; files: number }): string {
+/** What a row's text cannot show: its images, recordings and files, counted. */
+function attachmentCounts(p: { images: number; audio?: number; files: number }): string {
   const parts: string[] = [];
   if (p.images > 0) parts.push(S.chat.imagesInMessage(p.images));
+  if (p.audio) parts.push(S.chat.audioInMessage(p.audio));
   if (p.files > 0) parts.push(S.chat.filesInMessage(p.files));
   return parts.join(" · ");
 }
@@ -70,7 +71,7 @@ function steerText(text: string): { line: string; written: string } {
 }
 
 /** What a queued message's row says of it: its text on one line, and what that cannot show. */
-export function queuedWords(p: { text: string; images: number; files: number }) {
+export function queuedWords(p: { text: string } & Parameters<typeof attachmentCounts>[0]) {
   return { text: steerText(p.text).line, meta: attachmentCounts(p) };
 }
 

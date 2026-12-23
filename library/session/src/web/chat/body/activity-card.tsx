@@ -59,7 +59,7 @@ import {
 import { useRowArrivals } from "./row-arrivals";
 import { DurationText, HeldRow, RunMark, type RunState } from "./transcript-parts";
 
-export const DEFAULT_ACTIVITY_DISPLAY_MODE = "standard";
+export const DEFAULT_ACTIVITY_DISPLAY_MODE = "compact";
 export type ActivityDisplayMode = "standard" | "expanded" | "compact";
 export type ActivityKind = "thinking" | "tool" | "event";
 
@@ -304,7 +304,8 @@ export function ActivityGroup({
   }, [holdOpen]);
   const uiCtx = useSessionUiContext();
   const wayToEnd = useContext(WayToEndContext);
-  const displayMode = stepNavigation ? preference : DEFAULT_ACTIVITY_DISPLAY_MODE;
+  // Only work groups follow the reasoning preference. Other activities open while running.
+  const displayMode = stepNavigation ? preference : "standard";
   const [view, setView] = useState(
     () => readGroupDisclosure(uiCtx, persistKey, displayMode) ?? initialReading(displayMode),
   );

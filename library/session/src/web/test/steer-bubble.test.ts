@@ -17,7 +17,10 @@ import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router";
 import { MessageStream } from "@prismshadow/penguin-library-session/web/chat/message-stream";
-import { QueuedSteering } from "@prismshadow/penguin-library-session/web/chat/queued-steering";
+import {
+  QueuedSteering,
+  queuedWords,
+} from "@prismshadow/penguin-library-session/web/chat/queued-steering";
 import type { StreamRenderContext } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 import { type ChatItem, LocaleProvider, S, ThemeProvider } from "@prismshadow/penguin-web/internal";
 import { click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -174,7 +177,7 @@ describe("steers not delivered yet", () => {
   const interrupt = vi.fn((_id: string) => {});
   const recall = vi.fn((_id: string) => {});
   const WAITING = [
-    { id: "st-1", text: "Hold on,\n\nskip the tests.", images: 2, files: 1 },
+    { id: "st-1", text: "Hold on,\n\nskip the tests.", images: 2, audio: 1, files: 1 },
     { id: "st-2", text: "And summarize.", images: 0, files: 0 },
   ];
 
@@ -200,7 +203,7 @@ describe("steers not delivered yet", () => {
     expect(rows.map((r) => r.textContent)).toEqual([
       expect.stringMatching(
         new RegExp(
-          `^${S.chat.steerQueued}Hold on, skip the tests\\.${S.chat.imagesInMessage(2)} · ${S.chat.filesInMessage(1)}${S.chat.interruptQueued}`,
+          `^${S.chat.steerQueued}Hold on, skip the tests\\.${S.chat.imagesInMessage(2)} · ${S.chat.audioInMessage(1)} · ${S.chat.filesInMessage(1)}${S.chat.interruptQueued}`,
         ),
       ),
       expect.stringMatching(
@@ -221,6 +224,13 @@ describe("steers not delivered yet", () => {
     expect(interrupt).toHaveBeenCalledExactlyOnceWith("st-2");
     expect(recall).toHaveBeenCalledExactlyOnceWith("st-2");
     expect(second.querySelector(`button[aria-label="${S.chat.copyMessage}"]`)).not.toBeNull();
+  });
+
+  it("a follow-up's row counts what its text cannot show, a recording too", () => {
+    expect(queuedWords({ text: "Listen\n to this", images: 0, audio: 1, files: 0 })).toEqual({
+      text: "Listen to this",
+      meta: S.chat.audioInMessage(1),
+    });
   });
 
   it("draws no row when none waits", async () => {

@@ -20,8 +20,6 @@ export interface PaletteState {
 }
 
 let state: PaletteState = { open: false, tab: "all", query: "", opening: 0 };
-/** What had focus when the panel opened: where closing it returns. */
-let trigger: HTMLElement | null = null;
 const listeners = new Set<() => void>();
 /** Closed, and still fading from the screen with the keyboard in its field. */
 let leaving = false;
@@ -50,14 +48,6 @@ export function openPalette(options: PaletteOpenOptions = {}): void {
     takeCaret?.();
     return;
   }
-  if (!state.open && typeof document !== "undefined") {
-    const active = document.activeElement;
-    // Reopened from a row's action, the panel's own field had the focus as it closed: keep the
-    // element that opened the panel the first time.
-    const ownField = active instanceof HTMLElement && active.closest("[cmdk-root]") !== null;
-    if (!ownField)
-      trigger = active instanceof HTMLElement && active !== document.body ? active : null;
-  }
   leaving = false;
   afterwards.clear();
   // Drawn, and its field focused, before the press that asked for it is over. Left to itself the
@@ -71,7 +61,7 @@ export function openPalette(options: PaletteOpenOptions = {}): void {
       opening: state.opening + 1,
     }),
   );
-  // Not as the field mounts: the dialog notes what had the focus then, to give it back.
+  // Not as the field mounts: the kit's dialog notes what had the focus then, to give it back.
   takeCaret?.();
 }
 
@@ -90,15 +80,13 @@ export function closePalette(): void {
 }
 
 /**
- * Closes the panel unused (Escape, its chord, a press beside it): the caret is back where it was
- * before the press is over. Left until the panel has faded, the letters typed meanwhile would be
- * lost in its field. A chosen row closes it with `closePalette`: what is typed then is for the
- * page the row leads to, which takes the caret itself.
+ * Closes the panel unused (Escape, its chord, a press beside it): drawn closed before the press is
+ * over, so that the kit's dialog has the caret back where it was before the next key. A chosen row
+ * closes it with `closePalette`: what is typed then is for the page the row leads to, which takes
+ * the caret itself.
  */
 export function dismissPalette(): void {
-  // The dialog holds the focus for as long as it is drawn open.
   flushSync(closePalette);
-  paletteTrigger()?.focus();
 }
 
 /** The closed panel has left the screen: whoever waited for the keyboard has it now. */
@@ -136,11 +124,6 @@ export function paletteState(): PaletteState {
 
 export function usePaletteState(): PaletteState {
   return useSyncExternalStore(subscribe, paletteState, paletteState);
-}
-
-/** The element to give focus back to once the panel has closed, when it is still on the page. */
-export function paletteTrigger(): HTMLElement | null {
-  return trigger !== null && trigger.isConnected ? trigger : null;
 }
 
 // ---------------------------------------------------------------------------------------------

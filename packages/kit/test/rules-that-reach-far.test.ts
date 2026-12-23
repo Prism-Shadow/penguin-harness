@@ -40,6 +40,25 @@ function reachesFar(selector: string): boolean {
   return parts.some((part) => part.includes(":has(")) && subject.includes("[data-slot") && !/\.[a-z]/.test(subject)
 }
 
+/** `* + *`: an element without a name styled by a sibling without a name. */
+function reachesEverybody(selector: string): boolean {
+  const parts = selector.replace(/::?(before|after)\b/g, "").trim()
+  return /(^|[\s>+~])\*\s*[+~]\s*\*?$/.test(parts)
+}
+
+describe("rules that look at a sibling", () => {
+  // Any element is such a sibling, anywhere: with one rule of this kind, taking a page out of the
+  // page area restyled the whole conversation beside it (some 1,500 elements, 10 ms).
+  it("name one of the two", () => {
+    expect(reachesEverybody(".a > * + *::before")).toBe(true)
+    expect(reachesEverybody(".a > * ~ *")).toBe(true)
+    expect(reachesEverybody(".a > .b + *")).toBe(false)
+    expect(reachesEverybody(".a > :not(:first-child)::before")).toBe(false)
+    const preludes = [...css.matchAll(/([^{};]+)\{/g)].map((match) => match[1]!).filter((prelude) => !prelude.trim().startsWith("@"))
+    expect(preludes.flatMap(alternatives).filter(reachesEverybody)).toEqual([])
+  })
+})
+
 describe("rules that look inside an element", () => {
   it("tells the two forms apart", () => {
     expect(reachesFar('.a:has(> input:disabled) > :is([data-slot="b"], [data-slot="c"])')).toBe(true)

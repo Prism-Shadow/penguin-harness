@@ -12,6 +12,7 @@ import {
   backgroundLayerStyle,
   isBackgroundImage,
   readBackground,
+  shownBackground,
 } from "@prismshadow/penguin-ui/boot";
 import type { BackgroundSettings } from "@prismshadow/penguin-ui/boot";
 import { subscribeAccountApplied, writeCached } from "../lib/account-sync/cache";
@@ -21,10 +22,13 @@ import { subscribeAccountApplied, writeCached } from "../lib/account-sync/cache"
 export {
   BACKGROUND_MODES,
   BACKGROUND_POSITIONS,
+  BUILTIN_BACKGROUNDS,
+  builtinBackgroundUrl,
   isBackgroundImage,
 } from "@prismshadow/penguin-ui/boot";
 export type {
   BackgroundMode,
+  BackgroundPicture,
   BackgroundPosition,
   BackgroundSettings,
 } from "@prismshadow/penguin-ui/boot";
@@ -60,8 +64,12 @@ function storedBackground(): ReturnType<typeof readBackground> {
 }
 
 interface BackgroundContextValue {
+  /** The picture that shows, as a CSS image's address: the reader's own, or one of the app's. */
   image: string | null;
+  /** The reader's own picture, kept while another shows. */
+  own: string | null;
   settings: BackgroundSettings;
+  /** Puts away or replaces the reader's own; which one shows is the settings' `picture`. */
   setImage: (image: string | null) => void;
   setSettings: (settings: BackgroundSettings) => void;
 }
@@ -69,7 +77,7 @@ const BackgroundContext = createContext<BackgroundContextValue | null>(null);
 
 export function BackgroundProvider({ children }: { children: ReactNode }) {
   const [initial] = useState(storedBackground);
-  const [image, setImageState] = useState(initial.image);
+  const [own, setImageState] = useState(initial.image);
   const [settings, setSettingsState] = useState(initial.settings);
 
   // The account's background replaced the cached one at sign-in.
@@ -86,7 +94,8 @@ export function BackgroundProvider({ children }: { children: ReactNode }) {
   return (
     <BackgroundContext.Provider
       value={{
-        image,
+        image: shownBackground(own, settings.picture),
+        own,
         settings,
         setImage: (next) => {
           if (next !== null && !isBackgroundImage(next)) {

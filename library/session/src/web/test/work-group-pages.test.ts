@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
-/** The public Session stream drives all three display modes, including live updates and history. */
+/**
+ * The public Session stream drives all three display modes, including live updates and history.
+ * - Without a saved display mode, running work shows its latest step in a closed group.
+ * - With Standard selected, running work opens the group and keeps each step closed, and its
+ *   line says when the work waits for an answer.
+ */
 import { act, createElement as h } from "react";
 import { MemoryRouter } from "react-router";
 import {
@@ -127,6 +132,7 @@ describe("work display modes", () => {
   });
 
   it("says that it waits, and holds still, while a step or its subagent asks for an approval", async () => {
+    mode("standard");
     const asked = { ...call(2), callStartedAtMs: Date.now(), output: "", outputComplete: false };
     const line = () => header().querySelector("[data-slot=trace-line]")!;
     const title = () => header().querySelector("[data-slot=trace-title]")!.textContent;
@@ -173,6 +179,7 @@ describe("work display modes", () => {
   }
 
   it("goes on saying that it waits when one answer is followed by the next question", async () => {
+    mode("standard");
     const asked = [call(1), call(2)].map((item) => ({
       ...item,
       output: "",
@@ -237,6 +244,7 @@ describe("work display modes", () => {
   });
 
   it("goes from waiting to stopped without running in between", async () => {
+    mode("standard");
     const asked = { ...call(2), output: "", outputComplete: false };
     const view = await mount(
       group([call(1), asked], { ...context, pendingApprovals: waitingOn([asked]) }),
@@ -258,6 +266,7 @@ describe("work display modes", () => {
   ] as const)(
     "names how a run was cut short with the line that ends it, not when it is idle",
     async (end, how) => {
+      mode("standard");
       const model = createStreamModel();
       let version = 0;
       const stream = (ctx: StreamRenderContext, ...records: AmspRecord[]) => {
@@ -322,7 +331,17 @@ describe("work display modes", () => {
     expect(elapsed()).toBe("400ms");
   });
 
-  it("defaults to running groups whose closed tool rows keep their description", async () => {
+  it("shows the latest tool in a closed group by default", async () => {
+    await mount(group([think(1, "First decision"), call(2)]));
+    expect(header().getAttribute("aria-expanded")).toBe("false");
+    expect(header().textContent).toContain("Details for command 2");
+    expect(rows()).toHaveLength(0);
+    await click(header());
+    expect(rows()).toHaveLength(2);
+  });
+
+  it("opens running groups with closed tool rows when Standard is saved", async () => {
+    mode("standard");
     const view = await mount(group([think(1, "First decision"), call(2)]));
     expect(header().getAttribute("aria-expanded")).toBe("true");
     expect(rows()).toHaveLength(2);
@@ -349,6 +368,7 @@ describe("work display modes", () => {
     let landings: (Element | null)[];
     // What jsdom lacks: a body with a height, and a closing that ends when the test says so.
     beforeEach(() => {
+      mode("standard");
       landings = [];
       style = document.head.appendChild(document.createElement("style"));
       style.textContent = "[data-slot=body] { transition-duration: 0.2s }";
@@ -579,6 +599,7 @@ describe("work display modes", () => {
     expect(onRetryNow).toHaveBeenCalledOnce();
   });
   it("lists each tool row of an opened compact group with the description and path Standard shows", async () => {
+    mode("standard");
     const file = call(3);
     file.name = "read_file";
     file.argumentsText = JSON.stringify({ file_path: "notes/weekly/plan.md" });

@@ -83,7 +83,8 @@ export function extractFeatureTable(state: GenState, host: GenIfacesHost): Extra
     parseFeatureExpr,
     isFeatureExprError,
     builtinPartitionValidators: BUILTIN_PARTITION_VALIDATORS,
-    isValidDepPackageSpecifier,
+    isValidDepPackageName,
+    isValidDepVersionConstraint,
     isValidFeatureIdent,
   } = host;
   const { errors } = state;
@@ -197,12 +198,21 @@ export function extractFeatureTable(state: GenState, host: GenIfacesHost): Extra
         }
         const d = rawDep as Record<string, unknown>;
         const depPkg = ownProp(d, "package");
-        if (typeof depPkg !== "string" || !isValidDepPackageSpecifier(depPkg)) {
+        let depInvalid = false;
+        if (typeof depPkg !== "string" || !isValidDepPackageName(depPkg)) {
           errors.push(
-            `${depLoc}.package must be a valid npm package name or exact <name>@<semver>`,
+            `${depLoc}.package must be a valid npm package name (put the version constraint in 'version')`,
           );
-          continue;
+          depInvalid = true;
         }
+        const depVersion = ownProp(d, "version");
+        if (typeof depVersion !== "string" || !isValidDepVersionConstraint(depVersion)) {
+          errors.push(
+            `${depLoc}.version is required and must be '=v', '>=v', or '>v' with an exact semver`,
+          );
+          depInvalid = true;
+        }
+        if (depInvalid) continue;
 
         let canonicalWhen: string | undefined;
         const rawWhen = ownProp(d, "when");
@@ -260,7 +270,8 @@ export function extractFeatureTable(state: GenState, host: GenIfacesHost): Extra
         }
 
         deps.push({
-          package: depPkg,
+          package: depPkg as string,
+          version: depVersion as string,
           ...(canonicalWhen !== undefined ? { when: canonicalWhen } : {}),
           ...(depFeatures !== undefined ? { features: depFeatures } : {}),
         });

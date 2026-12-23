@@ -15,7 +15,6 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import type { ServerEvent } from "@prismshadow/penguin-library-project";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { AgentDeletionInfo } from "../src/types.js";
 import { removeAgents } from "../src/agent-deletion.js";
@@ -69,8 +68,8 @@ function world(opts: { runEndsAfterMs?: number; busy?: string[] } = {}) {
       deleteByAgent: (_projectId: string, agentId: string) => void sessions.delete(agentId),
     },
     projectEvents: {
-      notifyProjectUsers: (_projectId: string, event: ServerEvent) => {
-        if (event.type === "session_deleted") heard.push(event.sessionId);
+      notifyProjectUsers: (_projectId: string, event: { type: string; sessionId?: string }) => {
+        if (event.type === "session_deleted") heard.push(event.sessionId!);
       },
     },
     traceIndex: { removeAgent: () => {} },

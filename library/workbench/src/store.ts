@@ -20,9 +20,9 @@
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { removeLeftovers } from "./leftovers.js";
+import { HttpError } from "@prismshadow/penguin-library-http";
 import { blobOid, isGitName, treeId, type SourceFile } from "./repo.js";
-import { agentDir, readPluginIcon } from "@prismshadow/penguin-core";
+import { readPluginIcon } from "@prismshadow/penguin-core";
 
 export const STATE_FILE = "state.json";
 export const UI_DIR = "ui";
@@ -82,6 +82,11 @@ export interface WorkbenchFolder {
   files: string[];
   /** Files left out of the source because git refuses their names; a load logs them. */
   refused: string[];
+  /**
+   * What was there and could not be read. The revision lacks it, so nothing may be recorded under
+   * it: a version without these files would say that they were deleted.
+   */
+  unread: string[];
   revision: string;
   uiRev: string | null;
   pkg: { name: string; version: string | null };
@@ -124,11 +129,17 @@ export function isSourcePath(rel: string): boolean {
 }
 
 /** The folder's source files; a name git refuses goes into `refused` instead. */
-async function walk(dir: string, refused: string[], prefix = ""): Promise<string[]> {
+async function walk(
+  dir: string,
+  refused: string[],
+  unread: string[],
+  prefix = "",
+): Promise<string[]> {
   let entries: import("node:fs").Dirent[];
   try {
     entries = await fs.readdir(dir, { withFileTypes: true });
   } catch {
+    unread.push(prefix === "" ? "." : prefix);
     return [];
   }
   const out: string[] = [];
@@ -136,22 +147,26 @@ async function walk(dir: string, refused: string[], prefix = ""): Promise<string
     if (!isSourceName(e.name) || (prefix === "" && isStateName(e.name))) continue;
     const rel = prefix === "" ? e.name : `${prefix}/${e.name}`;
     if (isGitName(e.name)) refused.push(rel);
-    else if (e.isDirectory()) out.push(...(await walk(path.join(dir, e.name), refused, rel)));
+    else if (e.isDirectory())
+      out.push(...(await walk(path.join(dir, e.name), refused, unread, rel)));
     else if (e.isFile()) out.push(rel);
   }
   return out.sort();
 }
 
-async function readFiles(dir: string, files: string[]): Promise<SourceFile[]> {
+async function readFiles(
+  dir: string,
+  files: readonly string[],
+  unread: string[] = [],
+): Promise<SourceFile[]> {
   const out: SourceFile[] = [];
   for (const rel of files) {
     // A file listed a moment ago can be gone by now — an editor's own scratch file, the
-    // Agent deleting one mid-write. That is a folder that has changed, not a broken read:
-    // what is still there is read, and the watcher brings the next one round.
+    // Agent deleting one mid-write. What is still there is read, and `unread` names the rest.
     try {
       out.push({ rel, body: await fs.readFile(path.join(dir, rel)) });
     } catch {
-      continue;
+      unread.push(rel);
     }
   }
   return out;
@@ -164,6 +179,14 @@ function revisionOf(files: readonly SourceFile[]): string {
 
 /** Reads one workbench folder; null when it is not a workbench (no package.json). */
 export async function readFolder(dir: string, id: string): Promise<WorkbenchFolder | null> {
+  return (await readFolderSource(dir, id))?.folder ?? null;
+}
+
+/** {@link readFolder}, with the very bytes the revision was taken from. */
+export async function readFolderSource(
+  dir: string,
+  id: string,
+): Promise<{ folder: WorkbenchFolder; source: SourceFile[] } | null> {
   let raw: string;
   try {
     raw = await fs.readFile(path.join(dir, "package.json"), "utf8");
@@ -177,17 +200,19 @@ export async function readFolder(dir: string, id: string): Promise<WorkbenchFold
     // A broken package.json is still a workbench folder: the loader reports the error.
   }
   const refused: string[] = [];
-  const files = await walk(dir, refused);
-  const source = await readFiles(dir, files);
+  const unread: string[] = [];
+  const files = await walk(dir, refused, unread);
+  const source = await readFiles(dir, files, unread);
   // The pages' revision is the tree id of `ui/` itself.
   const ui = source
     .filter((f) => f.rel.startsWith(`${UI_DIR}/`))
     .map((f) => ({ ...f, rel: f.rel.slice(UI_DIR.length + 1) }));
-  return {
+  const folder: WorkbenchFolder = {
     id,
     dir,
     files,
     refused: refused.sort(),
+    unread,
     revision: revisionOf(source),
     uiRev: ui.length === 0 ? null : revisionOf(ui),
     pkg: {
@@ -207,6 +232,26 @@ export async function readFolder(dir: string, id: string): Promise<WorkbenchFold
         .icon,
     ),
   };
+  return { folder, source };
+}
+
+const READ_AGAIN_MS = [50, 100, 200];
+
+/**
+ * {@link readFolderSource} for a load: a file being saved can be away for a moment, so what could
+ * not be read is read again before it is taken for missing.
+ */
+export async function readSettledSource(
+  dir: string,
+  id: string,
+): Promise<{ folder: WorkbenchFolder; source: SourceFile[] } | null> {
+  let read = await readFolderSource(dir, id);
+  for (const wait of READ_AGAIN_MS) {
+    if (read !== null && read.folder.unread.length === 0) break;
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    read = await readFolderSource(dir, id);
+  }
+  return read;
 }
 
 /**
@@ -214,6 +259,7 @@ export async function readFolder(dir: string, id: string): Promise<WorkbenchFold
  * the folder's revision (edited since).
  */
 export async function readLoadedSource(folder: WorkbenchFolder): Promise<SourceFile[] | null> {
+  if (folder.unread.length > 0) return null;
   const files = await readFiles(folder.dir, folder.files);
   return revisionOf(files) === folder.revision ? files : null;
 }
@@ -279,67 +325,181 @@ async function blockerOf(dir: string, rel: string): Promise<string | null> {
     if (!stat.isDirectory()) return ancestor;
   }
   const target = path.join(dir, rel);
-  return (await fs.lstat(target).catch(() => null))?.isDirectory() ? target : null;
+  const st = await fs.lstat(target).catch(() => null);
+  return st !== null && (st.isDirectory() || st.isSymbolicLink()) ? target : null;
 }
 
 const RESTORE_STAGING = `.restore${TMP_SUFFIX}`;
 
+type RestoreOp = { kind: "mkdir"; dir: string } | { kind: "move"; from: string; to: string };
+
+async function hasExcludedEntries(rootDir: string, dirPath: string): Promise<boolean> {
+  const entries = await fs.readdir(dirPath, { withFileTypes: true });
+  for (const entry of entries) {
+    if (entry.isSymbolicLink() || entry.name.includes("\\")) return true;
+    const full = path.join(dirPath, entry.name);
+    const rel = path.relative(rootDir, full).split(path.sep).join("/");
+    if (!isSourcePath(rel)) return true;
+    if (entry.isDirectory()) {
+      if (await hasExcludedEntries(rootDir, full)) return true;
+    } else if (!entry.isFile()) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const RESTORE_STALE_MS = 60 * 60 * 1000;
+const RESTORE_COMPLETE = ".complete";
+
 /**
- * Makes the folder's source exactly `files`, or leaves it as it was. The version's files are
- * written aside first; then every current source file, and whatever stands where a file of the
- * version goes (a file where a directory now is, or the reverse), moves aside, and the new files
- * move in. A move that fails puts back everything moved so far. `state.json` and the dot entries
- * are not source and stay where they are. A version holding something other than source (one
- * recorded by hand can hold anything) is refused before anything is written. Should putting back
- * fail too, the previous files are kept in the staging folder the error names.
+ * Reaps stale restore staging directories ONLY when their swap completed (`.complete` marker) or
+ * their `old/` directory is confirmed empty (so retained live originals from an earlier failed
+ * undo are never silently deleted).
  */
+async function removeEmptyRestoreLeftovers(dir: string, skipName: string): Promise<void> {
+  const names = await fs.readdir(dir).catch(() => [] as string[]);
+  const now = Date.now();
+  for (const name of names) {
+    if (name === skipName || !name.startsWith(RESTORE_STAGING)) continue;
+    const entry = path.join(dir, name);
+    const stat = await fs.lstat(entry).catch(() => null);
+    if (stat === null || now - stat.mtimeMs <= RESTORE_STALE_MS) continue;
+    const completed =
+      (await fs.lstat(path.join(entry, RESTORE_COMPLETE)).catch(() => null)) !== null;
+    if (!completed) {
+      let retained: string[];
+      try {
+        retained = await fs.readdir(path.join(entry, "old"));
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException | null)?.code === "ENOENT") {
+          retained = [];
+        } else {
+          continue;
+        }
+      }
+      if (retained.length > 0) continue;
+    }
+    await fs.rm(entry, { recursive: true, force: true }).catch(() => undefined);
+  }
+}
+
+/**
+ * Atomically swaps `folder`'s source files with the files populated into `incoming` by `populate`.
+ * `state.json`, `node_modules/`, and dot entries stay untouched; on any rename failure all moved
+ * files and newly created directories unwind in exact reverse order (or stay in `aside` and are
+ * reported in an `AggregateError`).
+ */
+export async function restoreSourceFromDir(
+  folder: WorkbenchFolder,
+  populate: (incomingDir: string) => Promise<string[]>,
+): Promise<void> {
+  const staging = await fs.mkdtemp(path.join(folder.dir, RESTORE_STAGING));
+  const incoming = path.join(staging, "new");
+  const aside = path.join(staging, "old");
+  await fs.mkdir(incoming);
+  await fs.mkdir(aside);
+  const ops: RestoreOp[] = [];
+  const ensureLiveDir = async (dirPath: string) => {
+    const rel = path.relative(folder.dir, dirPath);
+    if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) {
+      await fs.mkdir(dirPath, { recursive: true });
+      return;
+    }
+    let cur = folder.dir;
+    for (const seg of rel.split(path.sep)) {
+      cur = path.join(cur, seg);
+      if (!(await fs.lstat(cur).catch(() => null))) {
+        await fs.mkdir(cur);
+        ops.push({ kind: "mkdir", dir: cur });
+      }
+    }
+  };
+  const move = async (from: string, to: string, trackLive = false) => {
+    if (trackLive) await ensureLiveDir(path.dirname(to));
+    else await fs.mkdir(path.dirname(to), { recursive: true });
+    await fs.rename(from, to);
+    ops.push({ kind: "move", from, to });
+  };
+  try {
+    const incomingFiles = await populate(incoming);
+    const foreign = incomingFiles.find((rel) => !isSourcePath(rel));
+    if (foreign) throw new Error(`that version holds ${foreign}, which is not workbench source`);
+    await removeEmptyRestoreLeftovers(folder.dir, path.basename(staging));
+    let set = 0;
+    for (const rel of folder.files) {
+      const current = path.join(folder.dir, rel);
+      const st = await fs.lstat(current).catch(() => null);
+      if (st !== null && st.isFile()) {
+        await move(current, path.join(aside, String(set++)));
+      }
+    }
+    for (const rel of incomingFiles) {
+      const blocker = await blockerOf(folder.dir, rel);
+      if (blocker !== null) {
+        const st = await fs.lstat(blocker).catch(() => null);
+        if (st?.isSymbolicLink()) {
+          throw new HttpError(
+            409,
+            "workbench_conflict",
+            `cannot replace symlink ${path.relative(folder.dir, blocker)}: symlinks are excluded from versioning`,
+          );
+        }
+        if (st?.isDirectory() && (await hasExcludedEntries(folder.dir, blocker))) {
+          throw new HttpError(
+            409,
+            "workbench_conflict",
+            `cannot replace directory ${path.relative(folder.dir, blocker)} with a file: it contains files excluded from versioning`,
+          );
+        }
+        await move(blocker, path.join(aside, String(set++)));
+      }
+      await move(path.join(incoming, rel), path.join(folder.dir, rel), true);
+    }
+  } catch (err) {
+    if (ops.length > 0) {
+      try {
+        for (let i = ops.length - 1; i >= 0; i--) {
+          const op = ops[i]!;
+          if (op.kind === "mkdir") {
+            await fs.rmdir(op.dir).catch((rmErr: NodeJS.ErrnoException) => {
+              if (rmErr.code !== "ENOENT") throw rmErr;
+            });
+          } else {
+            await fs.mkdir(path.dirname(op.from), { recursive: true });
+            await fs.rename(op.to, op.from);
+          }
+        }
+      } catch (undo) {
+        throw new AggregateError(
+          [err, undo],
+          `The restore failed and the previous files could not all be put back; they are kept in ${aside}.`,
+        );
+      }
+    }
+    await fs.rm(staging, { recursive: true, force: true });
+    throw err;
+  }
+  // Mark swap complete, remove old/incoming payloads first so `.complete` stays present until
+  // `old/` is gone, then remove the staging directory itself.
+  await fs.writeFile(path.join(staging, RESTORE_COMPLETE), "").catch(() => undefined);
+  await fs.rm(aside, { recursive: true, force: true });
+  await fs.rm(incoming, { recursive: true, force: true });
+  await fs.rm(staging, { recursive: true, force: true });
+}
+
 export async function restoreSource(
   folder: WorkbenchFolder,
   files: readonly SourceFile[],
 ): Promise<void> {
   const foreign = files.find((f) => !isSourcePath(f.rel));
   if (foreign) throw new Error(`that version holds ${foreign.rel}, which is not workbench source`);
-  await removeLeftovers(folder.dir, RESTORE_STAGING);
-  const staging = await fs.mkdtemp(path.join(folder.dir, RESTORE_STAGING));
-  const incoming = path.join(staging, "new");
-  const aside = path.join(staging, "old");
-  await fs.mkdir(incoming);
-  await fs.mkdir(aside);
-  const moved: Array<{ from: string; to: string }> = [];
-  const move = async (from: string, to: string) => {
-    await fs.mkdir(path.dirname(to), { recursive: true });
-    await fs.rename(from, to);
-    moved.push({ from, to });
-  };
-  try {
-    for (const [i, file] of files.entries()) {
-      await fs.writeFile(path.join(incoming, String(i)), file.body);
+  await restoreSourceFromDir(folder, async (incoming) => {
+    for (const file of files) {
+      const dest = path.join(incoming, file.rel);
+      await fs.mkdir(path.dirname(dest), { recursive: true });
+      await fs.writeFile(dest, file.body);
     }
-    let set = 0;
-    for (const rel of folder.files) {
-      const current = path.join(folder.dir, rel);
-      if (await fs.lstat(current).catch(() => null))
-        await move(current, path.join(aside, String(set++)));
-    }
-    for (const [i, file] of files.entries()) {
-      const blocker = await blockerOf(folder.dir, file.rel);
-      if (blocker !== null) await move(blocker, path.join(aside, String(set++)));
-      await move(path.join(incoming, String(i)), path.join(folder.dir, file.rel));
-    }
-  } catch (err) {
-    try {
-      for (const { from, to } of moved.reverse()) {
-        await fs.mkdir(path.dirname(from), { recursive: true });
-        await fs.rename(to, from);
-      }
-    } catch (undo) {
-      throw new AggregateError(
-        [err, undo],
-        `The restore failed and the previous files could not all be put back; they are kept in ${aside}.`,
-      );
-    }
-    await fs.rm(staging, { recursive: true, force: true });
-    throw err;
-  }
-  await fs.rm(staging, { recursive: true, force: true });
+    return files.map((f) => f.rel);
+  });
 }

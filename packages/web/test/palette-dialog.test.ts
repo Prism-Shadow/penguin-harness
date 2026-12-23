@@ -1319,7 +1319,7 @@ describe("the palette panel", () => {
         flushSync(() => undefined);
       });
 
-    it("gives the caret back within the press that dismisses it", async () => {
+    it("gives the caret back before the key after the one that dismisses it", async () => {
       await open();
       expect(document.activeElement).toBe(field());
       await press("Escape");
@@ -1329,8 +1329,20 @@ describe("the palette panel", () => {
       expect(document.activeElement).toBe(box());
       // The chord that opened it closes it: the same.
       await open();
-      act(() => togglePalette());
+      await act(async () => togglePalette());
       expect(document.activeElement).toBe(box());
+    });
+
+    it("leaves the button that the mouse pressed for it, which a Space would press again", async () => {
+      const button = document.body.appendChild(document.createElement("button"));
+      button.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+      button.focus();
+      await open();
+      await press("Escape");
+      expect(document.activeElement).toBe(document.body);
+      await settle();
+      expect(document.activeElement).toBe(document.body);
+      button.remove();
     });
   });
 

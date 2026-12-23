@@ -84,11 +84,11 @@ test("a server install and two Agent installs can be managed independently from 
     const tab = await visitor.newPage();
     await tab.addInitScript(() => localStorage.setItem("penguin.lastProjectId", "default_project"));
     await tab.goto("/plugins");
-    // A member sees who has it in the detail, with no Uninstall: that is the owner's.
+    // A member sees who has it in the detail, with no Remove: that is the owner's.
     await tab.locator('[data-plugin="' + name + '"] [data-store-open]').click();
     const on = tab.locator("[data-installed-on]");
     await expect(on.getByText("Step helper", { exact: true })).toBeVisible();
-    await expect(on.getByRole("button", { name: /卸载/ })).toHaveCount(0);
+    await expect(on.getByRole("button", { name: /移除/ })).toHaveCount(0);
     expect(
       (await visitor.request.delete(api + "/agents/" + helper + "/plugins/" + name)).status(),
     ).toBe(403);
@@ -104,25 +104,34 @@ test("a server install and two Agent installs can be managed independently from 
   // The detail's 「Installed on」 removes one Agent's copy, after a confirmation.
   await page.reload();
   await row.locator("[data-store-open]").click();
-  const uninstallHelper = page.getByRole("button", { name: "Uninstall Step helper", exact: true });
+  const uninstallHelper = page.getByRole("button", {
+    name: "Remove from Agent · Step helper",
+    exact: true,
+  });
   await uninstallHelper.click();
-  const confirmAgent = page.getByRole("dialog", { name: "Uninstall " + title, exact: true });
+  const confirmAgent = page.getByRole("dialog", {
+    name: "Remove " + title + " from this Agent",
+    exact: true,
+  });
   await confirmAgent.getByRole("button", { name: "Cancel", exact: true }).click();
   expect(await holders()).toEqual(["default_agent", helper]);
   await uninstallHelper.click();
-  await confirmAgent.getByRole("button", { name: "Uninstall", exact: true }).click();
+  await confirmAgent.getByRole("button", { name: "Remove from Agent", exact: true }).click();
   // The uninstall runs in the same dialog, which stays until Done.
   await confirmAgent.getByRole("button", { name: "Done", exact: true }).click();
   await expect.poll(holders).toEqual(["default_agent"]);
   // The detail's Uninstall from server, an admin's, removes the package for every Agent.
-  const remove = page.getByRole("button", { name: "Uninstall from server " + name, exact: true });
+  const remove = page.getByRole("button", { name: "Uninstall from server · " + name, exact: true });
   // Interrupt the first read of the affected Agents. No destructive action is available until a successful retry.
   const readable = socket.answer("GET", /^\/api\/admin\/plugins\/holders\?/, {
     status: 409,
     body: { error: { code: "busy", message: "Please retry" } },
   });
   await remove.click();
-  const confirmServer = page.getByRole("dialog", { name: "Uninstall " + title, exact: true });
+  const confirmServer = page.getByRole("dialog", {
+    name: "Uninstall " + title + " from the server",
+    exact: true,
+  });
   const confirm = confirmServer.getByRole("button", { name: "Uninstall from server" });
   await expect(confirm).toBeDisabled();
   await expect(confirmServer.getByRole("alert")).toBeVisible();
@@ -178,21 +187,21 @@ test("an administrator activates the bundled Computer Use module from the market
     data: { name: "computer-use", action: "install" },
   });
   expect(await retry.json()).toMatchObject({ ok: false, message: "Computer Use is off." });
-  // The detail is the page's address: it is open again after the reload.
-  await page.reload();
+  // The detail has an address of its own.
+  await page.goto("/plugins?plugin=computer-use");
   expect((await status())?.active).toBe(true);
   await page
-    .getByRole("button", { name: "Disable server module computer-use", exact: true })
+    .getByRole("button", { name: "Remove from this Project · computer-use", exact: true })
     .click();
   await page
-    .getByRole("alertdialog", { name: "Disable the server module of computer-use", exact: true })
-    .getByRole("button", { name: "Disable server module", exact: true })
+    .getByRole("alertdialog", { name: "Remove computer-use from this Project", exact: true })
+    .getByRole("button", { name: "Remove from this Project", exact: true })
     .click();
   await expect.poll(status).toBeUndefined();
   await page.goto("/plugins");
   await row.locator("[data-store-open]").click();
   await expect(
-    page.getByRole("button", { name: "Disable server module computer-use", exact: true }),
+    page.getByRole("button", { name: "Remove from this Project · computer-use", exact: true }),
   ).toHaveCount(0);
 });
 

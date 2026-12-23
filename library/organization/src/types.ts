@@ -12,6 +12,7 @@ import type { SessionStatus } from "@prismshadow/penguin-library-session/session
 import type { OrgCalendarOutcome, OrgChannelMessage } from "./organization.js";
 
 export type {
+  CompanyServerEvent,
   OrgCalendarOutcome,
   OrgChannelMessage,
   OrgChannelNotice,

@@ -129,6 +129,9 @@ function installRecorder() {
         .filter((el) => {
           const at = box(el);
           if (at.right - at.left < 8 || at.bottom > innerHeight) return false;
+          // Past the column's edge it is cut off, and what one sees there is the page.
+          const column = el.closest('[data-slot="sidebar-container"]');
+          if (column !== null && at.left >= box(column).right) return false;
           const hit = document.elementFromPoint((at.left + at.right) / 2, (at.top + at.bottom) / 2);
           return !el.contains(hit);
         })

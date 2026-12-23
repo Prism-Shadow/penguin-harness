@@ -4,7 +4,7 @@ The settings domain as a library package — #255's restack, step L02.
 
 ## What lives here
 
-- `src/settings.ts` — the two mechanism contracts: `Settings` (the admin-level
+- `src/setting.ts` — the two mechanism contracts: `Settings` (the admin-level
   key-value store with its typed readers/writers and the write watcher) and
   `UiPrefsStore` (per-user free-form JSON preferences). Declared apart from
   what implements them.
@@ -29,9 +29,11 @@ The settings domain as a library package — #255's restack, step L02.
 
 ## The dependency rule
 
-This package depends on `@prismshadow/penguin-core` (the kernel's
-`@Interface`/`@Component` markers) and `@prismshadow/penguin-library-db`
-(the `Db` capability) — nothing else. `packages/server` imports this package;
-nothing here imports the server. The server's platform tree wires the repos
-as children of its settings module and re-exports the mechanisms; this
-package only decides where the code lives.
+The host loads `@prismshadow/penguin-library-setting` via its `./plugin` entry (`src/plugin.ts`) into the
+same module graph as the other plugins. It supplies settings and UI preferences,
+the plugin and migration ledgers, install and remote routes, languages and the
+start page. The repositories use the host's `Db`; the plugin opens no database.
+
+Before the graph exists, the host still uses the ledger implementations directly
+for preinstallation and project migration. The system agent's app data also
+remains with the host.

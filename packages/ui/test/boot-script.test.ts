@@ -27,7 +27,9 @@ import {
   TEXT_SIZE_PX,
   THEME_STORAGE_KEYS,
   applyThemeAttributes,
+  BUILTIN_BACKGROUNDS,
   backgroundLayerStyle,
+  shownBackground,
   isFontCjk,
   isFontLatin,
   readBackground,
@@ -556,6 +558,23 @@ describe("the boot wallpaper", () => {
     }
     expect(settingsCases.length).toBeGreaterThan(200);
     expect(mismatches.slice(0, 5)).toEqual([]);
+  });
+
+  it("lays the picture that is chosen: the app's by its address, none, or the reader's own", () => {
+    for (const picture of ["own", "none", ...BUILTIN_BACKGROUNDS, "../secret", 7, undefined]) {
+      for (const own of [IMAGE, null, "https://example.com/tracker.png"]) {
+        const settings = JSON.stringify({ picture });
+        const root = bootWith(own, settings);
+        const read = readBackground(
+          fakeStorage({
+            [BACKGROUND_STORAGE_KEYS.image]: own,
+            [BACKGROUND_STORAGE_KEYS.settings]: settings,
+          }),
+        );
+        const shown = shownBackground(read.image, read.settings.picture);
+        expect(root.properties.get(P.image)).toBe(shown === null ? undefined : `url("${shown}")`);
+      }
+    }
   });
 
   it("paints nothing for no image, or for anything that is not locally encoded raster data", () => {
