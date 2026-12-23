@@ -209,9 +209,10 @@ test("in a channel too, only the button covers the messages, and it is as wide a
   const button = page.locator('[data-slot="message-scroller-button"][data-active="true"]');
   await expect(button).toBeVisible();
 
-  // An icon is a mask too, of a picture: only what fades has a gradient.
+  // Only what fades: an icon is a mask of a picture, and a line that can shimmer has no box at rest.
   const faded = await stream.evaluate((view) =>
     [view, ...view.querySelectorAll("*")]
+      .filter((el) => el.getClientRects().length > 0)
       .filter((el) => getComputedStyle(el).maskImage.includes("gradient"))
       .map((el) => el.dataset.slot ?? el.outerHTML.slice(0, 200)),
   );
