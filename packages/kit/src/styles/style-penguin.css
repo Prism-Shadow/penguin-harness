@@ -3909,6 +3909,11 @@
     color: var(--muted-foreground);
   }
 
+  /* A list's own rows are inset; the band around it stays even on both sides. */
+  .pk-prompt-input:not([data-inline]) .pk-prompt-input-header:has([data-slot="command"]) {
+    padding-inline: calc(var(--spacing) * 2 - 1px);
+  }
+
   .pk-prompt-input:not([data-inline]) > .pk-prompt-input-group:has(> .pk-prompt-input-expand) :is(.pk-prompt-input-textarea, .pk-prompt-input-header) {
     padding-inline-end: calc(var(--spacing) * 11);
   }
@@ -4091,7 +4096,9 @@
       align-items: center;
       gap: calc(var(--spacing) * 1.5);
       height: calc(var(--spacing) * 7);
+      min-width: calc(var(--spacing) * 6);
       min-height: 0;
+      justify-content: center;
       padding-inline: calc(var(--spacing) * 1.5);
       border: 0;
       background: none;
@@ -4255,7 +4262,7 @@
   }
 
   .pk-model-selector-badges {
-    @apply gap-1 flex-wrap h-5 overflow-hidden shrink-[100];
+    @apply gap-1 flex-wrap h-5 overflow-hidden shrink-[99999];
   }
 
   /* MARK: Context */
@@ -6644,7 +6651,9 @@
   .pk-markdown[data-streaming]:not([data-reveal="fade"]) {
     & > :where(p, h1, h2, h3, h4, h5, h6, blockquote):last-child::after,
     & > :where(ul, ol):last-child > li:last-child::after {
-      @apply ms-0.5 inline-block h-[1.1em] w-0.5 translate-y-[0.15em] animate-pulse rounded-full bg-foreground/60 content-[''];
+      /* Hung from the line's top: standing on the baseline, it would make the last line taller, and
+         the text would drop as the reply ends. */
+      @apply ms-0.5 inline-block h-[1.1em] w-0.5 translate-y-[calc((1lh-1.1em)/2)] align-top animate-pulse rounded-full bg-foreground/60 content-[''];
     }
   }
 

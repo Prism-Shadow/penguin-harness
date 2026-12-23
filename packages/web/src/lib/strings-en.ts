@@ -4894,6 +4894,8 @@ export const en: Strings = {
       `Context compacted; thinking level switched to "${to}".`,
     thinkingSwitchCompactFailed:
       "The compaction did not finish; the thinking level was switched anyway.",
+    modelSwitchInSessionHeld:
+      "This conversation is still working. The model can be changed after it.",
     modelSwitchInSessionTitle: "Switch model",
     modelSwitchInSessionConfirm: "Compact and switch",
     /** Confirm label when the transcript is empty: nothing to compact, so it only switches. */
@@ -5766,7 +5768,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     contextThresholdCapped: (n: string): string =>
       `Above the model window — the threshold in force will be ${n}`,
     contextThresholdChanged: (from: string, to: string): string =>
-      `This Agent's compaction threshold is now ${to} instead of ${from}, in all its conversations.`,
+      `All conversations of this Agent now compact at ${to}, not ${from}.`,
     contextThresholdRestored: (n: string): string =>
       `This Agent's compaction threshold is back to ${n}.`,
     contextWindowUnderThreshold: (window: string, set: string, startsAt: string): string =>
@@ -5785,6 +5787,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     slashHint: "Type / for commands",
     switchAgent: "Hand off to another agent — opens a new session on send",
     switchAgentTitle: "Choose agent",
+    commandListFailed: "Couldn't load the list. Choose to retry",
     agentSearchPlaceholder: "Search agents: id / name",
     agentsNoMatch: "No matching agents",
     handoffTargetTitle: (agent: string) => `Sending hands this conversation to ${agent}`,

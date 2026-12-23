@@ -122,7 +122,7 @@ export function measureCleanliness() {
   ]);
   const TEXT_FIELD =
     'textarea, input:not([type]), input[type="text"], input[type="search"], [contenteditable="true"], [contenteditable=""], [role="textbox"]';
-  const FLOATING = '.ui-glass:not([data-glass="tile"], [data-glass="navigation"])';
+  const FLOATING = '.ui-glass:not([data-glass="tile"])';
   const TEXTURE_HOME = '.ui-activity[data-state="running"]';
   const alpha = (c) => {
     if (!c || c === "transparent") return 0;

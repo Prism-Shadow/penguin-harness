@@ -14,6 +14,7 @@
  */
 import { createHash } from "node:crypto";
 import { childrenOf, parseCss, type CssAtrule, type CssNamed, type CssNode } from "./css-tree.js";
+import { SOLID_LAYERS } from "./solid.js";
 
 const light = {
   positions: false,
@@ -57,13 +58,14 @@ export const layerStatement = (layers: readonly string[]): string =>
 
 /**
  * The version a pack's stylesheet is served at under a build: the pack's content version (`v`)
- * mixed with the layer order the build puts in front of it, hex, 8 characters. A build that
- * changes the order changes the address, so no browser keeps a copy it cached under the old one;
- * the same pack under the same build keeps one address.
+ * mixed with the layer order the build puts in front of it and with the way it draws the pack's
+ * layers (`SOLID_LAYERS`, solid.ts), hex, 8 characters. A build that changes either changes the
+ * address, so no browser keeps a copy it cached under the old one; the same pack under the same
+ * build keeps one address.
  */
 export function servedVersion(v: string, layers: readonly string[]): string {
   return createHash("sha256")
-    .update(`${v}\0${layers.join(",")}`)
+    .update(`${v}\0${layers.join(",")}\0${SOLID_LAYERS}`)
     .digest("hex")
     .slice(0, 8);
 }

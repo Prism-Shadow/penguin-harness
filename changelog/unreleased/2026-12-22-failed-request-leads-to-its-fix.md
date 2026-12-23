@@ -24,7 +24,6 @@ When a model request fails, its line now says what happened in one sentence, wha
 - A provider that failed, went silent or broke off in the middle of an answer is said to have done that. Only one that couldn't be reached is called out of reach.
 - The buttons come together with the line. They came up to two seconds later.
 - In a subagent's own view, which has no such button, the line says what happened and asks for nothing.
-- A wait of two minutes or more is counted in minutes.
 - The usage row under a failed run no longer lies over the line.
 - Details open with the same two sentences and the same button. "File an issue on GitHub" is offered only where the cause isn't known or is PenguinHarness itself, and is the main button only in the second case.
 - Sending to a model without a key, or in a Project without a default model, shows a message with the button that sets it.
