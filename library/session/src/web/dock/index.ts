@@ -8,6 +8,7 @@ export {
   detachDockPage,
   dockActiveKey,
   keptDockPage,
+  offerPanel,
   openPanel,
   revealDockPage,
   setSessionPanelOpener,
@@ -63,9 +64,9 @@ export { panelDock, panelTabKey } from "./dock-state";
 
 export { isPanelOpen } from "./dock-state";
 
-export { subscribeDock } from "./dock-state";
+export { instantVersion, subscribeDock } from "./dock-state";
 
-export { isDockVisible } from "./dock-state";
+export { areBothHeld, holdBoth, isDockKeptBack, isDockVisible, keepDockBack } from "./dock-state";
 
 export { isNarrow } from "./dock-state";
 
@@ -90,7 +91,7 @@ export { subscribeLauncherHidden } from "./dock-launcher-state";
 export { writeLauncherHidden } from "./dock-launcher-state";
 
 export { setDockScope } from "./dock-state";
-export { measureComposer, measureMergedComposer } from "./composer-height";
+export { fitComposer, measureComposer } from "./composer-height";
 
 export { LAUNCHER_HIDDEN_KEY } from "./dock-launcher-state";
 

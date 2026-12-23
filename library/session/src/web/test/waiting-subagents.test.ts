@@ -6,6 +6,8 @@
  * - Given approvals of the main conversation, of a subagent and of its own subagent, then the two
  *   subagents are listed in the order they asked, each with its chain and its count, and the main
  *   conversation is not among them.
+ * - Given the same, then a subagent counts its own calls and those of the ones it has started, and
+ *   the whole conversation counts all of its subagents'.
  * - Given nothing waits in a subagent, then the list is empty.
  * - Given a subagent waits, when the panel opens with none named, then it opens on that one.
  * - Given the panel is open on one subagent, when another asks, then the choice stays.
@@ -25,6 +27,7 @@ import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 import {
   waitingCalls,
   waitingSubagents,
+  waitingWithin,
   type WaitingSubagent,
 } from "@prismshadow/penguin-library-session/web/lib/waiting-subagents";
 import { useLastingSubagents } from "@prismshadow/penguin-library-session/web/chat/use-lasting-subagents";
@@ -46,6 +49,17 @@ describe("waitingSubagents", () => {
       { sessionId: "a", origin: ["a"], count: 1 },
     ]);
     expect(waitingCalls(waiting)).toBe(3);
+  });
+
+  it("counts what waits in a subagent and below it", () => {
+    const waiting = waitingSubagents([
+      approvalKey(["a", "b"], "call_1"),
+      approvalKey(["a"], "call_2"),
+      approvalKey(["c"], "call_3"),
+    ]);
+    expect([[], ["a"], ["a", "b"], ["b"]].map((origin) => waitingWithin(waiting, origin))).toEqual([
+      3, 2, 1, 0,
+    ]);
   });
 
   it("is empty while only the main conversation asks, or nobody", () => {

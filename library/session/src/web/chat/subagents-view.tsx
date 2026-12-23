@@ -92,7 +92,7 @@ import {
 } from "./use-shown-subagent";
 import { useLastingSubagents } from "./use-lasting-subagents";
 import { HIDDEN_WHEN_LOW, ROOM_WHEN_LOW } from "./agents-low";
-import { waitingCalls, waitingSubagents } from "../lib/waiting-subagents";
+import { waitingCalls, waitingSubagents, waitingWithin } from "../lib/waiting-subagents";
 
 export function SubagentsView({
   session,
@@ -354,8 +354,13 @@ export function SubagentsView({
   }
 
   const choose = (node: TopologyNode) => select({ sessionId: node.sessionId, origin: node.origin });
-  const waitingOf = (node: TopologyNode) =>
-    marked.find((subagent) => subagent.sessionId === node.sessionId)?.count ?? 0;
+  // A run stops for a question asked anywhere below it, so a running node waits for those too.
+  const waitingOf = (node: TopologyNode) => {
+    if (!node.running)
+      return marked.find((subagent) => subagent.sessionId === node.sessionId)?.count ?? 0;
+    const below = waitingWithin(marked, node.origin);
+    return node.depth === 0 ? Math.max(below, ctx.pendingApprovals.size) : below;
+  };
   const activeWaiting = activeNode ? waitingOf(activeNode) : 0;
   const elsewhere = marked.filter((subagent) => subagent.sessionId !== active?.sessionId);
   const sign = (
@@ -705,7 +710,11 @@ function SubagentComposer({
   // Skills of the CHILD's agent (it may differ from the parent's): candidates for the
   // toolbar dropdown and the slash menu. A child shares its parent's Workspace, so its Agent
   // is the one on the parent Session's machine.
-  const { skills } = useAgentSkills(projectId, meta?.agentId ?? null, machineForSession(sessionId));
+  const { skills, answer: skillsAnswer } = useAgentSkills(
+    projectId,
+    meta?.agentId ?? null,
+    machineForSession(sessionId),
+  );
   // The child runs on its parent's machine: while that machine is out of reach, the box says so
   // over what is typed, as the conversation's own box does.
   const cover = useListedAwayCover(projectId, machineForSession(sessionId));
@@ -813,6 +822,7 @@ function SubagentComposer({
         modeSaving={modeSaving}
         agents={[]}
         skills={skills}
+        skillsAnswer={skillsAnswer}
         cover={cover}
       />
     </ComposerFooter>

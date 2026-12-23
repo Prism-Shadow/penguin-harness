@@ -638,6 +638,7 @@ export const en: Strings = {
     moveToBottom: "Move to the bottom",
     resize: "Resize panel",
     rightDock: "Right sidebar",
+    rightDockKept: "open here, hidden while the window is narrow",
     bottomDock: "Bottom panel",
     draftEmpty: "Available once the conversation starts",
     killConfirmTitle: "Close this terminal?",
@@ -1316,6 +1317,9 @@ export const en: Strings = {
     },
     tabsLabel: "Filter results",
     headings: {
+      underWay: "Active",
+      underWayElsewhere: "Active in other Projects",
+      ofMany: (heading: string, n: number) => `${heading} (${n} in all)`,
       recentQueries: "Recent searches",
       conversations: "Conversations",
       agents: "Agents",
@@ -1343,6 +1347,7 @@ export const en: Strings = {
     showAll: (n: string): string => `Show all ${n}`,
     latestListed: (n: number): string => `The latest ${n} are listed. Type to find the others.`,
     firstListed: (n: number): string => `The first ${n} are listed. Type more to narrow them down.`,
+    waitsShort: "Waiting",
     keySelect: "select",
     keyOpen: "open",
     keyTabs: "switch",
@@ -1405,7 +1410,22 @@ export const en: Strings = {
   },
   modelPicker: {
     clearAssignment: "Clear assignment",
-    hideModelsWithoutKey: "Hide models without a key",
+    search: (n: number): string => `Search ${n} ${n === 1 ? "model" : "models"}`,
+    providers: "Providers",
+    all: "All",
+    recent: "Recent",
+    matches: (n: number): string => `${n} ${n === 1 ? "match" : "matches"}`,
+    matchesInAll: (n: number): string => `${n} ${n === 1 ? "match" : "matches"} in all providers`,
+    matchesIn: (n: number, provider: string): string =>
+      `${n} ${n === 1 ? "match" : "matches"} in ${provider}`,
+    modelsWithoutKey: "Models without a key",
+    backToKeyed: "Back to usable models",
+    setKey: "Set up key",
+    setKeyOf: (provider: string): string => `Set up key: ${provider}`,
+    manage: "Manage models",
+    manageShort: "Manage",
+    readsImages: "Reads images",
+    fastMode: "Fast mode",
     noKeyTitle: "No model has an API key configured",
     noKeyHint: "Connect a model provider or configure an API key in Models",
     goToModels: "Go to Models",
@@ -3379,8 +3399,6 @@ export const en: Strings = {
     empty: "No models configured yet",
     noKey: "No key",
     readFromEnv: "Read from environment variable",
-    showModelsWithoutKey: (n: number): string =>
-      `Show model${n === 1 ? "" : "s"} without a key (${n})`,
     modelIdExists: "This model id already exists",
     /** Under an empty model id, after Add or Save: what to put there. */
     modelIdRequired: "Enter the model id as the provider names it, such as deepseek-chat.",
@@ -5556,8 +5574,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
     sessionRefusedHint:
       "The conversation is still there, but that machine refuses this server's reads.",
     sessionNotFound: "This conversation does not exist or was deleted",
-    sessionNotFoundHint:
-      "The conversation this link points to is gone, or you do not have access to it.",
+    sessionNotFoundHint: "It is gone, or you do not have access to it.",
+    sessionDeleted: "This conversation was deleted",
+    typedBefore: "What you typed and did not send",
+    newChatWithTyped: "Start a new chat with it",
     emptyStream: "Send a message to start the conversation",
     historyLoadFailed: "Could not load the message history",
     machineAway: {

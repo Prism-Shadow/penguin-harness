@@ -68,6 +68,7 @@ export * from "./lib/machine-agent-lists";
 export * from "./lib/machine-link";
 export * from "./lib/model-grouping";
 export * from "./lib/model-group-order";
+export * from "./lib/model-recents";
 export * from "./lib/model-onboarding";
 export * from "./lib/model-tags";
 export * from "./lib/nav-icons";
@@ -242,13 +243,16 @@ export {
   hasDraftUploads,
   parkDraftUploads,
   passOnDraftUploads,
+  takeUpDraftUploads,
 } from "./lib/draft-uploads";
 export type { DraftUploads } from "./lib/draft-uploads";
 export {
   AttachmentTray,
   forgetKeptFiles,
   forgetSentFiles,
+  forgetSessionFiles,
   keepFiles,
+  leftFilesDraft,
   sessionFilesDraft,
 } from "./lib/attachment-tray";
 export type {
@@ -398,7 +402,6 @@ export * from "./lib/textarea-fit";
 export { toolDisplayName } from "./lib/tool-alias";
 export * from "./lib/upload-limits";
 export { COARSE_POINTER_QUERY, useCoarsePointer } from "./lib/use-coarse-pointer";
-export { useFreshRead } from "./lib/use-fresh-read";
 export { openAppInfo, useUpdateFlow } from "./lib/use-update-flow";
 export { AppInfoPanel } from "./components/account/app-info-dialog";
 export { useVersionInfo } from "./lib/use-version-info";

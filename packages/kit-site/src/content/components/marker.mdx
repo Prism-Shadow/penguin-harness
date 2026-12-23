@@ -83,6 +83,10 @@ Set `role="status"` and include a [`Spinner`](/docs/components/spinner) for stre
 
 Add the `shimmer` utility class to `MarkerContent` for an animated streaming-text effect. The class ships with the kit's styles, so there is nothing to install.
 
+On an element of your own, wrap the text in `ShimmerText`: `<p className="shimmer"><ShimmerText>Thinking…</ShimmerText></p>`. The light is two layers that move against each other, so it runs without a repaint; without `ShimmerText` the class shows plain text. The element is a block or a flex item.
+
+The light takes the colour of the text: on a dark ground muted words light up, and any other colour dims a little.
+
 <ComponentPreview
   name="marker-shimmer"
   previewClassName="h-auto"
