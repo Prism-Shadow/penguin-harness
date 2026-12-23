@@ -137,6 +137,17 @@ const VirtualScrollContext = createContext<{
 const ANCHOR_RESTORE_TIMEOUT_MS = 800;
 /** How long after a glide's landing the rows around the end may still be measured, on a slow machine. */
 const LANDING_SETTLE_MS = 1000;
+/**
+ * A press or a plain key in the message box. It scrolls nothing here, so what the view does after it
+ * is layout: a queued message that leaves makes the transcript shorter and longer again. A shortcut
+ * given there can still move the transcript.
+ */
+function inMessageBox(event: Event): boolean {
+  if (event.type === "wheel" || !(event.target instanceof Element)) return false;
+  if (event instanceof KeyboardEvent && (event.ctrlKey || event.metaKey || event.altKey))
+    return false;
+  return event.target.closest('[data-slot="prompt-input-dock"]') !== null;
+}
 /** How long the groups may go on opening or folding once a search has set them off. */
 const GROUPS_SETTLE_MS = 1000;
 /** Keyboard navigation keys that express explicit user scroll intent inside the transcript. */
@@ -1312,6 +1323,7 @@ export const MessageStream = memo(function MessageStream({
     }
     const controller = new AbortController();
     const onInput = (event: Event) => {
+      if (inMessageBox(event)) return;
       untouched.current = false;
       if (event.type !== "keydown") grabbed.current = true;
     };

@@ -408,6 +408,36 @@ test("queued messages come and are taken back while the answer's end stays in vi
   expect(seen.filter(([, shown]) => shown)).toHaveLength(0);
 });
 
+test("after a queued message is sent at once the view goes on with its answer", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const text = await conversation(page);
+  const rows = page.locator("[data-pane] .pk-prompt-input-dock ul li");
+  for (let round = 0; round < 3; round += 1) {
+    await text.fill("slow text test");
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("button", { name: "停止" })).toBeVisible();
+    for (const words of [`first of ${round}`, `second of ${round}`]) {
+      await text.fill(words);
+      await page.keyboard.press("Enter");
+      await expect(rows.filter({ hasText: words })).toBeVisible();
+    }
+    await rows.first().getByRole("button", { name: "打断" }).click();
+    await expect(rows).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const view = document.querySelector("[data-pane] .pk-message-scroller-viewport");
+          return Math.round(view.scrollHeight - view.clientHeight - view.scrollTop);
+        }),
+      )
+      .toBeLessThanOrEqual(1);
+    await expect(page.getByRole("button", { name: "回到最新消息" })).toHaveCount(0);
+  }
+});
+
 test('in a low window the "/" list scrolls, and the text and Send stay in view', async ({
   page,
 }) => {
