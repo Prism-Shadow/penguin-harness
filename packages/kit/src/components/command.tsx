@@ -265,13 +265,15 @@ function CommandEmpty({
  * cmdk scrolls the selected item into view whenever the selection changes, including when it
  * picks the first item on mount. `block: "nearest"` scrolls every ancestor, so a command menu
  * below the fold dragged the page down to itself on load. Scrolling is only for someone moving
- * through the list, so it waits until focus is inside the menu.
+ * through the list, so it waits until focus is inside the menu, or inside the message box whose
+ * text drives it (a "/" list).
  */
 function scrollOnlyWhenFocused(el: HTMLElement | null) {
   if (!el) return
   el.scrollIntoView = (arg?: boolean | ScrollIntoViewOptions) => {
     const root = el.closest("[cmdk-root]")
-    if (root && !root.contains(document.activeElement)) return
+    const keys = root?.closest('[data-slot="prompt-input"]') ?? root
+    if (keys && !keys.contains(document.activeElement)) return
     Element.prototype.scrollIntoView.call(el, arg)
   }
 }
