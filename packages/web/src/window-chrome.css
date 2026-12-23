@@ -563,7 +563,7 @@
    labels on the same two lines. */
 .sidebar-row {
   overflow: clip;
-  /* The dot on a folded row's icon stands in the row's rounded corner. */
+  /* A mark on a folded row's icon (a desk that runs) hangs over its corner. */
   overflow-clip-margin: calc(var(--spacing) * 0.5);
   padding: 0;
 }
