@@ -3,7 +3,8 @@
  * server processes, the sandbox helper. Whatever path drops it — idle eviction, a reload that
  * replaces it, a switch that did not move it, a load a deletion overtook — disposes it, and a
  * deletion that begins while that disposal runs waits for it. One that a reload replaced while
- * background work of its own still ran stays until what that work reports has been handed over.
+ * background work of its own still ran stays until what that work reports has been handed over,
+ * and is the Session's own again when it was replaced for a model switch that is then refused.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userText, type AmspRecord } from "@prismshadow/penguin-core";
@@ -266,6 +267,84 @@ describe("a runtime dropped from the active table", () => {
 
     expect(disposed).toEqual(["stranded"]);
   });
+
+  it.each([
+    ["at once", "afterwards"],
+    ["later", "afterwards"],
+    ["later", "meanwhile"],
+  ])(
+    "is the Session's own again when a switch off a deleted model is refused %s and its work ends %s",
+    async (refused, ends) => {
+      const row = sessionRow(uniqueSessionId());
+      sessions.insert(row);
+      const report = userText("[background_task_done] the build is through", "harness");
+      let running = true;
+      let queue: AmspRecord[] = [];
+      let tell = (): void => {};
+      const heard: AmspRecord[][] = [];
+      manager.adopt(
+        row,
+        fakeSession(row.sessionId, {
+          hasRunningBackgroundSubagents: () => running,
+          onBackgroundNotice: (listener) => (tell = listener),
+          hasPendingBackgroundNotices: () => queue.length > 0,
+          takeBackgroundNotices: () => queue.splice(0),
+          async *run(input) {
+            heard.push(input);
+          },
+          dispose: () => {
+            disposed.push("working");
+          },
+        }),
+      );
+      const switching = gate();
+      loader = {
+        load: async (loaded, opts) => {
+          if (!opts?.switchTo) {
+            throw new HttpError(409, "session_unrecoverable", "The Session's model is gone.");
+          }
+          return fakeSession(loaded.sessionId, {
+            async *switchModel() {
+              if (refused === "later") {
+                yield userText("Summarize.", "harness");
+                await switching.promise;
+              }
+              throw new Error("the target refused");
+            },
+            dispose: () => {
+              disposed.push("stranded");
+            },
+          });
+        },
+      };
+      const end = async () => {
+        queue = [report];
+        running = false;
+        tell();
+        await settle();
+      };
+      manager.invalidateProjectRuntimes(row.projectId);
+      const target = { provider: "custom", modelId: "m2" };
+      const started = manager.startSwitch(row.sessionId, target);
+      if (refused === "later") await started;
+      else await expect(started).rejects.toThrow("the target refused");
+      if (ends === "meanwhile") await end();
+      expect(heard).toEqual([]);
+      switching.resolve();
+      await waitFor(() => disposed.length > 0);
+      if (ends === "afterwards") {
+        const next = manager.startTask(row.sessionId, [userText("go on")]);
+        await expect(next).rejects.toThrow("The Session's model is gone.");
+        await end();
+      }
+
+      await waitFor(() => heard.length > 0);
+      expect(heard).toEqual([[report]]);
+      expect(disposed).toEqual(["stranded"]);
+      await manager.shutdown();
+      expect(disposed).toEqual(["stranded", "working"]);
+    },
+  );
 
   it("holds back a deletion that begins while its disposal still runs", async () => {
     const row = sessionRow(uniqueSessionId());
