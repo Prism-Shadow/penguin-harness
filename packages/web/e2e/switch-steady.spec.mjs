@@ -506,7 +506,10 @@ test("words typed at once after a conversation was chosen never go to the one th
     await row(page, left).click();
     await expect(words).toHaveValue("");
   }
-  const sent = calls.filter(({ method, path }) => method === "POST" && path.includes(left));
+  // Every visit asks for the files its replies name with a POST too, which sends nothing.
+  const sent = calls.filter(
+    ({ method, path }) => method === "POST" && path.includes(left) && !path.endsWith("/files/stat"),
+  );
   expect(sent, "sent to the conversation that was left").toEqual([]);
 
   // Chosen, and given up for the one on screen before it was there: that one goes on as it was.
