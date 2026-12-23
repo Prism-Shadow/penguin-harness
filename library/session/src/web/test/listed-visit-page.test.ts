@@ -14,7 +14,10 @@ function Page({ session, loaded }: { session: string; loaded: boolean }) {
   return null;
 }
 const page = (session: string, { loaded = true, shown = true, key = "1" } = {}) =>
-  h(Activity, { mode: shown ? "visible" : "hidden" }, h(Page, { key, session, loaded }));
+  h(Activity, {
+    mode: shown ? "visible" : "hidden",
+    children: h(Page, { key, session, loaded }),
+  });
 
 beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
