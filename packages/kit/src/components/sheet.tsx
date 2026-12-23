@@ -73,7 +73,7 @@ function SheetContent(
         finalFocus={finalFocus}
         data-side={side}
         className={cn(
-          "pk-sheet-content",
+          "pk-sheet-content outline-none",
           className
         )}
         {...props}
