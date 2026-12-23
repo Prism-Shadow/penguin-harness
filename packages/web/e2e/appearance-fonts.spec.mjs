@@ -101,7 +101,7 @@ test("a font without Chinese is named as such", async ({ page }) => {
   const choosing = page.waitForEvent("filechooser");
   await chinese.getByRole("button", { name: "Add file" }).click();
   await (await choosing).setFiles({ name: "Sora.woff2", mimeType: "font/woff2", buffer: FONT });
-  await expect(dialog(page).getByText("It has no Chinese characters")).toBeVisible();
+  await expect(chinese.getByText("It has no Chinese characters")).toBeVisible();
 });
 
 test("the list is walked by keys, and says where one stands in it", async ({ page }) => {
