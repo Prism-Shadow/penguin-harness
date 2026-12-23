@@ -459,6 +459,12 @@ export function TranscriptRows({
         await yieldToMain();
         if (cancelled) return;
         const list = blocksRef.current;
+        // Another list is being drawn, or is drawn and has not ended this filling yet: these
+        // indexes are not its own.
+        if (list.length !== listLength || list[0]?.key !== listFirst) {
+          await nextAnimationFrame();
+          continue;
+        }
         let chars = 0;
         let count = 0;
         const fits = (candidate: TranscriptRow) => {
