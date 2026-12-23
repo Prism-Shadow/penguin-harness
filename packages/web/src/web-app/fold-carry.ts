@@ -141,14 +141,17 @@ export function snapshot(shell: HTMLElement): Snapshot {
   return places;
 }
 
-/** Where a title's room ends: at the first of what stands after it. */
+/** Where a title's room ends: at the first of what stands after it on its line. The find bar's place
+ * comes first there; it is empty while the bar is closed, and can be a line of its own. */
 function roomEnd(title: HTMLElement): number {
-  const after = [...(title.nextElementSibling?.children ?? [])]
-    .map((el) => el.getBoundingClientRect())
-    .filter(({ width }) => width > 0);
-  return after.length > 0
-    ? Math.min(...after.map(({ left }) => left))
-    : title.getBoundingClientRect().right;
+  const { top, bottom, right } = title.getBoundingClientRect();
+  const after: number[] = [];
+  for (let next = title.nextElementSibling; next !== null; next = next.nextElementSibling)
+    for (const el of next.children) {
+      const at = el.getBoundingClientRect();
+      if (at.width > 0 && at.top < bottom && at.bottom > top) after.push(at.left);
+    }
+  return after.length > 0 ? Math.min(...after) : right;
 }
 
 /** Whether a box can be laid out on every frame. */
@@ -470,7 +473,7 @@ export function carry(before: Snapshot, edge: Edge): Carried {
   const keepTitles = () => {
     const titles = [...before.titles]
       .map(([el, end]) => ({ el, lost: end - roomEnd(el) }))
-      .filter(({ el, lost }) => el.isConnected && Math.abs(lost) >= STILL)
+      .filter(({ el, lost }) => el.checkVisibility() && Math.abs(lost) >= STILL)
       .map((title) => ({ ...title, own: getComputedStyle(title.el).marginInlineEnd }));
     for (const { el, lost, own } of titles)
       go(el, (fold) => ({ marginInlineEnd: `calc(${own} - ${aside(lost, fold)}px)` }));
