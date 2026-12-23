@@ -6,6 +6,7 @@
  * which is all the pre-paint script needs to show the same first frame.
  */
 import type { ThemePaint } from "@prismshadow/penguin-ui/boot";
+import { THEME_PACK_ATTR } from "./theme-pack-links";
 import {
   ownThemeValues,
   unreadableIn,
@@ -40,19 +41,55 @@ function colorReader(doc: Document): (color: string) => string | null {
   };
 }
 
+const PROBE_ATTR = "data-theme-probe";
+
+/**
+ * What an imported pack's stylesheet sets on the page's root, written for an element that carries
+ * `data-theme-probe`: a pack styles the root alone. "" for a built-in theme, null while the pack's
+ * sheet is not in.
+ */
+function packRules(doc: Document, themeId: string): string | null {
+  const link = doc.querySelector<HTMLLinkElement>(
+    `link[${THEME_PACK_ATTR}="${CSS.escape(themeId)}"]`,
+  );
+  if (link === null) return "";
+  if (link.sheet === null) return null;
+  const root = `:root[data-theme="${themeId}"]`;
+  const found: string[] = [];
+  const visit = (rules: CSSRuleList) => {
+    for (const rule of rules) {
+      if (rule instanceof CSSLayerBlockRule) visit(rule.cssRules);
+      else if (rule instanceof CSSStyleRule && [root, `${root}.dark`].includes(rule.selectorText))
+        found.push(rule.cssText.replace(root, `[${PROBE_ATTR}]`));
+    }
+  };
+  visit(link.sheet.cssRules);
+  return found.join("\n");
+}
+
 /**
  * What a theme paints in both modes, or null while its stylesheet is not in. A hidden element that
- * scopes the theme resolves every value, whatever the page wears.
+ * scopes the theme resolves every value, whatever the page wears; one for a pack takes the pack's
+ * values as its own, over those of the theme it starts from.
  */
 export function readBaseLook(doc: Document, themeId: string): BaseLook | null {
+  const pack = packRules(doc, themeId);
+  if (pack === null) return null;
+  const rules = doc.createElement("style");
+  rules.textContent = pack;
   const probe = doc.createElement("div");
   probe.setAttribute("data-theme-scope", "");
-  probe.setAttribute("data-theme", themeId);
+  probe.setAttribute(
+    "data-theme",
+    pack === "" ? themeId : (doc.documentElement.dataset.themeBase ?? ""),
+  );
+  probe.setAttribute(PROBE_ATTR, "");
   probe.style.cssText = "position:absolute;visibility:hidden;pointer-events:none";
   const ink = doc.createElement("i");
   // The page's own transitions would answer with a colour on its way.
   ink.style.transition = "none";
   probe.append(ink);
+  if (pack !== "") doc.head.append(rules);
   doc.body.append(probe);
   const hexOf = colorReader(doc);
   try {
@@ -79,6 +116,7 @@ export function readBaseLook(doc: Document, themeId: string): BaseLook | null {
     return { light, dark, spacing, radius, pill: round > 100 };
   } finally {
     probe.remove();
+    rules.remove();
   }
 }
 
