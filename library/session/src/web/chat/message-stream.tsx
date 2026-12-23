@@ -90,7 +90,7 @@ import { driftOf, lineAgain, readingLine, saveLine, type ReadingLine } from "./r
 import { useFarText } from "./use-far-text";
 import { useOwnSend } from "./own-send";
 import { movedSince, readingPlace, type ReadingPlace } from "./reading-place";
-import type { Place, StreamFollow } from "./stream-follow";
+import type { Edges, Place, StreamFollow } from "./stream-follow";
 import { WayToEndContext } from "./way-to-end";
 import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
