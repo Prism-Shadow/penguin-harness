@@ -1,3 +1,14 @@
+/**
+ * One thing has one icon, as a browser draws it (test/one-icon.test.ts holds the source to it):
+ *
+ * - a dock tool wears one drawing in the launcher's menu, in the "+" menu, on its tab and on its
+ *   row in the sidebar, and the docked App Center's tab wears the App Center's;
+ * - the launcher's labels start on one line, its last command's too;
+ * - a plugin's icon in Settings covers the plate the other rows' line icons stand on, whatever
+ *   size the theme gives the plate;
+ * - what a suggested schedule's card says is readable on it (4.5:1), at rest and hovered, its cards
+ *   are one height in a row, and its time stays on one line on a phone, in Chinese and in English.
+ */
 import { expect, test } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
@@ -5,8 +16,8 @@ import { shortcutsButton } from "./shortcuts.mjs";
 
 const catalogKinds = ["terminal", "builtin-browser"];
 const kinds = ["workspace", ...catalogKinds, "agents", "trace", "memory"];
-// A tool's line glyph, on every surface that lists the tools: the first icon of its row.
-const line = (root) => root.locator("svg").first();
+/** A row's or a tab's drawing: under 28px each is the same flat file, so the same address. */
+const drawing = (root) => root.locator(".pk-app-icon > img").first().getAttribute("src");
 // An app's own picture, on its tile and on its row in the sidebar.
 const mark = (root, kind) =>
   root.locator(
@@ -14,11 +25,7 @@ const mark = (root, kind) =>
       .map((name) => "[" + name + '="system_agent/session-tools-' + kind + '"] img')
       .join(", "),
   );
-/** The mark's drawing, without the shadow that only a large one has. */
-const picture = async (root, kind) =>
-  decodeURIComponent(await mark(root, kind).first().getAttribute("src"))
-    .replace(/<filter\b.*?<\/filter>/s, "")
-    .replace(/ filter="[^"]*"/g, "");
+const picture = (root, kind) => mark(root, kind).first().getAttribute("src");
 
 for (const [name, width, themeId, themeMode] of [
   ["desktop", 1280, "modern", "dark"],
@@ -27,7 +34,7 @@ for (const [name, width, themeId, themeMode] of [
   test.describe(name, () => {
     test.use({ viewport: { width, height: 800 }, hasTouch: name === "phone" });
 
-    test("session shortcuts, add menus and tabs share the theme glyph while app entries retain their own marks", async ({
+    test("a dock tool wears one drawing in the menus, on its tab and in the sidebar", async ({
       page,
     }) => {
       await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
@@ -79,14 +86,24 @@ for (const [name, width, themeId, themeMode] of [
         await shortcuts.click();
         for (const kind of kinds) {
           const entry = page.getByTestId("dock-launcher-open-" + kind);
-          await expect(line(entry)).toHaveAttribute("viewBox", "0 0 24 24");
-          const glyph = await line(entry).innerHTML();
+          const glyph = await drawing(entry);
           if (shortcutsByKind.has(kind)) expect(glyph).toBe(shortcutsByKind.get(kind));
           else shortcutsByKind.set(kind, glyph);
         }
         expect(new Set(shortcutsByKind.values()).size).toBe(kinds.length);
+        const starts = await page.getByTestId("dock-launcher-fan").evaluate((menu) =>
+          [...menu.querySelectorAll("[role=menuitem]")].map((row) => {
+            const words = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+            const label = document.createRange();
+            label.selectNode(words.nextNode());
+            return Math.round(label.getBoundingClientRect().x);
+          }),
+        );
+        expect.soft(new Set(starts).size, starts.join(" ")).toBe(1);
         if (id === ids[0]) {
-          await page.getByTestId("dock-launcher-open-app-center").click();
+          const appCenter = page.getByTestId("dock-launcher-open-app-center");
+          const catalogIcon = await drawing(appCenter);
+          await appCenter.click();
           for (const kind of catalogKinds) {
             await expect(mark(catalog, kind)).toBeVisible();
             expect(await picture(catalog, kind)).toBe(marks.get(kind));
@@ -95,12 +112,14 @@ for (const [name, width, themeId, themeMode] of [
           const closeCatalog = page.locator(
             '[data-slot="dock-tab-close"][aria-label="Close panel: App Center"]',
           );
+          const catalogTab = page.getByTestId("dock-tab").filter({ has: closeCatalog });
+          expect(await drawing(catalogTab)).toBe(catalogIcon);
           const dock = page.getByTestId("dock").filter({ has: closeCatalog });
           await dock.getByTestId("dock-add").click();
           for (const kind of kinds) {
             const entry = page.getByTestId("dock-add-" + kind);
             await expect(entry).toBeVisible();
-            expect(await line(entry).innerHTML()).toBe(shortcutsByKind.get(kind));
+            expect(await drawing(entry)).toBe(shortcutsByKind.get(kind));
           }
           await page.keyboard.press("Escape");
           await closeCatalog.click();
@@ -115,7 +134,7 @@ for (const [name, width, themeId, themeMode] of [
           '[data-testid="dock-tab"][data-tab-id^=":app:session-tool/terminal"]:visible',
         );
         await expect(tab).toBeVisible();
-        expect(await line(tab).innerHTML()).toBe(shortcutsByKind.get("terminal"));
+        expect(await drawing(tab)).toBe(shortcutsByKind.get("terminal"));
       }
       if (name === "phone") await drawer.click();
       const running = page.getByRole("navigation", { name: "Apps", exact: true });
@@ -130,7 +149,115 @@ for (const [name, width, themeId, themeMode] of [
       ).toBeVisible();
       if (name === "phone") await drawer.click();
       await expect(mark(running, "terminal")).toBeVisible();
-      expect(await picture(running, "terminal")).toBe(marks.get("terminal"));
+      expect(await picture(running, "terminal")).toBe(shortcutsByKind.get("terminal"));
     });
   });
 }
+
+const THEMES = ["modern", "github", "geek", "doodle"];
+
+test("a plugin's icon covers its row's plate in Settings, in every theme", async ({ page }) => {
+  await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+  for (const themeId of THEMES) {
+    await setAccountPrefs(page.request, { lang: "en", themeId, themeMode: "light" });
+    await page.goto("/settings/plugins");
+    const plate = page
+      .locator(".pk-item-media-variant-icon")
+      .filter({ has: page.locator(".pk-app-icon") })
+      .first();
+    await expect(plate).toBeVisible();
+    const box = await plate.boundingBox();
+    const icon = await plate.locator(".pk-app-icon").boundingBox();
+    for (const side of ["x", "y", "width", "height"])
+      expect.soft(Math.abs(icon[side] - box[side]), `${themeId} ${side}`).toBeLessThan(0.5);
+  }
+});
+
+/** The contrast of an element's ink on its card's fill, read from the card's own pixels. */
+async function inkOnCard(page, card, text) {
+  const png = (await card.screenshot({ animations: "disabled" })).toString("base64");
+  return text.evaluate(async (element, data) => {
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    const image = new Image();
+    image.src = "data:image/png;base64," + data;
+    await image.decode();
+    canvas.width = image.width;
+    canvas.height = image.height;
+    context.drawImage(image, 0, 0);
+    // The middle of the lower edge: under the text, beside the icon. (A screenshot with animations
+    // off is of the finished hover.)
+    const at = [Math.round(image.width / 2), Math.round(image.height * 0.96)];
+    const fill = context.getImageData(...at, 1, 1).data;
+    context.fillStyle = getComputedStyle(element).color;
+    context.fillRect(...at, 1, 1);
+    const ink = context.getImageData(...at, 1, 1).data;
+    const light = ([r, g, b]) => {
+      const [x, y, z] = [r, g, b].map((v) =>
+        v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4,
+      );
+      return 0.2126 * x + 0.7152 * y + 0.0722 * z;
+    };
+    const [a, b] = [light(ink), light(fill)].sort((p, q) => q - p);
+    return (a + 0.05) / (b + 0.05);
+  }, png);
+}
+
+/** The suggested schedules' cards; each says its name, its time and what it does. */
+const cards = (page) =>
+  page
+    .locator(".pk-destination-card")
+    .filter({ has: page.locator('.pk-app-icon img[src*="idea"]') });
+
+test("a suggested schedule's text is readable on its card, hovered too, in every theme", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+  for (const themeId of THEMES)
+    for (const themeMode of ["light", "dark"]) {
+      await setAccountPrefs(page.request, { lang: "en", themeId, themeMode });
+      await page.goto("/agents/default_agent?tab=schedules");
+      const card = cards(page).first();
+      const text = card.locator("[id]").first();
+      await expect(text).toBeVisible();
+      for (const state of ["at rest", "hovered"]) {
+        if (state === "hovered") await card.hover();
+        else await page.mouse.move(0, 0);
+        const contrast = await inkOnCard(page, card, text);
+        expect.soft(contrast, `${themeId} ${themeMode} ${state}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+});
+
+for (const lang of ["zh", "en"])
+  test(`the suggested schedules hold together on a phone and beside the sidebar, ${lang}`, async ({
+    page,
+  }) => {
+    await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+    await setAccountPrefs(page.request, { lang, themeId: "modern", themeMode: "light" });
+    for (const width of [390, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/agents/default_agent?tab=schedules");
+      await expect(cards(page)).toHaveCount(4);
+      const seen = await cards(page).evaluateAll((all) =>
+        all.map((card) => {
+          const box = card.getBoundingClientRect();
+          const time = document.createRange();
+          time.selectNodeContents(card.querySelector("[id] > span"));
+          const lines = new Set([...time.getClientRects()].map((rect) => Math.round(rect.y))).size;
+          return { top: Math.round(box.top), height: Math.round(box.height), lines };
+        }),
+      );
+      for (const top of new Set(seen.map((card) => card.top)))
+        expect
+          .soft(new Set(seen.filter((c) => c.top === top).map((c) => c.height)).size, `${width}`)
+          .toBe(1);
+      expect
+        .soft(
+          seen.map((card) => card.lines),
+          `${width}`,
+        )
+        .toEqual([1, 1, 1, 1]);
+    }
+  });
