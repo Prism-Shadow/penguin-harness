@@ -10,7 +10,6 @@ import {
   scopeKey,
   scoped,
   toastApiError,
-  usePageWorkspace,
   withoutOrgSessions,
 } from "@prismshadow/penguin-web/internal";
 import {
@@ -49,6 +48,7 @@ import { exitedProcessIds, reportableProcessFailure } from "../process-list";
 import { changeCompactionLimit } from "./change-compaction-limit";
 import { PROCESS_POLL_MS } from "./main-chat-helpers";
 import { useNamedFiles } from "../named-files";
+import { useReplyReady } from "../reply-ready";
 import { lastAgentSettings, lastModels, lastUsage } from "./last-read";
 import type { useMainChatTranscript } from "./main-chat-transcript";
 
@@ -97,6 +97,8 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     selected,
     stream,
     allItems,
+    uiScopeKey,
+    memoryUnknown,
     user,
   } = scope;
 
@@ -588,17 +590,24 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     noteSessionSeen(projectId, selectedSessionId, selectedLastActiveAt);
   }, [projectId, selectedSessionId, selectedLastActiveAt, stream.taskState]);
 
-  const pageWorkspace = usePageWorkspace();
-  const uiScopeKey = pageWorkspace ? `${pageWorkspace.accountScope}:${pageWorkspace.scope}` : null;
+  const workspace = selected?.workspace ?? null;
   // Which of the files the replies name exist: kept with the Session, asked again behind it.
-  const { files, settled: filesSettled } = useNamedFiles({
+  const arrived = selected !== null && !stream.loading && stream.error === null;
+  const files = useNamedFiles({
     scopeKey: uiScopeKey,
-    sessionId: selected?.sessionId ?? null,
-    workspace: selected?.workspace ?? null,
-    arrived: selected !== null && !stream.loading && stream.error === null,
+    sessionId: selectedSessionId,
+    workspace,
+    arrived,
     items: allItems,
     older: stream.prefixItems,
     said: stream.namedFiles,
+  });
+  const repliesReady = useReplyReady({
+    files,
+    workspace,
+    arrived,
+    items: allItems,
+    memoryUnknown,
   });
 
   // Session switch: resets the usage-fetch marker, any thinking-level switch staged behind its
@@ -933,7 +942,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     setSettledTurnSignal,
     selectedLastActiveAt,
     files,
-    filesSettled,
+    repliesReady,
     selectedSessionIdRef,
     runningProcessCount,
     processesCanChange,

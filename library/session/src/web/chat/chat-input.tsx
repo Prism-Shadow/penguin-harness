@@ -3239,9 +3239,16 @@ export function ChatInput({
                   <Button
                     size="sm"
                     variant="outline"
-                    // A failure says so itself, and the notice stays.
-                    onClick={() =>
-                      liveRef.current.onChangeCompactionLimit?.(attention.startsAt).catch(() => {})
+                    // A failure says so itself, and the notice stays. Someone who went on
+                    // elsewhere before the answer keeps the keyboard there.
+                    onClick={({ currentTarget }) =>
+                      liveRef.current.onChangeCompactionLimit?.(attention.startsAt).then(
+                        () => {
+                          const at = document.activeElement;
+                          if (at === currentTarget || at === document.body) backToText();
+                        },
+                        () => {},
+                      )
                     }
                   >
                     {S.chat.contextWindowUnderThresholdFix(humanizeTokens(attention.startsAt))}
@@ -3265,6 +3272,7 @@ export function ChatInput({
                   onClick={() => {
                     dismissedNotices.add(attention.key);
                     setDismissals((n) => n + 1);
+                    backToText();
                   }}
                 >
                   {S.chat.contextWindowUnderThresholdDismiss}

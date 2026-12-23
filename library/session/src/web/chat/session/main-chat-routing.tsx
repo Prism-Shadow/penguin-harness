@@ -483,6 +483,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   // Tab title follows the current Session (refreshes in sync once the auto-generated title arrives).
   useDocumentTitle(routed ? (routed.title ?? S.chat.defaultSessionTitle) : S.nav.chat);
   return {
+    uiScopeKey,
     ...scope,
     paneFocused,
     hostsAppPanel,
