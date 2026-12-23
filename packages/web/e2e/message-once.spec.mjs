@@ -15,6 +15,8 @@
  *   came back, or had sent it so late that the connection was given up first.
  * - Given the same words were sent just before and still wait for the run, a second message that
  *   gets lost is not taken for the first: its text stays, and the next Enter sends it.
+ * - Given the server died between taking a first message and writing it down, the Session it left
+ *   behind is no proof: the text is back in the box, and the page says so.
  * - Given the server has started since and knows no keys, the transcript decides, which has the
  *   message.
  * - Given a second window that shows the same draft, a message sent from the first leaves its box
@@ -161,6 +163,29 @@ test("a server that has started since leaves it to the transcript", async ({ pag
   await expect(page.getByText(NOT_ARRIVED)).toHaveCount(0);
   expect(tasks()).toBe(before);
   await expect(sentMessages(page)).toHaveText(["the first message", "alpha once"]);
+});
+
+test("a first message that ended with its server is back in the box", async ({ page }) => {
+  await mockProject(page, "oncedied");
+  const frames = await watchSocket(page);
+  await page.goto("/chat/new");
+  await expect(composer(page)).toBeFocused();
+  await write(page, "alpha once");
+  frames.onCall((call) => {
+    if (!isTask(call)) return;
+    const session = call.path.replace(/\/tasks$/, "");
+    // Started since, and the message is not in the file. The Session's row has its title already.
+    const sent = `${session}/sent/${call.body.messageKey}`;
+    frames.answer("GET", sent, { status: 200, body: { keptMs: 0 } });
+    const last = `${session}/messages?tailLimit=5`;
+    frames.answer("GET", last, { status: 200, body: { messages: [] } });
+  });
+  const cut = frames.cutAt(isTask, "answer");
+  await page.keyboard.press("Enter");
+  await cut;
+  await expect(page.getByText(NOT_ARRIVED)).toBeVisible();
+  await expect(composer(page)).toHaveValue("alpha once");
+  await expect(page).not.toHaveURL(/session-/);
 });
 
 test("a message a hanging server takes late goes once", async ({ page }) => {

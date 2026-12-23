@@ -10,8 +10,9 @@
  * - Given a server that started since, or one too old for keys, the transcript is read afresh and
  *   says so, or nobody can say.
  * - Given a server that is out of reach, the page asks until it answers, and stops when it is left.
- * - Given a first message, the question goes to the machine its new Session is on, and a Session
- *   that has started has it.
+ * - Given a first message, the question goes to the machine its new Session is on. Only a message
+ *   in that Session's transcript says that it arrived: its row says "started" before the run has
+ *   written anything, and a server that ends in between has lost the message.
  * - Given the same message from the same draft, its key is the same; anything else in it, another
  *   destination or another draft makes it another message.
  */
@@ -124,15 +125,20 @@ describe("a message whose answer never came", () => {
   it("is asked for in the Session it began, on that one's machine", async () => {
     const first = sendingMark(sent, { to: "session-new", machineId: "m1", key: "k" });
     keptMs = 0;
+    transcript = [];
+    const row = { sessionId: "session-new", status: "idle", title: "go on", hasTrace: false };
     server.answer((r) =>
       r.path.endsWith("/sent/k")
         ? json({ keptMs })
-        : json({ session: { sessionId: "session-new", status: "running" } }),
+        : json(r.path.endsWith("/messages") ? { messages: transcript } : { session: row }),
     );
+    expect(await whereArrived(first)).toBe("unknown");
+    transcript.push(said("go on", -5));
+    server.requests.length = 0;
     expect(await whereArrived(first)).toEqual({ ...landed, sessionId: "session-new" });
     expect(server.requests.map((r) => [r.machine, r.path])).toEqual([
       ["m1", "/api/sessions/session-new/sent/k"],
-      ["m1", "/api/sessions/session-new"],
+      ["m1", "/api/sessions/session-new/messages"],
     ]);
     // Never posted: nobody has it.
     expect(await whereArrived(sendingMark(sent))).toBe("not-taken");

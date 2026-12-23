@@ -408,7 +408,8 @@ async function untilAnswered<T>(ask: () => Promise<T>, still: () => boolean): Pr
  * What became of the message `mark` stands for: as the send under way here ends, else as the
  * server says. `here` is the conversation it was written in. The server knows a message by its
  * key while it runs; for one from before it started, the conversation the message was posted to
- * is read.
+ * is read. The row of a Session it began doesn't tell: it has a title and counts as started before
+ * the run has written the message down.
  */
 export async function whereArrived(
   mark: SendingMark,
@@ -434,20 +435,15 @@ export async function whereArrived(
     if (answer?.taken) return { sessionId: answer.taken.sessionId, attachments };
     if (answer && kept(answer.keptMs)) return "not-taken";
   }
-  if (began) {
-    const session = (await untilAnswered(() => api.getSession(sessionId, on), still))?.session;
-    const started =
-      session && (session.hasTrace || session.title !== undefined || session.status !== "idle");
-    return started ? { sessionId: session.sessionId, attachments } : "unknown";
-  }
   const last = await untilAnswered(
-    () => api.getMessages(sessionId, { kind: "tail", limit: LAST_TASKS }),
+    () => api.getMessages(sessionId, { kind: "tail", limit: LAST_TASKS }, on),
     still,
   );
   if (last === null) return "unknown";
   const model = createStreamModel();
   pushMessages(model, last.messages, Date.now(), last.serverNowMs);
-  return arrivedHere(mark, model.items, []) ? { sessionId, attachments } : "unknown";
+  const found = began ? model.items.some(isSent) : arrivedHere(mark, model.items, []);
+  return found ? { sessionId, attachments } : "unknown";
 }
 
 /** Where it is by that; null when it is nowhere, or nobody can say. */

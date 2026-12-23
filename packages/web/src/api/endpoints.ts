@@ -1470,7 +1470,11 @@ export type MessagesPageQuery =
  * scroll-up backfill — see stream-controller): the response then carries
  * `MessagesResponse.page`. Omitted = the legacy full read (the resync fallback path).
  */
-export const getMessages = (sessionId: string, page?: MessagesPageQuery) => {
+export const getMessages = (
+  sessionId: string,
+  page?: MessagesPageQuery,
+  machineId?: string | null,
+) => {
   const qs =
     page === undefined
       ? ""
@@ -1479,6 +1483,7 @@ export const getMessages = (sessionId: string, page?: MessagesPageQuery) => {
         : `?before=${encodeURIComponent(page.cursor)}&limit=${page.limit}`;
   return apiFetchWithMeta<MessagesResponse>(
     `/api/sessions/${encodeURIComponent(sessionId)}/messages${qs}`,
+    machineId === undefined ? {} : { server: machineId },
   ).then(({ data, serverNowMs }) => ({ ...data, serverNowMs }));
 };
 
