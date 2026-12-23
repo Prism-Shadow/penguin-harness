@@ -292,7 +292,8 @@ test("load and keep searching backfills earlier turns and lands on the nearest h
   await page.keyboard.press("ControlOrMeta+f");
   await input.fill("zebracorn");
   await expect(bar.getByText("1/1", { exact: true })).toBeVisible();
-  const more = bar.getByRole("button", { name: "加载并继续搜索" });
+  // It stands beside the field, not in it.
+  const more = page.getByRole("button", { name: "加载并继续搜索" });
   await expect(more).toBeVisible();
 
   // The backfill brings turns 1 and 2. The reader was on turn 3's hit, so the search goes on to
@@ -394,7 +395,10 @@ test("the bar stands in the header at every width, and nothing moves for it", as
 test("an open bar goes back into the header after a visit to another page", async ({ page }) => {
   const newSession = await setup(page, "findreturn");
   await page.goto(`${BASE}/chat/${await newSession()}`);
-  await page.getByPlaceholder(/输入消息/).waitFor();
+  const ta = page.getByPlaceholder(/输入消息/);
+  await ta.waitFor();
+  // With no message there is nothing to search, and the key is the browser's own.
+  await sender(page, ta)("list the workspace");
   const bar = page.getByRole("search");
   const inHeader = page.locator('[data-session-toolbar] [role="search"]');
   await page.keyboard.press("ControlOrMeta+f");
