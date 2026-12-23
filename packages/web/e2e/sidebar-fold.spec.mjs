@@ -21,6 +21,7 @@
  * - Given reduced motion, the fold is there on the next frame.
  */
 import { test, expect } from "@playwright/test";
+import { watchSocket } from "./api-socket.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { allowCompanyMode, standInBridge } from "./shell-pages.mjs";
@@ -643,11 +644,12 @@ test("a folded channel shows that messages wait beside its icon, which stays who
     data: { orgId: "folding", name: "Folding", mission: "Fold" },
   });
   expect([200, 201, 409], await made.text()).toContain(made.status());
-  await page.route(/\/organizations\/folding\/channels(\?.*)?$/, async (route) => {
-    const response = await route.fetch();
-    const body = await response.json();
-    for (const channel of body.channels) channel.unread = 3;
-    await route.fulfill({ response, json: body });
+  const channels = `/api/projects/${id}/organizations/folding/channels`;
+  const { channels: listed } = await (await page.request.get(`${BASE}${channels}`)).json();
+  const socket = await watchSocket(page);
+  socket.answer("GET", channels, {
+    status: 200,
+    body: { channels: listed.map((channel) => ({ ...channel, unread: 3 })) },
   });
   await page.goto(`${BASE}/org`);
   const row = page.getByRole("link", { name: /^全员频道/ }).first();
@@ -663,17 +665,37 @@ test("a folded channel shows that messages wait beside its icon, which stays who
     const drawing = icon.querySelector("svg").getBoundingClientRect();
     const dot = [...icon.querySelectorAll("[data-corner-dot]")].filter(shown).at(-1);
     const box = dot?.getBoundingClientRect();
+    const row = el.getBoundingClientRect();
+    const radius = parseFloat(getComputedStyle(el).borderTopRightRadius);
     return {
       count: shown(el.parentElement.querySelector('[data-sidebar="menu-badge"]')),
       dot: box?.width,
-      // Past the drawing's edge and above it: over neither.
-      aside: box && Math.max(box.left - drawing.right, drawing.top - box.bottom),
+      // How much of it lies over the icon's box, whose drawing starts a little further in.
+      over:
+        box &&
+        (Math.max(0, drawing.right - box.left) * Math.max(0, box.bottom - drawing.top)) /
+          (box.width * box.height),
+      // How far it reaches past the row's rounded corner, which would cut it.
+      cut:
+        box &&
+        Math.hypot(
+          Math.max(0, radius - (row.right - (box.left + box.right) / 2)),
+          Math.max(0, radius - ((box.top + box.bottom) / 2 - row.top)),
+        ) +
+          box.width / 2 -
+          radius,
     };
   });
   expect(seen.count).toBe(false);
   expect(seen.dot).toBeGreaterThan(4);
-  expect(seen.aside).toBeGreaterThan(-0.5);
+  expect(seen.over).toBeLessThan(0.3);
+  expect(seen.cut).toBeLessThan(0);
   await expect(row).toHaveAccessibleName(/3/);
+  // What the dot means is in words, for the eye too.
+  await row.hover();
+  await expect(page.locator('[data-slot="tooltip-content"]:visible')).toHaveText(
+    /全员频道 · 3 条未读/,
+  );
 });
 
 test("a channel that does not load says so clear of the card's corners", async ({ page }) => {
@@ -685,9 +707,13 @@ test("a channel that does not load says so clear of the card's corners", async (
     data: { orgId: "folding", name: "Folding", mission: "Fold" },
   });
   expect([200, 201, 409], await made.text()).toContain(made.status());
-  await page.route(/\/channels\/default_channel(\/|\?|$)/, (route) =>
-    route.fulfill({ status: 500, json: { error: { code: "internal", message: "broken" } } }),
-  );
+  const socket = await watchSocket(page);
+  for (const what of ["", "/messages"])
+    socket.answer(
+      "GET",
+      `/api/projects/${id}/organizations/folding/channels/default_channel${what}`,
+      { status: 500, body: { error: { code: "internal", message: "broken" } } },
+    );
   await page.goto(`${BASE}/org`);
   await page
     .getByRole("link", { name: /^全员频道/ })
