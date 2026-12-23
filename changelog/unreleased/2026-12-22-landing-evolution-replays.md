@@ -14,4 +14,4 @@ A section after “RSI” on the home page replays real runs of Self-Evolution M
 - A replay plays once while it is on screen. It can be paused, replayed and scrolled; reduced motion shows the finished conversation.
 - The renderer and the recordings load when the section comes near. The replay window has a fixed size, so the page does not move.
 - `packages/landing/scripts/record-evolution.ts` makes a recording from a run's `EVOLVE.json` and its Trace. It leaves out tool calls and waiting time and changes no text or figure. It stops when the text holds a home folder, an e-mail address or a key, or when the report's scores are not the run's.
-- Writing a recording onto the page needs `--checked`, a note on how its final answer was compared with the known one.
+- Writing a recording onto the page needs `--checked`, a note on how its final answer was compared with the known one. The refund bot has no single right answer, so its replay states how many check conversations the delivered bot passed (`--acceptance`).

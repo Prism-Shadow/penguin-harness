@@ -186,6 +186,11 @@ function Player({ cases }: { cases: ReturnType<typeof recordedCases> }) {
             />
           </Suspense>
         )}
+        {recording?.acceptance && (
+          <p className="shrink-0 border-t border-gray-200 px-4 py-3 text-sm text-pretty text-gray-700 sm:px-6 dark:border-gray-800 dark:text-gray-300">
+            {T.acceptance(recording.acceptance.passed, recording.acceptance.total)}
+          </p>
+        )}
       </div>
 
       <div className="space-y-2 text-sm leading-6 text-pretty text-gray-600 dark:text-gray-400">

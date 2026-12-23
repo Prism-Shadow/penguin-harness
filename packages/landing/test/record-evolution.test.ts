@@ -1,6 +1,6 @@
 /** Making a replay from a run's Trace: it leaves things out and changes nothing. */
 import { describe, expect, it } from "vitest";
-import { toRecording } from "../scripts/record-evolution";
+import { missingCheck, parseAcceptance, toRecording } from "../scripts/record-evolution";
 import type { EvolveRun } from "../scripts/record-evolution";
 
 const at = (minute: number) => new Date(Date.UTC(2026, 0, 2, 3, minute)).toISOString();
@@ -76,5 +76,19 @@ describe("recording a run", () => {
 
   it("refuses a run that is not finished", () => {
     expect(() => toRecording({ ...run, status: "running" }, trace(), "fare")).toThrow("running");
+  });
+
+  it("goes onto the page only checked, and a bot only with its count of check conversations", () => {
+    expect(missingCheck("fare", undefined, undefined)).toContain("--checked");
+    expect(missingCheck("fare", "by hand", undefined)).toBeUndefined();
+    expect(missingCheck("refund-bot", "by script", undefined)).toContain("--acceptance");
+    expect(missingCheck("refund-bot", "by script", "10/12")).toBeUndefined();
+  });
+
+  it("takes a count that can be true, and no other", () => {
+    expect(parseAcceptance("10/12")).toEqual({ passed: 10, total: 12 });
+    for (const wrong of ["13/12", "0/0", "ten", "10 of 12"]) {
+      expect(() => parseAcceptance(wrong)).toThrow("--acceptance");
+    }
   });
 });

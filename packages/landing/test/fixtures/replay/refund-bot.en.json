@@ -7,6 +7,10 @@
   "durationMs": 1890000,
   "outcome": "improved",
   "checked": null,
+  "acceptance": {
+    "passed": 10,
+    "total": 12
+  },
   "messages": [
     {
       "from": "user",
