@@ -251,7 +251,7 @@ const TextSizeRow = memo(function TextSizeRow({
           A
         </span>
         <div
-          className="w-[234px] min-w-0 @max-[630px]:w-[188px]"
+          className="w-[234px] min-w-0 @max-[630px]:w-[180px]"
           onPointerDownCapture={press}
           onKeyDownCapture={() => {
             dropped.current = false;
