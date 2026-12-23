@@ -11,7 +11,7 @@ interface Stand {
   popup: Element | null
 }
 
-/** What had the focus before each window and each menu. */
+/** What had the focus before each window, menu and popover. */
 const origins = new WeakMap<Element, () => Stand | null>()
 
 function standOf(at: Element | null | undefined): Stand | null {
@@ -29,7 +29,24 @@ function standOf(at: Element | null | undefined): Stand | null {
 // ask it any more where it stood.
 let last: Stand | null = null
 if (typeof document !== "undefined")
-  document.addEventListener("focusin", (event) => (last = standOf(event.target as Element)), true)
+  document.addEventListener(
+    "focusin",
+    (event) => {
+      const now = standOf(event.target as Element)
+      const popup = now?.popup
+      // The first focus in a popup comes from what opened it. A popover notes nothing of its own.
+      if (popup && popup !== last?.popup && !origins.has(popup)) {
+        const from = openerOf(popup) ?? last
+        origins.set(popup, () => from)
+      }
+      last = now
+    },
+    true
+  )
+
+/** The button that says it opens `popup`: Safari gives a pressed button no focus. */
+const openerOf = (popup: Element) =>
+  popup.id ? standOf(document.querySelector(`[aria-controls="${popup.id}"]`)) : null
 
 /** What has the focus, or had it until it left the page. */
 const present = () => standOf(document.activeElement) ?? (last?.path[0]?.isConnected ? null : last)
@@ -138,8 +155,7 @@ function WindowPopup({
   React.useLayoutEffect(() => {
     const el = popup.current
     if (!el) return
-    // Safari gives a pressed button no focus.
-    if (el.id) before.current ??= standOf(document.querySelector(`[aria-controls="${el.id}"]`))
+    before.current ??= openerOf(el)
     origins.set(el, () => before.current)
   }, [popup, before])
   React.useLayoutEffect(() => {

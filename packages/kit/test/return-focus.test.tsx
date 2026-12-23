@@ -15,6 +15,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "../src/components/dropdown-menu"
+import { Popover, PopoverContent, PopoverTrigger } from "../src/components/popover"
 import { Sheet, SheetContent, SheetTitle } from "../src/components/sheet"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -251,6 +252,52 @@ describe.each(Object.entries(KINDS))("the focus after a %s", (_name, [Root, Cont
     await settle()
     expect(document.activeElement).toBe(by("field"))
     await close()
+    expect(document.activeElement).toBe(by("more"))
+  })
+
+  it.each([true, false])("goes back to a popover's button when its entry opened the window (fades: %s)", async (fades) => {
+    function Calendar() {
+      const [more, setMore] = React.useState(false)
+      const [open, set] = React.useState(false)
+      setOpen = set
+      return (
+        <>
+          <button id="older">Older</button>
+          <Popover open={more} onOpenChange={setMore}>
+            <PopoverTrigger id="more">2 more</PopoverTrigger>
+            <PopoverContent>
+              <button
+                id="event"
+                onClick={() => {
+                  setMore(false)
+                  set(true)
+                }}
+              >
+                Review
+              </button>
+            </PopoverContent>
+          </Popover>
+          <Root open={open} onOpenChange={set}>
+            <Content>
+              <Title>Edit</Title>
+              <input id="field" autoFocus />
+            </Content>
+          </Root>
+        </>
+      )
+    }
+    await React.act(async () => root.render(<Calendar />))
+    if (fades) fade(20)
+    await focus("older")
+    await focus("more")
+    await React.act(async () => by("more").click())
+    await settle()
+    await focus("event")
+    await React.act(async () => by("event").click())
+    await settle()
+    expect(document.activeElement).toBe(by("field"))
+    await close()
+    await settle()
     expect(document.activeElement).toBe(by("more"))
   })
 
