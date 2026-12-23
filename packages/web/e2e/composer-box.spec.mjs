@@ -413,9 +413,13 @@ test("a long queue scrolls, and the message box stays in the window", async ({ p
   await page.setViewportSize({ width: 1280, height: 640 });
   const text = await conversation(page);
   const list = page.locator("[data-pane] .pk-prompt-input-dock ul");
-  await text.fill("slow text test");
+  // A run that waits for an answer keeps the queue, however long the twelve rows take.
+  const session = `${BASE}/api/sessions/${new URL(page.url()).pathname.split("/").at(-1)}`;
+  const asks = await page.request.patch(session, { data: { approvalMode: "always-ask" } });
+  expect(asks.ok(), await asks.text()).toBeTruthy();
+  await text.fill("files rewrite test echo held");
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("button", { name: "停止" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "允许" }).first()).toBeVisible();
   for (let i = 1; i <= 12; i += 1) {
     await text.fill(`waiting ${i}.`);
     await page.keyboard.press("Enter");
