@@ -275,8 +275,9 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                       onDeleted={(row) => {
                         releaseSessionCache(row.sessionId);
                         removeSession(row.sessionId);
-                        const rows = scope.sessionsStore?.getState().sessions ?? [];
-                        navigate(pathAfterDelete(rows, row), { state: AFTER_DELETE });
+                        navigate(pathAfterDelete(scope.allConversations(), row), {
+                          state: AFTER_DELETE,
+                        });
                       }}
                     />
                   ) : selected ? (

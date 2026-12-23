@@ -12,7 +12,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { useCompany } from "@prismshadow/penguin-web/internal-hub";
 import type { StagedThinkingSwitch } from "@prismshadow/penguin-web/internal-hub";
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router";
 import type {
   CostParts,
@@ -44,6 +44,11 @@ export function useMainChatInputs() {
   // again for the others.
   const listRows = useSessionRows((rows) => rows.filter((s) => s.sessionId === routeSessionId));
   const sessionsStore = useSessionsStore();
+  /** The whole list as it is by now, for a step that goes on to another conversation. */
+  const allConversations = useCallback(
+    () => sessionsStore?.getState().sessions ?? [],
+    [sessionsStore],
+  );
   const {
     loading: sessionsLoading,
     machineLabels,
@@ -155,7 +160,7 @@ export function useMainChatInputs() {
     agentId,
     routeSessionId,
     listRows,
-    sessionsStore,
+    allConversations,
     sessionsLoading,
     machineLabels,
     machinesUnreachable,

@@ -65,7 +65,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     agents,
     projectId,
     listRows,
-    sessionsStore,
+    allConversations,
     sessionsLoading,
     machineLabels,
     machinesUnreachable,
@@ -551,9 +551,9 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     // An organization's desk or ticket Session is never auto-opened: landing in one by default
     // would put the user inside a conversation the scheduler drives, and company mode's own
     // groups are where it is reached.
-    const last = latestConversation(withoutOrgSessions(sessionsStore?.getState().sessions ?? []));
+    const last = latestConversation(withoutOrgSessions(allConversations()));
     navigate(last ? `/chat/${last.sessionId}` : `/chat/${DRAFT_SESSION_ID}`, { replace: true });
-  }, [scope.paneFocused, sessionsLoading, draft, routeOutcome, sessionsStore, navigate]);
+  }, [scope.paneFocused, sessionsLoading, draft, routeOutcome, allConversations, navigate]);
 
   // Sync task_state to the sidebar list badge.
   //
