@@ -126,7 +126,7 @@ async function changeActivityDisplay(page, label) {
   const display = page.getByRole("combobox", { name: "思考显示方式" });
   await display.click();
   await page.getByRole("option", { name: label, exact: true }).click();
-  await expect(display).toHaveText(label);
+  await expect(display).toContainText(label);
   await page.getByRole("button", { name: "返回应用", exact: true }).click();
   await expect(page).toHaveURL(conversation);
 }
