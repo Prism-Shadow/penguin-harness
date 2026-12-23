@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** refactor
 - **Scope:** `server`, `project`
-- **PR:** TBD
+- **PR:** [#2418](https://github.com/Prism-Shadow/penguin-harness/pull/2418)
 
 [中文版](2026-12-23-default-model-client.zh.md)
 
