@@ -345,6 +345,29 @@ describe("one helper per Session", () => {
     },
   );
 
+  it.skipIf(process.platform === "win32")(
+    "a helper whose disk does not answer ends with the harness all the same",
+    async () => {
+      const pipe = path.join(tmp, "pipe");
+      execFileSync("mkfifo", [pipe]);
+      let helper!: ReturnType<typeof spawn>;
+      const host = new SandboxedFsHost(({ argv: [program, ...args] }) => {
+        helper = spawn(program!, args, { stdio: ["pipe", "pipe", "pipe"] });
+        return helper;
+      });
+      try {
+        const port = host.portFor(marked());
+        const stuck = port.readFile(pipe).catch(() => "gone");
+        await port.stat(tmp); // The helper has come to the read before it
+        helper.stdin!.end(); // What is left of a harness that was killed
+        expect(await stuck).toBe("gone");
+        expect(helper.exitCode ?? helper.signalCode).not.toBeNull();
+      } finally {
+        host.dispose();
+      }
+    },
+  );
+
   it("a helper that may rest ends after a while without work, and starts again for the next", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const host = new SandboxedFsHost(undefined, 60_000);
