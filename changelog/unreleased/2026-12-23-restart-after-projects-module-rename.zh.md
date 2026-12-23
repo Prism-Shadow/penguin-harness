@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `server`
+- **PR:** [#2406](https://github.com/Prism-Shadow/penguin-harness/pull/2406)
 
 [English](2026-12-23-restart-after-projects-module-rename.md)
 
