@@ -65,7 +65,10 @@ test("a server install and two Agent installs can be managed independently from 
   await guide.getByRole("radio", { name: "Step helper", exact: true }).check();
   await guide.locator("[data-guide-install]").click();
   await guide.getByRole("button", { name: "Done", exact: true }).click();
+  // The guide is gone, so the Escape is the detail's.
+  await expect(guide).toHaveCount(0);
   await page.keyboard.press("Escape");
+  await expect(page.locator("[data-installed-on]")).toHaveCount(0);
   await expect.poll(holders).toEqual(["default_agent", helper]);
   const visitor = await browser.newContext({
     baseURL: BASE,
@@ -164,7 +167,7 @@ test("an administrator activates the bundled Computer Use module from the market
   await flow.locator("[data-guide-install]").click();
   await expect.poll(async () => (await status())?.active, { timeout: 20000 }).toBe(true);
   await flow.getByRole("button", { name: "Done", exact: true }).click();
-  await page.keyboard.press("Escape");
+  await expect(flow).toHaveCount(0);
   const settings = await page.request.put(BASE + "/api/admin/plugin-config", {
     data: { name: "computer-use", values: { enabled: false } },
   });

@@ -70,3 +70,17 @@ export function categorySegments(categories: StorageBytes): CategorySegment[] {
     display: formatSize(categories[category] ?? 0),
   }));
 }
+
+/**
+ * Every category at the widest size `formatSize` prints: the legend that takes the most room. A
+ * line breaks later with fewer or shorter parts, so the legend of any measurement fits in it.
+ */
+export function widestSegments(): CategorySegment[] {
+  return STORAGE_CATEGORIES.map((category) => ({
+    key: category,
+    label: S.storage.categories[category],
+    value: 1,
+    color: categoryColor(category),
+    display: "1000.5 MB",
+  }));
+}

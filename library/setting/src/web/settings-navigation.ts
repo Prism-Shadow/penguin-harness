@@ -6,7 +6,8 @@
  * Settings there is none, and such links are not drawn either.
  *
  * `trail` is where a sub-page says where it is (settings-trail.tsx): the category it is under, and
- * the room the pane's top bar keeps for it, once that is on screen. `foot` is the room under the
+ * the room the pane's top bar keeps for it, once that is on screen. `actions` is the bar's other
+ * end, for what acts on the whole page. `foot` is the room under the
  * page's scroller, for what a contributed page keeps in reach (`SettingsPageProps.foot`).
  */
 import { createContext, useContext } from "react";
@@ -16,6 +17,7 @@ export interface SettingsNavigation {
   open(key: string): void;
   has(key: string): boolean;
   trail: { category: SettingsCategoryKey; slot: HTMLElement | null };
+  actions: HTMLElement | null;
   foot: HTMLElement | null;
 }
 
