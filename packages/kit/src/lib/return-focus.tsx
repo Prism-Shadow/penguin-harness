@@ -11,6 +11,7 @@ const PORTAL = "[data-base-ui-portal]"
 const FIELD = 'input:not([type="checkbox"], [type="radio"]), textarea, [contenteditable]'
 const MENU_BUTTON = '[aria-haspopup="menu"]'
 const BUTTON = 'button, [role="button"]'
+const WORKS = /^(Tab|Enter|Arrow|Home|End|Page|F10|ContextMenu)/
 
 // Something that had the focus: itself and what it stands in, nearest first, and its window or menu.
 // `pressed`: a button that the mouse pressed; in a window, a menu's button.
@@ -37,38 +38,43 @@ function standOf(at: Element | null | undefined): Stand | null {
   return { path, popup, pressed }
 }
 
-// Whether the person has the mouse in hand: from a press of it until a key is pressed on a control of
-// the page. What only holds the focus (the page, the list of a deleted row) is none: a letter there
-// comes from someone who types on. In a menu or a window neither says anything: what opened it counts.
+// Whether the person has the mouse in hand: from a press of it, wherever, until a key works a control.
+// A letter works none: it comes from someone who types on, whatever has the focus. In a menu no key
+// says anything: the press that opened it counts.
 function mouseInHand() {
   return mouse
 }
 
 if (typeof document !== "undefined") {
   let isMouse = false
+  let isDown = false
   document.addEventListener(
     "pointerdown",
-    (event) => {
-      isMouse = event.pointerType === "mouse"
-      if (!(event.target as Element).closest?.(POPUP)) mouse = true
+    ({ pointerType }) => {
+      isMouse = pointerType === "mouse"
+      isDown = mouse = true
     },
     true
   )
-  document.addEventListener(
-    "keydown",
-    ({ target }) => {
-      if (!mouse || !(target instanceof HTMLElement) || target.tabIndex < 0) return
-      if (target.closest(`${POPUP}, ${FIELD}`) || document.querySelector(`${IN_MENU}[data-open]`)) return
-      mouse = false
-    },
-    true
-  )
-  // Whoever is writing goes on writing after the menu: its button takes the focus from no field.
+  const byKey = ({ target }: Event) => {
+    if (target instanceof HTMLElement && target.tabIndex >= 0 && !target.closest(`${IN_MENU}, ${FIELD}`))
+      isMouse = mouse = false
+  }
+  document.addEventListener("keydown", (event) => WORKS.test(event.key) && byKey(event), true)
+  // A press that no pointer began is Space on a button, or a screen reader's.
+  const press = (event: MouseEvent) => {
+    if (!isDown || event.detail === 0) byKey(event)
+    if (event.type === "click") isDown = false
+  }
+  document.addEventListener("mousedown", press, true)
+  document.addEventListener("click", press, true)
+  // Whoever is writing goes on writing after the menu: its button takes the focus from no field, nor
+  // from the menu that a second press closes.
   document.addEventListener(
     "mousedown",
     (event) => {
       if (!isMouse || !(event.target as Element).closest?.(MENU_BUTTON)) return
-      if (document.activeElement?.matches(FIELD)) event.preventDefault()
+      if (document.activeElement?.matches(`${FIELD}, ${IN_MENU}, ${IN_MENU} *`)) event.preventDefault()
     },
     true
   )

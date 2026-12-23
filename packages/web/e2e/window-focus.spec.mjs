@@ -122,7 +122,15 @@ test("the words go on in the message box after a row's … button was pressed", 
     await page.keyboard.press("Escape");
     expect(await typesOn(page, " a")).toEqual([]);
   }
-  await expect(message).toHaveValue("Hello is all and more a a a");
+  // The same button closes its menu as well.
+  await more(page, id).hover();
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect(entry(page, "Rename")).toBeVisible();
+  await page.mouse.down();
+  await page.mouse.up();
+  expect(await typesOn(page, " a")).toEqual([]);
+  await expect(message).toHaveValue("Hello is all and more a a a a");
   await expect(row(page, id)).toBeVisible();
 });
 
@@ -208,9 +216,9 @@ test("after deleting a conversation the focus is on the next row", async ({ page
   await page.keyboard.press("Escape");
   await more(page, id).focus();
   await page.keyboard.press("Enter");
-  await entry(page, "Delete").click();
+  await entry(page, "Delete").press("Enter");
   const ask = page.getByRole("alertdialog");
-  await ask.getByRole("button", { name: "Delete", exact: true }).click();
+  await ask.getByRole("button", { name: "Delete", exact: true }).press("Enter");
   await expect(ask).toHaveCount(0);
   await expect(row(page, id)).toHaveCount(0);
   await expect(row(page, other)).toBeFocused();
