@@ -268,7 +268,7 @@ function withStorageShim(html: string): string {
 interface Preview {
   path: string;
   name: string;
-  kind: "text" | "md" | "image" | "html" | "pdf" | "video" | "audio" | "missing" | "unsupported";
+  kind: "text" | "md" | "image" | "html" | "pdf" | "video" | "audio" | "unsupported" | "gone";
   /** Content for kind=text/md/html (may be truncated). */
   content?: string;
   truncated?: boolean;
@@ -1009,7 +1009,7 @@ export function WorkspaceBrowser({
       if (byUrl && opts?.kept) {
         const res = await fetch(files.fileUrl(filePath), { method: "HEAD" }).catch(() => null);
         if (res?.status === 404) {
-          present({ path: filePath, name, kind: "missing", nonce });
+          present({ path: filePath, name, kind: "gone", nonce });
           return;
         }
       }
@@ -1099,8 +1099,8 @@ export function WorkspaceBrowser({
         // A re-read that fails (the Agent deleted the file mid-turn, a blip) keeps the
         // preview the user is looking at; only a fresh open reports it.
         if (refresh) return;
-        const missing = err instanceof ApiError && err.code === "path_not_found";
-        present({ path: filePath, name, kind: missing ? "missing" : "unsupported", nonce });
+        const gone = err instanceof ApiError && err.code === "path_not_found";
+        present({ path: filePath, name, kind: gone ? "gone" : "unsupported", nonce });
       }
     },
     [scopeKey, files, waitForMountPaint],
@@ -2483,7 +2483,7 @@ export function WorkspaceBrowser({
   );
 
   /** An HTML file, which also opens as a page of its own in a new tab. */
-  const htmlFile = preview !== null && preview.kind !== "missing" && /\.html?$/i.test(preview.name);
+  const htmlFile = preview !== null && preview.kind !== "gone" && /\.html?$/i.test(preview.name);
 
   /**
    * What acts on the text on screen (wrap, copy, open the page): the leading part of the path
@@ -2706,8 +2706,10 @@ export function WorkspaceBrowser({
         truncatedNote,
       };
     }
-    const message = p.kind === "missing" ? S.files.previewMissing : S.files.previewUnsupported;
-    return { kind: "unsupported", message };
+    return {
+      kind: "unsupported",
+      message: p.kind === "gone" ? S.files.previewGone : S.files.previewUnsupported,
+    };
   };
 
   /**
@@ -2756,7 +2758,7 @@ export function WorkspaceBrowser({
         )}
         {richToggle}
         {editButton}
-        {preview.kind !== "missing" && (
+        {preview.kind !== "gone" && (
           <FilesAction
             label={S.files.download}
             onClick={() => downloadFile(preview.path)}
@@ -2767,7 +2769,7 @@ export function WorkspaceBrowser({
             <DownloadIcon />
           </FilesAction>
         )}
-        {isShellWindow && preview.kind !== "missing" && (
+        {isShellWindow && preview.kind !== "gone" && (
           <FilesAction
             label={S.files.revealInFolder}
             onClick={() => void revealInFolder(preview.path)}

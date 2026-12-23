@@ -161,7 +161,7 @@ describe("WorkspaceBrowser view persistence across dock unmount + remount", () =
         }
       }
       if (path === `${base}/content` && gone.includes(query.get("path") ?? ""))
-        return apiError(404, "not_found");
+        return apiError(404, "path_not_found");
       if (path === `${base}/content` && method === "GET") {
         return new Response("# Guide\n\nBody text.\n", {
           headers: { "content-type": "text/plain", etag: 'W/"1"' },
@@ -329,7 +329,7 @@ describe("WorkspaceBrowser view persistence across dock unmount + remount", () =
     await readGuideAndQuit();
     stubFiles(["docs/guide.md"]);
     await mount(docked());
-    await waitFor(() => document.body.textContent!.includes(S.files.previewMissing));
+    await waitFor(() => document.body.textContent!.includes(S.files.previewGone));
     expect(document.querySelector(`button[aria-label="${S.files.download}"]`)).toBeNull();
   });
 
