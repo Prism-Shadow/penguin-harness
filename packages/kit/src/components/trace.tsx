@@ -85,9 +85,10 @@ function partsExtent(el: HTMLElement) {
  * `trace-collapsible` (a Tool): it would write its second line on the group and restyle every row.
  */
 function groupHeadedBy(line: HTMLElement) {
-  const head = line.parentElement?.closest<HTMLElement>("[data-slot=trace-collapsible-trigger], [data-sticky-head]")
-  const around = head?.closest<HTMLElement>("[data-slot=trace-collapsible], [data-slot=trace-collapsible-content]")
-  return around?.dataset.slot === "trace-collapsible" && around.dataset.variant === "group" ? around : null
+  const head = line.parentElement?.closest(".pk-trace-collapsible-trigger, [data-sticky-head]")
+  // By class: an app may name its slots itself.
+  const around = head?.closest<HTMLElement>(".pk-trace-collapsible, .pk-trace-collapsible-content")
+  return around?.dataset.variant === "group" ? around : null
 }
 
 /**

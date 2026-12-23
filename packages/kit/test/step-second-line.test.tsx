@@ -212,7 +212,11 @@ it("measures a line again when its time arrives, also when its own box stays the
   host.remove()
 })
 
-it("leaves the run's heading alone when one of its steps takes a second line", { timeout: 30_000 }, () => {
+// The app gives the head and the body of a run slots of its own.
+it.each([
+  ["the kit's own slots", {}, {}],
+  ["slots the app names", { "data-slot": "head" }, { "data-slot": "body" }],
+])("leaves the run's heading alone when one of its steps takes a second line: %s", { timeout: 30_000 }, (_, headSlot, bodySlot) => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   vi.stubGlobal("ResizeObserver", class {
     observe() {}
@@ -228,8 +232,8 @@ it("leaves the run's heading alone when one of its steps takes a second line", {
   act(() =>
     root.render(
       <TraceCollapsible variant="group" defaultOpen>
-        <TraceCollapsibleTrigger><TraceLine><TraceTitle>Done</TraceTitle></TraceLine></TraceCollapsibleTrigger>
-        <TraceCollapsibleContent>
+        <TraceCollapsibleTrigger {...headSlot}><TraceLine><TraceTitle>Done</TraceTitle></TraceLine></TraceCollapsibleTrigger>
+        <TraceCollapsibleContent {...bodySlot}>
           <Tool>
             <TraceCollapsibleTrigger>
               <TraceLine>
