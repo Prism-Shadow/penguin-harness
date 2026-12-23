@@ -23,12 +23,12 @@ const frameSizes =
   typeof ResizeObserver === "undefined"
     ? undefined
     : new ResizeObserver((entries) => {
-        for (const { target, borderBoxSize, contentBoxSize } of entries) {
-          const { style } = target as HTMLElement
-          const width = borderBoxSize[0]!.inlineSize
-          const room = `${width - contentBoxSize[0]!.inlineSize}px`
+        for (const { target } of entries) {
+          const { style, offsetWidth, clientWidth } = target as HTMLElement
+          // Not its content box: a frame that is padded has no wider scrollbar.
+          const room = `${offsetWidth - clientWidth}px`
           // Hidden, a frame has no width to read.
-          if (!width || style.getPropertyValue("--frame-scrollbar") === room) continue
+          if (!offsetWidth || style.getPropertyValue("--frame-scrollbar") === room) continue
           scrollbarRoom = room
           style.setProperty("--frame-scrollbar", room)
         }
