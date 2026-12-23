@@ -258,6 +258,7 @@ export function createMainChatView(
         <SessionDetails
           session={selected}
           agent={sessionAgent}
+          agentsComing={agentsRead?.state === "loading"}
           onOpenAgent={() =>
             navigate(agentPagePath(selected.agentId, machineForSession(selected.sessionId)))
           }

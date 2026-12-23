@@ -1,8 +1,9 @@
 import { Activity, memo, useMemo, type ReactNode } from "react";
-import { Button, Skeleton } from "@prismshadow/penguin-kit";
+import { Button } from "@prismshadow/penguin-kit";
 import { MessageSquareIcon, MessagesSquareIcon } from "lucide-react";
 import { S, apiErrorText } from "@prismshadow/penguin-web/internal";
 import { MessageStream } from "../message-stream";
+import { RunningSubagentsProvider } from "../running-subagents";
 import { ChatDropRegion } from "../drop-zone";
 import { ConversationOutline } from "../conversation-outline";
 import { DraftView } from "./draft-view";
@@ -17,7 +18,7 @@ import {
 } from "../offline-session-history";
 import { HistoryLoadFailed } from "../history-load-failed";
 import { KeptBackToggle } from "../dock-toggles";
-import { HistoryLoading } from "../history-loading";
+import { HistoryBars, HistoryLoading } from "../history-loading";
 import { RequestFailureDialog } from "../request-failure-dialog";
 import { MachineRestartNotice } from "../machine-restart-notice";
 import { UnsavedNotice } from "../unsaved-notice";
@@ -118,17 +119,30 @@ const MainChatStream = memo(function MainChatStream({
     [showCopy, outline, stream.outlineOffset, stream.version, streamScrollRef, running, railFit],
   );
   return (
-    <MessageStream
-      items={showCopy && copy ? copy : allItems}
-      version={showCopy && copy ? -1 - copy.length : stream.version}
-      ctx={offline !== null ? OFFLINE_CONTEXT : ctx}
-      scrollElRef={streamScrollRef}
-      onAddExcerpt={addComposerReference}
-      older={older}
-      outline={outlineNode}
-    />
+    <RunningSubagentsProvider subagents={stream.subagents}>
+      <MessageStream
+        items={showCopy && copy ? copy : allItems}
+        version={showCopy && copy ? -1 - copy.length : stream.version}
+        ctx={offline !== null ? OFFLINE_CONTEXT : ctx}
+        scrollElRef={streamScrollRef}
+        onAddExcerpt={addComposerReference}
+        older={older}
+        outline={outlineNode}
+      />
+    </RunningSubagentsProvider>
   );
 });
+
+/** Whether the page still reads the conversation it opens: its record, or then its messages. */
+export function awaitsHistory(scope: MainChatView): boolean {
+  if (scope.draft) return false;
+  if (!scope.selected)
+    return (
+      scope.routeOutcome !== "deleted" &&
+      (scope.sessionsLoading || (scope.routeSessionPending && scope.probeUnanswered === null))
+    );
+  return !scope.stream.error && (scope.stream.loading || !scope.repliesReady);
+}
 
 export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
   const {
@@ -173,7 +187,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     addComposerReference,
     newChat,
     ctx,
-    anySubagentPending,
+    subagentQuestions,
     rightMount,
     bottomMount,
     chatDock,
@@ -208,7 +222,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                 view={rightMount.view}
                 open={rightMount.open}
                 animateEntrance={rightMount.animateEntrance}
-                panelBadges={{ agents: anySubagentPending }}
+                panelBadges={subagentQuestions ? { agents: subagentQuestions } : undefined}
               />
             )
           }
@@ -338,10 +352,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           )}
                           {/* The right dock's floating launcher: rides this body's right edge
                               while that dock is hidden, and opens its panels in one click. */}
-                          <DockLauncher
-                            agentsPending={anySubagentPending}
-                            active={scope.paneFocused}
-                          />
+                          <DockLauncher agents={subagentQuestions} active={scope.paneFocused} />
                           <RequestFailureDialog
                             failure={failureShown?.failure ?? null}
                             press={failureShown?.press ?? null}
@@ -429,9 +440,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                       onRetry={scope.retryRoute}
                     />
                   ) : sessionsLoading || routeSessionPending ? (
-                    <div className="space-y-3 p-6">
-                      <Skeleton className="h-5 w-1/2" />
-                    </div>
+                    <HistoryBars />
                   ) : (
                     <PaneState icon={<MessagesSquareIcon />} title={S.chat.noSessions}>
                       <Button onClick={newChat}>{S.nav.newChat}</Button>
@@ -446,7 +455,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                 view={bottomMount.view}
                 open={bottomMount.open}
                 animateEntrance={bottomMount.animateEntrance}
-                panelBadges={{ agents: anySubagentPending }}
+                panelBadges={subagentQuestions ? { agents: subagentQuestions } : undefined}
               />
             )}
           </div>
