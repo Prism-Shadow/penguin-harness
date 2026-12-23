@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `core`, `trace`
+- **PR:** [#2439](https://github.com/Prism-Shadow/penguin-harness/pull/2439)
 
 [中文版](2026-12-23-empty-trace-file.zh.md)
 
