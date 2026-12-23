@@ -281,6 +281,7 @@ describe.each(Object.entries(KINDS))("a %s that has no focus yet", (_name, kit) 
   it.each([
     ["a shortcut", { key: "c", code: "KeyC", metaKey: true }],
     ["a word being composed", { key: "c", code: "KeyC", isComposing: true }],
+    ["the first letter of one", { key: "c", code: "KeyC", keyCode: 229 }],
   ])("leaves %s to the field", async (_what, init) => {
     const press = key(init)
     await fire(by("message"), press)
