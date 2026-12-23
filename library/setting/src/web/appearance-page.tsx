@@ -241,16 +241,17 @@ const TextSizeRow = memo(function TextSizeRow({
       className="@max-[630px]:*:data-[slot=item-actions]:max-w-[calc(100%-var(--spacing)*11)]! @max-[630px]:*:data-[slot=item-actions]:basis-full"
     >
       {/* In px and at the row's end, so it is as long and stands at the same place at every text
-          size: letting go moves the knob, and with it the page, as little as can be. */}
+          size: letting go moves the knob, and with it the page, as little as can be. In a narrow
+          card the two letters make way, so the largest text leaves the track its length too. */}
       <div
         ref={box}
         className="flex max-w-full min-w-0 items-center justify-end gap-3 @max-[630px]:w-full"
       >
-        <span aria-hidden className="text-xs @max-[14rem]:hidden">
+        <span aria-hidden className="text-xs @max-[630px]:hidden">
           A
         </span>
         <div
-          className="w-[234px] min-w-0"
+          className="w-[234px] min-w-0 @max-[630px]:w-[188px]"
           onPointerDownCapture={press}
           onKeyDownCapture={() => {
             dropped.current = false;
@@ -282,7 +283,7 @@ const TextSizeRow = memo(function TextSizeRow({
             }}
           />
         </div>
-        <span aria-hidden className="text-xl leading-none @max-[14rem]:hidden">
+        <span aria-hidden className="text-xl leading-none @max-[630px]:hidden">
           A
         </span>
         <span
