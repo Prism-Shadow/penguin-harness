@@ -8,7 +8,8 @@
  *     fallback declarations (respecting `!important`).
  *  3. Strips redundant `.style-penguin ` ancestor combinators inside `@layer components.recipes`
  *     (including `:is(.style-penguin *)` / `:where(.style-penguin *)` leftovers), avoiding DOM
- *     ancestor walks on every matching element.
+ *     ancestor walks on every matching element. Every rule of the layer gets one class lighter,
+ *     so the rules keep their order of weight.
  *  4. Flattens top-level `:is(...)` ancestor/sibling wrappers (`.dark`, `:where(.group):hover`,
  *     `:is(:is(A, B) *)`, leading `:is(X *)` / `:is(X>*)`) when specificity is provably equal so
  *     Blink's O(1) ancestor Bloom filter can reject non-matching rules without entering `:is()`.
@@ -24,7 +25,14 @@
  *     computed styles.
  */
 import { createRequire } from "node:module";
-import { optimizeBlinkSelectors } from "../../kit/scripts/optimize-selectors.mjs";
+import {
+  equalSpecificity,
+  optimizeBlinkSelectors,
+  selectorSpecificity,
+  withSpecificity,
+} from "../../kit/scripts/optimize-selectors.mjs";
+
+export { selectorSpecificity };
 
 const require = createRequire(import.meta.url);
 /** Lazy-loaded TypeScript parser (exact JS regex/template/string lexer; zero false splits). */
@@ -365,134 +373,7 @@ function unwrapNestedColorMix(body) {
   return dedupeDeclarations(out);
 }
 
-function compareSpecificity(a, b) {
-  if (a[0] !== b[0]) return a[0] - b[0];
-  if (a[1] !== b[1]) return a[1] - b[1];
-  return a[2] - b[2];
-}
-
-function equalSpecificity(a, b) {
-  return a !== null && b !== null && a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
-}
-
 const LEGACY_PSEUDO_ELEMENTS = new Set(["before", "after", "first-line", "first-letter"]);
-
-/**
- * Compute CSS Selectors Level 4 specificity `[ids, classes, types]` for a single complex selector,
- * or return `null` when a construct's specificity cannot be proven so callers bail out safely.
- */
-export function selectorSpecificity(sel) {
-  const s = sel.trim();
-  if (!s) return null;
-  let ids = 0;
-  let classes = 0;
-  let types = 0;
-  let i = 0;
-  const n = s.length;
-  const skipIdent = () => {
-    const start = i;
-    while (i < n) {
-      const c = s[i];
-      if (c === "\\" && i + 1 < n) {
-        const hex = s.slice(i + 1).match(/^[0-9a-fA-F]{1,6} ?/);
-        if (hex) {
-          i += 1 + hex[0].length;
-          continue;
-        }
-        i += 2;
-        continue;
-      }
-      if (/[A-Za-z0-9_-]/.test(c)) {
-        i++;
-        continue;
-      }
-      break;
-    }
-    return s.slice(start, i);
-  };
-  while (i < n) {
-    const ch = s[i];
-    if (/\s/.test(ch) || ch === ">" || ch === "+" || ch === "~" || ch === "*" || ch === "&") {
-      i++;
-      continue;
-    }
-    if (ch === "#") {
-      i++;
-      if (!skipIdent()) return null;
-      ids++;
-      continue;
-    }
-    if (ch === ".") {
-      i++;
-      if (!skipIdent()) return null;
-      classes++;
-      continue;
-    }
-    if (ch === "[") {
-      const end = findMatchingDelim(s, i, "[", "]");
-      if (end < 0) return null;
-      classes++;
-      i = end + 1;
-      continue;
-    }
-    if (ch === ":") {
-      const doubleColon = s[i + 1] === ":";
-      i += doubleColon ? 2 : 1;
-      const name = skipIdent().toLowerCase();
-      if (!name) return null;
-      if (s[i] === "(") {
-        const end = findMatchingDelim(s, i, "(", ")");
-        if (end < 0) return null;
-        const inner = s.slice(i + 1, end);
-        i = end + 1;
-        if (doubleColon) {
-          types++;
-        } else if (name === "where") {
-          // :where(...) always contributes (0, 0, 0)
-        } else if (name === "is" || name === "not" || name === "has") {
-          const args = splitTopLevel(inner, ",");
-          if (args.length === 0) return null;
-          let max = [0, 0, 0];
-          for (const arg of args) {
-            const sp = selectorSpecificity(arg);
-            if (sp === null) return null;
-            if (compareSpecificity(sp, max) > 0) max = sp;
-          }
-          ids += max[0];
-          classes += max[1];
-          types += max[2];
-        } else if (name === "nth-child" || name === "nth-last-child") {
-          if (/\bof\b/i.test(inner)) return null;
-          classes++;
-        } else if (name === "host" || name === "host-context" || name === "slotted") {
-          return null;
-        } else {
-          classes++;
-        }
-      } else if (doubleColon || LEGACY_PSEUDO_ELEMENTS.has(name)) {
-        types++;
-      } else {
-        classes++;
-      }
-      continue;
-    }
-    if (/[A-Za-z_\\-]/.test(ch)) {
-      const ident = skipIdent();
-      if (!ident) return null;
-      if (s[i] === "|") {
-        i++;
-        if (s[i] === "*") i++;
-        else if (skipIdent()) types++;
-        else return null;
-      } else {
-        types++;
-      }
-      continue;
-    }
-    return null;
-  }
-  return [ids, classes, types];
-}
 
 /** True if `sel` has any top-level combinator (` `, `>`, `+`, `~`) outside quotes/escapes/parens/brackets. */
 function hasTopLevelCombinator(sel) {
@@ -855,8 +736,18 @@ export function debucketUniversalSelector(selector, layer) {
   return [s];
 }
 
+/**
+ * A selector of `@layer components.recipes` without `.style-penguin`. Every rule of the layer loses
+ * exactly the one class the prefix weighs, whether it carries the prefix, holds it in `:where()`,
+ * or never had it: what a rule won before, it still wins. (One with no class at all has none to
+ * lose: `NO_CLASS_LAYER`.)
+ */
 function stripStylePenguinPrefix(sel) {
-  if (!sel.includes(".style-penguin")) return sel;
+  const weight = selectorSpecificity(sel);
+  // Below another element (`[data-slot=card] .style-penguin .pk-x`) it matches nothing: the class
+  // stands on the page's root.
+  if (/[\s>+~]\.style-penguin\s/.test(sel.replace(/^(?:\.dark|:root\[[^\]]+\])\s+/, "")))
+    return sel;
   let s = sel;
   // Remove `:is(.style-penguin *)` / `:where(.style-penguin *)` left by Pattern B debucketing
   // when attached to a compound selector (never producing an empty selector).
@@ -868,8 +759,20 @@ function stripStylePenguinPrefix(sel) {
   // Inside `:is(.style-penguin ...)` / `:where(.style-penguin ...)`
   s = s.replace(/\(\.style-penguin\s+/g, "(");
   s = s.replace(/,\.style-penguin\s+/g, ",");
-  return s.trim();
+  const kept =
+    weight && withSpecificity(s.trim(), [weight[0], Math.max(0, weight[1] - 1), weight[2]]);
+  if (kept === null) {
+    throw new Error(`[optimize-web-css] no way to write "${sel}" one class lighter`);
+  }
+  return kept;
 }
+
+/**
+ * Where a recipe without any class goes (`:where(.style-penguin .pk-x>:not(:last-child))`, from
+ * `space-x-*` and `divide-*`). It has no class to lose, so a rule with one class would come down to
+ * its weight. A layer inside the layer always loses to the rules beside it, as it did before.
+ */
+const NO_CLASS_LAYER = "@layer no-class";
 
 /**
  * Baseline Chromium/Electron pseudo-class and pseudo-element allow-lists for Pass B selector-list
@@ -1988,6 +1891,7 @@ function processCssBlock(src, start, end, layer, used, stats, emitKitExtra, next
       const branches = splitTopLevel(prelude, ",");
       const liveMain = [];
       const deadKit = [];
+      const noClass = new Set();
       for (const rawBranch of branches) {
         // Capture defining utility class BEFORE flattening `:is(...)` rewrites!
         const preFlatUtil = layer === "utilities" ? extractUtilityClass(rawBranch) : null;
@@ -2000,6 +1904,13 @@ function processCssBlock(src, start, end, layer, used, stats, emitKitExtra, next
           const debucketed = debucketUniversalSelector(flat, layer);
           if (debucketed.length !== 1 || debucketed[0] !== flat) stats.debucketedUniversal++;
           for (const branch of debucketed) {
+            if (layer === "components.recipes" && selectorSpecificity(rawBranch)?.[1] === 0) {
+              // Among `!important` declarations the inner layer would win.
+              if (/!\s*important/.test(src.slice(bodyStart, bodyEnd))) {
+                throw new Error(`[optimize-web-css] !important without a class: "${rawBranch}"`);
+              }
+              noClass.add(branch);
+            }
             if (isSelectorDead(branch, layer, used, preFlatUtil)) {
               stats.prunedSelectors++;
               if (emitKitExtra && isKitOwnedDeadSelector(branch, layer, used)) {
@@ -2023,16 +1934,25 @@ function processCssBlock(src, start, end, layer, used, stats, emitKitExtra, next
         if (liveMain.length > 0) stats.prunedRules++;
         continue;
       }
-      if (liveMain.length > 0) {
-        for (const selector of selectorLists(liveMain)) {
-          mainNodes.push({ kind: "rule", order, selector, body: cleanBody });
+      const add = (nodes, selectors) => {
+        for (const light of [false, true]) {
+          const own = selectors.filter((sel) => noClass.has(sel) === light);
+          if (own.length === 0) continue;
+          const children = selectorLists(own).map((selector) => ({
+            kind: "rule",
+            order,
+            selector,
+            body: cleanBody,
+          }));
+          if (!light) nodes.push(...children);
+          else
+            nodes.push({ kind: "at", atName: "layer", prelude: NO_CLASS_LAYER, order, children });
         }
-      }
+      };
+      if (liveMain.length > 0) add(mainNodes, liveMain);
       if (deadKit.length > 0) {
         stats.kitExtraRules++;
-        for (const selector of selectorLists(deadKit)) {
-          kitExtraNodes.push({ kind: "rule", order, selector, body: cleanBody });
-        }
+        add(kitExtraNodes, deadKit);
       }
     }
   }
@@ -2454,7 +2374,7 @@ function extractPositiveTokenSet(sel) {
 }
 
 /** Parse flat style-rule branches and declared layer names from a CSS string for verification. */
-function parseStyleBranches(css) {
+export function parseStyleBranches(css) {
   const branches = [];
   const layers = new Set();
   const rules = [];
@@ -2549,7 +2469,10 @@ function parseStyleBranches(css) {
           walk(src, bodyStart, bodyEnd, layer, atStack);
           continue;
         }
-        const nextLayer = atName === "layer" ? prelude.slice("@layer".length).trim() : layer;
+        const nextLayer =
+          atName === "layer" && prelude !== NO_CLASS_LAYER
+            ? prelude.slice("@layer".length).trim()
+            : layer;
         if (nextLayer) layers.add(nextLayer);
         walk(
           src,
@@ -2563,7 +2486,8 @@ function parseStyleBranches(css) {
         const parts = splitTopLevel(prelude, ",");
         rules.push({ layer, selectorList: parts, body });
         for (const sel of parts) {
-          const subj = subjectCompound(sel);
+          // A name in a `:where()` of its own is still the element's name.
+          const subj = subjectCompound(sel).replace(/:where\(([^\s(),>+~]+)\)/g, "$1");
           branches.push({
             seq: seq++,
             layer,

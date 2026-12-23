@@ -3289,8 +3289,8 @@
     @apply inset-x-0 mx-auto z-3 rounded-full border-border bg-popover text-popover-foreground shadow-sm hover:bg-muted hover:text-foreground dark:border-border dark:bg-popover dark:hover:bg-muted;
   }
 
-  /* As wide as its label ("2 new messages"), never the column it is centred on. Not by
-     specificity: a build that flattens selectors would then give the round one this width too. */
+  /* As wide as its label ("2 new messages"), never the column it is centred on. The round one has
+     the width of its size. */
   .pk-message-scroller-button:not([data-size^="icon"]) {
     @apply w-fit;
   }
