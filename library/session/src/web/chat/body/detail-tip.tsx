@@ -21,8 +21,13 @@ export function DetailTip({
     <Tooltip>
       <TooltipTrigger render={children} />
       <PromptInputDetailsHint>
-        <span className={cn("wrap-anywhere", mono && "font-mono leading-none")}>{name}</span>
-        {does !== undefined && <span className="shrink-0 text-background/70">{does}</span>}
+        {/* One flow: beside a path of several lines, a column for these words would cost it more. */}
+        <span className={cn("wrap-anywhere", mono && "leading-none")}>
+          <span className={mono ? "font-mono" : undefined}>{name}</span>
+          {does !== undefined && (
+            <span className="ms-1.5 whitespace-nowrap text-background/70">{does}</span>
+          )}
+        </span>
       </PromptInputDetailsHint>
     </Tooltip>
   );
