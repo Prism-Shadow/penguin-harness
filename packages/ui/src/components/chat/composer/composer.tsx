@@ -129,7 +129,7 @@ export function ComposerCard({
         {chips}
         <ComposerText textarea={textarea} capped={!resizeHandle} />
         {resizeHandle}
-        <div className="mt-1 flex items-center justify-between gap-2 text-xs">
+        <div className="mt-1 flex items-center justify-between gap-1 text-xs @xs:gap-2">
           {/* The padding, taken back by the margin, is room for a focus ring: a box that scrolls
               sideways clips everything that stands out of it, above and below as well. Short of
               room the actions give way first, down to where a pill keeps its mark; only then does
@@ -147,7 +147,7 @@ export function ComposerCard({
                     data-tooltip={hint}
                     data-tooltip-content="text"
                     // No width of its own: it takes what is left over and never asks for more.
-                    className="hidden w-0 min-w-0 grow truncate text-fg-subtle @lg:block"
+                    className="hidden w-0 min-w-0 grow truncate text-fg-subtle @2xl:block"
                   >
                     {hint}
                   </span>
@@ -155,7 +155,7 @@ export function ComposerCard({
               </>
             )}
           </div>
-          <div className="flex shrink-[999] items-center gap-2">{actions}</div>
+          <div className="flex shrink-[999] items-center gap-1 @xs:gap-2">{actions}</div>
         </div>
       </div>
       <div
@@ -231,7 +231,7 @@ export function SendButton({
       aria-label={label}
       disabled={stop ? false : disabled}
       onClick={onClick}
-      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md transition-colors duration-150 ${
+      className={`flex h-8 w-8 shrink-0 @max-xs:w-7 items-center justify-center rounded-md transition-colors duration-150 ${
         stop
           ? "bg-fill-neutral text-tone-danger-fg hover:bg-tone-danger-bg"
           : "bg-accent text-accent-fg hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-line disabled:text-fg-subtle"

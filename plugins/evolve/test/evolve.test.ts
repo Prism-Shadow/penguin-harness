@@ -75,6 +75,23 @@ describe("a task the Agent learns from", () => {
     expect(report).toContain('rejected={[{"version":"V2","reason":"Scored 40, against 40 without');
   });
 
+  it("gives a rejected attempt the points the chart shows, also when its first judges gave others", () => {
+    let asked = 0;
+    const report = stage.session().evolve(TASK, {
+      old: [3, 3],
+      fresh: [
+        [2, 2],
+        [4, 4],
+      ],
+      // The second of the first two judges is harsher than those who see the attempt again.
+      get secondJudge() {
+        return (asked += 1) <= 8 ? -1 : 0;
+      },
+    });
+    expect(report).toMatch(/"values":\[60,40,80\]/);
+    expect(report).toContain('"reason":"Scored 40, against 60 without the lesson"');
+  });
+
   it("writes a habit to the end of AGENTS.md and leaves what was there alone", () => {
     stage.session().evolve(TASK, {
       ...BETTER,
@@ -163,6 +180,20 @@ describe("a task the Agent does not get better at", () => {
     expect(report).toContain(`"version":"V2","reason":"${reason}"`);
     expect(report).toContain(`"version":"V3","reason":"${reason}"`);
     expect(chat.event).toMatchObject({ outcome: "rolled_back", from: 4, to: 4 });
+  });
+
+  it("is told with every figure of the chart when two attempts failed", () => {
+    const report = stage.session().evolve(TASK, {
+      old: [3, 3],
+      fresh: [
+        [3, 3],
+        [2, 2],
+      ],
+    });
+    expect(report).toMatch(/"values":\[60,60,40\]/);
+    expect(report).toContain(
+      "Done again with the first lesson, the task scored 60, with the second one 40, and 60 without either.",
+    );
   });
 
   it("hands over the old version's better answer, even if a rejected one was scored higher", () => {

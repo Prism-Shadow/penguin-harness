@@ -8,6 +8,8 @@
  *   hide while the card holding the toolbar is narrower than its `@md` width, leaving the mark,
  *   so a crowded toolbar keeps every control and the tooltip still says what the pill holds. A
  *   wide pill (`md`) shortens its words before that, as soon as the row runs out of room.
+ *   Under `@sm`, a phone or a chat beside a wide panel, the caret goes as well, and under `@xs`
+ *   every control in the toolbar is a little narrower.
  *
  * The accessible name is the caller's, and the tooltip unless a longer one is given; the words on
  * a pill are the current value, not the control's name.
@@ -89,8 +91,8 @@ export function ToolbarTrigger({
       onClick={onClick}
       className={
         pill
-          ? `flex h-8 ${PILL_WIDTH[width]} items-center gap-1.5 px-2 text-xs ${LOOK}`
-          : `relative flex h-8 w-8 shrink-0 items-center justify-center ${LOOK}`
+          ? `flex h-8 ${PILL_WIDTH[width]} items-center gap-1.5 px-2 text-xs @max-xs:px-1.5 ${LOOK}`
+          : `relative flex h-8 w-8 shrink-0 @max-xs:w-7 items-center justify-center ${LOOK}`
       }
     >
       {mark}
@@ -99,7 +101,7 @@ export function ToolbarTrigger({
           {label}
         </span>
       )}
-      {pill && caret && <ChevronDown size={ICON_SIZE.caretDense} />}
+      {pill && caret && <ChevronDown size={ICON_SIZE.caretDense} className="hidden @sm:block" />}
       {!pill && badge > 0 && (
         // Hidden from assistive technology like the glyph: the count is a mark on the button,
         // and the button's name (or its tooltip) is what says it.

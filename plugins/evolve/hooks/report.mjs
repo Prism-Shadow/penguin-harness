@@ -41,9 +41,11 @@ const TEXT = {
       `**No real improvement, so the Agent stays at version ${r.agent.from}.** ${r.reasons.join(" ")}`,
     reason: {
       not_higher: (r) =>
-        `Done again with the lesson, the task scored ${r.last}, and ${r.first} without it.`,
+        r.earlier === undefined
+          ? `Done again with the lesson, the task scored ${r.last}, and ${r.first} without it.`
+          : `Done again with the first lesson, the task scored ${r.earlier}, with the second one ${r.last}, and ${r.first} without either.`,
       judges_disagree: (r) =>
-        `The two judges did not agree that the new result is better (on average ${r.last} against ${r.first}).`,
+        `The two judges did not agree that the result with the ${r.earlier === undefined ? "" : "second "}lesson is better (on average ${r.last} against ${r.first}).`,
       mandatory_lost: () => "Something you called mandatory got worse.",
       worse_on_check: (r) =>
         r.check.to < r.check.from
@@ -54,13 +56,18 @@ const TEXT = {
     },
     // Why one attempt was not adopted, for its line in the card: no full stop, no version name.
     why: {
-      not_higher: (a) => `Scored ${a.new.total}, against ${a.old.total} without the lesson`,
+      not_higher: ({ to, from }) =>
+        to <= from
+          ? `Scored ${to}, against ${from} without the lesson`
+          : "Did not score higher in both of its tries when it was judged",
       judges_disagree: () => "The two judges did not agree that it is better",
-      mandatory_lost: (a) => `Lost points on “${a.lost[0]}”, which must hold`,
+      mandatory_lost: ({ lost }) => `Lost points on “${lost[0]}”, which must hold`,
       worse_on_check: ({ check }) =>
-        check.to < check.from
-          ? `Fell from ${check.from} to ${check.to} on the other task`
-          : "One of the two judges found it worse on the other task",
+        !check
+          ? "Did worse on the other task"
+          : check.to < check.from
+            ? `Fell from ${check.from} to ${check.to} on the other task`
+            : "One of the two judges found it worse on the other task",
       conflict: () => "Could not be saved, because its files were changed meanwhile",
     },
     // Where the user's result came from, when that is not the version the Agent is on.
@@ -126,9 +133,12 @@ const TEXT = {
     rolled_back: (r) =>
       `**没有真正的提高，智能体保持版本 ${r.agent.from}。** ${r.reasons.join("")}`,
     reason: {
-      not_higher: (r) => `带着新经验重做得 ${r.last} 分，不带时得 ${r.first} 分。`,
+      not_higher: (r) =>
+        r.earlier === undefined
+          ? `带着新经验重做得 ${r.last} 分，不带时得 ${r.first} 分。`
+          : `带着第一条经验重做得 ${r.earlier} 分，带着第二条得 ${r.last} 分，都不带时得 ${r.first} 分。`,
       judges_disagree: (r) =>
-        `两名评委没有一致认为新结果更好（平均 ${r.last} 分对 ${r.first} 分）。`,
+        `两名评委没有一致认为${r.earlier === undefined ? "新结果" : "带着第二条经验的结果"}更好（平均 ${r.last} 分对 ${r.first} 分）。`,
       mandatory_lost: () => "你要求必须满足的一项变差了。",
       worse_on_check: (r) =>
         r.check.to < r.check.from
@@ -138,13 +148,18 @@ const TEXT = {
         "新版得分更高，但相关文件在运行期间被改动过，因此没有保存，也没有覆盖任何内容。",
     },
     why: {
-      not_higher: (a) => `带着经验得 ${a.new.total}，不带时得 ${a.old.total}`,
+      not_higher: ({ to, from }) =>
+        to <= from
+          ? `带着经验得 ${to}，不带时得 ${from}`
+          : "评判时没有做到两次都比不带经验时得分高",
       judges_disagree: () => "两名评委没有一致认为它更好",
-      mandatory_lost: (a) => `必须满足的「${a.lost[0]}」丢了分`,
+      mandatory_lost: ({ lost }) => `必须满足的「${lost[0]}」丢了分`,
       worse_on_check: ({ check }) =>
-        check.to < check.from
-          ? `同类题从 ${check.from} 降到 ${check.to}`
-          : "一名评委认为它在同类题上变差了",
+        !check
+          ? "在同类题上变差了"
+          : check.to < check.from
+            ? `同类题从 ${check.from} 降到 ${check.to}`
+            : "一名评委认为它在同类题上变差了",
       conflict: () => "相关文件在此期间被改动，无法保存",
     },
     source: ({ from, result: r }) =>
@@ -287,9 +302,21 @@ export function evolutionOf(run) {
   const points = pointsOf(run);
   const attempts = run.attempts.filter((a) => a.check?.kind);
   const last = attempts.at(-1);
+  // The last judges scored the earlier attempt once more, and the chart shows what they gave. Why
+  // it was turned down is told with those figures, or without any where they are not on the card.
   const rejected = attempts.flatMap((a, i) =>
     done && !(run.outcome === "improved" && a === last)
-      ? [{ version: `V${i + 2}`, reason: t.why[a.failed[0] ?? "conflict"](a) }]
+      ? [
+          {
+            version: `V${i + 2}`,
+            reason: t.why[a.failed[0] ?? "conflict"]({
+              from: points[0].total,
+              to: points[i + 1].total,
+              lost: a.lost,
+              check: a.check.from === last.check.from ? a.check : undefined,
+            }),
+          },
+        ]
       : [],
   );
   return {
@@ -360,6 +387,8 @@ export function reportText(run) {
     agent: run.agent,
     first: run.points?.[0]?.total,
     last: run.points?.at(-1)?.total,
+    // Every point of the chart is in the text, too: the card's headline may show either attempt.
+    earlier: run.points?.length > 2 ? run.points[1].total : undefined,
     conflict: run.conflict,
     untested: run.untested_edits,
     check: last && { ...last.check, kept: Boolean(last.check.kept_from) },
