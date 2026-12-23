@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `core`, `project`, `web`, `docs`
+- **PR:** [#2336](https://github.com/Prism-Shadow/penguin-harness/pull/2336)
 
 [English](2026-12-23-policy-rule-kept.md)
 
