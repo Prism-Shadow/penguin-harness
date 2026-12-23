@@ -1,6 +1,6 @@
 /**
- * The desktop routes: POST /api/desktop/shutdown, the client-update relay under
- * /api/desktop/update, the tray-icon preference at /api/desktop/tray, the Privacy & Security
+ * The desktop routes: POST /api/desktop/shutdown and the GET /api/desktop/work the shell asks
+ * before it, the client-update relay under /api/desktop/update, the tray-icon preference at /api/desktop/tray, the Privacy & Security
  * pane at /api/desktop/privacy-settings and a second window at /api/desktop/window.
  *
  * Every server serves them, whoever started it: there is no desktop mode. What they check is
@@ -22,6 +22,7 @@ import type {
   DesktopTrayPatch,
   DesktopTrayStatusResponse,
   DesktopUpdateStatusResponse,
+  DesktopWorkResponse,
 } from "./types.js";
 
 /**
@@ -30,6 +31,11 @@ import type {
  */
 export interface DesktopRouteDeps {
   desktop: DesktopService | null;
+}
+
+export interface DesktopStopDeps extends DesktopRouteDeps {
+  /** What a stop of this server would cut off right now, over every Project. */
+  work: () => Promise<DesktopWorkResponse>;
 }
 
 /** Delay between answering 202 and starting shutdown: lets the response flush. */
@@ -41,15 +47,27 @@ const SHUTDOWN_DELAY_MS = 50;
  * whoever started that one. Its credential is the session it minted into the data root — the
  * same authority as signalling the process, which whoever can write the root also has — so the
  * caller must be an admin `desktop` session; a browser's session, even an admin's, may not.
+ *
+ * What the stop would cut off is the same caller's to ask first (`/work`): it names no Session, only
+ * the programs in terminals, and counts those of every user, since the stop ends them all.
  */
-export function desktopRoutes(deps: DesktopRouteDeps): Hono<AppEnv> {
+export function desktopRoutes(deps: DesktopStopDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
-  app.post("/shutdown", (c) => {
-    const desktop = deps.desktop;
+  const requireShell = (c: Context<AppEnv>): void => {
     if (c.var.sessionVia !== "desktop" || !c.var.user.isAdmin) {
       throw new HttpError(403, "desktop_shell_only", "Only the desktop app may stop this server.");
     }
+  };
+
+  app.get("/work", async (c) => {
+    requireShell(c);
+    return c.json((await deps.work()) satisfies DesktopWorkResponse);
+  });
+
+  app.post("/shutdown", (c) => {
+    requireShell(c);
+    const desktop = deps.desktop;
     if (!desktop)
       throw new HttpError(503, "shell_unreachable", "This server cannot be stopped here.");
     setTimeout(() => desktop.requestShutdown(), SHUTDOWN_DELAY_MS).unref();

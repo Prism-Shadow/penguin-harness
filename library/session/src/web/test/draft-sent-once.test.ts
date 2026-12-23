@@ -7,7 +7,8 @@
  *   not send it a second time; when it has gone, the box is empty.
  * - Given that message is refused after New chat was opened again, its text stays and can be sent.
  * - Given another text is written in the New chat opened meanwhile, that one can be sent at once.
- * - Given Enter before the new chat's Agent or its models are in, the message goes once they are.
+ * - Given Enter before the new chat's models are in, the message goes once they are, also when the
+ *   Project's defaults, which it waits for first (draft-chat-defaults.test.ts), come before them.
  * - Given the page is left while the message waits for them, nothing is sent; a toast says so, and
  *   the text is still in New chat.
  * - Given a conversation is opened again while its message is on its way, its composer waits, and
@@ -131,16 +132,18 @@ describe("the first message of a new chat", () => {
     expect(composer().value).toBe("Something else");
   });
 
-  it("waits for the Agent when Enter comes before it is known", async () => {
+  it("waits for the models once it has waited for the Project's defaults", async () => {
     const known = Promise.withResolvers<ChatDefaultsDto>();
-    const world = draftWorld({ chatDefaults: () => known.promise });
+    const world = draftWorld({ chatDefaults: () => known.promise, modelsLate: true });
     await newChat(SENT);
     await waitFor(canSend, 40);
     await enter();
     await enter();
-    expect(world.creates()).toHaveLength(0);
-    expect(canSend()).toBe(false);
     known.resolve({});
+    await waitFor(() => !canSend(), 40);
+    expect(composer().value).toBe(SENT);
+    expect(world.creates()).toHaveLength(0);
+    await run(() => world.modelsRead());
     await waitFor(() => world.tasks().length === 1, 40);
     expect(world.creates()).toHaveLength(1);
     expect(toasts()).toEqual([]);
@@ -158,14 +161,14 @@ describe("the first message of a new chat", () => {
   });
 
   it("is a draft, and says so, when the page is left while it waits", async () => {
-    const known = Promise.withResolvers<ChatDefaultsDto>();
-    const world = draftWorld({ chatDefaults: () => known.promise });
+    const world = draftWorld({ modelsLate: true });
     const router = await newChat(SENT);
     await waitFor(canSend, 40);
     await enter();
+    await waitFor(() => !canSend(), 40);
     await leaveAndReturn(router);
     expect(toasts()).toEqual([S.chat.notSentIsDraft]);
-    known.resolve({});
+    await run(() => world.modelsRead());
     await waitFor(canSend, 40);
     expect(composer().value).toBe(SENT);
     expect(world.creates()).toHaveLength(0);

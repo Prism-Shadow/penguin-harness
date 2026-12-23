@@ -5,7 +5,7 @@
  *   had been taken down meanwhile, the composer shows it and Send waits; when it has gone, it is in
  *   the conversation once and the box is empty.
  * - Given the first message of New chat, the same.
- * - Given Enter before New chat knows its Agent, the message goes once it does.
+ * - Given Enter before New chat has the models, the message goes once they are in.
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
@@ -15,7 +15,7 @@ import { setAccountPrefs } from "./account-prefs.mjs";
 /** More conversations than the page keeps at once. */
 const MANY = 12;
 const isTask = (call) => call.method === "POST" && /\/sessions\/[^/]+\/tasks$/.test(call.path);
-const isDefaults = (call) => call.method === "GET" && /\/chat-defaults$/.test(call.path);
+const isModels = (call) => call.method === "GET" && /\/projects\/[^/]+\/models$/.test(call.path);
 
 const box = (page) => page.locator('[data-slot="composer"] textarea').filter({ visible: true });
 const sendButton = (page) =>
@@ -102,11 +102,13 @@ test("the first message of a new chat goes once", async ({ page }) => {
   expect(frames.calls.filter(isTask)).toHaveLength(1);
 });
 
-test("Enter before New chat knows its Agent sends the message once it does", async ({ page }) => {
+test("Enter before New chat has the models sends the message once they are in", async ({
+  page,
+}) => {
   await project(page, "sendearly", 0);
   const frames = await watchSocket(page);
   const known = Promise.withResolvers();
-  frames.slowDown(async (call) => (isDefaults(call) ? (await known.promise, 0) : 0));
+  frames.slowDown(async (call) => (isModels(call) ? (await known.promise, 0) : 0));
   await page.goto("/chat/new");
   await box(page).fill("alpha once");
   await expect(sendButton(page)).toBeEnabled();
