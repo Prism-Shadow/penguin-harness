@@ -212,7 +212,7 @@ import {
   type HistoryStep,
 } from "./input-history";
 
-import { isStopAction, midRunAction } from "./composer-send";
+import { isStopAction, midRunAction, textAfterSend } from "./composer-send";
 import { composerNotice } from "./composer-notice";
 import { useComposerAutoFocus } from "./composer-autofocus";
 import { RefusedHandoffNotice } from "./refused-handoff-notice";
@@ -1845,6 +1845,17 @@ export function ChatInput({
   }, [models, initialPendingModelRef, modelRef, onSwitchModel, staged]);
 
   /**
+   * Empties the box after a send the server took. The box stays open for typing while the request
+   * is on its way, so what was typed since stays; the send dropped the cached draft with the
+   * message, so the rest is cached again.
+   */
+  const clearSentText = () => {
+    const rest = textAfterSend(text, textRef.current);
+    setText(rest);
+    if (rest !== "") onTextChange?.(rest);
+  };
+
+  /**
    * The full normal send path (task / handoff / model switch), also the follow-up queue path
    * and the fallback target when a steer hits the completion race: assembles the [use_skills]
    * block, the attachments (images and files) and the staged switch from the whole draft; `post`
@@ -1875,7 +1886,7 @@ export function ChatInput({
         await appendAttachmentParts(goalInput, tray, machineId);
         const ok = await onSend(goalInput, { budget: goalBudget! });
         if (ok) {
-          setText("");
+          clearSentText();
           tray.clear({ consumedOn: machineId });
           setSelectedSkills([]);
           setSteeringSkills([]);
@@ -1932,7 +1943,7 @@ export function ChatInput({
           : await post(input, null);
       // Only clear the draft after a successful send: on failure (network / conflict / server error) keep the user's input and attachments.
       if (ok) {
-        setText("");
+        clearSentText();
         tray.clear({ consumedOn: destination });
         setReferences([]);
         setTarget(null);
@@ -2003,7 +2014,7 @@ export function ChatInput({
           setSelectedSkills(remaining);
           setSteeringSkills([]);
           if (selectedSkills.length > 0) onSkillsChange?.(remaining, []);
-          setText("");
+          clearSentText();
           tray.clear({ consumedOn: machineId });
           setReferences([]);
         }

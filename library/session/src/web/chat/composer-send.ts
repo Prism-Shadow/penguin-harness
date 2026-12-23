@@ -119,3 +119,11 @@ export function isStopAction(
 ): boolean {
   return status !== "idle" && midRun === "stop";
 }
+
+/**
+ * What the box holds once the server took the message `sent`, when it held `now` by then: nothing
+ * of the message, and all that was typed while the request was on its way.
+ */
+export function textAfterSend(sent: string, now: string): string {
+  return now.startsWith(sent) ? now.slice(sent.length).trimStart() : now;
+}

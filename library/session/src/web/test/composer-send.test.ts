@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import {
   isStopAction,
   midRunAction,
+  textAfterSend,
   type MidRunComposerState,
 } from "@prismshadow/penguin-library-session/web/chat/composer-send";
 
@@ -174,5 +175,21 @@ describe("isStopAction — which session states offer Stop at all", () => {
     expect(isStopAction("idle", "stop")).toBe(false);
     expect(isStopAction("idle", "steer")).toBe(false);
     expect(isStopAction("idle", "disabled")).toBe(false);
+  });
+});
+
+describe("textAfterSend — what the box holds once the server took the message", () => {
+  it("empties a box nobody typed in meanwhile", () => {
+    expect(textAfterSend("first question", "first question")).toBe("");
+  });
+
+  it("keeps what was typed behind the message while it was on its way", () => {
+    expect(textAfterSend("first question", "first question\nand a second")).toBe("and a second");
+  });
+
+  it("keeps a new message typed in its place", () => {
+    expect(textAfterSend("first question", "second question")).toBe("second question");
+    // A message of Skills alone has no text of its own.
+    expect(textAfterSend("", "second question")).toBe("second question");
   });
 });

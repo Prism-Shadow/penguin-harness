@@ -5,10 +5,14 @@
  * stand above the composer as queued, are still there after a reload, and once the compaction ends
  * they are sent and answered one after the other, with nothing more to press.
  *
+ * Given a message on its way to a slow server, when the person types the next one, then the first
+ * leaves the box as it is taken and the next one stays, to be sent in its turn.
+ *
  * The LLM is mock-llm.mjs's "held summary test": the summary is not written until the spec asks
  * for it, so the compaction lasts exactly as long as the steps in the middle need.
  */
 import { test, expect } from "@playwright/test";
+import { watchSocket } from "./api-socket.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -68,4 +72,36 @@ test("two messages sent during /compact are answered in order once it ends", asy
   ]);
   await expect(queued).toHaveCount(0);
   await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0);
+});
+
+test("the next message typed while one is on its way stays in the box", async ({ page }) => {
+  await provisionAndLogin(page.request, "typeaheaduser", "password123");
+  const sessionId = await createSession(page);
+  const socket = await watchSocket(page);
+  await page.goto(`${BASE}/chat/${sessionId}`);
+  const box = page.locator("textarea").first();
+  await box.fill("held summary test");
+  await box.press("Enter");
+  await expect(page.getByText("Answer to: held summary test")).toBeVisible();
+  await expect(box).toHaveValue("");
+
+  const isSend = (call) => call.method === "POST" && call.path.endsWith("/tasks");
+  let letThrough;
+  const held = new Promise((resolve) => (letThrough = resolve));
+  socket.slowDown(async (call) => {
+    if (isSend(call)) await held;
+    return 0;
+  });
+  const onItsWay = socket.nextCall(isSend);
+  await box.fill("first question");
+  await box.press("Enter");
+  await onItsWay;
+  await box.fill("second question");
+  letThrough();
+  await expect(page.getByText("Answer to: first question")).toBeVisible();
+  await expect(box).toHaveValue("second question");
+
+  await box.press("Enter");
+  await expect(page.getByText("Answer to: second question")).toBeVisible();
+  await expect(box).toHaveValue("");
 });
