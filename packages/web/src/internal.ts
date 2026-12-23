@@ -68,6 +68,7 @@ export * from "./lib/machine-agent-lists";
 export * from "./lib/machine-link";
 export * from "./lib/model-grouping";
 export * from "./lib/model-group-order";
+export * from "./lib/model-recents";
 export * from "./lib/model-onboarding";
 export * from "./lib/model-tags";
 export * from "./lib/nav-icons";
@@ -488,6 +489,7 @@ export * from "@prismshadow/penguin-library-trace/web";
 
 // Leaf bindings consumed by the moved schedules/skills/ai-create/admin web halves:
 export * from "./lib/install-scope";
+export * from "./lib/stood";
 export { ReportEnvironmentSync } from "./lib/report-environment";
 export * from "./lib/strings-en";
 export * from "./lib/unsaved/unsaved-prompt";

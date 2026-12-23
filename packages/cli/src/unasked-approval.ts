@@ -2,8 +2,9 @@
  * Approvals nobody at this command answers, shared by `penguin run` and `penguin session input`.
  *
  * - A call needs one while the command follows the run, and the input is no terminal (a script, a
- *   CI job): asking would wait on a pipe that may never answer. The run is stopped, exit 1, with
- *   the code `approval_no_terminal` under `--json`.
+ *   CI job): asking would wait on a pipe that may never answer. Or it is one, and nothing the
+ *   command can write to is: nobody would see the question. The run is stopped, exit 1, with the
+ *   code `approval_no_terminal` under `--json`.
  * - The command leaves a run behind. It says on stderr what waits for an answer, or may come to,
  *   and names the command that shows the question and takes the answer. A command that waited for
  *   the run and leaves it with a question open exits 3 (`approval_waiting`). One that does
@@ -11,7 +12,13 @@
  */
 import path from "node:path";
 import { defaultRoot } from "@prismshadow/penguin-core";
-import { terminalInput, type Messages, type ServerClient } from "@prismshadow/penguin-server/cli";
+import {
+  terminalInput,
+  terminalOutput,
+  type Messages,
+  type ServerClient,
+  type TerminalOutput,
+} from "@prismshadow/penguin-server/cli";
 import { shellQuote } from "./plugin-cli-commands.js";
 import { dim } from "./render.js";
 import { getSessionInfo } from "./server-session.js";
@@ -85,12 +92,17 @@ export async function leaveBehind(
   return { mayWaitForApproval: true };
 }
 
-/** Whether an approval can be asked here: the input is a terminal. */
-export function hasTerminal(): boolean {
+/**
+ * Where an approval is asked here; null where it can't be. A person at the terminal is asked where
+ * they see the call and the question, whatever `wanted`, the stream meant for them, leads to.
+ * `piped`: the answers may come on a pipe, whose writer needs to see nothing.
+ */
+export function placeToAsk(wanted: NodeJS.WriteStream, piped: boolean): TerminalOutput | null {
   const input = terminalInput();
   const terminal = input.stream.isTTY === true;
   input.release();
-  return terminal;
+  if (terminal) return terminalOutput(wanted);
+  return piped ? { stream: wanted, release: () => {} } : null;
 }
 
 export class UnaskedApproval {

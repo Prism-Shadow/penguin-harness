@@ -4485,9 +4485,10 @@
     @apply justify-end gap-2;
   }
 
-  /* The shortcut key inside a decision button, quieter than the label. */
+  /* The shortcut key inside a decision button, quieter than the label, and dimmed like a disabled
+     control while it answers nothing. */
   .pk-confirmation-action-key {
-    @apply -me-1 h-4 min-w-4 bg-transparent px-0.5 text-current opacity-60 transition-opacity data-idle:opacity-0 pointer-coarse:hidden;
+    @apply -me-1 h-4 min-w-4 bg-transparent px-0.5 text-current opacity-60 transition-opacity data-idle:opacity-30 pointer-coarse:hidden;
   }
 
   /* MARK: Permission rule */

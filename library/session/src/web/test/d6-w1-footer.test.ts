@@ -23,14 +23,16 @@ describe("composer footer on the transcript's column (W1-01)", () => {
   const stream = source("../chat/message-stream.tsx");
   const footer = body.slice(body.indexOf("<PromptInputDock"));
   it("pads like the transcript frame", () => {
-    expect(stream).toMatch(/MessageScrollerFrame[\s\S]{0,800}className="px-4 md:px-6"/);
+    expect(stream).toMatch(/MessageScrollerFrame[\s\S]{0,800}className=\{[^}]*"px-4 md:px-6"\}/);
     expect(footer).toContain("px-4");
     expect(footer).toContain("md:px-6");
     expect(footer).not.toMatch(/\bpx-3\b/);
   });
   it("stands in the kit's dock, on the transcript's column", () => {
     const dock = source("../../../../../packages/kit/src/components/prompt-input.tsx");
-    expect(dock).toContain('className="h-0 overflow-y-auto scrollbar-thin scrollbar-gutter-stable"');
+    expect(dock).toContain(
+      'className="h-0 overflow-y-auto scrollbar-thin scrollbar-gutter-stable"',
+    );
     expect(body).toContain('mx-auto max-w-3xl">{children}</div>');
     expect(source("../chat/body/main-chat-body.tsx")).toMatch(/<ComposerFooter[\s>]/);
     expect(source("../chat/start-dashboard.tsx")).toContain("<ComposerFooter>");

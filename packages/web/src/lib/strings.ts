@@ -912,8 +912,8 @@ export const zh = {
       "terminal.close": "结束你正在输入的终端，结束前会先询问。",
       "editor.save": "保存你正在编辑的文件。",
       "settings.open": "外观、键盘、账户等所有选项。",
-      "approval.allow": "回答按钮上显示快捷键的那个审批，正在输入时也可以。",
-      "approval.deny": "回答按钮上显示快捷键的那个审批，正在输入时也可以。",
+      "approval.allow": "回答快捷键没有变淡的那个审批，正在输入时也可以。",
+      "approval.deny": "回答快捷键没有变淡的那个审批，正在输入时也可以。",
       "notice.undo": "出现带“撤销”的提示时可用。",
     } satisfies Record<CommandId, string>,
     /** A plugin's row in Settings, where the plugin does not say what it is. */
@@ -1555,8 +1555,25 @@ export const zh = {
   },
   modelPicker: {
     clearAssignment: "取消指定",
-    /** The item after the models while those without a key are listed: turns the listing back off. */
-    hideModelsWithoutKey: "隐藏未配置密钥的模型",
+    /** The search box's placeholder: how much there is to search. */
+    search: (n: number): string => `搜索 ${n} 个模型`,
+    /** The left side: every provider together, then one entry each. */
+    providers: "Provider",
+    all: "全部",
+    recent: "最近使用",
+    /** Over what a search found. It goes through every provider, whichever one was chosen. */
+    matches: (n: number): string => `有 ${n} 个匹配`,
+    matchesInAll: (n: number): string => `全部 Provider 中有 ${n} 个匹配`,
+    matchesIn: (n: number, provider: string): string => `${provider} 中有 ${n} 个匹配`,
+    modelsWithoutKey: "未配置密钥的模型",
+    backToKeyed: "返回可用的模型",
+    setKey: "配置密钥",
+    setKeyOf: (provider: string): string => `配置密钥：${provider}`,
+    manage: "管理模型",
+    /** The same where there is room for one word. */
+    manageShort: "管理",
+    readsImages: "支持图像输入",
+    fastMode: "快速模式",
     /** The picker's empty state when no model in the list has an API key configured. */
     noKeyTitle: "尚未配置可用的模型",
     noKeyHint: "请前往模型库连接模型 Provider 或配置 API 密钥",
@@ -3667,8 +3684,6 @@ export const zh = {
      * which is what identifies the key to the reader.
      */
     readFromEnv: "读取自环境变量",
-    /** Model picker's footer toggle: lists the models hidden by the configured-key filter. */
-    showModelsWithoutKey: (n: number): string => `显示未配置密钥的模型（${n} 个）`,
     modelIdExists: "该模型 id 已存在",
     /** Under an empty model id, after Add or Save: what to put there. */
     modelIdRequired: "请填写服务商使用的模型 id，例如 deepseek-chat。",
