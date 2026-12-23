@@ -115,8 +115,8 @@ const tile = (key: string) =>
 const folder = () => document.querySelector<HTMLButtonElement>('li[data-folder="tools"] > button')!;
 /** Whether a card says that something waits behind it. */
 const marked = (el: Element) => el.querySelector('[data-tile-badge="update"]') !== null;
-/** The count on a folded entry's corner; null for none. */
-const count = (el: Element) => el.querySelector("[data-corner-count]")?.textContent ?? null;
+/** Whether a folded entry's icon says that something waits; how much is in the entry's name. */
+const dotted = (el: Element) => el.querySelector("[data-corner-dot]") !== null;
 /** The count and its word at the open entry's end. */
 const words = () =>
   appCenterEntry("Sidebar").querySelector("[data-nav-count]")?.textContent ?? null;
@@ -156,7 +156,7 @@ it("carries the system apps' trails on the App Center's entry and their tiles, a
     `${en.appCenter.title} · ${both}`,
   );
   expect(words()).toBe(en.todo.countWaiting(2));
-  expect(count(appCenterEntry("Folded"))).toBe("2");
+  expect(dotted(appCenterEntry("Folded"))).toBe(true);
   expect(document.querySelector("aside [data-update-dot]")).toBeNull();
   expect(appCenterEntry("Folded").getAttribute("aria-label")).toBe(
     `${en.appCenter.title} · ${both}`,

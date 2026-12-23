@@ -42,6 +42,9 @@ const PLACED = '[data-pane="right"], [data-fullscreen="full"] > *';
 const LATE_FRAMES = 6;
 /** A dock may take its width by measuring the page, once that is laid out. */
 const MEASURES = '.pk-dock[data-state="open"]';
+/** Rows that say less as they get narrower, by measuring themselves: such a row keeps its width as a
+ * box one sees does, or its words would come and go at once. */
+const FITS = '[data-slot="prompt-input-details"]';
 /** What draws itself anew for every width it is given, however few elements it holds. */
 const DRAWN = "iframe, canvas, .recharts-wrapper";
 /** The most elements a box may hold to be laid out on every frame. */
@@ -155,7 +158,7 @@ function compare(before: Snapshot, roots: HTMLElement[], resized: ReadonlySet<HT
       if (
         live &&
         !el.matches(DRAWN) &&
-        (clips || painted(style) || style.display === "table") &&
+        (clips || painted(style) || style.display === "table" || el.matches(FITS)) &&
         el.getElementsByTagName("*").length <= SMALL &&
         el.querySelector(DRAWN) === null
       ) {

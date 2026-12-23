@@ -64,7 +64,13 @@ export interface SessionComposerUiState {
   tray?: AttachmentTray;
   goalOn?: boolean;
   goalBudgetText?: string;
-  selection?: { start: number; end: number };
+  /** The caret or the selection, and how far the text was scrolled. */
+  selection?: {
+    start: number;
+    end: number;
+    direction?: "forward" | "backward" | "none";
+    top?: number;
+  };
 }
 
 export interface SessionPanelsUiState {

@@ -114,8 +114,10 @@ export function PromptActionRow({
       role="group"
       aria-label={S.chat.start.examplesTitle}
       data-slot="examples"
-      // Wraps and centres under the composer instead of scrolling sideways.
-      className="mt-5 flex-wrap justify-center gap-1 overflow-visible"
+      // Wraps and centres instead of scrolling sideways. A list open in the message box (the "/"
+      // commands, the Agents) offers what to start with itself, and in a low window it needs the
+      // room: these step aside for it.
+      className="mt-5 flex-wrap justify-center gap-1 overflow-visible transition-[opacity,visibility] duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) group-has-[[data-composer-list]]/start:invisible group-has-[[data-composer-list]]/start:opacity-0"
     >
       {prompts.map((action) => (
         <PromptButton key={action.id} action={action} />

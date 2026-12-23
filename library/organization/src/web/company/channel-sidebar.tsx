@@ -48,7 +48,7 @@ import { ChevronDownIcon, HashIcon, LogInIcon, PlusIcon, UsersIcon } from "kubai
 import { CircleAlertIcon } from "lucide-react";
 import type { KubaiIconComponent } from "kubai-icons-react";
 import {
-  CornerCount,
+  CornerDot,
   OpenOnly,
   RowFill,
   S,
@@ -211,7 +211,7 @@ function ChannelRow({
             <>
               <SidebarGlyph icon={sidebarChannelGlyph(channel.channelId)} />
               <span data-only="rail" className="absolute inset-0">
-                <RailCount count={channel.unread} mention={channel.mentionsMe > 0} />
+                <RailUnread show={unread} mention={channel.mentionsMe > 0} />
               </span>
             </>
           }
@@ -405,20 +405,12 @@ export function ChannelSidebar({
 }
 
 /**
- * The count on a folded row's corner, where the open one's stands at its end. A mention takes the
- * warning hue; the row's name says it in words.
+ * Unread messages on a folded row, whose count the open one has at its end. A mention takes the
+ * warning hue; the row's name and hint say it in words.
  */
-function RailCount({ count, mention }: { count: number; mention: boolean }) {
+function RailUnread({ show, mention }: { show: boolean; mention: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const show = count > 0;
-  const last = useLastWhile({ count, mention }, show);
+  const warn = useLastWhile(mention, show);
   if (!usePresence(ref, show)) return null;
-  return (
-    <CornerCount
-      ref={ref}
-      count={last.count}
-      tone={last.mention ? "attention" : "neutral"}
-      className="-end-1.5"
-    />
-  );
+  return <CornerDot ref={ref} tone={warn ? "attention" : "neutral"} />;
 }
