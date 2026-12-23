@@ -91,6 +91,21 @@ function partsOfPage(STILL) {
         else if (Math.abs(is.right - was.right) > STILL)
           off.push(`the end of ${nameOf(el)} by ${(is.right - was.right) | 0}`);
       }
+      // What the page shows since then (its lines are fewer now) is on the page, not on the sidebar.
+      const edge = document.querySelector(".shell-card").getBoundingClientRect().left;
+      for (const [el, is] of now)
+        if (is !== null && before.get(el) === undefined && is.left < edge - STILL)
+          off.push(`${nameOf(el)} lies over the sidebar`);
+      // Lines that wrap to more have no room yet: they are not drawn over what is under them.
+      for (const el of document.querySelectorAll('[data-slot="markdown"] > p')) {
+        const next = el.nextElementSibling;
+        if (next === null || !el.checkVisibility()) continue;
+        const [, cut = "0"] =
+          /^inset\(\S+ \S+ ([\d.]+)px/.exec(getComputedStyle(el).clipPath) ?? [];
+        const over =
+          el.getBoundingClientRect().bottom - Number(cut) - next.getBoundingClientRect().top;
+        if (over > STILL) off.push(`${nameOf(el)} lies ${over | 0} over the next`);
+      }
       return { parts: before.size, off };
     },
     async at(part) {

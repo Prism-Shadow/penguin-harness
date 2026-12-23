@@ -26,8 +26,9 @@ interface Place {
   /** A scroller that reached back for a fold now turned back: it is not where it stands. */
   reached: boolean;
 }
-/** Where every part stood, and the transcripts that were read to their end. */
+/** Where every part stood, what was out of the window, and the transcripts that were read to their end. */
 export class Snapshot extends Map<HTMLElement, Place> {
+  readonly away = new Set<HTMLElement>();
   readonly atEnd: HTMLElement[] = [];
 }
 const PAGE = '[data-slot="page-bar-content"], [data-shell-notices]';
@@ -80,6 +81,9 @@ function placeOf(el: HTMLElement): Place {
 /** Only for a screen reader (a word its row has no room for): it stands nowhere. */
 const unseen = ({ width, height }: Place) => width === 1 && height === 1;
 
+const outside = ({ x, y, width, height }: Place) =>
+  x > innerWidth || y > innerHeight || x + width < 0 || y + height < 0;
+
 /** The children to look at; an icon is one part, not its paths. */
 function* partsOf(el: HTMLElement): Generator<HTMLElement> {
   if (el instanceof HTMLElement)
@@ -95,8 +99,7 @@ export function snapshot(shell: HTMLElement): Snapshot {
     const at = placeOf(el);
     if (unseen(at)) return;
     if (at.width > 0 || at.height > 0) {
-      if (at.x > innerWidth || at.y > innerHeight || at.x + at.width < 0 || at.y + at.height < 0)
-        return;
+      if (outside(at)) return void places.away.add(el);
     } else if (getComputedStyle(el).display !== "contents") return;
     places.set(el, at);
     for (const part of partsOf(el)) read(part);
@@ -123,6 +126,13 @@ interface Move {
   el: HTMLElement;
   x: number;
   y: number;
+  /** How high its last lines are, if it has more of them now: what is under it still stands there. */
+  more?: number;
+}
+/** How far from their final places the first and the last carried part of a box begin. */
+interface Ends {
+  first: { x: number; y: number };
+  last: { x: number; y: number };
 }
 interface Resize {
   el: HTMLElement;
@@ -154,11 +164,28 @@ function compare(before: Snapshot, roots: HTMLElement[], resized: ReadonlySet<HT
   // Where the page starts, as it was and as it is. A box that starts there is the page's frame (its
   // scroller, a row's ground): it stays, so its scrollbar does, and what is in it is carried.
   let [startWas, startNow] = [NaN, NaN];
-  const visit = (el: HTMLElement, x: number, y: number, live: boolean) => {
+  const tall = (el: HTMLElement, { height }: Place) =>
+    height > innerHeight * TALL && !resized.has(el) && !painted(getComputedStyle(el));
+  // Lines that wrap to fewer bring in what was past the window's edge: it comes along with the part
+  // over or under it. `parts` is told nearest first, `up` if they stand above that part.
+  const bring = (parts: HTMLElement[], by: HTMLElement, x: number, y: number, up: boolean) => {
+    if (parts.length === 0) return;
+    const beside = placeOf(by);
+    for (const el of parts) {
+      const now = placeOf(el);
+      // Not the next card of a grid: that one goes a way of its own.
+      if (outside(now) || Math.abs(now.x - beside.x) > beside.width / 2) return;
+      if (tall(el, now)) {
+        const inside = [...partsOf(el)];
+        bring(up ? inside.reverse() : inside, by, x, y, up);
+      } else if (Math.abs(x) >= STILL || Math.abs(y) >= STILL) moves.push({ el, x, y });
+    }
+  };
+  const visit = (el: HTMLElement, x: number, y: number, live: boolean): Ends | null => {
     const was = before.get(el);
-    if (was === undefined || !el.isConnected) return;
+    if (was === undefined || !el.isConnected) return null;
     const now = placeOf(el);
-    if (unseen(now)) return;
+    if (unseen(now)) return null;
     const wider = Math.abs(now.width - was.width) >= STILL;
     let dx = was.x - now.x - x;
     let dy = was.y - now.y - y;
@@ -167,6 +194,7 @@ function compare(before: Snapshot, roots: HTMLElement[], resized: ReadonlySet<HT
       was.text === null && Math.abs(was.x - startWas) < 1 && Math.abs(now.x - startNow) < 1;
     const cuts = was.reached || (wider && frame);
     const moved = moves.length;
+    let more = 0;
     if (cuts) {
       [dx, dy, inside] = [0, 0, true];
     } else if (holding.has(el) || (now.width === 0 && now.height === 0)) {
@@ -184,22 +212,33 @@ function compare(before: Snapshot, roots: HTMLElement[], resized: ReadonlySet<HT
         inside = false;
       } else if (was.text !== null && now.text !== null) {
         dx = was.text - now.text - x;
+        more = now.height - was.height;
         inside = false;
       }
     }
-    if (Math.abs(dx) < STILL && Math.abs(dy) < STILL) [dx, dy] = [0, 0];
-    else if (
-      now.height > innerHeight * TALL &&
-      was.text === null &&
-      !resized.has(el) &&
-      !painted(getComputedStyle(el))
-    )
-      [dx, dy, inside] = [0, 0, true];
-    else moves.push({ el, x: dx, y: dy });
-    if (inside)
-      for (const part of partsOf(el)) visit(part, x + dx, y + dy, live && !el.matches(TRANSCRIPT));
+    if (Math.abs(dx) < STILL && Math.abs(dy) < STILL && more < STILL) [dx, dy] = [0, 0];
+    else if (was.text === null && tall(el, now)) [dx, dy, inside] = [0, 0, true];
+    else moves.push({ el, x: dx, y: dy, more });
+    x += dx;
+    y += dy;
+    let ends: Ends | null = null;
+    if (inside) {
+      let away: HTMLElement[] = [];
+      let last = el;
+      for (const part of partsOf(el)) {
+        const found = visit(part, x, y, live && !el.matches(TRANSCRIPT));
+        if (found !== null) {
+          bring(away.reverse(), part, found.first.x - x, found.first.y - y, true);
+          away = [];
+          last = part;
+          ends = { first: ends?.first ?? found.first, last: found.last };
+        } else if (before.away.has(part)) away.push(part);
+      }
+      if (ends !== null) bring(away, last, ends.last.x - x, ends.last.y - y, false);
+    }
     if (cuts && moves.length > moved && startWas < startNow)
       if (getComputedStyle(el).overflowX !== "visible") cutters.push(el);
+    return ends ?? { first: { x, y }, last: { x, y } };
   };
   for (const root of roots) {
     if (root.matches(PAGE))
@@ -292,10 +331,12 @@ export function carry(before: Snapshot, edge: Edge): Carried {
         go(el, () => ({ minWidth: width, maxWidth: width, overflow: "visible" }));
     const insets = found.cutters.map((el) => getComputedStyle(el).paddingInlineStart);
     const own = found.moves.map(({ el }) => getComputedStyle(el).translate);
-    found.moves.forEach(({ el, x, y }, i) => {
+    found.moves.forEach(({ el, x, y, more = 0 }, i) => {
       const [ownX = "0px", ownY = "0px"] = own[i] === "none" ? [] : own[i]!.split(" ");
       const at = (fold: number) => ({
         translate: `calc(${ownX} + ${aside(x, fold)}px) calc(${ownY} + ${aside(y, fold)}px)`,
+        // Lines it did not have before show as far as what is under them has made room.
+        ...(more >= STILL && { clipPath: `inset(-4px -100vw ${aside(more, fold)}px)` }),
       });
       go(el, at);
     });
