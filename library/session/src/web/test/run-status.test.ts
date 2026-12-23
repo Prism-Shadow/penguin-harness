@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * The chat toolbar's run indicator (features/chat/run-status.tsx).
  *
@@ -6,20 +7,45 @@
  * - Given an approval waits, then the mark is the warning hourglass and the words say so.
  * - Given a subagent's call waits, then the status is a button that goes to it, while the turn runs
  *   and after it has ended: a subagent in the background outlives its parent's turn.
+ * - Given several approvals answered one after the other, then the hourglass stays between them.
  * - Given the conversation is compacting, has settled, or never ran, then the toolbar shows
  *   nothing: a compaction is the stream banner's to tell, and the conversation on screen is read.
  */
-import { createElement } from "react";
+import { act, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { RunStatus } from "@prismshadow/penguin-library-session/web/chat/run-status";
 import { S, sessionActivityLabel } from "@prismshadow/penguin-web/internal";
+import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 import { elementsOf, readMarkup } from "@prismshadow/penguin-web/test-helpers/markup";
 
 const render = (activity: Parameters<typeof RunStatus>[0]["activity"]) =>
   renderToStaticMarkup(createElement(RunStatus, { activity }));
 
+afterEach(() => unmountAll());
+
 describe("RunStatus", () => {
+  it("waits on between an answer and the next question", async () => {
+    vi.useFakeTimers();
+    try {
+      const status = (waiting: boolean) =>
+        createElement(RunStatus, { activity: "running", waiting });
+      const view = await mount(status(true));
+      const shown = () => document.querySelector<HTMLElement>(".ui-run")!.dataset.state;
+      await view.rerender(status(false));
+      expect(shown()).toBe("waiting");
+      await act(async () => void vi.advanceTimersByTime(600));
+      expect(shown()).toBe("waiting");
+      await view.rerender(status(true));
+      await view.rerender(status(false));
+      expect(shown()).toBe("waiting");
+      await act(async () => void vi.advanceTimersByTime(1000));
+      expect(shown()).toBe("running");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows the quiet spinner and its words while a turn runs", () => {
     const label = sessionActivityLabel("running");
     const root = readMarkup(render("running"));

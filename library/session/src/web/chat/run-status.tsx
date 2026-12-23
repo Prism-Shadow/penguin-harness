@@ -14,12 +14,24 @@
  * own way. The label is the mark's own accessible name in words, so a theme never makes the
  * mark the only carrier.
  */
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { Button, Spinner, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
-import { S, WorkMark, sessionActivityLabel } from "@prismshadow/penguin-web/internal";
+import {
+  S,
+  URGENCY,
+  WorkMark,
+  sessionActivityLabel,
+  useLastingMark,
+} from "@prismshadow/penguin-web/internal";
 import type { SessionActivity } from "@prismshadow/penguin-web/internal";
 
 import { Presence, useSwapFade } from "./presence";
+
+const URGENCIES = {
+  waiting: URGENCY.answer,
+  running: URGENCY.patience,
+  over: URGENCY.nothing,
+};
 
 export function RunStatus({
   activity,
@@ -34,16 +46,30 @@ export function RunStatus({
 }) {
   // It fades in when a run starts and out when it ends (DESIGN.md §Motion, presence), holding
   // its last state while it leaves.
-  const shown = activity === "running" || onShow !== undefined;
+  const state = useLastingMark<keyof typeof URGENCIES>(
+    onShow !== undefined
+      ? "waiting"
+      : activity !== "running"
+        ? "over"
+        : waiting
+          ? "waiting"
+          : "running",
+    (s) => URGENCIES[s],
+  );
+  const last = useRef(state);
+  useLayoutEffect(() => {
+    if (state !== "over") last.current = state;
+  });
+  const shown = state === "over" ? last.current : state;
   return (
     <Presence
-      show={shown}
+      show={state !== "over"}
       height={false}
       inline
-      data-state={waiting ? "waiting" : "running"}
+      data-state={shown}
       className="ui-run flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"
     >
-      {shown && <RunParts waiting={waiting} onShow={onShow} />}
+      {state !== "over" && <RunParts waiting={state === "waiting"} onShow={onShow} />}
     </Presence>
   );
 }
