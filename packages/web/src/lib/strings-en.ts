@@ -1405,7 +1405,22 @@ export const en: Strings = {
   },
   modelPicker: {
     clearAssignment: "Clear assignment",
-    hideModelsWithoutKey: "Hide models without a key",
+    search: (n: number): string => `Search ${n} ${n === 1 ? "model" : "models"}`,
+    providers: "Providers",
+    all: "All",
+    recent: "Recent",
+    matches: (n: number): string => `${n} ${n === 1 ? "match" : "matches"}`,
+    matchesInAll: (n: number): string => `${n} ${n === 1 ? "match" : "matches"} in all providers`,
+    matchesIn: (n: number, provider: string): string =>
+      `${n} ${n === 1 ? "match" : "matches"} in ${provider}`,
+    modelsWithoutKey: "Models without a key",
+    backToKeyed: "Back to usable models",
+    setKey: "Set up key",
+    setKeyOf: (provider: string): string => `Set up key: ${provider}`,
+    manage: "Manage models",
+    manageShort: "Manage",
+    readsImages: "Reads images",
+    fastMode: "Fast mode",
     noKeyTitle: "No model has an API key configured",
     noKeyHint: "Connect a model provider or configure an API key in Models",
     goToModels: "Go to Models",
@@ -3379,8 +3394,6 @@ export const en: Strings = {
     empty: "No models configured yet",
     noKey: "No key",
     readFromEnv: "Read from environment variable",
-    showModelsWithoutKey: (n: number): string =>
-      `Show model${n === 1 ? "" : "s"} without a key (${n})`,
     modelIdExists: "This model id already exists",
     /** Under an empty model id, after Add or Save: what to put there. */
     modelIdRequired: "Enter the model id as the provider names it, such as deepseek-chat.",

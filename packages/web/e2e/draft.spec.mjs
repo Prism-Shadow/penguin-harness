@@ -348,13 +348,10 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   // The model-picker dialog, named for what /model does (it has no visible title bar).
   await expect(page.getByRole("dialog", { name: "换模型开新会话" })).toBeVisible();
   await expect(ta).toHaveValue(""); // the command consumed its own token
-  await page.getByPlaceholder(/搜索模型/).fill("claude-4-8");
+  await page.getByRole("combobox", { name: /^搜索 \d+ 个模型/ }).fill("claude-4-8");
   // Both models match the query (one id is the other's prefix); pick the non-mini one, i.e. not
   // the model this Session already runs on.
-  await page
-    .getByRole("button", { name: /claude-4-8/ })
-    .filter({ hasNotText: "mini" })
-    .click();
+  await page.getByRole("option", { name: /^claude-4-8,/ }).click();
 
   // Nothing was sent: we are still in the same Session, with the pick pinned as a chip — which
   // is why the body can be typed AFTER the pick and still ride along.
