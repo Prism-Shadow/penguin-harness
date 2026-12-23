@@ -5,6 +5,7 @@ import { useRender } from "@base-ui/react/use-render"
 import { MoreHorizontalIcon } from "lucide-react"
 import { hasNativeRO } from "../lib/env"
 import { useScrollFocusable } from "../lib/scroll"
+import { mouseInHand } from "../lib/return-focus"
 import { truncateText, useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { part } from "../lib/part"
@@ -364,7 +365,37 @@ function PageHeaderActions({ className, children, ref, ...props }: React.Compone
   const observer = React.useRef<ResizeObserver>(null)
   const box = React.useRef<HTMLDivElement>(null)
   const composedRef = useComposedRefs(box, ref)
+  const popup = React.useRef<HTMLDivElement>(null)
+  /** What had the focus as the row was about to change: an action on it, or the menu ("…"). */
+  const held = React.useRef<string>(null)
   const headerOf = () => box.current?.closest<HTMLElement>('[data-slot="page-header"]')
+
+  /** Another shape. What had the focus and is drawn elsewhere then loses it: see `restore`. */
+  const shape = React.useCallback((next: React.SetStateAction<Fit>) => {
+    const { activeElement } = document
+    held.current = box.current?.contains(activeElement)
+      ? (activeElement!.closest<HTMLElement>("[data-action]")?.dataset.action ?? "…")
+      : popup.current?.contains(activeElement)
+        ? "…"
+        : null
+    setFit(next)
+  }, [])
+  /** Gives the focus back: to the menu's button for what went in, to what came `out` of the menu. None
+   * to who has the mouse in hand, as after a popover. */
+  const restore = (out: string) => {
+    const key = held.current
+    held.current = null
+    const isLost = () => document.activeElement === document.body
+    if (key === null || mouseInHand() || !isLost()) return
+    const more = box.current!.querySelector<HTMLElement>(":scope > [aria-haspopup]")
+    if (more) return more.focus({ preventScroll: true })
+    // A group of choices knows a moment after it is drawn which one Tab stops at.
+    requestAnimationFrame(() => {
+      const at = `:scope > [data-action="${CSS.escape(key === "…" ? out : key)}"]`
+      const stop = ':is(button, a, input, [tabindex="0"]):not([tabindex="-1"], [aria-hidden])'
+      if (isLost()) box.current?.querySelector<HTMLElement>(`${at} ${stop}`)?.focus({ preventScroll: true })
+    })
+  }
 
   /** Reads what the actions on the row need, and the title. */
   const read = React.useCallback(() => {
@@ -454,13 +485,16 @@ function PageHeaderActions({ className, children, ref, ...props }: React.Compone
     [inBar, seen]
   )
 
+  const wasFolded = React.useRef("")
   React.useLayoutEffect(() => {
+    restore(wasFolded.current.split("\n")[0]!)
+    if (fit.folded) wasFolded.current = fit.folded
     read()
     const width = given.current || headerOf()?.clientWidth
     if (!width) return
     const next = fitTo(width)
     const onRow = (key: string) => box.current!.querySelector(`:scope > [data-action="${CSS.escape(key)}"]`)
-    if (!sameFit(next, fit) || (next.folded && next.folded.split("\n").some(onRow))) setFit(next)
+    if (!sameFit(next, fit) || (next.folded && next.folded.split("\n").some(onRow))) shape(next)
   })
   // Out of sight the words and the text size may change: a page that comes back measures anew.
   React.useLayoutEffect(() => () => seen.clear(), [seen])
@@ -469,12 +503,12 @@ function PageHeaderActions({ className, children, ref, ...props }: React.Compone
     if (!header || !hasNativeRO()) return
     // Before the frame is painted, so a window made narrower never draws two controls on one place.
     const show = (next: Fit) => {
-      if (!sameFit(next, latest.current.fit)) flushSync(() => setFit(next))
+      if (!sameFit(next, latest.current.fit)) flushSync(() => shape(next))
     }
     // Another text size or font: what is in the menu goes on the row to be measured, too.
     const anew = () => {
       seen.clear()
-      flushSync(() => setFit((was) => ({ ...was })))
+      flushSync(() => shape((was) => ({ ...was })))
     }
     const changed = (width: number, own: boolean) => {
       if (!width) return
@@ -504,7 +538,7 @@ function PageHeaderActions({ className, children, ref, ...props }: React.Compone
       fits.delete(header)
       document.fonts?.removeEventListener("loadingdone", anew)
     }
-  }, [fitTo, read, seen, watched])
+  }, [fitTo, read, seen, shape, watched])
 
   const folded = new Set(fit.folded.split("\n"))
   // One in the menu that says something else now is drawn on the row first, to be measured there.
@@ -523,7 +557,10 @@ function PageHeaderActions({ className, children, ref, ...props }: React.Compone
     ...actions.filter((action) => action.rank === "more"),
   ]
   // Also while its last action is on the row to be measured: the button holds the focus.
-  if (menu.length > 0 || fit.folded) {
+  const hasMenu = menu.length > 0 || fit.folded !== ""
+  // All of it is on the row now: the menu does not open by itself as the row gets short again.
+  if (open && !hasMenu) setOpen(false)
+  if (hasMenu) {
     // Before the solid button, which keeps the row's end.
     cells.splice(
       fit.solid ? cells.length - 1 : cells.length,
@@ -543,6 +580,7 @@ function PageHeaderActions({ className, children, ref, ...props }: React.Compone
         </Tooltip>
         {/* Gone once closed: what an action opens is the page's, never held by the action. */}
         <PopoverContent
+          ref={popup}
           align="end"
           aria-label={t.moreActions}
           className="pk-page-header-menu"

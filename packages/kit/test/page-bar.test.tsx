@@ -3,7 +3,7 @@
 // its description left in the page, and the page itself never remounted when the bar is turned off.
 import { Activity, act, useEffect } from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   fitPageHeaders,
   PageBar,
@@ -133,10 +133,10 @@ describe("PageHeaderActions on a bar", () => {
   })
 
   const pressed: string[] = []
-  const at = (width: number, more = false, mode: "visible" | "hidden" = "visible") => {
+  const at = (width: number, more = false, mode: "visible" | "hidden" = "visible", key = `${width}`) => {
     bar = width
     draw(
-      <Activity key={`${width}`} mode={mode}>
+      <Activity key={key} mode={mode}>
       <PageBar>
         <PageHeader>
           <PageHeaderContent>
@@ -205,6 +205,22 @@ describe("PageHeaderActions on a bar", () => {
     at(350, true)
     expect(shown()).toEqual(["Sort", "More actions", "Create"])
     expect(menu()).toEqual(["Import", "Archive", "Restore"])
+  })
+
+  it("closes the menu for good as all of it comes on the row, where the focus goes", () => {
+    const width = (to: number) => at(to, false, "visible", "one page")
+    vi.stubGlobal("requestAnimationFrame", (run: () => void) => (run(), 0))
+    width(450)
+    act(() => trigger().click())
+    act(() => popup()!.querySelector("button")!.focus())
+    width(1000)
+    expect(trigger()).toBeNull()
+    expect(popup()).toBeNull()
+    expect(document.activeElement?.textContent).toBe("Archive")
+    width(450)
+    expect(document.activeElement).toBe(trigger())
+    expect(popup()).toBeNull()
+    vi.unstubAllGlobals()
   })
 
   it("does in the menu what the action does on the bar, then closes", () => {
