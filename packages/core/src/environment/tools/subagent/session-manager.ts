@@ -15,6 +15,7 @@ import type {
   BackgroundSubagentInfo,
   SubagentResolver,
   SubagentRunner,
+  ThinkingLevelName,
   ToolCallListing,
   ToolDetachResult,
 } from "../../../interfaces/index.js";
@@ -186,10 +187,10 @@ export class SubagentSessionManager {
   }
 
   /** Aborts a nested child session's current run when it is not a direct child of this manager. */
-  abortNestedRun(childSessionId: string): boolean {
+  abortNestedRun(childSessionId: string, stoppedBy?: string): boolean {
     for (const session of [...this.live]) {
       if (session.disposed) continue;
-      if (session.abortNestedSubagentRun(childSessionId)) return true;
+      if (session.abortNestedSubagentRun(childSessionId, stoppedBy)) return true;
     }
     return false;
   }
@@ -291,7 +292,7 @@ export class SubagentSessionManager {
 
   /** One runtime per child, even when the panel and two tool calls reach a released Session together. */
   async restore(
-    clue: { sessionId: string; agentId?: string },
+    clue: { sessionId: string; agentId?: string; thinkingLevel?: ThinkingLevelName },
     runner: SubagentRunner,
     alias?: string,
     signal?: AbortSignal,
@@ -319,6 +320,7 @@ export class SubagentSessionManager {
         handle,
         clue.agentId !== undefined ? { resumeAgentId: clue.agentId } : {},
       );
+      if (clue.thinkingLevel !== undefined) child.setThinkingLevel(clue.thinkingLevel);
       this.track(child);
       this.register(child, alias);
       return child;

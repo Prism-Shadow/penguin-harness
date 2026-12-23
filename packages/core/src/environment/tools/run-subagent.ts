@@ -307,9 +307,10 @@ export function leaveSubagentUnattended(
  * `services.backgroundDone`, which the Session turns into a harness user message. Rounds the
  * HOST starts (the panel's message on an idle child) stay silent: they are the user's own
  * conversation with the child, not dispatched work awaiting a result (see
- * ManagedSubagentSession.startRun's suppressDoneReport), and so does a round ended by an
- * explicit abort (input_subagent's `abort` / the panel's stop — the aborter sees the outcome
- * directly; see abortRun). A disposed session never fires (see ManagedSubagentSession.onSettled).
+ * ManagedSubagentSession.startRun's suppressDoneReport), and so does a round the model itself
+ * aborted (input_subagent's `abort` returns the outcome; see abortRun). A stop from the panel is
+ * reported as `stopped`, as a stopped command is (see armCommandDoneReport). A disposed session
+ * never fires (see ManagedSubagentSession.onSettled).
  */
 export function armSubagentDoneReport(
   session: ManagedSubagentSession,
@@ -329,7 +330,7 @@ export function armSubagentDoneReport(
       id: subagentId,
       label: reportLabel(prompt),
       status: exit?.status ?? "completed",
-      detail: exit?.note ?? "",
+      detail: exit?.stoppedBy !== undefined ? `stopped by ${exit.stoppedBy}` : (exit?.note ?? ""),
       output: tailForReport(session.lastAssistantText ?? ""),
     });
   });

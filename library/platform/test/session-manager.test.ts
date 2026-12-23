@@ -1227,6 +1227,31 @@ describe("session-manager", () => {
     expect(manager.statusOf("session-1")).toBe("idle");
   });
 
+  it("a person's stop of a subagent child names them to the parent, unless it is to be quiet", async () => {
+    const stops: (string | undefined)[] = [];
+    const fake = fakeSession("session-1", {
+      listBackgroundSubagents: () => [
+        { sessionId: "session-child", subagentId: "child", running: true },
+      ],
+      abortBackgroundSubagentRun: (_childSessionId, stoppedBy) => {
+        stops.push(stoppedBy);
+        return true;
+      },
+    });
+    sessions.insert({ ...ROW, sessionId: "session-child" });
+    const manager = makeManager(loaderOf(fakeSession("session-child")));
+    manager.adopt(ROW, fake);
+    const stop = (opts?: { quiet: boolean }) =>
+      manager.abortSubagentRun("session-1", "session-child", opts);
+    // At the parent's panel, on the child's own page, and by a message that interrupts it there.
+    expect(await stop()).toBe(true);
+    expect(manager.abortTask("session-child")).toBe(true);
+    await manager.startTask("session-child", [userText("do this")], { interrupt: true });
+    expect(stops).toEqual(["the user", "the user", "the user"]);
+    expect(await stop({ quiet: true })).toBe(true);
+    expect(stops.at(-1)).toBeUndefined();
+  });
+
   it("a message to a subagent child and a Task arriving together load the Session once", async () => {
     // Two loads would leave two runtimes, and the one the table dropped would run on where the
     // Session's deletion cannot reach it.

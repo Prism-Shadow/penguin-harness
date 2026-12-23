@@ -508,7 +508,7 @@ export class Environment implements EnvironmentInterface {
     messages: AmspRecord[],
     opts?: SubagentMessageOptions,
   ): Promise<SubagentMessageOutcome> {
-    const agentId = opts?.resume?.agentId;
+    const { agentId, subagentId, thinkingLevel } = opts?.resume ?? {};
     const runner = this.subagentRunner;
     if (agentId === undefined || !runner?.resume || this.subagentSessions.isDisposed) {
       return "gone";
@@ -516,7 +516,15 @@ export class Environment implements EnvironmentInterface {
     // Same admission rule as a spawn: never evict a running child to make room.
     if (!this.subagentSessions.makeRoom()) return "busy";
     const session = await this.subagentSessions
-      .restore({ sessionId: childSessionId, agentId }, runner, opts?.resume?.subagentId)
+      .restore(
+        {
+          sessionId: childSessionId,
+          agentId,
+          ...(thinkingLevel !== undefined ? { thinkingLevel } : {}),
+        },
+        runner,
+        subagentId,
+      )
       .catch(() => null);
     if (!session) return "gone";
     if (session.steer(messages)) return "steered";
@@ -536,11 +544,11 @@ export class Environment implements EnvironmentInterface {
   }
 
   /** Host-initiated abort of one child session's current run (see EnvironmentInterface.abortBackgroundSubagentRun). */
-  abortBackgroundSubagentRun(childSessionId: string): boolean {
+  abortBackgroundSubagentRun(childSessionId: string, stoppedBy?: string): boolean {
     const session = this.subagentSessions.bySessionId(childSessionId);
-    if (!session) return this.subagentSessions.abortNestedRun(childSessionId);
+    if (!session) return this.subagentSessions.abortNestedRun(childSessionId, stoppedBy);
     this.attachHostTap(session);
-    return session.abortRun();
+    return session.abortRun(stoppedBy);
   }
 
   /** Executing tool calls of one live subagent child session. */

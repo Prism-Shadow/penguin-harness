@@ -3,8 +3,8 @@
  * harness itself writes: a `run_subagent` / `input_subagent` tool output ends with a note
  * naming the handle and whether the child is still running, and a `[background_task_done]`
  * notice (kind subagent) reports that a child's round ended. The latest word per handle is
- * what the parent model last heard; the Web chip reads the same notes the same way (see
- * `backgroundSubagentStates` in library/session's agent-topology.ts).
+ * what the parent model last heard. A child it stopped itself is settled even where the note
+ * says that it is still stopping: nothing is reported of such a round.
  */
 import { parseBackgroundTaskDoneMessage } from "@prismshadow/penguin-core";
 
@@ -18,7 +18,7 @@ export interface SubagentNote {
 export const SUBAGENT_NOTE_TOOLS: ReadonlySet<string> = new Set(["run_subagent", "input_subagent"]);
 
 const NOTE_RE =
-  /\[(?:(?:subagent (?:running(?: in background)?|still running)|moved to the background by the user) with subagent_id ([\w-]+)|subagent idle with subagent_id ([\w-]+))/g;
+  /\[(?:(?:subagent (?:running(?: in background)?|still running)|moved to the background by the user) with subagent_id ([\w-]+)|(?:subagent idle with|abort issued; the current run of) subagent_id ([\w-]+))/g;
 
 /** The last run-state note of a subagent tool output (quoted text earlier in it is overridden by the trailing note), or null for none. */
 export function subagentNoteOfOutput(output: string): SubagentNote | null {

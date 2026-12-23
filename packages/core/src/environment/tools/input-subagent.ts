@@ -157,6 +157,9 @@ export function createInputSubagentTool(
                 {
                   sessionId: clue.sessionId,
                   ...(clue.agentId !== undefined ? { agentId: clue.agentId } : {}),
+                  ...(resolved?.thinkingLevel !== undefined
+                    ? { thinkingLevel: resolved.thinkingLevel }
+                    : {}),
                 },
                 runner,
                 "alias" in clue && typeof clue.alias === "string" ? clue.alias : subagentId,
@@ -235,9 +238,10 @@ export function createInputSubagentTool(
           );
           return { status: "fatal" };
         }
-        yield delta(ack + "\n");
         // Armed after the round started, never before: on an idle session with a previous
-        // exit, arming fires at once for that earlier round. The session may be a fresh
+        // exit, arming fires at once for that earlier round. And before the acknowledgement is
+        // yielded: the child goes on during a yield, and a round that ended there would be
+        // reported by its earlier watcher and by this one. The session may be a fresh
         // instance (resumed after its slot was freed) or one that was only ever polled, and
         // neither carries a report; one that already does gets it replaced, so the report
         // names this round and still fires once.
@@ -248,6 +252,7 @@ export function createInputSubagentTool(
           services,
           approve,
         );
+        yield delta(ack + "\n");
         // No approval hint: the standing sink just attached carries a queued request to the
         // user itself, so "poll to review" would send the model after work it is not doing.
         return {
@@ -262,20 +267,31 @@ export function createInputSubagentTool(
       // (includeText: false): the model reads the child's latest COMPLETE assistant text
       // below — an idempotent "what it last said" snapshot — instead of an incremental delta
       // drain. Messages and approvals flow through the window; an abort alone does not wait
-      // in it (yield 0: one drain, then the state as it is).
-      yield* collectWindow(session, {
-        yieldMs: abort ? 0 : yieldMs,
-        toolCallId,
-        includeText: false,
-        ...(waitSignal ? { signal: waitSignal } : {}),
-        ...(approve ? { approve } : {}),
-      });
+      // in it (yield 0: one drain, then the state as it is). A stop the window sees is told by
+      // this call's result, so its report is held meanwhile; what the call returns is the state
+      // as the window left it.
+      const release = session.holdStopReport();
+      let running = true;
+      try {
+        yield* collectWindow(session, {
+          yieldMs: abort ? 0 : yieldMs,
+          toolCallId,
+          includeText: false,
+          ...(waitSignal ? { signal: waitSignal } : {}),
+          ...(approve ? { approve } : {}),
+        });
+        running = session.running;
+      } finally {
+        release(!running && signal?.aborted !== true);
+      }
 
       // Interruption only aborts this access, it doesn't end the child session.
       if (signal?.aborted) return { status: "aborted" };
-      const latest = session.lastAssistantText;
-      if (latest !== null) yield delta(latest);
-      if (session.running && detachSignal?.aborted) {
+      // What the call returns is settled before the text is yielded: the child goes on during a
+      // yield, and a round that ends there is told by its report alone.
+      const exit = session.exit;
+      const moved = running && detachSignal?.aborted === true;
+      if (moved) {
         // Moved to the background by the user mid-wait. Whichever round is in flight — one this
         // call started, or one it was only polling (a deadline-promoted launch carries no
         // report) — is handed everything an unattended round needs, its report labelled with
@@ -288,6 +304,10 @@ export function createInputSubagentTool(
           services,
           approve,
         );
+      }
+      const latest = session.lastAssistantText;
+      if (latest !== null) yield delta(latest);
+      if (moved) {
         return {
           status: "completed",
           note:
@@ -298,20 +318,20 @@ export function createInputSubagentTool(
             `run if the user asks]`,
         };
       }
-      if (session.running && aborted) {
+      if (running && aborted) {
         return {
           status: "completed",
           note: `[abort issued; the current run of subagent_id ${subagentId} is still stopping]`,
         };
       }
-      if (session.running) {
+      if (running) {
         return {
           status: "completed",
           note: `[subagent still running with subagent_id ${subagentId}]` + approvalHint(session),
         };
       }
       // This round of work has ended: report the end state; the session is kept (can be resumed), not removed from the registry.
-      const result = resultForSubagentExit(session.exit);
+      const result = resultForSubagentExit(exit);
       // Byte-stable prefix: the web chip and Trace readers parse `[subagent idle with subagent_id X;`.
       const idleHint = `[subagent idle with subagent_id ${subagentId}; send a follow-up prompt to continue]`;
       const note = result.note !== undefined ? `${result.note} ${idleHint}` : idleHint;

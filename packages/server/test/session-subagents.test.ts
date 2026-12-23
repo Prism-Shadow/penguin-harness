@@ -3,7 +3,8 @@
  *
  * - A message to a child is a user input whatever its state: steering while it runs, a
  *   follow-up run while it is idle, a revival when it was released (the resume carries the
- *   child's owning Agent from its session row); nothing to revive is a 404 subagent_gone, a
+ *   child's owning Agent from its session row, and the level a person picked for it there);
+ *   nothing to revive is a 404 subagent_gone, a
  *   child that cannot take it a 409 subagent_busy, no text a 400.
  * - An abort ends the running child's round (202); an idle or unknown child is a 204.
  * - task_state is republished with the live subagents listing on every child state ping, and
@@ -245,6 +246,13 @@ describe("session subagent routes and liveness", () => {
     expect((await res.json()) as SubagentMessageResponse).toEqual({ outcome: "resumed" });
     // The route resolved the child's owning agent from its own session row.
     expect(sent[0]!.opts?.resume).toEqual({ agentId: "default_agent" });
+  });
+
+  it("message: a released child revives at the level picked for it in the panel meanwhile", async () => {
+    const pick = await api.patch(`/api/sessions/${CHILD_RELEASED}`, { thinkingLevel: "max" });
+    expect(pick.status).toBe(200);
+    await api.post(`/api/sessions/${SID}/subagents/${CHILD_RELEASED}/message`, { text: "go on" });
+    expect(sent[0]!.opts?.resume).toMatchObject({ thinkingLevel: "max" });
   });
 
   it("message: 404 subagent_gone when no session row backs the child; 400 without text", async () => {

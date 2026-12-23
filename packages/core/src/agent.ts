@@ -1042,17 +1042,18 @@ export class Agent {
 
     // No level at resume: the host re-applies its stored value (Session.thinkingLevel) when it holds one,
     // and contexts opened without a pin read the Agent config's chain (the same chain
-    // createSession uses). The source carries over from the original session_meta (a
-    // resumed subagent / scheduled / CLI Session stays what it was); the on-disk value is
-    // untrusted and is narrowed (a Trace from before the source was required reads as
-    // `user`, the retired `benchmark` as `cli`, junk as `user`).
+    // createSession uses). A subagent is pinned instead, at the level of its last request: its
+    // level came from the call or the parent that spawned it, never from its Agent. The source
+    // carries over from the original session_meta (a resumed subagent / scheduled / CLI Session
+    // stays what it was); the on-disk value is untrusted and is narrowed (a Trace from before
+    // the source was required reads as `user`, the retired `benchmark` as `cli`, junk as `user`).
     const source = normalizeSessionSource(meta.source);
     const spec: SessionSpec = {
       sessionId,
       workspaceDir,
       creationRef: ref,
       credentialOverride: { apiKey: opts.apiKey, baseUrl: opts.baseUrl },
-      thinkingLevel: undefined,
+      thinkingLevel: source === "subagent" ? resumed.lastThinkingLevel : undefined,
       // The Trace does not say how deep a child was spawned, and need not: it comes back with
       // the tools its history was produced with, which are those of a leaf.
       subagentDepth: source === "subagent" ? MAX_SUBAGENT_DEPTH : 0,
@@ -1198,9 +1199,11 @@ export class Agent {
     // The level is written at creation, never left to resolve later: the config default read
     // now, or the level asked for, as it applies on this model — so the Session holds what its
     // requests go out at, and its host stores and shows exactly that (Session.thinkingLevel).
-    // An explicit `null` stays "no level", and a resumed Session's level is its host's to apply.
+    // An explicit `null` stays "no level", and a resumed Session's level is its host's to apply,
+    // unless the resume pinned one (a subagent's).
     const pinned =
-      resumed !== undefined || context.thinkingLevel === undefined
+      (resumed !== undefined && spec.thinkingLevel === undefined) ||
+      context.thinkingLevel === undefined
         ? undefined
         : entryThinkingLevel(this.projectConfig, modelEntry, context.thinkingLevel);
     if (pinned !== undefined) {
@@ -1490,8 +1493,8 @@ export class Agent {
         listBackgroundSubagents() {
           return childSession.listBackgroundSubagents();
         },
-        abortBackgroundSubagentRun(nestedSessionId) {
-          return childSession.abortBackgroundSubagentRun(nestedSessionId);
+        abortBackgroundSubagentRun(nestedSessionId, stoppedBy) {
+          return childSession.abortBackgroundSubagentRun(nestedSessionId, stoppedBy);
         },
         onSubagentState(listener) {
           childSession.onSubagentState(listener);

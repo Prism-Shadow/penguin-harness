@@ -254,7 +254,7 @@ WSL 后端下，助手在发行版内运行，初始化时已把 `nodejs` 装进
 
 **发消息从不等待子 Agent 的工作。** 带 `prompt` 的调用在消息送达后立即返回，并用一行说明发生了什么：已作为插话排队、已开始后续一轮，或已中断并改道。消息所在的这一轮结束时，会以一条自动用户消息送达完成通知；这一轮里子 Agent 的审批请求直接交给用户。只有 `prompt` 为空的轮询会等待，因此 `yield_time_ms` 只对轮询生效。等待较久的轮询可以像其他耗时调用一样[转入后台](/chat#把工具调用转入后台)。
 
-设置 `run_in_background: true` 后，启动调用跳过前台窗口，立即返回 `subagent_id`；与窗口结束后一样，模型发起的每一轮结束时，都会以一条自动用户消息送达完成通知。从面板启动的轮次、以及经显式 abort 结束的轮次则保持静默（参见[后台完成回报](#后台完成回报)）。
+设置 `run_in_background: true` 后，启动调用跳过前台窗口，立即返回 `subagent_id`；与窗口结束后一样，模型发起的每一轮结束时，都会以一条自动用户消息送达完成通知。被他人停止的轮次（例如用户在面板上停止）同样会报告，状态为已停止。从面板启动的轮次、以及模型自己中止的轮次则保持静默（参见[后台完成回报](#后台完成回报)）。
 
 子 Agent **没有对应的 kill 操作**。与主 Agent 的 Session 一样，子 Agent 的 Session 永不销毁。释放一个空闲 Session 只是腾出它的槽位；已释放的 `subagent_id` 再次收到消息时会**自动复活**，模型和面板共用同一条恢复路径。
 
@@ -267,7 +267,7 @@ Web App 的子 Agent 面板用**与主对话相同的输入框**（子 Agent 变
 - 模型锁定徽标；
 - 审批模式选择器，修改的是父 Session 的模式，因为子 Agent 的审批正是按这个模式判定。
 
-无论子 Agent 处于什么状态，消息都是发给它的用户输入：运行中就是插话，空闲时就是一轮后续对话，Session 已释放时就是**复活**。复活子 Agent 时，服务器会恢复子 Session（连同它自己的历史、模型和 Workspace）并重新接管，对话就这样继续下去。操作按钮的停止形态只中止子 Agent 当前这次运行。这一切都通过与 `input_subagent` 相同的核心通道完成；面板上的运行中标记跟随的是服务器端子 Agent 的实时状态，而不是对话记录。
+无论子 Agent 处于什么状态，消息都是发给它的用户输入：运行中就是插话，空闲时就是一轮后续对话，Session 已释放时就是**复活**。复活子 Agent 时，服务器会恢复子 Session（连同它自己的历史、模型和 Workspace，以及它上一次请求的思考等级或此后为它选定的等级）并重新接管，对话就这样继续下去。操作按钮的停止形态只中止子 Agent 当前这次运行；如果主 Agent 正在等它的结果，会得知是用户停止了它。这一切都通过与 `input_subagent` 相同的核心通道完成；面板上的运行中标记跟随的是服务器端子 Agent 的实时状态，而不是对话记录。
 
 ```ts
 // run_subagent
@@ -286,7 +286,7 @@ Web App 的子 Agent 面板用**与主对话相同的输入框**（子 Agent 变
 {
   subagent_id: string;     // required: the background Subagent id returned by run_subagent
   prompt?: string;         // steering interjection while the child runs; a follow-up round while it is idle; empty = poll only
-  abort?: boolean;         // stop the child's CURRENT run (session kept; the aborted round sends no completion report); with a prompt: interrupt and redirect
+  abort?: boolean;         // stop the child's CURRENT run (session kept; a round you abort sends no completion report); with a prompt: interrupt and redirect
   yield_time_ms?: number;  // how long an empty poll waits (default 10000); a call with a prompt returns at once
   description: string;     // required while call_description is on
 }
@@ -315,13 +315,14 @@ Web App 的子 Agent 面板用**与主对话相同的输入框**（子 Agent 变
 以下情况不发送报告：
 
 - 通过 `input_command` 的 `kill` 终止的命令：那次调用自身的结果已经说明了结局；
-- 经显式 `abort` 结束的子 Agent 轮次：发起 abort 的调用方会直接读到结局；
+- 模型用 `input_subagent` 的 `abort` 结束的子 Agent 轮次：那次调用自身的结果已经说明了结局；
 - 用户从子 Agent 面板发起的轮次：这是用户与子 Agent 自己的对话。回答文本会留在面向模型的缓冲区里，供下一次轮询使用。报告只覆盖**模型发起的轮次**：`run_subagent` 的那一轮（直接在后台启动，或窗口结束时转入后台），以及 `input_subagent` 的消息开启或插话的轮次。
 
-**停止不等于失败。** 有意终止的命令报告 `status: stopped`，标记块里会直白地写明：没人要求就不要重启它。有意为之的停止包括：
+**停止不等于失败。** 有意终止的后台工作报告 `status: stopped`，标记块里会直白地写明：没人要求就不要重启它。有意为之的停止包括：
 
 - 用户在 Web App 进程列表里按下**停止**按钮；
-- 外部发来的停止信号（`SIGTERM` / `SIGINT` / `SIGHUP`），例如在同一进程组的终端里按 Ctrl-C、执行 `pkill`，或 supervisor 关闭开发服务器；
+- 用户在子 Agent 面板按下停止按钮，或另一个 Session 发来 `abort`：报告写明 “stopped by the user” 或 “stopped by another Session”，空闲的父 Session 会像收到其他报告一样被唤醒。如果有调用正在等待这一轮，则由那次调用的结果说明，模型只会得知一次；
+- 外部发给命令的停止信号（`SIGTERM` / `SIGINT` / `SIGHUP`），例如在同一进程组的终端里按 Ctrl-C、执行 `pkill`，或 supervisor 关闭开发服务器；
 - harness 自己强制执行的停止，例如容量驱逐或空闲回收。
 
 对话确实需要知道：它启动的开发服务器已经停了。如果写成 `failed`，读起来就像一次崩溃，而对崩溃的开发服务器，合理的反应是重新启动，这恰恰推翻了刚刚有人要求的停止。`failed` 只留给无人要求的结果：spawn 错误、非零退出、硬杀，以及 OOM kill、segfault 这类故障信号。

@@ -26,6 +26,7 @@ import type {
   ModelRef,
   OpenContextOptions,
   OpenedContext,
+  Session,
   SystemConfig,
 } from "../src/index.js";
 import {
@@ -71,6 +72,7 @@ import type {
   EnvironmentServices,
   SubagentHandle,
   SubagentRunner,
+  ThinkingLevelName,
 } from "../src/interfaces/index.js";
 
 // Captures the services buildRuntime hands to each Environment, so tests can drive the REAL
@@ -985,6 +987,112 @@ describe("run_subagent spawning follows the PARENT session (never the Project de
       await child.whenSettled();
       await parent.dispose();
     }
+  });
+
+  describe("a released child that gets a message again", () => {
+    /** The levels the requests of one round of the child go out at; the child is released after it. */
+    const roundLevels = async (handle: SubagentHandle, pick?: ThinkingLevelName) => {
+      scriptedProvider.state.replies = ["done"];
+      if (pick !== undefined) handle.setThinkingLevel!(pick);
+      const levels: (string | undefined)[] = [];
+      for await (const msg of handle.run({ messages: [userText("go")] })) {
+        const p = msg.payload as { type?: string; thinking_level?: string };
+        if (p.type === "request_begin") levels.push(p.thinking_level);
+      }
+      await handle.dispose();
+      return levels;
+    };
+    /** A parent whose own level, and its Agent's, is "low". */
+    const parentAtLow = async () => {
+      const agent = await createAgent();
+      await patchSystemConfig((cfg) => {
+        cfg.model = { ...cfg.model, thinking_level: "low" };
+      });
+      const ws = path.join(tmpRoot, "ws-released-level");
+      await fs.mkdir(ws, { recursive: true });
+      const parent = await agent.createSession({ workspaceDir: ws });
+      return { agent, parent, runner: lastSpawnedRunner() };
+    };
+
+    it("goes on at the level of its last request, not at its Agent's", async () => {
+      const { parent, runner } = await parentAtLow();
+      try {
+        const child = await runner.spawn({ thinkingLevel: "high" });
+        const { sessionId } = child;
+        expect(await roundLevels(child)).toEqual(["high"]);
+        expect(await roundLevels(await runner.resume!({ sessionId }))).toEqual(["high"]);
+        // A person's pick on the live child is what its next requests, and so its last one, use.
+        expect(await roundLevels(await runner.resume!({ sessionId }), "max")).toEqual(["max"]);
+        expect(await roundLevels(await runner.resume!({ sessionId }))).toEqual(["max"]);
+      } finally {
+        await parent.dispose();
+      }
+    });
+
+    it("goes on at the level its new model runs it as, when the model was changed since", async () => {
+      const { agent, parent, runner } = await parentAtLow();
+      try {
+        const child = await runner.spawn({
+          provider: "anthropic",
+          modelId: "claude-sonnet-4-6",
+          thinkingLevel: "medium",
+        });
+        const { sessionId } = child;
+        expect(await roundLevels(child)).toEqual(["medium"]);
+        // Opened as a Session of its own, the child is switched to a model without "medium".
+        const opened = await agent.resumeSession({ sessionId });
+        await drain(opened.switchModel({ provider: "deepseek", modelId: "deepseek-v4-pro" }));
+        expect(opened.modelId).toBe("deepseek-v4-pro");
+        await opened.dispose();
+
+        expect(await roundLevels(await runner.resume!({ sessionId }))).toEqual(["high"]);
+      } finally {
+        await parent.dispose();
+      }
+    });
+
+    it("goes on at the level the host stores for it, when a person picked one since", async () => {
+      const { parent, runner } = await parentAtLow();
+      try {
+        const child = await runner.spawn({ thinkingLevel: "high" });
+        const { sessionId } = child;
+        await roundLevels(child);
+        scriptedProvider.state.replies = ["done"];
+        const levels: (string | undefined)[] = [];
+        parent.onBackgroundMessage((msg) => {
+          const p = msg.payload as { type?: string; thinking_level?: string };
+          if (msg.origin?.length && p.type === "request_begin") levels.push(p.thinking_level);
+        });
+        const resume = { agentId: DEFAULT_AGENT_ID, thinkingLevel: "max" } as const;
+        await parent.sendToBackgroundSubagent(sessionId, [userText("go on")], { resume });
+        await expect.poll(() => levels).toEqual(["max"]);
+      } finally {
+        await parent.dispose();
+      }
+    });
+  });
+
+  it("a resumed Session of a person's own goes on at its Agent's level, not at that of its last request", async () => {
+    const agent = await createAgent();
+    const ws = path.join(tmpRoot, "ws-resumed-level");
+    await fs.mkdir(ws, { recursive: true });
+    const levels: (string | undefined)[] = [];
+    const task = async (session: Session) => {
+      scriptedProvider.state.replies = ["done"];
+      for await (const msg of session.run([userText("go")])) {
+        const p = msg.payload as { type?: string; thinking_level?: string };
+        if (p.type === "request_begin") levels.push(p.thinking_level);
+      }
+      await session.dispose();
+    };
+    const session = await agent.createSession({ workspaceDir: ws });
+    session.thinkingLevel = "high";
+    await task(session);
+    await patchSystemConfig((cfg) => {
+      cfg.model = { ...cfg.model, thinking_level: "low" };
+    });
+    await task(await agent.resumeSession({ sessionId: session.sessionId }));
+    expect(levels).toEqual(["high", "low"]);
   });
 
   it("resuming a child of an Agent that was deleted fails and does not bring the Agent back", async () => {

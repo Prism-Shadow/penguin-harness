@@ -669,8 +669,11 @@ export class TraceService implements Traces {
     const owned = await this.ownedSubagents(parent);
     if (owned.length === 0) return [];
     const notes: SubagentNote[] = [];
+    const parentTasks: AmspRecord[] = [];
     for (const file of await this.locateAll(parent.projectId, parent.agentId, parent.sessionId)) {
-      notes.push(...(await this.lineIndex.ensure(file.path)).subagentNotes);
+      const index = await this.lineIndex.ensure(file.path);
+      notes.push(...index.subagentNotes);
+      parentTasks.push(...index.taskRecords.map((task) => task.record));
     }
     const out: UnsettledSubagent[] = [];
     for (const child of owned) {
@@ -684,7 +687,7 @@ export class TraceService implements Traces {
         sessionId: child.sessionId,
         agentId: child.agentId,
         handle: last.handle,
-        ...lastRoundOutcome(records),
+        ...lastRoundOutcome(records, { parentTasks, startedAtMs: this.startedAtMs }),
       });
     }
     return out;

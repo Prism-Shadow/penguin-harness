@@ -157,8 +157,8 @@ export interface SubagentHandle {
   detachToolCall?(toolCallId: string, targetSessionId?: string): ToolDetachResult;
   /** Live nested subagent child sessions of the child Session. Optional. */
   listBackgroundSubagents?(): BackgroundSubagentInfo[];
-  /** Aborts one nested child session's current run. Optional. */
-  abortBackgroundSubagentRun?(childSessionId: string): boolean;
+  /** Aborts one nested child session's current run (see EnvironmentInterface.abortBackgroundSubagentRun). Optional. */
+  abortBackgroundSubagentRun?(childSessionId: string, stoppedBy?: string): boolean;
   /** Subscribes nested subagent run-state changes on the child Session. Optional. */
   onSubagentState?(listener: () => void): void;
   /** Ends the child Session's own subagent children (see EnvironmentInterface.disposeSubagents). Optional. */
@@ -294,8 +294,9 @@ export interface BackgroundTaskDoneEvent {
   /** What was launched: the command string, or the subagent prompt's first line (display only, truncated by the producer). */
   label: string;
   /**
-   * Terminal status of the run. `stopped` is a command somebody ended on purpose (a stop
-   * signal from outside, a capacity eviction) — settled, but not a failure to react to;
+   * Terminal status of the run. `stopped` is work somebody ended on purpose (a command by a
+   * stop signal from outside or a capacity eviction, a subagent's run by the user) — settled, but
+   * not a failure to react to;
    * `failed` stays for outcomes nobody asked for (a spawn error, a non-zero exit, a fault
    * signal).
    */
@@ -537,6 +538,8 @@ export type SubagentResolver = (handle: string) => Promise<{
   agentId: string | null;
   alias: string;
   hosted?: HostedSubagentAccess;
+  /** The level the host stores for the child (see SubagentMessageOptions.resume). */
+  thinkingLevel?: ThinkingLevelName;
 } | null>;
 
 export type SubagentMessageOutcome = "steered" | "started" | "resumed" | "busy" | "gone";
@@ -547,9 +550,11 @@ export interface SubagentMessageOptions {
    * Enables the resume fallback when no live child bears the session id: the child Session
    * is revived (its own history, model and Workspace — `resumeSession` semantics) and
    * re-managed, and the text starts its next round. `agentId` names the Agent that owns the
-   * child session (the host reads it from its session registry).
+   * child session (the host reads it from its session registry). `thinkingLevel` is the level
+   * the host stores for the child, a person's pick: it wins over that of the child's last
+   * request, which a revived child otherwise goes on at.
    */
-  resume?: { agentId: string; subagentId?: string };
+  resume?: { agentId: string; subagentId?: string; thinkingLevel?: ThinkingLevelName };
 }
 
 /**
@@ -634,14 +639,17 @@ export interface EnvironmentInterface {
   /**
    * Host-initiated abort of one child session's CURRENT run (the child-session equivalent of
    * the user's stop button): the session survives for follow-ups — a subagent session is
-   * never destroyed. False when the child is unknown or idle. Optional.
+   * never destroyed. False when the child is unknown or idle. `stoppedBy` names who stopped it
+   * ("the user"), and a parent waiting for the run's result is then told so, once: by the
+   * completion report, `stopped`, or by the call that waits on the child. Without it the stop
+   * is silent. Optional.
    */
-  abortBackgroundSubagentRun?(childSessionId: string): boolean;
+  abortBackgroundSubagentRun?(childSessionId: string, stoppedBy?: string): boolean;
   /**
    * Host-initiated pin of one live child session's thinking level (the child-session
    * equivalent of assigning `Session.thinkingLevel`: applied from the child's next LLM
-   * request). False when the child is not live — a released child is revived through the
-   * host's loader, which restores the pin it stores. Optional.
+   * request). False when the child is not live — the host stores the pin, and hands it over
+   * when it revives the child (see SubagentMessageOptions.resume). Optional.
    */
   setBackgroundSubagentThinkingLevel?(childSessionId: string, level: ThinkingLevelName): boolean;
   /**

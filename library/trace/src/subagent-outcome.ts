@@ -6,15 +6,15 @@
  *
  * The round is the last main-layer Task (`task_begin` … `task_end`). An `abort` inside it, or
  * a `task_begin` that never closed (a process exit reads the same), means the round was
- * interrupted; a terminal `request_end` with status `fatal` means it failed; anything else
- * completed. Traces from before the Task pair carry no `task_begin`: the whole file is read
- * as the round.
+ * interrupted, by the user where that is certain (see lastRoundOutcome); a terminal
+ * `request_end` with status `fatal` means it failed; anything else completed. Traces from
+ * before the Task pair carry no `task_begin`: the whole file is read as the round.
  */
 import type { AmspRecord } from "@prismshadow/penguin-core";
 
 export interface SubagentRoundOutcome {
-  /** The report status: an interrupted round reports as `failed`, with the cause in `detail`. */
-  status: "completed" | "failed";
+  /** The report status: a round the user stopped reports as `stopped`, any other interrupted one as `failed`, with the cause in `detail`. */
+  status: "completed" | "failed" | "stopped";
   /** The round's first user text (what it was asked to do); empty when none is recorded. */
   prompt: string;
   /** The child's latest complete assistant text within the round; empty when it said nothing. */
@@ -31,8 +31,48 @@ const CONTINUE_HINT =
 /** What a recovered report adds to an interruption whose cause the Trace does not name: a stop and a restart read alike there. */
 const INTERRUPTED_HINT = `it was stopped, or the server restarted, before it finished; ${CONTINUE_HINT}`;
 
-/** The outcome of the latest round in `records` (the child's main-layer records in file order). */
-export function lastRoundOutcome(records: readonly AmspRecord[]): SubagentRoundOutcome {
+/** The abort codes of a user's interruption. A server shutdown was recorded as one too until it got a code of its own (2026-12-19). */
+const USER_ABORTS: ReadonlySet<string> = new Set([
+  "user_abort",
+  "backoff_interrupted",
+  "compaction_interrupted",
+]);
+
+/** What tells a user's stop of a round from a server shutdown recorded as one. */
+export interface StopContext {
+  /** The parent's own Task records (`task_begin`, `task_end`, `abort`) in file order. */
+  parentTasks: readonly AmspRecord[];
+  /** When this process began to write Traces (epoch ms). */
+  startedAtMs: number;
+}
+
+/**
+ * Whether an interruption recorded as the user's at `atMs` surely was: a process that names its
+ * shutdown wrote it. That is this one, or the one that ended the parent's Task which was open at
+ * the time with such a name. (With no Task open, the live report had been delivered.)
+ */
+function surelyTheUsers(atMs: number, { parentTasks, startedAtMs }: StopContext): boolean {
+  if (atMs >= startedAtMs) return true;
+  let beganAt = Number.NaN;
+  for (const record of parentTasks) {
+    const { type, error_code } = record.payload as { type?: string; error_code?: string };
+    if (type === "task_begin") beganAt = Date.parse(record.timestamp);
+    else if (type === "task_end") beganAt = Number.NaN;
+    else if (error_code === "server_shutdown" && beganAt <= atMs) {
+      if (atMs <= Date.parse(record.timestamp)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * The outcome of the latest round in `records` (the child's main-layer records in file order).
+ * Without a `context`, a user's stop reads as an interruption that may have been a restart.
+ */
+export function lastRoundOutcome(
+  records: readonly AmspRecord[],
+  context?: StopContext,
+): SubagentRoundOutcome {
   const main = records.filter((r) => !r.origin?.length);
   let begin = -1;
   for (let i = main.length - 1; i >= 0; i--) {
@@ -44,6 +84,7 @@ export function lastRoundOutcome(records: readonly AmspRecord[]): SubagentRoundO
   const round = main.slice(begin + 1);
   let closed = false;
   let abortCode: string | null = null;
+  let abortedAt = Number.NaN;
   let fatal: { code?: string; message?: string } | null = null;
   let prompt = "";
   let lastText = "";
@@ -58,8 +99,10 @@ export function lastRoundOutcome(records: readonly AmspRecord[]): SubagentRoundO
     };
     if (record.type === "event_msg") {
       if (p.type === "task_end") closed = true;
-      else if (p.type === "abort") abortCode = p.error_code ?? "aborted";
-      else if (p.type === "request_end")
+      else if (p.type === "abort") {
+        abortCode = p.error_code ?? "aborted";
+        abortedAt = Date.parse(record.timestamp);
+      } else if (p.type === "request_end")
         fatal =
           p.status === "fatal"
             ? {
@@ -87,6 +130,15 @@ export function lastRoundOutcome(records: readonly AmspRecord[]): SubagentRoundO
       lastText,
       detail: `[subagent interrupted: the server restarted before it finished; ${CONTINUE_HINT}]`,
     };
+  }
+  if (
+    abortCode !== null &&
+    USER_ABORTS.has(abortCode) &&
+    context &&
+    surelyTheUsers(abortedAt, context)
+  ) {
+    // What a live report of the stop says.
+    return { status: "stopped", prompt, lastText, detail: "stopped by the user" };
   }
   if (abortCode !== null) {
     return {

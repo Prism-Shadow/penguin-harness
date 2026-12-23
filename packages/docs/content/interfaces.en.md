@@ -242,7 +242,7 @@ The interface carries two planes, and only the first belongs to the agent loop:
 | `detachToolCall(toolCallId)` | Ask one running call to continue as a background task (the Web App's per-card button); answers `detached`, `not_running` or `not_detachable` |
 | `listBackgroundSubagents()`, `hasRunningBackgroundSubagents()` | List the live child sessions; report whether a background child is mid-round |
 | `sendToBackgroundSubagent(childSessionId, messages, opts?)` | Steer a running child, start a follow-up round on an idle one, or revive a released one (`opts.resume`); answers `steered`, `started`, `resumed`, `busy` or `gone` |
-| `abortBackgroundSubagentRun(childSessionId)` | Stop a child's current run; the session survives |
+| `abortBackgroundSubagentRun(childSessionId, stoppedBy?)` | Stop a child's current run; the session survives. `stoppedBy` names who stopped it, and a parent waiting for the result is told; without it the stop is silent |
 | `setBackgroundSubagentThinkingLevel(childSessionId, level)` | Pin a live child's thinking level |
 | `setSubagentApprovalFallback(approve)` | Attach the host's session-lifetime fallback approval sink for child sessions |
 | `setSubagentStateListener`, `setBackgroundStateListener`, `setBackgroundTaskListener`, `setBackgroundMessageListener` | Attach the single listener for subagent run-state changes, background-task state changes, completion reports and live background-subagent messages |

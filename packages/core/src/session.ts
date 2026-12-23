@@ -1650,8 +1650,8 @@ export class Session {
   }
 
   /** Host-initiated abort of one child session's current run — the session survives for follow-ups (see EnvironmentInterface.abortBackgroundSubagentRun). */
-  abortBackgroundSubagentRun(childSessionId: string): boolean {
-    return this.environment.abortBackgroundSubagentRun?.(childSessionId) ?? false;
+  abortBackgroundSubagentRun(childSessionId: string, stoppedBy?: string): boolean {
+    return this.environment.abortBackgroundSubagentRun?.(childSessionId, stoppedBy) ?? false;
   }
 
   /** Host-initiated pin of one live child session's thinking level — the child's own `thinkingLevel`, applied from its next LLM request (see EnvironmentInterface.setBackgroundSubagentThinkingLevel); false when the child is not live. */
