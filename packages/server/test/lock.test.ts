@@ -20,6 +20,13 @@ import { makeTempRoot } from "./helpers.js";
 
 const SERVER_DIR = fileURLToPath(new URL("..", import.meta.url));
 
+/**
+ * Windows has no SIGTERM: `kill()` ends the process at once, so the server's own shutdown never
+ * runs there and Node reports no exit code. The root must come free either way.
+ */
+const STOPS_GRACEFULLY = process.platform !== "win32";
+const STOPPED = STOPS_GRACEFULLY ? 0 : null;
+
 function deadPid(): number {
   return spawnSync(process.execPath, ["-e", ""]).pid ?? 2 ** 21;
 }
@@ -162,14 +169,15 @@ describe("server lock", () => {
     const root = await makeTempRoot();
     const children: ChildHandle[] = [];
     try {
-      const a = await runServer(root, "127.0.0.2", "port-a", children);
+      const a = await runServer(root, "127.0.0.1", "port-a", children);
       expect(a.status).toBe("started");
       if (a.status !== "started") return;
       const lockA = readServerLock(root);
       expect(lockA).toMatchObject({ pid: a.pid, port: a.port });
 
-      // Another server on a different address must exit 3 without overwriting A's discovery.
-      const b = await runServer(root, "127.0.0.1", "port-b", children);
+      // Another server on a different address must exit 3 without overwriting A's discovery. It is
+      // refused before it binds, so the address need not exist here (macOS has only 127.0.0.1).
+      const b = await runServer(root, "127.0.0.2", "port-b", children);
       expect(b).toMatchObject({ status: "exited", code: 3 });
       if (b.status === "exited") expect(b.stderr).toContain(`pid ${a.pid}`);
       expect(readServerLock(root)).toEqual(lockA);
@@ -181,14 +189,15 @@ describe("server lock", () => {
       if (c.status === "exited") expect(c.stderr).not.toContain("undefined");
       expect(readServerLock(root)).toBeNull();
 
-      // Normal stop releases the root so another server can start and shut down cleanly.
-      expect(await a.stop()).toBe(0);
-      expect(fs.existsSync(a.portFile)).toBe(false);
+      // Stopping releases the root so another server can start and stop in turn.
+      expect(await a.stop()).toBe(STOPPED);
+      if (STOPS_GRACEFULLY) expect(fs.existsSync(a.portFile)).toBe(false);
 
       const d = await runServer(root, "127.0.0.1", "port-d", children);
       expect(d.status).toBe("started");
-      if (d.status === "started") expect(await d.stop()).toBe(0);
-      expect(readServerLock(root)).toBeNull();
+      if (d.status === "started") expect(await d.stop()).toBe(STOPPED);
+      if (STOPS_GRACEFULLY) expect(readServerLock(root)).toBeNull();
+      expect(await liveServerLock(root)).toBeNull();
     } finally {
       for (const p of children) {
         if (p.child.exitCode === null && p.child.signalCode === null) p.child.kill("SIGKILL");
