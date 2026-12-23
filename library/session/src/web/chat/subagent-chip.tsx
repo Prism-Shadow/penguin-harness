@@ -28,6 +28,7 @@ import type { StreamModel } from "@prismshadow/penguin-web/internal";
 
 import { resolveAgentLabel } from "./agent-topology";
 import type { StreamRenderContext } from "./message-stream";
+import { useSubagentRuns } from "./running-subagents";
 
 export function SessionSubagentChip({
   sessionId,
@@ -39,6 +40,7 @@ export function SessionSubagentChip({
   sessionId: string;
   /** The child's records as loaded here; null when the history page named it only by its pointer. */
   model: StreamModel | null;
+  /** The call that started it is still open; one in the background goes on after it. */
   running: boolean;
   ctx: StreamRenderContext;
   /** Agent id from the spawning call's arguments (bound tool-card site); the child's own session_meta capture takes priority. */
@@ -52,7 +54,10 @@ export function SessionSubagentChip({
     resolveAgentLabel({ sessionId, agentId: resolvedAgentId }, agents, sessions) ?? S.chat.subagent;
   const pending = hasPendingWithinOrigin(ctx.pendingApprovals.keys(), [...ctx.origin, sessionId]);
 
-  const name = `${S.chat.subagent} ${label}${pending ? ` · ${S.chat.approvalWaiting}` : ""}`;
+  const runs = useSubagentRuns(sessionId) || running;
+
+  const state = pending ? S.chat.approvalWaiting : runs ? S.chat.subagentRunning : null;
+  const name = `${S.chat.subagent} ${label}${state ? ` · ${state}` : ""}`;
   const src =
     resolvedAgentId === null ? undefined : avatarSrc(resolvedAgentId, machineForSession(sessionId));
   return (
@@ -60,7 +65,7 @@ export function SessionSubagentChip({
       <TooltipTrigger
         render={
           <SubagentChip
-            status={pending ? "waiting" : running ? "running" : "done"}
+            status={pending ? "waiting" : runs ? "running" : "done"}
             aria-label={name}
             onClick={() => ctx.onOpenSubagent?.(sessionId, ctx.origin)}
           />
