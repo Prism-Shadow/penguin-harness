@@ -29,6 +29,7 @@
  * to the window before the snapshot is taken; still running at expiry prints the current
  * latest text plus the still-running note, exit 0, or 3 when it waits for an approval, which is
  * said as soon as it is known. `--timeout 0` snapshots immediately and has not waited: exit 0.
+ * An idle session whose last run failed or was stopped has its reason named, and exits 1.
  *
  * The fragment search scopes to the project (PENGUIN_PROJECT_ID / default_project);
  * a full session id needs no scope.
@@ -52,6 +53,8 @@ import {
 
 import { getSessionInfo, getSessionMessages, resolveSessionTarget } from "../server-session.js";
 import { SessionStream, watchTask } from "../server-task.js";
+import { lastRunEnd } from "../task-outcome.js";
+import { jsonFailure, printsJson, type JsonProgress } from "../json-failure.js";
 import {
   answerCommand,
   EXIT_APPROVAL_WAITING,
@@ -101,6 +104,7 @@ export function registerInputCommand(session: Command, t: Messages): void {
     .option("--server <url>", t.common.server)
     .action(async (sessionRef: string | undefined, opts) => {
       const json = opts.json === true;
+      const progress: JsonProgress = json ? printsJson() : {};
       let timeoutMs: number | undefined;
       if (opts.timeout !== undefined) {
         const parsed = parseDurationMs(String(opts.timeout));
@@ -113,18 +117,27 @@ export function registerInputCommand(session: Command, t: Messages): void {
       }
       const client = new ServerClient(await resolveConnection({ server: opts.server }, t), t);
       const projectId = resolveProjectId(opts.projectId);
+      const agentId = resolveAgentId(opts.agentId);
       const sessionId = await resolveSessionTarget(
         client,
-        { ref: sessionRef, projectId, agentId: resolveAgentId(opts.agentId) },
+        { ref: sessionRef, projectId, agentId },
         t,
       );
-      if (sessionId === null) return; // no session to act on; the hint is already printed
+      if (sessionId === null) {
+        // No Session to act on; the hint is on stderr already.
+        const object = jsonFailure(new Error(t.client.noSessionsYet(agentId, projectId)));
+        if (object !== null) process.stdout.write(object);
+        return;
+      }
+      progress.sessionId = sessionId;
       const out = process.stdout;
 
       // —— Poll form (no -m): print the last answer, waiting out a running turn first ——
       if (opts.message === undefined) {
         const info = await getSessionInfo(client, sessionId);
         let status: "idle" | "running" = info.status === "idle" ? "idle" : "running";
+        // A run is under way: a lost connection does not tell how it ends.
+        progress.sent = status === "running";
         // Said once, and before the wait, which an open question would make endless.
         let said = false;
         const sayItWaits = (): void => {
@@ -156,13 +169,25 @@ export function registerInputCommand(session: Command, t: Messages): void {
             stream.close();
           }
         }
-        const text = latestAssistantText(await getSessionMessages(client, sessionId));
+        const messages = await getSessionMessages(client, sessionId);
+        const text = latestAssistantText(messages);
+        const end = status === "idle" ? lastRunEnd(messages) : null;
+        const error = end !== null && end.status !== "completed" ? end.error : undefined;
         const approvals =
           status === "running"
             ? await leaveBehind(client, sessionId, t, { waited: timeoutMs !== 0, said })
             : {};
         if (json) {
-          out.write(`${JSON.stringify({ sessionId, status, text: text ?? "", ...approvals })}\n`);
+          out.write(
+            `${JSON.stringify({
+              sessionId,
+              status,
+              text: text ?? "",
+              ...approvals,
+              ...(end !== null ? { lastRun: end.status } : {}),
+              ...(error !== undefined ? { error } : {}),
+            })}\n`,
+          );
         } else {
           // Printed as the terminal shows replies: a2ui blocks as their text fallback. --json
           // keeps the stored text, which is what a program reading it expects.
@@ -172,6 +197,15 @@ export function registerInputCommand(session: Command, t: Messages): void {
             out.write(`${dim(t.client.stillRunning(shortSessionId(sessionId)))}\n`);
           }
         }
+        if (error !== undefined) {
+          const failed = end?.status === "failed";
+          const cause = failed ? undefined : t.abortCause(error.code);
+          const why = [cause, error.message].filter(Boolean).join(": ") || error.code;
+          process.stderr.write(
+            `${t.error(failed ? t.input.lastRunFailed(why) : t.input.lastRunStopped(why))}\n`,
+          );
+          process.exitCode = 1;
+        }
         return;
       }
 
@@ -180,11 +214,13 @@ export function registerInputCommand(session: Command, t: Messages): void {
       // starts a Task; running, the run takes it as steering; compacting or between runs, it
       // waits in the queue for the run ahead to end. Choosing between /steer and /tasks on a
       // status read raced the Session changing state, and a compacting one took neither.
-      const post = (): Promise<TaskCreateResponse> =>
-        client.request<TaskCreateResponse>("POST", `/api/sessions/${sessionId}/tasks`, {
+      const post = (): Promise<TaskCreateResponse> => {
+        progress.sent = true;
+        return client.request<TaskCreateResponse>("POST", `/api/sessions/${sessionId}/tasks`, {
           input: [{ type: "text", text }],
           steerIfBusy: true,
         });
+      };
 
       if (timeoutMs === 0) {
         // The zero window: deliver and return — no subscription, no rendering. The
@@ -204,6 +240,7 @@ export function registerInputCommand(session: Command, t: Messages): void {
           ? renderer
           : new StreamRenderer(asking.stream, t);
       const texts: string[] = [];
+      progress.texts = texts;
       let interrupted = false;
       /** The message's follow-up id while it waits in the queue; null otherwise. */
       let queuedId: string | null = null;
