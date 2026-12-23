@@ -378,9 +378,11 @@ export function FolderCard({
   const item = useRef<HTMLLIElement>(null);
   const [side, setSide] = useState<"left" | "right">("right");
   useLayoutEffect(() => {
+    // A closed folder measures nothing: that would lay the page out in the middle of its opening.
+    if (!expanded || item.current === null) return;
     // The page's own room, so the panel covers the sidebar beside it only where it must.
-    const page = item.current?.closest("[data-app-center-scroll]")?.getBoundingClientRect();
-    if (!expanded || item.current === null || page === undefined) return;
+    const page = item.current.closest("[data-app-center-scroll]")?.getBoundingClientRect();
+    if (page === undefined) return;
     const { left, right } = item.current.getBoundingClientRect();
     setSide(left - page.left > page.right - right ? "left" : "right");
   }, [expanded]);

@@ -46,6 +46,9 @@ const PAIR_LONG_ECHO =
 /** Background-subagent FAILURE prompt: the child session's every request is rejected 400, so its run fails after the retry ladder. */
 const SUBAGENT_FAIL_PROMPT = "Fail the TODO count on purpose";
 
+/** A child that asks for nothing and writes more than a screen (subagent-waits.spec reads it while its sibling asks). */
+const SUBAGENT_READER_PROMPT = "Read the release notes aloud";
+
 const PORT = Number(process.env.MOCK_PORT || 8931);
 
 /** Count of non-replay requests seen in the "bad stream" conversation: the 1st is cut off (malformed), later ones are retries that get a full tool call. */
@@ -492,6 +495,52 @@ const server = http.createServer((req, res) => {
         { type: "text_delta", text: "Started in the background; the report will follow." },
       ]);
       messageStop(res, "end_turn", 11);
+      return;
+    }
+
+    // One of two subagents asks (subagent-waits.spec): the parent launches both in the background and
+    // ends its turn. The reader writes more than a screen and calls no tool; its sibling is the
+    // usual child, whose command asks under always-ask.
+    if (flat.includes("two subagents test")) {
+      if (!hasToolResult) {
+        [SUBAGENT_READER_PROMPT, SUBAGENT_PROMPT].forEach((prompt, i) =>
+          block(
+            res,
+            i,
+            { type: "tool_use", id: `toolu_two_${i}`, name: "run_subagent", input: {} },
+            [
+              {
+                type: "input_json_delta",
+                partial_json: JSON.stringify({
+                  prompt,
+                  description: prompt,
+                  run_in_background: true,
+                }),
+              },
+            ],
+          ),
+        );
+        messageStop(res, "tool_use", 25);
+        return;
+      }
+      block(res, 0, { type: "text", text: "" }, [
+        { type: "text_delta", text: "Both subagents are on their way." },
+      ]);
+      messageStop(res, "end_turn", 11);
+      return;
+    }
+    if (flat.includes(SUBAGENT_READER_PROMPT)) {
+      const sentence = "What changed, and what a person sees of it. ".repeat(6);
+      block(
+        res,
+        0,
+        { type: "text", text: "" },
+        Array.from({ length: 24 }, (_, n) => ({
+          type: "text_delta",
+          text: `Note ${n + 1}. ${sentence}\n\n`,
+        })),
+      );
+      messageStop(res, "end_turn", 900);
       return;
     }
 

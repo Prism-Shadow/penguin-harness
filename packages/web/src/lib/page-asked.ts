@@ -40,11 +40,23 @@ export const addressIsAhead = () => ahead !== null;
 
 /** Has what is typed from now on held for the conversation that is on its way, if one is. */
 export function holdWhatIsTyped(): void {
-  const coming = asked?.pages.find(
-    ({ id, kind }) => kind === "session" && asked!.visible.includes(id),
-  );
-  const session = ahead !== null ? ahead.session : coming && pageSessionId(coming);
+  const session = sessionOnItsWay();
   if (session && !afterDelete) holdWords(session);
+}
+
+/** The conversation that is on its way to the screen: undefined when nothing is. */
+function sessionOnItsWay(): string | null | undefined {
+  if (ahead !== null) return ahead.session;
+  if (asked === null) return undefined;
+  const { pages, visible } = asked;
+  const coming = pages.find(({ id, kind }) => kind === "session" && visible.includes(id));
+  return coming ? pageSessionId(coming) : null;
+}
+
+/** Whether something else than the conversation `session` is on its way, though it may be seen. */
+export function isSessionLeft(session: string): boolean {
+  const coming = sessionOnItsWay();
+  return coming !== undefined && coming !== session;
 }
 
 function isLeft(page: OpenPage | undefined): boolean {

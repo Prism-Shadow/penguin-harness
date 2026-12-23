@@ -21,6 +21,10 @@
  * When an app of it is let go of on the panel's own title,
  * Then it stays in the folder.
  *
+ * Given a page with a folder that is closed,
+ * When it opens,
+ * Then nothing is measured for the folder's panel until the folder is opened.
+ *
  * Given an app that left the list while it was dragged out of its folder, so its drag's end was
  *   never told,
  * When a file is dropped somewhere else on the page,
@@ -234,6 +238,18 @@ it("leaves an app in its folder when it is let go of on the folder's own panel",
   await drag(item("alpha"), "dragend");
   await settle();
   expect(server.writes(LAYOUT_PATH)).toHaveLength(0);
+});
+
+it("measures the page for a folder's panel only once the folder is opened", async () => {
+  const measured = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect");
+  const page = () => document.querySelector("[data-app-center-scroll]");
+  await open(["alpha", "beta"], {
+    v: 1,
+    items: [{ type: "folder", id: "f1", name: "Work", apps: [key("alpha"), key("beta")] }],
+  });
+  expect(measured.mock.contexts).not.toContain(page());
+  await click(document.querySelector<HTMLElement>('li[data-folder="f1"] > button')!);
+  expect(measured.mock.contexts).toContain(page());
 });
 
 it("leaves a file's drop alone when a drag out of a folder never told its end", async () => {

@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/tooltip#api-reference
 ---
 
-{/* en: sha256:68b0aec9c981 */}
+{/* en: sha256:c8fc5c70e013 */}
 
 
 <ComponentPreview name="tooltip-demo" />
@@ -95,3 +95,18 @@ export function Providers({ children }: { children: React.ReactNode }) {
 文字被截断或内容由 React 以外的程序绘制时，挂载一次 `TooltipHints` 即可。经过 `delay`（默认 500 毫秒）后，`resolve(element)` 返回定位元素和提示文字，返回 `null` 则不显示提示。
 
 `side` 控制位置，`code` 启用等宽字体。自带 `TooltipTrigger` 或标题的元素继续使用自己的提示。
+
+### useTooltipArea
+
+整个列表共用一个提示。列表很长时，给每一行都套 `Tooltip` 的开销太大，可以改用它：把 `area` 展开到列表上，把 `tooltip` 放在各行旁边。
+
+```tsx
+import { useTooltipArea } from "@prismshadow/penguin-kit"
+
+const { area, tooltip } = useTooltipArea(
+  (target) => target.closest<HTMLElement>("[data-hint]"),
+  (row) => row.dataset.hint
+)
+```
+
+第一个函数找出指针或焦点所在的控件，第二个函数返回它的提示文字，返回 `null` 则不显示。自带 `TooltipTrigger` 的控件继续使用自己的提示。

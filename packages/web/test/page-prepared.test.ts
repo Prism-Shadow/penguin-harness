@@ -10,6 +10,7 @@
  *   the conversation that has gone. The one a person asks for after it has the box again.
  * - A letter or an Enter typed into that box leaves the next page to be prepared in its own time.
  * - A navigation that ends where it began leaves nothing: the page there takes the keyboard again.
+ *   When its row was pressed for that, what is typed before the address is back is held for it.
  * - Given the next conversation is pressed meanwhile, then the one pressed past never comes on
  *   screen, and the next does not wait for it.
  */
@@ -175,6 +176,17 @@ it("gives a page the keyboard back when a navigation ends where it began", async
   // The address that is on screen, pressed again.
   await run(() => router.navigate("/chat/here"));
   expect(await takesWords()).toBe(true);
+
+  // Pressed again while another is on its way: words typed before the address is back are held.
+  await run(() => router.navigate("/chat/held"));
+  holdWords("here");
+  expect(typedFor()).toBe("here");
+  await run(() => router.navigate("/chat/here"));
+  expect(typedFor()).toBe("here");
+  // It is the one that is addressed again, and has a box of its own.
+  await run(() => words.focus());
+  holdWords("here");
+  expect(document.activeElement).toBe(words);
 
   // Held back by a question about unsaved words. The row pressed for it had begun to hold what is
   // typed; that is over, too.

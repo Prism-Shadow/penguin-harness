@@ -246,7 +246,7 @@ describe("resumeTrace", () => {
     const closed = resumeTrace([
       ...open,
       requestEnd("completed"),
-      compactionBegin({ reason: "manual", mode: "discard" }),
+      compactionBegin({ reason: "manual", mode: "discard", context: 10, turns: 1 }),
       compactionEnd({ reason: "manual", mode: "discard", status: "completed" }),
     ]);
     expect(closed.contextClosed).toBe(true);

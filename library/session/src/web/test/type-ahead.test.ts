@@ -24,8 +24,11 @@
  *   once, and what follows stays in the box. With a draft that was there already nothing goes.
  *   With no words, what was selected in it still is.
  * - Given a word being composed when the composer comes on screen, it is committed whole first.
+ * - The stand-in has the keyboard at the click; where the box lies is read after the next frame.
  * - Given the person went elsewhere after the Enter, nothing is sent when they come back: the words
  *   are in the box.
+ * - Given the row of the conversation on screen is clicked, right after another's too, its own box
+ *   has the keyboard. Pressed with a key, the row keeps it.
  * - The box of the page that was left gives the keyboard up. A field outside the pages, a dialog
  *   and a conversation that is on screen already keep it, and so does everything where the primary
  *   pointer is a finger.
@@ -37,6 +40,7 @@ import {
   endTyping,
   holdTyping,
   holdWords,
+  typeInto,
   useTypeAhead,
 } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
 import { mount, run, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -322,6 +326,49 @@ describe("typing on for a conversation that was asked for", () => {
     await run(() => show(true));
     await waitFor(() => composer().value === "the message");
     expect(sent).toEqual([]);
+  });
+
+  it("has the keyboard at once, and its place once the click's frame is painted", async () => {
+    pointer(false);
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => frames.push(fn));
+    document.body.innerHTML =
+      '<div data-pane><div data-slot="composer"><textarea aria-label="Message"></textarea></div></div>';
+    const left = document.querySelector("textarea")!;
+    const rect = vi
+      .spyOn(left, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(40, 600, 500, 60));
+    holdWords(SESSION);
+    expect(document.activeElement).toBe(standIn());
+    expect(standIn()!.getAttribute("aria-label")).toBe("Message");
+    expect(rect).not.toHaveBeenCalled();
+    frames.forEach((fn) => fn(0));
+    expect(rect).not.toHaveBeenCalled();
+    await waitFor(() => standIn()!.style.left === "40px");
+    expect(standIn()!.style.top).toBe("600px");
+  });
+
+  it("goes to the conversation on screen when its row is pressed right after another's", () => {
+    pointer(false);
+    document.body.innerHTML = `<div data-pane data-workspace-page="chat:${SESSION}"><div data-slot="composer"><textarea></textarea></div></div><button></button>`;
+    const box = document.querySelector("textarea")!;
+    const rowOf = document.querySelector("button")!;
+    vi.spyOn(rowOf, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    const byKey = vi.spyOn(rowOf, "matches").mockReturnValue(false);
+    // With the keyboard on the row, and where a press leaves it with the other's stand-in.
+    typeInto("another");
+    rowOf.focus();
+    typeInto(SESSION);
+    expect(document.activeElement).toBe(box);
+    typeInto("another");
+    expect(document.activeElement).toBe(standIn());
+    typeInto(SESSION);
+    expect(document.activeElement).toBe(box);
+    // Pressed with a key, it keeps the keyboard.
+    byKey.mockReturnValue(true);
+    rowOf.focus();
+    typeInto(SESSION);
+    expect(document.activeElement).toBe(rowOf);
   });
 
   it("takes the keyboard from nobody but the page that was left", () => {
