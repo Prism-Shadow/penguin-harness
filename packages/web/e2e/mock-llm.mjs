@@ -319,6 +319,16 @@ const server = http.createServer((req, res) => {
       return;
     }
 
+    // Tool-picture test: the Agent reads the picture the spec put into the Workspace, so the
+    // call's result is an image.
+    if (flat.includes("tool picture test") && !hasToolResult && !isTitle) {
+      block(res, 0, { type: "tool_use", id: "toolu_picture", name: "read_file", input: {} }, [
+        { type: "input_json_delta", partial_json: JSON.stringify({ file_path: "photo.png" }) },
+      ]);
+      messageStop(res, "tool_use", 12);
+      return;
+    }
+
     // Files-panel rewrite test: the Agent rewrites a Workspace file while the panel has it open.
     // Keyed on the LAST message, since the history keeps every earlier request of the
     // conversation: the user's own text names the command, and its tool_result ends the turn.
