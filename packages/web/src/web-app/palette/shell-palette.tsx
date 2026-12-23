@@ -98,9 +98,15 @@ import { DestinationIcon } from "../sidebar/nav-icon";
 
 const glyph = (icon: KubaiIconComponent) => <LineIcon icon={icon} />;
 
-/** Whether a read failed by the server's fault. A refusal (a folder that is gone) is an answer. */
-const broke = (read: PromiseSettledResult<unknown>): boolean =>
-  read.status === "rejected" && !(read.reason instanceof ApiError && read.reason.status < 500);
+/**
+ * Whether a read had no answer: the server failed, or nobody was reached (status 0). A refusal (a
+ * folder that is gone) is an answer.
+ */
+const broke = (read: PromiseSettledResult<unknown>): boolean => {
+  if (read.status === "fulfilled") return false;
+  const status = read.reason instanceof ApiError ? read.reason.status : 0;
+  return status < 400 || status >= 500;
+};
 
 /** A row's chord, as the platform writes it; null while unbound or unreachable on this host. */
 function chordOf(id: CommandId): string | null {
