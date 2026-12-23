@@ -57,9 +57,9 @@ describe("model option row (d7 K1-02, K1-03)", () => {
       )
     )
     expect(wrapName).not.toContain("wrap-break-word")
-    expect(wrapName).toEqual(expect.arrayContaining(["truncate", "shrink-[0.01]"]))
+    expect(wrapName).toEqual(expect.arrayContaining(["truncate", "shrink"]))
     expect(badges).not.toContain("shrink-0")
-    expect(css).toMatch(/\.pk-model-selector-badges \{\s*@apply gap-1 flex-wrap h-5 overflow-hidden shrink-\[100\];/)
+    expect(css).toMatch(/\.pk-model-selector-badges \{\s*@apply gap-1 flex-wrap h-5 overflow-hidden shrink-\[99999\];/)
     // K1-03: the trigger's name takes its content width (basis auto, not 0).
     expect(plain).toContain("flex-auto")
     expect(plain).not.toContain("flex-1")

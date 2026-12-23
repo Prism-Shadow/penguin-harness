@@ -383,9 +383,8 @@
    * properties, never `transform`, so a layer that positions itself with a `transform` keeps it
    * while it animates; Tailwind v4's `translate-*` and `scale-*` utilities set the SAME individual
    * properties and would be overridden for the animation's duration, so a presence box carries
-   * neither. Fill modes matter for the glass inside: an entrance fills `backwards` and a reveal
-   * too, so once they finish no animated `filter` (not even `blur(0)`) stays on the box — a held
-   * filter would make the box a backdrop root and the `.ui-glass` panel inside it would blur
+   * neither. An entrance fills `backwards` and a reveal too, so once they finish no animated
+   * `filter` (not even `blur(0)`) stays on the box, where it would keep a layer of its own for
    * nothing; only the exit fills `forwards`, holding its end state until the owner unmounts it.
    * `--_shift-x` / `--_shift-y` are private to these rules (not tokens).
    */

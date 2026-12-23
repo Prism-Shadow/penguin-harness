@@ -411,49 +411,52 @@ export function SubagentsView({
               <SquareArrowOutUpRightIcon />
             </IconPress>
           </DockSubBar>
-          <div className="min-h-0 flex-1">
-            {/* Keyed by child: switching nodes resets scroll-follow instead of carrying the old position over. */}
-            {activeModel && childCtx ? (
-              <MessageStream
-                key={active.sessionId}
-                items={activeModel.items}
-                version={embedded ? (embedded.lastActivityLocalMs ?? embedded.items.length) : 0}
-                ctx={childCtx}
-                scrollElRef={childStreamRef}
-                onAddExcerpt={addChildExcerpt}
-                findRegion="subagent"
+          <div data-prompt-input-room="" className="relative flex min-h-0 flex-1 flex-col">
+            <div className="relative isolate min-h-0 flex-1">
+              {/* Keyed by child: switching nodes resets scroll-follow instead of carrying the old position over. */}
+              {activeModel && childCtx ? (
+                <MessageStream
+                  key={active.sessionId}
+                  items={activeModel.items}
+                  version={embedded ? (embedded.lastActivityLocalMs ?? embedded.items.length) : 0}
+                  ctx={childCtx}
+                  scrollElRef={childStreamRef}
+                  onAddExcerpt={addChildExcerpt}
+                  findRegion="subagent"
+                />
+              ) : (
+                <PaneState title={childRead?.error ?? S.common.loading} />
+              )}
+            </div>
+            {/* Keyed by child too: switching nodes must not carry a half-typed message over. */}
+            {activeModel && (
+              <SubagentComposer
+                key={`composer-${active.sessionId}`}
+                controlRef={childComposerRef}
+                streamRef={childStreamRef}
+                sessionId={session.sessionId}
+                childSessionId={active.sessionId}
+                running={activeRunning}
+                meta={activeModel.meta}
+                contextNow={activeModel.stats.contextNow}
+                deliveredInputs={countDeliveredInputs(activeModel)}
+                models={models}
+                approvalMode={approvalMode}
+                approvalModes={approvalModes}
+                sandbox={session.sandbox}
+                onChangePermission={onChangePermission}
+                modeSaving={modeSaving}
+                fallbackThinkingLevel={activeNode?.spawnThinkingLevel ?? parentThinkingLevel}
               />
-            ) : (
-              <PaneState title={childRead?.error ?? S.common.loading} />
             )}
           </div>
-          {/* Keyed by child too: switching nodes must not carry a half-typed message over. */}
-          {activeModel && (
-            <SubagentComposer
-              key={`composer-${active.sessionId}`}
-              controlRef={childComposerRef}
-              streamRef={childStreamRef}
-              sessionId={session.sessionId}
-              childSessionId={active.sessionId}
-              running={activeRunning}
-              meta={activeModel.meta}
-              contextNow={activeModel.stats.contextNow}
-              deliveredInputs={countDeliveredInputs(activeModel)}
-              models={models}
-              approvalMode={approvalMode}
-              approvalModes={approvalModes}
-              sandbox={session.sandbox}
-              onChangePermission={onChangePermission}
-              modeSaving={modeSaving}
-              fallbackThinkingLevel={activeNode?.spawnThinkingLevel ?? parentThinkingLevel}
-            />
-          )}
         </>
       )}
     </div>
   );
 }
 
+import { ComposerFooter } from "./body/composer-footer";
 import { PaneState } from "./body/transcript-parts";
 
 /** An icon press with its name as its tooltip. */
@@ -672,68 +675,64 @@ function SubagentComposer({
   };
 
   return (
-    <div className="shrink-0 border-t px-2 pt-2 pb-2">
-      {/* The transcript's reading column (MessageStream caps its messages at max-w-3xl), as the
-          main conversation's composer does: a dock at full screen is as wide as the chat column
-          or wider, and the composer must line up with the messages above it rather than span
-          the surface. A docked panel is narrower than the cap, so there it changes nothing. */}
-      <div className="mx-auto max-w-3xl">
-        <ChatInput
-          variant="subagent"
-          controlRef={controlRef}
-          status={running ? "running" : "idle"}
-          onSend={ownSend(streamRef, async (input: TaskInputPart[]) => {
-            const text = input
-              .filter((p): p is { type: "text"; text: string } => p.type === "text")
-              .map((p) => p.text)
-              .join("\n\n")
-              .trim();
-            if (!text) return false;
-            try {
-              await send(text);
-              return true;
-            } catch (err) {
-              sendFailure(err);
-              return false;
-            }
-          })}
-          onSteer={ownSend(streamRef, async (text: string) => {
-            try {
-              await send(text);
-              // steered/started/resumed alike: the message reached the child (the race where
-              // the round settled mid-send simply started the next one). The queued hint
-              // retires when the child's stream shows the delivered input.
-              return "queued";
-            } catch (err) {
-              sendFailure(err);
-              return "failed";
-            }
-          })}
-          steeringDeliveredCount={deliveredInputs}
-          onStop={async () => {
-            await abortSubagent(sessionId, childSessionId).catch(() => undefined);
-          }}
-          modelRef={modelRef}
-          models={models}
-          // Display: the user's pick for this child, else what the child actually runs at
-          // (spawn-pinned level, else the parent's effective level it inherited). A pick is
-          // PATCHed onto the child Session and applies from its next LLM request.
-          turnThinkingLevel={turnLevel || fallbackThinkingLevel}
-          onChangeTurnThinkingLevel={pinChildLevel}
-          {...(contextWindow !== undefined ? { contextWindow } : {})}
-          contextNow={contextNow}
-          vision={false}
-          approvalMode={approvalMode}
-          approvalModes={approvalModes}
-          sandbox={sandbox}
-          machineId={machineForSession(sessionId)}
-          onChangePermission={onChangePermission}
-          modeSaving={modeSaving}
-          agents={[]}
-          skills={skills}
-          cover={cover}
-        />
-      </div>
-    </div>
+    // The conversation's own foot: the box stands on the column of the messages over it, as far from
+    // the edges as the main conversation's beside it.
+    <ComposerFooter>
+      <ChatInput
+        variant="subagent"
+        controlRef={controlRef}
+        status={running ? "running" : "idle"}
+        onSend={ownSend(streamRef, async (input: TaskInputPart[]) => {
+          const text = input
+            .filter((p): p is { type: "text"; text: string } => p.type === "text")
+            .map((p) => p.text)
+            .join("\n\n")
+            .trim();
+          if (!text) return false;
+          try {
+            await send(text);
+            return true;
+          } catch (err) {
+            sendFailure(err);
+            return false;
+          }
+        })}
+        onSteer={ownSend(streamRef, async (text: string) => {
+          try {
+            await send(text);
+            // steered/started/resumed alike: the message reached the child (the race where
+            // the round settled mid-send simply started the next one). The queued hint
+            // retires when the child's stream shows the delivered input.
+            return "queued";
+          } catch (err) {
+            sendFailure(err);
+            return "failed";
+          }
+        })}
+        steeringDeliveredCount={deliveredInputs}
+        onStop={async () => {
+          await abortSubagent(sessionId, childSessionId).catch(() => undefined);
+        }}
+        modelRef={modelRef}
+        models={models}
+        // Display: the user's pick for this child, else what the child actually runs at
+        // (spawn-pinned level, else the parent's effective level it inherited). A pick is
+        // PATCHed onto the child Session and applies from its next LLM request.
+        turnThinkingLevel={turnLevel || fallbackThinkingLevel}
+        onChangeTurnThinkingLevel={pinChildLevel}
+        {...(contextWindow !== undefined ? { contextWindow } : {})}
+        contextNow={contextNow}
+        vision={false}
+        approvalMode={approvalMode}
+        approvalModes={approvalModes}
+        sandbox={sandbox}
+        machineId={machineForSession(sessionId)}
+        onChangePermission={onChangePermission}
+        modeSaving={modeSaving}
+        agents={[]}
+        skills={skills}
+        cover={cover}
+      />
+    </ComposerFooter>
   );
 }

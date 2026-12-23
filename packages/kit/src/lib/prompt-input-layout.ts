@@ -14,7 +14,10 @@ import { laneTiming, prefersReducedMotion, timingOf } from "./presence"
  * from where they were drawn to where they now are. While the box grows, what is new in it stands in
  * its final place and shows as the top edge passes it: nothing is ever drawn outside the box. The
  * clip that does this is a wrapper that travels with the edge, and what is in it travels back.
- * Turning back midway starts from the drawn frame. The text element is never moved in the tree, so
+ * The page over the box (a transcript at its end, a greeting in the middle) goes with the box, in
+ * the same frames: a box that grows lies over the foot of the page first, which leaves the page as it
+ * is laid out, and the page takes its new room once both have arrived. A reader who scrolled up keeps
+ * their place. Turning back midway starts from the drawn frame. The text element is never moved in the tree, so
  * the caret, the selection, undo and a composition (an IME) go through every change. A line typed
  * into a box that is already tall appears at once: the text never waits for a motion.
  *
@@ -24,6 +27,10 @@ import { laneTiming, prefersReducedMotion, timingOf } from "./presence"
 
 /** Text that shrinks goes back to the one line once it is this much narrower than it (px). */
 const SLACK = 24
+
+/** The page over the box, where it is marked or a transcript. Only a transcript keeps to its end. */
+const TRANSCRIPT = ".pk-message-scroller-viewport"
+const PAGE = `[data-prompt-input-page], ${TRANSCRIPT}`
 
 type Parts = {
   form: HTMLFormElement
@@ -37,6 +44,8 @@ type Parts = {
 /** Where things stand at rest: heights, and offsets from the box's bottom corners. */
 type Rest = {
   height: number
+  /** The same, to the fraction of a pixel. */
+  exact: number
   width: number
   head: number
   body: number
@@ -46,7 +55,15 @@ type Rest = {
   corner: Point | null
 }
 type Point = [x: number, y: number]
-type Glide = { part: "box" | "text" | "corner" | "over"; by: Point; animation: Animation }
+type Glide = { part: "box" | "text" | "corner" | "over" | "page"; by: Point; animation: Animation }
+/** The page's way (px, down) from where it was drawn to where it will stand. */
+type Ride = { page: HTMLElement; from: number; to: number; animation: Animation | null }
+
+const pageOver = (room: HTMLElement | null) => room?.querySelector<HTMLElement>(PAGE) ?? null
+
+/** Where a page's content begins, down from the page's own top edge: the page's glide does not show in it. */
+const standing = (page: HTMLElement) =>
+  (page.firstElementChild?.getBoundingClientRect().top ?? 0) - page.getBoundingClientRect().top
 
 let ruler: CanvasRenderingContext2D | null | undefined
 
@@ -84,6 +101,11 @@ function createLayout(parts: () => Parts | null) {
   let settled = false
   // What an expanded box lies over.
   let covered: Element[] = []
+  // How far the foot lies over a page that has not taken its new room yet, the page's way there, and
+  // where it stood, and was scrolled to, when it was last laid out.
+  let lap = 0
+  let ride: Ride | null = null
+  let stood: { page: HTMLElement; at: number; top: number } | null = null
 
   /** What the box lies over takes no focus while it does. */
   const cover = (dock: HTMLElement, room: HTMLElement, on: boolean) => {
@@ -138,6 +160,7 @@ function createLayout(parts: () => Parts | null) {
     const [x, y] = place(text, box)
     return {
       height,
+      exact: box.getBoundingClientRect().height,
       width,
       head: header(box)?.offsetHeight ?? 0,
       body: text.clientHeight - px(cs.paddingTop) - px(cs.paddingBottom),
@@ -182,20 +205,84 @@ function createLayout(parts: () => Parts | null) {
     glides = []
   }
 
+  const note = (page: HTMLElement | null) => {
+    stood = page && { page, at: standing(page), top: page.scrollTop }
+  }
+
+  /** The foot's own margin is in the style sheet (.pk-prompt-input-dock). */
+  const lie = (dock: HTMLElement | null, by: number) => {
+    if (dock) dock.style.marginTop = by ? `calc(var(--spacing) * -3 - ${by}px)` : ""
+  }
+
+  /** The page takes the room its foot left it, and stands where it was drawn last. */
+  const settle = ({ dock, room: around }: Parts) => {
+    const way = ride
+    ride = null
+    lie(dock, 0)
+    lap = 0
+    if (way?.to && way.page.matches(TRANSCRIPT)) way.page.scrollTop = Math.max(way.page.scrollTop, stood?.page === way.page ? stood.top : 0) - way.to
+    way?.animation?.cancel()
+    for (const { part, animation } of glides) if (part === "page") animation.cancel()
+    glides = glides.filter(({ part }) => part !== "page")
+    note(pageOver(around))
+  }
+
+  /**
+   * The page goes with the box. `rise`: what the box still has to grow from where it is drawn;
+   * `grew`: by how much its new height is more than the one it was on its way to.
+   */
+  const carry = ({ dock, room: around }: Parts, rise: number, grew: number, timing: KeyframeAnimationOptions) => {
+    const page = pageOver(around)
+    if (!dock || !page) return
+    const way = ride
+    const drawn = way?.page === page && way.animation ? way.from + (way.to - way.from) * (way.animation.effect?.getComputedTiming().progress ?? 1) : 0
+    const before = stood?.page === page ? { at: stood.at + drawn, top: stood.top } : null
+    const transcript = page.matches(TRANSCRIPT)
+    const end = () => page.scrollHeight - page.clientHeight
+    lap = Math.max(0, lap + grew)
+    // As it will stand, then as it stands until the box is there.
+    lie(dock, 0)
+    let to = 0
+    if (lap) {
+      const then = transcript ? end() : standing(page)
+      lie(dock, lap)
+      if (transcript) {
+        const now = end()
+        // A page that had more room for a moment was scrolled back by the browser.
+        if (before && page.scrollTop < before.top) page.scrollTop = before.top
+        // A line of a reply that comes in this very frame is not scrolled to yet.
+        to = now - page.scrollTop <= 1 || page.hasAttribute("data-following") ? now - then : 0
+      } else to = then - standing(page)
+    } else if (before && page.scrollTop < before.top) page.scrollTop = before.top
+    note(page)
+    const lag = Math.min(0, rise - lap)
+    const from = before === null ? (lap ? drawn : 0) : Math.min(0, Math.max(lag, before.at - standing(page)))
+    const go = (el: Element, a: number, b: number) =>
+      Math.abs(a - b) < 0.5 && Math.abs(b) < 0.5 ? null : el.animate({ translate: [`0px ${a}px`, `0px ${b}px`] }, { ...timing, fill: "forwards" })
+    way?.animation?.cancel()
+    ride = { page, from, to, animation: go(page, from, to) }
+    // The scroller's own button stands on the page's foot.
+    for (const button of around?.querySelectorAll(".pk-message-scroller-button") ?? []) {
+      const animation = go(button, lag, -lap)
+      if (animation) glides.push({ part: "page", by: [0, 0], animation })
+    }
+  }
+
   /** Where things are drawn now: at rest, less what their glides still have to go. */
   const drawn = (at: Rest): Rest => {
     const now = { ...at }
     for (const { part, by, animation } of glides) {
       const left = 1 - (animation.effect?.getComputedTiming().progress ?? 1)
       if (part === "box") now.height -= by[1] * left
-      else if (part === "over") continue
+      else if (part === "over" || part === "page") continue
       else if (now[part]) now[part] = [now[part][0] + by[0] * left, now[part][1] + by[1] * left]
     }
     return now
   }
 
-  const move = (p: Parts, from: Rest, to: Rest, opens: boolean) => {
-    const { form, box, text, corner, dock, room: around } = p
+  /** `from`: where things are drawn; `was`: where they were on their way to; `rides`: the page goes along. */
+  const move = (p: Parts, from: Rest, to: Rest, opens: boolean, was: Rest, rides: boolean) => {
+    const { form, box, text, corner, dock } = p
     const rise = to.height - from.height
     const timing = rise < 0 ? laneTiming(form, "exit", "spatial-fast") : laneTiming(form, "layout", "spatial-default")
     /** `back`: how far the wrapper around it travels, which it makes up for. */
@@ -220,9 +307,15 @@ function createLayout(parts: () => Parts | null) {
       }
       form.setAttribute("data-moving", rise > 0 ? "up" : "down")
       const top = glide("box", surface, [0, rise], "::before")
-      if (top) top.onfinish = () => form.removeAttribute("data-moving")
-      else form.removeAttribute("data-moving")
-    }
+      const done = () => {
+        form.removeAttribute("data-moving")
+        settle(p)
+      }
+      // Not where an expanded box comes, stands or goes: it lies over the page, which stays.
+      if (rides) carry(p, rise, to.exact - was.exact, timing)
+      if (top) top.onfinish = done
+      else done()
+    } else settle(p)
     // The same words, on as many lines or one more, travel with the box; not from above it, where a
     // long text was scrolled to. Others (a paste, a message sent, whose hint is back) stand in their
     // place at once.
@@ -240,23 +333,24 @@ function createLayout(parts: () => Parts | null) {
       if (from.head !== to.head) for (const el of head.children) glide("over", el, [0, 0], undefined, rise)
     }
     if (corner && to.corner) {
-      const was = from.corner ?? [to.corner[0], to.corner[1] + Math.max(rise, 0)]
-      glide("corner", corner, [was[0] - to.corner[0], was[1] - to.corner[1]])
+      const at = from.corner ?? [to.corner[0], to.corner[1] + Math.max(rise, 0)]
+      glide("corner", corner, [at[0] - to.corner[0], at[1] - to.corner[1]])
       if (!from.corner) fade(corner)
     }
-    // What stands over the box, in the dock, and the scroller's own button above it.
+    // What stands over the box, in the dock.
     if (!dock || !rise) return
     // The ground that covers the page comes with the box.
     if (opens && rise > 0) glides.push({ part: "over", by: [0, 0], animation: dock.animate({ opacity: [0, 1] }, { ...timing, pseudoElement: "::before" }) })
     for (let el: Element = form; el !== dock; el = el.parentElement!)
       for (let over = el.previousElementSibling; over; over = over.previousElementSibling) glide("over", over, [0, rise])
-    for (const button of around?.querySelectorAll(".pk-message-scroller-button") ?? []) glide("over", button, [0, rise])
   }
 
   const lay = (p: Parts, inline: boolean) => {
     const { form, dock, room: around } = p
     const from = rest && drawn(rest)
     const opens = want.expanded !== form.hasAttribute("data-expanded")
+    const was = rest
+    if (opens) settle(p)
     stop()
     if (opens && dock && around) {
       // The dock leaves the column to fill it; the room it had stays, to the fraction of a pixel,
@@ -265,13 +359,16 @@ function createLayout(parts: () => Parts | null) {
       dock.toggleAttribute("data-expanded", want.expanded)
       cover(dock, around, want.expanded)
     }
+    // Before anything is measured: for a moment the page would have the room of both.
+    lie(dock, 0)
     form.toggleAttribute("data-inline", inline)
     form.toggleAttribute("data-expanded", want.expanded)
     form.removeAttribute("data-moving")
     if (opens) seeCaret(p.text)
     rest = read(p)
     const visible = from?.height && settled && rest.height && getComputedStyle(form).visibility === "visible"
-    if (visible && typeof form.animate === "function" && !prefersReducedMotion(form)) move(p, from, rest, opens)
+    if (visible && typeof form.animate === "function" && !prefersReducedMotion(form)) move(p, from, rest, opens, was!, !opens && !want.expanded)
+    else settle(p)
   }
 
   /** After a change to what is in the box: lays it out again if that asks for another layout. */
@@ -308,10 +405,10 @@ function createLayout(parts: () => Parts | null) {
     rest = now
     // A row came or went over the text (files, chips): the top edge travels there.
     if (from?.height && before && before.height !== now.height && before.body === now.body && before.width === now.width) {
-      if (!settled || prefersReducedMotion(p.form)) return
+      if (!settled || prefersReducedMotion(p.form)) return note(pageOver(p.room))
       stop()
-      move(p, from, now, true)
-    }
+      move(p, from, now, true, before, !want.expanded)
+    } else note(pageOver(p.room))
   }
 
   const start = () => {
@@ -332,6 +429,18 @@ function createLayout(parts: () => Parts | null) {
       if (rest) rest.scroll = text.scrollTop
     }
     text.addEventListener("scroll", scrolled, { passive: true })
+    // The page may come later than the box (a conversation that loads), so it is heard on the way.
+    const page = pageOver(p.room)
+    note(page)
+    const heard = ({ target }: Event) => {
+      // Not where the box's own change put it, which is not drawn yet.
+      if (target instanceof HTMLElement && target.matches(PAGE) && p.box.offsetHeight === rest?.height) note(target)
+    }
+    p.room?.addEventListener("scroll", heard, { capture: true, passive: true })
+    // Other pages stand by their size, not by a scroll. After the box's observer, which needs to
+    // know where the page stood before.
+    const laid = page && !page.matches(TRANSCRIPT) && observer ? new ResizeObserver(() => note(page)) : null
+    if (laid) for (const el of [page!, page!.firstElementChild]) if (el) laid.observe(el)
     const release = () => void text.style.removeProperty("min-height")
     const hold = () => {
       if (text.selectionStart === text.selectionEnd || !text.offsetHeight) return
@@ -344,10 +453,13 @@ function createLayout(parts: () => Parts | null) {
     return () => {
       cancelAnimationFrame(frame)
       text.removeEventListener("scroll", scrolled)
+      p.room?.removeEventListener("scroll", heard, { capture: true })
+      laid?.disconnect()
       text.removeEventListener("beforeinput", hold)
       text.removeEventListener("input", release)
       release()
       observer?.disconnect()
+      settle(p)
       stop()
       if (!p.dock || !p.room) return
       p.room.style.paddingBottom = ""
