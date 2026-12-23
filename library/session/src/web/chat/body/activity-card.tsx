@@ -24,8 +24,8 @@
  * Closing a card whose line has scrolled out of view lands the view back on the card.
  *
  * A long run opens on the frame after the press, however many steps it has: the steps that can be
- * seen under the line are drawn at once, the ones below the window a few per frame, each in the
- * line it already has (`draw-later.ts`).
+ * seen under the line are drawn at once, the ones below the window a few per frame after the
+ * opening, each in the line it already has (`draw-later.ts`).
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Key, ReactNode } from "react";
@@ -39,7 +39,7 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit";
 
-import { drawLater } from "../../draw-later";
+import { drawQueue } from "../../draw-later";
 import { tokenEase, tokenMs } from "../../lib/motion-token";
 import { Presence, usePresence, useSwapFade } from "../presence";
 import {
@@ -156,6 +156,9 @@ const initialReading = (mode: ActivityDisplayMode): ReadingState => ({
 /** A closed step and the gap under it, in px at the default text size. */
 const STEP_PITCH = 28;
 
+/** The steps that wait: two per frame once the body has its height, or eight on a scroll to them. */
+const queue = drawQueue(2, 8);
+
 /**
  * One step under the line. `later`: it is below the window as the body opens, so its line stands
  * empty until its turn comes.
@@ -165,7 +168,7 @@ function StepRow({ later, children }: { later: boolean; children: ReactNode }) {
   const waits = later && !drawn;
   // Drawn for another reason (a search needs every row): it stays.
   if (!later && !drawn) setDrawn(true);
-  useEffect(() => (waits ? drawLater(() => setDrawn(true)) : undefined), [waits]);
+  useEffect(() => (waits ? queue.later(() => setDrawn(true)) : undefined), [waits]);
   return (
     <div data-depth="1" className={waits ? "h-lh text-sm" : "min-w-0"}>
       {waits ? null : children}
@@ -289,6 +292,7 @@ export function ActivityGroup({
       const line = rootRef.current?.getBoundingClientRect();
       const below = line ? Math.max(0, window.innerHeight - line.bottom) : Infinity;
       setAtOnce(Math.ceil(below / STEP_PITCH) + 2);
+      queue.rest(tokenMs("--duration-spring-spatial-default"));
     }
     setView((prior) => {
       const next = { ...prior, open: !shown };

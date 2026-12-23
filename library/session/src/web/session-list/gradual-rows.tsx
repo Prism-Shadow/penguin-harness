@@ -25,11 +25,14 @@ import {
 } from "react";
 import { MotionList, SidebarMenuItem } from "@prismshadow/penguin-kit";
 
-import { drawLater } from "../draw-later";
+import { drawQueue } from "../draw-later";
 import { GlidingRows } from "./list-motion";
 
 /** How many rows one change draws at once: more than an ordinary insert or a list's first page. */
 const AT_ONCE = 12;
+
+/** The rows that wait, of every list in the sidebar: four per frame. */
+const queue = drawQueue(4);
 
 /** For a list that does not glide. */
 const NO_ORDER: readonly string[] = [];
@@ -101,7 +104,7 @@ export function useDrawn(): { drawn: boolean; waited: boolean } {
   const allowance = useContext(Allowance);
   const [waited] = useState(() => allowance !== null && allowance.left-- <= 0);
   const [drawn, setDrawn] = useState(!waited);
-  useEffect(() => (drawn ? undefined : drawLater(() => setDrawn(true))), [drawn]);
+  useEffect(() => (drawn ? undefined : queue.later(() => setDrawn(true))), [drawn]);
   return { drawn, waited };
 }
 
