@@ -213,7 +213,10 @@ test("after deleting a conversation the focus is on the next row", async ({ page
   const [id, other] = await open(page, "focusdelete");
   // A button pressed before: the focus must not come back to it.
   await sidebar(page).getByRole("button", { name: "List options" }).click();
+  const menu = page.locator('[role="menu"][data-open]');
+  await expect(menu).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
   await more(page, id).focus();
   await page.keyboard.press("Enter");
   await entry(page, "Delete").press("Enter");
