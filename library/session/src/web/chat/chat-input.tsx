@@ -152,6 +152,7 @@ import {
   localizedShortText,
   longPasteFileName,
   newlineShortcutLabel,
+  readPaste,
   sendShortcutLabel,
   skillSlashItems,
   splitDroppedFiles,
@@ -186,7 +187,7 @@ import type {
 
 import { useDictation } from "./voice/dictation";
 import { useClipRecording } from "./voice/clip-recording";
-import { audioClipMime, isAudioFileName, splitAudioClips } from "./audio-clips";
+import { isAudioFileName, splitAudioClips } from "./audio-clips";
 import { useDraftHeight } from "./use-draft-height";
 
 import { PermissionSelect } from "./permission-select";
@@ -644,6 +645,8 @@ export interface ComposerControl {
    * text rides the message when it is sent; what the composer shows is the thing it points at.
    */
   addReference: (reference: ComposerReference) => void;
+  /** Send what the box holds, exactly as the Send button would. */
+  send: () => void;
   /**
    * Put a message that was already sent back in the draft for editing — 「[修改]」 on a stopped
    * run's marker. It merges as a recalled queued message does: its text in front of whatever
@@ -666,6 +669,7 @@ const dismissedNotices = new Set<string>();
 export function ChatInput({
   status,
   onSend,
+  beforeSend,
   onSteer,
   steeringDeliveredCount,
   pendingSteering = [],
@@ -741,6 +745,11 @@ export function ChatInput({
    * loops the Session until the goal reaches a terminal state (budget -1 = unlimited).
    */
   onSend: (input: TaskInputPart[], goal: { budget: number } | null) => Promise<boolean>;
+  /**
+   * Asked before an idle message goes out. False sends nothing and leaves the box as it is; the
+   * parent sends it later through `ComposerControl.send`.
+   */
+  beforeSend?: () => boolean;
   /**
    * Mid-run steering (session state only): while a Task is running, Send queues the
    * trimmed text **and any attached images and files** for the running agent — delivered
@@ -1533,9 +1542,17 @@ export function ChatInput({
     requestAnimationFrame(() => textareaRef.current?.focus());
   }, []);
   const focusBody = useCallback(() => textareaRef.current?.focus(), []);
+  /** Latest-closure mirror of `send` below, for the control handle. */
+  const sendRef = useRef<() => Promise<void>>(async () => undefined);
   useImperativeHandle(
     controlRef,
-    () => ({ fillPrompt, addReference, focus: focusBody, restoreMessage }),
+    () => ({
+      fillPrompt,
+      addReference,
+      focus: focusBody,
+      restoreMessage,
+      send: () => void sendRef.current(),
+    }),
     [fillPrompt, addReference, focusBody, restoreMessage],
   );
 
@@ -2028,8 +2045,10 @@ export function ChatInput({
       mode.run();
       return;
     }
+    if (beforeSend && !beforeSend()) return;
     await sendNormal();
   };
+  sendRef.current = send;
 
   /**
    * Applies a history step: the recalled text goes through the normal draft path
@@ -2175,24 +2194,22 @@ export function ChatInput({
     if (imageFiles.length > 0) tray.addImages(imageFiles, intake());
   };
 
+  // Copied files go the way dropped ones do (addDroppedFiles); which of the clipboard's forms is
+  // the copy, and what is only its icon or its picture, is lib/paste-files.ts.
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
-    // The subagent variant takes text only: a pasted file/image falls through to the
-    // browser's default handling (which drops the binary and keeps any text).
-    if (variant !== "session") return;
-    const files: File[] = [];
-    for (const item of e.clipboardData.items) {
-      if (item.kind === "file") {
-        const file = item.getAsFile();
-        if (file && (isImageFile(file) || audioClipMime(file) || isAudioFileName(file.name))) {
-          files.push(file);
-        }
-      }
-    }
-    if (files.length > 0) {
+    const paste = readPaste(e.clipboardData);
+    if (paste.kind === "files") {
       e.preventDefault();
-      addDroppedFiles(files);
+      if (variant !== "session") {
+        toastInfo(S.chat.pasteTextOnly);
+        return;
+      }
+      if (paste.refused.length > 0) toastError(S.chat.pasteRefused([...paste.refused]));
+      if (paste.files.length > 0) addDroppedFiles([...paste.files]);
       return;
     }
+    // The subagent variant has nowhere to attach a long text: it goes in as it is.
+    if (variant !== "session") return;
     // A paste too long for the text box (a whole log) is attached as a text file instead:
     // inserted, it makes every later keystroke re-render the whole text and the tab hangs.
     // Goal mode takes no file attachments, so there the text goes in as it always did.
