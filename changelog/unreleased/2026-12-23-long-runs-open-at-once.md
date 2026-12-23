@@ -6,7 +6,7 @@
 
 [中文版](2026-12-23-long-runs-open-at-once.zh.md)
 
-A run of a hundred steps answers the click in under half the time, and closes without a hitch. The animation and the finished list are unchanged.
+A run of a hundred steps answers the click in under half the time. Its heaviest frame takes half as long as before when it opens and a third when it closes. The animation and the finished list are unchanged.
 
 ## Details
 
