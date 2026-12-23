@@ -146,8 +146,9 @@ export function OrgSwitcher({
           shorter one). Where they do not, it wraps onto a second line, which the row cuts away,
           and the name takes the room: a letter and an ellipsis name nothing, and the hint and the
           menu say it in full. */}
-      <span className="flex h-full min-w-0 flex-1 flex-wrap content-start gap-x-1.5 overflow-clip">
-        <span className="flex h-full min-w-0 items-center gap-1.5">
+      <span className="flex h-full min-w-0 flex-1 flex-wrap content-start overflow-clip">
+        {/* Its own space at the end: the state stands clear of the count without the Project too. */}
+        <span className="flex h-full min-w-0 items-center gap-1.5 pe-1.5">
           <span className="min-w-0 truncate font-medium">
             {current !== null
               ? current.name
@@ -168,7 +169,7 @@ export function OrgSwitcher({
         )}
       </span>
       {channelNote !== null && (
-        <span aria-hidden className="ms-1.5 flex shrink-0">
+        <span aria-hidden className="flex shrink-0">
           {company.channelMentions > 0 ? (
             <Badge variant="secondary">{`@${company.channelMentions}`}</Badge>
           ) : (

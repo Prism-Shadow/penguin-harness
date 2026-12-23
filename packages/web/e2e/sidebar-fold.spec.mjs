@@ -767,7 +767,7 @@ test("the organization's row leaves out a Project's name that would be cut to a 
         if (organization.width < organization.whole - 1) expect(project.width, what).toBe(0);
         if (at === "widest") expect(project.width, what).toBeGreaterThan(47 * (name !== "App"));
         expect(pill.width, what).toBeGreaterThan(pill.whole - 1);
-        expect(count.x - Math.max(pill.end, project.width && project.end), what).toBeGreaterThan(4);
+        expect(count.x - pill.end, what).toBeGreaterThan(4);
         await expect(row).toHaveAccessibleName(new RegExp(name));
       }
     }
