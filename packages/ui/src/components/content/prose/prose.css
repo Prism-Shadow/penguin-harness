@@ -153,6 +153,13 @@
 .code-surface pre {
   color: var(--ui-fg);
 }
+/* `.md-body pre` lays a block out only near the screen. Until it is drawn it stands at the height
+   of its lines and not at that rule's guess, because the element is a new one each time the
+   highlight arrives and has no last size to keep: a long block fell to the guess for a frame, and
+   the transcript under the reader with it. Exact unwrapped; wrapped, a lower bound. */
+.md-body .code-surface:not(.code-lines) pre {
+  contain-intrinsic-size: auto 400px auto calc(var(--code-lines, 1) * 1lh);
+}
 /* Wrapping is the file viewer's answer, never the message stream's: a transcript's code block
    scrolls sideways (see CodeBlock), and only a caller that asked for `wrap` gets this. Both
    layers need the textarea's own UA rule spelled out, because that is the one they must match. */
