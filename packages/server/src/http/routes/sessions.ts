@@ -1245,9 +1245,11 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       },
       ...deps.manager.pendingApprovals(row.sessionId).map((p) => ({
         type: "approval_request" as const,
+        id: p.id,
         toolCall: p.toolCall,
         ...(p.origin !== undefined ? { origin: p.origin } : {}),
         ...(p.reason !== undefined ? { reason: p.reason } : {}),
+        ...(p.outside !== undefined ? { outside: p.outside } : {}),
       })),
     ];
     return sseEndpoint(c, channel, {
@@ -1606,7 +1608,12 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     const row = resolveSession(c);
     const body = await readJson(c);
     const decision = requireEnum(body, "decision", ["allow", "deny"] as const);
-    const ok = deps.manager.decideApproval(row.sessionId, pathParam(c, "toolCallId"), decision);
+    const ok = deps.manager.decideApproval(
+      row.sessionId,
+      pathParam(c, "toolCallId"),
+      decision,
+      optionalString(body, "id"),
+    );
     if (!ok) {
       throw new HttpError(
         404,
