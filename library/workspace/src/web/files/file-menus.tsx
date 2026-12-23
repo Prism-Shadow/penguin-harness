@@ -5,6 +5,7 @@
  * tree). Both surfaces act on one Workspace entry, so both take the same entries from one place
  * and cannot name the same action two ways; RowMenuItems draws them.
  *
+ * Words selected in the preview come first: C copies them, and the file's path has L beside it.
  * The letters and the order are the app's (lib/menu-keys.ts). Rename and delete ask first, in the
  * panel's dialogs.
  */
@@ -42,7 +43,9 @@ export interface FileMenuActs {
   onDownload: (path: string) => void;
   /** Adds the entry to the conversation's composer. */
   onAddToChat?: ((target: FileMenuTarget) => void) | undefined;
-  /** Adds the text selected in the preview rather than the whole file; given while there is one. */
+  /** Copies the text selected in the preview; given while there is one, as is the next. */
+  onCopySelection?: (() => void) | undefined;
+  /** Adds that text to the composer rather than the whole file. */
   onAddSelection?: (() => void) | undefined;
   /** What a folder takes in; given for a folder. */
   into?: ((dir: string) => NewMenuActs) | undefined;
@@ -112,6 +115,22 @@ export function fileMenu(target: FileMenuTarget, acts: FileMenuActs): RowActionI
   const { path } = target;
   const file = target.kind === "file";
   const entries: (RowActionItem | false | undefined)[] = [
+    acts.onCopySelection && {
+      id: "copy-selection",
+      label: S.common.copy,
+      icon: <CopyIcon />,
+      group: "selection",
+      hotkey: MENU_KEY.copy,
+      onSelect: acts.onCopySelection,
+    },
+    acts.onAddSelection && {
+      id: "add-selection",
+      label: S.files.addSelectionToChat,
+      icon: <QuoteIcon />,
+      group: "selection",
+      hotkey: MENU_KEY.quote,
+      onSelect: acts.onAddSelection,
+    },
     file &&
       acts.onOpen && {
         id: "open",
@@ -139,20 +158,12 @@ export function fileMenu(target: FileMenuTarget, acts: FileMenuActs): RowActionI
       hotkey: MENU_KEY.addToChat,
       onSelect: () => acts.onAddToChat!(target),
     },
-    acts.onAddSelection && {
-      id: "add-selection",
-      label: S.files.addSelectionToChat,
-      icon: <QuoteIcon />,
-      group: "copy",
-      hotkey: MENU_KEY.quote,
-      onSelect: acts.onAddSelection,
-    },
     {
       id: "copy-path",
       label: S.files.copyPath,
       icon: <CopyIcon />,
       group: "copy",
-      hotkey: MENU_KEY.copy,
+      hotkey: acts.onCopySelection ? MENU_KEY.copyLink : MENU_KEY.copy,
       onSelect: () => acts.onCopyPath(target),
     },
     file && {

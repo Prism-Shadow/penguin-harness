@@ -60,7 +60,7 @@ export { dockViews } from "./dock-state";
 
 export { dockVersion } from "./dock-state";
 
-export { panelDock } from "./dock-state";
+export { panelDock, panelTabKey } from "./dock-state";
 
 export { isPanelOpen } from "./dock-state";
 
@@ -107,3 +107,5 @@ export {
 } from "./dock-terminal";
 
 export { DockCoverProvider, useDockCovered } from "./dock-cover";
+
+export { useOptionalDockPanel } from "./panel-context";

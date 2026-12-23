@@ -68,9 +68,9 @@ import type {
   UsageRecording,
 } from "@prismshadow/penguin-library-observability";
 import { randomUUID } from "node:crypto";
-import fs from "node:fs/promises";
 import path from "node:path";
 import {
+  assertWorkspace,
   createAgent,
   findLatestTraceFile,
   getModel,
@@ -81,11 +81,13 @@ import {
   normalizeSessionSource,
   parseInPlaceModelSwitch,
   parseUserSteeringText,
+  serverShutdownAbortReason,
   tracesDir,
   updatedModel,
   userText,
 } from "@prismshadow/penguin-core";
 import type {
+  WorkspaceMissingError,
   ApproveFn,
   BackgroundCommandInfo,
   BackgroundSubagentInfo,
@@ -393,17 +395,10 @@ export function createCoreSessionLoader(
       // No Trace (created but never run, and the runtime object is gone since): self-heal
       // rebuild under the row's own id — a new one would leave behind everything keyed by the
       // old (a messaging binding whose replies would never go out, a terminal, the client's
-      // route). A missing Workspace → 409.
-      try {
-        const stat = await fs.stat(row.workspace);
-        if (!stat.isDirectory()) throw new Error("not a directory");
-      } catch {
-        throw new HttpError(
-          409,
-          "workspace_missing",
-          `This Session's Workspace no longer exists: ${row.workspace}, so it cannot continue. Create a new Session.`,
-        );
-      }
+      // route). A Workspace that isn't there → 409.
+      await assertWorkspace(row.workspace).catch((err: unknown) => {
+        throw toUnrecoverableError(err, "workspace_missing");
+      });
       // The source this process recorded at creation, else the one the row stands for: the
       // organization runtime's are `company`, the Agent API's `api` (unrunSource), the list's
       // reading of the same row.
@@ -449,12 +444,17 @@ export function createCoreSessionLoader(
 }
 
 /** A plain Error thrown by core recovery/self-heal rebuild → 409 (preserving the original, actionable message). */
-function toUnrecoverableError(err: unknown): HttpError {
+function toUnrecoverableError(err: unknown, code = "session_unrecoverable"): HttpError {
   if (err instanceof HttpError) return err;
   return new HttpError(
     409,
-    "session_unrecoverable",
+    code,
     err instanceof Error ? err.message : String(err),
+    undefined,
+    // By name: a hot reload may leave the error and this module on two copies of core.
+    err instanceof Error && err.name === "WorkspaceMissingError"
+      ? { workspaceTrouble: (err as WorkspaceMissingError).trouble }
+      : undefined,
   );
 }
 
@@ -1794,11 +1794,19 @@ export class SessionManager {
        */
       driver?: string;
     },
+    /**
+     * Throws once the sender has given the message up (http/given-up.ts). Asked under the lock,
+     * right before the input is taken: waiting for the lock, loading the Session and the
+     * switches' hooks can each take longer than the sender waited. Not one of `opts`: those are
+     * data, which the interfaces that read this method compare.
+     */
+    assertWanted?: () => void,
   ): Promise<{ sessionId: string; queued: boolean; steered?: boolean }> {
     return this.withLock(sessionId, async () => {
       this.assertOpen();
       this.assertAgentNotDeleting(sessionId);
       this.assertSessionNotDeleting(sessionId);
+      assertWanted?.();
       const hostedOwner = !this.entries.has(sessionId)
         ? this.runningChildOwner(sessionId)
         : undefined;
@@ -1825,6 +1833,7 @@ export class SessionManager {
       const entry = await this.ensureEntry(sessionId);
       // Neither started nor queued on a runtime stranded on a model it cannot reach.
       assertNotStranded(entry);
+      assertWanted?.();
       if (
         opts?.steerIfBusy &&
         entry.status === "running" &&
@@ -1838,6 +1847,10 @@ export class SessionManager {
       // Each branch below adds the switches' contexts once it is known to take the input;
       // without a switch nothing is awaited, so a plain Task starts exactly as it always did.
       const hooks = opts?.promptHooks ?? [];
+      const stillWanted = (full: AmspRecord[]): AmspRecord[] => {
+        assertWanted?.();
+        return full;
+      };
       const hostedRunning = this.isHostedChildRunning(entry.sessionId);
       if (
         opts?.interrupt &&
@@ -1846,7 +1859,9 @@ export class SessionManager {
         this.assertQueueRoom(entry);
         this.enqueueInterrupt(entry, {
           id: randomUUID(),
-          input: hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
+          input: stillWanted(
+            hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
+          ),
           recall: opts.recall ?? recallStoreOf(input),
           ...(opts.driver !== undefined ? { driver: opts.driver } : {}),
         });
@@ -1859,7 +1874,9 @@ export class SessionManager {
         this.assertQueueRoom(entry);
         entry.followUps.push({
           id: randomUUID(),
-          input: hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
+          input: stillWanted(
+            hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
+          ),
           // The original content rides the queue so a recall can hand it back, and so the
           // queued line shows what is waiting (see recallFollowUp). Callers that know more
           // than the input carries pass their own; the rest get it read off the input.
@@ -1876,7 +1893,7 @@ export class SessionManager {
       this.assertIdle(entry);
       this.launchTask(
         entry,
-        hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
+        stillWanted(hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input),
         opts?.driver ?? null,
       );
       return { sessionId: entry.sessionId, queued: false };
@@ -1937,6 +1954,13 @@ export class SessionManager {
       objective: string;
       budget: number;
     },
+    /** As startTask's; asked before the start hook runs and after it. */
+    assertWanted?: () => void,
+    /**
+     * Removes the goal file of a start hook that ran for nothing: the stop hook would take the
+     * Session's next Task for a round of that goal.
+     */
+    takeBack?: () => Promise<void>,
   ): Promise<{ sessionId: string }> {
     return this.withLock(sessionId, async () => {
       this.assertOpen();
@@ -1946,6 +1970,7 @@ export class SessionManager {
       const entry = await this.ensureEntry(sessionId);
       assertNotStranded(entry);
       this.assertIdle(entry);
+      assertWanted?.();
       const objective = args.objective;
       // A start hook that fails (its script errs or times out, or the sandbox refuses to run
       // it) is a refusal naming its reason, with no Task submitted — not an internal error.
@@ -1967,6 +1992,12 @@ export class SessionManager {
           "goal_start_failed",
           "The goal plugin's user_prompt hook gave no round-1 context.",
         );
+      }
+      try {
+        assertWanted?.();
+      } catch (err) {
+        await takeBack?.();
+        throw err;
       }
       // Round 1 is the user's own message(s) followed by the hook's expansion context stamped
       // as harness-injected (the protocol text points back at the user message as the
@@ -2894,7 +2925,7 @@ export class SessionManager {
    * their rounds stop at once, or they go on sending requests while it settles. Resolves
    * once the drive and the children's cancellation writes are done.
    */
-  private disposeRemoved(entry: RuntimeEntry): Promise<void> {
+  private disposeRemoved(entry: RuntimeEntry, reason?: unknown): Promise<void> {
     // The rounds sent here, or to a subagent that only this runtime drives.
     for (const round of this.hostedRounds) {
       const to = round.what.sessionId;
@@ -2910,7 +2941,9 @@ export class SessionManager {
         pending.push(cleanup);
         continue;
       }
-      pending.push(...this.endRuntime(runtime, runtime === entry.session ? entry.running : null));
+      pending.push(
+        ...this.endRuntime(runtime, runtime === entry.session ? entry.running : null, reason),
+      );
     }
     return Promise.allSettled(pending).then((results) => {
       for (const [childSessionId, state] of [...this.hostedChildren]) {
@@ -2932,10 +2965,14 @@ export class SessionManager {
    * server processes, the sandbox helper, background processes) is disposed once `drive`, an
    * in-flight run of it, settles. Returns the pending work, one Promise per step.
    */
-  private endRuntime(runtime: RuntimeSession, drive: Promise<void> | null): Promise<void>[] {
+  private endRuntime(
+    runtime: RuntimeSession,
+    drive: Promise<void> | null,
+    reason?: unknown,
+  ): Promise<void>[] {
     const pending: Promise<void>[] = [];
     if (runtime.disposeSubagents) {
-      pending.push(runtime.disposeSubagents());
+      pending.push(runtime.disposeSubagents(reason));
     } else {
       for (const child of runtime.listBackgroundSubagents?.() ?? []) {
         runtime.abortBackgroundSubagentRun?.(child.sessionId);
@@ -3091,14 +3128,18 @@ export class SessionManager {
     const pending = this.releasedFor(() => true);
     for (const entry of this.entries.values()) {
       entry.approvals.denyAll();
-      entry.abort?.abort();
+      // Every run stopped here stops for the shutdown, and its Trace says so
+      // (`server_shutdown`). The children go first: a foreground child's call would
+      // otherwise end it as the parent's abort lands, before the shutdown reason reaches it.
+      const reason = serverShutdownAbortReason();
       // Suspend means the environment too: dispose kills the Session's remaining
       // background processes (a dev server the conversation started, etc.). Without
       // this, a hot swap orphans them — the OS process keeps running while the next
       // App's freshly resumed Session starts with an empty process list, so the stop
       // control has gone blind. Sequenced after the in-flight drive settles, the same
       // ordering disposeRemoved uses.
-      pending.push(this.disposeRemoved(entry));
+      pending.push(this.disposeRemoved(entry, reason));
+      entry.abort?.abort(reason);
     }
     this.entries.clear();
     if (pending.length === 0) return;
@@ -4379,6 +4420,13 @@ export abstract class Sessions {
        */
       driver?: string;
     },
+    /**
+     * Throws once the sender has given the message up (http/given-up.ts). Asked under the lock,
+     * right before the input is taken: waiting for the lock, loading the Session and the
+     * switches' hooks can each take longer than the sender waited. Not one of `opts`: those are
+     * data, which the interfaces that read this method compare.
+     */
+    assertWanted?: () => void,
   ): Promise<{ sessionId: string; queued: boolean; steered?: boolean }>;
   /**
    * Retry a failed or stopped run (`POST /retry`): a Task started with EMPTY input, so core
@@ -4416,6 +4464,13 @@ export abstract class Sessions {
       objective: string;
       budget: number;
     },
+    /** As startTask's; asked before the start hook runs and after it. */
+    assertWanted?: () => void,
+    /**
+     * Removes the goal file of a start hook that ran for nothing: the stop hook would take the
+     * Session's next Task for a round of that goal.
+     */
+    takeBack?: () => Promise<void>,
   ): Promise<{ sessionId: string }>;
   /** Manually compact the context: 409 if already running; compaction output also flows into the SSE channel. */
   abstract startCompact(sessionId: string): Promise<{ sessionId: string }>;

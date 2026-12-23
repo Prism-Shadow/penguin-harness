@@ -53,8 +53,6 @@ export interface DockPanelBodyProps {
  * plus what only the app's own panels set.
  */
 export interface DockPanelDefinition extends PanelDefinition {
-  /** The dock its tab lands in when it has none yet and nothing asked for one. Default: right. */
-  defaultPosition?: "bottom" | "right";
   /** A command that opens or toggles it; its tile on an empty dock's start page names its keys. */
   shortcut?: CommandId;
 }

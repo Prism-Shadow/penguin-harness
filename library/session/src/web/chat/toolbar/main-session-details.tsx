@@ -178,8 +178,9 @@ export function renderMainSessionDetails(scope: MainChatView) {
             cost chip is left out rather than showing a "—" that reads as zero or broken. The
             row and the info icon swap by the toolbar's width: the one leaving is lifted out of
             the row and fades out over the one coming in (`motion-fit`), so the first chip's
-            icon and the info icon cross-fade in one cell. */}
-        <span className="flex items-center gap-3 whitespace-nowrap px-0.5 text-xs motion-fit @max-lg/session-toolbar:absolute @max-lg/session-toolbar:start-1 @max-lg/session-toolbar:hidden @max-lg/session-toolbar:opacity-0">
+            icon and the info icon cross-fade in one cell. While the sidebar folds, the one leaving
+            is carried from where it stood, so the one coming in waits until it has faded. */}
+        <span className="flex items-center gap-3 whitespace-nowrap px-0.5 text-xs motion-fit @lg/session-toolbar:in-data-page-folding:[transition-delay:var(--duration-spring-effects-fast),0s] @max-lg/session-toolbar:absolute @max-lg/session-toolbar:start-1 @max-lg/session-toolbar:hidden @max-lg/session-toolbar:opacity-0">
           {/* A chip that arrives on its own (background work starting, the cost, which is read
               after the history) fades in where it sits, and fades out when it goes. Those two
               stand first: the row grows towards the title, so nothing beside them moves. */}
@@ -233,7 +234,7 @@ export function renderMainSessionDetails(scope: MainChatView) {
         <Tooltip>
           <TooltipTrigger
             render={
-              <span className="flex motion-fit @lg/session-toolbar:absolute @lg/session-toolbar:start-2 @lg/session-toolbar:hidden @lg/session-toolbar:opacity-0" />
+              <span className="flex motion-fit @max-lg/session-toolbar:in-data-page-folding:[transition-delay:var(--duration-spring-effects-fast),0s] @lg/session-toolbar:absolute @lg/session-toolbar:start-2 @lg/session-toolbar:hidden @lg/session-toolbar:opacity-0" />
             }
           >
             <InfoIcon aria-hidden />

@@ -184,7 +184,9 @@ function createTooltipManager(
     closeDelay?: number
   ) => {
     // Never over what its own control has open: a menu or a popover says what the tooltip would.
+    // A right-click menu marks its trigger with `data-popup-open` alone.
     if (record.disabled || !el.isConnected || el.matches('[aria-haspopup][aria-expanded="true"]')) return
+    if (el.closest("[data-popup-open]")) return
     clearOpen()
     clearClose()
     clearPolygon()

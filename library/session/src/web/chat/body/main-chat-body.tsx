@@ -3,6 +3,7 @@ import { Button, Skeleton } from "@prismshadow/penguin-kit";
 import { MessageSquareIcon, MessagesSquareIcon } from "lucide-react";
 import { S, apiErrorText } from "@prismshadow/penguin-web/internal";
 import { MessageStream } from "../message-stream";
+import { RunningSubagentsProvider } from "../running-subagents";
 import { ChatDropRegion } from "../drop-zone";
 import { ConversationOutline } from "../conversation-outline";
 import { DraftView } from "./draft-view";
@@ -32,6 +33,7 @@ import {
 import { ChatDockProvider } from "../session/main-dock-context";
 import {
   ConversationCitedFiles,
+  ModelPickerModal,
   PathCapsulesProvider,
 } from "@prismshadow/penguin-web/internal-hub";
 import { ArchivedSessionStub } from "../archived-session-stub";
@@ -117,15 +119,17 @@ const MainChatStream = memo(function MainChatStream({
     [showCopy, outline, stream.outlineOffset, stream.version, streamScrollRef, running, railFit],
   );
   return (
-    <MessageStream
-      items={showCopy && copy ? copy : allItems}
-      version={showCopy && copy ? -1 - copy.length : stream.version}
-      ctx={offline !== null ? OFFLINE_CONTEXT : ctx}
-      scrollElRef={streamScrollRef}
-      onAddExcerpt={addComposerReference}
-      older={older}
-      outline={outlineNode}
-    />
+    <RunningSubagentsProvider subagents={stream.subagents}>
+      <MessageStream
+        items={showCopy && copy ? copy : allItems}
+        version={showCopy && copy ? -1 - copy.length : stream.version}
+        ctx={offline !== null ? OFFLINE_CONTEXT : ctx}
+        scrollElRef={streamScrollRef}
+        onAddExcerpt={addComposerReference}
+        older={older}
+        outline={outlineNode}
+      />
+    </RunningSubagentsProvider>
   );
 });
 
@@ -155,6 +159,9 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     repliesReady,
     failureShown,
     setFailureShown,
+    modelAsked,
+    setModelAsked,
+    onPickSessionModel,
     activeModelRef,
     outline,
     streamScrollRef,
@@ -168,12 +175,13 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     addComposerReference,
     newChat,
     ctx,
-    anySubagentPending,
+    subagentQuestions,
     rightMount,
     bottomMount,
     chatDock,
     emptyChat,
     input,
+    folderNotice,
   } = scope;
   const showDocks = scope.hostsAppPanel || (archivedRow === null && routeOutcome !== "deleted");
   // A conversation whose machine is out of reach (or was, and is being read afresh): its
@@ -202,7 +210,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                 view={rightMount.view}
                 open={rightMount.open}
                 animateEntrance={rightMount.animateEntrance}
-                panelBadges={{ agents: anySubagentPending }}
+                panelBadges={subagentQuestions ? { agents: subagentQuestions } : undefined}
               />
             )
           }
@@ -331,17 +339,31 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           )}
                           {/* The right dock's floating launcher: rides this body's right edge
                               while that dock is hidden, and opens its panels in one click. */}
-                          <DockLauncher
-                            agentsPending={anySubagentPending}
-                            active={scope.paneFocused}
-                          />
+                          <DockLauncher agents={subagentQuestions} active={scope.paneFocused} />
                           <RequestFailureDialog
-                            failure={failureShown}
+                            failure={failureShown?.failure ?? null}
+                            press={failureShown?.press ?? null}
                             sessionId={selected?.sessionId ?? null}
                             sessionModel={activeModelRef}
                             workspace={selected?.workspace ?? null}
                             onClose={() => setFailureShown(null)}
                           />
+                          {models !== null && (
+                            <ModelPickerModal
+                              open={modelAsked}
+                              onClose={() => setModelAsked(false)}
+                              title={S.chat.chooseModel}
+                              models={models.models}
+                              value={activeModelRef}
+                              {...(models.defaultModel !== undefined
+                                ? { defaultModel: models.defaultModel }
+                                : {})}
+                              onPick={({ provider, modelId }) => {
+                                setModelAsked(false);
+                                onPickSessionModel({ provider, modelId }, true);
+                              }}
+                            />
+                          )}
                         </Arrival>
                       </Activity>
                       {/* The input box waits for nothing: it stands while the messages load, when
@@ -365,6 +387,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                             <UnsavedNotice unsaved={selected.unsaved} />
                           )}
                           {stream.goal && <GoalStatusBanner goal={stream.goal} />}
+                          {folderNotice}
                           {input}
                         </ComposerFooter>
                       </Arrival>
@@ -421,7 +444,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                 view={bottomMount.view}
                 open={bottomMount.open}
                 animateEntrance={bottomMount.animateEntrance}
-                panelBadges={{ agents: anySubagentPending }}
+                panelBadges={subagentQuestions ? { agents: subagentQuestions } : undefined}
               />
             )}
           </div>
