@@ -353,6 +353,9 @@ export const TOKEN_GROUPS = [
       // halo). The kit builds every step from them; the four above override whole steps.
       "--ui-shadow-ambient",
       "--ui-shadow-key",
+      // A layer over the page is solid and blurs nothing, so no recipe here reads the first three.
+      // They stay, solid and without blur: a plugin's page that was built with its own copy of the
+      // shared styles (Self-Evolution) still draws its panels from them.
       "--ui-glass-bg",
       "--ui-glass-blur",
       "--ui-glass-saturate",

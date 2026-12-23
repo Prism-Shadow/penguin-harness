@@ -779,7 +779,6 @@
 @source inline("shadow-none");
 @source inline("shrink");
 @source inline("shrink-0");
-@source inline("shrink-[0.01]");
 @source inline("sidebar-icon:hidden");
 @source inline("sidebar-icon:overflow-hidden");
 @source inline("size-(--cell-size)");

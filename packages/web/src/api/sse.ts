@@ -31,6 +31,8 @@ import type {
 } from "@prismshadow/penguin-server/api";
 import { apiUrl } from "../lib/server-context";
 import { machineForSession } from "../lib/session-machines";
+import { openAhead, takeAhead } from "./ahead";
+import type { AheadConnection } from "./ahead";
 import { apiSocket } from "./socket";
 import type { StreamOptions } from "./socket";
 
@@ -78,15 +80,22 @@ export interface StreamConnection {
 /**
  * A stream is a call on the page's one API socket, which owns the reconnection and the
  * per-stream heartbeat watchdog: each stream is re-issued from its last event id after any
- * interruption, and traffic on another stream is never read as this one's beat.
+ * interruption, and traffic on another stream is never read as this one's beat. A stream
+ * already opened for this path (openVisitAhead) is taken over instead of opening another, unless
+ * the caller resumes from an event of its own.
  */
 function subscribe(
   url: string,
   handlers: StreamHandlers,
   options: StreamOptions = {},
 ): StreamConnection {
-  return apiSocket.stream(url, handlers, options);
+  const opened = options.lastEventId ? null : takeAhead(url, handlers);
+  return opened ?? apiSocket.stream(url, handlers, options);
 }
+
+/** A Session's output stream, routed like every other Session call: it comes from the machine running it. */
+const sessionStreamUrl = (sessionId: string): string =>
+  apiUrl(`/api/sessions/${encodeURIComponent(sessionId)}/stream`, machineForSession(sessionId));
 
 /** Subscribes to a Session's output stream (GET /api/sessions/:sessionId/stream). */
 export function openSessionStream(
@@ -94,9 +103,30 @@ export function openSessionStream(
   handlers: StreamHandlers,
   options?: Pick<StreamOptions, "lastEventId">,
 ): StreamConnection {
-  // Routed like every other Session call: the stream comes from the machine running it.
-  const path = `/api/sessions/${encodeURIComponent(sessionId)}/stream`;
-  return subscribe(apiUrl(path, machineForSession(sessionId)), handlers, options);
+  return subscribe(sessionStreamUrl(sessionId), handlers, options);
+}
+
+/**
+ * Opens what a visit of a conversation opens, before the visit: its output stream, then the
+ * history read `query`. The visit's own openSessionStream and openHistoryStream take both over
+ * (ahead.ts); `close` ends whichever was not taken.
+ */
+export function openVisitAhead(sessionId: string, query: HistoryStreamQuery): AheadConnection {
+  // The output first, as a visit does: nothing said while the history is read is lost.
+  const output = openAhead(sessionStreamUrl(sessionId));
+  const history = openAhead(
+    historyUrl(sessionId, query, machineForSession(sessionId)),
+    HISTORY_STREAM,
+    query.kind === "tail" && query.fill === true ? "filled" : "done",
+  );
+  return {
+    waiting: history.waiting,
+    hold: history.hold,
+    close: () => {
+      output.close();
+      history.close();
+    },
+  };
 }
 
 /**
@@ -175,6 +205,9 @@ export function openMachineEvents(
  */
 export const HISTORY_STREAM_BEAT_MS = 5_000;
 
+/** How a history or trace-body stream is opened: acknowledged flow, watched by its beat. */
+const HISTORY_STREAM: StreamOptions = { flow: true, heartbeatMs: HISTORY_STREAM_BEAT_MS };
+
 /**
  * One read of a Session's history over the `history` stream: the newest `limit` Tasks (`tail`,
  * cut at `budget` bytes of records when given, and with `fill` the stream stays open after the
@@ -250,7 +283,7 @@ function subscribeHistory(path: string, handlers: HistoryStreamHandlers): Stream
         if (closed) handlers.onError({ code: "not_found", message: "the stream was refused" });
       },
     },
-    { flow: true, heartbeatMs: HISTORY_STREAM_BEAT_MS },
+    HISTORY_STREAM,
   );
 }
 
@@ -294,9 +327,15 @@ export function openHistoryStream(
   handlers: HistoryStreamHandlers,
   machineId = machineForSession(sessionId),
 ): StreamConnection {
-  const path = `/api/sessions/${encodeURIComponent(sessionId)}/history${historyQuery(query)}`;
-  return subscribeHistory(apiUrl(path, machineId), handlers);
+  return subscribeHistory(historyUrl(sessionId, query, machineId), handlers);
 }
+
+const historyUrl = (
+  sessionId: string,
+  query: HistoryStreamQuery,
+  machineId: string | null,
+): string =>
+  apiUrl(`/api/sessions/${encodeURIComponent(sessionId)}/history${historyQuery(query)}`, machineId);
 
 /**
  * Reads the whole of one value a history record carried as a preview (GET

@@ -116,10 +116,9 @@ function matchesAccept(file: File, accept: string | undefined) {
 }
 
 /**
- * The composer: a form around an InputGroup. It owns the staged files (the file dialog, paste
- * and drop) and calls `onSubmit` with `{ text, files }` when Enter or the submit button sends.
- * An uncontrolled textarea and the files are cleared once `onSubmit` returns (or its promise
- * resolves); a controlled textarea is the caller's to clear.
+ * The composer: a form around an InputGroup. It owns the staged files and calls `onSubmit` with
+ * `{ text, files }`. An uncontrolled textarea and the files are cleared once `onSubmit` returns (or
+ * its promise resolves); a controlled textarea is the caller's to clear.
  */
 function PromptInput({
   className,
@@ -142,8 +141,7 @@ function PromptInput({
 }: Omit<React.ComponentProps<"form">, "onSubmit"> & {
   /**
    * `filled` (the default): a soft filled field, its toolbar controls outlined pills. `raised`:
-   * a card lifted off the page (the card fill, Fluent shadow-4, shadow-8 while the text has
-   * focus, the soft edge), its toolbar controls quiet ghost buttons.
+   * a card lifted off the page, its toolbar controls ghost buttons.
    */
   variant?: "filled" | "raised"
   /**
@@ -159,8 +157,7 @@ function PromptInput({
   defaultExpanded?: boolean
   onExpandedChange?: (expanded: boolean) => void
   /**
-   * Stage files dropped anywhere on the page, not only on the composer (AI SDK Elements'
-   * prop). A drop that another drop zone already handled (`preventDefault`) is left alone.
+   * Stage files dropped anywhere on the page, but not a drop another zone has handled.
    */
   globalDrop?: boolean
   /** Files staged when the composer mounts (a restored draft). */
@@ -422,15 +419,16 @@ function PromptInputDetails({ className, ref, ...props }: React.ComponentProps<"
   )
 }
 
-/** The tooltip of an item in the row: under it, or over the row where it needs more room, never over the box. */
+/** The tooltip of an item in the row: under it, or above it where there is no room. */
 function PromptInputDetailsHint({ className, ...props }: React.ComponentProps<typeof TooltipContent>) {
   return (
     <TooltipContent
       side="bottom"
-      sideOffset={-5}
+      // Under the item it uses the item's own padding; above it, it stands clear of the words.
+      sideOffset={({ side }) => (side === "bottom" ? -5 : 0)}
       collisionPadding={0}
       // Never beside the item: a name as wide as the window would then lie over the row.
-      collisionAvoidance={{ side: "shift", fallbackAxisSide: "none" }}
+      collisionAvoidance={{ side: "flip", fallbackAxisSide: "none" }}
       className={cn("max-w-(--available-width) py-0.5 [&>.pk-tooltip-arrow]:hidden", className)}
       {...props}
     />
@@ -488,7 +486,7 @@ function PromptInputHeader({
   )
 }
 
-/** The wrapper for the text, as in AI SDK Elements. A raised box clips by it while it grows. */
+/** The wrapper for the text. A raised box clips by it while it grows. */
 function PromptInputBody({ className, children, ...props }: React.ComponentProps<"div">) {
   return (
     <div data-slot="prompt-input-body" className={cn("pk-prompt-input-body", className)} {...props}>
@@ -501,9 +499,8 @@ const supportsFieldSizing =
   typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports("field-sizing", "content")
 
 /**
- * The text body. It grows with what is typed up to about six lines, then scrolls. Enter sends,
- * Shift+Enter adds a line, and Enter that confirms an IME composition (Chinese, Japanese) does
- * neither.
+ * The text body. It grows up to about six lines, then scrolls. Enter sends, Shift+Enter adds a line,
+ * and Enter that confirms an IME composition does neither.
  */
 function PromptInputTextarea({
   className,
@@ -587,9 +584,7 @@ function PromptInputTextarea({
 
 /**
  * The toolbar under the text: tools at the start, the submit button at the end. On a phone (below
- * `sm`) every popup its controls open (the + menu, a select, the model picker, the context card, a
- * popover of your own) takes the composer's footprint: above it, as wide as it, on its edges
- * (PopupAnchorProvider).
+ * `sm`) every popup its controls open stands above the composer and is as wide (PopupAnchorProvider).
  */
 function PromptInputFooter({
   className,
@@ -611,8 +606,7 @@ function PromptInputFooter({
 }
 
 /**
- * The footer's leading cluster. On a narrow composer it scrolls sideways, so the controls after
- * it (model, submit) always stay on screen.
+ * The footer's leading cluster. On a narrow composer it scrolls sideways.
  */
 function PromptInputTools({ className, ...props }: React.ComponentProps<"div">) {
   return (
@@ -647,9 +641,8 @@ function PromptInputButton({
 }
 
 /**
- * The send button. It sends while `status` is `ready` or `error`, and is greyed while there is
- * nothing to send. While `submitted` or `streaming` with an `onStop`, it is the stop button and
- * is never disabled: a run can always be stopped.
+ * The send button. It sends while `status` is `ready` or `error`, greyed while there is nothing to
+ * send. While `submitted` or `streaming` with an `onStop`, it is the stop button, never disabled.
  */
 function PromptInputSubmit({
   status = "ready",
@@ -728,6 +721,7 @@ function PromptInputAttachments({
     <AttachmentGroup
       ref={presenceRef}
       data-slot="prompt-input-attachments"
+      showNewest
       className={cn("pk-prompt-input-attachments -mt-1 w-full", className)}
       {...props}
     >
@@ -746,7 +740,7 @@ function formatBytes(bytes: number) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
-/** One staged file: an image thumbnail or a file icon, its name and size, and a remove button. */
+/** One staged file: a thumbnail or a file icon, its name and size, and a remove button. */
 function PromptInputAttachment({
   data,
   className,
@@ -842,7 +836,7 @@ function PromptInputActionAddAttachments({
   )
 }
 
-/** A select in the toolbar (a mode, a model). The kit's Select, with a quiet toolbar trigger. */
+/** A select in the toolbar (a mode, a model). */
 const PromptInputSelect: typeof Select = Select
 
 function PromptInputSelectTrigger({
@@ -875,11 +869,9 @@ function PromptInputSelectValue(props: React.ComponentProps<typeof SelectValue>)
 type PromptInputSpeechStatus = "idle" | "recording" | "waiting"
 
 /**
- * The dictation button, one square that keeps its place for a whole dictation: the microphone
- * at rest, a check while it records (a press finishes), a spinner while the microphone opens or
- * the recording is transcribed. Waiting keeps focus but takes no press. AI SDK Elements' button
- * runs the browser's speech recognition itself; this one only shows `status`, so the recording
- * and the transcription stay the app's.
+ * The dictation button: the microphone at rest, a check while it records (a press finishes), a
+ * spinner while the microphone opens or the recording is transcribed, when it takes no press. It only
+ * shows `status`: the recording and the transcription are the app's.
  */
 function PromptInputSpeechButton({
   status = "idle",
@@ -927,10 +919,8 @@ function PromptInputSpeechButton({
 }
 
 /**
- * The recording readout: the elapsed time, then one bar per recent level (0–100). It is a
- * `meter` whose value text says what the bars show; under reduced motion the words replace the
- * bars. Without `available` (no level can be read) it says it is recording instead of drawing a
- * flat meter that would read as a dead microphone.
+ * The recording readout: the elapsed time, then one bar per recent level (0–100). Under reduced
+ * motion, and without `available` (no level can be read), words stand in place of the bars.
  */
 function PromptInputMicrophoneMeter({
   levels,
