@@ -46,4 +46,48 @@ describe("bringIntoView", () => {
     await vi.waitFor(() => expect(list.scrollTop).toBeGreaterThan(0));
     expect(heard).toEqual([list.scrollTop]);
   });
+
+  it("follows a folder that opens to its end, however long a frame of a busy machine takes", () => {
+    let now = 0;
+    let due: FrameRequestCallback[] = [];
+    vi.spyOn(performance, "now").mockImplementation(() => now);
+    vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => due.push(run));
+    const frame = (at: number) => {
+      now = at;
+      const runs = due;
+      due = [];
+      for (const run of runs) run(at);
+    };
+    const list = document.createElement("div");
+    list.dataset.slot = "sidebar-content";
+    const group = list.appendChild(document.createElement("div"));
+    group.dataset.groupKey = "many";
+    const item = group.appendChild(document.createElement("div"));
+    list.getBoundingClientRect = () => new DOMRect(0, 0, 240, 600);
+    item.getBoundingClientRect = () => new DOMRect(0, 900 - list.scrollTop, 240, 26);
+    item.getClientRects = () => [item.getBoundingClientRect()] as unknown as DOMRectList;
+    // While the folder is closed the list ends a little below what shows.
+    let end = 38;
+    let scrolled = 0;
+    Object.defineProperty(list, "scrollTop", {
+      get: () => scrolled,
+      set: (to: number) => (scrolled = Math.min(to, end)),
+    });
+    let opening = [{ playState: "running" }];
+    group.getAnimations = () => opening as unknown as Animation[];
+    bringIntoView(
+      () => item,
+      () => false,
+    );
+    frame(980);
+    expect(scrolled).toBe(38);
+    frame(2600);
+    end = 400;
+    opening = [];
+    frame(4200);
+    expect(scrolled).toBe(900 + 26 - (600 - 40));
+    expect(due).toHaveLength(0);
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
 });

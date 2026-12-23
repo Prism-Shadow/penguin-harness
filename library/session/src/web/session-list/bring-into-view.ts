@@ -2,7 +2,7 @@
 const FADE_REM = 2.5;
 /** What stays between a pinned heading, with the rule under it, and the row it was scrolled to. */
 const UNDER_HEAD_REM = 0.25;
-/** A folder that opens has its height by then. */
+/** A row that is not drawn by then does not come. */
 const LONGEST_MS = 1000;
 
 /**
@@ -33,8 +33,9 @@ export function bringIntoView(find: () => HTMLElement | null, stop: () => boolea
     const list = row?.getClientRects().length
       ? row.closest<HTMLElement>('[data-slot="sidebar-content"]')
       : null;
-    if (row && list && !follow(row, list)) return;
-    if (performance.now() < until) requestAnimationFrame(step);
+    // How long a folder takes to open is not for the clock to say: on a busy machine its first
+    // frame alone can come after a second.
+    if (row && list ? follow(row, list) : performance.now() < until) requestAnimationFrame(step);
   };
   // Not in this frame: the rows are measuring where they stood before the change, and would take
   // the scroll for a move of their own and glide.
