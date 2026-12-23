@@ -88,9 +88,12 @@ export function usePresence(
     }
     if (open) {
       if (isFirst || wasLeaving) return;
-      running.current = [fade(el, true), height ? resize(el, true) : undefined].filter(
-        (a): a is Animation => a !== undefined,
-      );
+      const add = (a: Animation | undefined) => void (a && running.current.push(a));
+      add(fade(el, true));
+      // Measured once what the contents add as they are laid out is there too, still before the
+      // first frame: a height taken here would end short of theirs, and jump.
+      const token = exit.current;
+      if (height) queueMicrotask(() => exit.current === token && add(resize(el, true)));
       return;
     }
     if (!mounted) return;

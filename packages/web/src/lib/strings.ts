@@ -914,8 +914,8 @@ export const zh = {
       "terminal.close": "结束你正在输入的终端，结束前会先询问。",
       "editor.save": "保存你正在编辑的文件。",
       "settings.open": "外观、键盘、账户等所有选项。",
-      "approval.allow": "回答按钮上显示快捷键的那个审批，正在输入时也可以。",
-      "approval.deny": "回答按钮上显示快捷键的那个审批，正在输入时也可以。",
+      "approval.allow": "回答快捷键没有变淡的那个审批，正在输入时也可以。",
+      "approval.deny": "回答快捷键没有变淡的那个审批，正在输入时也可以。",
       "notice.undo": "出现带“撤销”的提示时可用。",
     } satisfies Record<CommandId, string>,
     /** A plugin's row in Settings, where the plugin does not say what it is. */
