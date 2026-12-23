@@ -9,6 +9,8 @@
  * - `isMaximized()` and `onMaximizedChange(listener)`, which returns its own unsubscribe;
  * - `platform` and `bandHeight`, the fallback band's height in CSS pixels;
  * - `placeWindowButtons(centerY)`: where the page's top row is centred, for the traffic lights;
+ * - `zoomFactor()` and `onZoomChange(listener)`: the page's zoom, which those lights do not take
+ *   (window-zoom.ts);
  * - `setVibrancy(on)`, `isVibrant()` and `onVibrancyChange(listener)`: the macOS material behind
  *   the page's clear parts, which its theme asks for and the shell grants (window-material.ts);
  * - `setAppearance(mode)`: the page's light/dark choice ("light", "dark" or "system"), which the
@@ -46,6 +48,7 @@ import { DOWNLOAD_CHANNEL } from "./download-channel.js";
 import type { ShellDownload, ShellDownloadAction } from "./download-channel.js";
 import { menuBridge } from "./menu-bridge.js";
 import { noticeBridge } from "./notice-bridge.js";
+import { windowZoom } from "./window-zoom.js";
 
 let maximized = false;
 const listeners = new Set<(maximized: boolean) => void>();
@@ -123,10 +126,7 @@ contextBridge.exposeInMainWorld("penguinWindow", {
   minimize: send("minimize"),
   toggleMaximize: send("toggleMaximize"),
   close: send("close"),
-  placeWindowButtons: (centerY: number): void => {
-    if (typeof centerY === "number")
-      ipcRenderer.send(WINDOW_MATERIAL_CHANNEL.placeButtons, centerY);
-  },
+  ...windowZoom(webFrame, window, ipcRenderer),
   setVibrancy: (on: boolean): void =>
     ipcRenderer.send(WINDOW_MATERIAL_CHANNEL.setVibrancy, on === true),
   isVibrant: (): boolean => vibrant,
@@ -162,7 +162,9 @@ interface PageNode {
   append(...nodes: PageNode[]): void;
   addEventListener(type: "click", listener: () => void): void;
 }
-declare const window: { addEventListener(type: "DOMContentLoaded", listener: () => void): void };
+declare const window: {
+  addEventListener(type: "DOMContentLoaded" | "resize", listener: () => void): void;
+};
 declare const document: {
   createElement(tag: "div" | "button"): PageNode;
   createElementNS(namespace: string, tag: "svg" | "path"): PageNode;

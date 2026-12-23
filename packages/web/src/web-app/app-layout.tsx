@@ -69,7 +69,7 @@ import { ShellPalette } from "./palette/shell-palette";
 import { useDownloadsPalette } from "../components/downloads/downloads-panel";
 import { windowBridge } from "../lib/window-bridge";
 import { fadeIn, leaveInPlace, springMs, usePresence } from "../lib/swap-fade";
-import { WindowNav, WindowNavHole } from "./window-chrome";
+import { useTrafficLightsGrowth, WindowNav, WindowNavHole } from "./window-chrome";
 import { useWindowMaterial } from "./window-material";
 import { useDesktopMenu } from "./desktop-menu";
 import { UpdateDot } from "./sidebar/account-avatar";
@@ -80,7 +80,9 @@ const DEFAULT_SIDEBAR_WIDTH = "20rem";
 /**
  * The narrowest the reader can drag it: a session row's title floor, two marks and its state
  * still fit (the list drops a marked row's time below 17rem, main-session-row.tsx). A width kept
- * from before this floor is drawn at it.
+ * from before this floor is drawn at it. In macOS's window it also holds the traffic lights, the
+ * fold control, back and forward side by side; zoomed out, the page's pixels shrink and the lights
+ * do not, so the floor grows by what they take more (`useSidebarMinWidth`).
  */
 const SIDEBAR_MIN_WIDTH = 232;
 const SIDEBAR_MAX_WIDTH = 480;
@@ -122,17 +124,20 @@ function rootFontPx(): number {
   return px;
 }
 
+function useSidebarMinWidth(): number {
+  return SIDEBAR_MIN_WIDTH + Math.ceil(useTrafficLightsGrowth());
+}
+
 /** The expanded column's width in px: the dragged width, else the app's own (20rem). */
-function expandedSidebarPx(dragged: number | null): number {
-  if (dragged !== null) return Math.max(SIDEBAR_MIN_WIDTH, dragged);
-  return 20 * rootFontPx();
+function expandedSidebarPx(dragged: number | null, min: number): number {
+  return Math.max(min, dragged ?? 20 * rootFontPx());
 }
 
 /**
  * Whether the open right dock would crowd the chat beside the expanded column, re-read on every
  * dock change and window resize. A boolean snapshot, so the shell re-renders only when it flips.
  */
-function useDockCrowdsChat(dragged: number | null): boolean {
+function useDockCrowdsChat(dragged: number | null, min: number): boolean {
   return useSyncExternalStore(
     (onChange) => {
       const off = dock.subscribeDock(onChange);
@@ -144,7 +149,7 @@ function useDockCrowdsChat(dragged: number | null): boolean {
     },
     () =>
       pinnedSidebarOnScreen() &&
-      dock.rightDockCrowdsChat(window.innerWidth - expandedSidebarPx(dragged)),
+      dock.rightDockCrowdsChat(window.innerWidth - expandedSidebarPx(dragged, min)),
   );
 }
 
@@ -262,11 +267,12 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   // The pinned sidebar's width as the reader dragged its edge (persisted); folding keeps it, so
   // the sidebar comes back at the same width.
   const sidebarWidth = useSidebarWidth();
+  const sidebarMin = useSidebarMinWidth();
   // Decision DD: while a right dock would leave the chat under its reading width beside the
   // expanded column, the column steps to its rail, and comes back when the dock closes. A fold
   // or unfold by the reader meanwhile wins (`held`) until the dock closes; the step is never
   // persisted, so the stored preference stays the reader's own.
-  const dockCrowds = useDockCrowdsChat(sidebarWidth.width);
+  const dockCrowds = useDockCrowdsChat(sidebarWidth.width, sidebarMin);
   const [held, setHeld] = useState(false);
   useEffect(() => {
     if (!dockCrowds) setHeld(false);
@@ -399,8 +405,8 @@ function ShellLayout({ renderRoute }: LayoutProps) {
         {
           "--sidebar-width":
             sidebarWidth.width === null
-              ? DEFAULT_SIDEBAR_WIDTH
-              : `${Math.max(SIDEBAR_MIN_WIDTH, sidebarWidth.width)}px`,
+              ? `max(${DEFAULT_SIDEBAR_WIDTH}, ${sidebarMin}px)`
+              : `${Math.max(sidebarMin, sidebarWidth.width)}px`,
           // On macOS's desktop window the rail is at least the traffic lights' room
           // (window-chrome.css), so the lights stay on it while the sidebar is folded.
           "--sidebar-width-icon": "var(--window-rail-width, calc(var(--spacing) * 12))",
@@ -440,7 +446,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
                   column follows the app's own again. */}
               {!shownCollapsed && (
                 <SidebarResizeHandle
-                  min={SIDEBAR_MIN_WIDTH}
+                  min={sidebarMin}
                   max={SIDEBAR_MAX_WIDTH}
                   onValueCommitted={sidebarWidth.onChange}
                   onReset={() => sidebarWidth.onChange(null)}

@@ -9,7 +9,8 @@
  *
  * - `WindowChrome`, mounted once beside the router, is what makes the page the top row's owner: it
  *   sets `data-window-controls` (and the platform) on <html>, which tells the shell to withdraw its
- *   fallback band, and on Windows and Linux it draws minimize, maximize or restore and close at the
+ *   fallback band, on macOS it sets the traffic lights' room beside it, which follows the page's
+ *   zoom, and on Windows and Linux it draws minimize, maximize or restore and close at the
  *   row's right end (the kit's `TitleBarControls`, pinned to the window's corner). It sits outside
  *   every route so the sign-in page and a full-page Workbench have the buttons too, and a crashed
  *   page cannot take them away.
@@ -41,7 +42,12 @@ import {
   PanelLeftOpenIcon,
 } from "kubai-icons-react/line";
 import { S } from "../lib/strings";
-import { useHistoryReach, useWindowMaximized, windowBridge } from "../lib/window-bridge";
+import {
+  useHistoryReach,
+  useWindowMaximized,
+  useWindowZoom,
+  windowBridge,
+} from "../lib/window-bridge";
 import type { WindowBridge } from "../lib/window-bridge";
 import { CommandKbd } from "../components/ui/chord-kbd";
 import { ControlIcon } from "./sidebar/nav-icon";
@@ -51,8 +57,37 @@ export function kitPlatform(platform: string): "mac" | "windows" | "linux" {
   return platform === "darwin" ? "mac" : platform === "win32" ? "windows" : "linux";
 }
 
+/**
+ * What the traffic lights take of the row's start, in the window's points: their 16px inset
+ * (title-bar.ts), their 52px span and a 12px gap.
+ */
+const TRAFFIC_LIGHTS_ROOM = 80;
+
+/**
+ * The same in the page's own pixels: the system draws the lights at one size whatever the page's
+ * zoom, so a page at half its size leaves them twice as many. 0 where there are none.
+ */
+export function useTrafficLightsRoom(): number {
+  const bridge = windowBridge();
+  const zoom = useWindowZoom(bridge);
+  return bridge?.platform === "darwin" ? TRAFFIC_LIGHTS_ROOM / zoom : 0;
+}
+
+/** How much more of the row that is than at the page's own size, for what has to hold the row. */
+export function useTrafficLightsGrowth(): number {
+  return Math.max(0, useTrafficLightsRoom() - TRAFFIC_LIGHTS_ROOM);
+}
+
 export function WindowChrome() {
   const bridge = windowBridge();
+  const room = useTrafficLightsRoom();
+  useLayoutEffect(() => {
+    const { style } = document.documentElement;
+    if (room > 0) style.setProperty("--window-lights-room", `${room}px`);
+    return () => {
+      style.removeProperty("--window-lights-room");
+    };
+  }, [room]);
   useLayoutEffect(() => {
     if (bridge === null) return;
     const root = document.documentElement;
