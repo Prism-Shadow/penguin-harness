@@ -514,7 +514,9 @@ test("a person writes on after a menu has closed", async ({ page }) => {
   await rightClick(page, folderRow(page, "harbour"));
   await page.keyboard.press("n");
   await expect(page).toHaveURL(/\/chat\/new/);
-  await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
+  // The conversation left behind has a message box too, until its page is gone.
+  await expect(message).toHaveCount(1);
+  await expect(message).toBeFocused();
 });
 
 test("in a conversation the menu is about what is under the pointer", async ({ page }) => {
@@ -644,12 +646,14 @@ test("a reply forks from its own menu, and a selection has its own entries", asy
   }
   await words.selectText();
   await page.locator('[data-slot="bubble-content"]').last().click({ button: "right" });
+  await expect(openMenu(page).getByRole("menuitem")).toHaveCount(2);
   await page.keyboard.press("c");
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toBe("message menu test");
 
   await words.click({ button: "right" });
+  await expect(openMenu(page).getByRole("menuitem")).toHaveCount(4);
   await page.keyboard.press("f");
   await expect(page).not.toHaveURL(new RegExp(ids[REPLIED]));
   await expect(page).toHaveURL(/\/chat\/session-/);
