@@ -8,7 +8,7 @@
  *   `package.json` name/version, enforce `os`/`cpu`/`libc` and npm-requirement rules, chmod `bin`
  *   targets) shared by `library/plugin/src/direct-install.ts` and `library/bootstrap/src/stage.ts`.
  */
-import { createReadStream, createWriteStream, type WriteStream } from "node:fs";
+import { createReadStream, createWriteStream, type ReadStream, type WriteStream } from "node:fs";
 import fs from "node:fs/promises";
 import { isBuiltin } from "node:module";
 import path from "node:path";
@@ -386,6 +386,21 @@ export function collidingPaths(paths: Iterable<string>): [string, string] | null
 
 const inflateBound = (maxUnpackedBytes: number): number => 4 * maxUnpackedBytes + 1024 * 1024;
 
+// Charge bytes as tar delivers them: a truncated body can be shorter than its header.
+function unpackedCounter(limit?: number) {
+  let total = 0;
+  return (bytes: number) => {
+    total += bytes;
+    if (limit !== undefined && total > limit) throw unpackedCapError(limit);
+  };
+}
+
+function checkFileCount(count: number, limit?: number) {
+  if (limit !== undefined && count > limit) {
+    throw new TarballError(`the tarball carries more than ${limit} files; it is not installed`);
+  }
+}
+
 /** Synchronous in-memory parser of regular files inside a package tarball (gzipped or plain). */
 export function readPackageTarball(
   archive: Uint8Array,
@@ -415,34 +430,24 @@ export function readPackageTarball(
   }
 
   const files = new Map<string, TarballFile>();
-  let unpackedBytes = 0;
+  const charge = unpackedCounter(maxUnpackedBytes);
   let sawValidEntry = false;
   try {
     for (const entry of tar.entriesSync(plain, READ_OPTIONS)) {
       sawValidEntry = true;
-      unpackedBytes += 512;
-      if (maxUnpackedBytes !== undefined && unpackedBytes > maxUnpackedBytes) {
-        throw unpackedCapError(maxUnpackedBytes);
-      }
+      charge(512);
       const inside = parseArchivePath(entry.path, undefined);
       if (inside === null || !isRegularTarEntry(entry)) continue;
       const chunks: Uint8Array[] = [];
       for (const chunk of entry.body) {
-        unpackedBytes += chunk.byteLength;
-        if (maxUnpackedBytes !== undefined && unpackedBytes > maxUnpackedBytes) {
-          throw unpackedCapError(maxUnpackedBytes);
-        }
+        charge(chunk.byteLength);
         chunks.push(chunk.slice());
       }
       files.set(inside, {
         data: chunks.length === 1 ? chunks[0]! : new Uint8Array(Buffer.concat(chunks)),
         executable: ((entry.mode ?? 0) & 0o111) !== 0,
       });
-      if (maxFiles !== undefined && files.size > maxFiles) {
-        throw new TarballError(
-          `the tarball carries more than ${maxFiles} files; it is not installed`,
-        );
-      }
+      checkFileCount(files.size, maxFiles);
     }
   } catch (err) {
     if (!sawValidEntry && isNoEntries(err)) {
@@ -472,14 +477,16 @@ async function probeTarballFile(filePath: string): Promise<{ gzipped: boolean; s
   return { gzipped: probeBytes >= 2 && probe[0] === 0x1f && probe[1] === 0x8b, size };
 }
 
-function closedOf(stream: NodeJS.EventEmitter & { readonly closed: boolean }): Promise<void> {
-  return stream.closed
-    ? Promise.resolve()
-    : new Promise<void>((done) => stream.once("close", () => done()));
+function waitForClose(stream: NodeJS.EventEmitter): Promise<void> {
+  return new Promise<void>((done) => stream.once("close", done));
 }
 
-function writeChunk(ws: WriteStream, chunk: Uint8Array, failed: () => Error | null): Promise<void> {
-  if (ws.write(chunk)) return Promise.resolve();
+async function closeInput(stream: ReadStream) {
+  stream.destroy();
+  if (!stream.closed) await waitForClose(stream);
+}
+
+function waitForDrain(ws: WriteStream, failed: () => Error | null): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     const onDrain = () => {
       ws.off("close", onClose);
@@ -542,28 +549,24 @@ export async function extractTarballToDirectory(
   await fs.mkdir(resolvedDest, { recursive: true, mode: directoryMode });
 
   let sawValidEntry = false;
-  let unpackedBytes = 0;
+  const charge = unpackedCounter(maxUnpackedBytes);
   let manifestChunks: Uint8Array[] | null = null;
   let hasBindingGyp = false;
   const extractedFiles = new Set<string>();
   const trackedSymlinks: Array<{ relPath: string; target: string }> = [];
   const collisions = sharedCollisions ?? createCollisionTracker(preserveLinks);
   const fileStream = createReadStream(filePath);
-  const opened: WriteStream[] = [];
+  // A writer can be .closed before its final error and close events are delivered.
+  // Track it until the event, not just until end() or descriptor closure.
+  const pending = new Set<WriteStream>();
   let writeError: Error | null = null;
-  const capCheck = () => {
-    if (maxUnpackedBytes !== undefined && unpackedBytes > maxUnpackedBytes) {
-      throw unpackedCapError(maxUnpackedBytes);
-    }
-  };
   const rootLabel = expectedTop ?? "package";
 
   try {
     for await (const entry of tar.entries(fileStream, READ_OPTIONS)) {
       if (writeError !== null) throw writeError;
       sawValidEntry = true;
-      unpackedBytes += 512;
-      capCheck();
+      charge(512);
 
       const kind: "dir" | "file" | "symlink" = preserveLinks ? classifyStrictEntry(entry) : "file";
       const inside = parseArchivePath(entry.path, expectedTop, preserveLinks ? kind : undefined);
@@ -610,11 +613,7 @@ export async function extractTarballToDirectory(
       }
 
       extractedFiles.add(inside);
-      if (maxFiles !== undefined && extractedFiles.size > maxFiles) {
-        throw new TarballError(
-          `the tarball carries more than ${maxFiles} files; it is not installed`,
-        );
-      }
+      checkFileCount(extractedFiles.size, maxFiles);
       if (inside === "binding.gyp") hasBindingGyp = true;
       const isManifest = inside === "package.json";
       if (isManifest) manifestChunks = [];
@@ -622,32 +621,31 @@ export async function extractTarballToDirectory(
       await fs.mkdir(path.dirname(target), { recursive: true, mode: directoryMode });
       const mode = ((entry.mode ?? 0) & 0o111) !== 0 ? 0o755 : 0o644;
       const ws = createWriteStream(target, preserveLinks ? { flags: "wx", mode } : { mode });
-      opened.push(ws);
+      pending.add(ws);
+      ws.once("close", () => pending.delete(ws));
       ws.on("error", (err) => {
         writeError ??= err;
       });
       for await (const chunk of entry.body) {
-        unpackedBytes += chunk.byteLength;
-        capCheck();
+        if (writeError !== null) throw writeError;
+        charge(chunk.byteLength);
         if (isManifest) manifestChunks?.push(chunk.slice());
-        await writeChunk(ws, chunk, () => writeError);
+        if (!ws.write(chunk)) await waitForDrain(ws, () => writeError);
       }
       ws.end();
     }
-    await Promise.all(opened.map(closedOf));
+    await Promise.all(Array.from(pending, waitForClose));
     if (writeError !== null) throw writeError;
     if (preserveLinks) {
       await verifyExtractedSymlinks(trackedSymlinks, resolvedDest, rootLabel, allowedRoots);
     }
   } catch (err) {
-    for (const ws of opened) ws.destroy();
-    fileStream.destroy();
-    await Promise.all([...opened, fileStream].map(closedOf));
+    for (const ws of pending) ws.destroy();
+    await Promise.all([closeInput(fileStream), ...Array.from(pending, waitForClose)]);
     if (!sawValidEntry && isNoEntries(err)) throw checksumError();
     throw mapTarError(err, gzipped);
   }
-  fileStream.destroy();
-  await closedOf(fileStream);
+  await closeInput(fileStream);
   if (!sawValidEntry && size > 0) throw checksumError();
   return {
     manifestText: manifestChunks === null ? null : Buffer.concat(manifestChunks).toString("utf8"),
@@ -906,7 +904,6 @@ export async function readTarballPackageJson(filePath: string): Promise<string |
   } catch (err) {
     throw mapTarError(err, gzipped);
   } finally {
-    fileStream.destroy();
-    await closedOf(fileStream);
+    await closeInput(fileStream);
   }
 }
