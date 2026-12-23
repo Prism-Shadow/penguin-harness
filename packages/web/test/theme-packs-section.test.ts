@@ -20,6 +20,7 @@
  */
 import { createElement as h } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router";
 import type { MeResponse, ThemePackDto } from "@prismshadow/penguin-server/api";
 import { BUILTIN_PACKS, builtinPack, toastStore, type ThemeId } from "@prismshadow/penguin-ui";
 import { THEME_STORAGE_KEYS } from "@prismshadow/penguin-ui/boot";
@@ -151,7 +152,11 @@ const shell = (page: () => ReturnType<typeof h>) =>
     h(
       AuthProvider,
       null,
-      h(ThemeProvider, null, h(BackgroundProvider, null, h(SignedIn, null, page()))),
+      h(
+        ThemeProvider,
+        null,
+        h(BackgroundProvider, null, h(SignedIn, null, h(MemoryRouter, null, page()))),
+      ),
     ),
   );
 

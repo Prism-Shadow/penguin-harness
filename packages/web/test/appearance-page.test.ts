@@ -10,6 +10,7 @@
  */
 import { createElement as h, useState } from "react";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router";
 import { THEME_STORAGE_KEYS } from "@prismshadow/penguin-ui/boot";
 import { AppearancePage } from "@prismshadow/penguin-library-setting/web/appearance-page";
 import { remember, toRestore } from "@prismshadow/penguin-library-setting/web/lib/look-undo";
@@ -21,7 +22,7 @@ import { BackgroundProvider } from "../src/state/background";
 import { LocaleProvider } from "../src/state/locale";
 import { ThemeProvider, useTheme } from "../src/state/theme";
 import { ADMIN_ME } from "./helpers/admin-settings";
-import { button, click, mount, run, unmountAll, waitFor } from "./helpers/dom";
+import { button, click, mount, unmountAll, waitFor } from "./helpers/dom";
 import { apiError, json, stubFetch } from "./helpers/fetch";
 import { SignedIn } from "./helpers/signed-in";
 
@@ -63,7 +64,7 @@ async function open() {
     if (req.path === "/api/themes") return json({ themes: [] });
     return apiError(404, "not_found");
   });
-  const page = h(BackgroundProvider, null, h(SignedIn, null, h(Pane)));
+  const page = h(BackgroundProvider, null, h(SignedIn, null, h(MemoryRouter, null, h(Pane))));
   await mount(h(LocaleProvider, null, h(AuthProvider, null, h(ThemeProvider, null, page))));
   await waitFor(() => document.querySelector("[role=radiogroup]") !== null);
 }
@@ -129,7 +130,7 @@ describe("the Appearance page", () => {
       expect(checked, name).toHaveLength(1);
     }
     await pick(T.terminalTheme, T.themeDark);
-    expect(stored("terminal")).toBe("dark");
+    expect(localStorage.getItem("penguin.terminal.theme")).toBe("dark");
   });
 
   it("has a step for each text size and says the size by name", async () => {
@@ -161,7 +162,7 @@ describe("the Appearance page", () => {
     await open();
     await pick(T.colorMode, T.themeDark);
     expect(undo().disabled).toBe(false);
-    await run(() => pick(T.colorMode, T.themeLight));
+    await pick(T.colorMode, T.followSystem);
     expect(undo().disabled).toBe(true);
   });
 });
