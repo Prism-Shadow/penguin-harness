@@ -49,16 +49,23 @@ async function openAppearance(page, width, size = "m") {
   await page.setViewportSize({ width, height: 844 });
   await page.goto(appearance + "&size=" + size);
   await page.locator("html[data-gallery-ready]").waitFor();
-  await expect(page.locator("#appearance-theme-select")).toBeVisible();
+  await expect(themes(page)).toBeVisible();
 }
+
+/** Import, export and removal are on a page of their own behind the last row. */
+async function openThemePacks(page) {
+  await page.locator('[data-settings-anchor="theme-packs"]').click();
+  await expect(page.locator("[data-pack-id]")).toHaveCount(5);
+}
+
+const themes = (page) => page.getByRole("radiogroup", { name: "Theme", exact: true });
 
 test("Appearance loads the imported theme, its accent and a font override", async ({ page }) => {
   await openAppearance(page, 390);
-  const trigger = page.locator("#appearance-theme-select");
+  const group = themes(page);
   const token = (name) =>
-    trigger.evaluate((node, name) => getComputedStyle(node).getPropertyValue(name).trim(), name);
-  await trigger.click();
-  await page.getByRole("option", { name: "Paper", exact: true }).click();
+    group.evaluate((node, name) => getComputedStyle(node).getPropertyValue(name).trim(), name);
+  await group.getByRole("radio", { name: "Paper", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "paper");
   await expect.poll(() => token("--background")).toBe("#f6f1e7");
   await page
@@ -66,27 +73,30 @@ test("Appearance loads the imported theme, its accent and a font override", asyn
     .last()
     .click();
   await expect.poll(() => token("--primary")).toBe("#2c4f9e");
-  await page.getByRole("combobox", { name: "Fonts · Latin", exact: true }).click();
-  await page.getByRole("option", { name: "Mona Sans", exact: true }).click();
+  await page
+    .getByRole("radiogroup", { name: "Latin font", exact: true })
+    .getByRole("radio", { name: "Mona Sans", exact: true })
+    .click();
   await expect.poll(() => token("--font-sans")).toContain("Mona Sans");
-  await expect(trigger).toHaveCSS("font-family", /Mona Sans/);
+  await expect(group).toHaveCSS("font-family", /Mona Sans/);
 });
 
 test("Appearance keeps pack names and choices readable at 320 px and XL text", async ({ page }) => {
   await openAppearance(page, 320, "xl");
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   await expect(page.locator("html")).toHaveCSS("font-size", "20px");
-  const names = page.locator("[data-pack-id]");
-  await expect(names).toHaveCount(5);
-  await names.last().scrollIntoViewIfNeeded();
-  const clips = await page
-    .locator('[data-pack-id], [data-slot="segmented-item"], [data-slot="item-title"]')
-    .evaluateAll((nodes) =>
-      nodes
-        .filter((n) => n.scrollWidth > n.clientWidth + 1 || n.clientWidth < 1)
-        .map((n) => n.textContent),
-    );
-  expect(clips).toEqual([]);
+  const clips = (names) =>
+    page
+      .locator(names)
+      .evaluateAll((nodes) =>
+        nodes
+          .filter((n) => n.scrollWidth > n.clientWidth + 1 || n.clientWidth < 1)
+          .map((n) => n.textContent),
+      );
+  await expect(themes(page).getByRole("radio")).toHaveCount(5);
+  expect(await clips('[role="radiogroup"] label > span, [data-slot="item-title"]')).toEqual([]);
+  await openThemePacks(page);
+  expect(await clips('[data-pack-id], [data-slot="item-title"]')).toEqual([]);
 });
 
 for (const width of [390, 1440]) {
@@ -96,6 +106,7 @@ for (const width of [390, 1440]) {
       "px",
     async ({ page }) => {
       await openAppearance(page, width);
+      await openThemePacks(page);
       const button = page.getByRole("button", { name: /choose file/i });
       const choose = page.waitForEvent("filechooser");
       await button.click();

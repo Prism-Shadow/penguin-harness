@@ -40,6 +40,7 @@ import {
 } from "../src/tokens";
 import type { ThemeId, ThemePackManifest } from "../src/tokens";
 import {
+  SCOPED_ROOT,
   THEMES_DIR,
   accentProblems,
   analyzeFile,
@@ -211,6 +212,20 @@ function manifestProblems(pack: ThemePackManifest): string[] {
   }
   return problems;
 }
+
+describe("a theme inside an element", () => {
+  // Settings draws a small picture of each theme in that theme's own values, on a page that wears
+  // another: a value rule on the page's root alone would leave the picture in the page's colours.
+  it.each(packFolders())("%s: every rule that sets tokens also holds in a scope", (id) => {
+    const onRootOnly = readPackSources(join(THEMES_DIR, id)).flatMap(({ file, css }) =>
+      parseCssRules(css)
+        .filter((rule) => rule.declarations.some(({ name }) => name.startsWith("--ui-")))
+        .filter((rule) => !rule.selector.startsWith(SCOPED_ROOT))
+        .map((rule) => `${file} line ${rule.line}: ${rule.selector}`),
+    );
+    expect(onRootOnly).toEqual([]);
+  });
+});
 
 describe("the contract itself", () => {
   it("lists each name once, every one a --ui-* custom property", () => {
