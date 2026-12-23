@@ -19,9 +19,12 @@ import type { AgentAuthor, SemanticIdSuggestReason } from "@prismshadow/penguin-
 import { setWebLocale } from "@prismshadow/penguin-web-plugin/host";
 import { cjk } from "./zh-spacing";
 
-/** A wait as its sentence says it: seconds up to two minutes, then minutes, then hours. */
+/**
+ * A wait as its sentence says it: seconds up to two minutes, then minutes, then hours. What isn't a
+ * number reads as seconds: a countdown asks with `NaN` for the place of its seconds.
+ */
 const waitOf = (s: number): string =>
-  s < 120 ? `${s} 秒` : s < 7200 ? `${Math.ceil(s / 60)} 分钟` : `${Math.ceil(s / 3600)} 小时`;
+  s >= 7200 ? `${Math.ceil(s / 3600)} 小时` : s >= 120 ? `${Math.ceil(s / 60)} 分钟` : `${s} 秒`;
 
 export const zh = {
   appName: "PenguinHarness",

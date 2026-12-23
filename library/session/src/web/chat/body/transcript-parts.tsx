@@ -431,7 +431,14 @@ export function CountdownText({
   // no sentence holds otherwise: the count of attempts beside them may read the same.
   const [before = "", after] = sentence(NaN).split("NaN");
   const [digits] = useState(() => String(seconds).length);
-  if (after === undefined) return <span>{sentence(seconds)}</span>;
+  const said = sentence(seconds);
+  // Seconds ticking in their place have to read as the sentence does: a long wait names minutes.
+  if (said !== `${before}${seconds}${after}`)
+    return (
+      <span data-retry-countdown="" aria-live="off">
+        {said}
+      </span>
+    );
   return (
     <span data-retry-countdown="" aria-live="off">
       {before}

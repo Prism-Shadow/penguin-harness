@@ -9,6 +9,8 @@
  *   wait to skip), and in the sentence only the count and its end change.
  * - Given the provider asked for the wait, the line says so while it waits, and once the run ended on
  *   it, when to come back; given the wait is the ladder's own, it does not.
+ * - Given a wait, the notice as drawn says the time that is left in the unit its sentence names, and
+ *   gives the seconds a place of their own while they are what counts.
  * - Given something came of the attempt, it records that it was sent again and offers nothing.
  * - Given the ladder ended the run, it says what happened, how often it was tried (after one, not)
  *   and what to do, with the help for it (failure-help.test.ts).
@@ -18,7 +20,10 @@
  * - Given a fatal error, it says what happened and what to do; the provider's words only where
  *   nobody can say what happened.
  */
-import { describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CountdownText } from "@prismshadow/penguin-library-session/web/chat/body/transcript-parts";
 import {
   llmErrorNotice,
   requestNotice,
@@ -75,6 +80,8 @@ const lineIn = (
     };
   });
 
+afterEach(() => vi.useRealTimers());
+
 describe("a retry ladder's line", () => {
   it("counts down to the next attempt of the ceiling, and offers the caller's two presses", () => {
     const onRetryNow = vi.fn();
@@ -119,6 +126,30 @@ describe("a retry ladder's line", () => {
       "Attempt 3 is running.",
       "Attempt 4 starts in 23 s.",
     ]);
+  });
+
+  it.each([
+    ["zh", 2, "第 3 次尝试将在 2 秒后开始。", true],
+    ["en", 2, "Attempt 3 starts in 2 s.", true],
+    ["zh", 119, "第 3 次尝试将在 119 秒后开始。", true],
+    ["en", 119, "Attempt 3 starts in 119 s.", true],
+    ["zh", 445, "第 3 次尝试将在 8 分钟后开始。", false],
+    ["en", 445, "Attempt 3 starts in 8 min.", false],
+    ["zh", 10_000, "第 3 次尝试将在 3 小时后开始。", false],
+    ["en", 10_000, "Attempt 3 starts in 3 h.", false],
+  ] as const)("is drawn as its sentence says it: %s, %i s", (lang, seconds, end, inPlace) => {
+    vi.useFakeTimers({ now: NEXT_AT - seconds * 1000 });
+    const drawn = inLang(lang, () =>
+      renderToStaticMarkup(
+        createElement(CountdownText, {
+          sentence: requestNotice(ladder(), NEXT_AT, {}).countdown!,
+          seconds,
+          wait: NEXT_AT,
+        }),
+      ),
+    );
+    expect(drawn.replace(/<[^>]*>/g, "").slice(-end.length)).toBe(end);
+    expect(drawn.includes(`>${seconds}<`)).toBe(inPlace);
   });
 
   it("says when it is the provider that asks to wait, and for how long", () => {
