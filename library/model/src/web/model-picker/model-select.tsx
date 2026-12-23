@@ -92,6 +92,7 @@ export function ModelCatalogSelect({
   onOpenModels,
   suffix,
   header,
+  held,
 }: {
   models: ModelInfo[];
   /** Currently selected (provider, modelId) pair; null = not yet chosen. */
@@ -105,6 +106,8 @@ export function ModelCatalogSelect({
   suffix?: string;
   /** "plain": a control above the list (the thinking level's), given the popup's close. */
   header?: (close: () => void) => ReactNode;
+  /** Why no other model can be chosen now: the menu opens and says so, with its models off. */
+  held?: string;
   /** What the trigger reads while nothing is picked, where "nothing" is itself a choice. */
   emptyLabel?: string;
   title?: string;
@@ -218,6 +221,7 @@ export function ModelCatalogSelect({
           value={value}
           {...(defaultModel !== undefined ? { defaultModel } : {})}
           {...(onOpenModels !== undefined ? { onOpenModels } : {})}
+          {...(held !== undefined ? { held } : {})}
           {...(clearLabel !== undefined ? { clearLabel } : {})}
           {...(onClear
             ? {

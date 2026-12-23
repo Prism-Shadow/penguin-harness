@@ -114,7 +114,8 @@ async function conversation(page, lang, { displayName } = {}) {
 /** What is wrong with the box and its row as drawn now, with the gauge at each figure. */
 const look = (page, gauges) =>
   page.evaluate(async (gauges) => {
-    const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+    // After the frame is painted: the row takes in a new width between the frame's script and that.
+    const frame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
     // Between a phone's shell and a window's the page is built again.
     let pane;
     for (let tries = 0; tries < 600; tries++) {
@@ -260,7 +261,14 @@ for (const lang of ["zh", "en"]) {
     // The panel is half the window at most, so each window shows a part of the column's range.
     for (const window of [1600, 1240]) {
       await page.setViewportSize({ width: window, height: 800 });
-      const at = await edge.boundingBox();
+      let at;
+      await expect
+        .poll(async () => {
+          const was = at?.x;
+          at = await edge.boundingBox();
+          return at !== null && at.x === was;
+        }, "the panel's edge has come to rest")
+        .toBe(true);
       const y = at.y + at.height / 2;
       await page.mouse.move(at.x + at.width / 2, y);
       await page.mouse.down();
