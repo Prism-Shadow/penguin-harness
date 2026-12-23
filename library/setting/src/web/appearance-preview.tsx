@@ -70,6 +70,9 @@ function useStuck() {
   return { held, stuck };
 }
 
+/** How far down the window's picture the preview looks, by the picture's own alignment. */
+const PART: Readonly<Record<string, string>> = { top: "0%", center: "50%", bottom: "100%" };
+
 export function AppearancePreview({
   label,
   stage,
@@ -80,6 +83,7 @@ export function AppearancePreview({
 }) {
   const { image, settings } = useBackground();
   const { held, stuck } = useStuck();
+  const share = PART[settings.position.split(" ")[1] ?? "center"] ?? "50%";
   return (
     <div
       ref={held}
@@ -102,11 +106,16 @@ export function AppearancePreview({
       >
         {image !== null && (
           <div className="absolute inset-0 bg-background [container-type:size]">
-            {/* As wide as the window and made smaller as a whole, so a picture that keeps its own
-                size, or repeats, is as large beside the preview as it is beside the app. */}
+            {/* The window's own picture, made smaller as a whole, so it is as large beside the
+                preview as beside the app in every mode. The preview is lower than the window: of
+                the picture's height it shows the part the picture is aligned to. */}
             <div
-              className="h-[calc(100cqh/var(--shrink))] w-screen origin-top-left scale-(--shrink) [--shrink:tan(atan2(100cqw,100vw))]"
-              style={backgroundStyle(image, settings)}
+              className="absolute h-[max(100vh,calc(100cqh/var(--shrink)))] w-screen origin-top-left scale-(--shrink) [--shrink:tan(atan2(100cqw,100vw))]"
+              style={{
+                ...backgroundStyle(image, settings),
+                top: share,
+                translate: `0 calc(-1 * ${share} * var(--shrink))`,
+              }}
             />
           </div>
         )}
