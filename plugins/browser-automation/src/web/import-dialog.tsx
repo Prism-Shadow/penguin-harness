@@ -6,7 +6,7 @@
  * all worded here from the server's codes. The browser imported from is only read.
  */
 import { browserState } from "./browser-store";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import type {
   BuiltinBrowserImportResult,
   BuiltinBrowserImportSource,
@@ -92,6 +92,18 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
     };
   }, [open]);
 
+  // The list comes after the dialog has opened: the focus goes to the browser chosen, or to the one
+  // button there is, unless the person has moved it meanwhile.
+  const contentRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const content = contentRef.current;
+    if (sources === null || content === null || document.activeElement !== content) return;
+    const chosen =
+      content.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]') ??
+      content.querySelector<HTMLElement>('[data-slot="dialog-footer"] button');
+    chosen?.focus({ preventScroll: true });
+  }, [sources]);
+
   const source = sources?.find((s) => s.id === sourceId) ?? null;
   const extensionSource = sources?.find((s) => s.via === "extension") ?? null;
   const request = importRequest(source, { cookies, history, domains });
@@ -171,7 +183,7 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
         if (!next && !running) onClose();
       }}
     >
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent ref={contentRef} className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{S.builtinBrowser.importTitle}</DialogTitle>
           {result === null && <DialogDescription>{S.builtinBrowser.importIntro}</DialogDescription>}

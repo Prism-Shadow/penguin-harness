@@ -195,7 +195,7 @@ A dialog opened from inside a sheet draws no second scrim. The sheet dims instea
 
 ### Initial Focus
 
-**This differs from shadcn/ui.** A sheet opens with focus on its first control outside the footer, or on its close button, so pressing Enter right away never confirms. To focus something else, pass `initialFocus` a ref; pass `false` to keep focus on the trigger.
+**This differs from shadcn/ui.** A sheet opens with focus on its first control outside the footer, or on the sheet itself, so pressing Enter right away never confirms. To focus something else, pass `initialFocus` a ref; pass `false` to keep focus on the trigger.
 
 ```tsx
 import * as React from "react"
