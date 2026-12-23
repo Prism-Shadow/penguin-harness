@@ -3,11 +3,9 @@
  * historical Session (Workspace deleted / Model removed from config / Trace
  * missing session_meta) all collapse into HttpError(409, session_unrecoverable),
  * preserving the original core message instead of bubbling up as a 500, and saying in its
- * details what is wrong with a Workspace that can't be reached. A Trace file that a server created
- * and died before writing to is no Trace. A Session rebuilt
+ * details what is wrong with a Workspace that can't be reached. A Trace file in which no context
+ * has begun is no Trace. A Session rebuilt
  * without a Trace keeps its row's id, and records the source this process knows, else the one
- * its row stands for (`company` on the organization runtime's `org` row, `api` on the Agent
- * API's `api` row), else core's default.
  */
 import fs from "node:fs/promises";
 import path from "node:path";

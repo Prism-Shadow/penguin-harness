@@ -12,4 +12,4 @@ A server that ended between creating a Trace file and writing its first record l
 
 - The conversation goes on from the Trace file before it. Without one, it starts afresh under the same id.
 - The same holds for a file whose first line was cut off, for example by a full disk.
-- Conversations that are already in this state work again.
+- Conversations that are already in this state work again, also those in which another version of the server has since closed the open Task in the empty file.

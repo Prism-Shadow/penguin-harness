@@ -5,6 +5,7 @@ export type { WriterOptions } from "./writer.js";
 export type { UnsavedReason, UnsavedTrace } from "./unsaved.js";
 export {
   findLatestTraceFile,
+  holdsContext,
   latestSessionId,
   parseTraceLines,
   parseTraceTolerant,

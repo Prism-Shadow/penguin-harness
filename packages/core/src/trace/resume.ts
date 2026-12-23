@@ -236,9 +236,8 @@ export interface LocatedTraceFile {
  * `<index>` is zero-padded to at least 3 digits: `001`..`999`, `1000`, …); returns null if no
  * match is found.
  *
- * A file without one complete line is passed over: the process that created it ended before its
- * first record was in. No context has begun there, so the Session goes on from the file before
- * it, or as one that has no Trace yet.
+ * A file in which no context has begun is passed over ({@link holdsContext}): the Session goes on
+ * from the file before it, or as one that has no Trace yet.
  */
 export async function findLatestTraceFile(
   tracesDir: string,
@@ -253,19 +252,38 @@ export async function findLatestTraceFile(
     }
   }
   found.sort((a, b) => b.index - a.index);
-  for (const file of found) if (await holdsLine(file.path)) return file;
+  for (const file of found) if (await holdsContext(file.path)) return file;
   return null;
 }
 
-/** Whether a file has one complete line. One that cannot be read counts: its reader says why. */
-async function holdsLine(path: string): Promise<boolean> {
+/**
+ * Whether a context has begun in a Trace file. None has when the process that created the file
+ * ended before the first record was in: the file is empty or ends within its first line. It may
+ * also hold the close of the Task that was open then, which older servers wrote there. A file that
+ * cannot be read counts as one that has: its reader says why.
+ */
+export async function holdsContext(path: string): Promise<boolean> {
+  let rest = "";
   try {
-    for await (const chunk of createReadStream(path)) {
-      if ((chunk as Buffer).includes(0x0a)) return true;
+    for await (const chunk of createReadStream(path, "utf8")) {
+      const lines = (rest + (chunk as string)).split("\n");
+      rest = lines.pop()!;
+      if (lines.some(isContextRecord)) return true;
     }
-    return false;
+    return isContextRecord(rest);
   } catch {
     return true;
+  }
+}
+
+/** Whether a line is a record, and not one of the two that close a Task. */
+function isContextRecord(line: string): boolean {
+  try {
+    const record = JSON.parse(line) as AmspRecord;
+    const { type } = record.payload as { type?: string };
+    return !isEventMessage(record) || (type !== "abort" && type !== "task_end");
+  } catch {
+    return false;
   }
 }
 
