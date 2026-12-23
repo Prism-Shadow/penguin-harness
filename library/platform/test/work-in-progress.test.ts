@@ -5,6 +5,8 @@
  * - Given Sessions at rest, loaded or not, it is nothing.
  * - Given a Session answering with a message waiting behind it, it is one chat and one message, and
  *   once both have run it is nothing again.
+ * - Given what waits is the server's own (an organization's trigger), it is no message; a person's
+ *   message with a switch's context behind it is one.
  * - Given a Session at rest that left a subagent working or a command running, the subagent counts
  *   as a chat still working and the command as a command; one that has ended counts as neither.
  */
@@ -53,10 +55,10 @@ const adopt = (over: Parameters<typeof fakeSession>[1] = {}) => {
   return row.sessionId;
 };
 
-const text = (value: string): AmspRecord => ({
+const text = (value: string, sender?: "server" | "harness"): AmspRecord => ({
   timestamp: "2026-12-22T00:00:00.000Z",
   type: "model_msg",
-  payload: { type: "text", role: "user", text: value },
+  payload: { type: "text", role: "user", text: value, ...(sender ? { sender } : {}) },
 });
 
 it("is nothing while every Session rests", () => {
@@ -83,6 +85,28 @@ it("is the answer in progress and the message behind it, until both have run", a
   ends[1]!();
   await waitFor(() => manager.statusOf(id) === "idle");
   expect(manager.workInProgress()).toEqual(NOTHING);
+});
+
+it("counts the messages of a person, not what the server sends for itself", async () => {
+  const ends: Array<() => void> = [];
+  const id = adopt({
+    run: async function* () {
+      await new Promise<void>((resolve) => ends.push(resolve));
+      yield* [];
+    },
+    runUserPromptHook: async () => ({ context: "the switch's context" }),
+  });
+  await manager.startTask(id, [text("first")]);
+  await manager.startTask(id, [text("a trigger", "server")], { queueIfBusy: true });
+  expect(manager.workInProgress()).toEqual({ chats: 1, messages: 0, commands: 0 });
+  await manager.startTask(id, [text("second")], { queueIfBusy: true, promptHooks: ["plan"] });
+  expect(manager.workInProgress()).toEqual({ chats: 1, messages: 1, commands: 0 });
+
+  for (let run = 1; run <= 3; run++) {
+    await waitFor(() => ends.length === run);
+    ends[run - 1]!();
+  }
+  await waitFor(() => manager.statusOf(id) === "idle");
 });
 
 it("is what a Session left working in the background, not what has ended there", () => {

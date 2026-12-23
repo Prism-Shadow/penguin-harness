@@ -690,6 +690,7 @@
 @source inline("overflow-hidden");
 @source inline("overflow-visible");
 @source inline("overflow-x-auto");
+@source inline("overflow-x-clip");
 @source inline("overflow-x-hidden");
 @source inline("overflow-y-auto");
 @source inline("overflow-y-hidden");
@@ -711,6 +712,7 @@
 @source inline("place-items-center");
 @source inline("placeholder-shown:text-ellipsis");
 @source inline("placeholder:text-muted-foreground");
+@source inline("pointer-coarse:opacity-100");
 @source inline("pointer-events-auto");
 @source inline("pointer-events-none");
 @source inline("ps-3");

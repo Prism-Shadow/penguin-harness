@@ -140,8 +140,8 @@ export function useUpdateBadges(eager = false, admin = false): UpdateBadges {
       : []),
   ]);
   if (pluginsNote !== null) navNotes["/plugins"] = pluginsNote;
-  if (models !== null)
-    navNotes["/models"] = update(S.todo.presetUpdates(models.count), models.count);
+  // One button adds them all (badgeCount).
+  if (models !== null) navNotes["/models"] = update(S.todo.presetUpdates(models.count), 1);
   if (errors !== null)
     navNotes["/usage"] = waiting(S.todo.unexpectedErrors(errors.count), errors.count);
 

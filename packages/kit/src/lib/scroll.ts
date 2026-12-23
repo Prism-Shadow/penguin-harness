@@ -117,6 +117,35 @@ type OverflowJob = {
   update?: (axes: string) => void
   last: string | null
   fadeAxis: FadeAxis
+  /** Its content's width at the last look, and when it was first too wide. */
+  across: number
+  wrapped: number
+}
+
+/**
+ * A table that scrolls keeps its long cells on one line (`data-cell-line`), and is wider for it.
+ * Whether it fits again is asked without the mark: once its box has the room the wrapped cells
+ * took, or its content got narrower.
+ */
+function lookAt(job: OverflowJob) {
+  const { el, last } = job
+  let axes = overflowAxes(el)
+  let across = el.scrollWidth
+  const over = axes.includes("x")
+  if (over && !last?.includes("x")) job.wrapped = across
+  else if (
+    over &&
+    (el.clientWidth + 1 >= job.wrapped || across < job.across) &&
+    el.querySelector("[data-cell-line]")
+  ) {
+    el.setAttribute("data-overflow", "none")
+    axes = overflowAxes(el)
+    job.wrapped = el.scrollWidth
+    if (axes.includes("x")) el.setAttribute("data-overflow", axes)
+    else across = 0
+  }
+  job.across = across
+  return axes
 }
 const overflowJobs = new WeakMap<HTMLElement, OverflowJob>()
 const pendingOverflow = new Set<OverflowJob>()
@@ -130,7 +159,7 @@ function runOverflowJobs(jobs: Iterable<OverflowJob>) {
   for (const job of jobs) {
     if (!job.el.isConnected) continue
     if (job.update) {
-      const axes = overflowAxes(job.el)
+      const axes = lookAt(job)
       if (axes !== job.last) attrResults.push([job, axes])
     }
     fadeResults.push(readFadeSnapshot(job.el, job.fadeAxis))
@@ -201,9 +230,10 @@ function observeOverflow(
   trackedFadeAxes.set(el, fadeAxis)
   const hasNativeRO =
     typeof ResizeObserver !== "undefined" && String(ResizeObserver).includes("[native code]")
+  const job: OverflowJob = { el, update, last: null, fadeAxis, across: 0, wrapped: 0 }
   if (!hasNativeRO) {
     const run = () => {
-      if (update) update(overflowAxes(el))
+      if (update) update((job.last = lookAt(job)))
       syncScrollFade(el, fadeAxis)
     }
     run()
@@ -226,7 +256,6 @@ function observeOverflow(
       mutation.disconnect()
     }
   }
-  const job: OverflowJob = { el, update, last: null, fadeAxis }
   overflowJobs.set(el, job)
   const ro = getSharedOverflowRO()!
   const observed = new Set<Element>([el])

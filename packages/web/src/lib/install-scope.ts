@@ -125,6 +125,12 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "exact",
+    key: "penguin.takesBackAs",
+    scope: "browser",
+    why: "A random name this browser takes returned messages under, so that two devices do not take the same one; it says nothing about a server.",
+  },
+  {
+    kind: "exact",
     key: "penguin.theme",
     scope: "browser",
     why: "Colour-scheme choice for this browser; names nothing on the server.",

@@ -17,14 +17,18 @@
  * - A conversation that rises past what is on screen moves none of it, on any frame.
  * - The search finds a conversation the list never loaded, and says so when there is none.
  * - A conversation that finishes while the reader is elsewhere goes from the turning ring to a
- *   check with a name and a heavier title, both gone once it is opened; its row never moves.
+ *   message mark with a name and a heavier title, both gone once it is opened; its row never moves.
  * - No row changes its place for a start, and none moves at all while the pointer is on the list: with
  *   the folders or the Agents as groups, during a drag, and with a modifier key pressed.
  * - The phone's drawer opens without a hint over the rows.
+ * - Under a finger, on a phone and on a tablet, every row and button of the list is 40 px, none over
+ *   another, and a row's menu button shows without a hover.
  * - A conversation keeps its place while it runs, and no row changes place under the pointer: what
  *   has risen or come meanwhile shows once the pointer has left the sidebar, and what was archived
  *   elsewhere goes then. The search finds a conversation that still waits.
  * - A row that rises from the top of a scrolled list leaves the others where they are.
+ * - A conversation opened from elsewhere shows its row, as its folder opens or in one step without
+ *   motion, whatever stands below that folder.
  */
 import { test, expect, request } from "@playwright/test";
 import { mkdir, mkdtemp } from "node:fs/promises";
@@ -239,6 +243,39 @@ test("the list's icons stand on one line and grow with the text", async ({ page 
     expect(seen.xl[kind][0].width / seen.m[kind][0].width, kind).toBeCloseTo(1.25, 1);
 });
 
+test("App Center's name comes before its count", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openList(page, { lang: "en", textSize: "xl" });
+  // A new Project has models to add.
+  const count = sidebarOf(page).locator("[data-nav-count]");
+  await expect(count).toHaveText(/^\d+ (updates?|waiting)$/);
+  const box = await page.getByRole("separator").first().boundingBox();
+  await page.mouse.move(box.x + box.width / 2, 400);
+  await page.mouse.down();
+  const seen = [];
+  for (let width = 400; width >= 200; width -= 8) {
+    await page.mouse.move(width, 400);
+    await page.waitForTimeout(100);
+    seen.push(
+      await count.evaluate((el) => {
+        const item = el.closest('[data-sidebar="menu-item"]');
+        const { top } = el.getBoundingClientRect();
+        const name = [...item.querySelectorAll("span")].findLast(
+          (at) => at.textContent === "App Center",
+        );
+        return {
+          cut: name.scrollWidth > name.clientWidth,
+          shows: top < item.getBoundingClientRect().bottom - 6,
+        };
+      }),
+    );
+  }
+  await page.mouse.up();
+  expect(seen.filter(({ cut }) => cut)).toEqual([]);
+  expect(seen[0].shows, "with room").toBe(true);
+  expect(seen.at(-1).shows, "without").toBe(false);
+});
+
 test("a folder's path is read beside the sidebar", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openList(page);
@@ -323,6 +360,49 @@ test("what is clicked stays where it is as its folder closes or gets shorter", a
   await expect(button).toHaveAttribute("aria-expanded", "true");
 });
 
+test("a list left too short to hold what was clicked goes up in one glide", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openList(page);
+  await page.evaluate(() => localStorage.setItem("penguin.sidebarGroupMode", "time"));
+  await page.reload();
+  await expect(rowsOf(page)).toHaveCount(FIRST_PAGE);
+  await page.waitForTimeout(800);
+  const list = sidebarOf(page).locator('[data-slot="sidebar-content"]');
+  const more = list.locator("[data-list-more]").last();
+  await more.getByRole("button", { name: /展开其余/ }).click();
+  await expect(rowsOf(page)).toHaveCount(MANY + 6);
+  const less = more.getByRole("button", { name: "收起" });
+  await less.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(600);
+  const box = await less.boundingBox();
+  await list.evaluate((el) => {
+    const seen = (window.__seen = []);
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      const row = el.querySelector("[data-session-id]");
+      const button = [...el.querySelectorAll("[data-list-more]")].at(-1);
+      const top = (at) => at.getBoundingClientRect().top;
+      seen.push([el.querySelectorAll("[data-session-id]").length, top(row), top(button)]);
+      requestAnimationFrame(() => channel.port2.postMessage(0));
+    };
+    channel.port2.postMessage(0);
+  });
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(rowsOf(page)).toHaveCount(FIRST_PAGE);
+  await page.waitForTimeout(900);
+  const all = await page.evaluate(() => window.__seen);
+  const seen = all.filter(([rows]) => rows === FIRST_PAGE);
+  const before = all.filter(([rows]) => rows !== FIRST_PAGE).at(-1)[2];
+  // The button sets out from where it was clicked, and the rows come up with it.
+  expect(Math.abs(seen[0][2] - before)).toBeLessThan(12);
+  expect(before - seen.at(-1)[2]).toBeGreaterThan(40);
+  for (const at of [1, 2]) {
+    const steps = seen.slice(1).map((frame, i) => frame[at] - seen[i][at]);
+    expect(Math.max(...steps), "in one direction").toBeLessThanOrEqual(0.5);
+    expect(steps.filter((by) => by < -0.5).length, "over several frames").toBeGreaterThan(3);
+  }
+});
+
 test("the last folder stays under the pointer however often it is clicked", async ({ page }) => {
   // So low that this folder alone fills the view at the list's end, with its row pinned.
   await page.setViewportSize({ width: 1280, height: 360 });
@@ -337,6 +417,29 @@ test("the last folder stays under the pointer however often it is clicked", asyn
     expect(await clickAndFollow(page, button, head)).toBeLessThanOrEqual(1);
     await expect(button).toHaveAttribute("aria-expanded", open);
   }
+
+  // Closed, it stands alone over the room kept under it: the list comes down once the pointer has gone.
+  await clickAndFollow(page, button, head);
+  await head.evaluate((el) => {
+    const seen = (window.__seen = []);
+    const look = () => {
+      seen.push(el.getBoundingClientRect().top);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await page.mouse.move(900, 200);
+  await page.waitForTimeout(1500);
+  const tops = await page.evaluate(() => window.__seen);
+  const steps = tops.slice(1).map((top, i) => top - tops[i]);
+  expect(Math.min(...steps), "in one direction").toBeGreaterThanOrEqual(-0.5);
+  expect(steps.filter((by) => by > 0.5).length, "over several frames").toBeGreaterThan(3);
+  // The list ends at the view's end again, but for its own margin.
+  const under = await head.evaluate((el) => {
+    const view = el.closest('[data-slot="sidebar-content"]');
+    return view.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom;
+  });
+  expect(under).toBeLessThan(48);
 });
 
 test("the search reaches what the list has not loaded", async ({ page }) => {
@@ -392,9 +495,9 @@ test("the phone's drawer opens without a hint over its rows", async ({ page }) =
   await login(page.request, U, P);
   await setAccountPrefs(page.request, { lang: "zh", textSize: "m" });
   await page.goto(`${BASE}/chat`);
-  const open = page.getByRole("button", { name: /^对话/ });
-  await open.focus();
-  await page.keyboard.press("Enter");
+  // The conversation that loads puts the caret into its message box, and would take the key.
+  await expect(page.getByRole("textbox", { name: "消息" })).toBeFocused();
+  await page.getByRole("button", { name: /^对话/ }).press("Enter");
   // The drawer is a dialog; the pinned column is still in the document, hidden.
   await expect(
     page.locator('[data-testid="session-row"]').filter({ visible: true }).first(),
@@ -403,6 +506,60 @@ test("the phone's drawer opens without a hint over its rows", async ({ page }) =
   await page.waitForTimeout(900);
   await expect(page.locator('[data-slot="tooltip-content"]')).toHaveCount(0);
 });
+
+for (const [name, width, height] of [
+  ["a phone", 390, 844],
+  ["a tablet", 1180, 820],
+])
+  test.describe(`under a finger, on ${name}`, () => {
+    test.use({ hasTouch: true, viewport: { width, height } });
+
+    test("each row and each button of the list has 40 px of its own", async ({ page }) => {
+      await login(page.request, U, P);
+      await setAccountPrefs(page.request, { lang: "zh", textSize: "m" });
+      await page.goto(`${BASE}/chat`);
+      if (width < 768) await page.getByRole("button", { name: /^对话/ }).tap();
+      const list = page.locator('[data-sidebar="content"]').filter({ visible: true });
+      const rows = list.locator('[data-testid="session-row"]');
+      await expect(rows).toHaveCount(FIRST_PAGE + 6);
+      const controls = () =>
+        list.evaluate((el) =>
+          [...el.querySelectorAll("button")]
+            .filter((b) => b.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+            .map((b) => {
+              const { x, y, right, bottom } = b.getBoundingClientRect();
+              const row = b.closest("li") ?? b.parentElement;
+              return {
+                name: b.getAttribute("aria-label") ?? b.textContent,
+                action: b.dataset.sidebar === "menu-action",
+                row: [...el.querySelectorAll("li, div")].indexOf(row),
+                box: [x, y, right, bottom],
+              };
+            }),
+        );
+      const shown = await controls();
+      // Every conversation offers its menu without a hover.
+      expect(shown.filter((c) => c.action).length).toBeGreaterThanOrEqual(FIRST_PAGE + 6);
+      const short = shown.filter(({ box: [x, y, r, b] }) => r - x < 39.9 || b - y < 39.9);
+      expect(short, "smaller than a finger").toEqual([]);
+      // A button lies on its own row and beside the row's other buttons.
+      const actions = shown.filter((c) => c.action);
+      const over = actions.flatMap((a, i) =>
+        actions.slice(i + 1).filter((b) => {
+          const [ax, ay, ar, ab] = a.box;
+          const [bx, by, br, bb] = b.box;
+          return ax < br - 0.1 && bx < ar - 0.1 && ay < bb - 0.1 && by < ab - 0.1;
+        }),
+      );
+      expect(over, "over another button").toEqual([]);
+      // The rows a long list draws later hold the place they will take.
+      const box = list.locator("[data-session-rows]").first();
+      const tall = () =>
+        box.evaluate((el) => [el.offsetHeight, parseFloat(getComputedStyle(el).minBlockSize)]);
+      const [height0, reserved] = await tall();
+      expect(Math.abs(height0 - reserved)).toBeLessThan(1);
+    });
+  });
 
 /** Opens a conversation the way a link or another part of the app does: not from the list. */
 const openElsewhere = (page, sessionId) =>
@@ -426,6 +583,7 @@ const openRow = (page) =>
       row: row.textContent,
       above: Math.round(box.top - Math.max(...heads.map((head) => head.bottom))),
       below: Math.round(view.bottom - box.bottom),
+      inView: Math.round(box.top - view.top),
       scrolled: list.scrollTop,
     };
   });
@@ -458,6 +616,130 @@ test("a conversation opened from elsewhere shows its row, and a click moves noth
   );
   await page.waitForTimeout(700);
   expect(await places(page)).toEqual(before);
+});
+
+test("a conversation found by the search shows its row as its folder opens", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 560 });
+  await openList(page);
+  const folder = sidebarOf(page).getByRole("button", { name: "many", exact: true });
+  await folder.click();
+  await expect(rowsOf(page)).toHaveCount(6);
+
+  await sidebarOf(page).getByRole("button", { name: "搜索", exact: true }).click();
+  const palette = page.getByRole("dialog");
+  await palette.getByRole("combobox").pressSequentially(OLDEST);
+  const found = palette.getByRole("option", { name: OLDEST }).first();
+  await expect(found).toBeVisible();
+  // From here on, for every painted frame: where the list is, and whether the folder is opening.
+  await page.evaluate(() => {
+    const list = document.querySelector('[data-sidebar="content"]');
+    const frames = (globalThis.frames = []);
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      const opening = list
+        .getAnimations({ subtree: true })
+        .some((a) => a.transitionProperty === "height" && a.playState === "running");
+      frames.push({ top: list.scrollTop, opening });
+      requestAnimationFrame(() => channel.port2.postMessage(0));
+    };
+    channel.port2.postMessage(0);
+  });
+  await found.click();
+  await expect(folder).toHaveAttribute("aria-expanded", "true");
+  await expect.poll(async () => (await openRow(page)).below).toBeGreaterThan(20);
+  const shown = await openRow(page);
+  expect(shown.row).toContain(OLDEST);
+  expect(shown.above).toBeGreaterThanOrEqual(0);
+  await page.waitForTimeout(700);
+  const frames = await page.evaluate(() => globalThis.frames);
+  const [from, to] = [frames[0].top, frames.at(-1).top];
+  expect(to).toBeGreaterThan(from);
+  const between = ({ top }) => top > from && top < to;
+  expect(
+    frames.some((frame) => frame.opening && between(frame)),
+    "on its way with the folder",
+  ).toBe(true);
+  expect(
+    frames.filter((frame) => !frame.opening && between(frame)),
+    "a stop of its own",
+  ).toEqual([]);
+  const tops = frames.map(({ top }) => top);
+  expect(tops, "never back").toEqual([...tops].sort((a, b) => a - b));
+});
+
+test("without motion too a conversation in a closed folder shows its row", async ({ page }) => {
+  test.setTimeout(180_000);
+  // A folder with more of the list below it, which the reader sees before it opens.
+  const who = `listbelow${process.pid}`;
+  const api = await request.newContext();
+  await provisionAndLogin(api, who, P);
+  await setAccountPrefs(api, { lang: "zh", textSize: "m" });
+  const projectId = await projectOf(api);
+  const root = await mkdtemp(join(tmpdir(), "penguin-list-"));
+  const add = async (folder) => {
+    const res = await api.post(`${BASE}/api/projects/${projectId}/agents/default_agent/sessions`, {
+      data: { workspace: join(root, folder) },
+    });
+    expect(res.ok(), await res.text()).toBeTruthy();
+    return (await res.json()).session.sessionId;
+  };
+  const ids = {};
+  for (const folder of ["low", "middle", "opens"]) {
+    await mkdir(join(root, folder));
+    ids[folder] = [];
+    for (let i = 0; i < FIRST_PAGE + 2; i++) ids[folder].push(await add(folder));
+  }
+  // The one that stays open is in the folder on top, so nothing has to come into view for it.
+  await mkdir(join(root, "top"));
+  const here = await add("top");
+  await api.dispose();
+
+  await login(page.request, who, P);
+  const folder = sidebarOf(page).getByRole("button", { name: "opens", exact: true });
+  const [last, first] = [ids.opens[0], ids.opens.at(-1)];
+  const [low, high] = [
+    { width: 1280, height: 560 },
+    { width: 1440, height: 900 },
+  ];
+  const still = {};
+  for (const [motion, size] of [
+    ["reduce", low],
+    ["reduce", high],
+    ["no-preference", high],
+  ]) {
+    await page.emulateMedia({ reducedMotion: motion });
+    await page.setViewportSize(size);
+    for (const [which, id] of Object.entries({ first, last }))
+      for (const from of ["the top", "the end"]) {
+        await page.goto(`${BASE}/chat/${here}`);
+        await expect(rowsOf(page).first()).toBeVisible();
+        if ((await folder.getAttribute("aria-expanded")) === "true") await folder.click();
+        await expect(folder).toHaveAttribute("aria-expanded", "false");
+        // Longer than the folder takes to close, and than the list takes a scroll for one that goes on.
+        await page.waitForTimeout(700);
+        await page.locator('[data-sidebar="content"]').evaluate((list, end) => {
+          list.scrollTop = end ? list.scrollHeight : 0;
+        }, from === "the end");
+        await page.waitForTimeout(700);
+        await openElsewhere(page, id);
+        await expect(folder).toHaveAttribute("aria-expanded", "true");
+        await page.waitForTimeout(1000);
+        const shown = await openRow(page);
+        const at = `the ${which} one from ${from}, ${size.width}x${size.height}`;
+        if (motion !== "reduce") {
+          // On its way with the folder the list ends where the one step takes it, the row's gap to
+          // the pinned heading included.
+          const off = Math.abs(shown.inView - still[at]);
+          expect.soft(off, `${at}: off its place without motion`).toBeLessThanOrEqual(1);
+          continue;
+        }
+        still[at] = shown.inView;
+        expect.soft(shown.row, at).not.toBeNull();
+        expect.soft(shown.above, `${at}: under the heads`).toBeGreaterThanOrEqual(0);
+        expect.soft(shown.inView, `${at}: under the list's top`).toBeGreaterThanOrEqual(0);
+        expect.soft(shown.below, `${at}: over the list's end`).toBeGreaterThan(20);
+      }
+  }
 });
 
 test("the list stays where the reader is scrolling it", async ({ page }) => {
@@ -588,6 +870,92 @@ test("a row that rises out of a scrolled list leaves the others in their places"
   expect(await place()).toEqual(before);
 });
 
+/**
+ * How far one name lay over the next while `act` was taken up, in the worst frame painted. And
+ * `mixed`: the names whose letters stood on each other's in some frame, both of them legible.
+ */
+async function worstOverlap(page, act) {
+  await page.evaluate(() => {
+    const over = (window.__over = { worst: 0, frames: 0, names: "", raised: 0, mixed: [] });
+    const legible = (el) => {
+      let shown = 1;
+      for (let at = el; at.dataset.sidebar !== "content"; at = at.parentElement)
+        shown *= Number(getComputedStyle(at).opacity);
+      return shown > 0.3;
+    };
+    const letters = () => {
+      const titles = [
+        ...document.querySelectorAll('[data-sidebar="content"] [data-row-part="title"]'),
+      ]
+        .filter((el) => el.getClientRects().length > 0)
+        .map((el) => ({ el, top: el.getBoundingClientRect().top }))
+        .sort((a, b) => a.top - b.top);
+      for (const [i, { el, top }] of titles.entries()) {
+        const next = titles[i + 1];
+        // A line's letters are 14 px high: at 10 the two are plainly on each other.
+        if (!next || next.top - top > 10 || !legible(el) || !legible(next.el)) continue;
+        over.mixed.push(`${el.textContent} on ${next.el.textContent}, ${next.top - top} px`);
+      }
+    };
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+      const names = [
+        ...document.querySelectorAll(
+          '[data-sidebar="content"] :is([data-session-group-head] [data-sidebar="menu-button"], [data-session-id])',
+        ),
+      ].flatMap((el) => {
+        const { top, bottom } = el.getBoundingClientRect();
+        const { opacity, zIndex } = getComputedStyle(el.closest("li"));
+        // One that is fading prints over none, and what is under a raised row makes way.
+        const shows = bottom > top && opacity > 0.5 && zIndex === "auto";
+        return shows ? [{ top, bottom, text: el.textContent, opacity }] : [];
+      });
+      names.sort((a, b) => a.top - b.top);
+      for (const [i, name] of names.entries()) {
+        const by = i > 0 ? Math.round(names[i - 1].bottom - name.top) : 0;
+        if (by <= over.worst) continue;
+        over.worst = by;
+        over.names = JSON.stringify([over.frames, names[i - 1], name]);
+      }
+      letters();
+      over.raised += document.querySelector('[data-sidebar="content"] li[style*="z-index"]')
+        ? 1
+        : 0;
+      over.frames++;
+      if (window.__over === over) requestAnimationFrame(() => channel.port2.postMessage(0));
+    };
+    channel.port2.postMessage(0);
+  });
+  await act();
+  await page.waitForTimeout(600);
+  return page.evaluate(() => {
+    const over = window.__over;
+    window.__over = null;
+    return over;
+  });
+}
+
+test("the keyboard goes up the list to rows that show", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 520 });
+  await openList(page);
+  await rowsOf(page).last().focus();
+  const hidden = [];
+  // Up to the first row's folder: far enough for every row to come up to the pinned headings.
+  for (let stop = 0; stop < 38; stop++) {
+    await page.keyboard.press("Shift+Tab");
+    const under = await page.evaluate(() => {
+      const at = document.activeElement;
+      const { x, y, width, height } = at.getBoundingClientRect();
+      const top = document.elementFromPoint(x + width / 2, y + 2);
+      const end = document.elementFromPoint(x + width / 2, y + height - 2);
+      const shows = (el) => el !== null && (at.contains(el) || el.contains(at));
+      return shows(top) && shows(end) ? null : `${at.getAttribute("aria-label") ?? at.textContent}`;
+    });
+    if (under !== null) hidden.push(`${stop}: ${under}`);
+  }
+  expect(hidden).toEqual([]);
+});
+
 // Last: it adds a conversation to the seeded list.
 test("no row leaves its place for a start, nor under the pointer", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 1200 });
@@ -623,8 +991,16 @@ test("no row leaves its place for a start, nor under the pointer", async ({ page
   await page.waitForTimeout(800);
   expect(await order()).toEqual(before);
 
-  await page.mouse.move(900, 600);
-  await expect.poll(async () => (await order()).slice().sort()).toEqual([came, ...before].sort());
+  // Then the list catches up: one row comes in, one rises, and the folders below make room.
+  const over = await worstOverlap(page, async () => {
+    await page.mouse.move(900, 600);
+    await expect.poll(async () => (await order()).slice().sort()).toEqual([came, ...before].sort());
+  });
+  expect(over.frames).toBeGreaterThan(5);
+  // Half a row, for one that fades in as the next still leaves its place.
+  expect(over.worst, over.names).toBeLessThan(13);
+  expect(over.raised, "frames with a row over the others").toBeGreaterThan(2);
+  expect(over.mixed).toEqual([]);
   expect((await order()).indexOf(last)).toBeLessThan(2);
   expect((await order()).slice(2)).toEqual(before.slice(0, 2));
 
@@ -721,4 +1097,80 @@ test("no row moves by Agent, while one is dragged, or for a modifier key", async
     },
     () => page.mouse.up(),
   );
+});
+
+test("an archive here takes only its own row, and a deletion leaves the list where it is", async ({
+  page,
+}) => {
+  await provisionAndLogin(page.request, `${U}c`, P);
+  await setAccountPrefs(page.request, { lang: "zh", textSize: "m" });
+  const api = `${BASE}/api/projects/${await projectOf(page.request)}/agents`;
+  const root = await mkdtemp(join(tmpdir(), "penguin-list-"));
+  const add = async (title) => {
+    const made = await page.request.post(`${api}/default_agent/sessions`, {
+      data: { workspace: root },
+    });
+    expect(made.ok(), await made.text()).toBeTruthy();
+    const id = (await made.json()).session.sessionId;
+    const named = await page.request.patch(`${BASE}/api/sessions/${id}`, { data: { title } });
+    expect(named.ok(), await named.text()).toBeTruthy();
+    return id;
+  };
+  for (let i = 0; i < 9; i++) await add(`Chat ${i}`);
+  await page.setViewportSize({ width: 1280, height: 460 });
+  await page.goto(`${BASE}/chat`);
+  await expect(rowsOf(page)).toHaveCount(9);
+  const row = (name) => rowsOf(page).filter({ hasText: name });
+  const names = () => rowsOf(page).evaluateAll((rows) => rows.map((r) => r.textContent.trim()));
+  const act = async (name, entry) => {
+    await row(name).hover();
+    const item = row(name).locator("xpath=ancestor::li[1]");
+    await item.locator('[data-sidebar="menu-action"]').click();
+    // By key: the pointer stays on the list, which otherwise catches up once it has left.
+    await page.getByRole("menu").getByRole("menuitem", { name: entry }).press("Enter");
+  };
+  const scrolled = () =>
+    sidebarOf(page)
+      .locator('[data-slot="sidebar-content"]')
+      .evaluate((el) => Math.round(el.scrollTop));
+
+  // Three come elsewhere while the pointer is on the list, and wait.
+  await row("Chat 6").hover();
+  for (const name of ["Came 1", "Came 2", "Came 3"]) await add(name);
+  await page.waitForTimeout(1500);
+  const before = await names();
+  expect(before).toHaveLength(9);
+  await act("Chat 7", /^归档/);
+  await expect(row("Chat 7")).toHaveCount(0);
+  await page.waitForTimeout(1000);
+  expect(await names()).toEqual(before.filter((name) => !name.includes("Chat 7")));
+  // Undone while the pointer is still there, it is back at its place.
+  await page.keyboard.press("ControlOrMeta+KeyZ");
+  await expect(row("Chat 7")).toHaveCount(1);
+  await page.waitForTimeout(600);
+  expect(await names()).toEqual(before);
+  await page.mouse.move(900, 200);
+  await expect(rowsOf(page)).toHaveCount(FIRST_PAGE);
+  await sidebarOf(page)
+    .getByRole("button", { name: /展开其余/ })
+    .click();
+  await expect(rowsOf(page)).toHaveCount(12);
+
+  // The open one is deleted in the middle of the list: the newest opens, and the list stays. Rows
+  // above it are in view, and it is by them that the list keeps its place.
+  await page.setViewportSize({ width: 1280, height: 520 });
+  await row("Chat 4").click();
+  await expect(page).toHaveURL(/\/chat\/session-/);
+  const url = page.url();
+  await row("Chat 4").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(800);
+  const at = await scrolled();
+  expect(at).toBeGreaterThan(60);
+  await act("Chat 4", /^删除/);
+  await page.getByRole("alertdialog").getByRole("button", { name: /^删除/ }).click();
+  await expect(row("Chat 4")).toHaveCount(0);
+  await expect(page).not.toHaveURL(url);
+  await expect(rowsOf(page).first()).toHaveAttribute("aria-current", "page");
+  await page.waitForTimeout(1500);
+  expect(await scrolled()).toBe(at);
 });

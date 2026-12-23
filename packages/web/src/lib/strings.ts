@@ -921,8 +921,8 @@ export const zh = {
       "terminal.close": "结束你正在输入的终端，结束前会先询问。",
       "editor.save": "保存你正在编辑的文件。",
       "settings.open": "外观、键盘、账户等所有选项。",
-      "approval.allow": "回答快捷键没有变淡的那个审批，正在输入时也可以。",
-      "approval.deny": "回答快捷键没有变淡的那个审批，正在输入时也可以。",
+      "approval.allow": "作用于快捷键亮着的那条审批，打字时也能用。",
+      "approval.deny": "作用于快捷键亮着的那条审批，打字时也能用。",
       "notice.undo": "出现带“撤销”的提示时可用。",
     } satisfies Record<CommandId, string>,
     /** A plugin's row in Settings, where the plugin does not say what it is. */
@@ -5546,7 +5546,7 @@ export const zh = {
     statusRunning: "运行中",
     statusCompacting: "压缩中",
     /** Settled Session that finished since the user last opened it (the unread dot; a Session already read shows no glyph, so it needs no label). */
-    statusCompletedUnread: "运行完毕，未读",
+    statusCompletedUnread: "运行结束，未读",
     /** The background-task mark on a session row and the chat header's count: background processes plus background subagents still running. */
     backgroundTasks: (n: number) => `${n} 个后台任务`,
     /** The session row's alarm clock: at least one enabled scheduled task is bound to this conversation (a paused one draws no mark). */

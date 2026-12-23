@@ -24,10 +24,14 @@
  * - Given a question on this command's own input that gets no answer: `--timeout` still ends the
  *   command, which leaves the call undecided, and so do the end of the run and the loss of the
  *   server (exit 1); a second question whose turn comes after the deadline is not asked.
+ * - Given such a question, when the server asks about the same call again, then the first was
+ *   answered elsewhere, not stopped; when an answer gets no reply or a gateway's error, then it is
+ *   said to be unconfirmed, and only a refusal is said to have decided nothing.
  * - Given a Session whose last run failed or was stopped, a poll still prints its last answer, names
  *   the reason and exits 1; what comes after that run, a run that has just begun and a history
  *   without Task records say nothing. A run without an end has failed when the Session stays idle,
- *   as after a crash; one that ends while the poll reads is told by that end.
+ *   as after a crash; one that ends while the poll reads is told by that end. While the disk
+ *   refuses records, the history lacks them: the poll says that it can't tell, and exits 1.
  * - Given --json and a command that fails itself, stdout holds one object with the error: a busy
  *   Session, and a server that is gone. Once the message is on its way, only a refusal of the
  *   message is `failed`; a lost connection, a refused stream, a 5xx and an answer that breaks off
@@ -1228,6 +1232,30 @@ describe("an approval nobody here can give", () => {
     expect(decisions).toEqual([]);
   });
 
+  it("says that a question was answered elsewhere when its call is asked about again", async () => {
+    server.onTask = (session) => {
+      const ask = (id: string) =>
+        server.emitServerEvent(session.sessionId, {
+          type: "approval_request",
+          id,
+          toolCall: toolCall({ name: "exec_command", arguments: "{}", toolCallId: "c1" }),
+        });
+      ask("question-1");
+      void (async () => {
+        await vi.waitFor(() => expect(out()).toContain("[y/N]"));
+        ask("question-2");
+        await vi.waitFor(() => expect(out().split("[y/N]")).toHaveLength(3)).catch(() => {});
+        server.finishRun(session.sessionId);
+      })();
+      return [];
+    };
+    expect(await runPiped([...run, "--approve", "always-ask"])).toBe(0);
+    expect(out()).toMatch(/\[y\/N\] \n.*Answered elsewhere\.[^]*\[y\/N\]/);
+    expect(out()).not.toContain(t.approveStopped());
+    expect(out()).not.toContain(t.approvalDecision("allow"));
+    expect(decisions).toEqual([]);
+  });
+
   it("asks once though a reconnect tells it of the question again", async () => {
     const asks = server.onTask;
     server.onTask = (session, body) => {
@@ -1242,6 +1270,11 @@ describe("an approval nobody here can give", () => {
   it.each([
     ["came too late", 404, () => t.approveLate()],
     ["was not taken", 409, () => t.approveNotTaken("Server error 409 (refused): say which one")],
+    [
+      "was not confirmed",
+      502,
+      () => t.approveUnconfirmed("Server error 502 (refused): say which one"),
+    ],
   ])("shows no decision when the answer %s", async (_, status, said) => {
     server.onApproval = (session) => {
       server.finishRun(session.sessionId);
@@ -1794,6 +1827,43 @@ describe("penguin session input (bare poll form)", () => {
       expect(said.lastRun).toBe(lastRun);
       expect(said.error).toBeUndefined();
       expect(stderr.join("")).toBe("");
+    });
+
+    describe("while the disk refuses some of its records", () => {
+      const unsaved = { reason: "disk_full", since: "2026-12-23T10:00:00.000Z" };
+      const cannotTell = {
+        sessionId: ID,
+        status: "idle",
+        text: "the answer",
+        error: { code: "session_unsaved", message: t.input.unsaved("disk_full") },
+      };
+
+      it.each([
+        ["half of the last run is in the history", [...answered, taskBegin(), requestBegin()]],
+        ["the history ends with the run before", answered],
+      ])("says that it can't tell, and exits 1, when %s", async (_which, history) => {
+        server.addSession({ sessionId: ID, unsaved });
+        expect(await poll(history, "--json")).toBe(1);
+        expect(JSON.parse(out())).toEqual(cannotTell);
+        expect(stderr.join("")).toBe(`${t.error(cannotTell.error.message)}\n`);
+
+        expect(await poll(history)).toBe(1);
+        expect(out().trim()).toBe("the answer");
+
+        delete server.sessions.get(ID)!.unsaved;
+        expect(await poll([...answered, ...answered], "--json")).toBe(0);
+        expect(JSON.parse(out())).toMatchObject({ lastRun: "completed" });
+      });
+
+      it("says so too when that began in the run it waited for", async () => {
+        const session = server.addSession({ sessionId: ID, status: "running" });
+        const waiting = poll(answered, "--json");
+        await vi.waitFor(() => expect(server.watching(ID)).toBe(1), { timeout: 10_000 });
+        session.unsaved = unsaved;
+        server.finishRun(ID);
+        expect(await waiting).toBe(1);
+        expect(JSON.parse(out())).toEqual(cannotTell);
+      });
     });
 
     describe("whose last run has no end", () => {
