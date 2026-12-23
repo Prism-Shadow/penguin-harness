@@ -586,13 +586,14 @@ describe("the Machine dialog", () => {
   it("says when the config was last synced or why it failed, and lists what it could not carry", () => {
     const at = new Date(Date.now() - 3 * 60_000).toISOString();
     const synced = dialog(
-      { ...ready, configSync: { at, ok: true, envOnly: [], skipped: [] } },
+      { ...ready, configSync: { at, ok: true, envOnly: [], skipped: [], ownKeys: [] } },
       null,
     ).html;
     const line = elementsOf(readMarkup(synced)).find((el) => "data-config-sync" in el.attrs);
     expect(line?.attrs["data-config-sync"]).toBe("ok");
     expect(synced).not.toContain("data-env-only");
     expect(synced).not.toContain("data-skipped");
+    expect(synced).not.toContain("data-own-keys");
 
     const failed = dialog(
       {
@@ -622,6 +623,7 @@ describe("the Machine dialog", () => {
               builtInHere: true,
             },
           ],
+          ownKeys: [{ projectId: "p", provider: "deepseek", modelId: "deepseek-v4-pro" }],
         },
       },
       null,
@@ -634,6 +636,8 @@ describe("the Machine dialog", () => {
       c.skippedModel("penguin-go/gemini-3.7-flash", S.errors.byCode.model_not_addable),
     );
     expect(seen).toContain(c.skippedModel("minimax/MiniMax-M3.1-Flash", c.notInMachineBuild));
+    expect(seen).toContain(c.ownKeysTitle);
+    expect(seen).toContain("deepseek/deepseek-v4-pro");
   });
 
   it("greys what cannot run, saying why once under the toolbar", () => {

@@ -1587,11 +1587,12 @@ describe("plugins (shared and per-machine tables)", () => {
  *   protocols they store.
  * - Loading a file from before group tables, per group (custom aside, whose rows keep
  *   everything): a base URL every row carries moves by strict plurality, a protocol by
- *   unanimity, and the key shared by every keyed row the group's key would reach; nothing is read from the catalog, and every model keeps running on what it ran on (a
- *   keyless model the group key reaches now has it). Old OpenCode Go and Penguin Go files land
- *   on the current group/row shape, retaining models retired from new Project presets.
- * - What does not move: a tie for the most common base URL; any base URL in a group with a
- *   bare row; the key of a row the group's key would not reach.
+ *   unanimity; nothing is read from the catalog, and every model keeps running on what it ran
+ *   on. Old OpenCode Go and Penguin Go files land on the current group/row shape, retaining
+ *   models retired from new Project presets.
+ * - What does not move: a key, which stays on its model whatever the others hold (the server
+ *   moves keys, once); a tie for the most common base URL; any base URL in a group with a bare
+ *   row.
  * - The move is one-time and quiet: a second load writes nothing, a file with nothing to move
  *   is never rewritten, and a key typed on one model afterwards — or a group key cleared while
  *   models keep their own — stays where it was put.
@@ -1736,7 +1737,6 @@ describe("providers (group-level connections)", () => {
           client_type: i === 0 ? "openai-chat" : "openai",
           base_url: TD,
           api_key: "td-aaaa",
-          // The group's key takes the LATEST write time, wherever that row sits.
           created_at: `2026-09-${30 - i}T10:00:00.000Z`,
         }),
       ),
@@ -1777,29 +1777,21 @@ describe("providers (group-level connections)", () => {
     ];
     const { before, loaded, after, stored } = await migrate(lines);
     expect(loaded.providers).toEqual({
-      tokendance: {
-        base_url: TD,
-        client_type: "openai-chat",
-        api_key: "td-aaaa",
-        created_at: "2026-09-30T10:00:00.000Z",
-      },
+      tokendance: { base_url: TD, client_type: "openai-chat" },
       openrouter: { base_url: OR, client_type: "openai-responses" },
-      "my-ollama": {
-        base_url: "http://127.0.0.1:11434/v1",
-        client_type: "openai-chat",
-        api_key: "ol-key",
-      },
+      "my-ollama": { base_url: "http://127.0.0.1:11434/v1", client_type: "openai-chat" },
     });
     // What moved left the rows; what a row does not share with its group stays on it.
-    for (const id of ["glm-5.3", "kimi-k3", "seed-2.1-pro"]) {
-      const { client_type, base_url, api_key, created_at } = stored("tokendance", id);
-      expect([client_type, base_url, api_key, created_at], id).toEqual([
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-      ]);
-    }
+    expect(stored("tokendance", "glm-5.3")).toEqual({
+      provider: "tokendance",
+      model_id: "glm-5.3",
+      api_key: "td-aaaa",
+      created_at: "2026-09-30T10:00:00.000Z",
+    });
+    expect(stored("tokendance", "seed-2.1-pro")).toEqual({
+      provider: "tokendance",
+      model_id: "seed-2.1-pro",
+    });
     expect(stored("openrouter", "openai/gpt-5.5")).toEqual({
       provider: "openrouter",
       model_id: "openai/gpt-5.5",
@@ -1813,14 +1805,10 @@ describe("providers (group-level connections)", () => {
     expect(stored("my-ollama", "qwen-local")).toEqual({
       provider: "my-ollama",
       model_id: "qwen-local",
+      api_key: "ol-key",
     });
-    // Every model runs on what it ran on; the keyless TokenDance model now has the group key.
-    expect(before["tokendance/seed-2.1-pro"]).not.toHaveProperty("apiKey");
-    expect(after["tokendance/seed-2.1-pro"]).toEqual(after["tokendance/glm-5.3"]);
-    expect({ ...after, "tokendance/seed-2.1-pro": "-" }).toEqual({
-      ...before,
-      "tokendance/seed-2.1-pro": "-",
-    });
+    // Every model runs on what it ran on; the keyless TokenDance model has no key still.
+    expect(after).toEqual(before);
     expect(loaded.default_model).toEqual({ provider: "tokendance", model_id: "glm-5.3" });
 
     // Written to disk once: the second load reads the same, finds nothing and writes nothing.
@@ -1876,20 +1864,11 @@ describe("providers (group-level connections)", () => {
       ...relay.flatMap((id) => oldRow("penguin-go", id, "pg-key")),
     ]);
     expect(loaded.providers).toEqual({
-      "opencode-go": {
-        base_url: GO_CHAT,
-        api_key: "go-key",
-        created_at: "2026-09-20T00:00:00.000Z",
-      },
-      "penguin-go": {
-        base_url: RELAY,
-        client_type: "mmsp",
-        api_key: "pg-key",
-        created_at: "2026-09-20T00:00:00.000Z",
-      },
+      "opencode-go": { base_url: GO_CHAT },
+      "penguin-go": { base_url: RELAY, client_type: "mmsp" },
     });
     // Each row keeps exactly what differs from its group: OpenCode Go's protocols (three of
-    // them, so none moved) and its Messages rows' base; Penguin Go's rows keep nothing.
+    // them, so none moved) and its Messages rows' base; and each row its key.
     for (const [provider, ids] of [
       ["opencode-go", go],
       ["penguin-go", relay],
@@ -1901,11 +1880,9 @@ describe("providers (group-level connections)", () => {
           provider === "opencode-go" ? clientType : undefined,
           baseUrl === GO_MESSAGES ? baseUrl : undefined,
         ]);
-        expect(own.api_key, id).toBeUndefined();
+        expect(own.api_key, id).toBe(provider === "opencode-go" ? "go-key" : "pg-key");
       }
     }
-    // The Messages rows keep their own base on the group's host, so the group key reaches
-    // them, and every model runs on what it ran on.
     expect(stored("opencode-go", "minimax-m3").base_url).toBe("https://opencode.ai/zen/go");
     expect(after).toEqual(before);
   });
@@ -1930,9 +1907,7 @@ describe("providers (group-level connections)", () => {
     ]);
   });
 
-  it("a row on another host keeps its key when the key its group's other rows share moves to the group", async () => {
-    // Three rows on one host and one on another, all with the same key: the common base URL
-    // moves with the key, and the fourth row, which a group key would not reach, keeps both.
+  it("a row on another host keeps its base URL when the others' moves to the group, and every row keeps its key", async () => {
     const lines = [
       "https://a.example/v1",
       "https://a.example/v1",
@@ -1949,12 +1924,12 @@ describe("providers (group-level connections)", () => {
     );
     const { before, loaded, after, stored } = await migrate(lines);
     expect(loaded.providers).toEqual({
-      mostly: { base_url: "https://a.example/v1", client_type: "openai-chat", api_key: "k" },
+      mostly: { base_url: "https://a.example/v1", client_type: "openai-chat" },
     });
     expect([0, 1, 2, 3].map((i) => stored("mostly", `m${i}`).api_key)).toEqual([
-      undefined,
-      undefined,
-      undefined,
+      "k",
+      "k",
+      "k",
       "k",
     ]);
     expect(stored("mostly", "m3").base_url).toBe("https://elsewhere.example/v1");
@@ -1962,8 +1937,8 @@ describe("providers (group-level connections)", () => {
   });
 
   it("a bare row blocks its group's base URL, and a file with nothing to move is never rewritten", async () => {
-    // DeepSeek: one row on the official endpoint, whose key a group with no base URL would not
-    // reach, and one with none (the client's default) and no key.
+    // DeepSeek: one row on the official endpoint, one with none (the client's default); both
+    // hold the same key.
     const lines = [
       ...row({
         provider: "deepseek",
@@ -1971,7 +1946,7 @@ describe("providers (group-level connections)", () => {
         base_url: "https://api.deepseek.com",
         api_key: "sk-ds",
       }),
-      ...row({ provider: "deepseek", model_id: "deepseek-v4-pro" }),
+      ...row({ provider: "deepseek", model_id: "deepseek-v4-pro", api_key: "sk-ds" }),
       ...row({ provider: "custom", model_id: "mine", api_key: "sk-mine" }),
     ];
     await writeRaw(lines);

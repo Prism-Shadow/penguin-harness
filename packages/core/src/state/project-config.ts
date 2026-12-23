@@ -39,7 +39,6 @@ import { atomicWriteFile } from "../internal/atomic-write.js";
 import { DEFAULT_COMMAND_POLICY_RULES } from "./command-policy-defaults.js";
 import { canonicalClientType, sameClientType } from "./client-type.js";
 import { sameEndpoint } from "./model-connection.js";
-import { applyProviderKeyMoves, planProviderKeyMoves } from "./provider-keys.js";
 import { projectConfigPath } from "./paths.js";
 import {
   PLUGIN_MACHINE_ID,
@@ -515,15 +514,13 @@ function pluralityField(
  *   theirs.)
  * - Protocol: only when every row has one and all are the same (sameClientType, in MMSP's
  *   names — migrateLegacyClientTypes runs first) does it move to the group, leaving every row.
- * - Key: when the keyed rows the group key would reach, once the base URL has moved, all hold the
- *   same one, it becomes `[providers.<g>].api_key` with `created_at` = the latest of those rows',
- *   and leaves them (with their `created_at`). A row it would not reach keeps its own. The rule
- *   is provider-keys.ts's.
+ * - Key: stays on its rows. The server moves it once, with every other Project's
+ *   (library/project's provider-key-migration.ts), because whether it may move depends on which
+ *   of the group's rows run on the environment's key, or on none.
  *
  * The catalog is never read: a field no row had stays absent (old files always carried the
  * catalog's copies, so nothing is lost; a row that was already bare ran on the client's
- * defaults and still does). Every model keeps the base URL, protocol and key it ran on, except
- * that a keyless row the hoisted group key reaches now has it.
+ * defaults and still does). Every model keeps the base URL, protocol and key it ran on.
  *
  * Runs only on a table with no `providers` key at all — a file this release has never
  * written, since renderProjectConfigToml writes the key into every file — so it happens once
@@ -564,10 +561,8 @@ export function hoistProviderConnections(table: Record<string, unknown>): boolea
     }
     if (Object.keys(connection).length > 0) hoisted[provider] = connection;
   }
-  const next: Record<string, unknown> = { providers: hoisted, models: table.models };
-  applyProviderKeyMoves(next, planProviderKeyMoves(next));
-  if (Object.keys(next.providers as object).length === 0) return false;
-  table.providers = next.providers;
+  if (Object.keys(hoisted).length === 0) return false;
+  table.providers = hoisted;
   return true;
 }
 

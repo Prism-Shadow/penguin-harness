@@ -23,7 +23,6 @@ export * from "./model-connection.js";
 // serves both; the matcher that reads them is core-internal).
 export * from "./command-policy-defaults.js";
 export * from "./project-config.js";
-export * from "./provider-keys.js";
 // The model price formula over a usage record, modality by modality (no Node dependency).
 export * from "./usage-cost.js";
 // A row's `[models.pricing]` table read into those prices and written back.

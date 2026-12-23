@@ -8,7 +8,8 @@
  * credential with `sk-1…abcd`. Neither failure says anything at the time; both are found
  * later, by the machine, as an auth error.
  *
- * A key that moved here from a model to its group leaves the copy on the machine's model too.
+ * A key that moved here from a model to its group leaves the copy on the machine's model too. One
+ * the machine reports with nothing readable (`***`) proves nothing and stays.
  *
  * The groups' connections (`[providers.<id>]`) travel in the same PUT: our values, keys in
  * plaintext, merged into theirs per field — a field we do not hold is left alone there. The
@@ -146,6 +147,15 @@ describe("planModelSync", () => {
       }),
     );
     expect(plan.models.filter((m) => m.clearApiKey).map((m) => m.modelId)).toEqual(["copy"]);
+
+    const short = planModelSync(
+      {
+        models: [local({ model_id: "copy", api_key: undefined })],
+        providers: { deepseek: { api_key: "short" } },
+      },
+      remoteTable({ models: [row("copy", "***")] }),
+    );
+    expect(short.models[0]).not.toHaveProperty("clearApiKey");
   });
 
   it("points the machine's default at ours, even when it already had one", () => {
@@ -243,6 +253,7 @@ describe("syncModelsToMachine, against a scripted machine", () => {
         { projectId: "alice-lab", detail: expect.stringContaining("refused to create alice-lab") },
       ],
       skipped: [],
+      ownKeys: [],
     });
     expect(machine.puts.map((p) => p.path)).toEqual(["/api/projects/default_project/models"]);
   });

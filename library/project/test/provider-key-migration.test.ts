@@ -7,11 +7,15 @@
  *   starts, then the file is the one it was.
  * - Given a model on another host, or in `custom`, then it keeps its key to itself.
  * - Given a model without a key that runs on another key from the environment, that its server
- *   takes without one, or whose requests go to another host than the keyed models', then the group gets no key.
+ *   takes without one, or whose requests go to another host than the keyed models', then the
+ *   group gets no key. The same holds for a file from before group settings, and for "Restore
+ *   defaults", which still saves a key that only a model it deletes holds.
  * - Given a Project the migration finished, when the user gives one model a key of its own and
  *   the App starts again, then the key stays on that model.
  * - Given a write that fails, or a start cut short after the write, then the next start finishes
  *   the migration with the same result.
+ * - Given the file is saved while it is being migrated, then that save is kept and its keys are
+ *   the ones that move; a file that never stops changing is left to the next start.
  * - Given a file laid out so that the edit does not hold, or that does not parse, then it is left
  *   as it is. Nothing logged or thrown holds a key.
  */
@@ -305,6 +309,79 @@ describe("the provider-key migration of a Project", () => {
     await write(later);
     await start(ledger);
     expect(await read()).toBe(later);
+  });
+
+  it("holds for a file from before group settings: a model on the environment's key stays on it", async () => {
+    const old = [
+      row("deepseek", "deepseek-flash", `api_key = "${KEY}"`),
+      row("deepseek", "deepseek-v4-pro"),
+      row("deepseek", "away", 'base_url = "https://proxy.example/v1"', `api_key = "${KEY}"`),
+    ].join("\n");
+    const before = keysInUse(old);
+    vi.stubEnv("DEEPSEEK_API_KEY", OTHER);
+    await write(old);
+    await start(memoryLedger());
+    expect(keysInUse(await read())).toMatchObject(before);
+    // With no other key in the environment, the group gets the one its keyed model has.
+    vi.stubEnv("DEEPSEEK_API_KEY", "");
+    await write(old);
+    await start(memoryLedger());
+    expect(keysInUse(await read())).toMatchObject({ ...before, "deepseek/deepseek-v4-pro": KEY });
+  });
+
+  it("holds for Restore defaults, which still saves a key only a model it deletes holds", async () => {
+    vi.stubEnv("DEEPSEEK_API_KEY", OTHER);
+    const restored = async (...rows: string[]) => {
+      await write(file(...rows));
+      const svc = wire(ProjectConfigService, { paths: { root } });
+      await svc.syncPresets(P, "restore");
+      return keysInUse(await read());
+    };
+    expect(
+      await restored(
+        row("deepseek", "deepseek-flash", `api_key = "${KEY}"`),
+        row("deepseek", "deepseek-v4-pro"),
+      ),
+    ).toMatchObject({ "deepseek/deepseek-flash": KEY, "deepseek/deepseek-v4-pro": undefined });
+    expect(await restored(row("deepseek", "my-own-model", `api_key = "${KEY}"`))).toMatchObject({
+      "deepseek/deepseek-flash": KEY,
+    });
+  });
+
+  it("keeps a save made while it runs, and moves the keys that save holds", async () => {
+    const newer = SOURCE.replaceAll(KEY, OTHER).replace("# kept", "# saved meanwhile");
+    const disk = { text: SOURCE, saves: [newer] };
+    const deps = {
+      projectId: P,
+      // The user's editor saves right after each of the migration's first reads.
+      read: async () => {
+        const seen = disk.text;
+        disk.text = disk.saves.shift() ?? disk.text;
+        return seen;
+      },
+      write: async (text: string) => void (disk.text = text),
+      env: {},
+      now: () => "2026-12-23T00:00:00.000Z",
+    };
+    const ledger = memoryLedger();
+    await migrateProviderKeysOnce({ ...deps, ledger });
+    expect(disk.text).toContain("# saved meanwhile");
+    expect(keysInUse(disk.text)).toEqual(keysInUse(newer));
+    expect(ledger.get(PROVIDER_KEYS_MIGRATION, P)?.finishedAt).not.toBeNull();
+
+    let saves = 0;
+    const restless = memoryLedger();
+    const writes: string[] = [];
+    await expect(
+      migrateProviderKeysOnce({
+        ...deps,
+        ledger: restless,
+        read: async () => `${SOURCE}\n# save ${(saves += 1)}`,
+        write: async (text) => void writes.push(text),
+      }),
+    ).rejects.toThrow("kept changing");
+    expect(writes).toEqual([]);
+    expect(restless.get(PROVIDER_KEYS_MIGRATION, P)?.finishedAt).toBeNull();
   });
 
   it("finishes at the next start after a write that failed, or a stop before it was recorded", async () => {

@@ -334,6 +334,8 @@ export const en: Strings = {
         skippedModel: (model: string, reason: string) => `${model}: ${reason}`,
         notInMachineBuild:
           "This machine's version doesn't include this built-in model yet; update the machine, then sync config again.",
+        ownKeysTitle: "On this machine, these models use a key of their own, not the one set here:",
+        ownKeysHint: "To use the key set here, clear their own keys on that machine's Models page.",
       },
       held: {
         moving: "Another action is running on this machine.",

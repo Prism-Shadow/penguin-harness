@@ -442,6 +442,8 @@ export interface ConfigSyncView {
   envOnly: boolean;
   /** Each model the machine would not take, with why; empty for none. */
   skipped: string[];
+  /** Each model that keeps a key of its own on the machine; empty for none. */
+  ownKeys: string[];
 }
 
 /**
@@ -471,6 +473,7 @@ export function configSyncView(
         one.builtInHere === true ? c.notInMachineBuild : (byCode[one.code] ?? one.reason),
       ),
     ),
+    ownKeys: sync.ownKeys.map((one) => `${one.provider}/${one.modelId}`),
   };
 }
 
@@ -496,6 +499,17 @@ export function skippedItems(machine: MachineInfo): string[] {
   return (machine.configSync?.skipped ?? []).map(
     (one) =>
       `${one.projectId}/${one.provider}/${one.modelId}:${one.code}${one.builtInHere === true ? ":built-in" : ""}`,
+  );
+}
+
+/**
+ * What the "models with a key of their own" notice is about, one item per model
+ * (`projectId/provider/modelId`): the set its dismissal is kept against, so another such model
+ * brings it back.
+ */
+export function ownKeyItems(machine: MachineInfo): string[] {
+  return (machine.configSync?.ownKeys ?? []).map(
+    (one) => `${one.projectId}/${one.provider}/${one.modelId}`,
   );
 }
 

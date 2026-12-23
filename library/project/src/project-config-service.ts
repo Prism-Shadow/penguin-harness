@@ -90,9 +90,7 @@ import {
   listEndpointModels as coreListEndpointModels,
   defaultProjectConfig,
   effectiveConnection,
-  applyProviderKeyMoves,
   groupKeyReaches,
-  planProviderKeyMoves,
   imageUrlMessage,
   inlineData,
   listProjectDirs,
@@ -189,6 +187,7 @@ import {
   type MaxOutputTokensMigrationDeps,
 } from "./max-output-tokens-migration.js";
 import { migrateProviderKeysOnce } from "./provider-key-migration.js";
+import { applyProviderKeyMoves, planProviderKeyMoves } from "./provider-keys.js";
 import { migratePenguinGoOffPeakOnce } from "./penguin-go-off-peak-migration.js";
 
 // Re-exported from library-http so project-config callers keep their import path.
@@ -680,22 +679,28 @@ function sharedPlatformValue(
 }
 
 /**
- * "Restore defaults"' last step: a key held on a built-in group's rows moves to the group when
- * core's rule says it belongs there (provider-keys.ts), against the group's restored base URL. A
- * key is never deleted here: the caller passes the rows it is about to drop as well, so a key one
- * of them shares with its group's other rows reaches the group before the row goes. Returns new
- * tables and rows, in the order given; the inputs are not changed.
+ * "Restore defaults"' last step: a key held on a built-in group's rows moves to the group when the
+ * rule says it belongs there (provider-keys.ts), against the group's restored base URL. `deleted`
+ * are the rows about to go: a key they share with the kept rows, or that only they hold, reaches
+ * the group before they do. Returns new tables and the kept rows, in order; the inputs are not
+ * changed.
  */
 function relocateSharedKeys(
   providers: RawTable,
-  models: readonly RawTable[],
+  kept: readonly RawTable[],
+  deleted: readonly RawTable[],
 ): { providers: RawTable; models: RawTable[] } {
-  const next = { providers: { ...providers }, models: models.map((row) => ({ ...row })) };
+  const next = {
+    providers: { ...providers },
+    models: [...kept, ...deleted].map((row) => ({ ...row })),
+  };
   applyProviderKeyMoves(
     next,
-    planProviderKeyMoves(next).filter(({ provider }) => providerInfo(provider) !== undefined),
+    planProviderKeyMoves(next, process.env, kept.length).filter(
+      ({ provider }) => providerInfo(provider) !== undefined,
+    ),
   );
-  return next;
+  return { providers: next.providers, models: next.models.slice(0, kept.length) };
 }
 
 /**
@@ -2931,9 +2936,9 @@ export class ProjectConfigService implements ProjectConfigStore {
       ...ownKeys.get(refKey(m.provider, m.model_id)),
     }));
     const deleted = current.filter((row) => !presetRefs.has(keyOf(row)));
-    const relocated = relocateSharedKeys(tables, [...kept, ...deleted]);
+    const relocated = relocateSharedKeys(tables, kept, deleted);
     const providers = relocated.providers;
-    const nextModels = relocated.models.slice(0, kept.length);
+    const nextModels = relocated.models;
 
     const stored = new Map(current.map((row) => [keyOf(row), row] as const));
     let added = 0;

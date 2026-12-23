@@ -244,6 +244,19 @@ export interface MachineConfigSync {
    * answered for a Project, that Project's rows only.
    */
   skipped: MachineSkippedModel[];
+  /**
+   * The models without a key of their own here that have one on the machine: that key was not
+   * known for a copy of ours, so it stays, and the machine goes on using it whatever key is set
+   * here. On the list answered for a Project, that Project's rows only.
+   */
+  ownKeys: MachineOwnKey[];
+}
+
+/** A model that uses a key of its own on a machine. */
+export interface MachineOwnKey {
+  projectId: string;
+  provider: string;
+  modelId: string;
 }
 
 /** A model entry a machine would not take: its error code and its own words for why.

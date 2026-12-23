@@ -403,6 +403,9 @@ export const zh = {
         skippedModel: (model: string, reason: string) => `${model}：${reason}`,
         /** Why a built-in model of this server was refused: the machine's build does not list it yet. */
         notInMachineBuild: "这台机器的版本还没有这个内置模型；请先更新这台机器，再同步配置。",
+        /** The models that go on using a key of their own over there, whatever key is set here. */
+        ownKeysTitle: "这些模型在这台机器上使用自己的密钥，不使用这里设置的密钥：",
+        ownKeysHint: "如需改用这里的密钥，请在那台机器的模型页清除它们自己的密钥。",
       },
       /**
        * The one sentence under the toolbar while some of its verbs wait: why, said plainly. The

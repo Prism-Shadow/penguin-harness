@@ -3,16 +3,9 @@
  * key typed on a model used to be that model's alone; it is now stored on the model's group, and
  * so a key every keyed model of a group shares moves to the group once.
  *
- * The rule is core's (provider-keys.ts): a group without a key takes the one its keyed rows all
- * hold; rows holding different keys keep them and the group gets none; a group with a key keeps
- * it; a row whose own base URL is on another origin than the group's keeps its key to itself, and
- * so does every `custom` row. Three more cases leave a group alone, because the move would reach a
- * row without a key:
- *
- * - the row runs on another key today, one from the server's environment;
- * - the row is called without a key today (a vLLM or MMSP server that asks for none);
- * - the row's requests go to another host than the keyed rows' (a group with no base URL whose
- *   rows speak different protocols, each to its own client's default endpoint).
+ * Which keys move is provider-keys.ts's rule: every model that has a key keeps running on it, and
+ * nothing moves where a model without one runs on another key today, is called without one, or
+ * sends its requests to another host.
  *
  * The file is edited line by line, so its comments, its unknown fields and its layout stay. The
  * result is parsed again and must hold exactly what the rule calls for; otherwise nothing is
@@ -35,69 +28,15 @@
  * changelog/unreleased/2026-12-22-backward-compatibility.md.
  */
 import { isDeepStrictEqual } from "node:util";
-import {
-  applyProviderKeyMoves,
-  parseProjectConfigToml,
-  planProviderKeyMoves,
-} from "@prismshadow/penguin-core";
-import type { ProviderKeyMove, ProviderKeyMoveFacts } from "@prismshadow/penguin-core";
-import {
-  modelCalledKeyless,
-  modelEnvironment,
-} from "@prismshadow/penguin-library-model/model-catalog/env-keys";
+import { parseProjectConfigToml } from "@prismshadow/penguin-core";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
+import { applyProviderKeyMoves, planProviderKeyMoves } from "./provider-keys.js";
+import type { Env, ProviderKeyMove } from "./provider-keys.js";
 
 type RawTable = Record<string, unknown>;
-type Env = Readonly<Record<string, string | undefined>>;
 
 /** The ledger's name for this migration. */
 export const PROVIDER_KEYS_MIGRATION = "2026-12-23-provider-keys";
-
-const text = (value: unknown): string | undefined =>
-  typeof value === "string" && value.trim() !== "" ? value : undefined;
-
-/** What one row's requests use today, besides the file's key. */
-function rowRoute(
-  row: RawTable,
-  provider: string,
-  group: RawTable,
-  env: Env,
-): { envKey?: string; keyless: boolean; origin?: string } {
-  const own = {
-    provider,
-    modelId: String(row.model_id),
-    clientType: text(row.client_type),
-    baseUrl: text(row.base_url),
-  };
-  const shape = { baseUrl: text(group.base_url), clientType: text(group.client_type) };
-  // Asked without a key, so the client's variables and its default endpoint are both named.
-  const { apiKeyEnv, defaultBaseUrl } = modelEnvironment(own, shape);
-  const envKey = apiKeyEnv === undefined ? undefined : env[apiKeyEnv]?.trim();
-  let origin: string | undefined;
-  try {
-    origin = new URL(own.baseUrl ?? shape.baseUrl ?? defaultBaseUrl ?? "").origin;
-  } catch {
-    // No client serves the row, or its URL is none: nothing is sent.
-  }
-  const keyless = !envKey && modelCalledKeyless(own, shape);
-  return { keyless, ...(envKey ? { envKey } : {}), ...(origin !== undefined ? { origin } : {}) };
-}
-
-/** Whether giving the group this key would change what a row without one uses, or send it to another host. */
-function reachesTooFar(
-  { provider, apiKey, group, keyed, keyless }: ProviderKeyMoveFacts,
-  env: Env,
-) {
-  const origins = new Set(keyed.map((row) => rowRoute(row, provider, group, env).origin));
-  return keyless.some((row) => {
-    const { envKey, keyless: open, origin } = rowRoute(row, provider, group, env);
-    return (
-      open ||
-      (envKey !== undefined && envKey !== apiKey) ||
-      (origin !== undefined && !origins.has(origin))
-    );
-  });
-}
 
 const MODELS_HEADER = /^\s*\[\[\s*models\s*\]\]/;
 const PROVIDER_HEADER = /^\s*\[\s*providers\s*\.\s*([A-Za-z0-9_-]+|"(?:[^"\\]|\\.)*"|'[^']*')\s*\]/;
@@ -196,7 +135,7 @@ export function moveRowKeysToProviders(source: string, env: Env): string | null 
   } catch {
     throw new Error("the config file does not parse as TOML");
   }
-  const moves = planProviderKeyMoves(table, (facts) => reachesTooFar(facts, env));
+  const moves = planProviderKeyMoves(table, env);
   if (moves.length === 0) return null;
   const expected = structuredClone(table);
   applyProviderKeyMoves(expected, moves);
@@ -221,23 +160,33 @@ export interface ProviderKeyMigrationDeps {
   now: () => string;
 }
 
+/** How often a file that changed under the edit is read afresh before the next start is left to it. */
+const ATTEMPTS = 5;
+
 /**
- * Migrates one Project unless the ledger records it finished. A failed write leaves it begun and
- * unfinished, for the next start to try again; the error reaches the caller.
+ * Migrates one Project unless the ledger records it finished. The file is read again right before
+ * it is replaced; one saved in between is edited afresh, so that save is not lost. A failed write
+ * leaves the migration begun and unfinished, for the next start to try again; the error reaches
+ * the caller.
  */
 export async function migrateProviderKeysOnce(deps: ProviderKeyMigrationDeps): Promise<void> {
   const { ledger, projectId, now } = deps;
   const progress = ledger.get(PROVIDER_KEYS_MIGRATION, projectId);
   if (progress !== null && progress.finishedAt !== null) return;
-  const source = await deps.read();
-  const edited = source === null ? null : moveRowKeysToProviders(source, deps.env);
-  if (edited === "unedited") {
-    console.warn(
-      `[provider-keys] ${projectId}: the config file could not be edited in place; its models keep their own API keys`,
-    );
-  } else if (edited !== null) {
-    ledger.begin(PROVIDER_KEYS_MIGRATION, projectId, now());
-    await deps.write(edited);
+  for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
+    const source = await deps.read();
+    const edited = source === null ? null : moveRowKeysToProviders(source, deps.env);
+    if (edited === "unedited") {
+      console.warn(
+        `[provider-keys] ${projectId}: the config file could not be edited in place; its models keep their own API keys`,
+      );
+    } else if (edited !== null) {
+      ledger.begin(PROVIDER_KEYS_MIGRATION, projectId, now());
+      if ((await deps.read()) !== source) continue;
+      await deps.write(edited);
+    }
+    ledger.finish(PROVIDER_KEYS_MIGRATION, projectId, now());
+    return;
   }
-  ledger.finish(PROVIDER_KEYS_MIGRATION, projectId, now());
+  throw new Error("the config file kept changing while it was read");
 }
