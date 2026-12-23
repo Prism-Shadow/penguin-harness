@@ -122,6 +122,11 @@ const watch = (page, id) =>
         rows[el.dataset.streamBlock] = {
           element: idOf(el),
           bottom: Math.round(r.bottom),
+          // A row can stand still while the text in it moves. The labels of a diagram are its own.
+          texts: [...el.querySelectorAll("p:not(svg p)")]
+            .map((text) => text.getBoundingClientRect())
+            .filter(({ top, bottom }) => bottom > at.top && top < at.bottom)
+            .map(({ bottom }) => Math.round(bottom)),
           veils: veils(el, pane),
         };
       }
@@ -238,6 +243,11 @@ async function open(page, id, again = true) {
       else if (was.element !== is.element) moved.push(`frame ${i}: ${key} is mounted again later`);
       else if (Math.abs(was.bottom - is.bottom) > 1) {
         moved.push(`frame ${i}: ${key} ends at ${was.bottom}, then ${is.bottom}`);
+      } else if (
+        was.texts.length !== is.texts.length ||
+        was.texts.some((bottom, n) => Math.abs(bottom - is.texts[n]) > 1)
+      ) {
+        moved.push(`frame ${i}: the texts of ${key} end at ${was.texts}, then ${is.texts}`);
       } else if (was.veils !== is.veils) {
         moved.push(`frame ${i}: ${key} is veiled by "${was.veils}", then "${is.veils}"`);
       }
@@ -590,8 +600,8 @@ for (const [when, ms] of [
     const reply = page.locator("[data-pane] [data-stream-block]").last();
     for (const visit of ["first", "second"]) {
       const { moved, last } = await open(page, sketched, visit === "second");
-      // Late, the diagram has a skeleton in its room until it is drawn.
-      const skeleton = (change) => when === "late" && change.includes("mermaid-skeleton");
+      // A diagram slower than the wait has a skeleton in its room, which fades until it is drawn.
+      const skeleton = (change) => change.includes("mermaid-skeleton");
       expect
         .soft(
           moved.filter((change) => !skeleton(change)),
@@ -601,7 +611,8 @@ for (const [when, ms] of [
       await expect(reply.locator('img[alt="A sketch"]')).toHaveJSProperty("naturalWidth", 480);
       await expect(reply.locator("svg[id^=pk-mermaid]")).toBeVisible();
       await watch(page, sketched);
-      const ends = ({ rows }) => Object.entries(rows).map(([key, { bottom }]) => [key, bottom]);
+      const ends = ({ rows }) =>
+        Object.entries(rows).map(([key, { bottom, texts }]) => [key, bottom, texts]);
       expect(ends((await frames(page)).at(-1)), "with both there").toEqual(ends(last));
       await open(page, other);
     }
