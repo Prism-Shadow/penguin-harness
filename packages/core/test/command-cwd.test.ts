@@ -1,6 +1,6 @@
 /** The directory a command starts in, when its disk does not answer. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { toolCall } from "@prismshadow/amsp/records";
@@ -24,6 +24,16 @@ vi.mock("node:fs/promises", async (original) => {
   };
   const fs = { ...real, stat };
   return { ...fs, default: fs };
+});
+
+const started = vi.hoisted(() => ({ processes: 0 }));
+vi.mock("node:child_process", async (original) => {
+  const real = await original<typeof import("node:child_process")>();
+  const spawn = (...args: Parameters<typeof real.spawn>): ReturnType<typeof real.spawn> => {
+    started.processes += 1;
+    return real.spawn(...args);
+  };
+  return { ...real, spawn };
 });
 
 describe("a command in a directory whose disk does not answer", () => {
@@ -81,12 +91,13 @@ describe("a command in a directory whose disk does not answer", () => {
 
   it("does not start once the call was stopped meanwhile", async () => {
     const stop = new AbortController();
-    const waiting = run(lost.directory, "echo ran > ran.txt", stop.signal);
+    const waiting = run(lost.directory, "echo ran", stop.signal);
     await reached;
+    started.processes = 0;
     stop.abort();
     diskIsBack();
     expect(await waiting).toMatchObject({ status: "aborted" });
-    expect(await readdir(lost.directory)).toEqual([]);
+    expect(started.processes).toBe(0);
   });
 
   it("says only that it was stopped, also when the directory turns out to be gone", async () => {
