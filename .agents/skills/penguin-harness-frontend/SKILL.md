@@ -151,6 +151,11 @@ before any request. The helpers decide, so a call site never does:
 
 - Menus, popovers, dialogs and sheets are the kit's. They own their portal, focus, Esc and stacking. A
   layer of your own that Esc closes registers with `useEscLayer`.
+- **What a page opens goes with that page.** Pages stay in memory, so open it inside the page and the kit
+  does the rest: a dialog or a sheet is hidden with its page and is there again when the page comes back,
+  with its words and its caret; a menu, a popover, a list or a hint closes. Don't close one by hand
+  because the address changed. A dialog the shell draws because a page asked for it takes that page with
+  `useAskingPage` (`packages/web/src/lib/page-overlays.ts`).
 - **Nothing blurs what is behind it** (owner, 2026-12-22): a menu or a bar is solid, and the page behind a
   dialog is dimmed. `packages/web/test/no-backdrop-blur.test.ts` holds it.
 - A z-index is a layer with a name, never a number: `z-sticky`, `z-raised`, `z-handle`.
