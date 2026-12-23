@@ -1153,10 +1153,10 @@ export class Session {
    * that turn's tool outputs, or alone as the continuation input when the turn produced no
    * tool calls — so the model sees it without the loop being interrupted. `input` is an
    * AmspRecord list, the same shape `run` takes a Prompt in: its user text becomes the
-   * block's body, and its images are folded just as a Prompt's are: written to the scratchpad
-   * and named by `[attached image: …]` path lines inside the block, and on a vision model also
-   * sent behind that message as `penguin-file:` references (see the engine's
-   * steeringMessages). Returns false when no Task is running — the host should
+   * block's body, and its images and audio clips are folded just as a Prompt's are: written to
+   * the scratchpad and named by `[attached image: …]` or `[attached file: …]` path lines inside
+   * the block, and on a model that takes them also sent behind that message as `penguin-file:`
+   * references (see the engine's steeringMessages). Returns false when no Task is running — the host should
    * then submit the message as a normal task instead. Delivery is independent of approval
    * mode; anything still queued when the run exits (abort included) is discarded. A subagent
    * round waiting for its own background work between two Tasks also takes the message, as
