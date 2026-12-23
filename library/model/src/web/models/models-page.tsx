@@ -329,7 +329,12 @@ import {
   type ModalityPrices,
 } from "./model-modality-prices";
 import { cardPriceNote, cardPriceText } from "./card-price";
-import { CONNECT_PARAM, GROUP_PARAM } from "../connect-link";
+import {
+  CONNECT_PARAM,
+  EDIT_MODEL_PARAM,
+  EDIT_PROVIDER_PARAM,
+  GROUP_PARAM,
+} from "../connect-link";
 import { ProviderSettingsDialog } from "./provider-settings-dialog";
 import { GroupSettingsControl } from "./group-settings-menu";
 import {
@@ -1342,6 +1347,19 @@ export function ModelsPage() {
     setSearchParams(next, { replace: true });
     if (isOwner && providerInfo(connectAsked)?.bridgeAuth !== undefined) setOauthFor(connectAsked);
   }, [connectAsked, rows, isOwner, searchParams, setSearchParams]);
+
+  // A failed request's way here: open on that model's dialog once, the same way.
+  const editProvider = searchParams.get(EDIT_PROVIDER_PARAM);
+  const editModel = searchParams.get(EDIT_MODEL_PARAM);
+  useEffect(() => {
+    if (editProvider === null || editModel === null || rows === null) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete(EDIT_PROVIDER_PARAM);
+    next.delete(EDIT_MODEL_PARAM);
+    setSearchParams(next, { replace: true });
+    setEditingMovedToCustom(false);
+    setEditing({ provider: editProvider, modelId: editModel });
+  }, [editProvider, editModel, rows, searchParams, setSearchParams]);
 
   // The model picker's 「配置密钥」: open on the provider's group, unfolded and in view, once.
   const groupAsked = searchParams.get(GROUP_PARAM);

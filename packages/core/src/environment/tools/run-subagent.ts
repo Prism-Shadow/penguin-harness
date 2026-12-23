@@ -207,7 +207,7 @@ export function createSubagentTool(
       const onAbort = (): void => {
         const forward = services?.backgroundForward;
         if (forward) session.setMessageTap(forward);
-        session.kill();
+        session.kill(signal?.reason);
       };
       let registered = false;
       signal?.addEventListener("abort", onAbort, { once: true });

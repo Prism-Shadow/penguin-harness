@@ -11,6 +11,7 @@
  * blocks into banners, what a model request's retry or failure line says and offers, and the
  * Retry a failed or stopped run's last line offers (with Edit on a stopped one).
  */
+import type { ModelRefDto } from "@prismshadow/penguin-server/api";
 import { memo, useState } from "react";
 import { Link } from "react-router";
 import type { ReactNode } from "react";
@@ -39,7 +40,13 @@ import type { ChatItem, ReconnectItem } from "@prismshadow/penguin-web/internal"
 
 import { MessageFilesCard } from "./message-files-card";
 import { MemoryChangesCard } from "./memory-changes-card";
-import { fatalFailure, ladderFailure, llmErrorNotice, requestNotice } from "./request-notice";
+import {
+  fatalFailure,
+  ladderFailure,
+  ladderGoesOn,
+  llmErrorNotice,
+  requestNotice,
+} from "./request-notice";
 import { SessionThinking } from "./thinking-block";
 import { SessionToolCall } from "./tool-call-card";
 import { SessionSubagentChip } from "./subagent-chip";
@@ -70,6 +77,8 @@ import {
   RetryPresses,
   useCountdown,
 } from "./body/transcript-parts";
+import type { FailureHelp } from "./failure-help";
+import type { FailurePress, RequestFailure } from "./request-failure-report";
 import type { StoppedMessage } from "./stopped-turn";
 
 /**
@@ -138,6 +147,9 @@ function SentRow({ children }: { children: ReactNode }) {
 /** Countdown floor: waits shorter than this keep the plain sending text (sub-second flashes of numbers are noise). */
 const COUNTDOWN_MIN_MS = 2000;
 
+/** A failure right after another one, as a refused Retry leaves it, keeps its distance. */
+const AFTER_NOTICE = "[:is([data-slot=notice-line],[data-retry-phase])+&]:mt-2";
+
 /**
  * The Retry the line a run ended on offers (the fatal error banner, a reconnect line that gave
  * up, or the stop marker), or undefined for none: only on the main conversation (a subagent's
@@ -151,15 +163,22 @@ function retryOffer(ctx: StreamRenderContext, last: boolean): StreamRenderContex
 
 /**
  * "Retry" on the line a run ended on — the error banner, the stop marker, a retry ladder that
- * gave up — as a text action at the end of the line, never a boxed button. A click disables it,
- * and it stays disabled: the Task starting, or anything landing after the line, takes it away
- * (and with it this state). A refused retry enables it again — the page has already said why.
+ * gave up — as a text action at the end of the line, never a boxed button. A click disables it
+ * until the run it started takes it away, or is over without having sent anything. A refused retry
+ * enables it again — the page has already said why. `held`: it is not time yet.
  */
-function RetryRunButton({ onRetry }: { onRetry: () => Promise<void> }) {
+function RetryRunButton({
+  onRetry,
+  held = false,
+}: {
+  onRetry: () => Promise<void>;
+  held?: boolean;
+}) {
   const [acted, setActed] = useState(false);
+  if (held && acted) setActed(false);
   return (
     <LineAction
-      disabled={acted}
+      disabled={acted || held}
       onClick={() => {
         setActed(true);
         void onRetry().catch(() => setActed(false));
@@ -196,20 +215,79 @@ function EditStoppedButton({ onEdit }: { onEdit: () => Promise<boolean> }) {
 }
 
 /**
+ * What the button that helps with a failed request does (failure-help.ts), or null where the page
+ * cannot do it. `again` is the Retry of the line the run ended on.
+ */
+function helpPress(
+  help: FailureHelp,
+  failure: RequestFailure,
+  ctx: StreamRenderContext,
+  retry: () => Promise<void>,
+): FailurePress | null {
+  const { fix, label, href } = help;
+  const press = (onClick: () => void): FailurePress => ({ label, onClick });
+  if (fix === "again") return press(() => void retry().catch(() => undefined));
+  if (fix === "report") return null; // the details file it
+  if (fix === "account")
+    return href === null ? null : press(() => window.open(href, "_blank", "noopener,noreferrer"));
+  const open = ctx.onFixRequest;
+  return open === undefined ? null : press(() => open(fix, failure.model ?? null));
+}
+
+/**
+ * The presses of the line a failed request ended the run on: what helps comes first, then Retry
+ * where that is something else, then the details, which offer the same help. Only the stream's
+ * last line has anything to help with (see retryOffer), until its request is sent again. A run is
+ * over a moment after its line stands: the presses come with the line and are held that long.
+ */
+function failureActions(
+  help: FailureHelp,
+  failure: RequestFailure,
+  ctx: StreamRenderContext,
+  last: boolean,
+): ReactNode {
+  const held = ctx.taskRunning;
+  const retry = retryOffer({ ...ctx, taskRunning: false }, last);
+  const press = retry === undefined ? null : helpPress(help, failure, ctx, retry);
+  const show = ctx.onShowFailure;
+  return lineActions(
+    retry === undefined ? null : (
+      <>
+        {press !== null && help.fix !== "again" && (
+          <LineAction data-failure-fix={help.fix} disabled={held} onClick={press.onClick}>
+            {press.label}
+          </LineAction>
+        )}
+        <RetryRunButton onRetry={retry} held={held} />
+      </>
+    ),
+    show === undefined ? undefined : () => show(failure, held ? null : press),
+    help.fix === "report" ? help.label : undefined,
+  );
+}
+
+/**
  * The presses after a line a run ended on, or a retry line: the line's own (the retry's two, a
  * Retry), then 「[详情]」 when the page can show the failure's details. Undefined for none, so a
- * line with nothing to press is plain text.
+ * line with nothing to press is plain text. A fault of ours leads with its report instead, which
+ * is what the details are for then (`reportLabel`).
  */
-function lineActions(own: ReactNode, details: (() => void) | undefined): ReactNode {
+function lineActions(
+  own: ReactNode,
+  details: (() => void) | undefined,
+  reportLabel?: string,
+): ReactNode {
   if (own === null && details === undefined) return undefined;
+  const open = details !== undefined && (
+    <LineAction data-failure-details="" onClick={details}>
+      {reportLabel ?? S.chat.failureReport.open}
+    </LineAction>
+  );
   return (
     <>
+      {reportLabel !== undefined && open}
       {own}
-      {details !== undefined && (
-        <LineAction data-failure-details="" onClick={details}>
-          {S.chat.failureReport.open}
-        </LineAction>
-      )}
+      {reportLabel === undefined && open}
     </>
   );
 }
@@ -220,10 +298,10 @@ function lineActions(own: ReactNode, details: (() => void) | undefined): ReactNo
  * (request_end.retry_in_ms ≥ 2s — with the exponential ladder a wait can reach 30s, and a static
  * line reads as a hang), anchored on the CLIENT arrival time of the event (skew-free), whole
  * seconds on the page's one second-aligned clock, in a slot that keeps its width as they count
- * down. While it runs, two presses: "Retry now" (skips the remaining backoff server-side; the
- * line flips once the request_begin arrives — no optimistic state beyond holding the presses) and
- * "Stop retrying" (the ordinary session abort; the engine's abort-during-backoff path ends the
- * turn and re-enables the composer). The presses belong to ONE attempt: a ladder reuses this
+ * down. While the ladder goes on, two presses: "Retry now" (skips the remaining backoff
+ * server-side; held while an attempt runs, when there is no wait to skip) and "Stop retrying" (the
+ * ordinary session abort; the engine's abort-during-backoff path ends the turn and re-enables the
+ * composer). A press belongs to ONE attempt: a ladder reuses this
  * component across all of them (the item keeps its id through the collapse, see stream-model's
  * continuedLadder), and the attempt is part of the key that re-arms them, so one press never
  * leaves a later attempt with dead controls. History safety: replay delivers the following
@@ -231,17 +309,19 @@ function lineActions(own: ReactNode, details: (() => void) | undefined): ReactNo
  * render for replayed items; the presses are additionally main-session-only (a subagent's
  * backoff belongs to the child session, which the retry-now route does not target).
  *
- * A ladder that gave up ended the run, and as the stream's last item it offers the same Retry as
- * the stop marker and the error line (see retryOffer). Every state offers its details.
+ * A ladder that gave up ended the run, and as the stream's last item it offers what a fatal
+ * error's line does (see failureActions). Every state offers its details.
  */
 function ReconnectLine({
   item,
   ctx,
   last,
+  switchedTo,
 }: {
   item: ReconnectItem;
   ctx: StreamRenderContext;
   last: boolean;
+  switchedTo: ModelRefDto | undefined;
 }) {
   const target =
     !item.gaveUp &&
@@ -253,13 +333,27 @@ function ReconnectLine({
       : null;
   const left = useCountdown(target);
   const main = ctx.origin.length === 0;
+  const standing = { switchedTo, locked: ctx.lockedSettings };
   const counting = target !== null && left !== null && left > 0;
-  const notice = requestNotice(item, counting ? target : null, {
-    onRetryNow: main ? ctx.onRetryNow : undefined,
-    onStop: main ? ctx.onGiveUp : undefined,
-  });
-  const retry = notice.phase === "gaveUp" ? retryOffer(ctx, last) : undefined;
+  const notice = requestNotice(
+    item,
+    counting ? target : null,
+    {
+      onRetryNow: main ? ctx.onRetryNow : undefined,
+      onStop: main ? ctx.onGiveUp : undefined,
+    },
+    ladderGoesOn(item, last && ctx.taskRunning),
+    { ...standing, helps: main },
+  );
+  // The longest sentence this ladder has had: the next attempt may ask for no wait, and says less.
+  const [room, setRoom] = useState(notice.longest);
+  if ((notice.longest?.length ?? 0) > (room?.length ?? 0)) setRoom(notice.longest);
+  const due = last && item.sentAgainAtMs === undefined;
   const show = ctx.onShowFailure;
+  const failure = {
+    ...ladderFailure(item, notice.phase),
+    ...standing,
+  };
   const own =
     notice.retryNow !== null || notice.stop !== null ? (
       <RetryPresses
@@ -267,27 +361,36 @@ function ReconnectLine({
         secondary={notice.stop}
         attemptKey={`${item.attempt}:${notice.nextAt ?? ""}`}
       />
-    ) : retry !== undefined ? (
-      <RetryRunButton onRetry={retry} />
     ) : null;
   // A warning (a status) while it retries, an alert once it gave up; the seconds are not announced.
   // Inside a work group (`!item.gaveUp`) the row matches the horizontal inset of the thinking and
   // tool rows; a ladder that gave up sits outside the group on the transcript's own margin.
   return (
-    <div data-retry-phase={notice.phase}>
+    <div data-retry-phase={notice.phase} className={AFTER_NOTICE}>
       <NoticeLine
-        tone={notice.phase === "gaveUp" ? "error" : "warning"}
+        tone={
+          notice.phase === "gaveUp" ? "error" : notice.phase === "retried" ? "settled" : "warning"
+        }
         title={notice.title}
-        actions={lineActions(
-          own,
-          show === undefined ? undefined : () => show(ladderFailure(item, notice.phase)),
-        )}
+        actions={
+          notice.help !== null
+            ? failureActions(notice.help, failure, ctx, due)
+            : lineActions(own, show === undefined ? undefined : () => show(failure, null))
+        }
       >
-        {notice.countdown !== null && target !== null && left !== null && left > 0 ? (
-          <CountdownText sentence={notice.countdown} seconds={left} wait={target} />
-        ) : (
-          <span>{notice.text}</span>
-        )}
+        {/* As tall as its longest sentence so far, so no attempt moves anything below. */}
+        <span
+          data-room={notice.longest === null ? undefined : (room ?? undefined)}
+          className="grid grid-cols-1 *:[grid-area:1/1] data-room:before:invisible data-room:before:[grid-area:1/1] data-room:before:content-[attr(data-room)]"
+        >
+          {notice.countdown !== null && target !== null && left !== null && left > 0 ? (
+            <CountdownText sentence={notice.countdown} seconds={left} wait={target} />
+          ) : (
+            <span>
+              {notice.help === null || due ? notice.text : S.chat.failure.tried(item.attempt)}
+            </span>
+          )}
+        </span>
       </NoticeLine>
     </div>
   );
@@ -394,6 +497,7 @@ export const MessageItem = memo(function MessageItem({
   ctx,
   last = false,
   stopped,
+  switchedTo,
   images: followingImages = [],
 }: {
   item: ChatItem;
@@ -408,6 +512,11 @@ export const MessageItem = memo(function MessageItem({
    * offers to put back in the composer (stopped-turn.ts). Absent when there is none to edit.
    */
   stopped?: StoppedMessage;
+  /**
+   * On the stream's last item: the model the conversation has gone on to since, so a request that
+   * failed on another one is ready to be sent again.
+   */
+  switchedTo?: ModelRefDto;
   /**
    * A prompt's images that arrived as image items right behind it (`user_text` / `user_image`):
    * drawn with it, in one row above its text. The live stream's link or a windowed history page's
@@ -580,23 +689,27 @@ export const MessageItem = memo(function MessageItem({
       );
     }
     case "llm_error": {
-      const retry = retryOffer(ctx, last);
-      const show = ctx.onShowFailure;
-      const notice = llmErrorNotice(item);
+      const standing = { switchedTo, locked: ctx.lockedSettings };
+      const notice = llmErrorNotice(item, { ...standing, helps: ctx.origin.length === 0 });
+      // Whether there is something to do about it still.
+      const due = last && item.sentAgainAtMs === undefined;
+      const failure = {
+        ...fatalFailure(item),
+        ...standing,
+      };
       return (
         <NoticeLine
+          className={AFTER_NOTICE}
           title={notice.title}
-          actions={lineActions(
-            retry ? <RetryRunButton onRetry={retry} /> : null,
-            show === undefined ? undefined : () => show(fatalFailure(item)),
-          )}
+          actions={failureActions(notice.help, failure, ctx, due)}
         >
-          {notice.text}
+          {/* What to do is said while it is there to do. */}
+          {due ? notice.text || null : item.sentAgainAtMs !== undefined ? S.chat.failure.sentAgain : null}
         </NoticeLine>
       );
     }
     case "reconnect":
-      return <ReconnectLine item={item} ctx={ctx} last={last} />;
+      return <ReconnectLine item={item} ctx={ctx} last={last} switchedTo={switchedTo} />;
     case "compaction":
       return <CompactionBanner item={item} ctx={ctx} />;
     case "model_change": {
@@ -674,6 +787,7 @@ export const MessageItem = memo(function MessageItem({
     prev.item !== next.item ||
     prev.ctx !== next.ctx ||
     prev.last !== next.last ||
+    prev.switchedTo !== next.switchedTo ||
     prev.images !== next.images
   ) {
     return false;

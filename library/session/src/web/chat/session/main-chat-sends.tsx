@@ -35,6 +35,7 @@ import {
 import type { SendingMark } from "../draft-cache";
 import { composed } from "../type-ahead";
 import type { useMainChatLifecycle } from "./main-chat-lifecycle";
+import { useFolderGone } from "./use-folder-gone";
 
 type Sending = ReturnType<typeof sendUnderWay>;
 
@@ -49,6 +50,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     removeSession,
     models,
     selected,
+    stream,
     discardSessionDraft,
     markDraftSending,
     refuseDraft,
@@ -65,8 +67,12 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
     uiScopeKey,
     syncHealedSessionId,
     switches,
-    stream,
   } = scope;
+  // A folder that is gone is said by the line over the message box, not by a toast.
+  const { folder, refusedForFolder } = useFolderGone(
+    scope.offlineOwner === null ? (selected?.sessionId ?? null) : null,
+    stream.taskState !== "idle",
+  );
   const userId = scope.user?.userId ?? null;
   /** The composer's switches that are on (prompt-modes.ts): every Task but a goal names them. */
   const switchesOn = switches.on;
@@ -214,11 +220,20 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         return true;
       } catch (e) {
         // The error copy includes the session model's upstream id.
-        sayNotSent(e, { modelId: selected.modelId });
+        if (!refusedForFolder(e))
+          sayNotSent(e, { provider: selected.provider, modelId: selected.modelId });
         return false;
       }
     },
-    [selected, sendHere, sayNotSent, syncHealedSessionId, historyError, readHistory],
+    [
+      selected,
+      sendHere,
+      sayNotSent,
+      syncHealedSessionId,
+      refusedForFolder,
+      historyError,
+      readHistory,
+    ],
   );
 
   const onSend = useCallback(
@@ -293,7 +308,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
           void company.reloadOrgChart();
           void company.reloadOrgSessions();
           notSent(e, sent, sending);
-          sayNotSent(e, { modelId: ref.modelId });
+          sayNotSent(e, { provider: ref.provider, modelId: ref.modelId });
           return false;
         }
       }
@@ -338,7 +353,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
           });
         }
         notSent(e, sent, sending);
-        sayNotSent(e, { modelId: ref.modelId });
+        sayNotSent(e, { provider: ref.provider, modelId: ref.modelId });
         return false;
       }
     },
@@ -412,7 +427,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         }
         notSent(e, sent, sending);
         // The new chat uses the project's default model (createSession doesn't specify a model reference), so the error copy's model context follows suit.
-        sayNotSent(e, models?.defaultModel ? { modelId: models.defaultModel.modelId } : {});
+        sayNotSent(e, models?.defaultModel ?? {});
         return false;
       }
     },
@@ -448,15 +463,18 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
       const res = await api.postRetry(selected.sessionId);
       await syncHealedSessionId(selected.sessionId, res.sessionId);
     } catch (e) {
-      toastApiError(e, {
-        modelId: selected.modelId,
-        ...(e instanceof ApiError && e.code === "nothing_to_retry"
-          ? { text: S.chat.retryNothing }
-          : {}),
-      });
+      if (!refusedForFolder(e)) {
+        toastApiError(e, {
+          provider: selected.provider,
+          modelId: selected.modelId,
+          ...(e instanceof ApiError && e.code === "nothing_to_retry"
+            ? { text: S.chat.retryNothing }
+            : {}),
+        });
+      }
       throw e;
     }
-  }, [selected, syncHealedSessionId]);
+  }, [selected, syncHealedSessionId, refusedForFolder]);
 
   // Follow-up queue: post the full input with queueIfBusy — a busy session holds it
   // server-side and auto-sends it as an ordinary next task once this run finishes (the
@@ -501,11 +519,12 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         return "queued";
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) return "not_running";
-        sayNotSent(e, { modelId: selected.modelId });
+        if (!refusedForFolder(e))
+          sayNotSent(e, { provider: selected.provider, modelId: selected.modelId });
         return "failed";
       }
     },
-    [selected, sendHere, sayNotSent],
+    [selected, sendHere, sayNotSent, refusedForFolder],
   );
   // The Interrupt link on a queued line: the server stops the run and sends that follow-up or
   // steering message first. A 409 (already started, already delivered) is a toast in its own
@@ -548,6 +567,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
   );
   return {
     ...scope,
+    folder,
     goOnTo,
     onSend,
     onSwitchModel,
