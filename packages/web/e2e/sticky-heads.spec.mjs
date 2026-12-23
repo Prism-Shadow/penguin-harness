@@ -20,7 +20,7 @@
  */
 import { test, expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { provisionAndLogin } from "./auth.mjs";
@@ -176,10 +176,10 @@ async function leaks(page, { from, speed, busy }) {
   );
   // The first such frame, to look at.
   if (over !== null)
-    await test.info().attach(`from the ${from}, ${speed} px/s, busy for ${busy} ms`, {
-      body: Buffer.from(over, "base64"),
-      contentType: "image/png",
-    });
+    await writeFile(
+      test.info().outputPath(`from-the-${from}-${speed}-busy-${busy}.png`),
+      Buffer.from(over, "base64"),
+    );
   return found;
 }
 
