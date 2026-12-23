@@ -1,59 +1,134 @@
 /**
  * The chat page's place when its conversation has gone: deleted in another window or on another
  * device while it was open here, or a link to one that does not exist. It says so and stays, so
- * nothing typed after that lands in another conversation. What was typed and not sent stays with
- * it, to copy or to start a new chat with.
+ * nothing typed after that lands in another conversation. What was not sent stays with it, the
+ * messages in the queue, the words in the box and the files beside them, to go on with here, to
+ * copy or to start a new chat with. The box is for words alone: nothing is sent from here.
  */
-import { useEffect, useId, useState } from "react";
-import { Button, CopyButton, Label, Textarea } from "@prismshadow/penguin-kit";
-import { SearchXIcon, Trash2Icon } from "lucide-react";
-import { S } from "@prismshadow/penguin-web/internal";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  Attachment,
+  AttachmentContent,
+  AttachmentDescription,
+  AttachmentGroup,
+  AttachmentMedia,
+  AttachmentTitle,
+  Button,
+  CopyButton,
+  Label,
+  Spinner,
+  Textarea,
+} from "@prismshadow/penguin-kit";
+import { FileTextIcon, SearchXIcon, Trash2Icon } from "lucide-react";
+import { S, formatBytes } from "@prismshadow/penguin-web/internal";
+import type { AttachmentTray, TraySnapshot } from "@prismshadow/penguin-web/internal";
 
 import { PaneState } from "./body/transcript-parts";
+
+const NO_FILES: TraySnapshot = { images: [], files: [] };
+const never = () => () => {};
 
 export function GoneConversation({
   deleted,
   typed,
+  onTextChange,
   keep,
+  tray,
   onNewChat,
   onOverview,
 }: {
-  /** It was open here, or this window knows that it was deleted; otherwise a dead link. */
+  /** This window heard that it was deleted. Otherwise the server does not have it for this user. */
   deleted: boolean;
   /** What was typed in it and not sent. */
   typed: () => string;
-  /** Stores that text again: whoever deleted the conversation has cleared it from this browser. */
-  keep: () => void;
-  /** Starts a new chat with the text waiting in it; null in company mode, which has none. */
+  onTextChange: (text: string) => void;
+  /** Stores that text at once: whoever deleted the conversation has cleared it from this browser. */
+  keep: (text: string) => void;
+  /** What was attached in it and not sent; null until that is known. */
+  tray: AttachmentTray | null;
+  /** Starts a new chat with the text and the files waiting in it; null in company mode. */
   onNewChat: ((text: string) => void) | null;
   onOverview: () => void;
 }) {
-  const [text] = useState(() => (typed().trim() ? typed() : ""));
-  useEffect(keep, [keep]);
-  const id = useId();
-  const next = onNewChat ? (
-    <Button onClick={() => onNewChat(text)}>
-      {text ? S.chat.newChatWithTyped : S.nav.newChat}
-    </Button>
-  ) : (
-    <Button onClick={onOverview}>{S.company.backToOverview}</Button>
+  const [left] = useState(typed);
+  const [text, setText] = useState(left);
+  const { images, files } = useSyncExternalStore(
+    tray?.subscribe ?? never,
+    tray?.getSnapshot ?? (() => NO_FILES),
   );
+  const attached = images.length > 0 || files.length > 0;
+  useEffect(() => keep(left), [keep, left]);
+  // The box that had the caret is gone, in the middle of a word perhaps: this one goes on with it.
+  const box = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const at = document.activeElement;
+    if (box.current === null || (at !== null && at !== document.body)) return;
+    box.current.focus();
+    box.current.setSelectionRange(box.current.value.length, box.current.value.length);
+  }, []);
+  const id = useId();
   return (
     <PaneState
       icon={deleted ? <Trash2Icon /> : <SearchXIcon />}
-      // The box with the caret is gone: whoever cannot see that hears it.
-      title={deleted ? <span role="alert">{S.chat.sessionDeleted}</span> : S.chat.sessionNotFound}
+      // The conversation is gone from under whoever cannot see that: they hear it.
+      title={<span role="alert">{deleted ? S.chat.sessionDeleted : S.chat.sessionNotFound}</span>}
       description={deleted ? null : S.chat.sessionNotFoundHint}
     >
-      {text && (
+      {(left !== "" || attached) && (
         <div className="flex w-full flex-col gap-2">
-          <Label htmlFor={id}>{S.chat.typedBefore}</Label>
-          <Textarea id={id} readOnly value={text} className="max-h-60 resize-none text-wrap" />
+          <Label htmlFor={left === "" ? undefined : id}>{S.chat.typedBefore}</Label>
+          {left !== "" && (
+            <Textarea
+              ref={box}
+              id={id}
+              value={text}
+              onChange={(e) => {
+                setText(e.target.value);
+                onTextChange(e.target.value);
+              }}
+              className="max-h-60 resize-none text-wrap"
+            />
+          )}
+          {attached && (
+            <AttachmentGroup className="w-full">
+              {images.map((image) => (
+                <Attachment key={image.id} size="sm" className="rounded-lg p-0">
+                  <AttachmentMedia
+                    variant={image.thumbUrl === null ? "icon" : "image"}
+                    className="aspect-auto h-11 w-20 rounded-[inherit]"
+                  >
+                    {image.thumbUrl === null ? (
+                      <Spinner />
+                    ) : (
+                      <img src={image.thumbUrl} alt={S.chat.imageAlt} />
+                    )}
+                  </AttachmentMedia>
+                </Attachment>
+              ))}
+              {files.map((file) => (
+                <Attachment key={file.id} size="sm" className="max-w-60 rounded-lg">
+                  <AttachmentMedia variant="icon">
+                    <FileTextIcon />
+                  </AttachmentMedia>
+                  <AttachmentContent className="min-w-24 pe-2">
+                    <AttachmentTitle>{file.name}</AttachmentTitle>
+                    <AttachmentDescription>{formatBytes(file.size)}</AttachmentDescription>
+                  </AttachmentContent>
+                </Attachment>
+              ))}
+            </AttachmentGroup>
+          )}
         </div>
       )}
       <div className="flex flex-wrap items-center justify-center gap-2">
-        {next}
-        {text && (
+        {onNewChat ? (
+          <Button onClick={() => onNewChat(text)}>
+            {text.trim() || attached ? S.chat.newChatWithTyped : S.nav.newChat}
+          </Button>
+        ) : (
+          <Button onClick={onOverview}>{S.company.backToOverview}</Button>
+        )}
+        {text.trim() && (
           <CopyButton variant="outline" size="default" value={text}>
             {S.common.copy}
           </CopyButton>

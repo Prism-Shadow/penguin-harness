@@ -4,13 +4,14 @@
  * gone-conversation.tsx). Whoever is typing in it must never find the words in another one.
  *
  * - Deleted in another window: the page stays at its address and says that the conversation was
- *   deleted; what was typed is there to read, also after a reload, and nothing is sent.
+ *   deleted; what was typed is in a box with the keyboard, where typing goes on. It is there after
+ *   a reload too, and nothing is sent.
  * - What was typed starts a new chat, unsent, and leaves the deleted conversation's draft.
  * - A message whose answer never came was handed to another Agent, and began a conversation there:
  *   the page of the deleted one stays all the same, with the words.
  * - With nothing typed, the page offers a new chat alone.
- * - Gone from the list and nobody said why: the page asks the server. Not there any more: the same
- *   page. Still there, or no answer: the conversation stays open. Opened while there is no answer,
+ * - Gone from the list and nobody said why: the page asks the server. Not there for this user: the
+ *   same page, which does not claim that it was deleted. Still there, or no answer: the conversation stays open. Opened while there is no answer,
  *   the page says that it could not be loaded.
  * - Deleted in this window: the next conversation opens with its own draft, its box without the
  *   keyboard, and not a frame says that the conversation was deleted.
@@ -83,8 +84,11 @@ function Here() {
 }
 
 const address = () => document.querySelector("output")!.textContent;
-const box = () => document.querySelector<HTMLTextAreaElement>("textarea:not([readonly])");
-const kept = () => document.querySelector<HTMLTextAreaElement>("textarea[readonly]")?.value;
+const box = () => document.querySelector<HTMLTextAreaElement>('[data-slot="composer"] textarea');
+/** The box on the page of a conversation that has gone. */
+const keptBox = () =>
+  [...document.querySelectorAll("textarea")].find((t) => !t.closest('[data-slot="composer"]'));
+const kept = () => keptBox()?.value;
 const button = (name: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent === name);
 const says = (words: string) => document.body.textContent!.includes(words);
@@ -127,6 +131,11 @@ beforeEach(async () => {
   await waitFor(() => box() !== null && place.store!.getState().sessions.length === 2);
   await run(() => place.navigate("/chat/session-1"));
   await waitFor(() => box()?.value === "");
+  // This Project's model has no key, which a dialog says over everything.
+  await waitForMotion(() => button(S.defaultModels.later) !== undefined);
+  await click(button(S.defaultModels.later)!);
+  await waitForMotion(() => button(S.defaultModels.later) === undefined);
+  await run(() => box()!.focus());
 });
 afterEach(unmountAll);
 
@@ -138,13 +147,19 @@ describe("a conversation that goes while it is open", () => {
     expect(address()).toBe("/chat/session-1");
     expect(kept()).toBe(TYPED);
     expect(box()).toBeNull();
+
+    // The keyboard is at the end of the words, and the sentence goes on there.
+    expect(document.activeElement).toBe(keptBox());
+    expect(keptBox()!.selectionStart).toBe(TYPED.length);
+    const whole = `${TYPED} at night`;
+    await type(keptBox()!, whole);
     expect(world.tasks()).toHaveLength(0);
 
     // The window that deleted it cleared the stored draft; a reload still has the words.
     await unmountAll();
     await open("session-1");
     await waitForMotion(() => kept() !== undefined);
-    expect(kept()).toBe(TYPED);
+    expect(kept()).toBe(whole);
     expect(address()).toBe("/chat/session-1");
   });
 
@@ -152,9 +167,10 @@ describe("a conversation that goes while it is open", () => {
     await type(box()!, TYPED);
     await run(() => inOtherWindow("session-1"));
     await waitForMotion(() => says(S.chat.sessionDeleted));
+    await type(keptBox()!, `${TYPED}s`);
     await click(button(S.chat.newChatWithTyped)!);
     await waitForMotion(() => address() === "/chat/new" && box() !== null);
-    expect(box()!.value).toBe(TYPED);
+    expect(box()!.value).toBe(`${TYPED}s`);
     expect(loadDraft(sessionDraftKey(USER, "session-1")).text ?? "").toBe("");
     expect(world.tasks()).toHaveLength(0);
   });
@@ -183,7 +199,8 @@ describe("a conversation that goes while it is open", () => {
     await type(box()!, TYPED);
     world.lose("session-1", "deleted");
     await run(() => place.store!.getState().reload());
-    await waitForMotion(() => says(S.chat.sessionDeleted));
+    await waitForMotion(() => says(S.chat.sessionNotFoundHint));
+    expect(says(S.chat.sessionDeleted)).toBe(false);
     expect(address()).toBe("/chat/session-1");
     expect(kept()).toBe(TYPED);
   });

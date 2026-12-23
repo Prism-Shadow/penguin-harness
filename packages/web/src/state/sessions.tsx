@@ -1938,7 +1938,7 @@ export function applyUserEvent(
   // Session). The store gathers them and applies a batch as one update.
   if (ev.type === "session_archived" || ev.type === "session_deleted") {
     // Deleted wherever it was: in a list, on its archived page, one of a group in Settings.
-    if (ev.type === "session_deleted") forgetSessionFiles(ev.sessionId);
+    if (ev.type === "session_deleted") void forgetSessionFiles(ev.sessionId);
     store.getState().noteListingChange(
       ev.type === "session_deleted"
         ? { kind: "deleted", sessionId: ev.sessionId, projectId: ev.projectId }

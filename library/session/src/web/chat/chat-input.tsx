@@ -1070,6 +1070,7 @@ export function ChatInput({
   contextNow,
   contextStale = false,
   sessionId,
+  onLeaveTray,
   vision,
   approvalMode,
   approvalModes,
@@ -1290,6 +1291,8 @@ export function ChatInput({
    * the plain readout it has always been there.
    */
   sessionId?: string;
+  /** The box goes off the page: true takes over what is attached, uploads in flight included. */
+  onLeaveTray?: (tray: AttachmentTray) => boolean;
   /** Whether the current model supports image input (models config's vision; assumed supported by default). */
   vision: boolean;
   /** Null while it is not known yet (a draft whose server has not answered): no level is drawn. */
@@ -1475,10 +1478,12 @@ export function ChatInput({
   const [tray] = useState(() => draftUploads?.tray ?? savedComposer?.tray ?? new AttachmentTray());
   /** The tray went on to another conversation (sent-draft.ts `passOn`), which keeps it from then on. */
   const trayGone = useRef(false);
+  const takeTrayRef = useRef(onLeaveTray);
+  takeTrayRef.current = onLeaveTray;
   useEffect(() => {
     if (draftUploads?.tray === tray) return undefined;
     return () => {
-      if (trayGone.current) return;
+      if (trayGone.current || takeTrayRef.current?.(tray)) return;
       // Read the latest session id via ref so an in-place id heal never stashes/disposes the
       // live tray under the old id, and resolve healed ids on unmount so no orphan is created.
       const latestUi = persistUiRef.current;

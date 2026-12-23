@@ -200,6 +200,7 @@ export function createMainChatView(
       contextNow={stream.model.stats.contextNow}
       contextStale={stream.model.stats.contextStale}
       sessionId={selected.sessionId}
+      onLeaveTray={(tray) => scope.leftFiles.take(selected.sessionId, tray)}
       vision={vision}
       approvalMode={selected.approvalMode}
       // An organization's Session is not offered always-ask: nobody is there to be asked.

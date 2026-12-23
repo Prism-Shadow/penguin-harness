@@ -50,6 +50,8 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     onRetry,
     composerRef,
     goneSessionId,
+    keepTyped,
+    leftFiles,
     a2uiActions,
     onApprove,
     onSendToBackground,
@@ -65,16 +67,21 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     navigate(`/chat/${DRAFT_SESSION_ID}`);
   }, [user, projectId, navigate]);
 
-  // The same from a conversation that has gone: what was typed in it, if anything, waits unsent in
-  // the new chat's box, and the draft of the conversation that has gone goes with it.
+  // The same from a conversation that has gone: what was typed and attached in it, if anything,
+  // waits unsent in the new chat's box, and the draft of the conversation that has gone goes.
   const newChatWithTyped = useCallback(
     (text: string) => {
-      if (!text) return newChat();
-      if (user && projectId) prepareNewChatWithText(user.userId, projectId, text);
+      if (user && projectId) {
+        if (text.trim()) prepareNewChatWithText(user.userId, projectId, text);
+        else prepareNewChatDraft(user.userId, projectId);
+        leftFiles.passOn(projectId);
+      }
+      // First what waits to be written of it, then all that is stored.
+      keepTyped("");
       if (user && goneSessionId) chatDrafts.forgetSession(user.userId, goneSessionId);
       navigate(`/chat/${DRAFT_SESSION_ID}`);
     },
-    [user, projectId, navigate, newChat, goneSessionId],
+    [user, projectId, navigate, goneSessionId, keepTyped, leftFiles],
   );
 
   // "Edit" on a stopped run's marker: the message that opened the run goes back to the

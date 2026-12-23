@@ -385,9 +385,13 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                     // Gone, or a dead link: said in place, with the one way on that fits the mode
                     // — a new conversation, or back to the organization in company mode.
                     <GoneConversation
+                      // Of another one that has gone: its own words, not these.
+                      key={scope.routeSessionId}
                       deleted={routeOutcome === "deleted"}
                       typed={scope.typedText}
+                      onTextChange={scope.onDraftTextChange}
                       keep={scope.keepTyped}
+                      tray={scope.leftFiles.tray}
                       onNewChat={company.workMode === "company" ? null : scope.newChatWithTyped}
                       onOverview={() => navigate("/org")}
                     />

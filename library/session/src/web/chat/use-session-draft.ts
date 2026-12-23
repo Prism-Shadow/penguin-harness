@@ -90,8 +90,8 @@ export function useSessionDraft(sessionId: string | null): {
   isOpen: () => boolean;
   /** The text as typed so far, whatever this browser has stored of it. */
   typed: () => string;
-  /** Write the draft now: another window may have cleared what was stored. */
-  keep: () => void;
+  /** Writes `text` as the draft at once: another window may have cleared what was stored. */
+  keep: (text: string) => void;
 } {
   // No user (shouldn't happen under RequireAuth) disables caching entirely: must not read/write account-agnostic keys (#68).
   const userId = useAuth().user?.userId ?? null;
@@ -306,6 +306,13 @@ export function useSessionDraft(sessionId: string | null): {
     () => (seededKey.current === key ? textRef.current : (initial.text ?? "")),
     [key, initial],
   );
+  const keep = useCallback(
+    (text: string) => {
+      textRef.current = text;
+      persistNow();
+    },
+    [persistNow],
+  );
 
   return {
     initial,
@@ -321,6 +328,6 @@ export function useSessionDraft(sessionId: string | null): {
     unanswered,
     isOpen,
     typed,
-    keep: persistNow,
+    keep,
   };
 }
