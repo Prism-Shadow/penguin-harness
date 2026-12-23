@@ -426,7 +426,7 @@ test("a long queue scrolls, and the message box stays in the window", async ({ p
   test.setTimeout(120_000);
   await page.setViewportSize({ width: 1280, height: 640 });
   const text = await conversation(page);
-  const list = page.locator("[data-pane] .pk-prompt-input-dock ul");
+  const list = page.locator("[data-pane] .pk-prompt-input-dock ul").first();
   const session = await held(page, text);
   for (let i = 1; i <= 12; i += 1) {
     await text.fill(`waiting ${i}.`);
