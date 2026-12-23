@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `cli`, `session`, `server`, `plugins`, `docs`
+- **PR:** [#2385](https://github.com/Prism-Shadow/penguin-harness/pull/2385)
 
 [中文版](2026-12-23-run-approval-waiting.zh.md)
 
