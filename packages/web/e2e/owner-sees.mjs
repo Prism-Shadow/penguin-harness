@@ -31,7 +31,6 @@ export const OWNER_SEES = [
   {
     spec: "terminal-returns",
     breaks: "A terminal comes back empty, or is drawn anew, when its conversation is opened again",
-    comesWith: "kit/terminal-returns",
   },
   // At rest.
   { spec: "still-at-rest", breaks: "A long conversation trembles while nobody touches it" },
