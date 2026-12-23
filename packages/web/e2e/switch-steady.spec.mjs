@@ -171,6 +171,7 @@ const watch = (page, id) =>
         boxAt,
         box: Math.round(box.height),
         boxVeils: composer ? veils(composer, pane) : "",
+        head: Math.round(at.top),
         foot: Math.round(at.bottom),
         column: `${Math.round(at.left)} to ${Math.round(at.right)}`,
         bar,
@@ -952,14 +953,18 @@ test("the find bar comes and goes without moving what the reader is reading", as
   };
   await scroll(-1500);
   await expect(left.first(), "rows are left out").toBeAttached();
-  /** Presses the key and says which of the rows on screen before it moved in any frame after. */
+  /**
+   * Presses the key and says which of the rows on screen before it moved in any frame after. One
+   * that the bar's line in the header covers stands where it was, behind it.
+   */
   const press = async (key) => {
     await watch(page, id);
     await page.waitForFunction(() => window.__frames.length > 0);
     await page.keyboard.press(key);
     const [before, ...after] = await frames(page);
-    return after.flatMap(({ rows }, i) =>
+    return after.flatMap(({ rows, head }, i) =>
       Object.entries(before.rows)
+        .filter(([row, was]) => rows[row] !== undefined || was.bottom > head + 2)
         .filter(([row, was]) => !(Math.abs(rows[row]?.bottom - was.bottom) <= 2))
         .map(([row, was]) => `frame ${i + 1}: ${row} ${was.bottom}, then ${rows[row]?.bottom}`),
     );
