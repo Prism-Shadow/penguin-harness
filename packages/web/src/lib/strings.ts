@@ -2180,6 +2180,7 @@ export const zh = {
     save: "保存",
     open: "打开",
     cancel: "取消",
+    undo: "撤销",
     close: "关闭",
     create: "创建",
     delete: "删除",
