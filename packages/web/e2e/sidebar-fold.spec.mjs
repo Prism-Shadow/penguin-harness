@@ -23,6 +23,7 @@
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
+import { watchSocket } from "./api-socket.mjs";
 import { allowCompanyMode, standInBridge } from "./shell-pages.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -616,12 +617,12 @@ test("a folded channel shows that messages wait beside its icon, which stays who
     data: { orgId: "folding", name: "Folding", mission: "Fold" },
   });
   expect([200, 201, 409], await made.text()).toContain(made.status());
-  await page.route(/\/organizations\/folding\/channels(\?.*)?$/, async (route) => {
-    const response = await route.fetch();
-    const body = await response.json();
-    for (const channel of body.channels) channel.unread = 3;
-    await route.fulfill({ response, json: body });
-  });
+  const list = await page.request.get(`${BASE}/api/projects/${id}/organizations/folding/channels`);
+  expect(list.ok(), await list.text()).toBeTruthy();
+  const body = await list.json();
+  for (const channel of body.channels) channel.unread = 3;
+  const socket = await watchSocket(page);
+  socket.answer("GET", /\/organizations\/folding\/channels(\?.*)?$/, { status: 200, body });
   await page.goto(`${BASE}/org`);
   const row = page.getByRole("link", { name: /^全员频道/ }).first();
   const count = row.locator("xpath=..").locator('[data-sidebar="menu-badge"]');
@@ -658,9 +659,11 @@ test("a channel that does not load says so clear of the card's corners", async (
     data: { orgId: "folding", name: "Folding", mission: "Fold" },
   });
   expect([200, 201, 409], await made.text()).toContain(made.status());
-  await page.route(/\/channels\/default_channel(\/|\?|$)/, (route) =>
-    route.fulfill({ status: 500, json: { error: { code: "internal", message: "broken" } } }),
-  );
+  const socket = await watchSocket(page);
+  socket.answer("GET", /\/channels\/default_channel(\/|\?|$)/, {
+    status: 500,
+    body: { error: { code: "internal", message: "broken" } },
+  });
   await page.goto(`${BASE}/org`);
   await page
     .getByRole("link", { name: /^全员频道/ })
