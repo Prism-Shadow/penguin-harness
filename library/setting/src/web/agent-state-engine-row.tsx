@@ -50,8 +50,7 @@ function engineChoices(entry: PluginConfigEntry, zh: boolean) {
   const field = entry.configuration.properties.engine;
   return (field?.options ?? []).map((option) => ({
     value: option.value,
-    label:
-      known[option.value] ?? (zh ? option.titleZh : undefined) ?? option.title ?? option.value,
+    label: known[option.value] ?? (zh ? option.titleZh : undefined) ?? option.title ?? option.value,
   }));
 }
 
