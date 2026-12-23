@@ -653,10 +653,10 @@ function ownFonts(): string {
     `function T(p,v){return typeof v==="string"&&p.test(v)}` +
     `function U(v){return 'url("/api/me/fonts/'+v+'")'}` +
     `function A(q,f,w,v){return '@font-face{font-family:"'+q[3]+'";font-weight:'+w+';font-display:swap;size-adjust:'+f.scale+'%;unicode-range:'+q[4]+';src:'+v+'}'}` +
-    `if(O&&typeof O==="object")L.forEach(function(q){var f=O[q[0]];if(s.getItem(q[1])!=="own"||!f||typeof f!=="object")return;` +
+    `if(O&&typeof O==="object")L.forEach(function(q){var f=O[q[0]];if(!f||typeof f!=="object")return;` +
     `var x=f.file!==undefined,B=f.bold!==undefined;` +
     `if(!T(N,f.name)||typeof f.scale!=="number"||!(f.scale>=88&&f.scale<=114)||x&&!T(I,f.file)||B&&!T(x?I:N,f.bold))return;` +
-    `d.dataset[q[2]]="own";` +
+    `if(s.getItem(q[1])==="own")d.dataset[q[2]]="own";` +
     `h+=A(q,f,f.variable===true?"1 1000":"400",x?U(f.file):'local("'+f.name+'"),local("'+f.name+' Regular")');` +
     `if(B)h+=A(q,f,"600 1000",x?U(f.bold):'local("'+f.bold+'")')});` +
     `if(h){var E=document.createElement("style");E.setAttribute(${j(OWN_FONTS_ATTR)},"");E.textContent=h;document.head.appendChild(E)}`

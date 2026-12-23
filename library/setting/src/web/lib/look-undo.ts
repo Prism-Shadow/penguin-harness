@@ -14,14 +14,14 @@ export function remember<Look extends object>(
   return Object.hasOwn(before, key) ? before : { ...before, [key]: now[key] };
 }
 
-/** Alike by value: a picture's settings are one object, made anew at every change. */
+/** Alike by value: a picture's settings and the own fonts are objects made anew at every change. */
 function alike(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
   const [left, right] = [Object.entries(a), Object.entries(b)];
   return (
     left.length === right.length &&
-    left.every(([key, value]) => Object.is((b as Record<string, unknown>)[key], value))
+    left.every(([key, value]) => alike((b as Record<string, unknown>)[key], value))
   );
 }
 

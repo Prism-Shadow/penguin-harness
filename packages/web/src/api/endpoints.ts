@@ -227,6 +227,8 @@ import type {
   ThemePackDto,
   ThemePackImportResponse,
   ThemePacksResponse,
+  UserFontResponse,
+  UserFontsResponse,
   TraceAnalysisResponse,
   TraceEventsResponse,
   TraceImportRequest,
@@ -2393,6 +2395,20 @@ export const themePackFileUrl = (id: string, file: string, v: string): string =>
     .split("/")
     .map(encodeURIComponent)
     .join("/")}?v=${encodeURIComponent(v)}`;
+
+/** The font files this account keeps, the oldest first. The server's own, never a machine's. */
+export const listUserFonts = () => apiFetch<UserFontsResponse>("/api/me/fonts", { server: null });
+
+/**
+ * Keeps a font file in the account. 400: not a font; 403 `font_restricted`: its maker does not
+ * allow the file to be passed on; 413: too large, or no room left. The same file again is the
+ * font already kept.
+ */
+export const uploadUserFont = (file: Blob, name: string) =>
+  apiUpload<UserFontResponse>(`/api/me/fonts?name=${encodeURIComponent(name)}`, file, null);
+
+export const deleteUserFont = (id: string) =>
+  apiFetch<void>(`/api/me/fonts/${encodeURIComponent(id)}`, { method: "DELETE", server: null });
 
 /** An index entry's README.md, read from the package on this server (or on `machineId`); `readme` is null when the package is not there or has none. */
 export const getPluginReadme = (name: string, machineId: string | null = null) =>

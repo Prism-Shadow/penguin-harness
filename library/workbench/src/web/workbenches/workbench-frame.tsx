@@ -54,7 +54,8 @@ interface FrameProps extends FrameLocation {
 }
 
 export function WorkbenchFrame({ projectId, agentId, tab, onFillApp, ...location }: FrameProps) {
-  const { dark, appliedTheme, accent, textSize, fontLatin, fontCjk } = useTheme();
+  const { dark, appliedTheme, accent, textSize, fontLatin, fontCjk, fontMono, ownFonts } =
+    useTheme();
   const wallpaper = useWallpaper() !== null;
   const lang = documentLangFor(useLocale().locale);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
@@ -83,6 +84,8 @@ export function WorkbenchFrame({ projectId, agentId, tab, onFillApp, ...location
     textSize,
     fontLatin,
     fontCjk,
+    fontMono,
+    ownFonts,
     lang,
     projectId,
     tab.uiRev,

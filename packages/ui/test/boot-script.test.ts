@@ -549,7 +549,7 @@ describe("the reader's own fonts", () => {
           const read = readOwnFonts(fakeStorage(stored))[kind];
           const shown = choice === "own" && read !== undefined;
           expect(root.dataset[attributes[kind]]).toBe(shown ? "own" : undefined);
-          expect(css).toBe(shown ? ownFontFace(kind, read) : "");
+          expect(css).toBe(read !== undefined ? ownFontFace(kind, read) : "");
         }
     expect(bootWith({ [THEME_STORAGE_KEYS.ownFonts]: "{broken" }).css).toBe("");
   });

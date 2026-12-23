@@ -35,7 +35,7 @@ export interface ThemeEntry {
     readonly presets: ReadonlyArray<{ readonly id: string; readonly swatch: string }>;
   };
   /** The family each of its stacks puts first. */
-  readonly fonts: { readonly sans: string; readonly cjk: string };
+  readonly fonts: { readonly sans: string; readonly cjk: string; readonly mono: string };
   /** Shipped with the build: in the bundled stylesheet, its id reserved, never removed. */
   readonly builtin: boolean;
   /**

@@ -1,25 +1,20 @@
 /**
- * The page's sheet for the reader's own fonts: one `<style>` of `@font-face` rules, for the kinds
- * whose choice is "own". The pre-paint script writes the same element, so after a reload it is
- * found as it should be and the fonts are not asked for twice.
+ * The page's sheet for the reader's own fonts: one `<style>` with an `@font-face` for each kind of
+ * text they have named one for. Which of them show is said by the root's attributes; one that
+ * nothing is written in is never fetched. The pre-paint script writes the same element, so after a
+ * reload it is found as it should be and the fonts are not asked for twice.
  */
 import {
-  OWN_FONT,
   OWN_FONTS_ATTR,
   OWN_FONT_KINDS,
   ownFontFace,
-  type OwnFontKind,
   type OwnFonts,
 } from "@prismshadow/penguin-ui/boot";
 
-export function syncOwnFonts(
-  doc: Document,
-  choices: Readonly<Record<OwnFontKind, string>>,
-  fonts: OwnFonts,
-): void {
+export function syncOwnFonts(doc: Document, fonts: OwnFonts): void {
   const css = OWN_FONT_KINDS.map((kind) => {
     const font = fonts[kind];
-    return choices[kind] === OWN_FONT && font !== undefined ? ownFontFace(kind, font) : "";
+    return font === undefined ? "" : ownFontFace(kind, font);
   }).join("");
   let style = doc.head.querySelector(`style[${OWN_FONTS_ATTR}]`);
   if (css === "") return style?.remove();

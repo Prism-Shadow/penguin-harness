@@ -73,9 +73,9 @@ import { syncThemeColorAfterPaint } from "../lib/theme-color";
 import { crossFadeTheme } from "../lib/theme-cross-fade";
 import { createThemeSwitcher, type ThemeTarget } from "../lib/theme-pack-links";
 import { windowBridge } from "../lib/window-bridge";
-import type { FontCjk, FontLatin, TextSize } from "./theme-prefs";
+import type { FontCjk, FontLatin, FontMono, TextSize } from "./theme-prefs";
 
-export type { FontCjk, FontLatin, TextSize, ThemeEntry, ThemeId, ThemeTarget };
+export type { FontCjk, FontLatin, FontMono, TextSize, ThemeEntry, ThemeId, ThemeTarget };
 export type ThemeMode = "light" | "dark" | "system";
 export type Accent = AccentChoice;
 /**
@@ -286,7 +286,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // "theme" removes the attribute: the theme's own face applies.
-    syncOwnFonts(document, { latin: fontLatin, cjk: fontCjk, mono: fontMono }, ownFonts);
+    syncOwnFonts(document, ownFonts);
     applyThemeAttributes(document.documentElement, { fontLatin, fontCjk, fontMono });
   }, [fontLatin, fontCjk, fontMono, ownFonts]);
 
