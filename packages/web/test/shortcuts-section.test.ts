@@ -194,6 +194,13 @@ describe("ShortcutsSection", () => {
     }
   });
 
+  it("keeps the place of the browser's mark after every name that has none", () => {
+    const html = render();
+    const marks = count(html, 'role="img"');
+    expect(marks).toBeGreaterThan(0);
+    expect(marks + count(html, "inline-block size-3.5")).toBe(SHORTCUT_COMMANDS.length);
+  });
+
   it("reports a same-scope clash on both rows", () => {
     configureKeybindingsStoreForTests({
       storage: keybindings({ v: 1, linux: { "palette.toggle": "Ctrl+Backquote" } }),

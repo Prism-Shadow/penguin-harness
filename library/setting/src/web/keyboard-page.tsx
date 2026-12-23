@@ -265,32 +265,32 @@ function ShortcutRow({
               before an inline-flex box even after a no-break space), so it follows the words on
               a wrapped line rather than the end of the label's box. */}
         <span className="min-w-0">
-          {hint?.mark === undefined ? (
-            name
-          ) : (
-            <>
-              {head}
-              <span className="whitespace-nowrap">
-                {tail}
-                {"\u00A0"}
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <span
-                        role="img"
-                        aria-label={hint.text}
-                        tabIndex={0}
-                        className="inline-flex rounded-sm align-[-0.125em] outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      />
-                    }
-                  >
-                    <ClaimGlyph attention={hint.tone === "attention"} />
-                  </TooltipTrigger>
-                  <TooltipContent>{hint.text}</TooltipContent>
-                </Tooltip>
-              </span>
-            </>
-          )}
+          {head}
+          <span className="whitespace-nowrap">
+            {tail}
+            {"\u00A0"}
+            {hint?.mark === undefined ? (
+              // Its place, kept while there is none: a mark that comes with a key would wrap a name
+              // that just fits its line, and move every row.
+              <span aria-hidden className="inline-block size-3.5 align-[-0.125em]" />
+            ) : (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <span
+                      role="img"
+                      aria-label={hint.text}
+                      tabIndex={0}
+                      className="inline-flex rounded-sm align-[-0.125em] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    />
+                  }
+                >
+                  <ClaimGlyph attention={hint.tone === "attention"} />
+                </TooltipTrigger>
+                <TooltipContent>{hint.text}</TooltipContent>
+              </Tooltip>
+            )}
+          </span>
         </span>
       </ItemTitle>
       {/* A warning stands in the place of what the command does. Both keep their lines whichever is
