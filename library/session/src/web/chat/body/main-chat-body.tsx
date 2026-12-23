@@ -349,7 +349,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                             <ModelPickerModal
                               open={modelAsked}
                               onClose={() => setModelAsked(false)}
-                              title={S.chat.switchModelTitle}
+                              title={S.chat.chooseModel}
                               models={models.models}
                               value={activeModelRef}
                               {...(models.defaultModel !== undefined
