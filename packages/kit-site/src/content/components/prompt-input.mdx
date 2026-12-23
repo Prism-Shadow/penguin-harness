@@ -197,7 +197,7 @@ The form. Accepts every `<form>` prop except `onSubmit`, which takes the message
 | `defaultFiles` | `File[]` | - | Files staged when the composer mounts. |
 | `onFilesRejected` | `(files: File[]) => void` | - | Files that were offered but not staged. |
 | `globalDrop` | `boolean` | `false` | Accept files dropped anywhere on the page. |
-| `variant` | `"filled" \| "raised"` | `"filled"` | `filled` is a soft filled field with outlined toolbar pills. `raised` is a card lifted off the page, with ghost toolbar controls, for a conversation. |
+| `variant` | `"filled" \| "raised"` | `"filled"` | `filled` is a soft filled field with outlined toolbar pills. `raised` is a card for a conversation, with ghost toolbar controls. It has no shadow until you type, so give the page a ground a step darker. |
 | `inline` | `boolean` | `false` | Be one line while the text fits it and nothing is staged. For `variant="raised"`. |
 | `expanded` / `defaultExpanded` | `boolean` | `false` | Whether the box is open for long writing. |
 | `onExpandedChange` | `(expanded: boolean) => void` | - | Called when the button, Escape or sending changes it. |

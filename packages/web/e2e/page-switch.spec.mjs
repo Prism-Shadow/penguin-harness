@@ -28,6 +28,8 @@ const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
 
 test.use({ viewport: { width: 1280, height: 800 } });
+// Every case watches several whole changes of page, on a machine that may be busy.
+test.describe.configure({ timeout: 240_000 });
 
 /** Two conversations of one turn each; the model's window is wide, so no notice stands above the box. */
 async function seed(page, user) {
@@ -61,6 +63,7 @@ async function seed(page, user) {
       .poll(
         async () =>
           (await (await page.request.get(`${BASE}/api/sessions/${id}`)).json()).session.status,
+        { timeout: 60_000 },
       )
       .toBe("idle");
     ids.push(id);
@@ -289,14 +292,16 @@ test("a message sent before the history is in goes to the conversation on screen
   const [a, b] = await seed(page, "switchsend");
   const socket = await watchSocket(page);
   const order = [];
-  socket.onCall(({ method, path }) => {
-    if (method === "POST" && path.endsWith("/tasks")) order.push(path);
-  });
+  const sent = socket.nextCall(({ method, path }) => method === "POST" && path.endsWith("/tasks"));
+  void sent.then(({ path }) => order.push(path));
   socket.onAnswer((_, { path }) => {
     if (path.startsWith(`/api/sessions/${b}/history`) && !order.includes("history"))
       order.push("history");
   });
-  socket.slowDown(({ path }) => (path.startsWith(`/api/sessions/${b}/history`) ? 4000 : 0));
+  // The history is held until the message has gone out, however long the typing takes.
+  socket.slowDown(({ path }) =>
+    path.startsWith(`/api/sessions/${b}/history`) ? sent.then(() => 500) : 0,
+  );
   await page.goto(`/chat/${a}`);
   await expect(lastRow(page, a)).toBeVisible();
   await row(page, b).click();

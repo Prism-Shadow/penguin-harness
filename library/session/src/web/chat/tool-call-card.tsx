@@ -706,10 +706,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
               <div className="flex flex-wrap gap-2">
                 {images.map(routedUrl).map((src, i) => (
                   <ImageLightbox key={i}>
-                    <ImageLightboxTrigger
-                      // kit-native: ImageLightboxTrigger's documented render, a button around the thumbnail
-                      render={<button type="button" />}
-                    >
+                    <ImageLightboxTrigger render={<button type="button" />}>
                       <Image
                         src={src}
                         alt={S.chat.toolImageAlt}

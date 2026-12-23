@@ -109,7 +109,6 @@ export function MessageFilesCard({
               <ChangesItem
                 key={path}
                 data-file-path={path}
-                // kit-native: ChangesItem's documented render for a row that opens its file
                 render={<button type="button" onClick={() => onOpenFile(path)} />}
               >
                 <ChangesItemIcon>

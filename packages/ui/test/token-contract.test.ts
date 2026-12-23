@@ -609,11 +609,13 @@ describe("the integration revision of the contract (2026-09-29)", () => {
     const primer = THEMES.find((theme) => theme.id === PRIMER);
     if (primer === undefined || primer.status !== "filled") throw new Error("Primer is filled");
     const light = primer.analysis.modes.light;
-    // The rungs are the ones the app always drew, on Tailwind's stock gray bridge.
+    // The rungs are the ones the app always drew, on Tailwind's stock gray bridge, but for two that
+    // moved with the page, now a step under white (2026-12-23): the muted surface takes the next
+    // rung, to keep its step from the page, and the muted ink a trace less light, to read on it.
     const rungs: Readonly<Record<string, string>> = {
-      "--ui-surface-muted": "var(--color-gray-50)",
+      "--ui-surface-muted": "var(--color-gray-100)",
       "--ui-fg": "var(--color-gray-900)",
-      "--ui-fg-muted": "var(--color-gray-500)",
+      "--ui-fg-muted": "oklch(54% 0.027 264.364)",
       "--ui-fg-subtle": "var(--color-gray-400)",
       "--ui-line": "var(--color-gray-200)",
       "--ui-line-muted": "var(--color-gray-100)",

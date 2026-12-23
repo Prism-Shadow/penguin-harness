@@ -544,8 +544,8 @@
   --ring: oklch(0.6 0.14 248);
   /* The 1px edge every elevated surface keeps (Windows: "stroke width 1" at every elevation).
      --edge on overlays and cards (foreground/10 in light, colorNeutralStrokeAlpha white 10% in
-     dark), --edge-soft on the main pane sheet and the composer (WinUI CardStrokeColorDefault,
-     black 6%; white 7% in dark). */
+     dark), --edge-soft on the main pane sheet and a composer at rest (WinUI
+     CardStrokeColorDefault, black 6%; white 7% in dark). */
   --edge: oklch(0 0 0 / 0.1);
   --edge-soft: oklch(0 0 0 / 0.06);
 
@@ -558,6 +558,8 @@
   --success-foreground: oklch(0.985 0.005 162);
   --warning: oklch(0.66 0.16 52);
   --warning-foreground: oklch(0.2 0.03 52);
+  /* Warning as text: the hue pulled 30% toward ink. A theme pack has its own ink for it. */
+  --warning-ink: color-mix(in oklab, var(--warning) 70%, var(--foreground));
   --info: oklch(0.53 0.14 248);
   --info-foreground: oklch(0.985 0.005 248);
 
@@ -684,6 +686,7 @@
   --success-foreground: oklch(0.18 0.03 162);
   --warning: oklch(0.76 0.15 58);
   --warning-foreground: oklch(0.2 0.03 58);
+  --warning-ink: color-mix(in oklab, var(--warning) 70%, var(--foreground));
   --info: oklch(0.72 0.12 248);
   --info-foreground: oklch(0.18 0.03 248);
 

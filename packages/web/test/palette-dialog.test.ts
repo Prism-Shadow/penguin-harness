@@ -927,6 +927,36 @@ describe("the palette panel", () => {
     expect(press(field())).toBe(false);
   });
 
+  it.each([
+    { reduced: false, behavior: "smooth" },
+    { reduced: true, behavior: "auto" },
+  ])("on a phone, brings the tab into sight, $behavior", async ({ reduced, behavior }) => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query.includes("reduced-motion") && reduced,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    // A strip of 200px with tabs of 100px, as a phone lays them out.
+    const box = (name: "scrollWidth" | "clientWidth" | "offsetLeft" | "offsetWidth", px: number) =>
+      vi.spyOn(HTMLElement.prototype, name, "get").mockReturnValue(px);
+    box("scrollWidth", 600);
+    box("clientWidth", 200);
+    box("offsetLeft", 300);
+    box("offsetWidth", 100);
+    const scrolls: ScrollToOptions[] = [];
+    HTMLElement.prototype.scrollTo = ((to: ScrollToOptions) => void scrolls.push(to)) as never;
+    try {
+      await open();
+      scrolls.length = 0;
+      await key("Tab");
+      const glides = scrolls.filter((to) => to.left !== undefined);
+      expect(new Set(glides.map((to) => to.behavior))).toEqual(new Set([behavior]));
+    } finally {
+      delete (HTMLElement.prototype as Partial<HTMLElement>).scrollTo;
+      vi.restoreAllMocks();
+    }
+  });
+
   it("closes on Ctrl+K off macOS: cmdk's Ctrl+K/J/N/P keys are off", async () => {
     setPlatformForTests("windows");
     const off = onCommand("search.open", () => togglePalette());

@@ -58,6 +58,7 @@ import {
   useMachines,
   usePageWorkspace,
   useProject,
+  apiErrorText,
   useSessionsIfAny,
   withoutOrgSessions,
   workspaceLabel,
@@ -74,7 +75,6 @@ const ENTER =
 const RESOURCE_REFRESH_MS = 5_000;
 type Row = { session: SessionInfo; machineId: string | null; host: string; count: number | null };
 const idOf = (row: Row) => JSON.stringify([row.machineId, row.session.sessionId]);
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export function SessionWorkbenchPage() {
   const { kind } = useParams();
@@ -360,7 +360,7 @@ function SessionPicker({
                 if (index === pages - 1) hasLaterSessions = true;
               }
             } catch (error) {
-              listErrors.push(host + " (" + agent.agentId + "): " + messageOf(error));
+              listErrors.push(host + " (" + agent.agentId + "): " + apiErrorText(error));
             }
           }),
         ),
@@ -385,7 +385,7 @@ function SessionPicker({
               counts = await listSessionResourceCounts(resource, project, machineId);
             } catch (error) {
               active.clear();
-              problems.push(host + ": " + messageOf(error));
+              problems.push(host + ": " + apiErrorText(error));
             }
           if (!current) return;
           // Off-page owners (including historical subagents) come from the complete
@@ -412,7 +412,7 @@ function SessionPicker({
                     )
                       active.set(id, session);
                   } catch (error) {
-                    problems.push(host + ": " + messageOf(error));
+                    problems.push(host + ": " + apiErrorText(error));
                   }
                 }),
               );
@@ -549,7 +549,7 @@ function SessionPicker({
           }
         } catch (e) {
           for (const row of batch) unresolved.push(idOf(row));
-          failures.push(batch[0]!.host + ": " + messageOf(e));
+          failures.push(batch[0]!.host + ": " + apiErrorText(e));
         }
       }),
     );
@@ -649,7 +649,6 @@ function SessionPicker({
                 <Item
                   size="sm"
                   className="min-w-0 flex-1 cursor-pointer text-start hover:bg-accent"
-                  // kit-native: the kit's Item as a button, the way the kit's own examples render one
                   render={<button type="button" onClick={() => open(row)} />}
                 >
                   <ItemContent className="min-w-0">

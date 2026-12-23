@@ -80,6 +80,7 @@ import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
 import { riseIn } from "../lib/motion-token";
 import { createFlag, useFlag, type Flag } from "./flag-store";
+import { useOlderArriving } from "./arrival";
 import { TranscriptRows, noteTranscriptViewport, type TranscriptRow } from "./transcript-rows";
 import { usePresence } from "./presence";
 import { ReplyTableRule } from "./reply-table-box";
@@ -979,6 +980,18 @@ export const MessageStream = memo(function MessageStream({
     );
   };
 
+  useOlderArriving(
+    scrollRef,
+    older !== undefined && older.hasMore && older.loading && older.error === null,
+  );
+  // A conversation opens on the newest messages that fit one small read, and the ones before them
+  // join above. Where that first part is shorter than the window it stands at the foot, by the
+  // message box, from its first frame on: what joins above it moves nothing. It stays there when
+  // nothing more comes, so a conversation that is short as a whole does not go up either.
+  // Not asked when this mounts: the page draws it, unseen, before its messages are read.
+  const [fromFoot, setFromFoot] = useState(false);
+  if (!fromFoot && older?.hasMore === true) setFromFoot(true);
+
   /** Held refs for prepend scroll anchoring (see the layout effect below). */
   const olderRef = useRef(older);
   olderRef.current = older;
@@ -1647,7 +1660,7 @@ export const MessageStream = memo(function MessageStream({
       {...(older?.hasMore ? { [FIND_MORE_ATTR]: "true" } : {})}
       // The vertical padding is the content's, not the scrollport's: a work group's head sticks
       // to the scrollport's own top edge, with nothing of the transcript showing above it.
-      className="px-4 md:px-6"
+      className={fromFoot ? "content-end-safe px-4 md:px-6" : "px-4 md:px-6"}
       // At the end the last line stands clear above the composer, whose foot lies over the
       // scrollport's last 3 units (ComposerFooter).
       contentClassName="mx-auto max-w-3xl pt-4 pb-7"

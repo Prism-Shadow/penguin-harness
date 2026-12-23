@@ -249,6 +249,8 @@ interface KitStrings {
   imageError: string
   /** Name of the button that opens an image larger, and of the lightbox dialog. */
   viewImage: string
+  /** The enlarged picture as a switch: pressed, it is shown at its own size. */
+  actualSize: string
   /** Toc's default heading and landmark name. */
   onThisPage: string
   /** Citation marker's accessible name; `{index}` is replaced. */
@@ -492,6 +494,7 @@ const en: KitStrings = {
   collapseInput: "Shrink message box",
   imageError: "Image failed to load",
   viewImage: "View image",
+  actualSize: "Actual size",
   onThisPage: "On this page",
   citationSource: "Source {index}",
   openSource: "Open source",
@@ -709,6 +712,7 @@ const zh: KitStrings = {
   collapseInput: "收起输入框",
   imageError: "图片加载失败",
   viewImage: "查看图片",
+  actualSize: "实际大小",
   onThisPage: "本页内容",
   citationSource: "来源 {index}",
   openSource: "打开来源",
