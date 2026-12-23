@@ -73,10 +73,8 @@ function MenuPopup({
   )
 }
 
-/**
- * What a menu's Base UI popup takes for it. `toTrigger`: with nothing to go back to, the focus goes
- * to the menu's button. A right-click menu has none, nor has a menu with an anchor of its own.
- */
+// What a menu's Base UI popup takes for it. `toTrigger`: with nothing to go back to, the focus goes
+// to the menu's button. A right-click menu has none, nor has a menu with an anchor of its own.
 function useMenuFocus(toTrigger: boolean, fromKey: () => boolean) {
   const back = React.useRef<HTMLElement | null>(null)
   return {
@@ -95,11 +93,9 @@ function useMenuFocus(toTrigger: boolean, fromKey: () => boolean) {
   }
 }
 
-/**
- * The press of a right-click takes the focus from nobody: a browser would move it from the message
- * box to the row, and the menu that opens would then give it back to the row. A field keeps the
- * press, as its own menu pastes where the caret lands.
- */
+// The press of a right-click takes the focus from nobody: a browser would move it from the message
+// box to the row, and the menu that opens would then give it back to the row. A field keeps the
+// press, as its own menu pastes where the caret lands.
 function holdFocus(event: React.MouseEvent) {
   const secondary = event.button === 2 || (event.button === 0 && event.ctrlKey && isApplePlatform())
   if (!secondary || (event.target as Element).closest("input, textarea, [contenteditable]")) return
