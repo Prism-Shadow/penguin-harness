@@ -96,9 +96,9 @@ export function FileDropZone({ onFiles }: { onFiles: (files: File[]) => void }) 
     onFilesRef.current = onFiles;
   });
 
-  // Before the paint: a file dropped in the frame in which the page comes is the page's too, or the
-  // browser would open it in place of the app. The region is around this and has its ref after it,
-  // so it is asked for when a drag is there.
+  // Before the paint: a file dropped in the frame in which the page comes is the page's too, or it
+  // would be gone without a word. The region is around this and has its ref after it, so it is asked
+  // for when a drag is there.
   useLayoutEffect(() => {
     if (!regionRef) return;
     /** Is this node the chat area or inside it? A null relatedTarget (drag left the window) is not. */
