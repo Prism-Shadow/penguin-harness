@@ -173,6 +173,7 @@ import {
   writeTreeVisible,
   writeTreeWidth,
   fetchTextPreview,
+  fileIsGone,
   restoreSelection,
   setCloseGuard,
   toastApiError,
@@ -268,7 +269,7 @@ function withStorageShim(html: string): string {
 interface Preview {
   path: string;
   name: string;
-  kind: "text" | "md" | "image" | "html" | "pdf" | "video" | "audio" | "missing" | "unsupported";
+  kind: "text" | "md" | "image" | "html" | "pdf" | "video" | "audio" | "unsupported" | "gone";
   /** Content for kind=text/md/html (may be truncated). */
   content?: string;
   truncated?: boolean;
@@ -433,19 +434,6 @@ function readSelection(
   return from < 0
     ? { text, range: captured }
     : { text, range: captured, fromLine: from + 1, toLine: to + 1 };
-}
-
-/** Whether the folder of this file no longer has it. One that does not say so may still. */
-async function isGone(
-  files: Pick<ReturnType<typeof filesApi>, "list">,
-  path: string,
-): Promise<boolean> {
-  try {
-    const { entries } = await files.list(parentDir(path));
-    return !entries.some((entry) => entry.name === baseName(path));
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -978,7 +966,13 @@ export function WorkspaceBrowser({
   const previewPath = useCallback(
     async (
       filePath: string,
-      opts?: { refresh?: boolean; preserveRichView?: boolean; prefetchToken?: object | null },
+      opts?: {
+        refresh?: boolean;
+        preserveRichView?: boolean;
+        prefetchToken?: object | null;
+        /** Kept from an earlier visit, so it may be gone: asked first, where nothing is read here. */
+        kept?: boolean;
+      },
     ) => {
       const refresh = opts?.refresh === true;
       const preserveRichView = refresh || opts?.preserveRichView === true;
@@ -1020,10 +1014,12 @@ export function WorkspaceBrowser({
       // below).
       if (byUrl) {
         discardPrefetchToken(prefetchToken);
-        present({ path: filePath, name, kind, nonce });
-        // The browser draws a file that is gone as a broken one, so its folder is asked for it.
-        if (!refresh && (await isGone(files, filePath)))
-          present({ path: filePath, name, kind: "missing", nonce });
+        // The browser draws a file that is gone as a broken one, so the server is asked: beside
+        // the file, or before it when it was kept and may be gone for long.
+        if (opts?.kept !== true) present({ path: filePath, name, kind, nonce });
+        if (!refresh && (await fileIsGone(files.fileUrl(filePath, true))))
+          present({ path: filePath, name, kind: "gone", nonce });
+        else if (opts?.kept === true) present({ path: filePath, name, kind, nonce });
         return;
       }
       try {
@@ -1089,8 +1085,8 @@ export function WorkspaceBrowser({
         // A re-read that fails (the Agent deleted the file mid-turn, a blip) keeps the
         // preview the user is looking at; only a fresh open reports it.
         if (refresh) return;
-        const missing = err instanceof ApiError && err.code === "path_not_found";
-        present({ path: filePath, name, kind: missing ? "missing" : "unsupported", nonce });
+        const gone = err instanceof ApiError && err.code === "path_not_found";
+        present({ path: filePath, name, kind: gone ? "gone" : "unsupported", nonce });
       }
     },
     [scopeKey, files, waitForMountPaint],
@@ -1498,7 +1494,11 @@ export function WorkspaceBrowser({
     }
     pending.selectedPath = null;
     if (previewRef.current?.path !== savedPath) {
-      void previewPath(savedPath, { preserveRichView: true, prefetchToken: openRequest });
+      void previewPath(savedPath, {
+        preserveRichView: true,
+        prefetchToken: openRequest,
+        kept: true,
+      });
     } else if (openRequest && openRequest.path === savedPath) {
       discardPrefetchToken(openRequest);
     }
@@ -2469,7 +2469,7 @@ export function WorkspaceBrowser({
   );
 
   /** An HTML file, which also opens as a page of its own in a new tab. */
-  const htmlFile = preview !== null && /\.html?$/i.test(preview.name);
+  const htmlFile = preview !== null && preview.kind !== "gone" && /\.html?$/i.test(preview.name);
 
   /**
    * What acts on the text on screen (wrap, copy, open the page): the leading part of the path
@@ -2692,8 +2692,10 @@ export function WorkspaceBrowser({
         truncatedNote,
       };
     }
-    const message = p.kind === "missing" ? S.files.previewMissing : S.files.previewUnsupported;
-    return { kind: "unsupported", message };
+    return {
+      kind: "unsupported",
+      message: p.kind === "gone" ? S.files.previewGone : S.files.previewUnsupported,
+    };
   };
 
   /**
@@ -2742,16 +2744,18 @@ export function WorkspaceBrowser({
         )}
         {richToggle}
         {editButton}
-        <FilesAction
-          label={S.files.download}
-          onClick={() => downloadFile(preview.path)}
-          // In the editor it would fetch the file on disk, not the draft: a slot like the others
-          // there, which a narrow bar gives up to the draft's words.
-          className={editingShown ? reservedSlot : undefined}
-        >
-          <DownloadIcon />
-        </FilesAction>
-        {isShellWindow && (
+        {preview.kind !== "gone" && (
+          <FilesAction
+            label={S.files.download}
+            onClick={() => downloadFile(preview.path)}
+            // In the editor it would fetch the file on disk, not the draft: a slot like the others
+            // there, which a narrow bar gives up to the draft's words.
+            className={editingShown ? reservedSlot : undefined}
+          >
+            <DownloadIcon />
+          </FilesAction>
+        )}
+        {isShellWindow && preview.kind !== "gone" && (
           <FilesAction
             label={S.files.revealInFolder}
             onClick={() => void revealInFolder(preview.path)}
