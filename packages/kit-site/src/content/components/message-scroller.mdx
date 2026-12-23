@@ -349,6 +349,8 @@ Set `--message-scroller-sticky-top` to the height of anything laid over the top 
   previewClassName="h-auto"
 />
 
+A row that opens lights up when the pointer moves onto it. While the list slides under a resting pointer, the rows on the way don't; the row the pointer ends on does once the list is still.
+
 ## Performance
 
 Scrolling and streaming don't rerender the rows, and the browser skips rendering rows far off screen. Rows stay in the DOM, so selection, copy and find-in-page work. It stays fast up to a few thousand turns with Markdown.

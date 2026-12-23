@@ -38,6 +38,23 @@
   }
 }
 
+/* The pointer points at it (`pointed`), or at the link or button around it (`in-pointed`). In a
+   MessageScroller a row that opens has `data-pointed` for that (lib/pointed-row.ts): a row that
+   only slides under a resting pointer has `:hover`, but doesn't light up. */
+@custom-variant pointed {
+  @media (hover: hover) {
+    &:where([data-pointed], :hover:not(.pk-message-scroller-viewport *)) {
+      @slot;
+    }
+  }
+}
+
+@custom-variant in-pointed {
+  :where(a:hover, button:hover:not(.pk-message-scroller-viewport .pk-trace-collapsible-trigger), [data-pointed]) & {
+    @slot;
+  }
+}
+
 @custom-variant data-open {
   &:where([data-state="open"]),
   &:where([data-open]:not([data-open="false"])) {
@@ -615,7 +632,7 @@
 }
 
 /* A line under the pointer takes the full ink, the text outside the band too. */
-:is(a, button):hover .pk-trace-line > * > [data-shimmer="band"] {
+:is(a:hover, button:hover:not(.pk-message-scroller-viewport .pk-trace-collapsible-trigger), [data-pointed]) .pk-trace-line > * > [data-shimmer="band"] {
   --_rest: 1;
 }
 
