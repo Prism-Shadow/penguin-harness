@@ -130,9 +130,12 @@ const send = (id: number, more: object = {}) =>
 const files = () =>
   fs.readdir(path.join(scratchpadDir(t.root, PROJECT_ID, "default_agent"), sid)).catch(() => []);
 
-/** How many messages of the conversation a server that starts now would hand back. */
+/** What the server keeps of the conversation's messages, in case it ends before a run has recorded them. */
 const keptMessages = () =>
-  t.deps.db.prepare("SELECT id FROM queued_messages WHERE session_id = ?").all(sid).length;
+  t.deps.db
+    .prepare("SELECT recall FROM queued_messages WHERE session_id = ?")
+    .all(sid)
+    .map((row) => (JSON.parse(String(row.recall)) as { text: string }).text);
 
 it("does not start what the page has given up on, and starts it once when it is sent again", async () => {
   // A server that comes to itself reads what waited for it in one go.
@@ -186,8 +189,9 @@ it.each([
     await waitFor(() => t.deps.manager.statusOf(sid) === "idle");
     expect(runs).toBe(busy ? 1 : 0);
     expect(await files()).toEqual([]);
-    // Nor is it kept for a restart to hand back: the page has it in its message box.
-    expect(keptMessages()).toBe(0);
+    // Nor is it kept for a restart to hand back: the page has it in its message box. (No Trace
+    // records the first one: its Session is a made-up one.)
+    expect(keptMessages()).toEqual(busy ? ["first"] : []);
   },
 );
 
