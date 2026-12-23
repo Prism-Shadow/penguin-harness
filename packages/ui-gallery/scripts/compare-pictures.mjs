@@ -1,7 +1,7 @@
 /**
  * How far two pictures of one page are apart: what the picture check fails on
- * (e2e/kit-snapshots.spec.mjs) and what tells the capture script which pictures are out of date
- * (kit-site's capture-gallery.mjs).
+ * (check-pictures.mjs), and what its deliberate faults are measured with
+ * (e2e/kit-snapshots.spec.mjs).
  *
  * Five numbers come out. Two say how far the colours are apart, 0 to 255, once averaged over cells
  * of 8 CSS px, so that a line of text a pixel lower hardly counts. A cell counts as changed by how
@@ -26,7 +26,7 @@
  */
 
 /** The WebP quality of the pictures. */
-export const QUALITY = 0.74;
+const QUALITY = 0.74;
 
 const CELL = 8;
 const REGION = { cols: 6, rows: 3 };
@@ -56,18 +56,19 @@ const PIXELS = { colour: 16, aside: 1 };
  * What stays below: an icon a little smaller or turned, on some pages, and the ground of a single
  * card off by less than 6 levels.
  */
-export const LIMITS = { region: 6, mean: 0.5, start: 12, line: 4, pixels: 12 };
+const LIMITS = { region: 6, mean: 0.5, start: 12, line: 4, pixels: 12 };
 
-/** Too far apart to be the same page. */
-export function pictureFails(drift) {
-  return Object.entries(LIMITS).some(([name, limit]) => drift[name] > limit);
+/** The limits for a page: `view` is a name of still-picture.mjs's `VIEWS`, `id` a surface's. */
+export function limitsFor(view, id) {
+  // On Linux the browser draws this page in one of two ways, by chance (4 loads of 40), with every
+  // element in the same place: `pixels` up to 17 between them.
+  if (view === "phone" && id === "chat-approval") return { ...LIMITS, pixels: 18 };
+  return LIMITS;
 }
 
-/**
- * The page has moved, though the check may still let it pass: time for a new picture.
- */
-export function pictureMoved(drift) {
-  return Object.entries(LIMITS).some(([name, limit]) => drift[name] > limit / 2);
+/** The numbers over their limits, by name; none when the two may be the same page. */
+export function overLimits(drift, limits) {
+  return Object.keys(limits).filter((name) => drift[name] > limits[name]);
 }
 
 /** The five numbers in words, with where they are. */
@@ -80,12 +81,36 @@ export function tellDrift(drift) {
 }
 
 /**
- * Compares a WebP (the reference) with a PNG in `page`, any page: the pictures are decoded and
- * read there. `scale` is device pixels to a CSS pixel. Null when the sizes differ.
+ * A screenshot as the WebP a set keeps, encoded in `page`, any page. What the format wears away,
+ * such as a faint line on a dark ground, is then gone from every picture alike.
  */
-export function comparePictures(page, reference, actual, scale) {
+export async function toWebp(page, png) {
+  const url = await page.evaluate(
+    async ({ source, quality }) => {
+      const image = new Image();
+      image.src = source;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      [canvas.width, canvas.height] = [image.width, image.height];
+      canvas.getContext("2d").drawImage(image, 0, 0);
+      return canvas.toDataURL("image/webp", quality);
+    },
+    { source: `data:image/png;base64,${png.toString("base64")}`, quality: QUALITY },
+  );
+  return Buffer.from(url.slice(url.indexOf(",") + 1), "base64");
+}
+
+/**
+ * Compares two WebP pictures in `page`, any page: they are decoded and read there. `scale` is
+ * device pixels to a CSS pixel. Beside the five numbers, `box` is the part that differs, in CSS px
+ * from the left and the top: `[x, y, width, height]`. Null when the sizes differ.
+ */
+export async function comparePictures(page, before, after, scale) {
+  // As good as every page that nothing has changed.
+  if (before.equals(after))
+    return { region: 0, mean: 0, start: 0, line: 0, pixels: 0, at: {}, box: null };
   return page.evaluate(
-    async ({ sources, quality, scale, CELL, REGION, START, LINE, PIXELS }) => {
+    async ({ sources, scale, CELL, REGION, START, LINE, PIXELS }) => {
       const read = async (source) => {
         const image = new Image();
         image.src = source;
@@ -94,27 +119,29 @@ export function comparePictures(page, reference, actual, scale) {
         const canvas = new OffscreenCanvas(width, height);
         const g = canvas.getContext("2d", { willReadFrequently: true });
         g.drawImage(image, 0, 0);
-        return { canvas, width, height, data: g.getImageData(0, 0, width, height).data };
+        return { width, height, data: g.getImageData(0, 0, width, height).data };
       };
-      // The page's picture becomes a WebP as well: what the format wears away, such as a faint
-      // line on a dark ground, is then gone from both.
-      const worn = async (source) => {
-        const { canvas } = await read(source);
-        const url = URL.createObjectURL(
-          await canvas.convertToBlob({ type: "image/webp", quality }),
-        );
-        try {
-          return await read(url);
-        } finally {
-          URL.revokeObjectURL(url);
-        }
-      };
-      const [a, b] = await Promise.all([read(sources[0]), worn(sources[1])]);
+      const [a, b] = await Promise.all(sources.map(read));
       if (a.width !== b.width || a.height !== b.height) return null;
       const found = { region: 0, mean: 0, start: 0, line: 0, pixels: 0, at: {} };
       for (const name of ["region", "start", "line", "pixels"]) found.at[name] = [0, 0];
-      // As good as every page that nothing has changed: read no further.
-      if (a.data.every((value, i) => value === b.data[i])) return found;
+
+      // Where they differ to the eye; if nowhere, where they differ at all.
+      const differs = (by) => {
+        let [left, top, right, bottom] = [Infinity, Infinity, -1, -1];
+        for (let i = 0; i < a.data.length; i++) {
+          if (Math.abs(a.data[i] - b.data[i]) <= by) continue;
+          const pixel = i >> 2;
+          const [x, y] = [pixel % a.width, Math.floor(pixel / a.width)];
+          if (x < left) left = x;
+          if (x > right) right = x;
+          if (y < top) top = y;
+          if (y > bottom) bottom = y;
+        }
+        if (right < 0) return null;
+        return [left, top, right + 1 - left, bottom + 1 - top].map((v) => Math.round(v / scale));
+      };
+      found.box = differs(PIXELS.colour) ?? differs(0);
 
       const width = Math.floor(a.width / scale);
       const height = Math.floor(a.height / scale);
@@ -294,11 +321,9 @@ export function comparePictures(page, reference, actual, scale) {
       return found;
     },
     {
-      sources: [
-        `data:image/webp;base64,${reference.toString("base64")}`,
-        `data:image/png;base64,${actual.toString("base64")}`,
-      ],
-      quality: QUALITY,
+      sources: [before, after].map(
+        (picture) => `data:image/webp;base64,${picture.toString("base64")}`,
+      ),
       scale,
       CELL,
       REGION,

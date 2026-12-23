@@ -1,6 +1,9 @@
+import { SURFACES } from "../src/app/surfaces.ts";
+import { VIEWS } from "./still-picture.mjs";
+
 /**
  * Deliberate faults, each of which the picture check must see on every surface that shows the
- * thing it breaks (e2e/kit-snapshots.spec.mjs puts them on the page it has just compared). A
+ * thing it breaks (e2e/kit-snapshots.spec.mjs puts them on the page it has just drawn). A
  * comparison that lets one through is too loose, whatever it says about an unbroken page.
  *
  * `shows` says where the thing is on screen at least, and the page has to agree: a renamed part must
@@ -16,7 +19,7 @@ const sidebar = (surface, view) => view === "desktop" && !surface.signedOut;
 /** Not `visibility`, which would take the keyboard from a field and its ring from the page too. */
 const HIDDEN = { opacity: "0" };
 
-export const PICTURE_BREAKS = [
+const PICTURE_BREAKS = [
   { name: "the main column blank", parts: "main > *", style: HIDDEN, shows: () => true },
   {
     name: "no page title",
@@ -106,16 +109,24 @@ export const PICTURE_BREAKS = [
   },
 ];
 
+/** A fault shows alike in every language: two looks put it on a surface light and dark. */
+const FAULT_LOOKS = ["light-en", "dark-zh"];
+
 /**
- * A few surfaces for each fault, others for the next one. They keep the check itself from failing
- * unseen; whoever changes the comparison or its limits tries every fault everywhere
- * (`GALLERY_FAULTS=all`, which Kit Checks sets when these files differ from `ui-rewrite`).
+ * The faults to put on a picture. Each fault goes on one of all the pictures, which keeps the check
+ * from going blind unnoticed. With `every` it goes on all surfaces: for a change to the comparison
+ * or its limits (Kit Checks sets `GALLERY_FAULTS=all` when these files are not the line's).
  */
-export function faultsFor(surface, view, surfaces) {
+export function faultsFor(surface, view, look, every) {
+  if (!FAULT_LOOKS.includes(look)) return [];
+  if (every) return PICTURE_BREAKS;
   return PICTURE_BREAKS.filter((fault, i) => {
-    const shown = surfaces.filter((other) => fault.shows(other, view));
-    const at = shown.indexOf(surface);
-    return at >= 0 && at % 16 === i % Math.min(16, shown.length);
+    if (look !== FAULT_LOOKS[i % 2]) return false;
+    const shown = Object.keys(VIEWS).flatMap((window) =>
+      SURFACES.filter((page) => fault.shows(page, window)).map(({ id }) => `${window} ${id}`),
+    );
+    // Seven apart, so that the faults meet different surfaces and both windows.
+    return shown[(i * 7) % shown.length] === `${view} ${surface.id}`;
   });
 }
 

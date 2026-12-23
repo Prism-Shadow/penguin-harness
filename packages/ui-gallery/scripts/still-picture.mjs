@@ -1,7 +1,7 @@
 /**
- * What makes a picture of a Gallery frame the same on any day and any machine. Used by the capture
- * script (kit-site's capture-gallery.mjs) and by the comparison with what it took
- * (e2e/kit-snapshots.spec.mjs).
+ * What makes a picture of a Gallery frame the same on any day and any machine. Used for the sets
+ * Kit Checks compares (e2e/kit-snapshots.spec.mjs) and for the docs site's pictures (kit-site's
+ * capture-gallery.mjs).
  */
 
 /** The requests each page still waits for. */
@@ -144,6 +144,13 @@ export const VIEWS = {
   desktop: { width: 1440, height: 900, scale: 1 },
   phone: { width: 390, height: 844, scale: 2 },
 };
+
+/** The looks it is photographed in. */
+export const LOOKS = Object.fromEntries(
+  ["light", "dark"].flatMap((mode) =>
+    ["en", "zh"].map((lang) => [`${mode}-${lang}`, { mode, lang }]),
+  ),
+);
 
 /**
  * Opens blank pages of a view, one at a time, all of a view in one browser context: what a page has

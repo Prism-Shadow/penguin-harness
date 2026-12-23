@@ -1,0 +1,143 @@
+#!/usr/bin/env node
+/**
+ * Compares the pictures of this commit with those of the nearest commit before it that has some,
+ * and fails on a page that looks different and that no commit since has named (picture-names.mjs).
+ * For Kit Checks, whose job draws the pictures first (e2e/kit-snapshots.spec.mjs):
+ *
+ *   node packages/ui-gallery/scripts/check-pictures.mjs <this commit's set> <folder for the pairs>
+ *
+ * The other set is an artifact, `gallery-set`, that the same job keeps for each push of the line; so
+ * no picture is in git, where every change of a token would conflict with every other. GitHub's
+ * cache could not hold it: a branch cannot read what another one cached. Not every commit has a
+ * set, as a push takes the place of one still waiting. With an older one more commits count, and a
+ * page that one of them names is no longer red for this branch: the log says who named it.
+ *
+ * The pages that changed go to the second folder, before and after. With no set at all there is
+ * nothing to compare with, and the job passes.
+ */
+import { execFileSync } from "node:child_process";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { chromium } from "@playwright/test";
+import { SURFACE_IDS } from "../src/app/surfaces.ts";
+import { comparePictures, limitsFor, overLimits } from "./compare-pictures.mjs";
+import { namedPages, report } from "./picture-names.mjs";
+import { LOOKS, VIEWS } from "./still-picture.mjs";
+
+const [own, pairs] = process.argv.slice(2).map((dir) => path.resolve(dir));
+const repo = `repos/${process.env.GITHUB_REPOSITORY}`;
+const run = (command, ...args) =>
+  execFileSync(command, args, { encoding: "utf8", maxBuffer: 2 ** 28 }).trim();
+
+// The runner has only this one commit. Of the others it needs the messages, not their files.
+if (run("git", "rev-parse", "--is-shallow-repository") === "true")
+  run(
+    "git",
+    "fetch",
+    "-q",
+    "--unshallow",
+    "--filter=tree:0",
+    "origin",
+    run("git", "rev-parse", "HEAD"),
+  );
+
+/** The set of the nearest commit before this one, from the newest page of artifacts that has any. */
+function nearestSet() {
+  const [, ...before] = run("git", "rev-list", "HEAD").split("\n");
+  const history = new Set(before);
+  for (let page = 1; ; page++) {
+    const { artifacts } = JSON.parse(
+      run("gh", "api", `${repo}/actions/artifacts?name=gallery-set&per_page=100&page=${page}`),
+    );
+    if (artifacts.length === 0) return null;
+    const [nearest] = artifacts
+      .filter(({ expired, workflow_run: { head_sha } }) => !expired && history.has(head_sha))
+      .map(({ id, workflow_run: { head_sha: sha } }) => {
+        return { id, sha, commits: Number(run("git", "rev-list", "--count", `${sha}..HEAD`)) };
+      })
+      .toSorted((a, b) => a.commits - b.commits);
+    if (nearest) return nearest;
+  }
+}
+
+const base = nearestSet();
+if (!base) {
+  console.log("No commit before this one has a set of pictures: nothing to compare with.");
+  process.exit(0);
+}
+const theirs = mkdtempSync(path.join(os.tmpdir(), "gallery-set-"));
+const zip = path.join(theirs, "set.zip");
+writeFileSync(
+  zip,
+  execFileSync("gh", ["api", `${repo}/actions/artifacts/${base.id}/zip`], { maxBuffer: 2 ** 28 }),
+);
+run("unzip", "-q", zip, "-d", theirs);
+
+const jobs = Object.keys(VIEWS).flatMap((view) =>
+  SURFACE_IDS.flatMap((id) => Object.keys(LOOKS).map((look) => ({ view, look, id }))),
+);
+const browser = await chromium.launch();
+const pictures = [];
+
+async function compare(page, { view, look, id }) {
+  const file = path.join(view, look, `${id}.webp`);
+  const [before, after] = [path.join(theirs, file), path.join(own, file)];
+  // Not drawn: the step that draws them has failed and says so.
+  if (!existsSync(after)) return;
+  const picture = { id, view, look, state: "new" };
+  pictures.push(picture);
+  if (!existsSync(before)) return;
+  const drift = await comparePictures(
+    page,
+    readFileSync(before),
+    readFileSync(after),
+    VIEWS[view].scale,
+  );
+  const limits = limitsFor(view, id);
+  const over = drift && overLimits(drift, limits);
+  picture.state = !drift || over.length > 0 ? "changed" : drift.box ? "slight" : "same";
+  if (!drift) picture.place = "another size";
+  if (!drift?.box) return;
+  const [x, y, width, height] = drift.box;
+  const names = over.length > 0 ? over : Object.keys(limits);
+  const times = (name) => drift[name] / limits[name];
+  const most = names.reduce((a, b) => (times(b) > times(a) ? b : a));
+  picture.times = times(most);
+  picture.place =
+    `${width} × ${height} px at ${x},${y}, ` +
+    `${most} ${Number(drift[most].toPrecision(3))} of ${limits[most]} allowed`;
+  for (const [name, from] of Object.entries({ before, after })) {
+    const to = path.join(pairs, view, look, `${id}-${name}.webp`);
+    mkdirSync(path.dirname(to), { recursive: true });
+    copyFileSync(from, to);
+  }
+}
+
+try {
+  const queue = [...jobs];
+  const work = async () => {
+    const page = await browser.newPage();
+    for (let job = queue.shift(); job; job = queue.shift()) await compare(page, job);
+  };
+  await Promise.all(Array.from({ length: 4 }, work));
+} finally {
+  await browser.close();
+}
+
+const order = ({ id }) => SURFACE_IDS.indexOf(id);
+const log = run("git", "log", "--format=%h%x00%s%x00%B%x01", `${base.sha}..HEAD`);
+const { red, lines } = report({
+  pictures: pictures.toSorted((a, b) => order(a) - order(b)),
+  since: base.sha.slice(0, 10),
+  ...namedPages(log, SURFACE_IDS),
+});
+console.log(lines.join("\n"));
+process.exit(red ? 1 : 0);

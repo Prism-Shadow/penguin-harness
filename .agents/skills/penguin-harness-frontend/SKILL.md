@@ -207,20 +207,12 @@ A real exception to a rule is a comment on the line above with the rule's name a
 `{/* ui-allow <rule>: <reason> */}`. A reviewer agrees to it before it goes into
 `library/ui-rules/baseline.json`.
 
-Kit Checks compares every page of the demo app with a picture of it. A change to how one looks takes
-new pictures in the same branch, before the merge. A job there takes them, since another system's
-fonts break lines elsewhere. Push the branch, then:
-
-```sh
-gh workflow run kit-checks.yml -R mizorewww/penguin-harness --ref <branch> -f pictures=true
-new=$(mktemp -d)
-gh run download <run> -R mizorewww/penguin-harness -n gallery-pictures -D "$new"
-cp -R "$new/." .  # at the repository's root
-```
-
-Only the pictures the app no longer matches are in it; the job's log says by how much. Look at each:
-one you did not mean to change is a fault. If a merge conflicts on a picture, take either side, finish
-the merge and take them again.
+Kit Checks draws every page of the demo app and compares it with the commit your branch stands on. If
+your change alters how a page looks, name the page in a commit message of the branch, on a line of
+its own: `Pages: chat, settings`, or `Pages: all` for a token. The names are the ids in
+`packages/ui-gallery/src/app/surfaces.ts`. A page that changed without its name makes the job
+"Pictures" red; its log says where to look and prints the line to copy. Open each page it lists: one
+you did not mean to change is a fault, not a name to add.
 
 A green comparison does not see everything: an icon a little smaller or turned may pass, and so may
 the ground of one card a few levels off. It sees nothing of what lies outside the window, or shows on
