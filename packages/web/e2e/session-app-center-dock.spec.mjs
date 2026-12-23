@@ -133,7 +133,7 @@ test("the focused Session shortcut follows the available space", async ({ page }
 // entirely. A real tap on the last row must work both after rotation and on a fresh open.
 test.describe("Shortcuts in a short Session", () => {
   test.use({ hasTouch: true });
-  for (const startHeight of [1100, 360]) {
+  for (const startHeight of [1100, 300]) {
     test(`a tap chooses the last shortcut after opening at ${startHeight}px`, async ({ page }) => {
       const session = await seed(page, "touchshortcuts" + startHeight, "en");
       await setAccountPrefs(page.request, { initialPasswordBannerDismissed: true });
@@ -150,7 +150,8 @@ test.describe("Shortcuts in a short Session", () => {
       const list = page.getByTestId("dock-launcher-fan");
       const last = list.getByRole("menuitem", { name: "Hide launcher", exact: true });
       await expect(last).toBeVisible();
-      if (startHeight === 360) {
+      if (startHeight === 300) {
+        // Too low for all of its rows: the list scrolls under a finger.
         const box = await list.boundingBox();
         const x = box.x + box.width / 2;
         const cdp = await page.context().newCDPSession(page);
@@ -167,7 +168,7 @@ test.describe("Shortcuts in a short Session", () => {
         await cdp.detach();
       }
       await page.keyboard.press("End");
-      await page.setViewportSize({ width: 390, height: 360 });
+      await page.setViewportSize({ width: 390, height: 300 });
       await expect(last).toHaveText("Hide launcher");
       await expect(last).toBeFocused();
       await expect(last).toBeInViewport({ ratio: 0.99 });
@@ -211,9 +212,16 @@ for (const lang of ["en", "zh"]) {
     const models = catalog.locator('li[data-app="system_agent/models"] > button').first();
     await expect(models).toBeVisible();
     const handle = chat.getByTestId("dock-resizer").filter({ visible: true }).first();
-    // The dock is still opening; a hover waits until its divider stands.
-    await handle.hover();
-    const box = await handle.boundingBox();
+    // The dock is still opening: its divider stands once two frames find it in one place. (The
+    // strip that takes the pointer there is the page's own, `data-dock-edge`, over the divider.)
+    let box = null;
+    await expect
+      .poll(async () => {
+        const before = box?.x;
+        box = await handle.boundingBox();
+        return box?.x === before;
+      })
+      .toBe(true);
     await page.mouse.move(box.x + box.width / 2, box.y + 40);
     await page.mouse.down();
     await page.mouse.move(box.x + 245, box.y + 40, { steps: 10 });

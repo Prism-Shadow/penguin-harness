@@ -185,8 +185,7 @@ test("an App Center workbench lists archived Sessions and closes only their sele
     .getByRole("region", { name: "Terminal", exact: true })
     .getByRole("button", { name: /Working terminal/ });
   await expect(match).toContainText("1 open terminal");
-  await match.focus();
-  await page.keyboard.press("Enter");
+  await match.press("Enter");
   // The conversations left behind keep their docks, hidden.
   const attached = page
     .locator('[data-testid="dock-tab"][data-tab-id^=":app:session-tool/terminal"]')

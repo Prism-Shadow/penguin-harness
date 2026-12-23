@@ -100,7 +100,9 @@ for (const [name, width, themeId, themeMode] of [
           }
           await page.keyboard.press("Escape");
           await closeCatalog.click();
-          await shortcuts.click();
+          // The dock without a tab stays open on its start page, and the ball tucked away.
+          await page.getByTestId("dock-close").filter({ visible: true }).click();
+          await (await shortcutsButton(page)).click();
         }
         const terminal = page.getByTestId("dock-launcher-open-terminal");
         if (name === "phone") await terminal.tap();
