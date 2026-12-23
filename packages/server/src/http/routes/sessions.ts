@@ -1567,13 +1567,15 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
 
   // A message no run delivered comes back into the composer in two steps, so that one that goes
   // away in between loses nothing: this reads it, and the DELETE above follows once the composer
-  // has it. 409 not_pending when it is not there any more, and for anybody but its sender.
+  // has it. 409 not_pending when it is not there any more, and for anybody but its sender; 409
+  // being_taken while another page (`page`, a name it gives itself) is at it.
   app.get("/:sessionId/steer/:steerId", async (c) => {
     const row = resolveSession(c);
     const recall = deps.manager.returnedMessage(
       row.sessionId,
       pathParam(c, "steerId"),
       signedIn(c),
+      c.req.query("page"),
     );
     return c.json((await messageOf(recall)) satisfies RecalledMessageResponse);
   });

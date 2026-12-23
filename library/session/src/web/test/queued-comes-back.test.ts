@@ -241,6 +241,39 @@ it("tells a server that did not hear it, and leaves the box as it is by then", a
   expect(asked()).toHaveLength(3);
 });
 
+it("leaves a message alone that another page is taking, and has it when that one went", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+  const working = answer;
+  answer = () => apiError(409, "being_taken");
+  await open("the words");
+  await waitFor(() => asked().length === 1);
+  await settle();
+  expect(asked()).toEqual(["GET the words"]);
+  expect(box()).toBe("");
+  expect(document.querySelector("[data-slot=toast]")).toBeNull();
+
+  answer = working;
+  await run(() => vi.advanceTimersByTimeAsync(ASK_AGAIN_MS));
+  await waitFor(() => asked().length === 3);
+  expect(box()).toBe("the words");
+});
+
+it("asks under one name, which outlives a reload", async () => {
+  const names: string[] = [];
+  answer = ({ query }) => {
+    names.push(query.get("page") ?? "");
+    return apiError(409, "not_pending");
+  };
+  await open("one", "two");
+  await waitFor(() => asked().length === 2);
+  await unmountAll();
+  await open("three");
+  await waitFor(() => asked().length === 3);
+  expect(names[0]).toMatch(/^[0-9a-f]{16}$/);
+  expect(new Set(names).size).toBe(1);
+  expect(sessionStorage.getItem("penguin.tab")).toBe(names[0]);
+});
+
 it("asks again in a minute when the server says nothing in between", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
   const working = answer;

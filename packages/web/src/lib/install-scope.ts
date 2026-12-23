@@ -100,6 +100,8 @@ interface KeyRuleScope {
  *     where one tab's visit to Settings came from and how far its pages were scrolled. It says no
  *     more than that tab's own history, which no sweep reaches either: under another data root the
  *     address it leads back to is a chat that is gone, and that page says so.
+ *   - `penguin.tab` (library/session's chat/use-returned-messages.ts) is `sessionStorage` too: one
+ *     tab's name for itself.
  *   - `penguin.ooo` (the shared UI package's site comments, among others) is the product's
  *     domain inside an example URL in a doc comment. It is not a storage key.
  */

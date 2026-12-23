@@ -7,16 +7,19 @@
  * it go. A page that closes in between finds the message offered again, and by the id in the draft
  * it knows that the words are there already. A request that did not get through is repeated the next
  * time the server offers the message.
+ *
+ * A person may have the conversation open on several devices. The server lets one page at a time take
+ * a message, and the others ask again later, in case that page went away.
  */
 import { useCallback, useMemo, useRef } from "react";
 import type { RecalledMessageResponse } from "@prismshadow/penguin-server/api";
-import { api, ApiError, toastApiError } from "@prismshadow/penguin-web/internal";
+import { api, ApiError, randomHex, toastApiError } from "@prismshadow/penguin-web/internal";
 import type { useSessionDraft } from "./use-session-draft";
 
 export interface ReturnedMessages {
   /**
    * What it says, left where it is; null when it is not to be had (gone, or another person's), and
-   * "later" when this time it could not be read.
+   * "later" when this time it could not be read, or another page is taking it.
    */
   read: (id: string) => Promise<RecalledMessageResponse | "later" | null>;
   /** Whether the stored draft has its words. */
@@ -27,12 +30,30 @@ export interface ReturnedMessages {
   letGo: (id: string) => Promise<boolean>;
 }
 
-/** How long after a request that did not get through it is repeated, when no event comes before. */
+/**
+ * How long after a request that did not get through it is repeated, when no event comes before: no
+ * less than the server keeps a message for the page that began to take it.
+ */
 export const ASK_AGAIN_MS = 60_000;
 
 type Draft = Pick<ReturnType<typeof useSessionDraft>, "tookBack" | "takeBack" | "confirmTaken">;
 
+const TAB_KEY = "penguin.tab";
+
 const has = (e: unknown, status: number) => e instanceof ApiError && e.status === status;
+
+/** The name this tab takes messages under. It is the same after a reload. */
+let tab = "";
+function tabName(): string {
+  try {
+    tab ||= sessionStorage.getItem(TAB_KEY) ?? "";
+    tab ||= randomHex(16);
+    sessionStorage.setItem(TAB_KEY, tab);
+  } catch {
+    // Site data is blocked: the name lasts as long as the page.
+  }
+  return tab;
+}
 
 export function useReturnedMessages(sessionId: string | null, draft: Draft): ReturnedMessages {
   const { tookBack, takeBack, confirmTaken } = draft;
@@ -42,12 +63,13 @@ export function useReturnedMessages(sessionId: string | null, draft: Draft): Ret
     async (id: string) => {
       if (sessionId === null) return null;
       try {
-        return await api.readReturned(sessionId, id).catch((e: unknown) => {
+        return await api.readReturned(sessionId, id, tabName()).catch((e: unknown) => {
           // A server from before this: there a message comes with the request that removes it.
           if (has(e, 404)) return api.recallSteer(sessionId, id);
           throw e;
         });
       } catch (e) {
+        if (has(e, 409) && (e as ApiError).code === "being_taken") return "later";
         if (has(e, 409) || has(e, 404)) return null;
         if (!told.current.has(id)) toastApiError(e);
         told.current.add(id);

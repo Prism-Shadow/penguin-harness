@@ -1614,10 +1614,10 @@ export const recallSteer = (sessionId: string, steerId: string) =>
     { method: "DELETE" },
   );
 
-/** What a message handed back to the composer says (an id from `returnedSteering`), left where it is; 409 not_pending when it is gone or another person's. */
-export const readReturned = (sessionId: string, steerId: string) =>
+/** What a message handed back to the composer says (an id from `returnedSteering`), left where it is for `page` to take; 409 not_pending when it is gone or another person's, being_taken while another page is at it. */
+export const readReturned = (sessionId: string, steerId: string, page: string) =>
   apiFetch<RecalledMessageResponse>(
-    `/api/sessions/${encodeURIComponent(sessionId)}/steer/${encodeURIComponent(steerId)}`,
+    `/api/sessions/${encodeURIComponent(sessionId)}/steer/${encodeURIComponent(steerId)}?page=${encodeURIComponent(page)}`,
   );
 
 /** The composer has that message: the server lets it go (204). */

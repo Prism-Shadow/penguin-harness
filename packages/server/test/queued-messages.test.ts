@@ -31,7 +31,7 @@
  * - Given a message the harness queued for itself, it is nobody's to take back.
  * - Given a Session that is deleted, its queued messages go with it.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cp, mkdtemp, readdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -263,6 +263,34 @@ describe("messages no run has recorded, across the end of the server", () => {
     expect((await api.delete(`${one}?read=1`)).status).toBe(204);
     expect((await snapshot()).returnedSteering).toBeUndefined();
     expect((await api.get(one)).status).toBe(409);
+  });
+
+  it("one page at a time takes one that came back, and the next only when that one has gone", async () => {
+    await steer({ text: "for this Task" });
+    await restart();
+    const [back] = (await snapshot()).returnedSteering!;
+    const one = `/api/sessions/${sid}/steer/${back!.id}`;
+    const ask = async (page: string) => {
+      const res = await api.get(`${one}?page=${page}`);
+      return res.status === 200
+        ? 200
+        : ((await res.json()) as { error: { code: string } }).error.code;
+    };
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      expect(await ask("desktop")).toBe(200);
+      expect(await ask("phone")).toBe("being_taken");
+      // The first page again, after a reload.
+      expect(await ask("desktop")).toBe(200);
+      vi.setSystemTime(Date.now() + 60_000);
+      expect(await ask("phone")).toBe(200);
+      expect(await ask("desktop")).toBe("being_taken");
+    } finally {
+      vi.useRealTimers();
+    }
+    expect((await api.delete(`${one}?read=1`)).status).toBe(204);
+    expect(await ask("desktop")).toBe("not_pending");
   });
 
   it("a server that dies leaves them on the disk", async () => {
