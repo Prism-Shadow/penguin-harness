@@ -26,7 +26,7 @@ The agent decides whether the message is a task. A greeting or a question about 
 
 ## What a run does
 
-1. **Standard.** The agent writes 3 to 6 criteria worth 100 points before anyone has seen an answer. The standard is then frozen and shown to you. A criterion says what has to be right, not which result is expected: a figure you did not give yourself is refused. It also says whether facts can check it or whether it is a judge's opinion.
+1. **Standard.** The agent writes 3 to 6 criteria worth 100 points before anyone has seen an answer. The standard is then frozen and shown to you. A criterion says what has to be right, not which result is expected: a figure you did not give yourself is refused. Beside each one stands how it is meant to be scored: by tests, where the result can be run, or by judges.
 2. **First version.** A subagent does the task. Two reviewers each work out the correct result from sources they open, and only then get the answer to score it and name the causes of lost points. A third settles what they disagree on. When the answer has full marks after that, the run ends here.
 3. **Lesson.** Another subagent writes one general method from those causes, as a Skill or a paragraph for `AGENTS.md`. A lesson that repeats the figures of your case is refused.
 4. **Second version.** New subagents do your task from the start with the lesson, twice. The current version does it twice as well. Both versions also do another task of the same kind.

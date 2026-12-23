@@ -9,10 +9,10 @@ const TEXT = {
     standard: "How it will be scored",
     criterion: "Criterion",
     points: "Points",
-    basis: "Checked by",
-    fact: "facts",
-    run: "running it",
-    judgement: "the judge's opinion",
+    // A plan: whether the tests hold up is known only once they are written.
+    basis: "Planned basis",
+    run: "tests",
+    judgement: "judges",
     must: "must hold",
     phase: {
       baseline:
@@ -110,10 +110,9 @@ const TEXT = {
     standard: "评分标准",
     criterion: "标准",
     points: "分值",
-    basis: "依据",
-    fact: "可核对的事实",
-    run: "实际运行",
-    judgement: "评委判断",
+    basis: "计划依据",
+    run: "测试",
+    judgement: "评委",
     must: "必须满足",
     phase: {
       baseline: "第一版正在后台进行，你可以继续和我聊别的。",
@@ -233,7 +232,7 @@ export function standardText(run) {
   const t = TEXT[run.language];
   const rows = run.rubric.criteria.map(
     (c) =>
-      `| ${cell(c.name)}${c.mandatory ? ` (${t.must})` : ""} | ${c.points} | ${c.judged ? t.judgement : c.run ? t.run : t.fact} |`,
+      `| ${cell(c.name)}${c.mandatory ? ` (${t.must})` : ""} | ${c.points} | ${c.run ? t.run : t.judgement} |`,
   );
   return [
     `**${t.standard}**`,
@@ -343,8 +342,8 @@ export function evolutionOf(run) {
               name: c.name,
               values: points.map((p) => p.points[i]),
               max: c.points,
-              ...(c.judged ? { judged: true } : {}),
-              ...(c.trials ? { measured: true } : {}),
+              // Every row says which: one without a mark would read as if it were verified.
+              ...(c.trials ? { measured: true } : { judged: true }),
               ...(run.unverified?.includes(c.name) ? { unverified: true } : {}),
             })),
           ]

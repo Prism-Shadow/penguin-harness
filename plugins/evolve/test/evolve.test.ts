@@ -17,6 +17,14 @@ let stage: Stage;
 beforeEach(() => (stage = new Stage()));
 afterEach(() => stage.dispose());
 
+/** What each row of the card's chart says its points come from. */
+const marks = (report: string) => {
+  const rows: Record<string, unknown>[] = JSON.parse(/^  scores=\{(.*)\}$/m.exec(report)![1]!);
+  return Object.fromEntries(
+    rows.map((row) => [row.name, ["measured", "judged"].filter((mark) => row[mark] === true)]),
+  );
+};
+
 describe("a task the Agent learns from", () => {
   it("raises the version by one, saves the lesson as a Skill, and shows the user both scores", () => {
     const chat = stage.session();
@@ -441,7 +449,13 @@ console.log("It is " + n * (${limit} ? 3 : 4) + ".");
     expect(report).toMatch(/"name":"Total","values":\[95,100\]/);
     expect(report).toContain('trials={{"passed":[14,16],"total":16}}');
     expect(report.match(/"measured":true/g)).toHaveLength(1);
-    expect(report).toMatch(/"name":"Amount","values":\[35,40\],"max":40,"measured":true/);
+    expect(report).toMatch(/"name":"Amount","values":\[35,40\],"max":40,"measured":true}/);
+    expect(marks(report)).toEqual({
+      Total: [],
+      Amount: ["measured"],
+      Dates: ["judged"],
+      Tone: ["judged"],
+    });
     expect(report).toContain("Trials passed: 14 of 16, then 16 of 16.");
     expect(report).toContain("16 trials were written from the task alone");
   });
@@ -464,6 +478,7 @@ console.log("It is " + n * (${limit} ? 3 : 4) + ".");
     const report = stage.session().evolve(TASK, { ...RUNS, trials }, whole);
     expect(report).toContain("Trials passed: ");
     expect(report).not.toContain("opinion");
+    expect(report).not.toContain('"judged"');
   });
 
   it("is announced step by step, with nothing repeated", () => {
@@ -550,6 +565,13 @@ console.log("It is " + n * (${limit} ? 3 : 4) + ".");
       "No test could be run for this task, because too few trials were agreed on: the points are the reviewers' opinion",
     );
     expect(report).not.toMatch(/trials=|"measured"/);
+    // The first row was to be tested; no test is left, so it is opinion like the others.
+    expect(marks(report)).toEqual({
+      Total: [],
+      Amount: ["judged"],
+      Dates: ["judged"],
+      Tone: ["judged"],
+    });
     expect(report).toContain('outcome="kept"');
   });
 
@@ -696,6 +718,12 @@ describe("a score that only judges gave", () => {
     const report = stage.session().evolve(TASK, script);
     expect(report).toContain(`outcome="${outcome}"`);
     expect(basis(report)).toBe(`${UNRUN} ${whose} ${ADVICE}`);
+    expect(marks(report)).toEqual({
+      Total: [],
+      Amount: ["judged"],
+      Dates: ["judged"],
+      Tone: ["judged"],
+    });
   });
 
   it("is not told as if the new version were proven better, nor any row as if it were verified", () => {
@@ -758,12 +786,26 @@ describe("a fact nobody could check", () => {
 });
 
 describe("the frozen standard", () => {
-  it("is shown to the user with what is checked by facts and what by opinion", () => {
+  it("is shown to the user with a planned basis: tests where some will be written, judges elsewhere", () => {
     const chat = stage.session();
     chat.send(TASK);
-    const shown = chat.reply(chat.begin());
-    expect(shown).toMatch(/Amount \| 40 \| facts/);
-    expect(shown).toMatch(/Tone \| 20 \| the judge's opinion/);
+    const planned = [{ ...criteria[0]!, run: true }, ...criteria.slice(1)];
+    const shown = chat.reply(chat.begin({ context: "", criteria: planned }));
+    expect(shown).toContain("| Criterion | Points | Planned basis |");
+    expect(shown).toContain("| Amount | 40 | tests |");
+    expect(shown).toContain("| Dates | 40 | judges |");
+    expect(shown).toContain("| Tone | 20 | judges |");
+    expect(shown).not.toMatch(/facts/i);
+  });
+
+  it("is shown in Chinese with the same plan", () => {
+    const chat = stage.session();
+    chat.send("顾客退三件商品，一共退多少钱？");
+    const planned = [{ ...criteria[0]!, run: true }, ...criteria.slice(1)];
+    const shown = chat.reply(chat.begin({ context: "", criteria: planned }));
+    expect(shown).toContain("| 标准 | 分值 | 计划依据 |");
+    expect(shown).toContain("| Amount | 40 | 测试 |");
+    expect(shown).toContain("| Dates | 40 | 评委 |");
   });
 
   it("is refused when it does not add up, and can then be corrected", () => {
