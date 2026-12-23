@@ -3,7 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** fix
 - **Scope:** `web`
-- **PR:** PRLINK
+- **PR:** [#2431](https://github.com/Prism-Shadow/penguin-harness/pull/2431)
 
 [中文版](2026-12-22-signed-out-page.zh.md)
 
