@@ -130,9 +130,17 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         : null,
     [projectId, selectedAgentId, selectedAgentMachine],
   );
+  // What the composer offers is asked for once the conversation's messages are there (or would not
+  // come), never in front of them; what is known of the Agent already is offered at once.
+  const messagesShown = !stream.loading;
   // The composer's switches the Session's Agent offers, and the ones on in this Session
   // (prompt-modes.ts): every send but a goal carries them.
-  const promptModes = usePromptModes(projectId, selectedAgentId, selectedAgentMachine);
+  const promptModes = usePromptModes(
+    projectId,
+    selectedAgentId,
+    selectedAgentMachine,
+    messagesShown,
+  );
   const switches = useSessionSwitches(user?.userId ?? null, selectedSessionId, promptModes);
   // The thinking level pinned on THIS Session, read straight off the Session row
   // (SessionInfo.thinkingLevel, written by the picker through PATCH — see
@@ -224,7 +232,12 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
 
   // Skills installed on the session's Agent, on its machine (candidates for the input area's
   // skill dropdown); a switch clears them, which also clears the input area's selection.
-  const { skills: agentSkills } = useAgentSkills(projectId, selectedAgentId, selectedAgentMachine);
+  const { skills: agentSkills } = useAgentSkills(
+    projectId,
+    selectedAgentId,
+    selectedAgentMachine,
+    messagesShown,
+  );
 
   // Two readouts come off the session Agent's config, via the same agent-config endpoint the
   // draft picker uses. The configured thinking level ("" = unset/loading) is what the in-session

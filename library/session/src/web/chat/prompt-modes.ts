@@ -23,13 +23,8 @@ import type {
   PluginItem,
   PluginLibraryResponse,
 } from "@prismshadow/penguin-library-plugin/types";
-import {
-  api,
-  localizedText,
-  toastApiError,
-  useFreshRead,
-  useLocale,
-} from "@prismshadow/penguin-web/internal";
+import { localizedText, toastApiError, useLocale } from "@prismshadow/penguin-web/internal";
+import { useInstalledOn, usePluginLibrary } from "@prismshadow/penguin-web/internal-hub";
 
 import { hookPluginInstall } from "./hook-plugin-install";
 
@@ -112,43 +107,30 @@ export function promptModeOffers(
   return composerModePlugins(library).filter((plugin) => !installed.has(plugin.name));
 }
 
-/** One Agent's read: its switches' sources and the modes it could install. */
-interface ModeRead {
-  modes: ModeSource[];
-  offers: ModeSource[];
-}
-
-/** The last answer per Agent in this page load, so a remount starts from it. */
-const reads = new Map<string, ModeRead>();
-
-/** The modes installed in this mount since the read landed, per Agent key. */
+/** The modes installed, or being installed, in this mount, per Agent key. */
 interface Installed {
   key: string;
   names: readonly string[];
 }
 
 /**
- * The switches the Agent offers and the modes it lacks, read from the server that holds it
- * (`machineId`, null = this one) on mount and whenever the Agent changes; none without an Agent,
- * or until the reads land. An install moves its mode from the offers to the switches at once.
+ * The switches the Agent offers and the modes it lacks, from the server that holds it
+ * (`machineId`, null = this one): none without an Agent, or until that server said what the Agent
+ * has installed and what its library offers. Every conversation of the Agent shares the first
+ * answer and every one on that server the second (`useInstalledOn`, `usePluginLibrary`); an
+ * install brings the Agent's lists back, so its mode moves from the offers to the switches at
+ * once. `ask` false asks nothing yet, while a conversation's messages are on their way.
  */
 export function usePromptModes(
   projectId: string | null,
   agentId: string | null,
   machineId: string | null,
+  ask = true,
 ): PromptModes {
   const key = projectId && agentId ? [projectId, machineId ?? "", agentId].join("\0") : "";
-  const { value } = useFreshRead(reads, key, async (): Promise<ModeRead> => {
-    if (!projectId || !agentId) return { modes: [], offers: [] };
-    const [library, installs] = await Promise.all([
-      api.getPluginLibrary(machineId),
-      api.getAgentPlugins(projectId, agentId, machineId),
-    ]);
-    return {
-      modes: promptModeSources(library, installs),
-      offers: promptModeOffers(library, installs),
-    };
-  });
+  const installs = useInstalledOn(projectId, agentId, machineId, ask);
+  const onAgent = installs.fresh ? installs.value : null;
+  const library = usePluginLibrary(machineId, ask && key !== "").value;
   const [installed, setInstalled] = useState<Installed>({ key, names: [] });
   const [installing, setInstalling] = useState<Installed>({ key, names: [] });
   /** The Agent the composer is on now, for an install that answers after it moved on. */
@@ -169,15 +151,6 @@ export function usePromptModes(
       setInstalling(add);
       try {
         if (!(await hookPluginInstall(projectId, agentId, machineId, name).install())) return false;
-        // A remount starts from the installed state; its own read confirms it.
-        const cached = reads.get(at);
-        const source = cached?.offers.find((plugin) => plugin.name === name);
-        if (cached && source) {
-          reads.set(at, {
-            modes: [...cached.modes, source],
-            offers: cached.offers.filter((plugin) => plugin.name !== name),
-          });
-        }
         setInstalled(add);
         return current.current === at;
       } catch (err) {
@@ -191,14 +164,15 @@ export function usePromptModes(
   );
 
   return useMemo(() => {
-    const added = installed.key === key ? installed.names : [];
     const busy = installing.key === key ? installing.names : [];
-    const offers = value?.offers ?? [];
-    // Library order holds across the move: the offers keep theirs, and a just-installed mode
-    // goes after the switches the read found.
+    // A mode installed while this menu is up goes after the switches it already showed, so none
+    // of them moves; the next mount lists them all in library order.
+    const added = [...(installed.key === key ? installed.names : []), ...busy];
+    const known = key !== "" && library !== null && onAgent !== null;
+    const sources = known ? promptModeSources(library, onAgent) : [];
     const modes = [
-      ...(value?.modes ?? []),
-      ...offers.filter((plugin) => added.includes(plugin.name)),
+      ...sources.filter((plugin) => !added.includes(plugin.name)),
+      ...sources.filter((plugin) => added.includes(plugin.name)),
     ];
     const view = (plugin: ModeSource): PromptMode => ({
       name: plugin.name,
@@ -215,12 +189,13 @@ export function usePromptModes(
     });
     return {
       modes: modes.map(view),
-      offers: offers
-        .filter((plugin) => !added.includes(plugin.name))
-        .map((plugin) => ({ ...view(plugin), installing: busy.includes(plugin.name) })),
+      offers: (known ? promptModeOffers(library, onAgent) : []).map((plugin) => ({
+        ...view(plugin),
+        installing: busy.includes(plugin.name),
+      })),
       install,
     };
-  }, [value, installed, installing, key, locale, install]);
+  }, [library, onAgent, installed, installing, key, locale, install]);
 }
 
 /** The names among `names` that `modes` offers. */
