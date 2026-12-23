@@ -75,6 +75,14 @@ const HANDSHAKE_TIMEOUT_MS = 10_000;
  * HTTP (api/client.ts), from `SocketTimeoutError.socketLive`.
  */
 export const ANSWER_TIMEOUT_MS = 20_000;
+/**
+ * While the page would say that the server is out of reach, a call unanswered for this long over
+ * a socket that carried nothing since is checked: whoever pressed a button is not left without a
+ * word until the answer's deadline.
+ */
+export const SILENT_CALL_MS = 3_000;
+/** What the check asks for: made over HTTP only, so the server's socket turns it down by itself, at once. */
+const SILENCE_CHECK_PATH = "/api/auth";
 /** A stream the server has not opened after this is issued again, with the same warning. */
 const STREAM_OPEN_TIMEOUT_MS = 20_000;
 
@@ -245,6 +253,8 @@ export class ApiSocket {
   /** When the server went out of reach (performance.now()); null while it answers. See awaySince(). */
   #awaySince: number | null = null;
   readonly #awayListeners = new Set<() => void>();
+  /** The check of a socket that went silent with a call unanswered (#checkSilence); null when none is on. */
+  #silenceCheck: ReturnType<typeof setTimeout> | null = null;
 
   /**
    * `urlFor` spells the socket's address for a user; `whoAmI` finds out who is signed in
@@ -317,8 +327,9 @@ export class ApiSocket {
 
   /**
    * Since when the server has been out of reach (performance.now()): the socket dropped, the server could
-   * not be asked for one, or an open socket went silent with a call unanswered or for two beats (a
-   * server that hangs drops nothing); the next frame ends that one. Null while it answers. A
+   * not be asked for one, or an open socket went silent with a call unanswered (#checkSilence) or
+   * for two beats (a server that hangs, or a line that died, drops nothing); the next frame ends
+   * that one. Null while it answers. A
    * socket this client closed itself (an identity change, a link it replaces) says nothing about
    * the server until the next attempt fails too.
    */
@@ -336,10 +347,40 @@ export class ApiSocket {
     return () => this.#awayListeners.delete(listener);
   }
 
-  #setAway(away: boolean): void {
+  #setAway(away: boolean, since = performance.now()): void {
     if (away === (this.#awaySince !== null)) return;
-    this.#awaySince = away ? performance.now() : null;
+    this.#awaySince = away ? since : null;
     for (const listener of [...this.#awayListeners]) listener();
+  }
+
+  /**
+   * Finds out whether a call goes unanswered because its endpoint is slow or because nothing
+   * comes over the socket any more: after a silence it asks for something the server answers by
+   * itself, and only when that stays out too is the server out of reach, since the call went out.
+   */
+  #checkSilence(): void {
+    const ws = this.#ws;
+    if (ws === null || this.#silenceCheck !== null) return;
+    if (this.#awayListeners.size === 0 || this.#awaySince !== null) return;
+    const asked = performance.now();
+    const frames = this.#framesSeen;
+    this.#silenceCheck = setTimeout(() => {
+      this.#silenceCheck = null;
+      if (this.#ws !== ws || this.#state !== "open" || this.#calls.size === 0) return;
+      if (this.#framesSeen !== frames) return this.#checkSilence();
+      const check = { id: this.#next++, call: { method: "GET", path: SILENCE_CHECK_PATH } };
+      try {
+        ws.send(JSON.stringify(check));
+      } catch {
+        return;
+      }
+      this.#silenceCheck = setTimeout(() => {
+        this.#silenceCheck = null;
+        if (this.#ws !== ws || this.#state !== "open") return;
+        if (this.#framesSeen === frames) this.#setAway(true, asked);
+        else if (this.#calls.size > 0) this.#checkSilence();
+      }, SILENT_CALL_MS);
+    }, SILENT_CALL_MS);
   }
 
   /**
@@ -630,6 +671,7 @@ export class ApiSocket {
       reject: entry.reject,
       deadline,
     });
+    this.#checkSilence();
     try {
       this.#ws.send(text);
     } catch {
@@ -812,6 +854,7 @@ export class ApiSocket {
       if (upgradeRequired) this.#hostUpgradeRequired = true;
       if (this.#watchdog !== null) clearTimeout(this.#watchdog);
       this.#watchdog = null;
+      this.#silenceCheck = this.#clearTimer(this.#silenceCheck);
       if (!opened && !onPurpose && !upgradeRequired) {
         // A handshake that never opened: forgetting the identity makes the next attempt probe
         // the server over HTTP first, so a server that is down does not read as a server

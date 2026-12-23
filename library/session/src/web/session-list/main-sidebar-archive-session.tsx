@@ -57,8 +57,8 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
   } = scope;
 
   /**
-   * Archive: persists immediately and moves the row out of the list in place (fails silently;
-   * the next list refresh self-corrects). Archiving the conversation on screen leaves it for a
+   * Archive: persists immediately and moves the row out of the list in place; a refusal leaves
+   * the row and says why. Archiving the conversation on screen leaves it for a
    * new chat, as the New chat button does — it is filed away, not something to read on; only
    * its URL, opened again later, shows the archived stub.
    */
@@ -69,8 +69,8 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
       // Leave first, so the page never paints the stub for the row it is about to drop.
       if (activeSessionId === s.sessionId) newChat();
       replace(res.session);
-    } catch {
-      /* Ignore: non-critical operation */
+    } catch (e) {
+      toastApiError(e);
     }
   };
 

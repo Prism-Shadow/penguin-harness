@@ -177,6 +177,7 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
         stream.resolveApproval(key);
       } catch (e) {
         if (e instanceof ApiError && e.status === 404) stream.resolveApproval(key);
+        else toastApiError(e);
       }
     },
     [selected, stream],
