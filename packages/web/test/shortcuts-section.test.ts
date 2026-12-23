@@ -170,7 +170,7 @@ describe("ShortcutsSection", () => {
         `${S.shortcuts.conflictShadowed(
           S.shortcuts.commands["terminal.close"],
           S.shortcuts.scopes.terminal,
-        )}</p>`,
+        )}</span></p>`,
       ),
     ).toBe(1);
   });
@@ -180,8 +180,9 @@ describe("ShortcutsSection", () => {
       storage: keybindings({ v: 1, linux: { "palette.toggle": "Ctrl+Backquote" } }),
     });
     const html = render();
-    expect(html).toContain(S.shortcuts.conflictSame(S.shortcuts.commands["terminal.toggle"]));
-    expect(html).toContain(S.shortcuts.conflictSame(S.shortcuts.commands["palette.toggle"]));
+    // The one a person chose opens, and the other says who has its keys.
+    expect(html).toContain(S.shortcuts.conflictWins(S.shortcuts.commands["terminal.toggle"]));
+    expect(html).toContain(S.shortcuts.conflictLoses(S.shortcuts.commands["palette.toggle"]));
     // In the place of what each does, which goes on holding it: a line more, or one less, would move
     // every row under the pointer.
     const unseen = (id: "terminal.toggle" | "palette.toggle" | "chat.new") =>

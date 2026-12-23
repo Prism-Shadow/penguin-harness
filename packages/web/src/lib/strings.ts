@@ -605,7 +605,9 @@ export const zh = {
     resetRow: "恢复默认",
     resetAll: "全部恢复默认",
     resetAllBody: (n: number): string => `将 ${n} 条快捷键恢复为默认值？`,
-    conflictSame: (other: string): string => `与「${other}」重复，排在前面的生效`,
+    /** Two commands with the same keys: on the row that fires, and on the one that does not. */
+    conflictWins: (other: string): string => `与「${other}」重复`,
+    conflictLoses: (other: string): string => `已被「${other}」占用`,
     conflictShadowed: (other: string, surface: string): string =>
       `在${surface}里会被「${other}」抢先`,
     browserReserved: "浏览器保留了这个组合，只在桌面应用里生效",

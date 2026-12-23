@@ -11,5 +11,5 @@ Each shortcut in Settings › Keyboard now has an icon and a line saying what it
 ## Details
 
 - The command palette shows the same icon for the same command.
-- When two shortcuts use the same keys, the warning takes the place of the description, so the rows do not move.
+- When two shortcuts use the same keys, a warning on each says which command has them. It takes the place of the description, so the rows do not move.
 - Screen readers read each key button with its command. After a reset, the keyboard focus stays where it was.

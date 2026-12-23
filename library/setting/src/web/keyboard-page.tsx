@@ -40,6 +40,7 @@ import {
   browserCommon,
   browserReserved,
   desktopReserved,
+  firesFirst,
   isOverridden,
   resetAll,
   resetBinding,
@@ -73,8 +74,8 @@ interface RowHint {
 /**
  * The one line under a row, in priority order: a conflict (the row may not fire), then a chord a
  * browser keeps for itself (dead in every browser tab), then one the host also uses (the binding
- * takes that function over). A conflict shows only from the side that loses: both rows of a
- * same-scope clash, but only the global row of a shadowed one — the focus-scoped command wins
+ * takes that function over). Both rows of a same-scope clash say it, the one that fires and the one
+ * that does not; of a shadowed one only the global row does — the focus-scoped command wins
  * there. Browser bindings name the browser's own commands. The desktop app names its native menu
  * shortcuts.
  */
@@ -85,9 +86,19 @@ function rowHint(
 ): RowHint | null {
   const mine = conflictsOf(cmd.id, conflicts);
   const other = (c: Conflict): CommandId => (c.a === cmd.id ? c.b : c.a);
-  const same = mine.find((c) => c.kind === "same-scope");
-  if (same !== undefined) {
-    return { text: S.shortcuts.conflictSame(S.shortcuts.commands[other(same)]), tone: "attention" };
+  const same = mine.filter((c) => c.kind === "same-scope").map(other);
+  if (same.length > 0) {
+    const first = firesFirst(
+      SHORTCUT_COMMANDS.filter((c) => c.id === cmd.id || same.includes(c.id)),
+      isOverridden,
+    )!;
+    return {
+      text:
+        first.id === cmd.id
+          ? S.shortcuts.conflictWins(S.shortcuts.commands[same[0]!])
+          : S.shortcuts.conflictLoses(S.shortcuts.commands[first.id]),
+      tone: "attention",
+    };
   }
   const shadowed = mine.find((c) => c.kind === "shadowed" && cmd.scope === "global");
   if (shadowed !== undefined) {
@@ -193,6 +204,8 @@ function ShortcutRow({
         <>
           {overridden ? (
             <IconAction
+              // Under the text the keys stay at the start, and it follows them.
+              className="order-last @xs:order-none"
               label={`${S.shortcuts.resetRow}: ${name}`}
               onClick={() => {
                 resetBinding(cmd.id);
@@ -252,16 +265,19 @@ function ShortcutRow({
       {hint === null || hint.mark !== undefined ? (
         <ItemDescription>{does}</ItemDescription>
       ) : (
-        // A warning stands in the place of what the command does, in no more lines than that has, so
-        // no row moves under the pointer that has just set the key.
+        // A warning stands in the place of what the command does and is held to the lines every row
+        // keeps room for, so no row moves under the pointer that has just set the key. A longer one
+        // is cut after the command it names, and whole in its tooltip.
         <div className="grid *:col-start-1 *:row-start-1">
           <ItemDescription className="invisible">{does}</ItemDescription>
-          <ItemDescription title={hint.text} className="@md:line-clamp-1">
-            <TriangleAlertIcon
-              aria-hidden
-              className="me-1 inline size-3.5 align-[-0.1875em] text-warning"
-            />
-            {hint.text}
+          <ItemDescription title={hint.text}>
+            <span className="line-clamp-2 @md:line-clamp-1">
+              <TriangleAlertIcon
+                aria-hidden
+                className="me-1 inline size-3.5 align-[-0.1875em] text-warning"
+              />
+              {hint.text}
+            </span>
           </ItemDescription>
         </div>
       )}
