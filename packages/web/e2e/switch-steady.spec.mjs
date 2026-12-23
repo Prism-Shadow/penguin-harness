@@ -24,7 +24,8 @@
  * - Given a compaction threshold above the model's window, the notice about it stands over the
  *   message box from the first frame of the next conversation opened, and does not unfold there.
  * - The card that lists the files a reply names is there from the first frame, on a first visit, on
- *   a return and on a return to the middle, however late the server says which of them exist.
+ *   a return and on a return to the middle. The server says beside the messages which of them exist;
+ *   on a return it is asked again, and however late it answers, nothing moves.
  * - Opening the find bar in the middle of a long conversation and closing it again mounts every row
  *   and then the ones on screen: the reader stays at the rows they were reading on every frame.
  */
@@ -523,9 +524,10 @@ test("the files a reply names are listed from the first frame", async ({ page })
     { data: { dataBase64: Buffer.from("<p>Report</p>").toString("base64") } },
   );
   expect(put.ok(), await put.text()).toBeTruthy();
-  // Later than the messages by many frames: a card that waits for it is seen to arrive.
+  // Later than the messages would wait: a card that hangs on this question is seen to arrive.
   const socket = await watchSocket(page);
-  socket.slowDown((call) => (call.path.endsWith("/files/stat") ? 250 : 0));
+  const asks = (call) => call.path.endsWith("/files/stat");
+  socket.slowDown((call) => (asks(call) ? 1500 : 0));
 
   await page.goto(`${BASE}/chat/${other}`);
   await expect(row(page, report)).toBeVisible();
@@ -534,6 +536,8 @@ test("the files a reply names are listed from the first frame", async ({ page })
     const { moved } = await open(page, report, visit === "second");
     await expect(card).toContainText("demo.html");
     expect.soft(moved, `${visit} visit`).toEqual([]);
+    if (visit === "first")
+      expect(socket.calls.filter(asks), "asked on the first visit").toEqual([]);
     await open(page, other);
   }
 

@@ -1929,7 +1929,7 @@ How a call is decided:
 
 Keyboard and focus:
 
-9. While the focus is in a question: Y allows, N denies, 1 to 4 pick the scope. J moves to the next question that waits and K to the previous one. Show each key in its button.
+9. Once the keyboard has moved the focus into a question: Y allows, N denies, 1 to 4 pick the scope. J moves to the next question that waits and K to the previous one. Show each key in its button, and only while it works. Keys that answer from anywhere carry a modifier; they answer one question, in view, that has been on screen for half a second, and only that question shows them.
 10. A question never takes the focus from the composer or another field when it arrives. The queue’s count shows it waits; J or the count’s button goes to it.
 11. Esc never decides. A question is not dismissed: it waits for a decision or for the run to stop.
 

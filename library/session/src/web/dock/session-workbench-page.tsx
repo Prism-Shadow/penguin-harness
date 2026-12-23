@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { MessagesSquareIcon } from "lucide-react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
@@ -40,6 +40,7 @@ import {
   cn,
 } from "@prismshadow/penguin-kit";
 import {
+  PageIdentity,
   S,
   closeSessionResources,
   getSession,
@@ -280,6 +281,7 @@ function SessionPicker({
 }) {
   const { agents } = useProject();
   const { lists } = useMachineAgents(project);
+  const self = useContext(PageIdentity);
   const workspace = usePageWorkspace();
   const sources = useMemo(() => mixAgents(agents, lists, { liveOnly: true }), [agents, lists]);
   const [query, setQuery] = useState("");
@@ -512,6 +514,7 @@ function SessionPicker({
         title,
       ),
       { projectId: project, machineId: row.machineId, session: row.session },
+      { from: self?.id },
     );
   }
   async function close() {
