@@ -1500,12 +1500,13 @@ export const MessageStream = memo(function MessageStream({
   useLayoutEffect(() => {
     comingIn.current = true;
     let left = COMING_IN_FRAMES;
+    let frame = 0;
     const count = () => {
       left -= 1;
       if (left > 0) frame = requestAnimationFrame(count);
       else comingIn.current = false;
     };
-    let frame = requestAnimationFrame(count);
+    frame = requestAnimationFrame(count);
     return () => cancelAnimationFrame(frame);
   }, [awaited?.id]);
 
