@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** refactor
 - **Scope:** `cli`, `server`, `plugins`
-- **PR:** [#0000](https://github.com/Prism-Shadow/penguin-harness/pull/0000)
+- **PR:** [#2421](https://github.com/Prism-Shadow/penguin-harness/pull/2421)
 - **Breaking:** yes — `@prismshadow/penguin-server/cli` no longer exports the organization commands, their messages and their types
 
 [中文版](2026-12-23-org-command-in-company-plugin.zh.md)

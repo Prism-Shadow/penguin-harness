@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** refactor
 - **Scope:** `cli`, `server`, `plugins`
-- **PR:** [#0000](https://github.com/Prism-Shadow/penguin-harness/pull/0000)
+- **PR:** [#2421](https://github.com/Prism-Shadow/penguin-harness/pull/2421)
 - **Breaking:** yes — `@prismshadow/penguin-server/cli` 不再导出组织命令及其文案与类型
 
 [English](2026-12-23-org-command-in-company-plugin.md)
