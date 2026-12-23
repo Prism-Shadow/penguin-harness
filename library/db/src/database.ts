@@ -79,6 +79,7 @@ export function openDatabase(dbPath: string): DatabaseSync {
   // column, so every INSERT would fail "no column named via" until this runs.
   ensureColumn(db, "auth_sessions", "via", "TEXT");
   ensureColumn(db, "trace_files", "page_stats", "TEXT");
+  ensureColumn(db, "trace_files", "marks", "TEXT");
   ensureColumn(db, "messaging_bindings", "line_per_message", "INTEGER NOT NULL DEFAULT 0");
   ensureColumn(db, "messaging_bindings", "final_reply_only", "INTEGER NOT NULL DEFAULT 0");
   // DEFAULT 1, unlike every other added flag here: this one's default is the CORRECTED
