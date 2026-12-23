@@ -5,6 +5,10 @@
  * - Given its prompt waits behind a person's Task, when a person sends it on at once, takes it
  *   back, or deletes the Session, then the sender hears the end of its own prompt: the answer, or
  *   that it was stopped.
+ * - Given the Session that holds the subagent is deleted, then the sender hears that its prompt
+ *   was stopped; given the server shuts down, then it hears nothing.
+ * - Given the sender aborts while the subagent's Session still loads, then the prompt runs and the
+ *   sender hears its end.
  * - Given the run breaks before its Task begins, then the sender hears that it failed.
  * - Given either happens while the sender's call still waits, then the call itself says so.
  * - Given two prompts of one sender, when it stops the first, then it hears only of the second.
@@ -19,6 +23,7 @@ import {
   taskBegin,
   taskEnd,
   userText,
+  withOrigin,
   type AmspRecord,
   type HostedRoundEnd,
   type HostedSubagentAccess,
@@ -45,6 +50,7 @@ let sources: SessionSources;
 let manager: SessionManager;
 /** What the senders heard, in order: `<prompt>: <status> <answer>`. */
 let heard: string[];
+let load: (id: string) => Promise<RuntimeSession>;
 const busySenders: { resolve: () => void }[] = [];
 
 beforeEach(() => {
@@ -53,12 +59,13 @@ beforeEach(() => {
   channels = new ChannelHub();
   sources = new SessionSources();
   heard = [];
+  load = async (id) => fakeSession(id);
   manager = new SessionManager({
     sessions,
     channels,
     sources,
     access: { canAccess: () => true },
-    loader: { load: async (row) => fakeSession(row.sessionId) },
+    loader: { load: (row) => load(row.sessionId) },
     recorder: { record: async () => {} },
     log: () => {},
   });
@@ -184,6 +191,69 @@ it.each(["at work", "waiting"])("tells that a prompt %s was stopped by a deletio
   await Promise.all(manager.beginSessionDeletion(child.id));
   await ended;
   expect(heard).toEqual(["ours: stopped"]);
+});
+
+it("tells that a prompt was stopped when the Session that holds the subagent is deleted", async () => {
+  const [parent, child] = [sessionRow(uniqueSessionId()), sessionRow(uniqueSessionId())];
+  for (const row of [parent, child]) sessions.insert(row);
+  sources.set(child.sessionId, "subagent");
+  let forward!: (record: AmspRecord) => void;
+  let running = false;
+  manager.adopt(
+    parent,
+    fakeSession(parent.sessionId, {
+      onBackgroundMessage: (listener) => void (forward = listener),
+      listBackgroundSubagents: () => [{ sessionId: child.sessionId, running }] as never,
+      sendToBackgroundSubagent: async () => {
+        running = true;
+        for (const record of [taskBegin(), requestBegin()])
+          forward(withOrigin(record, child.sessionId));
+        return "started";
+      },
+    }),
+  );
+  const { send } = await sender();
+  const { ended } = await send(child.sessionId, "ours");
+  await Promise.all(manager.beginSessionDeletion(parent.sessionId));
+  await ended;
+  expect(heard).toEqual(["ours: stopped"]);
+});
+
+it("tells nothing when the server shuts down", async () => {
+  const child = subagent();
+  const { send } = await sender();
+  const { ended } = await send(child.id, "ours");
+  await manager.shutdown(100);
+  await ended;
+  expect(heard).toEqual(["ours: nothing"]);
+});
+
+it("tells the end of a prompt whose sender aborted while the Session still loaded", async () => {
+  const row = sessionRow(uniqueSessionId());
+  const [loading, go] = [gate(), gate()];
+  sessions.insert(row);
+  sources.set(row.sessionId, "subagent");
+  load = async (id) => {
+    await loading.promise;
+    return fakeSession(id, {
+      async *run() {
+        yield taskBegin();
+        yield requestBegin();
+        await go.promise;
+        yield assistantText("Done");
+        yield requestEnd("completed");
+        yield taskEnd();
+      },
+    });
+  };
+  const { send, stop } = await sender();
+  const sent = send(row.sessionId, "ours");
+  expect((await stop(row.sessionId)).action).toContain("nothing to abort");
+  loading.resolve();
+  const { ended } = await sent;
+  go.resolve();
+  await ended;
+  expect(heard).toEqual(["ours: completed Done"]);
 });
 
 it("tells that a run failed which broke before its Task began", async () => {

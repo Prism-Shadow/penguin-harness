@@ -3,7 +3,7 @@
  * (archiving a chat, hiding an app, a changed compaction threshold): what happened, and Undo.
  *
  * One line at a time: a newer one takes the place of the one before it, whose undo is then over.
- * The `undo` shortcut (Cmd+Z, Ctrl+Z) does it too while the line is up, except behind a dialog or a
+ * The `notice.undo` shortcut (Cmd+Z, Ctrl+Z) does it too while the line is up, except behind a dialog or a
  * menu, in a terminal and in a text field with text in it or emptied since the line came: those
  * have a use of their own for it. An empty field nobody wrote in has none, and the message box of
  * the new chat that takes an archived one's place holds the focus. A failed undo says so; one that
@@ -48,7 +48,7 @@ export function offerUndo(text: string, undo: () => void | Promise<unknown>): vo
     edited = event.target;
   };
   document.addEventListener("input", note, true);
-  const stop = onCommand("undo", () => {
+  const stop = onCommand("notice.undo", () => {
     if (keyTaken(edited)) return false;
     run();
   });
@@ -67,7 +67,7 @@ export function offerUndo(text: string, undo: () => void | Promise<unknown>): vo
       children: (
         <>
           {S.common.undo}
-          <CommandKbd id="undo" className="max-md:hidden" />
+          <CommandKbd id="notice.undo" className="max-md:hidden" />
         </>
       ),
       onClick: run,
