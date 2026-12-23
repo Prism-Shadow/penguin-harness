@@ -113,6 +113,10 @@ describe("what a parent is owed about a subagent whose round a user interrupted"
     ["the parent's Task was cut by the same kind of record", closedBy("user_abort")],
     ["the parent's Task had ended", [at(taskEnd(), "10:00:02")]],
     [
+      "a shutdown that names itself cut something after that Task",
+      [at(taskEnd(), "10:00:02"), ...closedBy("server_shutdown")],
+    ],
+    [
       "a shutdown that names itself cut a later Task",
       [at(taskEnd(), "10:00:02"), at(taskBegin(), "10:00:08"), ...closedBy("server_shutdown")],
     ],

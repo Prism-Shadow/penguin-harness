@@ -57,6 +57,7 @@ function surelyTheUsers(atMs: number, { parentTasks, startedAtMs }: StopContext)
   for (const record of parentTasks) {
     const { type, error_code } = record.payload as { type?: string; error_code?: string };
     if (type === "task_begin") beganAt = Date.parse(record.timestamp);
+    else if (type === "task_end") beganAt = Number.NaN;
     else if (error_code === "server_shutdown" && beganAt <= atMs) {
       if (atMs <= Date.parse(record.timestamp)) return true;
     }
