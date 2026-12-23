@@ -456,8 +456,12 @@ test("a window being dragged changes the sidebar once each way", async ({ page }
   const drag = (from, to) =>
     during(page, async () => {
       const step = Math.sign(to - from) * 20;
-      for (let width = from; width !== to + step; width += step)
+      for (let width = from; width !== to + step; width += step) {
         await page.setViewportSize({ width, height: HEIGHT });
+        // As slow as a hand: the sidebar answers a width that lasts (WIDTH_LASTS_MS, 150), and the
+        // five without room for it would be over sooner.
+        await page.waitForTimeout(50);
+      }
     });
   const [open] = await during(page, async () => {});
 
