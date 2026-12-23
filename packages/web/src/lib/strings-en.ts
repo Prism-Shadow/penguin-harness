@@ -2177,6 +2177,8 @@ export const en: Strings = {
     prev: "Previous match",
     close: "Close",
     caseSensitive: "Match case",
+    /** The menu a short bar keeps its rarer controls in. */
+    options: "Find options",
     /** Counter line when the query matches nothing. */
     noResults: "No results",
     regionConversation: "Conversation",
@@ -5523,8 +5525,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     interruptPlaceholder: "Interrupt and send — the message follows the turn it cuts",
     interruptPlaceholderShort: "Interrupt and send…",
     interruptSend: "Interrupt and send",
-    /** The interrupting message's hint line while the run it stopped winds down. */
-    interruptQueuedItem: (content: string) => `Interrupting — sent next: ${content}`,
+    /** The status word on the interrupting message's row while the run it stopped winds down. */
+    interruptQueuedStatus: "Interrupting",
     /** The text link on a queued follow-up line, and in a pending steering message's footer, that sends it now. */
     interruptQueued: "Interrupt",
     /** Its tooltip. */
@@ -5537,9 +5539,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Server-side queued follow-up count (auto-sent once the current run finishes). */
     followUpQueuedChip: (n: number) =>
       `${n} follow-up ${n === 1 ? "message" : "messages"} queued — sent when this run finishes`,
-    /** One queued follow-up's hint line, with its content (per-entry variant of followUpQueuedChip). */
-    followUpQueuedItem: (content: string) =>
-      `Follow-up queued — sent when this run finishes: ${content}`,
+    /** The status words on a queued follow-up's row, ahead of its message. Short: in a narrow column the message is cut, not these. */
+    followUpQueuedStatus: "After this run",
     /** Accessible name of the recall control on a queued follow-up line and in a pending steering message's footer — it is icon-only (a curved-back arrow), so this is what names it for screen readers (#287). */
     recallQueued: "Recall",
     /** Its tooltip: what the icon does, spelled out. */

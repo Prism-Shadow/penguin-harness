@@ -140,9 +140,10 @@ function FloatingBall({
   // minimum insets, never past an edge. In a translate, 100% is the ball's own box.
   const inset = `clamp(${MIN_INSET}px, (100cqw - 100%) / 2, ${INSET}px)`
   const left = value.side === "left" ? inset : `max(${inset}, 100cqw - 100% - ${inset})`
-  // An area too low for the ball and its gaps shares what is left above and below it.
+  // An area too low for the ball and its gaps shares what is left above and below it, down to 8px.
+  // 100cqh is the area less the ball: its style sheet pads it by the ball, and hides both there.
   const topFor = (size: string) =>
-    `calc(clamp(0px, (100cqh - ${size}) / 2, ${INSET}px) + ${value.y} * max(0px, 100cqh - ${INSET * 2}px - ${size}))`
+    `calc(clamp(0px, (100cqh + ${BALL} - ${size}) / 2, ${INSET}px) + ${value.y} * max(0px, 100cqh + ${BALL} - ${INSET * 2}px - ${size}))`
   // Tucked, the ball waits just past its edge, so tucking and restoring slide it in and out.
   const away = value.side === "left" ? `calc(-100% - ${INSET}px)` : `calc(100cqw + ${INSET}px)`
   const position = drag

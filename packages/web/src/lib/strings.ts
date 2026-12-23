@@ -2332,6 +2332,8 @@ export const zh = {
     prev: "上一个",
     close: "关闭",
     caseSensitive: "区分大小写",
+    /** The menu a short bar keeps its rarer controls in. */
+    options: "查找选项",
     /** Counter line when the query matches nothing. */
     noResults: "无结果",
     regionConversation: "对话",
@@ -5773,8 +5775,8 @@ export const zh = {
     interruptPlaceholder: "打断本轮并发送，消息接在被打断的那一轮之后",
     interruptPlaceholderShort: "打断并发送…",
     interruptSend: "打断并发送",
-    /** The interrupting message's hint line while the run it stopped winds down. */
-    interruptQueuedItem: (content: string) => `正在打断，随后发送：${content}`,
+    /** The status word on the interrupting message's row while the run it stopped winds down. */
+    interruptQueuedStatus: "正在打断",
     /** The text link on a queued follow-up line, and in a pending steering message's footer, that sends it now. */
     interruptQueued: "打断",
     /** Its tooltip. */
@@ -5786,8 +5788,8 @@ export const zh = {
     followUpSend: "排队为下一条消息",
     /** Server-side queued follow-up count (auto-sent once the current run finishes). */
     followUpQueuedChip: (n: number) => `${n} 条跟进消息已排队，本轮结束后自动发送`,
-    /** One queued follow-up's hint line, with its content (per-entry variant of followUpQueuedChip). */
-    followUpQueuedItem: (content: string) => `跟进消息已排队，本轮结束后自动发送：${content}`,
+    /** The status words on a queued follow-up's row, ahead of its message. Short: in a narrow column the message is cut, not these. */
+    followUpQueuedStatus: "本轮结束后",
     /** Accessible name of the recall control on a queued follow-up line and in a pending steering message's footer — it is icon-only (a curved-back arrow), so this is what names it for screen readers (#287). */
     recallQueued: "撤回",
     /** Its tooltip: what the icon does, spelled out. */
