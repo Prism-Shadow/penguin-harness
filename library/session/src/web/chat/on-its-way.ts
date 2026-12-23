@@ -81,8 +81,8 @@ export function useSending(
 ): {
   /** The box was opened with a message that is still on its way: it must not be sent again. */
   waits: boolean;
-  /** What the box holds is being sent. */
-  begin: () => Sending;
+  /** `sent`, which the box began with when it was sent, is on its way. */
+  begin: (sent: string) => Sending;
 } {
   useSyncExternalStore(watch, now);
   const [held] = useState(
@@ -114,25 +114,28 @@ export function useSending(
     return () => el.removeEventListener("beforeinput", onEdit);
   }, [textarea, held]);
 
-  const begin = useCallback((): Sending => {
-    const message: Message = {
-      box,
-      draft: box?.draft ?? null,
-      text: latest.current,
-      changed: false,
-      gone: null,
-    };
-    held.add(message);
-    change([...onTheirWay, message]);
-    return {
-      left: () => left(message, latest.current),
-      end: (gone) => {
-        message.gone = gone;
-        held.delete(message);
-        change(onTheirWay.filter((other) => other !== message));
-      },
-    };
-  }, [box, held]);
+  const begin = useCallback(
+    (sent: string): Sending => {
+      const message: Message = {
+        box,
+        draft: box?.draft ?? null,
+        text: sent,
+        changed: false,
+        gone: null,
+      };
+      held.add(message);
+      change([...onTheirWay, message]);
+      return {
+        left: () => left(message, latest.current),
+        end: (gone) => {
+          message.gone = gone;
+          held.delete(message);
+          change(onTheirWay.filter((other) => other !== message));
+        },
+      };
+    },
+    [box, held],
+  );
   const waits = [...held].some((m) => m.box !== box && m.gone === null && stands(m, text));
   return { waits, begin };
 }

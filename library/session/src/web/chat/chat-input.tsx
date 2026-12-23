@@ -1918,7 +1918,7 @@ export function ChatInput({
       // No file attachments: they were already cleared when goal mode engaged (and blocked
       // from being added since), so there is nothing to carry here.
       setBusy(true);
-      const message = begin();
+      const message = begin(text);
       let ok = false;
       try {
         // Attached images ride the round-1 message (see the goalOn declaration above).
@@ -1974,7 +1974,7 @@ export function ChatInput({
     // goes where it runs.
     const destination = target ? null : machineId;
     setBusy(true);
-    const message = begin();
+    const message = begin(text);
     let ok = false;
     try {
       await appendAttachmentParts(input, tray, destination);
@@ -2042,7 +2042,7 @@ export function ChatInput({
         typed || (invoked.length ? S.chat.skillsAutoMessage(invoked) : ""),
       );
       setBusy(true);
-      const message = begin();
+      const message = begin(text);
       let res: "queued" | "not_running" | "failed" = "failed";
       try {
         const steerImages = (await tray.imageParts(machineId)).map((p) =>
