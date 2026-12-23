@@ -19,7 +19,8 @@ import { laneTiming, prefersReducedMotion, timingOf } from "./presence"
  * into a box that is already tall appears at once: the text never waits for a motion.
  *
  * Typing measures the text on a canvas, not in the page, so a key that changes nothing about the
- * layout lays nothing out here. Sizes are read after layout, in a ResizeObserver.
+ * layout lays nothing out here. Sizes are read after layout, in a ResizeObserver, whose first report
+ * comes before the box is first painted: a page that opens is laid out once, not once for the box.
  */
 
 /** Text that shrinks goes back to the one line once it is this much narrower than it (px). */
@@ -62,6 +63,8 @@ function lineWidth(text: string, font: string, spacing: string) {
 }
 
 const px = (value: string) => parseFloat(value) || 0
+
+const observes = () => typeof ResizeObserver !== "undefined"
 
 const header = (box: HTMLElement) => box.querySelector<HTMLElement>(".pk-prompt-input-header")
 
@@ -279,6 +282,11 @@ function createLayout(parts: () => Parts | null) {
     const p = parts()
     if (!p) return
     const inline = fits(p)
+    // An empty box is on the one line at any width, so it need not be read to be laid out.
+    if (!rest && inline && !p.text.value && observes()) {
+      p.form.setAttribute("data-inline", "")
+      return
+    }
     const same = inline === p.form.hasAttribute("data-inline") && want.expanded === p.form.hasAttribute("data-expanded")
     if (!same || !rest) {
       lay(p, inline)
@@ -321,7 +329,7 @@ function createLayout(parts: () => Parts | null) {
     const frame = requestAnimationFrame(() => {
       settled = true
     })
-    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resized)
+    const observer = observes() ? new ResizeObserver(resized) : null
     observer?.observe(p.box)
     observer?.observe(p.text)
     // A browser that puts text in place of a selection takes the selection out first and lays the
@@ -410,7 +418,7 @@ type Step = { need: number; least: string[] }
 export function useDetailsFit(ref: React.RefObject<HTMLElement | null>) {
   React.useLayoutEffect(() => {
     const row = ref.current
-    if (!row || typeof ResizeObserver === "undefined") return
+    if (!row || !observes()) return
     let steps: Step[] = []
     let shown = -1
     let last = 0
@@ -452,15 +460,17 @@ export function useDetailsFit(ref: React.RefObject<HTMLElement | null>) {
       shown = -1
       fit()
     }
-    measure()
     const words = new MutationObserver(measure)
     words.observe(row, { childList: true, characterData: true, subtree: true })
+    // Its first report, after the page is laid out and before it is painted, measures the row.
     const size = new ResizeObserver(() => (row.offsetHeight === height && steps.length ? fit() : measure()))
     size.observe(row)
-    void document.fonts?.ready.then(() => row.isConnected && measure())
+    // Another font, other widths.
+    document.fonts?.addEventListener("loadingdone", measure)
     return () => {
       words.disconnect()
       size.disconnect()
+      document.fonts?.removeEventListener("loadingdone", measure)
     }
   }, [ref])
 }
