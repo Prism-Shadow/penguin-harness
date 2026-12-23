@@ -1,4 +1,11 @@
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  startTransition,
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { matchPath, useLocation, useNavigate } from "react-router";
 import { leaveWindow, pathWithAt, windowAt, windowInFront } from "./app-window-address";
 import { parseSessionWorkbenchPage } from "./session-workbenches";
@@ -168,8 +175,8 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   const bySession = useRef(new Map<string, OpenPage>());
   const byApp = useRef(new Map<string, { session: OpenPage; app: OpenPage }>());
   const readNumber = useRef(0);
+  // The arrangement last asked for: a conversation in it may still be on its way to the screen.
   const ref = useRef(layout);
-  ref.current = layout;
   const publish = useCallback((next: PageLayout) => {
     ref.current = next;
     setLayout(next);
@@ -200,7 +207,8 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       hosts.current.clear();
       resourceOwners.current.clear();
       readNumber.current++;
-      setLayout(current ? visitPage(emptyLayout, current) : emptyLayout);
+      ref.current = current ? visitPage(emptyLayout, current) : emptyLayout;
+      setLayout(ref.current);
     }
   }
   const lastScope = useRef(lifetime.scope);
@@ -219,7 +227,16 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     current?.kind === "system" && location.state?.nativeAppFullScreen === current.id;
   const dockedFullScreen =
     current?.kind === "window" && location.state?.dockedFullScreen === current.id;
+  // Whether the page on screen is one of the arrangement, and can stand until the next is ready. One
+  // outside it (Agents, Settings) goes with its address.
+  const canStand = useRef(false);
   useLayoutEffect(() => {
+    // A conversation is rendered in small pieces while the page on screen stands, and takes its
+    // place in one frame, whole. The address, and with it the sidebar's row, has changed already.
+    const stands = canStand.current;
+    canStand.current = current !== null;
+    const show = (next: PageLayout) =>
+      stands && current?.kind === "session" ? startTransition(() => publish(next)) : publish(next);
     const request = pending.current;
     const arrived =
       request?.to === path &&
@@ -227,7 +244,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     if (arrived && request) {
       pending.current = null;
       if (request.closed) closeApp(request.closed);
-      publish(
+      show(
         sessionAppPair(request.layout)
           ? request.layout
           : current
@@ -256,7 +273,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       } else if (!nativeFullScreen && !dockedFullScreen && !toolSession) {
         byApp.current.delete(current.id);
       }
-      publish(next);
+      show(next);
     }
   }, [path, location.key, currentId, title, publish]);
   function go(next: PageLayout, replace = false, closed?: string) {

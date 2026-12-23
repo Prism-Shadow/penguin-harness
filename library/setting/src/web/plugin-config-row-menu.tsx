@@ -6,19 +6,9 @@
  * every other menu in the app: opening focuses the first item, the arrow keys move, Enter picks,
  * Esc closes this menu only.
  */
-import { useState, type ComponentType } from "react";
-import {
-  Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@prismshadow/penguin-kit";
-import { EllipsisIcon, StarIcon, Trash2Icon } from "lucide-react";
-import { S } from "@prismshadow/penguin-web/internal";
+import { type ComponentType } from "react";
+import { StarIcon, Trash2Icon } from "lucide-react";
+import { S, MENU_KEY, ThingMenuButton } from "@prismshadow/penguin-web/internal";
 
 /** One item of a row's menu; `blocked` says why it cannot be used now. */
 export interface RowAction {
@@ -83,56 +73,26 @@ export function RowMenu({
   actions: RowAction[];
   disabled: boolean;
 }) {
-  const [open, setOpen] = useState(false);
   if (actions.length === 0) return null;
-  const name = S.settings.pluginTableRowMenu(row);
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen}>
-      <Tooltip
-        // No tooltip while the menu is open: it would sit on top of the panel.
-        {...(open ? { open: false } : {})}
-      >
-        <TooltipTrigger
-          render={
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={name}
-                  disabled={disabled}
-                  className="size-7 text-muted-foreground hover:text-foreground"
-                />
-              }
-            />
-          }
-        >
-          <EllipsisIcon />
-        </TooltipTrigger>
-        <TooltipContent>{S.settings.pluginTableRowMenuHint}</TooltipContent>
-      </Tooltip>
-      <DropdownMenuContent aria-label={name} align="end" className="w-56">
-        {actions.map((a) => {
-          const Icon = a.icon;
-          return (
-            <DropdownMenuItem
-              key={a.id}
-              {...(a.danger === true ? { variant: "destructive" as const } : {})}
-              disabled={a.blocked !== undefined}
-              className="items-start"
-              onClick={() => a.run()}
-            >
-              <Icon />
-              <span className="flex min-w-0 flex-col">
-                <span>{a.label}</span>
-                {a.blocked !== undefined && (
-                  <span className="text-xs text-muted-foreground">{a.blocked}</span>
-                )}
-              </span>
-            </DropdownMenuItem>
-          );
-        })}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <ThingMenuButton
+      label={S.settings.pluginTableRowMenu(row)}
+      disabled={disabled}
+      className="size-7 text-muted-foreground hover:text-foreground"
+      getItems={() =>
+        actions.map(({ id, label, icon: Icon, danger, blocked, run }) => ({
+          id,
+          label,
+          icon: <Icon />,
+          group: danger === true ? "remove" : "change",
+          hotkey: ACTION_KEY[id],
+          ...(danger === true ? { danger } : {}),
+          ...(blocked !== undefined ? { disabled: blocked } : {}),
+          onSelect: run,
+        }))
+      }
+    />
   );
 }
+
+const ACTION_KEY = { choose: MENU_KEY.select, delete: MENU_KEY.remove } as const;

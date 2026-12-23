@@ -140,6 +140,12 @@ import {
   toastApiError,
   downloadArchive,
   failureNode,
+  MENU_KEY,
+  ThingMenu,
+  ThingMenuButton,
+  deleteEntry,
+  editEntry,
+  type RowActionItem,
 } from "@prismshadow/penguin-web/internal";
 import { useAiBridge } from "@prismshadow/penguin-web/internal-hub";
 import { ConfirmDialog, HelpFold, IconAction, Loading } from "./kit-parts";
@@ -683,7 +689,15 @@ export function MemoryTab({
   // changed, and how many files it keeps — are one MetaLine under the description. View is the
   // row's own action; Edit and Delete wait in its menu.
   const fileRow = (scope: MemoryScopeInfo, file: MemoryFileInfo) => (
-    <Item key={file.name} size="sm">
+    <ThingMenu
+      key={file.name}
+      getItems={() => [
+        viewEntry(() => void openView(scope, file)),
+        editEntry(() => openEditor(scope, file), S.memory.edit),
+        deleteEntry(() => setRemoving({ kind: "topic", scope, file }), S.memory.delete),
+      ]}
+      render={<Item size="sm" />}
+    >
       <ItemContent className="min-w-0">
         <ItemTitle>{file.title}</ItemTitle>
         {file.description ? <ItemDescription>{file.description}</ItemDescription> : null}
@@ -705,21 +719,9 @@ export function MemoryTab({
           label={`${S.memory.view} ${file.title}`}
           onClick={() => void openView(scope, file)}
         />
-        <RowMenu label={S.memory.rowActions(file.title)}>
-          <DropdownMenuItem onClick={() => openEditor(scope, file)}>
-            <PenLineIcon aria-hidden />
-            {S.memory.edit}
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            variant="destructive"
-            onClick={() => setRemoving({ kind: "topic", scope, file })}
-          >
-            <Trash2Icon aria-hidden />
-            {S.memory.delete}
-          </DropdownMenuItem>
-        </RowMenu>
+        <ThingMenuButton label={S.memory.rowActions(file.title)} />
       </ItemActions>
-    </Item>
+    </ThingMenu>
   );
 
   /** One kept file's row: its path, size and date, then View, and Delete in the menu — no Edit, it is the Agent's code. */
@@ -728,7 +730,14 @@ export function MemoryTab({
     file: MemoryFolderFile,
     topic: MemoryFileInfo | null,
   ) => (
-    <Item key={file.path} size="sm">
+    <ThingMenu
+      key={file.path}
+      getItems={() => [
+        viewEntry(() => void openFileView(scope, file, topic)),
+        deleteEntry(() => setRemoving({ kind: "file", scope, file, topic }), S.memory.delete),
+      ]}
+      render={<Item size="sm" />}
+    >
       <ItemMedia variant="icon" className="text-muted-foreground">
         <FileCodeIcon aria-hidden />
       </ItemMedia>
@@ -745,17 +754,9 @@ export function MemoryTab({
           label={`${S.memory.view} ${file.path}`}
           onClick={() => void openFileView(scope, file, topic)}
         />
-        <RowMenu label={S.memory.rowActions(file.path)}>
-          <DropdownMenuItem
-            variant="destructive"
-            onClick={() => setRemoving({ kind: "file", scope, file, topic })}
-          >
-            <Trash2Icon aria-hidden />
-            {S.memory.delete}
-          </DropdownMenuItem>
-        </RowMenu>
+        <ThingMenuButton label={S.memory.rowActions(file.path)} />
       </ItemActions>
-    </Item>
+    </ThingMenu>
   );
 
   /** A titled run of kept files: the title with its "?" (and a count), then the files' list. */
@@ -1255,6 +1256,16 @@ function ImportMenuItem({ label }: { label: string }) {
     </DropdownMenuItem>
   );
 }
+
+/** View, the row's own button, in its menu too. */
+const viewEntry = (onSelect: () => void): RowActionItem => ({
+  id: "view",
+  label: S.memory.view,
+  icon: <EyeIcon aria-hidden />,
+  group: "open",
+  hotkey: MENU_KEY.open,
+  onSelect,
+});
 
 /** A group menu item's two lines: what it does, and under it what that means for the files. */
 function MenuItemText({ label, hint }: { label: string; hint: string }) {

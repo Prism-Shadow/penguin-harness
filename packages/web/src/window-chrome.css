@@ -560,6 +560,8 @@
   /* A mark on a folded row's icon (a desk that runs) hangs over its corner. */
   overflow-clip-margin: calc(var(--spacing) * 0.5);
   padding: 0;
+  /* A right-click on a Mac selects the word under it. */
+  user-select: none;
 }
 .sidebar-row-fill {
   display: flex;

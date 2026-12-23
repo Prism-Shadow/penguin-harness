@@ -18,7 +18,7 @@
  * - With a panel open beside it (the files, the start page) the same holds, and the transcript is
  *   as wide as it stays.
  * - The round button at the transcript's edge, or the handle it is tucked into, is there from the
- *   first frame.
+ *   first frame, also when a panel opened beside the page before had taken its room.
  * - While a reply is written the figures grow, and no button of the bar moves, wide or narrow.
  * - A message sent there still rises in.
  * - Given a compaction threshold above the model's window, the notice about it stands over the
@@ -110,11 +110,13 @@ const watch = (page, id) =>
         .join(", ");
     };
     const read = () => {
+      window.__look?.();
       const pane = document.querySelector(`[data-workspace-page="chat:${sessionId}"][data-pane]`);
       const scroller = pane?.querySelector("[data-find-region=conversation]");
       const composer = pane?.querySelector('[data-slot="composer"]');
       const box = composer?.getBoundingClientRect();
       const at = scroller?.getBoundingClientRect();
+      if (pane && !(at?.height && box?.height)) window.__empty += 1;
       if (!at?.height) return;
       const rows = {};
       for (const el of scroller.querySelectorAll("[data-stream-block]")) {
@@ -145,8 +147,7 @@ const watch = (page, id) =>
         if (!el) return `no ${part}`;
         const { x, y, height } = el.getBoundingClientRect();
         const area = el.closest('[data-slot="floating-ball"]').getBoundingClientRect();
-        // The kit places it for a 48 px button; a larger text size makes it a few pixels larger.
-        const middle = Math.abs(y + height / 2 - (area.top + area.height / 2)) < 6;
+        const middle = Math.abs(y + height / 2 - (area.top + area.height / 2)) < 1;
         return `${part} at ${Math.round(x)}, ${Math.round(y)}${middle ? ", half way down" : ""}, veiled by "${veils(el, pane)}"`;
       });
       frames.push({
@@ -162,6 +163,7 @@ const watch = (page, id) =>
     };
     window.__stopWatching = false;
     window.__frames = frames;
+    window.__empty = 0;
     // What is painted is what stands after the last of the page's own resize observers, which may
     // take several rounds in a frame. Each round goes only to elements deeper than those of the
     // one before, so the probes lie deeper than anything of the page and take no round from it.
@@ -190,14 +192,18 @@ const watch = (page, id) =>
 
 /** The frames, once the conversation has stood still for a second. */
 async function frames(page) {
-  await page.waitForFunction(() => {
-    const f = window.__frames;
-    if (f.length < 2) return false;
-    const { t, ...last } = f.at(-1);
-    const same = JSON.stringify(last);
-    const since = f.findLast(({ t: _, ...frame }) => JSON.stringify(frame) !== same)?.t ?? f[0].t;
-    return t - since > 1000;
-  });
+  await page.waitForFunction(
+    () => {
+      const f = window.__frames;
+      if (f.length < 2) return false;
+      const { t, ...last } = f.at(-1);
+      const same = JSON.stringify(last);
+      const since = f.findLast(({ t: _, ...frame }) => JSON.stringify(frame) !== same)?.t ?? f[0].t;
+      return t - since > 1000;
+    },
+    null,
+    { timeout: 120_000 },
+  );
   return page.evaluate(() => {
     window.__stopWatching = true;
     return window.__frames;
@@ -217,6 +223,9 @@ async function open(page, id, again = true) {
   const seen = await frames(page);
   const last = seen.at(-1);
   const moved = [];
+  // A conversation that is still in memory comes with its page, not after it.
+  const empty = await page.evaluate(() => window.__empty);
+  if (again && empty > 0) moved.push(`${empty} frames of its page without its content`);
   for (const [i, frame] of seen.entries()) {
     if (frame.box !== last.box)
       moved.push(`frame ${i}: message box ${frame.box} px, then ${last.box}`);
@@ -329,6 +338,31 @@ for (const [width, height, panels] of [
   });
 }
 
+test("a conversation left in the middle with words in its box comes back as it was", async ({
+  page,
+}) => {
+  test.setTimeout(600_000);
+  const projectId = await setUp(page);
+  const middle = await conversation(page, projectId, "Middle", 8, 150);
+  const other = await conversation(page, projectId, "Aside", 1, 5);
+  await page.goto(`${BASE}/chat/${middle}`);
+  const words = page.locator('[data-pane] [data-slot="composer"] textarea');
+  await page.locator("[data-pane] [data-find-region=conversation]").hover();
+  await page.mouse.wheel(0, -1500);
+  await words.fill("half a thought");
+  await watch(page, middle);
+  const left = (await frames(page)).at(-1);
+  for (const visit of ["first", "second"]) {
+    await open(page, other);
+    const back = await open(page, middle);
+    const at = (rows) => Object.entries(rows).map(([key, { bottom }]) => [key, bottom]);
+    expect(at(back.last.rows), `the rows, ${visit} return`).toEqual(at(left.rows));
+    expect(back.last.box, `the message box, ${visit} return`).toBe(left.box);
+    expect(back.moved, `${visit} return`).toEqual([]);
+    await expect(words).toHaveValue("half a thought");
+  }
+});
+
 test("quick clicks between two conversations keep the place in each", async ({ page }) => {
   test.setTimeout(600_000);
   const projectId = await setUp(page);
@@ -389,6 +423,26 @@ test("the round button stays where the reader put it, in every conversation", as
   await expect(page.locator('[data-pane] [data-slot="floating-ball-wrapper"]')).toHaveAttribute(
     "data-tucked",
   );
+});
+
+test("the round button is at rest at once on a page opened from beside a panel", async ({
+  page,
+}) => {
+  test.setTimeout(600_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const projectId = await setUp(page);
+  const one = await conversation(page, projectId, "One", 1, 5);
+  const two = await conversation(page, projectId, "Two", 1, 5);
+  await page.goto(`${BASE}/chat/${two}`);
+  await expect(row(page, one)).toBeVisible();
+  await open(page, one);
+  // Opened in this sitting, the panel takes the room of the button on its way in.
+  await page.locator("[data-pane]").getByTestId("dock-toggle-right").click();
+  await expect(page.locator("[data-pane]").getByTestId("dock-picker")).toBeVisible();
+  await page.waitForTimeout(1000);
+  const { moved, last } = await open(page, two);
+  expect(last.launcher).toMatch(/^ball at .* half way down.*; no handle$/);
+  expect(moved.filter((line) => /ball|handle/.test(line))).toEqual([]);
 });
 
 // The wide bar draws the figures, the narrow one only the icon that opens them.
@@ -524,6 +578,100 @@ test("the find bar comes and goes without moving what the reader is reading", as
   expect.soft(await press("Escape"), "the find bar closes").toEqual([]);
   await expect(page.getByRole("search")).toBeHidden();
   await expect(left.first(), "rows are left out again").toBeAttached();
+});
+
+test("find opens and folds groups around the line the reader is at", async ({ page }) => {
+  test.setTimeout(600_000);
+  const projectId = await setUp(page);
+  const other = await conversation(page, projectId, "Aside", 1, 5);
+  // Every turn holds a folded group of ten steps.
+  const id = await conversation(page, projectId, "ten-step work history", 5, 150);
+  await page.goto(`${BASE}/chat/${id}`);
+  const pane = page.locator("[data-pane] [data-find-region=conversation]");
+  await expect(pane.locator("[data-slot=activity-card]").last()).toBeVisible();
+  await page.evaluate((shown) => {
+    /** The lines that are there with the groups folded and open, by their place among them. */
+    window.__lines = () => {
+      const el = document.querySelector(`${shown} [data-find-region=conversation]`);
+      const { top, bottom } = el?.getBoundingClientRect() ?? {};
+      return [...(el?.querySelectorAll("[data-group-header], [data-stream-block] p") ?? [])]
+        .filter((line) => line.closest('[data-slot="trace-collapsible-content"]') === null)
+        .map((line) => line.getBoundingClientRect())
+        .map((at) => ({ top: Math.round(at.top), on: at.top >= top && at.bottom <= bottom }));
+    };
+  }, `[data-workspace-page="chat:${id}"][data-pane]`);
+  /** The first line on screen. */
+  const reading = () =>
+    page.evaluate(() => {
+      const lines = window.__lines();
+      const line = lines.findIndex(({ on }) => on);
+      return { line, top: lines[line]?.top };
+    });
+  /** How far that line gets from its place in any frame while \`act\` changes the groups. */
+  const drift = async ({ line, top }, act) => {
+    await page.evaluate((at) => {
+      window.__tops = [];
+      window.__look = () => window.__tops.push(window.__lines()[at]?.top ?? null);
+    }, line);
+    await watch(page, id);
+    await act();
+    await page.waitForTimeout(1500);
+    const tops = await page.evaluate(() => {
+      window.__stopWatching = true;
+      window.__look = undefined;
+      return window.__tops;
+    });
+    return tops.filter((now) => now === null || Math.abs(now - top) > 1);
+  };
+  const scroll = async (by) => {
+    await pane.hover();
+    await page.mouse.wheel(0, by);
+    await page.waitForTimeout(1500);
+  };
+  const opened = pane.locator('[data-step-view="find"]');
+  const field = page.getByRole("search").locator("input");
+
+  await scroll(-700);
+  await page.keyboard.press("ControlOrMeta+f");
+  let at = await reading();
+  const opens = await drift(at, async () => {
+    await field.fill("words");
+    await expect(opened.first()).toBeAttached();
+  });
+  expect.soft(opens, `line ${at.line}, at ${at.top} as the groups open`).toEqual([]);
+
+  await scroll(-300);
+  at = await reading();
+  for (const visit of ["first", "second"]) {
+    await open(page, other);
+    const back = await drift(at, async () => {
+      await open(page, id);
+    });
+    // Until the conversation is there, none of its lines is.
+    const from = back.lastIndexOf(null) + 1;
+    expect
+      .soft(back.slice(from), `line ${at.line}, at ${at.top} on the ${visit} return`)
+      .toEqual([]);
+  }
+
+  const folds = await drift(at, async () => {
+    await field.press("Escape");
+    await expect(opened).toHaveCount(0);
+  });
+  expect.soft(folds, `line ${at.line}, at ${at.top} as the groups fold`).toEqual([]);
+
+  // Left with the groups open, and found folded: the bar was closed in the other conversation.
+  await page.keyboard.press("ControlOrMeta+f");
+  await field.fill("words");
+  await expect(opened.first()).toBeAttached();
+  await page.waitForTimeout(1500);
+  at = await reading();
+  await open(page, other);
+  await field.press("Escape");
+  await open(page, id);
+  await page.waitForTimeout(500);
+  const { top } = (await page.evaluate(() => window.__lines()))[at.line];
+  expect(Math.abs(top - at.top), `line ${at.line}, left at ${at.top}`).toBeLessThanOrEqual(1);
 });
 
 test("the files a reply names are listed from the first frame", async ({ page }) => {

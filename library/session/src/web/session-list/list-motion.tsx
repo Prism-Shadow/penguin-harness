@@ -18,34 +18,21 @@ import {
   type RefObject,
 } from "react";
 import { flushSync } from "react-dom";
-import { SidebarMenu, cn } from "@prismshadow/penguin-kit";
+import {
+  SidebarMenu,
+  cn,
+  fadeIn,
+  fadeOut,
+  prefersReducedMotion,
+  timingOf,
+} from "@prismshadow/penguin-kit";
 import { layer } from "@prismshadow/penguin-ui";
 
-import { reducedMotion, tokenEase, tokenMs } from "../lib/motion-token";
 import { glideGroups, groupsWillMove } from "./gliding-groups";
-
-/** A kit spring (`effects-default`, `effects-fast`) as Web Animations timing, from its tokens. */
-function timing(spring: string): KeyframeAnimationOptions {
-  return {
-    duration: tokenMs(`--duration-spring-${spring}`),
-    easing: tokenEase(`--ease-spring-${spring}`),
-  };
-}
-
-function reduced(el: Element): boolean {
-  return (
-    el.ownerDocument.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches ?? false
-  );
-}
 
 function fade(el: HTMLElement, out: boolean): Animation | undefined {
   if (typeof el.animate !== "function") return undefined;
-  const t = timing(out || reduced(el) ? "effects-fast" : "effects-default");
-  if (!t.duration) return undefined;
-  return el.animate(
-    { opacity: out ? ["1", "0"] : ["0", "1"] },
-    out ? { ...t, fill: "forwards" } : t,
-  );
+  return out ? fadeOut(el) : fadeIn(el);
 }
 
 /**
@@ -329,12 +316,9 @@ export class GlidingRows extends Component<GlidingRowsProps> {
   override componentDidUpdate(_prev: unknown, _state: unknown, before: Before | null): void {
     if (!before) return;
     const { tops, changed } = before;
-    const reduce = reducedMotion();
-    const spring = reduce ? "effects-fast" : "spatial-default";
-    const timing = {
-      duration: tokenMs(`--duration-spring-${spring}`),
-      easing: tokenEase(`--ease-spring-${spring}`),
-    };
+    const root = document.documentElement;
+    const reduce = prefersReducedMotion(root);
+    const timing = timingOf(root, reduce ? "effects-fast" : "spatial-default");
     // Before the rows are measured: a folder that glides takes its rows along.
     glideGroups(reduce || !timing.duration ? null : timing);
     if (!timing.duration) return;

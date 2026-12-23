@@ -20,8 +20,13 @@
  * **Rows the sidebar does not draw**: the chat page hands the store the row it shows (add,
  * replace) whatever list that row is in — an archived Session's stub, a subagent opened from
  * the Agent panel, an organization's desk — so the status, title and PATCH writes keep reaching
- * the page; no fetch returns such a row, so a reload carries them over, the totals never count
+ * the page; no page returns such a row, so a reload carries them over, the totals never count
  * them, and the sidebar draws only the active ones (session-grouping.ts isSidebarRow).
+ *
+ * **Archived and at work**: archiving stops no work, so the person's own archived conversations
+ * with a run going on are held the same way — a reload's answer names them (`archivedAtWork`)
+ * and a live flip brings in one that starts later — and what they ask is shown where the
+ * waiting conversations are (session-grouping.ts waitsForPerson).
  *
  * **Activity order, cursor paging**: every page is asked for in the sidebar's own display order
  * (`order=activity`: last activity first) and continues from the key of the last row read
@@ -114,9 +119,11 @@ import {
   activityKeyOf,
   activityWatermark,
   isOrgSession,
+  isOwnArchived,
   isSidebarRow,
   matchesSessionQuery,
   sessionCategory,
+  waitsForPerson,
   splitPage,
   workspaceGroupKey,
   workspaceGroupMachine,
@@ -494,8 +501,9 @@ interface SessionsStoreState {
    * resumed from the CLI, say. It is the most recently active row there is, so it belongs at the
    * top of the list, and no page will ever serve it: it moved above every cursor. One lookup on
    * `source` (where the event came from) fetches the row, and it joins the list when it is one
-   * of the list's own — an active conversation of a listed Agent, not deleted here (an archived
-   * or subagent Session running stays where it is listed: nowhere in the sidebar). Flips that
+   * of the list's own — an active conversation of a listed Agent, not deleted here. The
+   * person's own archived conversation is held as well, and drawn in no list; one a program
+   * opened and a subagent are not. Flips that
    * arrive while the lookup runs share it, and the newest of them is applied to the row it
    * returns. Settles once the lookup has; never rejects.
    */
@@ -603,6 +611,8 @@ type PageAnswer = {
     workspaceCounts?: Record<string, SessionCategoryCounts>;
     workspaceLatest?: Record<string, string>;
     workspaceLatestActive?: Record<string, string>;
+    /** Absent from a server that is older than the field, and on a group's page. */
+    archivedAtWork?: SessionInfo[];
     items: SessionInfo[];
     hasMore: boolean;
   }>;
@@ -643,6 +653,7 @@ function oneAnswer(
         // A server from before the split sends only the every-Session stamp, which is what
         // the groups were ordered by then: it stands in.
         workspaceLatestActive: result.workspaceLatestActive ?? result.workspaceLatest,
+        archivedAtWork: result.archivedAtWork,
         ...splitPage(result.sessions, want.size),
       },
     ],
@@ -1239,6 +1250,9 @@ export function createSessionsStore() {
           // and one whose answer has not landed yet.
           const silent = new Set([...unansweredMachines, ...rested, ...pending]);
           const nextSessions: SessionInfo[] = [];
+          /** The person's archived conversations that run (`archivedAtWork`), and whose answers name them. */
+          const atWork: SessionInfo[] = [];
+          const namesAtWork = new Set<string>();
           const seen = new Set<string>();
           // Deleted stays deleted (see the header), read now: a deletion heard while the answers
           // were on their way counts.
@@ -1314,6 +1328,13 @@ export function createSessionsStore() {
                 // Where this row lives, so the two dozen Session-scoped calls about it reach
                 // the machine that holds it. Rebuilt by the very list that displays them,
                 // which is why the map is in memory and this is the only place it is filled.
+                rememberSessionMachine(s.sessionId, r.source);
+              }
+              if (p.archivedAtWork) namesAtWork.add(pageKey(r.agentId, "", r.source));
+              for (const s of p.archivedAtWork ?? []) {
+                if (seen.has(s.sessionId) || deleted.has(s.sessionId)) continue;
+                seen.add(s.sessionId);
+                atWork.push(s);
                 rememberSessionMachine(s.sessionId, r.source);
               }
             }
@@ -1438,16 +1459,26 @@ export function createSessionsStore() {
           // Most recently active first across every source: each answered sorted, and
           // concatenating sorted lists does not give a sorted list.
           nextSessions.sort(mostRecentFirst);
-          // No fetch returns a row of no sidebar list — an organization's (`excludeOrg`), an
+          // No page returns a row of no sidebar list — an organization's (`excludeOrg`), an
           // archived one, a subagent — so one held here entered through add() or replace()
           // for the page showing it (an open desk, an archived stub, a child opened from the
           // Agent panel) and no reload can bring it back: carry it over, or that page's writes
-          // stop reaching it.
-          const held = get().sessions.filter(
-            (s) => !seen.has(s.sessionId) && (isOrgSession(s) || sessionCategory(s) !== "active"),
-          );
+          // stop reaching it. An archived one its server no longer names at work has settled,
+          // unless the channel has said since that it runs.
+          const settled = (s: SessionInfo) =>
+            isOwnArchived(s) &&
+            (s.status !== "idle" || s.pendingApprovalCount > 0) &&
+            namesAtWork.has(pageKey(s.agentId, "", machineForSession(s.sessionId))) &&
+            (get().liveStatuses.get(s.sessionId) ?? "idle") === "idle";
+          const held = get()
+            .sessions.filter(
+              (s) => !seen.has(s.sessionId) && (isOrgSession(s) || sessionCategory(s) !== "active"),
+            )
+            .map((s) =>
+              settled(s) ? { ...s, status: "idle" as const, pendingApprovalCount: 0 } : s,
+            );
           set({
-            sessions: [...nextSessions, ...held],
+            sessions: [...nextSessions, ...atWork, ...held],
             // Who could not say whether they hold a Session: the chat page must not take this
             // server's "no such Session" for the answer while one of them is silent or asked.
             // A resting machine being probed again stays silent until it answers: a page that
@@ -1717,13 +1748,12 @@ export function createSessionsStore() {
           const now = get();
           // The list moved on to another Project while this was asked: not its row.
           if (now.projectId !== projectId) return;
-          // Only the sidebar's own rows join it: an archived Session that runs (a schedule, an
-          // API caller, a kept Session archived again) and a subagent stay where they are listed.
+          // Only the person's own conversations join it, an archived one among them: a Session a
+          // program opened (a schedule, an API caller) and a subagent stay where they are listed.
           if (
             fetched === null ||
-            isOrgSession(fetched) ||
             fetched.projectId !== projectId ||
-            sessionCategory(fetched) !== "active"
+            !(isSidebarRow(fetched) || isOwnArchived(fetched))
           ) {
             if (fetched !== null || gone) decline(sessionId);
             return;
@@ -2577,6 +2607,21 @@ export function useSessionTitle(
     ),
   );
   return title;
+}
+
+/** How many of this Project's archived conversations wait for the person (waitsForPerson). */
+export function useArchivedWaiting(): number {
+  const { currentProject } = useProject();
+  const projectId = currentProject?.projectId ?? null;
+  return useStore(
+    useContext(SessionsStoreContext) ?? FALLBACK_EMPTY_SESSIONS_STORE,
+    useCallback(
+      (state: SessionsStoreState) =>
+        sessionsListFor(state, projectId).sessions.filter((s) => s.archived && waitsForPerson(s))
+          .length,
+      [projectId],
+    ),
+  );
 }
 
 const FALLBACK_EMPTY_SESSIONS_STORE = createSessionsStore();

@@ -103,7 +103,6 @@ const KIT_TOKEN_NAMES = [
   "--primary-foreground",
   "--destructive",
   "--success",
-  "--warning",
   "--info",
   "--font-sans",
   "--font-mono",
@@ -130,7 +129,7 @@ const KIT_OVERLAY: Readonly<Record<string, readonly [KitToken, (value: string) =
   "--ui-focus-ring-input": ["--ring", (v) => `0 0 0 2px ${v}`],
   "--ui-tone-danger-fg": ["--destructive", (v) => v],
   "--ui-tone-success-fg": ["--success", (v) => v],
-  "--ui-tone-attention-fg": ["--warning", (v) => v],
+  // Not `--ui-tone-attention-fg`: the kit's `--warning` is a fill under dark text, not an ink.
   "--ui-tone-info-fg": ["--info", (v) => v],
   "--ui-font-ui": ["--font-sans", (v) => v],
   "--ui-font-sans": ["--font-sans", (v) => v],
@@ -146,6 +145,23 @@ export function kitTokenOverlay(computed: (property: string) => string): Record<
     const value = kit.get(source) ?? "";
     // A kit token the app does not define leaves the UI package's value in place.
     if (value !== "") out[name] = build(value);
+  }
+  return out;
+}
+
+/**
+ * A quiet ink over the reader's wallpaper: most of the way to the text colour. It is chosen for
+ * the plain canvas, and an image showing through behind it takes a third of its contrast.
+ */
+export const quietInkOverWallpaper = (text: string, quiet: string): string =>
+  `color-mix(in srgb, ${text} 80%, ${quiet})`;
+
+function quietOverWallpaper(vars: Record<string, string>): Record<string, string> {
+  const text = vars["--ui-fg"];
+  const out: Record<string, string> = {};
+  for (const name of ["--ui-fg-muted", "--ui-fg-subtle"]) {
+    const quiet = vars[name];
+    if (text !== undefined && quiet !== undefined) out[name] = quietInkOverWallpaper(text, quiet);
   }
   return out;
 }
@@ -198,6 +214,7 @@ export function readAppTheme(
   computed: (property: string) => string,
   fontFaces = "",
   packHref: string | null = null,
+  overWallpaper = false,
 ): WorkbenchTheme {
   const vars: Record<string, string> = {};
   for (const name of WORKBENCH_THEME_VARS) {
@@ -205,6 +222,7 @@ export function readAppTheme(
     if (value !== "") vars[name] = value;
   }
   Object.assign(vars, kitTokenOverlay(computed));
+  if (overWallpaper) Object.assign(vars, quietOverWallpaper(vars));
   const named = root.getAttribute("data-theme");
   const builtin = isThemeId(named) ? named : null;
   // An imported pack the app's head links; any other id reads as the theme a browser starts in.
@@ -339,13 +357,14 @@ const themeByDocument = new WeakMap<Document, { key: string; theme: WorkbenchThe
 
 /**
  * Reads the theme of the document the app itself renders in. The same appearance returns the
- * same object, so the frame can tell an unchanged theme by identity.
+ * same object, so the frame can tell an unchanged theme by identity. `overWallpaper`: the frame's
+ * page is see-through and the reader has set a wallpaper.
  */
-export function readDocumentTheme(doc: Document): WorkbenchTheme {
+export function readDocumentTheme(doc: Document, overWallpaper = false): WorkbenchTheme {
   const root = doc.documentElement;
   const packHref = packHrefOf(doc);
   // A replaced pack keeps its id and changes its address: its tokens may have changed too.
-  const key = `${appearanceKey(root)}|${packHref ?? ""}`;
+  const key = `${appearanceKey(root)}|${packHref ?? ""}|${overWallpaper}`;
   const cached = themeByDocument.get(doc);
   if (cached?.key === key) return cached.theme;
   const style = doc.defaultView?.getComputedStyle(root);
@@ -354,6 +373,7 @@ export function readDocumentTheme(doc: Document): WorkbenchTheme {
     (property) => style?.getPropertyValue(property) ?? "",
     documentFontFaces(doc),
     packHref,
+    overWallpaper,
   );
   // A read before the theme's stylesheet applies resolves nothing; it is not worth keeping.
   if (Object.keys(theme.vars).length > 0) themeByDocument.set(doc, { key, theme });

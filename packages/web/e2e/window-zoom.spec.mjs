@@ -5,8 +5,9 @@
  * or more pixels, whose `resize` brings the shell's new factor.
  *
  * - Given any step from 25 % to 500 %, the row's first button starts after the lights, by the same
- *   distance in the window's points, and the lights are placed on that button's line, with the
- *   sidebar open and folded, and on the phone's bar where the zoom makes the page that narrow.
+ *   distance in the window's points and, zoomed in, by its focus ring's, and the lights are placed
+ *   on that button's line, with the sidebar open and folded, and on the phone's bar where the zoom
+ *   makes the page that narrow.
  * - Given the sidebar at the narrowest it can be dragged to, the card starts after back and
  *   forward; folded, the card starts under the lights.
  * - Given a zoom step, everything on the row and the card's edges are at their new places in the
@@ -23,6 +24,8 @@ const BASE = process.env.BASE_URL;
 const WINDOW = { width: 1440, height: 900 };
 /** The lights' right edge in it: 16 in (packages/desktop/src/title-bar.ts), 60 wide on macOS 27. */
 const LIGHTS_END = 76;
+/** The first button's focus ring, in the page's pixels: 2 and its offset of 2. */
+const RING = 4;
 /** Half their height. */
 const LIGHTS_HALF = 7;
 /** Electron's zoom steps: half a level each, 1.2 to the level's power, between Chromium's bounds. */
@@ -131,12 +134,11 @@ for (const folded of [false, true]) {
       await expect(page.locator('.ui-shell[data-sidebar="collapsed"]')).toHaveCount(1);
       await page.waitForTimeout(900);
     }
-    const start = (await page.evaluate(readRow)).first;
-    expect(start).toBeGreaterThan(LIGHTS_END);
     for (const zoom of STEPS) {
       const at = `${folded ? "folded" : "open"} at ${Math.round(zoom * 100)} %`;
       const frames = await zoomTo(page, zoom);
       const { first, line, last, card, placed } = frames.at(-1);
+      const start = LIGHTS_END + RING * Math.max(1, zoom);
       expect(Math.abs(first * zoom - start), `the first button, ${at}`).toBeLessThan(0.5);
       expect(Math.abs(placed - line) * zoom, `the lights' line, ${at}`).toBeLessThan(0.6);
       for (const [i, frame] of frames.entries()) {

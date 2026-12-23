@@ -2,6 +2,7 @@ import * as React from "react"
 import { isApplePlatform } from "./hotkey"
 
 const IN_MENU = '[role="menu"]'
+const OPEN_MENU = `${IN_MENU}[data-open]`
 /** What Base UI lays over the page behind an open menu. */
 const BACKDROP = '[role="presentation"][data-base-ui-inert]'
 
@@ -9,6 +10,9 @@ const BACKDROP = '[role="presentation"][data-base-ui-inert]'
  * A menu's popup. As the menu starts to close, the focus goes back to where it last was outside:
  * to what had it before, or to where an entry has put it. Base UI waits until the menu has faded
  * out, and what a person types until then goes nowhere.
+ *
+ * From the moment a menu is open the keys are its own, though it has the focus only a frame later,
+ * more on a busy machine: until then the message box would get the letter.
  *
  * `fromKey`: a key opened it, so it stands on its first entry. Base UI does that only for the keys
  * of a menu's own button.
@@ -18,6 +22,7 @@ function MenuPopup({
   back,
   fromKey,
   onFocus,
+  id,
   ...props
 }: React.ComponentProps<"div"> & {
   open: boolean
@@ -43,7 +48,25 @@ function MenuPopup({
       if (!at.closest(`${IN_MENU}, [data-base-ui-focus-guard]`)) back.current = at
     }
     note(document.activeElement)
+    const from = document.activeElement
     const focus = (event: FocusEvent) => note(event.target as Element)
+    const early = (event: KeyboardEvent) => {
+      const { key, code, shiftKey } = event
+      const menu = id === undefined ? null : document.getElementById(id)
+      const at = document.activeElement
+      // The focus has gone somewhere since: into this menu, or where something has put it.
+      if (at?.closest(OPEN_MENU) || !(at === from || at === document.body || at?.closest(IN_MENU))) return
+      if (!menu || event.isComposing) return
+      if (event.metaKey || event.ctrlKey || event.altKey || key === "Shift") return
+      event.preventDefault()
+      event.stopPropagation()
+      // The rest of a held key, such as the one that opened the menu, runs nothing in it.
+      if (event.repeat) return
+      menu.focus({ preventScroll: true })
+      menu.dispatchEvent(
+        new KeyboardEvent("keydown", { key, code, shiftKey, bubbles: true, cancelable: true })
+      )
+    }
     // The press beside the menu only closes it, and takes the focus from nobody. The menu closes on
     // `pointerdown`; a browser moves the focus on the `mousedown` that follows.
     const press = (event: PointerEvent) => {
@@ -55,14 +78,17 @@ function MenuPopup({
     }
     document.addEventListener("focusin", focus)
     document.addEventListener("pointerdown", press, true)
+    document.addEventListener("keydown", early, true)
     return () => {
       document.removeEventListener("focusin", focus)
       document.removeEventListener("pointerdown", press, true)
+      document.removeEventListener("keydown", early, true)
     }
-  }, [open, back])
+  }, [open, back, id])
   return (
     <div
       {...props}
+      id={id}
       onFocus={(event) => {
         onFocus?.(event)
         if (stepped.current || event.target !== event.currentTarget || !fromKey()) return
@@ -82,11 +108,12 @@ function useMenuFocus(toTrigger: boolean, fromKey: () => boolean) {
       <MenuPopup {...props} open={state.open} back={back} fromKey={fromKey} />
     ),
     // As the popup leaves the page, for what the above did not reach: a menu that closes without a
-    // motion takes the focus with it, onto the page itself.
+    // motion takes the focus with it, onto the page itself. Another menu that opened while this one
+    // faded keeps the focus it has.
     finalFocus: () => {
       const at = document.activeElement
-      const lost = at === null || at === document.body || at.closest(IN_MENU) !== null
-      return lost && (back.current ?? toTrigger)
+      const lost = at === null || at === document.body || (at.closest(IN_MENU) && !at.closest(OPEN_MENU))
+      return lost ? (back.current ?? toTrigger) : false
     },
     // A right-click on an open menu brings up no other.
     onContextMenu: (event: React.MouseEvent) => event.preventDefault(),

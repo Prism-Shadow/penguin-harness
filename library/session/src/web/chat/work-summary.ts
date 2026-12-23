@@ -1,13 +1,17 @@
 import { localWorkTime, mergedIntervalMs } from "@prismshadow/penguin-web/internal";
 import type { ChatItem, ThinkingItem, ToolCallItem } from "@prismshadow/penguin-web/internal";
 
-import { isDenied, isFailed } from "./tool-activity";
+import { exitText, isDenied, isFailed } from "./tool-activity";
 
-/** The group's calls that were refused, those that failed, and whether these are all of them. */
+/**
+ * The group's calls that were refused, those that failed, and whether these are all of them; and of
+ * the commands that ran but did not end well, how each ended.
+ */
 export function undoneWork(items: readonly ChatItem[]): {
   denied: ToolCallItem[];
   failed: ToolCallItem[];
   all: boolean;
+  exits: string[];
 } {
   const calls = items.filter((it): it is ToolCallItem => it.kind === "tool_call" && !it.outputOnly);
   const denied = calls.filter(isDenied);
@@ -16,6 +20,9 @@ export function undoneWork(items: readonly ChatItem[]): {
     denied,
     failed,
     all: calls.length > 0 && denied.length + failed.length === calls.length,
+    exits: calls.flatMap((call) =>
+      isDenied(call) || isFailed(call) ? [] : (exitText(call) ?? []),
+    ),
   };
 }
 

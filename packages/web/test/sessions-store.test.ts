@@ -53,6 +53,12 @@
  *   deleted here and an id that is gone are not listed, and none is asked about again.
  * - A reload that was already running when such a Session was fetched keeps it.
  *
+ * The person's archived conversations at work:
+ * - A reload holds each one its server names, on this server and on a machine, so it waits for the
+ *   person with nothing opened; no list draws it and no total counts it, and a program's is left.
+ * - One that starts to run later is looked up once and held; what it asks then reaches the row.
+ * - One the server no longer names has settled: it waits for nobody, unless it was heard to run.
+ *
  * Workspace stamps:
  * - Every Session's newest per Workspace is kept for the picker, the active ones' for the
  *   groups' order; an older server's every-Session stamp stands in for the active one.
@@ -132,6 +138,7 @@ import {
   isSidebarRow,
   matchesSessionQuery,
   sessionCategory,
+  waitsForPerson,
   workspaceGroupKey,
 } from "../src/lib/session-grouping";
 import { forgetSessionMachines, machineForSession } from "../src/lib/session-machines";
@@ -313,7 +320,10 @@ function servedBody(
       counts[category] += 1;
       (workspaceCounts[s.workspace] ??= zeroCounts())[category] += 1;
     }
-    Object.assign(body, { counts, workspaceCounts });
+    const archivedAtWork = rows.filter(
+      (s) => s.archived && s.source === "user" && s.client !== "org" && s.status !== "idle",
+    );
+    Object.assign(body, { counts, workspaceCounts, archivedAtWork });
   }
   return { body };
 }
@@ -370,11 +380,18 @@ const page = (
     ...(workspaceCounts === undefined ? {} : { workspaceCounts }),
   }) as SessionsResponse;
 
+const booted: ReturnType<typeof createSessionsStore>[] = [];
 function boot(machineIds: string[] = [], offlineMachineIds: string[] = [], agentIds = ["a1"]) {
   const store = createSessionsStore();
   store.setState({ projectId: "p", agentIds, machineIds, offlineMachineIds });
+  booted.push(store);
   return store;
 }
+// A store goes on asking after its test (a silent server again in 2 s, a flush, a machine's rest),
+// and would ask the next test's servers. Without a Project it asks for nothing.
+afterEach(() => {
+  for (const store of booted.splice(0)) store.setState({ projectId: null });
+});
 
 const ids = (store: ReturnType<typeof boot>) => store.getState().sessions.map((s) => s.sessionId);
 
@@ -1484,6 +1501,94 @@ describe("a Session that becomes active", () => {
     release();
     await reloading;
     expect(ids(store)[0]).toBe("fresh");
+  });
+});
+
+describe("the person's archived conversations at work", () => {
+  const NOW = "2026-09-30T08:00:00.000Z";
+  /** Older than a whole page of conversations; archived by the person while it worked. */
+  const archived = (sessionId: string, over: Partial<SessionInfo> = {}) =>
+    session(sessionId, {
+      source: "user",
+      archived: true,
+      status: "running",
+      lastActiveAt: "2026-09-01T09:00:00.000Z",
+      ...over,
+    });
+  const waiting = (store: ReturnType<typeof boot>) =>
+    store
+      .getState()
+      .sessions.filter(waitsForPerson)
+      .map((s) => s.sessionId);
+  const approvals = (store: ReturnType<typeof boot>, sessionId: string, count: number) =>
+    applyUserEvent(
+      store,
+      [],
+      { type: "session_approvals", sessionId, count } as ServerEvent,
+      () => undefined,
+    );
+
+  it("wait for the person after a reload, on this server and on a machine, and stay out of every list and total", async () => {
+    const rows = activeRun("r", 11);
+    served.set(key(null, "a1"), [
+      ...rows,
+      archived("asks", { pendingApprovalCount: 1 }),
+      archived("works"),
+      archived("rests", { status: "idle" }),
+      archived("a-schedule", { source: "schedule", pendingApprovalCount: 1 }),
+      archived("a-desk", { client: "org", pendingApprovalCount: 1 }),
+    ]);
+    served.set(key("M1", "a1"), [archived("asks-there", { pendingApprovalCount: 2 })]);
+    const store = boot(["M1"]);
+    await store.getState().reload();
+    expect(waiting(store)).toEqual(["asks", "asks-there"]);
+    expect(machineForSession("asks-there")).toBe("M1");
+    expect(ids(store)).not.toContain("rests");
+    // The list, its "more" and its totals are those of the active conversations alone.
+    expect(shown(store, ["a1"])).toEqual(rows.slice(0, 10).map((s) => s.sessionId));
+    expect(store.getState().countsByAgent.get("a1")).toEqual({ active: 11, archived: 6 });
+    expect(store.getState().workspaceCountsByAgent.get("a1")?.["/w"]?.active).toBe(11);
+    // One that only worked asks now: nothing is fetched for it.
+    fetch.requests.length = 0;
+    approvals(store, "works", 1);
+    expect(waiting(store)).toEqual(["asks", "works", "asks-there"]);
+    expect(fetch.requests).toEqual([]);
+  });
+
+  it("are held from the moment one starts to run, and what it asks then reaches it", async () => {
+    const resting = archived("resumed", { status: "idle" });
+    served.set(key(null, "a1"), [...activeRun("r", 3), resting]);
+    const store = boot();
+    await store.getState().reload();
+    resting.status = "running";
+    applyUserEvent(store, [], sessionState("resumed", NOW), () => undefined);
+    await adopted(store, "resumed", null, NOW);
+    expect(sessionLookups()).toHaveLength(1);
+    expect(waiting(store)).toEqual([]);
+    approvals(store, "resumed", 1);
+    expect(waiting(store)).toEqual(["resumed"]);
+    expect(shown(store, ["a1"])).toEqual(["r-00", "r-01", "r-02"]);
+    expect(store.getState().countsByAgent.get("a1")).toEqual({ active: 3, archived: 1 });
+  });
+
+  it("wait for nobody once the server no longer names them, unless one was heard to run", async () => {
+    const rows = [
+      archived("answered", { pendingApprovalCount: 1 }),
+      archived("heard", { pendingApprovalCount: 1 }),
+    ];
+    served.set(key(null, "a1"), rows);
+    const store = boot();
+    await store.getState().reload();
+    expect(waiting(store)).toEqual(["answered", "heard"]);
+    // Both runs end where this window cannot hear it; then one is heard to run again.
+    served.set(
+      key(null, "a1"),
+      rows.map((s) => ({ ...s, status: "idle", pendingApprovalCount: 0 })),
+    );
+    applyUserEvent(store, [], sessionState("heard", NOW), () => undefined);
+    await store.getState().reload();
+    expect(waiting(store)).toEqual(["heard"]);
+    expect(store.getState().sessions.find((s) => s.sessionId === "answered")?.status).toBe("idle");
   });
 });
 

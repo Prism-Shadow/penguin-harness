@@ -95,15 +95,3 @@ export const lang = (parentRoot?.lang || navigator.language).toLowerCase().start
   ? "zh"
   : "en";
 export const S = lang === "zh" ? zh : en;
-function theme() {
-  const dark = parentRoot
-    ? parentRoot.classList.contains("dark") || parentRoot.dataset.theme === "dark"
-    : matchMedia("(prefers-color-scheme: dark)").matches;
-  document.documentElement.toggleAttribute("data-dark", dark);
-}
-theme();
-if (parentRoot)
-  new MutationObserver(theme).observe(parentRoot, {
-    attributes: true,
-    attributeFilter: ["class", "data-theme"],
-  });
