@@ -29,21 +29,38 @@ describe("leastScroll", () => {
   });
 });
 
+/** A list 600 px high, and a row in it at 900 px. */
+function listWithRow() {
+  const list = document.createElement("div");
+  list.dataset.slot = "sidebar-content";
+  const item = list.appendChild(document.createElement("div"));
+  list.getBoundingClientRect = () => new DOMRect(0, 0, 240, 600);
+  item.getBoundingClientRect = () => new DOMRect(0, 900 - list.scrollTop, 240, 26);
+  item.getClientRects = () => [item.getBoundingClientRect()] as unknown as DOMRectList;
+  return { list, item };
+}
+
 describe("bringIntoView", () => {
   it("says that it scrolled in the same frame, not with the browser's next one", async () => {
-    const list = document.createElement("div");
-    list.dataset.slot = "sidebar-content";
-    const item = list.appendChild(document.createElement("div"));
-    list.getBoundingClientRect = () => new DOMRect(0, 0, 240, 600);
-    item.getBoundingClientRect = () => new DOMRect(0, 900 - list.scrollTop, 240, 26);
-    item.getClientRects = () => [item.getBoundingClientRect()] as unknown as DOMRectList;
+    const { list, item } = listWithRow();
     const heard: number[] = [];
     list.addEventListener("scroll", () => heard.push(list.scrollTop));
     bringIntoView(
       () => item,
       () => false,
     );
+    expect(list.scrollTop, "not before the rows have measured").toBe(0);
     await vi.waitFor(() => expect(list.scrollTop).toBeGreaterThan(0));
     expect(heard).toEqual([list.scrollTop]);
+  });
+
+  it("shows a list that arrives in its place from the first frame", () => {
+    const { list, item } = listWithRow();
+    bringIntoView(
+      () => item,
+      () => false,
+      true,
+    );
+    expect(list.scrollTop).toBeGreaterThan(0);
   });
 });

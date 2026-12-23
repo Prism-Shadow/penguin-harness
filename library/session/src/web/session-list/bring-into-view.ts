@@ -23,8 +23,14 @@ export function leastScroll(
  * the list's top and of the fade at its bottom. The row may take a moment to be drawn, and in a
  * folder that is opening the list follows as the folder grows. Only the list itself is scrolled:
  * `scrollIntoView` would also move what holds it, such as the phone's drawer on its way in.
+ *
+ * `arriving`: the list has only now been mounted, and is seen in its place from its first frame.
  */
-export function bringIntoView(find: () => HTMLElement | null, stop: () => boolean): void {
+export function bringIntoView(
+  find: () => HTMLElement | null,
+  stop: () => boolean,
+  arriving = false,
+): void {
   const until = performance.now() + LONGEST_MS;
   const step = () => {
     if (stop()) return;
@@ -36,9 +42,10 @@ export function bringIntoView(find: () => HTMLElement | null, stop: () => boolea
     if (row && list && !follow(row, list)) return;
     if (performance.now() < until) requestAnimationFrame(step);
   };
-  // Not in this frame: the rows are measuring where they stood before the change, and would take
-  // the scroll for a move of their own and glide.
-  requestAnimationFrame(step);
+  // Otherwise not in this frame: the rows are measuring where they stood before the change, and
+  // would take the scroll for a move of their own and glide.
+  if (arriving) step();
+  else requestAnimationFrame(step);
 }
 
 /** One step of it. Returns whether the row's folder is still opening. */
