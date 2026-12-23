@@ -180,26 +180,29 @@ describe("fitComposer", () => {
           for (const height of [860, 500, 460, 500, 860, 420, 500]) visit(height);
         });
 
-  it("leaves the panel where it is while a list is open over the text", () => {
-    const { now, frame, text } = page(false);
-    now.window = 620;
-    now.lines = 2;
-    frame();
-    const [before, words] = [composerHeight(), text()];
-    const list = document.createElement("div");
-    list.setAttribute("data-composer-list", "");
-    Object.defineProperty(list, "offsetHeight", { value: 280 });
-    document.querySelector("form")!.prepend(list);
-    now.around += 280 + 40;
-    frame();
-    expect(composerHeight()).toBe(before);
-    expect(text()).toBe(words);
-    list.remove();
-    now.around -= 280 + 40;
-    now.lines = 3;
-    frame();
-    expect(composerHeight()).toBe(before + LINE);
-  });
+  for (const window of [900, 620, 480, 420])
+    it(`leaves the panel and the text as they are while a list is open over them, ${window} px high`, () => {
+      const { now, frame, text } = page(false);
+      now.window = window;
+      now.lines = 5;
+      for (let i = 0; i < 3; i += 1) frame();
+      const [before, words] = [composerHeight(), text()];
+      const list = document.createElement("div");
+      list.setAttribute("data-composer-list", "");
+      Object.defineProperty(list, "offsetHeight", { value: 280 });
+      document.querySelector("form")!.prepend(list);
+      now.around += 280;
+      for (let i = 0; i < 3; i += 1) {
+        frame();
+        expect(composerHeight()).toBe(before);
+        expect(text()).toBe(words);
+      }
+      list.remove();
+      now.around -= 280;
+      now.lines = 1;
+      for (let i = 0; i < 3; i += 1) frame();
+      expect(composerHeight()).toBe(PLAIN + LINE + EDGE);
+    });
 
   it("tells a change the window made from one that was written", () => {
     const { now, frame } = page(false);

@@ -201,19 +201,32 @@ export function fitComposer(element: HTMLElement | null): (() => void) | undefin
     const words = editor.scrollHeight + editor.offsetHeight - editor.clientHeight;
     const text = Math.min(Math.max(words, shortest), tallest);
     const foot = getComputedStyle(element);
-    const limits = footLimits({
+    const list = listIn(element)?.offsetHeight ?? 0;
+    const space = {
       room,
       around:
         content.getBoundingClientRect().height +
         px(foot.paddingTop) +
         px(foot.paddingBottom) -
         editor.getBoundingClientRect().height -
-        // What the list has above its least is what the box has left over (the kit's own limit).
-        Math.max(0, (listIn(element)?.offsetHeight ?? 0) - LIST_LEAST),
+        list,
       text,
       line: edge + (px(style.lineHeight) || text) + px(style.paddingBottom),
       touch: coarse?.matches ?? false,
-    });
+    };
+    const limits = footLimits(space);
+    if (list > 0) {
+      // The text keeps its height for an open list as long as the list's least fits beside it; the
+      // rest of the room is the list's (the kit's own limit).
+      const beside = footLimits({
+        ...space,
+        own: chat.getBoundingClientRect().height,
+        around: space.around + Math.min(list, LIST_LEAST),
+        text: limits.text ?? text,
+      });
+      limits.text = beside.text ?? limits.text;
+      limits.foot = beside.foot;
+    }
     const least = limits.text === null ? null : Math.min(shortest, limits.text);
     const oldHeight = editor.clientHeight;
     const oldTop = editor.scrollTop;
