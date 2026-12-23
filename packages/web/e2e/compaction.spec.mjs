@@ -144,18 +144,14 @@ test("compaction mid-turn: the reply's stats line stays with the reply, before t
     .getByTestId("dock-pick-trace")
     .click();
   const main = page.locator("main");
-  // Each round is read off its own row: the toolbar's rounds button also names the round in
-  // view, so a bare "第 2 轮" would match twice.
-  await expect(main.locator("[data-round='0'] [data-slot='toggle']")).toContainText("第 1 轮");
-  // The TPS is in the round's readings panel, behind the button at the end of its row: a pure
-  // compaction round has no context snapshot, so a tokens glyph stands where the ring would.
-  const compactionToggle = main.locator("[data-round='1'] [data-slot='toggle']");
-  await expect(compactionToggle).toContainText("第 2 轮");
-  await main.locator("[data-round='1'] [data-slot='ring']").click();
-  const compactionReadings = page.getByRole("group", { name: "本轮读数" });
+  // Each round is a row that opens on its readings; the last one is open by itself.
+  await expect(main.getByRole("button", { name: /^第 1 轮/ })).toBeVisible();
+  const compactionRound = main.getByRole("button", { name: /^第 2 轮 压缩/ });
+  await expect(compactionRound).toHaveAttribute("aria-expanded", "true");
+  const compactionReadings = main.getByRole("region", { name: "本轮读数" });
   await expect(compactionReadings).toContainText("tok/s"); // the compaction round has its own TPS
   await expect(compactionReadings).not.toContainText("—");
-  await page.keyboard.press("Escape");
+  await compactionRound.click();
   await expect(compactionReadings).toHaveCount(0);
 
   // Global elapsed time = **the sum of each round's elapsed time (including the compaction
