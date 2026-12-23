@@ -49,7 +49,7 @@ test.use({ viewport: { width: 1200, height: 560 } });
  * Three folders of eight conversations each, in a window over the material, or in a plain one over
  * the user's own picture; returns how to add one.
  */
-async function open(page, { picture = false } = {}) {
+async function open(page, { picture = false, textSize = "m" } = {}) {
   const root = await mkdtemp(join(tmpdir(), "penguin-heads-"));
   // A user of its own for each try: the list holds these conversations and no others.
   await provisionAndLogin(page.request, `heads_${randomUUID().slice(0, 8)}`, "password123");
@@ -57,6 +57,7 @@ async function open(page, { picture = false } = {}) {
     initialPasswordBannerDismissed: true,
     themeId: "modern",
     themeMode: "light",
+    textSize,
   });
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
   const id = projects[0].projectId;
@@ -504,14 +505,17 @@ test("a conversation that rises does not take the list up with it", async ({ pag
 
 test.describe("on a touch screen", () => {
   test.use({ hasTouch: true, isMobile: true });
-  test("the taller heads over the user's own picture hide the rows as well", async ({ page }) => {
-    test.setTimeout(120_000);
-    await open(page, { picture: true });
-    expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
-    for (const from of ["start", "end"]) {
-      const seen = await leaks(page, { from, speed: 400, busy: 0 });
-      expect.soft(seen.frames).toBeGreaterThan(3);
-      expect.soft(seen.passes, `from the ${from}: ${JSON.stringify(seen)}`).toBe(true);
-    }
-  });
+  for (const textSize of ["m", "xl"])
+    test(`the taller heads over the user's own picture hide the rows as well, text ${textSize}`, async ({
+      page,
+    }) => {
+      test.setTimeout(120_000);
+      await open(page, { picture: true, textSize });
+      expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+      for (const from of ["start", "end"]) {
+        const seen = await leaks(page, { from, speed: 400, busy: 0 });
+        expect.soft(seen.frames).toBeGreaterThan(3);
+        expect.soft(seen.passes, `from the ${from}: ${JSON.stringify(seen)}`).toBe(true);
+      }
+    });
 });
