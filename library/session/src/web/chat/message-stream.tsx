@@ -56,6 +56,7 @@ import { ElidedBodiesContext } from "./elided-body";
 import { HistoryTransferLine } from "./history-loading";
 import { createStreamFollow, followToBottom, stickToBottom } from "./stream-follow";
 import type { StreamFollow } from "./stream-follow";
+import { movedSince, readingPlace, type ReadingPlace } from "./reading-place";
 import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
 import { openLinkByContributor } from "./link-actions";
@@ -368,6 +369,8 @@ export interface OlderHistoryControls {
    * on: only then does reaching the beginning say so. Absent = true (every window counts).
    */
   beyondTail?: boolean;
+  /** Changes when the transcript was read again and took its own place: the reader stays put. */
+  rereads?: number;
   /**
    * Older history no longer loads by itself (the page holds as much as it loads unasked, see
    * HISTORY_AUTO_LOAD_BYTES): scrolling to the top loads nothing, and the row offers Load
@@ -468,6 +471,11 @@ export function MessageStream({
   const olderRef = useRef(older);
   olderRef.current = older;
   const lastPrependedRef = useRef(older?.prependedCount ?? 0);
+  // Read before the commit that puts the transcript read again on screen: the old one still is.
+  const lastRereadsRef = useRef(older?.rereads);
+  const readingPlaceRef = useRef<ReadingPlace | null>(null);
+  if (older?.rereads !== lastRereadsRef.current && scrollRef.current !== null)
+    readingPlaceRef.current = readingPlace(scrollRef.current);
   const lastHeightRef = useRef(0);
   /**
    * Where the oldest loaded prompt sat in the viewport at the last scroll or commit: what
@@ -550,7 +558,18 @@ export function MessageStream({
     // position (a prepend while stuck at the bottom cannot move the tail); a held view is
     // anchored like any other, since nothing snaps it.
     const prepended = older?.prependedCount ?? 0;
-    if (el && prepended > lastPrependedRef.current && !follow.snaps && !returningRef.current) {
+    const place = readingPlaceRef.current;
+    readingPlaceRef.current = null;
+    lastRereadsRef.current = older?.rereads;
+    if (el && place !== null && !follow.snaps && !returningRef.current) {
+      el.scrollTop += movedSince(el, place);
+      lastTopRef.current = el.scrollTop;
+    } else if (
+      el &&
+      prepended > lastPrependedRef.current &&
+      !follow.snaps &&
+      !returningRef.current
+    ) {
       const a = anchorRef.current;
       const node =
         a === null
@@ -568,7 +587,7 @@ export function MessageStream({
     syncJump();
     // syncJump is recreated per render; the effect intentionally keys on stream growth only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version, follow, older?.prependedCount]);
+  }, [version, follow, older?.prependedCount, older?.rereads]);
 
   // The container and the content can also resize OUTSIDE stream commits: the app shell's
   // notice banner (initial-password reminder) mounting after /api/me resolves shrinks the
