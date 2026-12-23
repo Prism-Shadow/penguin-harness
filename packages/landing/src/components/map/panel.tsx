@@ -161,13 +161,16 @@ function FactValue({ fact, nodes, locale }: { fact: Fact; nodes: NodeIndex; loca
   const places = placesNamed(value, nodes);
   if (places)
     return (
-      <span className="map-names">
-        {places.map((node) => (
-          <PlaceLink key={node.id} id={node.id}>
-            {node.title[locale]}
-          </PlaceLink>
-        ))}
-      </span>
+      <LongList
+        items={places}
+        first={12}
+        className="map-names"
+        render={(node) => (
+          <li key={node.id}>
+            <PlaceLink id={node.id}>{node.title[locale]}</PlaceLink>
+          </li>
+        )}
+      />
     );
   if (!fact.path) return value;
   return (
