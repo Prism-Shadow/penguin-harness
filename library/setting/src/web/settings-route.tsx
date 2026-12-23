@@ -211,33 +211,37 @@ function SettingsFrame({
 
   return (
     <SettingsNavigationProvider value={navigation}>
-      {/* The pane leans 40% toward the recessed plane (surface), about 251 under 255 cards in
+      {/* The page leans 40% toward the recessed plane (surface), about 251 under 255 cards in
           light, as the reference, so a card lifts off it by more than its ring; in dark the
-          recessed plane is darker still, so the cards stand further above it. */}
+          recessed plane is darker still, so the cards stand further above it. The shell's content
+          card carries the tone (module.ts, `recessed`); this one is for a phone and a wallpaper,
+          which have no card. */}
       <div
-        className="flex h-full min-h-0 flex-col rounded-[inherit] bg-surface/40"
+        data-page-top=""
+        className="flex h-full min-h-0 flex-col max-md:bg-surface/40 [[data-wallpaper]_&]:bg-surface/40"
         data-settings-page={category}
       >
-        {/* The page's top bar: back and forward through the history. In the desktop window the
-            window's own top row has them (WindowNav), and this bar only drags the window. */}
+        {/* The window's top row over the page: back and forward through the history. In the
+            desktop window the row has its own (WindowNav) from a tablet's width up, and this end
+            of it only drags. */}
         <div
-          data-window-drag
+          data-top-row="blank"
           className="flex h-(--pane-header-height) shrink-0 items-center gap-2 px-3 md:px-4"
         >
           <ButtonGroup
             aria-label={S.settingsPage.title}
-            className="[[data-window-controls]_&]:hidden"
+            className="md:[[data-window-controls]_&]:hidden"
           >
             {historyButton("back")}
             {historyButton("forward")}
           </ButtonGroup>
-          <div ref={setTrail} className="min-w-0 empty:hidden" />
+          <div ref={setTrail} data-fold-title="" className="min-w-0 empty:hidden" />
         </div>
         {fillsPane(category, sub) ? (
           <PageFrame
             ref={root}
             className="overflow-y-hidden"
-            contentClassName="h-full max-w-[768px] gap-4 pt-2 pb-4"
+            contentClassName="h-full max-w-[768px] gap-4 pt-2 pb-4 md:pt-6"
           >
             <CategoryBody category={category} sub={sub} machine={machine} model={model} />
           </PageFrame>
@@ -245,7 +249,7 @@ function SettingsFrame({
           <PageFrame
             ref={root}
             className={PAGE_EDGES}
-            contentClassName="max-w-[768px] gap-6 pt-2 pb-10"
+            contentClassName="max-w-[768px] gap-6 pt-2 pb-10 md:pt-6"
           >
             <CategoryBody category={category} sub={sub} machine={machine} model={model} />
           </PageFrame>

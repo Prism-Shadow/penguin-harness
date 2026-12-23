@@ -129,6 +129,13 @@ export function useDockBounds(id: string) {
     () => null,
   );
 }
+/** How far the sidebar's fold still carries this inside its page (web-app/fold-carry.ts), in px. */
+function carried(element: HTMLElement, page: HTMLElement): number {
+  let by = 0;
+  for (let at: HTMLElement | null = element; at !== null && at !== page; at = at.parentElement)
+    by += Number.parseFloat(getComputedStyle(at).translate) || 0;
+  return by;
+}
 /** Where a page stands over a panel of the conversation on screen, null while it does not. */
 export function usePanelPlace(id: string) {
   const place = useDockBounds(id);
@@ -203,7 +210,7 @@ function DockAppAnchor({ id, host: owner, active }: { id: string; host: string; 
         return;
       const root = host!.getBoundingClientRect();
       const next = {
-        left: rect.left - root.left,
+        left: rect.left - carried(element!, host!) - root.left,
         top: rect.top - root.top,
         width: rect.width,
         height: rect.height,

@@ -17,7 +17,7 @@
  *   the one open.
  */
 import { createElement as h } from "react";
-import { Toaster } from "@prismshadow/penguin-kit";
+import { Toaster, toast } from "@prismshadow/penguin-kit";
 import { toastStore } from "@prismshadow/penguin-ui";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
@@ -60,6 +60,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const PROJECT = "proj";
 
 afterEach(async () => {
+  // An Undo still offered goes with its test: the next one's would bring its line back.
+  await run(() => toast.close("offer-undo"));
   await unmountAll();
   localStorage.clear();
 });
@@ -228,6 +230,7 @@ describe("the list it keeps in step", () => {
   };
 
   it("archives a held row in place, and puts in none the list does not hold", async () => {
+    await mount(h(Toaster));
     server();
     const held = holding(session());
     await archiveConversation(at({ store: held }), session());

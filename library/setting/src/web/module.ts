@@ -11,7 +11,7 @@ import { isSettingsPath, registerRouteSidebar } from "@prismshadow/penguin-web/i
 import { ShortcutRuntime } from "./shortcut-runtime";
 import { SettingsRuntime } from "./settings-runtime";
 import { SettingsRoutePage } from "./settings-route";
-import { SettingsSidebarColumn, SettingsSidebarRail } from "./settings-sidebar";
+import { SettingsSidebarColumn } from "./settings-sidebar";
 import { setContributedSections } from "./contributed-sections";
 import { registerSettingsPaletteSource } from "./settings-palette";
 import type { SettingsPages } from "./iface";
@@ -54,7 +54,7 @@ export class SettingsModule {
     registerRouteSidebar({
       match: isSettingsPath,
       Column: SettingsSidebarColumn,
-      Rail: SettingsSidebarRail,
+      recessed: true,
     });
     // The rows the Settings search finds are found from the search palette too.
     registerSettingsPaletteSource();

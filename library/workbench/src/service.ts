@@ -396,8 +396,11 @@ export class WorkbenchService implements Workbenches {
   private readonly loading = new Map<string, Promise<Loaded>>();
   /** The revision the newest queued load will load, while one is queued (see reloadIfChanged). */
   private readonly loadingRevision = new Map<string, string>();
-  /** The newest App Center switch being written per workbench: the next one and the list wait. */
-  private readonly switching = new Map<string, Promise<void>>();
+  /**
+   * The newest App Center switch being written per workbench: the next one waits for its write, the
+   * list goes by its `show` and waits for nothing.
+   */
+  private readonly switching = new Map<string, { show: boolean; written: Promise<void> }>();
   /** Workbenches whose folder is being deleted: the watcher schedules no reload for them. */
   private readonly removing = new Set<string>();
   private resources: ClassCtx["resources"] | null = null;
@@ -813,9 +816,6 @@ export class WorkbenchService implements Workbenches {
     hidden = false,
     unavailable?: AppCenterUnavailable,
   ): Promise<AppCenterShortcut[]> {
-    // An app hidden and shown again at once is never listed as it was in between.
-    const written = [...this.switching].filter(([k]) => k.startsWith(`${projectId}/`));
-    await Promise.allSettled(written.map(([, write]) => write));
     const out: AppCenterShortcut[] = [];
     // The index's order is the Agents list's (created, then id); a row whose folder is no longer
     // an Agent is not one the list shows either.
@@ -849,6 +849,7 @@ export class WorkbenchService implements Workbenches {
         (workbenchId) => this.building(key(projectId, agentId, workbenchId)),
         hidden ? "hidden" : "appCenter",
         unavailable,
+        (workbenchId) => this.switching.get(key(projectId, agentId, workbenchId))?.show,
       );
       // The plugin that installed each, from its receipt; receipts that will not read name none,
       // and the tiles still list.
@@ -928,8 +929,8 @@ export class WorkbenchService implements Workbenches {
   ): Promise<WorkbenchInfo> {
     const k = key(projectId, agentId, workbenchId);
     const before = this.switching.get(k);
-    const write = (async () => {
-      await before?.catch(() => undefined);
+    const written = (async () => {
+      await before?.written.catch(() => undefined);
       const folder = await this.folder(projectId, agentId, workbenchId);
       try {
         await writeAppCenterShow(folder.dir, show);
@@ -942,9 +943,10 @@ export class WorkbenchService implements Workbenches {
         );
       }
     })();
+    const write = { show, written };
     this.switching.set(k, write);
     try {
-      await write;
+      await written;
     } finally {
       if (this.switching.get(k) === write) this.switching.delete(k);
     }

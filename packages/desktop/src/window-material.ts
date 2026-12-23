@@ -21,9 +21,10 @@
  *   A page that never reports (an older server's) is not held to a choice another page saved:
  *   shortly after it loads the shell goes back to the system's appearance, and starts in it the
  *   next time.
- * - The traffic lights: the page's top row is as tall as its theme pack and text size make it, so
- *   the page says where the row's centre is (`placeButtons`) and the lights are moved there. The
- *   shell keeps the place, and the next window is built with it (window-appearance.ts).
+ * - The traffic lights: the page's top row is as tall as its theme pack, text size and zoom make
+ *   it, so the page says where the row's centre is (`placeButtons`, in the window's points:
+ *   window-zoom.ts) and the lights are moved there. The shell keeps the place, and the next window
+ *   is built with it (window-appearance.ts).
  *
  * Only a page of the app's own windows may drive it, each its own window, as with the window
  * controls (window-controls.ts). The appearance is the app's: any of them may report it, so it
@@ -50,19 +51,7 @@ export const WINDOW_MATERIAL_CHANNEL = {
   vibrancyChanged: "penguin-window:vibrancy-changed",
   /** The page's light/dark choice, which the window's appearance follows. */
   setAppearance: "penguin-window:set-appearance",
-  /** Whether Chromium composites on the GPU; the page drops its backdrop blurs when it does not. */
-  gpuCompositing: "penguin-window:gpu-compositing",
-  gpuCompositingChanged: "penguin-window:gpu-compositing-changed",
 } as const;
-
-/**
- * Whether `app.getGPUFeatureStatus().gpu_compositing` says the GPU composites: `enabled` and its
- * variants (`enabled_force`, `enabled_on`, `enabled_readback`); `disabled_software`,
- * `unavailable_software` and the rest mean the CPU does.
- */
-export function gpuCompositingOn(status: string | undefined): boolean {
-  return status === undefined || status.startsWith("enabled");
-}
 
 /**
  * What a window of the app is filled with where its page has painted nothing yet: the page's own
@@ -136,8 +125,11 @@ export interface WindowMaterialPage {
   loaded(): void;
 }
 
-/** The tallest top row the lights follow; a centre past it is a page's mistake, not a row. */
-const MAX_ROW_CENTER = 200;
+/**
+ * The tallest top row the lights follow; a centre past it is a page's mistake, not a row: 200 of
+ * the page's pixels, at five times their size, the most the View menu zooms to.
+ */
+const MAX_ROW_CENTER = 1000;
 
 /** The top row's centre as reported or stored, or null when it is not one. */
 export function rowCenterValue(value: unknown): number | null {
@@ -155,8 +147,6 @@ export function installWindowMaterial(
   appearance: MaterialAppearance,
   platform: NodeJS.Platform,
   log: (line: string) => void,
-  /** Whether the GPU composites now (gpuCompositingOn of the app's feature status). */
-  gpuCompositing: () => boolean = () => true,
   /** Keeps the page's light/dark choice for the next launch. */
   rememberAppearance: (appearance: WindowAppearance) => void = () => undefined,
   /** Keeps where the top row's centre is for the next window. */
@@ -221,10 +211,6 @@ export function installWindowMaterial(
     // `updated` follows, and re-applies the window's fill in the new mode.
     appearance.themeSource = next;
     rememberAppearance(next);
-  });
-  ipc.handle(WINDOW_MATERIAL_CHANNEL.gpuCompositing, (event) => {
-    // Another page is told nothing it could use: the hardware answer, which changes nothing.
-    return ownWindow(event) === null ? true : gpuCompositing();
   });
   ipc.handle(WINDOW_MATERIAL_CHANNEL.isVibrant, (event) => {
     const target = ownWindow(event);
