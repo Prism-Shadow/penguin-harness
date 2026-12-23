@@ -5,6 +5,7 @@
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { AmspRecord, ModelRef, ToolCallPayload } from "@prismshadow/penguin-core";
+import type { OutsidePath } from "@prismshadow/penguin-core/interfaces";
 import type { SessionSource } from "@prismshadow/amsp";
 import type {
   ModelRefDto,
@@ -85,6 +86,8 @@ export type SessionServerEvent =
       toolCall: AmspRecord<ToolCallPayload>;
       origin?: string[];
       reason?: ApprovalReason;
+      /** The path arguments that lead outside the Session's workspace; absent when none does. */
+      outside?: OutsidePath[];
     }
   /** Session run status flip (for toggling the input area and list); `queued` = queued follow-up count (see TaskCreateRequest.queueIfBusy). */
   | {

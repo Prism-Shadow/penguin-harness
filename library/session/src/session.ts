@@ -25,7 +25,10 @@ import type {
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { ScheduleStateRow } from "./repos/schedules.js";
 import type { ScheduleDefinition } from "./schedule-file.js";
-import type { ApprovalReason as CoreApprovalReason } from "@prismshadow/penguin-core/interfaces";
+import type {
+  ApprovalReason as CoreApprovalReason,
+  OutsidePath,
+} from "@prismshadow/penguin-core/interfaces";
 
 /** From packages/server: ApprovalMode (was api/types.ts). The contract names it, so the type lives with the contract. */
 export type ApprovalMode = "allow-all" | "deny-all" | "read-only" | "always-ask";
@@ -615,7 +618,11 @@ export interface RuntimeSession {
 export interface Approvals {
   readonly size: number;
   list(): PendingApproval[];
-  wait(toolCall: AmspRecord<ToolCallPayload>, reason?: ApprovalReason): Promise<ApprovalDecision>;
+  wait(
+    toolCall: AmspRecord<ToolCallPayload>,
+    reason?: ApprovalReason,
+    outside?: OutsidePath[],
+  ): Promise<ApprovalDecision>;
   decide(toolCallId: string, decision: ApprovalDecision): boolean;
   denyAll(): void;
   denyMain(): void;
@@ -627,6 +634,8 @@ export interface PendingApproval {
   origin?: string[];
   /** Why the call asks, when the mode did not send it here (a command-policy `ask` rule). */
   reason?: ApprovalReason;
+  /** The path arguments that lead outside the Session's workspace; absent when none does. */
+  outside?: OutsidePath[];
 }
 
 import type { ChannelEvent } from "@prismshadow/penguin-library-http/host-ports";
