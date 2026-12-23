@@ -615,6 +615,40 @@ test("a conversation opened from elsewhere shows its row, and a click moves noth
   expect(await places(page)).toEqual(before);
 });
 
+test("a conversation found by the search shows its row in one step", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 560 });
+  await openList(page);
+  const folder = sidebarOf(page).getByRole("button", { name: "many", exact: true });
+  await folder.click();
+  await expect(rowsOf(page)).toHaveCount(6);
+
+  await sidebarOf(page).getByRole("button", { name: "搜索", exact: true }).click();
+  const palette = page.getByRole("dialog");
+  await palette.getByRole("combobox").pressSequentially(OLDEST);
+  await expect(palette.getByRole("option", { name: OLDEST }).first()).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  // Every place the list is drawn at from here on.
+  await page.evaluate(() => {
+    const list = document.querySelector('[data-sidebar="content"]');
+    globalThis.stops = [list.scrollTop];
+    const look = () => {
+      if (list.scrollTop !== globalThis.stops.at(-1)) globalThis.stops.push(list.scrollTop);
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await page.keyboard.press("Enter");
+  await expect(folder).toHaveAttribute("aria-expanded", "true");
+  await expect.poll(async () => (await openRow(page)).below).toBeGreaterThan(20);
+  const shown = await openRow(page);
+  expect(shown.row).toContain(OLDEST);
+  expect(shown.above).toBeGreaterThanOrEqual(0);
+  await page.waitForTimeout(700);
+  expect(await page.evaluate(() => globalThis.stops)).toHaveLength(2);
+});
+
 test("the list stays where the reader is scrolling it", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 420 });
   await openList(page);

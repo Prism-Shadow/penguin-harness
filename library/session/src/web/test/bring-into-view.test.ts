@@ -4,7 +4,7 @@
  * How far the sidebar scrolls to show the open conversation: no further than it must. And the
  * scroll is known at once to what holds the list's view in place.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { bringIntoView, leastScroll } from "../session-list/bring-into-view";
 
@@ -47,7 +47,8 @@ describe("bringIntoView", () => {
     expect(heard).toEqual([list.scrollTop]);
   });
 
-  it("follows a folder that opens to its end, however long a frame of a busy machine takes", () => {
+  /** A row in a folder that opens, and frames that come when the test says. */
+  const inFolder = () => {
     let now = 0;
     let due: FrameRequestCallback[] = [];
     vi.spyOn(performance, "now").mockImplementation(() => now);
@@ -60,34 +61,57 @@ describe("bringIntoView", () => {
     };
     const list = document.createElement("div");
     list.dataset.slot = "sidebar-content";
-    const group = list.appendChild(document.createElement("div"));
-    group.dataset.groupKey = "many";
-    const item = group.appendChild(document.createElement("div"));
+    const panel = list.appendChild(document.createElement("div"));
+    panel.dataset.slot = "collapsible-content";
+    const item = panel.appendChild(document.createElement("div"));
     list.getBoundingClientRect = () => new DOMRect(0, 0, 240, 600);
     item.getBoundingClientRect = () => new DOMRect(0, 900 - list.scrollTop, 240, 26);
     item.getClientRects = () => [item.getBoundingClientRect()] as unknown as DOMRectList;
-    // While the folder is closed the list ends a little below what shows.
-    let end = 38;
-    let scrolled = 0;
-    Object.defineProperty(list, "scrollTop", {
-      get: () => scrolled,
-      set: (to: number) => (scrolled = Math.min(to, end)),
-    });
-    let opening = [{ playState: "running" }];
-    group.getAnimations = () => opening as unknown as Animation[];
-    bringIntoView(
-      () => item,
-      () => false,
-    );
-    frame(980);
-    expect(scrolled).toBe(38);
-    frame(2600);
-    end = 400;
-    opening = [];
-    frame(4200);
-    expect(scrolled).toBe(900 + 26 - (600 - 40));
-    expect(due).toHaveLength(0);
+    // jsdom has no transitions: these are the ones a real browser would name.
+    const running = { height: false };
+    panel.getAnimations = () =>
+      (running.height
+        ? [{ playState: "running", transitionProperty: "height" }]
+        : [{ playState: "running" }]) as unknown as Animation[];
+    return { list, panel, item, running, frame, waiting: () => due.length };
+  };
+  afterEach(() => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+  const never = () => false;
+
+  it("scrolls once, when the folder stands open, however long a busy machine's frames take", () => {
+    const { list, panel, item, running, frame, waiting } = inFolder();
+    panel.setAttribute("data-starting-style", "");
+    bringIntoView(() => item, never);
+    frame(980);
+    panel.removeAttribute("data-starting-style");
+    running.height = true;
+    frame(2600);
+    frame(4200);
+    expect(list.scrollTop).toBe(0);
+    running.height = false;
+    frame(4900);
+    // The list's end less the 2.5 rem of its fade.
+    expect(list.scrollTop).toBe(900 + 26 - (600 - 40));
+    expect(waiting()).toBe(0);
+  });
+
+  it("is over at once in an open folder, whatever else runs in it", () => {
+    const { list, item, frame, waiting } = inFolder();
+    bringIntoView(() => item, never);
+    frame(16);
+    expect(list.scrollTop).toBeGreaterThan(0);
+    expect(waiting()).toBe(0);
+  });
+
+  it("gives up on a row that does not come", () => {
+    const { frame, waiting } = inFolder();
+    bringIntoView(() => null, never);
+    frame(16);
+    expect(waiting()).toBe(1);
+    frame(1100);
+    expect(waiting()).toBe(0);
   });
 });
