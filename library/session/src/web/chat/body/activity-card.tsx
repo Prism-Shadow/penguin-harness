@@ -434,6 +434,20 @@ export function ActivityGroup({
     </TraceLine>
   );
 
+  // A row appended while the group is open arrives (row-arrivals.ts).
+  const rowsRef = useRef<HTMLDivElement>(null);
+  useRowArrivals(
+    rowsRef,
+    rows?.map((row) => row.key),
+    shown,
+    state === "running" || state === "waiting",
+  );
+
+  // Defer instantiating collapsed step trees until this group has actually been opened once.
+  const everShownRef = useRef(shown);
+  if (shown) everShownRef.current = true;
+  const renderBody = shown || everShownRef.current;
+
   if (!expandable) {
     return (
       <div
@@ -453,20 +467,6 @@ export function ActivityGroup({
       </div>
     );
   }
-
-  // A row appended while the group is open arrives (row-arrivals.ts).
-  const rowsRef = useRef<HTMLDivElement>(null);
-  useRowArrivals(
-    rowsRef,
-    rows?.map((row) => row.key),
-    shown,
-    state === "running" || state === "waiting",
-  );
-
-  // Defer instantiating collapsed step trees until this group has actually been opened once.
-  const everShownRef = useRef(shown);
-  if (shown) everShownRef.current = true;
-  const renderBody = shown || everShownRef.current;
 
   return (
     <div

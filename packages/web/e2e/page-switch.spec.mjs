@@ -8,6 +8,9 @@
  * - Given one whose messages take long to load, the one on screen does not wait for them: the other
  *   is there with its message box and the caret in it, which takes what is typed, and the messages
  *   come in above it once, at full strength, moving nothing.
+ * - Given a conversation opened for the first time, on a phone as on a wide window, its message box
+ *   is where it stays from its first frame: while its messages are read, once they are there, and
+ *   when they cannot be read. What is sent under messages that could not be read asks for them again.
  * - Given a message sent there before its history is in, it goes to that conversation, once.
  * - Given a first message sent from New chat, its message box stays where it is, to the pixel, until
  *   the conversation's own takes over: it moves at most once.
@@ -228,6 +231,52 @@ test("a conversation slow to load is there at once with its message box, and its
   await expect(box).toHaveValue("typed while it loads");
 });
 
+for (const [width, height] of [
+  [390, 844],
+  [820, 700],
+  [1440, 900],
+]) {
+  test(`the message box has its place before the messages, ${width} px wide`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const [a, b] = await seed(page, `switchbox${width}`);
+    const socket = await watchSocket(page);
+    let asked = [];
+    const isRead = ({ path }) => path.startsWith(`/api/sessions/${b}/history`);
+    socket.onCall((call) => isRead(call) && asked.push(call));
+    socket.slowDown((call) => (isRead(call) ? 1500 : 0));
+    /** Opens the second conversation, new to this window, and says where its box is on every frame. */
+    const visit = async (arrived) => {
+      await page.goto(`/chat/${a}`);
+      await expect(lastRow(page, a)).toBeVisible();
+      asked = [];
+      const stop = await record(page);
+      // By the address: a narrow window has no list beside the page.
+      await page.evaluate((path) => {
+        history.pushState(null, "", path);
+        dispatchEvent(new PopStateEvent("popstate"));
+      }, `/chat/${b}`);
+      await expect(arrived).toBeVisible();
+      await page.waitForTimeout(800);
+      const seen = (await stop()).flatMap(({ pages }) => pages.filter((p) => p.page.endsWith(b)));
+      const waited = seen.filter(({ text }) => text === null);
+      expect(waited.length, "frames without messages").toBeGreaterThan(10);
+      return [...new Set(seen.map(({ box }) => box))];
+    };
+
+    const [place, ...more] = await visit(lastRow(page, b));
+    expect(more, `the message box began at ${place}`).toEqual([]);
+
+    socket.answer("GET", asked[0].path, { status: 404, body: { error: { code: "not_found" } } });
+    const pane = page.locator(`[data-workspace-page="chat:${b}"][data-pane]`);
+    const failed = await visit(pane.getByRole("button", { name: "重试", exact: true }));
+    expect(failed, "the message box over messages that cannot be read").toEqual([place]);
+    asked = [];
+    await pane.locator("textarea").first().fill("sent all the same");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => asked.length, "read again after the send").toBe(1);
+  });
+}
+
 test("a message sent before the history is in goes to the conversation on screen", async ({
   page,
 }) => {
@@ -276,31 +325,36 @@ test("another kind of page is visible from its first frame, and alone", async ({
   }
 });
 
-test("New chat's message box stays in its place until the conversation's own takes over", async ({
-  page,
-}) => {
-  await seed(page, "switchfirst");
-  await page.goto("/chat/new");
-  const text = page.locator("[data-pane] [data-slot=composer] textarea").first();
-  await text.fill("the first message");
-  await expect(text).toBeFocused();
-  await page.waitForTimeout(800);
-  const stop = await record(page);
-  await page.keyboard.press("Enter");
-  await page.waitForURL(/\/chat\/session-/);
-  await expect(page.locator("[data-pane] [data-stream-block]").last()).toBeVisible();
-  await page.waitForTimeout(1500);
-  const frames = await stop();
-  for (const { after, boxes } of frames)
-    expect(
-      boxes.map(({ strength }) => strength),
-      `after ${after} ms`,
-    ).toEqual([1]);
-  const drawn = frames.map(({ boxes }) => boxes[0]);
-  expect(drawn.some(({ picture }) => picture)).toBe(true);
-  expect(new Set(drawn.filter(({ picture }) => picture).map(({ place }) => place))).toEqual(
-    new Set([drawn[0].place]),
-  );
-  const places = drawn.map(({ place }) => place).filter((place, i, all) => place !== all[i - 1]);
-  expect(places.length, places.join(" | ")).toBeLessThanOrEqual(2);
-});
+for (const [width, height] of [
+  [390, 844],
+  [1280, 800],
+])
+  test(`New chat's message box stays in its place until the conversation's own takes over, ${width} px wide`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await seed(page, `switchfirst${width}`);
+    await page.goto("/chat/new");
+    const text = page.locator("[data-pane] [data-slot=composer] textarea").first();
+    await text.fill("the first message");
+    await expect(text).toBeFocused();
+    await page.waitForTimeout(800);
+    const stop = await record(page);
+    await page.keyboard.press("Enter");
+    await page.waitForURL(/\/chat\/session-/);
+    await expect(page.locator("[data-pane] [data-stream-block]").last()).toBeVisible();
+    await page.waitForTimeout(1500);
+    const frames = await stop();
+    for (const { after, boxes } of frames)
+      expect(
+        boxes.map(({ strength }) => strength),
+        `after ${after} ms`,
+      ).toEqual([1]);
+    const drawn = frames.map(({ boxes }) => boxes[0]);
+    expect(drawn.some(({ picture }) => picture)).toBe(true);
+    expect(new Set(drawn.filter(({ picture }) => picture).map(({ place }) => place))).toEqual(
+      new Set([drawn[0].place]),
+    );
+    const places = drawn.map(({ place }) => place).filter((place, i, all) => place !== all[i - 1]);
+    expect(places.length, places.join(" | ")).toBeLessThanOrEqual(2);
+  });
