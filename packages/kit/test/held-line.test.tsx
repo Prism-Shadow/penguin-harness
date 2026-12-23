@@ -48,7 +48,7 @@ beforeEach(() => {
   root = createRoot(host)
   style = document.head.appendChild(document.createElement("style"))
   style.textContent = `[data-slot=trace-collapsible-content] { transition-duration: 0.2s }
-    [data-slot=trace-collapsible-trigger][aria-expanded=true] { padding-top: ${PAD}px }
+    [data-slot=trace-collapsible-trigger][aria-expanded=true] { margin-top: -${PAD}px; padding-top: ${PAD}px }
     [data-slot=trace-collapsible-content-inner] { margin-top: 8px }`
   // What jsdom lacks: a body with a height, motion that ends when the test says so, and places.
   vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(400)
@@ -57,9 +57,9 @@ beforeEach(() => {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     const own = ROW - view().scrollTop
     const open = this.getAttribute("aria-expanded") === "true"
-    // The head: its line of 20px, with the padding while open. The body: under the closed head.
-    if (this === body()) return { top: own + 20 + (parseFloat(body()!.style.marginTop) || 0) } as DOMRect
-    const top = this === head() ? (open ? Math.max(0, own - PAD) : own) : 0
+    // The body stands under the line of 20px. The head has its padding while the row is open.
+    if (this === body()) return { top: own + 20 + parseFloat(getComputedStyle(body()!).marginTop) } as DOMRect
+    const top = this === head() && open ? Math.max(0, own - PAD) : own
     return { top, bottom: top + 20 + (open ? 2 * PAD : 0) } as DOMRect
   })
 })
@@ -82,7 +82,8 @@ describe("the line of a row that closes", () => {
     const above = 700 - (ROW - PAD)
     expect(body()!.style.marginTop).toBe(`${8 - above}px`)
     // The pinned head ended 32px under the edge; what it covered of the body stays covered.
-    expect(body()!.style.clipPath).toBe(`inset(${32 - (PAD + 20 + 8 - above)}px -100vw -100vh)`)
+    expect(body()!.getBoundingClientRect().top).toBe(ROW - 700 + 20 + 8)
+    expect(body()!.style.clipPath).toBe(`inset(${32 - (ROW - 700 + 20 + 8)}px -100vw -100vh)`)
     await frames(3)
     end()
     await vi.waitFor(() => expect(body()).toBeNull())

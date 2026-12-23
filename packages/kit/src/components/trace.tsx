@@ -1,7 +1,7 @@
 import { ChevronRightIcon } from "lucide-react"
 import * as React from "react"
 import { hasChildElement, incrementFlag, useAncestorFlag } from "../lib/dom-flag"
-import { type HeldLine, linePlace, useHeldLine } from "../lib/held-line"
+import { type HeldLine, readPress, useHeldLine } from "../lib/held-line"
 import { ShimmerText, useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -346,7 +346,7 @@ type TraceCollapsibleContextValue = {
   /** False once the collapsible has mounted with no content part: its line is then not a button. */
   disclosing: boolean
   registerContent: () => () => void
-  /** Where the line stood as a press closed the row, and whether the row is open now. */
+  /** What keeps the line in its place while a press on it closes the row. */
   line: HeldLine
 }
 
@@ -354,7 +354,7 @@ const TraceCollapsibleContext = React.createContext<TraceCollapsibleContextValue
   sticky: false,
   disclosing: true,
   registerContent: () => () => {},
-  line: { open: false, row: { current: null }, pressedAt: { current: null } },
+  line: { open: false, body: { current: null }, press: { current: null } },
 })
 
 /** True inside a row that wraps the trigger (a header with actions): the row is the sticky head. */
@@ -415,16 +415,17 @@ function TraceCollapsible({
   )
   const [ownOpen, setOwnOpen] = React.useState(props.defaultOpen ?? false)
   const open = props.open ?? ownOpen
-  const pressedAt: HeldLine["pressedAt"] = React.useRef(null)
+  const body = React.useRef<HTMLDivElement>(null)
+  const press: HeldLine["press"] = React.useRef(null)
   const change: React.ComponentProps<typeof Collapsible>["onOpenChange"] = (next, details) => {
-    pressedAt.current = next ? null : linePlace(localRef.current)
+    press.current = next ? null : readPress(localRef.current, body.current)
     // A press that closes nothing (a caller that keeps the row open) leaves nothing behind.
-    if (!next) requestAnimationFrame(() => (pressedAt.current = null))
+    if (!next) requestAnimationFrame(() => (press.current = null))
     setOwnOpen(next)
     onOpenChange?.(next, details)
   }
   const context = React.useMemo(
-    () => ({ sticky, disclosing, registerContent, line: { open, row: localRef, pressedAt } }),
+    () => ({ sticky, disclosing, registerContent, line: { open, body, press } }),
     [sticky, disclosing, registerContent, open]
   )
   return (
@@ -508,10 +509,10 @@ function TraceCollapsibleContent({
 /** The body's own box, below the collapsible's part: its layout effects run before that part measures. */
 function TraceCollapsibleBody({ className, children }: Pick<React.ComponentProps<typeof CollapsibleContent>, "className" | "children">) {
   const { line } = React.useContext(TraceCollapsibleContext)
-  const ref = useHeldLine(line)
+  useHeldLine(line)
   return (
     <div
-      ref={ref}
+      ref={line.body}
       data-slot="trace-collapsible-content-inner"
       className={cn(
         "pk-trace-collapsible-content-inner min-w-0 wrap-break-word text-muted-foreground",
