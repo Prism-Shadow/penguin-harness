@@ -1,0 +1,184 @@
+/**
+ * Joining what was typed in two boxes that show the same draft (lib/account-sync/join-text.ts).
+ *
+ * - Words written on either side stay; at the same place theirs come first, mine on a line of its
+ *   own, and a word in the middle of being typed isn't torn.
+ * - What one side sent or deleted is gone, also with letters added to it on the other.
+ * - The caret stays behind the words it stood behind.
+ * - Two devices that type at once, with a slow line between, end with the same text: every word of
+ *   each once, and no save after the last one.
+ */
+import { describe, expect, it } from "vitest";
+import { joinText } from "../src/lib/account-sync/join-text";
+
+const join = (was: string, theirs: string, mine: string) => joinText(was, theirs, mine).text;
+
+describe("joining two texts", () => {
+  it.each([
+    ["one letter in an empty box", "", "words from A", "x", "words from A\nx"],
+    ["only the other side wrote", "x", "words\nx", "x", "words\nx"],
+    ["only this side wrote", "x", "x", "xy", "xy"],
+    ["at two places", "one two", "zero one two", "one two three", "zero one two three"],
+    ["both at the end", "hello", "hello alpha", "hello beta", "hello alpha\nbeta"],
+    ["mine goes on in its word", "alp", "alp\nbeta", "alpha one", "alpha one\nbeta"],
+    ["theirs goes on in its word", "alp", "alpha", "alp beta", "alpha\nbeta"],
+    ["both go on in the same word", "say alp", "say alpine", "say alpha", "say alpine\nalpha"],
+    ["both rewrote one word", "a hello b", "a help b", "a hall b", "a help\nhall b"],
+    ["the same change on both", "ab", "ab c", "ab c", "ab c"],
+    ["Chinese at the end", "今天", "今天天气好", "今天去哪", "今天天气好\n去哪"],
+    ["Chinese in front and behind", "天气", "今天天气", "天气很好", "今天天气很好"],
+    ["not through a pair", "😀", "😀😁", "😀a", "😀😁\na"],
+  ])("%s", (_name, was, theirs, mine, joined) => {
+    expect(join(was, theirs, mine)).toBe(joined);
+  });
+
+  it.each([
+    ["one letter behind it", "hello", "hellox", "x"],
+    ["a word behind it", "hello there", "hello there and more", "and more"],
+    ["a letter at both ends", "hello there", "ahello thereb", "ab"],
+    ["words inside it", "hello there", "hello my there", "my "],
+    ["letters taken from it", "hello there", "hello the", ""],
+    ["nothing", "hello there", "hello there", ""],
+    ["a word of it rewritten", "hello there", "goodbye there", "goodbye"],
+    ["all of it rewritten", "hello there friend", "quite another text", "quite another text"],
+    ["Chinese", "你好吗", "你好吗呀", "呀"],
+  ])("of a message that was sent, only what was added is left: %s", (_name, was, mine, left) => {
+    expect(join(was, "", mine)).toBe(left);
+  });
+
+  it("emptying a box removes what stood in it, and not what was added elsewhere", () => {
+    expect(join("hello", "hello world", "").trim()).toBe("world");
+  });
+
+  it.each([
+    ["", "words from A", "x|", "words from A\nx|"],
+    ["", "words from A", "x|y", "words from A\nx|y"],
+    ["mid", "front mid", "mid|", "front mid|"],
+    ["mid", "front mid", "m|id", "front m|id"],
+    ["mid", "mid behind", "mid|", "mid| behind"],
+    ["alp", "alp\nbeta", "alpha|", "alpha|\nbeta"],
+    ["hello", "", "hellox|", "x|"],
+    ["hello", "", "he|llox", "|x"],
+  ])("keeps the caret: %j, %j, %j", (was, theirs, marked, wanted) => {
+    const at = marked.indexOf("|");
+    const { text, place } = joinText(was, theirs, marked.replace("|", ""));
+    const caret = place(at);
+    expect(`${text.slice(0, caret)}|${text.slice(caret)}`).toBe(wanted);
+  });
+
+  it("joins changes at both ends of 20,000 characters, and one all over", () => {
+    const long = Array.from({ length: 3_400 }, (_, i) => `w${i % 97} ${i}`)
+      .join(" ")
+      .slice(0, 20_000);
+    expect(join(long, `A ${long}`, `${long} B`)).toBe(`A ${long} B`);
+    const other = long.replaceAll("w", "v");
+    expect(join(long, `A ${long}`, other)).toContain("A ");
+  });
+});
+
+/** Numbers that are the same at every run (mulberry32). */
+function numbers(seed: number): () => number {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+describe("two devices that type at once", () => {
+  /** One device: its box and caret, and the account's text as it last knew it. */
+  interface Device {
+    text: string;
+    caret: number;
+    known: string;
+    words: string[];
+    typing: string;
+    saving: boolean;
+  }
+
+  it.each(Array.from({ length: 300 }, (_, seed) => seed))("end with the same text (%i)", (seed) => {
+    const next = numbers(seed + 1);
+    const chinese = seed % 3 === 0;
+    const started = seed % 2 === 0 ? "" : chinese ? "开头的话" : "words at the start";
+    let account = started;
+    let saves = 0;
+    let now = 0;
+    const due: { at: number; run: () => void }[] = [];
+    const later = (ms: number, run: () => void) => due.push({ at: now + ms, run });
+    const device = (name: string): Device => ({
+      text: started,
+      caret: started.length,
+      known: started,
+      words: Array.from({ length: 12 }, (_, i) =>
+        chinese
+          ? `${name === "a" ? "甲" : "乙"}${"一二三四五六七八九十百千"[i]}`
+          : `${name}${i}word`,
+      ),
+      typing: "",
+      saving: false,
+    });
+    const devices = [device("a"), device("b")] as const;
+    const take = (d: Device, theirs: string) => {
+      const { text, place } = joinText(d.known, theirs, d.text);
+      d.caret = place(d.caret);
+      d.text = text;
+      d.known = theirs;
+    };
+    const other = (d: Device) => (d === devices[0] ? devices[1] : devices[0]);
+    // A save goes out, is compared at the account, and its answer comes back.
+    const save = (d: Device) => {
+      if (d.saving || d.text === d.known) return;
+      d.saving = true;
+      saves += 1;
+      const [sent, from] = [d.text, d.known];
+      const line = 100 + next() * 400;
+      later(line, () => {
+        const held = account !== from && account !== sent ? account : null;
+        if (held === null && account !== sent) {
+          account = sent;
+          const to = other(d);
+          later(line, () => {
+            if (!to.saving && to.text === to.known) take(to, account);
+          });
+        }
+        later(line, () => {
+          d.saving = false;
+          if (held !== null) take(d, held);
+          else d.known = sent;
+          save(d);
+        });
+      });
+    };
+    for (const d of devices) {
+      let t = next() * 200;
+      for (const word of d.words) {
+        for (const letter of chinese ? word : `${word} `) {
+          t += 30 + next() * 120;
+          later(t, () => {
+            d.text = d.text.slice(0, d.caret) + letter + d.text.slice(d.caret);
+            d.caret += 1;
+            later(300 + next() * 1000, () => save(d));
+          });
+        }
+      }
+    }
+    let lastKey = 0;
+    while (due.length > 0) {
+      due.sort((x, y) => x.at - y.at);
+      const step = due.shift()!;
+      now = step.at;
+      step.run();
+      lastKey = now;
+      expect(saves).toBeLessThan(400);
+    }
+    expect(lastKey).toBeLessThan(60_000);
+    const [a, b] = devices;
+    expect(a.text).toBe(account);
+    expect(b.text).toBe(account);
+    for (const word of [...a.words, ...b.words]) {
+      expect(account.split(word).length - 1, `${word} in ${JSON.stringify(account)}`).toBe(1);
+    }
+  });
+});
