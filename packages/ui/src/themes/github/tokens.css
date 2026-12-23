@@ -161,7 +161,7 @@
   --ui-chart-bar-opacity: 1;
 
   /* ---- Colour — code ---- */
-  --ui-code-bg: var(--color-gray-50);
+  --ui-code-bg: var(--color-gray-100);
   --ui-code-line: var(--color-gray-200);
   --ui-code-gutter: var(--color-gray-400);
   --ui-code-selection: oklch(90.1% 0.058 230.902); /* sky-200 */

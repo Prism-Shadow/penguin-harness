@@ -57,7 +57,7 @@
   --ui-surface: #ffffff;
   --ui-surface-muted: #f3f4f5;
   --ui-fill-neutral: var(--color-gray-100);
-  --ui-inset: #f5f6f7;
+  --ui-inset: #f1f2f4;
   --ui-overlay: #ffffff;
   /* The modal scrim is Fluent's Smoke: black at 30%, the same in both modes (DESIGN.md). */
   --ui-overlay-backdrop: rgb(0 0 0 / 0.3);
@@ -161,7 +161,7 @@
   --ui-chart-bar-opacity: 0.7;
 
   /* Colour — code */
-  --ui-code-bg: #f5f6f7;
+  --ui-code-bg: #f1f2f4;
   --ui-code-line: #e9eaec;
   --ui-code-gutter: #979b9f;
   --ui-code-selection: rgb(47 102 196 / 0.16);
