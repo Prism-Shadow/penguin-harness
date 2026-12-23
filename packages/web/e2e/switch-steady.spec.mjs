@@ -1019,7 +1019,8 @@ test("the files a reply names are listed from the first frame", async ({ page })
   expect(put.ok(), await put.text()).toBeTruthy();
   // Later than the messages would wait: a card that hangs on this question is seen to arrive.
   const socket = await watchSocket(page);
-  const asks = (call) => call.path.endsWith("/files/stat");
+  // Asked about no file, it says whether the conversation's folder is there: another question.
+  const asks = ({ path, body }) => path.endsWith("/files/stat") && body.paths.length > 0;
   socket.slowDown((call) => (asks(call) ? 1500 : 0));
 
   await page.goto(`${BASE}/chat/${other}`);
