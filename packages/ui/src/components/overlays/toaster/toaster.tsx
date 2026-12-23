@@ -112,11 +112,7 @@ export function withdrawToast(text: string): void {
   for (const item of said) dismiss(item.id);
 }
 
-function push(
-  kind: ToastKind,
-  text: string,
-  { report, action }: ErrorToastOptions = {},
-): void {
+function push(kind: ToastKind, text: string, { report, action }: ErrorToastOptions = {}): void {
   if (!text) return;
   const id = nextId++;
   const item: ToastItem = {
