@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:ec351a4a6670 */}
+{/* en: sha256:95e65bf76af1 */}
 
 <ComponentPreview
   name="chart-demo"
@@ -304,7 +304,10 @@ const chartConfig = {
 
 ## 主题 \{#theming\}
 
-颜色只表示两件事之一。表示多少，用色阶：单个度量用 `--chart-1`，它的第二个系列用 `--chart-2`。表示哪一种，用种类颜色 `--kind-1` 到 `--kind-7`，按顺序使用。绝不用色阶表示种类。切换到深色模式时，两组颜色都会自动更换。
+颜色要么表示多少，要么表示哪一种，不能兼用。切换到深色模式时会自动更换。
+
+- **表示多少**：蓝色色阶。单个度量用 `--chart-1`，它的第二个系列用 `--chart-2`。
+- **表示哪一种**：种类颜色 `--kind-1` 到 `--kind-7`，按顺序使用，绝不用色阶。
 
 ### CSS 变量 \{#css-variables\}
 
