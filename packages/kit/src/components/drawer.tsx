@@ -110,7 +110,7 @@ function DrawerContent({
     swipeDirection === "down" || swipeDirection === "up" ? "y" : "x"
   const popupRef = React.useRef<HTMLDivElement>(null)
   const composedRef = useComposedRefs(popupRef, ref)
-  const { finalFocus, note } = useReturnFocus(popupRef)
+  const { render, finalFocus } = useReturnFocus(popupRef)
 
   return (
     <DrawerPortal data-slot="drawer-portal">
@@ -125,6 +125,7 @@ function DrawerContent({
         <DrawerPrimitive.Popup
           ref={composedRef}
           data-slot="drawer-popup"
+          render={render}
           finalFocus={finalFocus}
           data-swipe-axis={swipeAxis}
           data-snap-points={hasSnapPoints ? "" : undefined}
@@ -170,7 +171,6 @@ function DrawerContent({
           >
             {children}
           </DrawerPrimitive.Content>
-          {note}
         </DrawerPrimitive.Popup>
       </DrawerPrimitive.Viewport>
     </DrawerPortal>

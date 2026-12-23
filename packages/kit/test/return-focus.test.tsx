@@ -10,6 +10,9 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "../src/components/dropdown-menu"
 import { Sheet, SheetContent, SheetTitle } from "../src/components/sheet"
@@ -37,6 +40,11 @@ afterEach(async () => {
 })
 const by = (id: string) => document.getElementById(id)!
 const focus = (id: string) => React.act(async () => by(id).focus())
+/** Menus and windows that take a moment to leave, as they do in a browser. */
+const fade = (ms: number) => {
+  const finished = () => new Promise((done) => setTimeout(done, ms))
+  Element.prototype.getAnimations = () => [{ finished: finished() } as unknown as Animation]
+}
 const settle = () => React.act(async () => void (await new Promise((done) => setTimeout(done, 30))))
 
 describe.each(Object.entries(KINDS))("the focus after a %s", (_name, [Root, Content, Title]) => {
@@ -78,7 +86,10 @@ describe.each(Object.entries(KINDS))("the focus after a %s", (_name, [Root, Cont
     expect(document.activeElement).toBe(by("card"))
   })
 
-  it("goes back to a menu's button when the menu's entry opened it", async () => {
+  it.each([
+    ["", 0],
+    [", also while the menu still fades", 1000],
+  ])("goes back to a menu's button when the menu's entry opened it%s", async (_when, ms) => {
     function Page() {
       const [open, set] = React.useState(false)
       setOpen = set
@@ -101,6 +112,7 @@ describe.each(Object.entries(KINDS))("the focus after a %s", (_name, [Root, Cont
         </>
       )
     }
+    if (ms > 0) fade(ms)
     await React.act(async () => root.render(<Page />))
     await focus("more")
     await React.act(async () => by("more").click())
@@ -110,7 +122,7 @@ describe.each(Object.entries(KINDS))("the focus after a %s", (_name, [Root, Cont
     await settle()
     expect(document.activeElement).toBe(by("field"))
     await close()
-    expect(by("rename")).toBeNull()
+    expect(by("rename") === null).toBe(ms === 0)
     expect(document.activeElement).toBe(by("more"))
   })
 
@@ -148,6 +160,160 @@ describe.each(Object.entries(KINDS))("the focus after a %s", (_name, [Root, Cont
     expect(document.activeElement).toBe(by("second"))
     await close()
     expect(document.activeElement).toBe(by("card"))
+  })
+
+  it("goes back to a menu's button when the menu empties as its entry opens the window", async () => {
+    function Page() {
+      const [menu, setMenu] = React.useState(false)
+      const [open, set] = React.useState(false)
+      setOpen = set
+      return (
+        <>
+          <button id="older">Older</button>
+          <DropdownMenu open={menu} onOpenChange={setMenu}>
+            <DropdownMenuTrigger id="more">More</DropdownMenuTrigger>
+            <DropdownMenuContent>
+              {menu && (
+                <DropdownMenuItem id="rename" onClick={() => set(true)}>
+                  Rename
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Root open={open} onOpenChange={set}>
+            <Content>
+              <Title>Rename</Title>
+              <input id="field" autoFocus />
+              <button id="save" onClick={() => set(false)}>
+                Save
+              </button>
+            </Content>
+          </Root>
+        </>
+      )
+    }
+    // The menu is still there as the window opens, without the entry.
+    fade(15)
+    await React.act(async () => root.render(<Page />))
+    await focus("older")
+    await focus("more")
+    await React.act(async () => by("more").click())
+    await settle()
+    await focus("rename")
+    await React.act(async () => by("rename").click())
+    await settle()
+    expect(document.activeElement).toBe(by("field"))
+    // By the mouse: the button takes the focus on the press.
+    await focus("save")
+    await React.act(async () => by("save").click())
+    for (let i = 0; by("save") && i < 40; i++) await settle()
+    expect(by("save")).toBeNull()
+    expect(document.activeElement).toBe(by("more"))
+  })
+
+  it("goes back to a menu's button when an entry of its second menu opened the window", async () => {
+    function Page() {
+      const [open, set] = React.useState(false)
+      setOpen = set
+      return (
+        <>
+          <DropdownMenu>
+            <DropdownMenuTrigger id="more">More</DropdownMenuTrigger>
+            <DropdownMenuContent>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger id="move">Move to</DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  <DropdownMenuItem id="new" onClick={() => set(true)}>
+                    New group
+                  </DropdownMenuItem>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <Root open={open} onOpenChange={set}>
+            <Content>
+              <Title>New group</Title>
+              <input id="field" autoFocus />
+            </Content>
+          </Root>
+        </>
+      )
+    }
+    await React.act(async () => root.render(<Page />))
+    await focus("more")
+    await React.act(async () => by("more").click())
+    await settle()
+    await focus("move")
+    await React.act(async () => by("move").click())
+    await settle()
+    await focus("new")
+    await React.act(async () => by("new").click())
+    await settle()
+    expect(document.activeElement).toBe(by("field"))
+    await close()
+    expect(document.activeElement).toBe(by("more"))
+  })
+
+  it("rests on the list when the row that opened it is gone, not on an older button", async () => {
+    let remove!: () => void
+    function Page() {
+      const [open, set] = React.useState(false)
+      const [row, setRow] = React.useState(true)
+      setOpen = set
+      remove = () => setRow(false)
+      return (
+        <>
+          <button id="older">Older</button>
+          <ul id="list">
+            {row && (
+              <li>
+                <button id="card">Delete</button>
+              </li>
+            )}
+            <li>
+              <button id="next">Next</button>
+            </li>
+          </ul>
+          <Root open={open} onOpenChange={set}>
+            <Content>
+              <Title>Delete?</Title>
+              <button>Delete</button>
+            </Content>
+          </Root>
+        </>
+      )
+    }
+    await React.act(async () => root.render(<Page />))
+    await focus("older")
+    await focus("card")
+    await React.act(async () => setOpen(true))
+    await settle()
+    await React.act(async () => {
+      remove()
+      setOpen(false)
+    })
+    await settle()
+    expect(document.activeElement).toBe(by("list"))
+    // Only as long as it has the focus.
+    await focus("next")
+    expect(by("list").hasAttribute("tabindex")).toBe(false)
+    expect(by("list").getAttribute("style") ?? "").toBe("")
+  })
+
+  it("has the focus back while the window still fades, and a held key runs nothing there", async () => {
+    await open(true)
+    fade(1000)
+    await close()
+    expect(by("field")).not.toBeNull()
+    expect(document.activeElement).toBe(by("card"))
+    const press = (repeat: boolean) => {
+      const key = new KeyboardEvent("keydown", { key: "Enter", repeat, bubbles: true, cancelable: true })
+      by("card").dispatchEvent(key)
+      return key.defaultPrevented
+    }
+    expect([press(true), press(true)]).toEqual([true, true])
+    expect(press(false), "pressed again").toBe(false)
+    expect(press(true), "and held").toBe(false)
   })
 
   it.each([true, false])("stays with what has taken it since (a card had it: %s)", async (card) => {

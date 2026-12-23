@@ -67,7 +67,7 @@ function DialogContent(
   const blockScrollRef = useBlockScroll()
   const modalStackRef = useModalStack(overlayRef, !isCommand)
   const composedRef = useComposedRefs(popupRef, ref, blockScrollRef, modalStackRef)
-  const { finalFocus, note } = useReturnFocus(popupRef)
+  const { render, finalFocus } = useReturnFocus(popupRef)
   return (
     <DialogPortal>
       <DialogOverlay
@@ -83,6 +83,7 @@ function DialogContent(
         data-has-body={hasBody ? "" : undefined}
         data-has-footer={hasFooter ? "" : undefined}
         initialFocus={() => initialFocusOutsideFooter(popupRef.current)}
+        render={render}
         finalFocus={finalFocus}
         className={cn(
           "pk-dialog-content fixed left-1/2 z-50 flex w-full flex-col -translate-x-1/2 outline-none",
@@ -107,7 +108,6 @@ function DialogContent(
             <span className="sr-only">{t.close}</span>
           </DialogPrimitive.Close>
         )}
-        {note}
       </DialogPrimitive.Popup>
     </DialogPortal>
   )

@@ -63,7 +63,7 @@ function AlertDialogContent(
   const blockScrollRef = useBlockScroll()
   const modalStackRef = useModalStack(overlayRef)
   const composedRef = useComposedRefs(popupRef, ref, blockScrollRef, modalStackRef)
-  const { finalFocus, note } = useReturnFocus(popupRef)
+  const { render, finalFocus } = useReturnFocus(popupRef)
   return (
     <AlertDialogPortal>
       <AlertDialogOverlay ref={overlayRef} />
@@ -76,6 +76,7 @@ function AlertDialogContent(
           if (popup && (target === true || target.closest('[data-slot$="-footer"]'))) return popup
           return target
         }}
+        render={render}
         finalFocus={finalFocus}
         data-slot="alert-dialog-content"
         data-size={size}
@@ -88,7 +89,6 @@ function AlertDialogContent(
         {...props}
       >
         {children}
-        {note}
       </AlertDialogPrimitive.Popup>
     </AlertDialogPortal>
   )

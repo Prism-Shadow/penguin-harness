@@ -1,54 +1,153 @@
 import * as React from "react"
 
-type Origin = React.RefObject<HTMLElement | null>
+const IN_MENU = '[role="menu"]'
+const POPUP = `${IN_MENU}, [role="dialog"], [role="alertdialog"]`
+const LEAVING = `${IN_MENU}, [role="dialog"][data-closed], [role="alertdialog"][data-closed]`
+const PORTAL = "[data-base-ui-portal]"
+
+/** Something that had the focus: itself and what it stands in, nearest first, and its window or menu. */
+interface Stand {
+  path: HTMLElement[]
+  popup: Element | null
+}
 
 /** What had the focus before each window and each menu. */
-const origins = new WeakMap<Element, Origin>()
+const origins = new WeakMap<Element, () => Stand | null>()
+
+function standOf(at: Element | null | undefined): Stand | null {
+  if (!(at instanceof HTMLElement) || at === document.body) return null
+  const path = [at]
+  const popup = at.closest(POPUP)
+  // A menu leaves with its entry, and so does what it stands in.
+  if (popup?.matches(IN_MENU)) return { path, popup }
+  for (let up = at.parentElement; up && up !== document.body && !up.matches(PORTAL); up = up.parentElement)
+    path.push(up)
+  return { path, popup }
+}
+
+// Noted as the focus moves: a menu's entry leaves in the moment it opens a window, and nobody can
+// ask it any more where it stood.
+let last: Stand | null = null
+if (typeof document !== "undefined")
+  document.addEventListener("focusin", (event) => (last = standOf(event.target as Element)), true)
+
+/** What has the focus, or had it until it left the page. */
+const present = () => standOf(document.activeElement) ?? (last?.path[0]?.isConnected ? null : last)
+
+/** A place without a key of its own that holds the focus for something that has left it. */
+let resting: HTMLElement | null = null
+
+function focusOn(el: HTMLElement, place: boolean) {
+  if (!el.isConnected || el.closest(LEAVING)) return false
+  const rests = place && !el.hasAttribute("tabindex")
+  if (rests) {
+    el.tabIndex = -1
+    el.style.outline = "none"
+  }
+  el.focus({ preventScroll: true })
+  const has = document.activeElement === el
+  if (rests) {
+    const leave = () => {
+      el.removeAttribute("tabindex")
+      el.style.removeProperty("outline")
+      if (resting === el) resting = null
+    }
+    if (has) el.addEventListener("blur", leave, { once: true })
+    else leave()
+  }
+  if (has && place) resting = el
+  return has
+}
 
 /**
- * Where a dialog, sheet or drawer leaves the focus as it closes: with what had it before. Base UI
- * notes that once the window is on the page, and by then a field with `autoFocus` has the focus, so
- * it would go back to a field that has left together with the window.
+ * The key that closed a window or a menu may still be held: its repeats run nothing where the focus
+ * goes. The button there would open the same menu again, the message box would send.
+ */
+function dropHeldKey() {
+  const heard = (event: KeyboardEvent) => {
+    if (event.type === "keydown" && event.repeat) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      return
+    }
+    window.removeEventListener("keydown", heard, true)
+    window.removeEventListener("keyup", heard, true)
+  }
+  window.addEventListener("keydown", heard, true)
+  window.addEventListener("keyup", heard, true)
+}
+
+/**
+ * Where a dialog, sheet or drawer leaves the focus: with what had it before, from the moment the
+ * window starts to close. Base UI waits until it has faded out, and what a person types until then
+ * goes nowhere. It also notes what had the focus once the window is on the page. By then a field
+ * with `autoFocus` has it, so it would go back to a field that has left together with the window.
  *
- * `finalFocus` is the popup's; `note` stands in it.
+ * What had it may have left as well: a menu's entry, another window's button, a deleted row. Then
+ * it goes to what had it before that menu or window, or to the list the row stood in.
+ *
+ * `render` and `finalFocus` are the popup's.
  */
 function useReturnFocus(popup: React.RefObject<HTMLElement | null>) {
-  const before: Origin = React.useRef(null)
-  const finalFocus = () => {
-    // A menu's entry or another window's button that opened this one has left with it: then what
-    // had the focus before that menu or window.
-    let back = before.current
-    while (back && (!back.isConnected || back.closest('[role="menu"]'))) {
-      const gone = back.closest('[role="menu"], [role="dialog"], [role="alertdialog"]')
-      back = (gone && origins.get(gone)?.current) ?? null
-    }
-    // What has taken the focus since keeps it; a menu or a question opened from this window is in
-    // its portal.
-    const portal = popup.current?.closest("[data-base-ui-portal]")
-    const free = () => {
-      const at = document.activeElement
-      return !at?.isConnected || at === document.body || portal?.contains(at) === true
-    }
-    if (back === null) return free()
+  const before = React.useRef<Stand | null>(null)
+  const giveBack = React.useCallback(() => {
+    // A menu or a question opened from this window is in its portal.
+    const portal = popup.current?.closest(PORTAL)
     // After the commit: in it, the next window's field may get the focus.
     queueMicrotask(() => {
-      if (free()) back.focus({ preventScroll: true })
+      const at = document.activeElement
+      // What has taken the focus since keeps it.
+      if (at?.isConnected && at !== document.body && at !== resting && !portal?.contains(at)) return
+      const tried = new Set<Stand>()
+      let to = before.current
+      while (to && !tried.has(to)) {
+        if (to.path.some((el, i) => focusOn(el, i > 0))) return
+        tried.add(to)
+        to = (to.popup && origins.get(to.popup)?.()) ?? null
+      }
     })
-    return false
+  }, [popup])
+  return {
+    render: (props: React.ComponentProps<"div">, state: { open: boolean }) => (
+      <WindowPopup {...props} open={state.open} popup={popup} before={before} giveBack={giveBack} />
+    ),
+    // As the popup leaves the page, for what has left since the above.
+    finalFocus: () => {
+      giveBack()
+      return false
+    },
   }
-  return { finalFocus, note: <NoteFocus popup={popup} before={before} /> }
 }
 
-function NoteFocus({ popup, before }: { popup: React.RefObject<HTMLElement | null>; before: Origin }) {
+function WindowPopup({
+  open,
+  popup,
+  before,
+  giveBack,
+  ...props
+}: React.ComponentProps<"div"> & {
+  open: boolean
+  popup: React.RefObject<HTMLElement | null>
+  before: React.RefObject<Stand | null>
+  giveBack: () => void
+}) {
   // Runs before React gives a field its `autoFocus`; a layout effect runs after.
   React.useInsertionEffect(() => {
-    const at = document.activeElement
-    before.current = at instanceof HTMLElement && at !== document.body ? at : null
+    before.current = present()
   }, [before])
-  React.useEffect(() => {
-    if (popup.current) origins.set(popup.current, before)
+  React.useLayoutEffect(() => {
+    const el = popup.current
+    if (!el) return
+    // Safari gives a pressed button no focus.
+    if (el.id) before.current ??= standOf(document.querySelector(`[aria-controls="${el.id}"]`))
+    origins.set(el, () => before.current)
   }, [popup, before])
-  return null
+  React.useLayoutEffect(() => {
+    if (open) return
+    dropHeldKey()
+    giveBack()
+  }, [open, giveBack])
+  return <div {...props} />
 }
 
-export { origins, useReturnFocus }
+export { dropHeldKey, origins, standOf, useReturnFocus, type Stand }
