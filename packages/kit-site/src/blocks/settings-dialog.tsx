@@ -157,7 +157,7 @@ export default function SettingsDialog() {
           <SettingsIcon />
           {t.open}
         </DialogTrigger>
-        <DialogContent ref={popupRef} initialFocus={popupRef} tabIndex={-1} className="flex h-[calc(100svh-2rem)] sm:h-[min(40rem,calc(100svh-2rem))] flex-col gap-0 overflow-hidden p-0 [--dialog-pad:--spacing(4)] [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:max-w-4xl md:flex-row">
+        <DialogContent ref={popupRef} initialFocus={popupRef} tabIndex={-1} className="flex h-[calc(100svh-2rem)] sm:h-[min(40rem,calc(100svh-2rem))] flex-col gap-0 overflow-hidden p-0 [--dialog-pad:--spacing(4)] [--dialog-top:--spacing(4)] [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:max-w-4xl md:flex-row">
           <DialogTitle className="sr-only">{t.title}</DialogTitle>
           <nav
             aria-label={t.nav}

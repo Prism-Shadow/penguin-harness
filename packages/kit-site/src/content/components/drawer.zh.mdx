@@ -100,7 +100,7 @@ Drawer
 <DrawerContent className="data-[swipe-axis=y]:max-h-[50vh] data-[swipe-axis=x]:w-96">...</DrawerContent>
 ```
 
-把头部和底部栏之间的内容放进 `DrawerBody`。它与两者各隔 16px；内容比抽屉高时，只有它滚动：头部和底部栏留在原位，还能滚动的那一侧边缘渐隐，键盘用户可以用 Tab 聚焦它再滚动。
+把头部和底部栏之间的内容放进 `DrawerBody`。它与两者各隔 16px；内容比抽屉高时，只有它滚动：头部和底部栏留在原位，哪一侧还有内容，哪一侧就有一条细线，键盘用户可以用 Tab 聚焦它再滚动。
 
 ```tsx
 <DrawerContent>

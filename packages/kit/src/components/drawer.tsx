@@ -192,7 +192,7 @@ function DrawerHeader({ className, ...props }: React.ComponentProps<"div">) {
 
 /**
  * The part of a drawer between its header and its footer: 16px from each, and the one part that
- * scrolls when the content is taller than the drawer. It fades the edge it can scroll toward, and
+ * scrolls when the content is taller than the drawer. A hairline marks an edge that hides content, and
  * while it overflows it is a tab stop, so the keyboard can scroll it.
  */
 function DrawerBody({ className, ref, ...props }: React.ComponentProps<"div">) {

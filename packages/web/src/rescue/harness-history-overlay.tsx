@@ -319,7 +319,7 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
     >
       {/* 12px off every edge (the top one below the title-bar band): enough to read as a layer
           over the app, not a page of it. */}
-      <DialogContent className="top-[calc(var(--window-band-height,0px)+0.75rem)] bottom-3 left-3 right-3 flex h-auto max-h-none w-auto max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden p-0 [--dialog-pad:--spacing(4)] sm:max-w-none">
+      <DialogContent className="top-[calc(var(--window-band-height,0px)+0.75rem)] bottom-3 left-3 right-3 flex h-auto max-h-none w-auto max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden p-0 [--dialog-pad:--spacing(4)] [--dialog-top:--spacing(4)] sm:max-w-none">
         <DialogHeader className="border-b border-border px-5 py-3 pe-12">
           <DialogTitle>{t.title}</DialogTitle>
           <DialogDescription>{t.pageDesc}</DialogDescription>

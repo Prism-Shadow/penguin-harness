@@ -6,6 +6,7 @@ import { useBlockScroll } from "../lib/block-scroll"
 import { hasChildElement, useAncestorFlag, useModalStack } from "../lib/dom-flag"
 import { initialFocusOutsideFooter } from "../lib/focus"
 import { useReturnFocus } from "../lib/return-focus"
+import { useStackRow } from "../lib/stack-row"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -117,12 +118,13 @@ function AlertDialogFooter(allProps: React.ComponentProps<"div">) {
   const footerRef = React.useRef<HTMLDivElement>(null)
   const composedRef = useComposedRefs(footerRef, ref)
   useAncestorFlag(footerRef, '[data-slot="alert-dialog-content"]', "data-has-footer")
+  useStackRow(footerRef)
   return (
     <div
       ref={composedRef}
       data-slot="alert-dialog-footer"
       className={cn(
-        "pk-alert-dialog-footer flex flex-col-reverse gap-2 group-data-[size=sm]/alert-dialog-content:grid group-data-[size=sm]/alert-dialog-content:grid-cols-2 sm:flex-row sm:flex-wrap sm:justify-end",
+        "pk-alert-dialog-footer flex flex-col-reverse gap-2 group-data-[size=sm]/alert-dialog-content:grid group-data-[size=sm]/alert-dialog-content:grid-cols-2 sm:flex-row sm:flex-wrap sm:justify-end sm:data-stacked:flex-col-reverse sm:data-stacked:flex-nowrap",
         className
       )}
       {...props}

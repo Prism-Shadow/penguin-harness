@@ -65,7 +65,7 @@ Dialog
 
 Use a `DialogBody` for any dialog with more than about four fields, or with anything that can grow: a list, an expanding section, a fetched result. Put everything between the header and the footer in it. The body is then the one part that scrolls, and the header and the footer stay in place.
 
-The body fades at the edge it can scroll toward. While it overflows it is a tab stop, a region named by the dialog’s title or by your `aria-label`, so keyboard users can scroll it. Without a `DialogBody`, the whole `DialogContent` scrolls, but the header, the footer and the close button still stay on screen: they stick to the top and the bottom while the fields scroll between them.
+A hairline marks an edge of the body that hides content. While it overflows it is a tab stop, a region named by the dialog’s title or by your `aria-label`, so keyboard users can scroll it. Without a `DialogBody`, the whole `DialogContent` scrolls, but the header, the footer and the close button still stay on screen: they stick to the top and the bottom while the fields scroll between them.
 
 A dialog opened over another dialog draws no second scrim. The parent dims instead, so only the child reads as active.
 
@@ -118,7 +118,7 @@ Keep actions visible while the content scrolls. Put the content in a `DialogBody
 
 The footer stands on the dialog's own surface, with no band or line above it. Inside it an `outline` or `secondary` button is a soft fill without a border, so keep `variant="outline"` for Cancel.
 
-Three ordinary buttons fit on one line. On wider screens, buttons that don't fit wrap onto a second line. Add `sm:flex-nowrap` to `DialogFooter` to keep them on one line.
+Three ordinary buttons fit on one line. Where one button doesn't fit, all of them stack at full width, the last one in the markup on top. Add `sm:flex-nowrap` to `DialogFooter` to keep them on one line.
 
 <ComponentPreview name="dialog-sticky-footer" />
 

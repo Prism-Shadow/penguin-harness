@@ -77,7 +77,7 @@ AlertDialog
 
 The footer stands on the dialog's own surface, with no band or line above it. Inside it an `outline` or `secondary` button is a soft fill without a border, so keep `variant="outline"` for Cancel.
 
-Three ordinary buttons fit on one line. On wider screens, buttons that don't fit wrap onto a second line. Add `sm:flex-nowrap` to `AlertDialogFooter` to keep them on one line.
+Three ordinary buttons fit on one line. Where one button doesn't fit, all of them stack at full width, the last one in the markup on top. Add `sm:flex-nowrap` to `AlertDialogFooter` to keep them on one line.
 
 An alert dialog opened from inside a dialog draws no second scrim. The dialog under it dims instead (`--dialog-nested-dim`), so only the alert dialog reads as active. An alert dialog dims the same way under a dialog opened from it.
 

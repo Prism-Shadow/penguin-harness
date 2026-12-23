@@ -58,7 +58,7 @@ Dialog
 
 Use a `DialogBody` for any dialog with more than about four fields, or with anything that can grow: a list, an expanding section, a fetched result. Put everything between the header and the footer in it. The body is then the one part that scrolls, and the header and the footer stay in place.
 
-The body fades at the edge it can scroll toward. While it overflows it is a tab stop, a region named by the dialog’s title or by your `aria-label`, so keyboard users can scroll it. Without a `DialogBody`, the whole `DialogContent` scrolls, but the header, the footer and the close button still stay on screen: they stick to the top and the bottom while the fields scroll between them.
+A hairline marks an edge of the body that hides content. While it overflows it is a tab stop, a region named by the dialog’s title or by your `aria-label`, so keyboard users can scroll it. Without a `DialogBody`, the whole `DialogContent` scrolls, but the header, the footer and the close button still stay on screen: they stick to the top and the bottom while the fields scroll between them.
 
 A dialog opened over another dialog draws no second scrim. The parent dims instead, so only the child reads as active.
 
@@ -130,7 +130,7 @@ AlertDialog
 
 The footer stands on the dialog’s own surface, with no band or line above it. Inside it an `outline` or `secondary` button is a soft fill without a border, so keep `variant="outline"` for Cancel.
 
-Three ordinary buttons fit on one line. On wider screens, buttons that don’t fit wrap onto a second line. Add `sm:flex-nowrap` to `AlertDialogFooter` to keep them on one line.
+Three ordinary buttons fit on one line. Where one button doesn’t fit, all of them stack at full width, the last one in the markup on top. Add `sm:flex-nowrap` to `AlertDialogFooter` to keep them on one line.
 
 An alert dialog opened from inside a dialog draws no second scrim. The dialog under it dims instead (`--dialog-nested-dim`), so only the alert dialog reads as active. An alert dialog dims the same way under a dialog opened from it.
 
@@ -187,7 +187,7 @@ Sheet
 
 A sheet is docked to its edge: flush with it, square, with a hairline on the side that meets the page. It casts a panel’s shadow: `shadow-28`, and `shadow-64` in dark mode.
 
-Put the content between the header and the footer in a `SheetBody` when it can be taller than the sheet. It is then the one part that scrolls: the header and the footer stay, the edge it can scroll toward fades, and keyboard users can tab to it and scroll.
+Put the content between the header and the footer in a `SheetBody` when it can be taller than the sheet. It is then the one part that scrolls: the header and the footer stay, a hairline marks an edge that hides content, and keyboard users can tab to it and scroll.
 
 In a left or right sheet the footer stacks its actions at the sheet’s width. A top or bottom sheet spans the window, so its actions sit in a row at the trailing edge at their own width.
 
