@@ -14,7 +14,8 @@ export function setupModelChoice({
   currentTalk,
   refreshTalk,
 }) {
-  const labels = new Map();
+  /** Each model's name and mark, as the app shows it. */
+  const shown = new Map();
   let defaultModel;
   let thinking = null;
   let startModel = null;
@@ -147,11 +148,11 @@ export function setupModelChoice({
     async function named(ref) {
       if (!ref) return null;
       const k = key(ref);
-      if (!labels.has(k)) {
+      if (!shown.has(k)) {
         const row = await api.getChatModel?.(ref).catch(() => null);
-        labels.set(k, row?.label || ref.modelId);
+        shown.set(k, { label: row?.label || ref.modelId, mark: row?.mark });
       }
-      return { provider: ref.provider, modelId: ref.modelId, label: labels.get(k) };
+      return { provider: ref.provider, modelId: ref.modelId, ...shown.get(k) };
     }
     const [model, pending] = await Promise.all([named(session), named(session.pendingModel)]);
     if (currentDeck() !== deck || currentTalk().sessionId !== id || deck.choiceRead !== revision)
@@ -202,7 +203,7 @@ export function setupModelChoice({
           start ? (startModel ?? defaultModel) : railModelOf(deck),
         );
         if (!choice) return;
-        labels.set(key(choice), label(choice));
+        shown.set(key(choice), { label: label(choice), mark: choice.mark });
       }
       if (start) {
         if (choice) startModel = choice;

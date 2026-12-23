@@ -105,17 +105,18 @@ export function DockScope() {
   // What the tab shows, kept as it changes: a quit or a crash gives no last chance to.
   const app = pair ? pair.app : null;
   const projectId = currentProject?.projectId;
+  const running = useRunningAppRecords();
+  const shortcut = running.find(({ key }) => app?.id === "app:" + key)?.shortcut;
   useLayoutEffect(() => {
-    if (app && scope && projectId) keepDockPage(app, projectId);
-  }, [app, scope, windowKey, projectId]);
+    if (app && scope && projectId) keepDockPage(app, projectId, shortcut);
+  }, [app, scope, windowKey, projectId, shortcut]);
   // A tab brought back by a reload opens its page once it is in front, not before. With a page in
   // each panel the address names one: the other joins it, once the address is free. An app needs it
   // to start from, so the next page waits for the one that is starting. And all wait for their own
   // conversation: the docks and the address go to the next one first, and the one still on screen
   // would get them, and keep the page that no address names.
   const version = useSyncExternalStore(subscribeDock, dockVersion);
-  const running = useRunningAppRecords();
-  const starting = app?.kind === "window" && !running.some(({ key }) => app.id === "app:" + key);
+  const starting = app?.kind === "window" && shortcut === undefined;
   const whole = !!workspace?.exitFullScreen;
   const onScreen = workspace ? panelHost(workspace.layout) : null;
   const theirs = onScreen !== null && onScreen.id === visibleSession?.id;

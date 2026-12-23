@@ -1887,7 +1887,7 @@ export const zh = {
     aiCreateExamples: {
       board: {
         label: "每日待办看板",
-        description: "按状态分列的卡片，可新增、拖动与删除",
+        description: "按状态分列，可新增、拖动与删除",
         prompt:
           "做一个每日待办看板：按「待办 / 进行中 / 已完成」三列放卡片，可以新增、拖动和删除，数据保存在工作台里。",
       },
@@ -2660,14 +2660,14 @@ export const zh = {
       {
         key: "jotting",
         label: "随记 Agent",
-        description: "零碎想法整理成一套 Markdown 文件体系",
+        description: "零碎想法整理成 Markdown 文件",
         prompt:
           "创建一个随记 Agent：我会不断向它发送零碎的想法和只言片语，它要在工作区里把这些内容整理成一套 Markdown 文件体系（按主题建文件、维护一个索引文件、合并重复内容、保留时间线），每次收到内容后回复归档到了哪个文件。",
       },
       {
         key: "finance",
         label: "金融 Copilot",
-        description: "财报、行情与新闻的基本面与估值分析",
+        description: "分析财报、行情、新闻与估值",
         prompt:
           "创建一个金融 Copilot Agent：能读取我提供的财报、行情数据与新闻链接，做基本面与估值分析，用表格与要点输出结论，标注不确定性与数据来源，不给出直接的买卖建议。",
       },
@@ -2688,7 +2688,7 @@ export const zh = {
       {
         key: "report-writer",
         label: "报告写作 Agent",
-        description: "零散材料整理成结构化报告；id 为 report-writer",
+        description: "零散材料成报告；id 为 report-writer",
         prompt:
           "创建一个报告写作 Agent，agent id 用 report-writer：擅长把零散材料整理成结构化的商业或技术报告（摘要、背景、分析、结论与建议），产出 Markdown 文件，并附一份写作检查清单。",
       },
@@ -4005,7 +4005,7 @@ export const zh = {
     showAll: "显示全部",
     /** 删除确认里说明会失去什么。 */
     deleteBody: "任务文件会被删除，之后不再触发。此操作无法撤销。",
-    /** 建议行的按钮：带着这条建议的提示词打开 AI 创建对话框。 */
+    /** 建议卡片的读屏名称的开头（「使用: 每日简报」）：按下即带着这条建议的提示词打开 AI 创建对话框。 */
     useSuggestion: "使用",
     /** The panel's body on the draft page, where no Session exists yet. */
     panelDraftEmpty: "发送第一条消息后即可为这段对话安排定时任务",

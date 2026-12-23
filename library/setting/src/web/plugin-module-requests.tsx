@@ -5,7 +5,7 @@
  * not run and the build does not ship; a built-in module, or one the administrator installed,
  * is recorded here as enabled the moment it is.
  *
- * A row is one line: the plugin's drawing (lib/plugin-drawings.ts) and its name — the plugin library's, else the plugin index's
+ * A row is one line: the plugin's icon, the market's own, and its name — the plugin library's, else the plugin index's
  * (a package of server modules alone, which the library does not list: a sandbox backend, the
  * backup plugin), else its package's name; the list waits for both reads, so a name is drawn
  * once and never changes — then how it stands — waiting, or enabled and
@@ -64,18 +64,13 @@ import {
   acceptPluginModuleRequests,
   usePluginModuleRequests,
   localizedText,
+  PluginIcon,
   S,
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
 import { webLocale } from "@prismshadow/penguin-web-plugin";
-import { contributedSections } from "./contributed-sections";
-import { pluginDrawing } from "./lib/plugin-drawings";
 import { StateMark } from "./plugin-config-parts";
-import { ConfirmDialog, PageIconMark, SettingsRowSkeleton } from "./settings-kit";
-
-/** The drawing the plugin's own Settings page names, as its row in the list of plugins wears it. */
-const glyphOf = (pkg: string) =>
-  contributedSections().find(({ data }) => data.plugin === pkg)?.data.icon;
+import { ConfirmDialog, SettingsRowSkeleton } from "./settings-kit";
 
 /** Waiting rows first, newest first; then decided ones, the latest decision first. */
 function ordered(requests: readonly PluginModuleRequest[]): PluginModuleRequest[] {
@@ -138,7 +133,7 @@ export function PluginModuleRequests({
         if (cancelled) return;
         setLibrary(new Map(res.groups.flatMap((g) => g.plugins).map((p) => [p.name, p])));
       },
-      // Without the library a row names its plugin by its name and draws the puzzle tile.
+      // Without the library a row names its plugin by its name; its icon is ours, or the default.
       () => {
         if (!cancelled) setLibrary(new Map());
       },
@@ -156,7 +151,7 @@ export function PluginModuleRequests({
         if (cancelled) return;
         setIndex(new Map(res.plugins.map((entry) => [entry.name, entry])));
       },
-      // Without the index such a row names its plugin by its name and draws the puzzle tile.
+      // Without the index such a row names its plugin by its name; its icon is ours, or the default.
       () => {
         if (!cancelled) setIndex(new Map());
       },
@@ -289,7 +284,10 @@ export function PluginModuleRequests({
                 return (
                   <Item key={row.package} role="listitem" size="sm">
                     <ItemMedia variant="icon">
-                      <PageIconMark name={pluginDrawing(row.package, glyphOf(row.package))} />
+                      <PluginIcon
+                        plugin={{ ...displayOf(row), package: row.package }}
+                        size="fill"
+                      />
                     </ItemMedia>
                     <ItemContent className="min-w-0">
                       <ItemTitle className="flex-wrap font-normal">
