@@ -5974,8 +5974,10 @@ export const zh = {
     contextPartToolRequests: "工具请求",
     contextPartToolResults: "工具结果",
     contextTopTools: "工具用量 Top 5",
-    /** Under the bar: the model window the bar is scaled to. */
-    contextWindowIs: (n: string): string => `最大上下文 ${n}`,
+    contextFree: "剩余空间",
+    contextNoToolTraffic: "本轮上下文没有工具调用",
+    /** On the panel's first line: where the figures come from. */
+    contextEstimateHint: "总量由模型服务回报，各部分按字数估算",
     contextTopToolsHint: "按每个工具的调用与结果所占上下文排序（工具定义计入「工具定义」一项）",
     contextTopFiles: "文件用量 Top 5",
     contextTopFilesHint:
@@ -5988,12 +5990,13 @@ export const zh = {
     contextUnknownHint: "刚压缩过，占用待下次请求回报，届时才能给出构成",
     contextBreakdownEmpty: "当前上下文还没有可统计的内容",
     contextBreakdownFailed: "读取上下文构成失败",
-    /** The dashed cutter on the panel's bar: its accessible name, and its tooltip naming the threshold it stands on. */
-    contextThresholdCutter: "压缩阈值",
-    contextThresholdHover: (n: string): string => `压缩阈值 ${n}（拖动可调整）`,
-    /** Tooltip of the hatched stretch of the bar past the cutter: room the model has, unusable before compaction fires. */
-    contextBeyondThreshold: "压缩阈值之上的空间：压缩会先触发，这部分暂时用不到",
-    /** Confirmation for a dragged (or arrowed) threshold: dialog name, body (agent name + the threshold being replaced), the editable field and its rejection, the note when the model window will cut the typed value down, and the toast on success. */
+    /** The panel's two rows under the bar: where compaction starts (a menu), and the model's window. */
+    contextThreshold: "压缩阈值",
+    contextThresholdOff: "已关闭",
+    contextThresholdMax: "模型上限",
+    contextThresholdOther: "其他值…",
+    contextWindow: "最大上下文",
+    /** Confirmation for a threshold picked in the menu: dialog name, body (agent name + the threshold being replaced), the editable field and its rejection, the note when the model window will cut the typed value down, and the toast on success. */
     contextThresholdTitle: "修改压缩阈值",
     contextThresholdBody: (agentName: string, old: string): string =>
       `把 ${agentName} 的压缩阈值从 ${old} 改为下面的值？立即生效，包括正在进行的对话。`,

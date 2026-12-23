@@ -29,12 +29,13 @@ describe("card elevation", () => {
 })
 
 // WCAG 1.4.11: a file icon is a graphic that has to reach 3:1. chart-2, chart-3 and chart-5 miss
-// it in light or dark (R1-b-008), so the colour variant uses chart-1 and chart-4 only.
+// it in light or dark (R1-b-008), and a kind takes no step of a ramp: the colours for kinds all
+// reach it.
 describe("file icon colours", () => {
-  it("use only the chart steps that reach 3:1 in both modes", () => {
-    const steps = [...rule(".pk-file-icon-variant-color").join(" ").matchAll(/text-chart-(\d)/g)].map((m) => m[1])
-    expect(steps.length).toBeGreaterThan(0)
-    expect(new Set(steps)).toEqual(new Set(["1", "4"]))
+  it("come from the palette for kinds", () => {
+    const classes = rule(".pk-file-icon-variant-color").join(" ")
+    expect(classes).toMatch(/text-kind-\d/)
+    expect(classes).not.toContain("text-chart-")
   })
 })
 
@@ -65,7 +66,8 @@ const style = (name: string) => readFileSync(fileURLToPath(new URL(`../src/style
 describe("theme-pack bridge", () => {
   const declared = [...style("theme-pack.css").matchAll(/^\s*(--[\w-]+)\s*:/gm)].map((m) => m[1])
 
-  it.each(["--ring", "--sidebar-ring", "--overlay", "--chart-1", "--chart-2", "--chart-3", "--chart-4", "--chart-5"])(
+  const kinds = [1, 2, 3, 4, 5, 6, 7].map((n) => `--kind-${n}`)
+  it.each(["--ring", "--sidebar-ring", "--overlay", "--chart-1", "--chart-2", "--chart-3", "--chart-4", "--chart-5", ...kinds])(
     "does not map %s",
     (token) => {
       expect(declared).not.toContain(token)

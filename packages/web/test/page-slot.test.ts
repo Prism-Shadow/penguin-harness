@@ -8,6 +8,10 @@
  * When an app opened there takes its place, or the panel is put away,
  * Then App Center fades out where it stood and in its size, also while the window is resized, and
  * a page that comes back in full meanwhile fills the page area at once.
+ *
+ * Given a conversation beside an app that is being worked in,
+ * When the edge between them is pressed to size them,
+ * Then the app stays the page at work; a press in the conversation makes that the one.
  */
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -43,6 +47,7 @@ const resizeWindow = (next: typeof panel) =>
   });
 
 /** The page area with `docked` in the panel beside the conversation, or `full` alone. */
+const worksIn = vi.fn();
 const area = (docked: OpenPage | null, full: OpenPage = chat) => {
   const visible = docked ? [chat.id, docked.id] : [full.id];
   const layout: PageLayout = {
@@ -53,7 +58,7 @@ const area = (docked: OpenPage | null, full: OpenPage = chat) => {
     minimized: [],
   };
   const current = docked ? chat : full;
-  const workspace = { layout, current, focus: () => {} } as unknown as Workspace;
+  const workspace = { layout, current, focus: worksIn } as unknown as Workspace;
   return h(
     PageWorkspaceContext.Provider,
     { value: workspace },
@@ -152,4 +157,18 @@ it("fills the page area at once when it comes back in full before its fade has e
   await rerender(area(null, apps));
   expect(slot(apps).dataset["pane"]).toBe("full");
   expect(place(apps)).toEqual(FILLS);
+});
+
+it("keeps the page at work when the edge between two is pressed", async () => {
+  await mount(area(board));
+  const edge = document.createElement("div");
+  edge.setAttribute("role", "separator");
+  edge.tabIndex = 0;
+  slot(chat).append(edge);
+  worksIn.mockClear();
+  edge.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  edge.focus();
+  expect(worksIn).not.toHaveBeenCalled();
+  slot(chat).dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  expect(worksIn).toHaveBeenCalledWith(chat);
 });
