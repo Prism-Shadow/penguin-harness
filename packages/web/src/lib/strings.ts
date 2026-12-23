@@ -1384,7 +1384,11 @@ export const zh = {
     trayIcon: "托盘图标",
     trayIconInfo:
       "关闭后，关窗不再收进托盘：macOS 上应用留在 Dock，Windows 和 Linux 上关窗即退出。",
-    currencyInfo: "价格显示币种；存储始终为美元。",
+    currencyFollowLanguage: "跟随语言",
+    currencyInfo: "跟随语言时，中文界面显示人民币，英文界面显示美元。价格始终以美元存储。",
+    sendShortcut: "发送消息",
+    sendShortcutInfo: (modified: string) =>
+      `选用 ${modified} 后，单按 Enter 即可换行。Shift+Enter 始终换行。`,
     /** Personal company-mode switch (general page) and the admin master switch (its own server page). */
     companyModeTitle: "公司模式",
     companyModePersonal: "公司模式",
@@ -3353,22 +3357,24 @@ export const zh = {
       `已检测为 ${protocol}，base URL 已整理为 ${url}`,
     /** The ONE failure toast: 所有失败情形共用，只讲用户能动手改的两件事。 */
     detectFailedBody: "无法检测接口协议，请检查 API 密钥与 base URL。",
-    /** The vision probe learned nothing (auth, network, an unrelated 400): not a protocol problem, so it must not send the reader to the key or the URL. */
-    detectVisionFailed: "无法判断该模型是否接受图片输入，视觉保持不变",
     /** 保存时检测无结果：按兼容协议继续保存。 */
     detectFellBack: "未检测到协议，已按 OpenAI Chat Completions 保存",
     /** Add-dialog note for custom / user-defined groups (protocol selectable): replaces the fixed-OpenAI wording. */
     addProtocolHintDetect:
       "在 base URL 输入框右端选择协议。「检测协议」支持 OpenAI Responses、Anthropic Messages、OpenAI Chat Completions 和 Google GenAI。请手动选择 MMSP。未选协议时，保存会先运行检测。",
-    /** Switch label only — the dialog carries no explanation text for it (per owner). */
     vision: "支持视觉",
-    /** Detect action beside the vision switch. */
-    detectVision: "检测",
-    detectingVision: "测试中…",
-    detectVisionHint: "发送一张极小的测试图片，判断该模型是否接受图片输入（会消耗 API 密钥额度）",
-    detectVisionNeedsId: "请先填写模型 id，再进行检测。",
-    detectVisionOk: "该模型接受图片输入，已开启视觉",
-    detectVisionNo: "该模型不接受图片输入，视觉保持关闭",
+    audioInput: "音频输入",
+    detectInput: "检测",
+    detectVision: "检测视觉支持",
+    detectAudio: "检测音频输入",
+    detectInputHint: "每次检测会发送一张合成图片或一段合成音频，服务商可能会收取费用。",
+    detectInputNeedsId: "请先填写模型 ID，再检测输入能力。",
+    detectVisionOk: "该模型接受图片输入，已开启视觉。",
+    detectVisionNo: "该模型不接受图片输入，视觉已关闭。",
+    detectVisionFailed: "无法判断该模型是否接受图片输入，视觉设置保持不变。",
+    detectAudioOk: "检测通过，已开启音频输入。",
+    detectAudioNo: "当前连接不支持音频输入，已关闭此选项。",
+    detectAudioFailed: "无法判断该模型是否接受音频输入，音频输入设置保持不变。",
     /** Shown only while the vision switch is OFF: images are then read via the configured vision proxy model (read_file hands them to it). */
     visionOffProxyHint: "使用视觉代理模型读图",
     /** Field label for the per-model thinking-level override in the dialog's details: which of the model's levels the thinking pickers list. */
@@ -3402,6 +3408,8 @@ export const zh = {
     /** Badge on a model row whose fast mode is on: a standing premium-billing choice should be visible without opening the dialog. */
     fastModeBadge: "快速",
     visionBadge: "视觉",
+    /** Badge on a model that supports audio input (PRFC-0041). */
+    audioBadge: "音频",
     /** Light-yellow badge on zero-cost models (all three price buckets 0, e.g. the :free variants and openrouter/free). */
     freeBadge: "免费",
     /**
@@ -3557,15 +3565,12 @@ export const zh = {
     disconnectConfirm: (label: string): string =>
       `断开 ${label}？将删除分组密钥；使用分组密钥的模型将无法调用，单独设置了密钥的模型不受影响。`,
     disconnected: (label: string): string => `已断开 ${label}`,
-    /**
-     * The question after connecting TokenDance or Penguin Go, when the Project's default model is
-     * in another group (`current`, modelInGroup's answer) or unset: make that group's DeepSeek
-     * V4.1 Flash (`model`, its name alone) the default? The unset case's dialog name is
-     * confirmDefaultTitle.
-     */
+    /** A connection offer names the current and proposed defaults with their groups. */
     connectDefaultSwitchTitle: "更换默认模型",
-    connectDefaultOffer: (group: string, current: string, model: string): string =>
-      `已连接 ${group}。当前默认模型 ${current} 不在这个分组里，要换成 ${model}吗？更换后，新建的 Session 将默认使用它。`,
+    connectDefaultOffer: (current: string, model: string): string =>
+      `新对话的默认模型要从 ${current}换成 ${model}吗？`,
+    connectDefaultTools: (group: string): string =>
+      `语音识别、语音合成、网页搜索和网页读取也会切换到 ${group} 可用的 DeepSeek 模型。`,
     connectDefaultOfferUnset: (group: string, model: string): string =>
       `已连接 ${group}。要把 ${model} 设为默认模型吗？新建的 Session 将默认使用它。`,
     connectDefaultSwitch: "更换",
@@ -5890,6 +5895,21 @@ export const zh = {
     toolImageAlt: "工具输出的图片",
     imagesAsPathHint:
       "当前模型不支持直接查看图片：发送时图片将保存到会话临时目录，以文件路径转交（模型经 read_file 查看）",
+    /** Shown while an audio file is attached on a model without audio input (PRFC-0041). */
+    audioAsFileHint: "当前模型不支持音频输入。音频将作为文件交给 Agent。",
+    /** The "+" menu's record entry (PRFC-0041): its label, its description, and the description that replaces it (entry disabled) when the model cannot hear audio. */
+    uploadRecording: "上传录音",
+    recordAudio: "录音",
+    uploadFileAudioDesc: "可附加文件和 WAV、MP3 音频",
+    recordAudioDesc: "录制一段语音，发送前可以试听",
+    recordAudioUnsupported: "当前模型不支持音频输入",
+    /** The cancel control of a running clip recording. */
+    cancelRecording: "取消录音",
+    /** Toast when the browser refuses the microphone for a clip recording. */
+    recordDenied: "请在浏览器或系统设置中允许使用麦克风，才能录音。",
+    /** Play / pause on an audio tile. */
+    playAudio: "播放",
+    pauseAudio: "暂停",
     infoPanel: "会话信息",
     sessionStats: "统计",
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */
@@ -6120,6 +6140,7 @@ export const zh = {
     removeImage: "移除图片",
     /** File summary card at the end of a message (Codex-style): title, inline preview action, and collapsed row. */
     filesInMessage: (n: number) => `${n} 个文件`,
+    audioInMessage: (n: number) => `${n} 段音频`,
     imagesInMessage: (n: number) => `${n} 张图片`,
     openPreview: "点击预览",
     showMoreFiles: (n: number) => `显示其余 ${n} 个文件`,

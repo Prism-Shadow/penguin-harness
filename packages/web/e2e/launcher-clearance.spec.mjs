@@ -1,6 +1,8 @@
 /**
- * The floating dock launcher (the 「快捷方式」 / "Shortcuts" ball on the conversation's right edge)
- * never covers the conversation:
+ * The floating dock launcher (the "Shortcuts" ball on the conversation's right edge)
+ * stays clear of the conversation controls:
+ * - on a phone, Edit on an interrupted turn stays clear of the launcher and its caption,
+ *   including after it puts the message back in the composer;
  * - at 1024, 1280 and 1440 wide, in Chinese and in English, neither the ball nor the caption
  *   under it intersects the transcript's column, a pending approval card, a wide table's
  *   scroller, the user's bubble or the composer — the column keeps a right gutter for the ball
@@ -165,3 +167,29 @@ for (const lang of ["zh", "en"]) {
       .toBe(true);
   });
 }
+
+test("Edit stays clear of the phone launcher after restoring an interrupted message", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openSession(page, "launcheredit", "en");
+  const input = page.getByPlaceholder(COPY.en.placeholder);
+  await input.fill(PROMPT);
+  await input.press("Enter");
+  await expect(page.getByRole("button", { name: COPY.en.allow, exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+
+  const edit = page.getByRole("button", { name: "Edit", exact: true });
+  const ball = page.getByTestId("dock-launcher-ball");
+  await expect(ball).toBeVisible();
+  await expect(edit).toBeEnabled();
+  await edit.click();
+  await expect(input).toHaveValue(PROMPT);
+  await expect(edit).toBeEnabled();
+
+  // The launcher can be dragged to any height along the right edge.
+  const button = await edit.boundingBox();
+  const launcher = await ball.boundingBox();
+  const caption = await ball.locator("span.ui-glass").boundingBox();
+  expect(button.x + button.width).toBeLessThanOrEqual(Math.min(launcher.x, caption.x));
+});

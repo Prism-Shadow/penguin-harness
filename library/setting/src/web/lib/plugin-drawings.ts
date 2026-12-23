@@ -10,7 +10,8 @@
 const DRAWINGS: Readonly<Record<string, string>> = {
   "agent-company": "company",
   "agent-development": "bot",
-  "agent-state-git": "gitBranch",
+  "agent-state-gitcl": "terminal",
+  "agent-state-gix": "gitBranch",
   backup: "backup",
   "browser-automation": "appWindow",
   "computer-use": "pointer",

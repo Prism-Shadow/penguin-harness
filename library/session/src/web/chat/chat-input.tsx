@@ -1350,6 +1350,8 @@ export function ChatInput({
   onLeaveTray?: (tray: AttachmentTray) => boolean;
   /** Whether the current model supports image input (models config's vision; assumed supported by default). */
   vision: boolean;
+  /** Whether the current model hears audio (as the server reports it, PRFC-0041). */
+  audio?: boolean;
   /** Null while it is not known yet (a draft whose server has not answered): no level is drawn. */
   approvalMode: ApprovalMode | null;
   /**

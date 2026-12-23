@@ -27,6 +27,7 @@
  *   that skill and clears the input box (without sending).
  */
 import { test, expect } from "@playwright/test";
+import { pluginArtOf } from "../../ui/src/components/icons/app-tile-icon/app-art-registry.ts";
 import { provisionAndLogin } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -169,12 +170,12 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   await allTab.click();
   await expect(card("default-rsi-toolkit")).toBeVisible();
 
-  // The install guide, from the detail's Install on Agent: its location lists each Agent; the
+  // The install guide, from the detail's Install: its location lists each Agent; the
   // default one already carries the plugin, so the helper is the choice.
   await facts.locator("[data-store-open]").click();
   const detailOf = page.getByRole("dialog").first();
-  await page.getByRole("button", { name: "安装到 Agent data-analysis" }).click();
-  const guide = page.getByRole("dialog", { name: "安装 数据分析" });
+  await detailOf.getByRole("button", { name: "安装 data-analysis", exact: true }).click();
+  const guide = page.getByRole("dialog", { name: "安装数据分析", exact: true });
   await guide.locator("[data-guide-change]").click();
   const defaultRow = guide.getByRole("radio", { name: "General Agent", exact: true });
   await expect(defaultRow).toBeDisabled();
@@ -192,15 +193,18 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
     })
     .toContain("data-analysis");
   // The detail's 「已安装到」 lists it; an explicit confirmation removes only that Agent's copy.
-  const uninstallHelper = detailOf.getByRole("button", { name: "卸载 Helper Agent" });
+  const uninstallHelper = detailOf.getByRole("button", {
+    name: "从 Agent 移除 · Helper Agent",
+    exact: true,
+  });
   await expect(uninstallHelper).toBeVisible();
   await uninstallHelper.click();
-  const uninstall = page.getByRole("dialog", { name: "卸载 数据分析" });
-  await uninstall.getByRole("button", { name: "卸载", exact: true }).click();
+  const uninstall = page.getByRole("dialog", { name: "从 Agent 移除数据分析", exact: true });
+  await uninstall.getByRole("button", { name: "从 Agent 移除", exact: true }).click();
   await uninstall.getByRole("button", { name: "完成", exact: true }).click();
   await expect(uninstallHelper).toHaveCount(0);
   // The location's last choice, 「新建空白 Agent」: the install creates it, carrying the plugin.
-  await page.getByRole("button", { name: "安装到 Agent data-analysis" }).click();
+  await detailOf.getByRole("button", { name: "安装 data-analysis", exact: true }).click();
   await guide.locator("[data-guide-change]").click();
   await guide.getByRole("radio", { name: "新建空白 Agent", exact: true }).check();
   await guide.locator("[data-guide-install]").click();
@@ -220,6 +224,18 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   // Escape closes the detail.
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  // The API queues deletion with 202. Wait for it to finish, then refresh the market
+  // after the out-of-band change so Open has exactly one eligible Agent.
+  await expect
+    .poll(async () =>
+      (
+        await page.request.get(`${BASE}/api/projects/${projectId}/agents/data_analysis/skills`)
+      ).status(),
+    )
+    .toBe(404);
+  await page.reload();
+  await expect(facts.locator("[data-store-meta]")).toContainText("1 个 Agent 在用");
 
   // —— Quick invoke: navigates to /chat/new (default_agent), prefilling the invoke text + preselecting that skill ——
   // Open on a plugin with no workbench starts a chat with the Agent that has it, its example

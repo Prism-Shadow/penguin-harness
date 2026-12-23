@@ -7,7 +7,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { closedShape } from "@prismshadow/penguin-core/kernel";
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
-import type { Reassembly } from "../src/hmr/capabilities.js";
 import ifaceTable from "../src/ifaces.json" with { type: "json" };
 import {
   MACHINE_SESSION_IFACE,
@@ -17,10 +16,9 @@ import {
 import { createTestApp } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
-/** Re-assembles whichever App is current — the fixture's tree is the first generation's only. */
-async function reassemble(t: TestApp): Promise<boolean> {
-  const instance = await t.deps.hmr.ensure();
-  return instance.api.business()!.api<Reassembly>("RuntimeModule", "Reassembly").reassemble();
+/** Re-assembles whichever App is current through the host shell. */
+function reassemble(t: TestApp): Promise<boolean> {
+  return t.reload();
 }
 
 describe("the machine sessions across a swap", () => {

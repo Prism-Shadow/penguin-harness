@@ -9,7 +9,7 @@
  * through the shared Escape-layer stack like every other overlay's, so a lightbox opened from
  * inside a dialog closes alone and leaves the dialog up.
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useUiStrings } from "../../../strings";
 import { CloseIcon } from "../../icons/marks/marks";
@@ -22,11 +22,14 @@ export interface LightboxProps {
   onClose: () => void;
   /** The close glyph's accessible name; defaults to the interface's word for "close". */
   closeLabel?: string;
+  /** Shown inside the same closable overlay if the full-size image fails. */
+  errorContent?: ReactNode;
 }
 
-export function Lightbox({ open, src, alt, onClose, closeLabel }: LightboxProps) {
+export function Lightbox({ open, src, alt, onClose, closeLabel, errorContent }: LightboxProps) {
   const strings = useUiStrings();
   const [aspectRatio, setAspectRatio] = useState<number | null>(null);
+  const [failed, setFailed] = useState<string>();
   useEscLayer(open, onClose);
 
   if (!open) return null;
@@ -49,18 +52,23 @@ export function Lightbox({ open, src, alt, onClose, closeLabel }: LightboxProps)
         >
           <CloseIcon />
         </button>
-        <img
-          src={src}
-          alt={alt}
-          onLoad={(event) => {
-            const image = event.currentTarget;
-            setAspectRatio(image.naturalWidth / image.naturalHeight);
-          }}
-          // Resolve both viewport limits to a width before the frame shrink-wraps the image.
-          // SVGs with missing or percentage dimensions cannot size that frame on their own.
-          style={aspectRatio === null ? undefined : { width: `min(88vw, ${85 * aspectRatio}vh)` }}
-          className="max-h-[85vh] max-w-[88vw] rounded-lg border border-line bg-surface"
-        />
+        {failed === src && errorContent != null ? (
+          errorContent
+        ) : (
+          <img
+            src={src}
+            alt={alt}
+            onError={errorContent != null ? () => setFailed(src) : undefined}
+            onLoad={(event) => {
+              const image = event.currentTarget;
+              setAspectRatio(image.naturalWidth / image.naturalHeight);
+            }}
+            // Resolve both viewport limits to a width before the frame shrink-wraps the image.
+            // SVGs with missing or percentage dimensions cannot size that frame on their own.
+            style={aspectRatio === null ? undefined : { width: `min(88vw, ${85 * aspectRatio}vh)` }}
+            className="max-h-[85vh] max-w-[88vw] rounded-lg border border-line bg-surface"
+          />
+        )}
       </div>
     </div>,
     document.body,

@@ -47,7 +47,6 @@ export function cmdQuote(value: string): string {
 
 /**
  * How to reach a machine over ssh, as the transport reads it.
- * @pinnedKey "@prismshadow/penguin-server#RemoteTarget"
  */
 export interface RemoteTarget {
   /** Alias as written in ~/.ssh/config — what the user picked. */
@@ -71,7 +70,7 @@ export interface RemoteTarget {
 /**
  * How a machine that signs in with a password gets it to ssh.
  */
-@Interface("@prismshadow/penguin-server#PasswordLogin")
+@Interface()
 export abstract class PasswordLogin {
   /** The askpass helper: prints the password ssh's child environment carries. Holds no secret. */
   abstract get askpass(): string;

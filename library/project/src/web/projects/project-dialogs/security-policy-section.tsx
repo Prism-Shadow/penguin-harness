@@ -1,9 +1,9 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
-import type { CommandPolicyDto } from "@prismshadow/penguin-server/api";
 import type {
   CommandPolicyActionDto,
+  CommandPolicyDto,
   CommandPolicyRuleDto,
-} from "@prismshadow/penguin-library-machine/contract";
+} from "@prismshadow/penguin-server/api";
 import {
   Alert,
   AlertDescription,

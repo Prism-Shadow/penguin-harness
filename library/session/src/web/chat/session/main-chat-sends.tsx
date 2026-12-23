@@ -504,6 +504,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
       images: SteerRequest["images"] = [],
       files: SteerRequest["files"] = [],
       sent: SentDraft,
+      audio: string[] = [],
     ): Promise<"queued" | "not_running" | "failed"> => {
       if (!selected) return "failed";
       try {
@@ -513,6 +514,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
             messageKey,
             ...(images.length > 0 ? { images } : {}),
             ...(files.length > 0 ? { files } : {}),
+            ...(audio.length > 0 ? { audio } : {}),
             noLooserThan: shownPermission(selected),
           }),
         );

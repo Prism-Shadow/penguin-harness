@@ -218,6 +218,7 @@ export const PAGE_ICONS: Readonly<Record<string, PageIcon>> = {
   route: page(RouteIcon, Line.RouteIcon, "#6366F1"),
   slides: page(PresentationIcon, Line.PresentationIcon, "#F97316"),
   target: page(TargetIcon, Line.TargetIcon, "#EF4444"),
+  terminal: page(TerminalIcon, Line.TerminalIcon, "#64748B"),
   // Project settings
   members: page(UsersIcon, Line.UsersIcon, "#8B5CF6"),
   defaults: page(SlidersIcon, Line.SlidersIcon, "#6366F1"),

@@ -48,10 +48,11 @@ function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-/** What a row's text cannot show: its images and files, counted. */
-function attachmentCounts(p: { images: number; files: number }): string {
+/** What a row's text cannot show: its images, recordings and files, counted. */
+function attachmentCounts(p: { images: number; audio?: number; files: number }): string {
   const parts: string[] = [];
   if (p.images > 0) parts.push(S.chat.imagesInMessage(p.images));
+  if (p.audio) parts.push(S.chat.audioInMessage(p.audio));
   if (p.files > 0) parts.push(S.chat.filesInMessage(p.files));
   return parts.join(" · ");
 }

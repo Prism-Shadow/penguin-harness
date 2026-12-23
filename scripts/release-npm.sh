@@ -34,19 +34,20 @@ case "$cmd" in
         echo "warning: $MSG (continuing: not a tag push)" >&2
       fi
     fi
-    grep -q 'export const VERSION = "' packages/core/src/index.ts
-    sed -i "s/export const VERSION = \"[^\"]*\"/export const VERSION = \"$V\"/" packages/core/src/index.ts
+    VERSION_FILE=packages/core/src/internal/version.ts
+    grep -q 'export const VERSION = "' "$VERSION_FILE"
+    sed -i "s/export const VERSION = \"[^\"]*\"/export const VERSION = \"$V\"/" "$VERSION_FILE"
     D="$(date -u +%Y-%m-%d)"
     # BRE: the unescaped | in these patterns is literal (grep/sed default to POSIX BRE, where | is not alternation).
-    grep -q 'export const BUILD_DATE: string | null = ' packages/core/src/index.ts
-    sed -i "s/export const BUILD_DATE: string | null = [^;]*/export const BUILD_DATE: string | null = \"$D\"/" packages/core/src/index.ts
+    grep -q 'export const BUILD_DATE: string | null = ' "$VERSION_FILE"
+    sed -i "s/export const BUILD_DATE: string | null = [^;]*/export const BUILD_DATE: string | null = \"$D\"/" "$VERSION_FILE"
     # The commit is what separates two builds of the same version, which BUILD_DATE cannot.
     # GITHUB_SHA is the checked-out sha and needs no git; outside Actions there is none to stamp.
     if [ -z "${GITHUB_SHA:-}" ]; then
       echo "GITHUB_SHA is unset; leaving the commit unstamped."
     else
-      sed -i "s/export const BUILD_COMMIT: string | null = [^;]*/export const BUILD_COMMIT: string | null = \"$GITHUB_SHA\"/" packages/core/src/index.ts
-      grep -Fq "export const BUILD_COMMIT: string | null = \"$GITHUB_SHA\"" packages/core/src/index.ts
+      sed -i "s/export const BUILD_COMMIT: string | null = [^;]*/export const BUILD_COMMIT: string | null = \"$GITHUB_SHA\"/" "$VERSION_FILE"
+      grep -Fq "export const BUILD_COMMIT: string | null = \"$GITHUB_SHA\"" "$VERSION_FILE"
     fi
     # The plugins that carry their own version (scripts/lib/own-version-plugins.mjs) keep the one
     # their package.json was committed with; every other plugin takes the tag's.
@@ -108,14 +109,15 @@ case "$cmd" in
     pnpm --filter @prismshadow/penguin-cli test
     ;;
   test-smoke)
-    # These cover the release/source build identity, the embedded plugin index matching the
-    # stamped package versions, and the HTTP/CLI version reports. Other behaviour is already
+    # These cover the release/source build identity, the stamped plugin index, the published
+    # plugin declarations, and the HTTP/CLI version reports. Other behaviour is already
     # checked by the affected-package jobs; the release still runs every suite above.
     pnpm --filter @prismshadow/penguin-core exec vitest run test/build-info.test.ts
     # `exec vitest` does not run the server's script, which normally generates this table.
     pnpm --filter @prismshadow/penguin-server gen:ifaces
     pnpm --filter @prismshadow/penguin-server exec vitest run \
-      test/plugin-registry.test.ts test/version.test.ts test/deploy-same-build.test.ts
+      test/plugin-registry.test.ts test/version.test.ts test/deploy-same-build.test.ts \
+      test/plugin-distribution.test.ts
     # The same for the CLI's table, which its command module imports.
     pnpm --filter @prismshadow/penguin-cli gen:ifaces
     pnpm --filter @prismshadow/penguin-cli exec vitest run test/version.test.ts
