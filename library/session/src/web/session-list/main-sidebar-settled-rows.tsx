@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useReducer, useRef } from "react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 
 import type { useMainSidebarSearchOpen } from "./main-sidebar-search-open";
-import { NONE_GONE, changedHere, heldRows } from "./held-list";
+import { NONE_GONE, broughtHere, heldRows } from "./held-list";
 import { watchHand, type ListHand } from "./list-hand";
 import { NOTHING_SETTLED, settleRows } from "./settle-rows";
 
@@ -10,8 +10,9 @@ import { NOTHING_SETTLED, settleRows } from "./settle-rows";
  * Keeps every row where the reader reaches for it. While they have a hand on the list
  * (list-hand.ts) it stays the one that was there: its conversations, their counts and what of them
  * is loaded, all of one moment, so nothing that happens elsewhere adds, removes or moves a row.
- * Only what the reader does themselves changes it: more rows they ask for, one they archive or
- * delete, a conversation they start, each letter of a search. It catches up when the hand is gone.
+ * Only what the reader does themselves changes it: one they archive or delete leaves, and more rows
+ * they ask for, a conversation they start or each letter of a search bring the list as it is by
+ * then. It catches up when the hand is gone.
  *
  * From here on the scope has that list. `placeOf` is the last use it orders conversations by
  * (settle-rows.ts), `gone` the ones that were archived or deleted meanwhile.
@@ -71,10 +72,13 @@ export function useMainSidebarSettledRows(scope: ReturnType<typeof useMainSideba
     last.projectId === projectId &&
     last.query === searchQuery &&
     last.list.sessions.length > 0 &&
-    !changedHere(last.list, now, mineRef.current, activeSessionId);
+    !broughtHere(last.list, now, mineRef.current, activeSessionId);
   const list = held ? last.list : now;
   const current = useMemo(
-    () => (list === now ? { ...now, gone: NONE_GONE } : heldRows(list, allSessions, isDeleted)),
+    () =>
+      list === now
+        ? { ...now, gone: NONE_GONE }
+        : heldRows(list, allSessions, isDeleted, mineRef.current),
     [list, now, allSessions, isDeleted],
   );
   const before = last.projectId === projectId ? last.places : NOTHING_SETTLED;

@@ -843,3 +843,78 @@ test("no row moves by Agent, while one is dragged, or for a modifier key", async
     () => page.mouse.up(),
   );
 });
+
+test("an archive here takes only its own row, and a deletion leaves the list where it is", async ({
+  page,
+}) => {
+  await provisionAndLogin(page.request, `${U}c`, P);
+  await setAccountPrefs(page.request, { lang: "zh", textSize: "m" });
+  const api = `${BASE}/api/projects/${await projectOf(page.request)}/agents`;
+  const root = await mkdtemp(join(tmpdir(), "penguin-list-"));
+  const add = async (title) => {
+    const made = await page.request.post(`${api}/default_agent/sessions`, {
+      data: { workspace: root },
+    });
+    expect(made.ok(), await made.text()).toBeTruthy();
+    const id = (await made.json()).session.sessionId;
+    const named = await page.request.patch(`${BASE}/api/sessions/${id}`, { data: { title } });
+    expect(named.ok(), await named.text()).toBeTruthy();
+    return id;
+  };
+  for (let i = 0; i < 9; i++) await add(`Chat ${i}`);
+  await page.setViewportSize({ width: 1280, height: 460 });
+  await page.goto(`${BASE}/chat`);
+  await expect(rowsOf(page)).toHaveCount(9);
+  const row = (name) => rowsOf(page).filter({ hasText: name });
+  const names = () => rowsOf(page).evaluateAll((rows) => rows.map((r) => r.textContent.trim()));
+  const act = async (name, entry) => {
+    await row(name).hover();
+    const item = row(name).locator("xpath=ancestor::li[1]");
+    await item.locator('[data-sidebar="menu-action"]').click();
+    // By key: the pointer stays on the list, which otherwise catches up once it has left.
+    await page.getByRole("menu").getByRole("menuitem", { name: entry }).press("Enter");
+  };
+  const scrolled = () =>
+    sidebarOf(page)
+      .locator('[data-slot="sidebar-content"]')
+      .evaluate((el) => Math.round(el.scrollTop));
+
+  // Three come elsewhere while the pointer is on the list, and wait.
+  await row("Chat 6").hover();
+  for (const name of ["Came 1", "Came 2", "Came 3"]) await add(name);
+  await page.waitForTimeout(1500);
+  const before = await names();
+  expect(before).toHaveLength(9);
+  await act("Chat 7", /^归档/);
+  await expect(row("Chat 7")).toHaveCount(0);
+  await page.waitForTimeout(1000);
+  expect(await names()).toEqual(before.filter((name) => !name.includes("Chat 7")));
+  // Undone while the pointer is still there, it is back at its place.
+  await page.keyboard.press("ControlOrMeta+KeyZ");
+  await expect(row("Chat 7")).toHaveCount(1);
+  await page.waitForTimeout(600);
+  expect(await names()).toEqual(before);
+  await page.mouse.move(900, 200);
+  await expect(rowsOf(page)).toHaveCount(FIRST_PAGE);
+  await sidebarOf(page)
+    .getByRole("button", { name: /展开其余/ })
+    .click();
+  await expect(rowsOf(page)).toHaveCount(12);
+
+  // The open one is deleted in the middle of the list: the newest opens, and the list stays.
+  await page.setViewportSize({ width: 1280, height: 400 });
+  await row("Chat 4").click();
+  await expect(page).toHaveURL(/\/chat\/session-/);
+  const url = page.url();
+  await row("Chat 4").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(800);
+  const at = await scrolled();
+  expect(at).toBeGreaterThan(60);
+  await act("Chat 4", /^删除/);
+  await page.getByRole("alertdialog").getByRole("button", { name: /^删除/ }).click();
+  await expect(row("Chat 4")).toHaveCount(0);
+  await expect(page).not.toHaveURL(url);
+  await expect(rowsOf(page).first()).toHaveAttribute("aria-current", "page");
+  await page.waitForTimeout(1500);
+  expect(await scrolled()).toBe(at);
+});

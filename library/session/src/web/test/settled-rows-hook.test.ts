@@ -20,6 +20,7 @@ const chat = (sessionId: string, more: Partial<SessionInfo> = {}) =>
   ({
     sessionId,
     agentId: "a1",
+    workspace: "/w",
     source: "user",
     archived: false,
     status: "idle",
@@ -136,6 +137,24 @@ describe("useMainSidebarSettledRows", () => {
     list.mineRef.current.add("aaa");
     await show(answer(chat("new!")));
     expect(ids()).toEqual(["new!"]);
+  });
+
+  it("loses only the row the reader archives; undone, it is back at its place", async () => {
+    await point("pointerenter");
+    const waiting = chat("new!");
+    list.mineRef.current.add("bb");
+    await show(answer(waiting, chat("aaa"), chat("bb", { archived: true }), chat("c")));
+    expect(ids()).toEqual(["aaa", "c"]);
+    expect([...list.gone]).toEqual([]);
+    expect(list.countsByAgent.get("a1")!.active).toBe(2);
+
+    await show(answer(waiting, chat("aaa"), chat("bb"), chat("c")));
+    expect(ids()).toEqual(["aaa", "bb", "c"]);
+    expect(list.countsByAgent.get("a1")!.active).toBe(3);
+
+    await point("pointerleave");
+    await act(async () => void vi.advanceTimersByTime(600));
+    expect(ids()).toEqual(["new!", "aaa", "bb", "c"]);
   });
 
   it("starts from what there is with every letter of a search, waiting chats included", async () => {
