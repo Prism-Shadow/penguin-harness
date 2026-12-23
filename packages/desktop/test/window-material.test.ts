@@ -251,7 +251,7 @@ describe("installWindowMaterial: the material", () => {
     send(WINDOW_MATERIAL_CHANNEL.setVibrancy, page, false);
     expect(window.calls).toEqual([
       ["setVibrancy", null],
-      ["setBackgroundColor", "#ffffff"],
+      ["setBackgroundColor", WINDOW_FILL.light],
     ]);
     expect(invoke(WINDOW_MATERIAL_CHANNEL.isVibrant, page)).toBe(false);
     send(WINDOW_MATERIAL_CHANNEL.setVibrancy, page, true);
@@ -414,7 +414,7 @@ describe("installWindowMaterial: a second window of the app", () => {
     send(WINDOW_MATERIAL_CHANNEL.placeButtons, second.webContents, 36);
     expect(second.calls).toEqual([
       ["setVibrancy", null],
-      ["setBackgroundColor", "#ffffff"],
+      ["setBackgroundColor", WINDOW_FILL.light],
       ["setWindowButtonPosition", trafficLightPosition(36)],
     ]);
     expect(changes(second).map(([, on]) => on)).toEqual([false]);
