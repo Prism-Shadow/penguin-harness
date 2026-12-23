@@ -4,6 +4,9 @@
  * (e2e/kit-snapshots.spec.mjs).
  */
 
+/** The requests each page still waits for. */
+const unanswered = new WeakMap();
+
 /**
  * Prepares a page for its pictures, its iframes too; once, before it opens anything.
  *
@@ -11,10 +14,17 @@
  * replaces the timers, the animation frames and `performance.now`, which it carries on from one
  * page load to the next: a page that times its settling by them then settles elsewhere.
  *
- * And it counts what its workers have been asked and not yet answered (`workersOwe`, read by
- * `settled`): code takes its colours from one, which on a busy machine outlasts any pause.
+ * And it counts what is still to come, read by `settled`: the requests without an answer, and what
+ * the page's workers have been asked (`workersOwe`). Code takes its colours from one, which on a
+ * busy machine outlasts any pause.
  */
 export async function holdStill(page, time) {
+  const requests = new Set();
+  unanswered.set(page, requests);
+  page.on("request", (request) => requests.add(request));
+  for (const end of ["requestfinished", "requestfailed"])
+    page.on(end, (request) => requests.delete(request));
+
   await page.addInitScript((at) => {
     globalThis.Date = new Proxy(Date, {
       construct: (target, args, newTarget) =>
@@ -43,9 +53,10 @@ export async function holdStill(page, time) {
 const STEP_MS = 100;
 
 /**
- * What the page and its iframes have drawn, in numbers, and what they still wait for (`owed`): an
- * iframe with nothing in it, an answer from a worker, an image on screen that has not arrived. An
- * image that arrives changes neither the elements nor the text, so nothing else would tell.
+ * What the page and its iframes have drawn, in numbers, and what they still wait for (`owed`): a
+ * file, an iframe with nothing in it, an answer from a worker, an image on screen that has not
+ * arrived. An image that arrives changes neither the elements nor the text, so nothing else would
+ * tell.
  */
 async function drawn(page) {
   try {
@@ -74,7 +85,10 @@ async function drawn(page) {
       ),
     );
     return {
-      owed: frames.flatMap((frame) => frame.owed),
+      owed: [
+        ...[...(unanswered.get(page) ?? [])].map((request) => request.url().slice(0, 120)),
+        ...frames.flatMap((frame) => frame.owed),
+      ],
       seen: frames.map((frame) => frame.seen).join(" "),
     };
   } catch {
@@ -91,7 +105,7 @@ async function drawn(page) {
  *
  * Returns once `quiet` ms of readings in a row are the same. Each reading waits for the page's
  * main thread, so a busy page is given longer. A page still changing after `limit` ms is left as
- * it is: the picture then shows it. A page without one of its images is no such page: it is given
+ * it is: the picture then shows it. A page still waiting for something is no such page: it is given
  * `patience` ms, and then there is no picture of it.
  */
 export async function settled(page, { quiet = 1500, limit = 30_000, patience = 120_000 } = {}) {
