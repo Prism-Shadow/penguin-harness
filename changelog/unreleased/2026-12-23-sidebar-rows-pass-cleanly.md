@@ -10,4 +10,4 @@ When a chat comes in, leaves or rises, the folders below now glide along with th
 
 ## Details
 
-- Chats that pass others on the way are drawn over them, also when several move at once.
+- While a chat passes others, their names fade for that moment and come back once it is past. This also holds when several chats move at once.

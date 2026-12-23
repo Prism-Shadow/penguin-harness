@@ -359,44 +359,6 @@ for (const platform of ["win32", "linux", "darwin"]) {
   });
 }
 
-test("a conversation that rises covers the rows it passes", async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  // A glide is held half way, so its row can be read over the rows it crosses.
-  await page.addInitScript(() => {
-    const animate = Element.prototype.animate;
-    globalThis.glides = [];
-    Element.prototype.animate = function (keyframes, timing) {
-      const animation = animate.call(this, keyframes, timing);
-      // No keyframes: the kit's list moves the rows, and this only keeps the row over the others.
-      const glide = keyframes === null || Array.isArray(keyframes?.transform);
-      if (this.tagName === "LI" && glide) {
-        animation.pause();
-        animation.currentTime = timing.duration / 2;
-        globalThis.glides.push(animation);
-      }
-      return animation;
-    };
-  });
-  await page.goto("/app.html?route=/chat/s-mcp-setup&mode=light&lang=en");
-  const composer = page.locator("textarea[data-slot=prompt-input-textarea]");
-  await composer.fill("One more thing");
-  await composer.press("Enter");
-  const raised = page.locator('li[data-sidebar="menu-item"][style*="z-index"]');
-  // It rises when its answer has ended, which streams for about ten seconds.
-  await expect(raised).toHaveCount(1, { timeout: 40_000 });
-  const fill = () =>
-    raised.evaluate((li) => {
-      const g = new OffscreenCanvas(1, 1).getContext("2d");
-      g.fillStyle = getComputedStyle(li).backgroundColor;
-      g.fillRect(0, 0, 1, 1);
-      return g.getImageData(0, 0, 1, 1).data[3];
-    });
-  expect(await fill()).toBe(255);
-  // Landed, the row is one of the list again: no layer and no cover of its own.
-  await page.evaluate(() => globalThis.glides.forEach((glide) => glide.finish()));
-  await expect(raised).toHaveCount(0);
-});
-
 /** A page's query for a two-colour wallpaper, drawn in the browser. */
 async function wallpaperQuery(page) {
   const image = await page.evaluate(() => {
@@ -419,6 +381,92 @@ async function wallpaperQuery(page) {
       transparency: 30,
     }),
   };
+}
+
+/** Holds the first glide of the sidebar's list and reads its rows at two hundred parts of the way. */
+function readRisingRow() {
+  const animate = Element.prototype.animate;
+  const held = [];
+  const title = (row) => row.querySelector('[data-row-part="title"]');
+  const shownAt = (el) => {
+    let shown = 1;
+    for (let at = el; at.dataset.sidebar !== "menu"; at = at.parentElement)
+      shown *= Number(getComputedStyle(at).opacity);
+    return shown;
+  };
+  const read = () => {
+    Element.prototype.animate = animate;
+    const li = document.querySelector('li[data-sidebar="menu-item"][style*="z-index"]');
+    const others = [...li.parentElement.children].filter((row) => row !== li && title(row));
+    const run = Math.max(...held.map((a) => a.effect.getTiming().duration));
+    const passed = new Set();
+    const seen = { ground: getComputedStyle(li).backgroundColor, through: [], fills: [] };
+    for (let step = 0; step <= 200; step++) {
+      for (const a of held) a.currentTime = (run * step) / 201;
+      const top = title(li).getBoundingClientRect().top;
+      for (const row of others) {
+        // A line's letters are 14 px high: nearer than that, two titles lie on each other.
+        if (Math.abs(title(row).getBoundingClientRect().top - top) > 14) continue;
+        passed.add(row);
+        const shown = shownAt(title(row));
+        if (shown > 0.05) seen.through.push(`${title(row).textContent} at ${shown.toFixed(2)}`);
+        const open = row.querySelector("[data-session-id][data-active]");
+        if (open) seen.fills.push(shownAt(open));
+      }
+    }
+    for (const a of held) a.finish();
+    seen.passed = passed.size;
+    seen.landed = Math.min(...others.map((row) => shownAt(title(row))));
+    globalThis.seen = seen;
+  };
+  globalThis.holdNextGlide = () => {
+    Element.prototype.animate = function (keyframes, timing) {
+      const animation = animate.call(this, keyframes, timing);
+      if (this.closest('li[data-sidebar="menu-item"]')) {
+        animation.pause();
+        // Once all of them have started, and before anything else in the list moves.
+        if (held.push(animation) === 1) queueMicrotask(read);
+      }
+      return animation;
+    };
+  };
+}
+
+for (const ground of ["its own colour", "a wallpaper", "the window's material"]) {
+  test(`the rows a rising conversation passes make way for it, over ${ground}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.addInitScript(readRisingRow);
+    const query = new URLSearchParams({
+      route: "/chat/s-mcp-setup",
+      mode: "light",
+      lang: "en",
+      ...(ground === "a wallpaper" ? await wallpaperQuery(page) : {}),
+    });
+    await page.goto(`/app.html?${query}`);
+    const composer = page.locator("textarea[data-slot=prompt-input-textarea]");
+    await composer.fill("One more thing");
+    await page.evaluate((material) => {
+      if (material) document.documentElement.setAttribute("data-vibrancy", "");
+      // As if a row on the way were the open one.
+      const rows = [...document.querySelectorAll('[data-testid="session-row"]')];
+      const rising = rows.findIndex((row) => row.dataset.sessionId === "s-mcp-setup");
+      rows[rising - 2].setAttribute("data-active", "");
+      globalThis.holdNextGlide();
+    }, ground === "the window's material");
+    await composer.press("Enter");
+    const seen = await (await page.waitForFunction(() => globalThis.seen)).jsonValue();
+    expect(seen.passed).toBeGreaterThan(3);
+    expect(seen.through).toEqual([]);
+    // The open conversation keeps its fill, and the rising row lays no ground of its own.
+    expect(seen.fills.length).toBeGreaterThan(0);
+    expect(Math.min(...seen.fills)).toBe(1);
+    expect(seen.ground).toBe("rgba(0, 0, 0, 0)");
+    // Landed, the row is one of the list again, and every word is back.
+    expect(seen.landed).toBe(1);
+    await expect(page.locator('li[data-sidebar="menu-item"][style*="z-index"]')).toHaveCount(0);
+  });
 }
 
 /** The rows of pixels in which two pictures differ, each with the largest difference and where. */

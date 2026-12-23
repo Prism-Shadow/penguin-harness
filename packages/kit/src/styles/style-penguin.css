@@ -5026,7 +5026,6 @@
 
     :root[data-vibrancy] & .pk-app-shell-body [data-slot="sidebar-container"] {
       --sidebar: transparent;
-      --sidebar-cover: rgb(from var(--sidebar-vibrant) r g b / 1);
     }
   }
 

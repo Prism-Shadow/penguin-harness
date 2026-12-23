@@ -774,10 +774,33 @@ test("a row that rises out of a scrolled list leaves the others in their places"
   expect(await place()).toEqual(before);
 });
 
-/** How far one name lay over the next while `act` was taken up, in the worst frame painted. */
+/**
+ * How far one name lay over the next while `act` was taken up, in the worst frame painted. And
+ * `mixed`: the names whose letters stood on each other's in some frame, both of them legible.
+ */
 async function worstOverlap(page, act) {
   await page.evaluate(() => {
-    const over = (window.__over = { worst: 0, frames: 0, names: "" });
+    const over = (window.__over = { worst: 0, frames: 0, names: "", raised: 0, mixed: [] });
+    const legible = (el) => {
+      let shown = 1;
+      for (let at = el; at.dataset.sidebar !== "content"; at = at.parentElement)
+        shown *= Number(getComputedStyle(at).opacity);
+      return shown > 0.3;
+    };
+    const letters = () => {
+      const titles = [
+        ...document.querySelectorAll('[data-sidebar="content"] [data-row-part="title"]'),
+      ]
+        .filter((el) => el.getClientRects().length > 0)
+        .map((el) => ({ el, top: el.getBoundingClientRect().top }))
+        .sort((a, b) => a.top - b.top);
+      for (const [i, { el, top }] of titles.entries()) {
+        const next = titles[i + 1];
+        // A line's letters are 14 px high: at 10 the two are plainly on each other.
+        if (!next || next.top - top > 10 || !legible(el) || !legible(next.el)) continue;
+        over.mixed.push(`${el.textContent} on ${next.el.textContent}, ${next.top - top} px`);
+      }
+    };
     const channel = new MessageChannel();
     channel.port1.onmessage = () => {
       const names = [
@@ -787,7 +810,7 @@ async function worstOverlap(page, act) {
       ].flatMap((el) => {
         const { top, bottom } = el.getBoundingClientRect();
         const { opacity, zIndex } = getComputedStyle(el.closest("li"));
-        // One that is fading, or drawn over the others on a cover, prints over none.
+        // One that is fading prints over none, and what is under a raised row makes way.
         const shows = bottom > top && opacity > 0.5 && zIndex === "auto";
         return shows ? [{ top, bottom, text: el.textContent, opacity }] : [];
       });
@@ -798,6 +821,10 @@ async function worstOverlap(page, act) {
         over.worst = by;
         over.names = JSON.stringify([over.frames, names[i - 1], name]);
       }
+      letters();
+      over.raised += document.querySelector('[data-sidebar="content"] li[style*="z-index"]')
+        ? 1
+        : 0;
       over.frames++;
       if (window.__over === over) requestAnimationFrame(() => channel.port2.postMessage(0));
     };
@@ -876,6 +903,8 @@ test("no row leaves its place for a start, nor under the pointer", async ({ page
   expect(over.frames).toBeGreaterThan(5);
   // Half a row, for one that fades in as the next still leaves its place.
   expect(over.worst, over.names).toBeLessThan(13);
+  expect(over.raised, "frames with a row over the others").toBeGreaterThan(2);
+  expect(over.mixed).toEqual([]);
   expect((await order()).indexOf(last)).toBeLessThan(2);
   expect((await order()).slice(2)).toEqual(before.slice(0, 2));
 
