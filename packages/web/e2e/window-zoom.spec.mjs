@@ -83,24 +83,30 @@ const viewport = (zoom) => ({
 
 /** A zoom step: every frame from the first that shows it until nothing could move any more. */
 async function zoomTo(page, zoom) {
-  const { width } = viewport(zoom);
-  await page.evaluate((read) => {
-    const row = new Function(`return (${read})()`);
-    window.frames_ = [];
-    const from = performance.now();
-    const look = () => {
-      window.frames_.push(row());
-      if (performance.now() - from < 900) requestAnimationFrame(look);
-      else window.framesDone = true;
-    };
-    window.framesDone = false;
-    requestAnimationFrame(look);
-  }, readRow.toString());
-  await page.setViewportSize(viewport(zoom));
-  await page.waitForFunction(() => window.framesDone === true);
-  const frames = (await page.evaluate(() => window.frames_)).filter((frame) => frame.css === width);
-  expect(frames.length, `frames at ${zoom}`).toBeGreaterThan(1);
-  return frames;
+  const size = viewport(zoom);
+  await page.evaluate(
+    ([read, width]) => {
+      const row = new Function(`return (${read})()`);
+      window.frames_ = [];
+      window.framesDone = false;
+      let shown = null;
+      const look = () => {
+        if (window.innerWidth === width) {
+          shown ??= performance.now();
+          window.frames_.push(row());
+        }
+        // The clock starts with the step's first frame: a busy machine draws it late.
+        if (shown === null || window.frames_.length < 3 || performance.now() - shown < 800)
+          requestAnimationFrame(look);
+        else window.framesDone = true;
+      };
+      requestAnimationFrame(look);
+    },
+    [readRow.toString(), size.width],
+  );
+  await page.setViewportSize(size);
+  await page.waitForFunction(() => window.framesDone);
+  return page.evaluate(() => window.frames_);
 }
 
 async function open(page, path) {
