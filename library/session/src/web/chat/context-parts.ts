@@ -28,7 +28,9 @@ export type ContextPartKey =
 /**
  * Each part's fill, in the kit's palette for kinds (DESIGN.md Color: `kind-1`…`kind-7`, never the
  * `chart` ramp, which says how much). A part keeps its colour whatever its size and whoever its
- * neighbours are: any two of these six can stand side by side.
+ * neighbours are: any two of these six can stand side by side. The Trace timeline paints the
+ * model's text and the tools' work in the same two colours; its tool requests cannot be olive,
+ * which reads as the warning that marks an approval there.
  */
 const CONTEXT_PART_COLORS: Readonly<Record<ContextPartKey, string>> = {
   systemPrompt: "bg-kind-4",
@@ -90,15 +92,17 @@ export interface ContextComposition {
 
 /**
  * How full the context is, in per cent to one decimal: the figure the panel leads with, and the
- * one its parts add up to. Past the point where compaction starts it stays at 100.
+ * one its parts add up to. It says 100 when the room is gone, not a rounding before, and more
+ * than that once the context has grown past the point where compaction starts.
  */
 export function contextFill(now: number, basis: number): number {
   return tenths(now, basis) / 10;
 }
 
 function tenths(now: number, basis: number): number {
-  const room = Math.max(basis, now);
-  return room > 0 ? Math.round((now / room) * 1000) : 0;
+  if (basis <= 0) return 0;
+  const used = Math.round((now / basis) * 1000);
+  return now < basis ? Math.min(used, 999) : used;
 }
 
 /** Prints a share: `9.5%`, `100%`, and `<0.1%` for something too small to count but there. */
@@ -136,7 +140,7 @@ export function contextComposition(
       tokens: tokens[i] ?? 0,
       percent: (percents[i] ?? 0) / 10,
     })),
-    free: { tokens: Math.max(0, basis - now), percent: (1000 - used) / 10 },
+    free: { tokens: Math.max(0, basis - now), percent: Math.max(0, 1000 - used) / 10 },
     // Rankings, not partitions: there is nothing to apportion against, so each is simply rounded.
     tools: data.topTools.map((t) => ({ name: t.name, ...share(t.tokens) })),
     files: data.topFiles.map((f) => ({

@@ -24,8 +24,8 @@ import {
   DockCoverProvider,
   DockPanel,
   DockLauncher,
+  fitComposer,
   measureComposer,
-  measureMergedComposer,
 } from "../../dock";
 import { ChatDockProvider } from "../session/main-dock-context";
 import {
@@ -345,13 +345,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                       {/* The page's foot, the home's too (ComposerFooter): the goal bar,
                             notices and composer on the transcript's centred column. */}
                       <Arrival className="shrink-0">
-                        <ComposerFooter
-                          ref={
-                            bottomMount.open && bottomMount.view?.merged
-                              ? measureMergedComposer
-                              : measureComposer
-                          }
-                        >
+                        <ComposerFooter ref={bottomMount.open ? fitComposer : measureComposer}>
                           {/* Goal banner docked above the composer: an in-flight goal's progress
                                 (restored on load while still active), or the terminal state reached
                                 during this page's lifetime. The stop button is the composer's

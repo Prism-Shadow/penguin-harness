@@ -34,11 +34,11 @@ const chartConfig = {
   },
   input: {
     label: "Input tokens",
-    color: "var(--chart-1)",
+    color: "var(--kind-1)",
   },
   output: {
     label: "Output tokens",
-    color: "var(--chart-2)",
+    color: "var(--kind-2)",
   },
 } satisfies ChartConfig
 

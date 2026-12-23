@@ -175,9 +175,9 @@ test("after a list opened with the mouse, what is typed goes into the message", 
   const name = page
     .locator('[data-pane] [data-slot="prompt-input-details"] button')
     .filter({ hasText: "claude-4-8" });
-  const list = page.locator('[data-slot="model-selector-content"]');
+  const list = page.getByRole("dialog", { name: "选择模型" });
   const ways = {
-    "a row pressed": () => list.locator('[data-slot="model-selector-item"]').first().click(),
+    "a row pressed": () => list.locator("[data-model]").first().click(),
     "Enter on a row": () => page.keyboard.press("Enter"),
     Escape: () => page.keyboard.press("Escape"),
     "the name pressed again": () => name.click(),

@@ -7,7 +7,7 @@
  * --check only verifies the committed artifact. Both paths emit dist for consumers and check:limits.
  */
 
-import { missingKeyframes } from "./check-keyframes.mjs";
+import { endlessPaints, missingKeyframes } from "./check-keyframes.mjs";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -165,6 +165,13 @@ async function compilePrebuiltCss() {
     throw new Error(
       `Compiled dist/prebuilt.css names animations with no @keyframes: ${missing.join(", ")}. ` +
         "Keyframes must sit at a stylesheet's top level.",
+    );
+  }
+  const paints = endlessPaints(code);
+  if (paints.length > 0) {
+    throw new Error(
+      `Compiled dist/prebuilt.css has endless animations that paint in every frame: ${paints.join("; ")}. ` +
+        "Let them move by transform or opacity.",
     );
   }
 
