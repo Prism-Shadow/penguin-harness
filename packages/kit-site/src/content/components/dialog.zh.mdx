@@ -118,7 +118,9 @@ export function Rename() {
 
 内容滚动时，操作按钮保持可见。把内容放进 `DialogBody`；它在头部和底部栏之间滚动，键盘用户可以用 Tab 聚焦它再滚动。
 
-在较宽的屏幕上，放不下的底部按钮会换到第二行。给 `DialogFooter` 加 `sm:flex-nowrap` 可以让它们留在一行。
+底栏和对话框是同一个表面，上方没有色带或分隔线。底栏里的 `outline` 和 `secondary` 按钮是没有描边的柔和填充，所以「取消」照旧用 `variant="outline"`。
+
+三个普通按钮能排在一行。在较宽的屏幕上，放不下的按钮会换到第二行。给 `DialogFooter` 加 `sm:flex-nowrap` 可以让它们留在一行。
 
 <ComponentPreview name="dialog-sticky-footer" />
 

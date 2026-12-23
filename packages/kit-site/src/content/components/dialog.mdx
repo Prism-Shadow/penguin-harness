@@ -116,7 +116,9 @@ Use `showCloseButton={false}` to hide the close button.
 
 Keep actions visible while the content scrolls. Put the content in a `DialogBody`; it scrolls between the header and the footer, and keyboard users can tab to it and scroll.
 
-On wider screens, footer buttons that don't fit wrap onto a second line. Add `sm:flex-nowrap` to `DialogFooter` to keep them on one line.
+The footer stands on the dialog's own surface, with no band or line above it. Inside it an `outline` or `secondary` button is a soft fill without a border, so keep `variant="outline"` for Cancel.
+
+Three ordinary buttons fit on one line. On wider screens, buttons that don't fit wrap onto a second line. Add `sm:flex-nowrap` to `DialogFooter` to keep them on one line.
 
 <ComponentPreview name="dialog-sticky-footer" />
 
