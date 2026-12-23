@@ -293,6 +293,9 @@ describe("messages no run has recorded, across the end of the server", () => {
     } finally {
       vi.useRealTimers();
     }
+    // A server that starts anew knows of no page that is at it, and the next one does not wait.
+    await restart();
+    expect(await ask("desktop")).toBe(200);
     expect((await api.delete(`${one}?read=1`)).status).toBe(204);
     expect(await ask("desktop")).toBe("not_pending");
   });
