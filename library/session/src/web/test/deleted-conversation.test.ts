@@ -19,6 +19,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import { Route, Routes, useLocation, useNavigate } from "react-router";
 import { ChatPage } from "@prismshadow/penguin-library-session/web/chat/chat-page";
+import { isLeaving } from "@prismshadow/penguin-library-session/web/lib/leaving-session";
 import { useMainSidebarArchiveSession } from "@prismshadow/penguin-library-session/web/session-list/main-sidebar-archive-session";
 import { CompanyContext, S, ThemeProvider, useSessions } from "@prismshadow/penguin-web/internal";
 import type { CompanyContextValue } from "@prismshadow/penguin-web/internal";
@@ -215,6 +216,8 @@ describe("a conversation that goes while it is open", () => {
     await waitFor(() => box()?.value === "the other draft");
     await run(() => place.deleteOpen());
     expect(address()).toBe("/chat/session-2");
+    // Its page can still be there, in the background, and shows what it held while this is true.
+    expect(isLeaving("session-1")).toBe(false);
     await run(() => place.navigate("/chat/session-1"));
     await waitForMotion(() => says(S.chat.sessionDeleted));
   });
