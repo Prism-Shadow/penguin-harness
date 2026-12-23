@@ -620,14 +620,3 @@ export function decodeCursor(raw: string): MessageCursor | null {
   if (!m) return null;
   return { fileIndex: Number(m[1]), ordinal: Number(m[2]) };
 }
-
-/** Deep-copy a scan state (cached records must not be mutated by a later scan). */
-export function cloneScanState(state: ScanState): ScanState {
-  return {
-    totals: { ...state.totals },
-    task: { ...state.task },
-    compactionActive: state.compactionActive,
-    steeringOpen: state.steeringOpen,
-    runOpen: state.runOpen,
-  };
-}
