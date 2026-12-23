@@ -3,7 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** fix
 - **Scope:** `core`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2392](https://github.com/Prism-Shadow/penguin-harness/pull/2392)
 
 [English](2026-12-22-command-directory-check.md)
 
