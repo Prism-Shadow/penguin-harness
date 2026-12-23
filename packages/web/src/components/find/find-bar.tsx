@@ -50,6 +50,11 @@
  * read does not move. With no conversation header on screen it floats at the window's end: at
  * the bottom of a page whose header holds its own search and buttons, else at the top.
  *
+ * **What gives way.** The query stays readable: its field keeps 10rem at every width, and the count
+ * has its room from the start, so nothing in the row moves as figures come. In a short row "load
+ * earlier content" is its icon; in a shorter one that button, match case and the scope stand in a
+ * menu; in the shortest the controls go on a line of their own under the field.
+ *
  * **Composition.** One row: the kit's `FindBar` (input, count, match case, scope, previous, next,
  * close) and, while there is some, the "load earlier content" button. While every region
  * is searched, the hits hang under the row as the kit's `Command` list (`CommandGroup` per region,
@@ -68,7 +73,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 import { createPortal } from "react-dom";
-import { HistoryIcon, LayersIcon } from "lucide-react";
+import { CaseSensitiveIcon, EllipsisIcon, HistoryIcon, LayersIcon } from "lucide-react";
 
 import {
   Button,
@@ -77,6 +82,11 @@ import {
   CommandGroup,
   CommandItem,
   CommandList,
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   FindBar as KitFindBar,
   FindBarClose,
   FindBarControls,
@@ -134,6 +144,16 @@ const MAX_ROWS = 50;
 /** The bar fades in on the panel that is marked as opening. */
 const OPENING =
   "transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) data-opening:starting:opacity-0";
+
+/**
+ * Match case, the scope and "load earlier content": on the row where it has room for each, in a
+ * menu where it is shorter. A finger's larger buttons take the step sooner. A row shorter still
+ * gives the controls a line of their own, with room again, until that line is short too.
+ */
+const ON_ROW =
+  "@max-[20rem]/find-row:hidden @max-[30rem]/find-row:@min-[26rem]/find-row:hidden pointer-coarse:@max-[36rem]/find-row:@min-[28rem]/find-row:hidden";
+const IN_MENU =
+  "hidden @max-[20rem]/find-row:inline-flex @max-[30rem]/find-row:@min-[26rem]/find-row:inline-flex pointer-coarse:@max-[36rem]/find-row:@min-[28rem]/find-row:inline-flex";
 
 /** A position in the document: a hit's start, kept across the backfill that prepends above it. */
 interface Position {
@@ -567,13 +587,16 @@ export function FindBar() {
     else groups.push({ region: hit.region, hits: [{ hit, index }] });
   });
 
+  const toggleScope = (): void => {
+    anchorRef.current = null;
+    setAllRegions((v) => !v);
+  };
   const row = (
-    // On a line too short for both, the button beside the field goes under it. On the shortest the
-    // field's own controls do too, or they would leave no room to read the query; under a finger
-    // they are larger, so it comes sooner.
+    // On the shortest line the field's own controls go under it, or they would leave no room to read
+    // the query; under a finger they are larger, so it comes sooner.
     <div className="@container/find-row flex w-full flex-wrap items-center gap-1">
       <KitFindBar
-        className="min-w-0 grow basis-56 @max-[20rem]/find-row:h-auto @max-[20rem]/find-row:flex-wrap pointer-coarse:@max-[26rem]/find-row:flex-wrap"
+        className="min-w-0 grow basis-56 @max-[26rem]/find-row:h-auto @max-[26rem]/find-row:flex-wrap pointer-coarse:@max-[28rem]/find-row:h-auto pointer-coarse:@max-[28rem]/find-row:flex-wrap"
         query={query}
         onQueryChange={onQueryChange}
         index={current}
@@ -592,9 +615,10 @@ export function FindBar() {
           onFocus={() => (typingRef.current = true)}
           onBlur={() => (typingRef.current = false)}
         />
-        <FindBarControls className="@max-[20rem]/find-row:w-full @max-[20rem]/find-row:justify-end @max-[20rem]/find-row:pb-1 pointer-coarse:pb-0! pointer-coarse:@max-[26rem]/find-row:w-full pointer-coarse:@max-[26rem]/find-row:justify-end">
-          <FindBarCount />
-          <FindBarMatchCase aria-label={S.find.caseSensitive} />
+        <FindBarControls className="@max-[26rem]/find-row:w-full @max-[26rem]/find-row:justify-end @max-[26rem]/find-row:pb-1 pointer-coarse:pb-0! pointer-coarse:@max-[28rem]/find-row:w-full pointer-coarse:@max-[28rem]/find-row:justify-end">
+          {/* Room for "1234/5678" and "No results" from the start: the query keeps its place. */}
+          <FindBarCount className="min-w-16" />
+          <FindBarMatchCase aria-label={S.find.caseSensitive} className={ON_ROW} />
           {/* Widening covers everything on screen; narrowing goes back to the region the command
               found the focus in. Both re-index from scratch (a new query, in effect). The tooltip
               holds the chord that does the same from the keyboard. */}
@@ -605,12 +629,9 @@ export function FindBar() {
                   <InputGroupButton
                     size="icon-xs"
                     aria-label={scopeLabel}
-                    className={cn(allRegions && "bg-accent text-foreground")}
+                    className={cn(ON_ROW, allRegions && "bg-accent text-foreground")}
                     onMouseDown={keepFocus}
-                    onClick={() => {
-                      anchorRef.current = null;
-                      setAllRegions((v) => !v);
-                    }}
+                    onClick={toggleScope}
                   />
                 }
               >
@@ -621,6 +642,52 @@ export function FindBar() {
               </TooltipContent>
             </Tooltip>
           )}
+          <DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <DropdownMenuTrigger
+                    render={
+                      <InputGroupButton
+                        size="icon-xs"
+                        aria-label={S.find.options}
+                        className={cn(
+                          IN_MENU,
+                          (caseSensitive || allRegions) && "bg-accent text-foreground",
+                        )}
+                      />
+                    }
+                  />
+                }
+              >
+                <EllipsisIcon />
+              </TooltipTrigger>
+              <TooltipContent>{S.find.options}</TooltipContent>
+            </Tooltip>
+            {/* What is picked goes for the query: the caret is back in it. */}
+            <DropdownMenuContent align="end" finalFocus={inputRef} className="w-auto">
+              <DropdownMenuCheckboxItem
+                checked={caseSensitive}
+                onCheckedChange={setCaseSensitive}
+                closeOnClick
+              >
+                <CaseSensitiveIcon />
+                {S.find.caseSensitive}
+              </DropdownMenuCheckboxItem>
+              {scopeLabel !== null && (
+                <DropdownMenuItem onClick={toggleScope}>
+                  <LayersIcon />
+                  {scopeLabel}
+                </DropdownMenuItem>
+              )}
+              {moreRegions.length > 0 && (
+                <DropdownMenuItem disabled={query === ""} onClick={loadMore}>
+                  <HistoryIcon />
+                  {S.find.loadMoreAction}
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
           {/* Each step and close button names the key that does the same from the field. */}
           <Tooltip>
             <TooltipTrigger render={<FindBarPrevious aria-label={S.find.prev} />} />
@@ -642,14 +709,16 @@ export function FindBar() {
           </Tooltip>
         </FindBarControls>
       </KitFindBar>
-      {query !== "" && moreRegions.length > 0 && (
+      {/* There before anything is typed: coming with the first letter it took the field's room. */}
+      {moreRegions.length > 0 && (
         <Tooltip>
           <TooltipTrigger
             render={
               <Button
                 variant="ghost"
                 size="sm"
-                className="ms-auto pointer-coarse:min-h-10 pointer-coarse:min-w-10"
+                className={cn("ms-auto pointer-coarse:min-h-10 pointer-coarse:min-w-10", ON_ROW)}
+                disabled={query === ""}
                 aria-label={S.find.loadMoreAction}
                 onMouseDown={keepFocus}
                 onClick={loadMore}
@@ -657,7 +726,7 @@ export function FindBar() {
             }
           >
             <HistoryIcon />
-            <span className="hidden @min-[30rem]/find-row:inline">{S.find.loadMoreAction}</span>
+            <span className="hidden @min-[41rem]/find-row:inline">{S.find.loadMoreAction}</span>
           </TooltipTrigger>
           <TooltipContent>{S.find.loadMore}</TooltipContent>
         </Tooltip>

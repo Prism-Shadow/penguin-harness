@@ -2215,6 +2215,8 @@ export const zh = {
     prev: "上一个",
     close: "关闭",
     caseSensitive: "区分大小写",
+    /** The menu a short bar keeps its rarer controls in. */
+    options: "查找选项",
     /** Counter line when the query matches nothing. */
     noResults: "无结果",
     regionConversation: "对话",
