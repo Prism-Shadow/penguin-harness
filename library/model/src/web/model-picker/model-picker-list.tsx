@@ -63,10 +63,13 @@ export const MARK_TILE = "size-4.5 rounded-[22%] bg-foreground/6 [&_svg]:size-3!
 export interface PickerListHandle {
   /** How many lines a page holds. */
   page: () => number;
+  /** Brings a line into view by as little as it takes: the keyboard's way to move the highlight. */
+  show: (index: number) => void;
 }
 
-/** How long the highlight rests on a line before the hint explains it. */
+/** How long the highlight rests on a line before the hint explains it, and after one was explained. */
 const HINT_DELAY = 500;
+const NEXT_HINT_DELAY = 100;
 
 export function PickerList({
   ref,
@@ -108,8 +111,24 @@ export function PickerList({
     };
   }, [items]);
 
-  /** One spacing unit in pixels, as this list is drawn; 0 while it has no size. */
-  const unit = () => (height > 0 ? (sized.current?.offsetHeight ?? 0) / height : 0);
+  /**
+   * The list as it is drawn, in pixels: one spacing unit (0 while it has no size), its own height
+   * and how far it is scrolled. Kept, so that an arrow key does not make the browser lay out the
+   * page once more to answer.
+   */
+  const drawn = useRef({ unit: 0, room: 0, at: 0 });
+  /** Where the list was last put; anywhere else, someone has scrolled it. */
+  const put = useRef(0);
+  const read = () => {
+    const el = scroller.current;
+    if (!el) return;
+    const tall = sized.current?.offsetHeight ?? 0;
+    drawn.current = {
+      unit: height > 0 ? tall / height : drawn.current.unit,
+      room: el.clientHeight,
+      at: el.scrollTop,
+    };
+  };
 
   // The lines in sight. Before the list has a size, the ones about the highlight.
   const around = (index: number): [number, number] => [
@@ -117,58 +136,75 @@ export function PickerList({
     Math.min(items.length - 1, Math.max(index, 0) + 14),
   ];
   const [sight, setSight] = useState<[number, number]>(() => around(active));
-  const measure = (): [number, number] => {
-    const el = scroller.current;
-    const u = unit();
-    if (!el || u === 0) return around(active);
-    return inSight(tops, el.scrollTop / u, (el.scrollTop + el.clientHeight) / u);
-  };
-  const look = () => {
-    const next = measure();
-    setSight((now) => (now[0] === next[0] && now[1] === next[1] ? now : next));
+  const look = (highlight = active) => {
+    const { unit, room, at } = drawn.current;
+    const next = unit === 0 ? around(highlight) : inSight(tops, at / unit, (at + room) / unit);
+    if (next[0] !== sight[0] || next[1] !== sight[1]) setSight(next);
   };
 
-  // Brings the highlight into view: in the middle on opening and for another provider, by as little
-  // as it takes under the arrow keys, with the next line in sight too so the fade never covers it.
-  useLayoutEffect(() => {
+  /**
+   * Brings a line into view: in the middle on opening and for another provider, by as little as it
+   * takes under the arrow keys, with the next line in sight too so the fade never covers it.
+   */
+  const bring = (index: number, how: "center" | "nearest" | "top") => {
     const el = scroller.current;
-    const u = unit();
+    const { unit, room, at } = drawn.current;
     if (!el) return;
-    if (reveal.how === "top" || active < 0 || u === 0) {
-      el.scrollTop = 0;
-    } else {
-      const top = tops[active]! * u;
-      const tall = heights[active]! * u;
-      if (reveal.how === "center") {
-        el.scrollTop = top + tall / 2 - el.clientHeight / 2;
-      } else {
-        // The heading over a group's first line comes along with it.
-        const before = active > 0 ? (tops[active]! - tops[active - 1]!) * u : top;
-        el.scrollTop = Math.max(
-          top + 2 * tall - el.clientHeight,
-          Math.min(el.scrollTop, top - before),
-        );
-      }
+    let to = 0;
+    if (how !== "top" && index >= 0) {
+      const top = tops[index]! * unit;
+      const tall = heights[index]! * unit;
+      // The heading over a group's first line comes along with it.
+      const before = index > 0 ? tops[index - 1]! * unit : 0;
+      to =
+        how === "center"
+          ? Math.max(0, top + tall / 2 - room / 2)
+          : Math.max(top + 2 * tall - room, Math.min(at, before));
     }
-    look();
-    // Only when asked to: the pointer moves the highlight, and a refreshed model table changes the
-    // lines, without moving the list.
-  }, [reveal]);
-  useLayoutEffect(look, [items]);
+    if (to !== at) {
+      el.scrollTop = to;
+      drawn.current.at = el.scrollTop;
+    }
+    put.current = drawn.current.at;
+  };
 
+  // Only when asked to: the pointer moves the highlight, and a refreshed model table changes the
+  // lines, without moving the list.
+  useLayoutEffect(() => {
+    if (drawn.current.unit === 0) read();
+    bring(active, reveal.how);
+    look();
+  }, [reveal]);
+  useLayoutEffect(() => look(), [items]);
+
+  // The popup gets its height, and its foot its rows, after the list is there: until someone scrolls
+  // it, the highlight comes back into view with every size the list takes.
+  const resized = useRef(() => {});
+  useLayoutEffect(() => {
+    resized.current = () => {
+      read();
+      if (Math.abs(drawn.current.at - put.current) < 1) {
+        bring(active, picker.moved ? "nearest" : reveal.how);
+      }
+      flushSync(() => look());
+    };
+  });
   useEffect(() => {
-    const el = scroller.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => look());
-    observer.observe(el);
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => resized.current());
+    observer.observe(scroller.current!);
+    observer.observe(sized.current!);
     return () => observer.disconnect();
-  }, [items]);
+  }, []);
 
   useImperativeHandle(ref, () => ({
     page: () => {
-      const el = scroller.current;
-      const u = unit();
-      return el && u > 0 ? Math.max(1, Math.floor(el.clientHeight / u / row) - 1) : 1;
+      const { unit, room } = drawn.current;
+      return unit > 0 ? Math.max(1, Math.floor(room / unit / row) - 1) : 1;
+    },
+    show: (index) => {
+      bring(index, "nearest");
+      look(index);
     },
   }));
 
@@ -184,13 +220,13 @@ export function PickerList({
   const explained = items[active];
   const activeKey = picker.moved && explained?.kind === "model" ? explained.key : null;
   /** Explains the highlighted line once it has rested, as long as it is in sight. */
-  const explain = () => {
+  const explain = (delay = HINT_DELAY) => {
     if (activeKey === null) return;
     rest.current = setTimeout(() => {
       const box = scroller.current?.getBoundingClientRect();
       const at = document.getElementById(`${id}-${active}`)?.getBoundingClientRect();
       if (box && at && at.top >= box.top - 1 && at.bottom <= box.bottom + 1) setHint(activeKey);
-    }, HINT_DELAY);
+    }, delay);
   };
   useEffect(() => {
     clearTimeout(rest.current);
@@ -198,9 +234,9 @@ export function PickerList({
       setHint(null);
       return;
     }
-    // Once a line is explained the next ones are at once, as the hints of a toolbar are.
-    setHint((now) => (now === null ? null : activeKey));
-    explain();
+    // Once a line is explained the next ones are soon after, as the hints of a toolbar are; a key
+    // held down draws none.
+    explain(hint === null ? HINT_DELAY : NEXT_HINT_DELAY);
     return () => clearTimeout(rest.current);
   }, [activeKey]);
 
@@ -231,12 +267,12 @@ export function PickerList({
       ref={scroller}
       // The hint beside the popup says what is cut; the app's own hint for cut text stays away.
       data-tooltip-owned=""
-      onScroll={() => {
+      onScroll={(e) => {
         quiet();
         explain();
+        drawn.current.at = e.currentTarget.scrollTop;
         // In the frame that scrolls, so no line comes late.
-        const next = measure();
-        if (next[0] !== sight[0] || next[1] !== sight[1]) flushSync(() => setSight(next));
+        flushSync(() => look());
       }}
       onPointerMove={onPointerMove}
       onPointerLeave={quiet}
@@ -445,6 +481,9 @@ function Found({ text, words }: { text: string; words: readonly string[] }): Rea
 /** About how wide a text is: a letter takes half an em, a Chinese character a whole one. */
 const widthInEm = (text: string) => [...text].reduce((sum, c) => sum + (c > "\u2e7f" ? 1 : 0.5), 0);
 
+/** A provider's name as wide as this is never cut, and a longer one never cut shorter. */
+const WHOLE_PROVIDER = 7.5;
+
 /** A tag's Badge: what the Project chose is filled, what the price adds is outlined. */
 const tagVariant = (tag: ModelTag) => (tag.tone === "info" ? "secondary" : "outline");
 
@@ -552,10 +591,10 @@ const Line = memo(function Line({
           {item.mixed && (
             <span
               className={cn(
-                "ms-auto line-clamp-1 ps-1 text-end text-xs break-all text-muted-foreground",
-                shared || widthInEm(provider) <= 5.5
+                "ms-auto truncate ps-1 text-end text-xs text-muted-foreground",
+                shared || widthInEm(provider) <= WHOLE_PROVIDER
                   ? "max-w-3/5 shrink-0"
-                  : "min-w-[5.5em] shrink-99",
+                  : "min-w-[7.5em] shrink-99",
                 // As wide as it is, up to what the small words after it leave.
                 under &&
                   "@max-sm/list:ms-0 @max-sm/list:max-w-max @max-sm/list:min-w-0 @max-sm/list:flex-1 @max-sm/list:ps-0 @max-sm/list:text-start",

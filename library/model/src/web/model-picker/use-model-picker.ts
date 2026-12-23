@@ -85,7 +85,7 @@ export function useModelPicker({
   /** The highlighted line's key; null until the keyboard or the pointer moves it. */
   const [highlight, setHighlight] = useState<string | null>(null);
   /** Bumped whenever the highlight should come into view, with how. */
-  const [reveal, setReveal] = useState<{ n: number; how: "center" | "nearest" | "top" }>({
+  const [reveal, setReveal] = useState<{ n: number; how: "center" | "top" }>({
     n: 0,
     how: "center",
   });
@@ -207,12 +207,10 @@ export function useModelPicker({
     items,
     counts,
     active,
-    /** Moves the highlight; `how` also brings it into view (the keyboard's way, not the pointer's). */
-    setActive: (index: number, how?: "nearest") => {
+    /** Moves the highlight and leaves the list where it is, as the pointer needs it. */
+    setActive: (index: number) => {
       const item = items[index];
-      if (item === undefined) return;
-      setHighlight(item.key);
-      if (how !== undefined) setReveal((r) => ({ n: r.n + 1, how }));
+      if (item !== undefined) setHighlight(item.key);
     },
     /** Someone has moved in the list since it opened or changed. */
     moved: moved >= 0,

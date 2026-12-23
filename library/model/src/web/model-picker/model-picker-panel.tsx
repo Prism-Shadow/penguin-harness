@@ -185,7 +185,9 @@ export function ModelPickerPanel({
     if (action === null) return;
     e.preventDefault();
     const next = moveHighlight(items, active, action, list.current?.page() ?? 1);
-    if (next >= 0) picker.setActive(next, "nearest");
+    if (next < 0) return;
+    list.current?.show(next);
+    picker.setActive(next);
   };
 
   const onRailKey = (e: ReactKeyboardEvent<HTMLElement>) => {
@@ -270,9 +272,9 @@ export function ModelPickerPanel({
         className={cn(
           "grid min-h-0 flex-1",
           solo
-            ? "grid-rows-[minmax(0,1fr)_auto]"
+            ? "grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]"
             : sheet
-              ? "grid-rows-[auto_minmax(0,1fr)_auto]"
+              ? "grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto]"
               : "grid-cols-[max(calc(var(--spacing)*46),11.5rem)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]",
         )}
       >
