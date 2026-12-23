@@ -166,10 +166,11 @@ describe("ShortcutsSection", () => {
     expect(
       count(
         html,
-        S.shortcuts.conflictShadowed(
+        // On its row; the row's tooltip says it once more, for where the line is cut.
+        `${S.shortcuts.conflictShadowed(
           S.shortcuts.commands["terminal.close"],
           S.shortcuts.scopes.terminal,
-        ),
+        )}</p>`,
       ),
     ).toBe(1);
   });
