@@ -236,15 +236,16 @@ function Pinned({
       {...(open ? {} : { "data-pinned": true })}
       className={`-mx-4 border-b border-gray-200 bg-white px-4 py-3 sm:-mx-6 sm:px-6 dark:border-gray-800 dark:bg-gray-900 ${open ? "" : "sticky top-0 z-10"}`}
     >
-      <div className="mb-1 flex h-5 items-center gap-3 text-xs">
+      <div className="mb-1 flex h-5 items-center gap-2 text-xs sm:gap-3">
         <span className="font-semibold whitespace-nowrap text-gray-900 dark:text-white">
           {label}
         </span>
         <Time at={at} />
         {standing && (
-          <span className="flex items-baseline gap-3 whitespace-nowrap text-gray-600 tabular-nums dark:text-gray-400">
+          <span className="flex h-5 min-w-0 flex-wrap items-baseline gap-x-2 overflow-hidden whitespace-nowrap sm:gap-x-3 text-gray-600 tabular-nums dark:text-gray-400">
             <span data-points>
-              <Steps values={standing.score} /> {words.points}
+              <Steps values={standing.score} />{" "}
+              <span className="max-[380px]:sr-only">{words.points}</span>
             </span>
             <span>
               <Steps values={standing.version.map((version) => `v${version}`)} />
@@ -256,7 +257,7 @@ function Pinned({
             type="button"
             aria-expanded={open}
             onClick={() => setOpen(!open)}
-            className="ml-auto font-medium whitespace-nowrap text-brand-700 hover:underline dark:text-brand-300"
+            className="ml-auto shrink-0 font-medium whitespace-nowrap text-brand-700 hover:underline dark:text-brand-300"
           >
             {open ? words.showLess : words.showAll}
           </button>
