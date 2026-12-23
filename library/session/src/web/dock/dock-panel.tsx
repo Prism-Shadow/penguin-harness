@@ -865,9 +865,12 @@ export function DockPanel({
             }
           >
             {/* The mark of what waits stands over the icon's place, which the icon keeps: no tab
-                moves as it comes and goes. */}
-            <span aria-hidden className="relative -mx-px flex shrink-0">
-              <span className={cn("flex", tab.badge && "invisible")}>
+                moves as it comes and goes. The icon is a hair wider than its place. */}
+            <span
+              aria-hidden
+              className="relative flex size-3.5 shrink-0 items-center justify-center"
+            >
+              <span className={cn("flex shrink-0", tab.badge && "invisible")}>
                 <DockTabIcon {...tab.icon} />
               </span>
               {tab.badge && (

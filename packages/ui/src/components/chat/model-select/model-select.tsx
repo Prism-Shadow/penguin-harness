@@ -1,7 +1,8 @@
 /**
  * The model picker's trigger: the control a model is chosen from, showing the chosen model's
- * mark (its provider's logo where the caller has none) and name. What it opens is the caller's — a dialog (the app's model picker, with
- * its search and provider rail) — and the trigger only reports whether that is open. Two shapes:
+ * mark (its provider's logo where the caller has none) and name. What it opens is the caller's — a
+ * dialog (the app's model picker, with its search and provider rail) — and the trigger only
+ * reports whether that is open. Two shapes:
  *
  * - `pill`: the composer's toolbar pill (`ToolbarTrigger`: logo, name, caret; the name hides on a
  *   narrow card, leaving the logo, and the tooltip still names the model);
