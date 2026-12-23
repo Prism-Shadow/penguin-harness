@@ -1543,6 +1543,7 @@ export const MessageStream = memo(function MessageStream({
         lastHeightRef.current = contentHeight ?? el.scrollHeight;
       }
       const edges = edgesOf(el);
+      const isShown = edges.bottom > edges.top;
       let held: Place | null = null;
       const line = heldLineRef.current;
       const drift = line === null ? null : driftOnScreen(el, line);
@@ -1602,14 +1603,14 @@ export const MessageStream = memo(function MessageStream({
           }
           followToBottom(el, follow);
         }
-      } else if (!returningRef.current && placeRef.current !== null && edges.height > 0) {
+      } else if (!returningRef.current && placeRef.current !== null && isShown) {
         // The reader is parked here: a notice above the page moves the header, not the text.
         const frame = Number(document.timeline?.currentTime ?? Number.NaN);
         held = holdPlace(el, follow, edges, placeRef.current, frame);
         lastTopRef.current = el.scrollTop;
       }
       // A hidden page stands nowhere.
-      placeRef.current = edges.height > 0 ? (held ?? placeOf(el, edges)) : null;
+      placeRef.current = isShown ? (held ?? placeOf(el, edges)) : null;
       recordAnchor(el);
       syncJump();
     });
