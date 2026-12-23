@@ -29,6 +29,7 @@ import {
 import { layer } from "@prismshadow/penguin-ui";
 
 import { glideGroups, groupsWillMove } from "./gliding-groups";
+import { makeWay, meets } from "./make-way";
 
 function fade(el: HTMLElement, out: boolean): Animation | undefined {
   if (typeof el.animate !== "function") return undefined;
@@ -233,28 +234,18 @@ export function passesOver(from: number, to: number, place: number): boolean {
 
 // The glide each row is running, so a reorder mid-glide starts the next from where it is.
 const glides = new WeakMap<Element, Animation>();
-
-/** A row that is no longer gliding over its neighbours: back among them, with no cover. */
-function settle(li: HTMLElement): void {
-  li.style.removeProperty("z-index");
-  li.style.removeProperty("background-color");
-  li.style.transition = "";
-}
+// What makes way for the rows that glide over it, while they do.
+const parting = new WeakMap<Element, Animation[]>();
 
 /**
- * A row that passes others is drawn over them until `glide` ends, on a cover in the sidebar's own
- * colour, as its hover and current fills are washes the text beneath would show through. Over the
- * desktop window's material the sidebar is clear, and `--sidebar-cover` is the material's tint made
- * solid. Where two such rows meet, the later one covers the other. The list is a stacking context
+ * A row that passes others is drawn over them until `glide` ends, and their words make way for it
+ * (make-way.ts). Where two such rows meet, the later one is on top. The list is a stacking context
  * of its own, so they stay under the sidebar's stuck heads.
  */
-function cover(li: HTMLElement, glide: Animation): void {
+function raise(li: HTMLElement, glide: Animation): void {
   li.style.zIndex = layer("raised");
-  li.style.backgroundColor = "var(--sidebar-cover, var(--sidebar))";
-  // At once: the kit's fade between a row's fills would last half the glide.
-  li.style.transition = "none";
   const lower = () => {
-    if (glides.get(li) === glide) settle(li);
+    if (glides.get(li) === glide) li.style.removeProperty("z-index");
   };
   glide.finished.then(lower, lower);
 }
@@ -308,7 +299,8 @@ export class GlidingRows extends Component<GlidingRowsProps> {
     const rows = this.rows();
     for (const [, li] of rows) {
       glides.get(li)?.cancel();
-      settle(li);
+      parting.get(li)?.forEach((fade) => fade.cancel());
+      li.style.removeProperty("z-index");
     }
     return { tops: new Map(rows.map(([id, , top]) => [id, top])), changed };
   }
@@ -322,18 +314,39 @@ export class GlidingRows extends Component<GlidingRowsProps> {
     // Before the rows are measured: a folder that glides takes its rows along.
     glideGroups(reduce || !timing.duration ? null : timing);
     if (!timing.duration) return;
-    const rows = this.rows();
-    // Two rows that touch by a few pixels only do not reach each other's names.
-    const height = rows[0]?.[1].offsetHeight ?? 0;
-    const crossing = crossingRows(tops, this.props.order, height * 0.75);
+    const list = this.list.current!;
     // By the layout: the MotionList has moves of its own under way.
-    const start = this.list.current!.getBoundingClientRect().top;
-    const came = rows.filter(([id]) => !tops.has(id)).map(([, li]) => start + li.offsetTop);
-    for (const [id, li, top] of rows) {
-      const from = tops.get(id);
-      if (from === undefined || typeof li.animate !== "function") continue;
-      const dy = from - top;
-      if (came.some((place) => passesOver(from, start + li.offsetTop, place))) crossing.add(id);
+    const start = list.getBoundingClientRect().top;
+    const rows = this.rows().map(([id, li, top]) => {
+      const to = start + li.offsetTop;
+      return { id, li, top, was: tops.get(id), from: tops.get(id) ?? to, to };
+    });
+    // Two rows that touch by a few pixels only do not reach each other's names.
+    const height = rows[0]?.li.offsetHeight ?? 0;
+    const crossing = crossingRows(tops, this.props.order, height * 0.75);
+    const came = rows.filter(({ was }) => was === undefined);
+    for (const { id, was, to } of rows)
+      if (was !== undefined && came.some((other) => passesOver(was, to, other.to)))
+        crossing.add(id);
+
+    const over = rows.flatMap((row, at) => (crossing.has(row.id) ? [{ ...row, at }] : []));
+    const fades: [HTMLElement, () => Animation[]][] = [];
+    const view = list.closest('[data-slot="sidebar-content"]')?.getBoundingClientRect();
+    for (const [i, row] of reduce ? [] : rows.entries()) {
+      if (typeof row.li.animate !== "function") continue;
+      const [first, last] = [Math.min(row.from, row.to), Math.max(row.from, row.to) + height];
+      if (view && (last < view.top || first > view.bottom)) continue;
+      const passes = over
+        .filter(({ at }) => at > i || !crossing.has(row.id))
+        .map(({ from, to }) => ({ from: row.from - from, to: row.to - to }))
+        .filter((pass) => meets(pass, height));
+      if (passes.length > 0) fades.push([row.li, makeWay(row.li, passes, height, timing, changed)]);
+    }
+    for (const [li, part] of fades) parting.set(li, part());
+
+    for (const { id, li, top, was } of rows) {
+      if (was === undefined || typeof li.animate !== "function") continue;
+      const dy = was - top;
       // Where rows come or go the MotionList moves them all; here they are only drawn over others.
       if (changed ? reduce || !crossing.has(id) : Math.abs(dy) < 0.5 && !crossing.has(id)) continue;
       const glide = li.animate(
@@ -345,7 +358,7 @@ export class GlidingRows extends Component<GlidingRowsProps> {
         timing,
       );
       glides.set(li, glide);
-      if (!reduce && crossing.has(id)) cover(li, glide);
+      if (!reduce && crossing.has(id)) raise(li, glide);
     }
   }
 
