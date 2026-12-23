@@ -2903,7 +2903,8 @@ export function ChatInput({
     }
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      void send();
+      // Held since it opened this conversation from its row, it was never meant for the draft here.
+      if (!e.repeat) void send();
     }
   };
 

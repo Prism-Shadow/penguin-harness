@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 /**
  * The right-click menu on the conversation's title in the chat page's top bar
- * (chat/toolbar/conversation-title.tsx).
+ * (lib/conversation-title.tsx), which the session list's module hands to the page.
  *
  * - It is the conversation's menu, with the keys its row has, and Rename opens its dialog.
  * - A company desk's title offers what a desk's row offers: its name and its end are the company's.
  * - A right-click reaches the title in the desktop app, where the bar drags the window.
  */
-import { act, createElement as h } from "react";
+import { act, createElement as h, type ReactElement } from "react";
+import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
   AuthProvider,
@@ -15,7 +16,7 @@ import {
   ProjectProvider,
   S,
 } from "@prismshadow/penguin-web/internal";
-import { ConversationTitle } from "@prismshadow/penguin-library-session/web/chat/toolbar/conversation-title";
+import { SessionListModule } from "@prismshadow/penguin-library-session/web/session-list/module";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import {
   dialogs,
@@ -26,9 +27,12 @@ import {
 } from "@prismshadow/penguin-web/test-helpers/dom";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { MemoryRouter } from "react-router";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, beforeAll, expect, it } from "vitest";
+import { ConversationTitle } from "../lib/conversation-title";
 
 const PROJECT = "proj";
+
+beforeAll(() => new SessionListModule().setup({ contributions: {} } as ClassCtx));
 
 afterEach(async () => {
   await unmountAll();
@@ -69,7 +73,7 @@ async function openMenuOn(row: SessionInfo) {
   });
   const providers = [MemoryRouter, LocaleProvider, AuthProvider, ProjectProvider];
   await mount(
-    providers.reduceRight(
+    providers.reduceRight<ReactElement>(
       (inner, Provider) => h(Provider as typeof LocaleProvider, null, inner),
       h(ConversationTitle, { session: row }),
     ),

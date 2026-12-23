@@ -152,7 +152,8 @@ function footButtons(rail: boolean, waiting: number) {
   const mark = rail ? (
     <CornerDot tone="attention" />
   ) : (
-    <CornerCount count={waiting} tone="attention" />
+    // Clear of the update's row above it, and of the icon as far as Settings beside it allows.
+    <CornerCount count={waiting} most={9} tone="attention" className="-end-1.5 -top-0.5" />
   );
   return [
     <HelpMenu key="help" rail={rail} />,
