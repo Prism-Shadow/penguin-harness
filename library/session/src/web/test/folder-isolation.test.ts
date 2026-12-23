@@ -39,8 +39,8 @@ vi.mock("../session-list/main-group-block", async (importActual) => {
   return {
     ...actual,
     GroupBlock: (props: Block) => {
-      drawn.push(props.groupKey);
-      blocks.set(props.groupKey, props);
+      drawn.push(props.groupKey!);
+      blocks.set(props.groupKey!, props);
       return actual.GroupBlock(props);
     },
   };
