@@ -513,6 +513,13 @@
   .floe-table :is(th, td):last-child {
     padding-right: 0;
   }
+  /* More rounds than fit scroll sideways, and each row keeps its name in view. */
+  .floe-table tr > :first-child:not([colspan]) {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--ui-surface);
+  }
   /* The change keeps its sign and its colour; the arrow makes room. */
   .floe-table [data-direction] > svg {
     display: none;
