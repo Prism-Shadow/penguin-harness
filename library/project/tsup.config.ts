@@ -23,6 +23,7 @@ export default defineConfig({
     "src/seeded-price-migration.ts",
     "src/image-input-migration.ts",
     "src/max-output-tokens-migration.ts",
+    "src/provider-key-migration.ts",
     "src/penguin-go-off-peak-migration.ts",
     "src/project-config-seed.ts",
     "src/connect-default-offer.ts",

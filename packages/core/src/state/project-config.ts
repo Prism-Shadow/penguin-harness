@@ -38,7 +38,8 @@ import { THINKING_LEVEL_NAMES } from "../interfaces/index.js";
 import { atomicWriteFile } from "../internal/atomic-write.js";
 import { DEFAULT_COMMAND_POLICY_RULES } from "./command-policy-defaults.js";
 import { canonicalClientType, sameClientType } from "./client-type.js";
-import { groupKeyReaches, sameEndpoint } from "./model-connection.js";
+import { sameEndpoint } from "./model-connection.js";
+import { applyProviderKeyMoves, planProviderKeyMoves } from "./provider-keys.js";
 import { projectConfigPath } from "./paths.js";
 import {
   PLUGIN_MACHINE_ID,
@@ -458,21 +459,6 @@ function presentString(value: unknown): string | undefined {
   return typeof value === "string" && value.trim() !== "" ? value : undefined;
 }
 
-/** The latest of some ISO 8601 timestamps (unparseable ones lose), or undefined when there are none. */
-function latestTimestamp(values: readonly unknown[]): string | undefined {
-  let latest: string | undefined;
-  for (const v of values) {
-    if (typeof v !== "string" || v.trim() === "") continue;
-    if (latest === undefined) {
-      latest = v;
-      continue;
-    }
-    const [t, l] = [Date.parse(v), Date.parse(latest)];
-    if (Number.isNaN(l) || (!Number.isNaN(t) && t > l)) latest = v;
-  }
-  return latest;
-}
-
 /**
  * The value a field holds on every one of `rows`, by `same`, or undefined when a row lacks it
  * (absent or blank), two differ, or there are no rows.
@@ -529,11 +515,10 @@ function pluralityField(
  *   theirs.)
  * - Protocol: only when every row has one and all are the same (sameClientType, in MMSP's
  *   names — migrateLegacyClientTypes runs first) does it move to the group, leaving every row.
- * - Key: when every row of the group that holds a key holds the same one, AND the group key
- *   would reach each of those rows once the base URL has moved (groupKeyReaches), it becomes
- *   `[providers.<g>].api_key` with `created_at` = the latest of those rows', and leaves them
- *   (with their `created_at`). Otherwise every row keeps its key: a key the group could not
- *   lend back would leave a row without one.
+ * - Key: when the keyed rows the group key would reach, once the base URL has moved, all hold the
+ *   same one, it becomes `[providers.<g>].api_key` with `created_at` = the latest of those rows',
+ *   and leaves them (with their `created_at`). A row it would not reach keeps its own. The rule
+ *   is provider-keys.ts's.
  *
  * The catalog is never read: a field no row had stays absent (old files always carried the
  * catalog's copies, so nothing is lost; a row that was already bare ran on the client's
@@ -577,27 +562,12 @@ export function hoistProviderConnections(table: Record<string, unknown>): boolea
       connection.client_type = canonicalClientType(clientType)!;
       for (const row of rows) delete row.client_type;
     }
-    const keyed = rows.filter((row) => presentString(row.api_key) !== undefined);
-    const key = keyed[0]?.api_key;
-    if (
-      typeof key === "string" &&
-      keyed.every(
-        (row) =>
-          row.api_key === key && groupKeyReaches(presentString(row.base_url), connection.base_url),
-      )
-    ) {
-      connection.api_key = key;
-      const createdAt = latestTimestamp(keyed.map((row) => row.created_at));
-      if (createdAt !== undefined) connection.created_at = createdAt;
-      for (const row of keyed) {
-        delete row.api_key;
-        delete row.created_at;
-      }
-    }
     if (Object.keys(connection).length > 0) hoisted[provider] = connection;
   }
-  if (Object.keys(hoisted).length === 0) return false;
-  table.providers = hoisted;
+  const next: Record<string, unknown> = { providers: hoisted, models: table.models };
+  applyProviderKeyMoves(next, planProviderKeyMoves(next));
+  if (Object.keys(next.providers as object).length === 0) return false;
+  table.providers = next.providers;
   return true;
 }
 

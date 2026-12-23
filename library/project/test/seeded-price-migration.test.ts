@@ -26,6 +26,7 @@ import type {
 import { ProjectConfigService } from "../src/project-config-service.js";
 import { SEEDED_PRICES_MIGRATION, migrateSeededPricesOnce } from "../src/seeded-price-migration.js";
 import { MAX_OUTPUT_TOKENS_MIGRATION } from "../src/max-output-tokens-migration.js";
+import { PROVIDER_KEYS_MIGRATION } from "../src/provider-key-migration.js";
 import { IMAGE_INPUT_MIGRATION } from "../src/image-input-migration.js";
 import { PENGUIN_GO_OFF_PEAK_MIGRATION } from "../src/penguin-go-off-peak-migration.js";
 import type { ModelOffPeak, ModelOffPeakSchedules } from "@prismshadow/penguin-library-model";
@@ -158,6 +159,7 @@ describe("the seeded-price migration", () => {
       [SEEDED_PRICES_MIGRATION, true],
       [IMAGE_INPUT_MIGRATION, true],
       [MAX_OUTPUT_TOKENS_MIGRATION, true],
+      [PROVIDER_KEYS_MIGRATION, true],
       [PENGUIN_GO_OFF_PEAK_MIGRATION, true],
     ]);
   });

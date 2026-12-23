@@ -34,9 +34,11 @@ import type { MachineApi } from "./machine-api.js";
 import { answeredWhenAsked } from "./answer-reason.js";
 import {
   effectiveConnection,
+  groupKeyReaches,
   pricingRatesOf,
   providerConnectionShape,
 } from "@prismshadow/penguin-core";
+import { maskApiKey } from "@prismshadow/penguin-library-http/mask";
 import { catalogEntryFor } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import { modelEnvironment } from "@prismshadow/penguin-library-model/model-catalog/env-keys";
 import type { ModelEntry, ModelRef, ProviderTable } from "@prismshadow/penguin-core";
@@ -128,6 +130,32 @@ function refusedEntry(
 /** Entry key: the `(provider, model_id)` pair, joined by a byte neither half can contain. */
 const refKey = (provider: string, modelId: string): string => `${provider}\u0000${modelId}`;
 
+/**
+ * Whether the machine's copy of a row still holds, as the row's own, the key our group now holds:
+ * a key moved here from the row to its group, while the machine keeps the copy an earlier sync
+ * wrote. Left there, that copy would go on being used after the group's key is replaced. Judged
+ * by the masks, which is all a machine reports, and only where the group's key will reach the row
+ * over there, so no row is left without one. A mask that shows nothing (`***`) proves nothing.
+ */
+function holdsOurGroupKey(entry: ModelEntry, local: LocalModels, remote: ModelsResponse): boolean {
+  const groupKey = local.providers?.[entry.provider]?.api_key;
+  if (groupKey === undefined || entry.api_key?.trim() || remote.providers === undefined) {
+    return false;
+  }
+  const theirs = remote.models.find(
+    (info) => info.provider === entry.provider && info.modelId === entry.model_id,
+  )?.credential;
+  const mask = maskApiKey(groupKey);
+  return (
+    mask !== "***" &&
+    theirs?.apiKeyMasked === mask &&
+    groupKeyReaches(
+      entry.base_url ?? theirs.baseUrl,
+      local.providers?.[entry.provider]?.base_url ?? remote.providers[entry.provider]?.baseUrl,
+    )
+  );
+}
+
 /** One of ours, with its credential — the whole point of the exercise. */
 function fromLocal(entry: ModelEntry): ModelUpdateEntry {
   return {
@@ -195,7 +223,10 @@ function providerFromLocal(connection: ProviderTable[string]): ProviderConnectio
 export function planModelSync(local: LocalModels, remote: ModelsResponse): ModelsUpdateRequest {
   const ours = new Set(local.models.map((entry) => refKey(entry.provider, entry.model_id)));
   const models: ModelUpdateEntry[] = [
-    ...local.models.map(fromLocal),
+    ...local.models.map((entry) => ({
+      ...fromLocal(entry),
+      ...(holdsOurGroupKey(entry, local, remote) ? { clearApiKey: true } : {}),
+    })),
     ...remote.models
       .filter((info) => !ours.has(refKey(info.provider, info.modelId)))
       .map(fromRemote),

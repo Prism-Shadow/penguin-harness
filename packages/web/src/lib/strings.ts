@@ -3005,6 +3005,15 @@ export const zh = {
     apiKeyEnterHint: "请填写 API key",
     /** The API key placeholder where a blank key is called without one: an open MMSP server or a vLLM server, with no stored key, group key or set variable. */
     apiKeyKeylessHint: "留空则不使用 API key",
+    /** Before the choice of whose key a typed one is saved as, under the model dialog's key field. */
+    keyScope: "用于",
+    keyScopeGroup: (group: string): string => `${group} 的所有模型`,
+    keyScopeModel: "仅此模型",
+    /** In that line's place where the key can only be the model's: it is not sent to the group's endpoint. */
+    keyThisModelOnly: "仅用于此模型",
+    /** After the choice, once a key is typed for a group that holds one (`mask`). */
+    keyReplacesGroup: (mask: string): string => `将替换现有的 ${mask}`,
+    keyOthersKeepOwn: (n: number): string => `另有 ${n} 个模型使用自己的 key，不受影响`,
     keyConfigured: "已配置 key",
     clearApiKey: "清除已存 API key",
     baseUrl: "自定义 base URL",

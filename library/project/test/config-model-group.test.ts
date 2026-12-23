@@ -7,6 +7,9 @@
  * flags that describe one model, and a base URL that is not an absolute http(s) URL, are refused
  * there.
  * `model remove --provider <group>` without `--model-id` drops the table and keeps the models.
+ * `model add --model-id … --api-key` stores the key on the group and says so; it stays on the model
+ * when that already has its own, when the group holds another key, or when the group's key would not
+ * reach the model. `--api-key-scope` names the place, and is refused where it cannot be followed.
  * The `--clear-*` flags clear a model's own value too. `model list` prints the groups' tables,
  * then what each model is used with, read from the file alone: a group value marked
  * `(provider)`, nothing from the catalog, and the group key only where it reaches the model.
@@ -142,6 +145,42 @@ describe("penguin config model add without --model-id: the group's connection", 
     expect((await run(["list"])).out).not.toContain("td-group-key-aaaa");
   });
 
+  it("stores a key typed for one model on its group, and a second, different one on its own model", async () => {
+    const model = (id: string, key: string, ...more: string[]) =>
+      run(["add", "--provider", "tokendance", "--model-id", id, "--api-key", key, ...more]);
+    const first = await model("kimi-k3", "td-first-key-aaaa");
+    expect(first.out).toContain("stored for all models of tokendance");
+    expect(await listLine("tokendance", "kimi-k3")).toContain("api_key=****aaaa (provider)");
+    expect(await listLine("tokendance", "glm-5.3")).toContain("api_key=****aaaa (provider)");
+
+    const second = await model("glm-5.3", "td-second-key-bbbb");
+    expect(second.out).toContain("model_id=glm-5.3) only");
+    expect(await listLine("tokendance", "glm-5.3")).toMatch(/api_key=\*{4}bbbb(\s|$)/);
+    expect(await listLine("tokendance", "kimi-k3")).toContain("api_key=****aaaa (provider)");
+
+    // Asked for by name, the group's key is replaced and the model follows it again.
+    await model("glm-5.3", "td-third-key-cccc", "--api-key-scope", "provider");
+    expect(await listLine("tokendance", "glm-5.3")).toContain("api_key=****cccc (provider)");
+    expect(await listLine("tokendance", "kimi-k3")).toContain("api_key=****cccc (provider)");
+    expect(`${first.out}${second.out}`).not.toMatch(/td-(first|second)-key/);
+  });
+
+  it("keeps a key on a model the group's key would not reach, and refuses to put it on the group", async () => {
+    const elsewhere = [
+      ...["add", "--provider", "tokendance", "--model-id", "kimi-k3"],
+      ...["--base-url", "https://elsewhere.example/v1", "--api-key", "td-own-key-dddd"],
+    ];
+    const seeded = await fs.readFile(configFile(), "utf8");
+    const refused = await run([...elsewhere, "--api-key-scope", "provider"]);
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain("would not reach model");
+    expect(await fs.readFile(configFile(), "utf8")).toBe(seeded);
+
+    expect((await run(elsewhere)).code).toBe(0);
+    expect(await listLine("tokendance", "kimi-k3")).toMatch(/api_key=\*{4}dddd(\s|$)/);
+    expect((await readConfig()).providers?.tokendance?.api_key).toBeUndefined();
+  });
+
   it("leaves a model's own key in place and says how many models keep their own", async () => {
     await run([
       "add",
@@ -151,6 +190,8 @@ describe("penguin config model add without --model-id: the group's connection", 
       "kimi-k3",
       "--api-key",
       "td-own-key-bbbb",
+      "--api-key-scope",
+      "model",
     ]);
 
     const set = await run(["add", "--provider", "tokendance", "--api-key", "td-group-key-aaaa"]);
@@ -287,6 +328,7 @@ describe("penguin config model add without --model-id: the group's connection", 
       ["--no-fast-mode"],
       ["--price-output", "1"],
       ["--set-default"],
+      ["--api-key-scope", "model"],
     ];
     for (const flags of rowOnly) {
       const refused = await run([

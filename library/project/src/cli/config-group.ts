@@ -5,9 +5,12 @@
  * defined here.
  */
 import {
+  type ModelEntry,
   type ProjectConfig,
+  type ProviderConnection,
   type ProviderConnectionPatch,
   groupKeyReaches,
+  groupKeyShared,
   loadProjectConfig,
   providerConnectionShape,
   setProviderConnection,
@@ -30,6 +33,42 @@ export interface ConnectionFlags {
   clearBaseUrl?: boolean;
   clientType?: string;
   clearClientType?: boolean;
+}
+
+/** `--api-key-scope`: whose key `model add --model-id … --api-key` sets. */
+export const API_KEY_SCOPES = ["provider", "model"] as const;
+export type ApiKeyScope = (typeof API_KEY_SCOPES)[number];
+
+/**
+ * Where a key given with `--model-id` is stored. Asked for by name, it goes there; `unreachable`
+ * when that is the group and the model would not use the group's key (groupKeyReaches).
+ *
+ * Not asked, it goes to the group, unless the model already has a key of its own (that one is
+ * replaced), the group's key would not reach the model, or the group holds another key: a script
+ * that gives each model its own key must not have the second replace the first.
+ */
+export function apiKeyScopeFor(
+  asked: ApiKeyScope | undefined,
+  facts: {
+    provider: string;
+    apiKey: string;
+    row: ModelEntry | undefined;
+    /** `--base-url` / `--clear-base-url` (null) of the same command; undefined keeps the model's. */
+    baseUrl: string | null | undefined;
+    group: ProviderConnection | undefined;
+  },
+): ApiKeyScope | "unreachable" {
+  const { provider, apiKey, row, baseUrl, group } = facts;
+  if (asked === "model") return "model";
+  const shared = groupKeyShared(
+    baseUrl === undefined ? row?.base_url : (baseUrl ?? undefined),
+    group?.base_url,
+    { ownEndpoints: provider === "custom" || providerInfo(provider) === undefined },
+  );
+  if (asked === "provider") return shared ? "provider" : "unreachable";
+  const own = (row?.api_key ?? "").trim() !== "";
+  const held = (group?.api_key ?? "").trim();
+  return shared && !own && (held === "" || held === apiKey.trim()) ? "provider" : "model";
 }
 
 /**
@@ -97,12 +136,14 @@ export async function addGroupConnection(
     priceCacheWrite?: number;
     priceOutput?: number;
     setDefault?: boolean;
+    apiKeyScope?: ApiKeyScope;
   },
   t: ConfigMessages,
 ): Promise<void> {
   const root = await resolveProjectRoot(opts.root);
   const group = String(opts.provider).trim();
   const rowOnly =
+    opts.apiKeyScope === "model" ||
     opts.contextWindow !== undefined ||
     opts.maxTokens !== undefined ||
     opts.vision !== undefined ||

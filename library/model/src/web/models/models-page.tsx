@@ -35,7 +35,9 @@
  * A group holds its connection once — base URL, key and protocol in `[providers.<id>]`,
  * written by Connect and the group settings — and a model stores only what it overrides: every
  * field it leaves blank follows the group (connection.ts), and a field the group leaves blank
- * too is the client's default; the catalog is never a fallback. The dialogs say a blank field
+ * too is the client's default; the catalog is never a fallback. A key typed in a model's dialog
+ * is saved as the group's, so the group's other models need none, unless the reader picks this
+ * model only or the group's key would not reach it; the line under the field says which. The dialogs say a blank field
  * follows the group without repeating the group's value, and a card prints the key the model is
  * actually used with. The "get model id / API key" external links sit next to the
  * corresponding input's label in the dialogs, never in the header. A TokenDance banner above
@@ -242,7 +244,11 @@ import {
   groupKeyMissesRow,
   groupShape,
   inheritedConnection,
+  keyScopeOf,
+  keySharedWithGroup,
   rowKey,
+  splitGroupKey,
+  type KeyScope,
   type ProviderConnections,
 } from "./connection";
 
@@ -522,6 +528,8 @@ export interface RowState {
   /** Newly entered API key of the row's own; empty means keep the existing value. */
   apiKeyInput: string;
   clearApiKey: boolean;
+  /** Whose key apiKeyInput is saved as; set only on the row the dialog submits (splitGroupKey). */
+  keyScope?: KeyScope;
   /** The row's OWN stored key (masked) and base URL; a group key is in the page's providers map. */
   credential?: CredentialInfo;
 }
@@ -2252,6 +2260,7 @@ export function ModelsPage() {
           addProvider={addingTo ?? "custom"}
           movedToCustom={editingMovedToCustom}
           existingRefs={rows.map(rowRef)}
+          ownKeyRefs={rows.filter((r) => r.credential?.apiKeyMasked).map(rowRef)}
           providers={providers}
           detectedEnvKeys={envKeysDetected}
           currency={currency}
@@ -2282,9 +2291,11 @@ export function ModelsPage() {
                 sameModelRef(removed, visionModel) ? undefined : visionModel,
               );
             } else {
+              // A key typed for the whole group is written once, on the group, in the same request.
+              const keyed = splitGroupKey(next, providers[next.provider]);
               const nextRows = isNew
-                ? [...rows, next]
-                : rows.map((r) => (sameModelRef(rowRef(r), editing) ? next : r));
+                ? [...rows, keyed.row]
+                : rows.map((r) => (sameModelRef(rowRef(r), editing) ? keyed.row : r));
               const ptr = nextPointers({
                 editing: isNew ? null : editing,
                 ref: rowRef(next),
@@ -2292,7 +2303,13 @@ export function ModelsPage() {
                 defaultModel,
                 visionModel,
               });
-              ok = await persist(nextRows, ptr.defaultModel, ptr.visionModel);
+              ok = await persist(
+                nextRows,
+                ptr.defaultModel,
+                ptr.visionModel,
+                undefined,
+                keyed.update !== undefined ? { [keyed.row.provider]: keyed.update } : undefined,
+              );
             }
             if (ok) closeModelDialog();
             return ok;
@@ -3193,6 +3210,7 @@ function ModelDialog({
   addProvider,
   movedToCustom,
   existingRefs,
+  ownKeyRefs,
   providers,
   detectedEnvKeys,
   currency,
@@ -3211,6 +3229,8 @@ function ModelDialog({
   /** Edit mode: open with the row already moved into the custom group (a card's "move to custom group" action). */
   movedToCustom: boolean;
   existingRefs: ModelRefDto[];
+  /** The models that store a key of their own, which a new group key leaves alone. */
+  ownKeyRefs: ModelRefDto[];
   /** Every group's stored connection: what the form's blank fields follow, shown as placeholders. */
   providers: ProviderConnections;
   /** Env-fallback variables the server reported a value for (see detectedEnvKeys): the only ones the key hint may promise. */
@@ -3305,6 +3325,8 @@ function ModelDialog({
   const fastModeSwitchId = useId();
   /** The "Price by modality" fold: open from the start when the row has such prices, so none is hidden. */
   const [modalityOpen, setModalityOpen] = useState(() => hasModalityInput(opening.modalityInputs));
+  /** Whose key a typed one is saved as, once the reader chose; until then keyScopeOf decides. */
+  const [keyScopePick, setKeyScopePick] = useState<KeyScope | null>(null);
   /** Connectivity test in progress. */
   const [testing, setTesting] = useState(false);
   /** The write is in flight (its protocol probe included): the dialog waits for its answer. */
@@ -3350,6 +3372,8 @@ function ModelDialog({
    */
   const group = providers[form.provider];
   const inherited = inheritedConnection(form.provider, form.modelId, group, form.baseUrl);
+  const keyShared = keySharedWithGroup(form.provider, form.baseUrl, group);
+  const keyScope = keyScopeOf(form, group, keyScopePick);
   /** The protocol the draft is used with: its own, else the inherited one ("" = routed by id). */
   const effectiveClientType = form.clientType.trim() || inherited.clientType || "";
 
@@ -3844,6 +3868,7 @@ function ModelDialog({
         output,
         modalityPrices,
         modalityInputs: undefined,
+        keyScope,
         ...(cancelsPromotion ? { discount: undefined, offPeak: undefined } : {}),
       },
       cancelsPromotion,
@@ -4087,6 +4112,17 @@ function ModelDialog({
             liveEnv.defaultBaseUrl !== undefined
           ? S.models.envBaseUrlNote(liveEnv.defaultBaseUrl, liveEnv.baseUrlEnv)
           : undefined;
+  // What saving a key typed for the whole group does to the keys already there.
+  const otherOwnKeys = ownKeyRefs.filter(
+    (ref) => ref.provider === form.provider && !sameModelRef(ref, form.original),
+  ).length;
+  const groupKeyNotes =
+    keyScope === "group" && form.apiKeyInput.trim() !== ""
+      ? [
+          ...(group?.apiKeyMasked ? [S.models.keyReplacesGroup(group.apiKeyMasked)] : []),
+          ...(otherOwnKeys > 0 ? [S.models.keyOthersKeepOwn(otherOwnKeys)] : []),
+        ]
+      : [];
   // The add dialog's note on the protocol a new model will speak, inside its Details: the
   // group's (with blank fields following the group where it also names the endpoint, the user's
   // own endpoint where it does not), or — a custom / user-defined group with nothing to follow —
@@ -4245,6 +4281,34 @@ function ModelDialog({
             placeholder={apiKeyHint}
           />
         </div>
+        {/* Whose key a typed one becomes, on screen before anything is typed; a stored key of the
+            model's own holds the same line until a new one is typed over it. */}
+        {canEdit && (!form.credential?.apiKeyMasked || form.apiKeyInput !== "") && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+            {keyShared ? (
+              <>
+                <span>{S.models.keyScope}</span>
+                <Segmented<KeyScope>
+                  cols={2}
+                  value={keyScope}
+                  onChange={setKeyScopePick}
+                  options={[
+                    {
+                      value: "group",
+                      label: S.models.keyScopeGroup(dialogProvider?.label ?? form.provider),
+                    },
+                    { value: "model", label: S.models.keyScopeModel },
+                  ]}
+                />
+                {groupKeyNotes.map((note) => (
+                  <span key={note}>{note}</span>
+                ))}
+              </>
+            ) : (
+              <span>{S.models.keyThisModelOnly}</span>
+            )}
+          </div>
+        )}
         {envNote && <p className="text-xs text-gray-400 dark:text-gray-500">{envNote}</p>}
         {form.credential?.apiKeyMasked && !form.apiKeyInput && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400">

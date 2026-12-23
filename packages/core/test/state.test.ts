@@ -1587,12 +1587,11 @@ describe("plugins (shared and per-machine tables)", () => {
  *   protocols they store.
  * - Loading a file from before group tables, per group (custom aside, whose rows keep
  *   everything): a base URL every row carries moves by strict plurality, a protocol by
- *   unanimity, and a key every keyed row shares when the group could lend it back to each of
- *   them; nothing is read from the catalog, and every model keeps running on what it ran on (a
+ *   unanimity, and the key shared by every keyed row the group's key would reach; nothing is read from the catalog, and every model keeps running on what it ran on (a
  *   keyless model the group key reaches now has it). Old OpenCode Go and Penguin Go files land
  *   on the current group/row shape, retaining models retired from new Project presets.
  * - What does not move: a tie for the most common base URL; any base URL in a group with a
- *   bare row; a shared key the group could not lend back to every row holding it.
+ *   bare row; the key of a row the group's key would not reach.
  * - The move is one-time and quiet: a second load writes nothing, a file with nothing to move
  *   is never rewritten, and a key typed on one model afterwards — or a group key cleared while
  *   models keep their own — stays where it was put.
@@ -1931,9 +1930,9 @@ describe("providers (group-level connections)", () => {
     ]);
   });
 
-  it("a shared key the group could not lend back to every row holding it stays on every row", async () => {
+  it("a row on another host keeps its key when the key its group's other rows share moves to the group", async () => {
     // Three rows on one host and one on another, all with the same key: the common base URL
-    // moves, but a group key would not reach the fourth row, so no row gives its key up.
+    // moves with the key, and the fourth row, which a group key would not reach, keeps both.
     const lines = [
       "https://a.example/v1",
       "https://a.example/v1",
@@ -1950,12 +1949,12 @@ describe("providers (group-level connections)", () => {
     );
     const { before, loaded, after, stored } = await migrate(lines);
     expect(loaded.providers).toEqual({
-      mostly: { base_url: "https://a.example/v1", client_type: "openai-chat" },
+      mostly: { base_url: "https://a.example/v1", client_type: "openai-chat", api_key: "k" },
     });
     expect([0, 1, 2, 3].map((i) => stored("mostly", `m${i}`).api_key)).toEqual([
-      "k",
-      "k",
-      "k",
+      undefined,
+      undefined,
+      undefined,
       "k",
     ]);
     expect(stored("mostly", "m3").base_url).toBe("https://elsewhere.example/v1");
@@ -1963,8 +1962,8 @@ describe("providers (group-level connections)", () => {
   });
 
   it("a bare row blocks its group's base URL, and a file with nothing to move is never rewritten", async () => {
-    // DeepSeek: one row on the official endpoint, one with none (the client's default); both
-    // hold the same key, which a group with no base URL could not lend the first row back.
+    // DeepSeek: one row on the official endpoint, whose key a group with no base URL would not
+    // reach, and one with none (the client's default) and no key.
     const lines = [
       ...row({
         provider: "deepseek",
@@ -1972,7 +1971,7 @@ describe("providers (group-level connections)", () => {
         base_url: "https://api.deepseek.com",
         api_key: "sk-ds",
       }),
-      ...row({ provider: "deepseek", model_id: "deepseek-v4-pro", api_key: "sk-ds" }),
+      ...row({ provider: "deepseek", model_id: "deepseek-v4-pro" }),
       ...row({ provider: "custom", model_id: "mine", api_key: "sk-mine" }),
     ];
     await writeRaw(lines);

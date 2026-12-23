@@ -2813,6 +2813,13 @@ export const en: Strings = {
     apiKeyEnvHint: (envKey: string): string => `Leave empty to use the ${envKey} env var`,
     apiKeyEnterHint: "Enter an API key",
     apiKeyKeylessHint: "Leave blank to use no API key",
+    keyScope: "Use for",
+    keyScopeGroup: (group: string): string => `All ${group} models`,
+    keyScopeModel: "This model only",
+    keyThisModelOnly: "Used for this model only",
+    keyReplacesGroup: (mask: string): string => `Replaces the current ${mask}`,
+    keyOthersKeepOwn: (n: number): string =>
+      n === 1 ? "1 other model keeps its own key" : `${n} other models keep their own keys`,
     keyConfigured: "Key configured",
     clearApiKey: "Clear stored API key",
     baseUrl: "Custom base URL",
