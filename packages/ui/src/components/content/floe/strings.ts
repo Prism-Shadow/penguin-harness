@@ -71,16 +71,18 @@ export interface FloeStrings {
     trials: (passed: number, total: number, before?: number) => string;
     /** The row of the points, and the headings over what was measured and what was judged. */
     trialsPassed: string;
-    measured: (trials: number) => string;
-    byJudges: string;
+    measured: (trials?: number) => string;
+    byJudges: (kept: boolean) => string;
+    /** Over a table in which nothing was measured. A run that kept its version had reviewers only. */
+    allOpinion: (kept: boolean) => string;
+    /** Under such a score: no test was possible, or the report only shows that none was run. */
+    noTest: (possible: boolean) => string;
     sibling: string;
     retest: string;
     checkPassed: string;
     checkFailed: string;
     causes: string;
     lesson: string;
-    /** Beside a criterion's full marks: scored by opinion rather than against a fact. */
-    judged: string;
     /** Beside a criterion nobody could look up or run, which therefore has no points. */
     unverified: string;
     untested: (count: number) => string;
@@ -158,15 +160,19 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
       trials: (passed, total, before) =>
         `${passed} of ${total} trials passed${before === undefined ? "" : `, ${before} before`}`,
       trialsPassed: "Trials passed",
-      measured: (trials) => `Measured: every version ran the same ${trials} trials`,
-      byJudges: "Scored by judges",
+      measured: (trials) =>
+        trials === undefined
+          ? "Measured by running it"
+          : `Measured: every version ran the same ${trials} trials`,
+      byJudges: (kept) => `Scored by ${kept ? "reviewers" : "judges"}`,
+      allOpinion: (kept) => `All points are the ${kept ? "reviewers'" : "judges'"} opinion`,
+      noTest: (possible) => (possible ? "No test was run" : "No test could be run"),
       sibling: "Checked on another task",
       retest: "Second independent retest",
       checkPassed: "Passed",
       checkFailed: "Not passed",
       causes: "Why points were lost",
       lesson: "What it learned",
-      judged: "scored by opinion",
       unverified: "not verified",
       untested: (count) =>
         count === 1
@@ -237,15 +243,17 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
       trials: (passed, total, before) =>
         `${total} 道测试通过 ${passed} 道${before === undefined ? "" : `，原来 ${before} 道`}`,
       trialsPassed: "通过的测试",
-      measured: (trials) => `实测：每个版本都跑同样的 ${trials} 道测试`,
-      byJudges: "由评委打分",
+      measured: (trials) =>
+        trials === undefined ? "实测" : `实测：每个版本都跑同样的 ${trials} 道测试`,
+      byJudges: (kept) => `由${kept ? "复核者" : "评委"}打分`,
+      allOpinion: (kept) => `得分全部是${kept ? "复核者" : "评委"}的判断`,
+      noTest: (possible) => (possible ? "没有运行测试" : "没有可运行的测试"),
       sibling: "换一道同类题检查",
       retest: "第二次独立复测",
       checkPassed: "通过",
       checkFailed: "未通过",
       causes: "丢分原因",
       lesson: "学到的经验",
-      judged: "评审主观判断",
       unverified: "未核实",
       untested: (count) => `上次升级后，智能体有 ${count} 个文件改动过但没有经过测试`,
     },

@@ -44,6 +44,11 @@ export interface EvolutionView {
   shownIndex: number;
   /** The trials the shown version passed, and the first one's count beside it. */
   trials?: { passed: number; before?: number; total: number };
+  /**
+   * Set when nothing was measured, so every point is an opinion, marked as one or not. A report
+   * that marks them all says that no test could be run; an older one only shows that none was.
+   */
+  opinion?: { testPossible: boolean };
   /** The scored versions, named as the reader knows them. */
   versions: readonly FloeEvolutionVersion[];
 }
@@ -106,6 +111,12 @@ export function evolutionView(props: FloeEvolutionProps, lang: FloeLang): Evolut
   const before = shownIndex > 0 ? trials?.passed[0] : undefined;
   if (trials !== undefined && known(passed)) {
     view.trials = { passed, total: trials.total, ...(known(before) ? { before } : {}) };
+  }
+  if (trials === undefined && !props.scores.some((score) => score.measured)) {
+    const criteria = props.scores.filter((score) => !score.total);
+    view.opinion = {
+      testPossible: criteria.length === 0 || criteria.some((score) => !score.judged),
+    };
   }
   if (props.phase !== "done") view.stage = props.phase;
   if (state === "rolled_back") {

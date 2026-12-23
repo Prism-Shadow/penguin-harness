@@ -330,11 +330,14 @@ export interface FloeEvolutionScore {
   max: number;
   /** The sum of the others. */
   total: boolean;
-  /** The judge's opinion; false when it can be checked against a fact. */
+  /**
+   * The points are the judges' opinion. Written on every row that is not `measured`; a row marked
+   * neither way counts as judged too.
+   */
   judged: boolean;
   /** Rests on something nobody could look up or run, so it has no points; false when it was checked. */
   unverified: boolean;
-  /** Its points are the share of `trials` passed; false when judges gave them. */
+  /** Its points are the share of `trials` passed; false when judges gave them. Never on the total. */
   measured: boolean;
 }
 

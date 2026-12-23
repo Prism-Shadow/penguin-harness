@@ -1634,7 +1634,7 @@ export const en: GalleryStrings = {
       turnedDownReason: "Fell from 80 to 35 on the other task",
       measured: "Scored by trials and by judges",
       measuredReason: "The two judges did not agree",
-      measuredCriteria: ["Refund fees", "Changes of mind", "Clear replies"],
+      measuredCriteria: ["Refund fees", "Conversation and missing information", "Clear replies"],
       kept: "No points lost from the start",
       runningReview: "Running: review",
       runningVerify: "Running: retest",

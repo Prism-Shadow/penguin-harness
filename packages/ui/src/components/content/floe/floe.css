@@ -138,6 +138,15 @@
 .floe-stat {
   min-width: 0;
 }
+/* A report's two "from → to" figures: each column is at least as wide as its figure, and the
+   notes under it wrap to that. */
+.floe-stats[data-report]:has(> .floe-stat:nth-child(2):not([data-wide])) {
+  grid-template-columns: repeat(2, minmax(max-content, 1fr));
+}
+.floe-stats[data-report] .floe-stat-change {
+  width: 0;
+  min-width: 100%;
+}
 .floe-figure {
   font-size: 1.75rem;
   line-height: 1.25;
@@ -393,6 +402,10 @@
   font-weight: normal;
   color: var(--ui-fg-muted);
 }
+/* The one that holds for the whole table is read before its figures. */
+.floe-table-group[data-whole] {
+  color: var(--ui-fg);
+}
 .floe-fact > .floe-stat-label {
   padding-top: 0.1em;
 }
@@ -436,8 +449,8 @@
 /* A name is not a figure: beside two of them it has twice their room, and where that is not enough
    it takes a line of its own. */
 @container (min-width: 46rem) {
-  .floe-stats:has(> .floe-stat[data-wide]:nth-child(3)) {
-    grid-template-columns: 1fr 1fr 2fr;
+  .floe-stats[data-report]:has(> .floe-stat[data-wide]:nth-child(3)) {
+    grid-template-columns: repeat(2, minmax(max-content, 1fr)) minmax(0, 2fr);
   }
 }
 @container (max-width: 45.99rem) {
@@ -459,6 +472,12 @@
   .floe-table :is(th, td) {
     padding-inline: calc(var(--ui-space-unit) * 1);
   }
+  .floe-table :is(th, td):first-child {
+    padding-left: 0;
+  }
+  .floe-table :is(th, td):last-child {
+    padding-right: 0;
+  }
   /* The change keeps its sign and its colour; the arrow makes room. */
   .floe-table [data-direction] > svg {
     display: none;
@@ -468,6 +487,12 @@
   }
   .floe-stats {
     --_min: 7rem;
+  }
+  /* A criterion's name may need the whole width, so the words before the choices stand above them. */
+  .floe-compare {
+    flex-direction: column;
+    flex-basis: 100%;
+    align-items: stretch;
   }
   /* Two scores to one decimal and their arrow, in half a phone's width. */
   .floe-stats .floe-figure {
