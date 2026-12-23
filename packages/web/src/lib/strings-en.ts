@@ -5525,12 +5525,12 @@ Example: Optimize the current app's interface so complete beginners with no tech
     goalPluginInstall: "Install on this Agent",
     pluginOffer: {
       line: (promise: string, title: string, begun: boolean): string =>
-        `${promise} This adds the ${title} skill to this Agent${begun ? ", for new conversations" : ""}.`,
+        `${promise} Adds the ${title} skill to this Agent${begun ? " for new conversations" : ""}.`,
       add: "Add",
       notNow: "Not now",
       added: (title: string, agent: string, begun: boolean): string =>
         begun
-          ? `Added ${title} to ${agent}. It works from your next conversation on`
+          ? `Added ${title} to ${agent}. It works in new conversations`
           : `Added ${title} to ${agent}`,
     },
     /** Label of the collapsed card a harness-injected user message renders as (a stop hook's continue, a goal round's protocol, a user_prompt hook's expansion). */

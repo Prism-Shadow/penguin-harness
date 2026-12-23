@@ -123,7 +123,7 @@ describe("a plugin offered to an Agent made before it", () => {
   it("is offered with what changes and what is added, and writes nothing until it is answered", async () => {
     await page();
     expect(offered()).toBe(true);
-    expect(document.body.textContent).toContain("adds the Charts skill to this Agent");
+    expect(document.body.textContent).toContain("Adds the Charts skill to this Agent");
     expect(document.body.textContent).toContain("for new conversations");
     expect(writes()).toEqual([]);
   });
@@ -136,7 +136,7 @@ describe("a plugin offered to an Agent made before it", () => {
     expect(agents.old!.skills).toEqual(["charts"]);
     expect(agents.other!.skills).toEqual([]);
     expect(offered()).toBe(false);
-    expect(toasts()).toContain("from your next conversation on");
+    expect(toasts()).toContain("in new conversations");
   });
 
   it("on a new chat page it works in the conversation about to start", async () => {
@@ -145,7 +145,7 @@ describe("a plugin offered to an Agent made before it", () => {
     await click(button("Add"));
     await settle();
     expect(toasts()).toContain("Added Charts to Helper");
-    expect(toasts()).not.toContain("next conversation");
+    expect(toasts()).not.toContain("new conversations");
   });
 
   it("on a machine's Agent it is installed over there", async () => {
