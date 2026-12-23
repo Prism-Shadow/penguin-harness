@@ -53,7 +53,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@prismshadow/mmsp": "^0.6.1",
+    "@prismshadow/mmsp": "^0.6.2",
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/skills": "workspace:*",
     "commander": "^13.0.0",

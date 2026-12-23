@@ -67,6 +67,10 @@ import {
   ProjectModelRequestsService,
 } from "@prismshadow/penguin-library-project/model-requests";
 import {
+  DefaultModelClient,
+  DefaultModelClientLoader,
+} from "@prismshadow/penguin-library-project/default-model-client";
+import {
   CoreSessionLoaders,
   DefaultTitleGenerators,
   SessionsModule,
@@ -431,6 +435,7 @@ export class IdentityModule {}
     ModelOAuthProvider,
     PlatformAuthProvider,
     ModelScopeAuthProvider,
+    DefaultModelClientLoader,
     ProjectsRoutes,
     ProjectAdminRoutes,
   ],
@@ -441,6 +446,7 @@ export class IdentityModule {}
     Access,
     ProjectLifecycle,
     ProjectConfigStore,
+    DefaultModelClient,
     ModelProviderAuthTokens,
     ModelOffPeakSchedules,
     ModelOAuth,

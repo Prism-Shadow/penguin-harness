@@ -15,6 +15,7 @@
  * - `./events` - the ProjectEvents component, publishing over a ProjectChannels port.
  * - `./project-service` - the Project service and the ProjectRuns vocabulary.
  * - `./model-requests` - the project model request vocabulary and its component.
+ * - `./default-model-client` - loads the default model's client once the server answers.
  * - `./project-config-service` - the ProjectConfigStore component (read, write, test, TOML seed).
  * - `./project-config-migrations` / `./project-config-seed` - config migrations and seeding.
  * - `./connect-default-offer`, `./protocol-detect`, `./vision-detect` - the connect/protocol/vision helpers.

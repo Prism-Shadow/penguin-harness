@@ -19,6 +19,7 @@ import type { Errors } from "@prismshadow/penguin-library-observability";
 import { loopbackHostRoles } from "@prismshadow/penguin-library-platform/preview-token";
 import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import { loadPluginHost } from "@prismshadow/penguin-library-plugin/loader";
+import type { DefaultModelClient } from "@prismshadow/penguin-library-project/default-model-client";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import { bootAppDeps, createApp, type ServerBoot } from "./app.js";
@@ -104,6 +105,7 @@ class PenguinProduct {
       await this.printFirstLoginNotice();
       if (this.signals.isShuttingDown()) return;
       this.announce();
+      void this.loadDefaultModelClient();
     } catch (err) {
       if (!this.signals.isShuttingDown()) {
         await this.server.close(() => this.teardown()).catch(() => {});
@@ -282,6 +284,18 @@ class PenguinProduct {
     if (this.config.portFile === null) return;
     writePortFile(this.config.portFile, this.server.port);
     this.announcedPortFile = true;
+  }
+
+  /**
+   * After the announcement, so that no start waits for it. Asked of the running platform: a pushed
+   * one carries its own copy of the clients, and one from before this call loads them on first use.
+   */
+  private async loadDefaultModelClient(): Promise<void> {
+    try {
+      await this.deps!.tree.api<DefaultModelClient>("ProjectsModule", "DefaultModelClient").load();
+    } catch {
+      // The first request loads the client.
+    }
   }
 
   private installRuntimeErrorHandlers(): void {
