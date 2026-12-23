@@ -57,8 +57,11 @@ if (typeof document !== "undefined") {
     true
   )
   const byKey = ({ target }: Event) => {
-    if (target instanceof HTMLElement && target.tabIndex >= 0 && !target.closest(`${IN_MENU}, ${FIELD}`))
-      isMouse = mouse = false
+    if (!(target instanceof HTMLElement) || target.tabIndex < 0 || target.closest(`${IN_MENU}, ${FIELD}`))
+      return
+    isMouse = mouse = false
+    // What it opens may take the button's place: then this is all that is known of it.
+    if (last?.path[0] === target) last.pressed = false
   }
   document.addEventListener("keydown", (event) => WORKS.test(event.key) && byKey(event), true)
   // A press that no pointer began is Space on a button, or a screen reader's.

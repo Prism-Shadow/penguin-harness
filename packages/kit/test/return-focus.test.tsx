@@ -462,6 +462,20 @@ describe("the focus after a field in the page", () => {
     expect(document.activeElement).toBe(by("edit"))
   })
 
+  it("is on the button that a key pressed, though the mouse was used before", async () => {
+    name = "Edit Tides"
+    await React.act(async () => root.render(<Page beside={false} />))
+    const press = new MouseEvent("pointerdown", { bubbles: true })
+    await React.act(async () => void by("older").dispatchEvent(press))
+    await focus("edit")
+    await React.act(async () => {
+      by("edit").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+      by("edit").click()
+    })
+    await close()
+    expect(document.activeElement).toBe(by("edit"))
+  })
+
   it("rests on the list when the button has another name now", async () => {
     await open(false)
     name = "Edit Harbours"
