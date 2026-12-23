@@ -5,7 +5,9 @@ import {
   useState,
   useSyncExternalStore,
   type CSSProperties,
+  type FocusEvent,
   type ReactNode,
+  type SyntheticEvent,
 } from "react";
 import { PageBar, useIsMobile } from "@prismshadow/penguin-kit";
 import { layer } from "@prismshadow/penguin-ui";
@@ -17,6 +19,7 @@ import {
   slotDomId,
   contextualDockPage,
 } from "./session-app-dock";
+import { usePageLeft } from "./page-asked";
 import { PaneFocus, PageArrival, PageIdentity } from "./page-focus";
 import { PageWorkspaceContext, usePageWorkspace } from "./page-workspace-context";
 import { leaveInPlace, onceLeft, springMs } from "./swap-fade";
@@ -76,6 +79,22 @@ const SLOT_LEAVE =
   "not-data-stands:pointer-events-none in-data-page-switch:not-data-stands:[content-visibility:hidden] transition-opacity opacity-0 duration-(--duration-spring-effects-through)! ease-(--ease-spring-effects-through) data-stands:opacity-100";
 const SLOT_AT_ONCE = "in-data-page-switch:transition-none!";
 
+const refuse = (event: SyntheticEvent) => {
+  event.preventDefault();
+  event.stopPropagation();
+};
+/**
+ * A page that was left while the next one is still being prepared: it is drawn as it was, and takes
+ * no press and no keyboard. Not `inert`, which has the browser work out the styles of the whole page
+ * again (8 to 16 ms on a long conversation), in the frame that answers the press.
+ */
+const TAKES_NOTHING = {
+  onPointerDownCapture: refuse,
+  onMouseDownCapture: refuse,
+  onClickCapture: refuse,
+  onFocusCapture: ({ target }: FocusEvent<HTMLElement>) => target.blur(),
+};
+
 /**
  * A page under the window's top row, with its header on that row (the kit's `PageBar`, placed by
  * window-chrome.css). On a phone, or `off`, the header stays in the page.
@@ -132,6 +151,12 @@ export function PageSlot({
         : side >= 0 && (!!pair || id === layout.focus));
   const focused = shown && layout.focus === id;
   const slotRef = useRef<HTMLDivElement>(null);
+  // Still drawn, but left: the page that was pressed is on its way.
+  const left = usePageLeft(id) && shown;
+  useLayoutEffect(() => {
+    const holder = document.activeElement;
+    if (left && holder instanceof HTMLElement && slotRef.current?.contains(holder)) holder.blur();
+  }, [left]);
   // A slot its parent drops while it is on screen (an app's window closed, a stand-in replaced)
   // fades out where it stood rather than vanishing, except when the page changes with it.
   useLayoutEffect(() => {
@@ -150,6 +175,12 @@ export function PageSlot({
     setWasShown(shown);
     setLingering(!shown);
     if (shown) setArrival((n) => n + 1);
+  }
+  // Left, and pressed again before the other page was there: that is a return to it too.
+  const [wasLeft, setWasLeft] = useState(left);
+  if (wasLeft !== left) {
+    setWasLeft(left);
+    if (!left && shown) setArrival((n) => n + 1);
   }
   // A page leaving stays drawn (its Activity visible) until the arriving one is settled, though it
   // is out of sight well before: hiding it tears down the effects of a whole transcript, work that
@@ -227,6 +258,7 @@ export function PageSlot({
       onFocusCapture={({ target }) => {
         if (!onEdge(target)) activate();
       }}
+      {...(left && TAKES_NOTHING)}
     >
       <PageWorkspaceContext.Provider value={hidden ? workspace : lastShownIn.current}>
         <PageIdentity.Provider value={page}>
