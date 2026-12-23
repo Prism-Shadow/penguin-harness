@@ -43,12 +43,14 @@ export const OWNER_SEES = [
   {
     spec: "sidebar-fold",
     breaks: "Folding the sidebar away makes the page or its top row jump",
-    comesWith: "kit/window-chrome-v2",
+  },
+  {
+    spec: "page-fold",
+    breaks: "Something on the page jumps or is gone for a moment while the sidebar folds",
   },
   {
     spec: "fold-icons",
     breaks: "The sidebar's icons move or blink while it folds",
-    comesWith: "kit/window-chrome-v2",
   },
   // Changing a width.
   { spec: "sidebar-row-width", breaks: "The sidebar's rows are cut or shift at some width" },

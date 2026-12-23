@@ -9,16 +9,19 @@ import { OWNER_SEES } from "./owner-sees.mjs";
 
 const COLOURS = new RegExp(`${String.fromCharCode(27)}\\[[0-9;]*m`, "g");
 
+const plainLines = (error) =>
+  (error.message ?? error.value ?? "")
+    .replace(COLOURS, "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+
 /** The first line of what went wrong, and what was expected and found where the test says it. */
 function reason(test) {
   const result = test.results.findLast((each) => each.errors.length > 0) ?? test.results.at(-1);
   const error = result?.errors[0];
   if (error === undefined) return result?.status ?? "did not run";
-  const lines = (error.message ?? "")
-    .replace(COLOURS, "")
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean);
+  const lines = plainLines(error);
   const facts = lines.slice(1).filter((line) => /^(Expected|Received)\b/.test(line));
   return [(lines[0] ?? "").replace(/^Error: /, ""), ...facts.slice(0, 2)].join("; ");
 }
@@ -29,6 +32,12 @@ const escaped = (text) => text.replace(/%/g, "%25").replace(/\r/g, "%0D").replac
 export default class OwnerSeesReporter {
   onBegin(_config, suite) {
     this.suite = suite;
+    this.errors = [];
+  }
+
+  /** What went wrong outside every test: a spec that can't be read, a worker that died. */
+  onError(error) {
+    this.errors.push(plainLines(error)[0] ?? "no reason given");
   }
 
   onEnd(result) {
@@ -70,18 +79,22 @@ export default class OwnerSeesReporter {
       for (const test of tests.filter((test) => test.outcome() === "flaky"))
         lines.push("", `Passed only when repeated: ${spec}, "${test.title}" (${reason(test)})`);
     }
+    for (const error of this.errors) lines.push("", `Outside every test: ${error}`);
     const stopped = result.status !== "passed" && unknown + known === 0;
     const head = stopped
       ? `## The run stopped before its end (${result.status}): nothing is known about the page`
       : unknown > 0
         ? `## ${unknown} ${unknown === 1 ? "thing" : "things"} a person would notice`
-        : known > 0
-          ? `## Nothing new is broken; ${known} known ${known === 1 ? "fault is" : "faults are"} being repaired`
-          : "## Nothing broken that these specs watch";
+        : this.errors.length > 0
+          ? "## Something went wrong outside the tests"
+          : known > 0
+            ? `## Nothing new is broken; ${known} known ${known === 1 ? "fault is" : "faults are"} being repaired`
+            : "## Nothing broken that these specs watch";
     const text = [head, ...lines, ""].join("\n");
     console.log(`\n${text}`);
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
-    if (result.status === "failed" && unknown === 0 && known > 0) return { status: "passed" };
+    const onlyKnown = unknown === 0 && known > 0 && this.errors.length === 0;
+    if (result.status === "failed" && onlyKnown) return { status: "passed" };
     return undefined;
   }
 
