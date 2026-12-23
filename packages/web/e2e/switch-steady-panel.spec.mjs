@@ -17,6 +17,8 @@
  * - A conversation left with its terminal open keeps its own shell's tab and text to the last frame,
  *   however fast the server answers, and from the switch on nothing is asked in its name and no
  *   shell is started for the conversation come to, which has none.
+ * - A conversation left with a page in each of its panels has both back, none of them goes to the
+ *   one come to, and both take a press and the keyboard.
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
@@ -263,5 +265,39 @@ test("a conversation being left keeps its own terminal and asks for nothing", as
     expect.soft(started, `round ${round}: shells started`).toEqual([]);
     await row(page, shell).click();
     await expect(pane(page, shell)).toBeVisible();
+  }
+});
+
+test("a conversation has the pages of both its panels back, and they work", async ({ page }) => {
+  const { start, plain } = await setUp(page, "panelboth");
+  await page.goto(`${BASE}/chat/${start}`);
+  await pane(page, start).getByTestId("dock-toggle-right").click();
+  await page.locator("[data-testid=dock]").getByRole("button", { name: "应用中心" }).click();
+  const catalog = page.locator('[data-workspace-page="catalog"]');
+  const market = page.locator('[data-workspace-page="app:system_agent/plugins"]');
+  await catalog.locator("li[data-app] > button", { hasText: "插件市场" }).click();
+  await expect(market).toHaveAttribute("data-pane");
+  await page
+    .locator('[data-testid=dock] [data-tab-id=":catalog"]')
+    .first()
+    .click({ button: "right" });
+  await page.getByRole("menuitem", { name: "移到下方" }).click();
+  await expect(catalog).toHaveAttribute("data-pane");
+
+  for (const round of [1, 2]) {
+    await row(page, plain).click();
+    await expect(pane(page, plain)).toBeVisible();
+    await expect(catalog).not.toHaveAttribute("data-pane");
+    await expect(market).not.toHaveAttribute("data-pane");
+    await row(page, start).click();
+    await expect(pane(page, start)).toBeVisible();
+    for (const app of [catalog, market]) {
+      await expect(app, `round ${round}`).toHaveAttribute("data-pane");
+      const search = app.locator("input:visible").first();
+      const box = await search.boundingBox();
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await page.keyboard.type("ab");
+      await expect(search).toHaveValue("ab".repeat(round));
+    }
   }
 });

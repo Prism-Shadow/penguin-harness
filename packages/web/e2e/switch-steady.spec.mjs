@@ -22,7 +22,8 @@
  *   as wide as it stays.
  * - The round button at the transcript's edge, or the handle it is tucked into, is there from the
  *   first frame, also when a panel opened beside the page before had taken its room.
- * - While a reply is written the figures grow, and no button of the bar moves, wide or narrow.
+ * - Before, while and after a reply is written every figure of the bar and every button in it keeps
+ *   its place, wide or narrow.
  * - Back in one whose reply is still being written, what was read of it stands; only what came
  *   since is written out.
  * - A message sent there still rises in.
@@ -784,47 +785,66 @@ test("the round button is at rest at once on a page opened from beside a panel",
 
 // The wide bar draws the figures, the narrow one only the icon that opens them.
 for (const width of [1080, 480]) {
-  test(`the bar's buttons stand while a reply is written, ${width} px wide`, async ({ page }) => {
+  test(`the bar's figures and buttons stand before, during and after a reply, ${width} px wide`, async ({
+    page,
+  }) => {
     test.setTimeout(600_000);
     await page.setViewportSize({ width, height: 720 });
-    const id = await conversation(page, await setUp(page), "Counted", 1, 5);
+    // From the fifth question on the outline has its button in the bar, and the tokens are 1.9k.
+    const id = await conversation(page, await setUp(page), "Counted", 5, 5);
     await page.goto(`${BASE}/chat/${id}`);
     const text = page.locator('[data-pane] [data-slot="composer"] textarea');
     await text.click();
     await text.fill("slow text test");
     await page.waitForTimeout(1500);
-    // Both edges of every button of the bar on each frame; the figures are the button that grows.
+    // Both edges of every button of the bar on each frame, and where each figure and its icon start.
     await page.evaluate(() => {
       window.__bar = [];
       const tick = () => {
-        const bar = {};
+        const at = {};
+        let said = "";
         for (const el of document.querySelectorAll("[data-pane] [data-session-toolbar] button")) {
-          const { left, right, width: wide } = el.getBoundingClientRect();
-          const name = el.getAttribute("aria-label") ?? "figures";
-          if (wide > 0) bar[name] = { left: Math.round(left), right: Math.round(right) };
+          const { left, right } = el.getBoundingClientRect();
+          if (left === right) continue;
+          const name = el.getAttribute("aria-label");
+          at[name ?? "figures"] = name ? `${left} to ${right}` : `to ${right}`;
+          if (name) continue;
+          said = el.textContent;
+          for (const icon of el.querySelectorAll("svg")) {
+            if (!icon.checkVisibility({ opacityProperty: true })) continue;
+            at[icon.classList[1]] = `from ${icon.getBoundingClientRect().left}`;
+            const figure = icon.nextElementSibling;
+            if (!figure) continue;
+            // The text itself: its box may be wider.
+            const range = document.createRange();
+            const texts = document.createTreeWalker(figure, NodeFilter.SHOW_TEXT);
+            const lefts = [];
+            while (texts.nextNode()) {
+              if (!texts.currentNode.parentElement.checkVisibility()) continue;
+              range.selectNodeContents(texts.currentNode);
+              const text = range.getBoundingClientRect();
+              if (text.width > 1) lefts.push(text.left);
+            }
+            at[`${icon.classList[1]}'s figure`] = `from ${Math.min(...lefts)}`;
+          }
         }
-        window.__bar.push(bar);
+        window.__bar.push({ at, said });
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
     });
     await page.keyboard.press("Enter");
     await expect(page.locator("[data-pane]")).toContainText("chunk-39", { timeout: 60_000 });
-    await page.waitForTimeout(2500);
+    await page.waitForTimeout(3000);
     const bars = await page.evaluate(() => window.__bar);
-    const first = bars[0];
-    expect(Object.keys(first).length).toBeGreaterThan(1);
+    const first = bars[0].at;
+    expect(Object.keys(first).length).toBeGreaterThan(width === 1080 ? 5 : 3);
     const moved = new Set();
-    for (const bar of bars)
-      for (const [name, at] of Object.entries(first)) {
-        const now = bar[name];
-        if (now?.right !== at.right || (name !== "figures" && now.left !== at.left))
-          moved.add(`${name} at ${at.left} to ${at.right}, then ${now?.left} to ${now?.right}`);
-      }
+    for (const { at } of bars)
+      for (const [name, was] of Object.entries(first))
+        if (at[name] !== was) moved.add(`${name} ${was}, then ${at[name]}`);
     expect([...moved]).toEqual([]);
-    const grown = new Set(bars.map((bar) => bar.figures.left));
-    if (width === 1080) expect(grown.size, "the figures grew").toBeGreaterThan(1);
-    else expect(grown.size).toBe(1);
+    expect(new Set(bars.map(({ said }) => said)).size, "the figures counted").toBeGreaterThan(3);
   });
 }
 

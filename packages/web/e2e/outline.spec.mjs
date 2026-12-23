@@ -16,6 +16,7 @@
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
+import { foldSidebar, standInBridge } from "./shell-pages.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -315,4 +316,60 @@ test("the tick rail windows to the turns around the reading position on long con
   await expect(ticks).toHaveCount(0);
   await page.getByRole("button", { name: "对话索引" }).click();
   await expect(page.locator("[data-outline-menu-entry]")).toHaveCount(TURNS);
+});
+
+test("the ticks are out of sight while the sidebar folds, and no fold brings them where they have no room", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await page.addInitScript(standInBridge, "darwin");
+  const newSession = await setup(page);
+  await page.goto(`${BASE}/chat/${await newSession()}`);
+  const ta = page.getByPlaceholder(/输入消息/);
+  await ta.waitFor();
+  const send = sender(page, ta);
+  for (const text of ["第一问", "第二问", "第三问", "第四问", "第五问"]) await send(text);
+  const ticks = page.locator("[data-outline-tick]");
+  const menuButton = page.getByRole("button", { name: "对话索引" });
+  /** Presses the sidebar's button and tells of every frame whether the ticks and the button are seen. */
+  const fold = () =>
+    page.evaluate(async () => {
+      const seen = [];
+      const shown = (el) =>
+        el?.checkVisibility({ opacityProperty: true, visibilityProperty: true }) ?? false;
+      document.querySelector('[data-slot="window-nav"] button').click();
+      const until = performance.now() + 1200;
+      while (performance.now() < until) {
+        await new Promise((done) => requestAnimationFrame(done));
+        seen.push({
+          folding: document.querySelector(".ui-shell[data-folding]") !== null,
+          ticks: shown(document.querySelector("[data-outline-tick]")),
+          button: shown(document.querySelector('button[aria-label="对话索引"]')),
+        });
+      }
+      return seen;
+    });
+  for (const [width, room] of [
+    [1440, true],
+    [900, false],
+  ]) {
+    await page.setViewportSize({ width, height: 860 });
+    await foldSidebar(page, false);
+    await expect(ticks).toHaveCount(room ? 5 : 0);
+    await expect(menuButton).toHaveCount(room ? 0 : 1);
+    for (const way of ["folding", "unfolding"]) {
+      const frames = await fold();
+      const during = frames.filter(({ folding }) => folding);
+      expect(during.length, `${way} at ${width}`).toBeGreaterThan(5);
+      expect(
+        during.filter((frame) => frame.ticks),
+        `${way} at ${width}`,
+      ).toEqual([]);
+      expect(
+        frames.filter((frame) => frame.button === room),
+        `${way} at ${width}`,
+      ).toEqual([]);
+      expect(frames.at(-1).ticks, `after ${way} at ${width}`).toBe(room);
+    }
+  }
 });
