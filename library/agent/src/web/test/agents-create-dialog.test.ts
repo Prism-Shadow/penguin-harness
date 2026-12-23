@@ -28,10 +28,7 @@ import { act, createElement as h, useState } from "react";
 import { useNavigate } from "react-router";
 import { hasUnsaved } from "@prismshadow/penguin-ui";
 import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
-import {
-  CreateAgentDialog,
-  pluginPickItems,
-} from "@prismshadow/penguin-library-agent/web/agents/create-agent-dialog";
+import { CreateAgentDialog } from "@prismshadow/penguin-library-agent/web/agents/create-agent-dialog";
 import type {
   LocationChoice,
   PluginPickItem,
@@ -146,7 +143,7 @@ function Harness({
 /** The dialog over this server's `library`, offered as the Agents page offers it. */
 async function openCreate(library: PluginItem[] = [], machines: LocationChoice[] = []) {
   const server = agentServer(undefined, { machines: [GPU_MACHINE], library });
-  const router = await mountAgentApp(h(Harness, { library: pluginPickItems(library), machines }), {
+  const router = await mountAgentApp(h(Harness, { library, machines }), {
     route: "/create",
     at: "/create",
   });
@@ -185,7 +182,9 @@ async function pickLocation(label: string) {
 function pluginsTrigger() {
   const trigger = document.querySelector<HTMLButtonElement>('button[id$="-plugins"]');
   if (!trigger) throw new Error("Missing plugins picker");
-  expect(trigger.getAttribute("aria-label")).toBe(`${trigger.textContent?.trim()} ${en.agent.createPlugins}`);
+  expect(trigger.getAttribute("aria-label")).toBe(
+    `${trigger.textContent?.trim()} ${en.agent.createPlugins}`,
+  );
   return trigger;
 }
 

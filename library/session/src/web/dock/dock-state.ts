@@ -59,6 +59,8 @@
  * scope at the route's conversation, and the chat page renders the docks.
  */
 import type { OpenPage } from "@prismshadow/penguin-web/internal";
+import type { TileIconSource } from "@prismshadow/penguin-web/internal-hub";
+import type { AppIconHue } from "@prismshadow/penguin-library-workbench";
 import type { PanelId } from "./panel-registry";
 import { DOCK_RATIO_MAX } from "./bottom-dock-size";
 import { foldLegacyTerminalTabs } from "./legacy-terminal-tabs";
@@ -122,6 +124,8 @@ function clampRatio(value: number): number {
 export type DockedPage = Pick<OpenPage, "id" | "kind" | "title" | "path" | "catalogDock"> & {
   /** The Project it was opened in; an app's key means nothing in another. */
   projectId: string;
+  /** What an app's icon is drawn from: its tab wears it before the app runs again. */
+  icon?: TileIconSource;
 };
 
 interface KeptPage {
@@ -249,6 +253,32 @@ function sanitizeArea(raw: unknown, pages: ReadonlyMap<string, unknown>): DockAr
 
 const PAGE_KINDS: readonly unknown[] = ["window", "system", "catalog", "workbenches"];
 
+const isServerPath = (value: unknown): value is string =>
+  typeof value === "string" && /^\/(?![/\\])/.test(value);
+
+/** A stored app icon, or undefined: a picture can only ever be asked of this server. */
+function sanitizeIcon(stored: unknown): TileIconSource | undefined {
+  type Fields = Partial<Record<string, unknown>>;
+  const { workbenchId, plugin, lucide, icon, colorIcon } = (stored ?? {}) as Fields;
+  if (typeof workbenchId !== "string") return undefined;
+  const picture = (value: unknown) => {
+    const { url, tint } = (value ?? {}) as Fields;
+    return isServerPath(url) ? { url, tint: tint === true } : undefined;
+  };
+  const { name, hue } = (lucide ?? {}) as Fields;
+  const [image, color] = [picture(icon), picture(colorIcon)];
+  return {
+    workbenchId,
+    ...(typeof plugin === "string" && { plugin }),
+    ...(typeof name === "string" && {
+      // A hue nothing knows gives the tile its default one.
+      lucide: { name, ...(typeof hue === "string" && { hue: hue as AppIconHue }) },
+    }),
+    ...(image && { icon: image }),
+    ...(color && { colorIcon: color }),
+  };
+}
+
 /** A stored page, or null: a tab can only ever open a page of this app. */
 function sanitizePage(key: string, stored: unknown): KeptPage | null {
   const { page: raw, native } = (stored ?? {}) as { page?: unknown; native?: unknown };
@@ -256,7 +286,8 @@ function sanitizePage(key: string, stored: unknown): KeptPage | null {
   const { id, kind, title, path, catalogDock, projectId } = page;
   if (typeof id !== "string" || key !== ":" + id || !PAGE_KINDS.includes(kind)) return null;
   if (typeof title !== "string" || typeof projectId !== "string") return null;
-  if (typeof path !== "string" || !/^\/(?![/\\])/.test(path)) return null;
+  if (!isServerPath(path)) return null;
+  const icon = sanitizeIcon(page.icon);
   const standsFor = (native ?? {}) as Partial<Record<string, unknown>>;
   return {
     page: {
@@ -266,6 +297,7 @@ function sanitizePage(key: string, stored: unknown): KeptPage | null {
       path,
       projectId,
       ...(catalogDock === true ? { catalogDock } : {}),
+      ...(icon && { icon }),
     },
     ...(typeof standsFor.id === "string" && isPanelId(standsFor.id)
       ? { native: { id: standsFor.id, borrowed: standsFor.borrowed === true } }
@@ -409,14 +441,24 @@ export function attachDockPage(key: string, nativeId: string | null, sameScope: 
 
 /**
  * Keeps what a page tab shows, for the next time this window loads: called when the page takes
- * its tab and when its address or title changes. Says nothing to the listeners: nothing on screen
- * reads it while the page is open.
+ * its tab, when its address or title changes, and for an app when it runs and its icon is known
+ * (until then the icon kept before stays). Says nothing to the listeners: nothing on screen reads
+ * it while the page is open.
  */
-export function keepDockPage(page: OpenPage, projectId: string): void {
+export function keepDockPage(page: OpenPage, projectId: string, shown?: TileIconSource): void {
   const key = ":" + page.id;
   if (!findTab(key)) return;
   const { id, kind, title, path } = page;
-  const kept = { id, kind, title, path, projectId, ...(page.catalogDock && { catalogDock: true }) };
+  const icon = shown === undefined ? layout.pages.get(key)?.icon : sanitizeIcon(shown);
+  const kept: DockedPage = {
+    id,
+    kind,
+    title,
+    path,
+    projectId,
+    ...(page.catalogDock && { catalogDock: true }),
+    ...(icon && { icon }),
+  };
   if (JSON.stringify(kept) === JSON.stringify(layout.pages.get(key))) return;
   layout.pages.set(key, kept);
   persist();
@@ -889,6 +931,12 @@ export function matchesDockOwner(owner: string | null, pageId?: string): boolean
 /** The scope on screen (tests and diagnostics; components never need it). */
 export function currentDockScope(): string {
   return windowScopes.get(scope) ?? scope;
+}
+
+/** Whether the docks on screen are a conversation's: neither a draft's, nor those of no page. */
+export function isSessionScope(): boolean {
+  const on = currentDockScope();
+  return on !== NO_SCOPE && !on.includes(":");
 }
 
 /**

@@ -441,6 +441,28 @@ describe("persistence", () => {
       expect(dock.isPanelOpen("workspace")).toBe(true);
     });
 
+    it("come back with their app's icon, whose pictures only this server gives", async () => {
+      const owner = dock.currentDockScope();
+      const shown = {
+        workbenchId: "board",
+        plugin: "acme-board",
+        lucide: { name: "square-kanban", hue: "teal" },
+        colorIcon: { url: "/api/icons/board?rev=1", tint: false },
+      } as const;
+      dockPages();
+      dock.keepDockPage(board, "p", { ...shown, title: "Board", build: "ready" } as never);
+      // Its title changes before the app runs again: the icon stays.
+      dock.keepDockPage({ ...board, title: "Board: today" }, "p");
+      await reload(owner);
+      expect(dock.keptDockPage(key(board))?.icon).toEqual(shown);
+      expect(dock.keptDockPage(key(files))?.icon).toBeUndefined();
+      for (const url of ["https://elsewhere.example/icon", "//elsewhere.example/icon"]) {
+        dock.keepDockPage(board, "p", { workbenchId: "board", icon: { url, tint: true } });
+        await reload(owner);
+        expect(dock.keptDockPage(key(board))?.icon).toEqual({ workbenchId: "board" });
+      }
+    });
+
     it("come back to their own conversation and to its window, and to no other", async () => {
       const owner = dock.currentDockScope();
       dockPages();

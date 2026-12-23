@@ -68,6 +68,9 @@ async function go(page, path) {
   }, path);
 }
 
+/** The icon of a page's top: a line drawing, or on a plugin's page the plugin's own icon. */
+const DRAWING = ":is(svg, .pk-app-icon)";
+
 const middle = (box) => box.y + box.height / 2;
 
 for (const width of [320, 1280])
@@ -86,7 +89,7 @@ for (const width of [320, 1280])
       if (path !== PAGES[0]) await expect(title).not.toHaveText(last);
       last = await title.innerText();
       const icon = page
-        .locator('[data-slot="settings-hero-media"]:not(:is([inert], [data-leaving]) *) svg')
+        .locator(`[data-slot="settings-hero-media"]:not(:is([inert], [data-leaving]) *) ${DRAWING}`)
         .first();
       await expect(icon).toBeVisible();
       const [t, i] = [await title.boundingBox(), await icon.boundingBox()];
@@ -138,7 +141,9 @@ test.describe("on a phone", () => {
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     for (const path of PAGES) {
       await go(page, `/settings/${path}`);
-      await expect(page.locator('[data-slot="settings-hero-media"] svg').first()).toBeVisible();
+      await expect(
+        page.locator(`[data-slot="settings-hero-media"] ${DRAWING}`).first(),
+      ).toBeVisible();
       const past = await page.evaluate(() =>
         [
           document.scrollingElement,

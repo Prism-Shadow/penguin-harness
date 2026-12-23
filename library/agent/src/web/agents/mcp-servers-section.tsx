@@ -55,13 +55,14 @@ import {
   SectionTitle,
   Spinner,
 } from "@prismshadow/penguin-kit";
-import { PlugIcon, PlusIcon, PuzzleIcon } from "lucide-react";
+import { PlugIcon, PlusIcon } from "lucide-react";
 import { toastSuccess } from "@prismshadow/penguin-ui";
 import type { Failure } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import type { McpServerTestResponse } from "@prismshadow/penguin-server/api";
-import type { AgentMcpServerItem } from "@prismshadow/penguin-library-plugin/types";
+import type { AgentMcpServerItem, PluginItem } from "@prismshadow/penguin-library-plugin/types";
 import {
+  PluginIcon,
   S,
   apiErrorText,
   useLocale,
@@ -152,8 +153,8 @@ export function McpServersSection({
   const [servers, setServers] = useState<MCPServerConfig[]>(initial);
   /** What keeps each server from connecting, by name, as the server reads it. */
   const [status, setStatus] = useState<ReadonlyMap<string, AgentMcpServerItem>>(new Map());
-  /** Plugin name → its title in the UI language, for the provenance marks; a plugin not in the library shows its name. */
-  const [pluginTitles, setPluginTitles] = useState<ReadonlyMap<string, string>>(new Map());
+  /** The library's plugins by name, for the provenance marks; a plugin not in it shows its name. */
+  const [library, setLibrary] = useState<ReadonlyMap<string, PluginItem>>(new Map());
   const [busy, setBusy] = useState(false);
   // The add / edit dialog: null closed, `index` null adding, a number editing that row.
   const [dialog, setDialog] = useState<{ index: number | null } | null>(null);
@@ -173,7 +174,7 @@ export function McpServersSection({
   }, [projectId, agentId, machineId]);
   useEffect(reloadStatus, [reloadStatus]);
 
-  // The library, once, for the titles of the plugins that installed servers here.
+  // The library, once, for the titles and icons of the plugins that installed servers here.
   const hasPluginEntries = servers.some((entry) => entry.plugin !== undefined);
   useEffect(() => {
     if (!hasPluginEntries) return;
@@ -181,22 +182,19 @@ export function McpServersSection({
     api.getPluginLibrary(machineId).then(
       (res) => {
         if (cancelled) return;
-        const titles = new Map<string, string>();
-        for (const plugin of res.groups.flatMap((group) => group.plugins)) {
-          titles.set(
-            plugin.name,
-            localizedText(locale, plugin.title || plugin.name, plugin.titleZh),
-          );
-        }
-        setPluginTitles(titles);
+        const plugins = res.groups.flatMap((group) => group.plugins);
+        setLibrary(new Map(plugins.map((plugin) => [plugin.name, plugin])));
       },
       () => undefined,
     );
     return () => {
       cancelled = true;
     };
-  }, [hasPluginEntries, locale, machineId]);
-  const pluginTitle = (name: string) => pluginTitles.get(name) ?? name;
+  }, [hasPluginEntries, machineId]);
+  const pluginTitle = (name: string) => {
+    const plugin = library.get(name);
+    return plugin ? localizedText(locale, plugin.title || name, plugin.titleZh) : name;
+  };
 
   /** Persist the full list (immediate, vault-style); returns null on success or an error message. */
   const persist = async (next: MCPServerConfig[]): Promise<Failure | null> => {
@@ -347,7 +345,10 @@ export function McpServersSection({
                       {entry.plugin !== undefined && (
                         <Tip label={S.agent.mcpInstalledBy(pluginTitle(entry.plugin))}>
                           <Badge variant="secondary" tabIndex={0} className="font-sans">
-                            <PuzzleIcon data-icon="inline-start" aria-hidden />
+                            <PluginIcon
+                              plugin={library.get(entry.plugin) ?? { package: entry.plugin }}
+                              size={14}
+                            />
                             {pluginTitle(entry.plugin)}
                             <span className="sr-only">
                               {S.agent.mcpInstalledBy(pluginTitle(entry.plugin))}

@@ -124,7 +124,7 @@ export function useHookRows({
         titleTrail={
           <>
             {source !== undefined && (
-              <SourceMark title={source.title} onShow={() => onShowPlugin(source.name)} />
+              <SourceMark source={source} onShow={() => onShowPlugin(source.name)} />
             )}
             {hook.events.map((event) => (
               <Badge key={event} variant="secondary">
