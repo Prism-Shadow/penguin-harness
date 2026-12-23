@@ -12,6 +12,11 @@
  * This is the shape that broke the 0.2.12 release: `packages/server` took `@prismshadow/penguin-hmr`
  * — private, and bundled — as a runtime dependency.
  *
+ * A workspace package named by a range (`workspace:>=0.2.0`, which a plugin with its own version
+ * must use: scripts/pack-own-plugins.mjs) needs an override to `workspace:*` in
+ * pnpm-workspace.yaml: pnpm holds a pre-release outside every such range, so on a release
+ * candidate's branch, where every version is `0.3.0-rc.1`, nothing would install.
+ *
  * With `--registry`, it additionally asks npm which of the packages a release publishes do not
  * exist there yet. That is not a defect — a new plugin has to be new once — but it is the one
  * thing the release cannot do on its own: npm's trusted publishing is configured per package, a
@@ -66,6 +71,21 @@ for (const [name, { manifest, private: isPrivate }] of workspace) {
       problems.push(
         `${name} (published) depends on ${dep} (private) as "${range}" — move it to devDependencies, ` +
           `or publish ${dep}. As written, the published manifest names a version npm does not have.`,
+      );
+    }
+  }
+}
+
+const overrides = readFileSync(path.join(root, "pnpm-workspace.yaml"), "utf8");
+for (const [name, { manifest }] of workspace) {
+  const pkg = read(manifest);
+  for (const field of ["dependencies", "devDependencies", "optionalDependencies"]) {
+    for (const [dep, range] of Object.entries(pkg[field] ?? {})) {
+      if (!range.startsWith("workspace:") || /^workspace:[*^~]$/.test(range)) continue;
+      if (overrides.includes(`"${name}>${dep}": "workspace:*"`)) continue;
+      problems.push(
+        `${name} names ${dep} as "${range}", which no release candidate's version satisfies — add ` +
+          `"${name}>${dep}": "workspace:*" to the overrides in pnpm-workspace.yaml.`,
       );
     }
   }

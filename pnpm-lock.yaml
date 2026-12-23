@@ -6,6 +6,8 @@ settings:
   injectWorkspacePackages: true
 
 overrides:
+  '@penguinharness/computer-use>@prismshadow/penguin-core': workspace:*
+  '@penguinharness/computer-use>@prismshadow/skills': workspace:*
   '@anthropic-ai/sdk': ^0.91.1
   esbuild: ^0.28.1
   '@hono/node-server': '>=2.1.6'
@@ -2938,10 +2940,10 @@ importers:
   plugins/computer-use:
     devDependencies:
       '@prismshadow/penguin-core':
-        specifier: workspace:>=0.2.0
+        specifier: workspace:*
         version: file:packages/core(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/skills':
-        specifier: workspace:>=0.2.0
+        specifier: workspace:*
         version: link:../../packages/skills
       commander:
         specifier: ^13.0.0

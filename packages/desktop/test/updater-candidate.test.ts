@@ -90,12 +90,15 @@ async function offered(version: string, tags: string[], list = true) {
     onQuit() {},
   };
   class TestUpdater extends AppUpdater {
+    constructor() {
+      super(null, app);
+    }
     protected doDownloadUpdate(): Promise<string[]> {
       return Promise.resolve([]);
     }
     quitAndInstall(): void {}
   }
-  const updater = new TestUpdater(null, app);
+  const updater = new TestUpdater();
   const executor = new ElectronHttpExecutor();
   Object.assign(updater, { httpExecutor: executor });
   const { asked, answer } = github(tags, list);
