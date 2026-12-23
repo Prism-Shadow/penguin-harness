@@ -569,7 +569,7 @@ test("a bottom panel at full screen beside the folded sidebar has all of the car
   const projectId = await configureProjectModel(page.request);
   await page.goto(`${BASE}/chat/${await createSession(page.request, projectId)}`);
   await page.getByPlaceholder(/输入消息/).waitFor();
-  await openViaPicker(page, "bottom", "app-center");
+  await openViaPicker(page, "bottom", "memory");
   const bottom = dockAt(page, "bottom");
   await bottom.getByTestId("dock-fullscreen").click();
   await expect(bottom).toHaveAttribute("data-fullscreen", "full");
