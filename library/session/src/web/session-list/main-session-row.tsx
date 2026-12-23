@@ -48,6 +48,7 @@ import {
   backgroundSourceMark,
   sessionActivityLabel,
   sessionWorkLabel,
+  useLastingWait,
 } from "@prismshadow/penguin-web/internal";
 import type { RowActionItem, SessionActivity } from "@prismshadow/penguin-web/internal";
 
@@ -116,7 +117,8 @@ function TrailingGlyph({ glyph }: { glyph: RowGlyph | null }) {
     >
       <CrossFade
         inline
-        swapKey={glyph === null ? "" : `${glyph.kind}:${label}`}
+        // The drawing, not its words: a count that changes redraws nothing.
+        swapKey={glyph?.kind ?? ""}
         className="size-4 shrink-0"
         layerClassName="flex items-center justify-center"
       >
@@ -227,8 +229,10 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
     [pinned, rows.sessionEntries, s, acts],
   );
   const title = s.title ?? S.chat.defaultSessionTitle;
+  const goingOn = activity === "running" || activity === "compacting" || background > 0;
+  const waits = useLastingWait(s.pendingApprovalCount > 0, goingOn);
   const glyph = rowGlyph({
-    approvals: s.pendingApprovalCount,
+    approvals: waits ? Math.max(1, s.pendingApprovalCount) : 0,
     activity,
     scheduled: contributedMarks.scheduled,
     relay: contributedMarks.relay,

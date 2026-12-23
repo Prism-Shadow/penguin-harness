@@ -340,6 +340,7 @@ export {
 } from "./lib/selection-menu";
 export * from "./lib/server-context";
 export * from "./lib/session-activity";
+export * from "./lib/lasting-wait";
 export * from "./lib/session-app-dock";
 export * from "./lib/session-grouping";
 export * from "./lib/session-machines";
