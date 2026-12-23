@@ -13,7 +13,7 @@ export interface Text {
   en: string;
 }
 
-/** `planned` places are drawn dashed, and only with the "Planned" switch on. */
+/** `planned` places are drawn dashed, and only with "Planned" checked. */
 export type Status = "shipped" | "experimental" | "planned";
 
 /** The world's eight regions, top to bottom. A region's id is the first segment of every id in it. */
@@ -108,7 +108,7 @@ interface NodeBase {
   /** One plain sentence for a person: zh at most 30 characters, en at most 80. */
   line: Text;
   status: Status;
-  /** 1 is visible from the parent's level, 2 one zoom deeper, 3 only in the detail panel. */
+  /** 1 stands in a view of the map, 2 may stand in one, 3 is told of in the detail panel. */
   weight: 1 | 2 | 3;
   icon?: string;
   /** Markdown, a few short paragraphs at most; the detail panel only. */
@@ -202,10 +202,7 @@ export interface Atlas {
 }
 
 /** A node without what only the detail panel shows. */
-export type NodeSummary = Omit<MapNode, "more" | "facts" | "code" | "links"> & {
-  /** Where it lives in the code, for a place that says so on the map itself; in the index only. */
-  code?: Pick<CodeRef, "path" | "role">[];
-};
+export type NodeSummary = Omit<MapNode, "more" | "facts" | "code" | "links">;
 
 /** In the page's own chunk: the world level, every region and the nodes named on it. */
 export interface AtlasWorld extends Pick<Atlas, "commit" | "date" | "version" | "budgets"> {

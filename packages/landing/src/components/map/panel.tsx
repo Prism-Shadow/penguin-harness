@@ -6,6 +6,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { AppTileIcon, Fold } from "@prismshadow/penguin-ui/site";
 import type { SiteLocale } from "@prismshadow/penguin-ui/site";
+import { Link } from "react-router";
 import { REGION_IDS } from "../../../../docs/map/src/types";
 import type {
   CodePlace,
@@ -15,13 +16,13 @@ import type {
   RegionId,
 } from "../../../../docs/map/src/types";
 import { siteHref } from "../../lib/map/address";
-import { loadRegion, world } from "../../lib/map/data";
-import type { NodeIndex, Thread } from "../../lib/map/thread";
-import { textWidth } from "../../lib/map/words";
+import { loadRegion } from "../../lib/map/data";
+import type { NodeIndex, ViewItem } from "../../lib/map/views/types";
 import { S } from "../../lib/strings";
 import { artOf } from "./map-art";
 import { MapIcon, iconOf } from "./map-icon";
 import { PlaceLink } from "./place-link";
+import { SourceLink, sourceUrl } from "./source-link";
 
 /** The text as it is written, for when the chunk that formats it does not arrive. */
 function PlainText({ text }: { text: string }) {
@@ -58,35 +59,6 @@ export function useDetails(regions: readonly RegionId[]): ReadonlyMap<string, Ma
     };
   }, [wanted]);
   return details;
-}
-
-function sourceUrl(path: string, line?: number): string {
-  const at = line === undefined ? "" : `#L${line}`;
-  return `https://github.com/Prism-Shadow/penguin-harness/blob/${world.commit || "main"}/${path}${at}`;
-}
-
-function SourceLink({ path, line }: { path: string; line?: number }) {
-  return (
-    <a
-      className="map-source"
-      href={sourceUrl(path, line)}
-      target="_blank"
-      rel="noreferrer"
-      title={line === undefined ? path : `${path}:${line}`}
-    >
-      {/* A long path breaks at its slashes, never inside a name. */}
-      {path.split("/").map((part, index, parts) => (
-        <span key={index}>
-          {part}
-          {index < parts.length - 1 && (
-            <>
-              /<wbr />
-            </>
-          )}
-        </span>
-      ))}
-    </a>
-  );
 }
 
 function Block({ title, children }: { title: string; children: ReactNode }) {
@@ -165,7 +137,9 @@ function About({ text }: { text: string }) {
 }
 
 /** A value that gets the line under its label: a list, or more than half the panel's width. */
-const isLong = (value: string) => /, |、/.test(value) || textWidth(value, 1) > 15;
+const isLong = (value: string) =>
+  /, |、/.test(value) ||
+  [...value].reduce((sum, letter) => sum + (letter > "\u2e80" ? 2 : 1), 0) > 28;
 
 const SOURCE_KIND: Record<string, string> = {
   library: "library",
@@ -209,8 +183,8 @@ function FactValue({ fact, nodes, locale }: { fact: Fact; nodes: NodeIndex; loca
 }
 
 /** What a thread touches, by layer, top to bottom as on the map; commands and plugins last. */
-function threadLayers(thread: Thread, nodes: NodeIndex, locale: SiteLocale) {
-  const all = [...thread.ids].map((id) => nodes.get(id)!);
+function threadLayers(thread: Iterable<string>, nodes: NodeIndex, locale: SiteLocale) {
+  const all = [...thread].flatMap((id) => nodes.get(id) ?? []);
   const commands = all.filter((node) => node.kind === "command");
   const layers = REGION_IDS.map((region) => ({
     key: region as string,
@@ -222,30 +196,134 @@ function threadLayers(thread: Thread, nodes: NodeIndex, locale: SiteLocale) {
   return layers;
 }
 
+function CodeList({ code, locale }: { code: readonly CodePlace[]; locale: SiteLocale }) {
+  return (
+    <LongList
+      items={code}
+      first={5}
+      className="map-code"
+      render={(place) => (
+        <li key={`${place.path}#${place.symbol ?? ""}`}>
+          <span>{place.role[locale]}</span>
+          <SourceLink path={place.path} line={place.line} />
+          {place.symbol && <code>{place.symbol}</code>}
+        </li>
+      )}
+    />
+  );
+}
+
+/** What stands at the top of a panel, whatever it is about. */
+export function PanelHead({
+  kind,
+  close,
+  onClose,
+  title,
+  line,
+  children,
+}: {
+  kind: string;
+  close: string;
+  onClose: () => void;
+  title: ReactNode;
+  line: string;
+  children?: ReactNode;
+}) {
+  return (
+    <header>
+      <div className="map-detail-top">
+        <p>{kind}</p>
+        <button type="button" aria-label={close} title={close} onClick={onClose}>
+          <MapIcon name="cross" />
+        </button>
+      </div>
+      <h2>{title}</h2>
+      <p className="map-detail-line">{line}</p>
+      {children}
+    </header>
+  );
+}
+
+/** Something only the open view draws, a message or a job, shown like a place. */
+export function ItemPanel({
+  item,
+  view,
+  nodes,
+  locale,
+  onClose,
+}: {
+  item: ViewItem;
+  /** The view's name, in place of the kind a place has. */
+  view: string;
+  nodes: NodeIndex;
+  locale: SiteLocale;
+  onClose: () => void;
+}) {
+  const places = (item.places ?? []).flatMap((id) => nodes.get(id) ?? []);
+  return (
+    <div className="map-detail">
+      <PanelHead
+        kind={view}
+        close={S.map.panel.close}
+        onClose={onClose}
+        title={<span>{item.title[locale]}</span>}
+        line={item.line[locale]}
+      />
+      {item.more && <About text={item.more[locale]} />}
+      {item.code && item.code.length > 0 && (
+        <Block title={S.map.panel.code}>
+          <CodeList code={item.code} locale={locale} />
+        </Block>
+      )}
+      {places.length > 0 && (
+        <Block title={S.map.panel.connected}>
+          <PlaceList places={places} locale={locale} />
+        </Block>
+      )}
+    </div>
+  );
+}
+
+function PlaceList({ places, locale }: { places: readonly NodeSummary[]; locale: SiteLocale }) {
+  return (
+    <LongList
+      items={places}
+      first={8}
+      className="map-parts"
+      render={(place) => (
+        <li key={place.id}>
+          <PlaceLink id={place.id}>{place.title[locale]}</PlaceLink>
+          {place.status !== "shipped" && (
+            <span className="map-status">{S.map.status[place.status]}</span>
+          )}
+          <span>{place.line[locale]}</span>
+        </li>
+      )}
+    />
+  );
+}
+
 export function DetailPanel({
   node,
   nodes,
   thread,
   locale,
-  canEnter,
-  inside,
-  onEnter,
+  elsewhere,
   onClose,
 }: {
   node: NodeSummary;
   nodes: NodeIndex;
-  thread: Thread | null;
+  /** What it is connected with, by id. */
+  thread: ReadonlySet<string>;
   locale: SiteLocale;
-  /** It has an inside to go to, and the reader is not there yet. */
-  canEnter: boolean;
-  inside: boolean;
-  onEnter: () => void;
+  /** The view that is its home, when the reader is in another one. */
+  elsewhere: { name: string; href: string } | null;
   onClose: () => void;
 }) {
   // Its numbers already say which libraries and packages a library or a package depends on, and
   // which way round.
   const built = node.kind === "library" || node.kind === "package";
-  const layers = (thread ? threadLayers(thread, nodes, locale) : []).filter(
+  const layers = threadLayers(thread, nodes, locale).filter(
     ({ key }) => !built || (key !== "libraries" && key !== "engine"),
   );
   const withCommands = layers.some((layer) => layer.key === "commands");
@@ -260,34 +338,28 @@ export function DetailPanel({
   const icon = art ? null : iconOf(node);
   return (
     <div className="map-detail">
-      <header>
-        <div className="map-detail-top">
-          <p>{S.map.kind[node.kind]}</p>
-          <button
-            type="button"
-            aria-label={S.map.panel.close}
-            title={S.map.panel.close}
-            onClick={onClose}
-          >
-            <MapIcon name="cross" />
-          </button>
-        </div>
-        <h2>
-          {art && <AppTileIcon art={art} size={32} />}
-          {icon && <MapIcon name={icon} />}
-          <span>{node.title[locale]}</span>
-          {node.status !== "shipped" && (
-            <span className="map-status">{S.map.status[node.status]}</span>
-          )}
-        </h2>
-        <p className="map-detail-line">{node.line[locale]}</p>
-        {canEnter && !inside && (
-          <button type="button" className="map-enter" onClick={onEnter}>
-            {S.map.panel.enter}
-            <MapIcon name="cornersOut" />
-          </button>
+      <PanelHead
+        kind={S.map.kind[node.kind]}
+        close={S.map.panel.close}
+        onClose={onClose}
+        title={
+          <>
+            {art && <AppTileIcon art={art} size={32} />}
+            {icon && <MapIcon name={icon} />}
+            <span>{node.title[locale]}</span>
+            {node.status !== "shipped" && (
+              <span className="map-status">{S.map.status[node.status]}</span>
+            )}
+          </>
+        }
+        line={node.line[locale]}
+      >
+        {elsewhere && (
+          <p className="map-elsewhere">
+            <Link to={elsewhere.href}>{S.map.panel.elsewhere(elsewhere.name)}</Link>
+          </p>
         )}
-      </header>
+      </PanelHead>
 
       {full?.more && <About key={node.id} text={full.more[locale]} />}
 
@@ -339,37 +411,13 @@ export function DetailPanel({
 
       {full?.code && full.code.length > 0 && (
         <Block title={S.map.panel.code}>
-          <LongList
-            items={full.code}
-            first={5}
-            className="map-code"
-            render={(place: CodePlace) => (
-              <li key={`${place.path}#${place.symbol ?? ""}`}>
-                <span>{place.role[locale]}</span>
-                <SourceLink path={place.path} line={place.line} />
-                {place.symbol && <code>{place.symbol}</code>}
-              </li>
-            )}
-          />
+          <CodeList code={full.code} locale={locale} />
         </Block>
       )}
 
       {parts.length > 0 && (
         <Block title={S.map.panel.parts}>
-          <LongList
-            items={parts}
-            first={8}
-            className="map-parts"
-            render={(part) => (
-              <li key={part.id}>
-                <PlaceLink id={part.id}>{part.title[locale]}</PlaceLink>
-                {part.status !== "shipped" && (
-                  <span className="map-status">{S.map.status[part.status]}</span>
-                )}
-                <span>{part.line[locale]}</span>
-              </li>
-            )}
-          />
+          <PlaceList places={parts} locale={locale} />
         </Block>
       )}
 
