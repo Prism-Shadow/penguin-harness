@@ -248,12 +248,17 @@ export function entryWords(entry: Element): string {
   return words.textContent?.trim() ?? "";
 }
 
+/** What a menu entry reads first: its label, before a description or why it can't be used. */
+const entryLabel = (entry: Element) =>
+  document.createTreeWalker(entry, NodeFilter.SHOW_TEXT).nextNode()?.textContent?.trim();
+
 /** The row of an open menu whose label (its own line, apart from any description) is `label`. */
 export function menuItem(label: string): HTMLElement {
   const rows = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')];
   const found = rows.find(
     (row) =>
       entryWords(row) === label ||
+      entryLabel(row) === label ||
       [...row.querySelectorAll("span")].some(
         (line) => line.children.length === 0 && line.textContent?.trim() === label,
       ),
