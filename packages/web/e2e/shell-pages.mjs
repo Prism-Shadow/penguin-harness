@@ -103,7 +103,7 @@ export async function shellPages(page, user, password) {
     const messages = page.locator('[data-slot="message"]');
     await page.waitForTimeout(500);
     if ((await messages.count()) > 0) return;
-    await page.getByPlaceholder(/输入消息|Message/).fill("scroll bounce test");
+    await page.getByPlaceholder(/输入消息|Type a message/).fill("scroll bounce test");
     await page.getByRole("button", { name: /^(发送|Send)$/ }).click();
     await expect(page.getByRole("button", { name: /^(停止|Stop)$/ })).toHaveCount(0, {
       timeout: 60_000,
