@@ -25,6 +25,7 @@ import { useAuth } from "../state/auth";
 import { useProject } from "../state/project";
 import { useSessionsStore, useSessionTitle } from "../state/sessions";
 import { endTyping, holdsKey } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
+import { cameAfterDelete } from "@prismshadow/penguin-library-session/web/lib/leaving-session";
 import { addressIsAhead, askForPages, goAhead, holdWhatIsTyped, pagesAsked } from "./page-asked";
 import {
   closePage,
@@ -233,7 +234,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   const follow = useCallback(() => {
     const to = router?.state.location;
     const session = to ? addressedSession(to) : null;
-    goAhead(!to || to.key === shownKey.current ? null : { session });
+    goAhead(!to || to.key === shownKey.current ? null : { session }, cameAfterDelete(to?.state));
     // Only the conversation that is addressed now may have the keyboard before it is there. The
     // router also reports what is no new address. One that an unsaved form holds back ends it too.
     const { blockers = new Map() } = router?.state ?? {};

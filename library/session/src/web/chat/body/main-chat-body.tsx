@@ -156,6 +156,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     replace,
     models,
     readModelsAgain,
+    modelsRead,
     parkedDraftId,
     draft,
     pageMachineId,
@@ -247,6 +248,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                   projectId={projectId}
                   models={models}
                   onModelsNeeded={readModelsAgain}
+                  modelsRead={modelsRead}
                   {...(parkedDraftId !== null ? { draftId: parkedDraftId } : {})}
                   composerRef={composerRef}
                   ownsDocks={scope.ownsDocks}

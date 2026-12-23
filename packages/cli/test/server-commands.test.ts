@@ -24,6 +24,14 @@
  * - Given a question on this command's own input that gets no answer: `--timeout` still ends the
  *   command, which leaves the call undecided, and so do the end of the run and the loss of the
  *   server (exit 1); a second question whose turn comes after the deadline is not asked.
+ * - Given a Session whose last run failed or was stopped, a poll still prints its last answer, names
+ *   the reason and exits 1; what comes after that run, a run that has just begun and a history
+ *   without Task records say nothing. A run without an end has failed when the Session stays idle,
+ *   as after a crash; one that ends while the poll reads is told by that end.
+ * - Given --json and a command that fails itself, stdout holds one object with the error: a busy
+ *   Session, and a server that is gone. Once the message is on its way, only a refusal of the
+ *   message is `failed`; a lost connection, a refused stream, a 5xx and an answer that breaks off
+ *   leave the run `unknown`, or a script would send the message twice.
  */
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -647,6 +655,174 @@ describe("a watched run that ends in failure", () => {
       status: "failed",
       error: { code: "denied", message: "403 no access" },
     });
+  });
+});
+
+describe("--json when the command itself fails", () => {
+  const ID = "session-2026-08-25-10-00-00-fa110002";
+  const run = ["run", "--session", "fa110002", "-m", "hello", "--json"];
+
+  it.each([
+    ["run", run],
+    ["run --timeout 0", [...run, "--timeout", "0"]],
+    ["run --background", [...run, "--background"]],
+  ])("%s prints an object for a busy Session", async (_which, argv) => {
+    server.addSession({ sessionId: ID, status: "running" });
+    expect(await cli(argv)).toBe(1);
+    const said = JSON.parse(out()) as { error: { code: string; message: string } };
+    expect(said).toMatchObject({
+      sessionId: ID,
+      status: "failed",
+      text: "",
+      error: { code: "task_in_progress" },
+    });
+    expect(stderr.join("")).toContain(said.error.message);
+  });
+
+  it.each([
+    ["run", run],
+    ["session input", ["session", "input", "fa110002", "-m", "hello", "--json"]],
+  ])(
+    "%s says that the run is unknown when the server goes away behind the message",
+    async (_which, argv) => {
+      server.addSession({ sessionId: ID });
+      server.hangTasks = true;
+      server.onTask = () => {
+        setTimeout(() => server.vanish(), 50);
+        return [taskBegin(), assistantText("as far as it came")];
+      };
+      expect(await cli(argv)).toBe(1);
+      expect(JSON.parse(out())).toEqual({
+        sessionId: ID,
+        status: "unknown",
+        text: "as far as it came",
+        error: { code: "connection_lost", message: t.client.streamLost("fetch failed") },
+      });
+    },
+    20_000,
+  );
+
+  it.each([
+    ["run", ["run", "--session", ID, "-m", "hello", "--json"]],
+    ["session input", ["session", "input", ID, "-m", "hello", "--json"]],
+    ["session input without -m", ["session", "input", ID, "--json"]],
+  ])(
+    "%s names the refusal, not a lost connection, when there is no such Session",
+    async (_which, argv) => {
+      expect(await cli(argv)).toBe(1);
+      expect(JSON.parse(out())).toMatchObject({
+        status: "failed",
+        error: { code: "session_not_found" },
+      });
+    },
+  );
+
+  /** The server takes the message and starts its run; what comes back of the answer is `spoiled`. */
+  const spoilAnswer = (spoiled: () => Response) => {
+    server.addSession({ sessionId: ID });
+    server.hangTasks = true;
+    const real = globalThis.fetch;
+    return vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const answer = await real(input, init);
+      return init?.method === "POST" && String(input).endsWith("/tasks") ? spoiled() : answer;
+    });
+  };
+  const gateway = (status: number, code: string) => () =>
+    new Response(JSON.stringify({ error: { code, message: "Lost on the way." } }), {
+      status,
+      headers: { "content-type": "application/json" },
+    });
+  const brokenOff = () =>
+    new Response(new ReadableStream({ start: (c) => c.error(new TypeError("terminated")) }), {
+      status: 202,
+      headers: { "content-type": "application/json" },
+    });
+
+  it.each([
+    ["run", "a 502", run, gateway(502, "server_unreachable"), "server_unreachable"],
+    [
+      "session input",
+      "a 504",
+      ["session", "input", "fa110002", "-m", "hello", "--json"],
+      gateway(504, "timeout"),
+      "timeout",
+    ],
+    [
+      "run --background",
+      "an answer that breaks off",
+      [...run, "--background"],
+      brokenOff,
+      "connection_lost",
+    ],
+  ])(
+    "%s says `unknown` for a message that was taken, after %s",
+    async (_which, _how, argv, spoiled, code) => {
+      const spy = spoilAnswer(spoiled);
+      try {
+        expect(await cli(argv)).toBe(1);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(server.sessions.get(ID)!.tasks).toHaveLength(1);
+      expect(JSON.parse(out())).toMatchObject({
+        sessionId: ID,
+        status: "unknown",
+        error: { code },
+      });
+    },
+  );
+
+  it("says `unknown`, with the server's own code, when the stream is refused behind the message", async () => {
+    server.addSession({ sessionId: ID });
+    server.hangTasks = true;
+    server.onTask = () => {
+      setTimeout(() => {
+        server.sessions.delete(ID);
+        server.dropStreams();
+      }, 50);
+      return [taskBegin(), assistantText("as far as it came")];
+    };
+    expect(await cli(run)).toBe(1);
+    expect(JSON.parse(out())).toMatchObject({
+      sessionId: ID,
+      status: "unknown",
+      text: "as far as it came",
+      error: { code: "session_not_found" },
+    });
+  });
+
+  it("says `failed` when nothing answers before the message is sent", async () => {
+    server.vanish();
+    expect(await cli(run)).toBe(1);
+    expect(JSON.parse(out())).toMatchObject({
+      status: "failed",
+      text: "",
+      error: { code: "connection_lost" },
+    });
+  });
+
+  it.each([
+    ["without -m", ["session", "input", "--json"]],
+    ["with -m", ["session", "input", "-m", "hello", "--json"]],
+  ])("session input %s prints an object for an Agent without any Session", async (_which, argv) => {
+    expect(await cli(argv)).toBe(1);
+    const said = JSON.parse(out()) as { error: { message: string } };
+    expect(said).toMatchObject({ status: "failed", text: "", error: { code: "command_failed" } });
+    expect(stderr.join("")).toContain(said.error.message);
+  });
+
+  it("prints no object for a value it refuses before it starts", async () => {
+    expect(await cli([...run, "--timeout", "abc"])).toBe(1);
+    expect(out()).toBe("");
+    expect(stderr.join("")).toContain("abc");
+  });
+
+  it("prints no object without --json, nor for the command after it", async () => {
+    server.addSession({ sessionId: ID, status: "running" });
+    expect(await cli(run)).toBe(1);
+    stdout.length = 0;
+    expect(await cli(run.slice(0, -1))).toBe(1);
+    expect(out()).not.toContain("{");
   });
 });
 
@@ -1543,6 +1719,143 @@ describe("penguin session input (bare poll form)", () => {
     expect(await cli(["session", "input", "b0110009"])).toBe(0);
 
     expect(out().trim()).toBe("the real answer");
+  });
+
+  describe("after a run that did not complete", () => {
+    const summarize = { mode: "summarize", reason: "manual" } as const;
+    const ID = "session-2026-08-25-10-00-00-b0110010";
+    const answered = [taskBegin(), requestBegin(), assistantText("the answer"), taskEnd()];
+    const failed = [
+      taskBegin(),
+      requestBegin(),
+      requestEnd("fatal", { errorCode: "auth", errorMessage: "401 bad key" }),
+      taskEnd(),
+    ];
+    const poll = async (history: unknown[], ...args: string[]) => {
+      server.history = history;
+      if (!server.sessions.has(ID)) server.addSession({ sessionId: ID });
+      stdout.length = 0;
+      stderr.length = 0;
+      return cli(["session", "input", "b0110010", ...args]);
+    };
+
+    it("names the failure and exits 1, the last answer still printed", async () => {
+      expect(await poll([...answered, ...failed])).toBe(1);
+      expect(out().trim()).toBe("the answer");
+      expect(stderr.join("")).toContain(t.input.lastRunFailed("401 bad key"));
+
+      expect(await poll([...answered, ...failed], "--json")).toBe(1);
+      expect(JSON.parse(out())).toEqual({
+        sessionId: ID,
+        status: "idle",
+        text: "the answer",
+        lastRun: "failed",
+        error: { code: "auth", message: "401 bad key" },
+      });
+    });
+
+    it.each([
+      ["a person stopped", [abortEvent("user_abort"), taskEnd()], "user_abort", "aborted by user"],
+      [
+        "a restart cut off, with no end of its own",
+        [abortEvent("server_shutdown")],
+        "server_shutdown",
+        "server restarted",
+      ],
+    ])("says so of one that %s", async (_which, end, code, words) => {
+      expect(await poll([...answered, taskBegin(), requestBegin(), ...end], "--json")).toBe(1);
+      expect(JSON.parse(out())).toMatchObject({
+        text: "the answer",
+        lastRun: "aborted",
+        error: { code },
+      });
+      expect(stderr.join("")).toContain(t.input.lastRunStopped(words));
+    });
+
+    it.each([
+      ["the run after it completed", [...failed, ...answered], "completed"],
+      [
+        "only a compaction after the run failed",
+        [
+          ...answered,
+          compactionBegin({ ...summarize, context: 9000, turns: 3 }),
+          compactionEnd({ ...summarize, status: "fatal", errorMessage: "no room" }),
+        ],
+        "completed",
+      ],
+      [
+        "the history has no Task records",
+        [assistantText("old"), abortEvent("user_abort")],
+        undefined,
+      ],
+    ])("exits 0 when %s", async (_which, history, lastRun) => {
+      expect(await poll(history, "--json")).toBe(0);
+      const said = JSON.parse(out()) as { lastRun?: string; error?: unknown };
+      expect(said.lastRun).toBe(lastRun);
+      expect(said.error).toBeUndefined();
+      expect(stderr.join("")).toBe("");
+    });
+
+    describe("whose last run has no end", () => {
+      const open = [...answered, taskBegin(), requestBegin()];
+      /** Polls while `change` happens as the history is read for the `nth` time. */
+      const pollDuring = async (nth: number, change: () => void) => {
+        let reads = 0;
+        server.beforeHistoryRead = () => {
+          reads += 1;
+          if (reads === nth) change();
+        };
+        try {
+          return { code: await poll(open, "--json"), said: JSON.parse(out()) as unknown };
+        } finally {
+          server.beforeHistoryRead = null;
+          server.sessions.get(ID)!.status = "idle";
+        }
+      };
+
+      it("says that it failed when the Session stays idle, as after a crash", async () => {
+        expect(await poll(open, "--json")).toBe(1);
+        expect(JSON.parse(out())).toEqual({
+          sessionId: ID,
+          status: "idle",
+          text: "the answer",
+          lastRun: "failed",
+          error: { code: "internal", message: "The run did not reach its end." },
+        });
+        expect(stderr.join("")).toContain(t.input.lastRunFailed("The run did not reach its end."));
+      });
+
+      it("says nothing of one that has just begun", async () => {
+        const running = () => {
+          server.sessions.get(ID)!.status = "running";
+        };
+        expect(await pollDuring(1, running)).toEqual({
+          code: 0,
+          said: { sessionId: ID, status: "idle", text: "the answer" },
+        });
+        expect(stderr.join("")).toBe("");
+      });
+
+      it("says nothing of one that began between the two readings", async () => {
+        const next = () => {
+          server.history = [...open, taskEnd(), taskBegin()];
+        };
+        expect(await pollDuring(2, next)).toEqual({
+          code: 0,
+          said: { sessionId: ID, status: "idle", text: "the answer" },
+        });
+      });
+
+      it("tells the end, and the answer, of one that ended while it was read", async () => {
+        const ended = () => {
+          server.history = [...open, assistantText("done"), requestEnd("completed"), taskEnd()];
+        };
+        expect(await pollDuring(2, ended)).toEqual({
+          code: 0,
+          said: { sessionId: ID, status: "idle", text: "done", lastRun: "completed" },
+        });
+      });
+    });
   });
 
   it("running + --timeout: waits out the window, then prints the latest text plus the still-running note", async () => {

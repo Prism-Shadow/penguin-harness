@@ -13,6 +13,7 @@
  * `QueuedMessageLine` is the one row both queues draw: the steers here and the composer's queued
  * follow-ups (chat-input.tsx).
  */
+import { useRef, type ReactNode } from "react";
 import { Clock3Icon, Undo2Icon } from "lucide-react";
 import {
   Button,
@@ -27,6 +28,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  useSwapAnimation,
 } from "@prismshadow/penguin-kit";
 import { S, parseSkillsMessage } from "@prismshadow/penguin-web/internal";
 import type { PendingSteeringInfo } from "@prismshadow/penguin-server/api";
@@ -64,7 +66,10 @@ function steerText(text: string): { line: string; written: string } {
   const skills = parseSkillsMessage(text);
   if (!skills) return { line: oneLine(text), written: text };
   const commands = skills.skills.map((name) => `/${name}`).join(" ");
-  return { line: oneLine(skills.rest ? `${commands} ${skills.rest}` : commands), written: skills.rest };
+  return {
+    line: oneLine(skills.rest ? `${commands} ${skills.rest}` : commands),
+    written: skills.rest,
+  };
 }
 
 /**
@@ -152,6 +157,25 @@ export function QueuedMessageLine({
   );
 }
 
+/** The rows of one queue. A row more or less, and it glides to its new height with the transcript. */
+export function QueuedRows({
+  items,
+  label,
+  children,
+}: {
+  items: readonly { id: string }[];
+  label?: string;
+  children: ReactNode;
+}) {
+  const list = useRef<HTMLUListElement>(null);
+  useSwapAnimation(list, items.map((item) => item.id).join(), { height: true, fade: false });
+  return (
+    <ul ref={list} aria-label={label} className="relative mb-2 flex flex-col gap-1">
+      <MotionList>{children}</MotionList>
+    </ul>
+  );
+}
+
 /** The steers waiting to go out, one row each; nothing when none waits. */
 export function QueuedSteering({
   items,
@@ -161,25 +185,23 @@ export function QueuedSteering({
 }: { items: readonly PendingSteeringInfo[] } & QueuedSteeringActions) {
   if (items.length === 0) return null;
   return (
-    <ul aria-label={S.chat.steerQueuedList} className="relative mb-2 flex flex-col gap-1">
-      <MotionList>
-        {items.map((p) => {
-          const { line, written } = steerText(p.text);
-          return (
-            <MotionItem key={p.id} render={<li />}>
-              <QueuedMessageLine
-                status={S.chat.steerQueued}
-                text={line}
-                meta={attachmentCounts(p)}
-                disabled={disabled}
-                {...(written.trim() !== "" ? { copyText: written } : {})}
-                {...(onInterrupt ? { onInterrupt: () => onInterrupt(p.id) } : {})}
-                {...(onRecall ? { onRecall: () => onRecall(p.id) } : {})}
-              />
-            </MotionItem>
-          );
-        })}
-      </MotionList>
-    </ul>
+    <QueuedRows items={items} label={S.chat.steerQueuedList}>
+      {items.map((p) => {
+        const { line, written } = steerText(p.text);
+        return (
+          <MotionItem key={p.id} render={<li />}>
+            <QueuedMessageLine
+              status={S.chat.steerQueued}
+              text={line}
+              meta={attachmentCounts(p)}
+              disabled={disabled}
+              {...(written.trim() !== "" ? { copyText: written } : {})}
+              {...(onInterrupt ? { onInterrupt: () => onInterrupt(p.id) } : {})}
+              {...(onRecall ? { onRecall: () => onRecall(p.id) } : {})}
+            />
+          </MotionItem>
+        );
+      })}
+    </QueuedRows>
   );
 }

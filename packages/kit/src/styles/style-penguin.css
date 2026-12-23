@@ -5592,6 +5592,13 @@
   .pk-floating-ball-handle {
     @apply bg-popover text-muted-foreground ring-1 ring-foreground/10 hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring w-5 min-w-[24px] shadow-lg outline-none [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),opacity_var(--duration-state)_var(--ease-out)_var(--duration-exit)] data-moving:starting:opacity-0 focus-visible:ring-2 data-[side=left]:rounded-r-lg data-[side=right]:rounded-l-lg [&_svg]:size-3.5;
   }
+
+  /* An area lower than the ball shows none of it, not a slice of it. */
+  @container (height < 3rem) {
+    .pk-floating-ball > * {
+      visibility: hidden;
+    }
+  }
 }
 
 /* data display build-out */

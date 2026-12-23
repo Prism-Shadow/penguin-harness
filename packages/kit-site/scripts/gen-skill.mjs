@@ -5,13 +5,15 @@
  *
  *   SKILL.md                 hand-written, except the blocks between `<!-- generated:<name> -->`
  *                            and `<!-- /generated:<name> -->`: `defaults` (the kit defaults that
- *                            differ from shadcn/ui, from docs/ui-rewrite/api-spec.md §5.7) and
- *                            `catalogue` (every component page, grouped as in the sidebar)
+ *                            differ from shadcn/ui, from docs/ui-rewrite/api-spec.md §5.7),
+ *                            `blocks` (the whole screens of src/blocks), `catalogue` and
+ *                            `patterns` (every component and pattern page, grouped as in the sidebar)
  *   references/<group>.md    per component: description, exports (read from the kit source),
  *                            the page's Usage and Composition sections and every section that
  *                            says it differs from shadcn/ui
  *   references/<doc>.md      the Get Started pages that matter to an agent
- *   references/patterns.md   every pattern page (src/content/patterns), examples left out
+ *   references/patterns/     one file per pattern page (src/content/patterns), examples left out,
+ *                            and about.md: how to read them. One flow is a short read this way
  *   references/design.md     packages/kit/DESIGN.md, verbatim
  *
  *   node packages/kit-site/scripts/gen-skill.mjs           write the files
@@ -22,7 +24,7 @@
 import fs from "node:fs"
 import path from "node:path"
 
-import { agentNotesMarkdown, kitDir, patternsAbout, kitExportsOf, loadSite, mdxToMarkdown, parseFrontmatter, readKitStrings, sections, siteDir } from "./lib/agent-docs.mjs"
+import { agentNotesMarkdown, kitDir, patternsAbout, kitExportsOf, loadBlocks, loadSite, mdxToMarkdown, parseFrontmatter, readKitStrings, sections, siteDir } from "./lib/agent-docs.mjs"
 
 const skillDir = path.join(kitDir, "skills/penguin-kit")
 const refsDir = path.join(skillDir, "references")
@@ -36,19 +38,24 @@ const site = await loadSite()
 const kitStrings = readKitStrings()
 const groupOf = new Map(site.groups.flatMap((g) => g.pages.map((p) => [p.slug, g.id])))
 
-/** A heading's anchor as GitHub (and check-links.mjs) computes it. */
-const anchor = (text) => text.toLowerCase().trim().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s/g, "-")
-const patternAnchor = new Map(site.patterns.map((p) => [p.slug, anchor(p.title)]))
+const patternSlugs = new Set(site.patterns.map((p) => p.slug))
 
 /** Site links inside the skill point at the skill's own files where it has the page. */
 function link(href) {
   const pt = href.match(/^\/patterns\/([\w-]+)(#[\w-]*)?$/)
-  if (pt && patternAnchor.has(pt[1])) return `patterns.md#${patternAnchor.get(pt[1])}`
+  if (pt && patternSlugs.has(pt[1])) return `patterns/${pt[1]}.md`
   const m = href.match(/^\/docs\/components\/([\w-]+)(#[\w-]*)?$/)
   if (m && groupOf.has(m[1])) return `${groupOf.get(m[1])}.md#${m[1]}`
   const d = href.match(/^\/docs\/([\w-]+)(#[\w-]*)?$/)
   if (d && DOC_REFS.includes(d[1])) return `${d[1]}.md${d[2] ?? ""}`
   return undefined
+}
+
+/** The same from a file in references/patterns/, one folder down. */
+function patternLink(href) {
+  const to = link(href)
+  if (to === undefined) return undefined
+  return to.startsWith("patterns/") ? to.slice("patterns/".length) : `../${to}`
 }
 
 const DIFFERS = /differs from shadcn\/ui/
@@ -113,37 +120,24 @@ for (const slug of DOC_REFS) {
   )
 }
 
-// Every pattern page, whole, in sidebar order: the rules are the point, so nothing is cut but the
+// Every pattern page, whole, in a file of its own: the rules are the point, so nothing is cut but the
 // examples' source (the page's .md on the site has it).
-if (site.patterns.length) {
-  files.set(
-    path.join(refsDir, "patterns.md"),
-    [
-      BANNER,
-      "",
-      "# Patterns",
-      "",
-      "When to use which component, and how a flow behaves. Each `##` after the first is one pattern page, with its full rules. The site serves each page with its examples' source at `/patterns/<slug>.md`.",
-      "",
-      "## About patterns",
-      "",
-      patternsAbout({ link }),
-      "",
-      ...site.patternSections.flatMap((g) =>
-        g.pages.map((p) => {
-          const { body } = parseFrontmatter(p.src)
-          const md = mdxToMarkdown(body.replace(/\[([^\]]+)\]\(#[\w-]+\)/g, "$1"), { examples: "omit", kitStrings, link }).replace(/^(#{2,5}) /gm, "$1# ")
-          // The full rules, states, copy and references (src/content/patterns/agent/<slug>.md).
-          const notes = agentNotesMarkdown(p, { kitStrings, link }).replace(/^(#{2,5}) /gm, "$1# ")
-          return [`## ${p.title}`, "", `Group: ${g.title}. ${p.description}`, "", md, "", notes, ""].join("\n")
-        })
-      ),
-    ]
-      .join("\n")
-      .replace(/\n{3,}/g, "\n\n")
-      .trimEnd()
-      .concat("\n")
-  )
+const patternsDir = path.join(refsDir, "patterns")
+const patternFile = (title, lines) =>
+  [BANNER, "", `# ${title}`, "", ...lines]
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trimEnd()
+    .concat("\n")
+if (site.patterns.length) files.set(path.join(patternsDir, "about.md"), patternFile("About patterns", [patternsAbout({ link: patternLink })]))
+for (const g of site.patternSections) {
+  for (const p of g.pages) {
+    const { body } = parseFrontmatter(p.src)
+    const md = mdxToMarkdown(body.replace(/\[([^\]]+)\]\(#[\w-]+\)/g, "$1"), { examples: "omit", kitStrings, link: patternLink })
+    // The full rules, states, copy and references (src/content/patterns/agent/<slug>.md).
+    const notes = agentNotesMarkdown(p, { kitStrings, link: patternLink })
+    files.set(path.join(patternsDir, `${p.slug}.md`), patternFile(p.title, [`${p.description} With the examples' source: \`/patterns/${p.slug}.md\` on the kit site.`, "", md, "", notes]))
+  }
 }
 
 files.set(path.join(refsDir, "design.md"), `${BANNER}\n\n${fs.readFileSync(path.join(kitDir, "DESIGN.md"), "utf8")}`)
@@ -176,11 +170,15 @@ const catalogue = site.groups
   .join("\n\n")
 
 const patternList = site.patternSections
-  .map((g) => [`### ${g.title}`, "", ...g.pages.map((p) => `- **${p.title}** ([${p.slug}](references/patterns.md#${patternAnchor.get(p.slug)})): ${p.description}`)].join("\n"))
+  .map((g) => [`### ${g.title}`, "", ...g.pages.map((p) => `- **${p.title}** ([${p.slug}](references/patterns/${p.slug}.md)): ${p.description}`)].join("\n"))
   .join("\n\n")
 
-const blocks = { defaults: defaultsTable, catalogue, patterns: patternList }
-for (const [name, content] of Object.entries(blocks)) {
+const blockList = loadBlocks()
+  .map((b) => `- \`${b.name}\`: ${b.description}`)
+  .join("\n")
+
+const generated = { defaults: defaultsTable, blocks: blockList, catalogue, patterns: patternList }
+for (const [name, content] of Object.entries(generated)) {
   const re = new RegExp(`<!-- generated:${name} -->[\\s\\S]*?<!-- /generated:${name} -->`)
   if (!re.test(skill)) throw new Error(`SKILL.md has no <!-- generated:${name} --> block`)
   skill = skill.replace(re, () => `<!-- generated:${name} -->\n${content}\n<!-- /generated:${name} -->`)
@@ -201,9 +199,9 @@ for (const [file, content] of files) {
   }
 }
 // A reference whose group or page is gone is stale too.
-for (const f of fs.existsSync(refsDir) ? fs.readdirSync(refsDir) : []) {
+for (const f of fs.existsSync(refsDir) ? fs.readdirSync(refsDir, { recursive: true }) : []) {
   const file = path.join(refsDir, f)
-  if (expected.has(file)) continue
+  if (expected.has(file) || fs.statSync(file).isDirectory()) continue
   if (check) stale.push(`${path.relative(repo, file)} (no longer generated)`)
   else {
     fs.rmSync(file)

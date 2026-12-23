@@ -53,7 +53,7 @@ Menu items take `onSelect`, on dropdown, context menu and menubar items, checkbo
 <DropdownMenuItem onSelect={handleSelect}>
 ```
 
-`CommandDialog` renders its own `Command` root. Wrapping the children in `` also works, when you need `filter`, `shouldFilter` or `loop`.
+`CommandDialog` renders its own `Command` root. Wrapping the children in `<Command>` also works, when you need `filter`, `shouldFilter` or `loop`.
 
 ```tsx fragment
 <CommandDialog>

@@ -486,7 +486,10 @@ export function SwitchField({
   /** The switch's id, which the label points at; generated when omitted. */
   id?: string;
   label: string;
-  /** A line that stays on screen: a consequence or a state (R10), never what the switch shows. */
+  /**
+   * A line that stays on screen: on a settings page what the switch changes, elsewhere only why it is
+   * held, what it uses now or a caution. Never the state the switch already shows.
+   */
   description?: ReactNode;
   /** What the setting means, behind a "?" after the label. */
   info?: ReactNode;
