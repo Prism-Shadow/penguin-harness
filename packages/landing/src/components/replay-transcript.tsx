@@ -69,8 +69,15 @@ export default function ReplayTranscript({
     const hidden = pinned?.offsetHeight ?? 0;
     const bottom = box.scrollHeight - box.clientHeight;
     const held = card ? top(card) - CARD_TOP - hidden : Infinity;
-    // The replay does not come to rest on a line cut in half: then the short card goes to the top too.
-    if (message && card && frame.done && held > bottom && top(message) - hidden < bottom) {
+    // It does not come to rest on a line cut in half by the answer: then a short card goes up too.
+    if (
+      message &&
+      pinned &&
+      frame.done &&
+      card &&
+      held > bottom &&
+      top(message) - hidden < bottom
+    ) {
       const padding = parseFloat(getComputedStyle(box).paddingBottom);
       box.style.paddingBottom = `${padding + Math.ceil(held - bottom)}px`;
     }
