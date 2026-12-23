@@ -129,6 +129,8 @@ test("the words go on in the message box after a row's … button was pressed", 
   await expect(entry(page, "Rename")).toBeVisible();
   await page.mouse.down();
   await page.mouse.up();
+  // A press closes it a frame later, unlike Escape.
+  await expect(page.locator('[role="menu"][data-open]')).toHaveCount(0);
   expect(await typesOn(page, " a")).toEqual([]);
   await expect(message).toHaveValue("Hello is all and more a a a a");
   await expect(row(page, id)).toBeVisible();
