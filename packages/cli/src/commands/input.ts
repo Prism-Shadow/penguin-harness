@@ -55,7 +55,7 @@ import {
 import { getSessionInfo, getSessionMessages, resolveSessionTarget } from "../server-session.js";
 import { SessionStream, watchTask } from "../server-task.js";
 import { lastRunEnd } from "../task-outcome.js";
-import { printsJson, type JsonProgress } from "../json-failure.js";
+import { jsonFailure, printsJson, type JsonProgress } from "../json-failure.js";
 import {
   answerCommand,
   EXIT_APPROVAL_WAITING,
@@ -119,12 +119,18 @@ export function registerInputCommand(session: Command, t: Messages): void {
       }
       const client = new ServerClient(await resolveConnection({ server: opts.server }, t), t);
       const projectId = resolveProjectId(opts.projectId);
+      const agentId = resolveAgentId(opts.agentId);
       const sessionId = await resolveSessionTarget(
         client,
-        { ref: sessionRef, projectId, agentId: resolveAgentId(opts.agentId) },
+        { ref: sessionRef, projectId, agentId },
         t,
       );
-      if (sessionId === null) return; // no session to act on; the hint is already printed
+      if (sessionId === null) {
+        // No Session to act on; the hint is on stderr already.
+        const object = jsonFailure(new Error(t.client.noSessionsYet(agentId, projectId)));
+        if (object !== null) process.stdout.write(object);
+        return;
+      }
       progress.sessionId = sessionId;
       const out = process.stdout;
 

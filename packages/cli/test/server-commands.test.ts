@@ -728,6 +728,16 @@ describe("--json when the command itself fails", () => {
     });
   });
 
+  it.each([
+    ["without -m", ["session", "input", "--json"]],
+    ["with -m", ["session", "input", "-m", "hello", "--json"]],
+  ])("session input %s prints an object for an Agent without any Session", async (_which, argv) => {
+    expect(await cli(argv)).toBe(1);
+    const said = JSON.parse(out()) as { error: { message: string } };
+    expect(said).toMatchObject({ status: "failed", text: "", error: { code: "command_failed" } });
+    expect(stderr.join("")).toContain(said.error.message);
+  });
+
   it("prints no object for a value it refuses before it starts", async () => {
     expect(await cli([...run, "--timeout", "abc"])).toBe(1);
     expect(out()).toBe("");
