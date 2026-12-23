@@ -1009,6 +1009,7 @@ for (const [when, ms] of [
       const under = seen
         .filter(({ reading }) => !reading)
         .map(({ rows }) => Object.values(rows).at(-1).texts.at(-1));
+      expect(under.length, "frames with the text there").toBeGreaterThan(0);
       expect(Math.max(...under) - Math.min(...under), "the text under them").toBeLessThanOrEqual(1);
 
       const sketch = await reply.locator('img[alt="A sketch"]').boundingBox();
