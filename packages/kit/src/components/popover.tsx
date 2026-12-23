@@ -5,6 +5,7 @@ import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import { hasChildElement } from "../lib/dom-flag"
 import { initialFocusInPopover } from "../lib/focus"
 import { useHeightTween } from "../lib/presence"
+import { backFromPopover } from "../lib/return-focus"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -209,6 +210,7 @@ function PopoverContent({
           data-slot="popover-content"
           data-anchor-footprint={position.footprint}
           initialFocus={(openType) => initialFocusInPopover(popupRef.current, openType)}
+          finalFocus={backFromPopover}
           className={cn(
             "pk-popover-content z-50 w-72 origin-(--transform-origin) outline-hidden",
             className

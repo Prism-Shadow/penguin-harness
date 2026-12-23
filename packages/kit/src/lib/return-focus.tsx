@@ -172,6 +172,15 @@ function back(from: Stand | null) {
   }
 }
 
+// A popover's button has the focus again, unless the mouse was the last to press: Space would open the
+// popover again.
+function backFromPopover() {
+  if (!mouse) return true
+  const at = document.activeElement
+  if (at instanceof HTMLElement && at.matches("[aria-haspopup]")) at.blur()
+  return false
+}
+
 const nameOf = (el: Element) => el.getAttribute("aria-label") ?? el.textContent?.trim()
 
 // The button that a field stood in for is drawn anew once the field has gone: the one of its name in
@@ -296,6 +305,7 @@ function WindowPopup({
 }
 
 export {
+  backFromPopover,
   backInPlace,
   dropHeldKey,
   giveFocus,

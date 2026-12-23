@@ -552,6 +552,37 @@ describe("the focus after a field in the page", () => {
   })
 })
 
+describe("the focus after a popover", () => {
+  it.each([true, false])("is on its button only when a key opened it (key: %s)", async (byKey) => {
+    await React.act(async () =>
+      root.render(
+        <Popover>
+          <PopoverTrigger id="more">More</PopoverTrigger>
+          <PopoverContent>
+            <button id="inside">Inside</button>
+          </PopoverContent>
+        </Popover>
+      )
+    )
+    const event = byKey
+      ? new KeyboardEvent("keydown", { key: "Enter", bubbles: true })
+      : new MouseEvent("pointerdown", { bubbles: true })
+    await focus("more")
+    await React.act(async () => {
+      by("more").dispatchEvent(event)
+      by("more").dispatchEvent(new MouseEvent("mousedown", { bubbles: true, detail: byKey ? 0 : 1 }))
+      by("more").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: byKey ? 0 : 1 }))
+    })
+    await focus("inside")
+    await React.act(async () => {
+      by("inside").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+    })
+    await vi.waitFor(() => expect(document.getElementById("inside")).toBeNull(), 4000)
+    await settle()
+    expect(document.activeElement).toBe(byKey ? by("more") : document.body)
+  })
+})
+
 describe("the focus after a menu's button was pressed", () => {
   const press = (type: string, Kind: typeof MouseEvent = MouseEvent, init: object = {}) =>
     new Kind(type, { bubbles: true, cancelable: true, button: 0, detail: 1, ...init })
