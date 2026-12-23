@@ -7049,10 +7049,6 @@
     opacity: 0.914;
     transform: translateY(-0.132em);
   }
-  20% {
-    opacity: 0.995;
-    transform: translateY(-0.149em);
-  }
   30% {
     opacity: 1;
     transform: translateY(-0.15em);
@@ -7060,10 +7056,6 @@
   40% {
     opacity: 0.386;
     transform: translateY(-0.018em);
-  }
-  50% {
-    opacity: 0.305;
-    transform: translateY(-0.001em);
   }
 }
 

@@ -274,7 +274,7 @@
   --scroll-fade-t: calc(var(--_scroll-fade-size-t) * var(--_sf-t, 0));
   --scroll-fade-b: calc(var(--_scroll-fade-size-b) * var(--_sf-b, 0));
 
-  /* A scroller the kit measures (useScrollOverflow / useScrollFocusable) says which axes overflow
+  /* A scroller the kit measures (useScrollFocusable) says which axes overflow
      in data-overflow. When the content stops overflowing, the scroll timeline goes inactive and a
      browser may keep the last animated fade, so a measured box that fits has no fade. !important
      outranks the animation without stopping the other axis's. */
@@ -534,15 +534,9 @@
   initial-value: 20deg;
 }
 
-@keyframes tw-shimmer-band {
+@keyframes tw-shimmer {
   to {
-    transform: translateX(50%);
-  }
-}
-
-@keyframes tw-shimmer-text {
-  to {
-    transform: translateX(-100%);
+    transform: translateX(var(--_to));
   }
 }
 
@@ -550,30 +544,17 @@
   /* The band is laid out past both ends of the text. */
   overflow: clip;
   --shimmer-box: block;
-  --shimmer-band: tw-shimmer-band;
-  --shimmer-text: tw-shimmer-text;
+  --shimmer-run: tw-shimmer;
 
   /* On a dark ground the light on muted words is brighter than they are: they take the bright ink,
      and rest at the strength that reads as the muted one. Any other ink has no room above it: it
      rests as it is and dims under the light, never below 4.5:1. */
   @variant dark {
-    --shimmer-peak: 0.5;
-
     &:is(.text-muted-foreground, .text-muted-foreground > :not(.text-foreground), .pk-marker > *) {
       --shimmer-ink: oklch(from currentColor max(0.8, calc(l + 0.4)) c h);
       --shimmer-rest: 0.625;
       --shimmer-peak: 1;
     }
-  }
-
-  &:where([dir="rtl"], [dir="rtl"] *) {
-    --shimmer-direction: reverse;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    --shimmer-box: contents;
-    --shimmer-band: none;
-    --shimmer-text: none;
   }
 }
 
@@ -586,17 +567,20 @@
   display: var(--shimmer-box, contents);
   padding-right: calc(var(--_way) - 100%);
   margin-right: calc(100% - var(--_way));
-  animation-duration: var(--shimmer-duration, var(--duration-shimmer));
   /* 30 steps a second at the stock duration: the light is too soft for them to be seen, and every
      frame it draws costs the whole page (tokens.css, --animate-spin). */
-  animation-timing-function: steps(60);
-  animation-iteration-count: var(--shimmer-count, infinite);
-  animation-direction: var(--shimmer-direction, normal);
+  animation: var(--shimmer-run, none) var(--shimmer-duration, var(--duration-shimmer)) steps(60)
+    var(--shimmer-count, infinite) var(--shimmer-direction, normal);
+
+  &:where([dir="rtl"] *) {
+    animation-direction: reverse;
+  }
 }
 
 [data-shimmer="band"] {
   --_rest: var(--shimmer-rest, 1);
   --_peak: var(--shimmer-peak, 0.2);
+  --_to: 50%;
   --_between: rgb(0 0 0 / calc((var(--_rest) + var(--_peak)) / 2));
   --_middle: calc(50% - var(--_spread));
   margin-left: calc(var(--_way) * -1);
@@ -609,7 +593,10 @@
     var(--_between) calc(var(--_middle) + var(--_spread) * 0.5),
     rgb(0 0 0 / var(--_rest)) calc(var(--_middle) + var(--_spread))
   );
-  animation-name: var(--shimmer-band, none);
+
+  @variant dark {
+    --_peak: var(--shimmer-peak, 0.5);
+  }
 }
 
 @media (resolution: 2dppx) {
@@ -632,10 +619,18 @@
 }
 
 [data-shimmer="text"] {
+  --_to: -100%;
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--shimmer-ink, inherit);
-  animation-name: var(--shimmer-text, none);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-shimmer] {
+    display: contents;
+    color: inherit;
+    animation: none;
+  }
 }
 
 @utility shimmer-once {
@@ -648,8 +643,8 @@
 
 @utility shimmer-none {
   --shimmer-box: contents;
-  --shimmer-band: none;
-  --shimmer-text: none;
+  --shimmer-ink: currentColor;
+  --shimmer-run: none;
 }
 
 @utility shimmer-duration-* {

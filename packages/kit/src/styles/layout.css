@@ -460,6 +460,7 @@
 @source inline("grid-cols-[minmax(0,1fr)_auto_auto]");
 @source inline("grid-cols-subgrid");
 @source inline("grid-flow-col");
+@source inline("group-[:is([data-state=processing],[data-state=uploading])]/attachment:shimmer");
 @source inline("group-aria-expanded/accordion-trigger:rotate-180");
 @source inline("group-aria-expanded/changes-toggle:rotate-180");
 @source inline("group-aria-expanded/trace-collapsible-trigger:rotate-90");
@@ -504,8 +505,6 @@
 @source inline("group-data-[state=collapsed]:hidden");
 @source inline("group-data-[state=error]/attachment:bg-destructive/10");
 @source inline("group-data-[state=error]/attachment:text-destructive");
-@source inline("group-data-[state=processing]/attachment:shimmer");
-@source inline("group-data-[state=uploading]/attachment:shimmer");
 @source inline("group-data-[swipe-axis=y]/drawer-popup:text-center");
 @source inline("group-data-[swipe-direction=left]/drawer-popup:order-last");
 @source inline("group-data-[swipe-direction=up]/drawer-popup:order-last");
@@ -535,7 +534,6 @@
 @source inline("h-(--title-bar-height)");
 @source inline("h-0");
 @source inline("h-1.5");
-@source inline("h-12");
 @source inline("h-2");
 @source inline("h-2.5");
 @source inline("h-40");

@@ -110,7 +110,7 @@ function AttachmentTitle({
       ref={composedRef}
       data-slot="attachment-title"
       className={cn(
-        "pk-attachment-title block max-w-full min-w-0 truncate group-data-[state=processing]/attachment:shimmer group-data-[state=uploading]/attachment:shimmer",
+        "pk-attachment-title block max-w-full min-w-0 truncate group-[:is([data-state=processing],[data-state=uploading])]/attachment:shimmer",
         className
       )}
       {...props}
