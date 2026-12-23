@@ -16,6 +16,9 @@
  *   next Edit reads the file again.
  * - Given text typed while ✓'s write is on its way, the editor stays open with that text unsaved.
  * - The save shortcut writes at once and keeps the editor open.
+ * - Given a file with CRLF line endings, or with both kinds, ✓ writes it with the endings it had:
+ *   only the lines typed in change, and a line added to it ends the way the file's lines do.
+ *   No line is lost where a lone CR would run into an LF.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, createElement as h } from "react";
@@ -60,10 +63,10 @@ interface Disk {
   holdNextWrite(): () => void;
 }
 
-function disk(): Disk {
+function disk(original = ORIGINAL): Disk {
   opened += 1;
   session = `session-${opened}`;
-  let text = ORIGINAL;
+  let text = original;
   let version = 1;
   let refuse: { status: number; code: string } | null = null;
   let withoutVersion = false;
@@ -183,6 +186,36 @@ afterEach(async () => {
 });
 
 describe("the Files panel editor's ✓ and ✗", () => {
+  it.each([
+    {
+      file: "the line endings of a CRLF file",
+      original: "first line\r\nsecond line\r\n",
+      typed: "first line edited\nadded\nsecond line\n",
+      written: "first line edited\r\nadded\r\nsecond line\r\n",
+    },
+    {
+      file: "the line endings of a file with both kinds",
+      original: "first line\nsecond line\r\nthird line\nfourth line\r\n",
+      typed: "first line\nsecond line\nthird line edited\nadded\nfourth line\n",
+      written: "first line\nsecond line\r\nthird line edited\nadded\nfourth line\r\n",
+    },
+    {
+      file: "every line of a log with lone CRs, whose endings would run together",
+      original: "first line\r100%\ndone\n",
+      typed: "first line\n\ndone\n",
+      written: "first line\n\ndone\n",
+    },
+  ])("✓ keeps $file", async ({ original, typed, written }) => {
+    const files = disk(original);
+    await openEditor();
+    await type(editor()!, typed);
+
+    await click(button(S.files.saveAndClose));
+    await waitFor(() => editor() === null);
+
+    expect(files.writes().map((w) => w.text)).toEqual([written]);
+  });
+
   it("✓ writes the typed text at once against the opened version and goes back to the preview", async () => {
     const files = disk();
     await openEditor();
