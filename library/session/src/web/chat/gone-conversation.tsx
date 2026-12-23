@@ -93,7 +93,7 @@ export function GoneConversation({
             />
           )}
           {attached && (
-            <AttachmentGroup className="w-full">
+            <AttachmentGroup className="w-full text-start">
               {images.map((image) => (
                 <Attachment key={image.id} size="sm" className="rounded-lg p-0">
                   <AttachmentMedia
