@@ -6718,8 +6718,8 @@
     }
   }
 
-  /* The streaming caret: a thin bar after the last text while the reply arrives. */
-  .pk-markdown[data-streaming] {
+  /* The streaming caret: a thin bar after the last text while the reply arrives, unless that fades in. */
+  .pk-markdown[data-streaming]:not([data-reveal="fade"]) {
     & > :where(p, h1, h2, h3, h4, h5, h6, blockquote):last-child::after,
     & > :where(ul, ol):last-child > li:last-child::after {
       /* Hung from the line's top: standing on the baseline, it would make the last line taller, and
