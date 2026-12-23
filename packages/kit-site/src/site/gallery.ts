@@ -267,7 +267,7 @@ export type View = keyof typeof VIEWS
 
 export type CaptureSet = "before" | "after"
 
-/** What each still set shows: the commit it was captured at and when (written by the capture script). */
+/** The commit and date the frozen `before` set was captured at; `after` shows the app at this commit. */
 export const captureInfo = captures as Partial<Record<CaptureSet, { commit: string | null; capturedAt: string }>>
 
 const base = import.meta.env.BASE_URL.replace(/\/$/, "")

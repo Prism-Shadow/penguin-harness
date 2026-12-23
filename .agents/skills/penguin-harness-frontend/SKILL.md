@@ -843,4 +843,16 @@ pnpm format && pnpm format:check
 Playwright (`packages/web/e2e/`) only when selectors or flows move. On a shared machine, probe with
 `ss -tln` before picking ports, and never point `PENGUIN_HOME` at `~/.penguin`.
 
+A change to what a page looks like also takes new Gallery pictures, in the same branch and before
+the merge; Kit Checks compares every page with its picture and fails without them:
+
+```sh
+pnpm gallery:recapture                            # every surface, about 5 minutes after the build
+pnpm gallery:recapture --surfaces login,plugins   # only these (ids: ui-gallery/src/app/surfaces.ts)
+```
+
+It writes only the pictures the app no longer matches and names them. Look at each: one you did not
+mean to change is a fault, not a refresh. If a merge conflicts on a picture, take either side, finish
+the merge and run it again.
+
 Then the real-browser review in `reference/ui-review.md`, on the pushed branch, before you report.
