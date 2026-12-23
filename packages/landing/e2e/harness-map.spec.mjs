@@ -169,7 +169,7 @@ const untidy = async (page) => {
     const stage = document.querySelector(".map-stage").getBoundingClientRect();
     const words = [
       ...document.querySelectorAll(
-        ".map-title, .map-line, .map-stat, .map-meter, .map-holds > span, .map-slot > *, .map-code > span > *, .map-ties > *, .map-reach > span > *, .map-band > *",
+        ".map-title, .map-line, .map-stat, .map-meter, .map-holds > span, .map-slot > *, .map-code > span > *, .map-ties > *, .map-reach > span > *, .map-band > *, .map-step",
       ),
     ].filter((one) => Number(getComputedStyle(one).opacity) > 0.05);
     const boxes = words.map((one) => {
@@ -178,8 +178,14 @@ const untidy = async (page) => {
       return { one, box: range.getBoundingClientRect(), text: one.textContent };
     });
     const found = [];
-    for (const { one, text } of boxes)
+    for (const { one, box, text } of boxes) {
       if (one.scrollHeight > one.clientHeight + 2) found.push(`cut: ${text}`);
+      // Text ends where its card does; only a step's number stands on the card's corner.
+      if (one.matches(".map-step")) continue;
+      const card = (one.closest(".map-face") ?? one.closest(".map-place"))?.getBoundingClientRect();
+      if (card && box.height > 0 && (box.bottom > card.bottom + 1 || box.right > card.right + 1))
+        found.push(`past its card: ${text}`);
+    }
     for (const [i, a] of boxes.entries()) {
       if (a.box.right < stage.left || a.box.left > stage.right) continue;
       if (a.box.bottom < stage.top || a.box.top > stage.bottom) continue;
@@ -209,6 +215,18 @@ const untidy = async (page) => {
     return found;
   });
 };
+
+test("no text is cut or covered in the regions of a phone's map", async ({ page }) => {
+  test.slow();
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const region of ["scenarios", "libraries", "engine", "rules", "repositories"]) {
+    await open(page, `/map/${region}/`, { width: 360, height: 740 });
+    await page.locator(".map-tools > .map-tool").click();
+    await expect(place(page, region)).toBeVisible();
+    await still(page);
+    expect(await untidy(page), region).toEqual([]);
+  }
+});
 
 for (const [locale, width, height] of [
   ["en", 1440, 900],

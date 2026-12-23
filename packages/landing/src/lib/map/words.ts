@@ -9,17 +9,20 @@ import type { Size } from "./geometry";
 
 const WIDE = /[\u1100-\u11ff\u2e80-\ua4cf\uac00-\ud7af\uf900-\ufaff\uff00-\uff60]/;
 
+/** Letters by width, in ems, as in Noto Sans: the widest of the typefaces the site may get. */
+const LETTERS: readonly [RegExp, number][] = [
+  [WIDE, 1],
+  [/[\sijl.,:;'’|]/, 0.28],
+  [/[frt()/-]/, 0.4],
+  [/[bdghnopqu]/, 0.62],
+  [/[mwMW]/, 0.93],
+  [/[A-Z]/, 0.68],
+];
+
 /** The width of `text` in a typeface of `size` px. */
 export function textWidth(text: string, size: number): number {
   let ems = 0;
-  for (const letter of text)
-    ems += WIDE.test(letter)
-      ? 1
-      : /[\sfijlrt.,:;'’()/-]/.test(letter)
-        ? 0.33
-        : /[A-Zmw]/.test(letter)
-          ? 0.72
-          : 0.56;
+  for (const letter of text) ems += LETTERS.find(([kind]) => kind.test(letter))?.[1] ?? 0.56;
   return ems * size;
 }
 

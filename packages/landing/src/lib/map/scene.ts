@@ -21,7 +21,7 @@ export interface Scene {
 }
 
 /** From this size on a place has room for more than its name; a capability has its icon too. */
-const CARD = { w: 150, h: 54 };
+const CARD = { w: 150, h: 58 };
 const CAPABILITY = { w: 190, h: 74 };
 
 export function faceOf(place: Place, z: number): Face {

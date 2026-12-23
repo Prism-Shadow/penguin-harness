@@ -152,7 +152,7 @@ function About({ text }: { text: string }) {
 }
 
 /** A value that gets the line under its label: a list, or more than half the panel's width. */
-const isLong = (value: string) => /, |、/.test(value) || textWidth(value, 1) > 17;
+const isLong = (value: string) => /, |、/.test(value) || textWidth(value, 1) > 15;
 
 const SOURCE_KIND: Record<string, string> = {
   library: "library",

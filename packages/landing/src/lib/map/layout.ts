@@ -15,7 +15,7 @@ import { fitScale } from "./geometry";
 import type { Rect, Size } from "./geometry";
 import { PLANS, besidePanel } from "./plan";
 import type { Plan, PlanName } from "./plan";
-import { cardNeed, nameWidth } from "./words";
+import { cardNeed, lineCount, nameWidth } from "./words";
 
 /**
  * In CSS pixels, at the scale a place opens at: its heading (name and sentence) and its margins.
@@ -26,6 +26,8 @@ const FRAME = {
   capability: { head: 102, pad: 18 },
   other: { head: 78, pad: 14 },
 };
+/** On a phone an open region is wider than the screen, but its sentence is not: it may wrap. */
+const PHONE_LINE = { width: 320, size: 16, height: 24 };
 /** The heading's column in a place this many times wider than high. */
 const FLAT = 4.4;
 const BESIDE = 208;
@@ -43,6 +45,8 @@ const NAME_CELL = 2.6;
  * cards have room for all they say. Until then it lists what it holds.
  */
 const OPENS = { from: 0.8, to: 0.985 };
+/** The height of a card that holds others, as a part of its width. */
+const HOLDER = { low: 0.42, high: 0.6 };
 /** The bands of a stack of layers: the column of their names, or its height over them. */
 const BAND = { side: 140, top: 48, gap: 18, card: 168 };
 
@@ -168,8 +172,10 @@ function rowsOfCards(
     if (w < least || (coded && best !== null && w < CODE_CARD)) break;
     const needs = children.map(({ id }) => {
       const need = needOf(id, cards, w);
-      // A place to go into keeps a shape that opens well.
-      return cards.get(id)!.holds.length > 0 ? [need[0]!, Math.max(w * 0.42, ...need)] : need;
+      if (cards.get(id)!.holds.length === 0) return need;
+      // A place to go into keeps the shape of a screen, whose width it fills when it opens.
+      const [least = 0, ...more] = need;
+      return [least, Math.max(least, w * HOLDER.low, Math.min(w * HOLDER.high, ...more.slice(-1)))];
     });
     const rows = Array.from({ length: Math.ceil(needs.length / columns) }, (_, row) =>
       needs.slice(row * columns, (row + 1) * columns),
@@ -181,7 +187,11 @@ function rowsOfCards(
     const steps = rows.map(() => 0);
     const total = () => sum(steps.map((step, row) => highest(row, step)));
     if (total() > free) continue;
-    const last = rows.map((row) => Math.max(...row.map((need) => need.length)) - 1);
+    // A row grows for what at least half of its cards have to say: one long card among short ones
+    // counts the rest of it.
+    const last = rows.map(
+      (row) => row.map((need) => need.length - 1).sort((a, b) => b - a)[(row.length - 1) >> 1]!,
+    );
     for (let step = 1; step <= Math.max(...last); step++)
       for (let row = 0; row < rows.length; row++) {
         if (steps[row] !== step - 1 || step > last[row]!) continue;
@@ -391,7 +401,9 @@ export function layOut(
     const frame =
       depth === 0 ? FRAME.region : node.kind === "capability" ? FRAME.capability : FRAME.other;
     const beside = rect.w / rect.h > FLAT;
-    const head = beside ? BESIDE : frame.head;
+    const { width, size, height } = PHONE_LINE;
+    const wraps = [node.line.zh, node.line.en].some((line) => lineCount(line, width, size) > 1);
+    const head = beside ? BESIDE : frame.head + (tall && depth === 0 && wraps ? height : 0);
     const pad = beside ? (depth === 0 ? FLAT_PAD.region : FLAT_PAD.inner) : frame.pad;
     const areaAt = (scale: number): Rect =>
       beside

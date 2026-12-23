@@ -761,11 +761,12 @@
   background: var(--map-lit);
   pointer-events: none;
 }
+/* On the corner of its place, half of it outside: it never lies on the name. */
 .map-step {
   position: absolute;
   z-index: 1;
-  top: 6px;
-  right: 6px;
+  top: -0.6875rem;
+  right: -0.6875rem;
   display: grid;
   width: 1.375rem;
   height: 1.375rem;
@@ -1043,7 +1044,7 @@
 .map-facts dd {
   font-variant-numeric: tabular-nums;
   text-align: right;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 /* A long value gets the line under its label. */
 .map-facts > div[data-long] {
@@ -1052,6 +1053,8 @@
 .map-facts > div[data-long] dd {
   margin-top: 0.125rem;
   text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .map-facts a {
   text-decoration: underline;
