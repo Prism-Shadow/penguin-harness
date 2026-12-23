@@ -15,6 +15,7 @@
  * - Given the cut is taken away, then both checks find rows there, so they can see them.
  * - Given folders out of sight, above or below, when the list scrolls to them while the page is stuck,
  *   then their names and conversations are there.
+ * - Given a window that is low, and a folder longer than it, then the folder's name is there.
  * - Given a pinned head, then it has no fill, which would lie over the desktop as a band.
  * - Given the user's own picture instead of the material, then both hold too.
  * - Given a list scrolled to its end, or a pinned folder folded and opened, then the cut has not made
@@ -342,6 +343,42 @@ test.describe("while the page is stuck", () => {
       expect(stuck.rows / settled.rows, `${where}, the conversations`).toBeGreaterThan(0.85);
     }
   });
+});
+
+test("a long folder has its name in a low window too", async ({ page }) => {
+  const add = await open(page);
+  for (let i = 0; i < 12; i++) await add("one");
+  await page.reload();
+  await page.addStyleTag({ content: INK });
+  const folder = page.locator("[data-session-group]", { hasText: "one" });
+  await folder.getByRole("button", { name: /展开其余|Show \d+ more/ }).click();
+  await expect(folder.locator('[data-testid="session-row"]')).toHaveCount(20);
+  await page.setViewportSize({ width: 1200, height: 340 });
+  const head = folder.locator("[data-session-group-head]");
+  await head.evaluate((el) => {
+    const list = el.closest('[data-slot="sidebar-content"]');
+    list.scrollTop += el.getBoundingClientRect().top - list.getBoundingClientRect().top - 32;
+  });
+  await page.waitForTimeout(500);
+  const blue = async () => {
+    const picture = (await head.screenshot()).toString("base64");
+    return page.evaluate(async (data) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      context.drawImage(image, 0, 0);
+      const { data: px } = context.getImageData(0, 0, image.width, image.height);
+      let n = 0;
+      for (let i = 0; i < px.length; i += 4) if (px[i + 2] - Math.max(px[i], px[i + 1]) > 60) n++;
+      return n;
+    }, picture);
+  };
+  const seen = await blue();
+  await page.addStyleTag({ content: NO_CUT });
+  const whole = await blue();
+  expect(whole, "without the cut").toBeGreaterThan(0);
+  expect(seen / whole).toBeGreaterThan(0.95);
 });
 
 test("over the user's own picture the heads are as clear, and hide the rows as well", async ({

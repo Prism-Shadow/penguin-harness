@@ -1057,7 +1057,7 @@
     }
     /* The moved box lies over the rows below it. */
     & [data-head-cut] > div {
-      clip-path: inset(0 -100vw -100vh);
+      clip-path: inset(0 -100vw calc(-100vh - var(--ahead)));
       pointer-events: none;
       animation: head-cut linear both;
     }
@@ -1091,7 +1091,7 @@
       --cut-to: calc(var(--spacing) * 6.5 + 2px + var(--ahead));
     }
     & [data-head-cut="head"] > div {
-      clip-path: inset(-2px -100vw -100vh);
+      clip-path: inset(-2px -100vw calc(-100vh - var(--ahead)));
     }
   }
 }
