@@ -37,6 +37,8 @@ loads, speaks and is checked. About looks, `packages/kit/DESIGN.md` wins.
    classes with the kit's `cn`. From `@prismshadow/penguin-ui` import only helpers that draw nothing;
    `docs/ui-rewrite/p4.md` lists them.
 4. A part the kit lacks is added to the kit with its page and test, not drawn by hand in a feature.
+5. A comment explains a constraint, not the history, and never cites a design doc: it states the
+   constraint itself.
 
 ## Saving
 
@@ -103,8 +105,9 @@ before any request. The helpers decide, so a call site never does:
   Machines page's blue dot). `packages/web/test/no-bare-dot.test.ts` lists the few that stand beside
   words.
 - **One shape for every short label on a row** (owner, 2026-10-15: 「运行中胶囊和本服务端统一一下，用 ui
-  库抽象」). A kind or a fact beside a name ("This server", "v0.2.16", "CLI") is one `Badge`, words only.
-  Two labels side by side never differ in height, padding, radius, type or border.
+  库抽象」). Then both were pills. A status has since become the icon and word above, so this holds for
+  what is left: a kind or a fact beside a name ("This server", "v0.2.16", "CLI") is one `Badge`, words
+  only. Two labels side by side never differ in height, padding, radius, type or border.
 - **Parts of a whole and entries of a legend take `kind-1` to `kind-7`**, one hue per kind. The `chart-*`
   ramp is only for how much of one thing.
 - **A glyph says what the state means.** A star is a favorite, outline when off and filled when on
@@ -125,7 +128,8 @@ before any request. The helpers decide, so a call site never does:
   toggle's explanation goes behind the "?" beside its name, and only its current state stays on screen.
 - A tooltip names an icon-only control or says what the screen does not. It never repeats visible words.
 - **Example and template cards show one line** saying what they are; the full text lands in the field
-  they fill (company landing, 2026-10-03).
+  they fill. Examples stand where the choice is made, not again under that field (company landing,
+  2026-10-03).
 
 ## Layout that holds still
 
