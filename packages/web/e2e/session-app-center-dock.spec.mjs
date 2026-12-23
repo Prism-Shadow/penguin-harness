@@ -316,9 +316,9 @@ test("a page's search and buttons share one line in a panel with room for them, 
   await expect(models.locator('[data-slot="page-header"] input')).toBeVisible();
   await expect.poll(async () => new Set(await lines(models))).toEqual(new Set([0]));
 
-  // With less room the search goes on a line of its own, and no button leaves the header for it.
+  // With less room the search has one line and the buttons the next: none leaves the header.
   await page.setViewportSize({ width: 1024, height: 900 });
-  await expect.poll(async () => new Set(await lines(models)).size).toBe(3);
+  await expect.poll(async () => new Set(await lines(models)).size).toBe(2);
   for (const name of ["Default model settings", "Add group", "Create with AI"]) {
     await expect(models.getByRole("button", { name, exact: true })).toBeVisible();
   }
