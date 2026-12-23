@@ -183,8 +183,10 @@ test("an App Center workbench lists archived Sessions and closes only their sele
   // The rows of before the search fade out first; the one to press is there with the answer.
   await expect(page.getByRole("status").filter({ hasText: "Loading" })).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 800 });
+  // Changed words read the list anew: until it is there, the old row fades out, inert, and takes no key.
   const match = page
     .getByRole("region", { name: "Terminal", exact: true })
+    .locator("li:not([inert])")
     .getByRole("button", { name: /Working terminal/ });
   await expect(match).toContainText("1 open terminal");
   await match.press("Enter");
