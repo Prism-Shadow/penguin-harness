@@ -77,8 +77,8 @@ kit and its site that page wins.
 - **R1** A description never defines its title: **Machines** / "Where sessions run." goes.
 - **R2** No page subtitle without state or a decision, and none opens "This page…", "Here you
   can…", "Manage your…", "Welcome…" / 「本页…」「在这里你可以…」「管理你的…」「欢迎…」.
-- **R3** A field hint is a constraint or a consequence (format, range, unit, empty default,
-  irreversible, who sees it), never the label paraphrased.
+- **R3** A field hint is a constraint or a consequence (format, range, unit, irreversible,
+  who sees it), never the label paraphrased. What an empty field does stands in its placeholder.
 - **R4** An ⓘ answers a question the control raises ("Display only; stored in USD"), or it goes.
 - **R5** A tooltip never repeats visible text: an icon-only control's name, a truncated label's
   full text, a shortcut or a disabled reason only.
@@ -87,7 +87,8 @@ kit and its site that page wins.
 - **R8** Mechanism (storage paths, protocols, why a button sits where it does) goes to docs behind
   a link; over two sentences is a docs page, and folding it into a HelpFold is not cutting it.
 - **R9** Say it once per screen; a lead doesn't list the cards right below it.
-- **R10** A switch's description gives the consequence, not the on/off state it shows.
+- **R10** A switch's description gives the consequence, not the on/off state it shows. It
+  stands under the name on a settings page, behind the "?" anywhere else.
 - **R11** A title that needs a description gets renamed instead.
 - **R12** Demos and blocks are product copy — agents copy them.
 

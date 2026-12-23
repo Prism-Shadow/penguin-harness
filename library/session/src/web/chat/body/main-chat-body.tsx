@@ -1,5 +1,5 @@
 import { Activity, memo, useMemo, type ReactNode } from "react";
-import { Button, Skeleton } from "@prismshadow/penguin-kit";
+import { Button } from "@prismshadow/penguin-kit";
 import { MessageSquareIcon, MessagesSquareIcon } from "lucide-react";
 import { S, apiErrorText } from "@prismshadow/penguin-web/internal";
 import { MessageStream } from "../message-stream";
@@ -18,7 +18,7 @@ import {
 } from "../offline-session-history";
 import { HistoryLoadFailed } from "../history-load-failed";
 import { KeptBackToggle } from "../dock-toggles";
-import { HistoryLoading } from "../history-loading";
+import { HistoryBars, HistoryLoading } from "../history-loading";
 import { RequestFailureDialog } from "../request-failure-dialog";
 import { MachineRestartNotice } from "../machine-restart-notice";
 import { UnsavedNotice } from "../unsaved-notice";
@@ -133,6 +133,17 @@ const MainChatStream = memo(function MainChatStream({
   );
 });
 
+/** Whether the page still reads the conversation it opens: its record, or then its messages. */
+export function awaitsHistory(scope: MainChatView): boolean {
+  if (scope.draft) return false;
+  if (!scope.selected)
+    return (
+      scope.routeOutcome !== "deleted" &&
+      (scope.sessionsLoading || (scope.routeSessionPending && scope.probeUnanswered === null))
+    );
+  return !scope.stream.error && (scope.stream.loading || !scope.repliesReady);
+}
+
 export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
   const {
     navigate,
@@ -145,6 +156,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     replace,
     models,
     readModelsAgain,
+    modelsRead,
     parkedDraftId,
     draft,
     pageMachineId,
@@ -236,6 +248,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                   projectId={projectId}
                   models={models}
                   onModelsNeeded={readModelsAgain}
+                  modelsRead={modelsRead}
                   {...(parkedDraftId !== null ? { draftId: parkedDraftId } : {})}
                   composerRef={composerRef}
                   ownsDocks={scope.ownsDocks}
@@ -427,9 +440,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                       onRetry={scope.retryRoute}
                     />
                   ) : sessionsLoading || routeSessionPending ? (
-                    <div className="space-y-3 p-6">
-                      <Skeleton className="h-5 w-1/2" />
-                    </div>
+                    <HistoryBars />
                   ) : (
                     <PaneState icon={<MessagesSquareIcon />} title={S.chat.noSessions}>
                       <Button onClick={newChat}>{S.nav.newChat}</Button>

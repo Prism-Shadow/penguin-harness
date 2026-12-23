@@ -108,6 +108,8 @@ function FolderNameForm({
               id={id}
               aria-invalid={error !== undefined || undefined}
               value={form.draft}
+              // The whole old name is chosen, so typing replaces it.
+              onFocus={(e) => e.currentTarget.select()}
               maxLength={FOLDER_NAME_MAX * 2}
               aria-describedby={`${id}-hint`}
               onChange={(e) => form.setDraft(e.target.value)}

@@ -10,7 +10,9 @@
  * and a folder of many apps scrolls inside the window, its corners following its cards';
  * and hovering and pressing a card each look different from rest and from each other, and a card
  *   let go of after a drag is at rest;
- * and the header's More tooltip is gone while its menu is open.
+ * and the header's More tooltip is gone while its menu is open;
+ * and what is typed into a dialog that a menu's key opened goes into its field, also once the menu
+ *   has faded, though a card behind it had the focus before.
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
@@ -338,13 +340,38 @@ test("a card let go of after a drag is at rest", async ({ page }) => {
 
 test("the More tooltip is gone while its menu is open", async ({ page }) => {
   await open(page);
-  const more = page.locator('[data-slot="page-header-actions"] [aria-haspopup="menu"]').first();
+  const more = page.getByRole("main").getByRole("button", { name: "更多操作", exact: true });
   await more.hover();
   const tip = page.locator('[data-slot="tooltip-content"]');
   await expect(tip).toBeVisible();
   await more.click();
-  await expect(page.getByRole("menu")).toBeVisible();
+  await expect(more).toHaveAttribute("aria-expanded", "true");
   // The hand rests where it pressed.
   await page.waitForTimeout(900);
   await expect(tip).toHaveCount(0);
 });
+
+for (const [what, key, name] of [
+  ["a group's name", "r", "很多应用"],
+  ["a new group's name", "n", "新建分组"],
+])
+  test(`${what} is typed into the dialog that a menu's key opened`, async ({ page }) => {
+    await open(page);
+    await card(page, "a-board").focus();
+    const { left, top, right, bottom } = await rect(
+      page.locator(`li[data-folder="${FOLDER}"] > button`),
+    );
+    // On the group, or on the gap between it and the next card.
+    const at =
+      key === "r" ? [(left + right) / 2, (top + bottom) / 2] : [right + 6, (top + bottom) / 2];
+    await page.mouse.click(...at, { button: "right" });
+    const menu = page.getByRole("menu");
+    await expect(menu).toBeVisible();
+    await page.keyboard.press(key);
+    const field = page.getByRole("dialog").getByRole("textbox").first();
+    await expect(field).toHaveValue(name);
+    await expect(field).toBeFocused();
+    await expect(menu).toHaveCount(0);
+    await page.keyboard.type("Weekly");
+    await expect(field).toHaveValue(/Weekly$/);
+  });

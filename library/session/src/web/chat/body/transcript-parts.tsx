@@ -813,6 +813,13 @@ export { useRowOpen };
 // Whole-pane states
 
 /**
+ * The transcript's column: the padding on its scroller, and the centred measure inside. What
+ * stands in for the messages takes both, so that it stands where they will.
+ */
+export const TRANSCRIPT_SIDES = "px-4 md:px-6";
+export const TRANSCRIPT_COLUMN = "mx-auto max-w-3xl pt-4";
+
+/**
  * A pane-filling state in place of the transcript (could not load, archived, out of reach): a
  * mark, a title, the reason under it, then what can be done.
  */
