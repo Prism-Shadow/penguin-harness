@@ -282,7 +282,7 @@ for (const lang of ["en", "zh"]) {
   });
 }
 
-test("the App Center's search and buttons share one line in a panel with room for them", async ({
+test("a page's search and buttons share one line in a panel with room for them", async ({
   page,
 }) => {
   const { sessionId } = await seed(page, "panelheader", "en");
@@ -294,8 +294,8 @@ test("the App Center's search and buttons share one line in a panel with room fo
   await expect(catalog.getByRole("button", { name: "New group", exact: true })).toBeVisible();
   await page.getByTestId("dock-move").filter({ visible: true }).click();
   // How far below the title's line each control stands.
-  const lines = () =>
-    catalog.locator('[data-slot="page-header"]').evaluate((header) => {
+  const lines = (at) =>
+    at.locator('[data-slot="page-header"]').evaluate((header) => {
       const middle = (el) => {
         const { top, bottom } = el.getBoundingClientRect();
         return (top + bottom) / 2;
@@ -305,7 +305,13 @@ test("the App Center's search and buttons share one line in a panel with room fo
         .filter((el) => el.checkVisibility({ visibilityProperty: true }))
         .map((el) => Math.round((middle(el) - title) / 4));
     });
-  await expect.poll(async () => new Set(await lines())).toEqual(new Set([0]));
+  await expect.poll(async () => new Set(await lines(catalog))).toEqual(new Set([0]));
+
+  // Models has the most buttons of all headers with a search.
+  await catalog.locator('li[data-app="system_agent/models"] > button').first().click();
+  const models = page.locator('[data-workspace-page="app:system_agent/models"]');
+  await expect(models.locator('[data-slot="page-header"] input')).toBeVisible();
+  await expect.poll(async () => new Set(await lines(models))).toEqual(new Set([0]));
 });
 
 // Two Sessions can keep their own Browser Dock. Opening and revisiting the resource

@@ -5344,7 +5344,8 @@
     /* The field's own full width is the whole block's, which would put the buttons on a line below.
        A flex-basis, as in the narrow rules: that width is a utility. */
     > * > [data-slot="search-input"] {
-      flex: 0 1 14rem;
+      flex: 1 1 12rem;
+      max-width: 14rem;
     }
   }
 
@@ -5376,6 +5377,7 @@
 
       > .pk-page-header-actions > * > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
         flex: 1 1 100%;
+        max-width: none;
         order: -1;
       }
     }
@@ -5389,6 +5391,7 @@
 
       > .pk-page-header-actions > * > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
         flex: 1 1 100%;
+        max-width: none;
         order: -1;
       }
     }
@@ -5402,6 +5405,7 @@
 
       > .pk-page-header-actions > * > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
         flex: 1 1 100%;
+        max-width: none;
         order: -1;
       }
     }
