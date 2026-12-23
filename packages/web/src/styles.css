@@ -247,8 +247,10 @@
 
 /* Where even one line of it leaves too little, the input stays at the visible end. A swipe reaches
    notices and queued messages above it. The scrollbar has the room the foot keeps for the
-   transcript's, so the box is as wide as before. */
+   transcript's, so the box is as wide as before. The conversation runs on behind the foot, whose
+   cards let it through where they are cut: the page's ground covers it. */
 .dock-composer-scroll:not([data-expanded]) {
+  background: var(--background);
   max-height: var(--dock-composer-max-height);
   display: flex;
   flex-direction: column-reverse;
