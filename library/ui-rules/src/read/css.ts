@@ -155,8 +155,11 @@ export function readCss(input: string, base = 0): Stylesheet {
   return { rules, comments };
 }
 
+/** How many selectors one with `:is()` is written out into; the rest of a longer list is left. */
+const MOST = 24;
+
 /** `:is(button, a.btn) b` as the selectors it stands for: `button b`, `a.btn b`. */
-export function writtenOut(selector: string): string[] {
+export function writtenOut(selector: string, most = MOST): string[] {
   const at = selector.indexOf(":is(");
   if (at < 0) return [selector];
   let end = at + 4;
@@ -171,7 +174,13 @@ export function writtenOut(selector: string): string[] {
   const stuck = /[^\s>+~]$/.test(before) && inner.some((s) => /^[\w*]/.test(s));
   if (stuck || before.split("(").length !== before.split(")").length || inner.length > 12)
     return [selector];
-  return inner.flatMap((s) => writtenOut(before + s + after)).slice(0, 24);
+  // Never more than are kept: seven lists of twelve names stand for thirty-five million.
+  const all: string[] = [];
+  for (const s of inner) {
+    if (all.length >= most) break;
+    all.push(...writtenOut(before + s + after, most - all.length));
+  }
+  return all;
 }
 
 /** The declarations of a `style="…"` value. */
