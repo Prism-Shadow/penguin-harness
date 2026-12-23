@@ -207,6 +207,17 @@ A real exception to a rule is a comment on the line above with the rule's name a
 `{/* ui-allow <rule>: <reason> */}`. A reviewer agrees to it before it goes into
 `library/ui-rules/baseline.json`.
 
+Kit Checks draws every page of the demo app and compares it with the commit your branch stands on. If
+your change alters how a page looks, name the page in a commit message of the branch, on a line of
+its own: `Pages: chat, settings`, or `Pages: all` for a token. The names are the ids in
+`packages/ui-gallery/src/app/surfaces.ts`. A page that changed without its name makes the job
+"Pictures" red; its log says where to look and prints the line to copy. Open each page it lists: one
+you did not mean to change is a fault, not a name to add.
+
+A green comparison does not see everything: an icon a little smaller or turned may pass, and so may
+the ground of one card a few levels off. It sees nothing of what lies outside the window, or shows on
+hover, in motion or in a state without a picture.
+
 Then look at it: open every changed surface in a real browser, in light and dark, Chinese and English,
 at every width, at the largest text size and in a low window, with its empty, loading and error states
 and the longest real text.
