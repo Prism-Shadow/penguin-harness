@@ -856,7 +856,9 @@ export function registerChatCommand(chat: Command, t: Messages): void {
           const waits = aside.line.length > 0 || composer.hasPending();
           typesOn = isTTY && waits && !(swapped && lookedUp);
           askedAt = lastKeyAt = Date.now();
-          bareEnter = typesOn || (swapped && isTTY) ? "ask" : bareEnterOn(stdin);
+          // Written to a file, the question may be seen by nobody: Enter alone is no answer to it.
+          const seen = out.isTTY === true;
+          bareEnter = isTTY && (typesOn || swapped || !seen) ? "ask" : bareEnterOn(stdin);
           const gone = (): void => {
             // Whoever is still writing their message never saw the question: their keys count.
             lookedUp = !typesOn || Date.now() - lastKeyAt >= TYPING_PAUSE_MS;
@@ -869,6 +871,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
           pendingApproval = (decision) => {
             signal.removeEventListener("abort", gone);
             state = "running";
+            // Ctrl-C answers in the middle of the message: what was typed on is part of it.
             if (typesOn) typedOn(rli.line);
             typesOn = false;
             rli.line = aside.line;
