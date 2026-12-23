@@ -250,6 +250,9 @@ describe("a task the Agent does not get better at", () => {
       { context: "", criteria: strict },
     );
     expect(stage.version()).toBe(4);
+    expect(chat.said.at(-1)).toContain(
+      "At least one of its tries lost points on “Tone”, which must hold",
+    );
   });
 
   it("keeps everything and starts no lesson when the first answer has full marks", () => {
@@ -569,6 +572,21 @@ console.log("It is " + n * (${limit} ? 3 : 4) + ".");
       expect(report).toContain(says);
     },
   );
+
+  it("goes to the user from the version that was adopted when a rejected attempt passed only as many", () => {
+    const { report } = evolve({
+      old: [2, 2],
+      fresh: [
+        [0, 5],
+        [5, 5],
+      ],
+      files: inTurn(["n < 13", "n < 13"], ["n < 18", "n < 10", "n < 12", "n < 10"]),
+    });
+    expect(report).toContain('outcome="improved"');
+    expect(report).toContain('versions={["V1","V2","V3"]}');
+    expect(delivered()).toContain("n < 10 ?");
+    expect(report).not.toContain("The result above");
+  });
 
   it.each([
     [

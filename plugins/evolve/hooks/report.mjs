@@ -49,7 +49,9 @@ const TEXT = {
           ? `Scored ${to}, against ${from} without the lesson`
           : "Did not score higher in both of its tries when it was judged",
       judges_disagree: () => "The two judges did not agree that it is better",
-      mandatory_lost: ({ lost }) => `Lost points on “${lost[0]}”, which must hold`,
+      // The card shows the attempt's weaker try, which may not be the one that lost them.
+      mandatory_lost: ({ lost }) =>
+        `At least one of its tries lost points on “${lost[0]}”, which must hold`,
       worse_on_check: ({ check }) =>
         !check
           ? "Did worse on the other task"
@@ -119,7 +121,7 @@ const TEXT = {
           ? `带着经验得 ${to}，不带时得 ${from}`
           : "评判时没有做到两次都比不带经验时得分高",
       judges_disagree: () => "两名评委没有一致认为它更好",
-      mandatory_lost: ({ lost }) => `必须满足的「${lost[0]}」丢了分`,
+      mandatory_lost: ({ lost }) => `至少有一份在必须满足的「${lost[0]}」上丢了分`,
       worse_on_check: ({ check }) =>
         !check
           ? "在同类题上变差了"
