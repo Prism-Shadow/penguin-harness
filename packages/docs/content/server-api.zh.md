@@ -485,7 +485,7 @@ Project、Project 成员，以及保存在 `.project_config.toml` 中的 Project
 | PUT | `/api/projects/:projectId/models` | 整表替换，以 `(provider, modelId)` 为键；条目的 `discount` 用来保存或清除它的促销 |
 | PUT | `/api/projects/:projectId/models/providers/:provider` | 逐字段设置或清除一个分组在 `[providers.<provider>]` 里的连接信息：`{apiKey?, clearApiKey?, baseUrl?, clientType?}`（`null` 清除该项）→ 模型表 |
 | POST | `/api/projects/:projectId/models/sync-presets` | 按内置目录**同步新增模型**或**恢复默认**：`{mode: add\|restore}` → 模型表，外加 `added` 与 `restored` 计数 |
-| GET | `/api/projects/:projectId/models/balance?provider=<分组>` | 用分组密钥（没有时用其端点允许的环境变量）查询分组的账户余额（`force=1` 跳过一分钟缓存）：`{ok, provider, amount?, currency?, error?, fetchedAt, …}` |
+| GET | `/api/projects/:projectId/models/balance?provider=<分组>` | 用分组密钥（没有时用其端点允许的环境变量）查询分组的账户余额（`force=1` 跳过一分钟缓存）；分组的请求发往服务商以外的地址时不发起查询，`error` 为 `custom_base_url`：`{ok, provider, amount?, currency?, error?, fetchedAt, …}` |
 | PUT | `/api/projects/:projectId/models/default` | 设置默认模型：`{provider, modelId}` → `{defaultModel}` |
 | GET | `/api/projects/:projectId/models/tool-bindings` | 已加载插件声明的工具模型绑定：`{bindings: [{key, title, package, model?, candidates}]}`——`candidates` 是该绑定接受的已配置模型 |
 | PATCH | `/api/projects/:projectId/models/tool-bindings` | 仅所有者。绑定一个键，或以 `model: null` 解除：`{key, model}` → 绑定列表；没有插件声明的键答 `404 unknown_binding`，绑定不接受的模型答 `400 model_not_accepted` |

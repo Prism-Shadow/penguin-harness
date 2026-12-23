@@ -4,6 +4,10 @@
  * - `ModelBalances` serves a cached answer for 60 s per Project, group and endpoint, shares one
  *   vendor call between readers asking at the same time, asks again on force and when the
  *   group's key changes.
+ * - A vendor is asked only while the group's requests go to the vendor's own origin. Given a
+ *   group on any other address — another host, port or scheme, a look-alike, something that is no
+ *   URL, or none known — nobody is called and the answer says so, a cached reading included;
+ *   given the vendor's origin in another spelling or on another path, it is asked as before.
  * - The readers turn each vendor's documented reply into a small reading: micro-yuan kept to
  *   every stated digit, DeepSeek's first currency the headline with the others riding along,
  *   Penguin Go's ledger integers converted exactly whatever the display currency says — and a
@@ -42,6 +46,18 @@ import {
 
 const TOKENDANCE_URL = "https://tokendance.space/portal/api/v1/user/balance";
 const DEEPSEEK_URL = "https://api.deepseek.com/user/balance";
+
+/** Where each vendor's own group sends its requests, as a new Project stores it or MMSP defaults it. */
+const VENDOR_BASE_URL: Record<string, string> = {
+  tokendance: "https://tokendance.space/gateway/v1",
+  deepseek: "https://api.deepseek.com",
+  "penguin-go": "https://go.penguin.ooo/api/v1",
+};
+/** The group's key on the vendor's own address. */
+const atVendor = (provider: string, apiKey: string | undefined) => ({
+  ...(apiKey !== undefined ? { apiKey } : {}),
+  ...(VENDOR_BASE_URL[provider] !== undefined ? { baseUrl: VENDOR_BASE_URL[provider] } : {}),
+});
 
 const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), {
@@ -101,7 +117,7 @@ describe("ModelBalances", () => {
     let now = 1_700_000_000_000;
     let calls = 0;
     const balances = new ModelBalances({
-      groupKey: async () => "sk-td-secret-0001",
+      connection: async (_project, provider) => atVendor(provider, "sk-td-secret-0001"),
       fetchImpl: async () => {
         calls += 1;
         return json(200, TOKENDANCE_REPLY);
@@ -127,7 +143,7 @@ describe("ModelBalances", () => {
       release = resolve;
     });
     const balances = new ModelBalances({
-      groupKey: async () => "sk-td-secret-0001",
+      connection: async (_project, provider) => atVendor(provider, "sk-td-secret-0001"),
       fetchImpl: async () => {
         calls += 1;
         await gate;
@@ -151,7 +167,7 @@ describe("ModelBalances", () => {
     let groupKey: string | undefined = "sk-td-secret-0001";
     const asked: (string | undefined)[] = [];
     const balances = new ModelBalances({
-      groupKey: async () => groupKey,
+      connection: async (_project, provider) => atVendor(provider, groupKey),
       fetchImpl: async () => {
         asked.push(groupKey);
         return json(200, TOKENDANCE_REPLY);
@@ -171,6 +187,100 @@ describe("ModelBalances", () => {
     groupKey = "sk-td-secret-0003";
     await balances.read("p1", "tokendance");
     expect(asked).toEqual(["sk-td-secret-0001", "sk-td-secret-0001", "sk-td-secret-0003"]);
+  });
+});
+
+describe("whose address a group's key is sent to", () => {
+  const DEEPSEEK = "https://api.deepseek.com";
+  /** A DeepSeek group at `baseUrl`, and every address a request left for. */
+  function groupAt(baseUrl: string | undefined) {
+    const group = { apiKey: "sk-gateway-secret-0007", baseUrl };
+    const asked: string[] = [];
+    const balances = new ModelBalances({
+      connection: async () => ({
+        apiKey: group.apiKey,
+        ...(group.baseUrl !== undefined ? { baseUrl: group.baseUrl } : {}),
+      }),
+      fetchImpl: async (input) => {
+        asked.push(String(input));
+        return json(200, DEEPSEEK_REPLY);
+      },
+    });
+    return { group, asked, balances };
+  }
+
+  it.each([
+    ["a company's gateway", "https://llm.corp.example/deepseek"],
+    ["a local proxy", "http://127.0.0.1:4000"],
+    ["the vendor's host without TLS", "http://api.deepseek.com"],
+    ["the vendor's host on another port", "https://api.deepseek.com:8443"],
+    ["a host that only begins like the vendor's", "https://api.deepseek.com.corp.example"],
+    ["the vendor's name as a user name", "https://api.deepseek.com@llm.corp.example/v1"],
+    ["something that is no URL", "api.deepseek.com"],
+    ["no address the group as a whole has", undefined],
+  ])("%s: nobody is asked, forced or not", async (_name, baseUrl) => {
+    const { asked, balances } = groupAt(baseUrl);
+    for (const force of [false, true]) {
+      const answer = await balances.read("p1", "deepseek", force);
+      expect(answer).toMatchObject({ ok: false, provider: "deepseek", error: "custom_base_url" });
+      expect(JSON.stringify(answer)).not.toContain("sk-gateway-secret-0007");
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it.each([
+    DEEPSEEK,
+    `${DEEPSEEK}/`,
+    `${DEEPSEEK}/v1`,
+    `${DEEPSEEK}/anthropic/`,
+    `${DEEPSEEK}:443`,
+    "HTTPS://API.DeepSeek.COM",
+    ` ${DEEPSEEK} `,
+  ])(
+    "the vendor's own origin written as %j is asked at the published endpoint",
+    async (baseUrl) => {
+      const { asked, balances } = groupAt(baseUrl);
+      expect(await balances.read("p1", "deepseek")).toMatchObject({ ok: true, amount: "110.00" });
+      expect(asked).toEqual([DEEPSEEK_URL]);
+    },
+  );
+
+  it("a group that moves away while a reading is cached loses it, and has it back on return", async () => {
+    const { group, asked, balances } = groupAt(DEEPSEEK);
+    const reading = await balances.read("p1", "deepseek");
+    expect(reading.ok).toBe(true);
+    group.baseUrl = "https://llm.corp.example/deepseek";
+    expect(await balances.read("p1", "deepseek")).toMatchObject({ error: "custom_base_url" });
+    // The gateway's own key, then the vendor's address again with the vendor's key.
+    group.apiKey = "sk-gateway-secret-0008";
+    expect(await balances.read("p1", "deepseek")).toMatchObject({ error: "custom_base_url" });
+    group.apiKey = "sk-gateway-secret-0007";
+    group.baseUrl = DEEPSEEK;
+    expect(await balances.read("p1", "deepseek")).toEqual(reading);
+    expect(asked).toEqual([DEEPSEEK_URL]);
+  });
+
+  it("Penguin Go: the published origin and the configured one are its own, any other is not", async () => {
+    let baseUrl = "https://go.penguin.ooo/api/v1";
+    const asked: string[] = [];
+    const balances = new ModelBalances({
+      connection: async () => ({ apiKey: KEY, baseUrl }),
+      penguinGoOrigin: "https://token.penguin.ooo",
+      fetchImpl: async (input) => {
+        asked.push(String(input));
+        return json(200, REPLY);
+      },
+    });
+    expect((await balances.read("p1", "penguin-go", true)).ok).toBe(true);
+    baseUrl = "https://token.penguin.ooo/api/v1";
+    expect((await balances.read("p1", "penguin-go", true)).ok).toBe(true);
+    expect(asked).toEqual(Array(2).fill("https://token.penguin.ooo/api/me/by-key"));
+    baseUrl = "https://relay.corp.example/api/v1";
+    expect(await balances.read("p1", "penguin-go", true)).toMatchObject({
+      ok: false,
+      error: "custom_base_url",
+    });
+    expect(asked).toHaveLength(2);
   });
 });
 
@@ -224,7 +334,9 @@ describe("Penguin Go ledger readings", () => {
         },
       }),
     );
-    const deps: ModelBalanceDeps = { groupKey: async () => KEY };
+    const deps: ModelBalanceDeps = {
+      connection: async (_project, provider) => atVendor(provider, KEY),
+    };
     const balances = new ModelBalances(deps);
     const first = await balances.read("go-cache", "penguin-go");
     expect(first).toMatchObject({ ok: true, amount: "7.00" });
@@ -270,10 +382,10 @@ describe("Penguin Go ledger readings", () => {
 /** The route group's Project, as the auth stub names it. */
 const PROJECT = "default_project";
 
-/** A config store double whose group balance key the case controls; the routes reach only it. */
+/** A config store double whose group key the case controls, each group at its vendor's address. */
 function balanceConfigStore(groupKey: () => string | undefined) {
   return fakeConfigStore({
-    getGroupBalanceKey: async () => groupKey(),
+    getGroupBalanceConnection: async (_project, provider) => atVendor(provider, groupKey()),
   });
 }
 
@@ -357,7 +469,9 @@ describe("GET /api/projects/:p/models/balance route", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ ok: false, provider: "tokendance", error: "no_key" });
     expect(calls).toEqual([]);
-    expect(config.calls).toEqual([{ method: "getGroupBalanceKey", args: [PROJECT, "tokendance"] }]);
+    expect(config.calls).toEqual([
+      { method: "getGroupBalanceConnection", args: [PROJECT, "tokendance"] },
+    ]);
   });
 
   it("Penguin Go: reads the group account at the configured origin, by default the production one, and leaks no account state", async () => {

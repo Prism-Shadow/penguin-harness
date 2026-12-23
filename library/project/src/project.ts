@@ -97,6 +97,7 @@ import type {
   ProviderConnectionDto,
   ProviderConnectionResponse,
   PresetSyncResponse,
+  GroupBalanceConnection,
   GroupKeyApplied,
   ModelPromotion,
   ModelProviderAuthToken,
@@ -358,11 +359,15 @@ export abstract class ProjectConfigStore {
     modelId: string,
   ): Promise<string | undefined>;
   /**
-   * The key a group's account balance is read with: the group key (never a row's own), or
-   * else the vendor's environment key where MMSP's vendor client reads it for the group's base
-   * URL (none, or the vendor's own default endpoint). Server-side only.
+   * What a group's account balance is read with. The key: the group key (never a row's own), or
+   * else the environment key a first-party vendor group's client reads for the group's base URL
+   * (none, or that client's own default endpoint). The address: where the group's requests go,
+   * which is where that key belongs. Server-side only.
    */
-  abstract getGroupBalanceKey(projectId: string, provider: string): Promise<string | undefined>;
+  abstract getGroupBalanceConnection(
+    projectId: string,
+    provider: string,
+  ): Promise<GroupBalanceConnection>;
   abstract setModelApiKeyResolver(
     resolver: (context: ModelRequestContext) => Promise<string | undefined>,
   ): void;

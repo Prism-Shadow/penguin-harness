@@ -423,8 +423,8 @@ export function modelsRoutes(deps: ModelsRouteDeps): Hono<AppEnv> {
   /** The balance reader and its 60 s cache, one per route group. */
   const balances = new ModelBalances({
     penguinGoOrigin: deps.penguinGoOrigin,
-    groupKey: (projectId, provider) =>
-      deps.projectConfigService.getGroupBalanceKey(projectId, provider),
+    connection: (projectId, provider) =>
+      deps.projectConfigService.getGroupBalanceConnection(projectId, provider),
   });
 
   app.get("/", async (c) => {
