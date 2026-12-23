@@ -142,18 +142,22 @@ export function useSessionDraft(sessionId: string | null): {
   );
 
   const discard = useCallback(() => {
-    if (timer.current !== null) persistNow();
-    // Also clear the text, the selected skills and both staged switch chips: ChatInput's
-    // clear after a successful send doesn't fire a callback (same convention as
-    // onTextChange); without this, a later flush triggered by any discrete action (a skill
-    // toggle, a staged chip) would resurrect the already-sent text or selection.
-    skillsRef.current = [];
-    steeringSkillsRef.current = [];
-    handoffRef.current = null;
-    switchModelRef.current = null;
+    // The page may be at another conversation by now: what it holds is not of this one then.
+    const here = seededKey.current === key;
+    if (here) {
+      if (timer.current !== null) persistNow();
+      // Also clear the text, the selected skills and both staged switch chips: ChatInput's
+      // clear after a successful send doesn't fire a callback (same convention as
+      // onTextChange); without this, a later flush triggered by any discrete action (a skill
+      // toggle, a staged chip) would resurrect the already-sent text or selection.
+      skillsRef.current = [];
+      steeringSkillsRef.current = [];
+      handoffRef.current = null;
+      switchModelRef.current = null;
+    }
     const sent = sentWords(box);
     if (sent === null || !key) return;
-    textRef.current = sent.left(textRef.current);
+    if (here) textRef.current = sent.left(textRef.current);
     // From what is stored, not from this page: it may be gone, and the draft open in a new one.
     const text = sent.left(loadDraft(key).text ?? "");
     if (text) saveDraft(key, { text });

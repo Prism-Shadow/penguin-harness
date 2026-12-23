@@ -9,6 +9,7 @@
  *   hidden at that moment. Refused, its text stays and can be sent.
  * - Given other words are written there meanwhile, they can be sent at once and stay, in the box
  *   and in the stored draft, also when they begin like the message or are the same.
+ * - Given another conversation is opened meanwhile, what is typed there stays its own draft.
  * - Given New chat is pressed meanwhile, the message's draft in the sidebar goes with it, and the
  *   same words sent from the new New chat go too. Another draft that begins alike is left alone.
  * - Given words are typed after Enter, they go along to the conversation the message opens; with
@@ -82,6 +83,13 @@ const enter = () =>
       new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
     ),
   );
+
+/** Typing without a pause for the page to store it: for use inside one `run`. */
+function write(text: string) {
+  const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+  set.call(composer(), text);
+  composer().dispatchEvent(new Event("input", { bubbles: true }));
+}
 
 /** New chat with `text` typed. */
 async function newChat(text: string) {
@@ -332,9 +340,7 @@ describe("a draft in the sidebar", () => {
     await waitFor(() => composer() !== null && hasButton(S.chat.send), 40);
     // Typed and answered in one go, before the page has stored a word.
     await run(() => {
-      const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
-      set.call(composer(), `${SENT} and test it`);
-      composer().dispatchEvent(new Event("input", { bubbles: true }));
+      write(`${SENT} and test it`);
       world.release();
     });
     await waitFor(() => inSidebar()[0] === "and test it", 40);
@@ -365,9 +371,10 @@ describe("a message in a conversation", () => {
   const stored = () => loadDraft(KEY).text ?? "";
 
   /** The composer of conversation "a" over its stored draft; `post` is the server's answer. */
-  function Conversation({ post }: { post: () => Promise<boolean> }) {
-    const draft = useSessionDraft("a");
+  function Conversation({ post, id = "a" }: { post: () => Promise<boolean>; id?: string }) {
+    const draft = useSessionDraft(id);
     return h(ChatInput, {
+      key: id,
       status: "idle",
       onSend: async () => {
         const went = await post();
@@ -389,7 +396,7 @@ describe("a message in a conversation", () => {
       box: draft.box,
       initialText: draft.initial.text ?? "",
       onTextChange: draft.onTextChange,
-    } as Parameters<typeof ChatInput>[0]);
+    } as Parameters<typeof ChatInput>[0] & { key: string });
   }
   let show: (on: boolean) => void;
   /** The conversation's page, which can be hidden the way the page area hides one. */
@@ -442,6 +449,31 @@ describe("a message in a conversation", () => {
     expect(composer().value).toBe("");
     await enter();
     expect(again).not.toHaveBeenCalled();
+  });
+
+  it("takes nothing from another conversation opened on the same page meanwhile", async () => {
+    draftWorld();
+    saveDraft(KEY, { text: SENT });
+    const gone = Promise.withResolvers<boolean>();
+    let open!: (id: string) => void;
+    function ChatPage() {
+      const [id, setId] = useState("a");
+      open = setId;
+      return h(Conversation, { post: () => gone.promise, id });
+    }
+    await mountInWorld(h(ChatPage));
+    await waitFor(() => composer() !== null && canSend(), 40);
+    await enter();
+    await run(() => open("b"));
+    await waitFor(() => composer().value === "", 40);
+    // Typed and answered in one go, before the page has stored a word.
+    await run(() => {
+      write(`${SENT} in the other one`);
+      gone.resolve(true);
+    });
+    expect(stored()).toBe("");
+    await unmountAll();
+    expect(loadDraft(sessionDraftKey(USER, "b")).text).toBe(`${SENT} in the other one`);
   });
 
   it("leaves other words alone that begin like it, typed or pasted over it", async () => {
