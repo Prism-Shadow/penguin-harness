@@ -8,7 +8,10 @@
  * after its first screen (all of its rows end up mounted), `long` reads its older turns behind
  * its first screen and then mounts only the rows around it.
  *
- * - The message box has its height and its place from the first frame, at the conversation's end
+ * - Newest messages that do not fill the window alone (a short round behind a very long one) are
+ *   painted once older ones stand above them, not at the top first.
+ * - The message box has its height and its place from the first frame, also while the messages are
+ *   still being read, at the conversation's end
  *   and where the reader left it in the middle, empty and with a message half written.
  * - The rows on screen keep their place; none is mounted a second time, none fades or slides in,
  *   nor does the text in them or anything in the message box.
@@ -116,8 +119,13 @@ const watch = (page, id) =>
       const composer = pane?.querySelector('[data-slot="composer"]');
       const box = composer?.getBoundingClientRect();
       const at = scroller?.getBoundingClientRect();
-      if (pane && !(at?.height && box?.height)) window.__empty += 1;
-      if (!at?.height) return;
+      const read = at?.height > 0 && scroller.checkVisibility({ visibilityProperty: true });
+      if (pane && !(read && box?.height)) window.__empty += 1;
+      if (!box?.height) return;
+      const t = Math.round(performance.now());
+      const boxAt = `${Math.round(box.top)} to ${Math.round(box.bottom)}`;
+      // The messages are still being read: the box is there, and it is where it stays.
+      if (!read) return void frames.push({ t, boxAt, reading: true });
       const rows = {};
       for (const el of scroller.querySelectorAll("[data-stream-block]")) {
         const r = el.getBoundingClientRect();
@@ -151,8 +159,9 @@ const watch = (page, id) =>
         return `${part} at ${Math.round(x)}, ${Math.round(y)}${middle ? ", half way down" : ""}, veiled by "${veils(el, pane)}"`;
       });
       frames.push({
-        t: Math.round(performance.now()),
-        box: Math.round(box?.height ?? 0),
+        t,
+        boxAt,
+        box: Math.round(box.height),
         boxVeils: composer ? veils(composer, pane) : "",
         foot: Math.round(at.bottom),
         column: `${Math.round(at.left)} to ${Math.round(at.right)}`,
@@ -197,6 +206,7 @@ async function frames(page) {
       const f = window.__frames;
       if (f.length < 2) return false;
       const { t, ...last } = f.at(-1);
+      if (last.reading) return false;
       const same = JSON.stringify(last);
       const since = f.findLast(({ t: _, ...frame }) => JSON.stringify(frame) !== same)?.t ?? f[0].t;
       return t - since > 1000;
@@ -215,11 +225,13 @@ const row = (page, id) => page.locator(`[data-slot=sidebar] [data-session-id="${
 /**
  * Opens the conversation from its sidebar row and says what moved in the frames that followed. On a
  * first visit (`again` false) an icon may join the bar after its first frame, and fade in there.
+ * `whole` waits for what comes later than a second.
  */
-async function open(page, id, again = true) {
+async function open(page, id, again = true, whole = async () => {}) {
   await row(page, id).hover();
   await watch(page, id);
   await row(page, id).click();
+  await whole();
   const seen = await frames(page);
   const last = seen.at(-1);
   const moved = [];
@@ -227,8 +239,9 @@ async function open(page, id, again = true) {
   const empty = await page.evaluate(() => window.__empty);
   if (again && empty > 0) moved.push(`${empty} frames of its page without its content`);
   for (const [i, frame] of seen.entries()) {
-    if (frame.box !== last.box)
-      moved.push(`frame ${i}: message box ${frame.box} px, then ${last.box}`);
+    if (frame.boxAt !== last.boxAt)
+      moved.push(`frame ${i}: message box from ${frame.boxAt}, then ${last.boxAt}`);
+    if (frame.reading) continue;
     if (frame.boxVeils !== last.boxVeils)
       moved.push(`frame ${i}: message box "${frame.boxVeils}", then "${last.boxVeils}"`);
     if (frame.foot !== last.foot)
@@ -265,6 +278,42 @@ async function open(page, id, again = true) {
   }
   return { moved, last, seen };
 }
+
+test("a short last round is painted where it stays", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const projectId = await setUp(page);
+  const other = await conversation(page, projectId, "Other", 1, 5);
+  // 80 KB: more than the first read holds, so that one brings the last round alone.
+  const id = await conversation(page, projectId, "Report", 1, 16_000);
+  await page.request.post(`${BASE}/api/sessions/${id}/tasks`, {
+    data: { input: [{ type: "text", text: "Thank you." }] },
+  });
+  // Older messages join above, so they are not there from the first frame.
+  const joined = (line) => !line.endsWith("is not there");
+  for (let visit = 1; visit <= 2; visit += 1) {
+    await page.goto(`${BASE}/chat/${other}`);
+    await expect(row(page, id)).toBeVisible();
+    await expect(page.locator("[data-pane] [data-stream-block]").first()).toBeVisible();
+    const { moved, last } = await open(page, id, false);
+    expect.soft(moved.filter(joined), `first visit ${visit}`).toEqual([]);
+    expect(Object.keys(last.rows).length, "older messages stand above it").toBeGreaterThan(2);
+  }
+
+  // The same with older messages that take their time.
+  await page.goto(`${BASE}/chat/${other}`);
+  await expect(row(page, id)).toBeVisible();
+  const socket = await watchSocket(page);
+  await page.reload();
+  await expect(page.locator("[data-pane] [data-stream-block]").first()).toBeVisible();
+  socket.slowDown(({ path }) => (/history.*before/.test(path) ? 2500 : 0));
+  const shown = page.locator(`[data-workspace-page="chat:${id}"] [data-stream-block]`);
+  const { moved } = await open(page, id, false, async () => {
+    await expect(shown).toHaveCount(2);
+    await expect(shown).toHaveCount(4, { timeout: 20_000 });
+  });
+  expect(moved.filter(joined)).toEqual([]);
+});
 
 // The narrower window has the round button tucked into the edge, the wider one has it at rest.
 for (const [width, height, panels] of [
@@ -361,6 +410,116 @@ test("a conversation left in the middle with words in its box comes back as it w
     expect(back.moved, `${visit} return`).toEqual([]);
     await expect(words).toHaveValue("half a thought");
   }
+});
+
+test("a conversation pressed past is not shown, and the next comes at full strength", async ({
+  page,
+}) => {
+  test.setTimeout(600_000);
+  const projectId = await setUp(page);
+  const ids = [
+    await conversation(page, projectId, "First", 8, 150),
+    await conversation(page, projectId, "Second", 8, 150),
+    await conversation(page, projectId, "Third", 1, 5),
+  ];
+  await page.goto(`${BASE}/chat/${ids[0]}`);
+  for (const id of [...ids, ids[0]]) await open(page, id, false);
+  for (const pause of [20, 40, 60, 80]) {
+    await page.evaluate(() => {
+      window.__pages = [];
+      window.__watching = true;
+      const look = () => {
+        const seen = [...document.querySelectorAll("[data-workspace-page]")].flatMap((slot) => {
+          const { opacity, visibility, display } = getComputedStyle(slot);
+          const drawn = display !== "none" && visibility === "visible" && Number(opacity) > 0;
+          return drawn ? [Number(opacity)] : [];
+        });
+        window.__pages.push(seen.join(" "));
+        if (window.__watching) requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    for (const id of [ids[1], ids[2], ids[0], ids[1], ids[2]]) {
+      await row(page, id).click();
+      await page.waitForTimeout(pause);
+    }
+    await expect(page.locator(`[data-pane][data-workspace-page="chat:${ids[2]}"]`)).toBeVisible();
+    await page.waitForTimeout(500);
+    const seen = await page.evaluate(() => {
+      window.__watching = false;
+      return window.__pages;
+    });
+    expect([...new Set(seen)], `${pause} ms between presses`).toEqual(["1"]);
+    await open(page, ids[0]);
+  }
+});
+
+test("words typed at once after a conversation was chosen never go to the one that was left", async ({
+  page,
+}) => {
+  test.setTimeout(600_000);
+  const projectId = await setUp(page);
+  const chosen = await conversation(page, projectId, "Middle", 8, 150);
+  const left = await conversation(page, projectId, "Aside", 1, 5);
+  const words = page.locator('[data-pane] [data-slot="composer"] textarea');
+  const sent = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().includes(left)) sent.push(request.url());
+  });
+  await page.goto(`${BASE}/chat/${chosen}`);
+  await expect(words).toBeVisible();
+  // Slow enough that the words come while the conversation is still being prepared.
+  const slow = await page.context().newCDPSession(page);
+  for (const pause of [60, 100, 140, 180]) {
+    await row(page, left).click();
+    await expect(page.locator(`[data-pane][data-workspace-page="chat:${left}"]`)).toBeVisible();
+    await words.click();
+    await page.evaluate(() => {
+      window.__typed = [];
+      const note = ({ target }) =>
+        window.__typed.push(target.closest?.("[data-workspace-page]")?.dataset.workspacePage);
+      addEventListener("input", note, { capture: true });
+    });
+    await page.keyboard.press("ControlOrMeta+k");
+    const palette = page.getByRole("dialog");
+    await palette.getByRole("combobox").pressSequentially("Middle");
+    await expect(palette.getByRole("option", { name: /Middle/ }).first()).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await slow.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+    await page.evaluate(() => (window.__typed.length = 0));
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(pause);
+    await page.keyboard.type("hello", { delay: 25 });
+    await page.waitForTimeout(1500);
+    await slow.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    expect(await page.evaluate(() => window.__typed), `typed after ${pause} ms`).not.toContain(
+      `chat:${left}`,
+    );
+    // The keyboard is the chosen conversation's now.
+    await expect(words).toBeFocused();
+    await words.fill("");
+    await row(page, left).click();
+    await expect(words).toHaveValue("");
+  }
+  expect(sent, "sent to the conversation that was left").toEqual([]);
+
+  // Chosen, and given up for the one on screen before it was there: that one goes on as it was.
+  const middleOf = async (id) => {
+    const { x, y, width, height } = await row(page, id).boundingBox();
+    return [x + width / 2, y + height / 2];
+  };
+  const [there, back] = [await middleOf(chosen), await middleOf(left)];
+  await slow.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+  await page.mouse.click(...there);
+  await page.mouse.click(...back);
+  await page.waitForTimeout(1500);
+  await slow.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+  await expect(page).toHaveURL(new RegExp(left));
+  await expect(words).toBeFocused();
+  await page.keyboard.type("still here");
+  await expect(words).toHaveValue("still here");
 });
 
 test("quick clicks between two conversations keep the place in each", async ({ page }) => {

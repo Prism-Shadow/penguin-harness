@@ -40,13 +40,25 @@
 /* The desktop window's top row: inert in a browser. */
 @import "./window-chrome.css";
 
-/* The main column's white sheet is Frost's own. A pack built on Frost that names no main column
+/* The main column's ground is Frost's own. A pack built on Frost that names no main column
    has its page colour there, so an imported theme that sets only `--ui-canvas` still shows it; a
    pack that names one wins by layer. */
 @layer ui-base {
   :root[data-theme-base="modern"]:not([data-theme="modern"]) {
     --ui-shell-main-bg: var(--ui-canvas);
   }
+}
+
+/* The message box is told from the page by a step of colour (the kit's DESIGN.md §Elevation): it is
+   the lighter of the two in every pack. Where a pack's cards are no lighter than its page, the box
+   goes a step up. */
+:root:is([data-theme="geek"], [data-theme="doodle"]):not(.dark)
+  .pk-prompt-input[data-variant="raised"] {
+  --card: white;
+}
+
+:root.dark[data-theme="geek"] .pk-prompt-input[data-variant="raised"] {
+  --card: color-mix(in srgb, var(--ui-canvas) 95%, white);
 }
 
 /* Match @prismshadow/penguin-ui's frame contract when the app itself renders inside a Workbench iframe. */

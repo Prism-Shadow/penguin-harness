@@ -102,10 +102,12 @@ import {
   RefreshCwIcon,
   RotateCcwIcon,
   SearchIcon,
+  SlidersHorizontalIcon,
   StarIcon,
   TriangleAlertIcon,
   XIcon,
   ZapIcon,
+  CopyIcon,
 } from "lucide-react";
 import {
   Alert,
@@ -232,12 +234,14 @@ import {
   useToolBindings,
   notifyModelsChanged,
   requestDefaultModels,
-  toneInk,
   toastApiError,
   toastFailure,
   failureNode,
   toldFailure,
   toldNode,
+  MENU_KEY,
+  ThingMenu,
+  copyAndSay,
 } from "@prismshadow/penguin-web/internal";
 import {
   AiCreateModal,
@@ -2233,7 +2237,9 @@ export function ModelsPage() {
 
       {/* The add, confirm-first from both entries — the header button and the notice: the
           body is what an add does and leaves alone, over the list of exactly what it adds. */}
-      <DialogPresence when={presetDelta && syncConfirmOpen && presetHost ? { presetDelta, presetHost } : null}>
+      <DialogPresence
+        when={presetDelta && syncConfirmOpen && presetHost ? { presetDelta, presetHost } : null}
+      >
         {({ presetDelta, presetHost }, presence) => (
           <AddNewModelsConfirm
             {...presence}
@@ -3197,7 +3203,27 @@ export function ModelCard({
     ) : null;
 
   return (
-    <EntityCard data-model={`${row.provider}/${row.modelId}`}>
+    <ThingMenu
+      getItems={() => [
+        {
+          id: "open",
+          label: S.common.open,
+          icon: <SlidersHorizontalIcon />,
+          group: "open",
+          hotkey: MENU_KEY.open,
+          onSelect: onOpen,
+        },
+        {
+          id: "copy-id",
+          label: S.models.copyModelId,
+          icon: <CopyIcon />,
+          group: "copy",
+          hotkey: MENU_KEY.copy,
+          onSelect: () => void copyAndSay(row.modelId),
+        },
+      ]}
+      render={<EntityCard data-model={`${row.provider}/${row.modelId}`} />}
+    >
       <EntityCardContent className="gap-1 self-stretch">
         <div className="flex min-w-0 items-baseline gap-2">
           <EntityCardTitle
@@ -3297,7 +3323,7 @@ export function ModelCard({
           </EntityCardActions>
         )}
       </EntityCardContent>
-    </EntityCard>
+    </ThingMenu>
   );
 }
 
@@ -4686,9 +4712,7 @@ function ModelDialog({
                   key={level}
                   value={level}
                   disabled={
-                    !optInByOverride &&
-                    chosenThinking.length <= 2 &&
-                    chosenThinking.includes(level)
+                    !optInByOverride && chosenThinking.length <= 2 && chosenThinking.includes(level)
                   }
                 >
                   {thinkingLevelName(chipRow, level)}
