@@ -44,6 +44,8 @@ export interface KeptFile {
   /** Its place among the draft's attachments. */
   order: number;
   kind: UploadKind;
+  /** A `file` that is a clip the model hears: a version without clips brings it back as a file. */
+  clip?: boolean;
   name: string;
   size: number;
   type: string;
@@ -184,17 +186,18 @@ export class KeptFiles {
         void this.#inTurn(() => this.store.change([item.id], { upload })).catch(() => {});
         return;
       }
-      const size = item.kind === "file" ? item.size : (blob?.size ?? 0);
+      const size = item.kind === "image" ? (blob?.size ?? 0) : item.size;
       const row: KeptFile = {
         id: item.id,
         draft,
         install: installId(),
         keptAt,
         order,
-        kind: item.kind,
+        kind: item.kind === "image" ? "image" : "file",
+        ...(item.kind === "audio" ? { clip: true } : {}),
         name: item.name,
         size,
-        type: item.kind === "file" ? item.type : (blob?.type ?? ""),
+        type: item.kind === "image" ? (blob?.type ?? "") : item.type,
         server: item.server,
         blob: size > KEPT_MAX_BYTES ? null : blob,
         url,

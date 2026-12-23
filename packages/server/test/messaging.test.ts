@@ -78,7 +78,7 @@ import type { ApproveFn, AmspRecord } from "@prismshadow/penguin-core";
 import { toFallbackMarkdown } from "@prismshadow/a2ui";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type { FeishuBindingResponse, FeishuTestResponse } from "../src/api/types.js";
-import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
+import type { Projects } from "@prismshadow/penguin-library-project";
 import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import {
   INLINE_IMAGE_MAX_BYTES,
@@ -273,7 +273,7 @@ describe("messaging binding routes and bridge", () => {
     runs = [];
     cases += 1;
     projectId = `birder-case-${cases}`;
-    wire(ProjectsRepo, { db: app.deps.db }).insert({
+    app.deps.tree.api<Projects>("ProjectsModule", "Projects").insert({
       projectId,
       ownerUserId: "birder",
       createdAt: new Date().toISOString(),

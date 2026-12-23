@@ -76,6 +76,7 @@ import {
   DescriptionListDetails,
   DescriptionListItem,
   DescriptionListTerm,
+  EscapeStep,
   Field,
   FieldDescription,
   FieldError,
@@ -105,6 +106,7 @@ import {
   SelectValue,
   Sheet,
   SheetContent,
+  SheetBody,
   SheetFooter,
   SheetHeader,
   SheetTitle,
@@ -142,6 +144,8 @@ import {
   useTheme,
   toastApiError,
   failureNode,
+  focusFirstInvalid,
+  inOpenDialog,
 } from "@prismshadow/penguin-web/internal";
 
 import { formatOrgMoney } from "./budget-input";
@@ -363,15 +367,6 @@ function TicketDialog({
     sectionTried && editing === "block" && blockDraft.reason.trim() === ""
       ? S.company.tickets.blockReasonMissing
       : undefined;
-  /** After a check found a problem: the caret goes to the field that now says so. */
-  const focusProblem = () =>
-    requestAnimationFrame(() =>
-      document
-        .querySelector<HTMLElement>(
-          '[data-slot="sheet-content"] [aria-invalid="true"], [data-slot="dialog-content"] [aria-invalid="true"]',
-        )
-        ?.focus(),
-    );
   // The sheet's own scope: its close, a section's Cancel and a swap of the ticket ask about the
   // open section, and nothing on the page beneath.
   const scope = `ticket-dialog:${projectId}/${orgId}`;
@@ -453,7 +448,7 @@ function TicketDialog({
     if (detail === null || !sectionDirty) return;
     if (!sectionValid) {
       setSectionTried(true);
-      focusProblem();
+      focusFirstInvalid();
       return;
     }
     const body = pendingUpdate;
@@ -474,7 +469,7 @@ function TicketDialog({
     if (detail === null || busy) return;
     if (blockDraft.reason.trim() === "") {
       setSectionTried(true);
-      focusProblem();
+      focusFirstInvalid();
       return;
     }
     const by = blockDraft.by.trim();
@@ -635,7 +630,7 @@ function TicketDialog({
       {/* The body scrolls on its own between the pinned header and footer, so the sheet's own
           scroll hint stands down. */}
       <SheetContent className="gap-0 overflow-hidden after:hidden data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
-        <SheetHeader className="border-b pe-12">
+        <SheetHeader className="gap-1.5">
           {canGoBack && (
             <Button
               size="sm"
@@ -680,7 +675,14 @@ function TicketDialog({
           )}
         </SheetHeader>
 
-        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4">
+        {editing !== null && (
+          <EscapeStep
+            onEscape={() => {
+              if (!busy) leaveSection(() => setEditing(null));
+            }}
+          />
+        )}
+        <SheetBody className="flex flex-col gap-6 pt-2 pb-4">
           {error !== null && detail === null ? (
             <ErrorLine message={error} onRetry={() => void load()} />
           ) : detail === null || !contextReady ? (
@@ -1098,11 +1100,11 @@ function TicketDialog({
               </>
             </>
           )}
-        </div>
+        </SheetBody>
 
         {/* Footer: block / unblock at the start, the move at the end. */}
         {detail !== null && (
-          <SheetFooter className="flex-row flex-wrap items-center gap-2 border-t">
+          <SheetFooter className="flex-row flex-wrap items-center gap-2">
             {blocked ? (
               <Button variant="outline" disabled={busy} onClick={() => setConfirmUnblock(true)}>
                 {S.company.tickets.unblock}
@@ -1525,13 +1527,7 @@ export function MoveTicketConfirm({
               // under its box, and the caret goes there.
               if (needsReason && reason.trim() === "") {
                 setTried(true);
-                requestAnimationFrame(() =>
-                  document
-                    .querySelector<HTMLElement>(
-                      '[data-slot="alert-dialog-content"] textarea, [data-slot="alert-dialog-content"] input',
-                    )
-                    ?.focus(),
-                );
+                requestAnimationFrame(() => inOpenDialog("textarea, input")?.focus());
                 return;
               }
               onConfirm(reason);

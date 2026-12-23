@@ -5,16 +5,22 @@ import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog
 import { useBlockScroll } from "../lib/block-scroll"
 import { hasChildElement, useAncestorFlag, useModalStack } from "../lib/dom-flag"
 import { initialFocusOutsideFooter } from "../lib/focus"
+import { popupOfPage, portalOfPage, staysWithPage } from "../lib/page-overlays"
 import { useReturnFocus } from "../lib/return-focus"
+import { useStackRow } from "../lib/stack-row"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
 import { Button } from "./button"
 import { useOpenAfterMount } from "../lib/presence"
 
+const AlertDialogRoot = staysWithPage(AlertDialogPrimitive.Root)
+const AlertDialogPopup = popupOfPage(AlertDialogPrimitive.Popup)
+const PagePortal = portalOfPage(AlertDialogPrimitive.Portal)
+
 function AlertDialog({ ...props }: AlertDialogPrimitive.Root.Props) {
   const open = useOpenAfterMount(props.open)
-  return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} open={open} />
+  return <AlertDialogRoot data-slot="alert-dialog" {...props} open={open} />
 }
 
 function AlertDialogTrigger({ ...props }: AlertDialogPrimitive.Trigger.Props) {
@@ -25,7 +31,7 @@ function AlertDialogTrigger({ ...props }: AlertDialogPrimitive.Trigger.Props) {
 
 function AlertDialogPortal({ ...props }: AlertDialogPrimitive.Portal.Props) {
   return (
-    <AlertDialogPrimitive.Portal data-slot="alert-dialog-portal" {...props} />
+    <PagePortal data-slot="alert-dialog-portal" {...props} />
   )
 }
 
@@ -75,7 +81,7 @@ function AlertDialogContent(
   return (
     <AlertDialogPortal>
       <AlertDialogOverlay ref={overlayRef} />
-      <AlertDialogPrimitive.Popup
+      <AlertDialogPopup
         ref={composedRef}
         tabIndex={-1}
         initialFocus={initialFocus}
@@ -92,7 +98,7 @@ function AlertDialogContent(
         {...props}
       >
         {children}
-      </AlertDialogPrimitive.Popup>
+      </AlertDialogPopup>
     </AlertDialogPortal>
   )
 }
@@ -117,12 +123,13 @@ function AlertDialogFooter(allProps: React.ComponentProps<"div">) {
   const footerRef = React.useRef<HTMLDivElement>(null)
   const composedRef = useComposedRefs(footerRef, ref)
   useAncestorFlag(footerRef, '[data-slot="alert-dialog-content"]', "data-has-footer")
+  useStackRow(footerRef)
   return (
     <div
       ref={composedRef}
       data-slot="alert-dialog-footer"
       className={cn(
-        "pk-alert-dialog-footer flex flex-col-reverse gap-2 group-data-[size=sm]/alert-dialog-content:grid group-data-[size=sm]/alert-dialog-content:grid-cols-2 sm:flex-row sm:flex-wrap sm:justify-end",
+        "pk-alert-dialog-footer flex flex-col-reverse gap-2 group-data-[size=sm]/alert-dialog-content:grid group-data-[size=sm]/alert-dialog-content:grid-cols-2 sm:flex-row sm:flex-wrap sm:justify-end sm:data-stacked:flex-col-reverse sm:data-stacked:flex-nowrap sm:data-stacked:items-stretch! sm:data-stacked:*:mx-0!",
         className
       )}
       {...props}

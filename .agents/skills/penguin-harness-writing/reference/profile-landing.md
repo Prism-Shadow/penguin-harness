@@ -1,10 +1,8 @@
 # Profile: landing copy
 
-Loaded for `--profile landing`: strings for the landing page's dictionaries
-(`packages/landing/src/lib/strings-en.ts` and the zh dictionary in `strings.ts`, kept to one shape
-by the `Strings` type). The brief lists the keys, where each string is shown and the strings around
-it. The `prompt` block is sent to the model as `{{PROFILE}}` after the style guide. The model's
-lines are copied into the dictionaries verbatim; nobody rewords them on the way.
+For `--profile landing`, edit the English and Chinese dictionaries in
+`packages/landing/src/lib/strings-en.ts` and `strings.ts`. Check each key in context
+and keep both dictionaries consistent with the `Strings` type.
 
 <!-- prompt -->
 Landing copy convinces by being specific. Match the page's existing voice: short, concrete, calm.

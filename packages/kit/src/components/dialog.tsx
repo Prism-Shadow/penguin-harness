@@ -6,8 +6,10 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { useBlockScroll } from "../lib/block-scroll"
 import { hasChildElement, incrementFlag, useAncestorFlag, useModalStack } from "../lib/dom-flag"
 import { initialFocusOutsideFooter } from "../lib/focus"
+import { popupOfPage, portalOfPage, staysWithPage } from "../lib/page-overlays"
 import { useReturnFocus } from "../lib/return-focus"
 import { syncScrollFade } from "../lib/scroll"
+import { useStackRow } from "../lib/stack-row"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -15,9 +17,13 @@ import { useKitStrings } from "./kit-provider"
 import { Button } from "./button"
 import { useOpenAfterMount } from "../lib/presence"
 
+const DialogRoot = staysWithPage(DialogPrimitive.Root)
+const DialogPopup = popupOfPage(DialogPrimitive.Popup)
+const PagePortal = portalOfPage(DialogPrimitive.Portal)
+
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   const open = useOpenAfterMount(props.open)
-  return <DialogPrimitive.Root data-slot="dialog" {...props} open={open} />
+  return <DialogRoot data-slot="dialog" {...props} open={open} />
 }
 
 function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {
@@ -25,7 +31,7 @@ function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {
 }
 
 function DialogPortal({ ...props }: DialogPrimitive.Portal.Props) {
-  return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />
+  return <PagePortal data-slot="dialog-portal" {...props} />
 }
 
 function DialogClose({ ...props }: DialogPrimitive.Close.Props) {
@@ -75,7 +81,7 @@ function DialogContent(
         ref={overlayRef}
         data-command-dialog={isCommand ? ((props as { "data-variant"?: string })["data-variant"] ?? "") : undefined}
       />
-      <DialogPrimitive.Popup
+      <DialogPopup
         ref={composedRef}
         tabIndex={showCloseButton ? -1 : undefined}
         data-slot="dialog-content"
@@ -109,7 +115,7 @@ function DialogContent(
             <span className="sr-only">{t.close}</span>
           </DialogPrimitive.Close>
         )}
-      </DialogPrimitive.Popup>
+      </DialogPopup>
     </DialogPortal>
   )
 }
@@ -127,7 +133,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
 /**
  * The part of a long dialog that scrolls: put everything between DialogHeader and DialogFooter in
  * it, and the header and the footer stay where they are while this scrolls between them, so the
- * actions are always whole. It fades the edge it can scroll toward, and while it overflows it is a
+ * actions are always whole. A hairline marks an edge that hides content, and while it overflows it is a
  * tab stop (a region named by the dialog's title, or by your `aria-label`), so the keyboard can
  * scroll it. A dialog that fits its viewport looks the same with or without it.
  */
@@ -150,7 +156,7 @@ function DialogBody(allProps: React.ComponentProps<"div">) {
     let frame = 0
     const measure = () => {
       // An overflow no deeper than the body's own end padding (the 4px kept for a focus halo)
-      // hides no content: the body does not count as scrolling, so it draws no fade and is no
+      // hides no content: the body does not count as scrolling, so it draws no line and is no
       // tab stop. A real overflow (a line or more) keeps both.
       if (cachedPadEnd === null) cachedPadEnd = parseFloat(getComputedStyle(body).paddingBottom) || 0
       const nextOverflows = body.scrollHeight - body.clientHeight > Math.max(1, cachedPadEnd)
@@ -214,12 +220,13 @@ function DialogFooter(
   const footerRef = React.useRef<HTMLDivElement>(null)
   const composedRef = useComposedRefs(footerRef, ref)
   useAncestorFlag(footerRef, '[data-slot="dialog-content"]', "data-has-footer")
+  useStackRow(footerRef)
   return (
     <div
       ref={composedRef}
       data-slot="dialog-footer"
       className={cn(
-        "pk-dialog-footer flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end",
+        "pk-dialog-footer flex flex-col-reverse gap-2 sm:flex-row sm:flex-wrap sm:justify-end sm:data-stacked:flex-col-reverse sm:data-stacked:flex-nowrap sm:data-stacked:items-stretch! sm:data-stacked:*:mx-0!",
         className
       )}
       {...props}

@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "type": "module",
   "penguin": {
-    "version": "2026.12.23.1",
+    "version": "2026.12.24.1",
     "appCenter": {
       "show": true,
       "icon": "image",
@@ -16,12 +16,12 @@
         "name": "Workbench",
         "requires": {
           "host": {
-            "iface": "@prismshadow/penguin-server#WorkbenchHost",
+            "iface": "penguin#WorkbenchHost",
             "from": "Host"
           }
         },
         "provides": {
-          "main": "@prismshadow/penguin-server#WorkbenchMain"
+          "main": "penguin#WorkbenchMain"
         },
         "contributes": {
           "WebModule.sessionTabs": [
@@ -32,7 +32,8 @@
               "titleZh": "\u56fe\u50cf\u5de5\u4f5c\u5ba4",
               "renderer": {
                 "iframe": {
-                  "src": "ui/index.html"
+                  "src": "ui/index.html",
+                  "titleRow": true
                 }
               }
             }

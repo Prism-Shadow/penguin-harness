@@ -126,10 +126,10 @@ import type { ComponentProps, CSSProperties } from "react";
 import type { RowActionItem } from "@prismshadow/penguin-web/internal";
 import { flushSync } from "react-dom";
 import {
-  DOCK_MIN_HEIGHT_PX,
   bottomDockHeight,
   bottomDockHeightCss,
   bottomDockMaxHeight,
+  bottomDockMinHeight,
 } from "./bottom-dock-size";
 import {
   dockPanelDefinition,
@@ -836,7 +836,7 @@ export function DockPanel({
 
   const handle = (
     <DockEdge
-      bottomMax={horizontal ? bottomMax : null}
+      bottom={horizontal ? [bottomDockMinHeight(bottomSpace), bottomMax] : null}
       onValueCommitted={resizeEnd}
       onDoubleClick={onResizerDoubleClick}
     />
@@ -1014,11 +1014,11 @@ export function DockPanel({
  * bound follows the area's width while the sidebar is dragged.
  */
 function DockEdge({
-  bottomMax,
+  bottom,
   ...props
 }: {
-  /** The tallest a bottom dock may be; null for a dock at the right. */
-  bottomMax: number | null;
+  /** The least and the tallest a bottom dock may be; null for a dock at the right. */
+  bottom: [min: number, max: number] | null;
 } & Pick<ComponentProps<typeof DockResizeHandle>, "onValueCommitted" | "onDoubleClick">) {
   const rightMax = useDockAreaWidth((width) =>
     rightDockWidth(maxWidthFor(window.innerWidth))(width),
@@ -1027,8 +1027,8 @@ function DockEdge({
     <DockResizeHandle
       data-testid="dock-resizer"
       aria-label={S.dock.resize}
-      min={bottomMax === null ? 320 : Math.min(DOCK_MIN_HEIGHT_PX, bottomMax)}
-      max={bottomMax ?? rightMax}
+      min={bottom?.[0] ?? 320}
+      max={bottom?.[1] ?? rightMax}
       {...props}
     />
   );

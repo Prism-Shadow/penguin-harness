@@ -39,6 +39,7 @@ import { apiErrorText } from "../../lib/api-error";
 import { useAuth } from "../../state/auth";
 import { omitsOldPassword } from "../../lib/account-menu";
 import { failureNode } from "../../lib/failure";
+import { focusFirstInvalid } from "../../lib/kit-layers";
 
 export function ChangePasswordDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   // Mounted only while open (and through its exit, DialogPresence), so every opening starts blank.
@@ -93,11 +94,7 @@ function ChangePasswordForm({
     if (busy) return;
     setSubmitted(true);
     if (!valid) {
-      requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
-          ?.focus(),
-      );
+      focusFirstInvalid();
       return;
     }
     setBusy(true);
@@ -171,17 +168,11 @@ function ChangePasswordForm({
             />
           </FieldGroup>
           {/* A submit button inside the form: Enter in a field saves, as Save does. */}
-          <DialogFooter className="mt-6">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={requestClose}
-              disabled={busy}
-            >
+          <DialogFooter className="mt-2">
+            <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>
               {S.common.cancel}
             </Button>
-            <Button type="submit" size="sm" disabled={busy}>
+            <Button type="submit" disabled={busy}>
               {busy && <Spinner />}
               {S.common.save}
             </Button>

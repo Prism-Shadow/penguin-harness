@@ -66,13 +66,13 @@ function TagInputItem({
 }
 
 /**
- * A text box that turns what is typed into tags: Enter, a comma or Tab (with text) adds the text
- * as a tag, Backspace in an empty box removes the last tag, and pasting a list splits it on commas
- * and new lines. ArrowLeft at the start of the box moves onto the tags' remove buttons (one tab
- * stop: arrows move between them, Backspace, Delete or Enter removes the focused tag and focus
- * moves to its neighbour, ArrowRight past the last returns to the box). Each add and removal is
- * announced. Duplicates and text `validate` rejects are not added (the text stays, so it can
- * be fixed). The value is the list of tags.
+ * A text box that turns what is typed into tags: Enter, a comma or Tab (with text) adds the text as
+ * a tag, Backspace in an empty box removes the last tag, and pasting a list splits it on commas and
+ * new lines. ArrowLeft at the start of the box moves onto the tags' remove buttons (one tab stop:
+ * arrows move between them and back to the box; Backspace, Delete or Enter removes the focused tag
+ * and focus moves to its neighbour). Each add and removal is announced. Duplicates and text
+ * `validate` rejects are not added (the text stays, so it can be fixed). The value is the list of
+ * tags.
  *
  * `id`, `aria-*`, `placeholder` and `name` reach the text box, so a `FieldLabel htmlFor` labels it.
  * With `name`, each tag posts as its own form value.

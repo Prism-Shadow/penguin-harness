@@ -24,6 +24,10 @@ body {
   display: none !important;
 }
 
+/* On the window's top row (title-row.js). */
+:root[data-title-row] :is(.bar, .file-header) {
+  display: none;
+}
 .bar {
   display: flex;
   align-items: center;

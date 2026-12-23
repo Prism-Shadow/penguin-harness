@@ -334,11 +334,9 @@ function scrollerOf(el: Element): HTMLElement | null {
   return null
 }
 
-/**
- * Runs `change`, which gives `el` another height at once, and keeps what is under `el` where it is
- * on screen when `el` reaches over the upper edge of the box it scrolls in. The browser does that
- * by itself for what is wholly above the edge; across it, it holds on to the part that changes.
- */
+// Runs `change`, which gives `el` another height at once, and keeps what is under `el` where it is
+// on screen when `el` reaches over the upper edge of the box it scrolls in. The browser does that
+// by itself for what is wholly above the edge; across it, it holds on to the part that changes.
 export function holdBelow(el: Element | null, change: () => void) {
   const scroller = el && scrollerOf(el)
   // A box that says "none" places its content itself, such as a chat that follows its end.

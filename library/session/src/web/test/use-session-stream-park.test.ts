@@ -235,6 +235,46 @@ describe("useSessionStream parked controller lifecycle", () => {
     expect(latest!.goal?.objective).toBe("Ship perf3");
   });
 
+  it("keeps the lists a state of the run brings again unchanged, but not the messages that came back", async () => {
+    let latest: SessionStreamState | null = null;
+    function Probe() {
+      latest = useSessionStream("sess-same-lists", "idle", () => {}, "src-same", false, 1000);
+      return null;
+    }
+    await mount(h(Probe));
+    await run(() => finishHistory(0));
+    const tell = (more: object) =>
+      run(() =>
+        mocks.liveCalls[0]!.handlers.onServerEvent(
+          { type: "task_state", state: "idle", ...structuredClone(more) } as Parameters<
+            StreamHandlers["onServerEvent"]
+          >[0],
+          null,
+        ),
+      );
+    const lists = () => [latest!.subagents, latest!.pendingFollowUps, latest!.returnedSteering];
+    await tell({});
+    const empty = lists();
+    await tell({});
+    lists().forEach((list, i) => expect(list).toBe(empty[i]));
+
+    const some = {
+      subagents: [{ sessionId: "child", running: true }],
+      pendingFollowUps: [{ id: "f", content: "next" }],
+      returnedSteering: [{ id: "r", content: "back" }],
+    };
+    await tell(some);
+    const held = lists();
+    expect(held).toEqual([some.subagents, some.pendingFollowUps, some.returnedSteering]);
+    await tell(some);
+    expect(lists()[0]).toBe(held[0]);
+    expect(lists()[1]).toBe(held[1]);
+    // The message box asks again for one that did not get through when a new list comes.
+    expect(lists()[2]).not.toBe(held[2]);
+    await tell({ ...some, subagents: [{ sessionId: "child", running: false }] });
+    expect(latest!.subagents).toEqual([{ sessionId: "child", running: false }]);
+  });
+
   it("refetches history instead of reusing stale parked state when lastActiveAt advanced or unverified park aged out", async () => {
     let now = 100_000;
     const nowSpy = vi.spyOn(Date, "now").mockImplementation(() => now);

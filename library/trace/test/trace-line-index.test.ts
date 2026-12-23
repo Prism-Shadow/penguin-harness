@@ -20,11 +20,15 @@
  * - Given `run_subagent` tool outputs for background launches, soft-deadline promotions with an
  *   approval hint, user detaches, and foreground-idle completions, `childContext` records each
  *   call's handle alias.
+ * - Given subagent tool notes, a `[background_task_done]` notice and a note-like text in a
+ *   non-subagent tool's output, `subagentNotes` keeps each handle's run-state word in order,
+ *   the last note of an output winning, and ignores the other tool.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  buildBackgroundTaskDoneMessage,
   readTraceTolerant,
   subagentEvent,
   toolCall,
@@ -306,6 +310,44 @@ describe("trace line index", () => {
       { ordinal: 3, kind: "handle", id: "tc-soft", alias: "2222bbbb" },
       { ordinal: 5, kind: "handle", id: "tc-detach", alias: "3333cccc" },
       { ordinal: 7, kind: "handle", id: "tc-idle", alias: "4444dddd" },
+    ]);
+  });
+
+  it("keeps the run-state word of each subagent handle in order, from tool notes and notices", async () => {
+    const records: AmspRecord[] = [
+      toolCall({ name: "run_subagent", arguments: "{}", toolCallId: "tc-bg" }),
+      toolCallOutput({
+        toolCallId: "tc-bg",
+        output: "[subagent running in background with subagent_id 1111aaaa; Session ID: s-1]",
+        status: "completed",
+      }),
+      userText(
+        buildBackgroundTaskDoneMessage(
+          { kind: "subagent", id: "1111aaaa", status: "completed", detail: "" },
+          "Background subagent finished",
+        ),
+        "harness",
+      ),
+      toolCall({ name: "input_subagent", arguments: "{}", toolCallId: "tc-follow" }),
+      toolCallOutput({
+        toolCallId: "tc-follow",
+        output:
+          "[subagent idle with subagent_id 1111aaaa]\n" +
+          "[subagent still running with subagent_id 1111aaaa; its completion will arrive]",
+        status: "completed",
+      }),
+      toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-exec" }),
+      toolCallOutput({
+        toolCallId: "tc-exec",
+        output: "[subagent idle with subagent_id 1111aaaa; Session ID: s-1]",
+        status: "completed",
+      }),
+    ];
+    await fs.writeFile(file, records.map(line).join(""));
+    expect((await index.ensure(file)).subagentNotes).toEqual([
+      { ordinal: 1, handle: "1111aaaa", state: "running" },
+      { ordinal: 2, handle: "1111aaaa", state: "done" },
+      { ordinal: 4, handle: "1111aaaa", state: "running" },
     ]);
   });
 });

@@ -99,9 +99,9 @@ import { ChatInput } from "../chat-input";
 import type { ComposerControl, ListRead } from "../chat-input";
 import { goalPluginGate } from "../goal-plugin-gate";
 import {
-  modesOn,
   promptHooksField,
   saveSessionPromptModes,
+  useModesOn,
   usePromptModes,
   type ComposerSwitches,
 } from "../prompt-modes";
@@ -615,15 +615,16 @@ export function DraftView({
     workspaceKnown || stateWorkspace !== undefined ? workspace : (expected?.workspace ?? "");
   // The composer's switches the draft's Agent offers, and the ones on (prompt-modes.ts).
   const promptModes = usePromptModes(projectId, resolvedAgentId, workspaceMachine);
+  const modesTurnedOn = useModesOn(promptHooks, promptModes);
   const switches = useMemo<ComposerSwitches>(
     () => ({
       modes: promptModes.modes,
-      on: modesOn(promptHooks, promptModes),
+      on: modesTurnedOn,
       onChange: setPromptHooks,
       offers: promptModes.offers,
       install: promptModes.install,
     }),
-    [promptModes, promptHooks],
+    [promptModes, modesTurnedOn],
   );
   useEffect(() => {
     setAgentThinkingLevel(null);
@@ -1261,6 +1262,7 @@ export function DraftView({
   );
   const contextWindow = modelInfo?.contextWindow;
   const vision = modelInfo?.vision !== false;
+  const audio = modelInfo?.audio === true;
 
   // No default model, and none chosen for this chat: Send waits for one (ChatInput's canSend),
   // and a notice over the box says so, with the way to the Default model settings dialog for
@@ -1409,6 +1411,7 @@ export function DraftView({
         {...(contextWindow !== undefined ? { contextWindow } : {})}
         contextNow={0}
         vision={vision}
+        audio={audio}
         approvalMode={shownMode}
         {...(shownMode === null && (target.failed || here.failed)
           ? { onReadPermission: defaultsFailed ? retryDefaults : reloadTarget }

@@ -58,11 +58,14 @@ export function readingLine(scroller: Element, at?: Element | null): ReadingLine
   return { line, top: topIn(scroller, line), groups };
 }
 
-/** How far the line, or the head that stands for it now, is from where the reader had it. */
-export function driftOf(scroller: Element, { line, top, groups }: ReadingLine): number {
+/**
+ * How far the line, or the head that stands for it now, is from where the reader had it. Null when
+ * neither is there any more.
+ */
+export function driftOf(scroller: Element, { line, top, groups }: ReadingLine): number | null {
   const folded = groups.find(({ head }) => head.isConnected && isFolded(head));
   if (folded !== undefined) return topIn(scroller, folded.head) - folded.top;
-  return line.isConnected ? topIn(scroller, line) - top : 0;
+  return line.isConnected ? topIn(scroller, line) - top : null;
 }
 
 /** A line that is found again in a row drawn anew. */

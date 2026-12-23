@@ -1,15 +1,13 @@
 import * as React from "react"
 import { Truncate } from "../components/truncate"
 
-/** Text with a `/` or `\` in it reads as a path: cut in the middle so its last segment shows. */
+// Text with a `/` or `\` in it reads as a path: cut in the middle so its last segment shows.
 const PATH = /[/\\]/
 
-/**
- * A header title's children, with any text that looks like a path set in a middle-cut `Truncate`
- * (DESIGN §Long content: a path loses its directories, never its file name). Adjacent text pieces
- * (`{dir}/{name}`) count as one string. Other children (an icon, an element) are kept as they are.
- * `path` says whether one was found, so the title can lay out as a row instead of one cut line.
- */
+// A header title's children, with any text that looks like a path set in a middle-cut `Truncate`
+// (DESIGN §Long content: a path loses its directories, never its file name). Adjacent text pieces
+// (`{dir}/{name}`) count as one string. Other children (an icon, an element) are kept as they are.
+// `path` says whether one was found, so the title can lay out as a row instead of one cut line.
 export function usePathTitle(children: React.ReactNode) {
   return React.useMemo(() => {
     const out: React.ReactNode[] = []
@@ -41,5 +39,5 @@ export function usePathTitle(children: React.ReactNode) {
   }, [children])
 }
 
-/** Classes for a title that holds a middle-cut path: a row, with its icon kept whole. */
+// Classes for a title that holds a middle-cut path: a row, with its icon kept whole.
 export const pathTitleRow = "flex items-center *:[svg]:shrink-0"

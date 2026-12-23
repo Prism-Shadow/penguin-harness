@@ -71,6 +71,7 @@ import {
   ThingMenu,
   ThingMenuButton,
   deleteEntry,
+  focusFirstInvalid,
 } from "@prismshadow/penguin-web/internal";
 
 /** A failure the page or the dialog could not get past, said where it happened. */
@@ -298,11 +299,7 @@ function CreateUserForm({ onClose, onDone }: { onClose: () => void; onDone: () =
     if (busy) return;
     setSubmitted(true);
     if (!valid) {
-      requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
-          ?.focus(),
-      );
+      focusFirstInvalid();
       return;
     }
     setBusy(true);
@@ -380,7 +377,7 @@ function CreateUserForm({ onClose, onDone }: { onClose: () => void; onDone: () =
             )}
           </FieldGroup>
           {/* A submit button inside the form: Enter in a field creates, as Create does. */}
-          <DialogFooter className="mt-6">
+          <DialogFooter className="mt-2">
             <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>
               {S.common.cancel}
             </Button>
@@ -414,11 +411,7 @@ function ResetPasswordForm({ user, onClose }: { user: UserInfo; onClose: () => v
     if (busy) return;
     setSubmitted(true);
     if (password === "") {
-      requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
-          ?.focus(),
-      );
+      focusFirstInvalid();
       return;
     }
     setBusy(true);
@@ -473,7 +466,7 @@ function ResetPasswordForm({ user, onClose }: { user: UserInfo; onClose: () => v
               )}
             </FormField>
           </FieldGroup>
-          <DialogFooter className="mt-6">
+          <DialogFooter className="mt-2">
             <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>
               {S.common.cancel}
             </Button>

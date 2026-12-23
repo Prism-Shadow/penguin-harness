@@ -223,6 +223,23 @@ export class SubagentSessionManager {
     reported.then(done, done);
   }
 
+  /** Whether a round on another runtime still owes this Session its end (awaitHostedRound). */
+  hasHostedRound(): boolean {
+    return this.hostedRounds.size > 0;
+  }
+
+  /** Whether any live child's round in flight will report its completion (see ManagedSubagentSession.reportsRound). */
+  hasReportingRound(): boolean {
+    for (const session of [...this.live]) {
+      if (session.disposed) {
+        this.dropDisposed(session);
+        continue;
+      }
+      if (session.reportsRound) return true;
+    }
+    return false;
+  }
+
   /**
    * Registers a still-running session as a background session, allocating and returning a
    * real Session address: the last eight characters of its child Session id (full Session id on

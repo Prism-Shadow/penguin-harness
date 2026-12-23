@@ -62,7 +62,14 @@ import {
 } from "@prismshadow/penguin-kit";
 import { CircleAlertIcon, InfoIcon, PenLineIcon, PlusIcon } from "lucide-react";
 import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
-import { api, ApiError, S, failureNode } from "@prismshadow/penguin-web/internal";
+import {
+  api,
+  ApiError,
+  S,
+  failureNode,
+  focusFirstInvalid,
+  inOpenDialog,
+} from "@prismshadow/penguin-web/internal";
 import { ADD_TABS, addPlan, hostRows, type AddTab, type HostRow } from "./add-machine-view";
 import { highlightSegments } from "./machines-match";
 import {
@@ -73,7 +80,6 @@ import {
   hostRequest,
   normalizeHostForm,
   shownErrors,
-  focusFirstInvalid,
   validateHostForm,
   type HostErrors,
   type HostField,
@@ -280,7 +286,10 @@ export function AddMachineFooter({
 }: AddMachineFooterProps) {
   return (
     <DialogFooter className="sm:items-center">
-      <Field orientation="horizontal" className="w-auto max-sm:order-last sm:mr-auto">
+      <Field
+        orientation="horizontal"
+        className="w-auto max-sm:order-last sm:mr-auto in-data-stacked:order-last"
+      >
         <Checkbox
           id="add-machine-install-now"
           data-option="install-now"
@@ -412,7 +421,7 @@ export function AddMachineDialog({
     if (tab === "config" && picked.size === 0) {
       // Nothing offered: the way in is the other tab, whose button the panel shows.
       if (offered === 0) {
-        document.querySelector<HTMLElement>('[data-action="to-manual"]')?.focus();
+        inOpenDialog('[data-action="to-manual"]')?.focus();
       }
       return;
     }

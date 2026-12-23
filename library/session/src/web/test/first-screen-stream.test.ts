@@ -516,6 +516,8 @@ describe("S4: useMainChatActions ctx updates when models load for an unpriced ac
         pendingApprovals: new Map(),
         bodies: { load: vi.fn() },
         taskState: "idle",
+        model: { items: [] },
+        subagents: [],
       },
       selected: { sessionId: "s1", workspace: "/tmp/ws", provider: "acme", modelId: "unpriced-m" },
     };

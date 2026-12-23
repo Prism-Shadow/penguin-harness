@@ -131,6 +131,7 @@ import {
   ModelCatalogSelect,
   modelLabel,
   sameModelRef,
+  focusFirstInvalid,
 } from "@prismshadow/penguin-web/internal";
 
 import { WorkspaceSelect } from "@prismshadow/penguin-library-workspace/web";
@@ -640,11 +641,7 @@ export function CreateOrganizationDialog({
     }
     if (bad) {
       // The fields mark themselves invalid on this render; put the caret in the first.
-      requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
-          ?.focus(),
-      );
+      focusFirstInvalid();
       return;
     }
     if (!projectId) return;
@@ -1134,11 +1131,7 @@ function OrganizationSettingsForm({
     if (settings === null || !form.dirty) return;
     setSubmitted(true);
     if (!valid) {
-      requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
-          ?.focus(),
-      );
+      focusFirstInvalid();
       return;
     }
     const body: OrganizationPatchRequest = {};
