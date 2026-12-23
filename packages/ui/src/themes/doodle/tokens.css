@@ -151,7 +151,7 @@
 
   /* ---- Shell: a warm butter-biscuit stationery pad (`--ui-shell-field`) with the vanilla paper
      sheet (`--ui-canvas`) laid over it on a plump top-left corner ---- */
-  --ui-shell-field: color-mix(in srgb, var(--ui-accent) 6%, #d9ebe5);
+  --ui-shell-field: color-mix(in srgb, var(--ui-accent) 6%, #cbe0d9);
   --ui-shell-nav-bg: transparent;
   --ui-shell-nav-vibrant: none;
   --ui-shell-fg-muted-vibrant: var(--ui-fg-muted);

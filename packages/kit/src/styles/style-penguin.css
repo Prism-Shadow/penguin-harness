@@ -2202,6 +2202,11 @@
     min-width: calc(var(--sidebar-width) - var(--spacing) * 4);
   }
 
+  /* Secondary text on the sidebar's ground, which is darker than the page's. */
+  :is([data-slot="sidebar"], .bg-sidebar:not([data-slot="sidebar"] *)) {
+    --muted-foreground: var(--sidebar-muted-foreground);
+  }
+
   .pk-sidebar-rail {
     @apply hover:after:bg-sidebar-border;
   }
@@ -2266,43 +2271,34 @@
   }
 
   .pk-sidebar-group-action {
-    @apply text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground absolute top-3.5 right-3 w-5 rounded-md p-0 focus-visible:ring-2 [&>svg]:size-4;
+    @apply text-sidebar-foreground ring-sidebar-ring hover:bg-accent hover:text-sidebar-accent-foreground absolute top-3.5 right-3 w-5 rounded-md p-0 focus-visible:ring-2 [&>svg]:size-4;
   }
 
   .pk-sidebar-menu-button {
-    /* Hover is the sidebar's ink at 4%, the current item the same ink at 14%, pressed the darker
-       wash. Both see-through, so they read on every pack and on the window material; the current
-       item stays at least 1.15:1 from the hover in every pack, and its label keeps its weight; no
-       marker (DESIGN.md §Focus and state). */
-    @apply relative ring-sidebar-ring hover:bg-sidebar-foreground/4 hover:text-sidebar-accent-foreground active:bg-accent-pressed active:text-sidebar-accent-foreground data-active:bg-sidebar-foreground/14 data-active:text-sidebar-accent-foreground data-open:hover:bg-sidebar-foreground/4 data-open:hover:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-data-[has-action]/menu-item:pr-8 group-data-[has-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] sidebar-icon:size-8! sidebar-icon:p-2! focus-visible:ring-2;
+    /* One light, three strengths: the current row is --sidebar-accent, lighter than the ground in
+       both modes, hover 30% of it and pressed 65%. See-through, so they read on every pack and on
+       the window material; the current row is at least 1.12:1 from hover and has the edge below
+       (DESIGN.md §Focus and state). */
+    @apply relative ring-sidebar-ring not-data-active:hover:bg-sidebar-accent/30 hover:text-sidebar-accent-foreground active:bg-sidebar-accent/65 active:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-data-[has-action]/menu-item:pr-8 group-data-[has-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] sidebar-icon:size-8! sidebar-icon:p-2! focus-visible:ring-2;
   }
 
   .pk-sidebar-menu-button-variant-outline {
-    @apply bg-background hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-accent-pressed shadow-[0_0_0_1px_var(--sidebar-border)] hover:shadow-[0_0_0_1px_var(--sidebar-accent)];
+    @apply bg-background hover:bg-accent active:bg-accent-pressed shadow-[0_0_0_1px_var(--sidebar-border)];
   }
 
-  /* The current item of a settings list: a soft grey fill, flat, its label and icon in the
-     sidebar's own ink. The fill is the sidebar's ink at 8% (the reference's soft highlight: about
-     224 on a 241 field in light), a step past the hover wash, in the pack's own ink, never a
-     pack's coloured edge. Rows at rest and under the pointer are as the default variant. */
-  :is(.pk-sidebar-menu-button-variant-filled[data-active], .pk-sidebar-menu-indicator) {
-    @apply rounded-md;
-    background: color-mix(in oklab, var(--sidebar-foreground) 8%, transparent);
-    box-shadow: none;
-    color: var(--sidebar-foreground);
+  /* The current row's edge, a hairline and no lift: around the light fill in light, on it in dark.
+     With `indicator` the fill is one pill that slides to the current row (lib/indicator.ts). */
+  :is(.pk-sidebar-menu-button, .pk-sidebar-menu-sub-button)[data-active], .pk-sidebar-menu-indicator {
+    @apply shadow-[0_0_0_1px_var(--edge-soft)] dark:shadow-[inset_0_0_0_1px_var(--edge-soft)];
   }
 
-  /* With `indicator` the pill is one fill that slides to the current row (lib/indicator.ts): the
-     settings list's soft fill above, or with `indicator="soft"` the app sidebar's deeper soft fill. */
   .pk-sidebar-menu-indicator {
-    @apply motion-indicator data-soft:bg-sidebar-foreground/14;
+    @apply motion-indicator bg-sidebar-accent rounded-md;
   }
 
-  /* Under an indicator the current row draws no fill of its own; under the pointer a settings row
-     lays the hover wash over the pill, so hover still shows. */
-  [data-indicator] > li > [data-active]:not(.pk-sidebar-menu-button-variant-filled),
-  [data-indicator] > li > .pk-sidebar-menu-button-variant-filled[data-active]:not(:hover) {
-    background: transparent;
+  /* Under an indicator the current row draws no fill and no edge of its own. */
+  [data-indicator] > li > .pk-sidebar-menu-button[data-active] {
+    @apply bg-transparent shadow-none;
   }
 
   .pk-sidebar-menu-button-size-default {
@@ -2324,7 +2320,7 @@
   }
 
   .pk-sidebar-menu-action {
-    @apply text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:text-sidebar-accent-foreground absolute top-1.5 right-1 aspect-square w-5 rounded-md p-0 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 peer-data-[size=compact]/menu-button:top-0.75 focus-visible:ring-2 [&>svg]:size-4;
+    @apply text-sidebar-foreground ring-sidebar-ring hover:bg-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:text-sidebar-accent-foreground absolute top-1.5 right-1 aspect-square w-5 rounded-md p-0 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 peer-data-[size=compact]/menu-button:top-0.75 focus-visible:ring-2 [&>svg]:size-4;
   }
 
   /* As wide as its count, never cut. SidebarMenuBadge writes its width to the menu item as
@@ -2353,8 +2349,8 @@
   }
 
   .pk-sidebar-menu-sub-button {
-    /* Selected = the soft fill and medium weight, as .pk-sidebar-menu-button. */
-    @apply relative text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-foreground/4 hover:text-sidebar-accent-foreground active:bg-accent-pressed active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground data-active:bg-sidebar-foreground/14 data-active:text-sidebar-accent-foreground h-7 gap-2 rounded-md px-2 focus-visible:ring-2 data-[size=md]:text-sm data-[size=sm]:text-xs [&>svg]:size-4;
+    /* The states of .pk-sidebar-menu-button. */
+    @apply relative text-sidebar-foreground ring-sidebar-ring not-data-active:hover:bg-sidebar-accent/30 hover:text-sidebar-accent-foreground active:bg-sidebar-accent/65 active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground h-7 gap-2 rounded-md px-2 focus-visible:ring-2 data-[size=md]:text-sm data-[size=sm]:text-xs [&>svg]:size-4;
   }
 
   /* MARK: Skeleton */
@@ -3293,8 +3289,8 @@
     @apply inset-x-0 mx-auto z-3 rounded-full border-border bg-popover text-popover-foreground shadow-sm hover:bg-muted hover:text-foreground dark:border-border dark:bg-popover dark:hover:bg-muted;
   }
 
-  /* As wide as its label ("2 new messages"), never the column it is centred on. Not by
-     specificity: a build that flattens selectors would then give the round one this width too. */
+  /* As wide as its label ("2 new messages"), never the column it is centred on. The round one has
+     the width of its size. */
   .pk-message-scroller-button:not([data-size^="icon"]) {
     @apply w-fit;
   }
@@ -5758,7 +5754,7 @@
   }
 
   /* MARK: File Icon */
-  /* Muted by default. The color variant gives each kind a quiet chart hue, never a status hue. */
+  /* Muted by default. The color variant gives each group of kinds a hue of the palette for kinds, never a status hue. */
   .pk-file-icon {
     @apply [&:not([class*='size-'])]:size-4;
     stroke-width: 1.75;
@@ -5768,10 +5764,10 @@
     @apply text-muted-foreground;
   }
 
-  /* Only the chart steps that reach 3:1 on the background in both modes (chart-1, chart-4), plus
-     the foreground; the rest keep the muted default. */
+  /* Two colors for kinds (each 3:1 on the background in both modes) and the foreground; the rest
+     keep the muted default. */
   .pk-file-icon-variant-color {
-    @apply text-muted-foreground data-[kind=code]:text-chart-1 data-[kind=markdown]:text-chart-1 data-[kind=folder]:text-chart-1 data-[kind=data]:text-chart-4 data-[kind=spreadsheet]:text-chart-4 data-[kind=database]:text-chart-4 data-[kind=config]:text-foreground data-[kind=shell]:text-foreground;
+    @apply text-muted-foreground data-[kind=code]:text-kind-1 data-[kind=markdown]:text-kind-1 data-[kind=folder]:text-kind-1 data-[kind=data]:text-kind-3 data-[kind=spreadsheet]:text-kind-3 data-[kind=database]:text-kind-3 data-[kind=config]:text-foreground data-[kind=shell]:text-foreground;
   }
 
   /* MARK: Tree */

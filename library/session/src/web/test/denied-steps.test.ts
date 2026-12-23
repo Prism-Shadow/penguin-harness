@@ -12,8 +12,10 @@
  * - Given the only call of a run failed, which is how one out of time is recorded, the folded
  *   group says "Failed" and never "Done"; beside calls that did their work, or refused ones, it is
  *   counted like them.
- * - Given a command ended with a code of its own, or a signal, its row says which.
+ * - Given a command ended with a code of its own, or a signal, its row says which, and the folded
+ *   group says it beside its steps, or how many such commands it holds. It still says "Done".
  * - A refused call's row says the same in words once the group is open, with no time: it never ran.
+ * - A row tells a screen reader its state once, in the app's language, never in the record's word.
  * - An approved call says who approved it only when that is known, and a call cut short while it
  *   ran is no refusal.
  */
@@ -163,18 +165,39 @@ describe("a command that ended with a code of its own", () => {
   ])("says so on its row, and is no failed step", async (output, words) => {
     await show([{ decision: "allow", output }]);
     expect(title()).toBe(S.chat.workDone);
+    expect(beside()).toBe(S.chat.workGroupUndone(0, 0, [words]));
     await click(head());
     expect(meta()).toContain(words);
   });
 
+  it("is counted when there are several, beside what failed", async () => {
+    const no: Call = { decision: "allow", output: "[exit code: 1]" };
+    await show([no, { decision: "allow", status: "fatal" }, { decision: "allow" }, no]);
+    expect(title()).toBe(S.chat.workDone);
+    expect(beside()).toBe(S.chat.workGroupUndone(1, 0, ["", ""]));
+    expect(beside()).toContain("2");
+  });
+
   it("says nothing of a code its text only mentions", async () => {
     await show([{ decision: "allow", output: "it says [exit code: 3] in its text" }]);
+    expect(beside()).toBeUndefined();
     await click(head());
     expect(meta() ?? "").not.toContain(S.chat.exitCode("3"));
   });
 });
 
 describe("a step that was not refused", () => {
+  it.each(["fatal", "aborted"] as const)(
+    "names its state once when it ended %s",
+    async (status) => {
+      await show([{ decision: "allow", status }]);
+      await click(head());
+      const row = document.querySelector('[data-slot="rows"] [data-slot="tool"]')!;
+      expect(row.textContent).not.toContain(status);
+      expect(row.querySelectorAll('[data-slot="tool-header"] .sr-only').length).toBe(1);
+    },
+  );
+
   it.each([
     [{ decision: "allow" }, "approved"],
     [{ decision: "allow", here: true }, "approvedByYou"],

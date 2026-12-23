@@ -207,6 +207,7 @@ function DockTab({
   value,
   onClose,
   closeLabel,
+  onKeyDown,
   ...props
 }: TabsPrimitive.Tab.Props & {
   /** Shows the close button, and is what it, Delete and a middle click call. */
@@ -299,7 +300,9 @@ function DockTab({
         aria-keyshortcuts={onClose ? "Delete" : undefined}
         className="pk-dock-tab-trigger"
         onKeyDown={(event) => {
-          if (onClose && (event.key === "Delete" || event.key === "Backspace")) {
+          // A menu on the tab listens here too (Shift+F10).
+          onKeyDown?.(event)
+          if (onClose && !event.defaultPrevented && (event.key === "Delete" || event.key === "Backspace")) {
             event.preventDefault()
             close()
           }

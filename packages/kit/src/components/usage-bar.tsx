@@ -14,7 +14,7 @@ interface UsageBarItem {
   value: number
   /** The value as the reader sees it ("1.6 GB"); the raw number when left out. */
   display?: string
-  /** Any CSS color; `var(--chart-1)` … `var(--chart-5)` in turn when left out (pass colors for more than five parts). */
+  /** Any CSS color; `var(--kind-1)` … `var(--kind-7)` by place when left out, and the muted ink past them. */
   color?: string
 }
 
@@ -120,10 +120,10 @@ function UsageBar({
   const total = items.reduce((n, s) => (Number.isFinite(s.value) && s.value > 0 ? n + s.value : n), 0)
   const scale = Math.max(total, max ?? 0)
   const places = usageBarPlaces(items, MIN_SHARE[size ?? "default"], scale > 0 ? (total / scale) * 100 : 0)
-  // The chart colors go to the parts that are drawn, in turn, so a part of zero does not use one up.
-  const listed = places.map((p, i) => {
-    const item = items.find((c) => c.key === p.key)!
-    return { ...item, color: item.color ?? `var(--chart-${(i % 5) + 1})` }
+  // A color goes with a part's place among all of them, so it stays when another part falls to zero.
+  const listed = places.map((p) => {
+    const i = items.findIndex((c) => c.key === p.key)
+    return { ...items[i], color: items[i].color ?? (i < 7 ? `var(--kind-${i + 1})` : "var(--muted-foreground)") }
   })
   return (
     <UsageBarContext.Provider value={{ label, listed, places, active, setActive, hasLegend, setHasLegend }}>

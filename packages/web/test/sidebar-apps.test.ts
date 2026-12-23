@@ -17,7 +17,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { UiPrefs, WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import * as api from "../src/api/endpoints";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
-import { WorkspaceWindows, entryWords, pageAction } from "./helpers/workspace-windows";
+import { WorkspaceWindows, pageAction } from "./helpers/workspace-windows";
 import { detachDockPage, isTabShown } from "@prismshadow/penguin-library-session/web";
 import { useAppDockDrop } from "@prismshadow/penguin-library-workspace/web/page-workspace/app-dock-drop";
 import { PAGE_DRAG_TYPE } from "../src/lib/page-layout";
@@ -49,6 +49,7 @@ import {
 import {
   button,
   click,
+  entryWords,
   menuItem,
   pressEscape,
   run,
@@ -340,7 +341,7 @@ it("marks an app's row with its App Center tile and drawing: the default app ico
   const tile = tileIcon()!;
   await launch(key("board"));
   await until(() => row(key("board")) !== null);
-  const mark = row(key("board"))!.querySelector<HTMLElement>('.pk-app-icon')!;
+  const mark = row(key("board"))!.querySelector<HTMLElement>(".pk-app-icon")!;
   const art = (el: Element) => el.querySelector("img")?.getAttribute("src") ?? "";
 
   // A third party's app with no icon of its own wears the default app icon, never a letter: the
@@ -396,8 +397,8 @@ it("shows no hover hint over a title already on screen: an app's row, its tile, 
   // The accessible name still says what the title leaves out.
   expect(row(key("board"))!.getAttribute("aria-label")).toBe(running("Board"));
   expect(await hint(closeOf(key("board")))).toBe(en.common.close);
-  expect(await hint(document.querySelector(`button[aria-label="${en.sidebarApps.search}"]`)!)).toBe(
-    en.sidebarApps.search,
+  expect(await hint(document.querySelector(`button[aria-label="${en.sidebarApps.sort}"]`)!)).toBe(
+    en.sidebarApps.sort,
   );
 
   // Back on the grid, the running app's tile has no hint either.
@@ -631,14 +632,13 @@ it("draws each row's icon as the App Center does: a declared Lucide icon, a nati
   ]);
   await launch(key("board"));
   await until(() => frameOf("Board") !== null);
-  const glyph = (appKey: string) =>
-    row(appKey)?.querySelector('.pk-app-icon svg') ?? null;
+  const glyph = (appKey: string) => row(appKey)?.querySelector(".pk-app-icon svg") ?? null;
   await until(() => glyph(key("board")) !== null);
   expect(glyph(key("board"))!.classList.contains("lucide-square-kanban")).toBe(true);
   await run(() => router.navigate("/usage"));
-  expect(
-    row("system_agent/usage")!.querySelector('.pk-app-icon img')!.getAttribute("src"),
-  ).toMatch(/\/usage\.\w+\.flat\.svg/);
+  expect(row("system_agent/usage")!.querySelector(".pk-app-icon img")!.getAttribute("src")).toMatch(
+    /\/usage\.\w+\.flat\.svg/,
+  );
 });
 
 it("limits native Apps rows to the viewer's released pages even on direct navigation", async () => {
