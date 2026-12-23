@@ -7,7 +7,7 @@
  *   ends with a drop; the dropped files reach the composer.
  * - Outside the region, and with no region around the composer, nothing happens.
  */
-import { createElement as h, Profiler } from "react";
+import { createElement as h, Fragment, Profiler } from "react";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import {
   ChatDropRegion,
@@ -28,7 +28,10 @@ const page = () =>
   h(
     Profiler,
     { id: "page", onRender: () => (renders += 1) },
-    h(ChatDropRegion, { className: "relative" }, h("p", null, "messages"), zone()),
+    h(ChatDropRegion, {
+      className: "relative",
+      children: h(Fragment, null, h("p", null, "messages"), zone()),
+    }),
     h("aside"),
   );
 
