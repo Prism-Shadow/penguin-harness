@@ -202,12 +202,14 @@ function TextSizeRow({
       icon={TextSizeIcon}
       label={S.settings.fontSize}
       labelId="appearance-size"
+      // A line of its own before the room kept for the name would shorten it.
+      className="@max-[630px]:*:data-[slot=item-actions]:max-w-[calc(100%-var(--spacing)*11)]! @max-[630px]:*:data-[slot=item-actions]:basis-full"
     >
       {/* In px and at the row's end, so it is as long and stands at the same place at every text
           size: letting go moves the knob, and with it the page, as little as can be. */}
       <div
         ref={box}
-        className="flex max-w-full min-w-0 items-center justify-end gap-[12px] @max-md:w-full"
+        className="flex max-w-full min-w-0 items-center justify-end gap-[12px] @max-[630px]:w-full"
       >
         <span aria-hidden className="text-xs @max-[14rem]:hidden">
           A
