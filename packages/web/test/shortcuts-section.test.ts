@@ -166,13 +166,27 @@ describe("ShortcutsSection", () => {
     expect(
       count(
         html,
-        // On its row; the row's tooltip says it once more, for where the line is cut.
         `${S.shortcuts.conflictShadowed(
           S.shortcuts.commands["terminal.close"],
           S.shortcuts.scopes.terminal,
-        )}</span></p>`,
+        )}</p>`,
       ),
     ).toBe(1);
+  });
+
+  it("keeps the room of the longest warning in every row, in both dictionaries", () => {
+    for (const dict of [zh, en]) {
+      setActiveStrings(dict);
+      const kept = [...render().matchAll(/data-room="([^"]*)"/g)].map((m) => m[1]!.length);
+      expect(kept).toHaveLength(SHORTCUT_COMMANDS.length);
+      const names = Object.values(dict.shortcuts.commands);
+      const said = names.flatMap((name) => [
+        dict.shortcuts.conflictWins(name),
+        dict.shortcuts.conflictLoses(name),
+      ]);
+      const longest = Math.max(...said.map((text) => text.length));
+      expect(Math.min(...kept)).toBeGreaterThanOrEqual(longest);
+    }
   });
 
   it("reports a same-scope clash on both rows", () => {
@@ -185,10 +199,10 @@ describe("ShortcutsSection", () => {
     expect(html).toContain(S.shortcuts.conflictLoses(S.shortcuts.commands["palette.toggle"]));
     // In the place of what each does, which goes on holding it: a line more, or one less, would move
     // every row under the pointer.
-    const unseen = (id: "terminal.toggle" | "palette.toggle" | "chat.new") =>
-      new RegExp(`class="[^"]*\\binvisible\\b[^"]*"[^>]*>${S.settingsPage.commandHints[id]}<`);
-    expect(html).toMatch(unseen("terminal.toggle"));
-    expect(html).toMatch(unseen("palette.toggle"));
-    expect(html).not.toMatch(unseen("chat.new"));
+    const room = (id: "terminal.toggle" | "palette.toggle" | "chat.new") =>
+      `data-room="${S.settingsPage.commandHints[id]}"`;
+    expect(html).toContain(room("terminal.toggle"));
+    expect(html).toContain(room("palette.toggle"));
+    expect(html).not.toContain(room("chat.new"));
   });
 });

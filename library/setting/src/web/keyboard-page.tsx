@@ -24,6 +24,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  cn,
 } from "@prismshadow/penguin-kit";
 import { RotateCcwIcon } from "kubai-icons-react/line";
 import { InfoIcon, TriangleAlertIcon } from "lucide-react";
@@ -127,6 +128,31 @@ function rowHint(
     : null;
 }
 
+/** The longest warning a row can carry (rowHint). */
+function longestWarning(): string {
+  return SHORTCUT_COMMANDS.flatMap(({ id, scope }) => {
+    const name = S.shortcuts.commands[id];
+    return [
+      S.shortcuts.conflictWins(name),
+      S.shortcuts.conflictLoses(name),
+      ...(scope === "global"
+        ? []
+        : [S.shortcuts.conflictShadowed(name, S.shortcuts.scopes[scope])]),
+    ];
+  }).reduce((a, b) => (b.length > a.length ? b : a));
+}
+
+/** The lines a sentence takes, kept free of it: nothing here to see, to read out or to find. */
+function Room({ of, className }: { of: string; className?: string }) {
+  return (
+    <ItemDescription
+      aria-hidden
+      data-room={of}
+      className={cn("invisible line-clamp-none before:content-[attr(data-room)]", className)}
+    />
+  );
+}
+
 /** The mark of a claim from outside the page: the warning triangle when the chord is dead here. */
 function ClaimGlyph({ attention }: { attention: boolean }) {
   return attention ? (
@@ -147,8 +173,7 @@ const EVEN_ROWS =
  * One row of keys: its icon, what they do, and the keys at the end, beside it in a narrow card too
  * and under it in a card under 20rem, where the name would no longer fit beside them.
  * Every row keeps the room of a name and one line under it (two in a narrow card, where that line
- * wraps), however long that line is, so a warning in its place moves nothing, and keys that stand
- * beside are at one pitch down the page.
+ * wraps), so keys that stand beside are at one pitch down the page.
  */
 function KeyRow({
   anchor,
@@ -193,6 +218,7 @@ function ShortcutRow({
   // The label's last word (a CJK label's last character) travels with the claim mark.
   const name = S.shortcuts.commands[cmd.id];
   const does = S.settingsPage.commandHints[cmd.id];
+  const warned = hint !== null && hint.mark === undefined;
   const cut = name.lastIndexOf(" ") + 1 || name.length - 1;
   const head = name.slice(0, cut);
   const tail = name.slice(cut);
@@ -262,25 +288,21 @@ function ShortcutRow({
           )}
         </span>
       </ItemTitle>
-      {hint === null || hint.mark !== undefined ? (
-        <ItemDescription>{does}</ItemDescription>
-      ) : (
-        // A warning stands in the place of what the command does and is held to the lines every row
-        // keeps room for, so no row moves under the pointer that has just set the key. A longer one
-        // is cut after the command it names, and whole in its tooltip.
-        <div className="grid *:col-start-1 *:row-start-1">
-          <ItemDescription className="invisible">{does}</ItemDescription>
-          <ItemDescription title={hint.text}>
-            <span className="line-clamp-2 @md:line-clamp-1">
-              <TriangleAlertIcon
-                aria-hidden
-                className="me-1 inline size-3.5 align-[-0.1875em] text-warning"
-              />
-              {hint.text}
-            </span>
+      {/* A warning stands in the place of what the command does. Both keep their lines whichever is
+          shown, and in every row, so none moves under the pointer that has just set a key. */}
+      <div className="grid *:col-start-1 *:row-start-1">
+        {warned ? <Room of={does} /> : <ItemDescription>{does}</ItemDescription>}
+        <Room of={longestWarning()} className="indent-4.5" />
+        {warned && (
+          <ItemDescription className="line-clamp-none">
+            <TriangleAlertIcon
+              aria-hidden
+              className="me-1 inline size-3.5 align-[-0.1875em] text-warning"
+            />
+            {hint.text}
           </ItemDescription>
-        </div>
-      )}
+        )}
+      </div>
     </KeyRow>
   );
 }
