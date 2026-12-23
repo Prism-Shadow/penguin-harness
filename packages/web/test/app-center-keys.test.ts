@@ -171,6 +171,21 @@ it("puts an app hidden out of a group of two back into it", async () => {
   expect(server.appCenterLayout()).toEqual(GROUPED);
 });
 
+it("has sent an Undo whole before the server answers the hiding", async () => {
+  await open(GROUPED);
+  const writes = () => server.requests().filter(({ method }) => method !== "GET").length;
+  const slow = server.holdNext(null, /\/beta\/app-center$/);
+  const before = writes();
+  await click(group());
+  await pressOn(card("beta"), "Delete");
+  await undo();
+  // The group let go and taken back, and the app shown again.
+  expect(writes() - before).toBe(3);
+  expect(server.appCenterLayout()).toEqual(GROUPED);
+  slow.release();
+  await settle();
+});
+
 it("leaves a system app where it is", async () => {
   await open();
   const system = document.querySelector<HTMLElement>('li[data-app^="system_agent/"]')!;

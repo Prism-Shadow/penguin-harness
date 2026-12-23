@@ -221,7 +221,15 @@ export function useAppCenter(
   const [error, setError] = useState<ReactNode>(null);
   /** Reads and writes so far: a read's answer applies only while nothing newer was asked. */
   const asked = useRef(0);
-  const writes = useRef(Promise.resolve());
+  /**
+   * The writes still without an answer: a read waits for them. A write itself waits for nothing
+   * (the server takes them in the order they come), so a page left right after an Undo has sent it.
+   */
+  const writes = useRef<Promise<unknown>>(Promise.resolve());
+  const sent = useCallback(<T>(write: Promise<T>): Promise<T> => {
+    writes.current = Promise.allSettled([writes.current, write]);
+    return write;
+  }, []);
 
   const load = useCallback(async () => {
     if (projectId === null) return;
@@ -331,16 +339,12 @@ export function useAppCenter(
       // A read already under way answers with the arrangement from before this one.
       const revision = ++asked.current;
       take({ ...shown.current, layout });
-      writes.current = writes.current.then(async () => {
-        try {
-          await api.putAppCenterLayout(projectId, layout);
-        } catch (err) {
-          toastApiError(err);
-          if (revision === asked.current) void load();
-        }
+      sent(api.putAppCenterLayout(projectId, layout)).catch((err: unknown) => {
+        toastApiError(err);
+        if (revision === asked.current) void load();
       });
     },
-    [projectId, load, take],
+    [projectId, load, take, sent],
   );
   const machineIds = useMemo(
     () => (machinesSettled && machineList !== null ? machines.map((m) => m.machineId) : null),
@@ -388,22 +392,17 @@ export function useAppCenter(
           asked.current++;
           take({ ...shown.current, shortcuts });
         }
-        const written = writes.current.then(() =>
-          api.setWorkbenchAppCenter(projectId, agentId, workbenchId, on, machineId ?? null),
-        );
-        writes.current = written.then(
-          () => undefined,
-          () => undefined,
-        );
         try {
-          await written;
+          await sent(
+            api.setWorkbenchAppCenter(projectId, agentId, workbenchId, on, machineId ?? null),
+          );
         } finally {
           refreshMachine(machineId);
         }
       };
       return { stored: show(false), undo: () => show(true) };
     },
-    [projectId, take, refreshMachine],
+    [projectId, take, sent, refreshMachine],
   );
 
   const located = machines.flatMap((machine) => machine.apps);
