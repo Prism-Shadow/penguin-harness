@@ -434,15 +434,6 @@ export function ActivityGroup({
     </TraceLine>
   );
 
-  // A row appended while the group is open arrives (row-arrivals.ts).
-  const rowsRef = useRef<HTMLDivElement>(null);
-  useRowArrivals(
-    rowsRef,
-    rows?.map((row) => row.key),
-    shown,
-    state === "running" || state === "waiting",
-  );
-
   // Defer instantiating collapsed step trees until this group has actually been opened once. Asked
   // above the early return: a group can gain or lose its steps while it stands (a compaction that is
   // stopped before it wrote anything), and React needs the same hooks in every render.
