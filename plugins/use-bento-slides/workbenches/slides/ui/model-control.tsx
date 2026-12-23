@@ -1,8 +1,19 @@
 import { createRoot } from "react-dom/client";
 import { useState } from "react";
-import { FormPicker, MenuSelectBody, ModelSelect } from "@prismshadow/penguin-ui";
+import {
+  FormPicker,
+  MenuSelectBody,
+  ModelSelect,
+  type ModelSelectMark,
+} from "@prismshadow/penguin-ui";
 
-export type Model = { provider: string; modelId: string; label?: string };
+export type Model = {
+  provider: string;
+  modelId: string;
+  label?: string;
+  /** The model's mark as the app's picker draws it; absent from an app older than the field. */
+  mark?: ModelSelectMark | null;
+};
 
 export function mountModelControl(element: HTMLElement, choose: () => void) {
   const root = createRoot(element);
@@ -19,6 +30,7 @@ export function mountModelControl(element: HTMLElement, choose: () => void) {
       <ModelSelect
         label={display}
         provider={model?.provider ?? null}
+        {...(model?.mark !== undefined && { mark: model.mark })}
         ariaLabel={name + " · " + display}
         tooltip={name + " · " + display}
         variant="form"

@@ -441,9 +441,14 @@ test("after a queued message is sent at once the view goes on with its answer", 
       await toggle.click();
       await page.waitForTimeout(600);
     } else if (round === 1) {
-      await page.locator("[data-pane] .pk-prompt-input").getByRole("combobox").first().click();
-      await page.waitForTimeout(300);
+      const list = page.getByRole("dialog", { name: "选择模型" });
+      await page
+        .locator('[data-pane] [data-slot="prompt-input-details"] button')
+        .filter({ hasText: MODEL.modelId })
+        .click();
+      await expect(list).toBeVisible();
       await page.keyboard.press("Escape");
+      await expect(list).toBeHidden();
     }
     await rows.first().getByRole("button", { name: "打断" }).click();
     await expect(rows).toHaveCount(0);
@@ -473,6 +478,8 @@ test('in a low window the "/" list scrolls, and the text and Send stay in view',
   const row = page.locator('[data-pane] [data-slot="prompt-input-details"]');
   const send = page.locator("[data-pane]").getByRole("button", { name: "发送", exact: true });
   await expect(list).toBeVisible();
+  // The Agent's skills are in it as well, and come after the commands.
+  await expect(list.getByText("/agent-evaluation", { exact: true })).toBeAttached();
   const whole = (await list.boundingBox()).height;
   for (let height = 720; height >= 344; height -= 8) {
     await page.setViewportSize({ width: 844, height });

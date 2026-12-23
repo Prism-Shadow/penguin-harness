@@ -30,13 +30,7 @@ import type {
   PluginModuleStatus,
 } from "@prismshadow/penguin-library-plugin/types";
 import { toastSuccess } from "@prismshadow/penguin-ui";
-import {
-  AnvilIcon,
-  BookOpenIcon,
-  FishingHookIcon,
-  PlugIcon,
-  SquareTerminalIcon,
-} from "lucide-react";
+import { BookOpenIcon, FishingHookIcon, PlugIcon, SquareTerminalIcon } from "lucide-react";
 import { Item, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "@prismshadow/penguin-kit";
 import { ConfirmDialog, type IconComponent } from "./kit-parts";
 import {
@@ -57,6 +51,8 @@ import {
   installOnAgent,
   stdioServers,
   toastModuleAsked,
+  TileIcon,
+  type TileIconSource,
   toastWriteError,
   uninstallFromAgent,
   AgentInstalls,
@@ -74,8 +70,13 @@ export function agentPluginTitle(entry: AgentPluginGroup, locale: "zh" | "en"): 
     : localizedText(locale, entry.plugin.title || entry.name, entry.plugin.titleZh);
 }
 
-/** The parts an uninstall removes, as its confirmation lists them: each kind's icon and line. */
-const partLines = (entry: AgentPluginGroup): Array<{ icon: IconComponent; line: string }> => [
+/**
+ * The parts an uninstall removes, as its confirmation lists them: each kind's icon (an app its own)
+ * and line.
+ */
+const partLines = (
+  entry: AgentPluginGroup,
+): Array<{ line: string; icon?: IconComponent; app?: TileIconSource }> => [
   ...entry.parts.skills.map((s) => ({
     icon: BookOpenIcon,
     line: S.agentPlugins.partSkill(s.name),
@@ -86,7 +87,7 @@ const partLines = (entry: AgentPluginGroup): Array<{ icon: IconComponent; line: 
   })),
   ...entry.parts.mcpServers.map((m) => ({ icon: PlugIcon, line: S.agentPlugins.partMcp(m.name) })),
   ...entry.parts.workbenches.map((w) => ({
-    icon: AnvilIcon,
+    app: { ...w, workbenchId: w.id, plugin: entry.name },
     line: S.agentPlugins.partWorkbench(w.id),
   })),
 ];
@@ -371,11 +372,18 @@ export function useAgentPluginActions({
               <p>{S.agentPlugins.uninstallBody(title, agentName)}</p>
               {/* What goes, as the kit's delete-impact block lists it. */}
               <ItemGroup aria-label={title} className="rounded-lg border bg-muted/50 p-1">
-                {partLines(entry).map(({ icon: Icon, line }) => (
+                {partLines(entry).map(({ icon: Icon, app, line }) => (
                   <Item key={line} size="xs" className="px-2">
-                    <ItemMedia variant="icon">
-                      <Icon aria-hidden />
-                    </ItemMedia>
+                    {Icon !== undefined && (
+                      <ItemMedia variant="icon">
+                        <Icon aria-hidden />
+                      </ItemMedia>
+                    )}
+                    {app !== undefined && (
+                      <ItemMedia className="-mx-px">
+                        <TileIcon shortcut={app} size={20} />
+                      </ItemMedia>
+                    )}
                     <ItemContent>
                       <ItemTitle className="font-normal">{line}</ItemTitle>
                     </ItemContent>

@@ -76,7 +76,10 @@ export function managerCandidates<T extends { agentId: string; reportsTo: string
   return employees.filter((e) => !excluded.has(e.agentId));
 }
 
-/** Card box (px). Fixed so the layout is text-free; the card fits name + title, state + workspace + spend, and a ratio bar. */
+/**
+ * Card box (px) at the middle text size. Fixed so the layout needs no measuring; the card fits
+ * name, title and the line with state and spend, and grows with the text size (`text`).
+ */
 export const CHART_NODE_W = 240;
 export const CHART_NODE_H = 92;
 /** Between sibling cards, and between one generation's bottom and the next one's top. */
@@ -86,7 +89,7 @@ export const CHART_GAP_Y = 64;
 export const CHART_PAD = 16;
 /** Corner radius of a connector's two elbows (shrinks when the horizontal run is shorter). */
 export const CHART_EDGE_RADIUS = 8;
-/** Room above the detached row for its label. */
+/** Room above the detached row for its label, at the middle text size. */
 export const CHART_DETACHED_LABEL_H = 24;
 
 export interface OrgTreeNode extends ChartTreeNode {
@@ -113,6 +116,15 @@ export interface OrgTreeLayout {
   detached: string[];
   /** The detached row's top edge; null without one. */
   detachedTop: number | null;
+  /** The room above that edge for the row's label. */
+  detachedLabelH: number;
+  /** Every card's box. */
+  card: ChartCardSize;
+}
+
+export interface ChartCardSize {
+  width: number;
+  height: number;
 }
 
 /** An orthogonal connector with rounded elbows: down from (x1, y1) to the rail, along it, down to (x2, y2). */
@@ -137,12 +149,17 @@ export function connectorPath(
  * wide as its children's bands plus the gaps between them. Then positions: children are
  * placed left to right inside the parent's band, and the parent's x is the midpoint of its
  * first and last child's, so its stem meets the rail in the middle. The tree and the
- * detached row are each centred on the wider of the two.
+ * detached row are each centred on the wider of the two. `text` is the text size as a share of
+ * the middle one: the cards and the label grow with the words they hold, the gaps do not.
  */
 export function layoutOrgTree(
   employees: ReadonlyArray<{ agentId: string; reportsTo: string | null }>,
   ceoAgentId: string,
+  text = 1,
 ): OrgTreeLayout {
+  const cardW = Math.round(CHART_NODE_W * text);
+  const cardH = Math.ceil(CHART_NODE_H * text);
+  const labelH = Math.ceil(CHART_DETACHED_LABEL_H * text);
   const { nodes, detached } = buildChartTree(employees, ceoAgentId);
   const childrenOf = new Map<string, ChartTreeNode[]>();
   for (const n of nodes) {
@@ -157,7 +174,7 @@ export function layoutOrgTree(
     const kids = childrenOf.get(node.id) ?? [];
     const band =
       kids.length === 0
-        ? CHART_NODE_W
+        ? cardW
         : kids.reduce((acc, k) => acc + measure(k), 0) + (kids.length - 1) * CHART_GAP_X;
     bandOf.set(node.id, band);
     return band;
@@ -165,12 +182,10 @@ export function layoutOrgTree(
   const root = nodes.find((n) => n.parentId === null);
   const treeW = root === undefined ? 0 : measure(root);
   const maxDepth = nodes.reduce((acc, n) => Math.max(acc, n.depth), 0);
-  const treeH = root === undefined ? 0 : (maxDepth + 1) * CHART_NODE_H + maxDepth * CHART_GAP_Y;
+  const treeH = root === undefined ? 0 : (maxDepth + 1) * cardH + maxDepth * CHART_GAP_Y;
 
   const rowW =
-    detached.length === 0
-      ? 0
-      : detached.length * CHART_NODE_W + (detached.length - 1) * CHART_GAP_X;
+    detached.length === 0 ? 0 : detached.length * cardW + (detached.length - 1) * CHART_GAP_X;
   const innerW = Math.max(treeW, rowW);
   const treeLeft = CHART_PAD + (innerW - treeW) / 2;
   const rowLeft = CHART_PAD + (innerW - rowW) / 2;
@@ -194,14 +209,12 @@ export function layoutOrgTree(
   if (root !== undefined) place(root, treeLeft);
 
   const detachedTop =
-    detached.length === 0
-      ? null
-      : CHART_PAD + treeH + (treeH > 0 ? CHART_GAP_Y : 0) + CHART_DETACHED_LABEL_H;
+    detached.length === 0 ? null : CHART_PAD + treeH + (treeH > 0 ? CHART_GAP_Y : 0) + labelH;
 
   const placed: OrgTreeNode[] = nodes.map((node) => ({
     ...node,
     x: Math.round(xOf.get(node.id) ?? treeLeft),
-    y: CHART_PAD + node.depth * (CHART_NODE_H + CHART_GAP_Y),
+    y: CHART_PAD + node.depth * (cardH + CHART_GAP_Y),
     detached: false,
   }));
   detached.forEach((id, i) => {
@@ -209,7 +222,7 @@ export function layoutOrgTree(
       id,
       parentId: null,
       depth: maxDepth + 1,
-      x: Math.round(rowLeft + i * (CHART_NODE_W + CHART_GAP_X)),
+      x: Math.round(rowLeft + i * (cardW + CHART_GAP_X)),
       y: detachedTop!,
       detached: true,
     });
@@ -221,9 +234,9 @@ export function layoutOrgTree(
     if (p.parentId === null) continue;
     const from = byId.get(p.parentId);
     if (!from) continue;
-    const x1 = from.x + CHART_NODE_W / 2;
-    const y1 = from.y + CHART_NODE_H;
-    const x2 = p.x + CHART_NODE_W / 2;
+    const x1 = from.x + cardW / 2;
+    const y1 = from.y + cardH;
+    const x2 = p.x + cardW / 2;
     const y2 = p.y;
     edges.push({
       fromId: from.id,
@@ -232,7 +245,7 @@ export function layoutOrgTree(
     });
   }
 
-  const bottom = detachedTop === null ? CHART_PAD + treeH : detachedTop + CHART_NODE_H;
+  const bottom = detachedTop === null ? CHART_PAD + treeH : detachedTop + cardH;
   return {
     width: innerW + CHART_PAD * 2,
     height: (innerW === 0 ? 0 : bottom) + CHART_PAD,
@@ -240,6 +253,8 @@ export function layoutOrgTree(
     edges,
     detached,
     detachedTop,
+    detachedLabelH: labelH,
+    card: { width: cardW, height: cardH },
   };
 }
 
@@ -265,12 +280,12 @@ interface ChartView {
 export function chartOpeningView(
   fit: ChartView,
   frame: { width: number; height: number },
-  layout: Pick<OrgTreeLayout, "width" | "height" | "nodes">,
+  layout: Pick<OrgTreeLayout, "width" | "height" | "nodes" | "card">,
 ): ChartView {
   if (fit.scale >= CHART_READABLE_SCALE || !(layout.width > 0) || !(frame.width > 0)) return fit;
   const scale = CHART_READABLE_SCALE;
   const root = layout.nodes.find((n) => n.parentId === null && !n.detached);
-  const centreX = root === undefined ? layout.width / 2 : root.x + CHART_NODE_W / 2;
+  const centreX = root === undefined ? layout.width / 2 : root.x + layout.card.width / 2;
   return {
     scale,
     x: frame.width / 2 - centreX * scale,
@@ -296,7 +311,7 @@ export interface ChartClippedSides {
 
 /** The cards' extent under `view` against the frame; half a pixel of slack for rounding. */
 export function chartClippedSides(
-  nodes: ReadonlyArray<Pick<OrgTreeNode, "x" | "y">>,
+  { nodes, card }: Pick<OrgTreeLayout, "nodes" | "card">,
   view: ChartView,
   frame: { width: number; height: number },
 ): ChartClippedSides {
@@ -310,8 +325,8 @@ export function chartClippedSides(
   for (const n of nodes) {
     minX = Math.min(minX, n.x);
     minY = Math.min(minY, n.y);
-    maxX = Math.max(maxX, n.x + CHART_NODE_W);
-    maxY = Math.max(maxY, n.y + CHART_NODE_H);
+    maxX = Math.max(maxX, n.x + card.width);
+    maxY = Math.max(maxY, n.y + card.height);
   }
   const slack = 0.5;
   return {

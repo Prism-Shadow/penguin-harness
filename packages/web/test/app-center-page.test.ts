@@ -342,10 +342,15 @@ it("draws a declared Lucide icon white on its hue's tile, and the default app ic
   expect(tile("ghost").querySelector("svg")!.classList.contains("lucide-app-window")).toBe(true);
   expect(tile("ghost").style.background).toMatch(/^var\(--app-tile-[a-z]+\)$/);
   // A monochrome SVG is its mark, white on a tile; a raster icon and none wear the default app icon.
-  expect(tile("mono").querySelector<HTMLElement>("span.bg-current")!.style.mask).toContain(
+  expect(tile("mono").querySelector<HTMLElement>(":scope > span")!.style.mask).toContain(
     "/api/icon.svg",
   );
   for (const id of ["photo", "plain"]) expect(art(id)).toMatch(/default\.white\.svg/);
+  // One that does not load gives way to the default app icon, not to an empty tile.
+  await run(async () => {
+    tile("mono").querySelector("img")!.dispatchEvent(new Event("error"));
+  });
+  expect(art("mono")).toMatch(/default\.white\.svg/);
   // Never the app's own raster, never a letter.
   expect(document.querySelector('img[src*="icon.png"]')).toBeNull();
   expect(tile("plain").textContent).toBe("");

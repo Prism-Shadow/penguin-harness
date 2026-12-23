@@ -32,10 +32,25 @@ describe("click targets of 24px", () => {
     expect(rule(".pk-floating-ball-tuck")).toContain(" min-h-[24px] min-w-[24px] ")
   })
 
+  // At size-5 they are drawn 22.4px; between two of them stand 9px, so neither reaches the other.
+  it("lays a 24px square around the middle of a sidebar row's and a group's action", () => {
+    const source = readFileSync(fileURLToPath(new URL("../src/components/sidebar.tsx", import.meta.url)), "utf8")
+    for (const action of ["menu", "group"]) {
+      expect(source).toMatch(new RegExp(`"pk-sidebar-${action}-action [^"]* (?:md:)?after:inset-\\[calc\\(50%-12px\\)\\]`))
+    }
+  })
+
   // What a press there does is ui-gallery/e2e/click-targets.spec.mjs.
   it("ends a switch's click area at the usual gap to its neighbour, a small one's at a tight row's", () => {
     const source = readFileSync(fileURLToPath(new URL("../src/components/switch.tsx", import.meta.url)), "utf8")
     expect(source).toContain(" after:-inset-2 data-[size=sm]:after:-inset-x-1 ")
     expect(rule(".pk-permission-rule-actions")).toContain("gap-1;")
   })
+})
+
+// The sidebar's border faded into the page as the pointer reached it, at 1.2:1 to its own rest.
+it("lights the sidebar's edge under the pointer as the dock's", () => {
+  const light = " hover:after:bg-ring/60 "
+  expect(rule(".pk-sidebar-resize-handle")).toContain(light)
+  expect(rule(".pk-dock-resize-handle")).toContain(light)
 })

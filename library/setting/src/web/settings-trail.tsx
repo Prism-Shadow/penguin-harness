@@ -3,6 +3,8 @@
  * The sub-page's top (settings-heroes.tsx) says its name, which only the page knows (a plugin's
  * comes with the plugin library), and it is drawn in the bar the route keeps for it; so the page's
  * own top is the same height on every page, with or without a trail.
+ *
+ * What acts on a whole page (Appearance's way back) stands at the other end of that bar.
  */
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -38,4 +40,10 @@ export function SettingsTrail({ title }: { title: ReactNode }) {
     </Breadcrumb>,
     at.slot,
   );
+}
+
+/** Actions on the whole page, at the end of the pane's top bar; nothing outside the Settings route. */
+export function SettingsActions({ children }: { children: ReactNode }) {
+  const slot = useSettingsNavigation()?.actions ?? null;
+  return slot === null ? null : createPortal(children, slot);
 }

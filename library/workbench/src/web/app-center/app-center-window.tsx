@@ -168,9 +168,9 @@ function AgentWorkbenchWindow(props: WindowProps) {
         <Tabs
           value={shown.key}
           onValueChange={(key) => setPicked(key as string)}
-          className="shrink-0 overflow-x-auto px-3"
+          className="shrink-0 px-3"
         >
-          <TabsList variant="line" aria-label={props.title}>
+          <TabsList variant="line" overflow="menu" aria-label={props.title}>
             {pages.map((page) => (
               <TabsTrigger key={page.key} value={page.key}>
                 {localizedText(locale, page.title, page.titleZh)}

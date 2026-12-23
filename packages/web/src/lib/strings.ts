@@ -887,12 +887,7 @@ export const zh = {
       password: "修改后，下次登录要用新密码。",
       signOut: "退出后，要用用户名和密码重新登录。",
       language: "界面文字的语言；跟随系统时用浏览器或系统的语言。",
-      colorMode: "跟随系统时随系统的浅色或深色外观切换。",
-      textSize: "整个界面的文字一起放大或缩小。",
       resetShortcuts: "你改过的快捷键都回到默认的按键。",
-      fontLatin: "英文字母和数字使用的字体。",
-      fontCjk: "中文使用的字体。",
-      terminalTheme: "跟随主题时随应用的明暗变化；也可以固定为浅色或深色。",
       proxyAddress: "形如 http://127.0.0.1:7890；留空则跟随系统代理。",
       proxyForApp: "服务端自己的出站请求走代理，例如调用模型和下载插件。",
       proxyForAgent: "Agent 运行的命令会带上 HTTP(S)_PROXY 环境变量。",
@@ -939,7 +934,7 @@ export const zh = {
     /** Agent sandbox: the card of backend pages. */
     sandboxBackends: "沙箱后端",
     /** Users & organization: where each person turns company mode on for themselves. */
-    companyPersonalNote: "开放后，每个人在「通用」里决定自己的侧栏是否出现公司模式。",
+    companyPersonalNote: "开放后，每个人在「通用」里决定自己的账户菜单是否提供公司模式。",
     categories: {
       account: {
         title: "账户",
@@ -955,7 +950,7 @@ export const zh = {
       },
       general: {
         title: "通用",
-        description: "界面语言、对话的显示方式，以及侧栏是否出现公司模式。",
+        description: "界面语言、对话的显示方式，以及账户菜单是否提供公司模式。",
       },
       appearance: {
         title: "外观",
@@ -1274,7 +1269,6 @@ export const zh = {
       replace: "更换图片",
       remove: "移除",
       loading: "正在读取…",
-      preview: "背景预览",
       transparency: "图片透明度",
       mode: "显示方式",
       modes: { cover: "铺满", contain: "适应", tile: "平铺", original: "不缩放" },
@@ -1294,7 +1288,20 @@ export const zh = {
       readError: "无法读取这张图片，或处理后仍过大。请换一张较小的图片。",
       storageError: "无法保存背景设置，请检查此浏览器的本地存储空间或权限。",
     },
-    themeInfo: "应用的整体风格：布局、线条、字体与动效随之改变，内容与其他设置不受影响。",
+    /** Appearance: the picture of a conversation the page keeps at its top, in the current look. */
+    preview: {
+      title: "预览",
+      /** What the picture shows, for a reader who does not see it. */
+      describe: (look: { theme: string; dark: boolean; accent: string; size: string }): string =>
+        `对话预览：主题「${look.theme}」，${look.dark ? "深色" : "浅色"}，强调色「${look.accent}」，字号${look.size}`,
+      chats: ["安装说明", "版本说明 0.3", "整理依赖"],
+      message: "安装步骤改用 Homebrew",
+      reply: "改好了，旧的 `npm` 步骤已删除。",
+      comment: "安装",
+    },
+    /** Appearance: puts back everything changed since the page was opened. */
+    undoChanges: "撤销改动",
+    undoFailed: "无法撤销改动，请检查此浏览器的本地存储空间或权限。",
     /** Display names of the built-in themes, keyed by their ids. */
     themeNames: { github: "朴素", modern: "白领", geek: "极客", doodle: "卡通" },
     /** The theme row's line while the chosen imported pack's stylesheet has not loaded. */
@@ -1303,6 +1310,9 @@ export const zh = {
     /** Settings → Appearance, the theme-pack group: every pack this server offers. */
     themePacks: {
       title: "主题包",
+      /** The row that opens the packs' own page, as an admin and as a member may use it. */
+      manage: "导入、导出与移除",
+      view: "查看与导出",
       versionLabel: (version: string) => `v${version}`,
       /** What a pack builds on: Frost itself, a pack on Frost, a pack on the foundation alone. */
       base: { root: "基准", modern: "基于白领", foundation: "独立" },
@@ -1346,19 +1356,20 @@ export const zh = {
     themeDark: "深色",
     followSystem: "跟随系统",
     terminalTheme: "终端主题",
-    followAppTheme: "跟随主题",
+    terminalThemeInfo: "与应用的明暗分开设置。",
+    followAppTheme: "随应用",
     langZh: "中文",
     langEn: "English",
     fontSize: "字号",
     textSizeNames: { xs: "特小", s: "小", m: "中", l: "大", xl: "特大" },
     fonts: "字体",
-    fontsInfo: "英文与中文各自的字体，默认随主题；代码与等宽文字始终使用主题的等宽字体。",
-    fontLatin: "英文",
-    fontCjk: "中文",
+    fontLatin: "英文字体",
+    fontLatinInfo: "代码始终用主题的等宽字体。",
+    fontCjk: "中文字体",
     fontFollowTheme: "随主题",
     fontSystem: "系统字体",
     accent: "强调色",
-    accentInfo: "每个主题有自己的一组强调色；换主题后，新主题没有的颜色暂时按「随主题」显示。",
+    accentInfo: "用在按钮、开关、菜单高亮和文字选区。",
     launcher: "快捷方式悬浮球",
     launcherInfo: "对话右缘的圆形按钮，提供各面板和终端的快捷入口。",
     toolAliases: "工具短名",
@@ -1389,7 +1400,7 @@ export const zh = {
     companyModeTitle: "公司模式",
     companyModePersonal: "公司模式",
     companyModePersonalInfo:
-      "只决定你的侧栏是否出现公司模式；关闭后组织照常运转。管理员在「用户与组织」中为整个服务端开放公司模式。",
+      "打开后，账户菜单的「工作模式」里多一项「公司」；关闭后组织照常运转。管理员在「用户与组织」中为整个服务端开放公司模式。",
     companyModeServer: "启用公司模式",
     /** Asked before the master switch goes off (turning it on does not ask). */
     companyModeOffTitle: "关闭公司模式",
@@ -1887,7 +1898,7 @@ export const zh = {
     aiCreateExamples: {
       board: {
         label: "每日待办看板",
-        description: "按状态分列的卡片，可新增、拖动与删除",
+        description: "按状态分列，可新增、拖动与删除",
         prompt:
           "做一个每日待办看板：按「待办 / 进行中 / 已完成」三列放卡片，可以新增、拖动和删除，数据保存在工作台里。",
       },
@@ -2176,7 +2187,9 @@ export const zh = {
    * button (`scopeThisRegion`).
    */
   find: {
-    placeholder: "在当前区域查找…",
+    /** The field's hint, short enough for a phone: the search is limited to one region, or not. */
+    placeholder: "在此处查找…",
+    placeholderAll: "查找…",
     next: "下一个",
     prev: "上一个",
     close: "关闭",
@@ -2658,14 +2671,14 @@ export const zh = {
       {
         key: "jotting",
         label: "随记 Agent",
-        description: "零碎想法整理成一套 Markdown 文件体系",
+        description: "零碎想法整理成 Markdown 文件",
         prompt:
           "创建一个随记 Agent：我会不断向它发送零碎的想法和只言片语，它要在工作区里把这些内容整理成一套 Markdown 文件体系（按主题建文件、维护一个索引文件、合并重复内容、保留时间线），每次收到内容后回复归档到了哪个文件。",
       },
       {
         key: "finance",
         label: "金融 Copilot",
-        description: "财报、行情与新闻的基本面与估值分析",
+        description: "分析财报、行情、新闻与估值",
         prompt:
           "创建一个金融 Copilot Agent：能读取我提供的财报、行情数据与新闻链接，做基本面与估值分析，用表格与要点输出结论，标注不确定性与数据来源，不给出直接的买卖建议。",
       },
@@ -2686,7 +2699,7 @@ export const zh = {
       {
         key: "report-writer",
         label: "报告写作 Agent",
-        description: "零散材料整理成结构化报告；id 为 report-writer",
+        description: "零散材料成报告；id 为 report-writer",
         prompt:
           "创建一个报告写作 Agent，agent id 用 report-writer：擅长把零散材料整理成结构化的商业或技术报告（摘要、背景、分析、结论与建议），产出 Markdown 文件，并附一份写作检查清单。",
       },
@@ -4003,7 +4016,7 @@ export const zh = {
     showAll: "显示全部",
     /** 删除确认里说明会失去什么。 */
     deleteBody: "任务文件会被删除，之后不再触发。此操作无法撤销。",
-    /** 建议行的按钮：带着这条建议的提示词打开 AI 创建对话框。 */
+    /** 建议卡片的读屏名称的开头（「使用: 每日简报」）：按下即带着这条建议的提示词打开 AI 创建对话框。 */
     useSuggestion: "使用",
     /** The panel's body on the draft page, where no Session exists yet. */
     panelDraftEmpty: "发送第一条消息后即可为这段对话安排定时任务",
@@ -7097,8 +7110,6 @@ export const zh = {
     showWaiting: "查看子 Agent 的审批请求",
     /** The menu that names the subagents where the panel is too low for the call graph. */
     chooseAgent: "子 Agent",
-    /** The child's session record no longer exists and could not be revived. */
-    subagentGone: "该子 Agent 的对话已不存在，无法恢复",
   },
 
   files: {
@@ -8365,6 +8376,8 @@ export const zh = {
       file_not_found: "该文件已不存在。",
       not_pending: "该插话已随本轮送达模型，无法撤回。",
       follow_up_started: "该跟进消息已开始发送，无法撤回。",
+      subagent_gone: "该子 Agent 的对话已不存在，无法恢复。",
+      subagent_busy: "该子 Agent 现在不能接收消息，请稍后再发。",
       file_too_large: "文件过大。",
       too_many_files: "一条消息附加的文件过多。",
       payload_too_large: "请求体过大。",

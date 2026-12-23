@@ -17,6 +17,7 @@ import {
   isDesktopShellWindow,
   offersChangePassword,
   settingsPath,
+  type PluginIconSource,
   type SettingsCategoryKey,
   type SettingsViewer,
   type Strings,
@@ -63,6 +64,8 @@ export interface SearchRow {
   within?: Named;
   /** Its drawing in the results, where it is not the category's. */
   icon?: string;
+  /** The plugin it belongs to, whose icon it wears. */
+  plugin?: PluginIconSource;
   /** Other words for it, in either language. */
   also?: readonly string[];
   /** The row's own rule, beyond its category's. */
@@ -314,6 +317,8 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
   {
     id: "theme-packs",
     category: "appearance",
+    sub: ["theme-packs"],
+    anchor: null,
     label: (d) => d.settings.themePacks.title,
     also: ["主题包", "theme pack"],
   },
