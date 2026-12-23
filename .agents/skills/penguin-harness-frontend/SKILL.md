@@ -182,8 +182,9 @@ before any request. The helpers decide, so a call site never does:
 
 - **Every frame's own work fits in 3 ms, with the animations kept.** Never drop or shorten a motion to win
   time: make its frames cheaper. Measure with a long conversation and a full list, not an empty account.
-- What follows the hand (a scroll, a drag, a resize, typing) renders no React per frame. Write a
-  `transform` or an attribute on the element, and read the layout before you write it.
+- What follows the hand (a scroll, a drag, a resize) renders no React per frame. Write a `transform` or
+  an attribute on the element, and read the layout before you write it.
+- A key press renders the field and what shows its value, never the list or the conversation beside it.
 - A change renders only what shows it. Setting a value to what it already is, or a refetch that returns
   the same, renders nothing.
 - A long list draws what is in view: `content-visibility` with the height its rows will have
