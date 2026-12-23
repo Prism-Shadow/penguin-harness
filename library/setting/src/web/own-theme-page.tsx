@@ -5,7 +5,7 @@
  * goes back to what it wore when the reader leaves without saving. Every row that differs from the
  * base has its own way back.
  */
-import { useEffect, useId, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import {
   Button,
@@ -248,9 +248,11 @@ export function OwnThemePage() {
         </div>
       </SettingsActions>
       {/* Colours nobody could read show here alone; the page keeps the base's. */}
-      <div className="contents" {...(unread !== null ? { style: unread as CSSProperties } : {})}>
-        <AppearancePreview label={words.preview(baseName)} stage={NO_STAGE} />
-      </div>
+      <AppearancePreview
+        label={words.preview(baseName)}
+        stage={NO_STAGE}
+        values={unread ?? undefined}
+      />
       {full && (
         <p role="status" className="text-sm text-muted-foreground">
           {words.full(OWN_THEMES_MAX)}

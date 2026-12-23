@@ -15,7 +15,7 @@
  * being dragged the picture alone is drawn at the new size (`zoom`). What it holds goes by the
  * room it has at that size, so letting go, when the page takes the size over, changes nothing in it.
  */
-import { memo, useEffect, useRef, useState, type RefObject } from "react";
+import { memo, useEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import {
   Bubble,
   BubbleContent,
@@ -73,11 +73,40 @@ function useStuck() {
 /** How far down the window's picture the preview looks, by the picture's own alignment. */
 const PART: Readonly<Record<string, string>> = { top: "0%", center: "50%", bottom: "100%" };
 
+/**
+ * The kit's tokens take the theme's values on the root (its theme-pack.css), so values of the
+ * picture's own have to be taken again here: those that the exchange is drawn with.
+ */
+const KIT_TOKENS: Readonly<Record<string, string>> = {
+  "--chrome": "var(--ui-shell-field)",
+  "--background": "var(--ui-shell-main-bg)",
+  "--foreground": "var(--ui-fg)",
+  "--surface": "var(--ui-inset)",
+  "--card": "var(--ui-surface)",
+  "--primary": "var(--ui-accent)",
+  "--primary-foreground": "var(--ui-accent-fg)",
+  "--secondary": "var(--ui-surface-muted)",
+  "--secondary-foreground": "var(--ui-fg)",
+  "--muted": "var(--ui-surface-muted)",
+  "--muted-foreground": "var(--ui-fg-muted)",
+  "--border": "var(--ui-line)",
+  "--input": "var(--ui-line-emphasis)",
+  "--sidebar": "var(--chrome)",
+  "--sidebar-foreground": "var(--ui-fg)",
+  "--sidebar-muted-foreground": "var(--ui-fg-muted)",
+  "--sidebar-accent-foreground": "var(--ui-fg)",
+  "--code-string": "var(--ui-tone-info-fg)",
+  "--code-comment": "var(--muted-foreground)",
+};
+
 export function AppearancePreview({
   label,
   stage,
+  values,
 }: {
   label: string;
+  /** A theme's `--ui-*` values that the picture alone wears. */
+  values?: Readonly<Record<string, string>> | undefined;
   /** What the window is drawn on. While the text size is dragged, the page sets its `zoom`. */
   stage: RefObject<HTMLDivElement | null>;
 }) {
@@ -97,8 +126,9 @@ export function AppearancePreview({
       <Ground stuck={stuck} />
       <div
         inert
+        {...(values !== undefined ? { style: { ...values, ...KIT_TOKENS } as CSSProperties } : {})}
         className={cn(
-          "relative isolate h-[232px] overflow-hidden rounded-xl bg-chrome ring-1 ring-foreground/10 [contain:layout_paint] @[560px]:h-[288px]",
+          "text-foreground relative isolate h-[232px] overflow-hidden rounded-xl bg-chrome ring-1 ring-foreground/10 [contain:layout_paint] @[560px]:h-[288px]",
           // Pinned it lies over the rows that pass under it; at rest it lies on the page.
           "transition-shadow duration-(--duration-state) ease-(--ease-out)",
           "[@media(min-height:640px)]:group-data-stuck/preview:shadow-16",
