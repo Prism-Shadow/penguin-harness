@@ -160,7 +160,7 @@ for (const width of [1280, 375]) {
   });
 }
 
-test("a conversation's terminal fills the page in its dock and Back restores the source", async ({
+test("a conversation's terminal fills the page in its dock and goes back to its place", async ({
   page,
 }) => {
   const [owner] = await start(page, "tool_maximize");
@@ -168,14 +168,16 @@ test("a conversation's terminal fills the page in its dock and Back restores the
   const chat = slot(page, owner);
   await chat.getByRole("button", { name: "Shortcuts", exact: true }).click();
   await page.getByTestId("dock-launcher-open-terminal").click();
-  const source = new URL(page.url());
+  await expect(page).toHaveURL(/\/session-tools\/terminal\?/);
+  const source = page.url();
   const dock = page.getByTestId("dock").filter({ visible: true });
   await dock.getByTestId("dock-fullscreen").click();
   await expect(dock).toHaveAttribute("data-fullscreen", "full");
   expect(new URL(page.url()).searchParams.get("session")).toBe(owner.slice(5));
-  await page.goBack();
-  await expect(page).toHaveURL(source.href);
+  await dock.getByTestId("dock-fullscreen").click();
   await expect(dock).not.toHaveAttribute("data-fullscreen");
+  await expect(chat.getByPlaceholder(/Type a message/)).toBeVisible();
+  await expect(page).toHaveURL(source);
 });
 
 test("a workbench shares the session viewport and its iframe survives changing pages", async ({
