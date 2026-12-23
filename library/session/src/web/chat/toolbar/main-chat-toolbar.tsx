@@ -72,12 +72,14 @@ const BAR =
 // moves for it. The first line keeps the bar's height; the find takes a second one under it, the
 // title's place from 48rem, and from 56rem the room beside the title. The run state stands at every
 // width: where the title gives its place up, only the state is left of its block (`contents`).
-// Beside the folded sidebar the title keeps the room it is drawn back into, and nothing more.
+// Beside the folded sidebar the title has more room and keeps it, and this bar is wider by that:
+// from which width the find shares the line there is said with the bar's own rules
+// (window-chrome.css).
 const FIND_TITLE =
-  "group-data-find-open/session-toolbar:min-h-[calc(var(--pane-header-height)-1px)] group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:grow-0 group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:in-[.ui-shell:not([data-page-beside=rail])]:contents group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:in-[.ui-shell:not([data-page-beside=rail])]:[&>h1]:sr-only";
+  "group-data-find-open/session-toolbar:min-h-[calc(var(--pane-header-height)-1px)] group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:in-[.ui-shell:not([data-page-beside=rail])]:contents group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:in-[.ui-shell:not([data-page-beside=rail])]:[&>h1]:sr-only";
 // That second line starts at the page's own edge, not after what stands on the first alone
 // (`--trigger-room`): on a phone the sidebar's trigger with its count, beside the folded sidebar
-// the room the title is drawn back into. There it is the first line on the card (`--find-room`).
+// the window's buttons. There it is the first line on the card (`--find-room`).
 const FIND_SLOT =
   "hidden min-w-0 group-data-find-open/session-toolbar:flex order-1 ms-[calc(-1*var(--trigger-room,0px))] w-[calc(100%+var(--trigger-room,0px))] pt-(--find-room,0px) pb-2 @min-[48rem]/session-toolbar:order-none @min-[48rem]/session-toolbar:ms-0 @min-[48rem]/session-toolbar:w-auto @min-[48rem]/session-toolbar:flex-1 @min-[48rem]/session-toolbar:py-0 @min-[56rem]/session-toolbar:max-w-[34rem] @min-[56rem]/session-toolbar:flex-[1.5]";
 
@@ -127,10 +129,14 @@ export function renderMainChatToolbar(scope: MainChatView) {
           </ChatHeaderContent>
           <FindSlot className={FIND_SLOT} />
           <ChatHeaderActions>
+            {/* Details entry: the stats are the trigger (main-session-details). Before the buttons, so
+                that a figure that arrives or gains a digit moves none of them. */}
+            {renderMainSessionDetails(scope)}
             {/* Conversation index fallback: exactly when the gutter tick rail can't show
                 (phones without a hover pointer; a desktop window whose gutter a docked panel
-                ate) the index moves up here as a menu, so navigation stays reachable. It comes
-                and goes with the room, so it stands before the others and moves none of them. */}
+                ate) the index moves up here as a menu, so navigation stays reachable. After the
+                stats: on a first visit the cost comes later than the messages, and in a narrow
+                window it would push this button aside. */}
             {!railFit.shown && (
               <OutlineMenuButton
                 entries={outline}
@@ -139,9 +145,6 @@ export function renderMainChatToolbar(scope: MainChatView) {
                 running={stream.taskState !== "idle"}
               />
             )}
-            {/* Details entry: the stats are the trigger (main-session-details). Before the toggles, so
-                that a figure that arrives or gains a digit moves no button. */}
-            {renderMainSessionDetails(scope)}
             {/* Panel switcher: the two dock toggles, bound to the dock store; this page only
                 feeds the mark of a subagent that waits. */}
             <DockToggles agents={subagentQuestions} />

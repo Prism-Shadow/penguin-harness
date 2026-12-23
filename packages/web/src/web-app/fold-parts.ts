@@ -31,8 +31,7 @@ function lengthsOf(card: HTMLElement): Lengths {
 function ways({ open, rail, stop, gap }: Lengths): [selector: string, path: Path][] {
   const edge = (fold: number) => rail + (open - rail) * fold;
   /** The row starts at the open sidebar's edge or at its buttons' end; a title in it goes back. */
-  const back = (fold: number) => Math.max(open, stop) - Math.max(edge(fold), stop);
-  const title = (fold: number) => `${-back(fold)}px`;
+  const title = (fold: number) => `${Math.max(edge(fold), stop) - Math.max(open, stop)}px`;
   const titleBends = [(stop - rail) / (open - rail)];
   return [
     [".pk-sidebar-container", { at: (fold) => ({ width: `${edge(fold)}px` }) }],
@@ -76,10 +75,6 @@ function ways({ open, rail, stop, gap }: Lengths): [selector: string, path: Path
     [
       "[data-fold-title]",
       { at: (fold) => ({ marginInlineStart: title(fold) }), bends: titleBends },
-    ],
-    [
-      '[data-fold-title][data-slot="chat-header-content"]',
-      { at: (fold) => ({ flexBasis: `${back(fold)}px` }), bends: titleBends },
     ],
     [
       '.pk-page-bar-row:not(:empty), [data-top-row]:not([data-top-row="blank"])',

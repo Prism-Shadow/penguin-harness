@@ -151,15 +151,17 @@ test("an open find bar has a line of its own beside the folded sidebar too", asy
   const actions = header.locator('[data-slot="chat-header-actions"]');
   const left = async (part) => Math.round((await part.boundingBox()).x);
   const title = header.locator("h1");
-  const beside = { title: await left(title), actions: await left(actions) };
+  const beside = await left(title);
   await page.keyboard.press("ControlOrMeta+b");
-  await expect.poll(() => left(title)).toBeLessThan(beside.title - 200);
+  await expect.poll(() => left(title)).toBeLessThan(beside - 200);
+  await expect(page.locator(".ui-shell:not([data-folding])")).toBeVisible();
+  const shut = { title: await left(title), actions: await left(actions) };
   await page.locator("textarea").first().focus();
   await page.keyboard.press("ControlOrMeta+f");
   const bar = await header.getByRole("search").boundingBox();
   const buttons = await actions.boundingBox();
   expect(bar.y).toBeGreaterThanOrEqual(buttons.y + buttons.height);
-  expect(Math.round(buttons.x)).toBe(beside.actions);
+  expect({ title: await left(title), actions: Math.round(buttons.x) }).toEqual(shut);
   // That line is on the card: at its inset, as far under its edge as over the rule that ends it.
   const card = await page.locator('[data-slot="shell-card"]').boundingBox();
   const row = await header.boundingBox();
