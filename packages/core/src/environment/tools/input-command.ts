@@ -57,8 +57,6 @@ export function createInputCommandTool(
     name: INPUT_COMMAND_NAME,
     definition,
     detachable: true,
-    // What is typed into a program can make it look at a file; waiting for one does not.
-    fileAccess: (args) => (args["chars"] ? "any" : "none"),
     async *execute(
       args: Record<string, unknown>,
       ctx: ToolExecutionContext,

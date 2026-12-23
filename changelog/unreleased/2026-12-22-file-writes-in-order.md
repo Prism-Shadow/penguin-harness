@@ -14,4 +14,3 @@ When a model asks for several calls at once, a read, a command or another edit n
 - `edit_file` and `write_file` start after the earlier calls of the turn that read or write the same path with a file tool, and `read_file` after earlier writes of its path. Commands, MCP tools and subagents start after all earlier file writes. Nothing waits for a command. The wait does not count against a tool's `timeoutMs`, and an interrupt ends it.
 - `edit_file` keeps what a command or an editor saves while the edit is under way: it starts over from the saved content instead of writing over it.
 - `read_file` reads a file once instead of three times or more. A file that is replaced meanwhile shows as one version, never as parts of two.
-- Under a sandbox, an image download that is aborted or times out no longer fails the file operations of other calls.

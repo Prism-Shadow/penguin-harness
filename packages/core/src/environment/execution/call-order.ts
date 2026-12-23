@@ -29,9 +29,8 @@ export type FileAccess =
   /** A file tool's call: it touches the file its path argument names (absolute). */
   | { reads: string }
   | { writes: string }
-  /** It may touch any file: a command, a server's tool, a child. */
-  | "any"
-  | "none";
+  /** It may touch any file: a command, a server's tool, a child, or a call that names no path. */
+  | "any";
 
 /** The access of a file tool: the file its `file_path` names, the way the tool resolves it. */
 export function pathAccess(
@@ -40,13 +39,13 @@ export function pathAccess(
   workspaceDir: string,
 ): FileAccess {
   const file = args["file_path"];
-  if (typeof file !== "string") return "none";
+  if (typeof file !== "string") return "any";
   const target = path.resolve(workspaceDir, file);
   return kind === "reads" ? { reads: target } : { writes: target };
 }
 
 function mustFollow(later: FileAccess, earlier: FileAccess): boolean {
-  if (typeof earlier === "string" || later === "none") return false;
+  if (earlier === "any") return false;
   if (later === "any") return "writes" in earlier;
   if ("reads" in later) return "writes" in earlier && earlier.writes === later.reads;
   return ("writes" in earlier ? earlier.writes : earlier.reads) === later.writes;

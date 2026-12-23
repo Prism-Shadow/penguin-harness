@@ -29,8 +29,7 @@
  */
 import path from "node:path";
 import { fileLockKey, withFileLock } from "../../internal/file-lock.js";
-import { onFileThread } from "./file-threads.js";
-import { describeFsError, localFsPort, resolveWriteTargetThrough } from "./fs-port.js";
+import { describeFsError, localFs, resolveWriteTargetThrough } from "./fs-port.js";
 import type { FsPort } from "./fs-port.js";
 import { buildLineDiffHunks, renderHunk } from "./diff.js";
 import { partialToolCallOutput } from "@prismshadow/amsp/records";
@@ -111,11 +110,10 @@ async function applyWrite(params: {
     // The parent to create is the one holding the file that will actually be written:
     // through a symlink that is the target's directory, not the link's (a link pointing
     // into a directory that does not exist yet is created the way `>` would).
-    await fs.mkdir(path.dirname(await resolveWriteTargetThrough(fs, resolved)), signal);
+    await fs.mkdir(path.dirname(await resolveWriteTargetThrough(fs, resolved)));
     await fs.writeFileAtomic(resolved, Buffer.from(content, "utf8"), {
       ...(fileMode !== undefined ? { mode: fileMode } : {}),
       followSymlinks: true,
-      ...(signal ? { signal } : {}),
     });
   } catch (err) {
     if (signal?.aborted) return { kind: "aborted" };
@@ -167,12 +165,12 @@ export function createWriteFileTool(definition: ToolDefinitionConfig): BuiltinTo
       const resolved = path.resolve(ctx.workspaceDir, filePath);
       // Every file-system effect goes through the Session's port: its sandboxed helper
       // when the Session is confined, this process otherwise (see fs-port.ts).
-      const fs = ctx.fs ?? localFsPort;
+      const fs = ctx.fs ?? localFs(signal);
       const { sandboxed } = fs;
       // One file, one writer at a time: the previous content this call reads back and the
       // content it writes are a single critical section, so a concurrent edit of the same
       // file is applied either before this write or on top of it.
-      const key = await onFileThread(() => fileLockKey(resolved));
+      const key = await fileLockKey(resolved, fs.hostRealpath);
       const outcome = await withFileLock(
         key,
         () => applyWrite({ resolved, filePath, content, fs, sandboxed, signal }),

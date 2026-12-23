@@ -15,7 +15,6 @@ import { BUILTIN_TOOL_FACTORIES } from "../src/environment/tools/registry.js";
 
 describe("which earlier calls a call waits for", () => {
   const command: FileAccess = "any";
-  const poll: FileAccess = "none";
   const write: FileAccess = { writes: "/w/a" };
   const read: FileAccess = { reads: "/w/a" };
   const writeOther: FileAccess = { writes: "/w/b" };
@@ -27,7 +26,6 @@ describe("which earlier calls a call waits for", () => {
     ["a file write waits for a read of the same file", read, write, true],
     ["a file write passes work on another file", writeOther, write, false],
     ["a file write passes a read of another file", readOther, write, false],
-    ["a file write passes a poll", poll, write, false],
     ["a read waits for a write of the same file", write, read, true],
     ["a read passes a write of another file", writeOther, read, false],
     ["a read passes a read of the same file", read, read, false],
@@ -35,7 +33,6 @@ describe("which earlier calls a call waits for", () => {
     ["a command waits for a file write", write, command, true],
     ["a command passes a command", command, command, false],
     ["a command passes a read", read, command, false],
-    ["a poll passes a file write", write, poll, false],
   ])("%s", (_rule, earlier, later, waits) => {
     const order = new CallOrder();
     order.enter(earlier);

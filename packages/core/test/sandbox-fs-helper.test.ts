@@ -12,7 +12,7 @@
  *   answer changes, killed by an abort and on dispose.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
@@ -265,7 +265,9 @@ describe("one helper per Session", () => {
         await port.stat(tmp);
         helper.kill("SIGSTOP");
         const stop = new AbortController();
-        const write = port.writeFileAtomic(file, Buffer.from("stopped"), { signal: stop.signal });
+        const write = host
+          .portFor(marked(), stop.signal)
+          .writeFileAtomic(file, Buffer.from("stopped"), {});
         const refused = expect(write).rejects.toThrow("aborted");
         stop.abort();
         await writeFile(file, "newer");
@@ -297,7 +299,9 @@ describe("one helper per Session", () => {
         helpers[0]!.kill("SIGSTOP");
         vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
         const stop = new AbortController();
-        const write = port.writeFileAtomic(file, Buffer.from("stopped"), { signal: stop.signal });
+        const write = host
+          .portFor(marked(), stop.signal)
+          .writeFileAtomic(file, Buffer.from("stopped"), {});
         const refused = expect(write).rejects.toMatchObject({ name: "AbortError" });
         stop.abort();
         await vi.advanceTimersByTimeAsync(10_000);
@@ -311,6 +315,50 @@ describe("one helper per Session", () => {
       }
     },
   );
+
+  it.skipIf(process.platform === "win32")(
+    "a stopped read ends at once, and those the disk never answers give way to a new helper",
+    async () => {
+      const pipe = path.join(tmp, "pipe"); // Nobody writes to it: opening it never comes back
+      execFileSync("mkfifo", [pipe]);
+      await writeFile(path.join(tmp, "f.txt"), "read");
+      const host = new SandboxedFsHost();
+      try {
+        const stop = new AbortController();
+        const port = host.portFor(marked(), stop.signal);
+        const stuck = Array.from({ length: 3 }, () => port.readFile(pipe));
+        const refused = Promise.all(
+          stuck.map((read) => expect(read).rejects.toMatchObject({ name: "AbortError" })),
+        );
+        await port.stat(tmp); // The helper has come to the reads before it
+        stop.abort();
+        await refused;
+        const next = await host.portFor(marked()).readFile(path.join(tmp, "f.txt"));
+        expect(next.toString()).toBe("read");
+      } finally {
+        host.dispose();
+      }
+    },
+  );
+
+  it("a helper that may rest ends after a while without work, and starts again for the next", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const host = new SandboxedFsHost(undefined, 60_000);
+    try {
+      const port = host.portFor(marked());
+      await port.stat(tmp);
+      await vi.advanceTimersByTimeAsync(59_000);
+      await port.stat(tmp);
+      await vi.advanceTimersByTimeAsync(59_000);
+      expect(host.running).toBe(true);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(host.running).toBe(false);
+      expect((await port.stat(tmp)).isDirectory).toBe(true);
+    } finally {
+      vi.useRealTimers();
+      host.dispose();
+    }
+  });
 
   it("a helper that cannot start fails the operation with the spawn error", async () => {
     const host = new SandboxedFsHost();

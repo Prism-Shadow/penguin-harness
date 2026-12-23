@@ -445,7 +445,8 @@ export interface ToolExecutionRequest {
 /**
  * Outcome of a detach request (`EnvironmentInterface.detachToolCall`):
  * - `detached` — the call was asked to hand its work back as a background task;
- * - `not_running` — no call with that id is executing right now (unknown, or already finished);
+ * - `not_running` — no call with that id is executing right now (unknown, already finished, or
+ *   still waiting for an earlier call of its turn);
  * - `not_detachable` — the call is running, but its tool has no background form.
  * The three are separate because a host answers them differently — the last one is a
  * permanent property of the tool, while the first two describe a moment.
