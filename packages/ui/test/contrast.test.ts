@@ -432,7 +432,7 @@ const ROW_LIGHT = (() => {
   const strength = (css: string) =>
     Number(/--sidebar-accent: oklch\(1 0 0 \/ ([\d.]+)\);/.exec(css)![1]);
   const inMode = (current: number) => ({
-    hover: current * part("hover"),
+    hover: current * part("not-data-active:hover"),
     pressed: current * part("active"),
     current: current * part("data-active"),
   });

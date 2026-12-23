@@ -30,6 +30,7 @@ import {
   button,
   click,
   dialogs,
+  menuItem,
   type,
   unmountAll,
   waitFor,
@@ -44,14 +45,6 @@ function switchOf(label: string): HTMLElement {
   return found;
 }
 
-/** The row of the open menu whose text is `label` (the kit's menu rows hold their label as text). */
-function menuRow(label: string): HTMLElement {
-  const found = [
-    ...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]'),
-  ].find((row) => row.textContent?.trim() === label);
-  if (found === undefined) throw new Error(`no menu row ${JSON.stringify(label)}`);
-  return found;
-}
 const SESSION = "session-2026-10-15-21-07-10-1ecd53be";
 
 const task = (name: string, prompt: string): ScheduleItem => ({
@@ -131,7 +124,7 @@ describe("the scheduled-tasks panel of a conversation on a machine", () => {
   it("saves an edit from the row menu on the machine", async () => {
     const server = await openPanel();
     await click(button(en.schedule.rowActions));
-    await click(menuRow(en.common.edit));
+    await click(menuItem(en.common.edit));
     await waitFor(() => dialogs().length === 1);
     await type(fieldIn(topDialog(), en.schedule.prompt), "Summarise the week on the box.");
     await click(buttonIn(topDialog(), en.common.save));
@@ -145,7 +138,7 @@ describe("the scheduled-tasks panel of a conversation on a machine", () => {
   it("deletes a task from the row menu on the machine, once confirmed", async () => {
     const server = await openPanel();
     await click(button(en.schedule.rowActions));
-    await click(menuRow(en.common.delete));
+    await click(menuItem(en.common.delete));
     await waitFor(() => dialogs().length === 1);
     await click(buttonIn(topDialog(), en.common.delete));
     await waitFor(() => server.machineSchedules(MACHINE).length === 0);

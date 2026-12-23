@@ -241,13 +241,27 @@ export function hasButton(name: string): boolean {
   return [...document.querySelectorAll("button")].some((b) => buttonNames(b).includes(name));
 }
 
+/** A menu entry's words, without the key that stands at its end. */
+export function entryWords(entry: Element): string {
+  const words = entry.cloneNode(true) as Element;
+  words.querySelector('[data-slot="menu-hotkey"]')?.remove();
+  return words.textContent?.trim() ?? "";
+}
+
+/** What a menu entry reads first: its label, before a description or why it can't be used. */
+const entryLabel = (entry: Element) =>
+  document.createTreeWalker(entry, NodeFilter.SHOW_TEXT).nextNode()?.textContent?.trim();
+
 /** The row of an open menu whose label (its own line, apart from any description) is `label`. */
 export function menuItem(label: string): HTMLElement {
   const rows = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')];
-  const found = rows.find((row) =>
-    [...row.querySelectorAll("span")].some(
-      (line) => line.children.length === 0 && line.textContent?.trim() === label,
-    ),
+  const found = rows.find(
+    (row) =>
+      entryWords(row) === label ||
+      entryLabel(row) === label ||
+      [...row.querySelectorAll("span")].some(
+        (line) => line.children.length === 0 && line.textContent?.trim() === label,
+      ),
   );
   if (found === undefined) throw new Error(`no menu item labelled ${JSON.stringify(label)}`);
   return found;
