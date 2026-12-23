@@ -291,8 +291,10 @@ test("a page's search and buttons share one line in a panel with room for them",
   await (await shortcutsButton(page.locator('[data-workspace-page^="chat:"]'))).click();
   await page.getByTestId("dock-launcher-open-app-center").click();
   const catalog = page.locator('[data-workspace-page="catalog"]');
-  await expect(catalog.getByRole("button", { name: "New group", exact: true })).toBeVisible();
+  // On the right the panel is narrow, and "New group" is in the "…" menu.
+  await expect(catalog.getByRole("button", { name: "Create with AI", exact: true })).toBeVisible();
   await page.getByTestId("dock-move").filter({ visible: true }).click();
+  await expect(catalog.getByRole("button", { name: "New group", exact: true })).toBeVisible();
   // How far below the title's line each control stands.
   const lines = (at) =>
     at.locator('[data-slot="page-header"]').evaluate((header) => {
