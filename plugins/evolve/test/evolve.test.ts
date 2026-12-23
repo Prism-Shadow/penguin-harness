@@ -1375,6 +1375,18 @@ describe("after an upgrade", () => {
     expect(stage.bytes()).toEqual(before);
   });
 
+  // The report's card tells from what the command printed whether its button did its work, and
+  // knows its own button by the run in it (`tookBack` in packages/ui).
+  it("undo prints what the report's card goes by", () => {
+    const chat = stage.session();
+    const report = chat.evolve(TASK, BETTER);
+    expect(undoOf(report)).toContain(stage.records()[0]!.run);
+    expect(chat.press(undoOf(report))).toMatch(/^Undone: /);
+    expect(chat.press(undoOf(report))).toMatch(
+      /^Nothing was undone: .*\balready taken back on \d{4}-\d{2}-\d{2}/,
+    );
+  });
+
   it("undo that does not say which upgrade is meant changes nothing and asks", () => {
     const chat = stage.session();
     chat.evolve(TASK, BETTER);

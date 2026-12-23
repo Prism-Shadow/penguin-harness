@@ -18,6 +18,6 @@ Added **Self-Evolution Mode**, a button under the composer's text box. A task se
 - An accepted version keeps its task, standard, check task and report beside its snapshot. A later run that changes the same Skill has to pass that check task again.
 - The built-in plugin `evolve` is installed on every new Agent. An existing Agent installs it from the composer's **+** menu or the plugin library.
 - A plugin card with `composerMode` can set `composerButton` to show its switch as a button under the text box.
-- A stop hook can answer with a `reply`: tool calls and a text that become the assistant's next turn without asking the model. Calls pass approval as usual.
+- A stop hook can answer with a `reply`: tool calls and a text that become the assistant's next turn without asking the model. Calls pass approval as usual. The model finds the text in its history, and the calls as notes that a hook made them.
 - A stop hook can answer `hold_notices` with `until`: the completion notices of those background tasks wait for one another and arrive in one turn, instead of opening a turn each. That hook is asked about them before the model.
 - The focus ring of the controls in the composer's toolbar is no longer cut off, and in a narrow chat the model's name gives way before a control is cut.

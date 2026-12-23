@@ -93,6 +93,7 @@ import {
   audioReferenceBytes,
   unavailableAudioNote,
 } from "./audio-references.js";
+import { HookCalls } from "./hook-calls.js";
 import {
   approximateMessagesTokens,
   approximateTokens,
@@ -245,6 +246,11 @@ export function groupHistoryToUniMessages(
     groups[groups.length - 1]!.push(msg);
   }
   return groups.map((group) => mergeRecordsToUniMessage(group, scratchpadDir, audioInput));
+}
+
+/** Two messages of one role as one. */
+function joined(first: UniMessage, second: UniMessage): UniMessage {
+  return { ...first, content_items: [...first.content_items, ...second.content_items] };
 }
 
 /**
@@ -787,6 +793,13 @@ export class GenerativeModel implements LLMInterface {
    * instance rebuilt on compaction; defaults to a fresh one.
    */
   private readonly toolCallIds: ToolCallIdAllocator;
+  /** The tool calls in this context that a hook made, not the model. */
+  private readonly hookCalls = new HookCalls();
+  /**
+   * User-side content behind the last assistant message: input a hook answered with calls and no
+   * text. It goes out in front of the next request's own input, in the same message.
+   */
+  private unanswered: UniMessage | undefined;
   /** Configured output cap (`GenerativeModelConfig.maxTokens`); the per-request clamp derives the effective cap from it (see effectiveMaxTokens). */
   private readonly configuredMaxTokens: number | undefined;
   /** The model's own output limit (`GenerativeModelConfig.maxOutputTokens`); a third ceiling in the per-request clamp. */
@@ -1017,10 +1030,11 @@ export class GenerativeModel implements LLMInterface {
     let uniMessage: UniMessage;
     try {
       uniMessage = mergeRecordsToUniMessage(
-        params.newMessages,
+        this.hookCalls.asNotes(params.newMessages),
         this.scratchpadDir,
         this.audioInput,
       );
+      if (this.unanswered) uniMessage = joined(this.unanswered, uniMessage);
     } catch (err) {
       return { status: "fatal", errorCode: "invalid_input", errorMessage: describeError(err) };
     }
@@ -1192,6 +1206,8 @@ export class GenerativeModel implements LLMInterface {
     } finally {
       clearTimer();
       userSignal?.removeEventListener("abort", onUserAbort);
+      // The history now holds it, unless the turn is about to be taken back out.
+      if (translator.stopped && translator.truncatedBy === null) this.unanswered = undefined;
       // Leaving before the stop (at a yield, on an error, or abandoning an upstream that never
       // settled) must cancel generation, even without a caller-owned signal, and close the
       // upstream iterator to release it. Once the stop arrived nothing is cancelled: the turn
@@ -1296,33 +1312,35 @@ export class GenerativeModel implements LLMInterface {
     // context on a resumed session. The first completed request replaces this with the
     // real total.
     this.lastRequestTotal = this.baseInputTokens + approximateMessagesTokens(history);
-    this.client.setHistory(groupHistoryToUniMessages(history, this.scratchpadDir, this.audioInput));
+    this.unanswered = undefined;
+    this.extendHistory([], history);
   }
 
   /**
    * Adds a turn the model did not write (see `LLMInterface.appendTurn`), grouped as
-   * `setHistory` groups a replayed one, so a resumed Session sends the same history: what has
-   * the role the history ends on joins its last message.
+   * `setHistory` groups a replayed one, so a resumed Session sends the same history.
    */
   appendTurn(input: AmspRecord[], reply: AmspRecord[]): void {
     const records = [...input, ...reply];
-    if (records.length === 0) return;
-    for (const { payload } of reply) {
-      const call = payload as { type?: string; tool_call_id?: string };
-      if (call.type === "tool_call" && call.tool_call_id)
-        this.toolCallIds.markUsed(call.tool_call_id);
-    }
-    const history = [...this.client.getHistory()];
-    const added = groupHistoryToUniMessages(records, this.scratchpadDir, this.audioInput);
-    const last = history.at(-1);
-    if (last && last.role === added[0]!.role) {
-      history[history.length - 1] = {
-        ...last,
-        content_items: [...last.content_items, ...added.shift()!.content_items],
-      };
-    }
-    this.client.setHistory([...history, ...added]);
+    this.extendHistory(this.client.getHistory(), records);
     this.lastRequestTotal += approximateMessagesTokens(records);
+  }
+
+  /** Puts `records` behind `history`: neighbours of one role in one message, user input not yet answered held back. */
+  private extendHistory(history: readonly UniMessage[], records: AmspRecord[]): void {
+    const added = groupHistoryToUniMessages(
+      this.hookCalls.asNotes(records),
+      this.scratchpadDir,
+      this.audioInput,
+    );
+    const messages: UniMessage[] = [...history];
+    for (const message of [...(this.unanswered ? [this.unanswered] : []), ...added]) {
+      const last = messages.at(-1);
+      if (last?.role === message.role) messages[messages.length - 1] = joined(last, message);
+      else messages.push(message);
+    }
+    this.unanswered = messages.at(-1)?.role === "user" ? messages.pop() : undefined;
+    this.client.setHistory(messages);
   }
 
   /**
