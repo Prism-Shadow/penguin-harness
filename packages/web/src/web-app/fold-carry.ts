@@ -33,6 +33,8 @@ const PAGE = '[data-slot="page-bar-content"], [data-shell-notices]';
 const OWN =
   '[data-top-row] > :first-child, [data-fullscreen] [data-slot="dock-header"], [data-slot="floating-ball-wrapper"]';
 const TITLES = "[data-fold-title]";
+/** A page's top row. It rests where the stylesheet says, and its rule goes a way of its own (fold-parts.ts). */
+const ROW = "[data-top-row]";
 const TRANSCRIPT = '[data-slot="message-scroller-content"]';
 const TRANSCRIPT_SCROLLER = '[data-slot="message-scroller-viewport"]';
 /** A conversation, beside its right dock. */
@@ -301,7 +303,7 @@ function compare(before: Snapshot, roots: HTMLElement[], resized: ReadonlySet<HT
       }
       if (ends !== null) bring(away, last, ends.last.x - x, ends.last.y - y, false);
     }
-    if (cuts || stays) {
+    if ((cuts || stays) && !el.matches(ROW)) {
       const back = stays ? now.x - was.x : startNow - startWas;
       const style = getComputedStyle(el);
       const seen = Math.abs(back) >= STILL && painted(style);
