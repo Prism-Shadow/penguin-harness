@@ -429,6 +429,11 @@
       max(var(--sidebar-width-icon), var(--shell-nav-end)) - var(--shell-bar-start)
     );
   }
+  /* A block of words is as much wider as it is drawn back, so what follows it in the row stands,
+     and wraps, as it does beside the open sidebar: an open find bar has its own line in both. */
+  .ui-shell[data-sidebar="collapsed"] [data-fold-title][data-slot="chat-header-content"] {
+    flex-basis: calc(var(--shell-bar-start) - max(var(--sidebar-width-icon), var(--shell-nav-end)));
+  }
   .ui-shell:not([data-sidebar="none"])
     .pk-page-bar-row
     > .pk-page-header

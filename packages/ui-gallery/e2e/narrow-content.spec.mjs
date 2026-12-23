@@ -145,6 +145,23 @@ for (const width of [320, 776]) {
   });
 }
 
+test("an open find bar has a line of its own beside the folded sidebar too", async ({ page }) => {
+  await open(page, "/chat/s-hooks-index", 820, "m");
+  const header = page.locator("[data-session-toolbar]");
+  const actions = header.locator('[data-slot="chat-header-actions"]');
+  const left = async (part) => Math.round((await part.boundingBox()).x);
+  const title = header.locator("h1");
+  const beside = { title: await left(title), actions: await left(actions) };
+  await page.keyboard.press("ControlOrMeta+b");
+  await expect.poll(() => left(title)).toBeLessThan(beside.title - 200);
+  await page.locator("textarea").first().focus();
+  await page.keyboard.press("ControlOrMeta+f");
+  const bar = await header.getByRole("search").boundingBox();
+  const buttons = await actions.boundingBox();
+  expect(bar.y).toBeGreaterThanOrEqual(buttons.y + buttons.height);
+  expect(Math.round(buttons.x)).toBe(beside.actions);
+});
+
 test("the bottom panel's start page shows its names whole beside the sidebar", async ({ page }) => {
   await open(page, "/chat/s-hooks-index", 800, "xl");
   await page.getByTestId("dock-toggle-bottom").first().click();
