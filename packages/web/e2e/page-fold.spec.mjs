@@ -155,9 +155,18 @@ function partsOfPage(STILL) {
     }
     return found;
   };
+  /** Waits for the charts that are drawn anew: each is under its own picture until then. */
+  const chartsDrawn = async () => {
+    while (document.querySelector("[data-settled-width] > [inert]") !== null) {
+      for (const run of document.getAnimations())
+        if (run.effect.target?.closest("[data-settled-width]")) run.finish();
+      await frame();
+    }
+  };
   window.__page = {
     /** Presses the sidebar's button and tells what does not stand where it stood. */
     async turn() {
+      await chartsDrawn();
       const before = places();
       const shown = new Map([...before.keys()].map((el) => [el, shownOf(el)]));
       const ruled = lines();
@@ -176,11 +185,14 @@ function partsOfPage(STILL) {
       const now = places();
       const off = [];
       const away = [];
-      // A card in another cell of its grid is a copy of it there, and turns into the one here now.
+      // What has gone, or stands elsewhere, may fade out as a copy where it stood: a card in another
+      // cell of its grid, a table's column with no more room. A chart is covered by its own picture
+      // while it is drawn anew.
       const seenThere = (el, was) =>
         [...now].some(
           ([other, is]) =>
             is !== null &&
+            other.closest("[data-fold-copy], [data-settled-width] > [inert]") !== null &&
             Math.abs(is.left - was.left) <= STILL &&
             Math.abs(is.top - was.top) <= STILL &&
             nameOf(other) === nameOf(el),
@@ -188,13 +200,7 @@ function partsOfPage(STILL) {
       for (const [el, was] of before) {
         const is = now.get(el);
         if (was === null || is === null) continue;
-        if (
-          el.closest(
-            '[data-slot="destination-grid"], [data-slot="destination-grid"] + p, [data-fold-copy]',
-          ) &&
-          seenThere(el, was)
-        )
-          continue;
+        if (seenThere(el, was)) continue;
         if (is === undefined) off.push(`${nameOf(el)} is gone`);
         else if (Math.abs(is.left - was.left) > STILL || Math.abs(is.top - was.top) > STILL)
           off.push(`${nameOf(el)} by ${(is.left - was.left) | 0}, ${(is.top - was.top) | 0}`);

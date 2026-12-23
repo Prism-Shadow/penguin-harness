@@ -15,7 +15,9 @@
  */
 import { fitPromptInputDetails } from "@prismshadow/penguin-kit";
 import { run, type Edge, type Path } from "./fold-edge";
-import { letGo, readGrids, regrid, type Fade, type Grids, type Place } from "./fold-grid";
+import { readSeen, type Fade, type Place, type Seen } from "./fold-copy";
+import { readForms, reform, type Forms } from "./fold-forms";
+import { letGo, readColumns, regrid } from "./fold-grid";
 
 /** Where every part stood. */
 export class Snapshot extends Map<HTMLElement, Place> {
@@ -25,8 +27,12 @@ export class Snapshot extends Map<HTMLElement, Place> {
   readonly atEnd: HTMLElement[] = [];
   /** The titles that find their place by the fold's rules, and where their room ended. */
   readonly titles = new Map<HTMLElement, number>();
-  /** The grids of cards, whose cards were turning into others. */
-  grids: Grids = { columns: new Map(), seen: new Map() };
+  /** How many columns each grid of cards had. */
+  columns: ReadonlyMap<HTMLElement, number> = new Map();
+  /** What there was of the parts a page has only at some widths. */
+  forms: Forms = new Map();
+  /** What was turning into something else. */
+  seen: ReadonlyMap<HTMLElement, Seen> = new Map();
 }
 const PAGE = '[data-slot="page-bar-content"], [data-shell-notices]';
 /** What finds its place by itself: by the fold's rules (window-chrome.css), or by measuring. */
@@ -51,13 +57,14 @@ const MEASURES_LAST = '[data-slot="document-reader"]';
 /** What stands in a row that says less as it gets narrower. The row takes its final words at once,
  * and an item that got longer or shorter by them opens or closes with the edge, as a box one sees. */
 const WORDS = '[data-slot="prompt-input-details"] > *';
-/** What draws itself anew for every width it is given, however few elements it holds. */
-const DRAWN = "iframe, canvas, .recharts-wrapper";
+/** What draws itself anew for every width it is given, however few elements it holds. A document has
+ * its outline beside it or behind a button by its width: at one on the way it would change its mind. */
+const DRAWN = 'iframe, canvas, .recharts-wrapper, [data-slot="document-reader"]';
 /** Holds a chart at the width it was drawn for and draws it anew once: it is given its final width at
  * once, and the card around it can be laid out on every frame. */
 const SETTLES = "[data-settled-width]";
 /** The most elements a box may hold to be laid out on every frame. */
-const SMALL = 400;
+const SMALL = 900;
 /** How many boxes deep the ones that keep their old width may stand. */
 const ROUNDS = 3;
 const STILL = 0.5;
@@ -131,14 +138,18 @@ export function snapshot(shell: HTMLElement): Snapshot {
     places.set(el, at);
     for (const part of partsOf(el)) read(part);
   };
-  for (const page of shell.querySelectorAll<HTMLElement>(PAGE))
-    if (page.checkVisibility({ visibilityProperty: true })) read(page);
+  const pages = [...shell.querySelectorAll<HTMLElement>(PAGE)].filter((page) =>
+    page.checkVisibility({ visibilityProperty: true }),
+  );
+  for (const page of pages) read(page);
   for (const el of shell.querySelectorAll<HTMLElement>(TITLES))
     if (el.checkVisibility()) places.titles.set(el, roomEnd(el));
   for (const el of shell.querySelectorAll<HTMLElement>(TRANSCRIPT_SCROLLER))
     if (places.has(el) && el.scrollHeight - el.scrollTop - el.clientHeight <= 1)
       if (el.querySelector(HELD) === null) places.atEnd.push(el);
-  places.grids = readGrids(shell);
+  places.columns = readColumns(shell);
+  places.forms = readForms(pages, places);
+  places.seen = readSeen(shell);
   return places;
 }
 
@@ -207,6 +218,7 @@ function compare(
   roots: HTMLElement[],
   resized: ReadonlySet<HTMLElement>,
   grids: readonly HTMLElement[],
+  tables: ReadonlySet<Element>,
 ) {
   const moves: Move[] = [];
   const resizes: Resize[] = [];
@@ -274,6 +286,7 @@ function compare(
       if (
         live &&
         !el.matches(DRAWN) &&
+        !tables.has(el) &&
         (clips || painted(style) || style.display === "table" || el.matches(WORDS)) &&
         light(el)
       ) {
@@ -302,7 +315,7 @@ function compare(
       let away: HTMLElement[] = [];
       let last = el;
       for (const part of partsOf(el)) {
-        const found = visit(part, x, y, live && !el.matches(TRANSCRIPT));
+        const found = visit(part, x, y, live && !el.matches(TRANSCRIPT) && !tables.has(el));
         if (found !== null) {
           bring(away.reverse(), part, found.first.x - x, found.first.y - y, true);
           away = [];
@@ -357,6 +370,9 @@ export function carry(before: Snapshot, edge: Edge): Carried {
   const reaching = new Set<HTMLElement>();
   const grids: HTMLElement[] = [];
   const copies: HTMLElement[] = [];
+  /** With other columns than before, which have no room in the old width: such a table is laid out
+   * once, with all its cells, and they are moved. */
+  const tables = new Set<Element>();
   /** How far off a part is with the edge at `fold`, if it is `off` now. */
   const aside = (off: number, fold: number) => (off * (fold - rest)) / (now - rest);
   const fadeOn = ({ el, from, to, begin, end }: Fade) => {
@@ -372,10 +388,16 @@ export function carry(before: Snapshot, edge: Edge): Carried {
     // Not from the row's own observer, which has its turn after this: the page, or a dock beside it,
     // has just taken its width.
     for (const root of roots) fitPromptInputDetails(root);
-    const changed = roots.map((root) => regrid(root, before, placeOf, before.grids));
+    const changed = roots.map((root) => regrid(root, before, placeOf, before.columns, before.seen));
     for (const change of changed) {
       grids.push(...change.grids);
       copies.push(...change.copies);
+    }
+    for (const root of roots.filter((el) => el.matches(PAGE))) {
+      const forms = reform(root, before, placeOf, before.forms, before.seen);
+      copies.push(...forms.copies);
+      for (const table of forms.tables) tables.add(table);
+      forms.fades.forEach(fadeOn);
     }
     /** What the grids change that moves nothing, once: with the first boxes that keep their width, or
      * after all has been read. */
@@ -390,7 +412,7 @@ export function carry(before: Snapshot, edge: Edge): Carried {
     // frame later: what is on screen is compared where it will stand.
     const look = () => {
       for (const el of before.atEnd) el.scrollTop = el.scrollHeight;
-      return compare(before, roots, resized, grids);
+      return compare(before, roots, resized, grids, tables);
     };
     let found = look();
     const charts = roots
@@ -460,6 +482,9 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       // What is taller than before shows as far as what is under it has made room: a ground bit by
       // bit, its lines each as a whole.
       const clip = (lacks: number) => {
+        // A square one, like a table's cell, has no corners to keep: what it holds may still be on its
+        // way beside it.
+        if (round === "0px") return `inset(0 -100vw ${lacks}px)`;
         if (round !== undefined) return `inset(0 0 ${lacks}px round ${round})`;
         const cut = cuts.find((end) => end >= lacks - LINE_IN) ?? cuts.at(-1)!;
         return `inset(-4px -100vw ${cut}px)`;

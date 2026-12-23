@@ -671,49 +671,50 @@ function TasksHeader({
         <PageHeaderActions>
           {/* On a narrow page the figure columns fold into each row, and their sortable heads with
             them: the sort is chosen here instead. */}
-          {stacked && (
-            <div className="flex min-w-0 flex-1 items-center gap-1">
-              <Select
-                items={sortKeys}
-                value={sort.key}
-                onValueChange={(key) => {
-                  if (key !== null) onSort({ key: key as SortKey, dir: "desc" });
-                }}
+          <div
+            hidden={!stacked}
+            className="flex min-w-0 flex-1 items-center gap-1 motion-fit [&[hidden]]:opacity-0"
+          >
+            <Select
+              items={sortKeys}
+              value={sort.key}
+              onValueChange={(key) => {
+                if (key !== null) onSort({ key: key as SortKey, dir: "desc" });
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                aria-label={words.sortBy}
+                data-testid="sort-select"
+                className="min-w-0 flex-1"
               >
-                <SelectTrigger
-                  size="sm"
-                  aria-label={words.sortBy}
-                  data-testid="sort-select"
-                  className="min-w-0 flex-1"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {sortKeys.map((k) => (
-                    <SelectItem key={k.value} value={k.value}>
-                      {k.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      variant="outline"
-                      size="icon-sm"
-                      data-testid="sort-direction"
-                      aria-label={words.sortDirection(desc)}
-                      onClick={() => onSort({ key: sort.key, dir: desc ? "asc" : "desc" })}
-                    />
-                  }
-                >
-                  <Arrow />
-                </TooltipTrigger>
-                <TooltipContent>{words.sortDirection(desc)}</TooltipContent>
-              </Tooltip>
-            </div>
-          )}
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {sortKeys.map((k) => (
+                  <SelectItem key={k.value} value={k.value}>
+                    {k.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="outline"
+                    size="icon-sm"
+                    data-testid="sort-direction"
+                    aria-label={words.sortDirection(desc)}
+                    onClick={() => onSort({ key: sort.key, dir: desc ? "asc" : "desc" })}
+                  />
+                }
+              >
+                <Arrow />
+              </TooltipTrigger>
+              <TooltipContent>{words.sortDirection(desc)}</TooltipContent>
+            </Tooltip>
+          </div>
           <Segmented
             size="sm"
             value={viewMode}
