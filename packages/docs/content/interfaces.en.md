@@ -97,11 +97,12 @@ The return value tells a consumer whether the run really finished. Failures emit
 
 ## LLMInterface
 
-The complete model-side contract is a single method, plus one optional property:
+The complete model-side contract is a single method, plus an optional method and an optional property:
 
 ```ts
 interface LLMInterface {
   streamGenerate(parameters: GenerativeModelParameters): AsyncGenerator<AmspRecord, LLMOutcome>;
+  appendTurn?(input: AmspRecord[], reply: AmspRecord[]): void;   // adds a turn a stop hook wrote to the history
   readonly defaultThinkingLevel?: ThinkingLevelName; // the level a request with no pin goes out at;
                                                      // the engine sends and records it per request
 }

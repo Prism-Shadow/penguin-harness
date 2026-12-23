@@ -147,6 +147,7 @@ stdout  nothing = no opinion; otherwise
           "reason": "one line for people",
           "output": { "…": scalars },        // the hook's own record
           "subagent": { "prompt": "…", "agent_id": "…" },    // ask for a detached background subagent
+          "reply": { "calls": [{ "name": "…", "arguments": {…} }], "text": "…" },   // answer in the model's place
           "hold_notices": ["<id>", …], "until": ["<id>", …] }   // deliver these completion notices together
 exit    non-zero = failure (stderr's tail becomes the reason); a timeout (default 60 s) kills it
 ```
@@ -161,6 +162,8 @@ The rules:
 - After a cutoff, or once the signal is aborted, a `continue` is recorded but never run. A user's interruption outranks every hook.
 - A `subagent` answer makes the Session spawn a detached background child Session. It runs the same agent, or the `agent_id` from the answer, and its first user message is the prompt. The child inherits the run's approval callback. Its stream is dropped; its own Trace is the record. Its Session id is recorded on the event as `output.session_id`.
 - `hold_notices` with `until` is for a flow that runs several background tasks and can go on only when some of them are over. The ids are those a completion notice carries (`subagent_id`, `process_id`). The Session keeps the named notices back until every task in `until` has settled, then delivers them together, in one turn. Other tasks' notices come through as usual. A hold stands until the hooks run again after the next Task, and ends early when no background work is left that could report. An answer with nothing but a hold leaves no event.
+- Notices a hook kept back open a Task of their own: they join neither a running Task nor the notice of another task. That hook is asked **before** the model, with `"notices": true` on stdin and the notices already in the Trace. A `reply` answers them, an empty `{}` by ending the Task without a word; the `input` of a `continue` goes to the model behind them; with no answer the model gets them as they are. After a restart nothing is held any more, and a recovered notice goes to the model.
+- `reply` is for words and tool calls that are already settled, so that they do not depend on a model passing them on. The Session plays it in the same Task as the assistant's own turn: the `calls` go through hooks, command policy and approval and run, then comes the `text`, and no model is asked. Hosts and the Trace see an ordinary turn without `token_usage`, behind the `hook` event that says whose it is, and the model finds it in its history. Then the hooks are asked again. Both parts are optional. It competes with `continue`: the first of either wins, and after a cutoff neither is carried out.
 - A hook that fails — it crashes, prints something that is not JSON, or times out — is recorded with the error as its `reason` and treated as having no opinion. It never takes the run down.
 
 Two hook packages ship in the plugin library:
