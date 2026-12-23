@@ -40,6 +40,30 @@ function fits(scroller: HTMLElement, block: HTMLElement): boolean {
   return need <= scroller.clientHeight;
 }
 
+/** The panel takes its size well within this time (ms). */
+const SETTLES_MS = 1000;
+
+/** Keeps a transcript at its end while the panel around it takes its size, or until a hand moves it. */
+function holdAtEnd(scroller: HTMLElement): () => void {
+  const toEnd = () => {
+    scroller.scrollTop = scroller.scrollHeight;
+  };
+  const sizes = new ResizeObserver(toEnd);
+  const hands = new AbortController();
+  const end = () => {
+    clearTimeout(settled);
+    sizes.disconnect();
+    hands.abort();
+  };
+  const settled = setTimeout(end, SETTLES_MS);
+  for (const type of ["wheel", "touchstart", "pointerdown", "keydown"])
+    window.addEventListener(type, end, { capture: true, passive: true, signal: hands.signal });
+  toEnd();
+  sizes.observe(scroller);
+  if (scroller.firstElementChild) sizes.observe(scroller.firstElementChild);
+  return end;
+}
+
 export function useShownSubagent({
   onScreen,
   command,
@@ -106,7 +130,7 @@ export function useShownSubagent({
 
 /**
  * Brings the question a press asked for into view. Once it is drawn, the transcript goes to its end,
- * where it stands, and stays there while the panel takes its size. A bottom panel too low for it
+ * where it stands, and is held there while the panel takes its size. A bottom panel too low for it
  * covers the conversation (the panel's own full screen, whose button takes it back): only ever after
  * a press, so a question that is gone by then is forgotten.
  */
@@ -125,6 +149,8 @@ export function useAskedQuestion({
   streamRef: RefObject<HTMLElement | null>;
 }) {
   const panel = useOptionalDockPanel();
+  const holding = useRef<(() => void) | null>(null);
+  useLayoutEffect(() => () => holding.current?.(), []);
   useLayoutEffect(() => {
     if (asked.current === null || !onScreen) return;
     if (!waiting.some((subagent) => subagent.sessionId === asked.current)) {
@@ -137,6 +163,7 @@ export function useAskedQuestion({
     asked.current = null;
     if (panel?.position === "bottom" && !panel.fullscreen && !fits(scroller, block))
       panel.setFullscreen(true);
-    scroller.scrollTop = scroller.scrollHeight;
+    holding.current?.();
+    holding.current = holdAtEnd(scroller);
   });
 }
