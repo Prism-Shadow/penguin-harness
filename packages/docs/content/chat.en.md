@@ -335,16 +335,17 @@ The context ring at the right of the toolbar shows how full the context is, meas
 
 Select the ring to open the context panel:
 
-- The used and threshold figures.
-- A bar as long as the model's full window ("Max context N"), split into **System prompt**, **Tool definitions**, **User messages**, **Model messages**, **Tool requests** and **Tool results**. Select a segment or a legend row to keep it highlighted, and select it again to release it.
+- How much is used, out of the room up to where compaction starts.
+- A bar of that room, one color per kind: **System prompt**, **Tool definitions**, **User messages**, **Model messages**, **Tool requests** and **Tool results**, then **Free space**. The percentages count against the same room, so they add up to the figure at the top. Select a piece of the bar or its row to keep it highlighted, and select it again to release it.
+- The **Compaction threshold** and the model's **Max context**.
 - **Top 5 tools** or **Top 5 files**, switched by the **Tools** and **Files** buttons. Files are listed by name, with the full path on hover.
 
-The dashed marker on the bar is the compaction threshold. The hatched stretch past it is room the model has but the Session cannot use yet, because compaction starts first.
+The model service reports the total. The size of each part is an estimate.
 
 ### Change the compaction threshold
 
-1. Drag the dashed marker, or focus it and press the left and right arrow keys: each press moves 1,000 Tokens, or 10,000 with Shift.
-2. Release, or press Enter. The **Change the compaction threshold** dialog opens, and you can still edit the number. Esc cancels.
+1. Open the menu beside **Compaction threshold** and pick a size. **Model maximum** is the most the current model allows, and **Other…** takes any number.
+2. The **Change the compaction threshold** dialog opens, and you can still edit the number. Esc cancels.
 3. Confirm. The threshold is saved to the agent and holds in all its conversations; it applies to this one at once, even mid-run. The message that follows offers **Undo** for ten seconds.
 
 A value above the model's window is accepted, with a note that the window's size is what takes effect. When the model's window is smaller than a threshold you set, a notice above the composer says at what size compaction starts instead, with a button that changes the setting to that size and **Dismiss**. An agent on the threshold it was created with shows no notice. The same place tells you when the provider refused a request and the conversation went on from a Trace hand-off note: the model's context window is probably set larger than the provider serves, so correct it or lower the threshold (see [When the provider refuses a request](/configuration#when-the-provider-refuses-a-request)). Only one of the two notices shows at a time.
@@ -418,7 +419,6 @@ Archived conversations are listed under [Settings › Archived chats](/settings#
 | Backspace | At the start of the text, remove a staged `/agent` or `/model` chip |
 | Shift+F10 | Open the menu of the focused conversation row, or of the Files panel |
 | Esc | Close a menu or the find bar; fold the shortcuts launcher; cancel a pending threshold change |
-| Left / Right | Move the focused compaction threshold marker by 1,000 Tokens (10,000 with Shift) |
 | Ctrl+Alt+S | Open **Search chats** in the sidebar |
 | Ctrl+Alt+N | Start a new chat |
 | Ctrl+F | Find in the conversation, or in the area that holds the focus |
