@@ -370,7 +370,8 @@ test("the row gives way in the frame that first narrows it, when the panel opens
     return page.evaluate(() => window.cut);
   };
 
-  expect(await gone(), "all has room at first").toBe(0);
+  // How much has room at first is a matter of the system's font.
+  const before = await gone();
   await watch();
   await page.getByTestId("dock-toggle-right").filter({ visible: true }).click();
   expect(await seen()).toEqual([]);
@@ -381,5 +382,5 @@ test("the row gives way in the frame that first narrows it, when the panel opens
   await watch();
   await page.setViewportSize({ width: 860, height: 800 });
   expect(await seen()).toEqual([]);
-  expect(await gone(), "something gave way").toBeGreaterThan(0);
+  expect(await gone(), "more gave way").toBeGreaterThan(before);
 });
