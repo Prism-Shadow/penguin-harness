@@ -64,6 +64,14 @@ async function setup(page, userId = U) {
   };
 }
 
+/** The conversation's row in the sidebar's list. */
+const sessionRow = (page) =>
+  page
+    .locator('[data-find-region="sessions"]')
+    .getByRole("button")
+    .filter({ hasText: TITLE })
+    .first();
+
 /** The page with its sidebar folded to the icons, which stay in view. */
 const foldedSidebar = (page) => page.locator('.ui-shell[data-sidebar="collapsed"]');
 
@@ -169,11 +177,12 @@ test("Ctrl+F scopes to the focused area, Ctrl+Shift+F searches them all", async 
   await page.keyboard.press("Escape");
   await expect(bar).toHaveCount(0);
 
-  // --- The focus decides the region. Clicking a Session row in the sidebar puts the focus inside
-  //     that region, so the very same query stops matching: the reply is not in the sidebar. ---
-  const sessions = page.locator('[data-find-region="sessions"]');
-  await sessions.getByRole("button").filter({ hasText: TITLE }).first().click();
-  await expect(page.getByPlaceholder(/输入消息/)).toBeVisible();
+  // --- The focus decides the region. With it on a Session row in the sidebar the very same query
+  //     stops matching: the reply is not in the sidebar. A click on the row would hand the keyboard
+  //     to the message box. ---
+  const row = sessionRow(page);
+  await row.focus();
+  await expect(row).toBeFocused();
 
   await page.keyboard.press("ControlOrMeta+f");
   await expect(bar).toBeVisible();
@@ -214,8 +223,9 @@ test("a match inside a collapsed work group is found, and the group folds back w
 
   // The same query moved to the Session list folds the conversation's group back: only the
   // searched area opens its groups.
-  const sessions = page.locator('[data-find-region="sessions"]');
-  await sessions.getByRole("button").filter({ hasText: TITLE }).first().click();
+  const row = sessionRow(page);
+  await row.focus();
+  await expect(row).toBeFocused();
   await page.keyboard.press("ControlOrMeta+f");
   await expect(bar.getByRole("status")).toHaveText("没有结果");
   await expect(group).toHaveAttribute("aria-expanded", "false");
