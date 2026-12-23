@@ -13,8 +13,9 @@
  * - Gone from the list and nobody said why: the page asks the server. Not there for this user: the
  *   same page, which does not claim that it was deleted. Still there, or no answer: the conversation stays open. Opened while there is no answer,
  *   the page says that it could not be loaded.
- * - Deleted in this window: the next conversation opens with its own draft, its box without the
- *   keyboard, and not a frame says that the conversation was deleted.
+ * - Deleted in this window: the next conversation opens with its own draft, and not a frame says
+ *   that the conversation was deleted. That its box leaves the keyboard alone is seen in a browser
+ *   only (packages/web/e2e/deleted-chat.spec.mjs): the box is not shown before the history is read.
  * - A deletion the server refuses leaves the conversation as it was.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -155,11 +156,13 @@ describe("a conversation that goes while it is open", () => {
     await type(keptBox()!, whole);
     expect(world.tasks()).toHaveLength(0);
 
-    // The window that deleted it cleared the stored draft; a reload still has the words.
-    await unmountAll();
-    await open("session-1");
-    await waitForMotion(() => kept() !== undefined);
-    expect(kept()).toBe(whole);
+    // The window that deleted it cleared the stored draft; every reload still has the words.
+    for (let reload = 0; reload < 2; reload++) {
+      await unmountAll();
+      await open("session-1");
+      await waitForMotion(() => kept() !== undefined);
+      expect(kept()).toBe(whole);
+    }
     expect(address()).toBe("/chat/session-1");
   });
 
@@ -228,7 +231,7 @@ describe("a conversation that goes while it is open", () => {
     expect(address()).toBe("/chat/session-1");
   });
 
-  it("goes on to the next conversation when this window deletes it, without the keyboard", async () => {
+  it("goes on to the next conversation when this window deletes it", async () => {
     await type(box()!, TYPED);
     let said = false;
     const watch = new MutationObserver(() => {
@@ -241,7 +244,6 @@ describe("a conversation that goes while it is open", () => {
     watch.disconnect();
     expect(address()).toBe("/chat/session-2");
     expect(said).toBe(false);
-    expect(document.activeElement).not.toBe(box());
   });
 
   it("stays as it was when the server refuses the deletion", async () => {

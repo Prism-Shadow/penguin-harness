@@ -301,17 +301,20 @@ export function useSessionDraft(sessionId: string | null): {
   );
   const isOpen = useCallback(() => openKey.current === key, [key]);
 
-  // The refs still hold the last session's draft until the effect above has seeded them.
+  // The refs still hold the last session's draft until the effect above has seeded them, which
+  // comes after the effects of the page inside.
   const typed = useCallback(
     () => (seededKey.current === key ? textRef.current : (initial.text ?? "")),
     [key, initial],
   );
   const keep = useCallback(
     (text: string) => {
-      textRef.current = text;
-      persistNow();
+      if (seededKey.current === key) {
+        textRef.current = text;
+        persistNow();
+      } else if (key) writeDraft(key, { ...initial, text });
     },
-    [persistNow],
+    [key, initial, persistNow],
   );
 
   return {
