@@ -2429,6 +2429,9 @@ export const zh = {
     /** Off unless the Project's config turns it on: what on and off mean, behind the switch's "?". */
     commandPolicyEnableInfo:
       "开启后，命中下方规则的命令会被拒绝，或等人同意后才运行；关闭时只按审批模式处理。",
+    /** Keys of the tab's block in the Project's config file that this version does not know. */
+    configUnknownKeys: (keys: readonly string[]): string =>
+      `Project 配置文件中有当前版本不认识的设置，不起作用：${keys.join("、")}。保存会去掉它们。`,
     /** What the Project's config file states and nobody can read; `setting` is the line as written there. */
     commandPolicySwitchUnread: (setting: string): string =>
       `Project 配置文件没有写清策略是否启用（${setting}），按启用处理。`,
@@ -6402,6 +6405,20 @@ export const zh = {
     /** Toast: a picked batch went past the per-message file count; the rest were not added. */
     tooManyFiles: (max: number, dropped: number): string =>
       `一条消息最多附 ${max} 个文件，另外 ${dropped} 个未添加。`,
+    /** Send's name while a message waits for what a new conversation needs, also said aloud. */
+    sendWaiting: "等待发送",
+    /** Toast: a message that waited for the models, which never came. */
+    sendModelsNotReady: "还没取到这个 Project 的模型，消息还在输入框里，稍后再发送。",
+    /** Toasts: the page was left while a message waited, so it was not sent; where its text is. */
+    /** Send, and a toast: the connection ended before the server's answer. */
+    sendChecking: "正在确认消息是否送达",
+    answerLost: "连接中断，正在确认消息是否送达。",
+    /** Toast: what that check found, when the message did not arrive. */
+    notArrived: "消息没有送达，还在输入框里。",
+    /** Toast: the same in a subagent's box, where nothing is checked. */
+    answerLostSubagent: "连接中断，消息可能已经送达。可以再发一次，不会重复。",
+    notSentInNewChat: "消息没有发出，还在「新建对话」里。",
+    notSentInDrafts: "消息没有发出，已存为侧栏里的草稿。",
     /** Toast: a message sent before the new conversation's Agent was known, which never came. */
     sendAgentNotReady: "还没取到这个对话的 Agent，消息还在输入框里，稍后再发送。",
     /** Toast: a message that waited for the Project's new-chat defaults, which could not be read. */

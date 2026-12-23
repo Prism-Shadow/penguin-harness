@@ -159,6 +159,8 @@ export interface CommandPolicyDto {
    * rules without a pattern (they guard nothing). The next PUT writes the block anew.
    */
   unread?: { enabled?: string; rules?: string; noPattern?: string[] };
+  /** Read-only: the block's keys this version does not know. They have no effect; a PUT drops them. */
+  unknownKeys?: string[];
 }
 
 /** Per-Project new-chat defaults: prefill for the chat draft page. Every key is optional —
@@ -183,6 +185,8 @@ export interface ChatDefaultsDto {
    * not be read and `approvalMode` stands in for it. PUT ignores it, and writes the block anew.
    */
   approvalModeUnread?: string;
+  /** Read-only: the block's keys this version does not know. They have no effect; a PUT drops them. */
+  unknownKeys?: string[];
   /**
    * Fallback thinking level for Agents whose config has no explicit `model.thinking_level`
    * (resolution chain: Agent explicit > this project default > built-in "medium"). Any of the
