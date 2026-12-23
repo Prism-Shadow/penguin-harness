@@ -76,14 +76,14 @@ for (const { installed, legacy } of [
       let events: ChannelEvent[];
       /** The hook scripts started so far, by file name. */
       let started: string[];
-      /** Set by a test that keeps the model answering its first request until it settles. */
+      /** Set by a test that keeps the model answering its next request until it settles. */
       let hold: Promise<void> | undefined;
       let session: Session;
 
       beforeEach(async () => {
         root = await makeTempRoot();
         hold = undefined;
-        mock = await startMockLLM(undefined, (n) => (n === 1 ? hold : undefined));
+        mock = await startMockLLM(undefined, () => hold);
         // Saved first: an Agent reads its Project's models when it is created.
         await saveProjectConfig(root, PROJECT, {
           default_model: { provider: "custom", model_id: MOCK_MODEL_ID },
@@ -229,17 +229,21 @@ for (const { installed, legacy } of [
       });
 
       it("a goal set while a task runs is taken up at that task's end", async () => {
+        // A task before it, with no goal to find at its end.
+        await manager.startTask(sessionId, [userText("read the notes")]);
+        await idle();
+
         let release = () => {};
         hold = new Promise((resolve) => (release = resolve));
         await manager.startTask(sessionId, [userText("fix the typo")]);
-        await waitFor(() => mock.requests.length === 1, 20_000);
+        await waitFor(() => mock.requests.length === 2, 20_000);
         const goal = await session.runUserPromptHook("goal", "raise coverage", { budget: 1 });
         expect(goal?.context).toContain("sent automatically by goal mode");
         release();
         await idle();
 
         // The task spent the budget, so the round the stop hook asked for was the wrap-up.
-        expect(mock.requests).toHaveLength(2);
+        expect(mock.requests).toHaveLength(3);
         expect(published().at(-1)!.text).toContain("reached its token budget");
         expect(JSON.parse(await fs.readFile(goalFile(), "utf8"))).toMatchObject({
           status: "budget_limited",
