@@ -45,6 +45,7 @@
  *   left of 中文.
  */
 import { test, expect } from "@playwright/test";
+import { answer } from "./approvals.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { watchSocket } from "./api-socket.mjs";
@@ -610,6 +611,23 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     await page.getByPlaceholder(/Type a message/).waitFor();
     for (const picker of [...pickers, /, choose agent$/, /, Workspace$/, /, choose machine$/])
       await check(picker, `draft ${vp.width}`);
+    // A long note, over a button of the folder window.
+    await page
+      .getByRole("main")
+      .getByRole("button", { name: /, Workspace$/ })
+      .click();
+    await page.getByRole("button", { name: "Start in a temporary workspace" }).hover();
+    const note = page.locator('[data-slot="tooltip-content"]').filter({ visible: true });
+    await expect(note).toContainText("/workspaces/");
+    await expect
+      .poll(() => note.evaluate((el) => el.getAnimations().length), "the note is at rest")
+      .toBe(0);
+    const noteBox = await note.boundingBox();
+    expect(noteBox.x, `note @${vp.width}: left`).toBeGreaterThanOrEqual(0);
+    expect(noteBox.x + noteBox.width, `note @${vp.width}: right`).toBeLessThanOrEqual(vp.width);
+    await page.mouse.move(0, 0);
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
   }
 
   // Session state (bottom-docked composer, the pickers open upward) — checked idle **and** while
@@ -682,7 +700,7 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   // content below). On phones the row is slimmed to FIT: TPS is dropped and cost/elapsed use
   // compact decimals, the hidden-scrollbar sideways scroll remaining only as a fallback; the
   // copy button sits outside the scroll area so it can't scroll out of reach.
-  await allow.click();
+  await answer(allow);
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
   const footer = page
     .locator('[data-slot="message-footer"]')
