@@ -9,26 +9,14 @@
  */
 import { useLayoutEffect, useRef, type ComponentProps } from "react";
 import { ChatHeader, ChatHeaderActions, ChatHeaderContent } from "@prismshadow/penguin-kit";
-import { S, Truncated } from "@prismshadow/penguin-web/internal";
 
+import { ConversationTitle, PlainTitle } from "../../lib/conversation-title";
 import { renderMainSessionDetails } from "./main-session-details";
 import { OutlineMenuButton } from "../conversation-outline";
 import { useArrival } from "../arrival";
 import { DockToggles } from "../dock-toggles";
 import { RunStatus } from "../run-status";
 import type { MainChatView } from "../body/main-chat-view";
-
-/**
- * The bar's title: the page's h1, in the kit's chat header title type (ChatHeaderTitle is an h2
- * and takes no `render`).
- */
-function ToolbarTitle({ title }: { title: string | null | undefined }) {
-  return (
-    <h1 className="flex min-w-0 font-heading text-sm font-medium leading-tight">
-      <Truncated text={title ?? S.chat.defaultSessionTitle} />
-    </h1>
-  );
-}
 
 const phoneBarCounts = new WeakMap<HTMLElement, number>();
 const phoneBarPendingFlush = new WeakSet<HTMLElement>();
@@ -87,7 +75,7 @@ export function renderMainChatToolbar(scope: MainChatView) {
     outline,
     streamScrollRef,
     railFit,
-    anySubagentPending,
+    subagentQuestions,
     headerActivity,
   } = scope;
   return (
@@ -100,7 +88,7 @@ export function renderMainChatToolbar(scope: MainChatView) {
           className={BAR}
         >
           <ChatHeaderContent data-fold-title="">
-            <ToolbarTitle title={archivedRow.title} />
+            <PlainTitle title={archivedRow.title} />
           </ChatHeaderContent>
         </PhoneBarHeader>
       )}
@@ -112,15 +100,23 @@ export function renderMainChatToolbar(scope: MainChatView) {
           className={BAR}
         >
           <ChatHeaderContent data-fold-title="" className="flex-row items-center gap-3">
-            <ToolbarTitle title={selected.title} />
+            <ConversationTitle session={selected} />
             {/* Session-level state: the run indicator (run-status.tsx). */}
-            <RunStatus activity={headerActivity} waiting={stream.pendingApprovals.size > 0} />
+            <RunStatus
+              activity={headerActivity}
+              waiting={stream.pendingApprovals.size > 0}
+              onShow={subagentQuestions?.onShow}
+            />
           </ChatHeaderContent>
           <ChatHeaderActions>
+            {/* Details entry: the stats are the trigger (main-session-details). Before the buttons, so
+                that a figure that arrives or gains a digit moves none of them. */}
+            {renderMainSessionDetails(scope)}
             {/* Conversation index fallback: exactly when the gutter tick rail can't show
                 (phones without a hover pointer; a desktop window whose gutter a docked panel
-                ate) the index moves up here as a menu, so navigation stays reachable. It comes
-                and goes with the room, so it stands before the others and moves none of them. */}
+                ate) the index moves up here as a menu, so navigation stays reachable. After the
+                stats: on a first visit the cost comes later than the messages, and in a narrow
+                window it would push this button aside. */}
             {!railFit.shown && (
               <OutlineMenuButton
                 entries={outline}
@@ -129,12 +125,9 @@ export function renderMainChatToolbar(scope: MainChatView) {
                 running={stream.taskState !== "idle"}
               />
             )}
-            {/* Details entry: the stats are the trigger (main-session-details). Before the toggles, so
-                that a figure that arrives or gains a digit moves no button. */}
-            {renderMainSessionDetails(scope)}
             {/* Panel switcher: the two dock toggles, bound to the dock store; this page only
-                feeds the pending-approval dot. */}
-            <DockToggles agentsPending={anySubagentPending} />
+                feeds the mark of a subagent that waits. */}
+            <DockToggles agents={subagentQuestions} />
           </ChatHeaderActions>
         </PhoneBarHeader>
       )}

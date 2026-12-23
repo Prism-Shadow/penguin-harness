@@ -177,7 +177,6 @@ import {
   ItemDescription,
   Kbd,
   MotionItem,
-  MotionList,
   Popover,
   PopoverContent,
   PopoverTrigger,
@@ -298,7 +297,7 @@ import { Presence, FadeSwap } from "./presence";
 import { ContextGauge } from "./context-gauge";
 
 import { ReferenceChip } from "./reference-chip";
-import { QueuedMessageLine, QueuedSteering, queuedSummary } from "./queued-steering";
+import { QueuedMessageLine, QueuedRows, QueuedSteering, queuedSummary } from "./queued-steering";
 import { readSteerMode, writeSteerMode } from "./steer-mode";
 import type { SteerMode } from "./steer-mode";
 import { imageQualityOf, useUploadOriginal } from "./upload-original";
@@ -468,18 +467,31 @@ function SlashList({
   onActiveChange: (index: number) => void;
   onRun: (index: number) => void;
 }) {
+  const lit = items[active]?.command ?? "";
+  const listRef = useRef<HTMLDivElement>(null);
+  const pointedRef = useRef("");
+  // The list follows the keys, and stays where it is under a pointer.
+  useLayoutEffect(() => {
+    if (lit === pointedRef.current) return;
+    pointedRef.current = "";
+    const rows = listRef.current?.querySelectorAll('[data-slot="command-item"]');
+    rows?.[active]?.scrollIntoView?.({ block: "nearest" });
+  }, [lit, active]);
   return (
     <Command
       shouldFilter={false}
-      value={items[active]?.command ?? ""}
+      value={lit}
       onValueChange={(value) => {
         const i = items.findIndex((item) => item.command === value);
-        if (i >= 0) onActiveChange(i);
+        if (i < 0) return;
+        pointedRef.current = value;
+        onActiveChange(i);
       }}
       // Inline in the composer's header band, so no popup ring: the kit Command's own look.
       className="h-auto"
     >
-      <CommandList aria-label={S.chat.slashHint} className="max-h-64">
+      {/* The room at its foot keeps the lit row clear of the fade there. */}
+      <CommandList ref={listRef} aria-label={S.chat.slashHint} className="max-h-64 scroll-pb-6">
         {items.map((item, i) => (
           <CommandItem
             key={item.command}
@@ -490,7 +502,6 @@ function SlashList({
             aria-busy={item.busy || undefined}
             // An entry acts and is never checked: the words take the check mark's room.
             className="[&>.pk-command-item-indicator]:hidden"
-            ref={i === active ? (el) => el?.scrollIntoView?.({ block: "nearest" }) : undefined}
           >
             <span className="shrink-0 font-mono text-xs">{item.command}</span>
             {item.failed && <TriangleAlertIcon aria-hidden="true" />}
@@ -1026,6 +1037,19 @@ export interface ComposerControl {
   sentBefore: (mark: SendingMark) => SentDraft;
   /** Such a message is where it was sent: what it took leaves the composer. */
   clearSent: (sent: SentDraft) => void;
+  /**
+   * Hand what is in the box to another conversation: its words, its quotations, its Skills and its
+   * staged images and files, whose tray now belongs to the caller. The box is left empty.
+   */
+  handOver: () => HandedOver;
+}
+
+/** What a composer gives away (ComposerControl.handOver); the tray is null with nothing staged. */
+export interface HandedOver {
+  text: string;
+  references: ComposerReference[];
+  skills: string[];
+  tray: AttachmentTray | null;
 }
 
 /**
@@ -1039,6 +1063,24 @@ const dismissedNotices = new Set<string>();
 
 /** How long a send goes without a sign of it on the button. */
 const SLOW_SEND_MS = 400;
+
+/** How long the row under the box waits for a read that neither answers nor fails. */
+const ROW_WAIT_MS = 5000;
+
+/**
+ * The row's words come from several reads, and each longer or shorter word moves its neighbours: it
+ * shows once, when all are there. After that it stays, whatever is read again.
+ */
+function useRowStands(read: boolean): boolean {
+  const [stands, setStands] = useState(read);
+  if (read && !stands) setStands(true);
+  useEffect(() => {
+    if (stands) return;
+    const timer = setTimeout(() => setStands(true), ROW_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [stands]);
+  return stands || read;
+}
 
 export function ChatInput({
   status,
@@ -1116,6 +1158,7 @@ export function ChatInput({
   draftUploads,
   resizableDraft = false,
   details,
+  detailsRead = true,
   variant = "session",
   cover = null,
 }: {
@@ -1324,7 +1367,7 @@ export function ChatInput({
   sendWaiting?: boolean;
   /** Then: what Send waits for is whether the last message arrived, whose answer was lost. */
   sendChecking?: boolean;
-  /** The models are not in yet: a message may be sent all the same, and `onSend` waits for them. */
+  /** No model is known yet, but one will be: a message may be sent, and `onSend` waits for it. */
   modelsPending?: boolean;
   modeSaving: boolean;
   /** Take the keyboard each time the composer comes on screen, under the rules of composer-autofocus.ts. */
@@ -1430,6 +1473,8 @@ export function ChatInput({
    * the Agent, the folder and the machine. The permission, the model and the context gauge follow.
    */
   details?: ReactNode;
+  /** What the row says has been read, or will not be. Until then it keeps its room, empty. */
+  detailsRead?: boolean;
   /**
    * Handle for the one thing a parent reaches in and does: the draft screen's example cards
    * fill this composer (see ComposerControl). A ref rather than a `fill` prop because it is a
@@ -1481,15 +1526,20 @@ export function ChatInput({
   // Staged images and files (the "+" menu, paste, drop): a draft keeps its tray while parked, so
   // its uploads carry on; a session composer stashes a non-empty tray in the in-memory UI state
   // store across unmount/eviction; any other composer owns one for its life and drops it on unmount.
-  const [tray] = useState(() => draftUploads?.tray ?? savedComposer?.tray ?? new AttachmentTray());
-  /** The tray went on to another conversation (sent-draft.ts `passOn`), which keeps it from then on. */
+  const [tray, setTray] = useState(
+    () => draftUploads?.tray ?? savedComposer?.tray ?? new AttachmentTray(),
+  );
+  /** The tray that went to another conversation (handOver), which disposes of it; this one stays. */
+  const trayGivenAway = useRef<AttachmentTray | null>(null);
+  /** The tray went on with the conversation (sent-draft.ts `passOn`), which keeps it from then on. */
   const trayGone = useRef(false);
   const takeTrayRef = useRef(onLeaveTray);
   takeTrayRef.current = onLeaveTray;
   useEffect(() => {
     if (draftUploads?.tray === tray) return undefined;
     return () => {
-      if (trayGone.current || takeTrayRef.current?.(tray)) return;
+      if (trayGone.current) return;
+      if (trayGivenAway.current !== tray && takeTrayRef.current?.(tray)) return;
       // Read the latest session id via ref so an in-place id heal never stashes/disposes the
       // live tray under the old id, and resolve healed ids on unmount so no orphan is created.
       const latestUi = persistUiRef.current;
@@ -1498,7 +1548,8 @@ export function ChatInput({
         const released =
           targetId !== null && getSessionReleaseGen(targetId) !== mountReleaseGenRef.current.gen;
         const snap = tray.getSnapshot();
-        if (!released && targetId && (snap.images.length > 0 || snap.files.length > 0)) {
+        const kept = !released && trayGivenAway.current !== tray;
+        if (kept && targetId && (snap.images.length > 0 || snap.files.length > 0)) {
           const uiSnap = ensureSessionUiSnapshot(latestUi.scopeKey, targetId);
           if (uiSnap && (uiSnap.composer.tray === undefined || uiSnap.composer.tray === tray)) {
             uiSnap.composer.tray = tray;
@@ -1510,7 +1561,7 @@ export function ChatInput({
           if (uiSnap && uiSnap.composer.tray === tray) uiSnap.composer.tray = undefined;
         }
       }
-      tray.dispose();
+      if (trayGivenAway.current !== tray) tray.dispose();
     };
   }, [tray, draftUploads]);
   // A draft's files are kept by the store its tray comes from (draft-uploads.ts).
@@ -1518,11 +1569,14 @@ export function ChatInput({
   const { images, files: attachments } = useSyncExternalStore(tray.subscribe, tray.getSnapshot);
   /**
    * Quotations staged from the Files panel. Preserved across in-session eviction in the in-memory
-   * UI state store, and dropped on reload or send.
+   * UI state store, or with the draft's files, and dropped on reload or send.
    */
-  const [references, setReferences] = useState<ComposerReference[]>(() =>
-    savedComposer?.references ? [...savedComposer.references] : [],
-  );
+  const [references, setReferences] = useState<ComposerReference[]>(() => [
+    ...(savedComposer?.references ?? draftUploads?.references ?? []),
+  ]);
+  useEffect(() => {
+    if (draftUploads) draftUploads.references = references;
+  }, [draftUploads, references]);
   const [busy, setBusy] = useState(false);
   // A send that takes its time shows on the button; most are over before anyone could read it.
   const [slowSend, setSlowSend] = useState(false);
@@ -2069,6 +2123,27 @@ export function ChatInput({
     requestAnimationFrame(() => textareaRef.current?.focus());
   }, []);
   const focusBody = useCallback(() => textareaRef.current?.focus(), []);
+  const handOver = useCallback((): HandedOver => {
+    const given = {
+      text: textRef.current,
+      references,
+      skills: selectedSkills,
+      tray: tray.isEmpty ? null : tray,
+    };
+    if (given.tray !== null) {
+      trayGivenAway.current = given.tray;
+      setTray(new AttachmentTray());
+    }
+    setSelectedSkills([]);
+    onSkillsChange?.([], []);
+    setReferences([]);
+    // The mirror too: the box may go in the very commit that empties it.
+    composerUiMirrorRef.current.text = "";
+    composerUiMirrorRef.current.references = [];
+    setText("");
+    onTextChange?.("");
+    return given;
+  }, [selectedSkills, references, tray, onTextChange, onSkillsChange]);
   // Set each render, below: it reads the box and what is staged as they are when it is called.
   const sentRef = useRef<Pick<ComposerControl, "sentBefore" | "clearSent">>(null!);
   /**
@@ -2085,10 +2160,11 @@ export function ChatInput({
       addReference,
       focus: focusBody,
       restoreMessage,
+      handOver,
       sentBefore: (mark) => sentRef.current.sentBefore(mark),
       clearSent: (sent) => sentRef.current.clearSent(sent),
     }),
-    [fillPrompt, addReference, focusBody, restoreMessage],
+    [fillPrompt, addReference, focusBody, restoreMessage, handOver],
   );
 
   /** The slash token currently under the caret (kept in a ref so command run() closures always remove the live token). */
@@ -2658,6 +2734,16 @@ export function ChatInput({
     // Another conversation was asked for and this one is only still drawn: the message was meant
     // for that one, and stays here unsent.
     if (leaving || isPageLeft()) return;
+    // A command of the open list and nothing else: the button does what Enter does. Escape closes
+    // the list, and then the words go out as they are.
+    const command = slashMatches.find((item) => item.cmd === text.trim());
+    if (command) {
+      // The button may be off a moment later: the keyboard goes back to the text, or on to the
+      // list the command opens.
+      focusAfterSend(textareaRef.current);
+      command.run();
+      return;
+    }
     // A message names its attachments once they are uploaded: one still on its way, or one that
     // failed, is said out loud rather than sent without.
     if (tray.busy > 0) {
@@ -2859,7 +2945,8 @@ export function ChatInput({
     }
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      void send();
+      // Held since it opened this conversation from its row, it was never meant for the draft here.
+      if (!e.repeat) void send();
     }
   };
 
@@ -3444,38 +3531,36 @@ export function ChatInput({
         </Presence>
 
         <Presence show={pendingFollowUps.length > 0} className="flow-root">
-          <div className="relative mb-2 flex flex-col gap-1">
-            <MotionList>
-              {pendingFollowUps.map((p) => (
-                <MotionItem key={p.id}>
-                  <QueuedMessageLine
-                    text={
-                      p.interrupt
-                        ? S.chat.interruptQueuedItem(queuedSummary(p))
-                        : S.chat.followUpQueuedItem(queuedSummary(p))
-                    }
-                    disabled={recallingId !== null || leaving}
-                    {...(hasRecallFollowUp
-                      ? {
-                          onRecall: () => {
-                            const fn = liveRef.current.onRecallFollowUp;
-                            if (fn) void liveRef.current.recallQueued(p.id, fn);
-                          },
-                        }
-                      : {})}
-                    {...(hasInterruptFollowUp && !p.interrupt
-                      ? {
-                          onInterrupt: () => {
-                            const fn = liveRef.current.onInterruptFollowUp;
-                            if (fn) void liveRef.current.interruptQueued(p.id, fn);
-                          },
-                        }
-                      : {})}
-                  />
-                </MotionItem>
-              ))}
-            </MotionList>
-          </div>
+          <QueuedRows items={pendingFollowUps}>
+            {pendingFollowUps.map((p) => (
+              <MotionItem key={p.id} render={<li />}>
+                <QueuedMessageLine
+                  text={
+                    p.interrupt
+                      ? S.chat.interruptQueuedItem(queuedSummary(p))
+                      : S.chat.followUpQueuedItem(queuedSummary(p))
+                  }
+                  disabled={recallingId !== null || leaving}
+                  {...(hasRecallFollowUp
+                    ? {
+                        onRecall: () => {
+                          const fn = liveRef.current.onRecallFollowUp;
+                          if (fn) void liveRef.current.recallQueued(p.id, fn);
+                        },
+                      }
+                    : {})}
+                  {...(hasInterruptFollowUp && !p.interrupt
+                    ? {
+                        onInterrupt: () => {
+                          const fn = liveRef.current.onInterruptFollowUp;
+                          if (fn) void liveRef.current.interruptQueued(p.id, fn);
+                        },
+                      }
+                    : {})}
+                />
+              </MotionItem>
+            ))}
+          </QueuedRows>
         </Presence>
         <Presence show={pendingFollowUps.length === 0 && queuedFollowUps > 0} className="flow-root">
           <BoxHint>{S.chat.followUpQueuedChip(queuedFollowUps)}</BoxHint>
@@ -3979,13 +4064,20 @@ export function ChatInput({
     ],
   );
 
+  const rowStands = useRowStands(detailsRead);
   // What gives way as the row narrows, one step each (`data-leave`, `data-shorten`): the machine's
   // word, the Agent's, the permission's, the thinking level, the model's family; the folder is then
   // cut to some eight letters and after that left to its icon. The model's own name goes after
   // that, then the word for a machine out of reach; the gauge never does.
   const detailsNode = useMemo(
     () => (
-      <PromptInputDetails>
+      <PromptInputDetails
+        aria-busy={!rowStands || undefined}
+        className={cn(
+          "transition-[opacity,visibility] duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
+          !rowStands && "invisible opacity-0",
+        )}
+      >
         {details}
         <PermissionSelect
           approvalMode={approvalMode}
@@ -4002,6 +4094,7 @@ export function ChatInput({
       </PromptInputDetails>
     ),
     [
+      rowStands,
       details,
       approvalMode,
       approvalModes,

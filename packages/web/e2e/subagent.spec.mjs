@@ -25,6 +25,7 @@
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
+import { answer } from "./approvals.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -257,12 +258,12 @@ test("subagent renders as a chip; the panel shows the call graph and child conve
   expect(childMeta.payload.source).toBe("subagent");
 
   // --- Sidebar: the child session (source=subagent) is in no list — the Agent panel is its
-  // one door. After a reload the sidebar holds the parent and no folder at all, and the chip
-  // still opens the child in the panel. ---
+  // one door. After a reload the sidebar holds the parent and no folder at all (已归档对话 is the
+  // button at its foot), and the chip still opens the child in the panel. ---
   await page.reload();
   const sidebar = page.getByRole("complementary");
   await expect(sidebar.getByText("Subagent TODO summary")).toHaveCount(0);
-  await expect(sidebar.getByRole("button", { name: /^后台会话|^已归档/ })).toHaveCount(0);
+  await expect(sidebar.getByRole("button", { name: /^后台会话|^已归档(?!对话)/ })).toHaveCount(0);
   await openPanelViaChip(page);
   await expect(page.getByTestId("dock").getByText("Subagent report: 3 TODOs")).toBeVisible();
 });
@@ -379,7 +380,7 @@ test("an approval inside the subagent stays discoverable via the chip badge and 
     .click();
 
   // Approve the parent's run_subagent in the main stream.
-  await page.getByRole("button", { name: "允许" }).click();
+  await answer(page.getByRole("button", { name: "允许" }));
 
   // The child's exec_command approval surfaces on the chip (待审批 joins its accessible name)
   // and as a mark on the right-dock toggle, which its name says — discoverable with the panel closed.
@@ -395,7 +396,7 @@ test("an approval inside the subagent stays discoverable via the chip badge and 
     page.getByRole("tab", { name: "Agent 面板", exact: true, selected: true }),
   ).toBeVisible();
   await expect(page.getByText("执行命令").first()).toBeVisible();
-  await page.getByRole("button", { name: "允许" }).click();
+  await answer(page.getByRole("button", { name: "允许" }));
 
   // The child completes inside the panel, and the parent's turn then runs to completion.
   await expect(page.getByTestId("dock").getByText("Subagent report: 3 TODOs")).toBeVisible();
@@ -558,7 +559,8 @@ test("previous and next turns retain the original child through another send and
   await expect(cold).toHaveURL(new RegExp(`/chat/${firstId}$`));
 
   await setAccountPrefs(cold.request, { lang: "en" });
-  await cold.setViewportSize({ width: 1280, height: 750 });
+  // High enough for the call graph in a panel as narrow as the drag below makes it.
+  await cold.setViewportSize({ width: 1280, height: 920 });
   await cold.goto(`${BASE}/chat/${sessionId}`);
   const narrow = cold
     .getByTestId("dock")
@@ -578,7 +580,7 @@ test("previous and next turns retain the original child through another send and
   await expect(narrow.getByText("Page 3", { exact: true }).filter({ visible: true })).toBeVisible();
   await expect(previousEn).toBeEnabled();
   await previousEn.click();
-  const englishPage = narrow.getByText("Page 2", { exact: true });
+  const englishPage = narrow.getByText("Page 2", { exact: true }).filter({ visible: true });
   await expect(englishPage).toBeVisible();
   const handle = cold.locator('[data-testid="dock-resizer"][aria-orientation="vertical"]:visible');
   const grip = await handle.boundingBox();
@@ -596,6 +598,10 @@ test("previous and next turns retain the original child through another send and
   expect(
     Math.abs(readoutBox.y + readoutBox.height / 2 - (headingBox.y + headingBox.height / 2)),
   ).toBeLessThan(3);
+  // In a lower window the graph gives way to a line of its own, which has the pager too.
+  await cold.setViewportSize({ width: 1280, height: 640 });
+  await expect(narrow.getByText("Call graph", { exact: true })).toBeHidden();
+  await expect(englishPage).toBeVisible();
 });
 
 test("a fork can read the copied messages without acquiring its source's child in the Agents panel", async ({

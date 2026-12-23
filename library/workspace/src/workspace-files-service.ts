@@ -18,6 +18,7 @@ import type {
   WorkspaceFileReadOptions,
   WorkspaceFileStat,
   WorkspaceFileStream,
+  WorkspaceTrouble,
 } from "./types.js";
 export type {
   WorkspaceFileContent,
@@ -27,6 +28,7 @@ export type {
 };
 import { HttpError } from "@prismshadow/penguin-library-http";
 import { badRequest } from "@prismshadow/penguin-library-http/validate";
+import { workspaceTrouble } from "@prismshadow/penguin-core";
 import { Component } from "@prismshadow/penguin-core/kernel";
 import type { WorkspaceFiles } from "./contract.js";
 
@@ -168,13 +170,11 @@ async function occupied(p: string): Promise<boolean> {
 
 @Component()
 export class WorkspaceFilesService implements WorkspaceFiles {
-  /** Canonical path (realpath) of the Workspace root; 404 if it doesn't exist. */
+  /** Canonical path (realpath) of the Workspace root; 404 if it can't be used, by why it can't. */
   private async realBase(workspace: string): Promise<string> {
-    try {
-      return await fs.realpath(path.resolve(workspace));
-    } catch {
-      throw new HttpError(404, "workspace_missing", "This Session's Workspace no longer exists.");
-    }
+    const trouble = await workspaceTrouble(workspace);
+    if (trouble === null) return await fs.realpath(path.resolve(workspace));
+    throw new HttpError(404, `workspace_${trouble}`, `This Session's Workspace: ${trouble}.`);
   }
 
   /**
@@ -366,6 +366,11 @@ export class WorkspaceFilesService implements WorkspaceFiles {
     } finally {
       await handle.close();
     }
+  }
+
+  /** Whether the Workspace itself can be used: the question a Session asks before it can go on. */
+  trouble(workspace: string): Promise<WorkspaceTrouble | null> {
+    return workspaceTrouble(workspace);
   }
 
   /**

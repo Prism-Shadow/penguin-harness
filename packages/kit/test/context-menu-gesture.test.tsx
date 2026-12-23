@@ -11,6 +11,8 @@
  *   own things (`popups`, a folder of apps) opens it there too.
  * - Given the menu opened from the keyboard, then its first entry has the focus; a right-click
  *   chooses none.
+ * - Given a finger that holds the area until its menu opens, when it lifts, then it does not tap what
+ *   is under it; a short touch still does.
  */
 import * as React from "react"
 import { createPortal } from "react-dom"
@@ -102,5 +104,35 @@ describe("a right-click on a Mac", () => {
     await mount(true)
     await fire(document.querySelector("p")!, "contextmenu", 10, 1000)
     expect(entry()).not.toBeNull()
+  })
+})
+
+describe("a finger", () => {
+  const touch = (type: string) => {
+    const event = new Event(type, { bubbles: true, cancelable: true })
+    Object.defineProperty(event, "touches", { value: type === "touchend" ? [] : [{ clientX: 10, clientY: 10 }] })
+    row().dispatchEvent(event)
+    return event
+  }
+  const lifts = async (after: number) => {
+    await React.act(async () => {
+      touch("touchstart")
+      await new Promise((done) => setTimeout(done, after))
+    })
+    let tapped = true
+    await React.act(async () => {
+      tapped = !touch("touchend").defaultPrevented
+    })
+    return tapped
+  }
+
+  it("that held the row for its menu does not tap it as it lifts", async () => {
+    expect(await lifts(700)).toBe(false)
+    expect(entry()).not.toBeNull()
+  })
+
+  it("that only touched the row taps it", async () => {
+    expect(await lifts(0)).toBe(true)
+    expect(entry()).toBeNull()
   })
 })

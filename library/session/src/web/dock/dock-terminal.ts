@@ -53,9 +53,6 @@ import { useDockOwner } from "./dock-owner";
 /** The terminal panel's id in the registry and the dock store (and its stored tab key). */
 export const TERMINAL_PANEL = "terminal";
 
-/** Where the panel's tab lands when it has none yet and nothing asked for a dock. */
-const TERMINAL_DOCK: DockPosition = "bottom";
-
 /** Where a new shell starts when no Workspace is known: the user's home directory. */
 const HOME_CWD = "~";
 
@@ -308,12 +305,12 @@ export async function createShell(
 }
 
 /**
- * Puts the terminal panel on screen in `position` (where its tab lives, else the bottom dock).
+ * Puts the terminal panel on screen in `position` (where its tab lives, else the right dock).
  * The visible panel attaches to or starts its first shell in this Session.
  */
 export function openTerminalPanel(position?: DockPosition): void {
   if (dockSessionId() === null) return;
-  openPanel(TERMINAL_PANEL, position, TERMINAL_DOCK);
+  openPanel(TERMINAL_PANEL, position);
 }
 
 /**

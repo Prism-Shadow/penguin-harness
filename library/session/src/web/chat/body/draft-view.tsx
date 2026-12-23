@@ -96,7 +96,7 @@ import type { AgentModelConfigDto } from "@prismshadow/penguin-library-agent/typ
 import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
 
 import { ChatInput } from "../chat-input";
-import type { ComposerControl } from "../chat-input";
+import type { ComposerControl, ListRead } from "../chat-input";
 import { goalPluginGate } from "../goal-plugin-gate";
 import {
   modesOn,
@@ -187,6 +187,7 @@ export function DraftView({
   projectId,
   models,
   onModelsNeeded,
+  modelsRead,
   draftId,
   composerRef: pageComposerRef,
   ownsDocks,
@@ -202,6 +203,8 @@ export function DraftView({
   models: ModelsResponse | null;
   /** A message waits for the models while there are none: the page asks for them again. */
   onModelsNeeded?: () => void;
+  /** While `models` is null: whether they are on their way. */
+  modelsRead?: ListRead | undefined;
   /** Parked draft conversation id (`/chat/draft-…` — see draft-sessions.ts); absent = the ordinary active draft (`/chat/new`). */
   draftId?: string;
   /**
@@ -590,6 +593,7 @@ export function DraftView({
   // (or after a failed fetch) the picker stays disabled (null). The Agent is the one on the
   // workspace's machine, so its settings are read and written over there.
   const [agentThinkingLevel, setAgentThinkingLevel] = useState<string | null>(null);
+  const [agentConfigFailed, setAgentConfigFailed] = useState(false);
   /**
    * The draft's Agent once the list on offer carries it. Nothing is asked about an id the cache
    * or the route named until then: a cached id may be one this Project does not have (deleted
@@ -622,6 +626,7 @@ export function DraftView({
   );
   useEffect(() => {
     setAgentThinkingLevel(null);
+    setAgentConfigFailed(false);
     if (!resolvedAgentId) return;
     let cancelled = false;
     api
@@ -629,7 +634,9 @@ export function DraftView({
       .then((res) => {
         if (!cancelled) setAgentThinkingLevel(res.config.model?.thinkingLevel ?? "");
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (!cancelled) setAgentConfigFailed(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -1101,7 +1108,7 @@ export function DraftView({
         sending.end(null);
         if (lost && openRef.current) void askAfterLost();
         else {
-          toastApiError(e, modelRef ? { modelId: modelRef.modelId } : {});
+          toastApiError(e, modelRef ?? {});
           if (!lost) draftAgain();
         }
         return false;
@@ -1351,6 +1358,20 @@ export function DraftView({
     </>
   );
 
+  // The machine's own link says when there is nothing to wait for. A read that failed is over too.
+  const reachable = remoteLink === null || remoteLink === "unknown" || remoteLink === "connected";
+  const agentRead =
+    agents.length > 0
+      ? selectedAgent !== null && (thinkingLevel !== null || agentConfigFailed || here.failed)
+      : workspaceMachine === null
+        ? !localAgentsLoading
+        : remoteAgentsFailure !== null;
+  const detailsRead =
+    !reachable ||
+    (agentRead &&
+      modelsRead?.state !== "loading" &&
+      (shownMode !== null || target.failed || here.failed));
+
   // The message box and its row, which the dashboard pins at the page's foot, where a conversation has it.
   const composer = (
     <>
@@ -1374,7 +1395,8 @@ export function DraftView({
         onSend={onSend}
         sendWaiting={sendWaiting || following || checking}
         sendChecking={checking}
-        modelsPending={models === null}
+        // Until the effect that picks the default one has run, too: an Enter in that moment waits.
+        modelsPending={models === null || (modelInfo === undefined && !noModel)}
         onStop={async () => undefined}
         modelRef={modelRef}
         models={chatModels}
@@ -1409,6 +1431,7 @@ export function DraftView({
         initialText={cached.text ?? ""}
         onTextChange={onTextChange}
         details={details}
+        detailsRead={detailsRead}
       />
     </>
   );

@@ -9,6 +9,8 @@
  *   in, or the draft that one was parked as, and what was written after it stays there.
  * - Given models still on their way, or a read of them that failed, a message is taken, asks for
  *   them again and goes out with the default model; a Project without a default model says so.
+ * - Given models that arrive, Send stays on until the default one is chosen: an Enter in that
+ *   moment is not dropped.
  * - Given an Agent the last visit named, a message waits until this Project's list confirms it.
  * - Given an Agent list that failed, a message that starts to wait asks for it again.
  * - Given a waiting message, Send says it is waiting, to a screen reader too, and takes no second
@@ -170,6 +172,21 @@ describe("a message sent before the page knows all it needs", () => {
     expect(
       world.creates().map((r) => (r.body as { provider?: string; modelId?: string }).modelId),
     ).toEqual(["m-1"]);
+  });
+
+  it("is not refused in the moment between the models and the choice of the default one", async () => {
+    const world = draftWorld({ models: null });
+    await typed();
+    const turnedOff: string[] = [];
+    const watch = new MutationObserver((records) =>
+      turnedOff.push(...records.map(({ attributeName }) => attributeName!)),
+    );
+    watch.observe(button(S.chat.send), { attributeFilter: ["disabled", "aria-disabled"] });
+    await run(() => world.giveModels(MODELS));
+    await settle();
+    watch.disconnect();
+    expect(turnedOff).toEqual([]);
+    expect(button(S.chat.send).disabled).toBe(false);
   });
 
   it("says at once that the Project has no default model when they arrive without one", async () => {

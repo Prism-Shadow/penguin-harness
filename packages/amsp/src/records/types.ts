@@ -403,10 +403,11 @@ export interface ApprovalDecisionPayload {
  * output, exception prose), shown verbatim because it is not translatable.
  */
 export type ErrorCode =
-  // Abort causes: a user interruption, or the Task reaching its turn cap.
+  // Abort causes: a user interruption, a server shutdown, or the Task reaching its turn cap.
   | "user_abort"
   | "backoff_interrupted"
   | "compaction_interrupted"
+  | "server_shutdown" // the server shut down (a restart, an update, a stop) mid-run
   | "max_turns" // the Task reached max_turns; error_message names the cap
   // LLM request failures (request_end / compaction_end; the status carries the retry
   // decision, the code carries the classified cause).

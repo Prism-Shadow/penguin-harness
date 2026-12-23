@@ -8,7 +8,7 @@
  * right of copy — forking asks for confirmation first (it duplicates the conversation into a new
  * Session up to this reply), while copy stays a plain immediate click. The line never wraps: it
  * is a size container, and as it narrows the readings leave in order of use (the TPS first, then
- * the cost, then the token counts), the time it took staying; whatever left is one press away
+ * the cost, then the token counts, last the time it took); whatever left is one press away
  * behind the "…" at the line's end, which lists all five by name. Below sm elapsed also loses
  * excess decimals (the compact duration variant; cost already carries at most three decimals at
  * every width).
@@ -83,14 +83,16 @@ import { ReadReply } from "./voice/voice-scope";
 // A reading that loses its room closes its width (and the row's gap after it) as it fades out,
 // so the readings after it glide over instead of jumping when it leaves; it fades back in where
 // it lands as the footer widens, not when its conversation is opened (DESIGN.md §Motion,
-// `motion-fit` with the width on a spatial spring).
+// `motion-fit` with the width on a spatial spring). While the sidebar folds, the fold closes the
+// width with its own edge: two motions at once would take what follows past its place and back.
+// A reading that comes then waits until what follows has glided off its place.
 const FIT =
-  "min-w-0 overflow-clip [interpolate-size:allow-keywords] starting:opacity-0 in-data-arriving:transition-none [transition:opacity_var(--duration-spring-effects-fast)_var(--ease-spring-effects-fast),width_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),margin_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),display_var(--duration-spring-spatial-default)_allow-discrete]";
+  "min-w-0 overflow-clip [interpolate-size:allow-keywords] starting:opacity-0 in-data-arriving:transition-none [transition:opacity_var(--duration-spring-effects-fast)_var(--ease-spring-effects-fast),width_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),margin_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),display_var(--duration-spring-spatial-default)_allow-discrete] in-data-page-folding:[transition-property:opacity,display] in-data-page-folding:[transition-behavior:allow-discrete]";
 const FROM = {
-  always: "inline-flex",
-  sm: `inline-flex ${FIT} @max-sm/reply-footer:hidden @max-sm/reply-footer:w-0 @max-sm/reply-footer:-me-2 @max-sm/reply-footer:opacity-0 sm:@max-sm/reply-footer:-me-3`,
-  lg: `inline-flex ${FIT} @max-lg/reply-footer:hidden @max-lg/reply-footer:w-0 @max-lg/reply-footer:-me-2 @max-lg/reply-footer:opacity-0 sm:@max-lg/reply-footer:-me-3`,
-  xl: `inline-flex ${FIT} @max-xl/reply-footer:hidden @max-xl/reply-footer:w-0 @max-xl/reply-footer:-me-2 @max-xl/reply-footer:opacity-0 sm:@max-xl/reply-footer:-me-3`,
+  "2xs": `inline-flex ${FIT} @2xs/reply-footer:in-data-page-folding:[transition-delay:var(--duration-spring-effects-fast),0s] @max-2xs/reply-footer:hidden @max-2xs/reply-footer:w-0 @max-2xs/reply-footer:-me-2 @max-2xs/reply-footer:opacity-0 sm:@max-2xs/reply-footer:-me-3`,
+  sm: `inline-flex ${FIT} @sm/reply-footer:in-data-page-folding:[transition-delay:var(--duration-spring-effects-fast),0s] @max-sm/reply-footer:hidden @max-sm/reply-footer:w-0 @max-sm/reply-footer:-me-2 @max-sm/reply-footer:opacity-0 sm:@max-sm/reply-footer:-me-3`,
+  lg: `inline-flex ${FIT} @lg/reply-footer:in-data-page-folding:[transition-delay:var(--duration-spring-effects-fast),0s] @max-lg/reply-footer:hidden @max-lg/reply-footer:w-0 @max-lg/reply-footer:-me-2 @max-lg/reply-footer:opacity-0 sm:@max-lg/reply-footer:-me-3`,
+  xl: `inline-flex ${FIT} @xl/reply-footer:in-data-page-folding:[transition-delay:var(--duration-spring-effects-fast),0s] @max-xl/reply-footer:hidden @max-xl/reply-footer:w-0 @max-xl/reply-footer:-me-2 @max-xl/reply-footer:opacity-0 sm:@max-xl/reply-footer:-me-3`,
 } as const;
 
 function Stat({
@@ -98,13 +100,13 @@ function Stat({
   value,
   compactValue,
   label,
-  from = "always",
+  from,
 }: {
   icon: ReactNode;
   value: string;
   compactValue?: string;
   label: string;
-  from?: keyof typeof FROM;
+  from: keyof typeof FROM;
 }) {
   return (
     <Tooltip>
@@ -208,7 +210,7 @@ export function TaskStatsLine({
   // read aloud, fork) starting at the reply's own text edge, then its metadata in the muted ink —
   // when it was said, and what the turn took. One line at every width (see the file's note).
   return (
-    <MessageFooter className="@container/reply-footer -mt-2 gap-1 px-0 text-xs whitespace-nowrap text-muted-foreground">
+    <MessageFooter className="@container/reply-footer -mt-2 gap-1 px-0 text-xs whitespace-nowrap text-muted-foreground [:is([role=alert],[data-retry-phase])+*_&]:mt-2">
       {/* Pulled back by the buttons' own inset, so the first glyph stands on the text edge. */}
       <span className="-ms-1.5 flex shrink-0 items-center gap-1">
         {readAloudText && <ReadReply text={readAloudText} />}
@@ -313,6 +315,7 @@ export function TaskStatsLine({
               value={humanizeDuration(stats.elapsedDeltaMs)}
               compactValue={humanizeDuration(stats.elapsedDeltaMs, { compact: true })}
               label={S.chat.statElapsed}
+              from="2xs"
             />
           </>
         )}

@@ -34,7 +34,7 @@ CLI 使用本地 API token 认证。服务器每次启动都会把一个新 toke
 - 目标服务器：`--server <url>` 指定要连接的服务器。参见[服务器连接](#服务器连接)。
 - 调用方上下文默认值：在 harness Agent 内部（`PENGUIN_SESSION_ID` 已设置）时，`run` 或 `chat` 创建的 Session 会从调用方 Session 的实时取值继承每一个未指定的字段：Workspace、模型对、审批模式和思考等级。`run_subagent` 对它派生的子 Agent 采用同样的继承，两个入口遵循同一条约定。对每个字段，显式传入的选项优先于调用方的值，调用方的值又优先于普通回退值。查找失败时打印一条暗色警告，并改用普通回退值；审批模式除外：只要不是服务器上没有这个调用方 Session，新 Session 就在每次工具调用前询问（`always-ask`）。在 Agent 之外，行为不变：`--project-id` / `--agent-id` 仍按环境变量取默认值。
 - 超时：`run`、`session input` 和 `session log -f` 上的 `--timeout <duration>` 限制等待时长，语义为软让出——相当于把 `exec_command` 的让出窗口模型搬到 CLI 上。到时后命令干净地脱离并退出，退出码为 0；如果 Task 正在等待审批，`run` 和 `session input` 的退出码为 3。Task 在服务器上继续运行，之后可以用 `penguin session input` 或 `penguin session log` 接上。可接受的值有 `30s`、`5m`、`2h`，或一个表示秒数的纯整数；其他值一律拒绝。`--timeout 0` 在消息送达后立即返回（`--json` 下为 `{sessionId, status: "running"}`），所以这个选项也覆盖「不等」的场景。不带此选项时，命令无限等待。对新建 Task 而言，惯常做法仍是 `run --background`：提交后不再等待，打印裸 session id 供脚本使用，Task 一创建就脱离。
-- 退出码：0 表示命令做完了要求的事，1 表示失败。`run` 和 `session input` 等待过一个 Task、离开时它仍在等待审批，则退出 3：它既没有完成也没有失败，有人回答后就会继续。stderr 上会有一行，写明用哪条命令查看问题并回答，即 `penguin chat --resume <session_id>`。这条命令在本机任何终端里都能用：数据根目录不是默认位置时，它会带上 `PENGUIN_HOME`；指定过服务器时，它会带上 `--server`。如果 token 只在 `PENGUIN_API_TOKEN` 里（例如服务器在另一台机器上），那个终端里也要设置它：这一行会说明，但不会打印 token。`--json` 会加上 `pendingApprovals`（正在等待的调用数）和代码为 `approval_waiting` 的 `error`。`--background` 和 `--timeout 0` 不等待，所以即使这时也退出 0，同样有这一行和 `pendingApprovals`。如果 Session 会在工具调用前询问，但还没有调用在等待，退出码为 0，也有这一行，`--json` 会加上 `mayWaitForApproval: true`。
+- 退出码：0 表示命令做完了要求的事，1 表示失败。`run --json` 或 `session input --json` 自身失败时（例如 Session 正忙，或 PenguinHarness 已经不在），stdout 上仍有一个对象：`status` 为 `failed`，`error` 含 `code` 和 `message`。命令开始之前就被拒绝的选项或取值只写到 stderr。消息一旦开始发送，只有这条消息本身被拒绝才算 `failed`。除此之外的任何错误，例如连接断开（`connection_lost`），`status` 都为 `unknown`：运行可能仍在继续，再次发送之前请先用 `penguin session input <session_id>` 查看。`run` 和 `session input` 等待过一个 Task、离开时它仍在等待审批，则退出 3：它既没有完成也没有失败，有人回答后就会继续。stderr 上会有一行，写明用哪条命令查看问题并回答，即 `penguin chat --resume <session_id>`。这条命令在本机任何终端里都能用：数据根目录不是默认位置时，它会带上 `PENGUIN_HOME`；指定过服务器时，它会带上 `--server`。如果 token 只在 `PENGUIN_API_TOKEN` 里（例如服务器在另一台机器上），那个终端里也要设置它：这一行会说明，但不会打印 token。`--json` 会加上 `pendingApprovals`（正在等待的调用数）和代码为 `approval_waiting` 的 `error`。`--background` 和 `--timeout 0` 不等待，所以即使这时也退出 0，同样有这一行和 `pendingApprovals`。如果 Session 会在工具调用前询问，但还没有调用在等待，退出码为 0，也有这一行，`--json` 会加上 `mayWaitForApproval: true`。
 - 参数错误：缺少参数、缺少必填选项、选项未知或命令拼错时，CLI 用界面语言打印一行错误、命令自身的用法，并提示查看 `--help`，然后以非零码退出。
 - 数据根目录：`--root <dir>` 为直接读取数据根目录的命令指定根目录，涉及 `config`、`auth`、`version`、`server status` 和 `server stop`。相对路径相对工作目录解析。优先级：`--root`，然后是 `PENGUIN_HOME` 环境变量（服务器自己的 `penguin` 会在你未设置时把它设为该服务器的数据根目录，见[服务器连接](#服务器连接)），最后是 `~/.penguin/data`。
 
@@ -227,12 +227,13 @@ penguin session input [session_id] [options]
 
 输入不是终端时，第一次需要审批的调用会让命令报错并结束。由这条消息启动的运行会被停止，与 `run` 相同，退出码为 1；要在脚本里作答或指定模式，请用 `penguin run --session <id> --approve <mode>`，此后该 Session 一直使用这个模式。消息只是插话的运行会继续，这次调用一直等待回答：退出码为 3，错误里写明用哪条命令回答（见上文的退出码）。
 
-不带 `-m` 时，命令是一次轮询，语义与 `input_subagent` 的空 Prompt 一致。它打印 Session 最近一次完整的 助手文本——从历史末尾取得的最后一次回答的幂等快照。思考、工具输出与压缩摘要一概跳过，也不会排队或插话。如果 Session 正在运行，命令会先静默等待，给了 `--timeout` 就最多等这么久（`--timeout 0` 表示立即拍快照）。如果 Session 正在等待审批，stderr 上会立即有一行说明，并写明如何回答。到时如果 Session 仍在运行，命令打印最新文本并注明仍在运行，退出 0；仍有审批在等待时退出 3。带 `--timeout 0` 时它没有等待，所以两种情况都退出 0。
+不带 `-m` 时，命令是一次轮询，语义与 `input_subagent` 的空 Prompt 一致。它打印 Session 最近一次完整的 助手文本——从历史末尾取得的最后一次回答的幂等快照。思考、工具输出与压缩摘要一概跳过，也不会排队或插话。如果 Session 正在运行，命令会先静默等待，给了 `--timeout` 就最多等这么久（`--timeout 0` 表示立即拍快照）。如果 Session 正在等待审批，stderr 上会立即有一行说明，并写明如何回答。到时如果 Session 仍在运行，命令打印最新文本并注明仍在运行，退出 0；仍有审批在等待时退出 3。带 `--timeout 0` 时它没有等待，所以两种情况都退出 0。如果 Session 空闲是因为上一次运行失败或被停止，命令照样打印最后一次回答，并在 stderr 上写明原因，然后退出 1。因 PenguinHarness 崩溃而中断的运行也算在内。磁盘已满或无法写入、Session 有一部分没有保存时，可能缺少上一次运行的结尾：命令会说明这一点并退出 1，`--json` 给出错误 `session_unsaved`，不含 `lastRun`。保存之后请再次查看。
 
 `--json` 下：
 
 - 带 `-m` 时，命令打印 `{sessionId, status, text}`，`status` 取 `completed`、`aborted`、`failed` 或 `running`；`failed` 时附带 `error: {code, message}`，与 `run` 相同。审批无人可问时也附带 `error`：运行被停止时 `status` 为 `aborted`，代码为 `approval_no_terminal`；运行继续时 `status` 为 `running`，代码为 `approval_waiting`。`--timeout 0` 的结构没有 `text`。
-- 轮询形式打印 `{sessionId, status, text}`，`status` 取 `idle` 或 `running`，还没有回复时 `text` 为 `""`。
+- 轮询形式打印 `{sessionId, status, text}`，`status` 取 `idle` 或 `running`，还没有回复时 `text` 为 `""`。Session 空闲时会加上 `lastRun`：`completed`、`failed` 或 `aborted`；后两种还会加上 `error: {code, message}`，并退出 1。
+- 命令自身失败时，它打印 `{sessionId, status, text, error}` 并退出 1，与 `run` 相同（见上文的退出码）。
 
 ```bash
 penguin session input 402a2e24 -m "also check the tests"

@@ -86,7 +86,8 @@ import type {
 } from "../interfaces/index.js";
 import { DEFAULT_MAX_TURN_ATTEMPTS, isInterruptedToolCall } from "../interfaces/llm.js";
 import { MergeQueue } from "../internal/merge-queue.js";
-import { reconnectDelayMs, startWait } from "./backoff.js";
+import { abortCodeOf } from "../internal/server-lifecycle.js";
+import { MAX_ASKED_WAIT_MS, reconnectDelayMs, startWait } from "./backoff.js";
 import type { Wait } from "./backoff.js";
 import {
   buildCarryOver,
@@ -413,6 +414,8 @@ export class ContextEngine {
 
   /** Whether a `run` is in flight. Gates `steer`; a compaction outside a run does not count. */
   private taskRunning = false;
+  /** The in-flight run's abort signal: its reason tells a user's stop from a server shutdown. */
+  private runSignal: AbortSignal | undefined;
   /**
    * User messages sent mid-run (`steer`), delivered with the next turn's input. Dropped when
    * the run exits: the abort or the Task's end already hands control back to the user, and
@@ -574,6 +577,7 @@ export class ContextEngine {
     // The steering window is open exactly while this generator is driven. The `finally` covers
     // every exit, a consumer that stops pulling included.
     this.taskRunning = true;
+    this.runSignal = opts?.signal;
     try {
       const task: Task = {
         signal: opts?.signal,
@@ -689,6 +693,7 @@ export class ContextEngine {
       }
     } finally {
       this.taskRunning = false;
+      this.runSignal = undefined;
       this.steeringQueue = [];
     }
   }
@@ -790,8 +795,7 @@ export class ContextEngine {
         if (answer === "hand_off") return { outcome, next: { step: "hand_off" } };
         if (answer === "replace_images") return { outcome, next: { step: "resend" } };
         const rung = (received ? 0 : turn.consecutive) + 1;
-        if (rung > this.maxReconnects) return { outcome, next: { step: "give_up" } };
-        return { outcome, next: { step: "wait", rung, ms: this.reconnectDelay(rung) } };
+        return { outcome, next: this.nextOnLadder(outcome, rung, this.maxReconnects) };
       }
     }
   }
@@ -889,9 +893,11 @@ export class ContextEngine {
    * touched again.
    */
   private async *abortRun(
-    errorCode: "user_abort" | "backoff_interrupted" | "compaction_interrupted" | "max_turns",
+    cause: "user_abort" | "backoff_interrupted" | "compaction_interrupted" | "max_turns",
     errorMessage?: string,
   ): AsyncGenerator<AmspRecord, RunCutoff> {
+    // A stop the host made for a server shutdown is recorded as such, whatever phase it hit.
+    const errorCode = cause === "max_turns" ? cause : abortCodeOf(this.runSignal, cause);
     yield* this.emit(abortEvent(errorCode, errorMessage));
     if (errorCode !== "max_turns") return { kind: "abort", errorCode };
     return {
@@ -937,9 +943,16 @@ export class ContextEngine {
 
   // -- The reconnect ladder ---------------------------------------------------
 
-  /** The wait before reconnect attempt `rung` (1-based) on the configured ladder. */
-  private reconnectDelay(rung: number): number {
-    return reconnectDelayMs(this.reconnectBackoffMs, this.reconnectBackoffMaxMs, rung);
+  /**
+   * Reconnect attempt `rung` (1-based) after `outcome`: the wait the configured ladder has for it,
+   * or the longer one the provider asks for. Gives up past the last rung, and when the provider
+   * asks for more than a run sits out (MAX_ASKED_WAIT_MS).
+   */
+  private nextOnLadder(outcome: LLMOutcome, rung: number, last: number): Next {
+    const asked = outcome.retryAfterMs ?? 0;
+    if (rung > last || asked > MAX_ASKED_WAIT_MS) return { step: "give_up" };
+    const ladder = reconnectDelayMs(this.reconnectBackoffMs, this.reconnectBackoffMaxMs, rung);
+    return { step: "wait", rung, ms: Math.max(ladder, asked) };
   }
 
   /**
@@ -1474,11 +1487,9 @@ export class ContextEngine {
       case "fatal":
         return { outcome: raw, next: { step: "give_up" } };
       case "retryable": {
-        const rung = transport + 1;
-        if (!isTransient(raw) || rung > this.compactionMaxReconnects) {
-          return { outcome: raw, next: { step: "give_up" } };
-        }
-        return { outcome: raw, next: { step: "wait", rung, ms: this.reconnectDelay(rung) } };
+        if (!isTransient(raw)) return { outcome: raw, next: { step: "give_up" } };
+        const next = this.nextOnLadder(raw, transport + 1, this.compactionMaxReconnects);
+        return { outcome: raw, next };
       }
     }
   }

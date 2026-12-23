@@ -29,6 +29,8 @@
  * to the window before the snapshot is taken; still running at expiry prints the current
  * latest text plus the still-running note, exit 0, or 3 when it waits for an approval, which is
  * said as soon as it is known. `--timeout 0` snapshots immediately and has not waited: exit 0.
+ * An idle session whose last run failed or was stopped has its reason named, and exits 1. So does
+ * one whose records the disk refuses: the end of its last run may be missing from the history.
  *
  * The fragment search scopes to the project (PENGUIN_PROJECT_ID / default_project);
  * a full session id needs no scope.
@@ -36,7 +38,11 @@
  */
 import type { Command } from "commander";
 import { isEventMessage, isModelMessage, type AmspRecord } from "@prismshadow/penguin-core";
-import type { TaskCreateResponse } from "@prismshadow/penguin-server/api";
+import type {
+  SessionInfo,
+  SessionUnsaved,
+  TaskCreateResponse,
+} from "@prismshadow/penguin-server/api";
 import { toFallbackMarkdown } from "@prismshadow/a2ui";
 import { StreamRenderer, dim } from "../render.js";
 import { parseDurationMs } from "../duration.js";
@@ -52,6 +58,8 @@ import {
 
 import { getSessionInfo, getSessionMessages, resolveSessionTarget } from "../server-session.js";
 import { SessionStream, watchTask } from "../server-task.js";
+import { lastRunEnd, type TaskEnd } from "../task-outcome.js";
+import { jsonFailure, printsJson, sendMessage, type JsonProgress } from "../json-failure.js";
 import {
   answerCommand,
   EXIT_APPROVAL_WAITING,
@@ -88,6 +96,31 @@ async function countWaiting(client: ServerClient, sessionId: string): Promise<nu
   return Math.max(1, session?.pendingApprovalCount ?? 1);
 }
 
+/**
+ * The history of a Session that was idle a moment ago, and how its last run ended; null when it
+ * had none yet, or a new one has just begun. A run without an end has failed only if the Session
+ * is idle after the history was read, and a second reading finds nothing more: PenguinHarness
+ * went away in the middle of it. While the disk refuses records the history lacks them, so it
+ * cannot tell which run was the last: `unsaved` instead. `before` is the Session as the command
+ * found it, which may have been running then.
+ */
+async function readIdleSession(
+  client: ServerClient,
+  sessionId: string,
+  before: SessionInfo,
+): Promise<{ messages: AmspRecord[]; end: TaskEnd | null; unsaved?: SessionUnsaved }> {
+  const info = before.status === "idle" ? before : await getSessionInfo(client, sessionId);
+  const messages = await getSessionMessages(client, sessionId);
+  if (info.unsaved !== undefined) return { messages, end: null, unsaved: info.unsaved };
+  const last = lastRunEnd(messages);
+  if (last === null || !last.open) return { messages, end: last?.end ?? null };
+  if ((await getSessionInfo(client, sessionId)).status !== "idle") return { messages, end: null };
+  const again = await getSessionMessages(client, sessionId);
+  const now = lastRunEnd(again);
+  const begun = now === null || (now.open && again.length > messages.length);
+  return { messages: again, end: begun ? null : now.end };
+}
+
 /** Registers `input` under the `penguin session` group (see session.ts). */
 export function registerInputCommand(session: Command, t: Messages): void {
   session
@@ -101,6 +134,7 @@ export function registerInputCommand(session: Command, t: Messages): void {
     .option("--server <url>", t.common.server)
     .action(async (sessionRef: string | undefined, opts) => {
       const json = opts.json === true;
+      const progress: JsonProgress = json ? printsJson() : {};
       let timeoutMs: number | undefined;
       if (opts.timeout !== undefined) {
         const parsed = parseDurationMs(String(opts.timeout));
@@ -113,18 +147,27 @@ export function registerInputCommand(session: Command, t: Messages): void {
       }
       const client = new ServerClient(await resolveConnection({ server: opts.server }, t), t);
       const projectId = resolveProjectId(opts.projectId);
+      const agentId = resolveAgentId(opts.agentId);
       const sessionId = await resolveSessionTarget(
         client,
-        { ref: sessionRef, projectId, agentId: resolveAgentId(opts.agentId) },
+        { ref: sessionRef, projectId, agentId },
         t,
       );
-      if (sessionId === null) return; // no session to act on; the hint is already printed
+      if (sessionId === null) {
+        // No Session to act on; the hint is on stderr already.
+        const object = jsonFailure(new Error(t.client.noSessionsYet(agentId, projectId)));
+        if (object !== null) process.stdout.write(object);
+        return;
+      }
+      progress.sessionId = sessionId;
       const out = process.stdout;
 
       // —— Poll form (no -m): print the last answer, waiting out a running turn first ——
       if (opts.message === undefined) {
         const info = await getSessionInfo(client, sessionId);
         let status: "idle" | "running" = info.status === "idle" ? "idle" : "running";
+        // A run is under way: an error of this command's own does not tell how it ends.
+        progress.sent = status === "running";
         // Said once, and before the wait, which an open question would make endless.
         let said = false;
         const sayItWaits = (): void => {
@@ -156,13 +199,32 @@ export function registerInputCommand(session: Command, t: Messages): void {
             stream.close();
           }
         }
-        const text = latestAssistantText(await getSessionMessages(client, sessionId));
+        const { messages, end, unsaved } =
+          status === "idle"
+            ? await readIdleSession(client, sessionId, info)
+            : { messages: await getSessionMessages(client, sessionId), end: null };
+        const text = latestAssistantText(messages);
+        const error =
+          unsaved !== undefined
+            ? { code: "session_unsaved", message: t.input.unsaved(unsaved.reason) }
+            : end !== null && end.status !== "completed"
+              ? end.error
+              : undefined;
         const approvals =
           status === "running"
             ? await leaveBehind(client, sessionId, t, { waited: timeoutMs !== 0, said })
             : {};
         if (json) {
-          out.write(`${JSON.stringify({ sessionId, status, text: text ?? "", ...approvals })}\n`);
+          out.write(
+            `${JSON.stringify({
+              sessionId,
+              status,
+              text: text ?? "",
+              ...approvals,
+              ...(end !== null ? { lastRun: end.status } : {}),
+              ...(error !== undefined ? { error } : {}),
+            })}\n`,
+          );
         } else {
           // Printed as the terminal shows replies: a2ui blocks as their text fallback. --json
           // keeps the stored text, which is what a program reading it expects.
@@ -171,6 +233,15 @@ export function registerInputCommand(session: Command, t: Messages): void {
           if (status === "running") {
             out.write(`${dim(t.client.stillRunning(shortSessionId(sessionId)))}\n`);
           }
+        }
+        if (error !== undefined) {
+          const failed = end?.status === "failed";
+          const cause = end?.status === "aborted" ? t.abortCause(error.code) : undefined;
+          const why = [cause, error.message].filter(Boolean).join(": ") || error.code;
+          const line =
+            end === null ? why : failed ? t.input.lastRunFailed(why) : t.input.lastRunStopped(why);
+          process.stderr.write(`${t.error(line)}\n`);
+          process.exitCode = 1;
         }
         return;
       }
@@ -181,10 +252,12 @@ export function registerInputCommand(session: Command, t: Messages): void {
       // waits in the queue for the run ahead to end. Choosing between /steer and /tasks on a
       // status read raced the Session changing state, and a compacting one took neither.
       const post = (): Promise<TaskCreateResponse> =>
-        client.request<TaskCreateResponse>("POST", `/api/sessions/${sessionId}/tasks`, {
-          input: [{ type: "text", text }],
-          steerIfBusy: true,
-        });
+        sendMessage(progress, () =>
+          client.request<TaskCreateResponse>("POST", `/api/sessions/${sessionId}/tasks`, {
+            input: [{ type: "text", text }],
+            steerIfBusy: true,
+          }),
+        );
 
       if (timeoutMs === 0) {
         // The zero window: deliver and return — no subscription, no rendering. The
@@ -204,6 +277,7 @@ export function registerInputCommand(session: Command, t: Messages): void {
           ? renderer
           : new StreamRenderer(asking.stream, t);
       const texts: string[] = [];
+      progress.texts = texts;
       let interrupted = false;
       /** The message's follow-up id while it waits in the queue; null otherwise. */
       let queuedId: string | null = null;
