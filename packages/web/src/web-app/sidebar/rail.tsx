@@ -74,7 +74,7 @@ export function SidebarRail() {
   const current = currentModeIndex(useModes());
   const ModeTop = current < 0 ? undefined : modes[current]!.mode.RailTop;
   return (
-    <RailOnly className="no-scrollbar absolute inset-0 overflow-y-auto px-2">
+    <RailOnly className="no-scrollbar absolute inset-x-0 top-0 bottom-(--rail-foot) overflow-y-auto px-2">
       <SidebarMenu compact>
         {current < 0 && <LastConversation />}
         {ModeTop && (
