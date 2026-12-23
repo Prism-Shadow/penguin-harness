@@ -15,12 +15,15 @@
  * elsewhere. With the branch pushed:
  *
  *   gh workflow run kit-checks.yml -R mizorewww/penguin-harness --ref <branch> -f pictures=true
- *   gh run download <run> -R mizorewww/penguin-harness -n gallery-pictures -D .
+ *   new=$(mktemp -d)
+ *   gh run download <run> -R mizorewww/penguin-harness -n gallery-pictures -D "$new"
+ *   cp -R "$new/." .
  *
- * The run's log names the pictures the app no longer matched; only those are in the download, which
- * unpacks into place at the root of the checkout. Look at each one before committing: a picture
- * nobody meant to change is a fault, not a refresh. Two branches that changed one picture conflict
- * on it: take either side, finish the merge, and take the pictures again.
+ * The last line goes from the root of the checkout; gh itself replaces no file that is there. The
+ * run's log names the pictures the app no longer matched, and by how much; only those are in the
+ * download. Look at each one before committing: a picture nobody meant to change is a fault, not a
+ * refresh. Two branches that changed one picture conflict on it: take either side, finish the
+ * merge, and take the pictures again.
  *
  * The same script takes whole sets:
  *
@@ -63,7 +66,12 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
-import { QUALITY, comparePictures, pictureMoved } from "../../ui-gallery/scripts/compare-pictures.mjs";
+import {
+  QUALITY,
+  comparePictures,
+  pictureMoved,
+  tellDrift,
+} from "../../ui-gallery/scripts/compare-pictures.mjs";
 import {
   LAUNCH,
   VIEWS,
@@ -243,11 +251,12 @@ async function webp(png, width, height) {
   return Buffer.from(dataUrl.slice(dataUrl.indexOf(",") + 1), "base64");
 }
 
-/** Whether the picture on disk still shows the page: missing or of another size, it does not. */
-async function matches(file, png, scale) {
-  if (!fs.existsSync(file)) return false;
+/** Why the picture on disk no longer shows the page; null when it still does. */
+async function outdated(file, png, scale) {
+  if (!fs.existsSync(file)) return "new";
   const drift = await comparePictures(bench, fs.readFileSync(file), png, scale);
-  return drift !== null && !pictureMoved(drift);
+  if (drift === null) return "of another size";
+  return pictureMoved(drift) ? tellDrift(drift) : null;
 }
 
 const jobs = views.flatMap((view) =>
@@ -258,26 +267,48 @@ const jobs = views.flatMap((view) =>
 const total = jobs.length;
 const written = [];
 
+async function shoot({ view, mode, lang, id }) {
+  const { width, height, scale } = VIEWS[view];
+  const context = await browser.newContext({
+    viewport: { width, height },
+    deviceScaleFactor: scale,
+    timezoneId: CAPTURE_CLOCK.timezoneId,
+  });
+  const page = await context.newPage();
+  await holdStill(page, CAPTURE_CLOCK.time);
+  await openSurface(page, source.base, surfaceById(id), { mode, lang, quiet: settle });
+  const png = await takePicture(page);
+  await context.close();
+  return png;
+}
+
+/**
+ * Once in some hundreds a page has a line of text a pixel lower. Kept as its picture, that would
+ * fail every run after it, so two loads in a row have to give the same.
+ */
+async function confirmed(job, first) {
+  let png = first;
+  for (let i = 0; i < 5; i++) {
+    const next = await shoot(job);
+    if (next.equals(png)) return png;
+    png = next;
+  }
+  throw new Error(`No two pictures in a row are the same: ${Object.values(job).join(" ")}`);
+}
+
 async function photograph() {
   for (let job = jobs.shift(); job; job = jobs.shift()) {
     const { view, mode, lang, id } = job;
     const { width, height, scale } = VIEWS[view];
-    const context = await browser.newContext({
-      viewport: { width, height },
-      deviceScaleFactor: scale,
-      timezoneId: CAPTURE_CLOCK.timezoneId,
-    });
-    const page = await context.newPage();
-    await holdStill(page, CAPTURE_CLOCK.time);
-    await openSurface(page, source.base, surfaceById(id), { mode, lang, quiet: settle });
-    const png = await takePicture(page);
-    await context.close();
+    let png = await shoot(job);
     const file = path.join(site, "public/gallery", set, view, `${mode}-${lang}`, `${id}.webp`);
-    if (given("changed") && (await matches(file, png, scale))) continue;
+    const why = given("changed") ? await outdated(file, png, scale) : "";
+    if (why === null) continue;
+    if (set === "after") png = await confirmed(job, png);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, await webp(png, width * scale, height * scale));
     written.push(file);
-    console.log(path.relative(process.cwd(), file));
+    console.log(path.relative(process.cwd(), file) + (why && `: ${why}`));
     if (set === "after" && view === "desktop") {
       const thumb = path.join(site, "public/gallery/thumbs", `${mode}-${lang}`, `${id}.webp`);
       fs.mkdirSync(path.dirname(thumb), { recursive: true });

@@ -128,7 +128,10 @@ jobs:
         # A trace costs a picture a third of its time, so only the repeat of a failed one records
         # it. A picture that passes on the repeat is named in the run's summary. The folder is its
         # own: Playwright empties the one it writes to, and the step before may have left traces.
-        run: pnpm --filter @prismshadow/penguin-ui-gallery test:e2e kit-snapshots.spec.mjs --fully-parallel --workers=4 --max-failures=10 --retries=1 --trace=on-first-retry --reporter=list,./e2e/repeated-reporter.mjs --output=test-results/pictures
+        # A few pages for each deliberate fault; every page when the comparison itself has changed.
+        run: |
+          git fetch --quiet --depth=1 origin ui-rewrite && git diff --quiet FETCH_HEAD -- packages/ui-gallery/e2e/kit-snapshots.spec.mjs packages/ui-gallery/scripts/{compare-pictures,picture-breaks,still-picture}.mjs || export GALLERY_FAULTS=all
+          pnpm --filter @prismshadow/penguin-ui-gallery test:e2e kit-snapshots.spec.mjs --fully-parallel --workers=4 --max-failures=10 --retries=1 --trace=on-first-retry --reporter=list,./e2e/repeated-reporter.mjs --output=test-results/pictures
 
       # Also those of a picture that passed on the repeat.
       - name: Preserve failed comparisons and traces

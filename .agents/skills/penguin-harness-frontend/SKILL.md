@@ -213,11 +213,18 @@ fonts break lines elsewhere. Push the branch, then:
 
 ```sh
 gh workflow run kit-checks.yml -R mizorewww/penguin-harness --ref <branch> -f pictures=true
-gh run download <run> -R mizorewww/penguin-harness -n gallery-pictures -D .  # at the repository's root
+new=$(mktemp -d)
+gh run download <run> -R mizorewww/penguin-harness -n gallery-pictures -D "$new"
+cp -R "$new/." .  # at the repository's root
 ```
 
-Only the pictures the app no longer matches are in it. Look at each: one you did not mean to change is
-a fault. If a merge conflicts on a picture, take either side, finish the merge and take them again.
+Only the pictures the app no longer matches are in it; the job's log says by how much. Look at each:
+one you did not mean to change is a fault. If a merge conflicts on a picture, take either side, finish
+the merge and take them again.
+
+A green comparison does not see everything: an icon a little smaller or turned may pass, and so may
+the ground of one card a few levels off. It sees nothing of what lies outside the window, or shows on
+hover, in motion or in a state without a picture.
 
 Then look at it: open every changed surface in a real browser, in light and dark, Chinese and English,
 at every width, at the largest text size and in a low window, with its empty, loading and error states
