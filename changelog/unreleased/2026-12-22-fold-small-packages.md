@@ -17,3 +17,4 @@ The repository has 23 libraries instead of 24, and 15 packages instead of 16. No
 - `isomorphic-git` is a development dependency of `library/workbench`, whose tests are its only user. `packages/landing` no longer lists `remark-gfm`, which it did not use.
 - The `penguin-plugin` Skill names only checks that a plugin author outside this repository can install.
 - `@penguinharness/computer-use` is 0.1.7: its package file names the moved checker. What it does is the same.
+- `library/trace` recognises a refusal from any copy of the error class, so that a history it may not read answers with the right code however pnpm links the libraries.

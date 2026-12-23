@@ -17,3 +17,4 @@
 - `isomorphic-git` 只有 `library/workbench` 的测试在用，改为开发依赖。`packages/landing` 不再列出没有用到的 `remark-gfm`。
 - Skill `penguin-plugin` 只提到仓库外的插件作者也能安装的检查方法。
 - `@penguinharness/computer-use` 升到 0.1.7：包文件里换成了新的检查工具名，功能不变。
+- 不论 pnpm 怎样链接各个库，`library/trace` 都能认出错误类的任一副本；读不到的历史因此总会给出正确的错误码。
