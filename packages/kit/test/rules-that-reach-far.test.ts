@@ -59,6 +59,30 @@ describe("rules that look at a sibling", () => {
   })
 })
 
+/** `.a tr:last-child > *`: whatever is inside an element told only by its place among its siblings. */
+function reachesWithin(selector: string): boolean {
+  const parts = compounds(selector.replace(/::?(before|after)\b/g, ""))
+  const subject = parts.pop() ?? ""
+  return subject === "*" && parts.some((part) => /:(first|last|only|nth)-/.test(part))
+}
+
+describe("rules that look at an element's place", () => {
+  // The browser keeps one list for `:last-child`, whoever the rule means. With `*` as what is styled,
+  // every element that becomes a last child, or stops being one, has all that is in it styled again:
+  // a whole conversation (681 elements, 3 to 7 ms) for an empty element put beside its page.
+  it("name what they style inside it", () => {
+    expect(reachesWithin(".a tr:last-child > *")).toBe(true)
+    expect(reachesWithin(".a > :first-child *::before")).toBe(true)
+    expect(reachesWithin(".a tr:last-child > :where(td, th)")).toBe(false)
+    expect(reachesWithin(".a > *:last-child")).toBe(false)
+    const preludes = [...css.matchAll(/([^{};]+)\{/g)].map((match) => match[1]!).filter((prelude) => !prelude.trim().startsWith("@"))
+    expect(preludes.flatMap(alternatives).filter(reachesWithin)).toEqual([])
+    const inUtilities = [...css.matchAll(/\[&([^\s;]+)\]:/g)].map((match) => `.a${match[1]!.replaceAll("_", " ")}`)
+    expect(inUtilities.length).toBeGreaterThan(100)
+    expect(inUtilities.filter(reachesWithin)).toEqual([])
+  })
+})
+
 describe("rules that look inside an element", () => {
   it("tells the two forms apart", () => {
     expect(reachesFar('.a:has(> input:disabled) > :is([data-slot="b"], [data-slot="c"])')).toBe(true)

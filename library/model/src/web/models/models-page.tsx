@@ -200,6 +200,7 @@ import {
   TooltipContent,
   TooltipTrigger,
   Truncate,
+  cn,
   formatTokenCount,
 } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
@@ -3174,7 +3175,7 @@ export function ModelCard({
   // choices (default, in use) filled, the rest outlined.
   const tagVariant = (tone: (typeof tags)[number]["tone"]) =>
     tone === "info" ? ("secondary" as const) : ("outline" as const);
-  /** A speed reading's tone as the kit's status ink. */
+  /** A speed reading's tone, on its icon: the figure stays quiet ink, readable in every tone. */
   const toneText: Record<SpeedTone, string> = {
     green: "text-success",
     yellow: "text-warning",
@@ -3231,19 +3232,19 @@ export function ModelCard({
             reading(
               S.models.ttftTitle,
               <>
-                <ClockIcon className="size-3" />
+                <ClockIcon className={cn("size-3", toneText[ttftTone(speed.ttftMs)])} />
                 {Math.round(speed.ttftMs)}ms
               </>,
-              toneText[ttftTone(speed.ttftMs)],
+              "text-muted-foreground",
             )}
           {speed.tps !== undefined &&
             reading(
               S.models.tpsTitle,
               <>
-                <ZapIcon className="size-3" />
+                <ZapIcon className={cn("size-3", toneText[tpsTone(speed.tps)])} />
                 {speed.tps} tok/s
               </>,
-              toneText[tpsTone(speed.tps)],
+              "text-muted-foreground",
             )}
         </span>
       ) : (
@@ -4377,6 +4378,8 @@ function ModelDialog({
                   type="button"
                   variant="outline"
                   size="xs"
+                  // Taller than the label's line, which it stands on with the switch.
+                  className="-my-1"
                   aria-label={vision ? S.models.detectVision : S.models.detectAudio}
                   disabled={saving || detecting || detectingInput !== null}
                   focusableWhenDisabled

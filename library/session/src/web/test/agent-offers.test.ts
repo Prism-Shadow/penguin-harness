@@ -338,6 +338,21 @@ describe("a mode turned on in a conversation", () => {
     expect(shows(page)).toBe("plan | plan");
   });
 
+  it("goes with a message while a list that lacks the mode is asked for again", async () => {
+    agents["here/a"]!.hooks = [];
+    await (await open()).unmount();
+    later(60_000);
+    held = [];
+    const page = await mount(sends());
+    await settle();
+    expect(shows(page)).toBe("plan | ");
+    const waiting = held;
+    held = null;
+    await run(() => waiting.forEach((answer) => answer()));
+    await settle();
+    expect(shows(page)).toBe(" | ");
+  });
+
   it("goes with none once the Agent is known to lack it", async () => {
     agents["here/a"]!.hooks = [];
     const page = await mount(sends());

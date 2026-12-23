@@ -1263,9 +1263,14 @@ export function pushMessages(
   }
 }
 
-/** The live stream received task_state:idle: finalize the current Task from its Trace timestamps. */
-export function notifyTaskIdle(model: StreamModel): void {
+/**
+ * The live stream received task_state:idle: finalize the current Task from its Trace timestamps.
+ * False when none was open, and nothing changed.
+ */
+export function notifyTaskIdle(model: StreamModel): boolean {
+  const open = model.taskOpen;
   finalizeOpenTask(model);
+  return open;
 }
 
 /** History rebuild is complete (end of stream): finalize the last Task using message timestamps. */

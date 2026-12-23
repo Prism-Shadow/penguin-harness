@@ -25,7 +25,12 @@ import type {
   PluginLibraryResponse,
 } from "@prismshadow/penguin-library-plugin/types";
 import { localizedText, toastApiError, useLocale } from "@prismshadow/penguin-web/internal";
-import { useInstalledOn, usePluginLibrary } from "@prismshadow/penguin-web/internal-hub";
+import {
+  installsKey,
+  useInstalledOn,
+  useInstallsAsked,
+  usePluginLibrary,
+} from "@prismshadow/penguin-web/internal-hub";
 
 import { hookPluginInstall } from "./hook-plugin-install";
 
@@ -49,8 +54,10 @@ export interface PromptModeOffer extends PromptMode {
 export interface PromptModes {
   modes: PromptMode[];
   offers: PromptModeOffer[];
-  /** The Agent has answered, nothing changed since, and no question about it is under way. */
+  /** The Agent has answered, and nothing changed since. */
   settled: boolean;
+  /** The Agent, as what it has installed is asked for (`installsKey`); null without one. */
+  agent: string | null;
   /**
    * Installs an offered mode on the Agent. Resolves true once its switch is offered on the same
    * Agent; false when the install was refused (the reason is toasted) or the composer has moved
@@ -166,7 +173,8 @@ export function usePromptModes(
     [key, projectId, agentId, machineId],
   );
 
-  const settled = onAgent !== null && library !== null && !installs.stale && !installs.reading;
+  const settled = onAgent !== null && library !== null && !installs.stale;
+  const agent = projectId && agentId ? installsKey(projectId, machineId, agentId) : null;
   const offering = useMemo(() => {
     const busy = installing.key === key ? installing.names : [];
     // A mode installed while this menu is up goes after the switches it already showed, so none
@@ -200,7 +208,7 @@ export function usePromptModes(
       install,
     };
   }, [library, onAgent, installed, installing, key, locale, install]);
-  return useMemo(() => ({ ...offering, settled }), [offering, settled]);
+  return useMemo(() => ({ ...offering, settled, agent }), [offering, settled, agent]);
 }
 
 /** The names among `names` that `modes` offers. */
@@ -218,6 +226,20 @@ export function modesOn(
   { modes, settled }: Pick<PromptModes, "modes" | "settled">,
 ): string[] {
   return settled ? offered(names, modes) : [...names];
+}
+
+/**
+ * {@link modesOn} on screen. A name the Agent doesn't offer stays on while the Agent is asked
+ * again, too; a composer with no such name doesn't render for the asking.
+ */
+export function useModesOn(names: readonly string[], offer: PromptModes): string[] {
+  const { modes, settled, agent } = offer;
+  const lacks = settled && offered(names, modes).length < names.length;
+  const asked = useInstallsAsked(lacks ? agent : null);
+  return useMemo(
+    () => modesOn(names, { modes, settled: settled && !asked }),
+    [names, modes, settled, asked],
+  );
 }
 
 /** The `promptHooks` part of a Task request: the switches on, or nothing when none is. */
@@ -258,7 +280,7 @@ export function saveSessionPromptModes(userId: string, sessionId: string, names:
 export function useSessionSwitches(
   userId: string | null,
   sessionId: string | null,
-  { modes, offers, settled, install }: PromptModes,
+  offer: PromptModes,
 ): ComposerSwitches {
   const key = userId && sessionId ? `${userId}\0${sessionId}` : "";
   const read = () => ({
@@ -281,7 +303,8 @@ export function useSessionSwitches(
     },
     [key, userId, sessionId],
   );
-  const on = useMemo(() => modesOn(names, { modes, settled }), [names, modes, settled]);
+  const { modes, offers, install } = offer;
+  const on = useModesOn(names, offer);
   return useMemo(
     () => ({ modes, on, onChange, offers, install }),
     [modes, on, onChange, offers, install],

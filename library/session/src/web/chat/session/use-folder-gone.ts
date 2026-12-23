@@ -49,7 +49,9 @@ export function useFolderGone(
     setAnswer((prev) => {
       const now = prev.of === of ? prev.folder : THERE;
       const then = next(now);
-      return prev.of === of && then.trouble === now.trouble && then.refusals === now.refusals
+      const same = then.trouble === now.trouble && then.refusals === now.refusals;
+      // Nothing wrong, and nothing was: the first answer about a conversation draws nothing.
+      return same && (prev.of === of || (prev.folder === THERE && then === THERE))
         ? prev
         : { of, folder: then };
     });
