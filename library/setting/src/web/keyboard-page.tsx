@@ -128,18 +128,23 @@ function rowHint(
     : null;
 }
 
-/** The longest warning a row can carry (rowHint). */
-function longestWarning(): string {
-  return SHORTCUT_COMMANDS.flatMap(({ id, scope }) => {
-    const name = S.shortcuts.commands[id];
-    return [
-      S.shortcuts.conflictWins(name),
-      S.shortcuts.conflictLoses(name),
-      ...(scope === "global"
-        ? []
-        : [S.shortcuts.conflictShadowed(name, S.shortcuts.scopes[scope])]),
-    ];
-  }).reduce((a, b) => (b.length > a.length ? b : a));
+/** The longest warnings a row can carry (rowHint): one of each wording, which wrap differently. */
+function longestWarnings(): string[] {
+  const { commands, scopes, conflictWins, conflictLoses, conflictShadowed } = S.shortcuts;
+  const longest = (all: string[]) => all.reduce((a, b) => (b.length > a.length ? b : a));
+  return [
+    longest(
+      SHORTCUT_COMMANDS.flatMap(({ id }) => [
+        conflictWins(commands[id]),
+        conflictLoses(commands[id]),
+      ]),
+    ),
+    longest(
+      SHORTCUT_COMMANDS.flatMap(({ id, scope }) =>
+        scope === "global" ? [] : [conflictShadowed(commands[id], scopes[scope])],
+      ),
+    ),
+  ];
 }
 
 /** The lines a sentence takes, kept free of it: nothing here to see, to read out or to find. */
@@ -292,7 +297,9 @@ function ShortcutRow({
           shown, and in every row, so none moves under the pointer that has just set a key. */}
       <div className="grid *:col-start-1 *:row-start-1">
         {warned ? <Room of={does} /> : <ItemDescription>{does}</ItemDescription>}
-        <Room of={longestWarning()} className="indent-4.5" />
+        {longestWarnings().map((text) => (
+          <Room key={text} of={text} className="indent-4.5" />
+        ))}
         {warned && (
           <ItemDescription className="line-clamp-none">
             <TriangleAlertIcon

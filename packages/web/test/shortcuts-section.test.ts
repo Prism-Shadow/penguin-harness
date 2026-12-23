@@ -174,18 +174,23 @@ describe("ShortcutsSection", () => {
     ).toBe(1);
   });
 
-  it("keeps the room of the longest warning in every row, in both dictionaries", () => {
+  it("keeps the room of the longest warnings in every row, in both dictionaries", () => {
     for (const dict of [zh, en]) {
       setActiveStrings(dict);
-      const kept = [...render().matchAll(/data-room="([^"]*)"/g)].map((m) => m[1]!.length);
-      expect(kept).toHaveLength(SHORTCUT_COMMANDS.length);
-      const names = Object.values(dict.shortcuts.commands);
-      const said = names.flatMap((name) => [
-        dict.shortcuts.conflictWins(name),
-        dict.shortcuts.conflictLoses(name),
+      const kept = [
+        ...render()
+          .replaceAll("&quot;", "”")
+          .matchAll(/data-room="([^"]*)"/g),
+      ].map((m) => m[1]!.length);
+      const { commands, scopes, conflictWins, conflictLoses, conflictShadowed } = dict.shortcuts;
+      const names = Object.values(commands);
+      const longest = (all: string[]) => Math.max(...all.map((text) => text.length));
+      const same = longest(names.flatMap((name) => [conflictWins(name), conflictLoses(name)]));
+      const shadowed = longest([
+        conflictShadowed(commands["terminal.close"], scopes.terminal),
+        conflictShadowed(commands["editor.save"], scopes.editor),
       ]);
-      const longest = Math.max(...said.map((text) => text.length));
-      expect(Math.min(...kept)).toBeGreaterThanOrEqual(longest);
+      expect(kept).toEqual(SHORTCUT_COMMANDS.flatMap(() => [same, shadowed]));
     }
   });
 
