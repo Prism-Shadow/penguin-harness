@@ -57,7 +57,8 @@ function SheetContent(
   const hasBody = hasChildElement(children, (el) => el.type === SheetBody)
   const modalStackRef = useModalStack(overlayRef)
   const composedRef = useComposedRefs(popupRef, ref, modalStackRef)
-  const { render, finalFocus } = useReturnFocus(popupRef)
+  const { initialFocus = () => initialFocusOutsideFooter(popupRef.current) } = props
+  const { render, finalFocus } = useReturnFocus(popupRef, initialFocus)
   return (
     <SheetPortal>
       <SheetOverlay ref={overlayRef} />
@@ -67,7 +68,7 @@ function SheetContent(
         data-slot="sheet-content"
         data-has-close={showCloseButton ? "" : undefined}
         data-has-body={hasBody ? "" : undefined}
-        initialFocus={() => initialFocusOutsideFooter(popupRef.current)}
+        initialFocus={initialFocus}
         render={render}
         finalFocus={finalFocus}
         data-side={side}

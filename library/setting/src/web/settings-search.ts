@@ -317,6 +317,8 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
   {
     id: "theme-packs",
     category: "appearance",
+    sub: ["theme-packs"],
+    anchor: null,
     label: (d) => d.settings.themePacks.title,
     also: ["主题包", "theme pack"],
   },

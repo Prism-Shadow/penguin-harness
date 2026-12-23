@@ -1830,9 +1830,9 @@ router
     }),
   )
   .post("/api/sessions/:sessionId/subagents/:childSessionId/abort", () => empty())
-  // Nothing in the demo hands a message back.
+  // No demo run hands a message back, so there is none to read.
   .get("/api/sessions/:sessionId/steer/:steerId", () =>
-    fail(409, "not_pending", "This message is no longer waiting."),
+    fail(409, "not_pending", "This message is no longer waiting for the composer."),
   )
   .delete("/api/sessions/:sessionId/steer/:steerId", () =>
     fail(409, "not_pending", "Already delivered."),
