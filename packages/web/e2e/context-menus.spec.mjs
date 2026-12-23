@@ -801,8 +801,9 @@ test("a terminal copies and pastes from its menu, and its tab asks before it end
   await expect(screen).toContainText("tide-42", { timeout: 30_000 });
   await rightClickScreen();
   await page.keyboard.press("a");
+  await expect(openMenu(page)).toHaveCount(0);
   await rightClickScreen();
-  expect((await keysOf(page))[0]).toEqual(["Copy", "c"]);
+  await expect.poll(async () => (await keysOf(page))[0]).toEqual(["Copy", "c"]);
   await page.keyboard.press("c");
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
