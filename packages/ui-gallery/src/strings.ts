@@ -485,7 +485,7 @@ export const zh = {
       ] as readonly { name: string; detail: string }[],
     },
     hookJobs: {
-      "ui-glass": "磨砂面：盖在内容之上的临时层，白领的插件与技能图块",
+      "ui-glass": "浮层：盖在内容之上的临时层，白领的插件与技能图块",
       "ui-eyebrow": "为下方一组条目命名的分组标签",
       "ui-display": "页面或主视觉唯一的展示标题",
       "ui-live": "正在进行之物的动效",

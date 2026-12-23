@@ -462,8 +462,8 @@ Project、Project 成员，以及保存在 `.project_config.toml` 中的 Project
 - `PATCH /api/projects/:projectId` 仅限所有者，且只能修改显示名称（1–100 个字符）。Project id 就是它的目录名，永不改变。
 - `DELETE /api/projects/:projectId` 仅限所有者。`default_project` 与 CLI 共享，无法删除：返回 `409` `cannot_delete_default_project`。
 - 成员的写操作仅限所有者。
-- `chat-defaults` 对应 `[default_chat]` 配置块：`{agentId?, workspace?, approvalMode?, thinkingLevel?}`。任何成员都可以读取，只有所有者可以替换。PUT 会替换整个块：省略的键清除对应默认值，空请求体则移除整个块。`agentId` 必须指向 Project 中已存在的 Agent（否则返回 `400` `unknown_agent`）。`workspace` 只是预填值，创建 Session 时才会校验；留空表示临时 Workspace。文件里的审批模式无法识别时，`approvalMode` 为 `always-ask`，`approvalModeUnread` 给出文件里的原文；PUT 忽略这个字段。`thinkingLevel` 用作未在自身配置里设置思考等级的 Agent 的兜底值，不接受 `none`。默认模型不属于这个块，由模型相关路由管理。
-- `command-policy` 对应 `[command_policy]` 配置块：`{enabled?, rules: [{name, pattern, description?, enabled?, action?}]}`，`action` 取 `"deny"`（缺省）或 `"ask"`。文件里存着 `enabled = true` 或不是布尔值的内容时，策略打开；PUT 不带 `enabled` 即存为关闭。文件里有无法识别的内容时，响应带 `unread`：`enabled` 与 `rules` 给出原文，`noPattern` 列出没有正则表达式的规则名。任何成员都可以读取，只有所有者可以替换。PUT 必须携带完整的规则列表（空数组表示没有任何规则），规则最多 64 条。每条规则需要名称（最多 64 个字符）和 pattern（最多 512 个字符，且必须能编译为正则表达式），description 最多 300 个字符。pattern 在服务端的引擎上编译失败返回 `400` `invalid_rule_pattern`，其 `details` 给出规则名 `rule`、规则在列表中从 0 起的下标 `index` 与引擎给的原因 `reason`；其他格式错误的规则返回 `400` `invalid_rules`，`enabled` 不是布尔值返回 `400` `invalid_enabled`。参见[命令策略](/configuration#命令策略)。
+- `chat-defaults` 对应 `[default_chat]` 配置块：`{agentId?, workspace?, approvalMode?, thinkingLevel?}`。任何成员都可以读取，只有所有者可以替换。PUT 会替换整个块：省略的键清除对应默认值，空请求体则移除整个块。`agentId` 必须指向 Project 中已存在的 Agent（否则返回 `400` `unknown_agent`）。`workspace` 只是预填值，创建 Session 时才会校验；留空表示临时 Workspace。文件里的审批模式无法识别时，`approvalMode` 为 `always-ask`，`approvalModeUnread` 给出文件里的原文；PUT 忽略这个字段。`unknownKeys` 列出这个块里当前版本不认识的键，它们不起作用；PUT 会去掉它们。`thinkingLevel` 用作未在自身配置里设置思考等级的 Agent 的兜底值，不接受 `none`。默认模型不属于这个块，由模型相关路由管理。
+- `command-policy` 对应 `[command_policy]` 配置块：`{enabled?, rules: [{name, pattern, description?, enabled?, action?}]}`，`action` 取 `"deny"`（缺省）或 `"ask"`。文件里存着 `enabled = true` 或不是布尔值的内容时，策略打开；PUT 不带 `enabled` 即存为关闭。文件里有无法识别的内容时，响应带 `unread`：`enabled` 与 `rules` 给出原文，`noPattern` 列出没有正则表达式的规则名。`unknownKeys` 与 `chat-defaults` 的一样，列出这个块里当前版本不认识的键。任何成员都可以读取，只有所有者可以替换。PUT 必须携带完整的规则列表（空数组表示没有任何规则），规则最多 64 条。每条规则需要名称（最多 64 个字符）和 pattern（最多 512 个字符，且必须能编译为正则表达式），description 最多 300 个字符。pattern 在服务端的引擎上编译失败返回 `400` `invalid_rule_pattern`，其 `details` 给出规则名 `rule`、规则在列表中从 0 起的下标 `index` 与引擎给的原因 `reason`；其他格式错误的规则返回 `400` `invalid_rules`，`enabled` 不是布尔值返回 `400` `invalid_enabled`。参见[命令策略](/configuration#命令策略)。
 
 ### 语义化 id 提议
 
@@ -486,7 +486,7 @@ Project、Project 成员，以及保存在 `.project_config.toml` 中的 Project
 | PUT | `/api/projects/:projectId/models` | 整表替换，以 `(provider, modelId)` 为键；条目的 `discount` 用来保存或清除它的促销 |
 | PUT | `/api/projects/:projectId/models/providers/:provider` | 逐字段设置或清除一个分组在 `[providers.<provider>]` 里的连接信息：`{apiKey?, clearApiKey?, baseUrl?, clientType?}`（`null` 清除该项）→ 模型表 |
 | POST | `/api/projects/:projectId/models/sync-presets` | 按内置目录**同步新增模型**或**恢复默认**：`{mode: add\|restore}` → 模型表，外加 `added` 与 `restored` 计数 |
-| GET | `/api/projects/:projectId/models/balance?provider=<分组>` | 用分组密钥（没有时用其端点允许的环境变量）查询分组的账户余额（`force=1` 跳过一分钟缓存）：`{ok, provider, amount?, currency?, error?, fetchedAt, …}` |
+| GET | `/api/projects/:projectId/models/balance?provider=<分组>` | 用分组密钥（没有时用其端点允许的环境变量）查询分组的账户余额（`force=1` 跳过一分钟缓存）；分组的请求发往服务商以外的地址时不发起查询，`error` 为 `custom_base_url`：`{ok, provider, amount?, currency?, error?, fetchedAt, …}` |
 | PUT | `/api/projects/:projectId/models/default` | 设置默认模型：`{provider, modelId}` → `{defaultModel}` |
 | GET | `/api/projects/:projectId/models/tool-bindings` | 已加载插件声明的工具模型绑定：`{bindings: [{key, title, package, model?, candidates}]}`——`candidates` 是该绑定接受的已配置模型 |
 | PATCH | `/api/projects/:projectId/models/tool-bindings` | 仅所有者。绑定一个键，或以 `model: null` 解除：`{key, model}` → 绑定列表；没有插件声明的键答 `404 unknown_binding`，绑定不接受的模型答 `400 model_not_accepted` |
@@ -716,6 +716,7 @@ interface AgentApiKeyInfo {
   - `503` `themes_unavailable`：服务器所带的 Web App 构建里没有可供校验的内置包源文件。
   - `403` `admin_required`：成员的写操作。
 - 文件响应带它的类型，以及 `X-Content-Type-Options: nosniff`、`Cache-Control: private, max-age=31536000, immutable`、`Content-Security-Policy: sandbox; default-src 'none'` 与 `Cross-Origin-Resource-Policy: same-origin`。只提供该主题包 `installed.json` 所列的文件。
+- 菜单等浮在页面之上的层一律是实底。主题包若对背后的内容加模糊，或用半透明的底色，导入与导出都保持原样；提供 `index.css` 时去掉其中的 `backdrop-filter`，并把这些底色叠在该主题包的 `--ui-canvas` 上。
 - 删除内置包返回 `400` `theme_builtin`。未导入的 id 返回 `404` `theme_not_found`，导出未知 id 亦然。
 - 导入的包导出所存的原 zip。内置包取自服务器所带构建里它的源文件，离线可用。导出的形状就是导入所收的形状：白领的规则限定到 `:root[data-theme="modern"]`，字体全是应用共用字体的包不带 `fonts.css`。白领导出时不带 `recipes.css`，因为 `"base": "modern"` 的包从基准沿用白领的配方，导出的 `README.md` 写明了这一点。要做自己的主题包，就导出白领，把 `pack.json` 与选择器里的 id 改成自己的，再导入。极客会带着配方导出，配方里的干净底线命中要先清掉才能导入。
 - 主题包存在数据根的 `themes/<id>/`，每次上传的原 zip 留在 `themes/archives/`。主题包不同步到机器。
@@ -903,7 +904,7 @@ Benchmark 接口属于[自进化工作台](/self-evolution-workbench)，由它�
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/agents/:agentId/sessions` | 列出 Agent 的 Session 及运行状态，不论由哪个客户端创建；`excludeOrg=1` 则只要用户自己的那些 |
-| POST | `/agents/:agentId/sessions` | 创建 Session：`{modelId?, provider?, workspace?, approvalMode?, client?, source?}` → 201 `{session}` |
+| POST | `/agents/:agentId/sessions` | 创建 Session：`{modelId?, provider?, workspace?, approvalMode?, sandbox?, noLooserThan?, messageKey?, client?, source?}` → 201 `{session}` |
 | GET | `/dirs?path=` | Workspace 选择器背后的服务器端目录浏览器 |
 | POST | `/dirs/access` | 桌面端：请 shell 以应用自身的身份读一次 macOS 拒绝的目录，让 macOS 询问用户：`{path}` → `{granted, packaged}` |
 | GET | `/dir-skills?path=` | 目录所带的 Skill，用于导入到新 Agent |
@@ -917,7 +918,7 @@ Benchmark 接口属于[自进化工作台](/self-evolution-workbench)，由它�
 - `order` 决定列表顺序：`created`（默认）按创建时间从新到旧；`activity` 按 `lastActiveAt` 从新到旧，时间相同时按 `sessionId` 降序，两者都按码点比较而非按区域设置排序。在 `order=activity` 下，`before=<lastActiveAt>,<sessionId>` 搭配 `limit` 以游标代替 `offset` 分页：只返回严格排在这个键之后的行，通常就是客户端已显示的最后一行。两页之间变为活跃的 Session 会移到游标之前，因此不会被再次返回，也不会让其他行漏掉。`before` 未搭配 `order=activity`、与 `offset` 同时出现、缺少 `limit`，或在第一个逗号处拆开后不是日期加合法 id，均返回 400。
 - `excludeOrg=1` 会把组织的工位会话、工单会话和子 Session 一并移出这一页以及 `counts=1` 的总数，这正是开发模式的列表所要的。取其他值返回 400。
 - 创建时 `modelId` 和 `provider` 必须成对出现：要指定模型就传完整一对，两个都省略则使用 Project 的默认模型。只传一个返回 400。
-- 显式传入的 `workspace` 必须是已存在的目录，永远不会自动创建。省略时自动创建一个临时 Workspace。不传 `approvalMode` 时，Session 依次取 Project 的[默认审批模式](/configuration#新对话默认值)、沙盒打开时默认预设的询问模式、`allow-all`。
+- 显式传入的 `workspace` 必须是已存在的目录，永远不会自动创建。省略时自动创建一个临时 Workspace。不传 `approvalMode` 时，Session 依次取 Project 的[默认审批模式](/configuration#新对话默认值)、沙盒打开时默认预设的询问模式、`allow-all`。`noLooserThan`（`{approvalMode?, sandbox?: {mode?, network?}}`）写明发送者当时看到的权限：即使默认值此后变得更宽松，Session 也按它或更严格的权限开始。
 - `client` 是记录在数据行上的来源提示：CLI 发起的请求为 `"cli"`，默认 `"web"`。组织的工位会话和工单会话由服务器自己写入 `"org"`，Agent API 的运行新建的 Session 由服务器写入 `"api"`，这两个值客户端都不能发送。`excludeOrg` 用它剔除 `org` 行，Agent API 只延续 `api` 行；见 [Agent API](/agent-api#会话)。Trace 未记录 `source` 的 `"org"` 行（旧版本写下的，或尚未运行过的）读作 `company` 会话。
 - Session 的 `source` 表示它是哪一类会话（见 [session_meta](/amsp-records#sessionmeta)），它与用户的归档标记一起决定 Session 的类别。`subagent` 与 `company` 会话无论标记如何都不属于任何类别，因此带 `category`、`workspaceGroup` 或 `counts=1` 的请求会把它们移出这一页和所有总数，只有不带这些参数的完整列表才返回它们。其余的会话，用户归档的，或 `source` 为 `api`、`schedule`、`cli`、`workbench` 且用户没有取消归档的，为 `archived`；否则为 `active`。取消归档会写入一个保留标记，之后的运行从不清除它，所以用户取消归档过的程序会话保持 `active`，直到再次被归档。这条规则在每次读取时计算，不改写磁盘上的任何内容；Session 信息中的 `archived` 就是它的结论。Trace 开头尚未读过的行不带 `source`，按 `active` 计。
 - 创建时 `source` 只接受 `"cli"`，由 `penguin run` 发送；其他来源只由服务器自己写入，省略时创建 `user` 会话。已停用的 `"benchmark"` 仍然接受，按 `"cli"` 处理。
@@ -1054,15 +1055,16 @@ interface RunFormLive {
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| POST | `/tasks` | 启动一个 Task：`{input: TaskInputPart[], queueIfBusy?, interrupt?, steerIfBusy?, goal?, promptHooks?}` → 202 |
-| POST | `/steer` | 为正在运行的 Task 排入一条插话消息：`{text, images?}` → 202 |
+| POST | `/tasks` | 启动一个 Task：`{input: TaskInputPart[], queueIfBusy?, interrupt?, steerIfBusy?, goal?, promptHooks?, noLooserThan?, messageKey?}` → 202 |
+| POST | `/steer` | 为正在运行的 Task 排入一条插话消息：`{text, images?, noLooserThan?, messageKey?}` → 202 |
 | DELETE | `/steer/:steerId` | 撤回一条尚未投递的插话消息 |
 | DELETE | `/follow-ups/:followUpId` | 撤回一个排队的后续 Task |
 | POST | `/interrupt` | 立即发出一条等待中的消息：`{followUpId}` 或 `{steerId}` → 202 |
 | POST | `/approvals/:toolCallId` | 审批决定：`{decision}`，`allow` 或 `deny` → 204 |
 | POST | `/tool-calls/:toolCallId/background` | 把一个执行中的工具调用移入后台 → 204 |
-| POST | `/subagents/:childSessionId/message` | 向一个子 Agent 会话发送消息：`{text}` → `{outcome}` |
+| POST | `/subagents/:childSessionId/message` | 向一个子 Agent 会话发送消息：`{text, noLooserThan?, messageKey?}` → `{outcome}` |
 | POST | `/subagents/:childSessionId/abort` | 停止一个子 Agent 会话的当前运行 |
+| GET | `/sent/:messageKey` | 查询以某个键发送的消息是否已被接收 → `{taken?, keptMs}` |
 | POST | `/abort` | 中断当前 Task：触发时返回 202，空闲时返回 204 |
 | POST | `/retry-now` | 跳过重连倒计时：→ 200 `{skipped}` |
 | POST | `/retry` | 重试失败的运行，重新发出失败那一轮的输入：202 |
@@ -1074,6 +1076,9 @@ interface RunFormLive {
 - `POST /tasks` 带 `steerIfBusy: true` 时，不论 Session 此刻在做什么都只需这一个请求，由服务端在会话锁内判定。空闲的 Session 直接启动 Task。有 Task 在运行时，输入作为插话送入，与 `POST /steer` 同一路径：插话镜像、撤回与退回照旧，`file` 部分以 `[attached file: <path>]` 行随插话送达；响应 `{sessionId, queued: false, steered: true}`。压缩期间没有 Task 可插话，运行恰在收束时也不再接受插话，这两种情况按 `queueIfBusy` 入队（`queued: true`）。与 `interrupt` 或 `goal` 同时使用时返回 400；同时带 `queueIfBusy` 不改变任何行为。
 - `POST /tasks` 带 `goal: {budget?}` 时改为启动目标循环。Agent 没有安装 `goal` 插件时返回 409 `goal_plugin_not_installed`。插件的启动钩子运行失败（脚本报错或超时，或沙盒拒绝运行它）时返回 409 `goal_start_failed` 并附上原因，不启动任何 Task。目标就是输入里的文本（去掉开头的标记块），所以输入必须带非空文本（否则返回 400）：只有图片说明不了目标。图片作为普通输入随第 1 轮发送，之后各轮只重新注入目标文本。`file` 部分一律以 400 拒绝，因为没有办法把文件带进每一轮都重新注入的目标。见[目标模式](/goal-mode)。
 - `POST /tasks` 带 `promptHooks: [name, …]` 时，携带的是输入框的开关。对所列的每个钩子包，服务端按顺序以用户的原话运行它 `"trigger": "host"` 的 `user_prompt` 命令，并把 context 以 `sender: "harness"` 标记紧随这条消息发出。这些命令在请求被接受时运行，所以排队或打断的输入带着各自的 context 等待，排队行与撤回仍只是用户自己的内容；转为插话的输入不运行任何命令。Agent 没有该钩子包、或包里没有这样的命令时返回 409 `prompt_hook_not_installed`；命令运行失败时返回 409 `prompt_hook_failed` 并附上原因。两种情况都不启动、也不入队。与 `goal` 同时使用时返回 400。
+- `POST /tasks`、`POST /steer` 与子 Agent 消息的 `noLooserThan`（`{approvalMode?, sandbox?: {mode?, network?}}`）写明发送者当时看到的 Session 权限。消息交给运行之前，Session 会收紧到这个程度并保持下去，不会因此放宽。子 Agent 消息收紧的是路径里的 Session，子 Agent 按它的权限运行。本服务端无法执行的级别返回 400 `sandbox_unsupported`，消息不会送出。
+- 这三个请求的 `messageKey` 为消息命名，由发送者自行选择，长 1 到 128 个字符，可用字母、数字、`.`、`_` 和 `-`。同一条消息服务端只接收一次：同一用户以同一个键再次发送时，无论发到这个 Session 还是另一个，都不会再启动运行，返回的是第一次的响应。被拒绝的消息会释放它的键。在 `POST /agents/:agentId/sessions` 中，它指明这个 Session 是为哪条首条消息创建的：再次发送相同的请求时，只要那个 Session 还在，返回的就是它。
+- `GET /sent/:messageKey` 供没有收到响应的发送者查询。`taken` 是这条消息当时得到的响应；仍在接收中的消息会等到有结果再返回。没有 `taken` 表示最近 `keptMs` 毫秒内没有收到以这个键发送的消息。键保存在内存里，服务端进程结束后即失效。发给子 Agent 的消息不在查询范围内。
 - `POST /steer` 在轮次之间把消息作为一条独立的 `[user_steering]` 用户消息投递，图片紧随其后。`text` 和 `images` 任一字段都能单独携带消息，但两者都缺时返回 400。没有 Task 在运行时返回 409 `not_running`。
 - `DELETE /steer/:steerId` 接收 `task_state` 里 `pendingSteering` 的 id，把那条消息从队列撤回。响应 200，带原始内容 `{text, images, files}`，便于输入框恢复消息供编辑：文件以 data URL 的形式从暂存区读回，磁盘上的副本随之删除。消息已经投递给模型时返回 409 `not_pending`。
 - `DELETE /follow-ups/:followUpId` 接收 `task_state` 里 `pendingFollowUps` 的 id，在后续 Task 启动前把它移除。响应 200，带原始内容 `{text, images, files}`；无论以哪种方式排队，每个排队的后续 Task 都带这些内容。后续 Task 已经启动、或 id 未知时返回 409 `follow_up_started`。
@@ -1111,6 +1116,9 @@ type TaskInputPart =
 // POST /api/sessions/:sessionId/approvals/:toolCallId
 interface ApprovalDecisionRequest {
   decision: "allow" | "deny";
+  // 所回答的问题：它的 approval_request 的 id。省略时：以该 toolCallId 只提过一个问题才接受，
+  // 否则返回 409 approval_ambiguous
+  id?: string;
 }
 ```
 
@@ -1489,7 +1497,8 @@ Agent 在一轮中的第一条浏览器命令会为它的 Session 开始一份�
 
 ```ts
 export type ServerEvent =
-  | { type: "approval_request"; toolCall: AmspRecord<ToolCallPayload>; origin?: string[] }
+  | { type: "approval_request"; id: string; toolCall: AmspRecord<ToolCallPayload>; origin?: string[] }
+  | { type: "approval_closed"; id: string; toolCallId: string; origin?: string[] }
   | {
       type: "task_state";
       state: "idle" | "running" | "compacting";
@@ -1528,6 +1537,7 @@ export type ServerEvent =
 | 事件 | 触发时机 |
 | --- | --- |
 | `approval_request` | 工具调用需要人工审批 |
+| `approval_closed` | 工具调用不再需要审批，因为它所在的运行已停止 |
 | `task_state` | Session 的运行状态变化（`idle` / `running` / `compacting`） |
 | `session_title` | 第一轮对话后，模型生成的标题已保存 |
 | `session_state` | Session 的运行状态变化；`task_state` 在用户通道上的对应事件 |
@@ -1553,6 +1563,7 @@ export type ServerEvent =
 | `org_budget` | 员工的预算进入警告、暂停或恢复状态 |
 
 - `approval_request` 覆盖 `always-ask` 模式下的每个调用，以及 `read-only` 模式下带 `rw` 或未知权限的调用。待处理的审批会在重连时重新发送。
+- `approval_closed` 结束一个没有得到回答的 `approval_request`：提问的运行已停止。改变审批模式不会回答已经打开的问题。得到回答的审批则以 `approval_decision` 记录结束。子 Agent 的调用在它自己的流上也会收到这两个事件，不带它的 `origin`。
 - `task_state` 还携带排队的后续消息数量（`queued`）、仍在等待投递的插话消息（`pendingSteering`）、运行结束时没能投递的插话消息（`returnedSteering`）、排队的后续消息本身（`pendingFollowUps`）以及活跃的子 Agent（`subagents`）。字段缺失表示没有。
 - `session_title` 发送到 Session 的通道，以及 Project 所有者和成员的用户通道。
 - `session_state` 用 `sessionId` 指明是哪个 Session、用 `projectId` 指明所属 Project，因此 Session 列表的每一行都能保持实时，而不只是客户端当前打开的那个会话；列表还能据此认出本 Project 中自己尚未持有的 Session，再按 id 单独拉取；Web App 的侧边栏只在该 Session 为活跃时才显示这一行。事件携带重绘这一行所需的字段，无需重新拉取：刚写入的 `lastActiveAt`，以及 `hasTrace`。状态为 `running` 或 `compacting` 时 `hasTrace` 必为 true，因为正在运行的 Session 必然已经启动过 Task。它发送到 Project 所有者和成员的用户通道。

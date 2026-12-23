@@ -140,7 +140,9 @@ describe("Composer popups share the composer's footprint on a phone (d4 K3-04, D
 
 describe("Model option row on one line (d4 K3-06)", () => {
   // d7 K1-02: the name never wraps; it keeps its width (it yields only after the badges) and
-  // ends with an ellipsis as a last resort; the badges collapse from the end.
+  // ends with an ellipsis as a last resort; the badges collapse from the end. Its factor is a whole
+  // 1: with the badges gone, a smaller one gives up only that part of what is too long, and the
+  // name pushes the check mark over the row's edge.
   it("keeps a wrap name whole and lets the id give way first, then the badges", () => {
     const html = renderToStaticMarkup(
       <>
@@ -151,7 +153,7 @@ describe("Model option row on one line (d4 K3-06)", () => {
       </>
     )
     const [wrapName, idBox, badges, plain] = [...html.matchAll(/class="([^"]+)"/g)].map((m) => m[1]!.split(" "))
-    expect(wrapName).toContain("shrink-[0.01]")
+    expect(wrapName).toContain("shrink")
     expect(wrapName).not.toContain("wrap-break-word")
     // d5 K2-04: the box flexes; its text truncates inside and hides below about 3 characters.
     expect(idBox).toEqual(expect.arrayContaining(["pk-model-selector-item-id", "min-w-0", "flex-[1_1_0]"]))
@@ -159,7 +161,7 @@ describe("Model option row on one line (d4 K3-06)", () => {
     expect(css).toMatch(/\.pk-model-selector-item-id > span \{\s*@apply block truncate @max-\[1\.75rem\]\/model-id:hidden;/)
     expect(badges).not.toContain("shrink-0")
     expect(plain).toContain("truncate")
-    expect(css).toMatch(/\.pk-model-selector-badges \{\s*@apply gap-1 flex-wrap h-5 overflow-hidden shrink-\[100\];/)
+    expect(css).toMatch(/\.pk-model-selector-badges \{\s*@apply gap-1 flex-wrap h-5 overflow-hidden shrink-\[99999\];/)
     // d3 K2-07: every option keeps the control pitch.
     expect(css).toMatch(/\.pk-model-selector-item \{\s*@apply min-h-8;/)
   })

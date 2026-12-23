@@ -46,13 +46,18 @@ export interface ProjectSettingsServer {
 
 export function projectSettingsServer(
   rules: CommandPolicyRuleDto[] = [FACTORY_RULE],
-  stored: { unreadPolicy?: CommandPolicyDto["unread"]; chatDefaults?: ChatDefaultsDto } = {},
+  stored: {
+    unreadPolicy?: CommandPolicyDto["unread"];
+    unknownPolicyKeys?: string[];
+    chatDefaults?: ChatDefaultsDto;
+  } = {},
 ): ProjectSettingsServer {
   let policy: CommandPolicyDto = {
     enabled: true,
     rules,
     defaultRules: [FACTORY_RULE],
     ...(stored.unreadPolicy !== undefined ? { unread: stored.unreadPolicy } : {}),
+    ...(stored.unknownPolicyKeys !== undefined ? { unknownKeys: stored.unknownPolicyKeys } : {}),
   };
   let chatDefaults = stored.chatDefaults ?? {};
   const defaultsPuts: unknown[] = [];
@@ -89,7 +94,7 @@ export function projectSettingsServer(
         return answer();
       }
       const body = req.body as { enabled: boolean; rules: CommandPolicyRuleDto[] };
-      const { unread: _replaced, ...kept } = policy;
+      const { unread: _replaced, unknownKeys: _dropped, ...kept } = policy;
       policy = { ...kept, enabled: body.enabled, rules: body.rules };
       return json(policy);
     }

@@ -1,7 +1,8 @@
 /**
  * Dragging an edge restyles the frame it sizes, never what the frame holds.
  *
- * The sidebar's handle writes `--sidebar-width` on the shell on every move, and the dock's writes
+ * The sidebar's handle writes `--sidebar-width` on the sidebar and on what stands beside it (the
+ * card and the page) on every move, and the dock's writes
  * `--dock-size` on the dock. Both are inherited, so without a stop on the way down every message,
  * row and line of code on screen has its style worked out again for each pixel: with a long
  * conversation open that alone took longer than a frame. The press and the release must not either
@@ -102,6 +103,22 @@ test("the frame around the page is restyled once a drag of the sidebar, at its e
   const handle = page.locator('[data-slot="sidebar-resize-handle"]');
   const passes = await restyledByDragging(page, handle, 80);
   expect(passes.filter((count) => count > HELD / 3).length).toBeLessThan(3);
+});
+
+test("dragging the sidebar's edge leaves the sidebar's rows alone", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await provisionAndLogin(page.request, U, P);
+  await page.goto(`${BASE}/agents`);
+  await fill(page, '[data-sidebar-layout="expanded"] [data-slot="sidebar-content"]');
+  const sidebar = page.locator('[data-slot="sidebar-container"]');
+  const before = (await sidebar.boundingBox()).width;
+  const passes = await restyledByDragging(
+    page,
+    page.locator('[data-slot="sidebar-resize-handle"]'),
+    80,
+  );
+  expect((await sidebar.boundingBox()).width).toBeCloseTo(before + 40, 0);
+  expect(Math.max(...passes)).toBeLessThan(HELD / 3);
 });
 
 test("dragging the dock's edge leaves the panel's elements alone", async ({ page }) => {

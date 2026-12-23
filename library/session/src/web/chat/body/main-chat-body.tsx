@@ -134,6 +134,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     removeSession,
     replace,
     models,
+    readModelsAgain,
     parkedDraftId,
     draft,
     pageMachineId,
@@ -145,7 +146,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     archivedRow,
     stream,
     allItems,
-    filesSettled,
+    repliesReady,
     failureShown,
     setFailureShown,
     activeModelRef,
@@ -172,7 +173,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
   // A conversation whose machine is out of reach (or was, and is being read afresh): its
   // transcript stays where it is, read-only, and the input box carries the machine's state.
   const offline = offlineHistory && (selected || routeSessionPending) ? offlineHistory : null;
-  const liveReady = !stream.loading && !stream.error && filesSettled;
+  const liveReady = !stream.loading && !stream.error && repliesReady;
   const copy = offline !== null ? offlineItems(offline) : null;
   // While the live read cannot show (held for the machine, reading again now that it is back,
   // given up), the copy stands in — in the same stream, so the reader stays where they were.
@@ -219,6 +220,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                   key={`draft:${projectId}:${parkedDraftId ?? location.key}`}
                   projectId={projectId}
                   models={models}
+                  onModelsNeeded={readModelsAgain}
                   {...(parkedDraftId !== null ? { draftId: parkedDraftId } : {})}
                   composerRef={composerRef}
                   onWorkspaceChange={onDraftWorkspace}

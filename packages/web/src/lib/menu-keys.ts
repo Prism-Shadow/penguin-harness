@@ -44,8 +44,7 @@ export const MENU_KEY = {
   close: "x",
   /** What went wrong with it. */
   error: "e",
-  /** A page's hidden things, and its order as it came. */
-  hidden: "h",
+  /** The order as it came. */
   defaults: "d",
 } as const;
 

@@ -220,30 +220,21 @@ export function FolderMenu({ folder, actions }: { folder: GridFolder; actions: G
   );
 }
 
-/** What the page itself can do: a new folder, its hidden apps, and restoring the default order. */
-export const pageEntries = {
-  newFolder: (run: () => void) =>
-    entry("new-folder", S.appCenter.menu.newFolder, "open", MENU_KEY.new, run),
-  hidden: (run: () => void) =>
-    entry("hidden", S.appCenter.hiddenWorkbenches, "open", MENU_KEY.hidden, run),
-  restore: (customized: boolean, run: () => void) =>
-    entry(
-      "restore",
-      S.appCenter.menu.restoreDefault,
-      "change",
-      MENU_KEY.defaults,
-      run,
-      !customized && S.appCenter.menu.isDefault,
-    ),
-};
-
-/** The grid's empty space. */
+/** The grid's empty space: a new folder, and restoring the default order. */
 export function GridMenu({ actions }: { actions: GridActions }) {
+  const { menu } = S.appCenter;
   return (
     <RowMenuItems
       items={[
-        pageEntries.newFolder(() => actions.newFolder(null)),
-        pageEntries.restore(actions.customized, actions.restoreDefault),
+        entry("new-folder", menu.newFolder, "open", MENU_KEY.new, () => actions.newFolder(null)),
+        entry(
+          "restore",
+          menu.restoreDefault,
+          "change",
+          MENU_KEY.defaults,
+          actions.restoreDefault,
+          !actions.customized && menu.isDefault,
+        ),
       ]}
       kind="context"
     />

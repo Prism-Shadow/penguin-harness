@@ -11,7 +11,8 @@
  *    McpConnectBanner, HarnessInjectedBanner, BackgroundDoneBanner, MessageFilesCard,
  *    MemoryChangesCard).
  * 4. Composer draft (live text, staged references, AttachmentTray images/files without premature
- *    disposal, goal toggle + budget, caret selection, and clean clearing on send).
+ *    disposal, goal toggle + budget, caret selection, and clean clearing on send, which takes
+ *    only what the message carried: what was written while it was on its way stays).
  * 5. Open panel commands (`fileOpenRequest`, `memoryRequest`, `subagentFocus`, `subagentTaskScope`).
  */
 import { act, createElement as h, createRef, type ComponentProps } from "react";
@@ -58,7 +59,7 @@ import {
   type ComposerControl,
 } from "@prismshadow/penguin-library-session/web/chat/chat-input";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
-import { click, mount, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
+import { click, mount, type, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { SignedIn } from "@prismshadow/penguin-web/test-helpers/signed-in";
 import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
@@ -1041,7 +1042,7 @@ describe("ChatInput draft state persists across unmount + remount", () => {
     ]);
     expect(stashed.tray).toBeDefined();
     expect(stashed.tray!.getSnapshot().files).toHaveLength(1);
-    expect(stashed.selection).toEqual({ start: 5, end: 9 });
+    expect(stashed.selection).toMatchObject({ start: 5, end: 9 });
 
     // Remount WITHOUT passing initialText: everything rebuilds from the store.
     const control2 = createRef<ComposerControl>();
@@ -1049,10 +1050,13 @@ describe("ChatInput draft state persists across unmount + remount", () => {
       renderComposer("s-draft", {
         controlRef: control2,
         onSend,
+        autoFocus: true,
       }),
     );
     await waitFor(() => document.querySelector("textarea") !== null);
     const ta2 = document.querySelector<HTMLTextAreaElement>("textarea")!;
+    // It takes the keyboard a frame later, and leaves the selection alone.
+    await waitFor(() => document.activeElement === ta2);
     expect(ta2.value).toBe("Keep this unsent draft");
     expect(document.body.textContent).toContain("spec.md");
     expect(document.body.textContent).toContain("note.txt");
@@ -1067,6 +1071,56 @@ describe("ChatInput draft state persists across unmount + remount", () => {
     await click(submitBtn!);
     await waitFor(() => onSend.mock.calls.length === 1);
     expect(readSessionUiSnapshot(SCOPE, "s-draft")!.composer).toEqual({});
+  });
+
+  it.each(["on screen", "evicted"])(
+    "keeps what is typed and quoted while a message is on its way, the composer %s",
+    async (where) => {
+      stubAuth();
+      const control = createRef<ComposerControl>();
+      let accept: (ok: boolean) => void = () => {};
+      const onSend = vi.fn(() => new Promise<boolean>((resolve) => (accept = resolve)));
+      const onTextChange = vi.fn();
+      const mounted = await mount(
+        renderComposer("s-next", { controlRef: control, onSend, onTextChange }),
+      );
+      await waitFor(() => document.querySelector("textarea") !== null);
+      const box = () => document.querySelector<HTMLTextAreaElement>("textarea")!;
+      await type(box(), "Fix the build");
+      await click(document.querySelector(`button[aria-label="${S.chat.send}"]`)!);
+      await waitFor(() => onSend.mock.calls.length === 1);
+
+      await type(box(), "Fix the build and run the tests");
+      await act(async () => {
+        control.current!.addReference({ kind: "file", path: "a.md", text: "@a.md" });
+      });
+      if (where === "evicted") await mounted.unmount();
+      onTextChange.mockClear();
+      await act(async () => accept(true));
+
+      if (where === "on screen") {
+        expect(box().value).toBe("and run the tests");
+        expect(document.body.textContent).toContain("a.md");
+        // The host cached the rest again, after dropping its copy with the message.
+        expect(onTextChange.mock.calls).toEqual([["and run the tests"]]);
+      } else {
+        expect(onTextChange).not.toHaveBeenCalled();
+      }
+      const stored = readSessionUiSnapshot(SCOPE, "s-next")?.composer;
+      if (where === "evicted") {
+        expect(stored?.text).toBe("and run the tests");
+        expect(stored?.references).toEqual([{ kind: "file", path: "a.md", text: "@a.md" }]);
+      }
+    },
+  );
+
+  it("puts the caret at the end of a draft it was given, which nobody has edited here", async () => {
+    stubAuth();
+    await mount(renderComposer("s-given", { initialText: "half a thought", autoFocus: true }));
+    await waitFor(() => document.querySelector("textarea") !== null);
+    const field = document.querySelector<HTMLTextAreaElement>("textarea")!;
+    await waitFor(() => document.activeElement === field);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([14, 14]);
   });
 
   it("restores goal mode and budget across unmount + remount", async () => {

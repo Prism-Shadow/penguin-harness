@@ -83,9 +83,6 @@ import {
   AlertDialogTitle,
   Button,
   DestinationGrid,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
   Empty,
   EmptyContent,
   EmptyDescription,
@@ -96,19 +93,23 @@ import {
   PageHeader,
   PageHeaderActions,
   PageHeaderContent,
+  PageHeaderMore,
   PageHeaderSecondary,
   PageHeaderTitle,
   SearchInput,
   Section,
   SectionHeader,
   SectionTitle,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
   cn,
   moveFocusInGrid,
 } from "@prismshadow/penguin-kit";
-import { CircleAlertIcon, EllipsisIcon, FolderPlusIcon, LayoutGridIcon } from "lucide-react";
+import {
+  CircleAlertIcon,
+  EyeOffIcon,
+  FolderPlusIcon,
+  LayoutGridIcon,
+  RotateCcwIcon,
+} from "lucide-react";
 import {
   APP_CENTER_PATH,
   S,
@@ -120,7 +121,6 @@ import {
   launchApp,
   localizedText,
   offerUndo,
-  RowMenuItems,
   openFullPage,
   pageSessionId,
   panelHost,
@@ -193,7 +193,7 @@ import { NewFolderDialog } from "./new-folder-dialog";
 import { systemShortcutsOf } from "./system-tiles";
 import { HiddenWorkbenchesDialog } from "./hidden-workbenches-dialog";
 import { LegacyBenchmarkOffer } from "./legacy-benchmark-redirect";
-import { AppMenu, FolderMenu, GridMenu, pageEntries, type GridActions } from "./tile-menus";
+import { AppMenu, FolderMenu, GridMenu, type GridActions } from "./tile-menus";
 import { DROP_AREA, useTileDrag, type Drop, type Dragged } from "./tile-drag";
 import { useArriving } from "./use-arriving";
 import { searchApps } from "./app-search";
@@ -457,9 +457,6 @@ export function AppCenterPage() {
     next.delete(FOLDER_PARAM);
     setParams(next, { replace: true });
   }, [openFolderId, shortcuts, error, layout, params, setParams]);
-  /** The header's "New group" button is folded away (a narrow page): the menu offers it instead. */
-  const newFolderButton = useRef<HTMLButtonElement>(null);
-  const [newFolderFolded, setNewFolderFolded] = useState(false);
   /** Some Agent has an app here: the AI button sits in the header rather than under the grid. */
   const hasWorkbench = shortcuts !== null && shortcuts.length > 0;
   const titleOf = (shortcut: AppCenterShortcut) =>
@@ -837,44 +834,26 @@ export function AppCenterPage() {
   const headerActions = (
     <>
       <PageHeaderSecondary>
-        <Button
-          ref={newFolderButton}
-          variant="outline"
-          size="sm"
-          onClick={() => setNewFolderPicked([])}
-        >
+        <Button variant="outline" size="sm" onClick={() => setNewFolderPicked([])}>
           <FolderPlusIcon />
           {S.appCenter.newFolderAction}
         </Button>
       </PageHeaderSecondary>
-      <DropdownMenu
-        onOpenChange={(open) => {
-          if (open) setNewFolderFolded(newFolderButton.current?.offsetWidth === 0);
-        }}
-      >
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <DropdownMenuTrigger
-                render={<Button variant="outline" size="icon-sm" aria-label={S.chat.moreActions} />}
-              />
-            }
-          >
-            <EllipsisIcon />
-          </TooltipTrigger>
-          <TooltipContent>{S.chat.moreActions}</TooltipContent>
-        </Tooltip>
-        <DropdownMenuContent align="end" className="w-60">
-          <RowMenuItems
-            items={[
-              ...(newFolderFolded ? [pageEntries.newFolder(() => setNewFolderPicked([]))] : []),
-              pageEntries.hidden(() => setShowHidden(true)),
-              pageEntries.restore(layout !== null, () => setRestoring(true)),
-            ]}
-            kind="dropdown"
-          />
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <PageHeaderMore>
+        <Button variant="outline" size="sm" onClick={() => setShowHidden(true)}>
+          <EyeOffIcon />
+          {S.appCenter.hiddenWorkbenches}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={layout === null}
+          onClick={() => setRestoring(true)}
+        >
+          <RotateCcwIcon />
+          {S.appCenter.menu.restoreDefault}
+        </Button>
+      </PageHeaderMore>
       {hasWorkbench && createWithAi("sm")}
     </>
   );
@@ -901,7 +880,6 @@ export function AppCenterPage() {
     <SearchInput
       ref={searchBox}
       size="sm"
-      className="w-48 @max-4xl/page-frame:min-w-24 @max-4xl/page-frame:flex-1 @max-lg/page-frame:basis-full"
       value={query}
       onValueChange={setQuery}
       placeholder={S.appCenter.searchPlaceholder}
