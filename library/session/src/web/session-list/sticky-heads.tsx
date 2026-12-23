@@ -18,7 +18,7 @@
  * busy, and the rows print over the head meanwhile.
  */
 import { useEffect, useLayoutEffect, useRef } from "react";
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import { holdPlace, type HeldPlace } from "./hold-place";
 
@@ -39,7 +39,7 @@ export const LIST_HEAD_STICKY = `sticky top-0 z-sticky-head -mx-2 bg-sidebar px-
  * A group's row sticking: under the section heading (`h-8`), bled past the scroller's side padding
  * (2) for the same full-width rule.
  */
-export const GROUP_HEAD_STICKY = `sticky top-8 z-sticky -mx-2 bg-sidebar px-2 ${EDGE}`;
+export const GROUP_HEAD_STICKY = `sticky top-8 pointer-coarse:top-11 z-sticky -mx-2 bg-sidebar px-2 ${EDGE}`;
 
 /**
  * What passes under a pinned head, in a `data-session-group`: the group's conversations (`rows`)
@@ -82,9 +82,10 @@ function stickyTop(head: HTMLElement): number {
 
 /**
  * Marks the lowest pinned head of the list it is rendered in, and keeps the list's place as it
- * changes (hold-place.ts). Draws nothing.
+ * changes (hold-place.ts). Draws nothing. `letGoRef` is given what to call once the reader's hand is
+ * gone from the list (main-sidebar-settled-rows.tsx).
  */
-export function StickyHeads() {
+export function StickyHeads({ letGoRef }: { letGoRef: RefObject<HeldPlace["letGo"] | null> }) {
   const ref = useRef<HTMLSpanElement>(null);
   const held = useRef<HeldPlace | null>(null);
   // It stands ahead of the rows, so its effect runs before theirs: they measure how far they are to
@@ -137,7 +138,9 @@ export function StickyHeads() {
       const row = list.querySelector<HTMLElement>("[data-session-group-head]");
       return row === null ? 0 : stickyTop(row) + row.offsetHeight;
     });
+    letGoRef.current = held.current.letGo;
     return () => {
+      letGoRef.current = null;
       scroller.removeEventListener("scroll", schedule);
       resize?.disconnect();
       held.current?.stop();
@@ -145,6 +148,6 @@ export function StickyHeads() {
       if (frame !== 0) cancelAnimationFrame(frame);
       mark(null);
     };
-  }, []);
+  }, [letGoRef]);
   return <span ref={ref} hidden />;
 }

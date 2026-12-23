@@ -165,9 +165,9 @@ export function createMainSidebarNavigation(
    * mode two entries sit on badge trails — Agents (an outdated kernel, fixed on the Agent settings
    * page two clicks down) and the App Center, whose one count covers the system apps' trails
    * (Plugins, Models and the Cost Center, each cleared on its page; lib/system-app-notes.ts) and
-   * whose hint joins their sentences. Open, the row ends with the count and its word, and the hint
-   * says what they are; folded, a dot is on the icon's corner and the hint names the row too.
-   * The accessible name keeps the label as its prefix.
+   * whose hint joins their sentences. Open, the row ends with the count and its word where there is
+   * room for them after the name, and the hint says what they are; folded, a dot is on the icon's
+   * corner and the hint names the row too. The accessible name keeps the label as its prefix.
    *
    * A row with nowhere to go (company mode before there is an organization) keeps its place and
    * its glyph, muted, with nothing to click or tab to.
@@ -234,17 +234,16 @@ export function createMainSidebarNavigation(
               </>
             }
           >
-            <span className="min-w-0 flex-1 truncate">{label}</span>
-            {note !== null && (
-              // In the row, not a `SidebarMenuBadge` over it, for which the row would keep room.
-              <span
-                aria-hidden
-                data-nav-count
-                className="shrink-0 text-xs font-medium tabular-nums"
-              >
-                {noteLabel(note)}
-              </span>
-            )}
+            {/* One line of what wraps: a count that has no room beside the name drops off it. In the
+                row, not a `SidebarMenuBadge` over it, for which the row would keep room. */}
+            <span className="flex h-[1lh] min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-2 overflow-hidden">
+              <span className="max-w-full truncate">{label}</span>
+              {note !== null && (
+                <span aria-hidden data-nav-count className="text-xs font-medium tabular-nums">
+                  {noteLabel(note)}
+                </span>
+              )}
+            </span>
           </RowFill>,
         )}
         {children !== undefined && children.length > 0 && (

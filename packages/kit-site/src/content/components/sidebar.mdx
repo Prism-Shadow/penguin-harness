@@ -366,6 +366,8 @@ The clickable row of a menu item. It renders a button; pass a `Link` or an `a` t
 
 The current item lights up: it is lighter than the sidebar in light and in dark, and hover is a weaker step the same way. Give its `SidebarMenu` `indicator` and the fill slides between rows. For a dense list, `size="compact"` keeps the body text on 26px rows.
 
+On a touch screen, every row and its action grow to a size a finger can hit.
+
 ```tsx showLineNumbers
 <SidebarMenuButton render={<a href="#" />} isActive>
   <HomeIcon />

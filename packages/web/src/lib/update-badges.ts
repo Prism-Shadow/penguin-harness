@@ -73,9 +73,13 @@ export function onlyUpdates(sources: readonly BadgeSource[]): boolean {
   return sources.every((s) => s.kind !== "errors" && s.kind !== "moduleRequests");
 }
 
-/** How many things wait behind one anchor over `sources`; a software update is one. */
+/**
+ * How many things there are to do behind one anchor over `sources`. A software update is one, and
+ * so are the new models, which one button adds: counted each, their hundreds would hide the rest.
+ * How many there are is in the sentence.
+ */
 export function badgeCount(sources: readonly BadgeSource[]): number {
-  return sources.reduce((sum, s) => sum + ("count" in s ? s.count : 1), 0);
+  return sources.reduce((sum, s) => sum + ("count" in s && s.kind !== "models" ? s.count : 1), 0);
 }
 
 /** Classifies what one anchor over `sources` should say (see {@link UpdateBadgeNote}). */
