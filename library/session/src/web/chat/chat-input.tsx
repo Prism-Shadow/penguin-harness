@@ -212,7 +212,7 @@ import {
   type HistoryStep,
 } from "./input-history";
 
-import { isStopAction, midRunAction } from "./composer-send";
+import { isStopAction, midRunAction, textAfterSend } from "./composer-send";
 import { composerNotice } from "./composer-notice";
 import { useComposerAutoFocus } from "./composer-autofocus";
 import { useSending } from "./sent-elsewhere";
@@ -1000,7 +1000,7 @@ export function ChatInput({
    * Callback when the user edits the text body (including paths that rewrite the text such as
    * running a slash command); the clear after a successful send does **not** call back — at
    * that point the parent has already cleared the draft cache entirely, and calling back would
-   * resurrect it.
+   * resurrect it. Words typed while the message was on its way stay, and are called back.
    */
   onTextChange?: (text: string) => void;
   /**
@@ -1883,6 +1883,16 @@ export function ChatInput({
   }, [models, initialPendingModelRef, modelRef, onSwitchModel, staged]);
 
   /**
+   * Takes the message sent from `text` (this render's) out of the box. What was typed after it
+   * while it was on its way belongs to the next one, and stays.
+   */
+  const clearSentText = () => {
+    const rest = textAfterSend(textRef.current, text);
+    setText(rest);
+    if (rest !== "") onTextChange?.(rest);
+  };
+
+  /**
    * The full normal send path (task / handoff / model switch), also the follow-up queue path
    * and the fallback target when a steer hits the completion race: assembles the [use_skills]
    * block, the attachments (images and files) and the staged switch from the whole draft; `post`
@@ -1914,7 +1924,7 @@ export function ChatInput({
         await appendAttachmentParts(goalInput, tray, machineId);
         ok = await onSend(goalInput, { budget: goalBudget! });
         if (ok) {
-          setText("");
+          clearSentText();
           tray.clear({ consumedOn: machineId });
           setSelectedSkills([]);
           setSteeringSkills([]);
@@ -1972,7 +1982,7 @@ export function ChatInput({
           : await post(input, null);
       // Only clear the draft after a successful send: on failure (network / conflict / server error) keep the user's input and attachments.
       if (ok) {
-        setText("");
+        clearSentText();
         tray.clear({ consumedOn: destination });
         setReferences([]);
         setTarget(null);
@@ -2043,7 +2053,7 @@ export function ChatInput({
           setSelectedSkills(remaining);
           setSteeringSkills([]);
           if (selectedSkills.length > 0) onSkillsChange?.(remaining, []);
-          setText("");
+          clearSentText();
           tray.clear({ consumedOn: machineId });
           setReferences([]);
         }
