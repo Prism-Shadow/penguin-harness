@@ -53,7 +53,7 @@ Which answer you get depends on how it was scored:
 - **Measured by trials**: the try that passed the most, whichever version made it. On a tie, the one of the version you have. When it comes from a version that was turned down, the report says so, and why the agent itself stays as it was.
 - **Scored by judges**: the answer of the version the agent ends up at. After a rollback that is the old one.
 
-The report shows the points per criterion and version. Something that no reviewer could hold against a source or a test earns no points and is listed as not verified. **Add to the standard** starts the next message for you: say what was missing, and the same task is judged again with your rule as a mandatory criterion.
+The report shows the points per criterion and version. Below the outcome it says how far to trust them. When no test could be run, the points are the opinion of reviewers or judges, however high they are: check the key conclusion yourself. When only part was run, it names both parts. Something nobody found a source or ran a test for earns no points and is listed. **Add to the standard** starts the next message for you: say what was missing, and the same task is judged again with your rule as a mandatory criterion.
 
 A new version applies to new conversations at once, and to the current one after its context is next compacted.
 

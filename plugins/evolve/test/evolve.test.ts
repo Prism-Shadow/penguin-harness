@@ -294,7 +294,7 @@ describe("a task the Agent does not get better at", () => {
     });
     expect(kinds).toEqual(["work", "review", "review", "review"]);
     expect(report).toContain('outcome="kept"');
-    expect(report).toContain("a third found nothing wrong in what they disagreed on");
+    expect(report).toContain("a third took no points off for what they disagreed on");
   });
 
   it("asks the third reviewer about nothing but the points in dispute", () => {
@@ -446,6 +446,26 @@ console.log("It is " + n * (${limit} ? 3 : 4) + ".");
     expect(report).toContain("16 trials were written from the task alone");
   });
 
+  it("is told apart from the part of the score that is only the judges' opinion", () => {
+    const { report } = evolve();
+    expect(report).toContain(
+      "Only part of this was measured by running it: Amount. The rest is the judges' opinion, so check it yourself before you rely on it: Dates, Tone.",
+    );
+    expect(report).not.toContain("No test could be run");
+  });
+
+  it("comes with no word about opinions when the trials cover the whole score", () => {
+    const whole = {
+      context: "",
+      criteria: criteria.map((c) => ({ ...c, judged: false, run: true })),
+    };
+    const spread = (set: Trial[]) => set.map((t, i) => ({ ...t, criterion: (i % 3) + 1 }));
+    const trials: [Trial[], Trial[]] = [spread(first), spread(second)];
+    const report = stage.session().evolve(TASK, { ...RUNS, trials }, whole);
+    expect(report).toContain("Trials passed: ");
+    expect(report).not.toContain("opinion");
+  });
+
   it("is announced step by step, with nothing repeated", () => {
     const { chat } = evolve({ trials: [[trial(1, "77"), ...first.slice(1)], second] });
     const lines = chat.said
@@ -526,7 +546,9 @@ console.log("It is " + n * (${limit} ? 3 : 4) + ".");
         return true;
       },
     });
-    expect(report).toContain("could not be measured by running it");
+    expect(report).toContain(
+      "No test could be run for this task, because too few trials were agreed on: the points are the reviewers' opinion",
+    );
     expect(report).not.toMatch(/trials=|"measured"/);
     expect(report).toContain('outcome="kept"');
   });
@@ -647,6 +669,51 @@ describe("an answer that is a program", () => {
   });
 });
 
+describe("a score that only judges gave", () => {
+  const UNRUN = "No test could be run for this task: the points are the";
+  const ADVICE = "opinion, so check the key conclusion yourself before you rely on it.";
+  /** The paragraph after the outcome, where the reader looks for what the score is worth. */
+  const basis = (report: string) => {
+    const words = report.split("<Evolution")[0]!.split("\n\n");
+    return words[words.findIndex((part) => part.startsWith("**") && part.includes("version")) + 1];
+  };
+
+  it.each<[string, Script, string]>([
+    ["improved", BETTER, "judges'"],
+    [
+      "rolled_back",
+      {
+        old: [3, 3],
+        fresh: [
+          [3, 3],
+          [2, 2],
+        ],
+      },
+      "judges'",
+    ],
+    ["kept", { old: [5] }, "reviewers'"],
+  ])("is called an opinion right below the outcome %s", (outcome, script, whose) => {
+    const report = stage.session().evolve(TASK, script);
+    expect(report).toContain(`outcome="${outcome}"`);
+    expect(basis(report)).toBe(`${UNRUN} ${whose} ${ADVICE}`);
+  });
+
+  it("is not told as if the new version were proven better, nor any row as if it were verified", () => {
+    const report = stage.session().evolve(TASK, BETTER);
+    expect(report).toContain("The judges rated the new version higher: ");
+    expect(report).not.toMatch(/against a fact|What was tested|Trials passed/);
+  });
+
+  it("is called an opinion in Chinese, too", () => {
+    const report = stage.session().evolve("顾客退三件商品，一共退多少钱？", BETTER);
+    expect(report).toContain("评委给新版的评分更高：");
+    expect(report).toContain(
+      "这项任务没有能实际运行的测试，得分是评委的判断；采用之前，请自行核对关键结论。",
+    );
+    expect(report).not.toContain("可核对的事实：");
+  });
+});
+
 describe("a fact nobody could check", () => {
   const evolve = (source: string, ref: string) =>
     stage.session().evolve(TASK, {
@@ -661,15 +728,14 @@ describe("a fact nobody could check", () => {
   it("earns no points, so the answer that rests on it is not at full marks, and the report says so", () => {
     const report = evolve("none", "");
     expect(report).not.toContain('outcome="kept"');
-    expect(report).toContain("Not verified, because nobody could open a source");
-    expect(report).toContain("Amount, Dates, Tone");
+    expect(report).toContain("Nobody found a source or ran anything for: Amount, Dates, Tone.");
     // The chart's rows carry it too, the total does not.
     expect(report.match(/"unverified":true/g)).toHaveLength(3);
   });
 
   it("is one whose page the reviewer names but never opened", () => {
     const report = evolve("page", "https://law.example/rule-12");
-    expect(report).toContain("Not verified");
+    expect(report).toContain("Nobody found a source or ran anything for: ");
   });
 
   it("is not one whose page the reviewer read through the site's own interface", () => {

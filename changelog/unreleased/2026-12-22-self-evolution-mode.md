@@ -9,7 +9,7 @@
 
 Added **Self-Evolution Mode**, a button under the composer's text box. A task sent with it on is done by background subagents, scored against a standard fixed beforehand, turned into one lesson and done again with that lesson. The Agent goes up one version only when two judges who do not know which version is which both score the new one higher; otherwise nothing about it changes. The conversation stays free while a run works.
 
-- The report shows the points per criterion and version, says what was tested, and offers to undo the upgrade or to add what the standard missed. Undo names its upgrade, works with the mode off, and is refused once a newer version is in use.
+- The report shows the points per criterion and version, says which points were measured by running the result and which are only an opinion, and offers to undo the upgrade or to add what the standard missed. Undo names its upgrade, works with the mode off, and is refused once a newer version is in use.
 - A reviewer and a judge write down the correct result and its source before they get an answer. A figure the user did not give is refused in the standard, two reviewers score the first answer and a third settles what they disagree on, and what nobody could check earns no points and is named.
 - A result that can be run is measured: two authors who see only the task write trials, a second person confirms every expected value, and every version runs the same frozen set. The points are the share of trials passed, and the report gives the count.
 - While a run works, the standard and each new step are told once, whatever order the model works in, and nothing else is said.

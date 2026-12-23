@@ -34,9 +34,13 @@ const TEXT = {
     redo: "One subagent came back without a usable result. A new one is doing that part again.",
     title: "Total",
     improved: (r) =>
-      `**The Agent went from version ${r.agent.from} to version ${r.agent.to}.** Two judges who did not know which version was which scored the new one ${r.last} out of 100, and the old one ${r.first}.`,
+      `**The Agent went from version ${r.agent.from} to version ${r.agent.to}.** ${
+        r.trials
+          ? `Two judges who did not know which version was which scored the new one ${r.last} out of 100, and the old one ${r.first}.`
+          : `The judges rated the new version higher: ${r.last} against ${r.first} out of 100. They did not know which version was which.`
+      }`,
     kept: (r) =>
-      `**${r.settled ? "Two reviewers disagreed about the first result, and a third found nothing wrong in what they disagreed on" : "Two reviewers took no points off the first result"}, so there was nothing to learn.** The Agent stays at version ${r.agent.from}.`,
+      `**${r.settled ? "Two reviewers disagreed about the first result, and a third took no points off for what they disagreed on" : "Two reviewers took no points off the first result"}, so no lesson was written.** The Agent stays at version ${r.agent.from}.`,
     rolled_back: (r) =>
       `**No real improvement, so the Agent stays at version ${r.agent.from}.** ${r.reasons.join(" ")}`,
     reason: {
@@ -76,23 +80,24 @@ const TEXT = {
     sourceOld: ({ from, result: r }) =>
       `The result above comes from version ${from}, because no try of the new version passed more trials (${r.passed} of ${r.total}).`,
     tested: (r) =>
-      `What was tested: this task, done from the start twice by each version (shown are the old version's better try and the new version's weaker one)${
+      `What was compared: this task, done from the start twice by each version (shown are the old version's better try and the new version's weaker one)${
         r.check?.kind === "sibling"
           ? `, and another task of the same kind${r.check.kept ? ", kept from an earlier upgrade" : ""}, “${r.check.name}”: ${r.check.from} before, ${r.check.to} after`
           : ""
       }.`,
     trials: (r) =>
       `Trials passed: ${r.trials.passed.map((n) => `${n} of ${r.trials.total}`).join(", then ")}. ${r.run_on.kept} trials were written from the task alone, before anybody saw a result, and every version ran the same ones${r.run_on.dropped > 0 ? `; ${r.run_on.dropped} more were dropped, because two people did not arrive at the same expected value or both had written the same one` : ""}.`,
-    untried: () =>
-      "The result could not be measured by running it: too few trials were agreed on. The reviewers judged it.",
+    // How far the points can be trusted. It never vouches for a point nobody ran.
+    opinion: (r) =>
+      `No test could be run for this task${r.run_on ? ", because too few trials were agreed on" : ""}: the points are the ${r.outcome === "kept" ? "reviewers'" : "judges'"} opinion, so check the key conclusion yourself before you rely on it.`,
+    partly: (r) =>
+      `Only part of this was measured by running it: ${r.ran.join(", ")}. The rest is the ${r.outcome === "kept" ? "reviewers'" : "judges'"} opinion, so check it yourself before you rely on it: ${r.judged.join(", ")}.`,
     lessonSkill: (l) => `The lesson is saved as the Skill \`${l.name}\`.`,
     lessonAgents: () => "The lesson is saved in AGENTS.md.",
     effect: (r) =>
       `New conversations use version ${r.agent.to} from now on; this one does after its context is next compacted.`,
-    judged: (names) => `Scored by opinion, not against a fact: ${names.join(", ")}.`,
     inFile: (file) => `The complete answer is in the Workspace, in \`${file}\`.`,
-    open: (names) =>
-      `Not verified, because nobody could open a source or run anything for it: ${names.join(", ")}.`,
+    open: (names) => `Nobody found a source or ran anything for: ${names.join(", ")}.`,
     untested: (r) =>
       `${r.untested} ${r.untested === 1 ? "file of this Agent was" : "files of this Agent were"} changed without a test since version ${r.agent.from} was accepted.`,
     left: (files) => `Not overwritten, because you changed them meanwhile: ${files.join(", ")}.`,
@@ -127,9 +132,13 @@ const TEXT = {
     redo: "有一个子智能体没有交出可用的结果，新的正在重做这一部分。",
     title: "总分",
     improved: (r) =>
-      `**智能体从版本 ${r.agent.from} 升级到版本 ${r.agent.to}。** 两名评委在不知道版本的情况下打分，新版 ${r.last} 分，旧版 ${r.first} 分（满分 100）。`,
+      `**智能体从版本 ${r.agent.from} 升级到版本 ${r.agent.to}。** ${
+        r.trials
+          ? `两名评委在不知道版本的情况下打分，新版 ${r.last} 分，旧版 ${r.first} 分（满分 100）。`
+          : `评委给新版的评分更高：新版 ${r.last} 分，旧版 ${r.first} 分（满分 100）。他们不知道哪份出自哪个版本。`
+      }`,
     kept: (r) =>
-      `**${r.settled ? "两位复核者对第一版意见不一，第三位裁定有分歧的地方没有问题" : "两位复核者都没有给第一版扣分"}，没有需要改进的地方。** 智能体保持版本 ${r.agent.from}。`,
+      `**${r.settled ? "两位复核者对第一版意见不一，第三位没有为有分歧的地方扣分" : "两位复核者都没有给第一版扣分"}，因此没有写新经验。** 智能体保持版本 ${r.agent.from}。`,
     rolled_back: (r) =>
       `**没有真正的提高，智能体保持版本 ${r.agent.from}。** ${r.reasons.join("")}`,
     reason: {
@@ -167,20 +176,22 @@ const TEXT = {
     sourceOld: ({ from, result: r }) =>
       `上面这份结果出自版本 ${from}，因为新版没有哪一份通过的测试更多（${r.passed}/${r.total}）。`,
     tested: (r) =>
-      `重测内容：两个版本各把这项任务从头做两次，图中取旧版较好的一次和新版较差的一次${
+      `比较方式：两个版本各把这项任务从头做两次，图中取旧版较好的一次和新版较差的一次${
         r.check?.kind === "sibling"
           ? `；另做一道同类任务${r.check.kept ? "（以前升级时留下的考题）" : ""}「${r.check.name}」，${r.check.from} 分变为 ${r.check.to} 分`
           : ""
       }。`,
     trials: (r) =>
       `通过的测试：${r.trials.passed.map((n) => `${n}/${r.trials.total}`).join(" → ")}。${r.run_on.kept} 道测试在看到任何结果之前只根据任务写成，每个版本做的是同一套${r.run_on.dropped > 0 ? `；另有 ${r.run_on.dropped} 道因两人算出的结果不一致或内容重复而未采用` : ""}。`,
-    untried: () => "这项结果没能用实际运行来衡量：两人一致认可的测试太少，改由复核者判断。",
+    opinion: (r) =>
+      `这项任务没有能实际运行的测试${r.run_on ? "（两人一致认可的太少）" : ""}，得分是${r.outcome === "kept" ? "复核者" : "评委"}的判断；采用之前，请自行核对关键结论。`,
+    partly: (r) =>
+      `只有一部分靠实际运行来衡量：${r.ran.join("、")}。其余是${r.outcome === "kept" ? "复核者" : "评委"}的判断，采用之前请自行核对：${r.judged.join("、")}。`,
     lessonSkill: (l) => `经验已保存为 Skill \`${l.name}\`。`,
     lessonAgents: () => "经验已保存到 AGENTS.md。",
     effect: (r) => `新对话从现在起使用版本 ${r.agent.to}；本对话在下一次压缩上下文之后使用。`,
-    judged: (names) => `以下各项由评委判断，没有可核对的事实：${names.join("、")}。`,
     inFile: (file) => `完整的答案在 Workspace 的 \`${file}\` 里。`,
-    open: (names) => `以下各项未经核实，没有人能找到依据或实际验证：${names.join("、")}。`,
+    open: (names) => `以下各项没有人找到依据，也没有实际验证过：${names.join("、")}。`,
     untested: (r) => `版本 ${r.agent.from} 通过之后，有 ${r.untested} 个文件未经测试就改动过。`,
     left: (files) => `以下文件你在此期间改过，没有覆盖：${files.join("、")}。`,
     missedLabel: "补充评分标准",
@@ -383,8 +394,15 @@ export function reportText(run) {
   const t = TEXT[run.language];
   const attempts = run.attempts.filter((a) => a.check?.kind);
   const last = attempts.at(-1);
+  const names = (ran) =>
+    standardOf(run)
+      .filter((c) => Boolean(c.trials) === ran)
+      .map((c) => c.name);
   const facts = {
     agent: run.agent,
+    outcome: run.outcome,
+    ran: names(true),
+    judged: names(false),
     first: run.points?.[0]?.total,
     last: run.points?.at(-1)?.total,
     // Every point of the chart is in the text, too: the card's headline may show either attempt.
@@ -403,10 +421,11 @@ export function reportText(run) {
     ? [t.reason.conflict(facts)]
     : (last?.failed ?? []).map((f) => t.reason[f](facts));
   const lines = [t[run.outcome](facts)];
+  if (!facts.trials) lines.push(t.opinion(facts));
+  else if (facts.judged.length > 0) lines.push(t.partly(facts));
   const source = sourceLine(run, t);
   if (source) lines.push(source);
   if (facts.trials) lines.push(t.trials(facts));
-  else if (run.trials) lines.push(t.untried());
   if (last) lines.push(t.tested(facts));
   if (run.outcome === "improved") {
     const { lesson } = run.adopted;
@@ -414,8 +433,6 @@ export function reportText(run) {
       `${lesson.kind === "skill" ? t.lessonSkill(lesson) : t.lessonAgents()}${run.language === "zh" ? "" : " "}${t.effect(facts)}`,
     );
   }
-  const judged = run.rubric.criteria.filter((c) => c.judged).map((c) => c.name);
-  if (judged.length > 0) lines.push(t.judged(judged));
   if (run.unverified?.length > 0) lines.push(t.open(run.unverified));
   if (run.untested_edits > 0) lines.push(t.untested(facts));
   if (run.delivered?.left.length > 0) lines.push(t.left(run.delivered.left));
