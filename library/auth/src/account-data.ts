@@ -4,10 +4,10 @@
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
 
-/** One stored draft, as the drafts routes read it back. */
+/** One stored draft, as the drafts routes read it back; null when it was emptied. */
 export interface StoredDraft {
   key: string;
-  valueJson: string;
+  valueJson: string | null;
 }
 
 /** One draft write: the value to keep, or null to remove the key. */
@@ -19,21 +19,38 @@ export interface DraftWrite {
   sessionId: string | null;
   /** The Project the key names, so the draft goes with it; null when it names none. */
   projectId: string | null;
+  /**
+   * Whether this write may take the place of what is stored: false when that holds words its page
+   * has never seen. Asked in the write's own transaction, and not at all when nothing is stored.
+   */
+  mayReplace?: (storedJson: string | null) => boolean;
+}
+
+/** What became of a patch, by draft key; a null value is an emptied draft. */
+export interface AppliedDrafts {
+  /** What is stored now where it is not what was there before. */
+  changed: StoredDraft[];
+  /** The drafts left as they were, because their write did not know of them (`mayReplace`). */
+  held: StoredDraft[];
 }
 
 /** UserDraftsStore: the mechanism UserDraftsRepo implements. */
 @Interface()
 export abstract class UserDraftsStore {
+  /** The user's drafts, and the names of the ones emptied last. */
   abstract list(userId: string): StoredDraft[];
   /**
    * Applies the writes together, then drops the user's least recently written drafts outside
    * them until the user holds at most `maxCount` drafts of at most `maxChars` characters in all.
+   *
+   * An emptied draft is remembered as such: a page that still shows its words must be able to
+   * tell that they were sent or deleted, and not that they were dropped to make room.
    */
   abstract apply(
     userId: string,
     writes: readonly DraftWrite[],
     bounds: { maxCount: number; maxChars: number },
-  ): void;
+  ): AppliedDrafts;
   /** Every user's drafts of one Session (the Session is being deleted). */
   abstract deleteBySession(sessionId: string): void;
   /** Every user's drafts of one Project and of the Sessions indexed under it (the Project is being deleted). */

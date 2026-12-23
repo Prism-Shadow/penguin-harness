@@ -296,6 +296,12 @@ export type ServerEvent =
    */
   | { type: "themes_changed" }
   /**
+   * Unsent drafts of this user changed on the account: `drafts` names each by its key with the
+   * `draftMark` of what is stored now. A page that shows one, and does not know that state, reads
+   * it (`GET /api/me/drafts?key=`). On that user's channel alone.
+   */
+  | { type: "drafts_changed"; drafts: Record<string, string> }
+  /**
    * A Project's tool-model bindings changed (`PATCH …/models/tool-bindings`): tabs that show
    * them, or offer a tool that needs one, read `GET …/models/tool-bindings` again. On the user
    * channel of everyone who can see the Project.

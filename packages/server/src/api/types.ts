@@ -1012,6 +1012,7 @@ export type {
   BackgroundImageRequest,
   BackgroundImageResponse,
   DraftsPatchRequest,
+  DraftsPatchResponse,
   DraftsResponse,
   MeResponse,
   PasswordChangeRequest,
@@ -1239,6 +1240,8 @@ export {
   DRAFTS_PATCH_MAX_ENTRIES,
   DRAFT_KINDS,
   DRAFT_VALUE_MAX_CHARS,
+  NO_DRAFT_MARK,
+  draftMark,
 } from "@prismshadow/penguin-library-workspace/drafts";
 
 /**

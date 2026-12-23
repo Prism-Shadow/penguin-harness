@@ -14,7 +14,7 @@
 import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
-import { Config } from "../../hmr/capabilities.js";
+import { Channels, Config } from "../../hmr/capabilities.js";
 import {
   INLINE_IMAGE_MAX_MB,
   MAX_ATTACHMENT_COUNT,
@@ -29,6 +29,9 @@ import {
   parseDraftsPatch,
 } from "@prismshadow/penguin-library-workspace/user-drafts";
 import { validateDraftShortcuts } from "@prismshadow/penguin-library-workspace/draft-shortcuts";
+import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
+import { draftMark } from "@prismshadow/penguin-library-workspace/drafts";
+import type { ServerEvent } from "@prismshadow/penguin-library-project";
 import { resolvePreviewTarget } from "@prismshadow/penguin-library-platform/preview-token";
 import type {
   Auth,
@@ -77,6 +80,7 @@ export interface MeRoutesSlots {
 })
 export class MeRoutes {
   @Use() private readonly config!: Config;
+  @Use() private readonly channels!: Channels;
   @Use() private readonly auth!: Auth;
   @Use() private readonly prefs!: UiPrefsStore;
   @Use() private readonly drafts!: UserDraftsStore;
@@ -103,6 +107,11 @@ export class MeRoutes {
       parseDraftsPatch,
       draftsMaxCount: DRAFTS_MAX_COUNT,
       draftsMaxTotalChars: DRAFTS_MAX_TOTAL_CHARS,
+      announceDrafts: (userId, changed) => {
+        const marks = changed.map(({ key, valueJson }) => [key, draftMark(valueJson)]);
+        const event: ServerEvent = { type: "drafts_changed", drafts: Object.fromEntries(marks) };
+        this.channels.get(userChannelKey(userId)).publish(event, "server_event");
+      },
       fixedUploadLimits: {
         attachmentMaxCount: MAX_ATTACHMENT_COUNT,
         imageMaxMb: INLINE_IMAGE_MAX_MB,
