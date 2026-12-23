@@ -31,8 +31,12 @@ const WIDTHS = [
   ]),
 ].sort((a, b) => b - a);
 
+/** What a control is called, without a number in it: the chart's zoom follows the window. */
 const nameOf = (el) =>
-  (el.getAttribute("aria-label") ?? el.placeholder ?? el.textContent).trim().slice(0, 40);
+  (el.getAttribute("aria-label") ?? el.placeholder ?? el.textContent)
+    .replace(/\d+/g, "#")
+    .trim()
+    .slice(0, 40);
 
 /** What is wrong with the header now, and the names of the actions on it. */
 function header(phone) {
@@ -210,16 +214,24 @@ async function survey(widths) {
       const phone = width < 768;
       if (phone && folded) continue;
       await at(width);
-      const now = header(phone);
+      let now = header(phone);
+      // The sidebar beside an open panel answers a width once it has lasted (WIDTH_LASTS_MS, 150),
+      // and the panel answers the room the sidebar has left. What stays wrong is wrong.
+      for (let i = 0; i < 4 && (now.faults.length > 0 || now.cut !== null); i++) {
+        await new Promise((done) => setTimeout(done, 200));
+        await drawn();
+        now = header(phone);
+      }
       whole ??= now.names;
       const gone = await missing(whole, now.names);
       for (const fault of [...now.faults, ...gone.map((name) => `${name} is gone`)])
         (wrong[fault] ??= []).push(`${width}${folded ? " folded" : ""}`);
-      if (now.cut !== null && !phone) cut ??= { width, text: now.cut };
+      if (now.cut !== null && !phone) cut ??= { width, folded, text: now.cut };
     }
     await at(widths[0]);
   }
-  await turn(false);
+  // Where it was cut: open and folded are cut at different widths.
+  await turn(cut?.folded ?? false);
   if (cut !== null) await at(cut.width);
   return { wrong, cut };
 }
@@ -266,7 +278,7 @@ for (const [platform, locale, textSize] of [
       await expect
         .soft(
           app.locator('[data-slot="tooltip-content"]', { hasText: cut.text }).first(),
-          `${entry.name} at ${cut.width}: the whole title`,
+          `${entry.name} at ${cut.width}${cut.folded ? " folded" : ""}: the whole title`,
         )
         .toBeVisible();
       await app.page().mouse.move(5, 895);
