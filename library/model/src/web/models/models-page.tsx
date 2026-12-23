@@ -4380,6 +4380,8 @@ function ModelDialog({
                   type="button"
                   variant="outline"
                   size="xs"
+                  // Taller than the label's line, which it stands on with the switch.
+                  className="-my-1"
                   aria-label={vision ? S.models.detectVision : S.models.detectAudio}
                   disabled={saving || detecting || detectingInput !== null}
                   focusableWhenDisabled
