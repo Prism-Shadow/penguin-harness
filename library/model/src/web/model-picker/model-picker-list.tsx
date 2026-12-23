@@ -177,6 +177,15 @@ export function PickerList({
   };
   const explained = items[active];
   const activeKey = picker.moved && explained?.kind === "model" ? explained.key : null;
+  /** Explains the highlighted line once it has rested, as long as it is in sight. */
+  const explain = () => {
+    if (activeKey === null) return;
+    rest.current = setTimeout(() => {
+      const box = scroller.current?.getBoundingClientRect();
+      const at = document.getElementById(`${id}-${active}`)?.getBoundingClientRect();
+      if (box && at && at.top >= box.top - 1 && at.bottom <= box.bottom + 1) setHint(activeKey);
+    }, HINT_DELAY);
+  };
   useEffect(() => {
     clearTimeout(rest.current);
     if (activeKey === null) {
@@ -185,7 +194,7 @@ export function PickerList({
     }
     // Once a line is explained the next ones are at once, as the hints of a toolbar are.
     setHint((now) => (now === null ? null : activeKey));
-    rest.current = setTimeout(() => setHint(activeKey), HINT_DELAY);
+    explain();
     return () => clearTimeout(rest.current);
   }, [activeKey]);
 
@@ -218,6 +227,7 @@ export function PickerList({
       data-tooltip-owned=""
       onScroll={() => {
         quiet();
+        explain();
         // In the frame that scrolls, so no line comes late.
         const next = measure();
         if (next[0] !== sight[0] || next[1] !== sight[1]) flushSync(() => setSight(next));
