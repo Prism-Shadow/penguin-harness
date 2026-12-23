@@ -9,6 +9,8 @@ export interface Compound {
   /** `:hover`, `:not(.off)`, `+ .on`, beside which it stands: true only at times, or of some. */
   readonly states: readonly string[];
   readonly pseudo: string;
+  /** What is written after it must be its own child: `.bar > .tab`. */
+  readonly direct?: true;
 }
 
 export interface Selector {
@@ -21,11 +23,10 @@ export interface Selector {
 
 /** What stands in brackets, brackets of its own included. */
 const INSIDE = String.raw`(?:[^()]|\((?:[^()]|\([^()]*\))*\))*`;
-const WHERE = new RegExp(String.raw`:where\(${INSIDE}\)`, "g");
 /** `:where(:hover:not(.off))`, `:is(.a)`: one thing asked of the same element, only put otherwise. */
 const SAME = new RegExp(String.raw`:(?:where|is)\(((?:[^()\s,>+~]|\([^()]*\))*)\)`, "g");
 
-function compound(text: string): Compound & { readonly states: string[] } {
+function compound(text: string): Compound & { readonly states: string[]; direct?: true } {
   const marks: string[] = [];
   const states: string[] = [];
   let pseudo = "";
@@ -61,6 +62,7 @@ export function parseSelector(text: string): Selector {
       sibling = "";
     }
     if (/[+~]/.test(next)) sibling = next;
+    else if (next === ">" && parts.length > 0) parts[parts.length - 1]!.direct = true;
   };
   for (let i = 0; i < text.length; i++) {
     const c = text[i]!;
@@ -76,13 +78,26 @@ export function parseSelector(text: string): Selector {
   return { subject, around, weight: specificity(text) };
 }
 
+/** What stands in brackets of a selector asks something of its own. */
+const ASKS = new RegExp(String.raw`:(is|not|has|where|nth-[\w-]+)\((${INSIDE})\)`, "g");
+
 /** Id, class and tag counts of a selector, as one comparable number. */
 export function specificity(selector: string): number {
-  const bare = selector.replace(WHERE, "").replace(/:(is|not|has)\(/g, " ");
-  const ids = bare.match(/#[\w-]+/g)?.length ?? 0;
-  const classes = bare.match(/\.[\w-]+|\[[^\]]*\]|(?<!:):(?!:)[\w-]+/g)?.length ?? 0;
-  const tags = bare.match(/(?<![\w.#:[="-])[a-z][\w-]*|::[\w-]+/gi)?.length ?? 0;
-  return ids * 10_000 + classes * 100 + tags;
+  let weight = 0;
+  const bare = selector
+    .replace(/\[[^\]]*\]/g, () => ((weight += 100), " "))
+    .replace(ASKS, (_, name: string, inside: string) => {
+      // `:nth-child(2n + 1 of .row)`: one for itself, and what follows `of`.
+      const isNth = name.startsWith("nth-");
+      const asked = isNth ? (/\bof\s([\s\S]*)$/.exec(inside)?.[1] ?? "") : inside;
+      if (isNth) weight += 100;
+      if (name !== "where" && asked.trim() !== "")
+        weight += Math.max(...splitTop(asked, ",").map((one) => specificity(one.text)));
+      return " ";
+    });
+  const count = (of: RegExp) => bare.match(of)?.length ?? 0;
+  const tags = count(/(?<![\w.#:-])[a-z][\w-]*|::[\w-]+/gi);
+  return weight + count(/#[\w-]+/g) * 10_000 + count(/\.[\w-]+|(?<!:):(?!:)[\w-]+/g) * 100 + tags;
 }
 
 /** A rule's selectors with the rules they are nested in written out. */
