@@ -875,12 +875,24 @@ export class Agent {
       );
     }
     const dir = tracesDir(this.state.root, this.state.projectId, this.state.agentId);
+    await this.settleTrace(sessionId);
     if ((await findLatestTraceFile(dir, sessionId)) !== null) {
       throw new Error(
         `Session ${sessionId} already has a Trace, so it cannot be created again; resume it instead.`,
       );
     }
     return (await listTraceFiles(dir, sessionId)).at(-1);
+  }
+
+  /**
+   * A Session goes on from its Trace, which must be whole: a subagent released while the disk
+   * refused some of it is still being saved.
+   */
+  private async settleTrace(sessionId: string): Promise<void> {
+    const dir = tracesDir(this.state.root, this.state.projectId, this.state.agentId);
+    if (!(await settleTrace(dir, sessionId))) {
+      throw new Error(`Session ${sessionId} cannot continue until the disk takes its Trace.`);
+    }
   }
 
   /**
@@ -905,11 +917,7 @@ export class Agent {
   async resumeSession(opts: ResumeSessionOptions): Promise<Session> {
     const { sessionId } = opts;
     const dir = tracesDir(this.state.root, this.state.projectId, this.state.agentId);
-    // The history is read from the Trace, which must be whole: a subagent released while the disk
-    // refused some of it is still being saved.
-    if (!(await settleTrace(dir, sessionId))) {
-      throw new Error(`Session ${sessionId} cannot continue until the disk takes its Trace.`);
-    }
+    await this.settleTrace(sessionId);
     const located = await findLatestTraceFile(dir, sessionId);
     if (!located) {
       throw new Error(
