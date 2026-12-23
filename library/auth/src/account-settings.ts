@@ -4,10 +4,11 @@
  * The values are the Web App's own vocabulary (a theme id, an accent preset, a font id), and the
  * Web App reads anything it does not know as that preference's default, so the server does not
  * keep a second copy of those lists to drift from the first. What it does hold the line on is the
- * shape — a short token, a boolean, the background's four fields — so the free-form document
+ * shape — a short token, a boolean, the background's four fields, a font's name — so the free-form document
  * cannot be used to store something else under a known name. `null` clears a preference.
  */
 import { badRequest } from "@prismshadow/penguin-library-http/errors";
+import { fontName } from "./font-facts.js";
 
 /** The custom background's display settings, as the Web App stores them. */
 export interface BackgroundSettingsDto {
@@ -19,6 +20,22 @@ export interface BackgroundSettingsDto {
   picture?: string;
 }
 
+/** A font of the user's own for one kind of text: a file the account keeps, or an installed one. */
+export interface OwnFontDto {
+  /** What the font is called; an installed one is found by it. */
+  name: string;
+  /** The file's id; absent for an installed font. */
+  file?: string;
+  /** An installed font's bold cut, by its full name. */
+  bold?: string;
+  /** 88–114: per cent of its drawn size, so its letters stand as high as the theme's. */
+  scale: number;
+}
+
+/** The kinds of text a font is chosen for. */
+export const OWN_FONT_KINDS = ["latin", "cjk", "mono"] as const;
+export type OwnFontsDto = Partial<Record<(typeof OWN_FONT_KINDS)[number], OwnFontDto>>;
+
 /** Preferences whose value is one token of the Web App's vocabulary. */
 const TOKEN_FIELDS = [
   "themeMode",
@@ -27,6 +44,7 @@ const TOKEN_FIELDS = [
   "textSize",
   "fontLatin",
   "fontCjk",
+  "fontMono",
   "lang",
   "currency",
   "terminalTheme",
@@ -47,6 +65,40 @@ const TOKEN = /^[A-Za-z0-9_-]{1,64}$/;
 /** A background mode or position: lowercase words ("cover", "center top"). */
 const BACKGROUND_WORDS = /^[a-z]+( [a-z]+)?$/;
 const BACKGROUND_PICTURE = /^[a-z]{1,32}$/;
+
+/** A name that can stand in a style sheet's string as it is: no quote, backslash, bracket or line end. */
+const FONT_NAME = /^[^"\\<>]{1,80}$/;
+const FONT_FILE = /^[A-Za-z0-9_-]{22}$/;
+
+function parseOwnFonts(raw: unknown): OwnFontsDto {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    throw badRequest("ownFonts must be an object of latin, cjk and mono, or null.");
+  }
+  const named = (value: unknown): value is string =>
+    typeof value === "string" && FONT_NAME.test(value) && fontName(value) === value;
+  const fonts: OwnFontsDto = {};
+  for (const kind of OWN_FONT_KINDS) {
+    const value = (raw as Record<string, unknown>)[kind];
+    if (value === undefined || value === null) continue;
+    const { name, file, bold, scale } = value as Record<string, unknown>;
+    if (!named(name) || (bold !== undefined && !named(bold))) {
+      throw badRequest(`ownFonts.${kind} must name a font in one line of at most 80 characters.`);
+    }
+    if (file !== undefined && (typeof file !== "string" || !FONT_FILE.test(file))) {
+      throw badRequest(`ownFonts.${kind}.file must be the id of a font file.`);
+    }
+    if (typeof scale !== "number" || !(scale >= 88 && scale <= 114)) {
+      throw badRequest(`ownFonts.${kind}.scale must be a number from 88 to 114.`);
+    }
+    fonts[kind] = {
+      name,
+      ...(file !== undefined ? { file } : {}),
+      ...(bold !== undefined ? { bold } : {}),
+      scale,
+    };
+  }
+  return fonts;
+}
 
 /** The background settings as stored: those fields and no other, the transparency clamped to 0–100. */
 function parseBackground(raw: unknown): BackgroundSettingsDto {
@@ -93,5 +145,8 @@ export function validateAccountSettings(body: Record<string, unknown>): void {
   }
   if (body.background !== undefined && body.background !== null) {
     body.background = parseBackground(body.background);
+  }
+  if (body.ownFonts !== undefined && body.ownFonts !== null) {
+    body.ownFonts = parseOwnFonts(body.ownFonts);
   }
 }

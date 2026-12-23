@@ -212,6 +212,17 @@ CREATE TABLE IF NOT EXISTS user_background_images ( -- the custom background ima
   image_id   TEXT NOT NULL,                   -- content hash; mirrored into ui_prefs.backgroundImageId so a browser fetches the image only when it changed
   updated_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS user_fonts ( -- user data: the font files a user brought for the app's text; bounded per user (FONTS_MAX_BYTES)
+  user_id  TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+  font_id  TEXT NOT NULL,                     -- content hash: the same file twice is one row, and a file's address never changes what it serves
+  name     TEXT NOT NULL,                     -- the family as the file names it, else the file's own name
+  format   TEXT NOT NULL,                     -- 'ttf' | 'otf' | 'woff2', by the file's first bytes
+  weight   INTEGER NOT NULL,                  -- 1..1000 (OS/2 usWeightClass)
+  italic   INTEGER NOT NULL,                  -- 0 | 1
+  added_at TEXT NOT NULL,
+  bytes    BLOB NOT NULL,                     -- the file as it came (<= FONT_MAX_BYTES); last, so a list never reads past it
+  PRIMARY KEY (user_id, font_id)
+);
 CREATE TABLE IF NOT EXISTS browser_extensions ( -- one row per Chrome paired to a user (builtin-browser/extension-pairing.ts): the PenguinHarness Browser extension's long-lived credential, stored only hashed; NOT rebuildable — a lost row means pairing that Chrome again
   extension_id TEXT PRIMARY KEY,              -- random id shown in the Web App's list
   user_id      TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
