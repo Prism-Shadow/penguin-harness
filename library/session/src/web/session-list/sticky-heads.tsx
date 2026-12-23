@@ -17,10 +17,10 @@
  * main thread, so a cut set from a scroll handler comes a frame late, or many when the page is
  * busy, and the rows print over the head meanwhile.
  */
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { ReactNode } from "react";
 
-import { holdPlace } from "./hold-place";
+import { holdPlace, type HeldPlace } from "./hold-place";
 
 /** The rule under the lowest pinned head: the sidebar's width, shown only while it is the edge. */
 const EDGE =
@@ -86,6 +86,10 @@ function stickyTop(head: HTMLElement): number {
  */
 export function StickyHeads() {
   const ref = useRef<HTMLSpanElement>(null);
+  const held = useRef<HeldPlace | null>(null);
+  // It stands ahead of the rows, so its effect runs before theirs: they measure how far they are to
+  // glide (list-motion.tsx), and would take the scrolling for a move of their own.
+  useLayoutEffect(() => held.current?.settle());
   useEffect(() => {
     const scroller = ref.current?.closest<HTMLElement>('[data-slot="sidebar-content"]');
     const list = ref.current?.parentElement;
@@ -129,14 +133,15 @@ export function StickyHeads() {
     resize?.observe(scroller);
     resize?.observe(list);
     // Under the lowest place a head sticks at, whichever is pinned now: a group's row, at its line.
-    const release = holdPlace(scroller, list, () => {
+    held.current = holdPlace(scroller, list, () => {
       const row = list.querySelector<HTMLElement>("[data-session-group-head]");
       return row === null ? 0 : stickyTop(row) + row.offsetHeight;
     });
     return () => {
       scroller.removeEventListener("scroll", schedule);
       resize?.disconnect();
-      release();
+      held.current?.stop();
+      held.current = null;
       if (frame !== 0) cancelAnimationFrame(frame);
       mark(null);
     };

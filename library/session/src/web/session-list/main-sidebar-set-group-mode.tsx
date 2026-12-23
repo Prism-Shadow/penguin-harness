@@ -11,21 +11,20 @@ export function useMainSidebarSetGroupMode(scope: ReturnType<typeof useMainSideb
     setGroupModeState,
     setSessionOrder,
     setGroupOrder,
-    setGroupCaps,
-    setGroupPage,
+    setOpenLists,
+    setUnreadLists,
   } = scope;
 
   const setGroupMode = (mode: GroupMode) => {
     storeGroupMode(mode);
     setGroupModeState(mode);
-    // The modes have unrelated group lists: go back to the first page, drop the per-group
-    // reveal state (a cap keyed by an Agent id means nothing to a Workspace group), and
-    // swap in this mode's own manual order (the stored sequence is read within partitions,
+    // The modes have unrelated group lists: drop the per-list reveal state (a list opened under
+    // an Agent id means nothing to a Workspace group), and swap in this mode's own manual order (the stored sequence is read within partitions,
     // whose boundaries are exactly what the mode decides — one shared array would scramble).
     setSessionOrder(loadSessionOrder(currentProjectId, mode));
     setGroupOrder(loadGroupOrder(currentProjectId, mode));
-    setGroupPage(0);
-    setGroupCaps(new Map());
+    setOpenLists(new Set());
+    setUnreadLists(new Set());
   };
   return {
     ...scope,

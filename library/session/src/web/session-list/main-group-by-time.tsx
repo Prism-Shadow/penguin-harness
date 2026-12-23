@@ -1,9 +1,4 @@
-import {
-  S,
-  SIDEBAR_PAGE_SIZE,
-  TIME_LIST_KEY,
-  sectionWindow,
-} from "@prismshadow/penguin-web/internal";
+import { S, TIME_LIST_KEY, sectionWindow } from "@prismshadow/penguin-web/internal";
 import { GroupBlock } from "./main-group-block";
 import { ListNote, ListWaiting } from "./list-parts";
 import { rowSet } from "./list-motion";
@@ -23,15 +18,14 @@ export function renderMainGroupByTime(scope: MainSidebarState) {
     timeRows,
     timeGroups,
     timeMoreAgents,
-    trackedLoadMore,
     renderGroupBody,
     orderRows,
-    groupCaps,
+    openLists,
+    keepsRow,
     projectActiveAgents,
     countsByAgent,
     renderRows,
     renderRevealRows,
-    showMore,
   } = scope;
   const renderTimeList = () => {
     const ordered = timeGroups.map((group) => orderRows(group.sessions));
@@ -40,9 +34,10 @@ export function renderMainGroupByTime(scope: MainSidebarState) {
         rows: ordered[i] ?? [],
         folded: collapsedGroups.has(group.key),
       })),
-      cap: groupCaps.get(TIME_LIST_KEY) ?? SIDEBAR_PAGE_SIZE,
+      open: openLists.has(TIME_LIST_KEY),
       total: projectActiveAgents.reduce((sum, id) => sum + (countsByAgent.get(id)?.active ?? 0), 0),
       fullyLoaded: projectActiveAgents.length > 0 && timeMoreAgents.length === 0,
+      keep: keepsRow,
     });
     const shown = searching ? ordered : timeWindow.rows;
     return (
@@ -61,6 +56,7 @@ export function renderMainGroupByTime(scope: MainSidebarState) {
             // A time bucket is a plain label ("Today"), as the kit's session-list block groups by time.
             <GroupBlock
               key={group.key}
+              groupKey={group.key}
               open={!collapsed}
               onToggle={() => toggleGroup(group.key)}
               label={S.chat.timeGroups[group.bucket]}
@@ -85,12 +81,8 @@ export function renderMainGroupByTime(scope: MainSidebarState) {
           renderRevealRows(
             TIME_LIST_KEY,
             timeWindow,
-            () =>
-              showMore(TIME_LIST_KEY, timeMoreAgents, {
-                shown: timeWindow.shown,
-                loaded: timeWindow.reachable,
-                canFetch: timeMoreAgents.length > 0,
-              }),
+            projectActiveAgents,
+            timeMoreAgents.length > 0,
             // The groups drawn and their rows; a group folding moves it on its own collapse.
             timeGroups
               .map((group, i) => `${group.key}:${rowSet((shown[i] ?? []).map((s) => s.sessionId))}`)

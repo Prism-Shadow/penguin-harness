@@ -16,6 +16,8 @@ export interface SessionRowEntry {
   label(): string;
   /** A name in the UI package's icon registry. */
   icon: string;
+  /** The key that runs it in the menu, from `MENU_KEY`. */
+  hotkey?: string;
   /** Mounted while open, beside the list's other dialogs; it closes itself through `onClose`. */
   Dialog: ComponentType<{ session: SessionInfo; onClose: () => void }>;
 }
@@ -48,6 +50,8 @@ export interface WorkspaceGroupEntry {
   label(): string;
   /** A name in the UI package's icon registry. */
   icon: string;
+  /** The key that runs it in the menu, from `MENU_KEY`. */
+  hotkey?: string;
   run(target: WorkspaceTarget, host: WorkspaceEntryHost): void;
 }
 
