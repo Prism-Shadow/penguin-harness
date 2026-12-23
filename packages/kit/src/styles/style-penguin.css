@@ -1941,7 +1941,7 @@
 
   .pk-loading-dots-dot {
     @apply size-[0.3em] rounded-full bg-current opacity-30;
-    animation: pk-loading-dot var(--duration-loading-dots) var(--ease-out) infinite;
+    animation: pk-loading-dot var(--duration-loading-dots) steps(4) infinite;
   }
 
   .pk-loading-dots-dot:nth-child(2) {
@@ -4577,7 +4577,7 @@
   }
 
   .pk-plan-step {
-    @apply data-[step-status=done]:*:data-[slot=trace-title]:text-muted-foreground;
+    @apply data-[step-status=done]:*:[.pk-trace-title]:text-muted-foreground;
   }
 
   /* MARK: Suggestions */
@@ -7037,6 +7037,8 @@
   }
 }
 
+/* Up and down each on the ease-out curve, held by the stops between, since each stretch runs in
+   steps (tokens.css, --animate-spin). */
 @keyframes pk-loading-dot {
   0%,
   60%,
@@ -7044,9 +7046,17 @@
     opacity: 0.3;
     transform: translateY(0);
   }
+  10% {
+    opacity: 0.914;
+    transform: translateY(-0.132em);
+  }
   30% {
     opacity: 1;
     transform: translateY(-0.15em);
+  }
+  40% {
+    opacity: 0.386;
+    transform: translateY(-0.018em);
   }
 }
 

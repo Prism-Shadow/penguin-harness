@@ -10,6 +10,8 @@
  *   a brief gap between two steps where no item is active), so it shows "Running"; it flips to
  *   "Done" once a later message pushes it away from the end, or the Task finishes. Following this
  *   rather than the per-item activity is what keeps the group from collapsing between steps.
+ * - Waiting: a step asks for an approval, its own or its subagent's. Nothing goes on until the
+ *   person answers, so the line says that it waits, with the hourglass, and nothing in it moves.
  * - The group clock runs only while thinking, generating tool arguments or executing a tool.
  * - The last step of a settled Task carries how the Task ended, which the title reports.
  * - A run whose every call was refused or failed did nothing: it says so in place of "Done",
@@ -17,13 +19,13 @@
  *   beside its steps (step-group.tsx).
  */
 import { memo } from "react";
-import { S } from "@prismshadow/penguin-web/internal";
+import { S, useLastingWait } from "@prismshadow/penguin-web/internal";
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
 
 import { MessageItem } from "./message-item";
 import type { StreamRenderContext } from "./message-stream";
 import { SessionStepGroup, stepActive, stepNeedsAction, type StepGroupHead } from "./step-group";
-import { decisionText } from "./tool-activity";
+import { decisionText, toolAwaitsReader } from "./tool-activity";
 import { summarizeWork, undoneWork } from "./work-summary";
 
 /**
@@ -44,9 +46,8 @@ function hasWaitingRetry(items: ChatItem[]): boolean {
   return items.some((it) => it.kind === "reconnect" && !it.gaveUp && !it.retrying);
 }
 
-/** The run's head: its title as status, its state and its activity clock. */
-function runHead(items: ChatItem[], ctx: StreamRenderContext, isLast: boolean): StepGroupHead {
-  // A pending approval still needs the activity indicator, even though its clock is paused.
+/** Where a run stands: how it ended, whether it goes on, and whether a step waits for the person. */
+function runStanding(items: ChatItem[], ctx: StreamRenderContext, isLast: boolean) {
   const stepRunning = items.some((it) => stepActive(it, ctx));
   // Last segment + Task running = the model might still call another tool → Running, even with
   // no active item right now.
@@ -57,6 +58,23 @@ function runHead(items: ChatItem[], ctx: StreamRenderContext, isLast: boolean): 
       ? last
       : undefined;
   const outcome = work?.workOutcome;
+  const waiting =
+    running &&
+    outcome === undefined &&
+    items.some((it) => it.kind === "tool_call" && toolAwaitsReader(it, ctx));
+  return { stepRunning, running, outcome, waiting };
+}
+
+/**
+ * The run's head: its title as status, its state and its activity clock. One step that waits for
+ * the person (`waiting`) outranks those that run: the line says so and holds still.
+ */
+function runHead(
+  items: ChatItem[],
+  ctx: StreamRenderContext,
+  isLast: boolean,
+  { stepRunning, running, outcome, waiting }: ReturnType<typeof runStanding>,
+): StepGroupHead {
   const { durationMs, startMs } = summarizeWork(
     items,
     isLast && ctx.taskRunning && !outcome ? (item) => stepNeedsAction(item, ctx) : undefined,
@@ -75,24 +93,26 @@ function runHead(items: ChatItem[], ctx: StreamRenderContext, isLast: boolean): 
       ? S.chat.workFailed
       : outcome?.state === "stopped"
         ? S.chat.workStopped
-        : !outcome && running
-          ? thinkingOnly
-            ? S.chat.workThinking
-            : S.chat.workRunning
-          : refused
-            ? ((deniedBy.size === 1 ? [...deniedBy][0] : undefined) ?? S.chat.denied)
-            : undone
-              ? S.chat.workStepsFailed
-              : thinkingOnly
-                ? S.chat.workThought
-                : S.chat.workDone;
+        : waiting
+          ? S.chat.runWaiting
+          : !outcome && running
+            ? thinkingOnly
+              ? S.chat.workThinking
+              : S.chat.workRunning
+            : refused
+              ? ((deniedBy.size === 1 ? [...deniedBy][0] : undefined) ?? S.chat.denied)
+              : undone
+                ? S.chat.workStepsFailed
+                : thinkingOnly
+                  ? S.chat.workThought
+                  : S.chat.workDone;
   return {
     terminal: outcome && { state: settled ?? outcome.state, label: title },
-    state: settled ?? outcome?.state ?? (running ? "running" : "done"),
+    state: settled ?? outcome?.state ?? (waiting ? "waiting" : running ? "running" : "done"),
     stepRunning,
     // A group of thinking only is thinking; anything with a tool call in it is tool work.
     kind: thinkingOnly ? "thinking" : "tool",
-    // The title doubles as status: "Running" while in progress, "Done" when finished.
+    // The title doubles as status: "Running", "Waiting for you", then "Done".
     title,
     ...(startMs !== undefined ? { startMs } : {}),
     // As on its rows: what never ran has no time.
@@ -100,49 +120,61 @@ function runHead(items: ChatItem[], ctx: StreamRenderContext, isLast: boolean): 
   };
 }
 
-export const SessionWorkGroup = memo(function SessionWorkGroup({
-  items,
-  ctx,
-  isLast,
-}: {
-  items: ChatItem[];
-  ctx: StreamRenderContext;
-  /** Whether this group is the last segment of the message stream (current turn still in progress): decides the default expanded/collapsed state. */
-  isLast: boolean;
-}) {
-  const originPrefix = ctx.origin.length > 0 ? `${ctx.origin.join("/")}:` : "";
-  return (
-    <SessionStepGroup
-      head={runHead(items, ctx, isLast)}
-      steps={items}
-      ctx={ctx}
-      renderStep={(item) => <MessageItem item={item} ctx={ctx} />}
-      persistKey={items[0] ? `${originPrefix}wg-${items[0].id}` : undefined}
-    />
-  );
-},
-(prev, next) => {
-  if (prev.isLast !== next.isLast || prev.ctx !== next.ctx || prev.items.length !== next.items.length) {
-    return false;
-  }
-  if (next.isLast || next.ctx.taskRunning) return false;
-  for (let i = 0; i < next.items.length; i++) {
-    const a = prev.items[i];
-    const b = next.items[i]!;
-    if (a !== b) return false;
-    if (b.kind === "thinking" && (b.streaming || b.elided || b.bodyLoad)) return false;
+export const SessionWorkGroup = memo(
+  function SessionWorkGroup({
+    items,
+    ctx,
+    isLast,
+  }: {
+    items: ChatItem[];
+    ctx: StreamRenderContext;
+    /** Whether this group is the last segment of the message stream (current turn still in progress): decides the default expanded/collapsed state. */
+    isLast: boolean;
+  }) {
+    const originPrefix = ctx.origin.length > 0 ? `${ctx.origin.join("/")}:` : "";
+    const standing = runStanding(items, ctx, isLast);
+    // An answer followed by the next question does not make it run in between.
+    const waiting = useLastingWait(
+      standing.waiting,
+      standing.running && standing.outcome === undefined,
+    );
+    return (
+      <SessionStepGroup
+        head={runHead(items, ctx, isLast, { ...standing, waiting })}
+        steps={items}
+        ctx={ctx}
+        renderStep={(item) => <MessageItem item={item} ctx={ctx} />}
+        persistKey={items[0] ? `${originPrefix}wg-${items[0].id}` : undefined}
+      />
+    );
+  },
+  (prev, next) => {
     if (
-      b.kind === "tool_call" &&
-      (b.callStreaming ||
-        b.outputStreaming ||
-        !b.outputComplete ||
-        b.elidedCall ||
-        b.elidedOutput ||
-        b.bodyLoad)
+      prev.isLast !== next.isLast ||
+      prev.ctx !== next.ctx ||
+      prev.items.length !== next.items.length
     ) {
       return false;
     }
-    if (b.kind === "reconnect") return false;
-  }
-  return true;
-});
+    if (next.isLast || next.ctx.taskRunning) return false;
+    for (let i = 0; i < next.items.length; i++) {
+      const a = prev.items[i];
+      const b = next.items[i]!;
+      if (a !== b) return false;
+      if (b.kind === "thinking" && (b.streaming || b.elided || b.bodyLoad)) return false;
+      if (
+        b.kind === "tool_call" &&
+        (b.callStreaming ||
+          b.outputStreaming ||
+          !b.outputComplete ||
+          b.elidedCall ||
+          b.elidedOutput ||
+          b.bodyLoad)
+      ) {
+        return false;
+      }
+      if (b.kind === "reconnect") return false;
+    }
+    return true;
+  },
+);

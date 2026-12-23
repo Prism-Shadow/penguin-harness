@@ -263,6 +263,15 @@
  * own, which would make the initial `transition-property: all` animate every property.
  */
 @theme inline {
+  /* What turns or breathes for as long as something runs (Spinner, Skeleton, a live dot, the
+     streaming caret, a blinking one) draws the whole page again in each of its frames: the page costs what the
+     frames cost, whatever their size. So each moves in steps too small to be seen instead of at
+     the screen's own rate: a turn 60 times a second (a mark's rim moves by less than a pixel), a
+     breath 32 times. */
+  --animate-spin: spin 1s steps(60) infinite;
+  --animate-pulse: pk-breathe 2s steps(8) infinite;
+  --animate-caret-blink: caret-blink 1.25s steps(6) infinite;
+
   /* tw-animate's `animate-in` / `animate-out` with nothing else set ran 150ms on `ease`: the
      same shorthand, with the fast effects spring as the default instead of a literal. */
   --animate-in: enter var(--tw-animation-duration, var(--tw-duration, var(--duration-spring-effects-fast))) var(--tw-ease, var(--ease-spring-effects-fast)) var(--tw-animation-delay, 0s) var(--tw-animation-iteration-count, 1) var(--tw-animation-direction, normal) var(--tw-animation-fill-mode, none);
@@ -808,11 +817,42 @@
   .animate-spin,
   [data-slot="spinner"],
   [data-slot="loading-dots"] {
-    animation: pk-reduced-breathe 2s ease-in-out infinite !important;
+    animation: pk-reduced-breathe 2s steps(8) infinite !important;
   }
 }
 
+/* Both breaths ease in and out at their ends; the stops between hold that curve, since each stretch
+   runs in steps. */
+@keyframes pk-breathe {
+  12.5%,
+  87.5% {
+    opacity: 0.935;
+  }
+  25%,
+  75% {
+    opacity: 0.75;
+  }
+  37.5%,
+  62.5% {
+    opacity: 0.565;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
 @keyframes pk-reduced-breathe {
+  12.5%,
+  87.5% {
+    opacity: 0.922;
+  }
+  25%,
+  75% {
+    opacity: 0.7;
+  }
+  37.5%,
+  62.5% {
+    opacity: 0.478;
+  }
   50% {
     opacity: 0.4;
   }
