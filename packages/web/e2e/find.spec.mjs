@@ -64,6 +64,9 @@ async function setup(page, userId = U) {
   };
 }
 
+/** The page with its sidebar folded to the icons, which stay in view. */
+const foldedSidebar = (page) => page.locator('.ui-shell[data-sidebar="collapsed"]');
+
 /** Sends a message and waits for its finished default-path reply (a long page unmounts old turns). */
 const sender = (page, ta) => async (text) => {
   await ta.click();
@@ -136,12 +139,11 @@ test("Ctrl+F scopes to the focused area, Ctrl+Shift+F searches them all", async 
 
   // The bar is no Escape layer, so the other global shortcuts still run while it is open: the
   // sidebar folds away and comes back (Ctrl+B), from inside the query field.
-  const sidebarRegion = page.locator('[data-find-region="sessions"]');
-  await expect(sidebarRegion).toBeVisible();
+  await expect(foldedSidebar(page)).toHaveCount(0);
   await input.press("ControlOrMeta+b");
-  await expect(sidebarRegion).toBeHidden();
+  await expect(foldedSidebar(page)).toHaveCount(1);
   await input.press("ControlOrMeta+b");
-  await expect(sidebarRegion).toBeVisible();
+  await expect(foldedSidebar(page)).toHaveCount(0);
 
   // Escape closes it, and the paint goes with it.
   await page.keyboard.press("Escape");
@@ -302,13 +304,13 @@ test("the sidebar shortcut works while composing and leaves rich-text formatting
   const makeSession = await setup(page);
   await page.goto(`${BASE}/chat/${await makeSession()}`);
   const composer = page.getByPlaceholder(/输入消息/);
-  const sidebar = page.locator('[data-find-region="sessions"]');
+  const folded = foldedSidebar(page);
   await composer.fill("Keep this draft.");
   await composer.press("ControlOrMeta+b");
-  await expect(sidebar).toBeHidden();
+  await expect(folded).toHaveCount(1);
   await expect(composer).toHaveValue("Keep this draft.");
   await composer.press("ControlOrMeta+b");
-  await expect(sidebar).toBeVisible();
+  await expect(folded).toHaveCount(0);
 
   const editor = page.locator("[data-shortcut-test-editor]");
   await page.evaluate(() => {
@@ -319,7 +321,7 @@ test("the sidebar shortcut works while composing and leaves rich-text formatting
     element.focus();
   });
   await editor.press("ControlOrMeta+b");
-  await expect(sidebar).toBeVisible();
+  await expect(folded).toHaveCount(0);
   await page.keyboard.type("Bold");
   await expect(editor.locator("b,strong")).toHaveText("Bold");
 });
