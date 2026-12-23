@@ -31,8 +31,12 @@ const WIDTHS = [
   ]),
 ].sort((a, b) => b - a);
 
+/** What a control is called, without a number in it: the chart's zoom follows the window. */
 const nameOf = (el) =>
-  (el.getAttribute("aria-label") ?? el.placeholder ?? el.textContent).trim().slice(0, 40);
+  (el.getAttribute("aria-label") ?? el.placeholder ?? el.textContent)
+    .replace(/\d+/g, "#")
+    .trim()
+    .slice(0, 40);
 
 /** What is wrong with the header now, and the names of the actions on it. */
 function header(phone) {
@@ -211,8 +215,9 @@ async function survey(widths) {
       if (phone && folded) continue;
       await at(width);
       let now = header(phone);
-      // The sidebar beside an open panel answers a width once it has lasted (WIDTH_LASTS_MS, 150).
-      if (now.faults.length > 0 || now.cut !== null) {
+      // The sidebar beside an open panel answers a width once it has lasted (WIDTH_LASTS_MS, 150),
+      // and the panel answers the room the sidebar has left. What stays wrong is wrong.
+      for (let i = 0; i < 4 && (now.faults.length > 0 || (i === 0 && now.cut !== null)); i++) {
         await new Promise((done) => setTimeout(done, 200));
         await drawn();
         now = header(phone);
