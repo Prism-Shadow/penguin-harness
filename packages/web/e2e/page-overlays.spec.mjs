@@ -9,6 +9,8 @@
  *   before, and gives the keyboard back to what opened it once it closes.
  * - Given a menu or a picker, then it closes with its page and stays closed, also in a dialog that
  *   comes back.
+ * - Given a menu was open in a dialog as its page was left, then the dialog that comes back has the
+ *   keyboard, and nothing typed goes to the page behind it.
  * - Given what was typed is not saved, then leaving asks first; "keep editing" leaves the words and
  *   the caret, "discard" leaves without the dialog.
  * - Back and Forward pressed faster than a page comes end with the dialog on its own page.
@@ -329,6 +331,26 @@ test("a goal's budget is not saved by leaving the page", async ({ page }) => {
   await field.fill("");
   await chatHere.locator("textarea").first().click();
   await expect(budget("unlimited")).toBeVisible();
+});
+
+test("the folder chooser comes back with the keyboard, also from its menu", async ({ page }) => {
+  await atApps(page);
+  await page.locator("aside").first().getByText("新建对话", { exact: true }).click();
+  const box = page.locator("main textarea").first();
+  await box.click();
+  await page
+    .locator("main")
+    .getByRole("button", { name: /, 工作区$/ })
+    .click();
+  const finder = page.getByRole("dialog", { name: "选择工作区文件夹" });
+  await finder.getByRole("listbox").click({ button: "right" });
+  await expect(page.getByRole("menu")).toBeVisible();
+  await leave(page, () => page.goBack());
+  await leave(page, () => page.goForward(), "dialog-content");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect.poll(() => finder.evaluate((e) => e.contains(document.activeElement))).toBe(true);
+  await page.keyboard.type("har");
+  await expect(box).toHaveValue("");
 });
 
 test("Back and Forward faster than a page comes leave the dialog on its page", async ({ page }) => {

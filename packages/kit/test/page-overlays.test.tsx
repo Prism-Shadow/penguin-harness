@@ -474,6 +474,70 @@ describe("a page's overlays", () => {
     expect(popup("dialog-content")!.hasAttribute("data-open")).toBe(true)
   })
 
+  // What was open in it takes the focus along as it closes: the dialog is left with where it was before.
+  const INSIDE: Record<string, [open: () => void, make: () => React.ReactNode]> = {
+    "a menu": [() => tap("more"), () => (
+      <DropdownMenu><DropdownMenuTrigger id="more">More</DropdownMenuTrigger><DropdownMenuContent><DropdownMenuItem>Copy</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
+    )],
+    "a context menu": [
+      () => document.getElementById("area")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })),
+      () => <ContextMenu><ContextMenuTrigger id="area">Files</ContextMenuTrigger><ContextMenuContent><ContextMenuItem>Copy</ContextMenuItem></ContextMenuContent></ContextMenu>,
+    ],
+    "a popover with a field": [() => tap("more"), () => (
+      <Popover><PopoverTrigger id="more">Filter</PopoverTrigger><PopoverContent><input id="inside" /></PopoverContent></Popover>
+    )],
+    "a list": [() => tap("more"), () => (
+      <Select><SelectTrigger id="more"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="a">A</SelectItem></SelectContent></Select>
+    )],
+    "a list with a field": [() => {}, () => (
+      <Combobox items={["Oslo"]} open><ComboboxInput /><ComboboxContent><ComboboxList><ComboboxItem value="Oslo">Oslo</ComboboxItem></ComboboxList></ComboboxContent></Combobox>
+    )],
+    "a hint": [() => {}, () => <Tooltip open><TooltipTrigger>Save</TooltipTrigger><TooltipContent>Saves it</TooltipContent></Tooltip>],
+    "a hover card": [() => {}, () => <HoverCard open><HoverCardTrigger>Ada</HoverCardTrigger><HoverCardContent><button>Follow</button></HoverCardContent></HoverCard>],
+    "an explanation": [() => (document.querySelector('[data-slot="dialog-content"] [data-slot^="info-popover"]') as HTMLElement).click(), () => <InfoPopover subject="Budget">Per month.</InfoPopover>],
+    "nothing": [() => {}, () => null],
+  }
+  const tap = (id: string) => document.getElementById(id)!.click()
+  describe.each(Object.entries(INSIDE))("a dialog left with %s open in it", (_, [open, make]) => {
+    it.each(["still there", "gone", "all gone"] as const)("holds the keyboard on return, its field %s", async (fate) => {
+      let drop = () => {}
+      function Body() {
+        const [gone, setGone] = React.useState(false)
+        drop = () => setGone(true)
+        return (
+          <>
+            {!(gone && fate === "all gone") && <input id="first" />}
+            {!gone && <Name />}
+            {make()}
+          </>
+        )
+      }
+      await draw(
+        <>
+          <textarea id="message" />
+          <Dialog open><DialogContent showCloseButton={fate !== "all gone"}><DialogTitle>Folder</DialogTitle><Body /></DialogContent></Dialog>
+        </>
+      )
+      const name = document.getElementById("name") as HTMLInputElement
+      await act(async () => {
+        name.focus()
+        name.setSelectionRange(2, 4)
+      })
+      await act(async () => open())
+      await settle()
+      await move("left")
+      await move("away")
+      if (fate !== "still there") await act(async () => drop())
+      act(() => document.getElementById("message")!.focus())
+      await move("here")
+      await settle()
+      const at = document.activeElement as HTMLInputElement
+      expect(popup("dialog-content")!.contains(at)).toBe(true)
+      if (fate === "still there") expect([at, at.selectionStart, at.selectionEnd]).toEqual([name, 2, 4])
+      if (fate === "gone") expect(at.id).toBe("first")
+    })
+  })
+
   it("a closed dialog asks for no render of its own, so its page's late effects wait for the next frame", async () => {
     const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
     const early: boolean[] = []
