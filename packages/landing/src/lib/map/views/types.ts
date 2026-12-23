@@ -58,6 +58,8 @@ export interface ViewItem {
   code?: readonly CodeRef[];
   /** The places it has to do with, by id. */
   places?: readonly string[];
+  /** Not in the product yet: drawn, and dashed, only with "Planned" on, as a planned place is. */
+  planned?: boolean;
 }
 
 export interface ViewData {
