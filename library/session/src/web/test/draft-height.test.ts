@@ -1,0 +1,34 @@
+// @vitest-environment jsdom
+/**
+ * The start page's text gives way to what stands around it in the foot, so Send and the row under
+ * the box stay in the window of a phone with a notice up (use-draft-height.ts).
+ */
+import { afterEach, expect, it } from "vitest";
+import { mostHeight } from "../chat/use-draft-height";
+
+afterEach(() => document.body.replaceChildren());
+
+function foot({ page, foot, text }: { page: number; foot: number; text: number }) {
+  document.body.innerHTML =
+    '<div data-prompt-input-room><div data-slot="prompt-input-dock"><textarea></textarea></div></div>';
+  document.documentElement.style.fontSize = "16px";
+  const tall = (selector: string, name: "clientHeight" | "offsetHeight", height: number) =>
+    Object.defineProperty(document.querySelector(selector)!, name, { value: height });
+  tall("[data-prompt-input-room]", "clientHeight", page);
+  tall('[data-slot="prompt-input-dock"]', "offsetHeight", foot);
+  tall("textarea", "offsetHeight", text);
+  return document.querySelector("textarea")!;
+}
+
+it("takes its share of the window while there is room", () => {
+  Object.defineProperty(window, "innerHeight", { value: 800, configurable: true });
+  expect(mostHeight(foot({ page: 740, foot: 260, text: 100 }), 0.4)).toBe(320);
+});
+
+it("stops where the foot would leave the page, whatever height it has now", () => {
+  Object.defineProperty(window, "innerHeight", { value: 800, configurable: true });
+  // 300 px stand around the text, and one row of the page (44 px) stays over the foot.
+  expect(mostHeight(foot({ page: 540, foot: 620, text: 320 }), 0.4)).toBe(196);
+  expect(mostHeight(foot({ page: 540, foot: 496, text: 196 }), 0.4)).toBe(196);
+  expect(mostHeight(foot({ page: 200, foot: 356, text: 56 }), 0.4)).toBe(0);
+});
