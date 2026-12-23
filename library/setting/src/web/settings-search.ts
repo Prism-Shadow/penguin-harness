@@ -488,6 +488,13 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     also: ["API", "API key", "密钥", "token", "接口"],
     when: admin,
   },
+  {
+    id: "version-engine",
+    category: "developer",
+    label: (d) => d.settings.versionEngine.label,
+    also: ["git", "gitoxide", "引擎", "历史版本", "engine", "version history", "Agent State"],
+    when: admin,
+  },
   // About
   {
     id: "version",

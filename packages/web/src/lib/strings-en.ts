@@ -865,7 +865,7 @@ export const en: Strings = {
       },
       developer: {
         title: "Developer",
-        description: "Whether Agents can be called through their API.",
+        description: "The Agents' API, and what keeps their versions.",
       },
       about: {
         title: "About",
@@ -887,6 +887,20 @@ export const en: Strings = {
     agentApiOffConfirm:
       "Every agent's API on this server refuses requests at once, and the programs calling them fail until it is on again. Per-agent switches, approval modes and keys are kept.",
     agentApiOff: "Turn off",
+    /** Developer: which Git keeps the versions of every Agent's Workbench. */
+    versionEngine: {
+      card: "Version history",
+      label: "Git for Workbench versions",
+      hint: "Keeps each saved version of an Agent's Workbench. Both write the same files, so you can switch at any time.",
+      auto: "Auto",
+      gitoxide: "gitoxide",
+      systemGit: "System Git",
+      inUse: (version: string): string => `In use: ${version}.`,
+      standsIn: (chosen: string, version: string): string =>
+        `${chosen} isn't available on this server, so ${version} is used instead.`,
+      none: "No Git is available on this server, so versions can't be saved.",
+      switching: "Switching…",
+    },
     /** Rail headings: the viewer's own preferences vs. the whole server's. */
     groupPersonal: "Personal",
     groupServer: "Server",
