@@ -25,6 +25,23 @@ export interface ServerModuleData {
   module: string;
 }
 
+/**
+ * `pending`: cannot be told yet; `active`: on screen, leading the account to its first model;
+ * `open`: on screen with other steps left; `idle`: finished, closed or not shown.
+ */
+export type FirstRunGuideStatus = "pending" | "active" | "open" | "idle";
+
+/**
+ * `WebAppModule.firstRunGuides`, code half: a guide through a new account's first run. While it is
+ * `active` the app's own first-run prompt stays away, so a new user meets one prompt; while it is
+ * `pending` that prompt waits a few seconds for it. Offers a user can do without (a plugin for an
+ * older Agent) wait until it is `idle`.
+ */
+export interface FirstRunGuide {
+  status(): FirstRunGuideStatus;
+  subscribe(listener: () => void): () => void;
+}
+
 // ------------------------------------------------------------------ DockModule
 
 /** `DockModule.panels`, data half: the panel's identity wherever it is named. */
@@ -198,6 +215,30 @@ export interface ReplyBodyProps {
 export interface ReplyBlocks {
   Body: ComponentType<ReplyBodyProps>;
   plain(text: string, lang: "zh" | "en"): string;
+}
+
+/**
+ * `ChatModule.pluginOffers`, data half: a preinstalled plugin that Agents made before it are
+ * offered in the chat.
+ */
+export interface PluginOfferData extends Ordered {
+  /** The library plugin's name. */
+  plugin: string;
+  /** The Skill it gives an Agent: an Agent that has it has the plugin. */
+  skill: string;
+}
+
+/**
+ * `ChatModule.pluginOffers`, code half: the plugin's words. The chat does the rest for every
+ * plugin alike: it finds the Agents that existed before the plugin and lack it, places one notice
+ * above the text box while nothing else stands there, installs on a click through the ordinary
+ * plugin installation, and remembers "Not now" for the account.
+ */
+export interface PluginOffer {
+  /** The plugin's name for people, read at render time. */
+  title: () => string;
+  /** What changes for the reader, as one whole sentence. */
+  promise: () => string;
 }
 
 // ------------------------------------------------------------------ SessionsModule

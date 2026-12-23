@@ -52,6 +52,7 @@ import {
   onPluginConfigSaved,
   rememberMachineAgents,
   rememberSessionMachine,
+  agentDisplayName,
   remoteAgentsEmpty,
   requestDefaultModels,
   toastApiError,
@@ -70,6 +71,7 @@ import {
 } from "@prismshadow/penguin-web/internal-hub";
 import type { MachineLink, PermissionPick } from "@prismshadow/penguin-web/internal";
 
+import { PluginOfferNotice } from "../plugin-offer";
 import { handOverSession } from "../session-handover";
 import {
   useCallback,
@@ -1039,6 +1041,17 @@ export function DraftView({
         {...(cached.skills && cached.skills.length > 0 ? { initialSkills: cached.skills } : {})}
         {...(cached.goal === true ? { initialGoal: true } : {})}
         goalPlugin={goalPlugin}
+        offer={
+          resolvedAgentId !== null &&
+          chatModels.length > 0 &&
+          !noDefaultBanner && (
+            <PluginOfferNotice
+              target={{ projectId, agentId: resolvedAgentId, machineId: workspaceMachine }}
+              agentName={selectedAgent ? agentDisplayName(selectedAgent) : resolvedAgentId}
+              begun={false}
+            />
+          )
+        }
         switches={switches}
         {...(noDefaultBanner ? { banner: noDefaultBanner } : {})}
         onSkillsChange={onSkillsChange}
