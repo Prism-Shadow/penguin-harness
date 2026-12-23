@@ -119,7 +119,7 @@ export function AppearancePreview({
             />
           </div>
         )}
-        <div ref={stage} className="@container relative flex h-full">
+        <div ref={stage} className="relative flex h-full [container-type:size]">
           <Exchange wallpaper={image !== null} />
         </div>
       </div>
@@ -175,22 +175,26 @@ const Exchange = memo(function Exchange({ wallpaper }: { wallpaper: boolean }) {
           !wallpaper && "bg-background @lg:rounded-lg @lg:ring-1 @lg:ring-foreground/10",
         )}
       >
-        {/* Up from the message box, as in a conversation; what does not fit is left out whole. */}
+        {/* Up from the message box, as in a conversation. In larger text the line about the run
+            goes first, then the comment, then the words of the reply: the message, code and the
+            box stay. What still does not fit is left out whole. */}
         <div className="flex min-h-0 flex-1 flex-col-reverse flex-wrap gap-1.5 overflow-hidden *:w-full *:shrink-0">
           <CodeBlock>
             <CodeBlockContent>
-              <CodeBlockLine className="text-(--code-comment)">{`# ${words.comment}`}</CodeBlockLine>
+              <CodeBlockLine className="hidden text-(--code-comment) [@container(min-height:16.5rem)]:block">
+                {`# ${words.comment}`}
+              </CodeBlockLine>
               <CodeBlockLine>
                 brew <span className="text-(--code-string)">install penguin</span>
               </CodeBlockLine>
             </CodeBlockContent>
           </CodeBlock>
-          <Markdown>{words.reply}</Markdown>
+          <Markdown className="hidden [@container(min-height:14rem)]:block">{words.reply}</Markdown>
           <p className="hidden items-center gap-1.5 text-sm text-muted-foreground @[42rem]:flex">
             <CircleCheckIcon className="size-4" />
             {[S.chat.workDone, S.chat.workGroupSteps(2), "8s"].join(" · ")}
           </p>
-          <div className="flex justify-end pt-2">
+          <div className="flex justify-end">
             <Bubble variant="muted" align="end">
               <BubbleContent>{words.message}</BubbleContent>
             </Bubble>
