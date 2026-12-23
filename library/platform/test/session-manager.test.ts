@@ -1598,8 +1598,11 @@ describe("session-manager", () => {
     expect(loads).toBe(2);
   });
 
-  it("lists and answers the question of a subagent whose runtime a reload replaced", async () => {
-    const manager = makeManager(loaderOf(approvalFakeSession("session-1")));
+  it("lists and answers the question of a subagent whose runtime reloads replaced", async () => {
+    let loads = 0;
+    const manager = makeManager({
+      load: async () => (loads++, approvalFakeSession("session-1")),
+    });
     let ask!: ApproveFn;
     manager.adopt(ROW, {
       ...approvalFakeSession("session-1"),
@@ -1611,6 +1614,12 @@ describe("session-manager", () => {
 
     const call = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "call-1" });
     const answer = ask(withOrigin(call, "session-child"));
+    expect(manager.pendingApprovalCount("session-1")).toBe(1);
+
+    // The open question does not hold back the next change of the settings.
+    manager.invalidateProjectRuntimes("p1");
+    await manager.preload("session-1");
+    expect(loads).toBe(2);
     expect(manager.pendingApprovalCount("session-1")).toBe(1);
     expect(manager.decideApproval("session-1", "call-1", "allow")).toBe(true);
     expect(await answer).toBe("allow");

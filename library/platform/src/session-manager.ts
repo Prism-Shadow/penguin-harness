@@ -1218,7 +1218,7 @@ export class SessionManager {
       modelId: row.modelId,
       session,
       status: "idle",
-      approvals: new ApprovalRegistry(() => this.publishApprovals(entry)),
+      approvals: this.newApprovals(row.projectId, row.sessionId),
       abort: null,
       running: null,
       generation: this.generationOf(row.projectId, row.agentId),
@@ -3146,12 +3146,7 @@ export class SessionManager {
       // fresh load (resume re-reads the Project config). A busy entry is returned as-is — the
       // in-flight run keeps its values and assertIdle rejects the new Task anyway;
       // it is rebuilt on the first access after it finishes.
-      if (
-        existing.status !== "idle" ||
-        existing.running !== null ||
-        existing.approvals.size !== 0 ||
-        existing.queuedModel
-      ) {
+      if (existing.status !== "idle" || existing.running !== null || existing.queuedModel) {
         return existing;
       }
       // Keep the old runtime reachable if loading fails or deletion begins during the load.
@@ -3232,7 +3227,7 @@ export class SessionManager {
       status: "idle",
       // The one a replaced runtime's subagents ask on: they may still work, and a question there
       // is the Session's to show and to answer.
-      approvals: existing?.approvals ?? new ApprovalRegistry(() => this.publishApprovals(entry)),
+      approvals: existing?.approvals ?? this.newApprovals(row.projectId, currentId),
       abort: null,
       running: null,
       generation,
@@ -4005,18 +4000,25 @@ export class SessionManager {
   }
 
   /**
+   * The list of a Session's open questions. It outlives the runtime it was made for (see
+   * ensureEntry), so it holds the Session's ids and no entry, which would keep that runtime.
+   */
+  private newApprovals(projectId: string, sessionId: string): ApprovalRegistry {
+    const approvals: ApprovalRegistry = new ApprovalRegistry(() =>
+      this.publishApprovals(projectId, sessionId, approvals.size),
+    );
+    return approvals;
+  }
+
+  /**
    * Publishes `session_approvals` on the user channel: how many tool calls of this Session wait
    * for a person now. The Session's own stream carries the calls; this is what lets a list, or
    * a host watching every Session of a Project, see which one waits without subscribing to each.
    * Sent for an entry that is being disposed too, so a mark it had is cleared.
    */
-  private publishApprovals(entry: RuntimeEntry): void {
+  private publishApprovals(projectId: string, sessionId: string, count: number): void {
     try {
-      this.deps.notifyProjectUsers?.(entry.projectId, {
-        type: "session_approvals",
-        sessionId: entry.sessionId,
-        count: entry.approvals.size,
-      });
+      this.deps.notifyProjectUsers?.(projectId, { type: "session_approvals", sessionId, count });
     } catch (err) {
       // The notifier reads the Project's audience from the database, which shutdown can close
       // while a run outlives its drain window (the failure publishState guards too). A list

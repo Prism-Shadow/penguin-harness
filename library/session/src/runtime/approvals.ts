@@ -38,7 +38,7 @@ interface PendingEntry extends PendingApproval {
   resolve: (decision: ApprovalDecision) => void;
 }
 
-/** Pending approval registry (key = tool_call_id), one per Session runtime. */
+/** Pending approval registry (key = tool_call_id), one per loaded Session: a reload keeps it. */
 export class ApprovalRegistry implements Approvals {
   private readonly pending = new Map<string, PendingEntry>();
   /** Inside a multi-entry change (`wait` replacing an entry, `denyAll`, `denyMain`): reported once, at its end. */
