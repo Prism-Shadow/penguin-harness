@@ -232,18 +232,15 @@ export function TerminalPanel({
   const shells = useHeld([...live, ...ended], hold);
   const shown = useHeld(shownTerminalId(group, docked, ended), hold);
   const drawn = useHeld(active, leaving);
-  // How the reader leaves it is what the panel goes by when it comes back empty. One whose shells
-  // went before their eyes has nothing to say about it; those of a list not read again since it
-  // came back may have ended long before.
-  const any = shells.length > 0;
-  const seenIn = useRef<string | null>(null);
-  const endedAway = empty === "ended" && seenIn.current !== sessionId;
+  // A list not read again since the panel came back may still have shells that ended long before.
+  const usedIn = useRef<string | null>(null);
+  const any = shown !== null;
   useEffect(() => {
-    if (!active || sessionId === null || checking) seenIn.current = null;
+    if (!active || sessionId === null || checking) usedIn.current = null;
     else if (any) {
-      seenIn.current = sessionId;
+      usedIn.current = sessionId;
       noteShells(sessionId, "open");
-    } else if (seenIn.current === sessionId) noteShells(sessionId, "closed");
+    } else if (usedIn.current === sessionId) noteShells(sessionId, "closed");
   }, [active, sessionId, checking, any]);
 
   // A shell's × ends the shell itself (server-side) — an easy mis-click beside its tab, so it
@@ -352,7 +349,9 @@ export function TerminalPanel({
             <EmptyMedia variant="icon">
               <SquareTerminalIcon />
             </EmptyMedia>
-            <EmptyTitle>{endedAway ? S.terminal.shellEnded : S.terminal.noShells}</EmptyTitle>
+            <EmptyTitle>
+              {empty === "ended" ? S.terminal.shellEnded : S.terminal.noShells}
+            </EmptyTitle>
           </EmptyHeader>
           <EmptyContent>
             <Button

@@ -75,7 +75,7 @@ import { agentIdFromRunSubagentArgs } from "./agent-topology";
 import { refreshApprovalKeys, useApprovalKey, useApprovalKeys } from "./approval-keys";
 import { ElidedBodyNote, hasElidedNote } from "./elided-body";
 import { Presence, usePresence } from "./presence";
-import { exitText, toolActivity } from "./tool-activity";
+import { decisionText, exitText, toolActivity } from "./tool-activity";
 import {
   DurationText,
   RequestedScope,
@@ -93,9 +93,6 @@ const DESCRIBED_TOOLS = new Set([
   "run_subagent",
   "input_subagent",
 ]);
-
-/** The tools whose output ends with the code their command ended with. */
-const COMMAND_TOOLS = new Set(["exec_command", "input_command"]);
 
 /** The three file tools: previewed by their `file_path` argument. */
 const FILE_TOOLS = new Set(["read_file", "edit_file", "write_file"]);
@@ -615,9 +612,11 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   // and a row that loads already settled shows them at once.
   const metaRef = useRef<HTMLSpanElement>(null);
   const denied = state === "denied" ? stateLabel : undefined;
+  // The mark names the state to a screen reader; who approved the call it can't say.
+  const approved = state === "done" ? decisionText(item) : undefined;
   const note =
     denied ??
-    (COMMAND_TOOLS.has(item.name) && item.outputComplete ? exitText(output) : undefined) ??
+    exitText(item) ??
     (background ? S.chat.backgroundCall : undefined);
   const metaMounted = usePresence(
     metaRef,
@@ -635,9 +634,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
           <Hinted text={shownName} full={displayName === item.name ? undefined : item.name}>
             <ToolTitle>{shownName}</ToolTitle>
           </Hinted>
-          {stateLabel !== undefined && denied === undefined && (
-            <span className="sr-only">{stateLabel}</span>
-          )}
+          {approved !== undefined && <span className="sr-only">{approved}</span>}
           {/* What the call acts on, the part of the row that gives way: the model's line about
               it, then the path (cut in the middle, so the file name stays), whole on hover. */}
           {shown.description !== undefined && (

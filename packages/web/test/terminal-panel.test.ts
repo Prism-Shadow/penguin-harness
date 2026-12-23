@@ -13,7 +13,8 @@
  *   the same centred New terminal button, with no empty strip above it, and the button starts a
  *   shell for that Session.
  * - Brought back by the window's load after its shell ended, the panel says that it ended and
- *   starts none until the button is pressed; closed and opened again, it starts one as usual.
+ *   starts none until the button is pressed; closed and opened again, it starts one as usual. With
+ *   its shell still there, it shows it; closed by hand, that shell has not "ended".
  * - Given the reader closed the last shell, the panel does not say on the return that one has ended,
  *   and starts none.
  * - Left before its first shell could start, the panel starts it on the return, and says nothing of
@@ -43,11 +44,14 @@ const RESTARTED = vi.hoisted(() => {
   const sessionId = "session-before-restart";
   const scope = { projectId: "p", machineId: null, sessionId, agentId: "a", workspace: "/work" };
   const terminal = { tabs: ["terminal"], active: "terminal", open: true };
+  const alive = "session-with-its-shell";
   localStorage.setItem(
     "penguin.dock.layout",
-    JSON.stringify({ scopes: { [sessionId]: { bottom: terminal } } }),
+    JSON.stringify({
+      scopes: { [sessionId]: { bottom: terminal }, [alive]: { bottom: terminal } },
+    }),
   );
-  return { sessionId, scope };
+  return { sessionId, scope, alive };
 });
 
 interface Shell {
@@ -340,6 +344,21 @@ describe("the terminal panel opened for a Session from its tool entry", () => {
     await panel.show(false);
     await panel.show(true);
     await waitFor(() => writes(fake).length > 0);
+    expect(document.body.textContent).not.toContain(S.terminal.shellEnded);
+  });
+
+  it("doesn't say so of a shell closed by hand after the window came back", async () => {
+    stubFetch(answer);
+    const sessionId = RESTARTED.alive;
+    held.set(null, [{ id: "a", seq: 1, sessionId }]);
+    dock.setDockScope(sessionId);
+    terminal.setDockConversation({ sessionId, workspace: "/work", machineId: null });
+    await renderPanel();
+    await waitFor(() => screenId() === "a");
+    await click(button(`${S.terminal.killShell}: 1: sh-a`));
+    await click(button(S.terminal.killShell));
+    await waitFor(() => newTerminal() !== null);
+    expect(document.body.textContent).toContain(S.terminal.noShells);
     expect(document.body.textContent).not.toContain(S.terminal.shellEnded);
   });
 

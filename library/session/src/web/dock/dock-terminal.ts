@@ -39,6 +39,7 @@ import {
   docksOnScreen,
   openPanel,
   panelBroughtBack,
+  panelInUse,
   setShownShell,
   shownShell,
   subscribeDock,
@@ -169,8 +170,10 @@ export function shownTerminalId(
  */
 const leftWith = new Map<string, "open" | "closed">();
 
+/** A shell shows in this conversation's panel, or the last one went before the reader's eyes. */
 export function noteShells(sessionId: string, left: "open" | "closed"): void {
   leftWith.set(sessionId, left);
+  panelInUse(TERMINAL_PANEL);
 }
 
 /**

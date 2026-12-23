@@ -56,7 +56,7 @@ Use `size="sm"` in a row. Give every row the same `max`, the largest total, so t
 
 ### Colors
 
-Parts take the chart colors in turn. Pass `color` to pick one, such as `var(--muted-foreground)` for overhead. Don't use status colors for parts.
+Parts take the colors for kinds, by their place in `items`. Pass `color` to pick one, such as `var(--muted-foreground)` for overhead. Don't use status colors for parts.
 
 <ComponentPreview name="usage-bar-colors" />
 
@@ -81,7 +81,7 @@ Accepts the props of a `<div>`.
 | `label` | `string` | The part's name. |
 | `value` | `number` | Its quantity; zero or less takes no room. |
 | `display` | `string` | The value as the reader sees it ("1.6 GB"); the number when left out. |
-| `color` | `string` | Any CSS color. Defaults to the five chart colors in turn; pass it for a sixth part. |
+| `color` | `string` | Any CSS color. Defaults to `--kind-1` to `--kind-7` by place, then grey. |
 
 ### UsageBarTrack, UsageBarLegend
 
