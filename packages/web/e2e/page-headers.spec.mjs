@@ -221,11 +221,12 @@ async function survey(widths) {
       const gone = await missing(whole, now.names);
       for (const fault of [...now.faults, ...gone.map((name) => `${name} is gone`)])
         (wrong[fault] ??= []).push(`${width}${folded ? " folded" : ""}`);
-      if (now.cut !== null && !phone) cut ??= { width, text: now.cut };
+      if (now.cut !== null && !phone) cut ??= { width, folded, text: now.cut };
     }
     await at(widths[0]);
   }
-  await turn(false);
+  // Where it was cut: open and folded are cut at different widths.
+  await turn(cut?.folded ?? false);
   if (cut !== null) await at(cut.width);
   return { wrong, cut };
 }
@@ -272,7 +273,7 @@ for (const [platform, locale, textSize] of [
       await expect
         .soft(
           app.locator('[data-slot="tooltip-content"]', { hasText: cut.text }).first(),
-          `${entry.name} at ${cut.width}: the whole title`,
+          `${entry.name} at ${cut.width}${cut.folded ? " folded" : ""}: the whole title`,
         )
         .toBeVisible();
       await app.page().mouse.move(5, 895);
