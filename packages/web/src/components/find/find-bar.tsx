@@ -726,7 +726,9 @@ export function FindBar() {
             }
           >
             <HistoryIcon />
-            <span className="hidden @min-[41rem]/find-row:inline">{S.find.loadMoreAction}</span>
+            <span className="hidden @min-[41rem]/find-row:inline pointer-coarse:@max-[46rem]/find-row:hidden">
+              {S.find.loadMoreAction}
+            </span>
           </TooltipTrigger>
           <TooltipContent>{S.find.loadMore}</TooltipContent>
         </Tooltip>
