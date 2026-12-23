@@ -297,8 +297,9 @@ test("layout: About says the running version with its date whole, at every width
   await provisionAndLogin(page.request, "layoutversion", P);
   // A release build's stamped date: the line at its longest.
   const socket = await watchSocket(page);
-  const { version } = await (await page.request.get(`${BASE}/api/version`)).json();
-  const stamped = { status: 200, body: { version, buildDate: "2026-10-13" } };
+  const running = await (await page.request.get(`${BASE}/api/version`)).json();
+  const { version } = running;
+  const stamped = { status: 200, body: { ...running, buildDate: "2026-10-13" } };
   socket.answer("GET", "/api/version", stamped);
   await page.route(`${BASE}/api/version`, async (route) => {
     const res = await route.fetch();
@@ -734,7 +735,7 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   // An approval is said to a screen reader only, and the header stays one line.
   await page.locator("button[aria-expanded]").filter({ hasText: "Done" }).last().click();
   const toolHeader = page
-    .locator("button[aria-expanded]", { has: page.locator("[data-slot=tool-title]") })
+    .locator("[data-slot=tool-call] button[aria-expanded]")
     .filter({ hasText: "Approved by you" })
     .first();
   await expect(toolHeader, "the row says who approved it @390").toBeVisible();
@@ -761,7 +762,10 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   const deniedGroup = page.locator("button[aria-expanded]").filter({ hasText: "Denied by you" });
   await expect(page.locator("button[aria-expanded]").filter({ hasText: "Done" })).toHaveCount(0);
   await deniedGroup.last().click();
-  const deniedHeader = deniedGroup.filter({ has: page.locator("[data-slot=tool-title]") }).first();
+  const deniedHeader = page
+    .locator("[data-slot=tool-call] button[aria-expanded]")
+    .filter({ hasText: "Denied by you" })
+    .first();
   await expect(deniedHeader, "the row says who denied it @390").toBeVisible();
   await expect(
     deniedHeader.getByText("aborted"),
