@@ -351,7 +351,7 @@ test("tiles drag into a folder, step through the menu, keep their order, and res
 
   const folder = grid.getByRole("button", { name: /^New group, group, 2 apps/ });
   await folder.click();
-  const panel = page.getByRole("dialog", { name: "New group" });
+  const panel = page.getByRole("dialog", { name: "New group", exact: true });
   await expect(panel.getByRole("button", { name: /^Alpha,/ })).toBeVisible();
   await expect(panel.getByRole("button", { name: /^Gamma,/ })).toBeVisible();
   await panel.getByRole("button", { name: /^Gamma,/ }).click();
@@ -424,7 +424,7 @@ test("the header's New group makes a folder of the checked apps at the first one
   await expect.poll(names).toEqual(APPS);
 
   await page.getByRole("button", { name: "New group", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "New group" });
+  const dialog = page.getByRole("dialog", { name: "New group", exact: true });
   const create = dialog.getByRole("button", { name: "Create" });
   // The starting name is selected: typing replaces it.
   await page.keyboard.type("Pair");
@@ -477,7 +477,7 @@ for (const width of [1280, 375]) {
     await expect(menu.getByRole("menuitem")).toHaveCount(1);
     expect(await menu.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
     await menu.getByRole("menuitem", { name: "New group…", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "New group" });
+    const dialog = page.getByRole("dialog", { name: "New group", exact: true });
     // Started from Alpha, it has Alpha picked: one more app is enough.
     await dialog.getByRole("checkbox", { name: /Beta/ }).check();
     await dialog.getByRole("button", { name: "Create" }).click();
@@ -665,7 +665,7 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
     await page.getByRole("menuitem", { name: "Move to…" }).click();
     const menu = page.getByRole("menu", { name: "Move to…" });
     // No group yet to move to: only the row that makes one.
-    await expect(menu.getByRole("menuitem")).toHaveText(["New group…"]);
+    await expect(menu.getByRole("menuitem")).toHaveText([/^New group…/]);
     expect(await menu.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
     // Escape closes the inner menu, then the outer one.
     await page.keyboard.press("Escape");

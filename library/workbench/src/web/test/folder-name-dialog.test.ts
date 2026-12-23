@@ -5,7 +5,6 @@
  */
 import { act, createElement as h, useState } from "react";
 import { LocaleProvider } from "@prismshadow/penguin-web/internal";
-import { FolderNameDialog } from "@prismshadow/penguin-library-workbench/web/app-center/folder-name-dialog";
 import {
   dialogs,
   mount,
@@ -14,6 +13,7 @@ import {
 } from "@prismshadow/penguin-web/test-helpers/dom";
 import { MemoryRouter } from "react-router";
 import { afterEach, expect, it } from "vitest";
+import { FolderNameDialog } from "../app-center/folder-name-dialog";
 
 afterEach(unmountAll);
 

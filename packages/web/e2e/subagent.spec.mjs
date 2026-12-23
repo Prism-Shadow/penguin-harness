@@ -559,7 +559,8 @@ test("previous and next turns retain the original child through another send and
   await expect(cold).toHaveURL(new RegExp(`/chat/${firstId}$`));
 
   await setAccountPrefs(cold.request, { lang: "en" });
-  await cold.setViewportSize({ width: 1280, height: 750 });
+  // High enough for the call graph in a panel as narrow as the drag below makes it.
+  await cold.setViewportSize({ width: 1280, height: 920 });
   await cold.goto(`${BASE}/chat/${sessionId}`);
   const narrow = cold
     .getByTestId("dock")
@@ -597,6 +598,10 @@ test("previous and next turns retain the original child through another send and
   expect(
     Math.abs(readoutBox.y + readoutBox.height / 2 - (headingBox.y + headingBox.height / 2)),
   ).toBeLessThan(3);
+  // In a lower window the graph gives way to a line of its own, which has the pager too.
+  await cold.setViewportSize({ width: 1280, height: 640 });
+  await expect(narrow.getByText("Call graph", { exact: true })).toBeHidden();
+  await expect(englishPage).toBeVisible();
 });
 
 test("a fork can read the copied messages without acquiring its source's child in the Agents panel", async ({

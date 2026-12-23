@@ -1538,7 +1538,7 @@
   }
 
   .pk-item-size-xs {
-    @apply gap-2 px-2.5 py-2 in-data-[slot=dropdown-menu-content]:p-0 in-data-[slot=menu-content]:p-0;
+    @apply gap-2 px-2.5 py-2 in-data-[slot=dropdown-menu-content]:p-0;
   }
 
   .pk-item-media {
@@ -1709,7 +1709,7 @@
 
   /* MARK: Kbd */
   .pk-kbd {
-    @apply bg-muted text-muted-foreground in-data-[slot=tooltip-content]:bg-background/20 in-data-[slot=tooltip-content]:text-background dark:in-data-[slot=tooltip-content]:bg-background/10 h-5 w-fit min-w-5 gap-1 rounded-sm px-1 font-sans text-xs font-medium [&_svg:not([class*='size-'])]:size-3;
+    @apply bg-muted text-muted-foreground in-data-[slot=tooltip-content]:bg-background/20 in-data-[slot=tooltip-content]:text-background h-5 w-fit min-w-5 gap-1 rounded-sm px-1 font-sans text-xs font-medium [&_svg:not([class*='size-'])]:size-3;
   }
 
   .pk-kbd-group {
@@ -2120,6 +2120,13 @@
 
   .pk-select-content {
     @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground min-w-36 rounded-lg shadow-16 motion-popup;
+
+    /* A list laid over its trigger only fades, on effects.fast both ways: mid-fade the trigger's
+       value shows through it. */
+    &[data-align-trigger="true"]:not([data-ending-style], [data-exiting]) {
+      transition-duration: var(--motion-enter-duration, var(--duration-spring-effects-fast));
+      transition-timing-function: var(--motion-enter-ease, var(--ease-spring-effects-fast));
+    }
   }
 
   /* The list is the scroller (Base UI gives it overflow-y: auto) and the scroll arrows lie over its
@@ -2417,8 +2424,9 @@
   }
 
   /* MARK: Skeleton */
+  /* In light the ink at 7%, not `muted`: that fill lies too close to a grey page to be seen. */
   .pk-skeleton {
-    @apply bg-muted rounded-md;
+    @apply rounded-md bg-foreground/7 dark:bg-muted;
   }
 
   /* MARK: Slider */
@@ -3246,16 +3254,14 @@
     @apply rounded-2xl text-sm in-data-[slot=tool]:rounded-xl in-data-[slot=confirmation]:rounded-xl data-[size=sm]:text-xs;
   }
 
-  /* On a card the dark code fill is the card's own, so the ring steps up to the hairline's 10%
-     and the well still reads as a box. */
   .pk-code-block-variant-default {
-    @apply bg-code text-foreground ring-1 ring-foreground/5 dark:in-data-[slot=card]:ring-foreground/10;
+    @apply bg-code text-foreground ring-1 ring-foreground/5;
   }
 
   .pk-code-block-variant-destructive {
     /* Status on an icon or a word only (DESIGN.md §Color): the output keeps the code surface, ink
        text and the neutral ring. No colored outline, no side stripe (principle 3). */
-    @apply bg-code text-foreground ring-1 ring-foreground/5 dark:in-data-[slot=card]:ring-foreground/10;
+    @apply bg-code text-foreground ring-1 ring-foreground/5;
   }
 
   .pk-code-block-header {
@@ -3273,7 +3279,7 @@
   }
 
   .pk-code-block-actions {
-    @apply -my-1 -me-1.5 gap-1 [[data-slot=code-block]>&]:m-0 [[data-slot=code-block]>&]:top-2 [[data-slot=code-block]>&]:end-2 group-data-[size=sm]/code-block:[[data-slot=code-block]>&]:top-1.5 group-data-[size=sm]/code-block:[[data-slot=code-block]>&]:end-1.5 [[data-slot=code-block]>&]:*:[button]:bg-background [[data-slot=code-block]>&]:*:[button]:ring-1 [[data-slot=code-block]>&]:*:[button]:ring-foreground/10;
+    @apply -my-1 -me-1.5 gap-1 [[data-slot=code-block]>&]:m-0 [[data-slot=code-block]>&]:top-2 [[data-slot=code-block]>&]:end-2 [[data-slot=code-block]>&]:*:[button]:bg-background [[data-slot=code-block]>&]:*:[button]:ring-1 [[data-slot=code-block]>&]:*:[button]:ring-foreground/10;
   }
 
   .pk-code-block-copy-button {
@@ -6076,6 +6082,11 @@
 
   .pk-entity-card-media-variant-image {
     @apply bg-muted size-16 rounded-lg [&_img]:size-full [&_img]:object-cover;
+  }
+
+  /* In light a skeleton lets its ground through: here that is the card, not the slot's own grey. */
+  .pk-entity-card-media:has(> .pk-skeleton) {
+    @apply bg-transparent dark:bg-muted;
   }
 
   .pk-entity-card-orientation-vertical > .pk-entity-card-media-variant-image {

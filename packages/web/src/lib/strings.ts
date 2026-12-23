@@ -1795,6 +1795,9 @@ export const zh = {
       moveTo: "移动到…",
       moveForward: "向前移动",
       moveBackward: "向后移动",
+      /** Why it can't be moved further, at the entry's end. */
+      isFirst: "已在最前",
+      isLast: "已在最后",
       removeFromFolder: "移出分组",
       removeFromAppCenter: "从应用中心隐藏",
       viewInSettings: "在 Agent 设置中查看",
@@ -1802,12 +1805,23 @@ export const zh = {
       rename: "重命名",
       dissolve: "解散分组",
       restoreDefault: "恢复默认排列",
+      isDefault: "已是默认",
       /** Opens the new-folder dialog: the empty space's first row, and the first row of "Move to…". */
       newFolder: "新建分组…",
       /** The first row of the "Move to…" page, back to the menu. */
       back: "返回",
       /** "Move to…": the folders it can join, then the apps it can make a new folder with. */
       toFolders: "移入分组",
+    },
+    /** The line after a change, beside its Undo: what was done first, since a long name is cut. */
+    done: {
+      moved: (name: string) => `已移动「${name}」`,
+      movedInto: (name: string, group: string) => `已将「${name}」移入「${group}」`,
+      grouped: (group: string) => `已新建分组「${group}」`,
+      ungrouped: (group: string) => `已解散分组「${group}」`,
+      renamed: (group: string) => `分组已改名为「${group}」`,
+      hidden: (name: string) => `已在整个项目中隐藏「${name}」`,
+      restored: "已恢复默认排列",
     },
     restoreTitle: "恢复默认排列",
     restoreBody: "应用中心将回到默认顺序：你的排序与分组都会清除，应用本身不受影响。",
@@ -7077,6 +7091,10 @@ export const zh = {
     nodeDone: "已完成",
     /** Identity-strip jump: opens the selected subagent's own Session in the chat area. */
     openAsSession: "打开为完整对话",
+    /** The sign that a subagent waits, where a press goes to its question. */
+    showWaiting: "查看子 Agent 的审批请求",
+    /** The menu that names the subagents where the panel is too low for the call graph. */
+    chooseAgent: "子 Agent",
     /** The child's session record no longer exists and could not be revived. */
     subagentGone: "该子 Agent 的对话已不存在，无法恢复",
   },

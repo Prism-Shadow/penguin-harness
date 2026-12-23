@@ -10,7 +10,7 @@
 import { useLayoutEffect, useRef, type ComponentProps } from "react";
 import { ChatHeader, ChatHeaderActions, ChatHeaderContent } from "@prismshadow/penguin-kit";
 
-import { ConversationTitle, PlainTitle } from "./conversation-title";
+import { ConversationTitle, PlainTitle } from "../../lib/conversation-title";
 import { renderMainSessionDetails } from "./main-session-details";
 import { OutlineMenuButton } from "../conversation-outline";
 import { useArrival } from "../arrival";
@@ -75,7 +75,7 @@ export function renderMainChatToolbar(scope: MainChatView) {
     outline,
     streamScrollRef,
     railFit,
-    anySubagentPending,
+    subagentQuestions,
     headerActivity,
   } = scope;
   return (
@@ -102,7 +102,11 @@ export function renderMainChatToolbar(scope: MainChatView) {
           <ChatHeaderContent data-fold-title="" className="flex-row items-center gap-3">
             <ConversationTitle session={selected} />
             {/* Session-level state: the run indicator (run-status.tsx). */}
-            <RunStatus activity={headerActivity} waiting={stream.pendingApprovals.size > 0} />
+            <RunStatus
+              activity={headerActivity}
+              waiting={stream.pendingApprovals.size > 0}
+              onShow={subagentQuestions?.onShow}
+            />
           </ChatHeaderContent>
           <ChatHeaderActions>
             {/* Conversation index fallback: exactly when the gutter tick rail can't show
@@ -121,8 +125,8 @@ export function renderMainChatToolbar(scope: MainChatView) {
                 that a figure that arrives or gains a digit moves no button. */}
             {renderMainSessionDetails(scope)}
             {/* Panel switcher: the two dock toggles, bound to the dock store; this page only
-                feeds the pending-approval dot. */}
-            <DockToggles agentsPending={anySubagentPending} />
+                feeds the mark of a subagent that waits. */}
+            <DockToggles agents={subagentQuestions} />
           </ChatHeaderActions>
         </PhoneBarHeader>
       )}
