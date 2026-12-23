@@ -50,7 +50,7 @@ const answers = (text: string) => [assistantText(text), requestEnd("completed")]
 
 it("tells the round's own last answer", async () => {
   round.sent(true);
-  const span = { reason: "context", mode: "summary", context: 1, turns: 1 } as const;
+  const span = { reason: "context", mode: "summarize", context: 1, turns: 1 } as const;
   task(
     partialText("delta", "Loo"),
     ...answers("Looking."),
@@ -89,7 +89,7 @@ it.each([
   ["it ran out of turns", [abortEvent("max_turns", "50 turns")], "failed", "max_turns — 50 turns"],
   [
     "the model could not be reached",
-    [requestEnd("fatal", { errorCode: "unknown", errorMessage: "No such host." })],
+    [requestEnd("fatal", { errorCode: "network", errorMessage: "No such host." })],
     "failed",
     "No such host.",
   ],
