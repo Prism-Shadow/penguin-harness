@@ -31,6 +31,9 @@ function partsOfPage(STILL) {
       if (el.closest("svg") !== null && el.tagName !== "svg") continue;
       // The round button at the edge tucks itself away where it would lie over the messages.
       if (el.closest('[data-slot^="floating-ball"]') !== null) continue;
+      // A word in a paragraph goes with its line, which may be another one now.
+      const line = el.parentElement?.closest('[data-slot="markdown"] :is(p, li)') ?? null;
+      if (line !== null && !el.matches("p, li, ul, ol, pre")) continue;
       const text = [...el.childNodes].some((node) => node.nodeType === 3 && node.data.trim());
       // A card is seen by its edge, which can lie over the next one while all in it stands still.
       const card = el.matches('[data-slot="card"], [data-slot="entity-card"]');

@@ -49,6 +49,8 @@ const PLACED = '[data-pane="right"], [data-fullscreen="full"] > *';
 const LATE_FRAMES = 6;
 /** A dock may take its width by measuring the page, once that is laid out. */
 const MEASURES = '.pk-dock[data-state="open"]';
+/** And a document its table of contents, once the pane it is in has measured itself. */
+const MEASURES_LAST = '[data-slot="document-reader"]';
 /** What stands in a row that says less as it gets narrower. The row takes its final words at once,
  * and an item that got longer or shorter by them opens or closes with the edge, as a box one sees. */
 const WORDS = '[data-slot="prompt-input-details"] > *';
@@ -173,7 +175,8 @@ function compare(before: Snapshot, roots: HTMLElement[], resized: ReadonlySet<HT
   for (const el of before.keys()) if (el.matches(PLACED) && !roots.includes(el)) hold(el);
   for (const root of roots) for (const el of root.querySelectorAll(OWN)) hold(el);
   // Where the page starts, as it was and as it is. A box that starts there is the page's frame (its
-  // scroller, a row's ground): it stays, so its scrollbar does, and what is in it is carried.
+  // scroller, a row's ground): it stays, so its scrollbar does, and what is in it is carried. A
+  // column that starts there (a list beside what it opens) has its far side move along: it is no frame.
   let [startWas, startNow] = [NaN, NaN];
   const tall = (el: HTMLElement, { height }: Place) =>
     height > innerHeight * TALL && !resized.has(el) && !painted(getComputedStyle(el));
@@ -201,8 +204,12 @@ function compare(before: Snapshot, roots: HTMLElement[], resized: ReadonlySet<HT
     let dx = was.x - now.x - x;
     let dy = was.y - now.y - y;
     let inside = wider || resized.has(el) || Math.abs(now.height - was.height) >= STILL;
+    const farSide = Math.abs(now.x + now.width - was.x - was.width);
     const frame =
-      was.text === null && Math.abs(was.x - startWas) < 1 && Math.abs(now.x - startNow) < 1;
+      was.text === null &&
+      Math.abs(was.x - startWas) < 1 &&
+      Math.abs(now.x - startNow) < 1 &&
+      farSide < Math.abs(startNow - startWas) / 2;
     const cuts = was.reached || (wider && frame);
     const moved = moves.length;
     let more = 0;
@@ -386,13 +393,23 @@ export function carry(before: Snapshot, edge: Edge): Carried {
     keepTitles();
     apply(roots);
   };
-  // Where a dock measures the page: after every other observer's turn in this frame, when it has its
-  // width. Otherwise at once, which spares the browser a second round of the frame's work.
+  // Where something measures the page: after every other observer's turn in this frame, when it has
+  // its width. Otherwise at once, which spares the browser a second round of the frame's work.
+  const holds = (what: string) =>
+    roots.map((root) => root.querySelector(what)).find((el) => el !== null);
+  const last = holds(MEASURES_LAST);
+  let first = true;
   const settled = new ResizeObserver(() => {
     settled.disconnect();
-    start();
+    // What lies deeper than what was measured has its turn after that, still in this frame. It has
+    // none if it is not shown.
+    const measured = first ? last : undefined;
+    first = false;
+    if (measured !== undefined && measured.getBoundingClientRect().width > 0)
+      settled.observe(measured);
+    else start();
   });
-  if (roots.some((root) => root.querySelector(MEASURES) !== null)) settled.observe(roots[0]!);
+  if (last !== undefined || holds(MEASURES) !== undefined) settled.observe(roots[0]!);
   else start();
 
   let late = [...before.keys()].filter((el) => el.matches(PLACED));
