@@ -52,7 +52,7 @@ import {
   cn,
 } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
-import { S, useImageMark, useSystemApps } from "@prismshadow/penguin-web/internal";
+import { S, useImageMark, usePageArrival, useSystemApps } from "@prismshadow/penguin-web/internal";
 
 import type { GridApp, GridFolder, LocatedShortcut } from "./arrangement";
 import { PhraseText } from "./phrase-text";
@@ -378,6 +378,12 @@ export function FolderCard({
     const { left, right } = item.current.getBoundingClientRect();
     setSide(left - page.left > page.right - right ? "left" : "right");
   }, [expanded]);
+  // The kit closes what hangs on a control as the page around it is left, and an app opened from the
+  // panel leaves it. That is no answer to the folder's address, which the app's window stands on:
+  // the panel only goes, and stands again when the page returns and the address still names it.
+  const arrival = usePageArrival();
+  const [left, setLeft] = useState(false);
+  useEffect(() => setLeft(false), [arrival]);
   /** A press on another folder is switching to it: this one closes by the page, not by itself. */
   const switching = useRef(false);
   // Escape gives the keyboard back to the card. The popover does so by itself only until the focus
@@ -391,8 +397,12 @@ export function FolderCard({
   return (
     <DestinationItem ref={item} data-folder={id} draggable={arranged || undefined}>
       <Popover
-        open={expanded}
+        open={expanded && !left}
         onOpenChange={(open, details) => {
+          if (!open && details.reason === "imperative-action") {
+            setLeft(true);
+            return;
+          }
           if (open) switching.current = false;
           escaped.current = !open && details.reason === "escape-key";
           // A press on another folder switches folders (that card's own press opens it in this
