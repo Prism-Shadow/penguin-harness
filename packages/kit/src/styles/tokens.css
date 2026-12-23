@@ -345,12 +345,6 @@
     transition-duration: var(--motion-exit-duration, var(--duration-spring-effects-fast));
     transition-timing-function: var(--motion-exit-ease, var(--ease-spring-effects-fast));
   }
-  /* A select list laid over its trigger only fades, on effects.fast both ways: mid-fade the
-     trigger's value shows through it. */
-  &[data-align-trigger="true"]:not([data-ending-style], [data-exiting]) {
-    transition-duration: var(--motion-enter-duration, var(--duration-spring-effects-fast));
-    transition-timing-function: var(--motion-enter-ease, var(--ease-spring-effects-fast));
-  }
   &[data-instant] {
     transition-property: none;
   }
