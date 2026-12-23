@@ -405,11 +405,16 @@ export function OverviewPage() {
   const relative = (iso: string) => formatRelativeShort(iso, locale);
   const columnName = (status: OrgTicketStatus) => S.company.tickets.columns[status] ?? status;
 
-  const deskButton = (variant: "default" | "outline") => (
+  const deskButton = (variant: "default" | "outline", size?: "sm") => (
     <Tooltip>
       <TooltipTrigger
         render={
-          <Button variant={variant} disabled={openingDesk} onClick={() => void openCeoDesk()}>
+          <Button
+            variant={variant}
+            size={size}
+            disabled={openingDesk}
+            onClick={() => void openCeoDesk()}
+          >
             {openingDesk ? S.company.openingDesk : S.company.overview.openCeoDesk}
           </Button>
         }
@@ -472,7 +477,7 @@ export function OverviewPage() {
           </PageHeaderDescription>
         </PageHeaderContent>
         {/* While the first steps are on screen their step 1 IS this button. */}
-        {!steps.fresh && <PageHeaderActions>{deskButton("outline")}</PageHeaderActions>}
+        {!steps.fresh && <PageHeaderActions>{deskButton("outline", "sm")}</PageHeaderActions>}
       </PageHeader>
 
       <div className="@container flex flex-col gap-6">

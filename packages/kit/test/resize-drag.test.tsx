@@ -141,17 +141,20 @@ describe("dragging an edge", () => {
           <SidebarContent />
           <SidebarResizeHandle onValueChange={moved} onValueCommitted={committed} />
         </Sidebar>
+        <main data-beside-sidebar="" />
       </SidebarProvider>
     )
     box(host!.querySelector('[data-slot="sidebar-container"]')!, 256)
     const wrapper = host!.querySelector<HTMLElement>('[data-slot="sidebar-wrapper"]')!
     const sidebar = host!.querySelector<HTMLElement>('[data-slot="sidebar"]')!
+    const beside = host!.querySelector<HTMLElement>("main")!
     const handle = host!.querySelector<HTMLElement>('[data-slot="sidebar-resize-handle"]')!
     const rest = wrapper.style.getPropertyValue("--sidebar-width")
     pointer(handle, "pointerdown", 256)
     for (const x of [270, 300, 300, 330]) {
       pointer(handle, "pointermove", x)
-      expect(sidebar.style.getPropertyValue("--sidebar-width")).toBe(`${x}px`)
+      // What stands by the sidebar's edge moves with it.
+      for (const el of [sidebar, beside]) expect(el.style.getPropertyValue("--sidebar-width")).toBe(`${x}px`)
       // The page inherits from the provider, and would be restyled with each move.
       expect(wrapper.style.getPropertyValue("--sidebar-width")).toBe(rest)
       expect(handle.getAttribute("aria-valuenow")).toBe(String(x))
@@ -162,7 +165,7 @@ describe("dragging an edge", () => {
     pointer(handle, "pointerup", 330)
     expect(committed.mock.calls).toEqual([[330]])
     expect(wrapper.style.getPropertyValue("--sidebar-width")).toBe("330px")
-    expect(sidebar.style.getPropertyValue("--sidebar-width")).toBe("")
+    for (const el of [sidebar, beside]) expect(el.style.getPropertyValue("--sidebar-width")).toBe("")
     expect(handle.getAttribute("aria-valuenow")).toBe("330")
   })
 

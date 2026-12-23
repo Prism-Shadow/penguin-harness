@@ -170,7 +170,7 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
 
   // Session toolbar model picker: switches THIS conversation's model (the `/model` handoff opens
   // a new conversation instead). Re-picking the current model does nothing, and neither does a
-  // pick that raced a Task starting (the picker is disabled then, and the server would refuse
+  // pick that raced a Task starting (the models are off then, and the server would refuse
   // it anyway); any other pick asks first, worded for what the switch will do: compact the
   // context on the current model before moving on, or — right after a compaction or a switch,
   // when there is nothing to compact — continue on the picked model from what is already held.

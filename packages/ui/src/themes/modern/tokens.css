@@ -187,8 +187,8 @@
      sharp key shadow over a soft ambient halo, in two colours that dark doubles; raised is
      Fluent's shadow4 (a card), overlay shadow16 (a menu), drawer shadow28, modal shadow64 (a
      dialog). `flat` is a zero shadow rather than `none`: Tailwind composes shadows into a comma
-     list, where `none` would invalidate the whole declaration. The frost is light and nearly
-     opaque: a small layer over content keeps a hint of what moves under it, no more. */
+     list, where `none` would invalidate the whole declaration. Of the glass only its line is
+     read: a layer is solid, in `--ui-overlay`. */
   --ui-shadow-flat: 0 0 #0000;
   --ui-shadow-raised: 0 0 2px var(--ui-shadow-ambient), 0 2px 4px var(--ui-shadow-key);
   --ui-shadow-overlay: 0 0 2px var(--ui-shadow-ambient), 0 8px 16px var(--ui-shadow-key);
@@ -196,9 +196,9 @@
   --ui-shadow-drawer: 0 0 8px var(--ui-shadow-ambient), 0 14px 28px var(--ui-shadow-key);
   --ui-shadow-ambient: rgb(0 0 0 / 0.12);
   --ui-shadow-key: rgb(0 0 0 / 0.14);
-  --ui-glass-bg: rgb(255 255 255 / 0.85);
-  --ui-glass-blur: 16px;
-  --ui-glass-saturate: 1.2;
+  --ui-glass-bg: var(--ui-overlay);
+  --ui-glass-blur: 0px;
+  --ui-glass-saturate: 1;
   --ui-glass-line: rgb(0 0 0 / 0.06);
 
   /* Shell: the window chrome (title bar and navigation column, Fluent's base layer) is one flat
@@ -530,7 +530,6 @@
   /* Elevation: the same ramp at double opacity (Fluent's dark shadow colours). */
   --ui-shadow-ambient: rgb(0 0 0 / 0.24);
   --ui-shadow-key: rgb(0 0 0 / 0.28);
-  --ui-glass-bg: rgb(35 36 38 / 0.85);
   --ui-glass-line: rgb(255 255 255 / 0.08);
 
   /* Shell: the chrome is the darkest plane in dark too (Fluent's nav), ΔL 0.074 under the

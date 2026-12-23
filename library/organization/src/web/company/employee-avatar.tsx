@@ -24,8 +24,6 @@ import { useCompany } from "./company-state";
 export const FACE_PX = {
   /** A row of a list: the sidebar's desks, a channel's members. */
   row: 22,
-  /** The collapsed sidebar's rail, where the face is the whole row. */
-  rail: 24,
   /** The size-9 tile that leads a run of channel messages. */
   message: 36,
 } as const;

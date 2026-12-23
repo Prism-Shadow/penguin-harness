@@ -29,21 +29,7 @@ import { FileIcon, FilesIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 import { filesNamedIn, type NamedFiles } from "./named-files";
 import { readRowDisclosure, useSessionUiContext, writeRowDisclosure } from "./session-ui-state";
-
-/** Runs `then` once the element is off the screen: at once when it is. Returns how to give up. */
-function whenOffScreen(el: Element | null, then: () => void): () => void {
-  if (el === null || typeof IntersectionObserver === "undefined") {
-    then();
-    return () => {};
-  }
-  const observer = new IntersectionObserver((entries) => {
-    if (entries.at(-1)!.isIntersecting) return;
-    observer.disconnect();
-    then();
-  });
-  observer.observe(el);
-  return () => observer.disconnect();
-}
+import { whenOffScreen } from "./when-off-screen";
 
 export function MessageFilesCard({
   text,

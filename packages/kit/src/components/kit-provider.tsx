@@ -28,6 +28,7 @@ interface KitStrings {
   /** BreadcrumbTrail's "…" button, which opens the folded crumbs. */
   showHiddenCrumbs: string
   more: string
+  moreActions: string
   pagination: string
   previous: string
   next: string
@@ -352,6 +353,7 @@ const en: KitStrings = {
   breadcrumb: "Breadcrumb",
   showHiddenCrumbs: "Show hidden path",
   more: "More",
+  moreActions: "More actions",
   pagination: "Pagination",
   previous: "Previous",
   next: "Next",
@@ -569,6 +571,7 @@ const zh: KitStrings = {
   breadcrumb: "面包屑",
   showHiddenCrumbs: "显示隐藏的路径",
   more: "更多",
+  moreActions: "更多操作",
   pagination: "分页",
   previous: "上一页",
   next: "下一页",

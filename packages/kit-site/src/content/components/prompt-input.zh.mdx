@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:537dca9d62ad */}
+{/* en: sha256:f55832cbf405 */}
 
 <ComponentPreview
   name="prompt-input-demo"
@@ -153,6 +153,8 @@ PromptInputDock
 
 在会滚动的页面底部，把输入框放进 `PromptInputDock`，并在同时包含滚动容器和它的那一列上设置 `data-prompt-input-room`，展开的框就占满这一列。放在别处时，它长到窗口的大半高度。
 
+在这一列里，框的高度怎么变，对话的末尾都跟着框的顶边在同一帧里移动。往上翻看的读者停在原处。页面不是 `MessageScroller` 时，比如空对话的问候语，给它加上 `data-prompt-input-page`，它也会跟着移动。
+
 ### 听写 \{#dictation\}
 
 `PromptInputSpeechButton` 在 `idle` 时显示麦克风，`recording` 时显示对勾（按下结束），`waiting` 等待麦克风或转写结果时显示加载图标。录音时，用 `PromptInputMicrophoneMeter` 代替工具按钮。
@@ -224,7 +226,7 @@ PromptInputDock
 
 ### PromptInputDetailsHint
 
-行内每一项用的 `TooltipContent`，在这一项下方打开，只占一行。放不下时往上移到这一行上，不会盖住输入框和框里的按钮。行下方留出约 12px 给它。
+行内每一项用的 `TooltipContent`，在这一项下方打开。放不下时（比如窄窗口里的长路径）改在这一行上方打开，这一行始终读得到。行下方留出约 12px，够放一行。
 
 ### PromptInputExpand
 

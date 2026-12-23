@@ -50,19 +50,7 @@ export const WINDOW_MATERIAL_CHANNEL = {
   vibrancyChanged: "penguin-window:vibrancy-changed",
   /** The page's light/dark choice, which the window's appearance follows. */
   setAppearance: "penguin-window:set-appearance",
-  /** Whether Chromium composites on the GPU; the page drops its backdrop blurs when it does not. */
-  gpuCompositing: "penguin-window:gpu-compositing",
-  gpuCompositingChanged: "penguin-window:gpu-compositing-changed",
 } as const;
-
-/**
- * Whether `app.getGPUFeatureStatus().gpu_compositing` says the GPU composites: `enabled` and its
- * variants (`enabled_force`, `enabled_on`, `enabled_readback`); `disabled_software`,
- * `unavailable_software` and the rest mean the CPU does.
- */
-export function gpuCompositingOn(status: string | undefined): boolean {
-  return status === undefined || status.startsWith("enabled");
-}
 
 /**
  * What a window of the app is filled with where its page has painted nothing yet: the page's own
@@ -155,8 +143,6 @@ export function installWindowMaterial(
   appearance: MaterialAppearance,
   platform: NodeJS.Platform,
   log: (line: string) => void,
-  /** Whether the GPU composites now (gpuCompositingOn of the app's feature status). */
-  gpuCompositing: () => boolean = () => true,
   /** Keeps the page's light/dark choice for the next launch. */
   rememberAppearance: (appearance: WindowAppearance) => void = () => undefined,
   /** Keeps where the top row's centre is for the next window. */
@@ -221,10 +207,6 @@ export function installWindowMaterial(
     // `updated` follows, and re-applies the window's fill in the new mode.
     appearance.themeSource = next;
     rememberAppearance(next);
-  });
-  ipc.handle(WINDOW_MATERIAL_CHANNEL.gpuCompositing, (event) => {
-    // Another page is told nothing it could use: the hardware answer, which changes nothing.
-    return ownWindow(event) === null ? true : gpuCompositing();
   });
   ipc.handle(WINDOW_MATERIAL_CHANNEL.isVibrant, (event) => {
     const target = ownWindow(event);

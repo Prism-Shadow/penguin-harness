@@ -6,9 +6,12 @@
  *   is being made ready.
  * - However the box changes its height, nothing in it is drawn outside it on the way, and words
  *   that stay are on the screen in every frame.
- * - A hint of the row under the box stands under the row, and never takes a press meant for the box.
- *   A name the row cut opens that one hint and no second one, and clear of the row while its line
- *   fits the window.
+ * - What stands over the box goes with its upper edge, in the same frames: the end of a transcript
+ *   the whole way, the new chat's greeting half of it (it stands in the middle). A reader who
+ *   scrolled up keeps their place.
+ * - A hint of the row under the box stands under the row, or above it where it needs more lines than
+ *   there is room for, and never takes a press meant for the box. A name the row cut opens that one
+ *   hint and no second one.
  * - The skills list opened from "+" has the keyboard at once, and picks by keys; a subagent's box has
  *   the same list on a button of its own.
  * - Text put in place of selected text: the transcript stays at its end. (A browser takes the
@@ -22,11 +25,13 @@
  *   does Stop.
  * - A list opened with the mouse gives the keyboard back to the text, however it is closed; one
  *   opened with the keyboard gives it back to its button.
+ * - `/agent` entered before the Agents have been read is not sent: it opens their list once they are.
  */
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test, expect } from "@playwright/test";
+import { watchSocket } from "./api-socket.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -78,6 +83,8 @@ async function conversation(
     .poll(
       async () =>
         (await (await page.request.get(`${BASE}/api/sessions/${id}`)).json()).session.status,
+      // A run with a subagent goes through both Agents, one after the other.
+      { timeout: 60_000 },
     )
     .toBe("idle");
   await page.goto(`${BASE}/chat/${id}`);
@@ -189,6 +196,69 @@ test("after a list opened with the mouse, what is typed goes into the message", 
   await expect(name).toBeFocused();
 });
 
+test("the + menu opened with the mouse has no entry lit, and with a key its first", async ({
+  page,
+}) => {
+  await conversation(page);
+  const plus = page.locator('[data-pane] .pk-prompt-input [aria-haspopup="menu"]').first();
+  const menu = page.getByRole("menu");
+  const lit = menu.locator("[data-highlighted]");
+  await plus.click();
+  await expect(menu).toBeVisible();
+  await page.waitForTimeout(400);
+  await expect(lit).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await plus.focus();
+  await page.keyboard.press("Enter");
+  await expect(menu).toBeVisible();
+  await expect(lit).toHaveText("上传图片");
+});
+
+test("/agent entered before the Agents are there opens their list and is not sent", async ({
+  page,
+}) => {
+  await conversation(page, "A short one.");
+  let release;
+  const released = new Promise((resolve) => (release = resolve));
+  const socket = await watchSocket(page);
+  socket.slowDown(async (call) => {
+    if (/^\/api\/projects\/[^/]+\/agents(\?|$)/.test(call.path)) await released;
+    return 0;
+  });
+  await page.reload();
+  const text = page.locator('[data-pane] [data-slot="composer"] textarea');
+  await text.click();
+  await page.keyboard.type("/agent");
+  await page.keyboard.press("Enter");
+  await expect(
+    page.locator('[data-pane] [data-slot="command-item"][aria-busy="true"]'),
+  ).toHaveCount(1);
+  await expect(text).toHaveValue("/agent");
+  release();
+  await expect(page.getByPlaceholder("搜索 Agent")).toBeFocused();
+  await expect(text).toHaveValue("");
+  expect(socket.calls.filter((c) => c.method === "POST" && /\/tasks$/.test(c.path))).toEqual([]);
+});
+
+/** The hint is whole in the window, under the item or above it, and the row's words stay free. */
+async function clearOfTheRow(hint, item, height, message) {
+  await expect
+    .poll(
+      async () => {
+        const at = await hint.boundingBox();
+        const own = await item.boundingBox();
+        // The Agent's name has just arrived: its item, and the hint with it, is made anew.
+        if (at === null || own === null) return "not there";
+        if (at.y < 0 || at.y + at.height > height + 0.5) return "outside the window";
+        if (at.y >= own.y + own.height - 6) return "under";
+        return at.y + at.height <= own.y + 1 ? "above" : "over the row";
+      },
+      { message },
+    )
+    .toMatch(/^(under|above)$/);
+}
+
 test("a hint of the row stands under it, and a press beside it lands", async ({ page }) => {
   const text = await conversation(page);
   const row = page.locator('[data-pane] [data-slot="prompt-input-details"]');
@@ -201,13 +271,7 @@ test("a hint of the row stands under it, and a press beside it lands", async ({ 
     await item.hover();
     await expect(hint).toBeVisible();
     const words = await hint.innerText();
-    // Under the item; a path that needs two lines moves up over the row, never over the box.
-    const card = await page.locator("[data-pane] .pk-prompt-input").boundingBox();
-    await expect
-      .poll(async () => (await hint.boundingBox()).y - (card.y + card.height), { message: words })
-      .toBeGreaterThanOrEqual(0);
-    const at = await hint.boundingBox();
-    expect(at.y + at.height, words).toBeLessThan(720.5);
+    await clearOfTheRow(hint, item, 720, words);
   }
   // From the last one straight up to Send.
   await text.fill("on its way");
@@ -244,10 +308,15 @@ test("a folder whose name is cut opens one hint, its whole path", async ({ page 
   await page.waitForTimeout(900);
   await expect(hint).toHaveCount(1);
   await expect(hint).toHaveText(fs.realpathSync(folder));
-  const at = await hint.boundingBox();
-  const name = await item.boundingBox();
-  expect(at.y).toBeGreaterThanOrEqual(name.y + name.height - 1);
-  expect(at.y + at.height).toBeLessThan(720.5);
+  await clearOfTheRow(hint, item, 720, "at 900 px");
+  // Where the path needs more lines than there is room for, it opens above the row.
+  await page.mouse.move(700, 200);
+  await expect(hint).toHaveCount(0);
+  await page.setViewportSize({ width: 420, height: 720 });
+  await item.hover();
+  await expect(hint).toBeVisible();
+  await expect(hint).toHaveText(fs.realpathSync(folder));
+  await clearOfTheRow(hint, item, 720, "at 420 px");
 });
 
 /** The skills list, once it has been read, and the chips over the message that say which are picked. */
@@ -533,6 +602,150 @@ test("on the way to another height nothing is drawn outside the box, and words t
     ).toBeLessThanOrEqual(1);
     if (stays)
       expect(seen.filter((f) => !f.words).slice(0, 4), `${what}: the first line`).toEqual([]);
+  }
+});
+
+/**
+ * Every painted frame while `act` runs: the box's drawn upper edge, and where `mark` is drawn (the
+ * lower edge of its last element).
+ */
+async function together(page, mark, act) {
+  await page.evaluate((mark) => {
+    const form = [...document.querySelectorAll(".pk-prompt-input")].find((f) => f.offsetWidth);
+    const box = form.querySelector(".pk-prompt-input-group");
+    const surface = form.querySelector(".pk-prompt-input-surface");
+    const room = form.closest("[data-prompt-input-room]");
+    const seen = (window.__together = []);
+    const tick = () => {
+      if (window.__together !== seen) return;
+      const after = new ResizeObserver(() => {
+        after.disconnect();
+        const travel = form.hasAttribute("data-moving")
+          ? parseFloat(getComputedStyle(surface, "::before").translate.split(" ")[1]) || 0
+          : 0;
+        const at = [...room.querySelectorAll(mark)].at(-1);
+        seen.push({
+          edge: box.getBoundingClientRect().top + travel,
+          page: at.getBoundingClientRect().bottom,
+        });
+      });
+      after.observe(document.documentElement);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, mark);
+  await page.waitForTimeout(100);
+  await act();
+  await page.waitForTimeout(700);
+  return page.evaluate(() => {
+    const seen = window.__together;
+    window.__together = null;
+    return seen;
+  });
+}
+
+/** `share`: how much of the box's way the page goes. */
+function goesAlong(seen, share, what) {
+  const off = seen.map((f) => f.page - seen[0].page - (f.edge - seen[0].edge) * share);
+  const worst = Math.max(...off.map(Math.abs));
+  const shown = seen.map((f) => `${Math.round(f.edge)}/${Math.round(f.page)}`).join(" ");
+  expect(worst, `${what}: ${shown}`).toBeLessThanOrEqual(3);
+}
+
+/** [what happens, the act]: the box grows and shrinks by each of them. */
+const grownAndShrunk = (page, attachment) => [
+  ["the list of commands", () => page.keyboard.type("/")],
+  ["a shorter list", () => page.keyboard.type("go")],
+  ["the list closed", () => page.keyboard.press("Escape")],
+  [
+    "no text",
+    async () => {
+      await page.keyboard.press("ControlOrMeta+a");
+      await page.keyboard.press("Backspace");
+    },
+  ],
+  [
+    "a file",
+    () =>
+      page
+        .locator("input[type=file]")
+        .nth(1)
+        .setInputFiles([
+          { name: "s1.log", mimeType: "text/plain", buffer: Buffer.alloc(900, "x") },
+        ]),
+  ],
+  ["the file taken away", () => attachment.click()],
+  ["a second line", () => page.keyboard.press("Shift+Enter")],
+  ["back to one line", () => page.keyboard.press("Backspace")],
+  [
+    "a list closed on its way up",
+    async () => {
+      await page.keyboard.type("/");
+      await page.waitForTimeout(90);
+      await page.keyboard.press("Backspace");
+    },
+  ],
+];
+
+test("the end of the transcript goes with the box, and a reader further up stays", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const text = await conversation(page);
+  const cross = page.locator('[data-pane] [data-slot="attachment-action"]');
+  await text.focus();
+  await page.waitForTimeout(700);
+  for (const [what, act] of grownAndShrunk(page, cross)) {
+    const seen = await together(page, "[data-stream-block]", act);
+    goesAlong(seen, 1, what);
+  }
+  // A line of the answer that is laid out in the frame the box grows in, before the transcript
+  // has scrolled to it.
+  for (const [what, typed] of [
+    ["the list of commands", "/"],
+    ["a second line", "\n"],
+    ["a third line", "\n"],
+  ]) {
+    const seen = await together(page, "[data-stream-block]", () =>
+      page.evaluate((typed) => {
+        const line = document.createElement("div");
+        line.style.height = "26px";
+        [...document.querySelectorAll("[data-pane] [data-stream-block]")].at(-1).append(line);
+        document.execCommand("insertText", false, typed);
+      }, typed),
+    );
+    goesAlong(seen, 1, `${what}, as a line of the answer comes in`);
+    if (typed === "/") await page.keyboard.press("Backspace");
+    await page.waitForTimeout(500);
+  }
+  await text.fill("");
+  await page.waitForTimeout(700);
+
+  const view = page.locator('[data-pane] [data-slot="message-scroller-viewport"]');
+  await view.hover();
+  await page.mouse.wheel(0, -500);
+  await page.waitForTimeout(900);
+  await text.focus();
+  for (const [what, act] of grownAndShrunk(page, cross)) {
+    const seen = await together(page, "[data-stream-block]", act);
+    goesAlong(seen, 0, `scrolled up, ${what}`);
+  }
+});
+
+test("the new chat's greeting goes with the box", async ({ page }) => {
+  test.setTimeout(240_000);
+  // Room enough that the greeting stands in the middle however tall the box is.
+  await page.setViewportSize({ width: 1080, height: 960 });
+  await conversation(page);
+  await page.goto(`${BASE}/chat/new`);
+  const text = page.locator('[data-slot="composer"] textarea').filter({ visible: true });
+  await text.fill("");
+  await text.focus();
+  await page.waitForTimeout(1500);
+  const cross = page.locator('[data-slot="attachment-action"]').filter({ visible: true });
+  for (const [what, act] of grownAndShrunk(page, cross)) {
+    const seen = await together(page, '[data-slot="start"] [data-slot="title"]', act);
+    goesAlong(seen, 0.5, `the new chat, ${what}`);
   }
 });
 
