@@ -1,17 +1,19 @@
 import * as React from "react"
 
+// Plain comments in this file: a doc comment would go into the kit's declarations, which have a limit.
+
 const IN_MENU = '[role="menu"]'
 const POPUP = `${IN_MENU}, [role="dialog"], [role="alertdialog"]`
 const LEAVING = `${IN_MENU}, [role="dialog"][data-closed], [role="alertdialog"][data-closed]`
 const PORTAL = "[data-base-ui-portal]"
 
-/** Something that had the focus: itself and what it stands in, nearest first, and its window or menu. */
+// Something that had the focus: itself and what it stands in, nearest first, and its window or menu.
 interface Stand {
   path: HTMLElement[]
   popup: Element | null
 }
 
-/** What had the focus before each window, menu and popover. */
+// What had the focus before each window, menu and popover.
 const origins = new WeakMap<Element, () => Stand | null>()
 
 function standOf(at: Element | null | undefined): Stand | null {
@@ -76,10 +78,8 @@ function focusOn(el: HTMLElement, place: boolean) {
   return has
 }
 
-/**
- * The key that closed a window or a menu may still be held: its repeats run nothing where the focus
- * goes. The button there would open the same menu again, the message box would send.
- */
+// The key that closed a window or a menu may still be held: its repeats run nothing where the focus
+// goes. The button there would open the same menu again, the message box would send.
 function dropHeldKey() {
   const heard = (event: KeyboardEvent) => {
     if (event.type === "keydown" && event.repeat) {
@@ -94,17 +94,15 @@ function dropHeldKey() {
   window.addEventListener("keyup", heard, true)
 }
 
-/**
- * Where a dialog, sheet or drawer leaves the focus: with what had it before, from the moment the
- * window starts to close. Base UI waits until it has faded out, and what a person types until then
- * goes nowhere. It also notes what had the focus once the window is on the page. By then a field
- * with `autoFocus` has it, so it would go back to a field that has left together with the window.
- *
- * What had it may have left as well: a menu's entry, another window's button, a deleted row. Then
- * it goes to what had it before that menu or window, or to the list the row stood in.
- *
- * `render` and `finalFocus` are the popup's.
- */
+// Where a dialog, sheet or drawer leaves the focus: with what had it before, from the moment the
+// window starts to close. Base UI waits until it has faded out, and what a person types until then
+// goes nowhere. It also notes what had the focus once the window is on the page. By then a field
+// with `autoFocus` has it, so it would go back to a field that has left together with the window.
+//
+// What had it may have left as well: a menu's entry, another window's button, a deleted row. Then
+// it goes to what had it before that menu or window, or to the list the row stood in.
+//
+// `render` and `finalFocus` are the popup's.
 function useReturnFocus(popup: React.RefObject<HTMLElement | null>) {
   const before = React.useRef<Stand | null>(null)
   const giveBack = React.useCallback(() => {
