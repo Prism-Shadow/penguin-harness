@@ -81,12 +81,12 @@ function NavRow({
  * `appRowLit`: an app's own row in the Apps list is the current page (an app window is open under
  * `/apps?app=…`, or a system app is on screen), so the App Center's row is not: it is lit only
  * while its grid is what shows. Folded, there is no Apps list, and the App Center's row stands
- * for them.
+ * for them. `inPanel`: a conversation is on screen, and the page of the address, if it is another,
+ * is in its panel: no page's row is lit then, since the conversation's is.
  */
 export function createMainSidebarNavigation(
   scope: MainSidebarState,
-  onSystemApp = false,
-  appRowLit = false,
+  { onSystemApp = false, appRowLit = false, inPanel = false } = {},
 ) {
   const {
     location,
@@ -102,6 +102,8 @@ export function createMainSidebarNavigation(
     pendingNavPath,
     openNavPath,
   } = scope;
+
+  const isCurrent = (to: string) => !inPanel && isCurrentPath(to, location.pathname);
 
   /** The pages each entry carries below it (lib/nav-pages.ts), by the entry's key. */
   const childKeys = navChildKeysFor(navPages, user?.isAdmin === true);
@@ -186,13 +188,11 @@ export function createMainSidebarNavigation(
     const current =
       pendingNavPath !== null
         ? pendingNavPath === to
-        : isCurrentPath(to, location.pathname) || (to === APP_CENTER_PATH && onSystemApp);
+        : isCurrent(to) || (to === APP_CENTER_PATH && onSystemApp && !inPanel);
     // An app's own row is lit in its place while the sidebar shows one; folded, it shows neither
     // that row nor the entry's children, and the entry stands for them.
     const ownRowLit = pendingNavPath === null && to === APP_CENTER_PATH && appRowLit;
-    const childOpen = (children ?? []).some(
-      (child) => child.to !== null && isCurrentPath(child.to, location.pathname),
-    );
+    const childOpen = (children ?? []).some((child) => child.to !== null && isCurrent(child.to));
     const handleNavClick = (e: ReactMouseEvent<HTMLElement>) => {
       if (!e.defaultPrevented && isPlainClick(e) && to !== location.pathname) {
         e.preventDefault();
@@ -258,7 +258,7 @@ export function createMainSidebarNavigation(
                     </SidebarMenuSubButton>
                   </SidebarMenuSubItem>
                 );
-              const childActive = isCurrentPath(child.to, location.pathname);
+              const childActive = isCurrent(child.to);
               return withPageMenu(
                 child.key,
                 child.to,
