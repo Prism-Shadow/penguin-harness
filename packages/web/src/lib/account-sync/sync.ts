@@ -500,6 +500,13 @@ async function readBehind(s: SyncState): Promise<void> {
     // A message is on its way out of it; once that is over, the draft changes again.
     if (isSending(value)) continue;
     const json = value === undefined ? null : JSON.stringify(value);
+    const { drafts, starts } = readJournal(s.userId);
+    if (drafts.includes(key)) {
+      // Another window of this browser has an edit of it to save.
+      const start = starts[key];
+      if (start !== undefined && !knownTo(start).includes(draftMark(json))) takeIn(s, key, json);
+      continue;
+    }
     const before = rawGet(cacheKey);
     s.marks.set(key, draftMark(json));
     if (before === json) continue;

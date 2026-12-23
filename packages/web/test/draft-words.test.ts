@@ -10,7 +10,8 @@
  *   only what was typed since is left. While it is on its way out, a save here waits.
  * - A save that got through and whose answer was lost puts no word in twice.
  * - A draft that was changed elsewhere is read once the other side pauses, when a box shows it,
- *   and not when this browser wrote it itself. A server from before `known` works as it did.
+ *   and not when this browser wrote it itself; what another window has still to save is joined to
+ *   it. A server from before `known` works as it did.
  * - A box that can't take words in just now stores what is typed in it beside them, and gets them
  *   later. After an undo of their insertion they stay stored, and out of the box.
  */
@@ -198,6 +199,27 @@ describe("a draft that another device writes too", () => {
     elsewhere(null);
     await vi.advanceTimersByTimeAsync(DRAFT_READ_MS);
     expect(cached()).toBeNull();
+    stop();
+  });
+
+  it("reads nothing over what another window of this browser has still to save", async () => {
+    account.set(KEY, draft("one"));
+    await startAccountSync("ann");
+    const stop = watchDraft(CACHE, () => {});
+    /** What the other window does: it writes the draft, and where that edit began. */
+    const otherWindow = (text: string, was: object) => {
+      store.setItem(CACHE, JSON.stringify(draft(text)));
+      const starts = { [KEY]: { was: JSON.stringify(was), tried: [] } };
+      store.setItem(syncPendingKey("ann"), JSON.stringify({ prefs: [], drafts: [KEY], starts }));
+    };
+    elsewhere(draft("one two"));
+    otherWindow("one two three", draft("one two"));
+    await vi.advanceTimersByTimeAsync(DRAFT_READ_MS);
+    expect(cached()).toEqual(draft("one two three"));
+    elsewhere(draft("zero one two"));
+    await vi.advanceTimersByTimeAsync(DRAFT_READ_MS + 10);
+    expect(cached()).toEqual(draft("zero one two three"));
+    expect(account.get(KEY)).toEqual(draft("zero one two three"));
     stop();
   });
 
