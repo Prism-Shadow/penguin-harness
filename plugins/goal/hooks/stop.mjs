@@ -17,8 +17,10 @@
 // hook stays silent for those). A file that no longer parses ends the goal as blocked and is
 // moved aside as GOAL.json.broken.
 //
-// It runs at the end of every Task of every Session, nearly always with no goal to look after, so
-// whether there is one is found out from the Trace's head: the rest is read for a live goal only.
+// Nearly every Task ends with no goal to look after. The manifest's `when` keeps the harness from
+// starting this script while the Session has no goal file; a harness that does not know the field
+// starts it at the end of every Task, and a goal that ended leaves its file behind. So whether there
+// is a live goal is found out from the Trace's head, and the rest is read for one only.
 import fs from "node:fs";
 import path from "node:path";
 import {

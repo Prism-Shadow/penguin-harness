@@ -541,7 +541,7 @@ describe("the library's reading, on a fixture library", () => {
   it("reads a hook package: the manifest it installs, with its points as declared, and every hooks/ file", async () => {
     const hooks = {
       version: "2026.10.04.1",
-      stop: [{ command: "stop.mjs", timeout: 60 }],
+      stop: [{ command: "stop.mjs", timeout: 60, when: { scratchpad_file: "STATE.json" } }],
       user_prompt: [{ command: "start.mjs", timeout: 60, trigger: "host" }],
     };
     await library({

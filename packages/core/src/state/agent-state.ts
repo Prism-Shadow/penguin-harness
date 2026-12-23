@@ -18,6 +18,7 @@ import type { YAMLSeq } from "yaml";
 import { libraryPluginPackage, loadPreinstalledPlugins } from "../plugin/library-reader.js";
 import type { HookManifest, LibraryPlugin } from "../plugin/library-reader.js";
 import type { HookCommand } from "../plugin/library.js";
+import { readHookCondition } from "../hooks/condition.js";
 import { readInstalledIcon } from "../plugin/icon.js";
 import type { IconImage } from "../plugin/icon.js";
 import { iconFileName, isIconFileName } from "../plugin/icon-format.js";
@@ -988,22 +989,25 @@ export async function listInstalledMcpServers(
 /**
  * One hook point's command list as a manifest on disk spells it, read tolerantly: anything
  * but an array is no commands, and an entry is kept only when it names a script inside the
- * package directory `dir`. A `timeout` that is not a positive number and a `trigger` that is
- * not one of the two known values are dropped rather than failing the entry.
+ * package directory `dir`. A `timeout` that is not a positive number, a `trigger` that is not
+ * one of the two known values and a `when` that does not read are dropped rather than failing
+ * the entry.
  */
 function readHookCommands(dir: string, value: unknown): HookCommand[] {
   if (!Array.isArray(value)) return [];
   const commands: HookCommand[] = [];
   for (const entry of value as unknown[]) {
     if (entry === null || typeof entry !== "object") continue;
-    const { command, timeout, trigger } = entry as Record<string, unknown>;
+    const { command, timeout, trigger, when: condition } = entry as Record<string, unknown>;
     if (typeof command !== "string" || command === "") continue;
     const relative = path.relative(dir, path.resolve(dir, command));
     if (relative === "" || relative.startsWith("..") || path.isAbsolute(relative)) continue;
+    const { when } = readHookCondition(condition);
     commands.push({
       command,
       ...(typeof timeout === "number" && timeout > 0 ? { timeout } : {}),
       ...(trigger === "prompt" || trigger === "host" ? { trigger } : {}),
+      ...(when !== undefined ? { when } : {}),
     });
   }
   return commands;

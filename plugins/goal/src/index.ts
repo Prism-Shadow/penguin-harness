@@ -31,10 +31,10 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
     "PluginLibraryModule.hooks": [
       {
         id: "goal.hooks",
-        version: "2026.12.22.1",
+        version: "2026.12.23.1",
         path: "hooks",
         user_prompt: [{ command: "start.mjs", timeout: 60, trigger: "host" }],
-        stop: [{ command: "stop.mjs", timeout: 60 }],
+        stop: [{ command: "stop.mjs", timeout: 60, when: { scratchpad_file: "GOAL.json" } }],
       },
     ],
   },

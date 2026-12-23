@@ -326,7 +326,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         version: "2026.10.26.1",
         path: "hooks",
         user_prompt: [{ command: "start.mjs", timeout: 60, trigger: "host" }],
-        stop: [{ command: "stop.mjs", timeout: 60 }],
+        stop: [{ command: "stop.mjs", timeout: 60, when: { scratchpad_file: "GOAL.json" } }],
       },
     ],
   },
@@ -354,7 +354,7 @@ npm 标准字段：
 | --- | --- | --- |
 | `PluginLibraryModule.cards` | 卡片，至多一张 | 插件在插件页上的样子；字段见下表 |
 | `PluginLibraryModule.skills` | `{ name, path }` | 一个 Skill：`path` 是它在包内的目录，如 `skills/a2ui`，`name` 是该目录的名称。没有条目点名的 Skill 目录不会安装 |
-| `PluginLibraryModule.hooks` | `{ version, path, stop, pre_tool_use, user_prompt }`，至多一个 | 钩子包。`version` 是它的日期版本 `YYYY.MM.DD.N`，安装时写进 `hooks.json`；`path` 是脚本所在目录，如 `hooks`；各个[钩子点](/agent-loop#stop-hook)分别列出命令，`[{ command: "stop.mjs", timeout: 60 }]`，路径以 `path` 为起点且不得走出它，timeout 单位为秒。`user_prompt` 命令可以另加 `trigger`：`"prompt"`（缺省）表示用户每次提交 Prompt 时运行，`"host"` 表示只在宿主按包名启动该包的流程时运行 |
+| `PluginLibraryModule.hooks` | `{ version, path, stop, pre_tool_use, user_prompt }`，至多一个 | 钩子包。`version` 是它的日期版本 `YYYY.MM.DD.N`，安装时写进 `hooks.json`；`path` 是脚本所在目录，如 `hooks`；各个[钩子点](/agent-loop#stop-hook)分别列出命令，`[{ command: "stop.mjs", timeout: 60 }]`，路径以 `path` 为起点且不得走出它，timeout 单位为秒。`user_prompt` 命令可以另加 `trigger`：`"prompt"`（缺省）表示用户每次提交 Prompt 时运行，`"host"` 表示只在宿主按包名启动该包的流程时运行。任何命令都可以另加 `when`，即启动脚本的[条件](#钩子包清单) |
 | `PluginLibraryModule.mcpServers` | `{ name, config, setup }` | 安装插件时加到 Agent 上的一个 MCP Server，见[插件中的 MCP Server](#插件中的-mcp-server) |
 | `PluginLibraryModule.workbenches` | `{ name, path }` | 一个 Workbench 应用：`path` 是它的源码目录，如 `workbenches/support`，见 [Workbench 插件](#workbench-插件) |
 
@@ -456,7 +456,9 @@ Skill 的目录名是权威名称，必须匹配 `^[A-Za-z0-9_-]+$`，并覆盖 
   "description_zh": "目标模式：…",
   "version": "2026.09.29.1",
   "plugin_version": "0.3.0",
-  "stop": [{ "command": "stop.mjs", "timeout": 60 }],
+  "stop": [
+    { "command": "stop.mjs", "timeout": 60, "when": { "scratchpad_file": "GOAL.json" } }
+  ],
   "pre_tool_use": [],
   "user_prompt": [{ "command": "start.mjs", "timeout": 60, "trigger": "host" }]
 }
@@ -466,10 +468,16 @@ Skill 的目录名是权威名称，必须匹配 `^[A-Za-z0-9_-]+$`，并覆盖 
 
 `user_prompt` 命令在用户每次提交 Prompt 时运行，除非它带 `"trigger": "host"`。宿主触发的命令只在宿主按包名启动该包自己的流程时，经 `Session.runUserPromptHook` 运行。`goal` 插件的 `start.mjs` 就是这样的命令：用户发起目标时由服务端运行它。参见 [User-prompt hook](/agent-loop#user-prompt-hook) 与[目标模式](/goal-mode)。
 
+任何钩子点的命令都可以带一个 **`when`** 条件。harness 在即将启动脚本时自行检查它，因此多数时候无事可做的钩子只花一次文件查找，而不是一个 Node 进程。目前只有一个条件：`"when": { "scratchpad_file": "GOAL.json" }` 表示只有该路径存在于 Session 的 scratchpad 目录（即 `user_prompt` 脚本收到的 `scratchpad_dir`）时才启动脚本。路径是相对路径，用 `/` 分隔，且不得走出该目录。没有启动的命令按无意见处理，不留记录。
+
+- 每次到达钩子点都重新检查，因此 Task 进行中写下的文件、排在前面的钩子刚写下的文件都算数。
+- 有疑问就启动脚本：harness 不认识的条件，或查找因「文件不存在」以外的原因失败。脚本里仍要自己检查状态。早于这个字段的 harness 会忽略它，每次都启动脚本。
+- Agent 可以写自己的 scratchpad。不要给起守卫作用的 `pre_tool_use` 命令加 `when`。
+
 钩子包不只来自安装器，因此清单的读取是宽容的：
 
 - 清单没有列出的钩子点没有命令，等同于 `[]`。
-- 没有字符串 `command` 的条目、或命令解析到包目录之外的条目会被丢弃。不是正数的 `timeout` 取缺省值，`"prompt"`、`"host"` 之外的 `trigger` 同样取缺省值。
+- 没有字符串 `command` 的条目、或命令解析到包目录之外的条目会被丢弃。不是正数的 `timeout` 取缺省值，`"prompt"`、`"host"` 之外的 `trigger` 同样取缺省值。不是对象、或路径走出 scratchpad 目录的 `when` 会被忽略，命令照常每次运行。
 - 不是字符串的展示字段读作空值；无论 `name` 写的是什么，目录名都是包名。
 - `hooks.json` 缺失或不是 JSON 对象的目录不算钩子包。
 

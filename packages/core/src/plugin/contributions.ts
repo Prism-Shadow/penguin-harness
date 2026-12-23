@@ -11,6 +11,7 @@
  */
 import path from "node:path";
 import { MCP_SERVER_NAME_PATTERN } from "../environment/mcp/config.js";
+import { readHookCondition } from "../hooks/condition.js";
 import type {
   HookCommand,
   PluginCard,
@@ -271,8 +272,8 @@ function readNamedDirs(
 /**
  * One hook point's command list, read the way an installed hooks.json is read: an entry is kept
  * only when it names a script inside the hook package's directory; a `timeout` that is not a
- * positive number and an unknown `trigger` are dropped from the entry. Each thing dropped is a
- * warning.
+ * positive number, an unknown `trigger` and a `when` that does not read are dropped from the
+ * entry. Each thing dropped is a warning.
  */
 function hookCommands(value: unknown, at: string, warnings: string[]): HookCommand[] {
   if (value === undefined) return [];
@@ -288,17 +289,20 @@ function hookCommands(value: unknown, at: string, warnings: string[]): HookComma
       warnings.push(`${where} must name a script inside the hook package's directory; ignored`);
       continue;
     }
-    const { timeout, trigger } = entry as Record<string, unknown>;
+    const { timeout, trigger, when: condition } = entry as Record<string, unknown>;
     if (timeout !== undefined && !(typeof timeout === "number" && timeout > 0)) {
       warnings.push(`${where}.timeout must be a positive number of seconds; ignored`);
     }
     if (trigger !== undefined && trigger !== "prompt" && trigger !== "host") {
       warnings.push(`${where}.trigger must be "prompt" or "host"; ignored`);
     }
+    const { when, problem } = readHookCondition(condition);
+    if (problem !== undefined) warnings.push(`${where}.when ${problem}; ignored`);
     commands.push({
       command,
       ...(typeof timeout === "number" && timeout > 0 ? { timeout } : {}),
       ...(trigger === "prompt" || trigger === "host" ? { trigger } : {}),
+      ...(when !== undefined ? { when } : {}),
     });
   }
   return commands;

@@ -31,6 +31,18 @@ A hook package is `agent_state/hooks/<package_name>/`: a `hooks.json` manifest a
 
 Write `trigger` explicitly only for `"host"`. One thing to know when editing an older package: a manifest whose `version` is older than `2026.09.29.1` has its unmarked `user_prompt` commands read as `"host"`, so raise the version when you want them to run on every prompt.
 
+### `when` (on any command)
+
+```json
+"stop": [{ "command": "stop.mjs", "when": { "scratchpad_file": "MY-STATE.json" } }]
+```
+
+The harness starts the script only while the condition holds. Starting a Node process takes tens of milliseconds, and a `stop` or `pre_tool_use` command pays that every time, so use it for a hook that has nothing to do until a state file exists. `scratchpad_file` is the only condition: a path relative to the Session's scratchpad directory (the `scratchpad_dir` a `user_prompt` script receives), with `/`, never leaving it.
+
+- It is checked each time, right before the start, so a file written during the task counts.
+- It is a shortcut, not a guarantee: an older harness ignores it, and any doubt starts the script. Check the state again inside the script.
+- The agent can write to its scratchpad: leave `when` off a `pre_tool_use` command that guards something.
+
 ## What a script receives and answers
 
 Every script gets one JSON object on stdin with these fields, plus the ones of its point:

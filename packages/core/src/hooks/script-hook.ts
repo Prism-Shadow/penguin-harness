@@ -33,7 +33,8 @@ import { appendPathEnv, prependPathEnv } from "../environment/tools/command/path
 import { bundledRipgrepDir } from "../environment/tools/command/ripgrep.js";
 import { runnerLineFilter } from "../environment/tools/command/runner-lines.js";
 import type { ConfinedSpawn, SpawnConfiner } from "../interfaces/index.js";
-import type { UserPromptTrigger } from "../plugin/library.js";
+import type { HookCondition, UserPromptTrigger } from "../plugin/library.js";
+import { hookConditionHolds } from "./condition.js";
 import type { StopHook, StopHookInput, StopHookResult } from "./stop-hook.js";
 import type { PreToolUseHook, PreToolUseHookInput, PreToolUseHookResult } from "./tool-hook.js";
 import type { UserPromptHook, UserPromptHookInput, UserPromptHookResult } from "./prompt-hook.js";
@@ -221,9 +222,11 @@ export function parseUserPromptResult(value: unknown): UserPromptHookResult | un
   return typeof v.context === "string" ? { context: v.context } : {};
 }
 
-/** How one installed command is run: the manifest's timeout, and the Session's host policies, each re-read per call. */
+/** How one installed command is run: the manifest's timeout and condition, and the Session's host policies, each re-read per call. */
 export interface ScriptHookOptions {
   timeoutS?: number;
+  /** What must hold for the script to be started (see condition.ts), looked up in `scope.scratchpadDir`; absent = always started. */
+  when?: HookCondition;
   /** See {@link RunHookScriptOptions.pathPrepend}; a getter, re-read per call. */
   pathPrepend?: () => string[];
   /**
@@ -240,7 +243,9 @@ export interface ScriptHookOptions {
  * One installed command as a runner: `command` relative to `dir` (the hook package's
  * directory, which is also the script's cwd), the manifest's timeout, and per call the
  * stdin object and the run's signal. Undefined fields of the stdin object simply do not
- * serialize, so an absent `trace_path` is left absent by JSON itself.
+ * serialize, so an absent `trace_path` is left absent by JSON itself. A command whose `when` does
+ * not hold is not started and answers like a script that printed nothing; it is asked here, per
+ * call and last thing before the start, so a file written during the Task counts.
  */
 function scriptRunner(
   dir: string,
@@ -248,7 +253,8 @@ function scriptRunner(
   opts: ScriptHookOptions,
 ): (input: Record<string, unknown>, signal: AbortSignal | undefined) => Promise<unknown> {
   const script = path.resolve(dir, command);
-  return (input, signal) => {
+  return async (input, signal) => {
+    if (!(await hookConditionHolds(opts.when, opts.scope?.scratchpadDir))) return undefined;
     // Re-read per call, like the command-spawn side: the host may point PATH somewhere
     // else, or change the Session's policy, without the Session being rebuilt.
     const confiner = opts.confineSpawn?.() ?? null;

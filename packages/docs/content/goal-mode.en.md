@@ -149,7 +149,7 @@ Deleting the Session deletes its scratchpad, and `GOAL.json` with it.
 Goal mode is not built into the core. The `goal` plugin is a [hook package](/skills#hook-packages) with two scripts:
 
 - `start.mjs` is its host-triggered [`user_prompt` hook](/agent-loop#user-prompt-hooks), marked `"trigger": "host"`: it runs when a goal starts, never on an ordinary prompt. It writes the goal file and answers with round 1's protocol message as its expansion `context`.
-- `stop.mjs` is a [stop hook](/agent-loop#stop-hooks). After every Task it reads the Session's Trace and answers `continue` with the next round's message, or `stop`.
+- `stop.mjs` is a [stop hook](/agent-loop#stop-hooks). After every Task it reads the Session's Trace and answers `continue` with the next round's message, or `stop`. Its manifest entry carries `"when": { "scratchpad_file": "GOAL.json" }`, so in a Session that never had a goal the script is not even started.
 
 Nothing in the core SDK knows what a goal is. The loop that consults hooks is generic.
 

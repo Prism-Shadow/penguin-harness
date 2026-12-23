@@ -26,6 +26,7 @@ import {
   hooksDir,
   listInstalledHooks,
   parsePluginVersion,
+  readHookCondition,
   readInstalledIcon,
   removeHook,
   replaceSkillDirectory,
@@ -129,6 +130,8 @@ function normalizeHookManifest(
       if (cmd.trigger !== undefined && cmd.trigger !== "prompt" && cmd.trigger !== "host") {
         throw badRequest(`hooks.json ${point} trigger must be "prompt" or "host".`);
       }
+      const { problem } = readHookCondition(cmd.when);
+      if (problem !== undefined) throw badRequest(`hooks.json ${point} when ${problem}.`);
       commands += 1;
     }
     lists[point] = list as HookCommand[];

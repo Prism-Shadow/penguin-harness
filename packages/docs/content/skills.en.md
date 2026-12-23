@@ -326,7 +326,7 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         version: "2026.10.26.1",
         path: "hooks",
         user_prompt: [{ command: "start.mjs", timeout: 60, trigger: "host" }],
-        stop: [{ command: "stop.mjs", timeout: 60 }],
+        stop: [{ command: "stop.mjs", timeout: 60, when: { scratchpad_file: "GOAL.json" } }],
       },
     ],
   },
@@ -354,7 +354,7 @@ Contributions, each entry with an `id` that starts with the plugin name (`goal.c
 | --- | --- | --- |
 | `PluginLibraryModule.cards` | the card, at most one | How the plugin appears on the Plugins page; its fields are below |
 | `PluginLibraryModule.skills` | `{ name, path }` | One Skill: `path` is its directory in the package, such as `skills/a2ui`, and `name` is that directory's name. A Skill directory that no entry names is not installed |
-| `PluginLibraryModule.hooks` | `{ version, path, stop, pre_tool_use, user_prompt }`, at most one | The hook package. `version` is its date version, `YYYY.MM.DD.N`, written into the installed `hooks.json`; `path` is the scripts' directory, such as `hooks`; each [hook point](/agent-loop#stop-hooks) lists its commands, `[{ command: "stop.mjs", timeout: 60 }]`, with paths relative to `path` that never leave it and timeouts in seconds. A `user_prompt` command may add `trigger`: `"prompt"` (the default) runs it on every prompt the user submits, `"host"` only when a host starts the package's flow by name |
+| `PluginLibraryModule.hooks` | `{ version, path, stop, pre_tool_use, user_prompt }`, at most one | The hook package. `version` is its date version, `YYYY.MM.DD.N`, written into the installed `hooks.json`; `path` is the scripts' directory, such as `hooks`; each [hook point](/agent-loop#stop-hooks) lists its commands, `[{ command: "stop.mjs", timeout: 60 }]`, with paths relative to `path` that never leave it and timeouts in seconds. A `user_prompt` command may add `trigger`: `"prompt"` (the default) runs it on every prompt the user submits, `"host"` only when a host starts the package's flow by name. Any command may add `when`, the [condition](#hook-package-manifest) without which its script is not started |
 | `PluginLibraryModule.mcpServers` | `{ name, config, setup }` | One MCP server that installing the plugin adds to an agent; see [MCP servers in a plugin](#mcp-servers-in-a-plugin) |
 | `PluginLibraryModule.workbenches` | `{ name, path }` | One workbench app: `path` is its source directory, such as `workbenches/support`; see [Workbench plugins](#workbench-plugins) |
 
@@ -456,7 +456,9 @@ An installed hook package is the plugin's `hooks/` directory, installed as `agen
   "description_zh": "目标模式：…",
   "version": "2026.09.29.1",
   "plugin_version": "0.3.0",
-  "stop": [{ "command": "stop.mjs", "timeout": 60 }],
+  "stop": [
+    { "command": "stop.mjs", "timeout": 60, "when": { "scratchpad_file": "GOAL.json" } }
+  ],
   "pre_tool_use": [],
   "user_prompt": [{ "command": "start.mjs", "timeout": 60, "trigger": "host" }]
 }
@@ -466,10 +468,16 @@ The scripts are plain Node that uses only built-in modules, so they run wherever
 
 A `user_prompt` command runs on every prompt the user submits unless it carries `"trigger": "host"`. A host-triggered command runs only when a host starts the package's own flow by name, through `Session.runUserPromptHook`. The `goal` plugin's `start.mjs` is one: the server runs it when a user starts a goal. See [User-prompt hooks](/agent-loop#user-prompt-hooks) and [Goal Mode](/goal-mode).
 
+A command at any hook point can carry a **`when`** condition. The harness checks it itself, right before it would start the script, so a hook that usually has nothing to do costs a file lookup instead of a Node process. There is one condition: `"when": { "scratchpad_file": "GOAL.json" }` starts the script only while that path exists in the Session's scratchpad directory, the `scratchpad_dir` a `user_prompt` script receives. The path is relative, uses `/`, and never leaves the directory. A command that is not started has no opinion, and nothing is recorded.
+
+- The check happens at every hook point anew, so a file written during the Task, or by a hook that ran just before, counts.
+- Doubt starts the script: a condition the harness does not know, or a lookup that fails for another reason than the file not being there. Keep checking the state inside the script. A harness from before the field ignores it and starts the script every time.
+- The agent can write to its scratchpad. Do not put `when` on a `pre_tool_use` command that guards something.
+
 A package is not only what an installer writes, so a manifest is read tolerantly:
 
 - A hook point the manifest leaves out has no commands, the same as `[]`.
-- An entry without a string `command`, or whose command resolves outside the package directory, is dropped. A `timeout` that is not a positive number falls back to the default, and so does a `trigger` other than `"prompt"` or `"host"`.
+- An entry without a string `command`, or whose command resolves outside the package directory, is dropped. A `timeout` that is not a positive number falls back to the default, and so does a `trigger` other than `"prompt"` or `"host"`. A `when` that is not an object, or whose path leaves the scratchpad directory, is ignored, and the command always runs.
 - Display fields that are not strings read as empty, and the directory name is the package name whatever `name` says.
 - A directory whose `hooks.json` is missing or is not a JSON object is not a hook package.
 

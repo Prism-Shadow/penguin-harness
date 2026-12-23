@@ -80,6 +80,7 @@ import { ModelSwitchRefusedError, Session } from "./session.js";
 import { scriptPreToolUseHook, scriptStopHook, scriptUserPromptHook } from "./hooks/script-hook.js";
 import type { ScriptHookOptions } from "./hooks/script-hook.js";
 import type { HookSubagentRequest, SessionHooks } from "./hooks/stop-hook.js";
+import type { HookCommand } from "./plugin/library.js";
 import { predatesEveryPromptHooks, userPromptTrigger } from "./plugin/versions.js";
 import type {
   ModelSwitchSupport,
@@ -1853,25 +1854,24 @@ export class Agent {
         scratchpadDir: sessionScratchpadDir(root, projectId, agentId, spec.sessionId),
       },
     };
-    const withTimeout = (timeoutS: number | undefined): ScriptHookOptions => ({
+    const optionsOf = ({ timeout, when }: HookCommand): ScriptHookOptions => ({
       ...options,
-      ...(timeoutS !== undefined ? { timeoutS } : {}),
+      ...(timeout !== undefined ? { timeoutS: timeout } : {}),
+      ...(when !== undefined ? { when } : {}),
     });
     const stop = installed.flatMap((hook) =>
-      hook.stop.map((cmd) =>
-        scriptStopHook(hook.name, hook.dir, cmd.command, withTimeout(cmd.timeout)),
-      ),
+      hook.stop.map((cmd) => scriptStopHook(hook.name, hook.dir, cmd.command, optionsOf(cmd))),
     );
     const preToolUse = installed.flatMap((hook) =>
       hook.pre_tool_use.map((cmd) =>
-        scriptPreToolUseHook(hook.name, hook.dir, cmd.command, withTimeout(cmd.timeout)),
+        scriptPreToolUseHook(hook.name, hook.dir, cmd.command, optionsOf(cmd)),
       ),
     );
     const userPrompt = installed.flatMap((hook) => {
       remindToUpdate(hook);
       return hook.user_prompt.map((cmd) =>
         scriptUserPromptHook(hook.name, hook.dir, cmd.command, {
-          ...withTimeout(cmd.timeout),
+          ...optionsOf(cmd),
           trigger: userPromptTrigger(hook.version, cmd),
         }),
       );

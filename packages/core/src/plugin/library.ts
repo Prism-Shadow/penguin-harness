@@ -103,11 +103,22 @@ export interface SkillContribution {
  */
 export type UserPromptTrigger = "prompt" | "host";
 
-/** One hook script entry: `command` is a path relative to the hook package's directory, run with Node; `timeout` in seconds (core's default applies when absent); `trigger` says when a `user_prompt` command runs (see userPromptTrigger for the default). */
+/**
+ * What must hold for a hook command to be started, checked by the harness itself each time the
+ * command is about to run, with no process. All of what it names must hold. A command that is not
+ * started had no opinion.
+ */
+export interface HookCondition {
+  /** A file of this path exists in the Session's scratchpad directory (`scratchpad_dir`): relative to it, "/"-separated, never leaving it. */
+  scratchpad_file?: string;
+}
+
+/** One hook script entry: `command` is a path relative to the hook package's directory, run with Node; `timeout` in seconds (core's default applies when absent); `trigger` says when a `user_prompt` command runs (see userPromptTrigger for the default); `when` keeps the script from being started while it has nothing to do (absent = always started). */
 export interface HookCommand {
   command: string;
   timeout?: number;
   trigger?: UserPromptTrigger;
+  when?: HookCondition;
 }
 
 /** `PluginLibraryModule.hooks` — at most one per package, installed into `agent_state/hooks/<plugin>/` with a `hooks.json` generated from it. */

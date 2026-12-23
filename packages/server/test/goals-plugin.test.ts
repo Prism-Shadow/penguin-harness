@@ -16,7 +16,7 @@ import {
   sessionScratchpadDir,
   userText,
 } from "@prismshadow/penguin-core";
-import type { AmspRecord } from "@prismshadow/penguin-core";
+import type { AmspRecord, Session } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
@@ -74,10 +74,16 @@ for (const { installed, legacy } of [
       let manager: SessionManager;
       let sessionId: string;
       let events: ChannelEvent[];
+      /** The hook scripts started so far, by file name. */
+      let started: string[];
+      /** Set by a test that keeps the model answering its first request until it settles. */
+      let hold: Promise<void> | undefined;
+      let session: Session;
 
       beforeEach(async () => {
         root = await makeTempRoot();
-        mock = await startMockLLM();
+        hold = undefined;
+        mock = await startMockLLM(undefined, (n) => (n === 1 ? hold : undefined));
         // Saved first: an Agent reads its Project's models when it is created.
         await saveProjectConfig(root, PROJECT, {
           default_model: { provider: "custom", model_id: MOCK_MODEL_ID },
@@ -91,7 +97,16 @@ for (const { installed, legacy } of [
             },
           ],
         });
-        const agent = await createAgent({ root, projectId: PROJECT, agentId: AGENT });
+        started = [];
+        const agent = await createAgent({
+          root,
+          projectId: PROJECT,
+          agentId: AGENT,
+          confineSpawn: () => (argv) => {
+            started.push(path.basename(argv.at(-1)!));
+            return { argv };
+          },
+        });
         await installPlugin(root, PROJECT, AGENT, libraryPlugin("goal")!);
         const hooks = hooksDir(root, PROJECT, AGENT);
         if (legacy) {
@@ -105,7 +120,7 @@ for (const { installed, legacy } of [
         await fs.mkdir(workspace);
         // Created and handed to the manager the way POST /sessions does it; its first context
         // reads the packages as it opens.
-        const session = await agent.createSession({ workspaceDir: workspace });
+        session = await agent.createSession({ workspaceDir: workspace });
         sessionId = session.sessionId;
         const now = new Date().toISOString();
         const row: SessionRow = {
@@ -208,6 +223,28 @@ for (const { installed, legacy } of [
         await expect(fs.access(goalFile())).rejects.toThrow();
         expect(mock.requests).toHaveLength(1);
         expect(serverEvents(events).filter((e) => e.type.startsWith("goal_"))).toEqual([]);
+        // The shipped manifest's `when` spares the stop script; without the field it is started
+        // and finds that out for itself.
+        expect(started).toEqual(legacy ? ["clock.mjs", "stop.mjs"] : ["clock.mjs"]);
+      });
+
+      it("a goal set while a task runs is taken up at that task's end", async () => {
+        let release = () => {};
+        hold = new Promise((resolve) => (release = resolve));
+        await manager.startTask(sessionId, [userText("fix the typo")]);
+        await waitFor(() => mock.requests.length === 1, 20_000);
+        const goal = await session.runUserPromptHook("goal", "raise coverage", { budget: 1 });
+        expect(goal?.context).toContain("sent automatically by goal mode");
+        release();
+        await idle();
+
+        // The task spent the budget, so the round the stop hook asked for was the wrap-up.
+        expect(mock.requests).toHaveLength(2);
+        expect(published().at(-1)!.text).toContain("reached its token budget");
+        expect(JSON.parse(await fs.readFile(goalFile(), "utf8"))).toMatchObject({
+          status: "budget_limited",
+          ended: true,
+        });
       });
     },
   );
