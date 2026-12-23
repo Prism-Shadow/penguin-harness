@@ -20,7 +20,7 @@ import {
   Textarea,
 } from "@prismshadow/penguin-kit";
 import { FileTextIcon, SearchXIcon, Trash2Icon } from "lucide-react";
-import { S, formatBytes } from "@prismshadow/penguin-web/internal";
+import { S, formatBytes, usePageArrival } from "@prismshadow/penguin-web/internal";
 import type { AttachmentTray, TraySnapshot } from "@prismshadow/penguin-web/internal";
 
 import { PaneState } from "./body/transcript-parts";
@@ -50,16 +50,32 @@ export function GoneConversation({
   onNewChat: ((text: string) => void) | null;
   onOverview: () => void;
 }) {
-  const [left] = useState(typed);
+  const [left, setLeft] = useState(typed);
   const [text, setText] = useState(left);
+  /** The files that went along: their tray is the new chat's now. */
+  const [passedOn, setPassedOn] = useState<AttachmentTray | null>(null);
+  const mine = tray === passedOn ? null : tray;
   const { images, files } = useSyncExternalStore(
-    tray?.subscribe ?? never,
-    tray?.getSnapshot ?? (() => NO_FILES),
+    mine?.subscribe ?? never,
+    mine?.getSnapshot ?? (() => NO_FILES),
   );
   const attached = images.length > 0 || files.length > 0;
   // Runs again each time the page is shown again: by then the box can hold more than was left.
   const now = useRef(text);
   now.current = text;
+  // What went along into a new chat stays drawn until the page has gone, and is not here when it
+  // comes back. The page is kept as it was in between.
+  const wentAlong = useRef<{ tray: AttachmentTray | null } | null>(null);
+  const arrival = usePageArrival();
+  useLayoutEffect(() => {
+    if (wentAlong.current === null) return;
+    setPassedOn(wentAlong.current.tray);
+    wentAlong.current = null;
+    now.current = "";
+    setLeft("");
+    setText("");
+    // `arrival` is no value read here: see composer-autofocus.ts.
+  }, [arrival]);
   useEffect(() => keep(now.current), [keep]);
   // The box that had the caret is gone, in the middle of a word perhaps: this one goes on with it.
   const box = useRef<HTMLTextAreaElement>(null);
@@ -125,7 +141,12 @@ export function GoneConversation({
       )}
       <div className="flex flex-wrap items-center justify-center gap-2">
         {onNewChat ? (
-          <Button onClick={() => onNewChat(text)}>
+          <Button
+            onClick={() => {
+              wentAlong.current = { tray };
+              onNewChat(text);
+            }}
+          >
             {text.trim() || attached ? S.chat.newChatWithTyped : S.nav.newChat}
           </Button>
         ) : (

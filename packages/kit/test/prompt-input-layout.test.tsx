@@ -60,12 +60,23 @@ function type(value: string) {
   })
 }
 
-function Composer({ file = false, onSubmit = () => {} }: { file?: boolean; onSubmit?: () => void }) {
+function Composer({
+  file = false,
+  list = false,
+  onSubmit = () => {},
+}: {
+  file?: boolean
+  list?: boolean
+  onSubmit?: () => void
+}) {
   return (
     <div data-prompt-input-room="">
       <PromptInputDock>
         <PromptInput variant="raised" inline onSubmit={onSubmit}>
-          <PromptInputHeader>{file && <span>notes.md</span>}</PromptInputHeader>
+          <PromptInputHeader>
+            {file && <span>notes.md</span>}
+            {list && <div data-slot="command-list" />}
+          </PromptInputHeader>
           <PromptInputBody>
             <PromptInputTextarea hints={["Type a message, / for commands", "Message"]} />
           </PromptInputBody>
@@ -146,5 +157,44 @@ describe("the message box's layouts", () => {
     await act(async () => form().requestSubmit())
     expect(onSubmit).toHaveBeenCalledOnce()
     expect(form().hasAttribute("data-expanded")).toBe(false)
+  })
+})
+
+describe("a list open over the text", () => {
+  // jsdom lays nothing out: the heights a low window would give, the list's own by its limit.
+  const heights = (room: number, beside: number, list: number) => {
+    const height = (el: HTMLElement): number => {
+      if (el.dataset.slot === "command-list") return Math.min(list, parseFloat(el.style.maxHeight) || Infinity)
+      const inside = el.querySelector<HTMLElement>('[data-slot="command-list"]')
+      return inside ? beside + height(inside) : 0
+    }
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+      return height(this)
+    })
+    vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(function (this: Element) {
+      return this.hasAttribute("data-prompt-input-room") ? room : 0
+    })
+  }
+  const open = () => {
+    show(<Composer />)
+    show(<Composer list />)
+    return host!.querySelector<HTMLElement>('[data-slot="command-list"]')!
+  }
+
+  afterEach(() => vi.restoreAllMocks())
+
+  it("keeps its height where the room holds it", () => {
+    heights(700, 110, 256)
+    expect(open().offsetHeight).toBe(256)
+  })
+
+  it("takes what the text and the controls leave of a low room", () => {
+    heights(300, 110, 256)
+    expect(open().offsetHeight).toBe(190)
+  })
+
+  it("keeps a row to pick from in a room that is too low", () => {
+    heights(120, 110, 256)
+    expect(open().offsetHeight).toBe(72)
   })
 })
