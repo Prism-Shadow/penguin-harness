@@ -5,7 +5,13 @@
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
 import type { SkippedPaths } from "@prismshadow/penguin-library-http/skipped-paths";
-import type { ApprovalMode, SessionInfo, SessionResponse, SessionSandbox } from "./session.js";
+import type {
+  ApprovalMode,
+  SessionInfo,
+  SessionResponse,
+  SessionSandbox,
+  ShownPermission,
+} from "./session.js";
 
 /** Session grouping category: active (normal) vs archived. */
 export type SessionCategory = "active" | "archived";
@@ -152,6 +158,18 @@ export interface SessionCreateRequest {
    */
   sandbox?: Partial<SessionSandbox>;
   /**
+   * What the sender's page showed of the two: the Session starts with this or stricter, whatever
+   * the defaults have become since the page read them. It holds for a value named above too, so
+   * a page leaves out the half the person picked. `main` calls the mode's half
+   * `shownApprovalMode` (#2342): one name is enough, so a merge from there keeps this one only.
+   */
+  noLooserThan?: ShownPermission;
+  /**
+   * The key of the message this Session is made for (TaskCreateRequest.messageKey). The same
+   * request again, when the first got no answer, is answered with the Session made then.
+   */
+  messageKey?: string;
+  /**
    * Creating-client hint stored on the Session row: "cli" when the CLI creates the
    * Session through the API, "org" when the organization runtime opened it (a desk or a
    * ticket session — company mode's own, kept out of development mode's lists whether or
@@ -286,6 +304,17 @@ export interface TaskCreateResponse {
 }
 
 /**
+ * GET /api/sessions/:id/sent/:messageKey: whether a message whose answer never came was taken
+ * (TaskCreateRequest.messageKey). One that is still being taken in is waited for.
+ */
+export interface SentMessageResponse {
+  /** What it was answered with; absent when no message was taken under this key. */
+  taken?: TaskCreateResponse;
+  /** For how long (ms) this server has kept every key: it cannot speak for an older message. */
+  keptMs: number;
+}
+
+/**
  * POST /api/sessions/:id/interrupt: send one waiting message now — the queued follow-up
  * `followUpId` names, or the undelivered steering message `steerId` names (exactly one; 400
  * otherwise). It goes to the head of the follow-up queue and the run is aborted (see
@@ -319,6 +348,10 @@ export interface SteerRequest {
    * An image or a file may name a staged upload (`{ uploadId }`), as a task input's part can.
    */
   files?: ({ fileName: string; dataUrl: string } | { fileName: string; uploadId: string })[];
+  /** What the sender's page showed of the Session's permission, as TaskCreateRequest.noLooserThan. */
+  noLooserThan?: ShownPermission;
+  /** Names the message, as TaskCreateRequest.messageKey. */
+  messageKey?: string;
 }
 
 /**
@@ -353,6 +386,12 @@ export interface RecalledMessageResponse {
 
 export interface ApprovalDecisionRequest {
   decision: "allow" | "deny";
+  /**
+   * The question that is answered: the `id` of its `approval_request`. A `tool_call_id` can repeat,
+   * so without it the answer is taken only while one single question was ever asked under this
+   * one, else 409 `approval_ambiguous`.
+   */
+  id?: string;
 }
 
 /**

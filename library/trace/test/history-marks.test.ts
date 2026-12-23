@@ -10,6 +10,8 @@
  *   model switches, subagents, a rotated file), the pages are the same while the marks are made,
  *   when they are used, and after a restart.
  * - Given marks, the newest page reads the end of the file only, also when one Task alone fills it.
+ *   The marks of such a Task hold each of its tool runs once, and its tool time counts runs that
+ *   overlap, touch or come out of order once.
  * - Given a file that grew, an earlier file of the Session that did, a subagent that went on, the
  *   pages are those of the files as they are.
  * - Given a file rewritten, cut short, put back from a copy, or edited by hand so that its size
@@ -39,7 +41,8 @@ import {
 } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
-import { decodeCursor } from "../src/message-window.js";
+import { addToolRun, decodeCursor, mergedIntervalMs } from "../src/message-window.js";
+import type { ToolRun } from "../src/message-window.js";
 import { TraceIndexService } from "../src/trace-index.js";
 import { fileStamp } from "../src/trace-marks.js";
 import { TraceService } from "../src/trace-service.js";
@@ -225,7 +228,12 @@ describe("a page read from marks", () => {
       toolCall({ name: "exec", arguments: "{}", toolCallId: `c${n}` }),
       requestEnd("completed"),
       toolCallOutput({ output: "o".repeat(500), toolCallId: `c${n}`, status: "completed" }),
-    ]).flat();
+    ])
+      .flat()
+      .map((record, n) => ({
+        ...record,
+        timestamp: new Date(Date.UTC(2026, 7, 3, 9, 0, n)).toISOString(),
+      }));
     const file = await write(S, 1, [meta(S), userText("go"), ...steps]);
     const { size } = await fs.stat(file);
     const pages = await walk(20, 3000);
@@ -233,6 +241,31 @@ describe("a page read from marks", () => {
     bytesRead = 0;
     await marked.readMessagesPage(P, A, S, { kind: "tail", limit: 20, budget: 3000 });
     expect(bytesRead).toBeLessThan(size / 10);
+    const kept = JSON.parse(h.traceIndex.repo.getMarks(P, A, S, 1)!) as {
+      marks: Array<{ state: { task: { toolIntervals: ToolRun[] } } }>;
+    };
+    const runs = kept.marks.flatMap((mark) => mark.state.task.toolIntervals);
+    expect(runs.length).toBeGreaterThan(100);
+    expect(new Set(runs.map(String)).size).toBe(runs.length);
+  });
+
+  it("counts the time of tools that run side by side once", () => {
+    const roll = dice(21);
+    for (let round = 0; round < 200; round++) {
+      const task = { toolIntervals: [] as ToolRun[], toolMs: 0 };
+      const runs: ToolRun[] = [];
+      for (let n = 1 + roll(40); n > 0; n--) {
+        // Mostly in order, as they settle; some far back, as after a clock was set.
+        const start = roll(5) === 0 ? roll(1000) : 20 * runs.length + roll(60);
+        runs.push([start, start + 1 + roll(80)]);
+        addToolRun(task, runs.at(-1)!);
+        expect(task.toolMs).toBe(mergedIntervalMs(runs));
+      }
+      const { toolIntervals } = task;
+      expect(toolIntervals.every(([start], i) => i === 0 || start > toolIntervals[i - 1]![1])).toBe(
+        true,
+      );
+    }
   });
 });
 

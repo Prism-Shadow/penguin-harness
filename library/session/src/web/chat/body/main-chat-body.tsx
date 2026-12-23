@@ -137,6 +137,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     removeSession,
     replace,
     models,
+    readModelsAgain,
     parkedDraftId,
     draft,
     pageMachineId,
@@ -222,6 +223,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                   key={`draft:${projectId}:${parkedDraftId ?? location.key}`}
                   projectId={projectId}
                   models={models}
+                  onModelsNeeded={readModelsAgain}
                   {...(parkedDraftId !== null ? { draftId: parkedDraftId } : {})}
                   composerRef={composerRef}
                   onWorkspaceChange={onDraftWorkspace}

@@ -86,7 +86,8 @@ beforeEach(async () => {
     },
   );
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-    if (this === scroller.current)
+    // The scroller fills its frame, whose edges the stream reads.
+    if (this === scroller.current || this === scroller.current?.parentElement)
       return { ...box, height: box.bottom - box.top, width: 390 } as DOMRect;
     return { top: line(), bottom: line() + HEIGHT, height: HEIGHT, width: 390 } as DOMRect;
   });

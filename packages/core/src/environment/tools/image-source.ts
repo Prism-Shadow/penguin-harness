@@ -16,6 +16,7 @@
 import path from "node:path";
 import { describeFsError, errorCode, localFsPort } from "./fs-port.js";
 import type { FsPort } from "./fs-port.js";
+import { isHttpUrl } from "../../interfaces/tool-request.js";
 
 /**
  * Image size upper bound (bytes): errors out above this. Taken as the common denominator of
@@ -95,11 +96,6 @@ function describeUnsupportedBytes(buf: Buffer): string | null {
 /** Infers the mime type from a path / URL pathname's extension; returns null if it can't be inferred. */
 function imageMimeFromExt(p: string): string | null {
   return EXT_TO_MIME[path.extname(p).toLowerCase()] ?? null;
-}
-
-/** Whether a source is an http(s) URL — the only kind of source that is never a local path. */
-export function isHttpUrl(source: string): boolean {
-  return /^https?:\/\//i.test(source);
 }
 
 /**
