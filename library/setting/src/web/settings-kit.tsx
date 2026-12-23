@@ -1357,13 +1357,13 @@ export type RowIcon = KubaiIconComponent;
  * The row's tile: its line icon, or the caller's own mark (a plugin's icon). `tile={false}` stands
  * a mark that is a whole shape of its own, an avatar, on the card itself.
  */
-function RowMedia({
+export function RowMedia({
   icon,
   media,
   tile = true,
 }: {
   icon: RowIcon | undefined;
-  media: ReactNode;
+  media?: ReactNode;
   tile?: boolean | undefined;
 }) {
   if (!shown(media) && icon === undefined) return null;

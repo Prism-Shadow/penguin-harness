@@ -496,7 +496,7 @@ export const en: Strings = {
       "find.all": "Find in all areas",
       "approval.allow": "Allow the waiting step",
       "approval.deny": "Deny the waiting step",
-      undo: "Undo the last action",
+      "notice.undo": "Undo the last action",
       "sidebar.toggle": "Show or hide the sidebar",
       "dock.toggleRight": "Show or hide the right sidebar",
       "dock.toggleBottom": "Show or hide the bottom panel",
@@ -529,10 +529,10 @@ export const en: Strings = {
     resetAll: "Reset all",
     resetAllBody: (n: number): string =>
       n === 1 ? "Restore 1 shortcut to its default?" : `Restore ${n} shortcuts to their defaults?`,
-    conflictSame: (other: string): string =>
-      `Shares its shortcut with "${other}"; only the first in the list fires`,
+    conflictWins: (other: string): string => `Same keys as "${other}"`,
+    conflictLoses: (other: string): string => `Taken by "${other}"`,
     conflictShadowed: (other: string, surface: string): string =>
-      `In ${surface}, "${other}" takes this shortcut first`,
+      `Taken by "${other}" in ${surface}`,
     browserReserved:
       "The browser keeps this combination for itself; it only works in the desktop app",
     browserCommon:
@@ -765,6 +765,7 @@ export const en: Strings = {
       proxyForApp:
         "The server's own outbound requests use it, such as model calls and plugin downloads.",
       proxyForAgent: "Commands the Agents run get HTTP(S)_PROXY in their environment.",
+      proxyProbe: "Checks the saved settings: save an edited address first.",
       traceProject: "Lists only the Projects you own.",
       traceAgent: "The imported conversation belongs to this Agent.",
       traceFile: "A .jsonl file; the import starts as soon as you pick it.",
@@ -774,13 +775,25 @@ export const en: Strings = {
     },
     commandHints: {
       "palette.toggle": "Search and run any command, or jump to a page.",
-      "sessions.search": "Find a conversation among all of yours.",
+      "search.open": "Find chats, Agents, Workspace files or settings.",
+      "sessions.search": "Find a chat among all of yours.",
+      "chat.new": "Open an empty chat.",
       "find.open": "Find text in the area you are working in.",
       "find.all": "Find text in every area of the page at once.",
+      "sidebar.toggle": "Your chats and pages, on the left.",
+      "dock.toggleRight": "The tools to the right of a chat.",
+      "dock.toggleBottom": "The tools below a chat.",
+      "dock.closeTab": "Works while you are in a panel.",
+      "terminal.toggle": "The terminal of the chat you are in.",
+      "terminal.new": "Open one more terminal in this chat’s Workspace.",
+      "terminal.close": "End the terminal you are typing in. It asks first.",
+      "editor.save": "Save the file you are editing.",
+      "settings.open": "Appearance, keyboard, account and every other option.",
       "approval.allow": "Answers the approval whose buttons show the keys, even while you type.",
       "approval.deny": "Answers the approval whose buttons show the keys, even while you type.",
-      undo: "Works while a notice with Undo is showing.",
-    } as Partial<Record<string, string>>,
+      "notice.undo": "Works while a notice with Undo is showing.",
+    },
+    pluginOptions: "This plugin’s options.",
     open: "Open",
     chatCard: "Chats",
     closeToTrayNote:
@@ -905,18 +918,19 @@ export const en: Strings = {
     importTraceTooLarge: "The file exceeds the 14MB limit.",
     /** Admin-only sub-page (server-global); its explanation is disclosed at the pane heading. */
     proxyTitle: "Proxy options",
-    proxyInfo:
-      "Server-global; applies at once, no restart. The test checks the saved settings, so save an edited address before testing.",
+    proxyInfo: "Server-global; applies at once, no restart.",
     /** The two switches: the server's own outbound traffic / agent command subprocess environments. */
     proxyForApp: "Application uses the proxy",
     proxyForAgent: "Agent environment uses the proxy",
     /** The shared explicit proxy address (empty = follow the proxy environment variables). */
     proxyAddress: "Proxy address",
-    proxyAddressPlaceholder: "Empty = system proxy",
+    proxyAddressPlaceholder: "System proxy",
     /** Under the two switches while the address has unsaved edits: they act on the saved address. */
     saveProxyAddressFirst: "Save the proxy address first",
     /** Reachability test: the block's heading, and its button at rest and while probing. */
     proxyProbe: "Reachability test",
+    /** The row of its button: every provider listed under it is asked. */
+    proxyProbeAll: "All providers",
     proxyProbeRun: "Test",
     proxyProbeRunning: "Testing…",
     /** A provider answered: the latency IS the result, so this is the only visible text. */
@@ -2179,7 +2193,7 @@ export const en: Strings = {
     /** Nickname row: the field, and its length and blank-clears rule, disclosed by the "?" (user decision, 2026-10-03). */
     displayName: "Nickname",
     displayNameInfo: "1–32 characters; leave blank to clear",
-    displayNamePlaceholder: "Blank = username",
+    displayNamePlaceholder: "Username",
   },
 
   account: {

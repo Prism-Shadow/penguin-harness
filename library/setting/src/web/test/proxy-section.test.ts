@@ -11,6 +11,7 @@
  *   without asking.
  * - Save sends the address alone and shows it in the form the server stored; the page is clean.
  * - A rejected address stays on screen, unsaved, with the reason under the box.
+ * - The test is the page's last card: nothing stands under rows whose height the server decides.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
@@ -59,6 +60,15 @@ describe("the Proxy options page", () => {
     expect(server.puts()).toEqual([{ proxyForAgent: true }]);
     expect(switchNamed(FOR_AGENT).getAttribute("aria-checked")).toBe("true");
     expect(hasUnsaved()).toBe(false);
+  });
+
+  it("keeps the test last, so providers that come late push nothing away", async () => {
+    adminSettingsServer();
+    await mount(h(ProxySection, null, h("section", { id: "other-card" })));
+    const other = document.getElementById("other-card")!;
+    const probe = document.querySelector('[data-settings-anchor="proxy-probe"]')!;
+    const follows = Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(other.compareDocumentPosition(probe) & follows).toBe(follows);
   });
 
   it("puts a refused switch back and says why", async () => {

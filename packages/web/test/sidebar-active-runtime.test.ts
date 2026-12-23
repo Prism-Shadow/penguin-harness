@@ -74,7 +74,7 @@ vi.mock("@prismshadow/penguin-library-session/web/schedules", () => ({
   useSchedulesAcross: () => null,
 }));
 vi.mock("@prismshadow/penguin-library-workspace/web", () => ({ WorkspaceSelect: () => null }));
-vi.mock("../src/web-app/sidebar/user-menu", () => ({ UserMenu: () => null }));
+vi.mock("../src/web-app/sidebar/user-menu", () => ({ UserMenu: () => null, DOCS_URL: "/docs" }));
 const rows = { sessionEntries: [], marks: [], workspaceEntries: [] };
 const Full = sessionListDeps.provide(
   { drafts: {} as never, rows, useRowMarks: () => () => ({}) },
