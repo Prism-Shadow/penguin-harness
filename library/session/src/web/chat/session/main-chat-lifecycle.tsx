@@ -100,7 +100,6 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     deleted,
     missing,
     probeUnanswered,
-    wasOpen,
     routed,
     selected,
     stream,
@@ -507,7 +506,6 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     routeSessionId,
     deleted,
     missing,
-    wasOpen,
     unanswered: probeUnanswered !== null,
   });
   /** Asks again after a lookup that got no answer. */

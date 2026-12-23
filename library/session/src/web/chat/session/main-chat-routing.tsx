@@ -400,10 +400,6 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
       sessionId: routeSessionId,
       sentHere: cameAfterDelete(scope.location.state),
     };
-  const lastOpen = useRef<string | null>(null);
-  if (routed !== null) lastOpen.current = routed.sessionId;
-  /** The routed conversation was on screen here, whether or not it still is. */
-  const wasOpen = routeSessionId !== null && lastOpen.current === routeSessionId;
   /** The routed conversation is gone, and its page says so: what was typed in it stays with it. */
   const goneSessionId = routed === null && !draft && (deleted || missing) ? routeSessionId : null;
   /**
@@ -553,7 +549,6 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
     deleted,
     missing,
     probeUnanswered,
-    wasOpen,
     goneSessionId,
     /** A deletion sent the page to this conversation, not the person: its box waits for them. */
     sentHere: arrival.current.sentHere,
