@@ -433,6 +433,18 @@ test("after a queued message is sent at once the view goes on with its answer", 
       await page.keyboard.press("Enter");
       await expect(rows.filter({ hasText: words })).toBeVisible();
     }
+    // What the reader did elsewhere before it, without leaving the end, is over as well.
+    if (round === 0) {
+      const toggle = page.getByTestId("dock-toggle-right").first();
+      await toggle.click();
+      await page.waitForTimeout(600);
+      await toggle.click();
+      await page.waitForTimeout(600);
+    } else if (round === 1) {
+      await page.locator("[data-pane] .pk-prompt-input").getByRole("combobox").first().click();
+      await page.waitForTimeout(300);
+      await page.keyboard.press("Escape");
+    }
     await rows.first().getByRole("button", { name: "打断" }).click();
     await expect(rows).toHaveCount(0);
     await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
