@@ -54,8 +54,11 @@ export interface FileTreeProps<Row extends FileTreeRow> {
   loadingDirs?: ReadonlySet<string>;
   /** The folder a hovering drag would drop into, ringed while it is; null while nothing is dragged. */
   dropTargetDir?: string | null;
-  /** A row to bring into view; a new object scrolls again even for the same path. */
-  scrollTo?: { path: string } | null;
+  /**
+   * A row to bring into view; a new object scrolls again even for the same path. `focus`: the row
+   * of an entry that was renamed or moved, which takes the focus over from the one that has gone.
+   */
+  scrollTo?: { path: string; focus?: string } | null;
   /** The row a context menu is open on, marked while it is. */
   markedPath?: string | null;
   /** A row's tooltip, when it says more than the row shows (a size, an exact time). */
@@ -122,9 +125,13 @@ export function FileTree<Row extends FileTreeRow>({
         tree?.closest<HTMLElement>("[data-tree-scroll]")?.scrollTo({ top: 0 });
         return;
       }
-      tree
-        ?.querySelector<HTMLElement>(`[data-tree-path="${CSS.escape(scrollTo.path)}"]`)
-        ?.scrollIntoView({ block: "nearest" });
+      const rowOf = (path: string) =>
+        tree?.querySelector<HTMLElement>(`[data-tree-path="${CSS.escape(path)}"]`);
+      rowOf(scrollTo.path)?.scrollIntoView({ block: "nearest" });
+      if (scrollTo.focus === undefined) return;
+      const moved = rowOf(scrollTo.focus)?.closest<HTMLElement>('[role="treeitem"]');
+      // Until now on the tree, or on the page. A field the reader has gone to since keeps it.
+      if (moved && document.activeElement?.contains(moved)) moved.focus({ preventScroll: true });
     };
     if (typeof requestAnimationFrame !== "function") {
       run();

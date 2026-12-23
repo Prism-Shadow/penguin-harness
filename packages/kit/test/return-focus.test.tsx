@@ -17,6 +17,7 @@ import {
 } from "../src/components/dropdown-menu"
 import { Popover, PopoverContent, PopoverTrigger } from "../src/components/popover"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "../src/components/sheet"
+import { useFieldReturnFocus } from "../src/lib/return-focus"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -405,5 +406,95 @@ describe.each(Object.entries(KINDS))("the focus after a %s", (name, [Root, Conte
     })
     await settle()
     expect(document.activeElement).toBe(by("message"))
+  })
+})
+
+describe("the focus after a field in the page", () => {
+  function Field({ onClose }: { onClose: () => void }) {
+    useFieldReturnFocus()
+    return (
+      <input id="field" autoFocus onKeyDown={(event) => event.key === "Enter" && onClose()} />
+    )
+  }
+  let name = "Edit Tides"
+  let leave: () => void
+  function Page({ beside }: { beside: boolean }) {
+    const [editing, setEditing] = React.useState(false)
+    const [here, setHere] = React.useState(true)
+    setOpen = setEditing
+    leave = () => setHere(false)
+    const button = (
+      <button id="edit" disabled={editing} onClick={() => setEditing(true)}>
+        {name}
+      </button>
+    )
+    return (
+      <main>
+        <button id="older">Older</button>
+        <input id="message" />
+        {here && (
+          <ul id="list">
+            <li key="other">
+              <button>Edit Boats</button>
+            </li>
+            <li key={editing ? "field" : "row"}>
+              {(beside || !editing) && button}
+              {editing && <Field onClose={() => setEditing(false)} />}
+            </li>
+          </ul>
+        )}
+      </main>
+    )
+  }
+  const open = async (beside: boolean) => {
+    name = "Edit Tides"
+    await React.act(async () => root.render(<Page beside={beside} />))
+    await focus("older")
+    await focus("edit")
+    await React.act(async () => by("edit").click())
+    expect(document.activeElement).toBe(by("field"))
+  }
+  const close = () => React.act(async () => setOpen(false))
+
+  it.each([true, false])("is on the button that opened it (beside the field: %s)", async (beside) => {
+    await open(beside)
+    await close()
+    expect(document.activeElement).toBe(by("edit"))
+  })
+
+  it("rests on the list when the button has another name now", async () => {
+    await open(false)
+    name = "Edit Harbours"
+    await close()
+    expect(document.activeElement).toBe(by("list"))
+  })
+
+  it("stays with what has taken it since", async () => {
+    await open(false)
+    await React.act(async () => {
+      setOpen(false)
+      by("message").focus()
+    })
+    expect(document.activeElement).toBe(by("message"))
+  })
+
+  it("is on the page when the page around the field has changed", async () => {
+    await open(false)
+    await React.act(async () => leave())
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it("does not press the button with the key that closed the field", async () => {
+    await open(false)
+    const send = (type: string, repeat = false) => {
+      const key = new KeyboardEvent(type, { key: "Enter", repeat, bubbles: true, cancelable: true })
+      document.activeElement!.dispatchEvent(key)
+      return key.defaultPrevented
+    }
+    await React.act(async () => void send("keydown"))
+    expect(document.activeElement).toBe(by("edit"))
+    expect([send("keypress"), send("keydown", true), send("keypress", true)]).toEqual([true, true, true])
+    send("keyup")
+    expect([send("keydown"), send("keypress")], "pressed again").toEqual([false, false])
   })
 })

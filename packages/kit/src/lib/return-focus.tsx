@@ -78,20 +78,68 @@ function focusOn(el: HTMLElement, place: boolean) {
   return has
 }
 
-// The key that closed a window or a menu may still be held: its repeats run nothing where the focus
-// goes. The button there would open the same menu again, the message box would send.
+const KEY_EVENTS = ["keydown", "keypress", "keyup"] as const
+
+// The key that closed a window, a menu or a field may still be held, and its press is still on the
+// way: until it is let go it runs nothing where the focus goes. The button there would open the same
+// menu again, the message box would send.
 function dropHeldKey() {
   const heard = (event: KeyboardEvent) => {
-    if (event.type === "keydown" && event.repeat) {
+    if (event.type === "keypress" || event.repeat) {
       event.preventDefault()
       event.stopImmediatePropagation()
       return
     }
-    window.removeEventListener("keydown", heard, true)
-    window.removeEventListener("keyup", heard, true)
+    for (const type of KEY_EVENTS) window.removeEventListener(type, heard, true)
   }
-  window.addEventListener("keydown", heard, true)
-  window.addEventListener("keyup", heard, true)
+  for (const type of KEY_EVENTS) window.addEventListener(type, heard, true)
+}
+
+// What has taken the focus since keeps it.
+function taken(leaving?: Element | null) {
+  const at = document.activeElement
+  return at?.isConnected && at !== document.body && at !== resting && !leaving?.contains(at)
+}
+
+function back(from: Stand | null) {
+  const tried = new Set<Stand>()
+  for (let to = from; to && !tried.has(to); to = (to.popup && origins.get(to.popup)?.()) ?? null) {
+    if (to.path.some((el, i) => focusOn(el, i > 0))) return
+    tried.add(to)
+  }
+}
+
+const nameOf = (el: Element) => el.getAttribute("aria-label") ?? el.textContent?.trim()
+
+// The button that a field stood in for is drawn anew once the field has gone: the one of its name in
+// its place. With the whole page gone there is none.
+function backInPlace(from: Stand | null) {
+  const [was] = from?.path ?? []
+  if (taken() || !was) return
+  const place = from!.path.find((el) => el.isConnected)
+  if (!place || place.contains(document.querySelector("main"))) return
+  const buttons = place === was ? [] : [...place.querySelectorAll<HTMLElement>(was.tagName)]
+  const again = buttons.find((el) => nameOf(el) === nameOf(was))
+  if (!again || !focusOn(again, false)) back(from)
+}
+
+/**
+ * For a field that stands in the page, not in a window, and takes a button's place or opens beside
+ * it: once the component that calls this has gone, the focus is on that button again.
+ */
+function useFieldReturnFocus() {
+  const before = React.useRef<Stand | null>(null)
+  // Runs before React gives the field its `autoFocus`.
+  React.useInsertionEffect(() => {
+    before.current = present()
+  }, [])
+  React.useLayoutEffect(
+    () => () => {
+      dropHeldKey()
+      queueMicrotask(() => backInPlace(before.current))
+    },
+    []
+  )
 }
 
 // Where a dialog, sheet or drawer leaves the focus: with what had it before, from the moment the
@@ -106,23 +154,14 @@ function dropHeldKey() {
 function useReturnFocus(popup: React.RefObject<HTMLElement | null>) {
   const before = React.useRef<Stand | null>(null)
   const giveBack = React.useCallback(() => {
-    // A menu or a question opened from this window is in its portal.
     const el = popup.current
+    // A menu or a question opened from this window is in its portal.
     const portal = el?.closest(PORTAL)
     // After the commit: in it, the next window's field may get the focus.
     queueMicrotask(() => {
       // Asked also when a window's trigger is drawn anew while the window stays open.
       if (el?.isConnected && !el.hasAttribute("data-closed")) return
-      const at = document.activeElement
-      // What has taken the focus since keeps it.
-      if (at?.isConnected && at !== document.body && at !== resting && !portal?.contains(at)) return
-      const tried = new Set<Stand>()
-      let to = before.current
-      while (to && !tried.has(to)) {
-        if (to.path.some((el, i) => focusOn(el, i > 0))) return
-        tried.add(to)
-        to = (to.popup && origins.get(to.popup)?.()) ?? null
-      }
+      if (!taken(portal)) back(before.current)
     })
   }, [popup])
   return {
@@ -167,4 +206,13 @@ function WindowPopup({
   return <div {...props} />
 }
 
-export { dropHeldKey, origins, standOf, useReturnFocus, type Stand }
+export {
+  backInPlace,
+  dropHeldKey,
+  origins,
+  present,
+  standOf,
+  useFieldReturnFocus,
+  useReturnFocus,
+  type Stand,
+}

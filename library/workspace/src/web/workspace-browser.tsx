@@ -655,7 +655,7 @@ export function WorkspaceBrowser({
       mountPaintWaitersRef.current.push(resolve);
     });
   }, []);
-  const [scrollTo, setScrollTo] = useState<{ path: string } | null>(null);
+  const [scrollTo, setScrollTo] = useState<{ path: string; focus?: string } | null>(null);
   /** The search box's text. Deliberately not persisted: a search is a thing you are doing, not a setting. */
   const [query, setQuery] = useState("");
   /**
@@ -1301,7 +1301,7 @@ export function WorkspaceBrowser({
       unsavedDrafts.set(draftKey(scopeKey, next), text);
     }
     refreshAll();
-    void locate(selectedNext ?? to);
+    void locate(selectedNext ?? to, null, to);
   };
 
   const applyRename = async (): Promise<void> => {
@@ -1352,7 +1352,7 @@ export function WorkspaceBrowser({
    * listing predates it — then scrolls the row into view.
    */
   const locate = useCallback(
-    async (path: string, prefetchToken?: object | null) => {
+    async (path: string, prefetchToken?: object | null, focus?: string) => {
       setExpanded((s) => {
         const next = expandTo(s, path);
         return next.size === s.size ? s : next;
@@ -1365,7 +1365,7 @@ export function WorkspaceBrowser({
             : Promise.resolve(true),
         ),
       );
-      if (scopeKeyRef.current === scopeKey) setScrollTo({ path });
+      if (scopeKeyRef.current === scopeKey) setScrollTo({ path, focus });
     },
     [loadDir, scopeKey],
   );
