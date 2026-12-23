@@ -12,7 +12,7 @@
  *   each once, and no save after the last one.
  */
 import { describe, expect, it } from "vitest";
-import { hasArrived, joinText } from "../src/lib/account-sync/join-text";
+import { hasArrived, joinText, withShared } from "../src/lib/account-sync/join-text";
 
 const join = (was: string, theirs: string, mine: string) => joinText(was, theirs, mine).text;
 
@@ -271,5 +271,17 @@ describe("two devices that type at once", () => {
     for (const word of [...a.words, ...b.words]) {
       expect(account.split(word).length - 1, `${word} in ${JSON.stringify(account)}`).toBe(1);
     }
+  });
+});
+
+describe("two texts that already hold words of each other", () => {
+  const join = (was: string, theirs: string, mine: string) =>
+    joinText(withShared(was, theirs, mine), theirs, mine).text;
+
+  it("have them once, and keep apart what each side wrote with a common word in it", () => {
+    expect(join("so ", "so ant1 ant2 bee1", "so ant1 ant2 ant3")).toBe("so ant1 ant2 bee1\nant3");
+    expect(join("", "I like the grey cat", "see the big dog run now")).toBe(
+      "I like the grey cat\nsee the big dog run now",
+    );
   });
 });

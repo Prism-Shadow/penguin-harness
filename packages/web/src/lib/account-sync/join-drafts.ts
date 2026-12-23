@@ -7,8 +7,8 @@
  * reply's form answers. Their fields are values, and two halves of a value make none.
  */
 import type { DraftKind } from "@prismshadow/penguin-server/api";
-import { hasArrived, joinText, type Place } from "./join-text";
-import { bothVersions, versionsOf } from "./versions";
+import { hasArrived, joinText, withShared, type Place } from "./join-text";
+import { bothVersions, shareWrites, versionsOf } from "./versions";
 
 export type Fields = Record<string, unknown>;
 
@@ -44,7 +44,11 @@ export function joinBox(
   theirs: Fields,
   mine: Fields,
 ): { draft: Fields; place: Place } {
-  const { text, place } = joinText(textOf(was), textOf(theirs), textOf(mine));
+  const texts = [textOf(was), textOf(theirs), textOf(mine)] as const;
+  const from = shareWrites(versionsOf(was), versionsOf(theirs), versionsOf(mine))
+    ? withShared(...texts)
+    : texts[0];
+  const { text, place } = joinText(from, texts[1], texts[2]);
   // Named as it is there by now, for both send it under one name. One that was sent there has no
   // name any more: what is left here is another draft, and the box names it.
   const id = same(theirs.id, was.id) ? mine.id : theirs.id;

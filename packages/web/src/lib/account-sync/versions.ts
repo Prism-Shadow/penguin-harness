@@ -43,6 +43,10 @@ export function contains(a: Versions, b: Versions): boolean {
   );
 }
 
+/** Whether `a` and `b` hold a write in common that `was` did not. */
+export const shareWrites = (was: Versions = {}, a: Versions = {}, b: Versions = {}): boolean =>
+  Object.keys(a).some((page) => Math.min(a[page]!, b[page] ?? 0) > (was[page] ?? 0));
+
 /** One who writes drafts: each box of each page is its own. */
 export class Writer {
   private readonly name = randomHex(6);

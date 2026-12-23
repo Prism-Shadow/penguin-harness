@@ -225,6 +225,24 @@ export function commonWords(a: string, b: string): string {
 }
 
 /**
+ * `was` with what both sides have added to it since, for two texts that already hold words of each
+ * other: these are there once. A few words that both happen to use in what they wrote are not
+ * taken for that, or their sentences would come out in pieces.
+ */
+export function withShared(was: string, theirs: string, mine: string): string {
+  const countOf = (text: string) => tokensOf(text).filter((token) => token.trim() !== "").length;
+  const here = new Map(editsOf(was, mine).map((edit) => [`${edit.from} ${edit.to}`, edit]));
+  const shared = editsOf(was, theirs).flatMap((edit) => {
+    const my = here.get(`${edit.from} ${edit.to}`);
+    if (my === undefined) return [];
+    const put = commonWords(edit.put, my.put);
+    const fewest = Math.min(countOf(edit.put), countOf(my.put));
+    return put.trim() !== "" && countOf(put) * 3 >= fewest ? [{ ...edit, put }] : [];
+  });
+  return madeIn(was, 0, was.length, shared);
+}
+
+/**
  * Whether what `sent` had added to `was` stands in `now`, whole and at its place: whether that
  * save got through. The same letters elsewhere, or as a part of longer words, say nothing: words
  * that are taken for arrived and are not would be lost.

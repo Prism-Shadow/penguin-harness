@@ -13,7 +13,7 @@
  */
 import { emptiedOf } from "./cache";
 import { fieldsOf, joinBox, type Fields } from "./join-drafts";
-import { commonWords, joinText, type Place } from "./join-text";
+import { commonWords, type Place } from "./join-text";
 import { Writer, bothVersions, contains, versionsOf, type Versions } from "./versions";
 
 /** Where a box's draft is stored, as JSON text. Neither throws; a write can fail silently. */
@@ -79,11 +79,8 @@ export class BoxDraft<T extends { id?: string; text?: string; v?: Versions }> {
   private seenBy(theirs: T, versions: Versions | undefined): T {
     const now = this.states.at(-1)!.seen;
     if (versions !== undefined) {
-      const { seen } = this.states.findLast(({ v }) => contains(versions, v)) ?? this.states[0]!;
-      if (seen === now) return now;
-      // Words that both have by now came from one to the other, or to both from a third.
-      const [then, both] = [seen.text ?? "", commonWords(now.text ?? "", theirs.text ?? "")];
-      return { ...seen, text: joinText(commonWords(then, both), then, both).text };
+      const then = this.states.findLast(({ v }) => contains(versions, v)) ?? this.states[0]!;
+      return { ...then.seen, v: then.v };
     }
     // A page that knows of no versions may have written over words it never saw: what it lacks was
     // not taken away. An empty draft was sent or cleared, and so was one that has another name now.
@@ -109,7 +106,7 @@ export class BoxDraft<T extends { id?: string; text?: string; v?: Versions }> {
     const { draft, place } = joinBox(
       (isNew ? this.seenBy(theirs, named) : now.seen) as Fields,
       theirs as Fields,
-      mine as Fields,
+      { ...mine, v: now.v } as Fields,
     );
     const joined = draft as unknown as T;
     const text = joined.text ?? "";
