@@ -3,7 +3,7 @@
  * own look is in views/kit.css and in each view's file. Ink, lines and the accent are the site's.
  */
 .map {
-  --map-land: #fff;
+  --map-land: var(--site-canvas);
   --map-tile: #f6f7f9;
   --map-hover: #eef1f5;
   --map-line: #e2e5ea;
@@ -24,7 +24,6 @@
   line-height: 1.45;
 }
 :root.dark .map {
-  --map-land: #1c1c1c;
   --map-tile: #242424;
   --map-hover: #2c2c2c;
   --map-line: #2c2c2c;
@@ -98,6 +97,7 @@
   border-bottom: 1px solid var(--map-line);
 }
 .map-tabs ul {
+  position: relative;
   display: flex;
   gap: 0.25rem;
   overflow-x: auto;
@@ -551,10 +551,7 @@
     align-items: flex-start;
     padding: 0.5rem 0;
   }
-  /* A sheet from below; the chosen box can be scrolled clear of it. */
-  .map-body[data-panel] {
-    padding-bottom: 52dvh;
-  }
+  /* A sheet from below; the footer is high enough to scroll the last box clear of it. */
   .map-body[data-panel] .map-side {
     position: fixed;
     z-index: 20;

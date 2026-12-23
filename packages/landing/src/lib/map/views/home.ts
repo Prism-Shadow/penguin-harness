@@ -21,7 +21,11 @@ const HOMES: Readonly<Record<string, ViewId>> = {
   repositories: "ecosystem",
 };
 
+/** Areas the views of their contents do not name; Architecture has a layer for each. */
+const LAYERS: ReadonlySet<string> = new Set(["engine", "extensions"]);
+
 export function homeOf({ id }: Pick<NodeSummary, "id">): ViewId {
+  if (LAYERS.has(id)) return "architecture";
   const fits = Object.keys(HOMES).filter(
     (start) => id === start || id.startsWith(start.endsWith("/") ? start : `${start}/`),
   );

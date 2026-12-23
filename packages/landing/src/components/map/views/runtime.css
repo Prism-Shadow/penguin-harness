@@ -57,17 +57,21 @@
   padding: 0;
   background: none;
 }
+/* In the dark the ink is nearly white, and the frames would outshine what is in them. */
+:root.dark .rt-column {
+  --rt-frame: color-mix(in srgb, var(--tone-ink) 45%, transparent);
+}
 .rt-column > header {
   grid-column: 1 / -1;
   align-items: center;
   margin-bottom: 0.375rem;
   padding: 0.375rem 0.75rem;
-  border: 1.5px solid var(--tone-ink);
+  border: 1.5px solid var(--rt-frame, var(--tone-ink));
   border-radius: 4px;
 }
 .rt-column::before {
   grid-area: 2 / 1 / -1 / -1;
-  border: 1.5px solid var(--tone-ink);
+  border: 1.5px solid var(--rt-frame, var(--tone-ink));
   border-radius: 4px;
   content: "";
 }
@@ -183,6 +187,58 @@
 .rt-platforms {
   grid-area: 6 / 1;
   margin-bottom: 1rem;
+}
+
+/* Its lines run from one side to the other: here the panel may not lie over the diagram. */
+@media (min-width: 1000px) and (max-width: 1179px) {
+  .map-body[data-panel]:has(.mv-runtime) {
+    grid-template-columns: minmax(0, 1fr) 17.5rem;
+    gap: 1rem;
+  }
+  .map-body[data-panel]:has(.mv-runtime) .map-side {
+    position: static;
+    width: auto;
+  }
+  .map-body[data-panel]:has(.mv-runtime) .map-panel {
+    margin-top: 2.25rem;
+    box-shadow: none;
+  }
+  .map-body[data-panel] .rt {
+    grid-template-columns: 6.75rem minmax(0, 1fr) 9rem;
+    gap: 0 1.375rem;
+  }
+  .map-body[data-panel] .rt-clients > .rt-pieces {
+    padding-inline: 0.5rem;
+  }
+  .map-body[data-panel] .rt-host {
+    grid-template-columns: 4.25rem minmax(0, 1.9fr) minmax(0, 1fr);
+    column-gap: 0.75rem;
+  }
+  .map-body[data-panel] .rt-server {
+    margin-left: 0.5rem;
+  }
+  .map-body[data-panel] .rt-host > :is(.rt-tools, .rt-disk) {
+    margin-right: 0.5rem;
+  }
+  .map-body[data-panel] .rt-host .mv-layer {
+    padding-inline: 0.375rem;
+  }
+  .map-body[data-panel] .rt-project > .rt-pieces {
+    gap: 1rem;
+  }
+  .map-body[data-panel] .rt-piece {
+    padding-inline: 0.1875rem;
+  }
+  .map-body[data-panel] .rt-outside > .rt-models {
+    height: auto;
+    margin-inline: 0.5rem;
+  }
+  .map-body[data-panel] .rt-outside > :is(.rt-sources, .rt-machines, .rt-platforms) {
+    margin-inline: 0.5rem;
+  }
+  .map-body[data-panel] .rt-disk .rt-pieces {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 
 @media (max-width: 767px) {

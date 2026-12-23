@@ -54,6 +54,14 @@
   grid-auto-rows: 1fr;
 }
 
+@media (max-width: 1179px) {
+  .mv-parts .mv-boxes {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .mv-lower {
+    grid-template-columns: minmax(0, 1fr) 10rem;
+  }
+}
 @media (max-width: 767px) {
   .mv-architecture .mv-boxes {
     grid-template-columns: repeat(2, minmax(0, 1fr));

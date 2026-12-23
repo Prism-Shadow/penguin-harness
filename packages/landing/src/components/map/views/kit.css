@@ -91,6 +91,10 @@
 }
 
 /* ---------- Boxes ---------- */
+/* Clear of the bar over the page when it is brought into sight. */
+.mv [data-box] {
+  scroll-margin: 5rem 0 1.5rem;
+}
 .mv-boxes {
   display: flex;
   flex-wrap: wrap;
@@ -118,8 +122,6 @@
   line-height: 1.3;
   text-align: center;
   transition: opacity 150ms;
-  /* Clear of the bar over the page when it is brought into sight. */
-  scroll-margin: 5rem 0 1.5rem;
 }
 .mv-box:hover {
   border-color: var(--tone-ink);
@@ -298,9 +300,11 @@
 }
 
 @media (max-width: 767px) {
-  /* And of the sheet from below. */
   .mv-box {
     min-height: 2.5rem;
+  }
+  /* And of the sheet from below. */
+  .mv [data-box] {
     scroll-margin-bottom: 56dvh;
   }
 }

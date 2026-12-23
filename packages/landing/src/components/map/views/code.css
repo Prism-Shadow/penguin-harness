@@ -5,40 +5,22 @@
 }
 
 /* ---------- The four numbers ---------- */
-.mv-code-budgets {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.25rem 1.5rem;
-}
-.mv-code-budgets li {
+.mv-code-budgets,
+.mv-code-budgets ul {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0 0.5rem;
+  gap: 0 1.25rem;
 }
-.mv-code-budgets span {
+.mv-code-budgets {
   color: var(--map-muted);
 }
 .mv-code-budgets b {
+  color: var(--map-ink);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
-.mv-code-budgets i {
-  flex: 0 0 100%;
-  height: 3px;
-  margin-top: 0.25rem;
-  background: var(--map-line);
-}
-.mv-code-budgets i::before {
-  display: block;
-  width: calc(var(--share) * 100%);
-  height: 100%;
-  background: var(--map-muted);
-  content: "";
-}
-.mv-code-budgets [data-over] i::before {
-  background: #c5221f;
+.mv-code-budgets [data-over] b {
+  color: #c5221f;
 }
 
 /* ---------- The modules: large rounded blocks, the title over the middle ---------- */
@@ -234,9 +216,6 @@
 }
 
 @media (max-width: 760px) {
-  .mv-code-budgets {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .mv-code-modules > .mv-code-block {
     grid-column: 1 / -1;
   }

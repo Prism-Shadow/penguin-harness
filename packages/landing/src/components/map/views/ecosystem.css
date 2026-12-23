@@ -80,7 +80,7 @@
 .mv-ecosystem .mv-ecosystem-tile {
   flex-direction: column;
   gap: 0.1875rem;
-  padding: 0.125rem;
+  padding: 0.125rem 0.1875rem;
   border-color: var(--map-line-strong);
   border-radius: 2px;
   background: var(--map-land);
@@ -114,6 +114,15 @@
   height: 2.25rem;
 }
 
+@media (max-width: 1179px) {
+  .mv-ecosystem-band {
+    grid-template-columns: 1.75rem minmax(0, 1fr);
+  }
+  .mv-ecosystem-category .mv-boxes {
+    gap: 0.1875rem;
+    padding: 0.25rem;
+  }
+}
 @media (max-width: 760px) {
   .mv-ecosystem-anatomy .mv-layer {
     display: block;

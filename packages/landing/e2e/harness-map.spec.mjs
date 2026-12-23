@@ -102,6 +102,10 @@ test("an address opens the view that answers it", async ({ page }) => {
   await page.goto("/map/capabilities/");
   await expect(panel(page).getByRole("heading", { level: 2 })).toHaveText("Capabilities");
   await expect(box(page, "libraries/session")).toHaveCSS("opacity", "1");
+  // One far down its view is brought into sight, however late the rest of the view loads.
+  await page.goto("/map/rules/docs/runtime/");
+  await expect(panel(page).getByRole("heading", { level: 2 })).toBeVisible();
+  await expect(diagram(page).locator('[aria-pressed="true"]')).toBeInViewport();
   // A place that has gone leads to the nearest one that has not.
   await page.goto("/map/capabilities/chat/no-such-place/");
   await expect(page).toHaveURL(/\/map\/capabilities\/chat\/$/);
@@ -191,6 +195,41 @@ test("where the panel has no room of its own, it leaves the chosen box in sight"
   }
 });
 
+test("at 1024 the panel leaves both ends of a chosen flow in sight", async ({ page }) => {
+  await open(page, "/map/?view=runtime&at=install", { width: 1024, height: 768 });
+  const covered = await panel(page).evaluate((side) => {
+    const { left } = side.getBoundingClientRect();
+    return [...document.querySelectorAll('.mv [data-box]:not([data-state="away"])')]
+      .filter((one) => one.getBoundingClientRect().right > left)
+      .map((one) => one.dataset.box);
+  });
+  expect(covered).toEqual([]);
+  await expect(diagram(page).locator('[data-box]:not([data-state="away"])').first()).toBeVisible();
+});
+
+test("on a phone the open tab is in sight, and so is the box of an address", async ({ page }) => {
+  for (const url of ["/map/rules/defaults/approvals/", "/map/engine/task/approval/"]) {
+    await open(page, url, { width: 390, height: 844 });
+    const { left, right } = await page
+      .locator(".map-tabs [aria-current]")
+      .evaluate((tab) => tab.getBoundingClientRect().toJSON());
+    expect(left).toBeGreaterThanOrEqual(0);
+    expect(right).toBeLessThanOrEqual(390);
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const top = document.querySelector(".map-panel").getBoundingClientRect().top;
+          const chosen =
+            document.querySelector('.mv [aria-pressed="true"]') ??
+            [...document.querySelectorAll('.mv [data-box][data-state="near"]')].pop();
+          const box = chosen.getBoundingClientRect();
+          return box.height > 0 && box.top > 56 && box.bottom < top;
+        }),
+      )
+      .toBe(true);
+  }
+});
+
 /** Text of the open diagram that is cut off, leaves its box, or lies over other text or a line. */
 const untidy = (page) =>
   page.evaluate(() => {
@@ -225,6 +264,9 @@ const untidy = (page) =>
           rect.bottom > room.bottom + 1)
       )
         found.push(`leaves its box: ${text}`);
+      const box = parent.closest(".mv-box:not(.sq-message)")?.getBoundingClientRect();
+      if (box && (rect.left < box.left + 3 || rect.right > box.right - 3))
+        found.push(`touches the edge of its box: ${text}`);
       for (let at = parent; at !== root; at = at.parentElement)
         if (getComputedStyle(at).overflowX !== "visible" && at.scrollWidth > at.clientWidth + 1)
           found.push(`cut: ${text}`);
