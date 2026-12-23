@@ -21,6 +21,9 @@ import {
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
+  PageHeader,
+  PageHeaderContent,
+  PageHeaderTitle,
   Skeleton,
 } from "@prismshadow/penguin-kit";
 import { api, S, useDocumentTitle, failureNode } from "@prismshadow/penguin-web/internal";
@@ -68,6 +71,14 @@ export function HandbookPage() {
 
   return (
     <div ref={box} className="h-full min-h-0">
+      {/* The page's name, in the window's top row. A phone has no such row, and its bar names it. */}
+      <div hidden>
+        <PageHeader>
+          <PageHeaderContent>
+            <PageHeaderTitle>{S.nav.org.handbook}</PageHeaderTitle>
+          </PageHeaderContent>
+        </PageHeader>
+      </div>
       {dir === null ? (
         error !== null ? (
           <Empty>
