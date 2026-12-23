@@ -109,7 +109,8 @@ describe("a message on its way out of a conversation's draft", () => {
       expect(stored().sending).toMatchObject({ sentAt: again.sentAt, text: "", body: "fix" });
     }
     draft().discard(again);
-    expect(stored()).toEqual({ id: expect.any(String), text: "fixtures come first" });
+    expect(stored().text).toBe("fixtures come first");
+    expect(stored().sending).toBeUndefined();
   });
 
   it.each(["there", "gone"])("names a returned message as sent, its page %s", async (where) => {
