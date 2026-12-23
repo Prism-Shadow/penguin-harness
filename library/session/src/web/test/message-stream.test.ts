@@ -948,8 +948,9 @@ describe("MessageStream Activity reveal follow", () => {
       let scrollHeight = 2000;
       let clientHeight = 460;
       let top = 0;
+      let reads = 0;
       Object.defineProperties(el, {
-        scrollHeight: { configurable: true, get: () => scrollHeight },
+        scrollHeight: { configurable: true, get: () => (reads++, scrollHeight) },
         clientHeight: { configurable: true, get: () => clientHeight },
         scrollTop: {
           configurable: true,
@@ -965,9 +966,11 @@ describe("MessageStream Activity reveal follow", () => {
       document.dispatchEvent(new Event("pointerdown", { bubbles: true }));
 
       // Hide in <Activity>, then simulate browser clamping scrollTop during hide/reveal reflow.
+      reads = 0;
       await act(async () => {
         setMode?.("hidden");
       });
+      expect(reads, "a page that goes is not laid out once more").toBe(0);
       top = 1450;
       await act(async () => {
         setMode?.("visible");
