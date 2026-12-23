@@ -241,6 +241,39 @@ test("the list's icons stand on one line and grow with the text", async ({ page 
     expect(seen.xl[kind][0].width / seen.m[kind][0].width, kind).toBeCloseTo(1.25, 1);
 });
 
+test("App Center's name comes before its count", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openList(page, { lang: "en", textSize: "xl" });
+  // A new Project has models to add.
+  const count = sidebarOf(page).locator("[data-nav-count]");
+  await expect(count).toHaveText(/^\d+ (updates?|waiting)$/);
+  const box = await page.getByRole("separator").first().boundingBox();
+  await page.mouse.move(box.x + box.width / 2, 400);
+  await page.mouse.down();
+  const seen = [];
+  for (let width = 400; width >= 200; width -= 8) {
+    await page.mouse.move(width, 400);
+    await page.waitForTimeout(100);
+    seen.push(
+      await count.evaluate((el) => {
+        const item = el.closest('[data-sidebar="menu-item"]');
+        const { top } = el.getBoundingClientRect();
+        const name = [...item.querySelectorAll("span")].findLast(
+          (at) => at.textContent === "App Center",
+        );
+        return {
+          cut: name.scrollWidth > name.clientWidth,
+          shows: top < item.getBoundingClientRect().bottom - 6,
+        };
+      }),
+    );
+  }
+  await page.mouse.up();
+  expect(seen.filter(({ cut }) => cut)).toEqual([]);
+  expect(seen[0].shows, "with room").toBe(true);
+  expect(seen.at(-1).shows, "without").toBe(false);
+});
+
 test("a folder's path is read beside the sidebar", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await openList(page);
