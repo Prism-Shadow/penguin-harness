@@ -5,6 +5,7 @@
  * deletion that begins while that disposal runs waits for it. One that a reload replaced while
  * background work of its own still ran stays until what that work reports has been handed over,
  * and is the Session's own again when it was replaced for a model switch that is then refused.
+ * One with Trace records the disk refuses is not dropped: they are in its memory alone.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { userText, type AmspRecord } from "@prismshadow/penguin-core";
@@ -120,6 +121,35 @@ describe("a runtime dropped from the active table", () => {
     await settle();
 
     expect(disposed).toEqual([]);
+  });
+
+  it("stays loaded while the disk refuses its Trace, and is let go once that is saved", async () => {
+    let saved = false;
+    const row = sessionRow(uniqueSessionId());
+    sessions.insert(row);
+    manager.adopt(
+      row,
+      fakeSession(row.sessionId, {
+        unsavedTrace: () =>
+          saved ? null : { reason: "disk_full", since: "2026-12-23T00:00:00Z", records: 2 },
+        dispose: () => {
+          disposed.push("unsaved");
+        },
+      }),
+    );
+
+    manager.sweepIdle(Date.now() + 60 * 60 * 1000, 1);
+    manager.invalidateProjectRuntimes(row.projectId);
+    await manager.preload(row.sessionId);
+    await settle();
+    expect(disposed).toEqual([]);
+    expect(loads).toBe(0);
+
+    saved = true;
+    await manager.preload(row.sessionId);
+    await settle();
+    expect(disposed).toEqual(["unsaved"]);
+    expect(loads).toBe(1);
   });
 
   it("still hands over what its background work reports after a reload replaced it", async () => {
