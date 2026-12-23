@@ -68,6 +68,8 @@ const COMMANDS = [
   "chat.new",
   "find.open",
   "find.all",
+  "approval.allow",
+  "approval.deny",
   "sidebar.toggle",
   "dock.toggleRight",
   "dock.toggleBottom",

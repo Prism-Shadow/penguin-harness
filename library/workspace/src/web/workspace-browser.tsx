@@ -269,7 +269,7 @@ function withStorageShim(html: string): string {
 interface Preview {
   path: string;
   name: string;
-  kind: "text" | "md" | "image" | "html" | "pdf" | "video" | "audio" | "unsupported";
+  kind: "text" | "md" | "image" | "html" | "pdf" | "video" | "audio" | "unsupported" | "gone";
   /** Content for kind=text/md/html (may be truncated). */
   content?: string;
   truncated?: boolean;
@@ -966,7 +966,13 @@ export function WorkspaceBrowser({
   const previewPath = useCallback(
     async (
       filePath: string,
-      opts?: { refresh?: boolean; preserveRichView?: boolean; prefetchToken?: object | null },
+      opts?: {
+        refresh?: boolean;
+        preserveRichView?: boolean;
+        prefetchToken?: object | null;
+        /** Kept from an earlier visit, so it may be gone: asked first, where nothing is read here. */
+        kept?: boolean;
+      },
     ) => {
       const refresh = opts?.refresh === true;
       const preserveRichView = refresh || opts?.preserveRichView === true;
@@ -1000,6 +1006,13 @@ export function WorkspaceBrowser({
       if (byUrl && reachRef.current.reading !== null) {
         discardPrefetchToken(prefetchToken);
         return;
+      }
+      if (byUrl && opts?.kept) {
+        const res = await fetch(files.fileUrl(filePath), { method: "HEAD" }).catch(() => null);
+        if (res?.status === 404) {
+          present({ path: filePath, name, kind: "gone", nonce });
+          return;
+        }
       }
       // Video and audio stream into the browser's player from the content URL: nothing is read
       // here, so a long recording is never pulled into the page to be looked at.
@@ -1085,8 +1098,10 @@ export function WorkspaceBrowser({
         if (reachRef.current.caught(err)) return;
         reachRef.current.answered();
         // A re-read that fails (the Agent deleted the file mid-turn, a blip) keeps the
-        // preview the user is looking at; only a fresh open reports it as unsupported.
-        if (!refresh) present({ path: filePath, name, kind: "unsupported", nonce });
+        // preview the user is looking at; only a fresh open reports it.
+        if (refresh) return;
+        const gone = err instanceof ApiError && err.code === "path_not_found";
+        present({ path: filePath, name, kind: gone ? "gone" : "unsupported", nonce });
       }
     },
     [scopeKey, files, waitForMountPaint],
@@ -1494,7 +1509,11 @@ export function WorkspaceBrowser({
     }
     pending.selectedPath = null;
     if (previewRef.current?.path !== savedPath) {
-      void previewPath(savedPath, { preserveRichView: true, prefetchToken: openRequest });
+      void previewPath(savedPath, {
+        preserveRichView: true,
+        prefetchToken: openRequest,
+        kept: true,
+      });
     } else if (openRequest && openRequest.path === savedPath) {
       discardPrefetchToken(openRequest);
     }
@@ -2465,7 +2484,7 @@ export function WorkspaceBrowser({
   );
 
   /** An HTML file, which also opens as a page of its own in a new tab. */
-  const htmlFile = preview !== null && /\.html?$/i.test(preview.name);
+  const htmlFile = preview !== null && preview.kind !== "gone" && /\.html?$/i.test(preview.name);
 
   /**
    * What acts on the text on screen (wrap, copy, open the page): the leading part of the path
@@ -2688,7 +2707,10 @@ export function WorkspaceBrowser({
         truncatedNote,
       };
     }
-    return { kind: "unsupported", message: S.files.previewUnsupported };
+    return {
+      kind: "unsupported",
+      message: p.kind === "gone" ? S.files.previewGone : S.files.previewUnsupported,
+    };
   };
 
   /**
@@ -2737,29 +2759,31 @@ export function WorkspaceBrowser({
         )}
         {richToggle}
         {/* Where a narrow bar has no room for them all, these take the next line together. */}
-        <FilesActionGroup className={editingShown && !isShellWindow ? reservedSlot : undefined}>
-          {editButton}
-          <FilesAction
-            label={S.files.download}
-            onClick={() => downloadFile(preview.path)}
-            // In the editor it would fetch the file on disk, not the draft: a slot like the others
-            // there, which a narrow bar gives up to the draft's words.
-            className={editingShown ? reservedSlot : undefined}
-          >
-            <DownloadIcon />
-          </FilesAction>
-          {isShellWindow && (
+        {preview.kind !== "gone" && (
+          <FilesActionGroup className={editingShown && !isShellWindow ? reservedSlot : undefined}>
+            {editButton}
             <FilesAction
-              label={S.files.revealInFolder}
-              onClick={() => void revealInFolder(preview.path)}
+              label={S.files.download}
+              onClick={() => downloadFile(preview.path)}
+              // In the editor it would fetch the file on disk, not the draft: a slot like the others
+              // there, which a narrow bar gives up to the draft's words.
+              className={editingShown ? reservedSlot : undefined}
             >
-              <FolderOpenIcon />
+              <DownloadIcon />
             </FilesAction>
-          )}
-          {preview.kind === "md" && (
-            <ReaderFind reader={reader} className={editingShown ? reservedSlot : undefined} />
-          )}
-        </FilesActionGroup>
+            {isShellWindow && (
+              <FilesAction
+                label={S.files.revealInFolder}
+                onClick={() => void revealInFolder(preview.path)}
+              >
+                <FolderOpenIcon />
+              </FilesAction>
+            )}
+            {preview.kind === "md" && (
+              <ReaderFind reader={reader} className={editingShown ? reservedSlot : undefined} />
+            )}
+          </FilesActionGroup>
+        )}
       </>
     );
 
