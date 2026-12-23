@@ -60,7 +60,8 @@ function partsOfPage(STILL) {
     for (const run of document.getAnimations()) {
       if (kept?.has(run)) continue;
       const { endTime } = run.effect.getComputedTiming();
-      if (endTime === Infinity || !run.effect.target?.closest(".ui-shell")) continue;
+      // What spins has no end, and what goes with a scroller has its own clock.
+      if (!Number.isFinite(endTime) || !run.effect.target?.closest(".ui-shell")) continue;
       run.pause();
       run.currentTime = endTime * at;
     }
@@ -205,7 +206,8 @@ function partsOfPage(STILL) {
       }
       // What has no room at the end either (a figure of a reply's line) goes at once.
       if (away.length > 0) {
-        await this.at(1);
+        // Just before its end: a transition that has arrived is gone, and cannot be held again.
+        await this.at(0.9999);
         for (const el of away) if (shownOf(el) > STILL) off.push(`${nameOf(el)} is cut away`);
         await this.at(0);
       }
