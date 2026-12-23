@@ -122,7 +122,9 @@ describe("background choices", () => {
     const store = storedPicture();
     const page = await render();
     await click(choice(S.settings.background.builtin.dunes));
-    await waitFor(() => wallpaper()?.style.backgroundImage.includes("/backgrounds/dunes.webp"));
+    await waitFor(
+      () => wallpaper()?.style.backgroundImage.includes("/backgrounds/dunes.webp") === true,
+    );
     expect(store.getItem(BACKGROUND_IMAGE_KEY)).toBe(picture);
     await page.unmount();
     await render();
