@@ -119,8 +119,11 @@ export function regrid(
     if (old.columns === cells.columns || !old.even || !cells.even) continue;
     const origin = placeOf(grid);
     /** The copy of what stood at `from`, laid out at `to`, where its cell is now. */
-    const copy = (el: HTMLElement, from: Place, to: { x: number; y: number }) => {
+    const copy = (el: HTMLElement, from: Place, to: { x: number; y: number }, width?: number) => {
       const left = el.cloneNode(true) as HTMLElement;
+      // It has the width of the cells now, so its card grows or shrinks as the one under it does.
+      const card = before.get(el.firstElementChild as HTMLElement);
+      if (card !== undefined) before.set(left.firstElementChild as HTMLElement, card);
       for (const named of [left, ...left.querySelectorAll("[id]")]) named.removeAttribute("id");
       left.inert = true;
       left.setAttribute(COPY, "");
@@ -129,7 +132,7 @@ export function regrid(
         // Once it has faded, until everything is let go of.
         opacity: "0",
         margin: `${to.y - origin.y}px 0 0 ${to.x - origin.x}px`,
-        width: `${from.width}px`,
+        width: `${width ?? from.width}px`,
         height: `${from.height}px`,
       });
       made.push(left);
@@ -163,7 +166,7 @@ export function regrid(
       const comes = to[0]! >= old.columns || was[to[1]! * old.columns + to[0]!] === undefined;
       const on = from[0]! < cells.columns ? items[from[1]! * cells.columns + from[0]!] : undefined;
       if (stood !== undefined) {
-        const left = copy(el, stood, cells.at(from[0]!, from[1]!));
+        const left = copy(el, stood, cells.at(from[0]!, from[1]!), now[0]!.width);
         copies.set(left, { of: el, on, comes });
         fades.push({ el: left, from: shown.card, to: 0, begin: 1, end: LATE });
         shift(el, cell.x - stood.x, cell.y - stood.y);
