@@ -2108,6 +2108,8 @@ export const en: Strings = {
     prev: "Previous match",
     close: "Close",
     caseSensitive: "Match case",
+    /** The menu a short bar keeps its rarer controls in. */
+    options: "Find options",
     /** Counter line when the query matches nothing. */
     noResults: "No results",
     regionConversation: "Conversation",

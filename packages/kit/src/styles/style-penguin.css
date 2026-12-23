@@ -2305,7 +2305,7 @@
   }
 
   .pk-sidebar-rail {
-    @apply hover:after:bg-sidebar-border;
+    @apply hover:after:bg-ring/60;
   }
 
   /* Beside variant="inset" the main column is the sheet on the chrome, as AppShell's
