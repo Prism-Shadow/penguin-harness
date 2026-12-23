@@ -45,6 +45,9 @@ export const OWNER_SEES = [
   {
     spec: "page-fold",
     breaks: "Something on the page jumps or is gone for a moment while the sidebar folds",
+    // The start page of the right panel, App Center, an Agent, Usage and a company's calendar still
+    // lose or move a part for a frame at some widths.
+    known: [{ title: "nothing on a page jumps as the sidebar folds", branch: "kit/fold-in-sight" }],
   },
   {
     spec: "fold-icons",
@@ -71,6 +74,12 @@ export const OWNER_SEES = [
   {
     spec: "context-menus",
     breaks: "A right-click menu or its keys do the wrong thing, or nothing",
+    known: [
+      {
+        title: "words typed at once after New chat in a folder's menu",
+        branch: "kit/typing-presses-nothing",
+      },
+    ],
   },
   // The message box.
   { spec: "composer-box", breaks: "The message box jumps, or loses the keyboard or typed text" },
