@@ -412,9 +412,9 @@ export function NoticeLine({
 }
 
 /**
- * A sentence whose seconds count down ("Retrying in 12s"): the seconds keep the width they started
- * with, so the words after them do not move as they shrink, and the sentence is not announced on
- * every tick.
+ * A sentence whose seconds count down ("Retrying in 12s"). From 10 to 9 its last words close up:
+ * room kept beside the figure would read as a hole. The digit's room goes to the sentence's end
+ * instead, so the presses after it do not move. It is not announced on every tick.
  */
 export function CountdownText({
   sentence,
@@ -426,9 +426,8 @@ export function CountdownText({
   /** The wait being counted (its end). */
   wait: number;
 }) {
-  // The sentence around the kit's Countdown: the seconds tick inside it, held at the width of
-  // the first reading so the words after them do not move. Their place is asked for with a number
-  // no sentence holds otherwise: the count of attempts beside them may read the same.
+  // The sentence around the kit's Countdown: the seconds tick inside it. Their place is asked for
+  // with a number no sentence holds otherwise: the count of attempts beside them may read the same.
   const [before = "", after] = sentence(NaN).split("NaN");
   const [digits] = useState(() => String(seconds).length);
   const said = sentence(seconds);
@@ -439,13 +438,18 @@ export function CountdownText({
         {said}
       </span>
     );
+  const spare = digits - String(seconds).length;
   return (
-    <span data-retry-countdown="" aria-live="off">
+    <span
+      data-retry-countdown=""
+      aria-live="off"
+      style={spare > 0 ? { paddingInlineEnd: `${spare}ch` } : undefined}
+    >
       {before}
       <Countdown
         to={wait}
         format={(ms) => String(Math.ceil(ms / 1000))}
-        style={{ minWidth: `${digits}ch` }}
+        style={{ minWidth: 0 }}
       />
       {after}
     </span>
