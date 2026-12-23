@@ -10,6 +10,6 @@ A server that ended between creating a Trace file and writing its first record l
 
 ## Details
 
-- The conversation goes on from the Trace file before it. Without one, it starts afresh under the same id, in the file that was left.
-- The same holds for a file whose first line was cut off, and for one whose `session_meta` a full disk refused until the server ended. Messages saved behind that gap are still shown, and the conversation goes on from before them.
+- The conversation goes on from the Trace file before it. Without one, it starts afresh under the same id, in the file that was left. A subagent's own conversation can't start afresh and is still refused then.
+- The same holds for a file whose first line was cut off, and for one that lacks its `session_meta` because a full disk refused it until the server ended. Messages saved behind that gap are still shown, and the conversation goes on from before them.
 - Conversations that are already in this state work again, also those in which another version of the server has since closed the open Task in the empty file.

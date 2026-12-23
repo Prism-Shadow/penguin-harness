@@ -51,7 +51,6 @@ import {
   lastCompletedReply,
 } from "../engine/compaction-carry.js";
 import { replaceInputImages } from "../engine/rejected-images.js";
-import { isRecordUnsaved } from "../interfaces/record-unsaved.js";
 import { parseTraceFileName } from "./file-name.js";
 import type {
   CompactionBeginPayload,
@@ -267,21 +266,21 @@ export async function listTraceFiles(
 }
 
 /**
- * Whether a context has begun in a Trace file. None has when the process that created the file
- * ended before the first record was in: the file is empty or ends within its first line. It may
- * also hold the close of the Task that was open then, which older servers wrote there. Or the disk
- * refused the `session_meta`, and the file begins with the mark that keeps its place: the records
- * behind it are shown, but no context can go on from them. A file that cannot be read counts as
- * one that has: its reader says why.
+ * Whether a context has begun in a Trace file, which its `session_meta` says. That is not there when
+ * the process that created the file ended before the first record was in (the file is empty or ends
+ * within its first line), or when the disk refused it. What else the file holds is shown, and no
+ * context can go on from it: the close of the Task that was open then, which older servers wrote
+ * there, or records behind the gap. A file that cannot be read counts as one that has a context:
+ * its reader says why.
  */
 export async function holdsContext(path: string): Promise<boolean> {
   let rest = "";
-  let unsaved = false;
   const begins = (line: string): boolean => {
-    const record = contextRecord(line);
-    if (record === null) return false;
-    if (isRecordUnsaved(record)) unsaved = true;
-    return !unsaved || isSessionMeta(record);
+    try {
+      return isSessionMeta(JSON.parse(line) as AmspRecord);
+    } catch {
+      return false;
+    }
   };
   try {
     for await (const chunk of createReadStream(path, "utf8")) {
@@ -292,17 +291,6 @@ export async function holdsContext(path: string): Promise<boolean> {
     return begins(rest);
   } catch {
     return true;
-  }
-}
-
-/** The record on a line; null for a line that is none, and for the two records that close a Task. */
-function contextRecord(line: string): AmspRecord | null {
-  try {
-    const record = JSON.parse(line) as AmspRecord;
-    const { type } = record.payload as { type?: string };
-    return isEventMessage(record) && (type === "abort" || type === "task_end") ? null : record;
-  } catch {
-    return null;
   }
 }
 

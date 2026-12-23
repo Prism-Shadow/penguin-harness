@@ -263,6 +263,11 @@ describe("agent.resumeSession", () => {
     ["closed though nothing was in it", close],
     ["cut off in its first line and then closed", `{"type":"session_me\n${close}`],
     ["without its session_meta, which the disk refused", `${unsaved}${JSON.stringify(late)}\n`],
+    ["without its session_meta, with no room for a mark", `${JSON.stringify(late)}\n`],
+    [
+      "cut off in its first line, with more behind it",
+      `{"type":"session_me\n${JSON.stringify(late)}\n`,
+    ],
   ])("passes over a file that is %s", async (_, content) => {
     const agent = await createAgent({});
     const first = await writeTraceFile(tmpRoot, SID, [
