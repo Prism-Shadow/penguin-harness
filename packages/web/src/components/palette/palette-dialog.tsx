@@ -47,24 +47,34 @@ import {
   EmptyMedia,
   EmptyTitle,
   Kbd,
+  Spinner,
   useScrollFade,
 } from "@prismshadow/penguin-kit";
 import { HistoryIcon, SearchIcon } from "kubai-icons-react/line";
 import { LineIcon } from "../ui/group-list";
 import { S } from "../../lib/strings";
-import { currentPlatform } from "../../lib/shortcuts/platform";
 import { commandKeyHeld, modHeld } from "../../lib/shortcuts/mod-held";
+import type { Chord } from "../../lib/shortcuts/types";
 import { afterPaint } from "../../lib/palette/frames";
-import { arrangeSections, type StandingRow } from "../../lib/palette/palette-arrange";
+import { arrangeSections, listedOf, type SourceRows } from "../../lib/palette/palette-arrange";
 import {
   closePalette,
+  dismissPalette,
   hostPaletteField,
   paletteGone,
   paletteState,
   paletteTrigger,
   usePaletteState,
 } from "../../lib/palette/palette-store";
-import { layOut, type PaletteEntry, type PaletteMove } from "../../lib/palette/palette-view";
+import {
+  HEADING_REM,
+  LIST_PAD_REM,
+  layOut,
+  rowHeight,
+  rowsIn,
+  type PaletteEntry,
+  type PaletteMove,
+} from "../../lib/palette/palette-view";
 import { forgetQuery, readRecentQueries, rememberQuery } from "../../lib/palette/recent-queries";
 import {
   PALETTE_TABS,
@@ -75,7 +85,9 @@ import {
   type PaletteSourceResult,
   type PaletteTab,
 } from "../../lib/palette/palette-types";
-import { PaletteRows, type PaletteListHandle } from "./palette-rows";
+import { useCoarsePointer } from "../../lib/use-coarse-pointer";
+import { ChordKbd } from "../ui/chord-kbd";
+import { FULL_ROOM_REM, PaletteRows, type PaletteListHandle } from "./palette-rows";
 
 /** Rows per group: a few of each source in All, the whole answer (to a bound) on a source's own tab. */
 const ALL_RECENT_ROWS = 3;
@@ -83,8 +95,12 @@ const ALL_RESULT_ROWS = 5;
 const TAB_ROWS = 50;
 /** Recent searches offered: the list is for things to open, and these stand among them. */
 const RECENT_QUERY_ROWS = 2;
+/** Their group's name among the sections. */
+const RECENT_QUERIES = "recent-queries";
 /** How long typing pauses before the new count is announced. */
 const ANNOUNCE_DELAY_MS = 600;
+/** How long the list may stand empty before a line in it says that the search goes on. */
+const SEARCHING_DELAY_MS = 300;
 
 const NO_ITEMS: readonly PaletteItem[] = [];
 const RECENT_QUERY_MARK = <LineIcon icon={HistoryIcon} />;
@@ -188,11 +204,14 @@ export function PaletteDialog({
     ),
     [opening, tab, query, sources, place, placePicker, userId, onResultsCommit],
   );
+  // While it fades it is the panel it was, wherever the app goes meanwhile.
+  const [shown, setShown] = useState(panel);
+  if (open && shown !== panel) setShown(panel);
   return (
     <CommandDialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) closePalette();
+        if (!next) dismissPalette();
       }}
       onOpenChangeComplete={(next: boolean) => {
         // The panel is told of its close before it leaves the page: a frame later it has.
@@ -206,7 +225,7 @@ export function PaletteDialog({
       // with no scale or travel, and only a fade under reduced motion.
       className="top-[max(1rem,12dvh)] max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-none gap-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:max-w-[53rem]"
     >
-      {panel}
+      {open ? panel : shown}
     </CommandDialog>
   );
 }
@@ -217,7 +236,7 @@ interface PanelLink {
   run: (item: PaletteItem, second: boolean) => void;
   /** What Enter does with no row to open: a tab without finds leads to All. */
   instead: (() => void) | undefined;
-  /** No answer still on its way can put another row first. */
+  /** Whether there is a first row is known: no answer still on its way can bring one. */
   certain: boolean;
 }
 
@@ -257,8 +276,11 @@ const LIST_BOX = "h-[min(26rem,calc(100dvh-16rem))] overflow-x-hidden overflow-y
  * out by the room it keeps inside.
  */
 const FIELD_BOX = "flex h-12 shrink-0 items-center gap-3 border-b border-border ps-4.5 pe-5";
-const META_BOX = "flex min-h-10 items-center gap-3 px-5 py-1.5 text-xs text-muted-foreground";
-const FOOT_BOX = "flex h-12 items-center gap-3 border-t border-border ps-2.5 pe-5";
+// Under a finger what can be pressed is 44 pixels high, at every text size.
+const META_BOX =
+  "flex min-h-10 items-center gap-3 px-5 py-1.5 text-xs text-muted-foreground pointer-coarse:min-h-[max(2.75rem,44px)] pointer-coarse:py-0";
+const FOOT_BOX =
+  "flex h-12 items-center gap-3 border-t border-border ps-2.5 pe-5 pointer-coarse:h-[max(3.25rem,52px)]";
 
 /** Held for a chord, they say nothing on their own. */
 const MODIFIERS: ReadonlySet<string> = new Set(["Shift", "Control", "Alt", "Meta"]);
@@ -300,7 +322,8 @@ function PalettePanel({
   );
   const [text, setText] = useState(initialQuery);
   const [placeOpen, setPlaceOpen] = useState(false);
-  const wide = useWide();
+  const wide = useWindowAtLeast(WIDE_PX);
+  const roomy = useWindowAtLeast(Math.max(WIDE_PX, PLACEHOLDER_REM * pixelsPerRem()));
   const inputRef = useRef<HTMLInputElement | null>(null);
   const list = useRef<PaletteListHandle | null>(null);
   const link = useRef<PanelLink | null>(null);
@@ -333,8 +356,8 @@ function PalettePanel({
     waiting.current?.();
     waiting.current = afterPaint(() => ask(false));
   }, [ask]);
-  /** Whether results are due in this frame. */
-  const due = useCallback(() => waiting.current !== null, []);
+  /** Whether what the list still has to write is for nothing: results are due, or it closes. */
+  const due = useCallback(() => waiting.current !== null || !paletteState().open, []);
   /**
    * A key acts on the list: it must be the list of what is typed, whatever the frame costs.
    * Returns whether the key was ahead of the list on screen.
@@ -348,34 +371,36 @@ function PalettePanel({
   };
 
   /**
-   * An Enter pressed before the row it means could be seen. It opens the first row once no answer
-   * can put another before it and it has been drawn: never a row the reader did not have before
-   * them. Until then the best find still takes the first place. Whatever the reader does next
-   * calls it off: typing on, another key, a press of the pointer, closing.
+   * An Enter pressed before there was a row it could mean. It opens the first row of what is typed
+   * once that is lit and has been drawn, whatever other sources still owe: a row on the screen
+   * keeps its place, and it is what opens. While there is none, each answer is looked at again.
+   * Whatever the reader does next calls it off: typing on, another key, a press of the pointer,
+   * closing.
    */
   const early = useRef<{ second: boolean } | null>(null);
   const openEarly = useCallback(() => {
     const press = early.current;
-    if (press === null || link.current?.certain !== true) return;
+    if (press === null) return;
+    let lit: string | undefined;
     let stop: () => void;
     const open = () => {
-      if (early.current !== press || link.current?.certain !== true) return;
+      if (early.current !== press) return;
       const item = paletteState().open ? list.current?.first() : null;
-      if (item === undefined) {
+      if (item === null && link.current?.certain !== true) return;
+      // Lit in a frame to come, or since the last one was drawn.
+      if (item === undefined || (item !== null && item.id !== lit)) {
+        lit = item?.id;
         stop = afterPaint(open);
         return;
       }
       early.current = null;
-      if (item !== null) link.current.run(item, press.second && item.secondary !== undefined);
+      if (item !== null) link.current?.run(item, press.second && item.secondary !== undefined);
     };
     stop = afterPaint(open);
     return () => stop();
   }, []);
-  /** The rows that keep their place. None while an Enter waits: it asked for the best find. */
-  const standing = useCallback(
-    (key: string) => (early.current === null ? list.current?.standing(key) : undefined),
-    [],
-  );
+  /** What keeps its place. */
+  const standing = useCallback((key: string) => list.current?.standing(key), []);
   useEffect(() => {
     const callOff = () => {
       early.current = null;
@@ -524,9 +549,6 @@ function PalettePanel({
     second.hidden = label === "";
     const words = second.querySelector("[data-palette-secondary-label]");
     if (words !== null && words.textContent !== label) words.textContent = label;
-    // One hint at a time: the row's own takes the place of the tabs' key, which never changes.
-    const tabs = hints.querySelector<HTMLElement>("[data-palette-tab-hint]");
-    if (tabs !== null) tabs.hidden = label !== "";
   }, []);
 
   const picker = useMemo(
@@ -556,7 +578,8 @@ function PalettePanel({
         <span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
           <SearchIcon aria-hidden size={18} strokeWidth={1.5} trigger="none" />
         </span>
-        {/* kit-native: the kit's CommandInput keeps cmdk's text and highlight; the panel has its own */}
+        {/* ui-allow raw-control: the kit's CommandInput keeps cmdk's text and highlight; the panel has its own */}
+        {/* ui-allow focus-hidden: the palette's one stop, focused for as long as it is open; the caret is in it */}
         <input
           ref={inputRef}
           // The kit's search dialog opens on the field it finds by this name.
@@ -568,7 +591,7 @@ function PalettePanel({
           }}
           onKeyDown={onKeyDown}
           type="text"
-          // kit-native: names the lit one of palette-rows.tsx's rows, which are not all mounted
+          // Names the lit one of palette-rows.tsx's rows, which are not all mounted
           role="combobox"
           aria-expanded
           aria-controls={listId}
@@ -580,7 +603,7 @@ function PalettePanel({
           autoCorrect="off"
           spellCheck={false}
           placeholder={
-            (wide ? S.commandPalette.placeholder : S.commandPalette.placeholderShort)[tab]
+            (roomy ? S.commandPalette.placeholder : S.commandPalette.placeholderShort)[tab]
           }
           className="h-full min-w-0 flex-1 bg-transparent text-sm outline-hidden placeholder:text-muted-foreground"
         />
@@ -625,7 +648,9 @@ function useAnswers(
   const last = useRef(new Map<string, PaletteQuery>());
   const answers = new Map<string, PaletteSourceResult>();
   for (const source of sources) {
-    const asked = query.tab === "all" || source.tab === query.tab;
+    const asked =
+      (query.tab === "all" || source.tab === query.tab) &&
+      !(source.recentOnly === true && query.text !== "");
     if (asked) last.current.set(source.id, query);
     // A hook, called once per source in a fixed order: the key above starts a new instance
     // whenever the set of sources changes.
@@ -642,6 +667,17 @@ function useAnswers(
     );
   }
   return answers;
+}
+
+/** The sources without the items one before them lists already: a row stands in one group. */
+function listedOnce(sources: readonly SourceRows[], perSource: number): SourceRows[] {
+  const taken = new Set<string>();
+  return sources.map((source) => {
+    const items = source.items.filter((item) => !taken.has(item.id));
+    const own = items.length === source.items.length ? source : { ...source, items };
+    for (const item of listedOf(own, perSource)) taken.add(item.id);
+    return own;
+  });
 }
 
 /**
@@ -678,13 +714,14 @@ const PaletteResults = memo(function PaletteResults({
   due: () => boolean;
   onGo: (next: { tab?: PaletteTab; text?: string }) => void;
   onLit: (lit: { id: string; item: PaletteItem } | null) => void;
-  /** The rows on the page for the view with this key that keep their place in the next one. */
-  standing: (key: string) => readonly StandingRow[] | undefined;
+  /** The entries on the page for the view with this key: they keep their place in the next one. */
+  standing: (key: string) => readonly PaletteEntry[] | undefined;
   /** These results are in the page. Returns the way to call off what it started. */
   onDrawn: () => (() => void) | undefined;
   onCommit?: (() => void) | undefined;
 }) {
   const { tab, text } = query;
+  const finger = useCoarsePointer();
   const sources = useMemo(() => [...unordered].sort((a, b) => a.order - b.order), [unordered]);
   const answers = useAnswers(sources, query);
   /** The sources that answered at all, and those that showed they have something to find. */
@@ -710,18 +747,53 @@ const PaletteResults = memo(function PaletteResults({
   const active = sources.filter((s) => answers.has(s.id));
   const placeKey = `${query.place.projectId ?? ""}\n${query.place.machine ?? ""}`;
   const key = `${tab}\n${placeKey}\n${text}`;
-  const sections = arrangeSections(
-    active.map((s) => ({ id: s.id, heading: s.heading(), items: answers.get(s.id)!.items })),
+  // On the page they are what the reader sees: read as this list is made, never kept.
+  const stood = standing(key) ?? [];
+  const starting = recent ? active.find((s) => s.starts === true) : undefined;
+  // With nothing typed the source the highlight starts on says which row that is; without one of
+  // those on this tab, the first row is known once no group before it can still bring any.
+  const leads = () => {
+    for (const s of starting === undefined ? active : [starting]) {
+      const { items, pending: due } = answers.get(s.id)!;
+      if (items.length > 0) return true;
+      if (due === true || (s.defer === true && !query.ready)) return false;
+    }
+    return query.ready;
+  };
+  // Until then none is listed: a group that came before those on the page would push them down.
+  const held = recent && query.ready && stood.length === 0 && !leads();
+  const pending = active.some((s) => answers.get(s.id)!.pending === true);
+  const rowRem = rowHeight(finger, pixelsPerRem());
+  const arranged = arrangeSections(
+    listedOnce(
+      active.map((s) => {
+        const { items, of = 0 } = answers.get(s.id)!;
+        const heading =
+          of > items.length ? S.commandPalette.headings.ofMany(s.heading(), of) : s.heading();
+        const later = s.laterHeading?.();
+        return {
+          id: s.id,
+          heading,
+          items,
+          whole: s.recentOnly === true,
+          ...(later !== undefined ? { later } : {}),
+        };
+      }),
+      perSource,
+    ),
     text,
     {
       perSource,
       others: S.commandPalette.headings.others,
-      // On the page they are what the reader sees: read as this list is made, never kept.
-      standing: standing(key) ?? [],
+      // What it leaves free belongs to the sources that have yet to answer.
+      ...(pending ? {} : { room: rowsIn(list.current?.height() ?? FULL_ROOM_REM, rowRem) }),
+      standing: stood.flatMap((e) =>
+        e.kind === "row" ? [{ section: e.section, id: e.item.id }] : [],
+      ),
     },
   );
+  const sections = held ? [] : arranged;
   const listed = sections.reduce((n, s) => n + s.items.length, 0);
-  const pending = active.some((s) => answers.get(s.id)!.pending === true);
   // What the count says. A few of everything while nothing is typed on All: those listed.
   // Anywhere else, what there is, and that there may be more while a source cannot tell.
   let total = listed;
@@ -736,10 +808,10 @@ const PaletteResults = memo(function PaletteResults({
   }
 
   const entries: PaletteEntry[] = [];
-  const queries = recent && tab === "all" ? recentQueries.slice(0, RECENT_QUERY_ROWS) : [];
+  const queries = recent && tab === "all" && !held ? recentQueries.slice(0, RECENT_QUERY_ROWS) : [];
   // Headings tell the groups apart; a tab that shows one group says what it is in its own name.
-  // Where a second group may still come the first has its heading from the start: one that joined
-  // it later would push the rows down.
+  // Where a second group may still come the first has its heading from the start, and one that
+  // stands without stays so: a heading that joined it later would push the rows down.
   const headed =
     sections.length + (queries.length > 0 ? 1 : 0) > 1 ||
     (active.length > 1 && (tab === "all" || !recent));
@@ -751,7 +823,7 @@ const PaletteResults = memo(function PaletteResults({
     if (queries.length === 0) return;
     entries.push({
       kind: "heading",
-      id: "recent-queries",
+      id: RECENT_QUERIES,
       label: S.commandPalette.headings.recentQueries,
       action: {
         label: S.commandPalette.clear,
@@ -761,7 +833,7 @@ const PaletteResults = memo(function PaletteResults({
     for (const q of queries)
       entries.push({
         kind: "row",
-        section: "recent-queries",
+        section: RECENT_QUERIES,
         item: {
           id: `recent-query:${q}`,
           title: q,
@@ -772,13 +844,25 @@ const PaletteResults = memo(function PaletteResults({
         },
       });
   };
+  // Under the first group: what is most often opened stays at the top, a press of Enter away. Once
+  // they stand on the page, under the groups that stand above them.
+  const sectionsStood = stood.flatMap((e) => (e.kind === "row" ? [e.section] : []));
+  const queriesAt = sectionsStood.indexOf(RECENT_QUERIES);
+  const over = new Set(sectionsStood.slice(0, Math.max(0, queriesAt)));
+  const groupsOver = queriesAt === -1 ? 1 : sections.filter((s) => over.has(s.id)).length;
   sections.forEach((section, i) => {
+    if (i === groupsOver) listQueries();
     const own = sources.find((s) => s.id === section.source);
     const answer = own && answers.get(own.id);
     const there = answer?.total ?? answer?.items.length ?? 0;
     // On All a group lists the best few of its finds: its heading leads to the others.
-    const rest = !recent && tab === "all" && own !== undefined && there > perSource;
-    if (headed || rest)
+    const rest =
+      !recent &&
+      tab === "all" &&
+      own !== undefined &&
+      there > Math.max(perSource, section.items.length);
+    const first = entries.length === 0 ? stood[0] : undefined;
+    if (first === undefined ? headed || rest : first.kind === "heading")
       entries.push({
         kind: "heading",
         id: section.id,
@@ -793,16 +877,16 @@ const PaletteResults = memo(function PaletteResults({
           : {}),
       });
     for (const item of section.items) entries.push({ kind: "row", section: section.id, item });
-    // Under the first group: what is most often opened stays at the top, a press of Enter away.
-    if (i === 0) listQueries();
   });
-  if (sections.length === 0) listQueries();
+  if (sections.length <= groupsOver) listQueries();
   if (tab !== "all" && listed > 0 && (total > listed || (more && listed >= TAB_ROWS)))
     entries.push({
       kind: "note",
       text: recent ? S.commandPalette.latestListed(listed) : S.commandPalette.firstListed(listed),
     });
-  const view = layOut(key, text, entries);
+  const from = starting && answers.get(starting.id)!;
+  const startId = from?.start ?? from?.items[0]?.id;
+  const view = layOut(key, text, entries, startId, rowRem);
 
   const run = (item: PaletteItem, second: boolean) => {
     const act = second && item.secondary !== undefined ? item.secondary.run : item.run;
@@ -817,12 +901,11 @@ const PaletteResults = memo(function PaletteResults({
     !recent && tab !== "all" && !pending && view.rows.length === 0 && tabs.includes("all")
       ? () => onGo({ tab: "all" })
       : undefined;
-  // Nothing to show, and some of it could not be asked for: that is not "nothing found".
+  // Some of it could not be asked for: that is not "nothing found", nor is what is found all.
   const failures = [...answers.values()].flatMap((a) => (a.retry === undefined ? [] : [a.retry]));
+  const unfinished = failures.length > 0 && !pending;
   const again =
-    failures.length > 0 && !pending && view.rows.length === 0
-      ? () => failures.forEach((retry) => retry())
-      : undefined;
+    unfinished && view.rows.length === 0 ? () => failures.forEach((retry) => retry()) : undefined;
   // Nothing found yet with a source that cannot tell: "0+" says nothing the empty list does not.
   const untold = total === 0 && more;
   const says =
@@ -831,17 +914,9 @@ const PaletteResults = memo(function PaletteResults({
       : untold
         ? S.commandPalette.noResults
         : S.commandPalette.count(total, more);
-  // Finds are ordered by how well they match, so any answer still on its way may bring a better
-  // one. With nothing typed the groups keep their order: the first row is known once no group
-  // before it can still bring any.
-  const leads = () => {
-    for (const s of active) {
-      const { items, pending: due } = answers.get(s.id)!;
-      if (items.length > 0) return true;
-      if (due === true || (s.defer === true && !query.ready)) return false;
-    }
-    return query.ready;
-  };
+  const heard =
+    unfinished && again === undefined ? `${S.commandPalette.unfinished}, ${says}` : says;
+  // Whether something is found is known once all have answered.
   const certain = recent ? leads() : query.ready && !pending;
   link.current = { tabs, run, instead: again ?? searchAll, certain };
   useEffect(onDrawn);
@@ -855,32 +930,50 @@ const PaletteResults = memo(function PaletteResults({
   // once typing pauses. Written straight into the panel's one live region.
   useEffect(() => {
     const region = live.current;
-    if (region === null || pending) return;
+    if (region === null) return;
+    if (pending) {
+      if (listed > 0) return;
+      const timer = setTimeout(() => {
+        region.textContent = S.commandPalette.searching;
+      }, ANNOUNCE_DELAY_MS);
+      return () => clearTimeout(timer);
+    }
     // The region remembers the tab it last named, across the results it outlives.
     if (region.dataset.tab !== tab) {
       region.dataset.tab = tab;
-      region.textContent = `${S.commandPalette.tabs[tab]}, ${says}`;
+      region.textContent = `${S.commandPalette.tabs[tab]}, ${heard}`;
       return;
     }
     const timer = setTimeout(() => {
-      region.textContent = says;
+      region.textContent = heard;
     }, ANNOUNCE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [live, tab, says, pending]);
+  }, [live, tab, heard, pending, listed]);
 
-  return (
+  // As the panel starts to close its results stay as they are: what was chosen may lead to another
+  // Project, and the sources, which still run while it fades, then answer for that one.
+  const shown = useRef<ReactNode>(null);
+  if (!paletteState().open && shown.current !== null) return shown.current;
+  return (shown.current = (
     <>
       <div data-palette-meta="" className={META_BOX}>
-        <span className="shrink-0 font-medium text-foreground">
-          {recent ? S.commandPalette.listed[tab] : S.commandPalette.results}
+        {/* Where all three have no room beside each other the place gives way first, down to its
+            mark, then this; the count is always whole. */}
+        <span className="min-w-0 grow truncate font-medium text-foreground">
+          {unfinished
+            ? S.commandPalette.unfinished
+            : recent
+              ? S.commandPalette.listed[tab]
+              : S.commandPalette.results}
         </span>
-        <div className="ml-auto flex min-w-0 items-center gap-3">
-          <PlaceSlot />
-          <MoveHints idle={view.rows.length === 0} />
-          <span data-palette-count="" className="min-w-10 shrink-0 text-end tabular-nums">
-            {pending && total === 0 ? S.commandPalette.searching : untold ? "" : says}
-          </span>
-        </div>
+        <PlaceSlot />
+        {/* Room for the longest it mostly says: the place beside it keeps still. */}
+        <span
+          data-palette-count=""
+          className="min-w-max shrink-999 basis-18 text-end whitespace-nowrap tabular-nums"
+        >
+          {pending && total === 0 ? S.commandPalette.searching : untold ? "" : says}
+        </span>
       </div>
       <PaletteRows
         ref={list}
@@ -889,8 +982,6 @@ const PaletteResults = memo(function PaletteResults({
         view={view}
         place={placeKey}
         waits={!query.ready}
-        // The last conversations lead: until they are here no other row is lit in their place.
-        unlit={recent && !certain}
         superseded={due}
         wide={wide}
         describe={(section) => `${listId}-in-${section}`}
@@ -899,6 +990,8 @@ const PaletteResults = memo(function PaletteResults({
         empty={
           <PaletteEmpty
             pending={pending}
+            headed={headed}
+            rowRem={rowRem}
             recent={recent}
             tab={tab}
             onSearchAll={searchAll}
@@ -911,61 +1004,57 @@ const PaletteResults = memo(function PaletteResults({
       <div hidden>
         {[...new Set(entries.map((e) => (e.kind === "row" ? e.section : "")))].map((section) => (
           <span key={section} id={`${listId}-in-${section}`}>
-            {section === "recent-queries"
+            {section === RECENT_QUERIES
               ? S.commandPalette.headings.recentQueries
               : sections.find((s) => s.id === section)?.heading}
           </span>
         ))}
       </div>
-      <PaletteFoot tabs={tabs} wide={wide} waits={!query.ready} />
+      <PaletteFoot tabs={tabs} wide={wide} waits={!query.ready} idle={view.rows.length === 0} />
     </>
-  );
+  ));
 });
 
 /** From here on the panel stands at its full width; under it, a phone's or a narrow window's. */
-const WIDE = "(min-width: 640px)";
+const WIDE_PX = 640;
+/**
+ * What the longest placeholder takes, with the panel around it. A field with the caret in it cuts
+ * a longer one in the middle of a letter: it can say "…" only once the caret has left.
+ */
+const PLACEHOLDER_REM = 38;
 
-function useWide(): boolean {
-  return useSyncExternalStore(
-    (changed) => {
-      const media = window.matchMedia?.(WIDE);
+function useWindowAtLeast(px: number): boolean {
+  const query = `(min-width: ${px}px)`;
+  const subscribe = useCallback(
+    (changed: () => void) => {
+      const media = window.matchMedia?.(query);
       media?.addEventListener("change", changed);
       return () => media?.removeEventListener("change", changed);
     },
-    () => window.matchMedia?.(WIDE).matches ?? true,
+    [query],
   );
+  return useSyncExternalStore(subscribe, () => window.matchMedia?.(query).matches ?? true);
 }
+
+/** The text size, a style of the root itself (penguin-ui/boot): to read it asks for no style pass. */
+const pixelsPerRem = (): number => parseFloat(document.documentElement.style.fontSize) || 16;
 
 /** Where the search looks, as the host draws it. */
 function PlaceSlot() {
   return useContext(PanelNowContext).picker;
 }
 
-/** What the arrows and Enter do; `idle` with no rows for them. */
-const MoveHints = memo(function MoveHints({ idle }: { idle: boolean }) {
-  return (
-    <span className="hidden items-center gap-3 sm:flex" aria-hidden hidden={idle}>
-      <span className="flex items-center gap-1">
-        <Kbd>↑</Kbd>
-        <Kbd>↓</Kbd>
-        <span>{S.commandPalette.keySelect}</span>
-      </span>
-      <span className="flex items-center gap-1">
-        <Kbd>Enter</Kbd>
-        <span>{S.commandPalette.keyOpen}</span>
-      </span>
-    </span>
-  );
-});
-
 /** The filter tabs, and the keys that act on them and on the lit row. */
 function PaletteFoot({
   tabs,
   wide,
   waits,
+  idle,
 }: {
   tabs: readonly PaletteTab[];
   wide: boolean;
+  /** No rows for the arrows and Enter. */
+  idle: boolean;
   /** The panel is still opening: the tabs come in a frame of their own, after the sources. */
   waits: boolean;
 }) {
@@ -974,10 +1063,18 @@ function PaletteFoot({
     if (waits) return;
     return afterPaint(() => flushSync(() => setHere(true)));
   }, [waits]);
-  return here ? <PaletteTabs tabs={tabs} wide={wide} /> : <div className={FOOT_BOX} />;
+  return here ? <PaletteTabs tabs={tabs} wide={wide} idle={idle} /> : <div className={FOOT_BOX} />;
 }
 
-function PaletteTabs({ tabs, wide }: { tabs: readonly PaletteTab[]; wide: boolean }) {
+function PaletteTabs({
+  tabs,
+  wide,
+  idle,
+}: {
+  tabs: readonly PaletteTab[];
+  wide: boolean;
+  idle: boolean;
+}) {
   const { tab, onTab } = useContext(PanelNowContext);
   const strip = useScrollFade<HTMLDivElement>("x");
   // On a phone the strip is wider than the panel: the tab switched to comes into sight, with a
@@ -990,8 +1087,13 @@ function PaletteTabs({ tabs, wide }: { tabs: readonly PaletteTab[]; wide: boolea
     const { offsetLeft: start, offsetWidth: width } = pressed;
     const least = start + width + beside - box.clientWidth;
     const most = start - beside;
-    if (box.scrollLeft < least || box.scrollLeft > most)
-      box.scrollTo({ left: Math.min(most, Math.max(least, box.scrollLeft)), behavior: "smooth" });
+    if (box.scrollLeft < least || box.scrollLeft > most) {
+      const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      box.scrollTo({
+        left: Math.min(most, Math.max(least, box.scrollLeft)),
+        behavior: still ? "auto" : "smooth",
+      });
+    }
   }, [tab, strip, wide]);
   return (
     <div data-palette-foot="" className={FOOT_BOX}>
@@ -1004,7 +1106,7 @@ function PaletteTabs({ tabs, wide }: { tabs: readonly PaletteTab[]; wide: boolea
           ))}
         </div>
       </div>
-      <FootHints tabs={tabs.length > 1} />
+      <FootHints tabs={tabs.length > 1} idle={idle} />
     </div>
   );
 }
@@ -1025,7 +1127,7 @@ const TabButton = memo(function TabButton({
       tabIndex={-1}
       aria-pressed={pressed}
       data-palette-tab=""
-      className="font-normal text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground"
+      className="font-normal text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground pointer-coarse:h-[max(2.75rem,44px)]"
       onClick={() => onTab(tab)}
     >
       {S.commandPalette.tabs[tab]}
@@ -1033,44 +1135,91 @@ const TabButton = memo(function TabButton({
   );
 });
 
+const ENTER: Chord = { code: "Enter", mod: false, ctrl: false, alt: false, shift: false };
+const MOD_ENTER: Chord = { ...ENTER, mod: true };
+
 /**
- * The keys beside the tabs: "⌘Enter <second action>" while the lit row has one, and the tabs' own
- * otherwise. The panel shows, hides and names them as the highlight moves; nothing renders here.
+ * Every key that works now: the tabs' own beside them, Enter and the arrows at the right edge, and
+ * left of those "⌘↩ <second action>" while the lit row has one. The panel shows, hides and
+ * names that one as the highlight moves; nothing renders here for it, and nothing else moves.
  */
-const FootHints = memo(function FootHints({ tabs }: { tabs: boolean }) {
+const FootHints = memo(function FootHints({ tabs, idle }: { tabs: boolean; idle: boolean }) {
+  // Without rows the keys for them go, and no other hint moves.
+  const forRows = idle ? "invisible" : "";
   return (
     <div
       data-palette-hints=""
-      // It takes the room the tabs leave, one line high. Words too long for that room go to a
-      // second line, out of sight: a hint is whole or not there, and a tab is never cut for one.
-      className="hidden h-6 flex-1 basis-0 flex-wrap content-start justify-end overflow-hidden text-xs whitespace-nowrap text-muted-foreground sm:flex"
+      className="@container hidden h-6 min-w-0 flex-1 basis-0 text-xs whitespace-nowrap text-muted-foreground sm:block"
       aria-hidden
     >
-      <span className="h-6 w-px" />
-      <span className="flex h-6 items-center gap-1" data-palette-secondary="" hidden>
-        <Kbd>{currentPlatform() === "mac" ? "⌘" : "Ctrl"}</Kbd>
-        <Kbd>Enter</Kbd>
-        <span data-palette-secondary-label="" />
-      </span>
-      {tabs && (
-        <span className="flex h-6 items-center gap-1" data-palette-tab-hint="">
-          <Kbd>Tab</Kbd>
-          <span>{S.commandPalette.keyTabs}</span>
+      {/* It takes the room the tabs leave, one line high and filled from the right. Words too long
+          for that room go to a second line, out of sight: a hint is whole or not there, and a tab
+          is never cut for one. */}
+      <div className="flex h-6 flex-row-reverse flex-wrap content-start gap-x-3 overflow-hidden">
+        {/* A line never wraps its first item: this one, which takes no room, lets Enter go too. */}
+        <span className="-ml-3 h-6 w-0" />
+        <span className={`flex h-6 items-center gap-1 ${forRows}`}>
+          <ChordKbd chord={ENTER} />
+          <span>{S.commandPalette.keyOpen}</span>
         </span>
-      )}
+        {/* The keys everyone knows make room first for the one they may not. */}
+        <span className={`hidden h-6 items-center gap-1 @xs:flex ${forRows}`}>
+          <Kbd>↑</Kbd>
+          <Kbd>↓</Kbd>
+          <span>{S.commandPalette.keySelect}</span>
+        </span>
+        <span className="flex h-6 items-center gap-1" data-palette-secondary="" hidden>
+          <ChordKbd chord={MOD_ENTER} />
+          <span data-palette-secondary-label="" />
+        </span>
+        {tabs && (
+          <span className="mr-auto flex h-6 items-center gap-1">
+            <Kbd>Tab</Kbd>
+            <span>{S.commandPalette.keyTabs}</span>
+          </span>
+        )}
+      </div>
     </div>
   );
 });
 
+/** Stands where the first find will, in a row's own measures: the find takes its place. */
+function StillSearching({ below, rowRem }: { below: number; rowRem: number }) {
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLong(true), SEARCHING_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  if (!long) return null;
+  return (
+    <p
+      data-palette-searching=""
+      className="mx-2 flex items-center gap-3 px-2.5 text-sm text-muted-foreground"
+      style={{ marginTop: `${LIST_PAD_REM + below}rem`, height: `${rowRem}rem` }}
+    >
+      <span className="flex size-5 shrink-0 items-center justify-center">
+        {/* The panel's one live region says it to a screen reader. */}
+        <Spinner role="presentation" aria-label={undefined} aria-hidden />
+      </span>
+      {S.commandPalette.searching}
+    </p>
+  );
+}
+
 /** No rows: still searching, a search that failed, nothing recent, in this tab, or anywhere. */
 function PaletteEmpty({
   pending,
+  headed,
+  rowRem,
   recent,
   tab,
   onSearchAll,
   onRetry,
 }: {
   pending: boolean;
+  /** The first group comes with a heading. */
+  headed: boolean;
+  rowRem: number;
   recent: boolean;
   tab: PaletteTab;
   /** Leads on from a tab without finds. */
@@ -1078,9 +1227,8 @@ function PaletteEmpty({
   /** Asks again for what could not be asked for. */
   onRetry: (() => void) | undefined;
 }) {
-  // Hold the frame while an answer is on its way (the count says so), so "nothing found" never
-  // flashes before the rows it would have found.
-  if (pending) return null;
+  // "Nothing found" is said once every source has answered, never before the rows one still finds.
+  if (pending) return <StillSearching below={headed ? HEADING_REM : 0} rowRem={rowRem} />;
   const words = S.commandPalette;
   const [title, hint] =
     onRetry !== undefined
@@ -1105,7 +1253,13 @@ function PaletteEmpty({
         <EmptyDescription className="max-w-md text-xs break-keep">{hint}</EmptyDescription>
       </EmptyHeader>
       {act !== undefined && (
-        <Button variant="outline" size="sm" tabIndex={-1} onClick={act}>
+        <Button
+          variant="outline"
+          size="sm"
+          tabIndex={-1}
+          className="pointer-coarse:h-[max(2.75rem,44px)]"
+          onClick={act}
+        >
           {label}
         </Button>
       )}

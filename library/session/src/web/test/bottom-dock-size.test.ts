@@ -12,6 +12,9 @@
  * - The largest height drawn is the maximum the boundary drag snaps against.
  * - The CSS the dock's box follows the window with says the same height, and its text does not
  *   change with the window (a new text would start the dock's motion).
+ * - The page's foot: its text gives way first, down to a line; then the foot takes the room down to
+ *   the dock's row of tabs, under a finger to its minimum; only then does it scroll. In every column
+ *   the dock and the foot fit in it together.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -22,6 +25,7 @@ import {
   bottomDockHeight,
   bottomDockHeightCss,
   bottomDockMaxHeight,
+  footLimits,
   type BottomDockSpace,
 } from "@prismshadow/penguin-library-session/web/dock/bottom-dock-size";
 import { launcherBounds } from "@prismshadow/penguin-library-session/web/dock/dock-launcher-state";
@@ -165,5 +169,45 @@ describe("bottomDockHeightCss", () => {
   it("keeps its text while the window changes its height", () => {
     const texts = new Set([400, 600, 900].map((host) => bottomDockHeightCss(0.4, column(host))));
     expect(texts.size).toBe(1);
+  });
+});
+
+describe("footLimits", () => {
+  const box = { around: 84, text: 200, line: 42 };
+
+  it("limits nothing while the foot and the dock's minimum fit", () => {
+    expect(footLimits({ ...box, room: 424, touch })).toEqual({ text: null, foot: null });
+  });
+
+  it("shortens the text first, by exactly what is missing", () => {
+    expect(footLimits({ ...box, room: 423, touch })).toEqual({ text: 199, foot: null });
+    expect(footLimits({ ...box, room: 300, touch })).toEqual({ text: 76, foot: null });
+  });
+
+  it("keeps one line, then takes the dock's room, then scrolls", () => {
+    const full = { ...box, around: 220 };
+    expect(footLimits({ ...full, room: 308, touch })).toEqual({ text: 42, foot: null });
+    expect(footLimits({ ...full, room: 307, touch })).toEqual({ text: 42, foot: 261 });
+    // A finger's dock keeps its minimum.
+    expect(footLimits({ ...full, room: 402, touch: true })).toEqual({ text: 42, foot: null });
+    expect(footLimits({ ...full, room: 401, touch: true })).toEqual({ text: 42, foot: 261 });
+  });
+
+  it("leaves a text of one line whole", () => {
+    const { text } = footLimits({ around: 220, text: 26, line: 42, room: 300, touch });
+    expect(text).toBeNull();
+  });
+
+  it("leaves room for the dock's row of tabs in every column a window has", () => {
+    for (const around of [84, 150, 220, 400])
+      for (let room = 200; room <= 900; room += 7) {
+        const limits = footLimits({ ...box, around, room, touch });
+        const foot = Math.min(around + (limits.text ?? box.text), limits.foot ?? Infinity);
+        const dock = bottomDockHeight(0.4, { host: room + 54, area: room, composer: foot, touch });
+        expect(dock, `${around} px around the text in ${room}`).toBeGreaterThanOrEqual(
+          DOCK_BAR_HEIGHT_PX,
+        );
+        expect(foot + dock).toBeLessThanOrEqual(room);
+      }
   });
 });

@@ -171,9 +171,11 @@ export type SpringPreset = {
   readonly mass: number
 }
 
-export const spring = {
+export const spring: Readonly<
+  Record<"spatial" | "effects" | "expressive", Readonly<Record<"fast" | "default" | "slow", SpringPreset>>>
+> = {
 ${block}
-} as const satisfies Record<string, Record<"fast" | "default" | "slow", SpringPreset>>
+}
 `
 }
 

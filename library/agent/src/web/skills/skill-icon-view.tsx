@@ -22,7 +22,7 @@ import type { IconRef } from "@prismshadow/penguin-library-plugin/types";
 
 /** A generated cover's hue (the plugin cover's palette), named as the cover names it. */
 export type { CoverHue } from "./skill-tile-colors";
-export { skillTileColor, skillTileHue } from "./skill-tile-colors";
+export { skillTileHue } from "./skill-tile-colors";
 
 /** The mark drawn when an image is unavailable. */
 export type SkillFallback = LucideIcon;

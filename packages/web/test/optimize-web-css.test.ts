@@ -1,3 +1,5 @@
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   buildUsedIndex,
@@ -266,8 +268,8 @@ describe("optimize-web-css", () => {
     // 4. Subject-token equal-specificity order inversion relative to unprunedCss fails
     const unpruned = [
       "@layer components.recipes{",
-      ".pk-field-group[data-slot=checkbox-group]{gap:.75rem}",
-      ".pk-field-group[data-orientation=vertical]{gap:1rem}",
+      ".style-penguin .pk-field-group[data-slot=checkbox-group]{gap:.75rem}",
+      ".style-penguin .pk-field-group[data-orientation=vertical]{gap:1rem}",
       "}",
     ].join("");
     expect(() =>
@@ -290,12 +292,12 @@ describe("optimize-web-css", () => {
 
     const css = [
       "@layer components.recipes{",
-      ".pk-a{color:red}",
-      ".pk-b:heading{color:red}",
-      ".pk-c::scroll-button(up){color:red}",
-      ".pk-d::search-text{color:red}",
-      ".pk-e:has(.pk-x:has(.pk-y)){color:red}",
-      ".pk-f{color:red}",
+      ".style-penguin .pk-a{color:red}",
+      ".style-penguin .pk-b:heading{color:red}",
+      ".style-penguin .pk-c::scroll-button(up){color:red}",
+      ".style-penguin .pk-d::search-text{color:red}",
+      ".style-penguin .pk-e:has(.pk-x:has(.pk-y)){color:red}",
+      ".style-penguin .pk-f{color:red}",
       "}",
     ].join("");
     const js = `const x = "pk-a pk-b pk-c pk-d pk-e pk-f pk-x pk-y";`;
@@ -308,6 +310,36 @@ describe("optimize-web-css", () => {
     expect(code).not.toMatch(/:heading[^,{]*,/);
     expect(code).not.toMatch(/::scroll-button[^,{]*,/);
     expect(code).not.toMatch(/::search-text[^,{]*,/);
+  });
+
+  // The build ends on a recipe whose weight the optimizer cannot tell. Compiled from the kit's
+  // sources, so a new recipe is refused here and not first in the package.
+  it("takes every rule of the kit's own stylesheet", async () => {
+    const kit = fileURLToPath(new URL("../../kit/", import.meta.url));
+    const { compile, optimize } = createRequire(`${kit}package.json`)(
+      "@tailwindcss/node",
+    ) as typeof import("@tailwindcss/node");
+    const compiler = await compile(
+      '@import "tailwindcss" source(none);\n@import "./src/styles/index.css";\n',
+      { base: kit, onDependency() {} },
+    );
+    const css = optimize(compiler.build([]), { minify: true }).code;
+    expect(css.match(/\.style-penguin /g)!.length).toBeGreaterThan(1000);
+    const { stats } = optimizeWebCss(css, "", { jsChunks: [""], emitKitExtra: true });
+    expect(stats.strippedStylePenguin).toBeGreaterThan(1000);
+  }, 120_000);
+
+  it("weighs :nth-child(… of S) as one class and the heaviest S", () => {
+    expect(selectorSpecificity(".a:nth-child(2n + 1)")).toEqual([0, 2, 0]);
+    expect(selectorSpecificity(".a:nth-last-child(1 of :not([b], span[c]))")).toEqual([0, 3, 1]);
+    expect(selectorSpecificity(".a:nth-last-child(1 of:where(.b))")).toEqual([0, 2, 0]);
+    const { code } = optimizeWebCss(
+      "@layer components.recipes{.style-penguin .pk-a>.pk-b:nth-last-child(1 of:not([b],i[c])){color:red}}",
+      "",
+      { jsChunks: ['const c = "pk-a pk-b"'] },
+    );
+    expect(code).toContain(".pk-a>.pk-b:nth-last-child(1 of:not([b],i[c])){color:red}");
+    expect(code).not.toContain(".style-penguin");
   });
 
   it("keeps all live rules from app and shared-penguin-ui chunks in one sheet in original cascade order", () => {
@@ -380,7 +412,7 @@ describe("optimize-web-css", () => {
 
   it("writes a list that names several scrollers' vendor pseudo as one rule for each", () => {
     const css =
-      "@layer components.recipes{.a::-webkit-scrollbar,.b::-webkit-scrollbar,.c,.d{width:11px}}";
+      "@layer components.recipes{.style-penguin .a::-webkit-scrollbar,.style-penguin .b::-webkit-scrollbar,.style-penguin .c,.style-penguin .d{width:11px}}";
     const js = 'const x = "a b c d";';
     const { code } = optimizeWebCss(css, js);
     expect(code).toContain(
@@ -468,13 +500,13 @@ describe("optimize-web-css", () => {
   it("coalesces non-conflicting @media blocks and merges identical bodies without breaking cascade order", () => {
     const css = [
       "@layer components.recipes{",
-      "@media(hover:hover){.pk-a:hover{color:red}}",
-      ".pk-b{padding:4px}",
-      "@media(hover:hover){.pk-c:hover{color:red}}",
+      "@media(hover:hover){.style-penguin .pk-a:hover{color:red}}",
+      ".style-penguin .pk-b{padding:4px}",
+      "@media(hover:hover){.style-penguin .pk-c:hover{color:red}}",
       // Intervening conflicting `color` rule prevents merging `.pk-d` into `.pk-e` across `.pk-mid`
-      ".pk-d{color:blue}",
-      ".pk-mid{color:green}",
-      ".pk-e{color:blue}",
+      ".style-penguin .pk-d{color:blue}",
+      ".style-penguin .pk-mid{color:green}",
+      ".style-penguin .pk-e{color:blue}",
       "}",
     ].join("");
     const js = `const x = "pk-a pk-b pk-c pk-d pk-mid pk-e";`;
@@ -489,7 +521,7 @@ describe("optimize-web-css", () => {
 
   it("preserves dynamic template-literal class prefixes and ignores regexes in JS chunks", () => {
     const css = [
-      "@layer components.recipes{.pk-status-tone-success{color:green}.pk-unused{color:red}}",
+      "@layer components.recipes{.style-penguin .pk-status-tone-success{color:green}.style-penguin .pk-unused{color:red}}",
       "@layer utilities{.bg-brand-500{background:blue}.bg-unused-900{background:black}}",
     ].join("");
     const js = [

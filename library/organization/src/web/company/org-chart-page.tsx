@@ -109,6 +109,8 @@ import {
   zoomAt,
   type CanvasSize,
   type CanvasView,
+  MENU_KEY,
+  type RowActionItem,
 } from "@prismshadow/penguin-web/internal";
 
 import { useCompany } from "./company-state";
@@ -125,7 +127,7 @@ import {
   readableZoomFactor,
 } from "./org-chart-tree";
 
-import { ChartCard, ChartLegend, type ChartMenuRow } from "./chart-card";
+import { ChartCard, ChartLegend } from "./chart-card";
 import {
   DeskRenewDialog,
   EmployeeEditDialog,
@@ -143,7 +145,6 @@ const MENU_ICONS = {
   thinkingLevel: SparklesIcon,
   reportsTo: NetworkIcon,
   renewDesk: RotateCwIcon,
-  leave: LogOutIcon,
 } as const;
 
 /** A read's failure as the page draws it: alone on an empty page, and as a refresh above a chart. */
@@ -515,38 +516,52 @@ export function OrgChartPage() {
 
   /* Opening the desk sits first and apart: it is where the reader goes, while everything
      below it rewrites the chart file. The card's menus close themselves when a row is picked. */
-  const nodeMenu = (employee: OrgEmployeeItem, isCeo: boolean): ChartMenuRow[] => {
+  const nodeMenu = (employee: OrgEmployeeItem, isCeo: boolean): RowActionItem[] => {
     /** The entry's Agent is gone: nothing that opens a desk or writes the Agent's config. */
     const missing = employee.agentMissing === true;
-    const rows: ChartMenuRow[] = [];
+    const chart = S.company.chart;
     const item = (
-      key: keyof typeof MENU_ICONS,
+      id: keyof typeof MENU_ICONS,
+      group: "open" | "change" | "move",
+      hotkey: string,
       label: string,
       onSelect: () => void,
-      destructive = false,
-    ) => rows.push({ kind: "item", key, icon: MENU_ICONS[key], label, onSelect, destructive });
-    if (!missing) {
-      item("openDesk", S.company.openDesk, () => void openDesk(employee));
-      rows.push({ kind: "separator", key: "after-desk" });
-    }
-    item("hire", S.company.chart.hire, () => setHireFor(employee));
-    item("profile", S.company.chart.nameAndAvatar, () => setProfileFor(employee));
-    item("budget", S.company.chart.setBudget, () => setEditFor({ employee, edit: "budget" }));
-    if (!missing) {
-      item("thinkingLevel", S.company.chart.setThinkingLevel, () =>
-        setEditFor({ employee, edit: "thinkingLevel" }),
-      );
-    }
-    if (!isCeo) {
-      item("reportsTo", S.company.chart.changeReportsTo, () =>
-        setEditFor({ employee, edit: "reportsTo" }),
-      );
-    }
-    if (!missing) item("renewDesk", S.company.chart.renewDesk, () => setRenewFor(employee));
-    rows.push({ kind: "separator", key: "before-leave" });
-    if (isCeo) rows.push({ kind: "note", key: "ceo", text: S.company.chart.ceoCannotLeave });
-    else item("leave", S.company.chart.leave, () => setLeaveFor(employee), true);
-    return rows;
+    ): RowActionItem => {
+      const Icon = MENU_ICONS[id];
+      return { id, label, icon: <Icon aria-hidden />, group, hotkey, onSelect };
+    };
+    const edit = (what: EmployeeEdit) => () => setEditFor({ employee, edit: what });
+    const items: (RowActionItem | false)[] = [
+      !missing &&
+        item("openDesk", "open", MENU_KEY.open, S.company.openDesk, () => void openDesk(employee)),
+      item("hire", "open", MENU_KEY.new, chart.hire, () => setHireFor(employee)),
+      item("profile", "change", MENU_KEY.rename, chart.nameAndAvatar, () =>
+        setProfileFor(employee),
+      ),
+      item("budget", "change", MENU_KEY.budget, chart.setBudget, edit("budget")),
+      !missing &&
+        item(
+          "thinkingLevel",
+          "change",
+          MENU_KEY.thinking,
+          chart.setThinkingLevel,
+          edit("thinkingLevel"),
+        ),
+      !isCeo && item("reportsTo", "move", MENU_KEY.move, chart.changeReportsTo, edit("reportsTo")),
+      !missing &&
+        item("renewDesk", "move", MENU_KEY.renew, chart.renewDesk, () => setRenewFor(employee)),
+      {
+        id: "leave",
+        label: chart.leave,
+        icon: <LogOutIcon aria-hidden />,
+        group: "remove",
+        hotkey: MENU_KEY.remove,
+        danger: true,
+        ...(isCeo ? { disabled: chart.ceoCannotLeave } : {}),
+        onSelect: () => setLeaveFor(employee),
+      },
+    ];
+    return items.filter((entry) => entry !== false);
   };
 
   // The zoom is one ButtonGroup: out, the percent (which goes back to the fit), in.

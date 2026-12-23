@@ -259,6 +259,9 @@ export function FindBar() {
   const anchorRef = useRef<Anchor | null>(null);
 
   const close = () => {
+    // The groups fold around the hit the reader went to.
+    const at = revealedRef.current === current ? hits[current] : undefined;
+    revealCollapsedIn([], at?.range.startContainer.parentElement);
     setOpen(false);
     setHits([]);
     setCurrent(-1);

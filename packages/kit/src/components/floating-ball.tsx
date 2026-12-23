@@ -46,6 +46,8 @@ type FloatingBallContextValue = {
   setDrag: (point: { x: number; y: number } | null) => void
 }
 
+const placeOf = ({ side, y, tucked }: FloatingBallValue) => `${side} ${y} ${tucked}`
+
 const FloatingBallContext = React.createContext<FloatingBallContextValue | null>(null)
 
 function useFloatingBall() {
@@ -77,9 +79,12 @@ function FloatingBall({
   const handleRef = React.useRef<HTMLButtonElement>(null)
   const [drag, setDrag] = React.useState<{ x: number; y: number } | null>(null)
   const [room, setRoom] = React.useState(false)
+  // The place the reader last gave it with a drop, a tuck or a press on the handle.
+  const [given, setGiven] = React.useState<string | null>(null)
 
   const commit = React.useCallback(
     (next: FloatingBallValue) => {
+      setGiven(placeOf(next))
       setValueState(next)
       onValueChange?.(next)
     },
@@ -99,12 +104,17 @@ function FloatingBall({
     return () => observer.disconnect()
   }, [hideBelow])
 
-  // It travels only to another place it is given (a drop, a tuck). When its area changes size it is
-  // at its place in the same frame, so a page that is still being laid out never sets it sliding.
-  const place = drag ? null : `${value.side} ${value.y} ${value.tucked}`
+  // It travels only where the reader sends it. When its area changes size, or its owner gives it
+  // another value (tucked because the area is too narrow for it), it is there in the same frame,
+  // so a page that is still being laid out never sets it sliding.
+  const place = drag ? null : placeOf(value)
   const [stands, setStands] = React.useState(place)
   if (drag && stands !== null) setStands(null)
-  const moving = place !== null && place !== stands
+  const moving = place !== null && place !== stands && place === given
+  if (place !== null && place !== stands && !moving) {
+    setStands(place)
+    setGiven(null)
+  }
   React.useEffect(() => {
     if (!moving) return
     let current = true
@@ -112,7 +122,9 @@ function FloatingBall({
     const frame = requestAnimationFrame(async () => {
       const running = ballRef.current?.getAnimations?.() ?? []
       await Promise.allSettled(running.map((animation) => animation.finished))
-      if (current) setStands(place)
+      if (!current) return
+      setStands(place)
+      setGiven(null)
     })
     return () => {
       current = false
@@ -144,8 +156,9 @@ function FloatingBall({
     if (fromKeyboard) requestAnimationFrame(() => handleRef.current?.focus())
   }
 
-  // The edge handle fades in as the ball tucks away and out as it comes back.
-  const handleShown = usePresence(handleRef, shown && value.tucked)
+  // The edge handle fades in as the reader tucks the ball away and out as they bring it back.
+  const handleLeaves = usePresence(handleRef, shown && value.tucked)
+  const handleShown = shown && (value.tucked || (moving && handleLeaves))
   return (
     <FloatingBallContext.Provider value={context}>
       <div
@@ -187,6 +200,7 @@ function FloatingBall({
             type="button"
             data-slot="floating-ball-handle"
             data-side={value.side}
+            data-moving={moving ? "" : undefined}
             aria-label={t.showFloatingBall}
             title={t.showFloatingBall}
             onClick={(event) => {

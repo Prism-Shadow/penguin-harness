@@ -30,7 +30,7 @@ const wrapper = () => document.querySelector<HTMLElement>('[data-slot="sidebar-w
 /** The pinned column's width: the px the reader dragged it to, or "default" for the app's own. */
 const drawn = () => {
   const width = wrapper().style.getPropertyValue("--sidebar-width");
-  return width === "20rem" ? "default" : width;
+  return width.startsWith("max(20rem,") ? "default" : width;
 };
 
 /** A pointer event at `x` (jsdom may lack `PointerEvent`). */

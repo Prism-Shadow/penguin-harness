@@ -39,8 +39,8 @@ export function ChartTooltipDemo() {
         <TooltipDemo
           label="June 30"
           payload={[
-            { name: "Input", value: `${today.input}K`, fill: "var(--chart-1)" },
-            { name: "Output", value: `${today.output}K`, fill: "var(--chart-2)" },
+            { name: "Input", value: `${today.input}K`, fill: "var(--kind-1)" },
+            { name: "Output", value: `${today.output}K`, fill: "var(--kind-2)" },
           ]}
           className="w-[8rem]"
         />
@@ -73,8 +73,8 @@ export function ChartTooltipDemo() {
           label="Tokens"
           hideLabel
           payload={[
-            { name: "Input", value: `${today.input}K`, fill: "var(--chart-1)" },
-            { name: "Output", value: `${today.output}K`, fill: "var(--chart-2)" },
+            { name: "Input", value: `${today.input}K`, fill: "var(--kind-1)" },
+            { name: "Output", value: `${today.output}K`, fill: "var(--kind-2)" },
           ]}
           indicator="dashed"
           className="w-[8rem]"
@@ -95,7 +95,7 @@ export function ChartTooltipDemo() {
         <TooltipDemo
           label="Tokens"
           hideLabel
-          payload={[{ name: "Input", value: `${today.input}K`, fill: "var(--chart-1)" }]}
+          payload={[{ name: "Input", value: `${today.input}K`, fill: "var(--kind-1)" }]}
           indicator="dot"
           className="w-[8rem]"
         />

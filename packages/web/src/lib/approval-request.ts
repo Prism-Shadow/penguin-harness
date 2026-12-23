@@ -24,6 +24,9 @@ const LONG_TEXT = 80;
  */
 const ROWS = { alone: 16, shared: 8 };
 
+/** The model's own words get a box from here on, some three rows of the card. */
+const LONG_SAID = { lines: 3, characters: 240 };
+
 /** The arguments that hold what a file has or gets: long by nature, and read by their start. */
 const FILE_CONTENT: Readonly<Record<string, readonly string[]>> = {
   edit_file: ["old_string", "new_string"],
@@ -53,6 +56,8 @@ export interface ShownRequest {
   parts: RequestPart[];
   /** What the model says about the call: its word, not what runs. */
   said: readonly VisibleLine[] | null;
+  /** Whether that is long, and stands in a box. */
+  saidBoxed: boolean;
   /** The places its paths lead to outside the Session's workspace; `moved`: only since it was allowed. */
   outside: { path: string; moved: boolean }[];
   /** The names it gives more than once, separated by commas; empty for none. */
@@ -107,6 +112,9 @@ export function shownRequest(
   return {
     parts,
     said,
+    saidBoxed:
+      said !== null &&
+      (said.length > LONG_SAID.lines || request.said!.length > LONG_SAID.characters),
     outside: outside.map(({ path, moved }) => ({ path: visibleText(path), moved: moved === true })),
     repeated: request.repeated.map(visibleText).join(", "),
     hidden,

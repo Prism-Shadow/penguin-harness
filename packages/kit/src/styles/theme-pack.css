@@ -8,7 +8,7 @@
    must never map them: the focus ring (--ring, --sidebar-ring: glacier, the one colour that has
    to be found, and never the pack's accent, which is also the primary fill), the modal scrim
    (--overlay: Fluent's Smoke, black at 30%), the chart ramp (--chart-1..5: one glacier
-   hue) and the status hues' meaning. The kit's own values in tokens.css hold under every pack. */
+   hue), the colours for kinds (--kind-1..7) and the status hues' meaning. The kit's own values in tokens.css hold under every pack. */
 :root[data-theme] {
   /* Surfaces and text. The planes (DESIGN.md §Elevation): the pack's shell field is the window
      chrome (title bar and sidebar), its main column the sheet, its inset the recessed plane
@@ -55,6 +55,7 @@
   --success-foreground: var(--ui-canvas);
   --warning: var(--ui-tone-attention-emphasis);
   --warning-foreground: var(--ui-tone-attention-emphasis-fg);
+  --warning-ink: color-mix(in oklab, var(--ui-tone-attention-fg) 70%, var(--foreground));
   --info: var(--ui-tone-info-fg);
   --info-foreground: var(--ui-canvas);
 
@@ -64,7 +65,7 @@
   --sidebar-foreground: var(--ui-fg);
   --sidebar-primary: var(--ui-accent);
   --sidebar-primary-foreground: var(--ui-accent-fg);
-  --sidebar-accent: var(--ui-accent-muted);
+  --sidebar-muted-foreground: var(--ui-shell-fg-muted-vibrant, var(--ui-fg-muted));
   --sidebar-accent-foreground: var(--ui-fg);
   --sidebar-border: var(--ui-line);
 
@@ -166,6 +167,11 @@
     --card: color-mix(in srgb, var(--ui-surface) 82%, transparent);
     --muted: color-mix(in srgb, var(--ui-surface-muted) 82%, transparent);
     --muted-foreground: color-mix(in srgb, var(--ui-fg-muted) 40%, var(--ui-fg));
+
+    /* A waiting conversation's mark is this tone halfway to the ink (web's WorkMark). */
+    &[data-slot="sidebar-container"] {
+      --warning: color-mix(in srgb, var(--ui-tone-attention-emphasis) 50%, var(--ui-fg));
+    }
 
     /* A group's label is the ink at 70% elsewhere, too thin here. */
     & .pk-sidebar-group-label {

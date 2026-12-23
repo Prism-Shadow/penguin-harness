@@ -76,3 +76,15 @@ export function prepareNewChatDraft(
   else clearDraft(key, storage);
   return parked;
 }
+
+/** The same slot with `text` waiting in it, unsent: what was typed in a conversation that has gone. */
+export function prepareNewChatWithText(
+  userId: string,
+  projectId: string,
+  text: string,
+  storage?: DraftStorage,
+): void {
+  prepareNewChatDraft(userId, projectId, storage);
+  const key = draftKey(userId, projectId);
+  saveDraft(key, { ...loadDraft(key, storage), text }, storage);
+}

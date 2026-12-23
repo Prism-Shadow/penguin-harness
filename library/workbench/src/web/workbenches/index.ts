@@ -4,6 +4,8 @@ export { useAppPageTab } from "./use-app-page-tab";
 
 export { WorkbenchExitBall } from "./exit-ball";
 
+export { FullPage } from "./full-page";
+
 export type { AppPageTabQuery } from "./use-app-page-tab";
 
 // The workbench operations and load-failure report live in the host's `lib/` — the features that

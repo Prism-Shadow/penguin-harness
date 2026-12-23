@@ -26,6 +26,7 @@ import {
   useSyncExternalStore,
   type RefObject,
 } from "react";
+import { flushSync } from "react-dom";
 import { LayoutGridIcon } from "lucide-react";
 import {
   DropdownMenu,
@@ -345,7 +346,9 @@ function useColumnCrowding(
       lastCrowded = free < launcherColumnClearance(rootPx);
       setCrowded(lastCrowded);
     };
-    const resize = new ResizeObserver(measure);
+    // Its first report comes once the page is laid out and before it is painted, and what it says
+    // is drawn in that paint: the last page's measure does not hold beside another page's docks.
+    const resize = new ResizeObserver(() => flushSync(measure));
     resize.observe(host);
     // Until the column exists, watch for it; once it does, its own resizes are the host's.
     let appear: MutationObserver | null = null;

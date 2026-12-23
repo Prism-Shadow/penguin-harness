@@ -1234,18 +1234,13 @@ export function PluginCard(props: PluginCardProps) {
           create: async (): Promise<string> => {
             const projectId = props.projectId!;
             const name = plugin?.name ?? row.name;
-            let agent;
-            try {
-              agent = await createBlankAgent({
-                projectId,
-                plugin: name,
-                title,
-                library: blank.library,
-                taken: targets.filter((t) => t.machine === null).map((t) => t.agent.agentId),
-              });
-            } catch (e) {
-              throw new Error(api.apiErrorText(e));
-            }
+            const agent = await createBlankAgent({
+              projectId,
+              plugin: name,
+              title,
+              library: blank.library,
+              taken: targets.filter((t) => t.machine === null).map((t) => t.agent.agentId),
+            });
             await blank.onCreated(agent);
             recordInstall(projectId, name, [agent.agentId], Date.now());
             // This server's Agent: its install-target key is its id.
@@ -1698,7 +1693,6 @@ export function PluginCard(props: PluginCardProps) {
   // The package's display name, else the plugin's name (its id); the id behind it on hover.
   const titleOpener = (
     <EntityCardTitle
-      // kit-native: the card's opener, as the kit's EntityCard grid renders its title
       render={<button type="button" onClick={open} />}
       title={row.module?.specifier ?? row.name}
     >

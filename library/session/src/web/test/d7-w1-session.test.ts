@@ -45,6 +45,8 @@ it("names the machine in words, its state included, and never by a coloured dot"
 
 it("puts the call graph's well on the recessed plane", () => {
   const view = source("../chat/agent-topology-view.tsx");
-  expect(view).toContain("rounded-lg border bg-surface outline-none");
+  expect(view).toContain("rounded-lg border bg-surface focus-visible:outline-2");
+  // `outline-none` beside it would set the ring's style to none and hide it from the keyboard.
+  expect(view).not.toContain("bg-surface outline-none");
   expect(view).not.toContain("bg-muted/40");
 });

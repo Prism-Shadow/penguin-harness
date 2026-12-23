@@ -34,6 +34,9 @@
  *   1 and a message naming `--approve`, or the command-policy rule that asked. With a mode that
  *   asks given to `--approve`, the answers are read from the input whatever it is: only a yes
  *   approves there, and an input that has ended denies.
+ * - A run left on the server says how to answer what waits there, or may come to. Left at the end
+ *   of `--timeout` with a question open, the exit code is 3; `--background` and `--timeout 0` did
+ *   what they were asked once the Task has started, and exit 0 (unasked-approval.ts).
  * - Ctrl-C: during an approval prompt → deny that call; otherwise POST /abort and let
  *   the stream wind down (the abort event maps to exit code 1).
  * Docs: /docs/cli § "penguin run".
@@ -71,7 +74,7 @@ import {
 } from "../server-session.js";
 import { SessionStream, watchTask } from "../server-task.js";
 import type { TaskEnd } from "../task-outcome.js";
-import { hasTerminal, leaveBehind, modeAsks, UnaskedApproval } from "../unasked-approval.js";
+import { leaveBehind, modeAsks, placeToAsk, UnaskedApproval } from "../unasked-approval.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 
@@ -239,7 +242,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
 
       const postAndLeave = async () => {
         await client.request("POST", `/api/sessions/${session.sessionId}/tasks`, taskBody);
-        return leaveBehind(client, session.sessionId, t);
+        return leaveBehind(client, session.sessionId, t, { waited: false });
       };
       if (opts.background === true) {
         // POST and leave: the task runs on the server; the id is what `penguin session
@@ -272,8 +275,6 @@ export function registerRunCommand(run: Command, t: Messages): void {
       }
 
       const out = process.stdout;
-      // Under --json, stdout holds the object alone.
-      const asking = { t, output: json ? process.stderr : out };
       if (!json) {
         out.write(
           `${t.header(
@@ -291,6 +292,17 @@ export function registerRunCommand(run: Command, t: Messages): void {
       // the authoritative snapshot.
       const stream = new SessionStream(client, session.sessionId, t);
       const renderer = json ? undefined : new StreamRenderer(out, t);
+      // At the terminal; or --approve chose a mode that asks, and the answers are on the input. A
+      // rule that asks in one that never does was nobody's choice here: no answer waits there.
+      // Under --json, stdout holds the object alone.
+      const asking = placeToAsk(
+        json ? process.stderr : out,
+        opts.approve !== undefined && modeAsks(mode),
+      );
+      const asker =
+        asking === null || (renderer !== undefined && asking.stream === out)
+          ? renderer
+          : new StreamRenderer(asking.stream, t);
       const texts: string[] = [];
       let interrupted = false;
       const onSigint = () => {
@@ -317,13 +329,10 @@ export function registerRunCommand(run: Command, t: Messages): void {
           sessionId: session.sessionId,
           t,
           ...(renderer ? { renderer } : {}),
+          ...(asker ? { asker } : {}),
           approvalPrompt: (toolCall, { rule, ...asked }) => {
+            if (asking !== null) return promptApproval({ t, output: asking.stream, ...asked });
             const tool = toolCall.payload.name;
-            if (hasTerminal()) return promptApproval({ ...asking, ...asked });
-            // --approve chose a mode that asks: the answers are on the input. A rule that asks in
-            // one that never does was nobody's choice here, so no answer is waiting there.
-            if (opts.approve !== undefined && modeAsks(mode))
-              return promptApproval({ ...asking, ...asked });
             asked.show();
             return unasked.stop(
               rule !== undefined
@@ -342,7 +351,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
         });
         if (result.timedOut && unasked.error === null) {
           // Soft yield, not an error: detach and leave the task running server-side.
-          const approvals = await leaveBehind(client, session.sessionId, t);
+          const approvals = await leaveBehind(client, session.sessionId, t, { waited: true });
           if (json) {
             out.write(
               `${JSON.stringify({
@@ -382,6 +391,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
       } finally {
         process.off("SIGINT", onSigint);
         stream.close();
+        asking?.release();
       }
       if (!json) out.write("\n");
     });

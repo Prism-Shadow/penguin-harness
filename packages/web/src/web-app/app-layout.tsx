@@ -1,4 +1,4 @@
-import { backgroundStyle, useBackground } from "../state/background";
+import { backgroundStyle, pinnedHeadsRule, useBackground } from "../state/background";
 /**
  * The app's layout route, the kit's app-shell block bound to the app's state:
  *
@@ -34,7 +34,12 @@ import type { CSSProperties, ReactNode, RefObject } from "react";
 import { PageWorkspace } from "../lib/page-workspace";
 import { usePageWorkspace } from "../lib/page-workspace-context";
 import * as dock from "@prismshadow/penguin-library-session/web";
-import { PAGE_MAIN_ID, PageArea } from "@prismshadow/penguin-library-workspace/web/page-workspace";
+import {
+  PAGE_MAIN_ID,
+  PageArea,
+  pageWaits,
+  subscribePageWaits,
+} from "@prismshadow/penguin-library-workspace/web/page-workspace";
 import {
   AlertAction,
   AlertBanner,
@@ -79,7 +84,7 @@ import { useDownloadsPalette } from "../components/downloads/downloads-panel";
 import { useRouteSidebar } from "../lib/route-sidebar";
 import { fadeIn, leaveInPlace, usePresence } from "../lib/swap-fade";
 import { ShellCard } from "./shell-fold";
-import { WindowNav } from "./window-chrome";
+import { useTrafficLightsGrowth, WindowNav } from "./window-chrome";
 import { useWindowMaterial } from "./window-material";
 import { CornerCount } from "../components/ui/corner-mark";
 import { useDesktopMenu } from "./desktop-menu";
@@ -90,7 +95,9 @@ const DEFAULT_SIDEBAR_WIDTH = "20rem";
 /**
  * The narrowest the reader can drag it: a session row's title floor, two marks and its state
  * still fit (the list drops a marked row's time below 17rem, main-session-row.tsx). A width kept
- * from before this floor is drawn at it.
+ * from before this floor is drawn at it. In macOS's window the row over it also holds the traffic
+ * lights, the fold control, back and forward side by side; zoomed out, the page's pixels shrink
+ * and the lights do not, so the floor grows by what they take more (`useSidebarMinWidth`).
  */
 const SIDEBAR_MIN_WIDTH = 232;
 const SIDEBAR_MAX_WIDTH = 480;
@@ -132,30 +139,89 @@ function rootFontPx(): number {
   return px;
 }
 
+function useSidebarMinWidth(): number {
+  return SIDEBAR_MIN_WIDTH + Math.ceil(useTrafficLightsGrowth());
+}
+
 /** The expanded column's width in px: the dragged width, else the app's own (20rem). */
-function expandedSidebarPx(dragged: number | null): number {
-  if (dragged !== null) return Math.max(SIDEBAR_MIN_WIDTH, dragged);
-  return 20 * rootFontPx();
+function expandedSidebarPx(dragged: number | null, min: number): number {
+  return Math.max(min, dragged ?? 20 * rootFontPx());
+}
+
+/** Whether the open right dock would crowd the chat beside the expanded column (`crowded`: did). */
+function dockCrowdsChat(dragged: number | null, min: number, crowded = false): boolean {
+  return (
+    pinnedSidebarOnScreen() &&
+    dock.rightDockCrowdsChat(window.innerWidth - expandedSidebarPx(dragged, min), crowded)
+  );
+}
+
+/** How long a width of the window has to last before the column answers it (ms). */
+const WIDTH_LASTS_MS = 150;
+
+/**
+ * One object until the answer flips. `held`: the reader has both open in this conversation.
+ * `atOnce`: it flipped with another conversation or page.
+ */
+interface Crowding {
+  crowds: boolean;
+  held: boolean;
+  atOnce: boolean;
 }
 
 /**
- * Whether the open right dock would crowd the chat beside the expanded column, re-read on every
- * dock change and window resize. A boolean snapshot, so the shell re-renders only when it flips.
+ * {@link dockCrowdsChat}, re-read on every dock change and window resize. The snapshot is the same
+ * object until the answer flips, so the shell re-renders only then. What the window's width alone
+ * flips has to last: a window being dragged passes through many.
  */
-function useDockCrowdsChat(dragged: number | null): boolean {
-  return useSyncExternalStore(
-    (onChange) => {
+function useDockCrowdsChat(dragged: number | null, min: number): Crowding {
+  const last = useRef({
+    crowds: false,
+    held: false,
+    atOnce: false,
+    instant: dock.instantVersion(),
+  });
+  /** What the answer was read from, and whether the width that flips it has lasted. */
+  const from = useRef({ version: -1, dragged, min, lasted: false });
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      let timer = 0;
+      const resized = () => {
+        const { crowds } = last.current;
+        if (dockCrowdsChat(dragged, min, crowds) === crowds) {
+          window.clearTimeout(timer);
+          timer = 0;
+        } else
+          timer ||= window.setTimeout(() => {
+            timer = 0;
+            from.current.lasted = true;
+            onChange();
+          }, WIDTH_LASTS_MS);
+      };
       const off = dock.subscribeDock(onChange);
-      window.addEventListener("resize", onChange);
+      window.addEventListener("resize", resized);
       return () => {
         off();
-        window.removeEventListener("resize", onChange);
+        window.clearTimeout(timer);
+        window.removeEventListener("resize", resized);
       };
     },
-    () =>
-      pinnedSidebarOnScreen() &&
-      dock.rightDockCrowdsChat(window.innerWidth - expandedSidebarPx(dragged)),
+    [dragged, min],
   );
+  return useSyncExternalStore(subscribe, () => {
+    const version = dock.dockVersion();
+    const was = from.current;
+    if (!was.lasted && version === was.version && dragged === was.dragged && min === was.min)
+      return last.current;
+    from.current = { version, dragged, min, lasted: false };
+    const crowds = dockCrowdsChat(dragged, min, last.current.crowds);
+    const held = dock.areBothHeld();
+    const instant = dock.instantVersion();
+    if (crowds !== last.current.crowds || held !== last.current.held)
+      last.current = { crowds, held, atOnce: instant !== last.current.instant, instant };
+    else last.current.instant = instant;
+    return last.current;
+  });
 }
 
 interface LayoutProps {
@@ -263,6 +329,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   // The pinned sidebar's width as the reader dragged its edge (persisted); folding keeps it, so
   // the sidebar comes back at the same width.
   const sidebarWidth = useSidebarWidth();
+  const sidebarMin = useSidebarMinWidth();
   // The command palette's way back to a closed download window (the window itself floats in the
   // app's corner column, web-app/corner-stack.tsx).
   useDownloadsPalette();
@@ -306,6 +373,13 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   const configMended = useConfigMended(currentProject);
   const configNotice = useConfigNotice(currentProject);
   const bannerMounted = passwordBannerMounted || configNotice.mounted;
+  // The phone's top bar gives its row up as the last notice starts to close, and the notice takes
+  // the row's height as the space over it (`closing`, lib/swap-fade.ts): both close as one, and the
+  // page does not move a second time once the notice is gone.
+  const bannerShown = showPasswordBanner || configNotice.shown;
+  const closingBanner = bannerShown
+    ? undefined
+    : "max-md:in-[[data-slot=sidebar-inset][data-has-phone-bar]]:mt-12";
   // Mirror banner presence onto <html> so view-transition rules do not need :root:has(...).
   useLayoutEffect(() => {
     if (!bannerMounted) return;
@@ -320,18 +394,22 @@ function ShellLayout({ renderRoute }: LayoutProps) {
       fullScreen={fullScreen}
       wallpaper={background.image !== null}
       sidebarWidth={sidebarWidth.width}
+      sidebarMin={sidebarMin}
       inDefaultMode={inDefaultMode}
     >
       {/* The keyboard's first stop: past the title bar and the sidebar to the page
             (p4-r1-a11y-005). The target is PageArea's <main>. */}
       <AppShellSkipLink target={PAGE_MAIN_ID} />
       {background.image !== null && (
-        <div
-          aria-hidden="true"
-          data-wallpaper-layer
-          className="pointer-events-none absolute inset-0"
-          style={backgroundStyle(background.image, background.settings)}
-        />
+        <>
+          <style>{pinnedHeadsRule(background.image, background.settings)}</style>
+          <div
+            aria-hidden="true"
+            data-wallpaper-layer
+            className="pointer-events-none absolute inset-0"
+            style={backgroundStyle(background.image, background.settings)}
+          />
+        </>
       )}
       {!fullScreen && <WindowNav />}
       <AppShellBody>
@@ -343,7 +421,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
                   it out would restyle the whole column on the press. A double click drops the kept
                   width, so the column follows the app's own again. */}
             <SidebarResizeHandle
-              min={SIDEBAR_MIN_WIDTH}
+              min={sidebarMin}
               max={SIDEBAR_MAX_WIDTH}
               onValueCommitted={sidebarWidth.onChange}
               onReset={() => sidebarWidth.onChange(null)}
@@ -354,7 +432,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
               wallpaper rules, keyed on `.ui-shell[data-wallpaper]`, clear the surfaces inside). */}
         <SidebarInset
           render={<div />}
-          data-has-banner={bannerMounted ? "" : undefined}
+          data-has-banner={bannerShown ? "" : undefined}
           data-phone-count={column.menuNote?.count ? "" : undefined}
           className={cn(
             "min-h-0 overflow-hidden",
@@ -384,6 +462,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
                 variant="warning"
                 data-banner
                 inert={!showPasswordBanner}
+                className={closingBanner}
               >
                 <TriangleAlertIcon />
                 <AlertDescription className="flex flex-wrap items-center gap-x-3">
@@ -411,7 +490,11 @@ function ShellLayout({ renderRoute }: LayoutProps) {
             )}
 
             {configNotice.mounted && (
-              <ProjectConfigNotice ref={configNotice.ref} pageId={PAGE_MAIN_ID} />
+              <ProjectConfigNotice
+                ref={configNotice.ref}
+                pageId={PAGE_MAIN_ID}
+                className={closingBanner}
+              />
             )}
 
             {/* The host's suggestion (the desktop shell's penguin install waiting for permission). */}
@@ -459,6 +542,7 @@ function FoldingShell({
   fullScreen,
   wallpaper,
   sidebarWidth,
+  sidebarMin,
   inDefaultMode,
   children,
 }: {
@@ -467,6 +551,8 @@ function FoldingShell({
   wallpaper: boolean;
   /** The width the reader dragged the sidebar to, or null for the app's own. */
   sidebarWidth: number | null;
+  /** The narrowest it is drawn, in px. */
+  sidebarMin: number;
   /** The sidebar's default mode is current: its New chat and session search are on screen. */
   inDefaultMode: boolean;
   children: ReactNode;
@@ -476,29 +562,52 @@ function FoldingShell({
     () => localStorage.getItem("penguin.sidebarCollapsed") === "1",
   );
   // Decision DD: while a right dock would leave the chat under its reading width beside the
-  // expanded column, the column steps to its rail, and comes back when the dock closes. A fold
-  // or unfold by the reader meanwhile wins (`held`) until the dock closes; the step is never
-  // persisted, so the stored preference stays the reader's own.
-  const dockCrowds = useDockCrowdsChat(sidebarWidth);
-  const [held, setHeld] = useState(false);
-  useEffect(() => {
-    if (!dockCrowds) setHeld(false);
-  }, [dockCrowds]);
-  const stepped = dockCrowds && !collapsed && !held;
-  const shownCollapsed = collapsed || stepped;
-  // The reader's fold control acts on what they see: from a stepped rail it unfolds (and keeps
-  // the column open until the dock closes); otherwise it flips the stored preference.
+  // expanded column, the column steps to its rail, and comes back when the dock closes. The step is
+  // never persisted, so the stored preference stays the reader's own. A reader who unfolds the
+  // column beside the dock holds both open in that conversation (`held`) until the dock closes:
+  // back there the column stands as it is, and does not step.
+  const crowding = useDockCrowdsChat(sidebarWidth, sidebarMin);
+  const dockCrowds = crowding.crowds;
+  const [fold, setFold] = useState({
+    collapsed: collapsed || (dockCrowds && !crowding.held),
+    crowding,
+    atOnce: false,
+  });
+  const stepped = dockCrowds && !collapsed && !(crowding.held && !fold.collapsed);
+  // A page without a dock brings the column back in its first frame, and not before: while the
+  // conversation on screen stands in for the next one, the rail stands too, and the next one is
+  // laid out for the column (`data-column-next`, window-chrome.css). Every other fold has its
+  // motion.
+  const next = collapsed || stepped;
+  const returns = fold.collapsed && !next && fold.crowding !== crowding && crowding.atOnce;
+  const waits = useSyncExternalStore(subscribePageWaits, () => returns && pageWaits());
+  if (!waits && (fold.collapsed !== next || fold.crowding !== crowding))
+    setFold({ collapsed: next, crowding, atOnce: returns });
+  const shownCollapsed = fold.collapsed;
+  // The other way about, only the reader's own press takes the column away: a dock that comes with
+  // its conversation or opens by itself, and needs the room, is kept back (`keepDockBack`). The
+  // first page after loading comes as it was left, since no column was on screen yet.
+  const askRoom = () => {
+    const crowds = dockCrowdsChat(sidebarWidth, sidebarMin);
+    // Brought back with the same margin, or the next pixel would fold the column for it.
+    const fits = pinnedSidebarOnScreen() && !dockCrowdsChat(sidebarWidth, sidebarMin, true);
+    return { folds: crowds && !shownCollapsed && !dock.areBothHeld(), fits };
+  };
+  const room = useRef(askRoom);
+  room.current = askRoom;
+  useEffect(() => dock.keepDockBack(() => room.current()), []);
+  // The reader's fold control acts on what they see: from a stepped rail it unfolds; otherwise it
+  // flips the stored preference.
   const toggleShown = useCallback(() => {
-    if (stepped) {
-      setHeld(true);
-      return;
-    }
+    dock.holdBoth(shownCollapsed && dockCrowds);
+    if (dockCrowds) setFold((now) => ({ ...now, collapsed: !shownCollapsed, atOnce: false }));
+    if (stepped) return;
     setCollapsed((v) => {
       const next = !v;
       localStorage.setItem("penguin.sidebarCollapsed", next ? "1" : "0");
       return next;
     });
-  }, [stepped]);
+  }, [dockCrowds, shownCollapsed, stepped]);
   // The fold's commands. Each is there only while its effect can be seen: the pinned sidebar exists
   // only from the `md` breakpoint up (below it the drawer's own sidebar answers while open), and a
   // contributed mode has no session search.
@@ -539,8 +648,8 @@ function FoldingShell({
         {
           "--sidebar-width":
             sidebarWidth === null
-              ? DEFAULT_SIDEBAR_WIDTH
-              : `${Math.max(SIDEBAR_MIN_WIDTH, sidebarWidth)}px`,
+              ? `max(${DEFAULT_SIDEBAR_WIDTH}, ${sidebarMin}px)`
+              : `${Math.max(sidebarMin, sidebarWidth)}px`,
           "--sidebar-width-icon": "calc(var(--spacing) * 10.5)",
         } as CSSProperties
       }
@@ -553,6 +662,8 @@ function FoldingShell({
         variant={wallpaper ? "flat" : "sheet"}
         data-sidebar={fullScreen ? "none" : shownCollapsed ? "collapsed" : "expanded"}
         {...(wallpaper ? { "data-wallpaper": "" } : {})}
+        {...(waits ? { "data-column-next": "" } : {})}
+        {...(fold.atOnce ? { "data-column-at-once": "" } : {})}
       >
         {children}
       </AppShell>

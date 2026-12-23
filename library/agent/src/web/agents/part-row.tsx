@@ -24,9 +24,6 @@ import {
 import {
   Badge,
   Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -44,13 +41,17 @@ import {
   ItemSeparator,
   ItemTitle,
   Status,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
   cn,
 } from "@prismshadow/penguin-kit";
-import { EllipsisIcon, PuzzleIcon } from "lucide-react";
-import { S } from "@prismshadow/penguin-web/internal";
+import { DownloadIcon, PuzzleIcon } from "lucide-react";
+import {
+  MENU_KEY,
+  S,
+  ThingMenu,
+  ThingMenuButton,
+  deleteEntry,
+  type RowActionItem,
+} from "@prismshadow/penguin-web/internal";
 import { Loading, Tip } from "./kit-parts";
 
 /** How long a pointed-at row stays marked, in ms. */
@@ -93,9 +94,13 @@ export interface PartRowProps {
   onClick?: () => void;
   /** A press on the row's body, outside its controls. */
   onBodyClick?: MouseEventHandler<HTMLElement>;
+  /** The row's menu: a right-click on it, and the `RowMenu` among its trailing actions. */
+  getItems?: () => readonly RowActionItem[];
   /** Pointed at from another sub-page: brought into view, focused and tinted for a moment. */
   marked?: boolean;
 }
+
+const NO_ITEMS = (): readonly RowActionItem[] => [];
 
 /** Whether a slot has something to draw. */
 const shown = (node: ReactNode): boolean => node !== undefined && node !== null && node !== false;
@@ -112,6 +117,7 @@ export function PartRow({
   trailingSlot,
   onClick,
   onBodyClick,
+  getItems = NO_ITEMS,
   marked = false,
 }: PartRowProps) {
   const descriptionId = useId();
@@ -124,12 +130,17 @@ export function PartRow({
   }, [marked]);
   const hasDescription = shown(description);
   return (
-    <Item
-      ref={rowRef}
-      size="sm"
-      onClick={onBodyClick}
-      {...(marked ? { "data-marked": "" } : {})}
-      className={cn(marked && "bg-accent", onBodyClick !== undefined && "cursor-pointer")}
+    <ThingMenu
+      getItems={getItems}
+      render={
+        <Item
+          ref={rowRef}
+          size="sm"
+          onClick={onBodyClick}
+          {...(marked ? { "data-marked": "" } : {})}
+          className={cn(marked && "bg-accent", onBodyClick !== undefined && "cursor-pointer")}
+        />
+      }
     >
       {shown(leading) && <ItemMedia variant={leadingVariant}>{leading}</ItemMedia>}
       <ItemContent className="basis-48">
@@ -167,7 +178,7 @@ export function PartRow({
           )}
         </ItemActions>
       )}
-    </Item>
+    </ThingMenu>
   );
 }
 
@@ -339,42 +350,25 @@ export function SourceMark({ title, onShow }: { title: string; onShow: () => voi
   );
 }
 
-/**
- * A row's secondary actions in one menu: a ghost "More" button at the row's end, named for the
- * row (`More chart`), its items the caller's `DropdownMenuItem`s.
- */
-export function RowMenu({
-  name,
-  disabled = false,
-  children,
-}: {
-  /** What the row is called, for the button's accessible name. */
-  name: string;
-  disabled?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  disabled={disabled}
-                  aria-label={`${S.workbenches.more} ${name}`}
-                />
-              }
-            />
-          }
-        >
-          <EllipsisIcon aria-hidden />
-        </TooltipTrigger>
-        <TooltipContent>{S.workbenches.more}</TooltipContent>
-      </Tooltip>
-      <DropdownMenuContent align="end">{children}</DropdownMenuContent>
-    </DropdownMenu>
-  );
+/** The menu of a part an Agent carries: export it as a file, or uninstall it, which asks first. */
+export function partMenu(acts: {
+  onExport: { label: string; run: () => void };
+  onUninstall: () => void;
+}): RowActionItem[] {
+  return [
+    {
+      id: "export",
+      label: acts.onExport.label,
+      icon: <DownloadIcon aria-hidden />,
+      group: "copy",
+      hotkey: MENU_KEY.download,
+      onSelect: acts.onExport.run,
+    },
+    deleteEntry(acts.onUninstall, S.skills.uninstall),
+  ];
+}
+
+/** The "…" of a `PartRow` that has a menu, named for the row (`More chart`). */
+export function RowMenu({ name, disabled = false }: { name: string; disabled?: boolean }) {
+  return <ThingMenuButton label={`${S.workbenches.more} ${name}`} disabled={disabled} />;
 }

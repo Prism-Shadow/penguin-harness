@@ -103,6 +103,21 @@ type OverflowEntry = { deep: boolean; lines: boolean; enabled: OverflowEnabled; 
 const overflowTargets = new WeakMap<HTMLElement, OverflowEntry>()
 let overflowListening = false
 
+/** Text that the `shimmer` class can pass its light over. Without the class it has no box. */
+export function ShimmerText({ children }: { children?: React.ReactNode }) {
+  return (
+    <span data-shimmer="band">
+      <span data-shimmer="text">{children}</span>
+    </span>
+  )
+}
+
+/** The box that cuts `el`'s text: its own, or the one of the text under a running shimmer. */
+function textBox(el: HTMLElement) {
+  const text = el.querySelector<HTMLElement>(":scope > [data-shimmer] > [data-shimmer]")
+  return text && text.offsetWidth > 0 ? text : el
+}
+
 function checkOverflow(el: HTMLElement, entry: OverflowEntry) {
   const cut = (node: HTMLElement) =>
     overflowPx(node) > 0 ||
@@ -110,7 +125,7 @@ function checkOverflow(el: HTMLElement, entry: OverflowEntry) {
   const on = typeof entry.enabled === "function" ? entry.enabled() : entry.enabled
   const over = !on
     ? undefined
-    : cut(el)
+    : cut(textBox(el))
       ? el
       : entry.deep
         ? Array.from(el.querySelectorAll("span")).find(cut)
@@ -192,7 +207,7 @@ export function useComposedRefs<T>(...refs: (React.Ref<T> | undefined)[]) {
 }
 
 /** Combines refs into one callback ref. */
-export function composeRefs<T>(...refs: (React.Ref<T> | undefined)[]) {
+function composeRefs<T>(...refs: (React.Ref<T> | undefined)[]) {
   return (node: T | null) => {
     for (const ref of refs) {
       if (typeof ref === "function") ref(node)

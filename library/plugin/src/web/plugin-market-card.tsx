@@ -224,7 +224,6 @@ export function MarketPluginCard({
       </EntityCardMedia>
       <EntityCardContent>
         <EntityCardTitle
-          // kit-native: the card's opener, as the kit's EntityCard grid renders its title
           render={<button type="button" data-store-open="" onClick={onOpen} />}
           {...titleHint}
         >

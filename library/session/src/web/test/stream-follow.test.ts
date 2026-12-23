@@ -523,6 +523,19 @@ describe("holdPlace", () => {
     }
   });
 
+  it("does not take a picture that arrives above for the reader's way back to the end", () => {
+    const f = createStreamFollow();
+    f.scrolled({ scrollTop: 1400, scrollHeight: 2000, clientHeight: 600 });
+    f.wheel(-1);
+    f.scrolled({ scrollTop: 1340, scrollHeight: 2000, clientHeight: 600 });
+    // The browser goes after the text by whole pixels: 361 for 360.75.
+    f.scrolled({ scrollTop: 1701, scrollHeight: 2360.75, clientHeight: 600 });
+    expect(f.stick).toBe(false);
+    // The reader goes down 40 px, while a line comes in below.
+    f.scrolled({ scrollTop: 1741, scrollHeight: 2380.75, clientHeight: 600 });
+    expect(f.stick).toBe(true);
+  });
+
   it("does not take a transcript that got shorter for the reader's way back to the end", () => {
     const f = createStreamFollow();
     f.scrolled({ scrollTop: 1400, scrollHeight: 2000, clientHeight: 600 });

@@ -95,3 +95,37 @@ export function bottomDockHeightCss(
   const ceiling = `max(${room} - ${stripHeight(find)}px, ${least})`;
   return `min(round(${asked}, 1px), round(down, min(${DOCK_RATIO_MAX} * ${column}, ${ceiling}), 1px))`;
 }
+
+/** What the page's foot, the message box with all that stands around it, asks for (px). */
+export interface FootSpace {
+  /** What the conversation row and the dock share. */
+  room: number;
+  /** The foot without its text: notices, queued messages, the buttons, the row under the box. */
+  around: number;
+  /** The text with every line in view, up to its own greatest height. */
+  text: number;
+  /** One line of it. */
+  line: number;
+  /** Whether a finger is what points here (`pointer: coarse`). */
+  touch: boolean;
+}
+
+/**
+ * The greatest height of the text in the foot while a dock is docked below, and of the foot itself;
+ * null for what has all it asks for. The text gives way first, down to one line: it scrolls, and
+ * Send, the row under the box and the notices stay in view. Then the foot takes what the dock's
+ * minimum held back, down to the dock's row of tabs (its minimum, for a finger). Past that the foot
+ * scrolls. In a very short column it keeps half of it, even when that means a shorter dock.
+ */
+export function footLimits({ room, around, text, line, touch }: FootSpace): {
+  text: number | null;
+  foot: number | null;
+} {
+  const half = Math.min(text, room / 2);
+  const share = Math.max(room - DOCK_MIN_HEIGHT_PX, half);
+  if (around + text <= share) return { text: null, foot: null };
+  const least = touch ? DOCK_MIN_HEIGHT_PX : DOCK_BAR_HEIGHT_PX;
+  const shown = Math.max(Math.floor(share - around), Math.ceil(Math.min(line, text)));
+  const most = Math.floor(Math.max(room - least, half));
+  return { text: shown < text ? shown : null, foot: around + shown > most ? most : null };
+}

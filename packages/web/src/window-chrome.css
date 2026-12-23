@@ -101,6 +101,16 @@
   }
 }
 
+/* From the window's top to the line the row's buttons stand on: the traffic lights are placed on it
+   by its height (`WindowChrome`), which changes with everything that moves the line. */
+.window-row-line {
+  position: fixed;
+  inset-block-start: 0;
+  width: 0;
+  height: calc(var(--window-top-gap) + var(--pane-header-height) / 2);
+  visibility: hidden;
+}
+
 .ui-shell {
   /* The row: the window edge's gap, then one pane header, the line every header stands on. */
   --shell-gap: calc(var(--spacing) * 2);
@@ -114,11 +124,11 @@
 :root[data-window-controls] .ui-shell {
   --shell-nav-end: calc(var(--shell-nav-start) + var(--spacing) * 23);
 }
-/* The traffic lights' room: their 16px inset (title-bar.ts), their 52px span and a 12px gap. Not
-   the Window Controls Overlay's measure, which keeps the lights' default place after the shell
-   moves them. */
+/* The traffic lights' room, which `WindowChrome` sets and which follows the page's zoom, since the
+   lights do not. Not the Window Controls Overlay's measure, which keeps the lights' default place
+   after the shell moves them. */
 :root[data-window-platform="mac"] .ui-shell {
-  --shell-nav-start: 80px;
+  --shell-nav-start: var(--window-lights-room);
 }
 /* Over a wallpaper the image is the window: the page runs to its edges. */
 .ui-shell[data-variant="flat"] {
@@ -144,6 +154,11 @@
   .ui-shell[data-sidebar="collapsed"] :is(.shell-card, .pk-dock-header),
   .ui-shell[data-sidebar="collapsed"] .pk-dock-header::before {
     --fold: 0;
+  }
+  /* The sidebar came back with a page that has no dock beside it: nothing moves (app-layout.tsx). */
+  .ui-shell[data-column-at-once] :is(.shell-card, .pk-dock-header),
+  .ui-shell[data-column-at-once] .pk-dock-header::before {
+    transition: none;
   }
 
   /* The card. Over a wallpaper it is a window in the chrome: what surrounds it is filled, and the
@@ -354,9 +369,14 @@
 
   /* The page takes its final width at once, a frame after the press (`data-page-beside`): the press
      itself is answered by the card and the sidebar. While the fold runs what it shows is carried
-     there from where it stood (fold-carry.ts); what that passes over is cut, not scrolled. */
+     there from where it stood (fold-carry.ts); what that passes over is cut, not scrolled.
+     A conversation laid out unseen, with which the sidebar comes back, has that width already. */
   .ui-shell[data-page-beside="sidebar"]
-    :is(.pk-page-bar:not([data-disabled]), [data-shell-notices]) {
+    :is(.pk-page-bar:not([data-disabled]), [data-shell-notices]),
+  .ui-shell[data-column-next]
+    [data-page-wait]
+    > [data-pane]:not([data-stands])
+    .pk-page-bar:not([data-disabled]) {
     width: auto;
     margin-inline-start: calc(var(--sidebar-width) - var(--sidebar-width-icon));
   }
@@ -417,6 +437,12 @@
   }
   .ui-shell[data-page-beside="rail"] :is(.pk-page-bar-row, [data-top-row]) {
     margin-inline-start: calc(var(--shell-bar-start) - var(--sidebar-width-icon));
+  }
+  .ui-shell[data-column-next]
+    [data-page-wait]
+    > [data-pane]:not([data-stands])
+    :is(.pk-page-bar-row, [data-top-row]) {
+    margin-inline-start: calc(var(--shell-bar-start) - var(--sidebar-width));
   }
   /* A full page has no sidebar and no buttons on its row but the traffic lights. */
   :root[data-window-platform="mac"]
@@ -513,6 +539,19 @@
   .ui-shell [data-slot="sidebar-container"] [data-fold-rows] [data-only="open"] {
     width: auto;
   }
+  /* The three icons over the account's picture (sidebar/account-footer.tsx): the lists end above
+     them, so none of a list's own lies under one. */
+  .pk-sidebar-container {
+    --rail-foot: calc(var(--spacing) * 19.5);
+  }
+  .ui-shell[data-sidebar="collapsed"] .main-lists[data-fold-rows] {
+    margin-block-end: var(--rail-foot);
+  }
+  .sidebar-foot-rail {
+    position: absolute;
+    inset-block-end: calc(100% - var(--spacing) * 1.5);
+    inset-inline: calc(var(--spacing) * 2);
+  }
   .ui-shell[data-folding] .sidebar-search {
     overflow: clip;
     border-radius: var(--radius-md);
@@ -559,6 +598,8 @@
   /* A mark on a folded row's icon (a desk that runs) hangs over its corner. */
   overflow-clip-margin: calc(var(--spacing) * 0.5);
   padding: 0;
+  /* A right-click on a Mac selects the word under it. */
+  user-select: none;
 }
 .sidebar-row-fill {
   display: flex;
@@ -584,6 +625,35 @@
 }
 .ui-shell [data-slot="sidebar-container"] [data-fold-rows] .sidebar-row-fill {
   flex-basis: max(100%, var(--row-open));
+}
+/* The account's row ends where the three buttons after it begin, and the edge passes over both. */
+.sidebar-foot {
+  --foot-buttons: calc(var(--spacing) * 24);
+  position: relative;
+}
+.sidebar-foot > .sidebar-row {
+  width: calc(100% - var(--foot-buttons));
+}
+.sidebar-foot > [data-only="open"] {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: flex;
+  gap: var(--spacing);
+  align-items: center;
+}
+.ui-shell [data-slot="sidebar-container"] .sidebar-foot {
+  --foot-row: calc(var(--sidebar-width) - var(--spacing) * 4 - var(--foot-buttons));
+  > .sidebar-row {
+    width: min(100%, var(--foot-row));
+  }
+  .sidebar-row-fill {
+    flex-basis: var(--foot-row);
+  }
+  > [data-only="open"] {
+    inset-inline: calc(var(--foot-row) + var(--spacing)) auto;
+    width: auto;
+  }
 }
 /* What stands at such a row's end beside it, an action or a count, in a wrapper of its own that
    goes when the sidebar folds: on the row's line, with the row's text kept clear of it. */
@@ -711,27 +781,27 @@
     --card-gap: 0px;
     --shell-gap: 0px;
   }
-  :root[data-window-controls] .ui-shell > .shell-nav {
-    display: block;
-    visibility: hidden;
+  /* The bar's buttons stand centred above its hairline. */
+  .window-row-line {
+    height: calc((var(--pane-header-height) - 1px) / 2);
   }
   :root[data-window-controls] .ui-shell .pk-app-shell-header {
     padding-inline-end: calc(var(--window-controls-width) + var(--spacing) * 2);
   }
   /* The drawer's button after the traffic lights, and a chat's title after the button. */
   :root[data-window-platform="mac"] .ui-shell .pk-app-shell-header {
-    padding-inline-start: 76px;
+    padding-inline-start: var(--window-lights-room);
   }
   :root[data-window-platform="mac"]
     [data-slot="sidebar-inset"][data-has-phone-bar]:not([data-has-banner])
     [data-top-row] {
-    padding-inline-start: calc(76px + var(--spacing) * 9);
+    padding-inline-start: calc(var(--window-lights-room) + var(--spacing) * 9);
   }
   /* The button is wider beside a count (app-layout.tsx, PhoneTopBar). */
   :root[data-window-platform="mac"]
     [data-slot="sidebar-inset"][data-has-phone-bar][data-phone-count]:not([data-has-banner])
     [data-top-row] {
-    padding-inline-start: calc(76px + var(--spacing) * 17);
+    padding-inline-start: calc(var(--window-lights-room) + var(--spacing) * 17);
   }
   /* The sheet covers the row, so its column starts below the traffic lights. */
   :root[data-window-controls] [data-slot="sidebar"][data-mobile="true"] {
@@ -769,7 +839,7 @@
     [tabindex],
     [data-no-drag]
   ),
-:root[data-window-controls] .ui-shell .pk-dock-header,
+:root[data-window-controls] .ui-shell :is(.pk-dock-header, [data-no-drag]),
 :root[data-window-controls]
   :is(
     [role="dialog"],

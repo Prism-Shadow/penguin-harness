@@ -40,13 +40,25 @@
 /* The desktop window's top row: inert in a browser. */
 @import "./window-chrome.css";
 
-/* The main column's white sheet is Frost's own. A pack built on Frost that names no main column
+/* The main column's ground is Frost's own. A pack built on Frost that names no main column
    has its page colour there, so an imported theme that sets only `--ui-canvas` still shows it; a
    pack that names one wins by layer. */
 @layer ui-base {
   :root[data-theme-base="modern"]:not([data-theme="modern"]) {
     --ui-shell-main-bg: var(--ui-canvas);
   }
+}
+
+/* The message box is told from the page by a step of colour (the kit's DESIGN.md §Elevation): it is
+   the lighter of the two in every pack. Where a pack's cards are no lighter than its page, the box
+   goes a step up. */
+:root:is([data-theme="geek"], [data-theme="doodle"]):not(.dark)
+  .pk-prompt-input[data-variant="raised"] {
+  --card: white;
+}
+
+:root.dark[data-theme="geek"] .pk-prompt-input[data-variant="raised"] {
+  --card: color-mix(in srgb, var(--ui-canvas) 95%, white);
 }
 
 /* Match @prismshadow/penguin-ui's frame contract when the app itself renders inside a Workbench iframe. */
@@ -216,30 +228,6 @@
   }
 }
 
-/* The stretch of the context panel's bar past the compaction threshold: hatched, so it reads as
-   room the model has but compaction fires before the Session can use — distinct from the plain
-   free run left of the cutter. The stripe is the only carrier of that meaning (its `title` sits
-   inside the bar's aria-hidden track), so each theme weights its own ink to clear 3:1 against
-   the track it is drawn on: gray-200 in light, and in dark this app's own override of gray-800
-   (#1f1f1f, far darker than the stock value), which is why the dark stripe is the lighter ink
-   of the two. */
-.context-hatch {
-  /* The hatch is the meaning. deslop-ignore-next-line 06 */
-  background-image: repeating-linear-gradient(
-    135deg,
-    color-mix(in oklab, var(--color-gray-600) 70%, transparent) 0 2px,
-    transparent 2px 6px
-  );
-}
-.dark .context-hatch {
-  /* deslop-ignore-next-line 06 */
-  background-image: repeating-linear-gradient(
-    135deg,
-    color-mix(in oklab, var(--color-gray-400) 60%, transparent) 0 2px,
-    transparent 2px 6px
-  );
-}
-
 /* ---------- Markdown and code ---------- */
 
 /* The Markdown typography (`.md-body`, `.md-compact`, `.md-body-flush`), the code surface
@@ -250,20 +238,27 @@
    inside it) lives in the shared UI package too, beside its component:
    packages/ui/src/components/chat/channel-bubble/channel-bubble.css. */
 
-/* The input stays at the visible end. A swipe reaches notices and queued messages above it. */
-.dock-composer-scroll {
+/* A low window with a panel open below (composer-height.ts). The text gives way before what stands
+   around it, and never gets taller here than it is where everything fits. */
+.dock-composer-short:not([data-expanded]) [data-slot="composer"] textarea {
+  max-height: var(--dock-composer-text-max-height);
+  min-height: var(--dock-composer-text-min-height);
+}
+
+/* Where even one line of it leaves too little, the input stays at the visible end. A swipe reaches
+   notices and queued messages above it. The scrollbar has the room the foot keeps for the
+   transcript's, so the box is as wide as before. The conversation runs on behind the foot, whose
+   cards let it through where they are cut: the page's ground covers it. */
+.dock-composer-scroll:not([data-expanded]) {
+  background: var(--background);
   max-height: var(--dock-composer-max-height);
   display: flex;
   flex-direction: column-reverse;
   overflow-y: auto;
   overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
   pointer-events: auto;
-}
-
-/* Let the textarea scroll its own caret into view when the whole draft cannot fit. */
-.dock-composer-scroll [data-slot="composer"] textarea {
-  max-height: var(--dock-composer-max-height);
-  min-height: min(60px, var(--dock-composer-max-height));
 }
 
 /* ---------- What a conversation's menu is about, while it is open ---------- */

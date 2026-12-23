@@ -6,10 +6,11 @@
  *                   organization), its menu ending with the work mode
  *   SidebarGroup    the nav: plain rows of one SidebarMenu — New chat, the main nav's pages
  *                   (Agents, the App Center, and whatever a module contributes), Search — whose
- *                   current row is one soft fill sliding between them (`indicator="soft"`)
+ *                   current row is one light fill sliding between them (`indicator`)
  *   SidebarContent  the Session list, and folded the way back to the last conversation in its
  *                   place (rail.tsx); or company mode's lists, whose rows stay as their icons
- *   SidebarFooter   the account's row (account-footer.tsx), which opens the account menu
+ *   SidebarFooter   the account's row (account-footer.tsx), which opens the account menu, then help,
+ *                   the archived chats and Settings; folded, these three stand above the picture
  *
  * The header, the nav and the account's row are in both states, and their icons never move: what
  * only the open sidebar shows comes after them. That fixed block never scrolls and no entry in it
@@ -18,7 +19,13 @@
  * region (components/find/). The column paints no fill of its own: the window's chrome (or, on a
  * phone, the kit's sheet) does.
  */
-import { cloneElement, type ComponentProps, type ReactNode, type RefObject } from "react";
+import {
+  cloneElement,
+  useLayoutEffect,
+  type ComponentProps,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import {
   ContextMenuTrigger,
   DropdownMenuGroup,
@@ -56,6 +63,24 @@ import { SidebarRail } from "./rail";
 /** The New chat page. */
 const DRAFT_PATH = `/chat/${DRAFT_SESSION_ID}`;
 
+/** Where the list was last left, and in which work mode. */
+let left = { modeKey: "", top: 0 };
+
+/**
+ * The column is mounted afresh when it comes back from Settings: its list is scrolled to where it
+ * was left before the first frame.
+ */
+function useListPlace(rootRef: RefObject<HTMLDivElement | null>, modeKey: string) {
+  useLayoutEffect(() => {
+    const list = rootRef.current?.querySelector('[data-slot="sidebar-content"]');
+    if (!list) return;
+    if (left.modeKey === modeKey && left.top > 0) list.scrollTop = left.top;
+    return () => {
+      left = { modeKey, top: list.scrollTop };
+    };
+  }, [rootRef, modeKey]);
+}
+
 /**
  * The column's root. Switching the work mode swaps its sections, header and nav in one commit;
  * the root fades the new set in on that same commit, so what left goes under the incoming fade
@@ -72,6 +97,7 @@ function ModeFrame({
   children: ReactNode;
 }) {
   useSwapFade(rootRef, modeKey);
+  useListPlace(rootRef, modeKey);
   return (
     <div ref={rootRef} className="flex min-h-0 w-full flex-1 flex-col">
       {children}
@@ -164,7 +190,7 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
   const fixedNav: ReactNode = (!inCompany || navEntries.length > 0) && (
     <SidebarGroup className="pt-0.5 pb-0">
       <nav aria-label={S.nav.mainNav}>
-        <SidebarMenu indicator="soft" compact>
+        <SidebarMenu indicator compact>
           {!inCompany &&
             controlRow(
               "new-chat",
@@ -250,7 +276,7 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
         <Lists
           rows={foldsInPlace}
           data-find-region="sessions"
-          className="relative overflow-x-clip px-2 pb-2"
+          className="main-lists relative overflow-x-clip px-2 pb-2"
         >
           {inCompany ? (
             lists

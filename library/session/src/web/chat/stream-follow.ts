@@ -13,8 +13,9 @@
  *   (within 80px). A scroll event that moved nothing changes nothing: a programmatic snap's own
  *   event arrives a frame later with the position the snap already reported, and the user may
  *   have started scrolling up in between, so reading it as "near the bottom" would undo that
- *   intent and let the next streaming update snap the view back down under the gesture. Content
- *   shrinking (e.g. a group collapsing) that clamps scrollTop downward while still touching the
+ *   intent and let the next streaming update snap the view back down under the gesture. Nor does
+ *   one in which the content grew and the view went down by as much: something above the reader got
+ *   its height (a picture), and the browser scrolled after the text. Content shrinking (e.g. a group collapsing) that clamps scrollTop downward while still touching the
  *   bottom (≤1px) doesn't count as scrolling up.
  * - A change of the transcript's width (a side panel or the sidebar dragged, a window resized)
  *   wraps the same text anew. The browser can lay out more than one width before the page hears
@@ -94,7 +95,8 @@ export function createStreamFollow(
     const prev = lastTop;
     const prevHeight = lastHeight;
     const prevDist = lastDist;
-    const resized = prevHeight !== m.clientHeight || lastContentHeight !== m.scrollHeight;
+    const regrown = lastContentHeight !== m.scrollHeight;
+    const resized = prevHeight !== m.clientHeight || regrown;
     const rewrapped =
       m.clientWidth !== undefined && lastWidth !== undefined && m.clientWidth !== lastWidth;
     lastWidth = m.clientWidth ?? lastWidth;
@@ -123,7 +125,10 @@ export function createStreamFollow(
       return;
     }
     // Only the way down: a lower position at the end is the browser's, for a transcript with less to scroll.
-    if (dist < 80 && m.scrollTop > prev) stick = true;
+    // So is one no nearer to the end, with content that grew above the text. The browser follows the
+    // text by whole pixels, so it may come nearer by a fraction of one.
+    const nearer = !regrown || dist <= 1 || dist < prevDist - 1;
+    if (dist < 80 && m.scrollTop > prev && nearer) stick = true;
   };
   return {
     get stick() {

@@ -160,11 +160,15 @@ export interface RowActionItem {
   group?: MenuGroup;
   /** The key that runs it while the menu is open (`MENU_KEY`). */
   hotkey?: string;
+  /** The shortcut it has with no menu open, as it is printed (⇧⌘N), in a letter's place. */
+  shortcut?: string;
   /** Destructive: the destructive menu row. */
   danger?: boolean;
+  /** What it does, where the words alone don't say: a small line under them. */
+  hint?: string;
   /**
-   * It can't be done now, and why, in a word or two: the entry is grey and says this where its key
-   * stands. An entry that can never be done here is left out.
+   * It can't be done now, and why: the entry is grey and says this where its key stands, or, in
+   * more than a few words, under its own. An entry that can never be done here is left out.
    */
   disabled?: string;
   onSelect: () => void;
@@ -190,6 +194,9 @@ export function sessionRowActions(
   });
 }
 
+/** The longest reason that stands at the key's place; a longer one goes under the entry's words. */
+const REASON_AT_END = 20;
+
 /**
  * A menu's body: its entries in words, each with its key at the end, a line between the groups.
  * No icons: the words are few and the keys already stand in a column of their own. The same items
@@ -210,21 +217,39 @@ export function RowMenuItems({
       {menuGroups(items).map((group, i) => (
         <Fragment key={group[0]!.id}>
           {i > 0 && <Separator />}
-          {group.map((item) => (
-            <Item
-              key={item.id}
-              variant={item.danger === true ? "destructive" : "default"}
-              disabled={item.disabled !== undefined}
-              hotkey={item.disabled === undefined ? item.hotkey : undefined}
-              onClick={item.onSelect}
-            >
-              {item.label}
-              {item.disabled !== undefined && (
-                // The whole entry is dimmed, so its reason starts from the full ink.
-                <End className="tracking-normal text-popover-foreground">{item.disabled}</End>
-              )}
-            </Item>
-          ))}
+          {group.map(({ id, label, hotkey, shortcut, hint, danger, disabled, onSelect }) => {
+            const under = (disabled?.length ?? 0) > REASON_AT_END ? disabled : hint;
+            return (
+              <Item
+                key={id}
+                data-action={id}
+                variant={danger === true ? "destructive" : "default"}
+                disabled={disabled !== undefined}
+                hotkey={disabled === undefined ? hotkey : undefined}
+                onClick={onSelect}
+              >
+                {under === undefined ? (
+                  label
+                ) : (
+                  <span className="flex max-w-56 flex-col">
+                    {label}
+                    <span
+                      className={
+                        // A grey entry is dimmed as a whole, so its reason starts from full ink.
+                        disabled === undefined ? "text-xs text-muted-foreground" : "text-xs"
+                      }
+                    >
+                      {under}
+                    </span>
+                  </span>
+                )}
+                {disabled !== undefined && under !== disabled && (
+                  <End className="tracking-normal text-popover-foreground">{disabled}</End>
+                )}
+                {disabled === undefined && shortcut !== undefined && <End>{shortcut}</End>}
+              </Item>
+            );
+          })}
         </Fragment>
       ))}
     </>
@@ -376,3 +401,7 @@ export const ROW_MENU_WIDTH = "min-w-48";
  */
 export const ROW_MENU_MARK =
   "group-has-[[data-popup-open]]/menu-item:not-data-active:bg-sidebar-foreground/8";
+
+/** The same for a tab of the kit's `DockTabList`. */
+export const TAB_MENU_MARK =
+  "has-data-popup-open:text-foreground has-data-popup-open:not-has-data-active:bg-muted";
