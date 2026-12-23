@@ -9,6 +9,13 @@
  * - Given a background subagent that finished while its report still waited to be delivered,
  *   when the server restarts and the parent is next loaded, then the report arrives with the
  *   child's answer.
+ * - Given a background subagent the user stops at the panel, then an idle parent is woken by a
+ *   report that it was stopped by the user, once; a parent that is busy until the server restarts
+ *   gets the same report when it is next loaded, once.
+ * - Given that another Session stops it, the report names that; given that the parent's own model
+ *   stops it, or the Task Manager ends the parent with it, there is none.
+ * - Given a subagent spawned at a level of its own, when the server restarts and its parent sends
+ *   it a message, then it goes on at that level, or at the one the user picked for it since.
  * - Given a parent and its foreground subagent both mid-run, when the server shuts down, then both
  *   Traces record the abort as a server shutdown, not a user's stop.
  * - Given a background subagent, then the parent's subagent listing reads it running while its
@@ -30,6 +37,7 @@ import { apiClient, createTestApp, loginAdmin, restartTestApp } from "./helpers.
 import type { TestApp } from "./helpers.js";
 import { startMmspServer, textReply } from "./fixtures/mmsp-server.js";
 import type { MmspServer } from "./fixtures/mmsp-server.js";
+import { taskManagerPlugin } from "./task-manager/plugin.js";
 
 const project = "default_project";
 const agent = "default_agent";
@@ -108,7 +116,8 @@ async function startModel(pending: Map<string, { name: string; args: Record<stri
 
 /** One App on a durable database, with the model configured and helpers that survive restarts. */
 async function scenario(provider: MmspServer) {
-  const state = { host: (await createTestApp({ durableDatabase: true })) as TestApp };
+  const options = { durableDatabase: true, plugins: taskManagerPlugin() };
+  const state = { host: (await createTestApp(options)) as TestApp };
   let client = apiClient(state.host.app, (await loginAdmin(state.host.app)).cookie);
   const model = { provider: "custom", modelId: "test-model", contextWindow: 100000 };
   const config = await client.put("/api/projects/" + project + "/models", {
@@ -121,6 +130,14 @@ async function scenario(provider: MmspServer) {
     get host() {
       return state.host;
     },
+    get client() {
+      return client;
+    },
+    /** What the parent is still owed about its subagents, by the Traces. */
+    owed: (sessionId: string) =>
+      state.host.deps.traceService.unsettledSubagents(
+        state.host.deps.sessionsRepo.findById(sessionId)!,
+      ),
     async newSession(): Promise<string> {
       const created = await client.post(
         "/api/projects/" + project + "/agents/" + agent + "/sessions",
@@ -424,3 +441,178 @@ it("continues the same foreground subagent by its subagent_id after a restart", 
     await provider.close();
   }
 }, 45000);
+
+/** Runs `fn` against a fresh App and model. */
+async function withScenario(
+  fn: (
+    s: Awaited<ReturnType<typeof scenario>>,
+    pending: Map<string, { name: string; args: Record<string, unknown> }>,
+  ) => Promise<void>,
+): Promise<void> {
+  const pending = new Map<string, { name: string; args: Record<string, unknown> }>();
+  const provider = await startModel(pending);
+  const s = await scenario(provider);
+  try {
+    await fn(s, pending);
+  } finally {
+    await s.cleanup();
+    await provider.close();
+  }
+}
+
+/** Each subagent report the parent got: whose, how the round ended, and by whom. */
+const reports = (records: readonly AmspRecord[]) =>
+  notices(records).map(({ done }) => [done.id, done.status, done.detail]);
+
+it(
+  "tells a parent that was busy until the restart that the user stopped its subagent, once",
+  () =>
+    withScenario(async (s, pending) => {
+      const parent = await s.newSession();
+      pending.set("STALL_AFTER_LAUNCH", {
+        name: "run_subagent",
+        args: { prompt: "HOLD_UNTIL_STOPPED", run_in_background: true },
+      });
+      await s.send(parent, "STALL_AFTER_LAUNCH");
+      const running = () => s.host.deps.manager.subagentsOf(parent).filter((c) => c.running);
+      await expect.poll(() => running().length, { timeout: 10000 }).toBe(1);
+      await expect
+        .poll(async () => JSON.stringify(await s.trace(parent)))
+        .toContain("running in background with subagent_id");
+      const handle = handleIn(await s.trace(parent));
+      const url = `/api/sessions/${parent}/subagents/${running()[0]!.sessionId}/abort`;
+      expect((await s.client.post(url, {})).status).toBe(202);
+      await expect.poll(() => running().length).toBe(0);
+      expect(s.status(parent)).toBe("running");
+      expect(reports(await s.trace(parent))).toEqual([]);
+
+      await s.restart();
+      await s.host.deps.manager.preload(parent);
+      await expect
+        .poll(async () => reports(await s.trace(parent)), { timeout: 10000 })
+        .toEqual([[handle, "stopped", "stopped by the user"]]);
+      await expect.poll(() => s.status(parent), { timeout: 10000 }).toBe("idle");
+      await s.restart();
+      expect(await s.owed(parent)).toEqual([]);
+    }),
+  45000,
+);
+
+/** An idle parent whose background subagent goes on until it is stopped. */
+async function launchHeld(...[s, pending]: Parameters<Parameters<typeof withScenario>[0]>) {
+  const parent = await s.newSession();
+  pending.set("LAUNCH_HELD", {
+    name: "run_subagent",
+    args: { prompt: "HOLD_UNTIL_STOPPED", run_in_background: true },
+  });
+  await s.send(parent, "LAUNCH_HELD");
+  const running = () => s.host.deps.manager.subagentsOf(parent).filter((c) => c.running);
+  await expect.poll(() => running().length, { timeout: 10000 }).toBe(1);
+  await expect.poll(() => s.status(parent), { timeout: 10000 }).toBe("idle");
+  return { parent, handle: handleIn(await s.trace(parent)), child: running()[0]!.sessionId };
+}
+
+/** Every report the parent got: once the child has stopped, one more Task takes in any that waits. */
+async function reportsAfterStop(s: Awaited<ReturnType<typeof scenario>>, parent: string) {
+  const running = () => s.host.deps.manager.subagentsOf(parent).filter((c) => c.running);
+  await expect.poll(() => running().length, { timeout: 10000 }).toBe(0);
+  await expect.poll(() => s.status(parent), { timeout: 10000 }).toBe("idle");
+  await s.send(parent, "ANYTHING_ELSE");
+  await expect
+    .poll(async () => payloads(await s.trace(parent)).at(-1)?.text, { timeout: 10000 })
+    .toBe("Done");
+  return reports(await s.trace(parent));
+}
+
+it(
+  "wakes an idle parent to tell it that the user stopped its subagent, once",
+  () =>
+    withScenario(async (s, pending) => {
+      const { parent, handle, child } = await launchHeld(s, pending);
+      const url = `/api/sessions/${parent}/subagents/${child}/abort`;
+      expect((await s.client.post(url, {})).status).toBe(202);
+      await expect
+        .poll(async () => payloads(await s.trace(parent)).at(-1)?.text, { timeout: 10000 })
+        .toBe("Noted the report");
+      expect(await reportsAfterStop(s, parent)).toEqual([
+        [handle, "stopped", "stopped by the user"],
+      ]);
+      await s.restart();
+      expect(await s.owed(parent)).toEqual([]);
+    }),
+  45000,
+);
+
+it.each([
+  { by: "another Session", report: ["stopped", "stopped by another Session"] },
+  { by: "the parent itself", report: null },
+])(
+  "a subagent stopped by the model of $by is reported as: $report",
+  ({ report }) =>
+    withScenario(async (s, pending) => {
+      const { parent, handle, child } = await launchHeld(s, pending);
+      // Opened as a Session of its own too, the child is reached through the server.
+      await s.host.deps.manager.preload(child);
+      const caller = report ? await s.newSession() : parent;
+      pending.set("STOP_IT", { name: "input_subagent", args: { subagent_id: child, abort: true } });
+      await s.send(caller, "STOP_IT");
+      await expect.poll(async () => JSON.stringify(await s.trace(caller))).toContain("run aborted");
+      expect(await reportsAfterStop(s, parent)).toEqual(report ? [[handle, ...report]] : []);
+      await s.restart();
+      expect(await s.owed(parent)).toEqual([]);
+    }),
+  45000,
+);
+
+it(
+  "does not wake a parent that the Task Manager ends together with its subagent",
+  () =>
+    withScenario(async (s, pending) => {
+      const { parent } = await launchHeld(s, pending);
+      const killed = await s.client.post(`/api/me/tasks/sessions/${parent}/kill`, {});
+      expect(killed.status).toBe(204);
+      expect(await reportsAfterStop(s, parent)).toEqual([]);
+    }),
+  45000,
+);
+
+it(
+  "continues a subagent after a restart at the level of its last request, or the user's pick",
+  () =>
+    withScenario(async (s, pending) => {
+      const parent = await s.newSession();
+      pending.set("SPAWN_AT_HIGH", {
+        name: "run_subagent",
+        args: { prompt: "ECHO_FIRST", thinking_level: "high" },
+      });
+      await s.send(parent, "SPAWN_AT_HIGH");
+      await expect.poll(() => s.status(parent), { timeout: 10000 }).toBe("idle");
+      const [child] = await s.listed(parent);
+      const levels = async () =>
+        (await s.trace(child!.sessionId))
+          .filter((r) => (r.payload as { type?: string }).type === "request_begin")
+          .map((r) => (r.payload as { thinking_level?: string }).thinking_level);
+      expect(await levels()).toEqual(["high"]);
+      /** The parent sends the child a message; the round it starts is reported to the parent. */
+      const followUp = async (key: string) => {
+        const args = { subagent_id: child!.subagentId, prompt: `ECHO_${key}` };
+        pending.set(key, { name: "input_subagent", args });
+        await s.send(parent, key);
+        await expect
+          .poll(async () => notices(await s.trace(parent)).at(-1)?.rest, { timeout: 10000 })
+          .toContain(`Child says ECHO_${key}`);
+        await expect.poll(() => s.status(parent), { timeout: 10000 }).toBe("idle");
+      };
+
+      await s.restart();
+      await followUp("AFTER_THE_RESTART");
+      expect(await levels()).toEqual(["high", "high"]);
+
+      await s.restart();
+      const pick = { thinkingLevel: "max" };
+      expect((await s.client.patch(`/api/sessions/${child!.sessionId}`, pick)).status).toBe(200);
+      await followUp("AFTER_THE_PICK");
+      expect(await levels()).toEqual(["high", "high", "max"]);
+    }),
+  45000,
+);

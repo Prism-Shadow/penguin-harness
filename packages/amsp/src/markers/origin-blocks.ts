@@ -432,9 +432,10 @@ export interface BackgroundTaskDone {
   /** The registry handle the model already holds: `process_id` or `subagent_id`. */
   id: string;
   /**
-   * Terminal status of the run. `stopped` is a command somebody ended on purpose (a stop
-   * signal from outside, a capacity eviction): settled, but nothing to react to — see the
-   * block's leading sentence, which tells the model so in as many words.
+   * Terminal status of the run. `stopped` is work somebody ended on purpose (a command by a
+   * stop signal from outside or a capacity eviction, a subagent's run by the user): settled, but
+   * nothing to react to — see the block's leading sentence, which tells the model so in as many
+   * words.
    */
   status: "completed" | "failed" | "stopped";
   /** One-line terminal detail (exit code / signal / subagent note); empty when there is none. */

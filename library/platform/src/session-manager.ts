@@ -533,6 +533,8 @@ function hasBackgroundWork(runtime: RuntimeSession): boolean {
 /** Active-table idle eviction: same convention as the SSE channel (an idle entry with no activity for 30 minutes releases its memory). */
 const ENTRY_IDLE_MS = 30 * 60 * 1000;
 const ENTRY_SWEEP_INTERVAL_MS = 60 * 1000;
+/** Who stopped a subagent when a person did, as its parent is told: "stopped by the user". */
+const THE_USER = "the user";
 
 /**
  * Queue depth cap per session. Every queued follow-up is a full model run waiting to
@@ -1028,7 +1030,7 @@ export class SessionManager {
     const entry = await this.withLock(sessionId, () => this.ensureEntry(sessionId));
     entry.lastActivityMs = Date.now();
     const parent = this.deps.sessions.findById(sessionId);
-    let resume: { agentId: string; subagentId?: string } | undefined;
+    let resume: SubagentMessageOptions["resume"];
     const managed = this.childOwner(entry, childSessionId);
     if (managed && this.entryStatusOf(childSessionId) === "idle")
       return (await managed.sendToBackgroundSubagent?.(childSessionId, messages)) ?? "gone";
@@ -1046,7 +1048,11 @@ export class SessionManager {
       const owned = await this.deps.traces?.ownedSubagents(parent);
       const child = owned?.find((row) => row.sessionId === childSessionId);
       if (child?.agentId)
-        resume = { agentId: child.agentId, ...(child.alias ? { subagentId: child.alias } : {}) };
+        resume = {
+          agentId: child.agentId,
+          ...(child.alias ? { subagentId: child.alias } : {}),
+          ...this.storedLevel(childSessionId),
+        };
     }
     return (
       (await entry.session.sendToBackgroundSubagent?.(childSessionId, messages, {
@@ -1075,12 +1081,25 @@ export class SessionManager {
     }
   }
 
+  /** The level a person picked for a child, which its row holds; a child spawned at a level of its own has none there. */
+  private storedLevel(childSessionId: string): { thinkingLevel?: ThinkingLevelName } {
+    const thinkingLevel = this.deps.sessions.findById(childSessionId)?.thinkingLevel;
+    return thinkingLevel ? { thinkingLevel } : {};
+  }
+
   /** Only a verified direct child can be stopped from its parent's panel. */
-  async abortSubagentRun(sessionId: string, childSessionId: string): Promise<boolean> {
+  async abortSubagentRun(
+    sessionId: string,
+    childSessionId: string,
+    opts?: { quiet?: boolean },
+  ): Promise<boolean> {
     const entry = this.entries.get(sessionId);
     if (
       entry &&
-      this.childOwner(entry, childSessionId)?.abortBackgroundSubagentRun?.(childSessionId)
+      this.childOwner(entry, childSessionId)?.abortBackgroundSubagentRun?.(
+        childSessionId,
+        opts?.quiet ? undefined : THE_USER,
+      )
     ) {
       this.denyChildApprovals(entry, childSessionId);
       return true;
@@ -1252,7 +1271,10 @@ export class SessionManager {
    *   channel so every Session list shows which rows still own background work.
    */
   private registerNoticeListener(sessionId: string, session: RuntimeSession): void {
-    session.setSubagentResolver?.((address) => this.resolveSubagent(sessionId, address));
+    session.setSubagentResolver?.(async (address) => {
+      const child = await this.resolveSubagent(sessionId, address);
+      return child && { ...child, ...this.storedLevel(child.sessionId) };
+    });
     session.onBackgroundNotice?.(() => {
       this.quiescence.ping(sessionId);
       void this.state.current?.startBackgroundNoticeTask(sessionId);
@@ -1378,7 +1400,7 @@ export class SessionManager {
       access: async (options) => {
         if (!allowed() || !this.deps.sessions.findById(target.sessionId))
           throw new Error("The subagent Session is unavailable.");
-        return this.accessHostedSubagent(target, options, driver!);
+        return this.accessHostedSubagent(target, options, driver!, callerId);
       },
     };
     return { ...result, hosted };
@@ -1389,6 +1411,7 @@ export class SessionManager {
     target: SessionRow,
     options: Parameters<HostedSubagentAccess["access"]>[0],
     driver: string,
+    callerId: string,
   ) {
     const id = target.sessionId;
     this.assertSessionNotDeleting(id);
@@ -1430,7 +1453,11 @@ export class SessionManager {
     if (options.abort) {
       const stopped =
         (this.entryStatusOf(id) !== "idle" && this.abortTask(id)) ||
-        managed?.abortBackgroundSubagentRun?.(id);
+        // Its own parent reads the outcome in this call's result; another one is told.
+        managed?.abortBackgroundSubagentRun?.(
+          id,
+          ownerId === callerId ? undefined : "another Session",
+        );
       action = stopped
         ? "[subagent current run aborted]"
         : "[subagent was already idle; nothing to abort]";
@@ -2569,7 +2596,7 @@ export class SessionManager {
       return;
     }
     const hostedOwner = this.runningChildOwner(entry.sessionId);
-    if (hostedOwner && hostedOwner.runtime.abortBackgroundSubagentRun?.(entry.sessionId)) {
+    if (hostedOwner?.runtime.abortBackgroundSubagentRun?.(entry.sessionId, THE_USER)) {
       this.denyChildApprovals(hostedOwner.entry, entry.sessionId);
     }
   }
@@ -2620,7 +2647,7 @@ export class SessionManager {
       return true;
     }
     const hostedOwner = this.runningChildOwner(sessionId);
-    if (hostedOwner && hostedOwner.runtime.abortBackgroundSubagentRun?.(sessionId)) {
+    if (hostedOwner?.runtime.abortBackgroundSubagentRun?.(sessionId, THE_USER)) {
       this.denyChildApprovals(hostedOwner.entry, sessionId);
       return true;
     }
@@ -4086,8 +4113,12 @@ export abstract class Sessions {
     childSessionId: string,
     messages: AmspRecord[],
   ): Promise<SubagentMessageOutcome>;
-  /** Host abort of one child session's current run (core `Session.abortBackgroundSubagentRun`); false when the parent runtime is not loaded, the child is unknown, or it is idle. */
-  abstract abortSubagentRun(sessionId: string, childSessionId: string): Promise<boolean>;
+  /** A person's stop of one child session's current run (core `Session.abortBackgroundSubagentRun`), which a parent waiting for the run is told unless it is `quiet`; false when the parent runtime is not loaded, the child is unknown, or it is idle. */
+  abstract abortSubagentRun(
+    sessionId: string,
+    childSessionId: string,
+    opts?: { quiet?: boolean },
+  ): Promise<boolean>;
   /** Queued follow-up tasks awaiting auto-start, as their display/recall info (id + content summary). */
   abstract pendingFollowUpsOf(sessionId: string): PendingFollowUpInfo[];
   /**

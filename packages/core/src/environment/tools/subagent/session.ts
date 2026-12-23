@@ -53,10 +53,12 @@ const MESSAGE_BUFFER_CAP = 4096;
 /** Text buffer capacity cap (characters): prevents a chatty child Agent from blowing up memory. */
 const OUTPUT_BUFFER_CAP = 1024 * 1024; // 1 MiB
 
-/** Terminal state of one run. */
+/** Terminal state of one run. `stopped`: somebody other than the parent's model ended it on purpose (see abortRun). */
 export interface SubagentExit {
-  status: "completed" | "failed";
+  status: "completed" | "failed" | "stopped";
   note?: string;
+  /** Who stopped it, of a `stopped` run. */
+  stoppedBy?: string;
 }
 
 /**
@@ -179,6 +181,8 @@ export class ManagedSubagentSession {
     this.isRunning = true;
     this.lastUsed = Date.now();
     this.exitInfo = null;
+    this.stopper = null;
+    this.heldStop = false;
     this.reportCurrentRun = opts?.suppressDoneReport !== true;
     this.roundText = roundInputText(messages);
     this.runCtrl = new AbortController();
@@ -202,7 +206,7 @@ export class ManagedSubagentSession {
    * Makes the round in flight report its completion even though the host started it (see
    * startRun's suppressDoneReport): the model has just put its own stake in it — steered it,
    * or was waiting on it when the user moved the wait to the background — and was told the
-   * result will arrive on its own. No-op when idle; an abort later still silences it.
+   * result will arrive on its own. No-op when idle; the model's own abort later still silences it.
    */
   claimRoundReport(): void {
     if (this.isRunning) this.reportCurrentRun = true;
@@ -243,18 +247,23 @@ export class ManagedSubagentSession {
     }
   }
 
+  /** Who stopped the round in flight, when that was not the parent's model (see abortRun). */
+  private stopper: string | null = null;
+
   /**
    * Aborts the CURRENT run only (see runCtrl); the session stays alive for steering and
    * follow-up prompts. False when no run is in flight. The exit lands asynchronously through
-   * the pump (status failed with an aborted note), so callers observe settlement via
-   * waitWake/running like any other run end.
+   * the pump, so callers observe settlement via waitWake/running like any other run end.
+   *
+   * `stoppedBy` names who stopped it when that was not the parent's model ("the user"): the
+   * round ends as `stopped`, and a parent that waits for its result is told like of any other
+   * end. Without it nothing is reported, whoever else stops the round too: the model's own
+   * abort returns the outcome (input_subagent), and a teardown has nobody to tell.
    */
-  abortRun(): boolean {
+  abortRun(stoppedBy?: string): boolean {
     if (this.killed || !this.isRunning) return false;
-    // An abort is always an explicit actor's gesture whose outcome that actor sees directly
-    // (the input_subagent call's own result, or the panel the user pressed stop on): the
-    // settling round must not additionally fire a completion report at the parent.
-    this.reportCurrentRun = false;
+    if (stoppedBy === undefined) this.reportCurrentRun = false;
+    else if (this.runCtrl?.signal.aborted !== true) this.stopper = stoppedBy;
     for (const req of [...this.approvals]) this.settle(req, "deny");
     this.runCtrl?.abort();
     return true;
@@ -298,9 +307,9 @@ export class ManagedSubagentSession {
   }
 
   /** Aborts one nested subagent child session's current run. */
-  abortNestedSubagentRun(childSessionId: string): boolean {
+  abortNestedSubagentRun(childSessionId: string, stoppedBy?: string): boolean {
     if (this.killed) return false;
-    return this.handle.abortBackgroundSubagentRun?.(childSessionId) ?? false;
+    return this.handle.abortBackgroundSubagentRun?.(childSessionId, stoppedBy) ?? false;
   }
 
   // Run-state observer (host liveness): fired on every isRunning flip — startRun and the
@@ -344,7 +353,7 @@ export class ManagedSubagentSession {
 
   // Settle watcher (completion reports of a session left running unattended): once armed, fires
   // at the end of EVERY round (later input_subagent rounds included), until disarmed. A round
-  // ended by an explicit per-run abort stays silent — the aborter reads the outcome directly.
+  // the parent's model aborted stays silent — it reads the outcome directly (see abortRun).
   private settleWatcher: (() => void) | null = null;
 
   /** Arms the completion-report watcher (replacing any previous one); fires immediately (microtask) when the session is already idle with a terminal state. */
@@ -408,9 +417,29 @@ export class ManagedSubagentSession {
   /** Whether the round in flight (or the last one) should fire the settle watcher: false for host-initiated rounds (see startRun). */
   private reportCurrentRun = true;
 
+  /** Polls that wait on the round, and whether the report of a stop waits for them (see holdStopReport). */
+  private polls = 0;
+  private heldStop = false;
+
   private fireSettleWatcher(): void {
     const cb = this.settleWatcher;
-    if (cb && !this.killed && this.reportCurrentRun) cb();
+    if (!cb || this.killed || !this.reportCurrentRun) return;
+    this.heldStop = this.polls > 0 && this.exitInfo?.status === "stopped";
+    if (!this.heldStop) cb();
+  }
+
+  /**
+   * A stop is told once. While a poll waits on the round, the report of one is held; the
+   * returned release takes whether the poll returned the round's end. If it did, its result has
+   * told the stop; if not, the report goes out once the last of the polls has given up.
+   */
+  holdStopReport(): (told: boolean) => void {
+    this.polls += 1;
+    return (told) => {
+      this.polls -= 1;
+      if (told) this.heldStop = false;
+      else if (this.heldStop) this.fireSettleWatcher();
+    };
   }
 
   /** Waits for "woken up" or `ms` to expire, whichever comes first. */
@@ -564,6 +593,10 @@ export class ManagedSubagentSession {
       const message = err instanceof Error ? err.message : String(err);
       this.exitInfo = { status: "failed", note: `[subagent error: ${message}]` };
     }
+    if (this.stopper !== null && this.exitInfo.status === "failed") {
+      const stoppedBy = this.stopper;
+      this.exitInfo = { status: "stopped", stoppedBy, note: `[subagent stopped by ${stoppedBy}]` };
+    }
     // The round is over only once the killed child's own release (its children's) is.
     if (this.killed) await this.release();
     const stopped = this.killed || runCtrl.signal.aborted || cut?.kind === "abort";
@@ -699,11 +732,11 @@ function consultArgs(req: PendingApproval): Parameters<ApproveFn> {
   return req.context === undefined ? [req.toolCall] : [req.toolCall, req.context];
 }
 
-/** Converts a run's terminal state into a tool result (note is appended outside the truncation, so it isn't lost with long output). A failed child run is fatal for this call — nothing retries a tool. */
+/** Converts a run's terminal state into a tool result (note is appended outside the truncation, so it isn't lost with long output). A child run that failed or was stopped is fatal for this call — nothing retries a tool. */
 export function resultForSubagentExit(exit: SubagentExit | null): ToolResult {
   if (!exit) return { status: "completed" };
   return {
-    status: exit.status === "failed" ? "fatal" : exit.status,
+    status: exit.status === "completed" ? "completed" : "fatal",
     ...(exit.note !== undefined ? { note: exit.note } : {}),
   };
 }

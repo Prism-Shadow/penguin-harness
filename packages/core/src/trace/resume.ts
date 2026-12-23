@@ -60,6 +60,7 @@ import type {
   RequestBeginPayload,
   RequestEndPayload,
   SessionMetaMessage,
+  ThinkingLevelName,
   TokenCounts,
   TokenUsagePayload,
   ToolCallPayload,
@@ -110,6 +111,8 @@ export interface ResumeResult {
   lastRequestTotal: number;
   /** Session cumulative turn count carry-over (count of completed requests). */
   sessionTurns: number;
+  /** The level this file's last Request went out at; absent when it recorded none, or there was none. */
+  lastThinkingLevel?: ThinkingLevelName;
   /** Rendering view: this context's complete model_msg plus key event_msg entries (including interrupted turns and their markers); empty on compaction closure. */
   renderMessages: AmspRecord[];
   /** The file's first session_meta; null if missing (unresumable — the caller reports the error). */
@@ -340,6 +343,8 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
   const meta = (messages.find(isSessionMeta) as SessionMetaMessage | undefined) ?? null;
   const sessionTokens = lastSessionTokens(messages);
   const lastRequestTotal = lastRequestTotalOf(messages);
+  const lastThinkingLevel = messages.findLast(isRequestBegin)?.payload.thinking_level;
+  const level = lastThinkingLevel !== undefined ? { lastThinkingLevel } : {};
 
   // —— First check the file-level case: the context is closed (spec replay rule 1) — by a
   // completed compaction (its last compaction_end is `completed` and no request_begin follows),
@@ -368,6 +373,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
     sessionTokens,
     lastRequestTotal: 0, // new context has no usage yet
     sessionTurns: 0, // turn count resets when a context closes
+    ...level,
     renderMessages: [],
     meta,
   });
@@ -620,6 +626,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
     sessionTokens,
     lastRequestTotal,
     sessionTurns,
+    ...level,
     renderMessages,
     meta,
     ...(danglingBegin !== null

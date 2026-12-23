@@ -243,7 +243,8 @@ export class TaskManagerModule {
           if (proc.running) sessions.killProcess(sessionId, proc.processId);
         }
         for (const sub of sessions.subagentsOf(sessionId)) {
-          if (sub.running) sessions.abortSubagentRun(sessionId, sub.sessionId);
+          // Quietly: the Session ends with them, and a report would start it again.
+          if (sub.running) sessions.abortSubagentRun(sessionId, sub.sessionId, { quiet: true });
         }
         const at = clock.now().toISOString();
         sessionsRepo.setListing([sessionId], "archived", at);

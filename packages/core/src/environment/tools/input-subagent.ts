@@ -157,6 +157,9 @@ export function createInputSubagentTool(
                 {
                   sessionId: clue.sessionId,
                   ...(clue.agentId !== undefined ? { agentId: clue.agentId } : {}),
+                  ...(resolved?.thinkingLevel !== undefined
+                    ? { thinkingLevel: resolved.thinkingLevel }
+                    : {}),
                 },
                 runner,
                 "alias" in clue && typeof clue.alias === "string" ? clue.alias : subagentId,
@@ -262,20 +265,29 @@ export function createInputSubagentTool(
       // (includeText: false): the model reads the child's latest COMPLETE assistant text
       // below — an idempotent "what it last said" snapshot — instead of an incremental delta
       // drain. Messages and approvals flow through the window; an abort alone does not wait
-      // in it (yield 0: one drain, then the state as it is).
-      yield* collectWindow(session, {
-        yieldMs: abort ? 0 : yieldMs,
-        toolCallId,
-        includeText: false,
-        ...(waitSignal ? { signal: waitSignal } : {}),
-        ...(approve ? { approve } : {}),
-      });
+      // in it (yield 0: one drain, then the state as it is). A stop the window sees is told by
+      // this call's result, so its report is held meanwhile; what the call returns is the state
+      // as the window left it.
+      const release = session.holdStopReport();
+      let running = true;
+      try {
+        yield* collectWindow(session, {
+          yieldMs: abort ? 0 : yieldMs,
+          toolCallId,
+          includeText: false,
+          ...(waitSignal ? { signal: waitSignal } : {}),
+          ...(approve ? { approve } : {}),
+        });
+        running = session.running;
+      } finally {
+        release(!running && signal?.aborted !== true);
+      }
 
       // Interruption only aborts this access, it doesn't end the child session.
       if (signal?.aborted) return { status: "aborted" };
       const latest = session.lastAssistantText;
       if (latest !== null) yield delta(latest);
-      if (session.running && detachSignal?.aborted) {
+      if (running && detachSignal?.aborted) {
         // Moved to the background by the user mid-wait. Whichever round is in flight — one this
         // call started, or one it was only polling (a deadline-promoted launch carries no
         // report) — is handed everything an unattended round needs, its report labelled with
@@ -298,13 +310,13 @@ export function createInputSubagentTool(
             `run if the user asks]`,
         };
       }
-      if (session.running && aborted) {
+      if (running && aborted) {
         return {
           status: "completed",
           note: `[abort issued; the current run of subagent_id ${subagentId} is still stopping]`,
         };
       }
-      if (session.running) {
+      if (running) {
         return {
           status: "completed",
           note: `[subagent still running with subagent_id ${subagentId}]` + approvalHint(session),

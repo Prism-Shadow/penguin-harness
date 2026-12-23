@@ -254,7 +254,7 @@ The branch is decided by the `VisionDescriberService` that the SDK injects into 
 
 **Sending a message never waits for the child's work.** A call with a `prompt` returns as soon as the message is delivered, with a line saying what happened: queued as steering, follow-up round started, or interrupted and redirected. The round the message lands in reports its completion as an automatic user message, and the child's approval requests in that round go straight to the user. Only an empty-`prompt` poll waits, so `yield_time_ms` applies to polls alone. A poll that waits long can be [moved to the background](/chat#send-a-tool-call-to-the-background) like any long call.
 
-With `run_in_background: true`, the launch returns the `subagent_id` immediately, skipping the foreground window; as after the window, the completion of every round the model started arrives as an automatic user message. Rounds started from the panel and rounds ended by an explicit abort stay silent (see [Background completion reports](#background-completion-reports)).
+With `run_in_background: true`, the launch returns the `subagent_id` immediately, skipping the foreground window; as after the window, the completion of every round the model started arrives as an automatic user message. A round that somebody else stops, such as the user at the panel, is reported too, as stopped. Rounds started from the panel and rounds the model aborts itself stay silent (see [Background completion reports](#background-completion-reports)).
 
 There is **no kill for subagents**. Like the main agent's session, a subagent session is never destroyed. Releasing an idle one only frees its slot, and a released `subagent_id` **revives automatically** when it is messaged again; the model and the panel share the same resume path.
 
@@ -267,7 +267,7 @@ The Web App's subagents panel drives a selected child with the **same composer a
 - the locked-model badge;
 - the approval-mode selector, which edits the parent Session's mode, since that is the mode child approvals are judged by.
 
-A message is a user input to the child, whatever its state: steering while it runs, a follow-up round while it is idle, and a **revival** when the session was already released. To revive a child, the server resumes the child Session (its own history, model and Workspace) and manages it again, so the conversation simply continues. The action button's stop face aborts only the child's current run. All of this goes through the same core channel as `input_subagent`, and the panel's running marks follow the server's live child states rather than the transcript.
+A message is a user input to the child, whatever its state: steering while it runs, a follow-up round while it is idle, and a **revival** when the session was already released. To revive a child, the server resumes the child Session (its own history, model and Workspace, and the thinking level of its last request or the one picked for it since) and manages it again, so the conversation simply continues. The action button's stop face aborts only the child's current run, and the main agent is told that the user stopped it if it was waiting for the result. All of this goes through the same core channel as `input_subagent`, and the panel's running marks follow the server's live child states rather than the transcript.
 
 ```ts
 // run_subagent
@@ -286,7 +286,7 @@ A message is a user input to the child, whatever its state: steering while it ru
 {
   subagent_id: string;     // required: the background Subagent id returned by run_subagent
   prompt?: string;         // steering interjection while the child runs; a follow-up round while it is idle; empty = poll only
-  abort?: boolean;         // stop the child's CURRENT run (session kept; the aborted round sends no completion report); with a prompt: interrupt and redirect
+  abort?: boolean;         // stop the child's CURRENT run (session kept; a round you abort sends no completion report); with a prompt: interrupt and redirect
   yield_time_ms?: number;  // how long an empty poll waits (default 10000); a call with a prompt returns at once
   description: string;     // required while call_description is on
 }
@@ -315,13 +315,14 @@ When the report is delivered depends on the Session:
 No report is sent for:
 
 - a command terminated through `input_command`'s `kill`, because that call's own result already carries the outcome;
-- a subagent round ended by an explicit `abort`, because the caller that aborted it reads the outcome directly;
+- a subagent round the model ended with `input_subagent`'s `abort`, because that call's own result already carries the outcome;
 - a round the user starts from the subagents panel, which is the user's own conversation with the child. Its answer text stays in the model-facing buffer for the next poll. Reports cover **model-initiated rounds only**: the `run_subagent` round (launched in the background or moved there when its window ended) and the rounds `input_subagent` messages start or steer.
 
-**Stopped is not failed.** A command ended on purpose reports `status: stopped`, and its marker block says plainly that nobody should restart it unasked. Deliberate stops are:
+**Stopped is not failed.** Work ended on purpose reports `status: stopped`, and its marker block says plainly that nobody should restart it unasked. Deliberate stops are:
 
 - the user's **Stop** button in the Web App's process list;
-- a stop signal from outside (`SIGTERM` / `SIGINT` / `SIGHUP`), such as a Ctrl-C in a terminal sharing the process group, a `pkill`, or a supervisor shutting a dev server down;
+- the stop button of the subagents panel, or an `abort` from another Session: the report reads "stopped by the user" or "stopped by another Session", and an idle parent is woken by it as by any other. If a call is waiting on the round, that call's result says so instead, so the model hears of the stop once;
+- a stop signal to a command from outside (`SIGTERM` / `SIGINT` / `SIGHUP`), such as a Ctrl-C in a terminal sharing the process group, a `pkill`, or a supervisor shutting a dev server down;
 - a stop the harness forced itself, such as a capacity eviction or an idle reap.
 
 The conversation does need to hear that the dev server it started is down. Worded as `failed`, that would read like a crash, and the reasonable response to a crashed dev server is to start it again, undoing the stop somebody just asked for. `failed` stays for outcomes nobody asked for: a spawn error, a non-zero exit, a hard kill, or a fault signal such as an OOM kill or a segfault.

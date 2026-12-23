@@ -242,7 +242,7 @@ interface EnvironmentInterface {
 | `detachToolCall(toolCallId)` | 请求把一个运行中的调用转入后台任务继续执行（Web App 卡片上的按钮）；返回 `detached`、`not_running` 或 `not_detachable` |
 | `listBackgroundSubagents()`、`hasRunningBackgroundSubagents()` | 列出存活的子 Session；报告后台子 Agent 是否正处于某轮运行中 |
 | `sendToBackgroundSubagent(childSessionId, messages, opts?)` | 给运行中的子 Agent 发插话消息、让空闲的子 Agent 开启后续一轮，或者复活已释放的子 Agent（`opts.resume`）；返回 `steered`、`started`、`resumed`、`busy` 或 `gone` |
-| `abortBackgroundSubagentRun(childSessionId)` | 停止子 Agent 当前这轮运行；Session 本身继续存活 |
+| `abortBackgroundSubagentRun(childSessionId, stoppedBy?)` | 停止子 Agent 当前这轮运行；Session 本身继续存活。`stoppedBy` 写明是谁停止的，等待结果的父 Session 会得知；不传则静默停止 |
 | `setBackgroundSubagentThinkingLevel(childSessionId, level)` | 固定一个存活子 Agent 的思考等级 |
 | `setSubagentApprovalFallback(approve)` | 挂上宿主的兜底审批出口，处理子 Session 的审批请求；它与 Session 同生命周期 |
 | `setSubagentStateListener`、`setBackgroundStateListener`、`setBackgroundTaskListener`、`setBackgroundMessageListener` | 为子 Agent 运行状态变化、后台任务状态变化、完成报告和后台子 Agent 实时消息各挂上唯一的监听器 |

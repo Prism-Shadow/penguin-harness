@@ -45,7 +45,7 @@ import type {
   UnsettledSubagent,
 } from "./trace.js";
 import { noteNamesChild, type SubagentNote } from "./subagent-notes.js";
-import { lastRoundOutcome } from "./subagent-outcome.js";
+import { lastRoundOutcome, tasksCutByShutdown } from "./subagent-outcome.js";
 import { createReadStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -669,9 +669,18 @@ export class TraceService implements Traces {
     const owned = await this.ownedSubagents(parent);
     if (owned.length === 0) return [];
     const notes: SubagentNote[] = [];
+    const tasks: AmspRecord[] = [];
     for (const file of await this.locateAll(parent.projectId, parent.agentId, parent.sessionId)) {
-      notes.push(...(await this.lineIndex.ensure(file.path)).subagentNotes);
+      const index = await this.lineIndex.ensure(file.path);
+      notes.push(...index.subagentNotes);
+      tasks.push(...index.taskRecords.map((task) => task.record));
     }
+    // A user's interruption is surely one when a process that records its shutdown as such wrote
+    // it: this one, or the one whose shutdown the parent's Trace names, while a Task of the
+    // parent was open. (With none open, the live report had been delivered.)
+    const cut = tasksCutByShutdown(tasks);
+    const stopIsUsers = (at: number): boolean =>
+      at >= this.startedAtMs || cut.some((task) => task.beganAt <= at && at <= task.endedAt);
     const out: UnsettledSubagent[] = [];
     for (const child of owned) {
       let last: SubagentNote | undefined;
@@ -684,7 +693,7 @@ export class TraceService implements Traces {
         sessionId: child.sessionId,
         agentId: child.agentId,
         handle: last.handle,
-        ...lastRoundOutcome(records),
+        ...lastRoundOutcome(records, stopIsUsers),
       });
     }
     return out;
