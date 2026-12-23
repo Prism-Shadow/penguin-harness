@@ -44,10 +44,14 @@ export default class OwnerSeesReporter {
     const lines = [];
     let unknown = 0;
     let known = 0;
-    for (const { spec, breaks, known: faults = [] } of OWNER_SEES) {
-      const tests = this.suite
-        .allTests()
-        .filter((test) => basename(test.location.file) === `${spec}.spec.mjs`);
+    const specOf = (test) => basename(test.location.file).replace(/\.spec\.mjs$/, "");
+    const all = this.suite.allTests();
+    const others = new Set(all.map(specOf));
+    for (const { spec } of OWNER_SEES) others.delete(spec);
+    // One that was run by hand beside the list has no fault that is known.
+    const unnamed = [...others].map((spec) => ({ spec, breaks: `Something ${spec} watches` }));
+    for (const { spec, breaks, known: faults = [] } of [...OWNER_SEES, ...unnamed]) {
+      const tests = all.filter((test) => specOf(test) === spec);
       const faultOf = (test) => faults.find(({ title }) => test.title.startsWith(title));
       const red = tests.filter((test) => test.outcome() === "unexpected");
       const fresh = red.filter((test) => faultOf(test) === undefined);
