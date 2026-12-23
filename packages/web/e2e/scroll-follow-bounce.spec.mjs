@@ -243,9 +243,10 @@ for (const [theme, name] of Object.entries(THEMES)) {
       if (i === 1) {
         // The transcript mounts with the conversation's first message.
         await page.evaluate(installRecorder, SCROLLER);
-        const box = await page.locator(SCROLLER).boundingBox();
-        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       }
+      // Each time: the press that stopped the reply before left the pointer on its button.
+      const box = await page.locator(SCROLLER).boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
       // Following: put the view at the bottom and watch it stay there while the reply grows.
       // A commit can land between the jump and its scroll event and leave the view short of
