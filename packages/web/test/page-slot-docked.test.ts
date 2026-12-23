@@ -93,11 +93,9 @@ const px = ({ left, top, width, height }: typeof panel) => ({
   height: `${height}px`,
 });
 const FILLS = { left: "", top: "", width: "", height: "" };
-const fadeEnds = (page: OpenPage) =>
-  act(async () => {
-    const end = new Event("transitionend", { bubbles: true });
-    slot(page).dispatchEvent(Object.assign(end, { propertyName: "opacity" }));
-  });
+/** How long a page leaving stays drawn (ms). */
+const LEAVES = 232;
+const fadeEnds = () => act(async () => void vi.advanceTimersByTime(LEAVES));
 
 beforeEach(() => {
   panel = { left: 600, top: 40, width: 400, height: 700 };
@@ -108,16 +106,15 @@ beforeEach(() => {
     return box as DOMRect;
   });
   // jsdom runs no transition: here the slot's fade is under way until `fadeEnds`.
-  class Fade {
-    transitionProperty = "opacity";
-  }
-  vi.stubGlobal("CSSTransition", Fade);
-  HTMLElement.prototype.getAnimations = () => [new Fade() as unknown as Animation];
+  document.documentElement.style.cssText = `--duration-spring-effects-default: ${LEAVES}ms`;
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  HTMLElement.prototype.getAnimations = () => [];
 });
 afterEach(async () => {
   await unmountAll();
   vi.restoreAllMocks();
-  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  document.documentElement.style.cssText = "";
   delete (HTMLElement.prototype as Partial<HTMLElement>).getAnimations;
 });
 
@@ -132,7 +129,7 @@ it("leaves the panel where it stood when an app takes its place there", async ()
   expect(slot(apps).style.zIndex).toBe(zIndex);
   expect(place(board)).toEqual(px(panel));
 
-  await fadeEnds(apps);
+  await fadeEnds();
   expect(place(apps)).toEqual(FILLS);
 });
 
