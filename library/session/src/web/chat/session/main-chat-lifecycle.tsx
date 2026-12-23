@@ -305,8 +305,8 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     };
   }, [projectId, selectedAgentId, userId, settingsScope]);
   /**
-   * Commits the threshold the context panel's cutter proposed, then re-reads the Agent config
-   * this page holds so the ring, the cutter and the small-window notice all move together.
+   * Commits the threshold the context panel's menu proposed, then re-reads the Agent config
+   * this page holds so the ring, the panel and the small-window notice all move together.
    *
    * Compaction settings are re-read by the engine at every compaction checkpoint, so this
    * applies to the conversation on screen without waiting for a rotation. Rejecting rather than
@@ -999,6 +999,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     onRemoveProcess,
     exitedIds,
     onClearExitedProcesses,
+    uiScopeKey,
     syncHealedSessionId,
   };
 }

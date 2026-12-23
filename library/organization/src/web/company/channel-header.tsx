@@ -64,18 +64,16 @@ import {
   TooltipTrigger,
   toast,
 } from "@prismshadow/penguin-kit";
-import {
-  ArchiveIcon,
-  ArchiveRestoreIcon,
-  DoorOpenIcon,
-  EllipsisIcon,
-  LogOutIcon,
-  PencilIcon,
-  TextIcon,
-  UserPlusIcon,
-} from "lucide-react";
+import { DoorOpenIcon, EllipsisIcon, UserPlusIcon } from "lucide-react";
 
-import { api, S, useProject, Truncated, toastApiError } from "@prismshadow/penguin-web/internal";
+import {
+  api,
+  MENU_KEY,
+  S,
+  useProject,
+  Truncated,
+  toastApiError,
+} from "@prismshadow/penguin-web/internal";
 
 import { EmployeeAvatar, FACE_PX, PersonAvatar, personAvatarKind } from "./employee-avatar";
 import { ChannelTextDialog } from "./channel-dialogs";
@@ -323,7 +321,7 @@ export function ChannelHeader({
   }, [channelId]);
 
   if (detail === null) {
-    return <ChatHeader className="min-h-12 shrink-0 border-b border-border px-3 md:px-4" />;
+    return <ChatHeader data-top-row="" className="shrink-0 px-3 md:px-4" />;
   }
 
   const allHands = isAllHands(detail.channelId);
@@ -408,8 +406,8 @@ export function ChannelHeader({
   const Glyph = channelIcon(detail.channelId);
   return (
     <>
-      <ChatHeader className="min-h-12 shrink-0 gap-3 border-b border-border px-3 py-1.5 md:px-4">
-        <Glyph aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <ChatHeader data-top-row="" className="shrink-0 px-3 md:px-4">
+        <Glyph aria-hidden data-fold-title="" className="size-4 shrink-0 text-muted-foreground" />
         <ChatHeaderContent>
           {/* The page's one heading, at a header row's size; the bar's title truncates and
               carries the whole name in its tooltip (the server caps a name at 100 characters). */}
@@ -463,19 +461,20 @@ export function ChannelHeader({
             <DropdownMenuContent align="end" className="w-52">
               {!detail.archived && (
                 <>
-                  <DropdownMenuItem onSelect={() => setRenameOpen(true)}>
-                    <PencilIcon />
+                  <DropdownMenuItem hotkey={MENU_KEY.rename} onSelect={() => setRenameOpen(true)}>
                     {S.company.channels.rename}
                   </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => setPurposeOpen(true)}>
-                    <TextIcon />
+                  <DropdownMenuItem hotkey={MENU_KEY.edit} onSelect={() => setPurposeOpen(true)}>
                     {S.company.channels.editPurpose}
                   </DropdownMenuItem>
                 </>
               )}
               {canEditMembers && (
-                <DropdownMenuItem disabled={busy} onSelect={() => setLeaveOpen(true)}>
-                  <LogOutIcon />
+                <DropdownMenuItem
+                  hotkey={MENU_KEY.leave}
+                  disabled={busy}
+                  onSelect={() => setLeaveOpen(true)}
+                >
                   {S.company.channels.leave}
                 </DropdownMenuItem>
               )}
@@ -485,13 +484,18 @@ export function ChannelHeader({
                 <>
                   <DropdownMenuSeparator />
                   {detail.archived ? (
-                    <DropdownMenuItem onSelect={() => void setArchived(false)}>
-                      <ArchiveRestoreIcon />
+                    <DropdownMenuItem
+                      hotkey={MENU_KEY.archive}
+                      onSelect={() => void setArchived(false)}
+                    >
                       {S.company.channels.unarchive}
                     </DropdownMenuItem>
                   ) : (
-                    <DropdownMenuItem variant="destructive" onSelect={() => setArchiveOpen(true)}>
-                      <ArchiveIcon />
+                    <DropdownMenuItem
+                      hotkey={MENU_KEY.archive}
+                      variant="destructive"
+                      onSelect={() => setArchiveOpen(true)}
+                    >
                       {S.company.channels.archive}
                     </DropdownMenuItem>
                   )}

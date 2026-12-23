@@ -7,6 +7,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { PageBar, useIsMobile } from "@prismshadow/penguin-kit";
 import { layer } from "@prismshadow/penguin-ui";
 import {
   DockAppEdge,
@@ -64,6 +65,27 @@ export function useNarrow() {
  */
 const SLOT_FADE =
   "transition-opacity duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) motion-reduce:duration-(--duration-spring-effects-fast)! motion-reduce:ease-(--ease-spring-effects-fast)! starting:opacity-0";
+
+/**
+ * A page under the window's top row, with its header on that row (the kit's `PageBar`, placed by
+ * window-chrome.css). On a phone, or `off`, the header stays in the page.
+ */
+export function PageUnderRow({ off = false, children }: { off?: boolean; children: ReactNode }) {
+  const phone = useIsMobile();
+  return (
+    <PageBar disabled={off || phone} data-beside-sidebar="">
+      {children}
+    </PageBar>
+  );
+}
+
+/**
+ * Whether an event is on the edge between two panes. Taking it to size them works in neither, so
+ * the pane at work stays the one: another in its place renders all that shows it, which would hold
+ * up the first frame of the drag.
+ */
+const onEdge = (target: EventTarget) =>
+  target instanceof Element && target.closest('[data-dock-edge], [role="separator"]') !== null;
 
 /** Positioned siblings keep their React and iframe instances when they change sides. */
 export function PageSlot({
@@ -171,6 +193,8 @@ export function PageSlot({
     : {};
   const hidden = !shown && !lingering;
   if (veiled) style.opacity = 0;
+  // In a dock the page is a panel's content.
+  const content = <PageUnderRow off={docked}>{children}</PageUnderRow>;
   const activate = () => {
     if (page && shown && !focused) workspace.focus(page);
   };
@@ -192,17 +216,19 @@ export function PageSlot({
           setLingering(false);
       }}
       onPointerDownCapture={({ target }) => {
-        if (!(target instanceof Element && target.hasAttribute("data-dock-edge"))) activate();
+        if (!onEdge(target)) activate();
       }}
-      onFocusCapture={activate}
+      onFocusCapture={({ target }) => {
+        if (!onEdge(target)) activate();
+      }}
     >
       <PageIdentity.Provider value={page}>
         <PaneFocus.Provider value={focused}>
           <PageArrival.Provider value={arrival}>
             {keepRunning ? (
-              children
+              content
             ) : (
-              <Activity mode={shown || lingering ? "visible" : "hidden"}>{children}</Activity>
+              <Activity mode={shown || lingering ? "visible" : "hidden"}>{content}</Activity>
             )}
           </PageArrival.Provider>
         </PaneFocus.Provider>

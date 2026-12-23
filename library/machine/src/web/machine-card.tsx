@@ -26,11 +26,6 @@ import {
   ClampedText,
   ClampedTextContent,
   ClampedTextTrigger,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
   Item,
   ItemActions,
   ItemContent,
@@ -42,24 +37,29 @@ import {
   StagedProgress,
   StagedProgressStage,
   Status,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
   Truncate,
   CopyButton,
   cn,
   type RunStatus,
 } from "@prismshadow/penguin-kit";
 import {
-  EllipsisIcon,
   InfoIcon,
   MessageSquarePlusIcon,
   ServerIcon,
   SettingsIcon,
-  Trash2Icon,
   UploadIcon,
+  CopyIcon,
 } from "lucide-react";
-import { S, cardBodyClick } from "@prismshadow/penguin-web/internal";
+import {
+  S,
+  cardBodyClick,
+  MENU_KEY,
+  ThingMenu,
+  ThingMenuButton,
+  copyAndSay,
+  type RowActionItem,
+  deleteEntry,
+} from "@prismshadow/penguin-web/internal";
 import type { Tone } from "@prismshadow/penguin-web/internal";
 import {
   canSyncConfig,
@@ -379,6 +379,49 @@ export function MachineCard({
   const card = S.machines.card;
   const sync = canSyncConfig(machine, imageVersion);
   const updateNeeded = !moving && reading?.kind !== "behind" && outOfDate(machine, imageVersion);
+  /** Why what a job would undo waits: the job's own word, or that a request is on its way. */
+  const wait = moving ? { disabled: mark.word } : busy ? { disabled: card.busy } : {};
+  const menu = (): RowActionItem[] => {
+    const items: (RowActionItem | false)[] = [
+      canUse(machine, job) &&
+        !busy && {
+          id: "use-machine",
+          label: card.use,
+          icon: <MessageSquarePlusIcon />,
+          group: "open",
+          hotkey: MENU_KEY.new,
+          onSelect: onUse,
+        },
+      {
+        id: "machine-settings",
+        label: card.settings,
+        icon: <SettingsIcon />,
+        group: "open",
+        hotkey: MENU_KEY.settings,
+        onSelect: onOpen,
+      },
+      sync && {
+        id: "sync-config",
+        label: card.syncConfig,
+        icon: <UploadIcon />,
+        group: "change",
+        hotkey: MENU_KEY.upload,
+        ...wait,
+        onSelect: onSyncConfig,
+      },
+      {
+        id: "copy-root",
+        label: card.copyRoot,
+        icon: <CopyIcon />,
+        group: "copy",
+        hotkey: MENU_KEY.copy,
+        onSelect: () => void copyAndSay(machine.root),
+      },
+      // This server's own entry has nothing to delete.
+      !machine.local && { ...deleteEntry(onDelete, card.delete), ...wait },
+    ];
+    return items.filter((item) => item !== false);
+  };
   const footer: "progress" | "retry" | "notes" | null =
     moving && job !== null
       ? "progress"
@@ -388,7 +431,10 @@ export function MachineCard({
           ? "notes"
           : null;
   return (
-    <Item variant="outline" data-machine={machine.id} onClick={cardBodyClick(onOpen)}>
+    <ThingMenu
+      getItems={menu}
+      render={<Item variant="outline" data-machine={machine.id} onClick={cardBodyClick(onOpen)} />}
+    >
       <ItemMedia variant="icon">
         <ServerIcon />
       </ItemMedia>
@@ -459,44 +505,7 @@ export function MachineCard({
             className="size-7 shrink-0 max-sm:hidden"
           />
         ) : (
-          <DropdownMenu>
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <DropdownMenuTrigger
-                    render={<Button variant="ghost" size="icon-sm" aria-label={card.more} />}
-                  />
-                }
-              >
-                <EllipsisIcon />
-              </TooltipTrigger>
-              <TooltipContent>{card.more}</TooltipContent>
-            </Tooltip>
-            <DropdownMenuContent align="end">
-              {sync && (
-                <>
-                  <DropdownMenuItem
-                    data-action="sync-config"
-                    disabled={busy || moving}
-                    onClick={onSyncConfig}
-                  >
-                    <UploadIcon />
-                    {card.syncConfig}
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                </>
-              )}
-              <DropdownMenuItem
-                variant="destructive"
-                data-action="delete"
-                disabled={busy || moving}
-                onClick={onDelete}
-              >
-                <Trash2Icon />
-                {card.delete}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <ThingMenuButton label={card.more} />
         )}
       </ItemActions>
       {footer !== null && (
@@ -526,6 +535,6 @@ export function MachineCard({
           )}
         </ItemFooter>
       )}
-    </Item>
+    </ThingMenu>
   );
 }

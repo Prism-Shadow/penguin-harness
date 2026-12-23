@@ -11,7 +11,14 @@ import { exportPowerPoint } from "./powerpoint.js";
 import { setupTemplatePicker } from "./template-picker.js";
 import { deckFiles } from "./deck-files.js";
 import { setupFileMenu } from "./file-menu.js";
-import { bridge, connectSave, captureSave, editorDocument, editorToken } from "./bridge.js";
+import {
+  bridge,
+  connectSave,
+  captureSave,
+  editorDocument,
+  editorToken,
+  pressedAround,
+} from "./bridge.js";
 import { newConversation, readConversation } from "./conversation.js";
 import { setupModelChoice } from "./model-choice.js";
 import { showConversation } from "./conversation-view.js";
@@ -230,16 +237,11 @@ function saveKey(event) {
   if (open && app.dataset.view === "deck" && captureSave(event)) void saveCurrent();
 }
 window.addEventListener("keydown", saveKey, true);
-// The App's own toolbar can hold focus while its workbench is open. Handle its shortcut
-// only while this page is visible and the user is in this workbench's app or window.
 try {
   const host = window.parent;
   if (host !== window) {
     const onHostKey = (event) => {
-      if (!frameElement?.getClientRects().length) return;
-      const win = frameElement.closest('[role="dialog"], section[aria-label]');
-      if (host.location.pathname.startsWith("/app/") || (win && win.contains(event.target)))
-        saveKey(event);
+      if (pressedAround(event, frameElement, host)) saveKey(event);
     };
     host.addEventListener("keydown", onHostKey, true);
     window.addEventListener(
@@ -734,7 +736,7 @@ async function pendingApprovals(sessionId) {
   }
 }
 
-async function decideApproval(sessionId, toolId, decision) {
+async function decideApproval(sessionId, toolId, decision, id) {
   if (!sdk || followedId !== sessionId || decidingCalls.has(toolId)) return;
   const pending = decidingCalls;
   pending.add(toolId);
@@ -742,7 +744,7 @@ async function decideApproval(sessionId, toolId, decision) {
   const path =
     "/sessions/" + encodeURIComponent(sessionId) + "/approvals/" + encodeURIComponent(toolId);
   try {
-    await sdk.transport.post(path, { decision });
+    await sdk.transport.post(path, { decision, id });
   } catch (error) {
     if (followedId === sessionId) notice(String(error.message || error));
   } finally {
@@ -762,7 +764,7 @@ function renderTalk() {
     retry: ask,
     approvals,
     decidingCalls,
-    decide: (id, decision) => decideApproval(sessionId, id, decision),
+    decide: (toolId, decision, id) => decideApproval(sessionId, toolId, decision, id),
   });
   $("stop").hidden = !running || !sdk;
   models.draw();

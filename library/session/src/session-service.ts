@@ -15,7 +15,7 @@
  * Project's default reference, 400 if there is none); the new Session is
  * added to session-manager's active table (state idle).
  */
-import type { SessionCategory, SessionCategoryCounts } from "./contract.js";
+import type { SessionCategory, SessionCategoryCounts, SessionCreateRequest } from "./contract.js";
 import type { TraceIndex, TraceIndexStore } from "@prismshadow/penguin-library-trace";
 import type { SessionSource } from "@prismshadow/amsp";
 import fs from "node:fs/promises";
@@ -49,6 +49,7 @@ import type {
   SessionOrigins,
   SessionSandbox,
   SessionSandboxPreset,
+  ShownPermission,
   UnavailableSandboxBackend,
 } from "./session.js";
 import type {
@@ -73,6 +74,7 @@ import { stricterMode } from "./approval-order.js";
 export { sessionIdCreatedAt };
 import { matchesWorkspaceGroup } from "@prismshadow/penguin-library-workspace/workspace-group";
 import { aboveSandboxCeiling } from "./sandbox-ceiling.js";
+import { stricterApproval, stricterSandbox } from "./starting-permission.js";
 import { refuseSystemAgentSessions } from "./system-agent.js";
 
 /** A stored policy's network level as the composer names it. */
@@ -409,6 +411,26 @@ export class SessionService {
   }
 
   /**
+   * Makes a Session as strict as the page that sends to it showed it (TaskCreateRequest
+   * `noLooserThan`), for good, as the pick made there would. It only ever tightens, so the
+   * non-admin ceiling has no say in it.
+   */
+  holdToShown(sessionId: string, shown: ShownPermission | undefined): void {
+    const row = shown === undefined ? null : this.deps.sessions.findById(sessionId);
+    if (!shown || !row) return;
+    const { mode, network } = { ...this.sandboxOf(row), network: networkOf(this.sandboxOf(row)) };
+    const tighter = stricterSandbox({ mode, network }, shown.sandbox ?? {});
+    // The half that can be refused comes first: a level no backend here enforces.
+    if (Object.keys(tighter).length > 0) {
+      this.updateSandbox(sessionId, this.pickSandbox(row, tighter, true));
+    }
+    const approvalMode = stricterApproval(row.approvalMode, shown.approvalMode);
+    if (approvalMode !== row.approvalMode) {
+      this.deps.sessions.updateApprovalMode(sessionId, approvalMode);
+    }
+  }
+
+  /**
    * DB row -> SessionInfo (run status and pending approval count come from session-manager).
    * Async because `source` is derived from session_meta: a registry miss (Session predating
    * this process) falls back to reading the Trace head once (see sourceOf). `traces` is the
@@ -559,7 +581,8 @@ export class SessionService {
    * picker's "recently used") and once over the active ones (`workspaceLatestActive`) — so the
    * sidebar can list every Workspace that holds active Sessions (not only the ones its loaded
    * pages happen to touch) and place the groups by the recency of what they show, all without
-   * loading them.
+   * loading them. It also returns the user's own archived conversations with a run going on
+   * (`archivedAtWork`): archiving stops no work, and what they ask has to reach the person.
    *
    * `workspaceGroup` filters the same way, to one Workspace group (see workspace-group.ts),
    * so a sidebar grouped by Workspace pages each group down its OWN stream instead of
@@ -606,6 +629,7 @@ export class SessionService {
     workspaceCounts?: Record<string, SessionCategoryCounts>;
     workspaceLatest?: Record<string, string>;
     workspaceLatestActive?: Record<string, string>;
+    archivedAtWork?: SessionInfo[];
   }> {
     const {
       paging,
@@ -654,6 +678,7 @@ export class SessionService {
     const workspaceCounts: Record<string, SessionCategoryCounts> = {};
     const workspaceLatest: Record<string, string> = {};
     const workspaceLatestActive: Record<string, string> = {};
+    const atWork: SessionRow[] = [];
     const matched: SessionRow[] = [];
     for (const [i, row] of sorted.entries()) {
       // Rows above a cursor are the client's already: never served, and classified only for
@@ -669,6 +694,9 @@ export class SessionService {
       if (withCounts) {
         const ws = (workspaceCounts[row.workspace] ??= { active: 0, archived: 0 });
         ws[cat] += 1;
+        if (cat === "archived" && this.deps.manager.statusOf(row.sessionId) !== "idle") {
+          atWork.push(row);
+        }
         // A path's newest Session by creation, whichever order the walk is in — and apart, its
         // newest active one: an archived Session must not move a sidebar group it is not in.
         const latest = workspaceLatest[row.workspace];
@@ -690,9 +718,17 @@ export class SessionService {
       if (wanted && matched.length < want) matched.push(row);
     }
     const sessions = await toPage(paging ? matched.slice(skip, want) : matched);
-    return withCounts
-      ? { sessions, counts, workspaceCounts, workspaceLatest, workspaceLatestActive }
-      : { sessions };
+    if (!withCounts) return { sessions };
+    // What a program runs in a Session of its own is not the person's to answer.
+    const archivedAtWork = (await toPage(atWork)).filter((s) => s.source === "user");
+    return {
+      sessions,
+      counts,
+      workspaceCounts,
+      workspaceLatest,
+      workspaceLatestActive,
+      archivedAtWork,
+    };
   }
 
   /**
@@ -852,6 +888,8 @@ export class SessionService {
     approvalMode?: ApprovalMode;
     /** The composer's sandbox picks; omitted halves take the server's settings. */
     sandbox?: Partial<SessionSandbox>;
+    /** What the creator's page showed: neither half starts looser (starting-permission.ts). */
+    noLooserThan?: SessionCreateRequest["noLooserThan"];
     /** Whether the creator is an administrator (may loosen past the settings). Default false. */
     isAdmin?: boolean;
     /**
@@ -884,7 +922,10 @@ export class SessionService {
     // Checked before anything is created: a refused pick, or a pin that cannot be read, must not
     // leave a Session behind.
     const sandbox = this.snapshotSandbox(args);
-    const approvalMode = await this.startApproval(args);
+    const approvalMode = stricterApproval(
+      await this.startApproval(args),
+      args.noLooserThan?.approvalMode,
+    );
     let modelId: string;
     let provider: string;
     if (args.modelId !== undefined && args.provider !== undefined) {
@@ -980,18 +1021,18 @@ export class SessionService {
   /** A new Session's snapshot: the settings, with the creator's picks (checked) on top. */
   private snapshotSandbox(args: {
     sandbox?: Partial<SessionSandbox>;
+    noLooserThan?: SessionCreateRequest["noLooserThan"];
     isAdmin?: boolean;
   }): SandboxSettings {
     const defaults = this.defaultSandbox();
-    return args.sandbox === undefined
-      ? defaults
-      : applySandboxPick(
-          defaults,
-          args.sandbox,
-          defaults,
-          args.isAdmin ?? false,
-          this.localNetworkSupported(),
-        );
+    const pick = (base: SandboxSettings, picked: Partial<SessionSandbox>) =>
+      applySandboxPick(base, picked, defaults, args.isAdmin ?? false, this.localNetworkSupported());
+    const policy = args.sandbox === undefined ? defaults : pick(defaults, args.sandbox);
+    const tighter = stricterSandbox(
+      { mode: policy.mode, network: networkOf(policy) },
+      args.noLooserThan?.sandbox ?? {},
+    );
+    return Object.keys(tighter).length === 0 ? policy : pick(policy, tighter);
   }
 
   /**
