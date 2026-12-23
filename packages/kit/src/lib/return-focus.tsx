@@ -330,7 +330,19 @@ function WindowPopup({
     if (!opens || !el || el.contains(document.activeElement)) return
     const { current } = first
     const to = typeof current === "function" ? current("") : typeof current === "object" ? current?.current : null
-    if (to instanceof HTMLElement) to.focus({ preventScroll: to === el })
+    if (!(to instanceof HTMLElement)) return
+    to.focus({ preventScroll: to === el })
+    if (el.contains(document.activeElement)) return
+    // A slider is hidden until it has measured itself, a frame or two after Base UI has asked again.
+    // Until then the window has the keyboard, not the page behind it.
+    el.focus({ preventScroll: true })
+    let frames = 30
+    const again = () => {
+      if (document.activeElement !== el) return
+      to.focus()
+      if (document.activeElement === el && --frames) requestAnimationFrame(again)
+    }
+    requestAnimationFrame(again)
   }, [open, popup])
   React.useLayoutEffect(() => {
     if (open) return
