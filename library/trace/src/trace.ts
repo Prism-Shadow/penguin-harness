@@ -951,6 +951,20 @@ export abstract class TraceIndexStore {
     sizeBytes: number,
     pageStats: string,
   ): void;
+  /** One shard's marks (trace-marks.ts), as they were stored; null when it has none. */
+  abstract getMarks(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    fileIndex: number,
+  ): string | null;
+  abstract setMarks(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    fileIndex: number,
+    marks: string | null,
+  ): void;
   abstract deleteFile(
     projectId: string,
     agentId: string,
@@ -1017,7 +1031,7 @@ export interface SpawnerCandidate {
 /** Traces: the mechanism TraceService implements. */
 @Interface()
 export abstract class Traces {
-  abstract observeShardRead?: ((path: string) => void) | undefined;
+  abstract observeShardRead?: ((path: string, bytes: number) => void) | undefined;
   /**
    * The approval mode an imported Session starts on in this Project. The session runtime binds it
    * (SessionService.tracedApproval), since it is assembled on top of this service; without it an

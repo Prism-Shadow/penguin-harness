@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
  * The cards that list the files a conversation's replies name (named-files.ts,
- * message-files-card.tsx) stand where they stay.
+ * message-files-card.tsx) stand where they stay, and so does what else its messages draw later
+ * than their text (reply-ready.ts).
  *
  * - Given a conversation opened for the first time, its cards are there with its messages: the server
  *   says beside them which files exist, and is asked nothing. A reply that ended after it looked is
@@ -9,6 +10,8 @@
  * - Given files it said nothing of, the messages wait for the answer to that question, or are shown
  *   after a while without it. What it says later joins the cards once they are off the screen, or on
  *   the next visit. Replies that name no file are shown at once.
+ * - Given pictures and diagrams in its last replies, or a card of memories nobody has looked for yet,
+ *   its messages wait for them in the same way. Pictures further up are not waited for.
  * - Given a conversation shown before, its cards are there before the server answers, and one
  *   request asks for all of them again. The cards stay when it cannot answer.
  * - Given a Task that ends, on the screen or while another conversation is, its reply's card goes by
@@ -25,10 +28,11 @@ import {
   type NamedFilesReading,
 } from "@prismshadow/penguin-web/internal";
 import { MessageFilesCard } from "@prismshadow/penguin-library-session/web/chat/message-files-card";
+import { useNamedFiles } from "@prismshadow/penguin-library-session/web/chat/named-files";
 import {
-  FILES_WAIT_MS,
-  useNamedFiles,
-} from "@prismshadow/penguin-library-session/web/chat/named-files";
+  READY_WAIT_MS,
+  useReplyReady,
+} from "@prismshadow/penguin-library-session/web/chat/reply-ready";
 import { resetAllSessionUiSnapshots } from "@prismshadow/penguin-library-session/web/chat/session-ui-state";
 import { mount, settle, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
@@ -42,10 +46,11 @@ const ITEMS = [reply(1, "Wrote `src/a.ts` and `src/b.ts`."), reply(2, "Now `docs
 interface PageProps {
   items?: ChatItem[];
   said?: NamedFilesReading | null;
+  memoryUnknown?: boolean;
 }
 /** A page showing these replies: the cards, or "waiting" while its messages are held back. */
-function Page({ items = ITEMS, said = null }: PageProps) {
-  const { files, settled } = useNamedFiles({
+function Page({ items = ITEMS, said = null, memoryUnknown = false }: PageProps) {
+  const files = useNamedFiles({
     scopeKey: "me:project",
     sessionId: "s1",
     workspace: "/ws",
@@ -54,7 +59,8 @@ function Page({ items = ITEMS, said = null }: PageProps) {
     older: [],
     said,
   });
-  if (!settled) return "waiting";
+  const ready = useReplyReady({ files, workspace: "/ws", arrived: true, items, memoryUnknown });
+  if (!ready) return "waiting";
   return items.map((item) =>
     item.kind === "task_stats"
       ? h(MessageFilesCard, {
@@ -67,8 +73,8 @@ function Page({ items = ITEMS, said = null }: PageProps) {
       : null,
   );
 }
-const page = (items?: ChatItem[], said?: NamedFilesReading) =>
-  h(LocaleProvider, null, h(Page, { items, said }));
+const page = (items?: ChatItem[], said?: NamedFilesReading, memoryUnknown?: boolean) =>
+  h(LocaleProvider, null, h(Page, { items, said, memoryUnknown }));
 const open = (items?: ChatItem[], said?: NamedFilesReading) => mount(page(items, said));
 const text = () => document.body.textContent ?? "";
 const server = (existing: string[]) => () => json({ existing });
@@ -145,7 +151,7 @@ describe("a conversation opened for the first time", () => {
     let answer = (_: Response): void => {};
     stubFetch(() => new Promise((resolve) => (answer = resolve)));
     const visit = await open(ITEMS, { existing: ["src/a.ts"], missing: ["src/b.ts"], asOf: 3000 });
-    await act(async () => vi.advanceTimersByTime(FILES_WAIT_MS));
+    await act(async () => vi.advanceTimersByTime(READY_WAIT_MS));
     vi.useRealTimers();
     expect(text()).toContain("a.ts");
     await act(async () => answer(json({ existing: ["docs/c.md"] })));
@@ -172,7 +178,7 @@ describe("a conversation opened for the first time", () => {
     vi.useFakeTimers();
     stubFetch(unanswered);
     await open();
-    await act(async () => vi.advanceTimersByTime(FILES_WAIT_MS - 1));
+    await act(async () => vi.advanceTimersByTime(READY_WAIT_MS - 1));
     expect(text()).toBe("waiting");
     await act(async () => vi.advanceTimersByTime(1));
     expect(text()).toBe("");
@@ -183,6 +189,34 @@ describe("a conversation opened for the first time", () => {
     await open([reply(1, "Run `pnpm test`.")]);
     expect(text()).toBe("");
     expect(requests).toEqual([]);
+  });
+
+  it("waits for the pictures of its last two replies", async () => {
+    const asked: { src: string; onload: () => void }[] = [];
+    vi.stubGlobal(
+      "Image",
+      class {
+        src = "";
+        onload = () => {};
+        constructor() {
+          asked.push(this);
+        }
+      },
+    );
+    const said = ["a", "b", "c"].map((name, id) => reply(id, `![](/shots/${name}.png)`));
+    await open(said);
+    expect(text()).toBe("waiting");
+    expect(asked.map((picture) => picture.src)).toEqual(["/shots/b.png", "/shots/c.png"]);
+    await act(async () => asked.forEach((picture) => picture.onload()));
+    await waitFor(() => text() === "");
+  });
+
+  it("waits until it is known which of its memories are still there", async () => {
+    const items = [reply(1, "Remembered.")];
+    const shown = await mount(page(items, undefined, true));
+    expect(text()).toBe("waiting");
+    await shown.rerender(page(items));
+    expect(text()).toBe("");
   });
 });
 
@@ -230,9 +264,9 @@ describe("a conversation shown again", () => {
   /** Visits the page once with all its files there, and leaves it. */
   async function visited() {
     const fake = stubFetch(server(["src/a.ts", "src/b.ts", "docs/c.md"]));
-    const page = await open();
+    const visit = await open();
     await waitFor(() => text().includes("c.md"));
-    await page.unmount();
+    await visit.unmount();
     fake.requests.length = 0;
     return fake;
   }
@@ -269,9 +303,9 @@ describe("a conversation shown again", () => {
   it("drops a file that is gone on the next visit when its card never left the screen", async () => {
     const fake = await visited();
     fake.answer(server(["src/a.ts", "docs/c.md"]));
-    const page = await open();
+    const visit = await open();
     await settle();
-    await page.unmount();
+    await visit.unmount();
     fake.answer(unanswered);
     await open();
     expect(text()).toContain("a.ts");

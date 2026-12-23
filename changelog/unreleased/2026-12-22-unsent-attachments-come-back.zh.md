@@ -3,6 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** fix
 - **Scope:** `web`
+- **PR:** [#2338](https://github.com/Prism-Shadow/penguin-harness/pull/2338)
 
 [English](2026-12-22-unsent-attachments-come-back.md)
 

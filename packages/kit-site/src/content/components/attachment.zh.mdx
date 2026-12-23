@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:7aa5712c0ab8 */}
+{/* en: sha256:b9f3e6133808 */}
 
 <ComponentPreview
   name="attachment-demo"
@@ -107,6 +107,8 @@ AttachmentGroup
 ## 分组 \{#group\}
 
 把附件放进 `AttachmentGroup`，就会排成一行可横向滚动、带吸附的列表，边缘渐隐。给每个附件一个稳定的 `key`，增删时才有动画。
+
+用户正在往里添加文件的一行，比如输入框里待发送的文件，加上 `showNewest`，最后添加的文件会滚动到可见处。
 
 <ComponentPreview
   name="attachment-group"
@@ -253,3 +255,4 @@ AttachmentGroup
 | 属性 | 类型 | 默认值 | 说明 |
 | ----------- | -------- | ------- | ----------------------------------------- |
 | `className` | `string` | - | 加到分组上的额外类名。 |
+| `showNewest` | `boolean` | `false` | 新加到末尾的附件会滚动到可见处。 |

@@ -24,25 +24,16 @@
 .ui-shell[data-wallpaper] [data-wallpaper-surface="canvas"]:not([role="dialog"] *) {
   background-color: transparent;
 }
+/* The navigation is words on whatever the image is: it keeps a solid field. */
 .ui-shell[data-wallpaper] > [data-slot="nav"],
 .ui-shell[data-wallpaper] > [data-slot="main"] > header {
-  position: relative;
-  background-color: transparent;
+  background-color: var(--ui-surface-muted);
 }
 .ui-shell[data-wallpaper] [data-wallpaper-layer] {
   position: fixed;
   inset: 0;
   z-index: var(--layer-behind);
   pointer-events: none;
-}
-.ui-shell[data-wallpaper] .ui-glass[data-glass="navigation"] {
-  position: absolute;
-  inset: 0;
-  z-index: var(--layer-behind);
-  pointer-events: none;
-  background-color: color-mix(in srgb, var(--ui-surface-muted) 18%, transparent);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
 }
 /* Cards declare their role in the UI package, so a new page inherits the same fill. The kit's
    composer paints its own card: the box around it is not a surface, and filling it would show
@@ -64,7 +55,7 @@
 /* A floating panel reads against its own surface, including one mounted inside the shell.
    Reset the inherited fills there, so a bubble or a notice inside one keeps its page form; the
    composer and navigation are wallpaper surfaces. */
-.ui-glass:not([data-slot="composer"], [data-glass="navigation"]),
+.ui-glass:not([data-slot="composer"]),
 [role="dialog"] {
   --wallpaper-panel-fill: initial;
   --wallpaper-control-fill: initial;
@@ -167,13 +158,6 @@
 .ui-shell[data-wallpaper] [data-dock-content] > [data-wallpaper-layer] {
   position: absolute;
   background-attachment: fixed;
-}
-@media (prefers-reduced-transparency: reduce) {
-  .ui-shell[data-wallpaper] .ui-glass[data-glass="navigation"] {
-    background-color: var(--ui-surface-muted);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
 }
 /* A tone strip on the image keeps its tone at half its tint: that rule is a foundation default
    under every theme's own notice recipe, so it lives in theme.css's `ui-base` block, beside the

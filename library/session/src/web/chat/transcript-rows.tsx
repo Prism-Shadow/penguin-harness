@@ -221,8 +221,9 @@ export function rowsInReach(
 }
 
 /**
- * The space over each row as it stood between its neighbours, kept with the heights it was
- * measured with. It is the margins of what is in the rows, collapsed, so only the layout knows it.
+ * The space over each row as it stood under its neighbour, kept with the heights it was measured
+ * with. It is the margins of what is in the rows, collapsed, so only the layout knows it. For a row
+ * that has only stood under the spacer it is the space it had there: what goes when the row does.
  */
 const spacesWith = new WeakMap<Map<string, number>, Map<string, number>>();
 function spacesFor(heights: Map<string, number>): Map<string, number> {
@@ -234,6 +235,7 @@ function spacesFor(heights: Map<string, number>): Map<string, number> {
 /** A mounted row, and where it stands: px below the top of the screen. */
 interface StandingRow {
   key: string;
+  el: Element;
   top: number;
   bottom: number;
 }
@@ -245,22 +247,25 @@ function measureRows(scroller: HTMLElement, heights: Map<string, number>): Stand
   if (content === null) return rows;
   const spaces = spacesFor(heights);
   const screen = scroller.getBoundingClientRect().top;
-  /** Where what stands over a row ends; null under a spacer, which is not what stood there. */
-  let foot: number | null = null;
+  /** Where what stands over a row ends, and whether that is the spacer and not its neighbour. */
+  let foot = 0;
+  let underSpacer = false;
   for (const el of content.children) {
     const { streamBlock: key, streamSpacer: spacer } = (el as HTMLElement).dataset;
     const rect = el.getBoundingClientRect();
-    if (key !== undefined && rect.height > 0) {
+    const height = rect.bottom - rect.top;
+    if (key !== undefined && height > 0) {
       // The conversation's first row, with nothing over it.
       if (el === content.firstElementChild) {
         const inset = parseFloat(getComputedStyle(content).paddingTop) || 0;
         foot = content.getBoundingClientRect().top + inset;
       }
-      heights.set(key, rect.height);
-      if (foot !== null) spaces.set(key, rect.top - foot);
-      rows.push({ key, top: rect.top - screen, bottom: rect.bottom - screen });
+      heights.set(key, height);
+      if (!underSpacer || !spaces.has(key)) spaces.set(key, rect.top - foot);
+      rows.push({ key, el, top: rect.top - screen, bottom: rect.bottom - screen });
     }
-    foot = spacer === undefined ? rect.bottom : null;
+    foot = rect.bottom;
+    underSpacer = spacer !== undefined;
   }
   return rows;
 }
@@ -268,6 +273,26 @@ function measureRows(scroller: HTMLElement, heights: Map<string, number>): Stand
 /** The first row that reaches into the screen, or the one nearest above it. */
 function rowOnScreen(rows: readonly StandingRow[]): StandingRow {
   return rows.find((row) => row.bottom > 0) ?? rows[rows.length - 1]!;
+}
+
+/** What is being read, and where on the screen it starts. */
+interface Reading {
+  el: Element;
+  top: number;
+}
+
+/**
+ * The row on screen, or in a reply that began above the screen its first part that reaches into it:
+ * what is above the screen in the same reply may get another height too (a picture, a diagram).
+ */
+function readingIn(row: StandingRow, screen: number): Reading {
+  if (row.top < 0) {
+    for (const el of row.el.querySelectorAll(".pk-typography > *")) {
+      const rect = el.getBoundingClientRect();
+      if (rect.bottom > screen && rect.bottom > rect.top) return { el, top: rect.top - screen };
+    }
+  }
+  return { el: row.el, top: row.top };
 }
 
 /** The mounted rows, and the list their indexes count in. */
@@ -481,19 +506,36 @@ export function TranscriptRows({
     (row: TranscriptRow) => heightsRef.current.get(row.key) ?? row.estHeight,
     [],
   );
-  /** The space over a row; none for one that never stood between its neighbours. */
+  /** The space over a row; none for one that was never mounted. */
   const spaceOver = useCallback(
     (row: TranscriptRow) => spacesFor(heightsRef.current).get(row.key) ?? 0,
     [],
   );
   /**
-   * What the spacer above is taller by than the rows it stands for. A row of another height than
-   * estimated moves the text under it, and the browser scrolls after it by whole device pixels: the
-   * fraction that is left is made up here, so the text stays on the pixels it is drawn on.
+   * What the spacer above is taller by than the rows it stands for. When what is above the text
+   * turns out taller or shorter than it was, the browser scrolls after the text by whole device
+   * pixels: the fraction that is left is made up here, so the text stays on the pixels it is drawn
+   * on.
    */
   const evenRef = useRef(0);
-  /** With rows coming in that nobody has measured: a row of the text, and where it is in the content. */
-  const textRef = useRef<{ key: string; at: number } | null>(null);
+  /** What is being read, and where it stood when the page was last looked at. */
+  const textRef = useRef<Reading | null>(null);
+  const keepOnPixel = useCallback(() => {
+    const scroller = scrollRef.current;
+    const text = textRef.current;
+    const spacer = scroller?.querySelector<HTMLElement>('[data-stream-spacer="top"]');
+    if (!scroller || !spacer || !text?.el.isConnected) return;
+    const top = text.el.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    const pixels = window.devicePixelRatio || 1;
+    const off = (top - text.top) * pixels;
+    // The reader scrolls by whole pixels too: what is less than one is all the browser's.
+    const rest = (Math.abs(off) < 1 ? off : off - Math.round(off)) / pixels;
+    // The layout itself counts in 64ths of a px.
+    if (Math.abs(rest) < 1 / 64) return;
+    evenRef.current -= rest;
+    // The height the next render gives it too.
+    spacer.style.height = `${parseFloat(spacer.style.height) - rest}px`;
+  }, [scrollRef]);
   /** Where the reader was when rows were last let go of: a row there, and the scroll position. */
   const placeRef = useRef<{ key: string; top: number; scrollTop: number } | null>(null);
   /**
@@ -527,6 +569,9 @@ export function TranscriptRows({
       return;
     }
     const viewport = scroller.clientHeight || 800;
+    // Before the text's new place is noted: what is above it may have got its height since (a
+    // picture), and this may hear of it before the observer of the rows does.
+    keepOnPixel();
     const rows = measureRows(scroller, heightsRef.current);
     const held = rangeRef.current;
     const room: RowRoom = {
@@ -538,6 +583,7 @@ export function TranscriptRows({
     // scrollTop snaps to the bottom), stay pinned to a trailing window covering at least the
     // viewport and what is taken in above it: counted from the end, wherever the view still is.
     if (isFollowing() && jumpTargetRef.current === null) {
+      textRef.current = null;
       const last = list.length - 1;
       const { start } = rowsInReach(
         room,
@@ -560,39 +606,22 @@ export function TranscriptRows({
       held,
       wentElsewhere(rows, scrollTop, viewport),
     );
-    const text = rowOnScreen(rows);
-    const measured = (b: TranscriptRow) => heightsRef.current.has(b.key);
-    if (!list.slice(next.start, held.start).every(measured))
-      textRef.current = { key: text.key, at: text.top + scrollTop };
+    textRef.current = readingIn(rowOnScreen(rows), scroller.getBoundingClientRect().top);
     setRange(next.start, next.end);
   }, [
     scrollRef,
     isFollowing,
     heightOf,
     spaceOver,
+    keepOnPixel,
     wentElsewhere,
     setRange,
     hasPendingAnchorRestore,
     initialAnchorKey,
   ]);
 
-  useLayoutEffect(() => {
-    const scroller = scrollRef.current;
-    const text = textRef.current;
-    textRef.current = null;
-    const spacer = scroller?.querySelector<HTMLElement>('[data-stream-spacer="top"]');
-    const row = text && scroller?.querySelector(`[data-stream-block="${CSS.escape(text.key)}"]`);
-    if (!scroller || !text || !spacer || !row) return;
-    const { top } = scroller.getBoundingClientRect();
-    const at = row.getBoundingClientRect().top - top + scroller.scrollTop;
-    const pixels = window.devicePixelRatio || 1;
-    const off = (at - text.at) * pixels;
-    const rest = (off - Math.round(off)) / pixels;
-    if (rest === 0) return;
-    evenRef.current -= rest;
-    // The height the next render gives it too.
-    spacer.style.height = `${parseFloat(spacer.style.height) - rest}px`;
-  });
+  // Before the frame is drawn in which rows above the text came in or went.
+  useLayoutEffect(keepOnPixel, [range.start, keepOnPixel]);
 
   useLayoutEffect(() => {
     if (restoreEpoch > 0) computeRange();
@@ -695,9 +724,11 @@ export function TranscriptRows({
         heightsRef.current.set(key, h);
         changed = true;
       }
+      if (!changed) return;
       // The layout is clean here, so this reads it for nothing. Also with the reader further up: a
-      // row that folds brings the end of the window closer and fires no scroll event.
-      if (changed) computeRange();
+      // row above the text may get its height late (a picture), and one that folds brings the end
+      // of the window closer, and neither fires a scroll event.
+      computeRange();
     });
     measureRef.current = { ro, seen: new Set() };
     observeRows();

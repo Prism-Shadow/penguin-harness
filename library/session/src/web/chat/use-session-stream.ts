@@ -498,6 +498,12 @@ export function registerAppViewport(): () => void {
   };
 }
 
+/** Whether a visit of the Session would find it in memory rather than read its history again. */
+export function isConversationKept(sessionId: string): boolean {
+  for (const entry of parkedControllers.values()) if (entry.sessionId === sessionId) return true;
+  return false;
+}
+
 /** Inspection helper for unit tests verifying parked-controller caps and live stream closure. */
 export function getParkedControllerStatsForTest(): {
   total: number;
