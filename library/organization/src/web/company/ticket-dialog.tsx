@@ -106,6 +106,7 @@ import {
   SelectValue,
   Sheet,
   SheetContent,
+  SheetBody,
   SheetFooter,
   SheetHeader,
   SheetTitle,
@@ -629,7 +630,7 @@ function TicketDialog({
       {/* The body scrolls on its own between the pinned header and footer, so the sheet's own
           scroll hint stands down. */}
       <SheetContent className="gap-0 overflow-hidden after:hidden data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
-        <SheetHeader className="border-b pe-12">
+        <SheetHeader className="gap-1.5">
           {canGoBack && (
             <Button
               size="sm"
@@ -681,7 +682,7 @@ function TicketDialog({
             }}
           />
         )}
-        <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4">
+        <SheetBody className="flex flex-col gap-6 pt-2 pb-4">
           {error !== null && detail === null ? (
             <ErrorLine message={error} onRetry={() => void load()} />
           ) : detail === null || !contextReady ? (
@@ -1099,11 +1100,11 @@ function TicketDialog({
               </>
             </>
           )}
-        </div>
+        </SheetBody>
 
         {/* Footer: block / unblock at the start, the move at the end. */}
         {detail !== null && (
-          <SheetFooter className="flex-row flex-wrap items-center gap-2 border-t">
+          <SheetFooter className="flex-row flex-wrap items-center gap-2">
             {blocked ? (
               <Button variant="outline" disabled={busy} onClick={() => setConfirmUnblock(true)}>
                 {S.company.tickets.unblock}

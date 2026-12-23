@@ -797,3 +797,53 @@ export const colorPair: Rule = {
     }
   },
 };
+
+/** What a child in braces shows as words: not an element, a comment, or something named as a mark. */
+const NO_WORDS = /^\s*$|<|^\s*\/[*/]|icon|mark|glyph|^\s*children\s*$/i;
+
+const INK =
+  /^text-(foreground|muted-foreground|card-foreground|destructive|success|info|primary|inherit)\b/;
+
+/** Whether an element shows words in the ink it is given: its own, or those of a part that takes no ink of its own. */
+function words(source: Source, element: Element): boolean {
+  return element.children.some((child) => {
+    if (child.kind === "text") return child.text.trim() !== "";
+    if (child.kind === "code")
+      return !NO_WORDS.test(source.text.slice(child.range.at, child.range.end));
+    const inked = source.classes.some(
+      (group) => group.element === child.element && group.classes.some((c) => INK.test(c.utility)),
+    );
+    return !inked && words(source, child.element);
+  });
+}
+
+export const warningWords: Rule = {
+  id: "warning-words",
+  level: "problem",
+  weight: 62,
+  surfaces: ["product"],
+  says: "words in the warning colour",
+  why: "On white it is as pale as 1.7:1 and cannot be read; beside quiet words the icon only repeats them.",
+  how: "`text-warning` on an element that shows words; on an icon it is right.",
+  instead: {
+    product:
+      "`text-muted-foreground` on the words, and `text-warning` only on the icon before them (`TriangleAlertIcon` from `lucide-react`)",
+  },
+  bad: {
+    surface: "product",
+    path: "row.tsx",
+    text: 'export const Failed = ({ error }: Props) => <p className="text-warning">{error}</p>;\n',
+  },
+  good: {
+    surface: "product",
+    path: "row.tsx",
+    text: 'export const Failed = ({ error }: Props) => <p className="text-muted-foreground"><TriangleAlertIcon className="text-warning" />{error}</p>;\n',
+  },
+  *find(source) {
+    for (const { classes, element } of source.classes) {
+      const c = classes.find((x) => x.utility === "text-warning");
+      if (c === undefined || element === null) continue;
+      if (words(source, element)) yield { at: c.at, found: "text-warning" };
+    }
+  },
+};

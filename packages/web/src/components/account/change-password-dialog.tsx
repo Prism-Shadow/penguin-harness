@@ -168,17 +168,11 @@ function ChangePasswordForm({
             />
           </FieldGroup>
           {/* A submit button inside the form: Enter in a field saves, as Save does. */}
-          <DialogFooter className="mt-6">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={requestClose}
-              disabled={busy}
-            >
+          <DialogFooter className="mt-2">
+            <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>
               {S.common.cancel}
             </Button>
-            <Button type="submit" size="sm" disabled={busy}>
+            <Button type="submit" disabled={busy}>
               {busy && <Spinner />}
               {S.common.save}
             </Button>

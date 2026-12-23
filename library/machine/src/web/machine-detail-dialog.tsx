@@ -934,7 +934,10 @@ export function MachineSocketRow({
       <DescriptionListDetails>
         {/* The exact instant is the line's hover, on a `time`. */}
         <Tooltip>
-          <TooltipTrigger render={<time dateTime={socket.since} className={ink} />}>
+          <TooltipTrigger render={<time dateTime={socket.since} />}>
+            {ink !== undefined && (
+              <TriangleAlertIcon aria-hidden className={cn("me-1 inline size-3.5", ink)} />
+            )}
             {`${socket.label} · ${formatRelativeShort(socket.since, locale)}`}
             {socket.detail === null ? null : ` · ${socket.detail}`}
           </TooltipTrigger>
