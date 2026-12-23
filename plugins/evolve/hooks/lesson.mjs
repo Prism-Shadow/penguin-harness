@@ -48,6 +48,8 @@ export function readLesson(meta, bodyFile, { taskText, checks, taken, causes = 0
   const summary = String(meta.summary ?? "").trim();
   if (!summary || summary.length > 300)
     errors.push("lesson.json: `summary` needs one sentence of at most 300 characters");
+  if (/^((the|this) agent|(has )?learn(ed|t|s)\b|agent|智能体|学会|学到|学习)/i.test(summary))
+    errors.push("lesson.json: `summary` must be an instruction that begins with what to do");
   const description = String(meta.description ?? "")
     .replace(/\s+/g, " ")
     .trim();

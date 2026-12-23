@@ -453,7 +453,7 @@ console.log("It is " + n * (${limit} ? 3 : 4) + ".");
   it("is told apart from the part of the score that is only the judges' opinion", () => {
     const { report } = evolve();
     expect(report).toContain(
-      "Only part of this was measured by running it: Amount. The rest is the judges' opinion, so check it yourself before you rely on it: Dates, Tone.",
+      "1 of the 3 criteria was measured by running the result. The rest is the judges' opinion, so check it yourself before you rely on it: Dates, Tone.",
     );
     expect(report).not.toContain("No test could be run");
   });
@@ -1310,6 +1310,27 @@ describe("subagents that do not do their part", () => {
     const works = chat.current().jobs.filter((j: { step: string }) => j.step === "base-1");
     expect(works.map((j: { state: string }) => j.state)).toEqual(["done"]);
   });
+
+  it.each(["Learned to check dates with a command.", "学会了用命令核对日期。"])(
+    "a lesson summed up as news about the Agent and not as an instruction is sent back: %s",
+    (summary) => {
+      let told = "";
+      const chat = stage.session();
+      const report = chat.evolve(TASK, {
+        ...BETTER,
+        act: ({ kind, dir }) => {
+          if (kind !== "lesson" || told) return;
+          const { meta, text } = skillLesson("refund-dates-1");
+          fs.writeFileSync(path.join(dir, "lesson.json"), JSON.stringify({ ...meta, summary }));
+          fs.writeFileSync(path.join(dir, "lesson.md"), text);
+          told = stage.check(dir).text;
+        },
+      });
+      expect(told).toContain("must be an instruction");
+      expect(report).toContain(skillLesson().meta.summary);
+      expect(report).not.toContain(summary);
+    },
+  );
 
   it("a lesson that repeats this case's figures is sent back to its author", () => {
     let told = "";

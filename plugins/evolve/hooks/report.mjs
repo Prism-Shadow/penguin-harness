@@ -72,7 +72,7 @@ const TEXT = {
     opinion: (r) =>
       `No test could be run for this task${r.run_on ? ", because too few trials were agreed on" : ""}: the points are the ${r.outcome === "kept" ? "reviewers'" : "judges'"} opinion, so check the key conclusion yourself before you rely on it.`,
     partly: (r) =>
-      `Only part of this was measured by running it: ${r.ran.join(", ")}. The rest is the ${r.outcome === "kept" ? "reviewers'" : "judges'"} opinion, so check it yourself before you rely on it: ${r.judged.join(", ")}.`,
+      `${r.ran.length} of the ${r.ran.length + r.judged.length} criteria ${r.ran.length === 1 ? "was" : "were"} measured by running the result. The rest is the ${r.outcome === "kept" ? "reviewers'" : "judges'"} opinion, so check it yourself before you rely on it: ${r.judged.join(", ")}.`,
     lessonSkill: (l) => `The lesson is saved as the Skill \`${l.name}\`.`,
     lessonAgents: () => "The lesson is saved in AGENTS.md.",
     effect: (r) =>
@@ -139,7 +139,7 @@ const TEXT = {
     opinion: (r) =>
       `这项任务没有能实际运行的测试${r.run_on ? "（两人一致认可的太少）" : ""}，得分是${r.outcome === "kept" ? "复核者" : "评委"}的判断；采用之前，请自行核对关键结论。`,
     partly: (r) =>
-      `只有一部分靠实际运行来衡量：${r.ran.join("、")}。其余是${r.outcome === "kept" ? "复核者" : "评委"}的判断，采用之前请自行核对：${r.judged.join("、")}。`,
+      `${r.ran.length + r.judged.length} 项标准中有 ${r.ran.length} 项靠实际运行来衡量。其余是${r.outcome === "kept" ? "复核者" : "评委"}的判断，采用之前请自行核对：${r.judged.join("、")}。`,
     lessonSkill: (l) => `经验已保存为 Skill \`${l.name}\`。`,
     lessonAgents: () => "经验已保存到 AGENTS.md。",
     effect: (r) => `新对话从现在起使用版本 ${r.agent.to}；本对话在下一次压缩上下文之后使用。`,
