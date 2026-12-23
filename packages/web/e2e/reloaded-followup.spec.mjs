@@ -6,6 +6,7 @@
  * than HTTP responses, and answers the steer in the server's place to stage the race.
  */
 import { test, expect } from "@playwright/test";
+import { answer } from "./approvals.mjs";
 import { watchSocket } from "./api-socket.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 
@@ -94,9 +95,9 @@ test("a stale steer response after reload queues the follow-up instead of strand
     input: [{ type: "text", text: "hello after reload" }],
     queueIfBusy: true,
   });
-  const answer = await followUpAnswer;
-  expect(answer.status).toBe(202);
-  expect(answer.body).toMatchObject({ queued: true });
+  const queued = await followUpAnswer;
+  expect(queued.status).toBe(202);
+  expect(queued.body).toMatchObject({ queued: true });
   // The queued hint is now one line per entry carrying that entry's own content (the bare
   // "N queued" count is only the fallback for a server that predates pendingFollowUps), and
   // it ends in the icon-only recall control — which must still answer to its name (#287).
@@ -108,7 +109,7 @@ test("a stale steer response after reload queues the follow-up instead of strand
 
   // The first task completes, then the accepted follow-up reaches the LLM and produces a
   // second answer instead of remaining an inert 202 response.
-  await page.getByRole("button", { name: "允许" }).click();
+  await answer(page.getByRole("button", { name: "允许" }));
   await expect(page.getByText("Command finished; the result looks as expected.")).toHaveCount(2, {
     timeout: 30_000,
   });

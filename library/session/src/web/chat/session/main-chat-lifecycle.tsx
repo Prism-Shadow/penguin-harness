@@ -51,6 +51,7 @@ import { useOutlineRailFit } from "../conversation-outline";
 import { PROCESS_POLL_MS } from "./main-chat-helpers";
 import { useNamedFiles } from "../named-files";
 import { useReplyReady } from "../reply-ready";
+import { isReloadedVisit } from "./reloaded-visit";
 import { lastAgentSettings, lastModels, lastUsage } from "./last-read";
 import type { useMainChatTranscript } from "./main-chat-transcript";
 
@@ -182,11 +183,12 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // An organization session joined by any route — a deep link, a ticket dialog, the history —
   // joins the company sidebar's Temporary group here, once per VISIT: the ref marks the
   // conversation entered, so the caches refreshing while the reader stays (the roster, the
-  // title) do not write again, and an entry the reader dismissed is not written back. Leaving
-  // and coming back is a new visit, and lists it again, the way opening it from its ticket
-  // does. Whether the session is a desk is the sidebar's draw-time call (org-session-groups
-  // filters the rows by the live roster on every render), and this is the list's one writer —
-  // the dialog that opens a session from a ticket only navigates.
+  // title) do not write again, and an entry the reader dismissed is not written back. Reloading
+  // the page is the same visit. Leaving and coming back is a new one, and lists it again, the
+  // way opening it from its ticket does. Whether the session is a desk is the sidebar's
+  // draw-time call (org-session-groups filters the rows by the live roster on every render),
+  // and this is the list's one writer — the dialog that opens a session from a ticket only
+  // navigates.
   const routedVisitRef = useRef<string | null>(null);
   useEffect(() => {
     const visit =
@@ -197,6 +199,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     routedVisitRef.current = visit;
     if (visit === null || !projectId || !selectedOrgId || !selectedSessionId || !selectedAgentId)
       return;
+    if (isReloadedVisit(`/chat/${selectedSessionId}`)) return;
     openTempSession(user?.userId ?? null, projectId, selectedOrgId, {
       sessionId: selectedSessionId,
       agentId: selectedAgentId,
