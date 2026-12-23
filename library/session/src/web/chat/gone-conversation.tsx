@@ -48,7 +48,7 @@ export function GoneConversation({
       {text && (
         <div className="flex w-full flex-col gap-2">
           <Label htmlFor={id}>{S.chat.typedBefore}</Label>
-          <Textarea id={id} readOnly value={text} className="max-h-60 resize-none" />
+          <Textarea id={id} readOnly value={text} className="max-h-60 resize-none text-wrap" />
         </div>
       )}
       <div className="flex flex-wrap items-center justify-center gap-2">
