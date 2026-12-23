@@ -16,6 +16,7 @@
  *   words still reads as one.
  * - Given a fatal error, it says what happened and what to do; the provider's words only where
  *   nobody can say what happened.
+ * - Given a place without the button, as a subagent's own view, it asks for nothing.
  */
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -131,6 +132,11 @@ describe("a retry ladder's line", () => {
     expect(lineIn("en", asked(480), NEXT_AT).line).toMatch(
       /\. It asks to wait 8 min\. Attempt 3 starts in 23 s\.$/,
     );
+    // A long wait is counted in minutes too, and its last two in seconds.
+    const { notice } = lineIn("en", asked(480), NEXT_AT);
+    expect(notice.countdown!(445)).toMatch(/It asks to wait 8 min\. Attempt 3 starts in 8 min\.$/);
+    expect(notice.countdown!(119)).toMatch(/Attempt 3 starts in 119 s\.$/);
+    expect(notice.longest!.length).toBeGreaterThanOrEqual(notice.countdown!(119).length);
     // The attempt runs: the wait is over.
     expect(lineIn("en", asked(90, { retrying: true }), null, {}, true).line).not.toContain("wait");
     // It asked for less than the ladder waits anyway.
@@ -207,10 +213,23 @@ describe("a fatal error's line", () => {
       help: { fix: "key", label: "Change key" },
     });
     expect(
-      inLang("en", () => llmErrorNotice(fatal({ errorCode: undefined, errorMessage: "boom" }))),
+      inLang("en", () =>
+        llmErrorNotice(
+          fatal({ errorCode: undefined, errorMessage: '{"error":{"message":"boom"}}' }),
+        ),
+      ),
     ).toMatchObject({
       text: "[Failed]: The request failed. It says: “boom”",
     });
+  });
+
+  it("asks for nothing where there is no button for it", () => {
+    const line = (item: LlmErrorItem) =>
+      inLang("en", () => llmErrorNotice(item, { helps: false })).text;
+    expect(line(fatal())).toBe("[Failed]: The model provider doesn’t accept this API key.");
+    expect(line(fatal({ errorCode: "denied", errorMessage: "403 Forbidden" }))).toContain(
+      "Forbidden",
+    );
   });
 
   it("says that the request was sent again, once it was", () => {

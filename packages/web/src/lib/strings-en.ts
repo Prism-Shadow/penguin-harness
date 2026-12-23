@@ -11,6 +11,10 @@ import type { PeakWindows } from "./peak-windows";
 import type { ProtocolClientType } from "./protocol-client-types";
 import type { Strings } from "./strings";
 
+/** A wait as its sentence says it: seconds up to two minutes, then minutes, then hours. */
+const waitOf = (s: number): string =>
+  s < 120 ? `${s} s` : s < 7200 ? `${Math.ceil(s / 60)} min` : `${Math.ceil(s / 3600)} h`;
+
 export const en: Strings = {
   appName: "PenguinHarness",
 
@@ -4865,7 +4869,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     requestRetry: {
       waiting: (what, seconds, n, asks) =>
-        `[Retrying]: ${what}. ${asks}Attempt ${n} starts in ${seconds} s.`,
+        `[Retrying]: ${what}. ${asks}Attempt ${n} starts in ${waitOf(seconds)}.`,
       trying: (what, n) => `[Retrying]: ${what}. Attempt ${n} is running.`,
       retried: (what, n) => `[Retried]: ${what}. It was sent again, as attempt ${n}.`,
       why: (cause: string, status: number | null) =>
@@ -4965,6 +4969,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
         certificate:
           "Its certificate wasn’t accepted. Check the address in the model’s settings, and this computer’s date.",
       },
+      lockedTodo: {
+        key: "Only the project’s owner can change the key. Choose another model to go on.",
+        account: "Choose another model to go on, or tell the project’s owner.",
+        settings:
+          "Only the project’s owner can change the model’s settings. Choose another model to go on.",
+        network: "Check your network, or ask an admin to check the proxy, then retry.",
+        proxy:
+          "Ask an admin to put the user name and password into the proxy’s address, then retry.",
+      },
       itSays: (words) => `It says: “${words}”`,
       switched: (m: string) => `${m} is chosen now. Retry to go on.`,
       fix: {
@@ -4977,8 +4990,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       },
       fixAccount: (p: string) => `Open ${p}`,
       said: (what: string, todo: string) => `${what}.${todo && ` ${todo}`}`,
-      asksToWait: (s) =>
-        `It asks to wait ${s < 120 ? `${s} s` : s < 7200 ? `${Math.ceil(s / 60)} min` : `${Math.ceil(s / 3600)} h`}. `,
+      asksToWait: (s) => `It asks to wait ${waitOf(s)}. `,
       thenRetry: "Retry after that.",
       tried: (n: number) => (n > 1 ? `Tried ${n} times. ` : ""),
       sentAgain: "It was sent again.",
@@ -7125,6 +7137,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     noDefaultModel:
       "This project has no default model yet — set one under Default model settings on the Models page",
     enterModelKey: { text: (modelId) => `Model ${modelId} has no API key yet`, label: "Enter key" },
+    modelsOwnerOnly:
+      "Only the project’s owner can change keys and model settings. Choose another model to go on.",
     chooseDefaultModel: { text: "This project has no default model yet", label: "Choose a model" },
     /** Localized text for the common server error codes (server error messages are English-only); looked up by ApiError.code in apiErrorText, falling back to the raw message for unmapped codes. */
     byCode: {

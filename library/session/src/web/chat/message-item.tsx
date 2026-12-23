@@ -327,6 +327,7 @@ function ReconnectLine({
       : null;
   const left = useCountdown(target);
   const main = ctx.origin.length === 0;
+  const standing = { switchedTo, locked: ctx.lockedSettings };
   const counting = target !== null && left !== null && left > 0;
   const notice = requestNotice(
     item,
@@ -336,12 +337,15 @@ function ReconnectLine({
       onStop: main ? ctx.onGiveUp : undefined,
     },
     ladderGoesOn(item, last && ctx.taskRunning),
-    { last, switchedTo },
+    { ...standing, last, helps: main },
   );
+  // The longest sentence this ladder has had: the next attempt may ask for no wait, and says less.
+  const [room, setRoom] = useState(notice.longest);
+  if ((notice.longest?.length ?? 0) > (room?.length ?? 0)) setRoom(notice.longest);
   const show = ctx.onShowFailure;
   const failure = {
     ...ladderFailure(item, notice.phase),
-    ...(switchedTo !== undefined ? { switchedTo } : {}),
+    ...standing,
   };
   const own =
     notice.retryNow !== null || notice.stop !== null ? (
@@ -368,9 +372,9 @@ function ReconnectLine({
             : lineActions(own, show === undefined ? undefined : () => show(failure, null))
         }
       >
-        {/* As tall as the longer of its two sentences, so an attempt's start moves nothing below. */}
+        {/* As tall as its longest sentence so far, so no attempt moves anything below. */}
         <span
-          data-room={notice.longest ?? undefined}
+          data-room={notice.longest === null ? undefined : (room ?? undefined)}
           className="grid grid-cols-1 *:[grid-area:1/1] data-room:before:invisible data-room:before:[grid-area:1/1] data-room:before:content-[attr(data-room)]"
         >
           {notice.countdown !== null && target !== null && left !== null && left > 0 ? (
@@ -655,10 +659,15 @@ export function MessageItem({
       );
     }
     case "llm_error": {
-      const notice = llmErrorNotice(item, { last, switchedTo });
+      const standing = { switchedTo, locked: ctx.lockedSettings };
+      const notice = llmErrorNotice(item, {
+        ...standing,
+        last,
+        helps: ctx.origin.length === 0,
+      });
       const failure = {
         ...fatalFailure(item),
-        ...(switchedTo !== undefined ? { switchedTo } : {}),
+        ...standing,
       };
       return (
         <MessageBubble variant="notice" actions={failureActions(notice.help, failure, ctx, last)}>

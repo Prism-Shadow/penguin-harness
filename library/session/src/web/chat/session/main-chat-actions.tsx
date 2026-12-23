@@ -13,6 +13,7 @@ import {
   toastApiError,
   toastFailure,
   toldFailure,
+  useProject,
 } from "@prismshadow/penguin-web/internal";
 import { sameModelRef, turnPricing } from "@prismshadow/penguin-web/internal-hub";
 
@@ -40,6 +41,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     (failure: RequestFailure, press: FailurePress | null) => setFailureShown({ failure, press }),
     [],
   );
+  const { currentProject } = useProject();
   // The model picker a failed request's "Choose another model" opens (main-chat-body.tsx).
   const [modelAsked, setModelAsked] = useState(false);
   const {
@@ -185,6 +187,10 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
           modelId: ref.modelId,
           what: fix === "key" ? "key" : "model",
         });
+    },
+    lockedSettings: {
+      models: currentProject?.role === "member",
+      network: user !== null && !user.isAdmin,
     },
     onOpenFile: openWorkspaceFile,
     ...(listedSubagents ? { listedSubagents } : {}),

@@ -15,10 +15,16 @@
  *   no cause.
  * - Given another model was chosen since, then what helps is to retry, whatever the cause; given
  *   the same model again, then nothing has changed.
+ * - Given somebody who may not open the settings that would help, a member of the Project or no
+ *   admin, then who can is said, and the button is one that this person can use.
  * - Given a provider whose address a person typed, then a failure that a wrong address may be to
  *   blame for leads to where the address is.
  * - Given a failure whose cause nobody can tell for certain, then who refused, the code and the
- *   provider's own sentence are shown instead of a guess.
+ *   provider's own sentence are shown instead of a guess: once, and only if the provider said it,
+ *   not the SDK that read its answer.
+ * - Given a model that the account may not use, then it is not called missing.
+ * - Given a refusal for the address it came from, an organization nobody has verified or a request
+ *   above the account's own limit, then the code's usual cause is not claimed.
  * - Given a fault of ours, then the button files it, and only then is it the button; a provider's
  *   failure with a known cause offers no issue at all.
  * - Given a provider with a page for its account, then an empty account leads there; given none, to
@@ -268,6 +274,42 @@ describe("a failed request", () => {
     expect(failureHelp({ ...ours, switchedTo })).toEqual(failureHelp(ours));
   });
 
+  it.each<[string, FailedRequest, FailureFix, string]>([
+    ["a key", failed("auth", "401"), "model", en.chat.failure.lockedTodo.key],
+    ["credit", failed("denied", "402"), "model", en.chat.failure.lockedTodo.account],
+    [
+      "an address",
+      { ...failed("malformed"), model: { provider: "my-relay", modelId: "m" } },
+      "model",
+      en.chat.failure.lockedTodo.settings,
+    ],
+    [
+      "a page on the way",
+      failed("denied", "403 <html>"),
+      "again",
+      en.chat.failure.lockedTodo.network,
+    ],
+    [
+      "a proxy's password",
+      failed("network", "Proxy responded with 407"),
+      "again",
+      en.chat.failure.lockedTodo.proxy,
+    ],
+  ])("offers another way to somebody who may not change %s", (_, request, fix, todo) => {
+    setActiveStrings(en);
+    const open = failureHelp(request);
+    const mayChange = { models: false, network: false };
+    expect(failureHelp({ ...request, locked: mayChange })).toEqual(open);
+    const help = failureHelp({ ...request, locked: { models: true, network: true } });
+    expect(help).toMatchObject({ what: open.what, fix, todo, label: en.chat.failure.fix[fix] });
+    expect(help.href).toBeNull();
+    // Trying again is everybody's.
+    const slow = failed("timeout");
+    expect(failureHelp({ ...slow, locked: { models: true, network: true } })).toEqual(
+      failureHelp(slow),
+    );
+  });
+
   it("files an issue for a fault of ours, and may for one without a known cause", () => {
     setActiveStrings(en);
     expect(failureHelp(failed("invalid_input", "messages must not be empty"))).toMatchObject({
@@ -296,14 +338,203 @@ describe("a failed request", () => {
   it("shows the provider’s sentence where nobody can say what happened, and only there", () => {
     const refusal = '403 {"error":{"type":"forbidden","message":"Request not allowed"}}';
     expect(failureHelp(failed("denied", refusal)).words).toBe("Request not allowed");
-    expect(failureHelp(failed("network", "Something went sideways")).words).toBe(
-      "Something went sideways",
-    );
+    expect(failureHelp(failed("network", "Something went sideways")).words).toBeNull();
     for (const message of [undefined, "403", "403 <html><body>No</body></html>", '403 {"a":1}'])
       expect(failureHelp(failed("denied", message)).words).toBeNull();
     expect(failureHelp(failed("auth", "401 Invalid key")).words).toBeNull();
     const switchedTo = { provider: "anthropic", modelId: "claude-haiku" };
     expect(failureHelp({ ...failed("denied", refusal), switchedTo }).words).toBeNull();
+  });
+
+  // As the clients of the providers put it, from what each of them makes of the same answer.
+  it.each<[string, string, string, string, string | null]>([
+    [
+      "denied",
+      "403 status code (no body)",
+      "DeepSeek refused this request (HTTP 403)",
+      "model",
+      null,
+    ],
+    [
+      "denied",
+      '403 API error occurred: {"httpMeta":{"response":{},"request":{}}}',
+      "DeepSeek refused this request (HTTP 403)",
+      "model",
+      null,
+    ],
+    [
+      "network",
+      "asyncIterable[Symbol.asyncIterator] is not a function",
+      "The request failed",
+      "again",
+      null,
+    ],
+    [
+      "network",
+      "Incomplete JSON segment at the end",
+      "The answer from DeepSeek arrived incomplete",
+      "again",
+      null,
+    ],
+    [
+      "denied",
+      "403 Your API key was reported as leaked. Please use another API key.",
+      "DeepSeek doesn’t accept this API key",
+      "key",
+      null,
+    ],
+    [
+      "network",
+      '{"type":"error","error":{"type":"some_error","message":"The run was stopped."}}',
+      "The request failed",
+      "again",
+      "The run was stopped.",
+    ],
+    [
+      "denied",
+      "403 The API is disabled.: The API is disabled.",
+      "DeepSeek refused this request (HTTP 403)",
+      "model",
+      "The API is disabled.",
+    ],
+    [
+      "denied",
+      '{"error":{"code":403,"message":"The API is disabled.","status":"PERMISSION_DENIED"}}',
+      "DeepSeek refused this request (HTTP 403)",
+      "model",
+      "The API is disabled.",
+    ],
+    [
+      "denied",
+      "403 Your organization must be verified to stream this model. (org_verification)",
+      "DeepSeek refused this request (HTTP 403)",
+      "model",
+      "Your organization must be verified to stream this model.",
+    ],
+    [
+      "denied",
+      "403 Project `p` does not have access to model `deepseek-chat` (model_not_found)",
+      "This API key isn’t allowed to use deepseek-chat",
+      "model",
+      null,
+    ],
+    [
+      "denied",
+      "404 The model `deepseek-chat` does not exist or you do not have access to it. (model_not_found)",
+      "DeepSeek refused this request (HTTP 404)",
+      "model",
+      "The model `deepseek-chat` does not exist or you do not have access to it.",
+    ],
+    [
+      "denied",
+      "403 Your organization must be verified to use the model `deepseek-chat`. (model_not_found)",
+      "DeepSeek refused this request (HTTP 403)",
+      "model",
+      "Your organization must be verified to use the model `deepseek-chat`.",
+    ],
+    [
+      "auth",
+      "401 Your request was made from an IP address that is not authorized.",
+      "DeepSeek refused this request (HTTP 401)",
+      "model",
+      "Your request was made from an IP address that is not authorized.",
+    ],
+    [
+      "denied",
+      "403 Your IP address is not allowed to access this resource.",
+      "DeepSeek refused this request (HTTP 403)",
+      "model",
+      "Your IP address is not allowed to access this resource.",
+    ],
+    [
+      "rate_limited",
+      "429 Request too large for deepseek-chat on tokens per min (TPM): Limit 30000, Requested 54000.",
+      "DeepSeek refused this request (HTTP 429)",
+      "model",
+      "Request too large for deepseek-chat on tokens per min (TPM): Limit 30000, Requested 54000.",
+    ],
+    [
+      "rate_limited",
+      "429 Rate limit reached for deepseek-chat on tokens per min (TPM): Limit 30000, Used 29000, Requested 2000.",
+      "Too many requests to DeepSeek right now",
+      "again",
+      null,
+    ],
+    [
+      "rejected",
+      "400 The model returned a tool call whose id was not found.",
+      "DeepSeek refused this request (HTTP 400)",
+      "model",
+      "The model returned a tool call whose id was not found.",
+    ],
+    [
+      "rejected",
+      "413 <html><head><title>413 Request Entity Too Large</title></head></html>",
+      "This is more than DeepSeek can read at once",
+      "model",
+      null,
+    ],
+    [
+      "rate_limited",
+      "429 Your prepayment credits are depleted.",
+      "The account at DeepSeek is out of credit",
+      "account",
+      null,
+    ],
+    [
+      "rate_limited",
+      "429 Your project has exceeded its monthly spending cap.",
+      "The account at DeepSeek has used up its quota",
+      "account",
+      null,
+    ],
+    [
+      "rate_limited",
+      "429 Resource has been exhausted (e.g. check quota).",
+      "Too many requests to DeepSeek right now",
+      "again",
+      "Resource has been exhausted (e.g. check quota).",
+    ],
+    [
+      "rate_limited",
+      "429 Rate limit reached for requests (rate_limit_exceeded)",
+      "Too many requests to DeepSeek right now",
+      "again",
+      null,
+    ],
+    [
+      "denied",
+      "404 This model is only supported in v1/responses and not in v1/chat/completions.",
+      "DeepSeek refused this request (HTTP 404)",
+      "model",
+      "This model is only supported in v1/responses and not in v1/chat/completions.",
+    ],
+    [
+      "denied",
+      "404 No allowed providers are available for the selected model.",
+      "DeepSeek refused this request (HTTP 404)",
+      "model",
+      "No allowed providers are available for the selected model.",
+    ],
+    [
+      "denied",
+      "403 deepseek-chat is not available in your subscription tier. Upgrade to use it.",
+      "DeepSeek refused this request (HTTP 403)",
+      "model",
+      "deepseek-chat is not available in your subscription tier. Upgrade to use it.",
+    ],
+    [
+      "denied",
+      '404 {"type":"error","error":{"type":"not_found_error","message":"model: deepseek-chat"}}',
+      "DeepSeek has no model called deepseek-chat",
+      "model",
+      null,
+    ],
+    ["network", "408 Request timed out.", "DeepSeek took too long to answer", "again", null],
+  ])("%s, %s: “%s”", (errorCode, message, what, fix, words) => {
+    setActiveStrings(en);
+    const help = failureHelp(failed(errorCode, message));
+    expect([help.what, help.fix, help.words]).toEqual([what, fix, words]);
   });
 
   it("leads an empty account to the provider’s page, or to another model where it has none", () => {

@@ -339,7 +339,7 @@ describe("MessageStream error banner", () => {
     gaveUp: false,
     ...over,
   });
-  const failures = (items: ChatItem[], taskRunning = true) => {
+  const failuresStream = (items: ChatItem[], taskRunning = true) => {
     stubLocalStorage().setItem("penguin.activityDisplayMode", "standard");
     vi.stubGlobal("matchMedia", () => ({ matches: false }));
     const transcript = createElement(RouterStream, {
@@ -355,8 +355,10 @@ describe("MessageStream error banner", () => {
       },
       onAddExcerpt: () => {},
     });
-    return renderToStaticMarkup(createElement(ThemeProvider, null, transcript));
+    return createElement(ThemeProvider, null, transcript);
   };
+  const failures = (items: ChatItem[], taskRunning = true) =>
+    renderToStaticMarkup(failuresStream(items, taskRunning));
   afterEach(() => vi.unstubAllGlobals());
   const groupHeaders = (html: string) => html.match(/data-group-header\b/g)?.length ?? 0;
 
@@ -550,6 +552,20 @@ describe("MessageStream error banner", () => {
       expect.objectContaining({ switchedTo: to }),
       expect.objectContaining({ label: S.chat.retryRun }),
     );
+    await unmountAll();
+  });
+
+  it("keeps the room of the longest sentence a ladder has had", async () => {
+    const at = (attempt: number, errorMessage: string, plannedDelayMs: number) =>
+      failuresStream([ladder({ attempt, errorMessage, plannedDelayMs, arrivedAtMs: Date.now() })]);
+    const room = () => document.querySelector("[data-room]")!.getAttribute("data-room")!;
+    const { rerender } = await mount(at(4, "429 Too many requests (Retry-After: 9 s)", 9_000));
+    const asked = room();
+    expect(asked).toContain(S.chat.failure.asksToWait(9));
+    // The ladder's own wait is longer now, so the provider's is not named any more.
+    await rerender(at(5, "429 Too many requests (Retry-After: 9 s)", 16_000));
+    expect(document.body.textContent).not.toContain(S.chat.failure.asksToWait(9));
+    expect(room()).toBe(asked);
     await unmountAll();
   });
 });

@@ -45,9 +45,10 @@ export interface RequestRetryPresses {
 }
 
 /** Where a failure stands in the conversation by now. */
-export interface FailureStanding {
+export interface FailureStanding extends Pick<FailedRequest, "switchedTo" | "locked"> {
   last?: boolean;
-  switchedTo?: FailedRequest["switchedTo"];
+  /** Whether what helps can be pressed there; not in a subagent's own view. */
+  helps?: boolean;
 }
 
 export interface RequestNotice {
@@ -99,17 +100,17 @@ export function requestNotice(
    * `gaveUp`: whether the conversation still stands on it (what to do is said only while it is
    * there to do), and the model it went on to since.
    */
-  { last = true, switchedTo }: FailureStanding = {},
+  { last = true, helps = true, ...standing }: FailureStanding = {},
 ): RequestNotice {
   const t = S.chat.requestRetry;
   const next = item.attempt + 1;
   if (item.gaveUp === true) {
-    const help = failureHelp({ ...failedOf(item), switchedTo });
+    const help = failureHelp({ ...failedOf(item), ...standing });
     const f = S.chat.failure;
     return {
       ...NO_WAIT,
       phase: "gaveUp",
-      text: f.line(help.what, `${f.tried(item.attempt)}${whatNow(item, help, last)}`),
+      text: f.line(help.what, `${f.tried(item.attempt)}${whatNow(item, help, last, helps)}`),
       help,
     };
   }
@@ -122,11 +123,15 @@ export function requestNotice(
   const theirs = asked !== null && asked * 1000 >= (item.plannedDelayMs ?? 0);
   const asks = theirs ? S.chat.failure.asksToWait(asked) : "";
   const waiting = (seconds: number) => t.waiting(what, seconds, next, asks);
+  // A long wait is counted in minutes, and its last two in seconds.
+  const planned = Math.max(10, Math.ceil((item.plannedDelayMs ?? 0) / 1000));
   return {
     phase: waits ? "waiting" : "trying",
     text: t.trying(what, next),
     countdown: waits ? waiting : null,
-    longest: waiting(Math.max(10, Math.ceil((item.plannedDelayMs ?? 0) / 1000))),
+    longest: [waiting(planned), waiting(Math.min(planned, 119))].reduce((a, b) =>
+      b.length > a.length ? b : a,
+    ),
     nextAt: countdownTo,
     retryNow:
       onRetryNow === undefined
@@ -146,22 +151,28 @@ const failedOf = (item: ReconnectItem | LlmErrorItem) => ({
 
 /**
  * What follows what happened: what to do about it while that is there to do, or the provider's own
- * sentence where nobody knows; that it was sent again, once it was.
+ * sentence where nobody knows; that it was sent again, once it was. A line without the button asks
+ * for nothing.
  */
-function whatNow(item: ReconnectItem | LlmErrorItem, help: FailureHelp, last: boolean): string {
+function whatNow(
+  item: ReconnectItem | LlmErrorItem,
+  help: FailureHelp,
+  last: boolean,
+  helps: boolean,
+): string {
   const t = S.chat.failure;
   if (item.sentAgainAtMs !== undefined) return t.sentAgain;
   if (!last) return "";
-  return help.words === null ? help.todo : t.itSays(help.words);
+  return help.words !== null ? t.itSays(help.words) : helps ? help.todo : "";
 }
 
 /** A fatal request's line: what happened, what to do about it, and the button that does it. */
 export function llmErrorNotice(
   item: LlmErrorItem,
-  { last = true, switchedTo }: FailureStanding = {},
+  { last = true, helps = true, ...standing }: FailureStanding = {},
 ): { text: string; help: FailureHelp } {
-  const help = failureHelp({ ...failedOf(item), switchedTo });
-  return { text: S.chat.failure.line(help.what, whatNow(item, help, last)), help };
+  const help = failureHelp({ ...failedOf(item), ...standing });
+  return { text: S.chat.failure.line(help.what, whatNow(item, help, last, helps)), help };
 }
 
 /** A ladder's failure, as its details report it. */
