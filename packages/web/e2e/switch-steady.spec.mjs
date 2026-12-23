@@ -917,7 +917,10 @@ for (const [when, ms] of [
     for (const visit of ["first", "second"]) {
       const { moved, seen } = await open(page, sketched, visit === "second");
       if (when === "soon" || visit === "second") expect(moved, `${visit} visit`).toEqual([]);
-      const under = seen.map(({ rows }) => Object.values(rows).at(-1).texts.at(-1));
+      // A first visit may still be reading its messages in the first frames, with no row to measure.
+      const under = seen
+        .filter(({ reading }) => !reading)
+        .map(({ rows }) => Object.values(rows).at(-1).texts.at(-1));
       expect(Math.max(...under) - Math.min(...under), "the text under them").toBeLessThanOrEqual(1);
 
       const sketch = await reply.locator('img[alt="A sketch"]').boundingBox();
