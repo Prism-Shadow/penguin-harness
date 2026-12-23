@@ -8,8 +8,8 @@
  * machine (dock-terminal.ts `ownTerminals`): a shell opened for it on another device shows up
  * here too, and no other conversation's ever does. The shown one is kept per conversation in the
  * dock store, falling back to the newest. An explicitly opened Session panel starts its first shell
- * if necessary; one that came back with the window, after a restart ended its shell, says so and
- * starts none by itself. With no shell — the last one closed or exited — the strip goes and the panel
+ * if necessary; one that came back with its conversation or the window, and finds its shell ended,
+ * says so and starts none by itself. With no shell — the last one closed or exited — the strip goes and the panel
  * shows one centred "New terminal" button, the way the browser panel does with no page, however
  * the panel was opened.
  *

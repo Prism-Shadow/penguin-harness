@@ -164,8 +164,8 @@ export function shownTerminalId(
 }
 
 /**
- * Whether the panel came back with the window and its shells did not (a restart ends them all): it
- * then says so, where one just opened starts a shell.
+ * Whether the panel came back with its conversation or the window, and its shells did not (a restart
+ * ends them all): it then says so, where one just opened starts a shell.
  */
 export function shellEndedAway(group?: SessionWorkbenchScope, docked = false): boolean {
   return panelBroughtBack(TERMINAL_PANEL) && shownTerminalId(group, docked) === null;

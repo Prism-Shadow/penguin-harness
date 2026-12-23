@@ -11,11 +11,12 @@
  *   ended, and starts nothing in its place; its × drops it without asking or writing.
  * - Given it was killed under a full-screen program, that program's screen stays, and its last row
  *   says so and by which signal, with nothing left of what stood there.
- * - Given such a shell has been looked at, it is gone the next time.
+ * - Given such a shell has been looked at, it is gone the next time: the panel says that the one
+ *   that was open has ended, and starts none by itself, however often one comes back.
  * - Given a conversation is archived or deleted, its shell's view goes with it: at once when it was
  *   off screen, and when it leaves the screen otherwise. Another conversation's stays.
  * - Given the server restarts and no longer has the shell, its view goes too; the panel that comes
- *   back does not show a screen that nothing answers.
+ *   back does not show a screen that nothing answers, but says that the shell has ended.
  * - Given a program asks the terminal something, it is answered on screen; asked off screen, the
  *   view that comes back sends no late answer.
  * - Given a program copies something, that reaches the clipboard on screen; copied off screen, it
@@ -218,6 +219,12 @@ function conversations(...ids: string[]): string[] {
   });
 }
 
+/** The terminal is open in this conversation's dock, as the reader opened it. */
+function openTerminal(session: string): void {
+  dock.setDockScope(session);
+  dock.openNativePanel(terminal.TERMINAL_PANEL);
+}
+
 const screen = () => document.querySelector('[data-testid="dock-terminal-body"] .xterm');
 const tabs = () => [...document.querySelectorAll('[data-testid="terminal-tab"]')];
 const attached = (id: string) => streams.filter((stream) => stream.id === id);
@@ -382,13 +389,34 @@ it("lets the views of an archived or deleted conversation go", async () => {
   expect(open()).toEqual(["b"]);
 });
 
-it("lets the view of a shell go that a restarted server no longer has", async () => {
-  const [session] = conversations("a");
+it("starts none by itself, however often one comes back to where a shell has ended", async () => {
+  const [session, other] = conversations("a", "b");
   const show = await app();
+  openTerminal(session!);
+  await show(session!);
+  await waitFor(() => attached("a").length === 1);
+  await show(other!);
+  await run(() => attached("a")[0]!.end(0));
+  await show(session!);
+  expect(tabs()).toHaveLength(1);
+
+  for (const _time of [1, 2]) {
+    await show(other!);
+    await show(session!);
+    await waitFor(() => document.body.textContent!.includes(S.terminal.shellEnded));
+    expect(tabs()).toEqual([]);
+  }
+  expect(writes()).toEqual([]);
+});
+
+it("lets the view of a shell go that a restarted server no longer has", async () => {
+  const [session, other] = conversations("a", "b");
+  const show = await app();
+  openTerminal(session!);
   await show(session!);
   await waitFor(() => attached("a").length === 1);
   const view = screen()!;
-  await show(null);
+  await show(other!);
   expect(view.isConnected, "it is kept").toBe(true);
 
   shells.delete("a");
@@ -396,9 +424,11 @@ it("lets the view of a shell go that a restarted server no longer has", async ()
   // The link asks for the shell again after half a second.
   await waitForMotion(() => !view.isConnected, 10_000);
   await show(session!);
+  await waitFor(() => document.body.textContent!.includes(S.terminal.shellEnded));
 
   expect(tabs()).toEqual([]);
   expect(screen()).toBeNull();
+  expect(writes()).toEqual([]);
   expect(attached("a")).toHaveLength(1);
 });
 
