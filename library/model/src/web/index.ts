@@ -8,7 +8,7 @@ import type { ModuleClass } from "@prismshadow/penguin-core/kernel";
 
 export { ModelsModule } from "./models/module";
 export { MainSidebarBadgesModule } from "./models/main-sidebar-badges.module";
-export { ProviderMark } from "./brand-mark";
+export { ModelMark, ProviderMark, modelMarkData, type ModelMarkData } from "./brand-mark";
 export * from "./models";
 export * from "./model-picker";
 

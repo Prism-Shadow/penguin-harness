@@ -109,6 +109,7 @@ export async function shellPages(page, user, password) {
     await expect(page.getByRole("button", { name: /^(停止|Stop)$/ })).toHaveCount(0, {
       timeout: 60_000,
     });
+    await writtenOut(page);
   };
   /** SHELL_PAGES="models,usage" looks at these alone, while one of them is worked on. */
   const only = process.env.SHELL_PAGES?.split(",");
@@ -173,6 +174,20 @@ export function shellRoutes() {
         .replace("/*", "(/.*)?")}$`,
     ),
   }));
+}
+
+/** Waits until the reply on screen is written out: its last lines come after the run has ended. */
+export async function writtenOut(page) {
+  const height = () =>
+    page.locator('[data-find-region="conversation"]').evaluate((el) => el.scrollHeight);
+  let was = await height();
+  const grown = async () => {
+    const by = (await height()) - was;
+    was += by;
+    return by;
+  };
+  await page.waitForTimeout(700);
+  await expect.poll(grown, { intervals: [700], timeout: 60_000 }).toBe(0);
 }
 
 /**

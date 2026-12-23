@@ -118,7 +118,7 @@ export function useSkillRows({
         onBodyClick={cardBodyClick(open)}
         titleTrail={
           source !== undefined && (
-            <SourceMark title={source.title} onShow={() => onShowPlugin(source.name)} />
+            <SourceMark source={source} onShow={() => onShowPlugin(source.name)} />
           )
         }
         description={
