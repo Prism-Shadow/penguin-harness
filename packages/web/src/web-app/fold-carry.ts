@@ -43,8 +43,9 @@ const TITLES = "[data-fold-title]";
 const ROW = "[data-top-row]";
 const TRANSCRIPT = '[data-slot="message-scroller-content"]';
 const TRANSCRIPT_SCROLLER = '[data-slot="message-scroller-viewport"]';
-/** A conversation, beside its right dock. */
+/** A conversation, and its right dock beside it. */
 const COLUMN = "[data-session-column]";
+const BESIDE = '.pk-dock[data-side="right"][data-state="open"]';
 /** Shown while a new turn is held at the top: the transcript is then where it is on purpose. */
 const HELD = "[data-message-scroller-spacer]:not([hidden])";
 /** Boxes that place themselves by measuring the page, some frames late; what holds one is not moved. */
@@ -407,6 +408,15 @@ export function carry(before: Snapshot, edge: Edge): Carried {
         for (const fade of fades) fadeOn(fade);
       }
     };
+    // The conversation ends where the dock beside it starts, which goes from where it stood to where
+    // it is now. Read before anything is carried.
+    const columns = roots
+      .flatMap((root) => [...root.querySelectorAll<HTMLElement>(COLUMN)])
+      .flatMap((el) => {
+        const dock = el.parentElement!.querySelector<HTMLElement>(BESIDE);
+        const was = dock && before.get(dock);
+        return was ? [{ el, over: placeOf(dock).x - was.x }] : [];
+      });
     const resized = new Set<HTMLElement>();
     // A transcript stays at its end when its box or its lines change, as its scroller sees to a
     // frame later: what is on screen is compared where it will stand.
@@ -467,13 +477,6 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       translate: getComputedStyle(el).translate,
       cuts: more >= STILL && round === undefined ? [0, ...lineEnds(el)] : [],
     }));
-    const columns = roots
-      .flatMap((root) => [...root.querySelectorAll<HTMLElement>(COLUMN)])
-      .filter((el) => before.has(el))
-      .map((el) => {
-        const { x, width } = before.get(el)!;
-        return { el, off: x + width - el.getBoundingClientRect().right };
-      });
     // All has been read: from here on the page is only written to.
     lay();
     found.moves.forEach(({ el, x, y, more = 0, round }, i) => {
@@ -500,12 +503,9 @@ export function carry(before: Snapshot, edge: Edge): Carried {
         .map((cut) => rest + ((now - rest) * (cut + LINE_IN)) / more);
       go(el, at, { jumps });
     });
-    // The conversation ends where the dock beside it starts, which is on its way as well.
-    for (const { el, off } of columns)
-      if (Math.abs(off) >= STILL)
-        go(el, (fold) => ({
-          clipPath: `inset(-100vh ${(-off * (fold - rest)) / (1 - 2 * rest)}px -100vh -100vw)`,
-        }));
+    for (const { el, over } of columns)
+      if (Math.abs(over) >= STILL)
+        go(el, (fold) => ({ clipPath: `inset(-100vh ${aside(over, fold)}px -100vh -100vw)` }));
     // A frame one sees starts at the card's edge all the way, not over the sidebar nor short of it:
     // its box starts where the page does beside the rail.
     for (const { el, back } of found.drawn)
