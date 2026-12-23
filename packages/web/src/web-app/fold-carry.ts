@@ -62,9 +62,8 @@ const SMALL = 400;
 const ROUNDS = 3;
 const STILL = 0.5;
 /** A line comes in when no more than this many px of its room are missing: the last one of a spring
- * takes many frames. `AT_ONCE` is how far the fold goes on while it does. */
+ * takes many frames. */
 const LINE_IN = 1;
-const AT_ONCE = 0.01;
 /** The browser paints all of what it moves, off screen too: what is taller than this many windows (a
  * transcript, a turn with all its steps) stays, and what it holds on screen is moved. */
 const TALL = 1.5;
@@ -353,8 +352,8 @@ export interface Carried {
 export function carry(before: Snapshot, edge: Edge): Carried {
   const { to: rest, now } = edge;
   let parts: Part[] = [];
-  const go = (el: HTMLElement, at: Path["at"], bends?: number[]) =>
-    parts.push({ el, path: { at, bends }, running: run(el, { at, bends }, edge) });
+  const go = (el: HTMLElement, at: Path["at"], where?: Pick<Path, "bends" | "jumps">) =>
+    parts.push({ el, path: { at, ...where }, running: run(el, { at, ...where }, edge) });
   const reaching = new Set<HTMLElement>();
   const grids: HTMLElement[] = [];
   const copies: HTMLElement[] = [];
@@ -375,7 +374,7 @@ export function carry(before: Snapshot, edge: Edge): Carried {
           return { opacity: from + (to - from) * done };
         };
         const bends = [begin, end].map((left) => rest + (now - rest) * left);
-        go(el, at, bends);
+        go(el, at, { bends });
       }
     }
     const resized = new Set<HTMLElement>();
@@ -444,7 +443,7 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       // bit, its lines each as a whole.
       const clip = (lacks: number) => {
         if (round !== undefined) return `inset(0 0 ${lacks}px round ${round})`;
-        const cut = cuts.find((end) => end >= lacks - LINE_IN - AT_ONCE / 2) ?? cuts.at(-1)!;
+        const cut = cuts.find((end) => end >= lacks - LINE_IN) ?? cuts.at(-1)!;
         return `inset(-4px -100vw ${cut}px)`;
       };
       const at = (fold: number) => ({
@@ -453,11 +452,10 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       });
       // Turned back, the fold can go on past where this one began.
       const most = Math.max(aside(more, 0), aside(more, 1));
-      const bends = cuts
+      const jumps = cuts
         .filter((cut) => cut + LINE_IN < most)
-        .flatMap((cut) => [cut + LINE_IN, cut + LINE_IN + AT_ONCE])
-        .map((lacks) => rest + ((now - rest) * lacks) / more);
-      go(el, at, bends);
+        .map((cut) => rest + ((now - rest) * (cut + LINE_IN)) / more);
+      go(el, at, { jumps });
     });
     // The conversation ends where the dock beside it starts, which is on its way as well.
     for (const root of roots)
@@ -505,7 +503,7 @@ export function carry(before: Snapshot, edge: Edge): Carried {
     for (const root of roots)
       for (const el of root.querySelectorAll<HTMLElement>(TITLES))
         if (!before.titles.has(el) && el.checkVisibility())
-          go(el, (fold) => ({ opacity: Math.max(0, 1 - aside(60, fold)) }), come);
+          go(el, (fold) => ({ opacity: Math.max(0, 1 - aside(60, fold)) }), { bends: come });
   };
   /** The boxes that place themselves, as long as they have not. */
   let late = [...before.keys()].filter((el) => el.matches(PLACED));
