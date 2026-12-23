@@ -54,10 +54,10 @@
  * empty text body is allowed — the sent text automatically falls back to S.chat.skillsAutoMessage.
  * When sent, the text body wraps in a `[use_skills]` block (the handoff's rest-of-message body is
  * wrapped the same way); the selection clears once sending succeeds. Quick-invoke pre-selects via
- * initialSkills (read once on mount; once the installed list is ready, names not in that list are
- * pruned); the slash menu also lists installed skills, and pressing Enter on `/<skill_name>`
- * selects it. The draft screen's example cards and the scheduled-tasks panel's AI dialog reach
- * in through `controlRef` to fill the text body — a fill, never a send: the user presses Send.
+ * initialSkills (read once on mount; a name the Agent turns out not to have is dropped); the slash
+ * menu also lists installed skills, and pressing Enter on `/<skill_name>` selects it. The draft
+ * screen's example cards and the scheduled-tasks panel's AI dialog reach in through `controlRef` to
+ * fill the text body — a fill, never a send: the user presses Send.
  * While a Task is running the input stays enabled and the box keeps ONE action button:
  * an empty composer shows Stop (abort), and typing turns that same button into Send, which
  * follows the remembered mid-run send mode — steer (delivered between turns as a
@@ -274,6 +274,7 @@ import { GoalIcon, UNLIMITED_BUDGET, parseBudgetInput } from "./goal-use";
 import { useGoalPluginGate } from "./goal-plugin-gate";
 import type { GoalPluginGate } from "./goal-plugin-gate";
 import { toggled, type ComposerSwitches } from "./prompt-modes";
+import type { SkillsAnswer } from "./use-agent-skills";
 import { mergeRecalledDraft, mergeRestoredSkills } from "./recall-draft";
 import type { RestoredMessage } from "./stopped-turn-content";
 import { buildExampleFill } from "./example-fill";
@@ -420,7 +421,8 @@ function AgentMenuList({
       // Inline in the composer's header band, so no popup ring: the kit Command's own look.
       className="h-auto"
       onKeyDown={(e) => {
-        if (e.key === "Escape") {
+        // An input method's own Escape puts back what it was composing, and the list stays.
+        if (e.key === "Escape" && !e.nativeEvent.isComposing) {
           e.preventDefault();
           e.stopPropagation();
           onDismiss();
@@ -1072,6 +1074,7 @@ export function ChatInput({
   contextNow,
   contextStale = false,
   sessionId,
+  onLeaveTray,
   vision,
   approvalMode,
   approvalModes,
@@ -1090,6 +1093,7 @@ export function ChatInput({
   machineId,
   currentAgentId,
   skills,
+  skillsAnswer,
   initialSkills,
   initialSteeringSkills,
   initialGoal,
@@ -1292,6 +1296,8 @@ export function ChatInput({
    * the plain readout it has always been there.
    */
   sessionId?: string;
+  /** The box goes off the page: true takes over what is attached, uploads in flight included. */
+  onLeaveTray?: (tray: AttachmentTray) => boolean;
   /** Whether the current model supports image input (models config's vision; assumed supported by default). */
   vision: boolean;
   /** Null while it is not known yet (a draft whose server has not answered): no level is drawn. */
@@ -1340,18 +1346,17 @@ export function ChatInput({
   /** The Agent this composer already belongs to (the Session's, or the draft's selection): marked as the current entry in the `/agent` picker. */
   currentAgentId?: string;
   /**
-   * Skills installed on the current Agent (in session state, fetched by chat-page keyed on the
-   * Session's Agent; in draft state, fetched by draft-view keyed on the selected Agent; a failed
-   * fetch is treated as no skills): candidates for the bottom toolbar's skills dropdown, and the
-   * same source feeds the slash menu's skill command entries. When the Agent changes, the parent
-   * clears this first before refetching, and the selection clears along with it (doesn't linger
-   * across Agents).
+   * Skills installed on the current Agent, as last answered (use-agent-skills.ts; empty until
+   * then): candidates for the bottom toolbar's skills dropdown, and the same source feeds the
+   * slash menu's skill command entries.
    */
   skills: SkillMetadataItem[];
+  /** Whose list `skills` is and how old: what a picked Skill missing in it is judged by. Without it, none is dropped. */
+  skillsAnswer?: SkillsAnswer;
   /**
    * Initially selected skill names (draft restore; the skill library page's quick-invoke writes
-   * this into the draft cache): read once on mount; once the installed list is ready, names not
-   * in that list are pruned.
+   * this into the draft cache): read once on mount; a name the Agent turns out not to have is
+   * dropped.
    */
   initialSkills?: string[];
   /** The subset explicitly chosen for the running task in this draft. */
@@ -1477,10 +1482,12 @@ export function ChatInput({
   const [tray] = useState(() => draftUploads?.tray ?? savedComposer?.tray ?? new AttachmentTray());
   /** The tray went on to another conversation (sent-draft.ts `passOn`), which keeps it from then on. */
   const trayGone = useRef(false);
+  const takeTrayRef = useRef(onLeaveTray);
+  takeTrayRef.current = onLeaveTray;
   useEffect(() => {
     if (draftUploads?.tray === tray) return undefined;
     return () => {
-      if (trayGone.current) return;
+      if (trayGone.current || takeTrayRef.current?.(tray)) return;
       // Read the latest session id via ref so an in-place id heal never stashes/disposes the
       // live tray under the old id, and resolve healed ids on unmount so no orphan is created.
       const latestUi = persistUiRef.current;
@@ -2377,26 +2384,32 @@ export function ChatInput({
     };
   }, [persistUi]);
 
-  // Installed skills change (Agent switch triggers a refetch: parent clears first, then
-  // updates): the selection keeps only skills that are still available — the tick where it's
-  // cleared wipes the whole selection, so nothing lingers across Agents. The first tick on mount
-  // is skipped: at that point the installed list hasn't been fetched yet (skills is empty), and
-  // pruning would wrongly clear initialSkills (quick-invoke pre-selection); prune only once the
-  // list is ready for the first time (the parent's clear uses functional setState to preserve
-  // reference identity, so an empty-to-empty clear doesn't trigger this effect).
-  const skillsPruneReady = useRef(false);
+  // A picked Skill the list does not name is dropped only by an answer that landed after this box
+  // opened. The list a box opens with is kept from an earlier conversation, and the Skill may be
+  // newer: a pick must not vanish by it, so the box has it asked for again, once. In a draft that
+  // moves to another Agent the picks were the last Agent's: only what the new one is known to have
+  // stays, nothing while that is unknown.
+  const [openedAt] = useState(() => Date.now());
+  const skillsDoubted = useRef(false);
+  /** The Agent whose Skills this box has offered. */
+  const skillsOffered = useRef<string | null>(null);
   useEffect(() => {
-    if (!skillsPruneReady.current) {
-      skillsPruneReady.current = true;
-      if (skills.length === 0) return;
-    }
+    if (!skillsAnswer || skillsAnswer.agent === null) return;
+    const { agent, at, doubt } = skillsAnswer;
+    const moved = skillsOffered.current !== null && skillsOffered.current !== agent;
+    if (moved || skills.length > 0) skillsOffered.current = agent;
     const next = selectedSkills.filter((n) => skills.some((s) => s.name === n));
     if (next.length === selectedSkills.length) return;
+    if (!moved && (at === null || at <= openedAt)) {
+      if (!skillsDoubted.current) doubt();
+      skillsDoubted.current = true;
+      return;
+    }
     setSelectedSkills(next);
     const steering = steeringSkills.filter((name) => next.includes(name));
     setSteeringSkills(steering);
     onSkillsChange?.(next, steering);
-  }, [skills, selectedSkills, steeringSkills, onSkillsChange]);
+  }, [skills, skillsAnswer, openedAt, selectedSkills, steeringSkills, onSkillsChange]);
 
   /**
    * The two chips are restored from the draft cache by two effects that fire whenever their own

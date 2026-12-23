@@ -8,30 +8,30 @@
  * - fog layers slide past each other, every other one the other way;
  * - rain falls, the heavier the faster (`--a2ui-fall`, set by the drawing), and snow drifts down;
  * - the bolt flashes twice and rests: a storm;
- * - wind streams along its lines as travelling dashes.
+ * - wind drifts along its lines, each fading out ahead and in again behind.
  *
  * The hourly forecast's line is a line chart's, and its draw-in is the chart's
  * (charts/cartesian/line-chart.css).
  *
- * What a theme owns is the timing: the loops run on `--ui-live-timing`, so Console's steps make
- * them jump the way its other live signals do while Frost and Primer glide. A repeated part
- * starts at its own point of the loop (`--a2ui-delay`, set by the drawing) so a shower never
- * falls in step.
+ * What a theme owns is the timing: the loops run on `--ui-live-timing`. A drawing in view runs for
+ * good, and each frame it draws costs the whole page, so Frost and Primer take steps too small to
+ * be seen at this size, and Console's few make them jump the way its other live signals do. A
+ * repeated part starts at its own point of the loop (`--a2ui-delay`, set by the drawing) so a
+ * shower never falls in step.
  *
  * Still: the gallery's switch on the root, then the system preference, then anything scrolled
- * away (a widget's surface carries `data-offscreen`). Every keyframe changes transform, opacity
- * or the dashes only, and every part is drawn at rest in full, so a still widget is the whole
- * picture: the wind's dashes exist only while they run.
+ * away (a widget's surface carries `data-offscreen`). Every keyframe changes transform or opacity
+ * only, and every part is drawn at rest in full, so a still widget is the whole picture.
  */
 [data-art] [data-anim] {
-  animation-timing-function: var(--ui-live-timing, linear);
+  animation-timing-function: var(--ui-live-timing, steps(20));
   animation-iteration-count: infinite;
   animation-delay: var(--a2ui-delay, 0s);
 }
 [data-art] [data-anim="rays"] {
   animation:
-    a2ui-rays-turn 60s linear infinite,
-    a2ui-breathe 3s var(--ui-ease-in-out, ease-in-out) infinite;
+    a2ui-rays-turn 60s steps(1200) infinite,
+    a2ui-breathe 3s steps(8) infinite;
   transform-origin: 32px 32px;
 }
 [data-art] [data-anim="stars"] {
@@ -64,8 +64,8 @@
   animation-duration: 4s;
 }
 [data-art] [data-anim="wind"] {
-  animation-name: a2ui-stream;
-  animation-duration: 1.6s;
+  animation-name: a2ui-gust;
+  animation-duration: 2.4s;
 }
 
 @keyframes a2ui-rays-turn {
@@ -77,6 +77,18 @@
   0%,
   100% {
     opacity: 0.65;
+  }
+  12.5%,
+  87.5% {
+    opacity: 0.695;
+  }
+  25%,
+  75% {
+    opacity: 0.825;
+  }
+  37.5%,
+  62.5% {
+    opacity: 0.955;
   }
   50% {
     opacity: 1;
@@ -138,16 +150,20 @@
     opacity: 0.45;
   }
 }
-/* Long dashes with short gaps keep each streamline's curl legible as the gaps travel along it;
-   the dashes belong to the loop, so a still streamline is whole. */
-@keyframes a2ui-stream {
+/* Each streamline drifts along and fades out ahead, the way the rain falls: gaps travelling along
+   its curl would be painted again in every frame. */
+@keyframes a2ui-gust {
   from {
-    stroke-dasharray: 18 6;
-    stroke-dashoffset: 0;
+    transform: translateX(-4px);
+    opacity: 0;
+  }
+  30%,
+  70% {
+    opacity: 1;
   }
   to {
-    stroke-dasharray: 18 6;
-    stroke-dashoffset: -24;
+    transform: translateX(4px);
+    opacity: 0;
   }
 }
 

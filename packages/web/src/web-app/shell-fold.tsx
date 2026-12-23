@@ -65,7 +65,8 @@ class Fold {
     const turn = ++this.turns;
     this.folded = folded;
     this.stop();
-    if (reducedMotion()) {
+    // At once with the page that brings the sidebar back (app-layout.tsx), too.
+    if (reducedMotion() || this.shell.hasAttribute("data-column-at-once")) {
       this.rest();
       this.place();
       return;

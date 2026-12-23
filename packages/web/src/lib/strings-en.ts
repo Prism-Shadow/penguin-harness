@@ -638,6 +638,7 @@ export const en: Strings = {
     moveToBottom: "Move to the bottom",
     resize: "Resize panel",
     rightDock: "Right sidebar",
+    rightDockKept: "open here, hidden while the window is narrow",
     bottomDock: "Bottom panel",
     draftEmpty: "Available once the conversation starts",
     killConfirmTitle: "Close this terminal?",
@@ -1316,6 +1317,9 @@ export const en: Strings = {
     },
     tabsLabel: "Filter results",
     headings: {
+      underWay: "Active",
+      underWayElsewhere: "Active in other Projects",
+      ofMany: (heading: string, n: number) => `${heading} (${n} in all)`,
       recentQueries: "Recent searches",
       conversations: "Conversations",
       agents: "Agents",
@@ -1343,6 +1347,7 @@ export const en: Strings = {
     showAll: (n: string): string => `Show all ${n}`,
     latestListed: (n: number): string => `The latest ${n} are listed. Type to find the others.`,
     firstListed: (n: number): string => `The first ${n} are listed. Type more to narrow them down.`,
+    waitsShort: "Waiting",
     keySelect: "select",
     keyOpen: "open",
     keyTabs: "switch",
@@ -5569,8 +5574,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
     sessionRefusedHint:
       "The conversation is still there, but that machine refuses this server's reads.",
     sessionNotFound: "This conversation does not exist or was deleted",
-    sessionNotFoundHint:
-      "The conversation this link points to is gone, or you do not have access to it.",
+    sessionNotFoundHint: "It is gone, or you do not have access to it.",
+    sessionDeleted: "This conversation was deleted",
+    typedBefore: "What you typed and did not send",
+    newChatWithTyped: "Start a new chat with it",
     emptyStream: "Send a message to start the conversation",
     historyLoadFailed: "Could not load the message history",
     machineAway: {

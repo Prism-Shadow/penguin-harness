@@ -7,7 +7,7 @@ import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Settings } from "@prismshadow/penguin-library-setting";
-import type { ProjectLifecycle } from "@prismshadow/penguin-library-project";
+import type { ProjectEvents, ProjectLifecycle } from "@prismshadow/penguin-library-project";
 import type { AgentConfig, AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
 import type { Workbenches } from "@prismshadow/penguin-library-workbench";
 import type { Sessions } from "@prismshadow/penguin-library-platform/session-manager";
@@ -49,6 +49,7 @@ export class OrgRoutes {
   @Use() private readonly workbenches!: Workbenches;
   @Use() private readonly drafts!: UserDraftsStore;
   @Use() private readonly sessionsRepo!: SessionIndex;
+  @Use() private readonly projectEvents!: ProjectEvents;
   @Use() private readonly traceIndex!: TraceIndex;
   @Use() private readonly schedulesRepo!: Schedules;
   @Use() private readonly errorsRepo!: ErrorLog;
@@ -65,6 +66,7 @@ export class OrgRoutes {
       workbenches: this.workbenches,
       drafts: this.drafts,
       sessionsRepo: this.sessionsRepo,
+      projectEvents: this.projectEvents,
       traceIndex: this.traceIndex,
       schedulesRepo: this.schedulesRepo,
       errorsRepo: this.errorsRepo,

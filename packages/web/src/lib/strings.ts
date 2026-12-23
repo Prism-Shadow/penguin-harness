@@ -733,6 +733,8 @@ export const zh = {
     resize: "调整面板大小",
     /** The toolbar's two pull-open buttons (aria-expanded carries the open state). */
     rightDock: "右侧栏",
+    /** Appended to it where this conversation has it open but the window has no room for it. */
+    rightDockKept: "此对话已打开，窗口较窄，暂时收起",
     bottomDock: "下侧栏",
     /** A session-bound panel's body on the draft page, where no Session exists yet. */
     draftEmpty: "发送第一条消息后可用",
@@ -1452,6 +1454,10 @@ export const zh = {
     tabsLabel: "筛选结果",
     /** Group headings in the result list. */
     headings: {
+      underWay: "进行中",
+      underWayElsewhere: "其他项目正在进行",
+      /** A group's heading when it lists only the first of what there is. */
+      ofMany: (heading: string, n: number) => `${heading}（共 ${n} 个）`,
       recentQueries: "最近搜索",
       conversations: "对话",
       agents: "Agent",
@@ -1484,6 +1490,8 @@ export const zh = {
     /** Under a tab's rows, when it lists only the first of what there is. */
     latestListed: (n: number): string => `这里列出最近的 ${n} 个，输入关键词可找到其余的。`,
     firstListed: (n: number): string => `这里列出前 ${n} 个，再输入几个字可缩小范围。`,
+    /** A conversation's state where the panel is narrow. */
+    waitsShort: "等你审批",
     keySelect: "选择",
     keyOpen: "打开",
     keyTabs: "切换",
@@ -5859,7 +5867,11 @@ export const zh = {
     sessionRefusedHint: "对话仍在那台机器上，但它拒绝了本服务端的读取。",
     /** The routed conversation does not exist (a stale link, or deleted elsewhere): said in place, never swapped for another conversation. */
     sessionNotFound: "会话不存在或已被删除",
-    sessionNotFoundHint: "这个链接指向的会话已经不在了，或者你没有访问它的权限。",
+    sessionNotFoundHint: "它已经不在了，或者你没有访问它的权限。",
+    /** The open conversation has gone: what its page says, over what was typed in it and not sent. */
+    sessionDeleted: "这个对话已被删除",
+    typedBefore: "你写好但没有发送的内容",
+    newChatWithTyped: "用这段内容新建对话",
     emptyStream: "发送一条消息开始对话",
     historyLoadFailed: "历史消息加载失败",
     /**
