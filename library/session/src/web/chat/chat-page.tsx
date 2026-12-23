@@ -76,8 +76,13 @@ function ChatPageBody({
     <SessionUiStateProvider scopeKey={uiScopeKey} sessionId={uiSessionId}>
       {/* The chat column is the page: the kit's canvas (`bg-background`), so the transcript's
           sticky rows, painted in the same token, sit on it without a seam. Marked as the canvas
-          surface, so the shell's wallpaper rules clear it and an image shows behind the page. */}
-      <div data-wallpaper-surface="canvas" className="flex h-full flex-col bg-background">
+          surface, so the shell's rules clear it and the content card, or a wallpaper, shows behind
+          the page. `data-page-top`: its header is the window's top row, not the shell's bar. */}
+      <div
+        data-wallpaper-surface="canvas"
+        data-page-top=""
+        className="flex h-full flex-col bg-background"
+      >
         <div className="relative min-h-0 flex-1">
           {/* The Chat window, the page's only one: its own stacking context, so a dock lifted to
               fullscreen and its handles order among themselves. data-dock-host: the docks' edge

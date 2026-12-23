@@ -330,6 +330,18 @@ describe("tree width preference", () => {
     expect(readTreeWidth(blockedStorage())).toBeNull();
     expect(() => writeTreeWidth(200, blockedStorage())).not.toThrow();
   });
+
+  it("takes a width from an earlier version only where no default is that wide", () => {
+    const old = (px: string) => memoryStorage({ "penguin.files.treeWidth": px });
+    expect(readTreeWidth(old("320"))).toBe(320);
+    expect(readTreeWidth(old("257"))).toBe(257);
+    // What a layout stored: the default at some width of the panel.
+    expect(readTreeWidth(old("256"))).toBeNull();
+    expect(readTreeWidth(old("173"))).toBeNull();
+    const storage = old("320");
+    writeTreeWidth(200, storage);
+    expect(readTreeWidth(storage)).toBe(200);
+  });
 });
 
 describe("soft wrap preference", () => {

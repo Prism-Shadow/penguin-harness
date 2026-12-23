@@ -1,63 +1,99 @@
-/* The desktop window's top row (web-app/window-chrome.tsx). Every rule here keys on
-   `data-window-controls`, which the app sets on <html> only inside the desktop shell, so a browser
-   lays out exactly as it does without this file. Unlayered, so it wins over a call site's padding
-   utilities on the headers it moves, and over a theme's recipe for the same boxes.
+/* The app's top row and the sidebar's fold (web-app/app-layout.tsx, shell-fold.tsx,
+   window-chrome.tsx). Unlayered, so it wins over a call site's utilities on the boxes it moves,
+   and over a theme's recipe for the same boxes.
 
-   The window has no title band. Its top row is the window edge's gap above the content pane
-   (the sheet's inset; none on a phone-width window or over a wallpaper, where the pane runs to
-   the edge) plus one pane header: the sidebar's top row on the start side, the content pane's
-   header beside it. The window's own controls sit in that row: the traffic lights (macOS, placed
-   by the shell on the row's centre), the sidebar toggle and back and forward (`WindowNav`, pinned
-   to the start corner), and minimize, maximize and close at the end (Windows and Linux). */
+   The window is the chrome plane, and the content card (`.shell-card`, a surface and nothing else)
+   is laid on it. Along the top runs one row: the traffic lights, the sidebar's button, back and
+   forward, then the page's title and its actions. While the sidebar is open the card reaches up
+   behind the title, so the title is the header inside the card; folding slides the card's start
+   edge over the sidebar's labels and its top edge down behind the title, which is then on the
+   chrome beside the window's buttons. Every icon both states show stays where it is: the sidebar
+   is one column with its icons on the rail's centre line, and only the card moves. */
+
+/* The fold as one number: 1 open, 0 folded. The content card carries it on a transition, and that
+   is the fold's clock. The rules here say where every other part rests, open and folded; the way
+   between runs on the same clock (web-app/fold-parts.ts), so they move as one, and turning back
+   halfway continues from where it is. The number does not inherit: a frame of it restyles the card
+   alone, never the page.
+
+   For the same reason every rule under the fold's state (on the shell: `data-sidebar` and
+   `data-page-beside`, and while it runs `data-folding` and `data-page-folding`) ends in a class or
+   an attribute that only its own parts have. A change of the state restyles whatever such a rule
+   could end in: `*`, `:first-child` or `[data-slot]` there is the whole page, on the frame that
+   should answer the press. */
+@property --fold {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+/* The card's start edge, in the window. */
+@property --fold-x {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+/* Where the page's header starts while the sidebar is open. Set on the parts that read it and not
+   inherited: it follows the sidebar's width, which changes on every move of a drag. */
+@property --shell-bar-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+/* The length of a list's rows in the open sidebar, for what they hold once the card's edge has
+   passed over their ends. None while the edge is dragged, so they are not restyled. */
+@property --row-open {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+/* The fold's lengths in px, which the parts' ways are made of: the sidebar's width in both states,
+   where the row's buttons end, and the room beside a list's rows. */
+@property --fold-open {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fold-rail {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fold-stop {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fold-gap {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+/* The own inset of a scroller that reaches back over the sidebar's place (`data-fold-reach`). */
+@property --fold-inset {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+/* The left edge of a dock grown over the page (dock-frame.tsx), animated with it. */
+@property --dock-left {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+/* The desktop window. `data-window-controls` is set on <html> only inside the desktop shell. */
 :root[data-window-controls] body {
   --window-top-gap: calc(var(--spacing) * 2);
   --window-top-row: calc(var(--window-top-gap) + var(--pane-header-height));
   /* What an overlay pinned to the window's top keeps clear of (the find bar, the sign-in page). */
   --window-band-height: var(--window-top-row);
-  /* Where WindowNav's first button starts, and the window's controls at the row's end. */
-  --window-nav-start: calc(var(--spacing) * 2);
   --window-controls-width: 0px;
-}
-/* The traffic lights' room, which `WindowChrome` sets and which follows the page's zoom, since the
-   lights do not. Not the Window Controls Overlay's measure, which keeps the lights' default place
-   after the shell moves them. The rail is at least that wide, so the lights stay on the chrome and never cross
-   the content pane's edge while the sidebar is folded. */
-:root[data-window-platform="mac"] body {
-  --window-nav-start: var(--window-lights-room);
-  --window-rail-width: max(calc(var(--spacing) * 12), var(--window-nav-start));
 }
 :root[data-window-platform="windows"] body {
   --window-controls-width: 138px;
 }
 :root[data-window-platform="linux"] body {
-  /* The kit's round buttons grow with the text size: three of 6 units, their gaps and end inset. */
   --window-controls-width: calc(var(--spacing) * 25.5);
-}
-/* WindowNav's right edge: its start, the fold control, back and forward (three icon-sm buttons, two
-   gap-1 gaps). Below `md` the fold control is not drawn (the phone bar's trigger opens the sheet). */
-:root[data-window-controls] body {
-  --window-nav-width: calc(var(--window-nav-start) + var(--spacing) * 26);
-}
-@media (width < 48rem) {
-  :root[data-window-controls] body {
-    --window-nav-width: calc(var(--window-nav-start) + var(--spacing) * 17);
-  }
-}
-/* The keyboard's way past the sidebar (the kit's skip link) starts where the row does: the system
-   draws the traffic lights over the page, and over its words. */
-:root[data-window-controls] .pk-app-shell-skip-link:focus {
-  inset-inline-start: var(--window-nav-start);
-}
-/* The rail's entries stay on its centre line when it is wider than their buttons (macOS). */
-:root[data-window-controls] [data-sidebar-layout="icon"] [data-sidebar="menu-item"] {
-  display: flex;
-  justify-content: center;
-}
-/* The pane runs to the window's top edge over a wallpaper and on a phone-width window. The phone's
-   gap is set on the body, for the window's controls too, which are drawn outside the shell. */
-:root[data-window-controls] .pk-app-shell[data-variant="flat"] {
-  --window-top-gap: 0px;
-  --window-top-row: var(--pane-header-height);
 }
 @media (width < 48rem) {
   :root[data-window-controls] body {
@@ -65,27 +101,663 @@
   }
 }
 
-/* What drags the window: the gap above the panes (index.html's strip), the sidebar's top row and
-   WindowNav (`data-window-drag`), and the content pane's top bar, minus every control on them. A
-   drag region swallows the pointer, so anything floating over one is marked no-drag too: a menu,
-   a popover or a dialog opened over the row stays usable. */
+/* From the window's top to the line the row's buttons stand on: the traffic lights are placed on it
+   by its height (`WindowChrome`), which changes with everything that moves the line. */
+.window-row-line {
+  position: fixed;
+  inset-block-start: 0;
+  width: 0;
+  height: calc(var(--window-top-gap) + var(--pane-header-height) / 2);
+  visibility: hidden;
+}
+
+.ui-shell {
+  /* The row: the window edge's gap, then one pane header, the line every header stands on. */
+  --shell-gap: calc(var(--spacing) * 2);
+  --shell-row: calc(var(--shell-gap) + var(--pane-header-height));
+  --card-gap: var(--shell-gap);
+  /* The row's buttons: the sidebar's own on the icon column, and where the last one ends. */
+  --shell-nav-start: calc(var(--sidebar-width-icon) / 2 - var(--spacing) * 3.5);
+  --shell-nav-end: calc(var(--shell-nav-start) + var(--spacing) * 7);
+  --card-radius: var(--radius-xl);
+}
+:root[data-window-controls] .ui-shell {
+  --shell-nav-end: calc(var(--shell-nav-start) + var(--spacing) * 23);
+}
+/* The traffic lights' room, which `WindowChrome` sets and which follows the page's zoom, since the
+   lights do not. Not the Window Controls Overlay's measure, which keeps the lights' default place
+   after the shell moves them. */
+:root[data-window-platform="mac"] .ui-shell {
+  --shell-nav-start: var(--window-lights-room);
+}
+/* Over a wallpaper the image is the window: the page runs to its edges. */
+.ui-shell[data-variant="flat"] {
+  --card-gap: 0px;
+  --card-radius: 0px;
+}
+
+.shell-card,
+.shell-nav {
+  display: none;
+}
+
+@media (width >= 48rem) {
+  /* The clock, and a right dock's header, which has more than one thing to follow. */
+  .ui-shell :is(.shell-card, .pk-dock-header),
+  .ui-shell .pk-dock-header::before {
+    --fold: 1;
+    --fold-x: calc(
+      var(--sidebar-width-icon) + (var(--sidebar-width) - var(--sidebar-width-icon)) * var(--fold)
+    );
+    transition: --fold var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
+  }
+  .ui-shell[data-sidebar="collapsed"] :is(.shell-card, .pk-dock-header),
+  .ui-shell[data-sidebar="collapsed"] .pk-dock-header::before {
+    --fold: 0;
+  }
+
+  /* The card. Over a wallpaper it is a window in the chrome: what surrounds it is filled, and the
+     image shows through. */
+  .shell-card {
+    --fold-open: var(--sidebar-width);
+    --fold-rail: var(--sidebar-width-icon);
+    --fold-stop: var(--shell-nav-end);
+    --fold-gap: calc(var(--spacing) * 2);
+    display: block;
+    position: absolute;
+    pointer-events: none;
+    inset-block: calc(var(--card-gap) + (var(--shell-row) - var(--card-gap)) * (1 - var(--fold)))
+      var(--card-gap);
+    inset-inline: var(--fold-x) var(--card-gap);
+  }
+  .shell-card[data-recessed] {
+    background-color: color-mix(in oklab, var(--surface) 40%, var(--background));
+  }
+  .ui-shell[data-variant="flat"] .shell-card {
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow:
+      0 0 0 1px var(--sidebar-border),
+      0 0 0 200vmax var(--sidebar);
+  }
+  .ui-shell[data-sidebar="none"] .shell-card {
+    inset: var(--card-gap);
+  }
+
+  /* The sidebar starts under the row and ends where the card starts; its gap in the row of columns
+     is always the rail's, so the page's box has one start edge in both states. */
+  .ui-shell [data-slot="sidebar-gap"] {
+    width: var(--sidebar-width-icon);
+    transition: none;
+  }
+  /* The page's box starts at the rail, so an open sidebar stands over the part of it that holds
+     nothing; under it, its rows could not be pressed. */
+  .ui-shell [data-slot="sidebar"] {
+    z-index: var(--layer-sticky);
+  }
+  .ui-shell [data-slot="sidebar-container"] {
+    inset-block-start: var(--shell-row);
+    width: var(--sidebar-width);
+    transition: none;
+  }
+  .ui-shell[data-sidebar="collapsed"] .pk-sidebar-container {
+    width: var(--sidebar-width-icon);
+  }
+  .ui-shell [data-slot="sidebar-container"] > [data-slot="sidebar-inner"] {
+    background-color: transparent;
+  }
+  /* Cut, not scrolled: bringing a row into view must not slide the folded column sideways. One pixel
+     short of the card, whose ring it would paint over; the drag handle on the column's edge, half of
+     it over the page, is beside this. */
+  .ui-shell [data-slot="sidebar-inner"] > [data-sidebar-layout] {
+    min-width: 0;
+    overflow: clip;
+    clip-path: inset(0 1px);
+  }
+  /* The rail has no edge to drag. */
+  .ui-shell[data-sidebar="collapsed"] .pk-sidebar-resize-handle {
+    display: none;
+  }
+  /* The page, over the card and clear, so what it stands on is the card or the chrome. */
+  .ui-shell > .pk-app-shell-body > [data-slot="sidebar-inset"] {
+    margin-block: var(--shell-gap) var(--card-gap);
+    margin-inline: 0 var(--card-gap);
+    border-radius: 0 0 var(--card-radius) var(--card-radius);
+    background-color: transparent;
+    box-shadow: none;
+  }
+  .ui-shell[data-sidebar="none"] > .pk-app-shell-body > .pk-sidebar-inset {
+    margin-inline-start: var(--card-gap);
+  }
+  .ui-shell :is([data-wallpaper-surface="canvas"], [data-top-row]) {
+    background-color: transparent;
+  }
+  /* A dock stands on the card, so it has no fill of its own. The rules of a dock at the page's end
+     fade in the top row as the card's top comes down. */
+  .ui-shell:not([data-wallpaper]) .pk-dock {
+    background-color: transparent;
+  }
+  .ui-shell .pk-dock[data-side="right"] {
+    border-inline-start: 0;
+  }
+  .ui-shell .pk-dock[data-side="right"] [data-slot="dock-header"] {
+    border-color: color-mix(in oklab, var(--border) calc(var(--fold) * 100%), transparent);
+  }
+  .ui-shell .pk-dock[data-side="right"][data-state="open"]::before,
+  .ui-shell .pk-dock[data-side="right"][data-state="open"] [data-slot="dock-header"]::before {
+    content: "";
+    position: absolute;
+    z-index: var(--layer-sticky);
+    pointer-events: none;
+    inset-block: var(--pane-header-height) 0;
+    inset-inline-start: 0;
+    width: 1px;
+    background-color: var(--border);
+  }
+  .ui-shell .pk-dock[data-side="right"][data-state="open"] [data-slot="dock-header"]::before {
+    inset-block: 0 -1px;
+    opacity: var(--fold);
+  }
+  /* A dock grown over the page is what the card holds: the right one's header is then the top row,
+     its tabs clear of the window's buttons as a title is, and what it covers is not drawn, so it
+     needs no fill where the card or the chrome shows. */
+  .ui-shell .pk-dock[data-side="right"] [data-fullscreen] [data-slot="dock-header"] {
+    padding-inline-start: calc(
+      max(0px, max(var(--fold-x), var(--shell-nav-end)) - var(--dock-left)) + var(--spacing) * 2
+    );
+  }
+  .ui-shell .pk-dock[data-side="right"][data-fullscreen]::before,
+  .ui-shell .pk-dock[data-side="right"] [data-fullscreen] [data-slot="dock-header"]::before {
+    display: none !important;
+  }
+  .ui-shell .pk-dock[data-side="right"] [data-fullscreen="full"] > [data-dock-content] {
+    background: none;
+  }
+  .ui-shell [data-dock-row]:has(> .pk-dock[data-fullscreen="full"]) > [data-session-column] {
+    visibility: hidden;
+  }
+  .ui-shell[data-sidebar="collapsed"]
+    .pk-dock[data-side="right"]
+    [data-fullscreen]:not([data-fullscreen="full"])
+    > [data-dock-content] {
+    background: none;
+
+    > [data-dock-body] {
+      background: var(--background);
+    }
+  }
+  .ui-shell[data-sidebar="collapsed"]
+    [data-dock-row]:has(> .pk-dock[data-fullscreen])
+    [data-top-row] {
+    visibility: hidden;
+  }
+  /* Its corners are the card's, where it reaches them. */
+  .ui-shell [data-fullscreen] > [data-dock-content] {
+    border-end-start-radius: var(--card-radius);
+  }
+  .ui-shell .pk-dock[data-side="right"] [data-fullscreen] > [data-dock-content],
+  .ui-shell
+    [data-dock-row]:not(:has(> .pk-dock[data-side="right"][data-state="open"]))
+    [data-fullscreen]
+    > [data-dock-content] {
+    border-end-end-radius: var(--card-radius);
+  }
+  .ui-shell[data-sidebar="collapsed"]
+    .pk-dock[data-side="bottom"]
+    [data-fullscreen]
+    > [data-dock-content],
+  .ui-shell[data-sidebar="collapsed"]
+    .pk-dock[data-side="right"]
+    [data-fullscreen]
+    [data-dock-body],
+  .ui-shell[data-sidebar="collapsed"]
+    [data-page-viewport]:has(.pk-dock[data-side="right"][data-fullscreen="full"])
+    > [data-pane="right"] {
+    border-start-start-radius: var(--card-radius);
+  }
+  .ui-shell[data-page-folding] [data-fullscreen="full"] > [data-dock-content] {
+    overflow: visible;
+  }
+  /* An app's page in the right dock is laid over it, and is cut to the same corners. */
+  .ui-shell:not([data-page-folding])
+    [data-page-viewport]:has(.pk-dock[data-side="right"] [aria-owns])
+    > [data-pane="right"] {
+    overflow: clip;
+  }
+  .ui-shell[data-sidebar="collapsed"]
+    [data-page-viewport]:has(.pk-dock[data-side="right"] [aria-owns])
+    > [data-pane="right"] {
+    border-start-end-radius: var(--card-radius);
+  }
+  .ui-shell
+    [data-page-viewport]:has(.pk-dock[data-side="right"][data-fullscreen="full"])
+    > [data-pane="right"] {
+    border-end-start-radius: var(--card-radius);
+  }
+  /* A bottom dock opens and closes by its height; its width is the page's, and takes the fold's
+     room beside it (`data-fold-reach`) at once. */
+  .ui-shell .pk-dock[data-side="bottom"]:not([data-resizing], .transition-none) {
+    transition-property: height;
+  }
+  /* What a page draws to its edges is cut to the card's corners. A page that draws its own top row
+     has only docks there; one in a dock (its bar is disabled) stands on none of the card's. */
+  .ui-shell:not([data-page-folding])
+    [data-slot="page-bar"]:not([data-disabled])
+    > .pk-page-bar-content:not(:has(> [data-page-top], > * > [data-page-top])),
+  .ui-shell .pk-dock[data-side="bottom"] {
+    overflow: clip;
+    border-end-start-radius: var(--card-radius);
+  }
+  .ui-shell[data-page-beside="rail"]
+    :is(
+      [data-slot="page-bar"]:not([data-disabled])
+        > .pk-page-bar-content:not(:has(> [data-page-top], > * > [data-page-top])),
+      [data-shell-notices]
+    ) {
+    border-start-start-radius: var(--card-radius);
+    border-start-end-radius: var(--card-radius);
+  }
+  .ui-shell[data-sidebar="collapsed"] .pk-dock[data-side="right"] [data-dock-body] {
+    border-start-end-radius: var(--card-radius);
+    overflow: clip;
+  }
+
+  /* The page takes its final width at once, a frame after the press (`data-page-beside`): the press
+     itself is answered by the card and the sidebar. While the fold runs what it shows is carried
+     there from where it stood (fold-carry.ts); what that passes over is cut, not scrolled. */
+  .ui-shell[data-page-beside="sidebar"]
+    :is(.pk-page-bar:not([data-disabled]), [data-shell-notices]) {
+    width: auto;
+    margin-inline-start: calc(var(--sidebar-width) - var(--sidebar-width-icon));
+  }
+  .ui-shell[data-page-folding]
+    :is(.pk-page-frame, .pk-message-scroller-viewport, [data-fold-scroller]) {
+    overflow-x: hidden;
+  }
+  /* Unfolding, a column starts out left of the page's new box: the scroller that would cut it there
+     reaches back to the rail, with the same room inside. */
+  .ui-shell[data-page-folding] .pk-message-scroller {
+    overflow: visible;
+  }
+  .ui-shell [data-fold-reach] {
+    width: calc(100% + var(--sidebar-width) - var(--sidebar-width-icon));
+    margin-inline-start: calc(var(--sidebar-width-icon) - var(--sidebar-width));
+    padding-inline-start: calc(
+      var(--sidebar-width) - var(--sidebar-width-icon) + var(--fold-inset)
+    );
+  }
+  /* Folding, a column or a bottom dock starts out past the conversation's end: it is cut there, not
+     drawn through the dock beside it. */
+  .ui-shell[data-page-folding] [data-session-column] {
+    clip-path: inset(-100vh 0 -100vh -100vw);
+  }
+  .ui-shell[data-page-folding] [data-session-column]:dir(rtl) {
+    clip-path: inset(-100vh -100vw -100vh 0);
+  }
+  /* The dock's floating button rests at the page's end, which does not move: no glide after the
+     page's new width. */
+  .ui-shell[data-page-folding] .pk-floating-ball-wrapper {
+    transition: none;
+  }
+  /* A dock beside a narrow page gets another width with it: at once, and the fold carries it. */
+  .ui-shell[data-page-folding] .pk-dock[data-side="right"] {
+    transition: none;
+  }
+
+  /* The page's header is laid out once, at the open sidebar's width, in both states: so its
+     actions never move, nor find another arrangement when the page gets wider. Only its title
+     follows the card's edge, and stops at the row's buttons. */
+  .ui-shell
+    :is(
+      .pk-page-bar-row,
+      [data-top-row],
+      [data-fold-title],
+      .pk-page-bar-row :is(.pk-page-header-media, .pk-page-header-content)
+    ),
+  .ui-shell :is(.pk-page-bar-row, [data-top-row])::before {
+    --shell-bar-start: max(var(--sidebar-width), var(--shell-nav-end));
+  }
+  .ui-shell :is([data-slot="page-bar-row"], [data-top-row]) {
+    position: relative;
+    width: auto;
+    border-color: transparent;
+  }
+  .ui-shell[data-page-beside="sidebar"] :is(.pk-page-bar-row, [data-top-row]) {
+    margin-inline-start: calc(var(--shell-bar-start) - var(--sidebar-width));
+  }
+  .ui-shell[data-page-beside="rail"] :is(.pk-page-bar-row, [data-top-row]) {
+    margin-inline-start: calc(var(--shell-bar-start) - var(--sidebar-width-icon));
+  }
+  /* A full page has no sidebar and no buttons on its row but the traffic lights. */
+  :root[data-window-platform="mac"]
+    .ui-shell[data-sidebar="none"]
+    :is(.pk-page-bar-row, [data-top-row]) {
+    padding-inline-start: calc(var(--shell-nav-start) - var(--card-gap));
+  }
+  .ui-shell[data-sidebar="collapsed"] [data-fold-title] {
+    margin-inline-start: calc(
+      max(var(--sidebar-width-icon), var(--shell-nav-end)) - var(--shell-bar-start)
+    );
+  }
+  .ui-shell:not([data-sidebar="none"])
+    .pk-page-bar-row
+    > .pk-page-header
+    > :is(.pk-page-header-media, .pk-page-header-content) {
+    position: relative;
+  }
+  .ui-shell[data-sidebar="collapsed"]
+    .pk-page-bar-row
+    > .pk-page-header
+    > :is(.pk-page-header-media, .pk-page-header-content) {
+    inset-inline-start: calc(
+      max(var(--sidebar-width-icon), var(--shell-nav-end)) - var(--shell-bar-start)
+    );
+  }
+  /* The rule under it runs from the card's edge, and fades as the card's top comes down to it. */
+  .ui-shell
+    :is(
+      [data-slot="page-bar-row"]:not(:empty),
+      [data-top-row]:not([data-top-row="blank"])
+    )::before {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    inset-block-end: -1px;
+    inset-inline: calc(var(--sidebar-width) - var(--shell-bar-start)) 0;
+    height: 1px;
+    background-color: var(--border);
+  }
+  .ui-shell[data-sidebar="collapsed"] :is(.pk-page-bar-row, [data-top-row])::before {
+    inset-inline-start: calc(var(--sidebar-width-icon) - var(--shell-bar-start));
+    opacity: 0;
+  }
+  /* A block that held the page's header and the notices under it, once it holds nothing. */
+  .ui-shell
+    .pk-page-bar
+    [data-slot="page-frame-content"]
+    > :has(> [data-slot="page-header-intro"]):not(:has(> :not(:empty))) {
+    display: none;
+  }
+  /* A page that draws its own top row (a chat) covers the empty one the shell keeps for the rest,
+     and the room under it for the notices, which its own row then keeps. */
+  .ui-shell [data-page-top] {
+    --own-row: calc(var(--pane-header-height) + var(--shell-notices, 0px));
+    height: calc(100% + var(--own-row));
+    margin-block-start: calc(var(--own-row) * -1);
+  }
+  /* A page's first line keeps its height as the page gets its other width: a page in this frame
+     has one top padding, not the kit's two steps by width. */
+  .ui-shell [data-slot="page-bar"]:not([data-disabled]) [data-slot="page-frame-content"] {
+    padding-block-start: calc(var(--spacing) * 6);
+  }
+
+  /* The sidebar's own parts. What only the open sidebar shows is laid out at its open width and
+     fades as the edge passes over it; what only the rail shows fades in as that has gone. Either is
+     there for as long as the fold runs, and hidden at rest in the other state. */
+  .ui-shell [data-slot="sidebar-container"] [data-only="open"] {
+    width: var(--sidebar-width);
+  }
+  /* Lists whose rows stay: laid out once at the open width, each row as long as the edge leaves it,
+     so its fill and its focus ring are the rail's when folded. */
+  .ui-shell [data-slot="sidebar-container"] [data-fold-rows] {
+    --row-open: calc(var(--sidebar-width) - var(--spacing) * 4);
+    width: var(--sidebar-width);
+  }
+  [data-resizing] > .ui-shell [data-fold-rows] {
+    --row-open: 0px;
+  }
+  .ui-shell [data-fold-rows] .sidebar-row {
+    width: 100%;
+    transition-property: color, background-color;
+    transition-duration: var(--duration-spring-effects-fast);
+    transition-timing-function: var(--ease-spring-effects-fast);
+  }
+  .ui-shell[data-sidebar="collapsed"] [data-fold-rows] .sidebar-row {
+    width: calc(var(--sidebar-width-icon) - var(--spacing) * 4);
+  }
+  .ui-shell [data-slot="sidebar-container"] [data-fold-rows] [data-only="open"] {
+    width: auto;
+  }
+  .ui-shell[data-folding] .sidebar-search {
+    overflow: clip;
+    border-radius: var(--radius-md);
+  }
+  .ui-shell[data-sidebar="expanded"] .pk-sidebar-container [data-only="rail"],
+  .ui-shell[data-sidebar="collapsed"] .pk-sidebar-container [data-only="open"] {
+    opacity: 0;
+  }
+  .ui-shell[data-sidebar="expanded"]:not([data-folding]) .pk-sidebar-container [data-only="rail"],
+  .ui-shell[data-sidebar="collapsed"]:not([data-folding])
+    .pk-sidebar-container
+    [data-only="open"]:not(.pk-sidebar-content) {
+    visibility: hidden;
+  }
+  /* The lists have the most in them, and `visibility` is inherited: turning it restyles every
+     element there. Skipping them hides them as well, from the keyboard and from a screen reader
+     too, and touches the one box. It keeps their scroll. */
+  .ui-shell[data-sidebar="collapsed"]:not([data-folding]) .pk-sidebar-content[data-only="open"] {
+    content-visibility: hidden;
+  }
+
+  /* The notices lie under the top row, over the page, whose header keeps their height free. */
+  .ui-shell [data-shell-notices] {
+    position: absolute;
+    z-index: var(--layer-sticky);
+    inset-block-start: var(--pane-header-height);
+    inset-inline: 0;
+    overflow: clip;
+  }
+  .ui-shell
+    :is([data-slot="page-bar-row"], [data-top-row], .pk-dock[data-side="right"] .pk-dock-header) {
+    margin-block-end: var(--shell-notices, 0px);
+  }
+}
+/* A row both states show (sidebar/fold-row.tsx): its icon in a square cell at its start, the rest
+   laid out at the open width, all of it cut at the row's end. The lists' rows put their icons and
+   labels on the same two lines. */
+.sidebar-row {
+  overflow: clip;
+  /* The count on a folded row's icon hangs over its corner. */
+  overflow-clip-margin: calc(var(--spacing) * 1.5);
+  padding: 0;
+}
+.sidebar-row-fill {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  min-width: 0;
+  height: 100%;
+  padding-inline-end: calc(var(--spacing) * 2);
+}
+.sidebar-row-icon {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: calc(var(--spacing) * 6.5);
+  height: 100%;
+}
+.sidebar-row-fill > .sidebar-row-icon {
+  margin-inline-end: var(--spacing);
+}
+.ui-shell [data-slot="sidebar-container"] .sidebar-row-fill {
+  flex-basis: calc(var(--sidebar-width) - var(--spacing) * 4);
+}
+.ui-shell [data-slot="sidebar-container"] [data-fold-rows] .sidebar-row-fill {
+  flex-basis: max(100%, var(--row-open));
+}
+/* What stands at such a row's end beside it, an action or a count, in a wrapper of its own that
+   goes when the sidebar folds: on the row's line, with the row's text kept clear of it. */
+.sidebar-row ~ [data-only="open"] > :is([data-sidebar="menu-action"], [data-sidebar="menu-badge"]) {
+  inset-block-start: calc(var(--spacing) * 0.75);
+}
+[data-has-action] > .sidebar-row > .sidebar-row-fill {
+  padding-inline-end: calc(var(--spacing) * 7);
+}
+[data-has-badge] > .sidebar-row > .sidebar-row-fill {
+  padding-inline-end: max(
+    var(--spacing) * 7,
+    var(--sidebar-menu-badge-width, 0px) + var(--spacing) * 2
+  );
+}
+/* A search field as such a row: the field fades as the edge comes over it, and its magnifier, in
+   the icon column, is a row's icon that stays. */
+.sidebar-search,
+.sidebar-search [data-slot="search-input"] {
+  height: calc(var(--spacing) * 6.5);
+}
+.ui-shell [data-slot="sidebar-container"] .sidebar-search > [data-only="open"] {
+  width: calc(var(--sidebar-width) - var(--spacing) * 4);
+}
+.sidebar-search [data-slot="input-group-addon"]:first-child {
+  display: none;
+}
+.sidebar-search [data-slot="input-group-control"] {
+  padding-inline-start: calc(var(--spacing) * 7.5 - 1px);
+}
+.sidebar-search > .sidebar-row-icon {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  color: var(--muted-foreground);
+  pointer-events: none;
+}
+.sidebar-search > button:hover ~ .sidebar-row-icon {
+  color: inherit;
+}
+[data-sidebar-layout="expanded"] .pk-sidebar-menu-button-size-compact:not(.sidebar-row) {
+  gap: calc(var(--spacing) * 4.25 - 8px);
+  padding-inline-start: calc(var(--spacing) * 3.25 - 8px);
+}
+
+@media (width < 48rem) {
+  [data-only="rail"] {
+    display: none;
+  }
+  /* In the sheet nothing folds: the icon stands where the lists' own do. */
+  .sidebar-row-icon {
+    width: calc(var(--spacing) * 4 + 16px);
+  }
+  .sidebar-row-fill > .sidebar-row-icon {
+    margin-inline-end: 0;
+  }
+  .sidebar-search [data-slot="input-group-control"] {
+    padding-inline-start: calc(var(--spacing) * 4 + 15px);
+  }
+}
+
+/* The keyboard's way past the sidebar (the kit's skip link) starts where the row does: the system
+   draws the traffic lights over the page, and over its words. */
+:root[data-window-controls] .pk-app-shell-skip-link:focus {
+  inset-inline-start: var(--shell-nav-start);
+}
+
+/* The row's buttons: the traffic lights' room, then the cluster, on the page header's line. */
+.shell-nav {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  height: var(--shell-row);
+}
+.shell-nav-line {
+  position: relative;
+  /* Over the sidebar's box, which is as tall as the window. */
+  z-index: var(--layer-sticky-head);
+  width: fit-content;
+  height: var(--pane-header-height);
+  margin-block-start: var(--shell-gap);
+  padding-inline-start: var(--shell-nav-start);
+}
+@media (width >= 48rem) {
+  .shell-nav {
+    display: block;
+  }
+}
+
+/* Minimize, maximize and close (Windows, Linux) stand at the end of the row: the page's actions
+   keep clear of them, by the same amount in both states, or a right dock's do, while it is open
+   between the two. */
+:root[data-window-controls] .ui-shell {
+  --controls-room: max(0px, var(--window-controls-width) - var(--card-gap, 0px));
+}
+:root[data-window-controls] .ui-shell [data-slot="page-bar-row"] {
+  padding-inline-end: calc(var(--controls-room) + var(--spacing) * 4);
+}
+/* A chat's row gives the room up as a right dock opens beside it, and takes it back. */
+:root[data-window-controls] .ui-shell [data-top-row]::after {
+  content: "";
+  flex: none;
+  width: var(--controls-room);
+  margin-inline-start: calc(var(--spacing) * -2);
+  transition: width var(--duration-spring-spatial-fast) var(--ease-spring-spatial-fast);
+}
+:root[data-window-controls] .ui-shell .pk-dock[data-side="right"] .pk-dock-header {
+  padding-inline-end: calc(
+    var(--controls-room) + min(var(--controls-room), var(--spacing) * 2.5) + var(--spacing) * 1.5
+  );
+}
+:root[data-window-controls]
+  .ui-shell
+  [data-dock-row]:has(> .pk-dock[data-side="right"][data-state="open"])
+  [data-top-row]::after {
+  width: 0;
+  transition-duration: var(--duration-spring-spatial-default);
+  transition-timing-function: var(--ease-spring-spatial-default);
+}
+
+/* A phone-width window: the drawer's button, the page's title and its actions are the row, after
+   the traffic lights. */
+@media (width < 48rem) {
+  :root[data-window-controls] .ui-shell {
+    --card-gap: 0px;
+    --shell-gap: 0px;
+  }
+  :root[data-window-controls] .ui-shell > .shell-nav {
+    display: block;
+    visibility: hidden;
+  }
+  :root[data-window-controls] .ui-shell .pk-app-shell-header {
+    padding-inline-end: calc(var(--window-controls-width) + var(--spacing) * 2);
+  }
+  /* The drawer's button after the traffic lights, and a chat's title after the button. */
+  :root[data-window-platform="mac"] .ui-shell .pk-app-shell-header {
+    padding-inline-start: calc(var(--window-lights-room) - 4px);
+  }
+  :root[data-window-platform="mac"]
+    [data-slot="sidebar-inset"][data-has-phone-bar]:not([data-has-banner])
+    [data-top-row] {
+    padding-inline-start: calc(var(--window-lights-room) - 4px + var(--spacing) * 9);
+  }
+  /* The button is wider beside a count (app-layout.tsx, PhoneTopBar). */
+  :root[data-window-platform="mac"]
+    [data-slot="sidebar-inset"][data-has-phone-bar][data-phone-count]:not([data-has-banner])
+    [data-top-row] {
+    padding-inline-start: calc(var(--window-lights-room) - 4px + var(--spacing) * 17);
+  }
+  /* The sheet covers the row, so its column starts below the traffic lights. */
+  :root[data-window-controls] [data-slot="sidebar"][data-mobile="true"] {
+    padding-block-start: var(--window-top-row);
+  }
+}
+
+/* What drags the window: the gap above everything (index.html's strip), the row
+   (`data-window-drag`) and the page's top bar, minus every control on them. Electron folds the
+   page's app regions in document order, a later region over an earlier one, whatever paints on
+   top; the page's bar starts after the row's buttons, so it never takes their clicks. A drag region
+   swallows the pointer, so anything floating over one is marked no-drag too: a menu, a popover or
+   a dialog opened over the row stays usable. The window's own buttons on Windows and Linux are kept
+   by the kit (pk-title-bar-controls). A dock's header is dragged itself, to move the dock. */
 :root[data-window-controls] .window-drag-strip {
   height: var(--window-top-gap);
 }
-:root[data-window-controls] [data-slot="sidebar-inset"] :is(.pk-chat-header, .pk-app-shell-header),
 :root[data-window-controls]
-  [data-slot="sidebar-inset"]
-  .pk-page-frame-content
-  > .pk-page-header:first-child {
+  .ui-shell
+  :is([data-slot="page-bar-row"], [data-top-row], .pk-app-shell-header) {
   -webkit-app-region: drag;
   app-region: drag;
 }
 :root[data-window-controls]
-  :is(
-    [data-window-drag],
-    [data-slot="sidebar-inset"] :is(.pk-chat-header, .pk-app-shell-header),
-    [data-slot="sidebar-inset"] .pk-page-frame-content > .pk-page-header:first-child
-  )
+  :is([data-window-drag], [data-slot="page-bar-row"], [data-top-row], .pk-app-shell-header)
   :is(
     button,
     a,
@@ -98,6 +770,7 @@
     [tabindex],
     [data-no-drag]
   ),
+:root[data-window-controls] .ui-shell .pk-dock-header,
 :root[data-window-controls]
   :is(
     [role="dialog"],
@@ -109,63 +782,6 @@
   ) {
   -webkit-app-region: no-drag;
   app-region: no-drag;
-}
-
-/* WindowNav's buttons, as a hole in every drag region. Electron folds the page's app regions in
-   document order, a later region over an earlier one, whatever paints on top: WindowNav comes
-   first in the shell (its controls lead the keyboard order), so the sidebar's top row, the content
-   pane's top bar and a Settings page's bar, all laid out after it and all `drag`, swallowed every
-   real click on the fold control, back and forward (synthetic clicks never meet the window's drag
-   test, which is how it passed in tests). `WindowNavHole`, the shell's last child, gives the
-   buttons' strip back as no-drag after them. It draws and catches nothing. */
-:root[data-window-controls] .window-nav-hole {
-  position: fixed;
-  top: var(--window-top-gap);
-  inset-inline-start: var(--window-nav-start);
-  /* The buttons alone: --window-nav-width also keeps the gap after the last one, which still drags. */
-  width: calc(var(--window-nav-width) - var(--window-nav-start) - var(--spacing) * 2);
-  height: var(--pane-header-height);
-  pointer-events: none;
-  -webkit-app-region: no-drag;
-  app-region: no-drag;
-}
-
-/* While the sidebar is a rail, WindowNav reaches past it over the content pane's top row, and the
-   pane's top bar starts after it (the kit's AppShell keeps --window-row-inset-start clear on a
-   ChatHeader and on a PageHeader, moving on the sidebar's own spring); on a phone-width window the
-   whole of WindowNav is over the pane. At the end, both bars keep --window-row-inset-end clear for
-   minimize, maximize and close. */
-:root[data-window-controls] .pk-app-shell-body > [data-slot="sidebar-inset"] {
-  --window-row-inset-start: 0px;
-  --window-row-inset-end: max(0px, calc(var(--window-controls-width) - var(--window-top-gap)));
-}
-:root[data-window-controls]
-  .pk-app-shell-body
-  > [data-slot="sidebar"][data-state="collapsed"]
-  ~ [data-slot="sidebar-inset"] {
-  --window-row-inset-start: max(0px, calc(var(--window-nav-width) - var(--sidebar-width-icon)));
-}
-@media (width < 48rem) {
-  :root[data-window-controls] .pk-app-shell-body > [data-slot="sidebar-inset"] {
-    --window-row-inset-start: var(--window-nav-width);
-  }
-  /* The phone bar's trigger follows WindowNav, and a page header it lies over keeps room for both.
-     Any other page starts under the bar, clear of the window's controls. */
-  :root[data-window-controls] [data-slot="sidebar-inset"] .pk-app-shell-header {
-    padding-inline-start: var(--window-row-inset-start);
-  }
-  :root[data-window-controls] [data-slot="sidebar-inset"] .pk-page-header {
-    --window-row-inset-start: 0px;
-    --window-row-inset-end: 0px;
-  }
-  :root[data-window-controls] [data-slot="sidebar-inset"] .pk-chat-header[data-phone-bar] {
-    --window-row-pad: 2.75rem;
-  }
-  :root[data-window-controls]
-    [data-slot="sidebar-inset"][data-phone-count]
-    .pk-chat-header[data-phone-bar] {
-    --window-row-pad: 4.75rem;
-  }
 }
 
 /* macOS's sidebar material behind the chrome (web-app/window-material.ts sets `data-vibrancy` only

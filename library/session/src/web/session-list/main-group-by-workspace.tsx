@@ -11,7 +11,6 @@ import {
 import { GroupBlock } from "./main-group-block";
 import { folderMenu } from "./menus";
 import { ListNote, ListWaiting } from "./list-parts";
-import { CrossFade } from "./list-motion";
 import type { MainSidebarState } from "./main-sidebar-controller";
 import { spansMachines, workspaceSections } from "./workspace-sections";
 
@@ -93,12 +92,9 @@ export function renderMainGroupByWorkspace(scope: MainSidebarState): ListSection
           groupKey={group.key}
           open={!collapsed}
           onToggle={() => toggleGroup(group.key)}
-          // The folder opens and closes with the group.
-          icon={
-            <CrossFade inline swapKey={collapsed} layerClassName="flex items-center">
-              <LineIcon icon={collapsed ? FolderIcon : FolderOpenIcon} />
-            </CrossFade>
-          }
+          // The folder opens and closes with the group, in one step: two icons fading into each
+          // other are both pale half way.
+          icon={<LineIcon icon={collapsed ? FolderIcon : FolderOpenIcon} />}
           label={group.temp ? S.chat.tempWorkspaces : group.label}
           {...(qualifiedPath !== null ? { title: qualifiedPath } : {})}
           pinned={pinned}

@@ -111,7 +111,12 @@ function edge(which: keyof typeof edges, props: EdgeProps = {}) {
     handle: host!.querySelector<HTMLElement>(left ? '[data-slot="sidebar-resize-handle"]' : '[data-slot="dock-resize-handle"]')!,
     root: sized,
     draw,
-    size: () => sized.style.getPropertyValue(left ? "--sidebar-width" : "--dock-size"),
+    /** The size it is drawn at: during a drag the sidebar carries its own. */
+    size: () => {
+      const property = left ? "--sidebar-width" : "--dock-size"
+      const moving = host!.querySelector<HTMLElement>('[data-slot="sidebar"]')?.style.getPropertyValue(property)
+      return moving || sized.style.getPropertyValue(property)
+    },
     /** Where the pointer is for a box `px` wide. */
     at: (px: number) => (left ? px : 1600 - px),
     set: (next: EdgeProps) => act(() => mounted.render(<Edge {...props} {...next} />)),
@@ -136,15 +141,22 @@ describe("dragging an edge", () => {
           <SidebarContent />
           <SidebarResizeHandle onValueChange={moved} onValueCommitted={committed} />
         </Sidebar>
+        <main data-beside-sidebar="" />
       </SidebarProvider>
     )
     box(host!.querySelector('[data-slot="sidebar-container"]')!, 256)
     const wrapper = host!.querySelector<HTMLElement>('[data-slot="sidebar-wrapper"]')!
+    const sidebar = host!.querySelector<HTMLElement>('[data-slot="sidebar"]')!
+    const beside = host!.querySelector<HTMLElement>("main")!
     const handle = host!.querySelector<HTMLElement>('[data-slot="sidebar-resize-handle"]')!
+    const rest = wrapper.style.getPropertyValue("--sidebar-width")
     pointer(handle, "pointerdown", 256)
     for (const x of [270, 300, 300, 330]) {
       pointer(handle, "pointermove", x)
-      expect(wrapper.style.getPropertyValue("--sidebar-width")).toBe(`${x}px`)
+      // What stands by the sidebar's edge moves with it.
+      for (const el of [sidebar, beside]) expect(el.style.getPropertyValue("--sidebar-width")).toBe(`${x}px`)
+      // The page inherits from the provider, and would be restyled with each move.
+      expect(wrapper.style.getPropertyValue("--sidebar-width")).toBe(rest)
       expect(handle.getAttribute("aria-valuenow")).toBe(String(x))
     }
     expect(commits).not.toHaveBeenCalled()
@@ -152,6 +164,8 @@ describe("dragging an edge", () => {
     expect(moved.mock.calls).toEqual([[270], [300], [330]])
     pointer(handle, "pointerup", 330)
     expect(committed.mock.calls).toEqual([[330]])
+    expect(wrapper.style.getPropertyValue("--sidebar-width")).toBe("330px")
+    for (const el of [sidebar, beside]) expect(el.style.getPropertyValue("--sidebar-width")).toBe("")
     expect(handle.getAttribute("aria-valuenow")).toBe("330")
   })
 
@@ -256,6 +270,32 @@ describe("dragging an edge", () => {
       pointer(handle, "pointerup", at(265))
       // Let go where it was taken, it opens on to its own size.
       expect(size()).toBe(before)
+    })
+
+    it("lands where it is let go without a transition, and moves as before after that", async () => {
+      const during: string[] = []
+      const { handle, root, at } = edge(which, { onValueCommitted: () => during.push(root.style.transition) })
+      pointer(handle, "pointerdown", at(400))
+      pointer(handle, "pointermove", at(440))
+      pointer(handle, "pointerup", at(440))
+      expect(during).toEqual(["none"])
+      await Promise.resolve()
+      expect(root.style.transition).toBe("")
+      // Both of these go on to another size than the one on screen, so they move there.
+      const back: Array<() => void> = [
+        () => pointer(handle, "pointerup", at(400)),
+        () => void press(document.body, "Escape"),
+      ]
+      for (const end of back) {
+        pointer(handle, "pointerdown", at(400))
+        pointer(handle, "pointermove", at(440))
+        pointer(handle, "pointermove", at(400))
+        const set = vi.spyOn(root.style, "transition", "set")
+        end()
+        await Promise.resolve()
+        expect(set).not.toHaveBeenCalled()
+        set.mockRestore()
+      }
     })
 
     it("leaves a press to the scrollbar it reaches over, up to the px the bar ends at", () => {

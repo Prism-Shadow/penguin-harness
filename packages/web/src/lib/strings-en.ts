@@ -91,26 +91,24 @@ export const en: Strings = {
     plugins: "Plugins",
     usage: "Cost Center",
     traces: "Trace",
-    /** The work-mode switch above the switcher row, and its default option (the other options are the contributed modes' own). */
+    /** The work-mode choice at the end of the switcher's menu, and its default option (the other options are the contributed modes' own). */
     workMode: "Work mode",
     modeDev: "Development",
     // Collapsed-rail tooltips (product-specified wording; new chat reuses chat.newSessionMenu, the pages use their own titles, PageData.title).
     lastConversation: "Last chat",
-    // The rail avatar's tooltip says what the control does; who is signed in stays in its accessible name.
-    userSettings: "Account and Projects",
     collapseSidebar: "Collapse sidebar",
     expandSidebar: "Expand sidebar",
     /** The pinned sidebar's fixed block and company mode's page rows, as a landmark. */
     mainNav: "Main navigation",
     /** The column's Search row: opens the search palette. */
     search: "Search",
-    /** The column's footer: the help menu and its rows, and the archived chats' button. */
+    /** The account menu's rows (Help opens the documentation), and the role beside the account's name. */
     help: "Help",
-    docs: "Documentation",
+    roleMember: "Member",
     shortcuts: "Keyboard shortcuts",
     releaseNotes: "Release notes",
     archivedChats: "Archived chats",
-    /** The rail avatar's tooltip in a mode whose account menu holds no Projects (company mode). */
+    /** The rail avatar's tooltip: what the control does; who is signed in stays in its accessible name. */
     account: "Account",
     resizeSidebar: "Resize sidebar",
     back: "Back",
@@ -2743,7 +2741,6 @@ export const en: Strings = {
         `- Import it with \`penguin agent import <that folder> --project-id ${projectId}\`; if the id is taken, pick another with --agent-id.`,
         "- Finally tell me the new agent's id, what was mapped, what was not and why, and the vault keys to fill in.",
       ].join("\n"),
-    moreWaysToAdd: "More ways to add",
     importWayLabel: "Import from",
     importWayFile: "From a file",
     importWayFramework: "From another framework",
@@ -3791,7 +3788,6 @@ export const en: Strings = {
      */
     /** The market's list (2026-12-08): one action per row, the rest behind the header's overflow menu. */
     market: {
-      more: "More",
       showFrom: "Show plugins from",
       showIncompatible: (n: number) => `Show incompatible plugins (${n})`,
       hideIncompatible: "Hide incompatible plugins",
@@ -4189,8 +4185,6 @@ export const en: Strings = {
     waitingFor: (machine: string) => `Waiting for ${machine} to answer`,
     /** The header button (admin only) that opens the Settings dialog on its Plugins page. */
     openSettings: "Settings",
-    /** The header's "⋯" menu: plugin settings and batch download. */
-    moreActions: "More",
     pageDesc:
       "Every plugin, by category. Plugins of skills and/or a hook package ship with this build and are installed on Agents; server-module plugins, such as the Agent Sandbox backends, are installed on the whole server by an admin.",
     /** The grouping select: its accessible name, and its options, each a phrase that says what it does. */
@@ -5672,7 +5666,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     contextThresholdCapped: (n: string): string =>
       `Above the model window — the threshold in force will be ${n}`,
     contextThresholdChanged: (from: string, to: string): string =>
-      `This Agent's compaction threshold is now ${to} instead of ${from}, in all its conversations.`,
+      `All conversations of this Agent now compact at ${to}, not ${from}.`,
     contextThresholdRestored: (n: string): string =>
       `This Agent's compaction threshold is back to ${n}.`,
     contextWindowUnderThreshold: (window: string, set: string, startsAt: string): string =>

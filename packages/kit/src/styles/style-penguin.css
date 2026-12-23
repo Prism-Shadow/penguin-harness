@@ -2190,6 +2190,18 @@
     @apply bg-sidebar overflow-hidden group-data-[variant=floating]:ring-sidebar-border group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1;
   }
 
+  /* While expanded (and while expanding), the sidebar's parts keep the expanded width and the
+     growing container reveals them, so labels do not re-truncate frame by frame as the width
+     animates. The parts are named: a rule for any child (`> *`) under the state would restyle
+     everything in the sidebar each time it folds. */
+  .group[data-state="expanded"] .pk-sidebar-inner > :is(.pk-sidebar-header, .pk-sidebar-content, .pk-sidebar-group, .pk-sidebar-footer) {
+    min-width: calc(var(--sidebar-width) - 1px);
+  }
+
+  .group[data-state="expanded"]:is([data-variant="floating"], [data-variant="inset"]) .pk-sidebar-inner > :is(.pk-sidebar-header, .pk-sidebar-content, .pk-sidebar-group, .pk-sidebar-footer) {
+    min-width: calc(var(--sidebar-width) - var(--spacing) * 4);
+  }
+
   .pk-sidebar-rail {
     @apply hover:after:bg-sidebar-border;
   }
@@ -3233,14 +3245,27 @@
   }
 
   /* MARK: Message Scroller */
+  /* The column is drawn relative to itself: dragging the panel or the sidebar beside it, which moves
+     it a little on every step, then moves what is drawn and draws none of it again. The clip that
+     comes with it lies a window's width out, past what rows draw beyond the column (a stuck head's
+     band, focus rings, marks in the margin). */
   .pk-message-scroller-content {
     @apply gap-6;
+
+    @supports (overflow-clip-margin: 1px) {
+      contain: layout paint;
+      overflow-clip-margin: 100vw;
+    }
   }
 
-  /* The transcript scrolls by keyboard too, so it takes focus: its ring is the kit's inset outline
-     (as MessageScrollerFrame's), never the browser's own. */
+  /* The transcript scrolls by keyboard too, so it takes focus. Its ring is the kit's inset outline,
+     drawn over the frame: the viewport's own would lie under the column and what fills it. */
   .pk-message-scroller-viewport {
-    @apply outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
+    @apply outline-none;
+  }
+
+  .pk-message-scroller:has(> .pk-message-scroller-viewport:focus-visible)::after {
+    @apply pointer-events-none absolute inset-0 z-2 outline-2 outline-solid -outline-offset-2 outline-ring content-[''];
   }
 
   /* While a row's head is stuck at the top (MARK: Trace), the top edge does not fade: the head
@@ -4805,7 +4830,7 @@
     app-region: drag;
   }
 
-  :is(.pk-title-bar, [data-window-drag]) :is(button, a, input, select, textarea, [role="button"], [role="tab"], [role="separator"], [tabindex], [data-no-drag]) {
+  :is(.pk-title-bar, .pk-title-bar-controls, [data-window-drag]) :is(button, a, input, select, textarea, [role="button"], [role="tab"], [role="separator"], [tabindex], [data-no-drag]) {
     -webkit-app-region: no-drag;
     app-region: no-drag;
   }
@@ -4941,37 +4966,6 @@
 
   .pk-app-shell-header {
     @apply bg-background h-12 gap-2 border-b px-3;
-  }
-
-  /* Without a title bar: a desktop window whose own controls (traffic lights, a sidebar toggle,
-     caption buttons) lie over the top row of its panes. The app sets `data-window-controls` on
-     the root and writes how far the controls reach over the main column's top row from its start
-     and from its end (--window-row-inset-start / -end); the column's top bar (a ChatHeader or a
-     PageHeader) keeps that much clear, and its start moves on the sidebar's own spring as the
-     sidebar folds, so its title travels with the fold. `!` because a bar's
-     padding is otherwise its call site's utility. --window-row-pad is the bar's own start
-     padding past the inset. */
-  :root[data-window-controls] & .pk-app-shell-body > [data-slot="sidebar-inset"] .pk-chat-header:not(.pk-dock *) {
-    padding-inline-start: calc(var(--window-row-inset-start, 0px) + var(--window-row-pad, --spacing(4))) !important;
-    padding-inline-end: calc(var(--window-row-inset-end, 0px) + --spacing(4)) !important;
-    transition: padding-inline-start var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
-  }
-
-  /* A page's header gives way only by what the controls reach past its own edges.
-     --window-row-side is how far those lie from the main column's: PageFrame's side padding and
-     half of what it has beyond its 64rem column; a full-width page without a PageFrame sets it. */
-  .pk-page-frame {
-    --window-row-side: calc(max(0px, (100cqw - 64rem) / 2) + --spacing(4));
-  }
-
-  .pk-page-frame[data-width="full"] {
-    --window-row-side: --spacing(4);
-  }
-
-  :root[data-window-controls] & .pk-app-shell-body > [data-slot="sidebar-inset"] .pk-page-header:not(.pk-dock *) {
-    padding-inline-start: max(0px, var(--window-row-inset-start, 0px) - var(--window-row-side, 100vw));
-    padding-inline-end: max(0px, var(--window-row-inset-end, 0px) - var(--window-row-side, 100vw));
-    transition: padding-inline-start var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
   }
 
   /* variant="sheet" (DESIGN.md §Elevation): the window is the chrome plane, the title bar and the
@@ -5261,12 +5255,17 @@
     @apply min-h-8 grow flex-wrap justify-start gap-2 self-start sm:grow-0 group-data-[size=sm]/page-header:min-h-7;
   }
 
-  .pk-page-header-secondary {
-    @apply contents;
-  }
+  /* The "…" menu: the controls themselves, each a row of it, an icon button with its name. */
+  .pk-page-header-menu {
+    @apply w-auto min-w-48 gap-0.5 p-1;
 
-  .pk-page-header-more {
-    @apply hidden;
+    > .pk-button, > div > .pk-button:only-child {
+      @apply w-full justify-start border-transparent bg-transparent bg-none px-1.5 font-normal text-popover-foreground shadow-none hover:bg-accent hover:text-accent-foreground;
+
+      &[class*="size-icon"]::after {
+        content: attr(aria-label);
+      }
+    }
   }
 
   /* Narrow, inside a PageFrame: the actions are one row under the title from its leading edge (a
@@ -5281,17 +5280,9 @@
         @apply basis-full;
       }
 
-      > .pk-page-header-actions > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
+      > .pk-page-header-actions > * > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
         flex: 1 1 100%;
         order: -1;
-      }
-
-      .pk-page-header-secondary {
-        @apply hidden;
-      }
-
-      .pk-page-header-more {
-        @apply contents;
       }
     }
   }
@@ -5302,17 +5293,9 @@
         @apply basis-full;
       }
 
-      > .pk-page-header-actions > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
+      > .pk-page-header-actions > * > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
         flex: 1 1 100%;
         order: -1;
-      }
-
-      .pk-page-header-secondary {
-        @apply hidden;
-      }
-
-      .pk-page-header-more {
-        @apply contents;
       }
     }
   }
@@ -5323,19 +5306,57 @@
         @apply basis-full;
       }
 
-      > .pk-page-header-actions > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
+      > .pk-page-header-actions > * > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
         flex: 1 1 100%;
         order: -1;
       }
+    }
+  }
 
-      .pk-page-header-secondary {
-        @apply hidden;
+  /* PageBar: the page's header on one line in a fixed bar over the page, as a ChatHeader is: the
+     pane-header height, the title at the chat title's size, nothing wrapping. The rule under it is
+     there only with a header in it. */
+  .pk-page-bar-row {
+    @apply @container/page-frame flex h-(--pane-header-height) shrink-0 items-center border-b px-4 empty:border-transparent;
+
+    > .pk-page-header {
+      @apply flex-1 justify-end;
+
+      > .pk-page-header-content {
+        @apply basis-0;
+        min-width: var(--page-title-room) !important;
       }
 
-      .pk-page-header-more {
-        @apply contents;
+      /* The mark is as tall as the buttons on the line, whatever it is on a page's own header. */
+      > .pk-page-header-media {
+        @apply -me-1 self-center;
+
+        > * {
+          @apply size-7!;
+        }
+      }
+
+      .pk-page-header-title {
+        @apply min-h-0 flex-nowrap text-sm font-medium whitespace-nowrap;
+      }
+
+      /* What does not fit is in the "…" menu; a field gives a little of its width first. */
+      &[data-collapse-below] > .pk-page-header-actions {
+        @apply max-w-none flex-initial flex-nowrap self-center;
+
+        > * > * {
+          @apply flex-none;
+        }
+
+        > * > [data-slot="search-input"] {
+          @apply w-48 flex-initial;
+        }
       }
     }
+  }
+
+  [data-slot="page-header-intro"] > .pk-page-header-description {
+    @apply mt-0;
   }
 
   /* MARK: Settings Hero */
@@ -6012,7 +6033,7 @@
 
   /* MARK: Image */
   .pk-image {
-    @apply @container/image rounded-lg;
+    @apply rounded-lg;
   }
 
   .pk-image-variant-default {
@@ -6039,13 +6060,15 @@
     @apply opacity-100 transition-opacity duration-(--duration-enter);
   }
 
+  /* The container is this layer, which lies over the frame, and never the frame: a container takes
+     no width from what is in it, and a frame without a width of its own is as wide as its picture. */
   .pk-image-error {
-    @apply text-muted-foreground gap-1.5 p-2 text-center text-xs [&_svg]:size-4 @[7rem]/image:[&_svg]:size-5;
+    @apply @container/image text-muted-foreground gap-1.5 p-2 text-center text-xs [&_svg]:size-4 @[6rem]/image:[&_svg]:size-5;
   }
 
   /* Small frames keep the icon only: the words need room. */
   .pk-image-error-text {
-    @apply hidden line-clamp-2 @[7rem]/image:block;
+    @apply hidden line-clamp-2 @[6rem]/image:block;
   }
 
   .pk-image-grid {

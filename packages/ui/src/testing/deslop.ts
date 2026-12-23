@@ -1191,6 +1191,14 @@ const declarations = (analysis: FileAnalysis) =>
  */
 const VEIL_TRANSITION = { property: "--_stream-veil", selector: /\.ui-stream\b/ } as const;
 
+/**
+ * Rule 1's other custom property: `--fold`, how far the app window's sidebar is open. The card,
+ * the sidebar and the page's columns are all placed from it, so one transition drives the whole
+ * fold and turning back continues from where it is. Only in a layout-motion home; `visibility`
+ * passes beside it, as it does beside `opacity`, for the parts that are gone at one end.
+ */
+const FOLD_PROPERTY = "--fold";
+
 /** Rule 1: `transition` / `transition-property` naming `all` (or nothing) or a property off the set. */
 const cssTransitionCheck: Check = (analysis, policy) =>
   declarations(analysis).flatMap(({ rule, decl }) => {
@@ -1210,11 +1218,13 @@ const cssTransitionCheck: Check = (analysis, policy) =>
     const layout = inPolicy(analysis.file, policy.layoutMotion ?? []);
     const sharedBounds = layout && rule.selector === '[data-layout-motion="shared-bounds"]';
     const sharedArtwork = layout && rule.selector === '[data-layout-motion="shared-artwork"]';
+    const folds = layout && properties.includes(FOLD_PROPERTY);
     const refused = refusedTransitionProperties(
       properties.filter(
         (property) =>
           !(sharedBounds && property === "clip-path") &&
-          !(sharedArtwork && property === "transform"),
+          !(sharedArtwork && property === "transform") &&
+          !(folds && (property === FOLD_PROPERTY || property === "visibility")),
       ),
       inPolicy(analysis.file, policy.transformMotion),
       layout,
