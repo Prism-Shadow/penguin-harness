@@ -52,7 +52,14 @@
  *   language, it shows the same answers.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Activity, act, createElement, useState, type ComponentProps, type MouseEvent } from "react";
+import {
+  Activity,
+  act,
+  createElement,
+  useState,
+  type ComponentProps,
+  type MouseEvent,
+} from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MemoryRouter, useLocation } from "react-router";
 import { MessageStream } from "@prismshadow/penguin-library-session/web/chat/message-stream";
@@ -529,6 +536,28 @@ describe("MessageStream older history", () => {
     });
     return onLoad;
   };
+
+  it("stands a first part that older messages join at the window's foot, and leaves it there", async () => {
+    const stream = (hasMore: boolean) =>
+      createElement(RouterStream, {
+        items: [reply],
+        version: 1,
+        ctx,
+        onAddExcerpt: () => {},
+        findRegion: "main",
+        older: { hasMore, loading: hasMore, error: null, prependedCount: 0, onLoad: () => {} },
+      });
+    const atFoot = () =>
+      document.querySelector('[data-find-region="main"]')!.classList.contains("content-end-safe");
+    const page = await mount(stream(true));
+    expect(atFoot()).toBe(true);
+    await page.rerender(stream(false));
+    expect(atFoot()).toBe(true);
+    await unmountAll();
+    await mount(stream(false));
+    expect(atFoot()).toBe(false);
+    await unmountAll();
+  });
 
   it("held: the top offers Load earlier, its press asks for the previous window, and scrolling up asks nothing", async () => {
     expect(pressNames(top({ held: true }))).toEqual([S.chat.loadEarlier]);

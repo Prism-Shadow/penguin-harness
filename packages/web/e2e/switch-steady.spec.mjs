@@ -289,16 +289,18 @@ test("a short last round is painted where it stays", async ({ page }) => {
   await page.request.post(`${BASE}/api/sessions/${id}/tasks`, {
     data: { input: [{ type: "text", text: "Thank you." }] },
   });
+  // Older messages join above, so they are not there from the first frame.
+  const joined = (line) => !line.endsWith("is not there");
   for (let visit = 1; visit <= 2; visit += 1) {
     await page.goto(`${BASE}/chat/${other}`);
     await expect(row(page, id)).toBeVisible();
     await expect(page.locator("[data-pane] [data-stream-block]").first()).toBeVisible();
     const { moved, last } = await open(page, id, false);
-    expect.soft(moved, `first visit ${visit}`).toEqual([]);
+    expect.soft(moved.filter(joined), `first visit ${visit}`).toEqual([]);
     expect(Object.keys(last.rows).length, "older messages stand above it").toBeGreaterThan(2);
   }
 
-  // Older messages that take longer than a second are not waited for: they join above it.
+  // The same with older messages that take their time.
   await page.goto(`${BASE}/chat/${other}`);
   await expect(row(page, id)).toBeVisible();
   const socket = await watchSocket(page);
@@ -310,7 +312,7 @@ test("a short last round is painted where it stays", async ({ page }) => {
     await expect(shown).toHaveCount(2);
     await expect(shown).toHaveCount(4, { timeout: 20_000 });
   });
-  expect(moved.filter((line) => !line.endsWith("is not there"))).toEqual([]);
+  expect(moved.filter(joined)).toEqual([]);
 });
 
 // The narrower window has the round button tucked into the edge, the wider one has it at rest.
@@ -407,6 +409,48 @@ test("a conversation left in the middle with words in its box comes back as it w
     expect(back.last.box, `the message box, ${visit} return`).toBe(left.box);
     expect(back.moved, `${visit} return`).toEqual([]);
     await expect(words).toHaveValue("half a thought");
+  }
+});
+
+test("a conversation pressed past is not shown, and the next comes at full strength", async ({
+  page,
+}) => {
+  test.setTimeout(600_000);
+  const projectId = await setUp(page);
+  const ids = [
+    await conversation(page, projectId, "First", 8, 150),
+    await conversation(page, projectId, "Second", 8, 150),
+    await conversation(page, projectId, "Third", 1, 5),
+  ];
+  await page.goto(`${BASE}/chat/${ids[0]}`);
+  for (const id of [...ids, ids[0]]) await open(page, id, false);
+  for (const pause of [20, 40, 60, 80]) {
+    await page.evaluate(() => {
+      window.__pages = [];
+      window.__watching = true;
+      const look = () => {
+        const seen = [...document.querySelectorAll("[data-workspace-page]")].flatMap((slot) => {
+          const { opacity, visibility, display } = getComputedStyle(slot);
+          const drawn = display !== "none" && visibility === "visible" && Number(opacity) > 0;
+          return drawn ? [Number(opacity)] : [];
+        });
+        window.__pages.push(seen.join(" "));
+        if (window.__watching) requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    });
+    for (const id of [ids[1], ids[2], ids[0], ids[1], ids[2]]) {
+      await row(page, id).click();
+      await page.waitForTimeout(pause);
+    }
+    await expect(page.locator(`[data-pane][data-workspace-page="chat:${ids[2]}"]`)).toBeVisible();
+    await page.waitForTimeout(500);
+    const seen = await page.evaluate(() => {
+      window.__watching = false;
+      return window.__pages;
+    });
+    expect([...new Set(seen)], `${pause} ms between presses`).toEqual(["1"]);
+    await open(page, ids[0]);
   }
 });
 

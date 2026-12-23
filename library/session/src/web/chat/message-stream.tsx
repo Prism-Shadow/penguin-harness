@@ -78,7 +78,6 @@ import type { Place, StreamFollow } from "./stream-follow";
 import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
 import { riseIn } from "../lib/motion-token";
-import { olderComing, useFirstPart, type Opening } from "./first-part";
 import { createFlag, useFlag, type Flag } from "./flag-store";
 import { useOlderArriving } from "./arrival";
 import { TranscriptRows, noteTranscriptViewport, type TranscriptRow } from "./transcript-rows";
@@ -745,7 +744,6 @@ export const MessageStream = memo(function MessageStream({
   scrollElRef,
   outline,
   older,
-  opening,
   onAddExcerpt,
   findRegion = "conversation",
 }: {
@@ -763,8 +761,6 @@ export const MessageStream = memo(function MessageStream({
   outline?: ReactNode;
   /** Scroll-up backfill of older history windows; omitted = the whole transcript is loaded (no top affordance). */
   older?: OlderHistoryControls;
-  /** The page's opening, whose skeleton stays over a first part shorter than the window (first-part.tsx). */
-  opening?: Opening;
   /** Stages a selection in the composer. Read-only transcripts offer Copy alone. */
   onAddExcerpt?: (reference: ComposerReference) => void;
   /**
@@ -983,9 +979,15 @@ export const MessageStream = memo(function MessageStream({
     );
   };
 
-  const coming = older !== undefined && olderComing(older);
-  const placeFirstPart = useFirstPart(scrollRef, opening, coming);
-  useOlderArriving(scrollRef, coming);
+  useOlderArriving(
+    scrollRef,
+    older !== undefined && older.hasMore && older.loading && older.error === null,
+  );
+  // A conversation opens on the newest messages that fit one small read, and the ones before them
+  // join above. Where that first part is shorter than the window it stands at the foot, by the
+  // message box, from its first frame on: what joins above it moves nothing. It stays there when
+  // nothing more comes, so a conversation that is short as a whole does not go up either.
+  const [fromFoot] = useState(older?.hasMore === true);
 
   /** Held refs for prepend scroll anchoring (see the layout effect below). */
   const olderRef = useRef(older);
@@ -1443,7 +1445,6 @@ export const MessageStream = memo(function MessageStream({
       if (olderRef.current?.hasMore) {
         lastHeightRef.current = contentHeight ?? el.scrollHeight;
       }
-      placeFirstPart();
       // The frame's edges, which are the scroller's own: while the message box grows or shrinks the
       // scroller is drawn on its way along with it, and that is no change of its place.
       const edges = (el.parentElement ?? el).getBoundingClientRect();
@@ -1652,7 +1653,7 @@ export const MessageStream = memo(function MessageStream({
       {...(older?.hasMore ? { [FIND_MORE_ATTR]: "true" } : {})}
       // The vertical padding is the content's, not the scrollport's: a work group's head sticks
       // to the scrollport's own top edge, with nothing of the transcript showing above it.
-      className="px-4 md:px-6"
+      className={fromFoot ? "content-end-safe px-4 md:px-6" : "px-4 md:px-6"}
       // At the end the last line stands clear above the composer, whose foot lies over the
       // scrollport's last 3 units (ComposerFooter).
       contentClassName="mx-auto max-w-3xl pt-4 pb-7"

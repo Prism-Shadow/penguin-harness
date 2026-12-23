@@ -5,7 +5,6 @@ import { S } from "@prismshadow/penguin-web/internal";
 import { MessageStream } from "../message-stream";
 import { ChatDropRegion } from "../drop-zone";
 import { ConversationOutline } from "../conversation-outline";
-import { olderComing, StandIn } from "../first-part";
 import { DraftView } from "./draft-view";
 import { GoalStatusBanner } from "../goal-banner";
 import { RouteOfflineNotice } from "../route-offline-notice";
@@ -59,7 +58,6 @@ const MainChatStream = memo(function MainChatStream({
   addComposerReference,
   outline,
   railFit,
-  opening,
 }: {
   showCopy: boolean;
   copy: MainChatView["allItems"] | null;
@@ -71,7 +69,6 @@ const MainChatStream = memo(function MainChatStream({
   addComposerReference: MainChatView["addComposerReference"];
   outline: MainChatView["outline"];
   railFit: MainChatView["railFit"];
-  opening: MainChatView["opening"];
 }) {
   const onLoadOlder = offline === null ? stream.loadOlder : NO_LOAD;
   const older = useMemo(
@@ -121,7 +118,6 @@ const MainChatStream = memo(function MainChatStream({
       scrollElRef={streamScrollRef}
       onAddExcerpt={addComposerReference}
       older={older}
-      opening={opening}
       outline={outlineNode}
     />
   );
@@ -157,7 +153,6 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     outline,
     streamScrollRef,
     railFit,
-    opening,
     routeSessionOwner,
     routeSessionPending,
     routeSessionOffline,
@@ -258,12 +253,8 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                     <>
                       {/* What stands in for the messages takes their room: the input box under it
                           is in its place from the first frame. */}
-                      {!showCopy && (
-                        <StandIn
-                          opening={opening}
-                          waiting={!liveReady}
-                          filling={liveReady && olderComing(stream.older)}
-                        >
+                      {!liveReady && !showCopy && (
+                        <div className="min-h-0 flex-1">
                           {offline !== null ? (
                             <OfflineHistoryNote copy={offline.copy} />
                           ) : stream.error ? (
@@ -287,7 +278,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                               onRetryNow={stream.retryNow}
                             />
                           )}
-                        </StandIn>
+                        </div>
                       )}
                       <Activity mode={liveReady || showCopy ? "visible" : "hidden"}>
                         {/* The empty state shares the same structure as the message stream (message
@@ -326,7 +317,6 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                                   addComposerReference={addComposerReference}
                                   outline={outline}
                                   railFit={railFit}
-                                  opening={opening}
                                 />
                               </ConversationCitedFiles>
                             </PathCapsulesProvider>
