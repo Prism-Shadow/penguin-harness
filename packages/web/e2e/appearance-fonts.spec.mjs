@@ -6,6 +6,7 @@
  * - Given the file is deleted, the page goes back to the theme's font at once.
  * - Given fonts of several names, the list is walked by arrow, Home, End and a letter.
  * - Given a low window or a phone at the largest text, the dialog's buttons stay inside it.
+ * - Given a font without Chinese as the Chinese one, the dialog says Chinese stays as it was.
  * - Given a file that is no font under a font's name, nothing is added and the dialog says so.
  */
 import { readFileSync } from "node:fs";
@@ -91,6 +92,16 @@ test("a file that is no font adds nothing and is named as such", async ({ page }
   await expect(dialog(page).getByRole("alert")).toContainText("plum.ttf");
   await expect(dialog(page).getByRole("option")).toHaveCount(0);
   await expect(dialog(page).getByRole("button", { name: "Use", exact: true })).toBeDisabled();
+});
+
+test("a font without Chinese is named as such", async ({ page }) => {
+  await open(page);
+  await page.getByRole("button", { name: "Other font" }).nth(1).click();
+  const chinese = page.getByRole("dialog", { name: "Choose a Chinese font" });
+  const choosing = page.waitForEvent("filechooser");
+  await chinese.getByRole("button", { name: "Add file" }).click();
+  await (await choosing).setFiles({ name: "Sora.woff2", mimeType: "font/woff2", buffer: FONT });
+  await expect(dialog(page).getByText("It has no Chinese characters")).toBeVisible();
 });
 
 test("the list is walked by keys, and says where one stands in it", async ({ page }) => {

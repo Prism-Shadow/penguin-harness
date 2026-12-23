@@ -67,6 +67,7 @@ export async function checkFont(
   const pen = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
   if (pen === null) return null;
   await document.fonts.load(`100px "${theme}"`, "x").catch(() => []);
+  const none = await blankFamily();
   return await withFont(source, (family) => {
     const width = (font: string, text: string) => {
       pen.font = `100px ${font}`;
@@ -76,7 +77,7 @@ export async function checkFont(
       pen.font = `100px ${font}`;
       return pen.measureText("x").actualBoundingBoxAscent;
     };
-    const missing = missingFrom(pen, family);
+    const missing = missingFrom(pen, family, none);
     const latinMissing = missing("AZaz09") > 0;
     const scale =
       kind === "cjk" || latinMissing ? 100 : scaleFor(height(family), height(`"${theme}"`));
@@ -92,34 +93,41 @@ export async function checkFont(
   });
 }
 
+/** WOFF2 of one empty glyph that stands for every character up to U+2FFFF. */
+const BLANK_FONT =
+  "d09GMgABAAAAAAD4AAoAAAAAAlgAAACxAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAAUAoUNAE2AiQDBgsGAAQgBTwHIBu/AfgfB7k59DZh40BYvonnP/e2c/Oyu7QmWxCeWUsZX4VVGNUUfzzoNM8XJKjC+feAa1V+fIgPsTZEBNiAw5JovFHVkqx0MsB9DMZcA2r4AAAM0JTgQtnDnW6g64IxN2n+CDgEl4BgaDMCGugICh3QQajsx94eEITt8z8e879TtcDv298tB+zZQ2kg1Jiohfq0JwCA1AKCpgQ0AAB0WwERBDQRJX1XNO1o1p/ePZlYAAA=";
+let blank: Promise<string> | undefined;
+/** A family that draws nothing for any character. */
+const blankFamily = () =>
+  (blank ??= (async () => {
+    const bytes = Uint8Array.from(atob(BLANK_FONT), (letter) => letter.charCodeAt(0));
+    const face = new FontFace("Penguin Check Blank", bytes);
+    document.fonts.add(await face.load());
+    return '"Penguin Check Blank"';
+  })());
+
 const CELL = 24;
 
 /**
- * Counts the characters a font does not draw: over two other fonts, each such character looks as
- * those draw it alone. Two, because the font may itself be what a browser falls back to.
+ * Counts the characters a font does not draw: with the blank font next in line, those leave their
+ * place empty. What the system would draw them with can't be told from the font: it takes a
+ * stand-in after the first family, and the font may itself be the stand-in.
  */
-function missingFrom(pen: CanvasRenderingContext2D, family: string): (text: string) => number {
+function missingFrom(
+  pen: CanvasRenderingContext2D,
+  family: string,
+  none: string,
+): (text: string) => number {
   return (text) => {
     const all = [...text];
     pen.canvas.width = CELL * all.length;
     pen.canvas.height = CELL;
-    const draw = (font: string) => {
-      pen.clearRect(0, 0, pen.canvas.width, CELL);
-      pen.font = `18px ${font}`;
-      all.forEach((letter, i) => pen.fillText(letter, i * CELL + 2, 18));
-      return pen.getImageData(0, 0, pen.canvas.width, CELL).data;
-    };
-    const pairs = ["serif", "monospace"].map((other) => [draw(`${family}, ${other}`), draw(other)]);
-    const same = (i: number) =>
-      pairs.every(([a, b]) => {
-        for (let y = 0; y < CELL; y++) {
-          for (let x = i * CELL; x < (i + 1) * CELL; x++) {
-            const at = (y * pen.canvas.width + x) * 4 + 3;
-            if (a![at] !== b![at]) return false;
-          }
-        }
-        return true;
-      });
-    return all.filter((_, i) => same(i)).length;
+    pen.font = `18px ${family}, ${none}`;
+    all.forEach((letter, i) => pen.fillText(letter, i * CELL + 2, 18));
+    const { data, width } = pen.getImageData(0, 0, pen.canvas.width, CELL);
+    const drawn = new Set<number>();
+    for (let at = 3; at < data.length; at += 4)
+      if (data[at] !== 0) drawn.add(Math.floor((((at - 3) / 4) % width) / CELL));
+    return all.length - drawn.size;
   };
 }

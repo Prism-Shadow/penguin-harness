@@ -14,6 +14,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
 import {
   Button,
@@ -207,6 +208,8 @@ export function FontDialog({
     setKept(all);
     setQuery("");
     setPicked(keptFamilies(all).find(({ source }) => source.name === name)!.source);
+    // On to what was added: Enter uses it.
+    requestAnimationFrame(() => list.current?.focus({ preventScroll: true }));
   }
 
   async function remove() {
@@ -326,110 +329,118 @@ export function FontDialog({
         <DialogHeader>
           <DialogTitle>{words.title[kind]}</DialogTitle>
         </DialogHeader>
-        <FileUpload
-          className="shrink-0"
-          value={[]}
-          accept={FONT_FILE_TYPES}
-          multiple
-          disabled={busy}
-          aria-label={words.add}
-          onValueChange={(files) => files.length > 0 && void add(files)}
-          onFileReject={(file) => setError(words.notAFont(file.name))}
-        >
-          <div className="flex flex-wrap gap-2">
-            <SearchInput
-              className="min-w-0 flex-1 basis-60"
-              value={query}
-              onValueChange={(next) => {
-                setQuery(next);
-                setError(null);
-              }}
-              onKeyDown={move}
-              placeholder={byName ? words.searchOrName : words.search}
-              aria-label={byName ? words.searchOrName : words.search}
-              aria-controls={`${id}-list`}
-            />
-            <FileUploadTrigger
-              render={<Button variant="outline" aria-describedby={`${id}-rights`} />}
-            >
-              {busy ? <Spinner /> : <PlusIcon />}
-              {busy ? words.adding : words.add}
-            </FileUploadTrigger>
-          </div>
-          <p id={`${id}-rights`} className="pt-2 text-xs text-pretty text-muted-foreground">
-            {words.rights}
-          </p>
-          {error !== null && (
-            <p role="alert" className="pt-2 text-sm text-pretty text-destructive">
-              {error}
-            </p>
-          )}
-        </FileUpload>
-        <DialogBody className="min-h-20 flex-1">
-          <div
-            ref={list}
-            id={`${id}-list`}
-            // ui-allow raw-control: hundreds of fonts, of which only those in sight are drawn.
-            role="listbox"
-            aria-label={words.title[kind]}
-            tabIndex={rows.length > 0 ? 0 : -1}
-            hidden={rows.length === 0}
-            {...(at >= 0 ? { "aria-activedescendant": `${id}-${at}` } : {})}
-            onKeyDown={move}
-            className="group/list outline-none"
+        <Middle>
+          <FileUpload
+            className="shrink-0"
+            value={[]}
+            accept={FONT_FILE_TYPES}
+            multiple
+            disabled={busy}
+            aria-label={words.add}
+            onValueChange={(files) => files.length > 0 && void add(files)}
+            onFileReject={(file) => setError(words.notAFont(file.name))}
           >
-            {group(words.kept, groups.mine, `${id}-kept`)}
-            {group(words.installed, groups.device, `${id}-device`)}
-            {groups.typed !== null && (
-              <FontRow
-                id={`${id}-${rows.length - 1}`}
-                place={rows.length}
-                of={rows.length}
-                row={groups.typed}
-                name={words.byName(groups.typed.font.label)}
-                sample={FONT_SAMPLES[kind]}
-                wanted=""
-                selected={groups.typed.key === pickedKey}
-                onPick={setPicked}
+            <div className="flex flex-wrap gap-2">
+              <SearchInput
+                className="min-w-0 flex-1 basis-60"
+                value={query}
+                onValueChange={(next) => {
+                  setQuery(next);
+                  setError(null);
+                }}
+                onKeyDown={move}
+                placeholder={byName ? words.searchOrName : words.search}
+                aria-label={byName ? words.searchOrName : words.search}
+                aria-controls={`${id}-list`}
               />
+              <FileUploadTrigger
+                render={
+                  <Button
+                    variant="outline"
+                    focusableWhenDisabled
+                    aria-describedby={`${id}-rights`}
+                  />
+                }
+              >
+                {busy ? <Spinner /> : <PlusIcon />}
+                {busy ? words.adding : words.add}
+              </FileUploadTrigger>
+            </div>
+            <p id={`${id}-rights`} className="pt-2 text-xs text-pretty text-muted-foreground">
+              {words.rights}
+            </p>
+            {error !== null && (
+              <p role="alert" className="pt-2 text-sm text-pretty text-destructive">
+                {error}
+              </p>
             )}
-          </div>
-          <p role="status" className="px-2.5 text-sm text-muted-foreground empty:hidden">
-            {wanted !== "" && rows.length === 0 ? words.noMatch : ""}
-          </p>
-          {installed === null && wanted === "" && (
-            <>
-              {groups.device.length === 0 && <GroupLabel>{words.installed}</GroupLabel>}
-              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-2.5 py-1.5">
-                <p className="min-w-0 flex-1 basis-48 text-sm text-pretty text-muted-foreground">
-                  {!byName
-                    ? words.useNone
-                    : !canListInstalled()
-                      ? words.listNone
-                      : listing !== null
-                        ? words.listDenied
-                        : words.listInfo}
-                </p>
-                {canListInstalled() && (
-                  <Button variant="outline" size="sm" onClick={() => void readInstalled()}>
-                    {words.list}
-                  </Button>
-                )}
-              </div>
-            </>
-          )}
-        </DialogBody>
-        <Outcome
-          kind={kind}
-          font={picked}
-          themeFont={themeFont}
-          check={check}
-          slow={slow}
-          size={size}
-          bold={bold}
-          busy={busy}
-          onDelete={() => setDeleting(true)}
-        />
+          </FileUpload>
+          <DialogBody className="min-h-20 flex-1">
+            <div
+              ref={list}
+              id={`${id}-list`}
+              // ui-allow raw-control: hundreds of fonts, of which only those in sight are drawn.
+              role="listbox"
+              aria-label={words.title[kind]}
+              tabIndex={rows.length > 0 ? 0 : -1}
+              hidden={rows.length === 0}
+              {...(at >= 0 ? { "aria-activedescendant": `${id}-${at}` } : {})}
+              onKeyDown={move}
+              className="group/list outline-none"
+            >
+              {group(words.kept, groups.mine, `${id}-kept`)}
+              {group(words.installed, groups.device, `${id}-device`)}
+              {groups.typed !== null && (
+                <FontRow
+                  id={`${id}-${rows.length - 1}`}
+                  place={rows.length}
+                  of={rows.length}
+                  row={groups.typed}
+                  name={words.byName(groups.typed.font.label)}
+                  sample={FONT_SAMPLES[kind]}
+                  wanted=""
+                  selected={groups.typed.key === pickedKey}
+                  onPick={setPicked}
+                />
+              )}
+            </div>
+            <p role="status" className="px-2.5 text-sm text-muted-foreground empty:hidden">
+              {wanted !== "" && rows.length === 0 ? words.noMatch : ""}
+            </p>
+            {installed === null && wanted === "" && (
+              <>
+                {groups.device.length === 0 && <GroupLabel>{words.installed}</GroupLabel>}
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-2.5 py-1.5">
+                  <p className="min-w-0 flex-1 basis-48 text-sm text-pretty text-muted-foreground">
+                    {!byName
+                      ? words.useNone
+                      : !canListInstalled()
+                        ? words.listNone
+                        : listing !== null
+                          ? words.listDenied
+                          : words.listInfo}
+                  </p>
+                  {canListInstalled() && (
+                    <Button variant="outline" size="sm" onClick={() => void readInstalled()}>
+                      {words.list}
+                    </Button>
+                  )}
+                </div>
+              </>
+            )}
+          </DialogBody>
+          <Outcome
+            kind={kind}
+            font={picked}
+            themeFont={themeFont}
+            check={check}
+            slow={slow}
+            size={size}
+            bold={bold}
+            busy={busy}
+            onDelete={() => setDeleting(true)}
+          />
+        </Middle>
         {/* Side by side on a phone too: stacked, they take a row from the list. */}
         <DialogFooter className="flex-row justify-end">
           <DialogClose render={<Button variant="outline" disabled={busy} />}>
@@ -532,6 +543,19 @@ const FontRow = memo(function FontRow({
   );
 });
 
+/** All between the title and the buttons, which moves together where a window is too low for it. */
+function Middle({ children }: { children: ReactNode }) {
+  const scroller = useScrollFade<HTMLDivElement>("y");
+  return (
+    <div
+      ref={scroller}
+      className="-mx-4 -my-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 py-1 scroll-fade-y [--scroll-fade-size:--spacing(6)]"
+    >
+      {children}
+    </div>
+  );
+}
+
 /** The chosen font in a line of its text, and what it would do. */
 function Outcome({
   kind,
@@ -559,7 +583,7 @@ function Outcome({
   const family = font === null ? themeFont : SAMPLE_FACE;
   const scroller = useScrollFade<HTMLDivElement>("y");
   return (
-    <div className="flex min-h-16 basis-36 flex-col border-t border-border">
+    <div className="flex shrink-0 basis-36 flex-col border-t border-border">
       <div
         ref={scroller}
         className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pt-3 scroll-fade-y [--scroll-fade-size:--spacing(6)]"
