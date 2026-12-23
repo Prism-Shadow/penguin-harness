@@ -34,7 +34,7 @@ function onStart({ target }: AnimationEvent) {
   observer?.observe(target)
 }
 
-/** Watches the whole page from now on. */
+// Watches the whole page from now on.
 export function restOutOfSight() {
   if (observer !== null || typeof IntersectionObserver === "undefined") return
   observer = new IntersectionObserver(look)

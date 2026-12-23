@@ -82,11 +82,7 @@ type OverflowEntry = { deep: boolean; lines: boolean; enabled: OverflowEnabled; 
 const overflowTargets = new WeakMap<HTMLElement, OverflowEntry>()
 let overflowListening = false
 
-/**
- * Text that the `shimmer` class can pass its light over: the band and, in it, the text, which move
- * against each other (base.css). A line that takes the class puts its text in one. Without the
- * class neither has a box, and the text is laid out as the line's own.
- */
+/** Text that the `shimmer` class can pass its light over. Without the class it has no box. */
 export function ShimmerText({ children }: { children?: React.ReactNode }) {
   return (
     <span data-shimmer="band">

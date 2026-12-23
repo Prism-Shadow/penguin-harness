@@ -51,7 +51,6 @@ function MarkerIcon({ className, ...props }: React.ComponentProps<"span">) {
   )
 }
 
-/** The marker's words. With the `shimmer` class a light passes over them while the work runs. */
 function MarkerContent({ className, children, ...props }: React.ComponentProps<"span">) {
   return (
     <span
