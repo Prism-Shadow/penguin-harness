@@ -42,7 +42,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import { modelLabel, sameModelRef } from "@prismshadow/penguin-web/internal-hub";
 
-import { CountRoom, LiveNumber } from "../live-number";
+import { FigureRoom, LiveNumber } from "../live-number";
 import { Presence } from "../presence";
 import { SessionStatsList } from "../session-stats";
 import type { MainChatView } from "../body/main-chat-view";
@@ -53,14 +53,11 @@ function StatChip({
   value,
   label,
   className = "",
-  valueClassName = "",
 }: {
   icon: ComponentType<SVGProps<SVGSVGElement>>;
   value: ReactNode;
   label: string;
   className?: string;
-  /** On the figure: a reading that ticks reserves its width here (see the elapsed chip). */
-  valueClassName?: string;
 }) {
   return (
     <Tooltip>
@@ -70,7 +67,7 @@ function StatChip({
         <Icon aria-hidden className="size-3.5 shrink-0" />
         {/* The figure as shown, then what it counts for a screen reader: the button's name
             starts with the words on it (label in name). */}
-        <span className={valueClassName}>{value}</span>
+        <span>{value}</span>
         <span className="sr-only"> {label} </span>
       </TooltipTrigger>
       <TooltipContent>{label}</TooltipContent>
@@ -122,6 +119,13 @@ function CreatedAt({ iso }: { iso: string }) {
 }
 
 const countTokens = (n: number) => humanizeTokens(Math.round(n));
+
+/** Room in `ch` for every figure with as many digits and the same unit: `20k` has that of `19.9k`. */
+export function tokensRoom(n: number): number {
+  const text = countTokens(n);
+  const digits = parseInt(text, 10).toString().length;
+  return n < 1000 ? digits : digits + (text.endsWith("k") ? 2.3 : 2.8);
+}
 
 export function renderMainSessionDetails(scope: MainChatView) {
   const {
@@ -199,9 +203,10 @@ export function renderMainSessionDetails(scope: MainChatView) {
               icon={CircleDollarSignIcon}
               value={
                 <>
-                  <CountRoom counting={hs.taskOpen} figure={money(hs.costUsd ?? 0)}>
+                  {/* `$0.123` and `$99.99`; a longer one grows towards the title. */}
+                  <FigureRoom ch={Math.max(6, money(hs.costUsd ?? 0).length) - 0.5}>
                     {costNumber}
-                  </CountRoom>
+                  </FigureRoom>
                   {hs.costUncosted ? " *" : ""}
                 </>
               }
@@ -209,26 +214,14 @@ export function renderMainSessionDetails(scope: MainChatView) {
             />
           </Presence>
           {/* The token and cost figures count to each new value during a run (LiveNumber), on
-              tabular digits. While a Task runs each keeps room for its longest form, so a count does
-              not push the chips beside it; at rest the row is tight (CountRoom). */}
+              tabular digits. The room of each is as wide at rest as in a run, so none jumps when
+              one starts or ends, and what stands right of a figure never moves. */}
           <StatChip
             icon={DatabaseIcon}
-            value={
-              <CountRoom counting={hs.taskOpen} figure={countTokens(hs.tokens)}>
-                {tokensNumber}
-              </CountRoom>
-            }
+            value={<FigureRoom ch={tokensRoom(hs.tokens)}>{tokensNumber}</FigureRoom>}
             label={S.chat.statTokens}
           />
-          {/* The elapsed time ticks every second while a run is live. Its digits are tabular, and
-              the figure keeps the width of the next unit (5.5ch fits `9m59s`, `12.3s`, `350ms`),
-              so `58s` → `1m0s` does not push the chips and the panel toggles sideways. */}
-          <StatChip
-            icon={ClockIcon}
-            value={hs.elapsedNode}
-            label={S.chat.statElapsed}
-            valueClassName="min-w-[5.5ch] text-start"
-          />
+          <StatChip icon={ClockIcon} value={hs.elapsedInBar} label={S.chat.statElapsed} />
         </span>
         {/* Narrow: the info icon alone (the chips would crowd the title out). */}
         <Tooltip>

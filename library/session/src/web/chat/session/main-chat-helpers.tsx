@@ -26,13 +26,13 @@ export interface HeaderStats {
    */
   counting: boolean;
   scope: string | null;
-  /** Whether a Task is running, so the figures may still grow. */
-  taskOpen: boolean;
   /** Formatted session cost; null = nothing to show yet for this session (see header-stats.ts). */
   costText: string | null;
   /** Server-reported "some usage had no pricing" flag riding the shown figure (the chip's `*`). */
   costUncosted: boolean;
   elapsedNode: ReactNode;
+  /** The same time for the bar, where it keeps its place while it ticks. */
+  elapsedInBar: ReactNode;
   /**
    * The elapsed time's API / tool breakdown, already parenthesised, or null when neither
    * component has anything to report yet (a conversation that has not run shows the bare
@@ -49,6 +49,11 @@ export function headerStats(
 ): HeaderStats {
   const stats = model.stats;
   const tokens = stats.sessionTotal + stats.subagentTotal;
+  const elapsed = {
+    stats,
+    taskOpen: model.taskOpen,
+    taskStartLocalMs: model.taskStartLocalMs,
+  };
   return {
     tokensText: humanizeTokens(tokens),
     tokens,
@@ -57,18 +62,8 @@ export function headerStats(
     costUncosted: cost.costUncosted,
     counting: live.counting,
     scope: live.scope,
-    taskOpen: model.taskOpen,
-    elapsedNode: (
-      <SessionElapsed
-        stats={stats}
-        taskOpen={model.taskOpen}
-        taskStartLocalMs={model.taskStartLocalMs}
-      />
-    ),
-    elapsedSplit: sessionElapsedSplit({
-      stats,
-      taskOpen: model.taskOpen,
-      taskStartLocalMs: model.taskStartLocalMs,
-    }),
+    elapsedNode: <SessionElapsed {...elapsed} />,
+    elapsedInBar: <SessionElapsed {...elapsed} room />,
+    elapsedSplit: sessionElapsedSplit(elapsed),
   };
 }
