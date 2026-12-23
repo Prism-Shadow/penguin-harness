@@ -486,7 +486,10 @@ test("previous and next turns retain the original child through another send and
   const previous = dock.getByRole("button", { name: "上一轮", exact: true });
   const next = dock.getByRole("button", { name: "下一轮", exact: true });
   await expect(previous).toBeEnabled();
-  const readout = dock.locator('[aria-live="polite"]').filter({ hasText: /^第 \d+ 轮$/ });
+  // The panel has a pager in its low form too; one of the two shows, by the panel's height.
+  const readout = dock
+    .locator('[aria-live="polite"]')
+    .filter({ hasText: /^第 \d+ 轮$/, visible: true });
   await expect(readout).toHaveText("第 2 轮");
   await expect(next).toBeDisabled();
   const title = await dock.getByText("调用关系", { exact: true }).boundingBox();

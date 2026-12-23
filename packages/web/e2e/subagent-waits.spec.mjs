@@ -73,15 +73,23 @@ const question = (page) => dock(page).locator('[data-slot="confirmation"]');
 const allow = (page) => question(page).getByRole("button", { name: "允许" });
 const sign = (page) => page.getByTestId("agents-waiting-sign").filter({ visible: true });
 
-/** The question's command and its two buttons are on top where they stand, inside the window. */
-async function expectQuestion(page, at) {
+/**
+ * The question's command and its two buttons are on top where they stand, inside the window. In the
+ * lowest one (`tight`) the command may begin above: a button beside the two says so, and brings it.
+ */
+async function expectQuestion(page, at, tight = false) {
   const card = question(page);
   await expect(card).toBeVisible();
-  const parts = {
-    command: card.getByText(COMMAND).first(),
-    allow: allow(page),
-    deny: card.getByRole("button", { name: "拒绝" }),
-  };
+  const command = { command: card.getByText(COMMAND).first() };
+  const buttons = { allow: allow(page), deny: card.getByRole("button", { name: "拒绝" }) };
+  const start = card.getByRole("button", { name: "开头在上方" });
+  if (!tight) return expectOnTop({ ...command, ...buttons }, at);
+  await expectOnTop(buttons, at);
+  if (await start.isVisible()) await start.click();
+  await expectOnTop(command, at);
+}
+
+async function expectOnTop(parts, at) {
   await expect(async () => {
     for (const [name, part] of Object.entries(parts)) {
       const seen = await part.evaluate((el) => {
@@ -205,7 +213,7 @@ test("the question can be seen and answered in every window", async ({ page }) =
     await page.setViewportSize({ width, height });
     await page.goto(`${BASE}/chat/${id}`);
     await status(page).click();
-    await expectQuestion(page, `${width}x${height}`);
+    await expectQuestion(page, `${width}x${height}`, height === 460 && width === 320);
   }
   await allow(page).click();
   await expect(status(page)).toHaveCount(0);
