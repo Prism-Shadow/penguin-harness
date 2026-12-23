@@ -533,15 +533,23 @@ function drawArrow(arrow: Arrow, key: string, root: HTMLElement): Drawn | null {
   };
 }
 
-/** Lines from box to box, over the diagram they stand in; measured again whenever it changes size. */
+/**
+ * Lines from box to box, over the diagram they stand in; measured again whenever it changes size.
+ * A view may hide them where there is no room, and then none are measured either.
+ */
 export function Arrows({ links }: { links: readonly Arrow[] }) {
   const { stateOf, locale } = useDiagram();
   const svg = useRef<SVGSVGElement>(null);
   const [drawn, setDrawn] = useState<readonly Drawn[]>([]);
   useLayoutEffect(() => {
-    const root = svg.current!.closest<HTMLElement>(".mv")!;
-    const draw = () =>
-      setDrawn(links.flatMap((arrow, index) => drawArrow(arrow, `${index}`, root) ?? []));
+    const own = svg.current!;
+    const root = own.closest<HTMLElement>(".mv")!;
+    const draw = () => {
+      const shown = own.getClientRects().length > 0;
+      setDrawn(
+        shown ? links.flatMap((arrow, index) => drawArrow(arrow, `${index}`, root) ?? []) : [],
+      );
+    };
     draw();
     const observer = new ResizeObserver(draw);
     observer.observe(root);
