@@ -93,7 +93,7 @@ function rowHint(
     // A default that shares a menu's key does so on purpose: the menu was made for it.
     const own = defaultChord(cmd, platform, "desktop");
     if (own !== null && chordEquals(own, chord)) return null;
-    return desktopReserved(chord, platform) === "menu" && !cmd.sharesKey
+    return desktopReserved(chord, platform) === "menu"
       ? { text: S.shortcuts.desktopMenuReserved, mark: "reserved" }
       : null;
   }

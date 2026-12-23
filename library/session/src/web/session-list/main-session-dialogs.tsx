@@ -1,18 +1,9 @@
 /**
- * The list's dialogs, on the kit: renaming a conversation or a Workspace is a `Dialog` with one
- * `Field` whose draft is the dialog's own (closing with typed text runs the unsaved-changes
- * guard); deleting a conversation, a Workspace or a parked draft is an `AlertDialog` that names
- * what goes and stays open, locked, while the request is out.
+ * The list's dialogs, on the kit: what a conversation's acts ask in (conversation-acts.tsx);
+ * renaming a Workspace, a `Dialog` with one `Field` whose draft is the dialog's own; deleting a
+ * Workspace or a parked draft, an `AlertDialog` that names what goes.
  */
-import { useRef, useState, type ReactNode } from "react";
 import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
   Button,
   Dialog,
   DialogContent,
@@ -21,110 +12,15 @@ import {
   DialogTitle,
   Field,
   FieldDescription,
-  FieldError,
   FieldLabel,
   Input,
-  Spinner,
 } from "@prismshadow/penguin-kit";
 import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
-import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import { S, workspaceLabel } from "@prismshadow/penguin-web/internal";
-import { MessagingBindingModal } from "@prismshadow/penguin-web/internal-hub";
 
 import { draftSessionTitle } from "../chat";
 import type { MainSidebarState } from "./main-sidebar-controller";
-
-/**
- * Keeps a dialog mounted through its closing motion: `children` gets the last value it was
- * opened with, whether it is open, and `closed` for the dialog's `onOpenChangeComplete`, which
- * unmounts it once the exit has played (DESIGN.md §Motion, presence).
- */
-function Linger<T>({
-  value,
-  children,
-}: {
-  value: T | null;
-  children: (value: T, open: boolean, closed: () => void) => ReactNode;
-}) {
-  const [kept, setKept] = useState<T | null>(value);
-  if (value !== null && value !== kept) setKept(value);
-  const shown = value ?? kept;
-  if (shown === null) return null;
-  return children(shown, value !== null, () => {
-    if (value === null) setKept(null);
-  });
-}
-
-/** The rename chat dialog: its draft is the dialog's own, so closing with typed
-    text runs the unsaved-changes guard instead of dropping it silently. */
-function RenameSessionDialog(props: {
-  open: boolean;
-  /** The closing motion ended: the host unmounts the dialog. */
-  onClosed: () => void;
-  session: SessionInfo;
-  busy: boolean;
-  /** Why the last rename did not land, with 「[报告问题]」 for a failure. */
-  error: ReactNode;
-  onRename: (title: string) => void;
-  /** Clears the controller's rename error: the dialog edited the text again. */
-  onEdit: () => void;
-  onClose: () => void;
-}) {
-  const { open, onClosed, session, busy, error, onRename, onEdit, onClose } = props;
-  const form = useFormDraft(session.title ?? "");
-  const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
-  const blank = !form.draft.trim();
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) requestClose();
-      }}
-      onOpenChangeComplete={(next) => {
-        if (!next) onClosed();
-      }}
-    >
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{S.chat.renameSession}</DialogTitle>
-        </DialogHeader>
-        <form
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!busy && !blank) onRename(form.draft);
-          }}
-        >
-          <Field data-invalid={error ? true : undefined}>
-            <FieldLabel htmlFor="rename-session">{S.chat.renameSessionLabel}</FieldLabel>
-            <Input
-              id="rename-session"
-              value={form.draft}
-              autoFocus
-              maxLength={120}
-              aria-invalid={error ? true : undefined}
-              onChange={(e) => {
-                form.setDraft(e.target.value);
-                if (error) onEdit();
-              }}
-            />
-            {error ? <FieldError>{error}</FieldError> : null}
-          </Field>
-          {/* A submit button inside the form: Enter in the field saves, as Save does. */}
-          <DialogFooter className="mt-6">
-            <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>
-              {S.common.cancel}
-            </Button>
-            <Button type="submit" disabled={busy || blank}>
-              {busy && <Spinner />}
-              {S.common.save}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
+import { ConfirmDelete, Linger } from "./session-dialogs";
 
 /** The workspace alias editor: same dialog-owned draft; a blank save is valid
     (the alias reverts to the directory basename). */
@@ -170,6 +66,8 @@ function RenameWorkspaceDialog(props: {
               value={form.draft}
               placeholder={workspaceLabel(path)}
               autoFocus
+              // The whole old name is chosen, so typing replaces it.
+              onFocus={(e) => e.currentTarget.select()}
               maxLength={80}
               onChange={(e) => form.setDraft(e.target.value)}
             />
@@ -187,114 +85,25 @@ function RenameWorkspaceDialog(props: {
   );
 }
 
-/**
- * A delete confirmation: names what goes, and while the request is out it stays open with
- * both buttons locked. It keeps its last words through its closing motion.
- */
-function ConfirmDelete({
-  open,
-  title,
-  body,
-  busy = false,
-  onClose,
-  onConfirm,
-}: {
-  open: boolean;
-  title: string;
-  body: string | null;
-  busy?: boolean;
-  onClose: () => void;
-  onConfirm: () => void;
-}) {
-  const shown = useRef("");
-  if (body !== null) shown.current = body;
-  return (
-    <AlertDialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next && !busy) onClose();
-      }}
-    >
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{shown.current}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
-          <Button variant="destructive" disabled={busy} onClick={onConfirm}>
-            {busy && <Spinner />}
-            {S.common.delete}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
-  );
-}
-
 export function renderMainSessionDialogs(scope: MainSidebarState) {
   const {
-    replace,
-    sessions,
-    renamingSession,
-    setRenamingSession,
-    renameBusy,
-    renameError,
-    setRenameError,
+    conversationDialogs,
+    settleFocus,
     deletingWorkspace,
     setDeletingWorkspace,
     deletingWorkspaceBusy,
-    deletingSession,
-    setDeletingSession,
-    deletingBusy,
     deletingDraft,
     setDeletingDraft,
-    messagingSession,
-    setMessagingSession,
     renamingWorkspace,
     setRenamingWorkspace,
     workspaceAliasText,
-    confirmRename,
-    confirmDeleteSession,
     confirmDeleteDraft,
     confirmRenameWorkspace,
     confirmDeleteWorkspace,
   } = scope;
   return (
     <>
-      {/* Rename chat */}
-      <Linger value={renamingSession}>
-        {(session, open, closed) => (
-          <RenameSessionDialog
-            key={session.sessionId}
-            open={open}
-            onClosed={closed}
-            session={session}
-            busy={renameBusy}
-            error={renameError}
-            onRename={(title) => void confirmRename(title)}
-            onEdit={() => setRenameError(null)}
-            onClose={() => setRenamingSession(null)}
-          />
-        )}
-      </Linger>
-
-      {/* Messaging binding dialog (row menu "Messaging binding…"): the row indicator
-          updates in place from the dialog's own save/unbind outcome. */}
-      {messagingSession && (
-        <MessagingBindingModal
-          sessionId={messagingSession.sessionId}
-          onClose={() => setMessagingSession(null)}
-          onChanged={(sessionId, channel) => {
-            const current = sessions.find((x) => x.sessionId === sessionId);
-            if (!current) return;
-            const updated = { ...current };
-            if (channel !== null) updated.messagingChannel = channel;
-            else delete updated.messagingChannel;
-            replace(updated);
-          }}
-        />
-      )}
+      {conversationDialogs}
 
       {/* Rename workspace (alias edit, the same dialog as rename chat): the alias
           replaces the directory basename as the group label; leaving it blank reverts to
@@ -313,33 +122,25 @@ export function renderMainSessionDialogs(scope: MainSidebarState) {
         )}
       </Linger>
 
-      {/* Delete chat */}
-      <ConfirmDelete
-        open={deletingSession !== null}
-        title={S.chat.deleteSession}
-        body={
-          deletingSession
-            ? S.chat.deleteSessionConfirm(deletingSession.title ?? S.chat.defaultSessionTitle)
-            : null
-        }
-        busy={deletingBusy}
-        onClose={() => setDeletingSession(null)}
-        onConfirm={() => void confirmDeleteSession()}
-      />
-
-      {/* Delete workspace: the copy names how many active conversations will be archived, that
-          the files on disk are untouched, and that unarchiving any of them brings the
-          Workspace back. A failure keeps it open. */}
+      {/* Delete workspace: the copy names how many active conversations will be archived and how
+          many of them are at work, that the files on disk are untouched, and that unarchiving any of
+          them brings the Workspace back. A failure keeps it open. */}
       <ConfirmDelete
         open={deletingWorkspace !== null}
         title={S.chat.deleteWorkspace}
         body={
           deletingWorkspace
-            ? S.chat.deleteWorkspaceConfirm(deletingWorkspace.label, deletingWorkspace.count)
+            ? S.chat.deleteWorkspaceConfirm(
+                deletingWorkspace.label,
+                deletingWorkspace.count,
+                deletingWorkspace.running,
+                deletingWorkspace.waiting,
+              )
             : null
         }
         busy={deletingWorkspaceBusy}
         onClose={() => setDeletingWorkspace(null)}
+        onClosed={settleFocus}
         onConfirm={() => void confirmDeleteWorkspace()}
       />
 
@@ -353,6 +154,7 @@ export function renderMainSessionDialogs(scope: MainSidebarState) {
             : null
         }
         onClose={() => setDeletingDraft(null)}
+        onClosed={settleFocus}
         onConfirm={confirmDeleteDraft}
       />
     </>

@@ -1,10 +1,7 @@
 // @vitest-environment jsdom
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  assistantText,
-  userText,
-} from "@prismshadow/amsp";
+import { assistantText, userText } from "@prismshadow/amsp";
 import type {
   GoalServerEvent,
   PendingFollowUpInfo,
@@ -31,7 +28,12 @@ import {
   readSessionUiSnapshot,
   resetAllSessionUiSnapshots,
 } from "@prismshadow/penguin-library-session/web/chat/session-ui-state";
-import { useMainSidebarArchiveSession } from "@prismshadow/penguin-library-session/web/session-list/main-sidebar-archive-session";
+import {
+  archiveConversation,
+  deleteConversation,
+  type ActPlace,
+} from "@prismshadow/penguin-library-session/web/session-list/conversation-acts";
+import { createSessionsStore } from "@prismshadow/penguin-web/internal";
 import { PageArea } from "@prismshadow/penguin-library-workspace/web/page-workspace/page-area";
 
 interface LiveCall {
@@ -43,7 +45,11 @@ interface LiveCall {
 
 const mocks = vi.hoisted(() => ({
   liveCalls: [] as LiveCall[],
-  historyCalls: [] as Array<{ sessionId: string; query: HistoryStreamQuery; handlers: HistoryStreamHandlers }>,
+  historyCalls: [] as Array<{
+    sessionId: string;
+    query: HistoryStreamQuery;
+    handlers: HistoryStreamHandlers;
+  }>,
   goalResponse: { goal: null as unknown },
 }));
 
@@ -156,7 +162,12 @@ describe("useSessionStream parked controller lifecycle", () => {
     expect(mocks.liveCalls).toHaveLength(1);
 
     const subagents: SubagentRuntimeInfo[] = [
-      { sessionId: "child-1", name: "worker", status: "running", origin: ["child-1"] } as unknown as SubagentRuntimeInfo,
+      {
+        sessionId: "child-1",
+        name: "worker",
+        status: "running",
+        origin: ["child-1"],
+      } as unknown as SubagentRuntimeInfo,
     ];
     const pendingFollowUps: PendingFollowUpInfo[] = [
       { id: "fu-1", content: "follow up" } as unknown as PendingFollowUpInfo,
@@ -277,7 +288,14 @@ describe("useSessionStream parked controller lifecycle", () => {
       status?: SessionStatus;
       lastActiveAt?: number | null;
     }) {
-      const state = useSessionStream(sessionId, status, () => {}, "src-s1-run", false, lastActiveAt);
+      const state = useSessionStream(
+        sessionId,
+        status,
+        () => {},
+        "src-s1-run",
+        false,
+        lastActiveAt,
+      );
       if (firstRenderLoading === null) {
         firstRenderLoading = state.loading;
         firstRenderParkedReady = state.parkedReady;
@@ -307,10 +325,7 @@ describe("useSessionStream parked controller lifecycle", () => {
     const returnedSteering: PendingSteeringInfo[] = [
       { id: "st-away", content: "steer while away" } as unknown as PendingSteeringInfo,
     ];
-    mocks.liveCalls[0]!.handlers.onRecord(
-      assistantText("Live answer streamed while away"),
-      "1-11",
-    );
+    mocks.liveCalls[0]!.handlers.onRecord(assistantText("Live answer streamed while away"), "1-11");
     mocks.liveCalls[0]!.handlers.onServerEvent(
       {
         type: "task_state",
@@ -654,8 +669,6 @@ describe("useSessionStream parked controller lifecycle", () => {
     await unmountAll();
 
     // 2. Sidebar archive and delete release BOTH UI snapshots and parked streams (even while active!).
-    let sidebarActions: ReturnType<typeof useMainSidebarArchiveSession> | null = null;
-    let deletingSessionState: SessionInfo | null = null;
     const makeSessionInfo = (id: string): SessionInfo =>
       ({
         sessionId: id,
@@ -668,36 +681,16 @@ describe("useSessionStream parked controller lifecycle", () => {
         lastActiveAt: "2026-12-20T00:00:00Z",
       }) as unknown as SessionInfo;
 
-    function SidebarHarness({ activeId }: { activeId: string | null }) {
-      sidebarActions = useMainSidebarArchiveSession({
-        navigate: vi.fn(),
-        user: null,
-        setCurrentAgentId: vi.fn(),
-        remove: vi.fn(),
-        replace: vi.fn(),
-        activeSessionId: activeId,
-        byAgent: new Map(),
-        currentProjectId: "p1",
-        groupMode: "agent",
-        pinnedSessions: new Set(),
-        setPinnedSessions: vi.fn(),
-        sessionOrder: {},
-        setSessionOrder: vi.fn(),
-        deletingSession: deletingSessionState,
-        setDeletingSession: (s: SessionInfo | null) => {
-          deletingSessionState = s;
-        },
-        setDeletingBusy: vi.fn(),
-        deletingDraft: null,
-        setDeletingDraft: vi.fn(),
-        renamingSession: null,
-        setRenamingSession: vi.fn(),
-        setRenameBusy: vi.fn(),
-        setRenameError: vi.fn(),
-        onNavigate: vi.fn(),
-      } as unknown as Parameters<typeof useMainSidebarArchiveSession>[0]);
-      return null;
-    }
+    const list = createSessionsStore();
+    const actsAt = (activeSessionId: string | null): ActPlace => ({
+      navigate: vi.fn(),
+      user: null,
+      projectId: "p1",
+      setCurrentAgentId: vi.fn(),
+      onNavigate: vi.fn(),
+      store: list,
+      activeSessionId,
+    });
 
     // Park a running session and stash a UI snapshot, then archive it from the sidebar.
     const idxArch = mocks.historyCalls.length;
@@ -716,10 +709,9 @@ describe("useSessionStream parked controller lifecycle", () => {
     await unmountAll(); // parked with open live stream
     expect(mocks.liveCalls[liveArchIdx]!.closed).toBe(false);
 
-    const sb = await mount(h(SidebarHarness, { activeId: "other" }));
-    await run(async () => {
-      await sidebarActions!.archiveSession(makeSessionInfo("sess-sidebar-archive"));
-    });
+    await run(() =>
+      archiveConversation({ current: actsAt("other") }, makeSessionInfo("sess-sidebar-archive")),
+    );
     expect(mocks.liveCalls[liveArchIdx]!.closed).toBe(true);
     expect(readSessionUiSnapshot("acct:proj", "sess-sidebar-archive")).toBeNull();
     const histAfterArch = mocks.historyCalls.length;
@@ -733,11 +725,9 @@ describe("useSessionStream parked controller lifecycle", () => {
     const activeDel = await mount(h(Probe, { sessionId: "sess-sidebar-delete", status: "idle" }));
     await run(() => finishHistory(idxDel));
     ensureSessionUiSnapshot("acct:proj", "sess-sidebar-delete")!.composer.text = "draft to drop";
-    deletingSessionState = makeSessionInfo("sess-sidebar-delete");
-    await sb.rerender(h(SidebarHarness, { activeId: "sess-sidebar-delete" }));
-    await run(async () => {
-      await sidebarActions!.confirmDeleteSession();
-    });
+    await run(() =>
+      deleteConversation(actsAt("sess-sidebar-delete"), makeSessionInfo("sess-sidebar-delete")),
+    );
     expect(readSessionUiSnapshot("acct:proj", "sess-sidebar-delete")).toBeNull();
     // Now the deleted active session unmounts (after navigate): MUST NOT re-park!
     await activeDel.unmount();
@@ -746,7 +736,6 @@ describe("useSessionStream parked controller lifecycle", () => {
     const checkDel = await mount(h(Probe, { sessionId: "sess-sidebar-delete", status: "idle" }));
     expect(mocks.historyCalls).toHaveLength(histAfterDel + 1);
     await checkDel.unmount();
-    await sb.unmount();
 
     // 3. Remote/Settings user-channel events (session_deleted & session_archived) release parked streams and UI snapshots.
     const idxEv = mocks.historyCalls.length;

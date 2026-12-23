@@ -33,9 +33,9 @@ export type CommandId =
   | "chat.new"
   | "find.open"
   | "find.all"
-  | "undo"
   | "approval.allow"
   | "approval.deny"
+  | "undo"
   | "sidebar.toggle"
   | "dock.toggleRight"
   | "dock.toggleBottom"
@@ -68,7 +68,7 @@ export interface ShortcutCommand {
   id: CommandId;
   scope: ShortcutScope;
   group: ShortcutGroup;
-  /** Allows the recovery palette to run over an open dialog or menu. */
+  /** Allows the recovery palette to run over an open dialog. */
   overDialogs?: true;
   /**
    * Runs only at times and leaves its key alone at others, so it takes nothing over: what the
