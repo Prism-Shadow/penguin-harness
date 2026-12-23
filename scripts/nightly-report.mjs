@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 /**
  * Files the result of a scheduled Nightly run on the issue tracker: one rolling issue per
- * workflow, labelled `nightly-failure`. A failing run opens the issue, or comments on the one
- * already open; the next fully green run comments that it passes again and closes it.
+ * workflow, labelled `nightly-failure`. A failing run opens the issue; while one is open, a run
+ * comments only when something fails that did not fail before; the next fully green run comments
+ * that it passes again and closes it. What failed is listed test by test, new failures first,
+ * against the night before (see `compare`); the run's summary always has the whole comparison.
  *
  * Jobs that never got a hosted runner ("not acquired by Runner", the macOS capacity shortage)
  * are no test result: they are listed apart, never as failures, and a run whose only problem is
@@ -19,6 +21,8 @@ import { fileURLToPath } from "node:url";
 export const LABEL = "nightly-failure";
 const NOT_ACQUIRED = /not acquired by Runner/i;
 const BODY_LIMIT = 60000;
+/** How many earlier runs are read, at most, to find each group's last verdict. */
+const LOOK_BACK = 7;
 
 /** The OS a job ran on, read from its runner label. */
 export function osOf(job) {
@@ -57,11 +61,86 @@ export function classify(jobs, annotationsById = {}, { ignore = [], aggregates =
   return { verdict, failures, capacity };
 }
 
-/** What to do on the tracker, given the run's verdict and the workflow's open issue, if any. */
-export function decide(verdict, openIssue) {
-  if (verdict === "failure") return openIssue ? "comment" : "open";
+/**
+ * What to do on the tracker, given the run's verdict, the workflow's open issue, if any, and how
+ * many of its failures are new.
+ */
+export function decide(verdict, openIssue, newFailures = 1) {
+  if (verdict === "failure") return !openIssue ? "open" : newFailures > 0 ? "comment" : "none";
   if (verdict === "capacity") return openIssue ? "note" : "none";
   return openIssue ? "close" : "none";
+}
+
+const plain = (line) =>
+  line.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z ?/, "").replace(/\x1b\[[0-9;]*m/g, "");
+
+/**
+ * Every test a job log names as failed, once each, by a name that stays the same from night to
+ * night: no line number, duration or running number. Playwright marks a failed test with a cross;
+ * Vitest repeats it as a FAIL line, and a cross alone may be a test that passed on a retry.
+ */
+export function failedTests(log) {
+  const names = new Set();
+  for (const raw of log.split(/\r?\n/)) {
+    const line = plain(raw).trim();
+    const browser = /^✘\s+\d+ (?:\[[^\]]+\] › )?(\S+?):\d+:\d+ › (.+?)(?: \([\d.]+m?s\))?$/.exec(
+      line,
+    );
+    if (browser) names.add(`${browser[1]} › ${browser[2].replace(/ \([\d.]+m\)$/, "")}`);
+    const unit = /^FAIL\s+(.+?)(?: \[ .+ \])?$/.exec(line);
+    if (unit) names.add(unit[1]);
+  }
+  return [...names];
+}
+
+/** The job without its shard: a test keeps its group when the shards are cut anew. */
+export function groupOf(jobName) {
+  return jobName.replace(/ \(\d+of\d+, \d+\/\d+\)$/, "").replace(/-\d+\)$/, ")");
+}
+
+/**
+ * One run's outcome per group: the failures of each group all of whose jobs ran. `null` is a
+ * group with no verdict, one of its jobs having found no runner. A failed job that names no
+ * failed test (a build, a timeout) is a failure of its own, under the group's name.
+ */
+export function outcomes(jobs, { failures, capacity }, logs = {}, ignore = []) {
+  const groups = new Map();
+  for (const job of jobs) {
+    if (job.status !== "completed" || job.conclusion === "skipped") continue;
+    if (!ignore.includes(job.name)) groups.set(groupOf(job.name), new Set());
+  }
+  for (const job of failures) {
+    const group = groups.get(groupOf(job.name));
+    const tests = failedTests(logs[job.id] ?? "");
+    for (const test of tests.length > 0 ? tests : ["(the job failed and names no test)"])
+      group.add(test);
+  }
+  for (const job of capacity) groups.set(groupOf(job.name), null);
+  return groups;
+}
+
+/**
+ * Tonight's failures against the run before: which are new, which failed then too, and which no
+ * longer fail. A group is compared with the newest earlier run in which it has a verdict, since a
+ * night without a macOS runner says nothing about macOS. With no such run its failures are new.
+ */
+export function compare(tonight, earlier) {
+  const result = { fresh: [], still: [], fixed: [] };
+  for (const [group, failed] of tonight) {
+    if (failed === null) continue;
+    const before = earlier.map((run) => run.get(group)).find((verdict) => verdict) ?? new Set();
+    for (const test of failed)
+      (before.has(test) ? result.still : result.fresh).push({ group, test });
+    for (const test of before) if (!failed.has(test)) result.fixed.push({ group, test });
+  }
+  return result;
+}
+
+/** The groups of tonight that none of the earlier runs read so far has a verdict on. */
+export function unmatched(tonight, earlier) {
+  return [...tonight]
+    .filter(([group, failed]) => failed !== null && !earlier.some((run) => run.get(group)))
+    .map(([group]) => group);
 }
 
 /** The first informative error lines of a job log: failing tests, errors, totals, step errors. */
@@ -70,10 +149,7 @@ export function errorLines(log, max = 10) {
   const caps = { tests: 4, errors: 3, totals: 1, steps: 2 };
   const seen = new Set();
   for (const raw of log.split(/\r?\n/)) {
-    const line = raw
-      .replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z ?/, "")
-      .replace(/\x1b\[[0-9;]*m/g, "")
-      .trimEnd();
+    const line = plain(raw).trimEnd();
     let bucket = null;
     let text = line.trim();
     if (text.startsWith("##[error]")) {
@@ -94,8 +170,32 @@ export function errorLines(log, max = 10) {
 const fence = (s) => s.replaceAll("```", "'''");
 const cell = (s) => String(s).replaceAll("|", "\\|");
 
-/** The Markdown of a failing run: header facts, failed jobs, capacity misses, error excerpts. */
-export function renderRun({ run, repoUrl, failures, capacity, excerpts = {} }) {
+/** The Markdown of a comparison: new failures in full view, the rest folded. */
+export function renderComparison({ fresh, still, fixed }, before) {
+  const against = before ? ` since [the run before](${before.html_url})` : "";
+  const items = (list) => {
+    const out = [];
+    for (const group of new Set(list.map((f) => f.group))) {
+      const tests = list.filter((f) => f.group === group).map((f) => f.test);
+      out.push(`**${group}** (${tests.length})`, "", "```text", ...tests.map(fence), "```", "");
+    }
+    return out;
+  };
+  const folded = (title, list) =>
+    list.length === 0
+      ? []
+      : [`<details><summary>${title} (${list.length})</summary>`, "", ...items(list), "</details>"];
+  return [
+    `### New failures${against} (${fresh.length})`,
+    "",
+    ...(fresh.length > 0 ? items(fresh) : ["None.", ""]),
+    ...folded("Still failing", still),
+    ...folded("No longer failing", fixed),
+  ].join("\n");
+}
+
+/** The Markdown of a failing run: header facts, failures, jobs, capacity misses, excerpts. */
+export function renderRun({ run, repoUrl, failures, capacity, excerpts = {}, comparison = "" }) {
   const sha = run.head_sha;
   const platforms = [...new Set(failures.map(osOf))].sort().join(", ") || "none";
   const out = [
@@ -103,6 +203,7 @@ export function renderRun({ run, repoUrl, failures, capacity, excerpts = {} }) {
     `- Commit: [\`${sha.slice(0, 10)}\`](${repoUrl}/commit/${sha}) on \`${run.head_branch}\``,
     `- Platforms with failures: ${platforms}`,
     "",
+    ...(comparison ? [comparison, ""] : []),
     "### Failed jobs",
     "",
     "| Job | OS | Conclusion |",
@@ -177,6 +278,51 @@ function jobLog(repo, id) {
   }
 }
 
+/** A run's jobs sorted, the logs of its failed ones, and its outcome per group. */
+function readRun(repo, runId, { ignore, aggregates }) {
+  const jobs = JSON.parse(
+    gh(["api", "--paginate", "--slurp", `repos/${repo}/actions/runs/${runId}/jobs?per_page=100`]),
+  ).flatMap((page) => page.jobs);
+  const annotations = {};
+  for (const job of jobs) {
+    if (job.status !== "completed" || ["success", "skipped"].includes(job.conclusion)) continue;
+    try {
+      annotations[job.id] = JSON.parse(
+        gh(["api", `repos/${repo}/check-runs/${job.id}/annotations`]),
+      );
+    } catch {
+      annotations[job.id] = [];
+    }
+  }
+  const sorted = classify(jobs, annotations, { ignore, aggregates });
+  const logs = {};
+  for (const job of sorted.failures) {
+    try {
+      logs[job.id] = jobLog(repo, job.id);
+    } catch (err) {
+      const reason = String(err.stderr || err.message)
+        .trim()
+        .split("\n")[0];
+      logs[job.id] = `##[error](log unavailable: ${reason})`;
+    }
+  }
+  const skip = [...ignore, ...aggregates.filter((n) => !sorted.failures.some((j) => j.name === n))];
+  return { ...sorted, logs, groups: outcomes(jobs, sorted, logs, skip) };
+}
+
+/** Finished scheduled runs of the same workflow before this one, newest first. */
+function earlierRuns(repo, run) {
+  const { workflow_runs: runs } = JSON.parse(
+    gh([
+      "api",
+      `repos/${repo}/actions/workflows/${run.workflow_id}/runs?event=schedule&status=completed&per_page=100`,
+    ]),
+  );
+  return runs
+    .filter((r) => r.run_number < run.run_number && r.conclusion !== "cancelled")
+    .slice(0, LOOK_BACK);
+}
+
 function main(env) {
   const repo = env.GITHUB_REPOSITORY;
   const repoUrl = `${env.GITHUB_SERVER_URL ?? "https://github.com"}/${repo}`;
@@ -194,25 +340,23 @@ function main(env) {
     if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`);
   };
 
+  const ignore = list(env.REPORT_IGNORE_JOBS);
+  const aggregates = list(env.REPORT_AGGREGATE_JOBS);
   const run = JSON.parse(gh(["api", `repos/${repo}/actions/runs/${runId}`]));
-  const jobs = JSON.parse(
-    gh(["api", "--paginate", "--slurp", `repos/${repo}/actions/runs/${runId}/jobs?per_page=100`]),
-  ).flatMap((page) => page.jobs);
-  const annotations = {};
-  for (const job of jobs) {
-    if (job.status !== "completed" || ["success", "skipped"].includes(job.conclusion)) continue;
-    try {
-      annotations[job.id] = JSON.parse(
-        gh(["api", `repos/${repo}/check-runs/${job.id}/annotations`]),
-      );
-    } catch {
-      annotations[job.id] = [];
+  const { verdict, failures, capacity, logs, groups } = readRun(repo, runId, {
+    ignore,
+    aggregates,
+  });
+  const earlier = [];
+  let before;
+  if (verdict === "failure") {
+    for (const past of earlierRuns(repo, run)) {
+      if (unmatched(groups, earlier).length === 0) break;
+      earlier.push(readRun(repo, past.id, { ignore, aggregates }).groups);
+      before ??= past;
     }
   }
-  const { verdict, failures, capacity } = classify(jobs, annotations, {
-    ignore: list(env.REPORT_IGNORE_JOBS),
-    aggregates: list(env.REPORT_AGGREGATE_JOBS),
-  });
+  const difference = compare(groups, earlier);
 
   // A label nobody has used yet lists as []; any other error fails the job rather than risk a
   // duplicate issue.
@@ -233,22 +377,20 @@ function main(env) {
     ]),
   );
   const open = findOpenIssue(issues, prefix, workflow);
-  const action = decide(verdict, open);
+  const action = decide(verdict, open, difference.fresh.length);
   summary(
     `## Nightly report\n\nRun ${run.html_url}: \`${verdict}\`; action: \`${action}\`${open ? ` on #${open.number}` : ""}${dryRun ? " (dry run)" : ""}.`,
   );
 
+  const comparison = renderComparison(difference, before);
+  if (verdict === "failure") summary(`\n${comparison}`);
+  // The error lines of the jobs with a new failure: the others were quoted the night they broke.
   const excerpts = {};
-  if (verdict === "failure") {
-    for (const job of failures) {
-      try {
-        excerpts[job.id] = errorLines(jobLog(repo, job.id));
-      } catch (err) {
-        const detail = err.stderr || err.message;
-        const reason = String(detail).trim().split("\n")[0];
-        excerpts[job.id] = [`(log unavailable: ${reason})`];
-      }
-    }
+  for (const job of failures) {
+    const tests = failedTests(logs[job.id]);
+    const isNew = ({ group, test }) =>
+      group === groupOf(job.name) && (tests.length === 0 || tests.includes(test));
+    if (difference.fresh.some(isNew)) excerpts[job.id] = errorLines(logs[job.id]);
   }
   const short = run.head_sha.slice(0, 10);
   const runLink = `[${run.name} #${run.run_number}](${run.html_url})`;
@@ -264,19 +406,19 @@ function main(env) {
       body: [
         `The scheduled **${workflow}** run failed.`,
         "",
-        renderRun({ run, repoUrl, failures, capacity, excerpts }),
+        renderRun({ run, repoUrl, failures, capacity, excerpts, comparison }),
         "",
         "---",
-        "Filed by the Nightly `report` job (`scripts/nightly-report.mjs`). Each later failing run adds a comment; the first fully green run closes this issue.",
+        "Filed by the Nightly `report` job (`scripts/nightly-report.mjs`). A later run adds a comment when something new fails; the first fully green run closes this issue.",
       ].join("\n"),
     };
   } else if (action === "comment") {
     write = {
       args: ["issue", "comment", String(open.number), "--repo", repo],
       body: [
-        `Still failing in ${runLink}.`,
+        `${difference.fresh.length} new failure(s) in ${runLink}.`,
         "",
-        renderRun({ run, repoUrl, failures, capacity, excerpts }),
+        renderRun({ run, repoUrl, failures, capacity, excerpts, comparison }),
       ].join("\n"),
     };
   } else if (action === "note") {
@@ -293,6 +435,8 @@ function main(env) {
     };
   } else if (verdict === "capacity") {
     summary(`\n${capacityNote} No issue is opened for runner capacity.`);
+  } else if (verdict === "failure") {
+    summary(`\nNothing new fails, so #${open.number} gets no comment.`);
   }
   if (!write) return;
 
