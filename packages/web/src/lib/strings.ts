@@ -5129,6 +5129,8 @@ export const zh = {
     /** Compaction ended without completing — the switch still applies, so say both. */
     thinkingSwitchCompactFailed: "压缩未成功完成，思考等级已照常切换。",
     /** In-conversation model switch (the session toolbar's model picker). Title is the confirm dialog's accessible name only. Unlike the thinking level there is no "switch anyway": a switch compacts on the current model first while that model is available; a failed compaction, or a current model that is unavailable, hands the history over by Trace path instead. */
+    /** Over the models in the row's menu while a Task or a compaction runs; the thinking levels work. */
+    modelSwitchInSessionHeld: "会话正在运行，空闲后才能换模型。",
     modelSwitchInSessionTitle: "切换模型",
     modelSwitchInSessionConfirm: "压缩并切换",
     /** Confirm label when the transcript is empty: nothing to compact, so it only switches. */
@@ -6013,6 +6015,8 @@ export const zh = {
     /** `/agent` handoff: command description, picker title, search box, no-match hint, and the staged target's description and remove button. */
     switchAgent: "交给其他 Agent，发送时开启新会话",
     switchAgentTitle: "选择 Agent",
+    /** In the row of /agent or /model, in place of what it does, when its list could not be read. */
+    commandListFailed: "列表读取失败，选择这一项重试",
     agentSearchPlaceholder: "搜索 Agent：id / 名称",
     agentsNoMatch: "没有匹配的 Agent",
     handoffTargetTitle: (agent: string) => `发送后交接给 ${agent}`,

@@ -52,15 +52,17 @@ afterEach(async () => {
 });
 
 describe("a composer that comes on screen as the palette closes", () => {
-  it("takes the caret, at the end of its text, once the panel is gone", async () => {
+  it("takes the keyboard once the panel is gone, with the caret where its text has it", async () => {
     closePalette();
     await mount(h(Composer));
+    // Where the message box puts it: as it was left, or at the end (session-ui-state.test.ts).
+    composer().setSelectionRange(5, 9);
     await settle();
     expect(document.activeElement).not.toBe(composer());
     panel.remove();
     await act(async () => paletteGone());
     expect(document.activeElement).toBe(composer());
-    expect(composer().selectionStart).toBe("half a thought".length);
+    expect([composer().selectionStart, composer().selectionEnd]).toEqual([5, 9]);
   });
 
   it("does not wait for a panel that opened again, nor take the caret from it", async () => {
