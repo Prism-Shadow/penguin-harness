@@ -259,6 +259,32 @@ describe("tickets", () => {
     expect(again).toEqual(parsed);
   });
 
+  it("keeps text written under its own ## headings, however often the ticket is saved", () => {
+    const written: TicketDoc = {
+      ...doc,
+      goal: "Launch the site.\n\n## Background\nThe old one is slow.\n\n## Steps\n1. Build",
+      acceptanceCriteria: "## Must\n- Search works\n\n\\## Goal typed with a backslash",
+      result: "Done:\n\n```sh\n## build\npnpm build\n```",
+      extraSections: [{ heading: "Notes", body: "## Result\nnot the result" }],
+    };
+    const once = serializeTicket(written);
+    expect(parseTicket(once)).toEqual({ ok: true, value: written });
+    const parsed = parseTicket(once);
+    if (parsed.ok) expect(serializeTicket(parsed.value)).toBe(once);
+  });
+
+  it("reads a file whose fixed section appears twice with the text of both", () => {
+    const file = serializeTicket(doc).replace(
+      "## Result",
+      "## Goal\nAnd announce it.\n\n## Acceptance criteria\n\n## Result",
+    );
+    const parsed = parseTicket(file);
+    expect(parsed).toEqual({
+      ok: true,
+      value: { ...doc, goal: `${doc.goal}\n\nAnd announce it.` },
+    });
+  });
+
   it("rejects a bad status, owner, history action or opening fence", () => {
     expect(parseTicket("---\ntitle: x\nstatus: flying\nowner: user:a\n---\n").ok).toBe(false);
     expect(parseTicket("---\ntitle: x\nstatus: done\nowner: alice\n---\n").ok).toBe(false);
