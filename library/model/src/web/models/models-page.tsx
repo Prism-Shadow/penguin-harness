@@ -4118,7 +4118,7 @@ function ModelDialog({
   ).length;
   // The line under the key field: a stored key of the model's own, or the choice once one is typed
   // over it. As tall as the choice's control in both, so typing moves nothing below.
-  const keyLineClass = `mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400${keyShared ? " min-h-[2.1rem]" : ""}`;
+  const keyLineClass = `mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400${keyShared ? " min-h-[2.4rem]" : ""}`;
   const groupKeyNotes =
     keyScope === "group" && form.apiKeyInput.trim() !== ""
       ? [
