@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `core`, `platform`, `trace`, `session`, `task-manager`, `docs`
-- **PR:** [#PRNO](https://github.com/Prism-Shadow/penguin-harness/pull/PRNO)
+- **PR:** [#2416](https://github.com/Prism-Shadow/penguin-harness/pull/2416)
 
 [English](2026-12-23-subagent-stop-and-level.md)
 
