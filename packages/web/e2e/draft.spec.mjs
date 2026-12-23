@@ -177,10 +177,12 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   // (S.chat.workspaceAuto === S.chat.tempWorkspaces), so a page-wide text lookup would be
   // ambiguous whenever both are on screen. ——
   const aside = page.locator("aside");
-  const group = (name) => aside.getByRole("button", { name, exact: true });
+  /** A group's button, which also says whether the group is pinned. */
+  const named = (name) => ({ name: new RegExp(`^${name}( 已置顶)?$`) });
+  const group = (name) => aside.getByRole("button", named(name));
   /** A group's own row, which has its menu's button. */
   const groupRow = (name) =>
-    aside.getByRole("listitem").filter({ has: page.getByRole("button", { name, exact: true }) });
+    aside.getByRole("listitem").filter({ has: page.getByRole("button", named(name)) });
   const groupCommand = async (name, command) => {
     const row = groupRow(name);
     await row.hover();
@@ -199,7 +201,7 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   expect(namedRes.ok(), "create session in named workspace").toBeTruthy();
   await page.reload();
   const wsLabel = basename(namedWs);
-  await groupCommand(wsLabel, "在此工作区新建对话");
+  await groupCommand(wsLabel, "新建对话");
   await expect(page.getByRole("heading", { name: "今天要做什么？" })).toBeVisible();
   const place = page.locator("main").getByRole("button", { name: /, 工作区$/ });
   await expect(place).toContainText(wsLabel);
@@ -257,13 +259,14 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   };
   // Unpinned baseline: the merged temp group sits below the named group.
   await expect.poll(() => above(wsLabel, "临时工作区")).toBe(true);
-  await groupCommand("临时工作区", "置顶分组");
+  await groupCommand("临时工作区", "置顶");
   await expect
     .poll(() =>
       page.evaluate((k) => localStorage.getItem(k), `penguin.sidebarPinnedGroups.${projectId}`),
     )
     .toContain("temp-workspaces");
   await expect.poll(() => above("临时工作区", wsLabel)).toBe(true);
+  await expect(group("临时工作区")).toHaveAccessibleName("临时工作区 已置顶");
   // Pinned state and order survive a reload, and the menu then offers to unpin.
   await page.reload();
   await expect.poll(() => above("临时工作区", wsLabel)).toBe(true);

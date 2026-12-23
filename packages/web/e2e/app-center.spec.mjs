@@ -799,7 +799,6 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
   expect((await (await page.request.get(catalog)).json()).layout).toEqual(kept);
   await expect(page).toHaveURL(/notebook-30/);
   await search.press("Escape");
-  await search.press("Escape");
   await expect(search).toHaveCount(0);
   await expect(list.getByRole("listitem")).toHaveCount(count);
 });

@@ -68,6 +68,19 @@ const textOverlapCount = (page) =>
       const s = getComputedStyle(el);
       return s.visibility !== "hidden" && s.display !== "none" && Number(s.opacity) > 0.05;
     };
+    // What shows of it: text scrolled under a header, or in a row still unfolding, is cut off.
+    const shown = (el) => {
+      let { left, top, right, bottom } = el.getBoundingClientRect();
+      for (let up = el.parentElement; up; up = up.parentElement) {
+        const { overflowX, overflowY } = getComputedStyle(up);
+        const box = up.getBoundingClientRect();
+        if (overflowX !== "visible")
+          [left, right] = [Math.max(left, box.left), Math.min(right, box.right)];
+        if (overflowY !== "visible")
+          [top, bottom] = [Math.max(top, box.top), Math.min(bottom, box.bottom)];
+      }
+      return { left, top, right, bottom };
+    };
     const leaves = [];
     for (const el of document.querySelectorAll("body *")) {
       if (!isVisible(el)) continue;
@@ -75,8 +88,8 @@ const textOverlapCount = (page) =>
         (n) => n.nodeType === 3 && n.textContent && n.textContent.trim(),
       );
       if (!hasText) continue;
-      const r = el.getBoundingClientRect();
-      if (r.width < 2 || r.height < 2) continue;
+      const r = shown(el);
+      if (r.right - r.left < 2 || r.bottom - r.top < 2) continue;
       leaves.push({ el, r });
     }
     const TOL = 2;

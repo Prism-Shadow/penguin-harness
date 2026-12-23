@@ -183,7 +183,7 @@ test("archived chats live on the Settings page, and an archived URL shows its st
   await page.emulateMedia({ colorScheme: "light" });
 
   // The search narrows by title; the source filter by who opened it.
-  const search = dialog.getByPlaceholder("搜索已归档对话");
+  const search = dialog.getByRole("searchbox", { name: "搜索已归档对话" });
   await search.fill("nightly");
   await expect(dialog.getByText("Nightly batch", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Index rebuild", { exact: true })).toHaveCount(0);

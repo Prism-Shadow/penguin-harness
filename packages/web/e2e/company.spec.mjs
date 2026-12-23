@@ -276,6 +276,8 @@ test("company mode: create the organization, meet the CEO, see the board and the
   await expect(page).toHaveURL(new RegExp(`/chat/${launchSession}$`));
   await page.reload();
   await expect(desksHeader(2)).toBeVisible();
+  // Read once the conversation is there: until then nothing could have listed it again.
+  await expect(page.getByPlaceholder(/输入消息/)).toBeVisible();
   await expect(anyTempHeader).toHaveCount(0);
 
   // An organization opens on its overview; its channels are the sidebar's own list, where
@@ -290,7 +292,7 @@ test("company mode: create the organization, meet the CEO, see the board and the
   await expect(page.getByRole("heading", { name: /全员频道/ })).toBeVisible();
 
   // A mention typed in the all-hands channel lands on the CEO's desk as a mention work run.
-  const input = page.getByRole("textbox", { name: /输入消息/ });
+  const input = page.getByRole("textbox", { name: /^发消息到 #/ });
   await expect(input).toBeVisible();
   await input.fill(`@${ORG}_ceo 先把站点搭起来，验收标准写在工单里。`);
   await input.press("Enter");
@@ -334,7 +336,7 @@ test("company mode: create the organization, meet the CEO, see the board and the
   await input.press("Backspace");
   await expect(input).toHaveValue("");
   await expect(tint).toHaveCount(0);
-  await input.press("Control+z");
+  await input.press("ControlOrMeta+z");
   await expect(input).toHaveValue(NAME);
   await expect(tint).toHaveText(NAME);
 
@@ -343,12 +345,12 @@ test("company mode: create the organization, meet the CEO, see the board and the
   await input.press("Home");
   await input.press("Shift+ArrowRight");
   await expect.poll(selection).toEqual([0, NAME.length]);
-  await input.press("Control+x");
+  await input.press("ControlOrMeta+x");
   await expect(input).toHaveValue(LEAD.trimEnd());
   await expect(tint).toHaveCount(0);
   await input.press("End");
   await input.pressSequentially(" ");
-  await input.press("Control+v");
+  await input.press("ControlOrMeta+v");
   await expect(input).toHaveValue(`${LEAD}${NAME}`);
   await expect(tint).toHaveText(NAME);
 
@@ -397,7 +399,7 @@ test("company mode: create the organization, meet the CEO, see the board and the
   await expect(page.getByText("已邀请").first()).toBeVisible();
 
   // …and the mention posts, appears in this channel's stream, and reaches the desk.
-  const siteInput = page.getByRole("textbox", { name: /输入消息/ });
+  const siteInput = page.getByRole("textbox", { name: /^发消息到 #/ });
   await siteInput.fill(`@${ORG}_ceo 站点频道成立，先出一版信息架构。`);
   await siteInput.press("Enter");
   await expect(page.getByText("站点频道成立").first()).toBeVisible();
@@ -415,17 +417,17 @@ test("company mode: create the organization, meet the CEO, see the board and the
     .first()
     .click();
   await expect(page).toHaveURL(/channels\/default_channel/);
-  await expect(page.getByRole("textbox", { name: /输入消息/ })).toHaveValue("");
+  await expect(page.getByRole("textbox", { name: /^发消息到 #/ })).toHaveValue("");
   await page.getByRole("link", { name: /^Site launch/ }).click();
   await expect(page).toHaveURL(/channels\/site/);
-  await expect(page.getByRole("textbox", { name: /输入消息/ })).toHaveValue("还没写完的一句");
+  await expect(page.getByRole("textbox", { name: /^发消息到 #/ })).toHaveValue("还没写完的一句");
   await page.reload();
-  await expect(page.getByRole("textbox", { name: /输入消息/ })).toHaveValue("还没写完的一句");
-  await page.getByRole("textbox", { name: /输入消息/ }).press("Enter");
+  await expect(page.getByRole("textbox", { name: /^发消息到 #/ })).toHaveValue("还没写完的一句");
+  await page.getByRole("textbox", { name: /^发消息到 #/ }).press("Enter");
   await expect(page.getByText("还没写完的一句").first()).toBeVisible();
-  await expect(page.getByRole("textbox", { name: /输入消息/ })).toHaveValue("");
+  await expect(page.getByRole("textbox", { name: /^发消息到 #/ })).toHaveValue("");
   await page.reload();
-  await expect(page.getByRole("textbox", { name: /输入消息/ })).toHaveValue("");
+  await expect(page.getByRole("textbox", { name: /^发消息到 #/ })).toHaveValue("");
 
   // The overview shows the organization, its mission on screen.
   await page.goto(`/org/${projectId}/${ORG}/overview`);
