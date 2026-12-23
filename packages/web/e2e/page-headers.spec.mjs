@@ -18,6 +18,8 @@
  *   and the focus is on what came out of it, and the list goes to the button that is there. A
  *   channel's button that goes into its menu gives it the focus, the lists stay in a phone's window,
  *   and the name moves no faster than the window as the channel's mark goes.
+ * - Given a channel with a long name on a phone or beside the sidebar, at that size, then the hint in
+ *   its box ends before the send button, with an ellipsis; a short name is there whole.
  * - Given the Agents page in a window of 1440 px, then every action is on the row and there is no
  *   "…" menu; at 900 px the grouping still fits and stays there, and the menu has the two that
  *   don't, each a row from the menu's one edge to the other that starts at its leading edge; and
@@ -279,6 +281,43 @@ test("what a company's page has no room for is in a menu that works", async ({ p
     expect(Math.abs(now - last), `the name's step at ${width} px`).toBeLessThan(4);
     last = now;
   }
+});
+
+test("the hint in a channel's box ends before the send button, with an ellipsis", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const pages = await shellPages(page, "heads_hint", "password123");
+  await setAccountPrefs(page.request, { lang: "en", textSize: "xl" });
+  const box = page.locator('[data-slot="prompt-input-textarea"]').filter({ visible: true });
+  /** The hint, and by how much it goes over the end of the text's line. */
+  const hint = () =>
+    box.evaluate((el) => {
+      const { font, paddingLeft, paddingRight } = getComputedStyle(el);
+      const pen = document.createElement("canvas").getContext("2d");
+      pen.font = font;
+      const line =
+        el.clientWidth - Number.parseFloat(paddingLeft) - Number.parseFloat(paddingRight);
+      return {
+        words: el.placeholder,
+        over: Math.max(0, pen.measureText(el.placeholder).width - line),
+      };
+    });
+  await openShellPage(page, await longChannel(page, pages));
+  for (const width of [390, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(async () => (await hint()).words).toMatch(/^Message #Rel.*…$/);
+    expect((await hint()).over).toBeLessThan(1);
+    // The browser itself draws no ellipsis in a box that has the focus.
+    await box.focus();
+    expect((await hint()).words).toMatch(/…$/);
+  }
+  await page.setViewportSize({ width: 390, height: 900 });
+  await openShellPage(
+    page,
+    pages.find((one) => one.name === "company channels/release"),
+  );
+  await expect.poll(async () => (await hint()).words).toBe("Message #发布");
 });
 
 test("the Agents page's actions are on its row while they fit, and rows of the menu otherwise", async ({

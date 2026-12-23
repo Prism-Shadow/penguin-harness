@@ -4136,9 +4136,14 @@
     }
   }
 
-  /* A hint is one line in every layout. */
+  /* A hint is one line in every layout, and ends where the text does: past it stands the button. The
+     box has to ask for the ellipsis, too, and the browser leaves it out while the box has the focus. */
   .pk-prompt-input-textarea::placeholder {
-    white-space: nowrap;
+    @apply truncate;
+  }
+
+  .pk-prompt-input-textarea {
+    text-overflow: ellipsis;
   }
 
   /* While the card changes height (`data-moving`) its surface is drawn in two pieces, so its top
