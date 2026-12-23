@@ -97,7 +97,6 @@ export function PickerList({
   const columns = useMemo(() => {
     const models = items.flatMap((i) => (i.kind === "model" ? [i.model] : []));
     return {
-      fast: models.some((m) => m.fastMode === true),
       key: models.some((m) => !hasConfiguredKey(m)),
     };
   }, [items]);
@@ -315,7 +314,6 @@ export function PickerList({
                 current={item.kind === "model" ? sameModelRef(item.model, value) : value === null}
                 isDefault={item.kind === "model" && sameModelRef(item.model, defaultModel)}
                 off={held}
-                fast={columns.fast}
                 keys={columns.key}
                 shared={item.kind === "model" && shared.has(modelLabel(item.model))}
                 words={words}
@@ -404,7 +402,7 @@ function Explained({
   );
 }
 
-/** The parts of a text a search matched, set apart by weight. */
+/** A text with the parts a search matched marked. */
 function Found({ text, words }: { text: string; words: readonly string[] }): ReactNode {
   if (words.length === 0) return text;
   const lower = text.toLowerCase();
@@ -422,11 +420,23 @@ function Found({ text, words }: { text: string; words: readonly string[] }): Rea
     let to = from + 1;
     while (to < text.length && hit[to] === hit[from]) to++;
     const part = text.slice(from, to);
-    parts.push(hit[from] ? <b key={from}>{part}</b> : part);
+    // As the command palette marks what it found.
+    parts.push(
+      hit[from] ? (
+        <mark key={from} className="rounded-xs bg-ring/15 font-medium text-foreground">
+          {part}
+        </mark>
+      ) : (
+        part
+      ),
+    );
     from = to;
   }
   return parts;
 }
+
+/** About how wide a text is: a letter takes half an em, a Chinese character a whole one. */
+const widthInEm = (text: string) => [...text].reduce((sum, c) => sum + (c > "\u2e7f" ? 1 : 0.5), 0);
 
 /** A tag's Badge: what the Project chose is filled, what the price adds is outlined. */
 const tagVariant = (tag: ModelTag) => (tag.tone === "info" ? "secondary" : "outline");
@@ -442,7 +452,6 @@ const Line = memo(function Line({
   current,
   isDefault,
   off,
-  fast,
   keys,
   shared,
   words,
@@ -462,8 +471,7 @@ const Line = memo(function Line({
   isDefault: boolean;
   /** No model can be chosen now. */
   off: boolean;
-  /** Whether some line of this view has one of these icons: then every line keeps its place. */
-  fast: boolean;
+  /** Whether some line of this view has the key icon: then every line keeps its place. */
   keys: boolean;
   /** Another line has the same name: the provider tells them apart, so the name gives way first. */
   shared: boolean;
@@ -531,12 +539,15 @@ const Line = memo(function Line({
                 {tag.label}
               </Badge>
             ))}
+            {m.fastMode === true && <ZapIcon className="size-3.5 shrink-0 text-muted-foreground" />}
           </span>
           {item.mixed && (
             <span
               className={cn(
                 "ms-auto line-clamp-1 text-end text-xs break-all text-muted-foreground",
-                shared ? "max-w-3/5 shrink-0" : "min-w-[5.5em] shrink-99",
+                shared || widthInEm(provider) <= 5.5
+                  ? "max-w-3/5 shrink-0"
+                  : "min-w-[5.5em] shrink-99",
                 sheet && "@max-sm/list:ms-0 @max-sm/list:max-w-full @max-sm/list:text-start",
               )}
             >
@@ -545,7 +556,6 @@ const Line = memo(function Line({
           )}
         </span>
         <span className="flex shrink-0 items-center gap-2 text-muted-foreground *:size-3.5">
-          {fast && <span>{m.fastMode === true && <ZapIcon className="size-full" />}</span>}
           {keys && <span>{!keyed && <KeyRoundIcon className="size-full" />}</span>}
           <span>{vision && <ImageIcon className="size-full" />}</span>
           <Tick on={current} />
@@ -599,7 +609,7 @@ const Line = memo(function Line({
       style={{ top, height }}
       className={cn(
         "absolute inset-x-0 flex cursor-default items-center gap-2 rounded-md px-2.5 text-sm select-none",
-        active && "bg-accent",
+        active && "bg-accent text-accent-foreground",
         disabled && "opacity-50",
       )}
     >

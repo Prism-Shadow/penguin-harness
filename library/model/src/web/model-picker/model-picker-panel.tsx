@@ -54,6 +54,13 @@ import {
 import { MARK_TILE, PickerList, type PickerListHandle } from "./model-picker-list";
 import { ROW, type ModelPicker, type ModelPickerOptions } from "./use-model-picker";
 
+/**
+ * The left side's ground and the quiet text on it: the sidebar's, one step darker than the list. In
+ * dark a popup lies two planes above the sidebar, so there it is halfway between them.
+ */
+const GROUND =
+  "bg-[light-dark(var(--sidebar),color-mix(in_oklab,var(--sidebar),var(--popover)))] [--muted-foreground:var(--sidebar-muted-foreground)]";
+
 export interface ModelPickerPanelProps extends Omit<
   ModelPickerOptions,
   "projectId" | "purpose" | "models"
@@ -208,7 +215,9 @@ export function ModelPickerPanel({
   const total = countOf(catalog.groups);
   const manageWord = (
     <>
-      <Settings2Icon />
+      <span className="grid size-4.5 shrink-0 place-items-center">
+        <Settings2Icon />
+      </span>
       {S.modelPicker.manage}
     </>
   );
@@ -267,7 +276,7 @@ export function ModelPickerPanel({
             ? "grid-rows-[minmax(0,1fr)_auto]"
             : sheet
               ? "grid-rows-[auto_minmax(0,1fr)_auto]"
-              : "grid-cols-[calc(var(--spacing)*46)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]",
+              : "grid-cols-[max(calc(var(--spacing)*46),11.5rem)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto]",
         )}
       >
         {!solo && (
@@ -279,7 +288,8 @@ export function ModelPickerPanel({
             aria-orientation={sheet ? "horizontal" : "vertical"}
             onKeyDown={onRailKey}
             className={cn(
-              "flex bg-sidebar p-1.5 [--scroll-fade-size:--spacing(6)]",
+              GROUND,
+              "flex p-1.5 [--scroll-fade-size:--spacing(6)]",
               sheet
                 ? "no-scrollbar gap-1 overflow-x-auto overscroll-x-contain border-b scroll-fade-x"
                 : "no-scrollbar min-h-0 flex-col gap-px overflow-y-auto overscroll-contain border-e scroll-fade-y",
@@ -343,7 +353,7 @@ export function ModelPickerPanel({
         ) : null}
         {!solo && !sheet && (manage || foot) ? (
           <Fragment>
-            <div className={"flex items-center border-e border-t bg-sidebar px-1.5"}>
+            <div className={cn(GROUND, "flex items-center border-e border-t px-1.5")}>
               {manage && (
                 <Button
                   variant="ghost"
@@ -402,6 +412,8 @@ function RailEntry({
       onClick={onChoose}
       className={cn(
         "h-auto min-h-8 shrink-0 justify-start rounded-md px-2.5 text-start font-normal",
+        // Inside its edge: the row it stands in scrolls and would cut a ring around it.
+        "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0 focus-visible:ring-inset",
         sheet ? "gap-1.5" : "w-full gap-2 whitespace-normal",
         // Lit on a darker ground, as the sidebar's current row is.
         chosen

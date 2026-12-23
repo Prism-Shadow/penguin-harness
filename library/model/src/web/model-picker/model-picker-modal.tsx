@@ -35,7 +35,11 @@ function onNarrow(changed: () => void) {
 }
 
 /** The popup's width, and its height as it opened: never more than there is room for. */
-const widthOf = (picker: ModelPicker) => (picker.solo || !picker.catalog.keyed ? "w-96" : "w-140");
+const widthOf = (picker: ModelPicker) =>
+  // The names keep their size where a theme packs closer.
+  picker.solo || !picker.catalog.keyed
+    ? "w-[max(calc(var(--spacing)*96),24rem)]"
+    : "w-[max(calc(var(--spacing)*140),35rem)]";
 const heightOf = (picker: ModelPicker, layout: "popup" | "sheet", around: number, room: string) =>
   picker.settled === null || !picker.catalog.keyed
     ? undefined
