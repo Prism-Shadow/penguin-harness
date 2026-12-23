@@ -151,6 +151,20 @@ describe("bringIntoView", () => {
     expect(waiting()).toBe(0);
   });
 
+  it("has the list's place kept before it measures, each time it scrolls", () => {
+    const { list, item, running, frame } = inFolder();
+    // What the folder has grown by above the view, made up for.
+    const keep = vi.fn(() => (list.scrollTop += 100));
+    running.height = 0.5;
+    bringIntoView(() => item, never, { keep });
+    frame(16);
+    expect(list.scrollTop).toBe(100 + (PLACE - 100) / 2);
+    running.height = null;
+    frame(32);
+    expect(keep).toHaveBeenCalledTimes(2);
+    expect(list.scrollTop).toBe(PLACE);
+  });
+
   it("is over at once in an open folder, whatever else runs in it", () => {
     const { list, item, frame, waiting } = inFolder();
     bringIntoView(() => item, never);
@@ -173,7 +187,7 @@ describe("bringIntoView", () => {
     bringIntoView(
       () => item,
       () => false,
-      true,
+      { arriving: true },
     );
     expect(list.scrollTop).toBeGreaterThan(0);
   });
@@ -200,7 +214,7 @@ describe("bringIntoView", () => {
     bringIntoView(
       () => item,
       () => false,
-      true,
+      { arriving: true },
     );
     expect(list.scrollTop).toBe(0);
     expect(observe, "not the row, which is skipped a frame longer").toHaveBeenCalledWith(rows);

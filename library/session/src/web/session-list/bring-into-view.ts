@@ -25,12 +25,14 @@ export function leastScroll(
  * holds it, such as the phone's drawer on its way in.
  *
  * `arriving`: the list is new, or folded away as this begins: it is seen in its place from its first
- * frame on the screen, be it this one or a later one.
+ * frame on the screen, be it this one or a later one. `keep` makes up for what the list has grown by
+ * (hold-place.ts). It comes before each scroll: a folder that opens in one frame, as without motion,
+ * would else be made up for from the place the list was scrolled to, and pull it past the row.
  */
 export function bringIntoView(
   find: () => HTMLElement | null,
   stop: () => boolean,
-  arriving = false,
+  { arriving = false, keep }: { arriving?: boolean; keep?: () => void } = {},
 ): void {
   const until = performance.now() + LONGEST_MS;
   /** The share of the way that is behind the list. */
@@ -44,8 +46,11 @@ export function bringIntoView(
       : null;
     if (row && list) {
       const open = openShare(row);
-      // Of what is left: the folder may be too short yet for the list to have come all the way.
-      if (open > behind) show(row, list, (open - behind) / (1 - behind));
+      if (open > behind) {
+        keep?.();
+        // Of what is left: the folder may be too short yet for the list to have come all the way.
+        show(row, list, (open - behind) / (1 - behind));
+      }
       behind = Math.max(behind, open);
       if (behind === 1) return;
     }
