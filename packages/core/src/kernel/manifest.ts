@@ -99,6 +99,20 @@ export function ifaceKey(moduleName: string, ref: string): string {
   return ref.includes("#") ? ref : `${moduleName}#${ref}`;
 }
 
+/**
+ * Human demangled display form of a wire key (`<namespace>#<Name>`):
+ * - `penguin#Db` → `penguin::Db`
+ * - `penguin.server#ProjectMachines` → `penguin::server::ProjectMachines`
+ * - `@acme/git#Repo` → `@acme/git::Repo`
+ */
+export function formatIfaceKey(key: string): string {
+  const hash = key.indexOf("#");
+  if (hash <= 0 || hash === key.length - 1) return key;
+  const ns = key.slice(0, hash);
+  const displayNs = ns === "penguin.server" ? "penguin::server" : ns;
+  return `${displayNs}::${key.slice(hash + 1)}`;
+}
+
 /** `<module>.<slot>` → its two halves. */
 export function splitSlotKey(key: string): { module: string; slot: string } | null {
   const at = key.lastIndexOf(".");

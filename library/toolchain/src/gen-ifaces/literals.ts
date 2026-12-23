@@ -55,37 +55,6 @@ export function hasInterfaceDecorator(tsMod: Ts, d: ts.Node): boolean {
  * on a class that declares its own abstract members, or `extends Interface<…>()` for
  * an interface that IS an existing type (see core kernel/markers.ts).
  */
-/** An explicit key pins the table key: `@Interface("<pkg>#<Name>")` on the class. */
-export function ifaceKeyOverrideOf(tsMod: Ts, d: ts.Node): string | null {
-  if (!tsMod.canHaveDecorators(d)) return null;
-  for (const dec of tsMod.getDecorators?.(d) ?? []) {
-    if (
-      tsMod.isCallExpression(dec.expression) &&
-      tsMod.isIdentifier(dec.expression.expression) &&
-      dec.expression.expression.text === "Interface" &&
-      dec.expression.arguments.length > 0 &&
-      tsMod.isStringLiteral(dec.expression.arguments[0]!) &&
-      dec.expression.arguments[0]!.text
-    ) {
-      return dec.expression.arguments[0]!.text;
-    }
-  }
-  return null;
-}
-
-/**
- * The explicit `@Interface("<pkg>#<Name>")` pin on a symbol, read from the symbol's own
- * declarations when the key chain needs it.
- */
-export function explicitKeyOf(tsMod: Ts, symbol: ts.Symbol): string | null {
-  for (const d of symbol.declarations ?? []) {
-    if (tsMod.isClassDeclaration(d)) {
-      const key = ifaceKeyOverrideOf(tsMod, d);
-      if (key) return key;
-    }
-  }
-  return null;
-}
 
 export function isInterfaceClassDecl(tsMod: Ts, d: ts.Node): boolean {
   return (
@@ -116,6 +85,12 @@ export function checkDecoratedInterface(
 ): void {
   if (!tsMod.isClassDeclaration(d) || !hasInterfaceDecorator(tsMod, d)) return;
   const name = d.name?.text ?? "?";
+  const ifaceCall = decoratorCall(tsMod, d, "Interface");
+  if (ifaceCall && ifaceCall.arguments.length > 0) {
+    errors.push(
+      `${file}: @Interface() ${name}: per-interface namespace/key annotations are not allowed`,
+    );
+  }
   const abstract = (d.modifiers ?? []).some((m) => m.kind === tsMod.SyntaxKind.AbstractKeyword);
   if (!abstract) errors.push(`${file}: @Interface() ${name}: must be an abstract class`);
   if ((d.heritageClauses ?? []).length > 0) {

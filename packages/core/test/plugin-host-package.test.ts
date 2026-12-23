@@ -245,4 +245,39 @@ console.log(JSON.stringify({ loaded: true, names: [own, carried] }));
     );
     expect(run(program)).toEqual({ loaded: true, names: ["humanizer", "goal,humanizer"] });
   });
+
+  it("shares built ESM export identity and singleton state between leaf subpaths, root barrel, and bundled host", () => {
+    const distDir = path.resolve(import.meta.dirname, "../dist");
+    const named = path.join(scratch, "leaf-host");
+    fs.mkdirSync(named, { recursive: true });
+    fs.writeFileSync(
+      path.join(named, "package.json"),
+      JSON.stringify({ name: "leaf-embedder", dependencies: { "@penguinharness/goal": "*" } }),
+    );
+    GOAL_PLUGIN(path.join(named, "node_modules", "@penguinharness", "goal"));
+
+    const probe = path.join(scratch, "leaf-singleton-probe.mjs");
+    fs.writeFileSync(
+      probe,
+      `import assert from "node:assert/strict";
+import * as root from ${JSON.stringify(pathToFileURL(path.join(distDir, "index.js")).href)};
+import * as host from ${JSON.stringify(pathToFileURL(path.join(distDir, "plugin/host.js")).href)};
+import * as atomic from ${JSON.stringify(pathToFileURL(path.join(distDir, "internal/atomic-write.js")).href)};
+import * as ver from ${JSON.stringify(pathToFileURL(path.join(distDir, "internal/version.js")).href)};
+import * as bundled from ${JSON.stringify(pathToFileURL(bundle).href)};
+
+assert.strictEqual(host.useInstalledPluginPrefix, root.useInstalledPluginPrefix);
+assert.strictEqual(host.useLibraryHost, root.useLibraryHost);
+assert.strictEqual(host.usePushedPluginLibrary, root.usePushedPluginLibrary);
+assert.strictEqual(host.usePreinstallExclusions, root.usePreinstallExclusions);
+assert.strictEqual(host.loadLibraryPlugins, root.loadLibraryPlugins);
+assert.strictEqual(atomic.atomicWriteStream, root.atomicWriteStream);
+assert.strictEqual(ver.userAgent, root.userAgent);
+
+bundled.useLibraryHost(${JSON.stringify(named)});
+console.log(JSON.stringify({ loaded: true, names: root.loadLibraryPlugins().map((p) => p.name) }));
+`,
+    );
+    expect(run(probe)).toEqual({ loaded: true, names: ["goal"] });
+  });
 });
