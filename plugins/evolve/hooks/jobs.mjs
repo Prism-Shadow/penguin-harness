@@ -15,6 +15,7 @@ import {
   writeText,
 } from "./files.mjs";
 import { readLesson } from "./lesson.mjs";
+import { READBACK, readBack } from "./readback.mjs";
 import { readAgreed, readConclusions, readStandard, standardSheet } from "./key.mjs";
 import { checkList, readCriteria } from "./score.mjs";
 import {
@@ -30,7 +31,7 @@ import {
 const PASSED = "passed.json";
 /** Written once the first part of a job in two parts is in: what waited is in the folder now. */
 const OPENED = "opened.json";
-const OWN_FILES = new Set([PASSED, OPENED, "job.json", "check", "check.cmd", "BRIEF.md"]);
+const OWN_FILES = new Set([PASSED, OPENED, READBACK, "job.json", "check", "check.cmd", "BRIEF.md"]);
 
 /** Creates a job folder; `write(dir, check)` lays its inputs down and returns the brief. */
 export function createJob(jobsDir, id, spec, write) {
@@ -605,9 +606,22 @@ function readResult(dir) {
 
 const resultHash = (dir) => hashTree(dir, (rel) => OWN_FILES.has(rel));
 
+/** The verdicts of a reviewer or a judge, each with its reason, for him to read once more. */
+const givenVerdicts = ({ verdicts, why }) =>
+  Object.entries(why ?? {}).flatMap(([id, reason]) =>
+    typeof reason === "string"
+      ? [{ id, holds: verdicts[id], why: reason }]
+      : Object.entries(reason).map(([label, text]) => ({
+          id: `${label}, ${id}`,
+          holds: verdicts[label][id],
+          why: text,
+        })),
+  );
+
 /** Marks a result as passed, or says what is missing. */
 function pass(dir) {
-  const { errors } = readResult(dir);
+  const { errors: missing, result } = readResult(dir);
+  const errors = missing ?? (result.verdicts ? readBack(dir, givenVerdicts(result)) : null);
   if (errors) {
     fs.rmSync(path.join(dir, PASSED), { force: true });
     return errors;

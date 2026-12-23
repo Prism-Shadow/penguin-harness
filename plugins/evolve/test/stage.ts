@@ -110,6 +110,8 @@ export interface Script {
   lesson?: { meta: Record<string, unknown>; text: string };
   /** Files an answer comes with, by who wrote it and how many came before. */
   files?: (kind: string, nth: number) => Record<string, string>;
+  /** Judges who first set the verdict on this check against their own reason; what they are told then. */
+  slips?: { check: string; told: string[] };
   /** Runs before the default behaviour; returning true replaces it. */
   act?: (job: Job, stage: Stage) => boolean | void;
 }
@@ -351,9 +353,16 @@ export class Stage {
         sheet.ranking = letters.sort((a, b) => worth(b) - worth(a));
       }
       for (const row of Object.values<any>(sheet.checks)) row.why = "compared";
-      write(file, JSON.stringify(sheet));
+      const meant = JSON.stringify(sheet);
+      if (script.slips) {
+        const row = sheet.checks[script.slips.check];
+        for (const letter of letters) row[letter] = !row[letter];
+        write(file, JSON.stringify(sheet));
+        script.slips.told.push(this.check(dir).text);
+      }
+      write(file, meant);
     }
-    this.check(dir);
+    this.finish(dir);
   }
 
   /** What an expert would still change: something that matters until the last level is reached. */
@@ -407,6 +416,11 @@ export class Stage {
 
   private qualityOf(dir: string) {
     return Number(/quality (\d+)/.exec(read(path.join(dir, "answer.md"))!)![1]);
+  }
+
+  /** Runs the command until it takes the result, or asks for something that is not there. */
+  private finish(dir: string) {
+    if (this.check(dir).text.includes("Read your verdicts back once")) this.check(dir);
   }
 
   /** The command a brief ends with. */

@@ -839,6 +839,16 @@ describe("the key conclusion of a result that cannot be run", () => {
   });
 });
 
+describe("a judge who sets a verdict against his own reason", () => {
+  it("reads both side by side once, and what he corrects counts", () => {
+    const told: string[] = [];
+    const report = stage.session().evolve(TASK, { ...BETTER, slips: { check: "3a", told } });
+    expect(told[0]).toMatch(/do NOT hold:[^]*[AB], 3a: compared[^]*these hold:/);
+    expect(prop(report, "outcome")).toBe("improved");
+    expect(total(report)).toEqual([67, 83]);
+  });
+});
+
 describe("a fact nobody could check", () => {
   const PAGE = "https://law.example/rule-12";
   /** A first result that is fine, whose reviewers say where they have their facts from. */
