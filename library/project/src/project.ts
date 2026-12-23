@@ -85,6 +85,7 @@ import type {
   SessionTitleEvent,
   SessionStateEvent,
   SessionBackgroundEvent,
+  SessionUnsavedEvent,
   SessionApprovalsEvent,
   ProjectSummary,
 } from "@prismshadow/penguin-library-session";
@@ -260,9 +261,14 @@ export type ServerEvent =
   | SessionTitleEvent
   | SessionStateEvent
   | SessionBackgroundEvent
+  | SessionUnsavedEvent
   | SessionApprovalsEvent
   /** Last-Event-ID has been evicted from the buffer: the frontend should re-fetch the history endpoint before continuing to consume this connection. */
-  | { type: "resync_required" }
+  | {
+      type: "resync_required";
+      /** Records the disk had refused are in the Trace now, maybe far back: no part of a history read before is whole, and all of it is to be read again. */
+      filled?: true;
+    }
   /**
    * The Project's model credentials changed (PUT /models): cached runtimes have been
    * invalidated server-side, so an auth-dead Session can continue — the frontend clears

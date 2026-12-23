@@ -3,8 +3,11 @@ import { hasNativeRO } from "./env"
 
 const useIsomorphicLayoutEffect = typeof window === "undefined" ? React.useEffect : React.useLayoutEffect
 
+// `data-one-row` puts a close button that stands in the corner back into the row, so the row measures
+// the same in either layout and the decision can't swing.
 function applyOneRowStyle(el: HTMLElement): string | null {
   const saved = el.getAttribute("style")
+  el.dataset.oneRow = ""
   el.style.setProperty("width", "max-content", "important")
   el.style.setProperty("max-width", "none", "important")
   el.style.setProperty("flex-wrap", "nowrap", "important")
@@ -12,6 +15,7 @@ function applyOneRowStyle(el: HTMLElement): string | null {
 }
 
 function restoreStyle(el: HTMLElement, saved: string | null) {
+  delete el.dataset.oneRow
   if (saved === null) el.removeAttribute("style")
   else el.setAttribute("style", saved)
 }
@@ -143,6 +147,7 @@ function runStackBatch(jobs: Iterable<StackJob>) {
   // Phase 4: commit all dataset mutations together.
   for (const item of active) {
     const { container } = item.job
+    if (container.dataset.close === "alone") item.stacked = false
     if (item.stacked !== ("stacked" in container.dataset)) {
       if (item.stacked) container.dataset.stacked = ""
       else delete container.dataset.stacked
@@ -178,6 +183,7 @@ function getSharedStackRO(): ResizeObserver {
  * container's content width; neither depends on the current state, so it cannot oscillate.
  * With `title` (a selector for the title, a child of the container), they also stack when the title
  * would not sit on one line beside them (a leading icon's column counted), so no word wraps alone.
+ * A close button by itself (AlertAction's `data-close="alone"`) never stacks.
  */
 function useStackWhenWide(ref: React.RefObject<HTMLElement | null>, { title }: { title?: string } = {}) {
   useIsomorphicLayoutEffect(() => {
@@ -201,6 +207,7 @@ function useStackWhenWide(ref: React.RefObject<HTMLElement | null>, { title }: {
           const iconColumn = icon ? icon.getBoundingClientRect().width + gap : 0
           stacked = oneRowWidth(titleEl) + gap + actionsWidth > room - iconColumn + 0.5
         }
+        if (container.dataset.close === "alone") stacked = false
         if (stacked !== ("stacked" in container.dataset)) {
           if (stacked) container.dataset.stacked = ""
           else delete container.dataset.stacked

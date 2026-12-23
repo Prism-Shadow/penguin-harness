@@ -366,7 +366,8 @@ async function callOverSocket(
     // repeated — it may have landed.
     if (err instanceof SocketTimeoutError) {
       if (retriesOverHttp(err, method, target !== null)) return null;
-      if (isReadMethod(method)) throw new ApiError(0, "machine_no_answer", S.errors.networkError);
+      const code = isReadMethod(method) ? "machine_no_answer" : "network_error";
+      throw new ApiError(0, code, S.errors.noAnswer);
     }
     // For other failures, only a closed or unavailable socket permits local read fallback.
     // A call refused on identity change or session revocation must not be reissued over HTTP.

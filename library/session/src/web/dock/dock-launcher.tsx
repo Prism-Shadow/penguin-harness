@@ -240,7 +240,7 @@ function FloatingLauncher({
       data-crowded={crowded ? "" : undefined}
       className="contents"
     >
-      <FloatingBall value={ball} onValueChange={onBallChange}>
+      <FloatingBall value={ball} onValueChange={onBallChange} showLabel={S.dock.launcherShow}>
         <DropdownMenu
           open={open}
           onOpenChange={(next, details) => {

@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:3ada32a74835 */}
+{/* en: sha256:45c18dd774b7 */}
 
 <ComponentPreview name="floating-ball-demo" />
 
@@ -54,10 +54,13 @@ FloatingBall
 | `defaultValue`  | `FloatingBallValue`                  | `{ side: "right", y: 0.75, tucked: false }` |
 | `onValueChange` | `(value: FloatingBallValue) => void` | -                                         |
 | `hideBelow`     | `number`                             | -                                         |
+| `showLabel`     | `string`                             | `"显示"`                                  |
 
 `FloatingBallValue` 是 `{ side: "left" | "right"; y: number; tucked: boolean }`，`y` 从 0（顶部）到 1（底部）。保存 `onValueChange` 给出的值，悬浮球就会留在用户放下的位置。
 
 `hideBelow` 是以像素计的宽度。区域比它窄时，悬浮球和把手都不渲染。用在悬浮控件会压住文字的窗格里。
+
+`showLabel` 是悬浮球收起后边缘把手的名称。写清它会显示什么，例如「显示快捷方式」：一个页面可以有不止一个悬浮球。
 
 ### FloatingBallTrigger
 

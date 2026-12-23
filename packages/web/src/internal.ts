@@ -54,6 +54,7 @@ export * from "./lib/card-open";
 export * from "./lib/chat-session";
 export * from "./lib/context";
 export * from "./lib/default-models-request";
+export * from "./lib/model-settings-request";
 export * from "./lib/defer-after-paint";
 export * from "./lib/desktop-renderer";
 export * from "./lib/dock-panel-empty";
@@ -105,6 +106,7 @@ export { useImagesSettled } from "./lib/use-images-settled";
 export * from "./lib/todo-dismissals";
 export * from "./lib/offer-undo";
 export * from "./lib/toast-api-error";
+export * from "./lib/server-reach";
 export * from "./lib/deletion-leftovers";
 export * from "./lib/tone";
 export * from "./lib/use-document-title";
@@ -240,7 +242,9 @@ export type { DockPanelBodyProps, DockPanelDefinition, PanelId } from "./lib/doc
 export {
   draftUploads,
   forgetDraftUploads,
+  adoptDraftUploads,
   hasDraftUploads,
+  draftUploadsWait,
   parkDraftUploads,
   passOnDraftUploads,
   takeUpDraftUploads,
@@ -314,6 +318,7 @@ export {
   usePageArrival,
   usePaneFocus,
 } from "./lib/page-focus";
+export { goAhead, useIsPageLeft, usePageSession } from "./lib/page-asked";
 export { PAGE_DRAG_TYPE, pageSessionId } from "./lib/page-layout";
 export type { OpenPage } from "./lib/page-layout";
 export * from "./lib/canvas-view";

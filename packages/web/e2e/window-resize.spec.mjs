@@ -88,15 +88,20 @@ const watch = (page, position) =>
     };
   }, position);
 
-/** Pulls the window from its size to `to` in steps of a few pixels, one a frame or so. */
+/** Pulls the window from its size to `to` in steps of a few pixels, each drawn before the next. */
 async function pull(page, to) {
   const from = page.viewportSize();
   const steps = Math.max(Math.abs(to.width - from.width), Math.abs(to.height - from.height)) / STEP;
-  for (let i = 1; i <= steps; i += 1)
+  for (let i = 1; i <= steps; i += 1) {
     await page.setViewportSize({
       width: Math.round(from.width + ((to.width - from.width) * i) / steps),
       height: Math.round(from.height + ((to.height - from.height) * i) / steps),
     });
+    // A busy machine would otherwise draw one frame for several steps.
+    await page.evaluate(
+      () => new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn))),
+    );
+  }
   await page.waitForTimeout(800);
 }
 

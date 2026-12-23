@@ -127,27 +127,37 @@ class Fold {
   }
 
   /**
-   * The keyboard's focus is in a part that is about to be hidden (the list, as the sidebar folds).
-   * It waits on the row itself, if the rail keeps that, or on the rail's way back to a
+   * The keyboard's focus is in a part that is about to be hidden. It goes on to the same control
+   * where the other state has it too (the foot's buttons). From the list, which only the open
+   * sidebar has, it waits on the row itself, if the rail keeps that, or on the rail's way back to a
    * conversation, and returns once the sidebar is open.
    */
   private passFocus(): void {
     const at = document.activeElement as HTMLElement | null;
-    if (!this.folded) {
-      if (this.kept !== null && at === this.kept) this.left?.focus({ preventScroll: true });
-      this.left = this.kept = null;
-      return;
-    }
-    const going = at?.closest('.pk-sidebar-container [data-only="open"]');
+    const back = this.folded ? null : this.left;
+    const waited = at !== null && at === this.kept;
+    if (!this.folded) this.left = this.kept = null;
+    if (back !== null && waited) return back.focus({ preventScroll: true });
+    const [hides, shows] = this.folded ? ["open", "rail"] : ["rail", "open"];
+    const going = at?.closest(`.pk-sidebar-container [data-only="${hides}"]`);
     if (!at || !going || !this.shell.contains(going)) return;
-    const row = at.closest('[data-sidebar="menu-item"]')?.querySelector(".sidebar-row");
-    const next = (
-      row && !going.contains(row)
-        ? row
-        : this.shell.querySelector('.pk-sidebar-container [data-only="rail"] button')
-    ) as HTMLElement | null;
-    [this.left, this.kept] = [at, next];
-    next?.focus({ preventScroll: true });
+    const others = [
+      ...this.shell.querySelectorAll<HTMLElement>(
+        `.pk-sidebar-container [data-only="${shows}"] button`,
+      ),
+    ];
+    const name = at.getAttribute("aria-label");
+    const row = at
+      .closest('[data-sidebar="menu-item"]')
+      ?.querySelector<HTMLElement>(".sidebar-row");
+    const next =
+      (row && !going.contains(row) ? row : undefined) ??
+      others.find((other) => name !== null && other.getAttribute("aria-label") === name) ??
+      others.find((other) => other.hasAttribute("data-active")) ??
+      others[0];
+    if (next === undefined) return;
+    if (this.folded) [this.left, this.kept] = [at, next];
+    next.focus({ preventScroll: true });
   }
 
   /** Everything is where it belongs. */

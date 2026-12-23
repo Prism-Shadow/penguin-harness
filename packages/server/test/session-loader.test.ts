@@ -2,7 +2,8 @@
  * Integration tests for createCoreSessionLoader (#3/#13): failures recovering a
  * historical Session (Workspace deleted / Model removed from config / Trace
  * missing session_meta) all collapse into HttpError(409, session_unrecoverable),
- * preserving the original core message instead of bubbling up as a 500. A Session rebuilt
+ * preserving the original core message instead of bubbling up as a 500, and saying in its
+ * details what is wrong with a Workspace that can't be reached. A Session rebuilt
  * without a Trace keeps its row's id, and records the source this process knows, else the one
  * its row stands for (`company` on the organization runtime's `org` row, `api` on the Agent
  * API's `api` row), else core's default.
@@ -78,6 +79,7 @@ describe("session-loader", () => {
     expect(err).toBeInstanceOf(HttpError);
     expect((err as HttpError).status).toBe(409);
     expect((err as HttpError).code).toBe("session_unrecoverable");
+    expect((err as HttpError).details).toEqual({ workspaceTrouble: "missing" });
     expect((err as HttpError).message).toContain("Workspace no longer exists");
   });
 
@@ -102,6 +104,7 @@ describe("session-loader", () => {
     expect(err).toBeInstanceOf(HttpError);
     expect((err as HttpError).status).toBe(409);
     expect((err as HttpError).code).toBe("workspace_missing");
+    expect((err as HttpError).details).toEqual({ workspaceTrouble: "missing" });
   });
 
   it("self-heal rebuild keeps the row's id and re-records a registry-known source in the fresh session_meta; an unknown one is company on an org row, api on an api row, user on any other", async () => {

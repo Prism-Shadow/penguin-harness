@@ -20,6 +20,7 @@ import { KeptBackToggle } from "../dock-toggles";
 import { HistoryLoading } from "../history-loading";
 import { RequestFailureDialog } from "../request-failure-dialog";
 import { MachineRestartNotice } from "../machine-restart-notice";
+import { UnsavedNotice } from "../unsaved-notice";
 import {
   ChatDockArea,
   DockCoverProvider,
@@ -31,6 +32,7 @@ import {
 import { ChatDockProvider } from "../session/main-dock-context";
 import {
   ConversationCitedFiles,
+  ModelPickerModal,
   PathCapsulesProvider,
 } from "@prismshadow/penguin-web/internal-hub";
 import { ArchivedSessionStub } from "../archived-session-stub";
@@ -84,6 +86,7 @@ const MainChatStream = memo(function MainChatStream({
       onLoad: onLoadOlder,
       transfer: stream.transfer,
       beyondTail: stream.older.beyondTail,
+      rereads: stream.older.rereads,
       held: stream.older.held,
     }),
     [
@@ -95,6 +98,7 @@ const MainChatStream = memo(function MainChatStream({
       onLoadOlder,
       stream.transfer,
       stream.older.beyondTail,
+      stream.older.rereads,
       stream.older.held,
     ],
   );
@@ -152,6 +156,9 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     repliesReady,
     failureShown,
     setFailureShown,
+    modelAsked,
+    setModelAsked,
+    onPickSessionModel,
     activeModelRef,
     outline,
     streamScrollRef,
@@ -171,6 +178,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     chatDock,
     emptyChat,
     input,
+    folderNotice,
   } = scope;
   const showDocks = scope.hostsAppPanel || (archivedRow === null && routeOutcome !== "deleted");
   // A conversation whose machine is out of reach (or was, and is being read afresh): its
@@ -333,12 +341,29 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                             active={scope.paneFocused}
                           />
                           <RequestFailureDialog
-                            failure={failureShown}
+                            failure={failureShown?.failure ?? null}
+                            press={failureShown?.press ?? null}
                             sessionId={selected?.sessionId ?? null}
                             sessionModel={activeModelRef}
                             workspace={selected?.workspace ?? null}
                             onClose={() => setFailureShown(null)}
                           />
+                          {models !== null && (
+                            <ModelPickerModal
+                              open={modelAsked}
+                              onClose={() => setModelAsked(false)}
+                              title={S.chat.chooseModel}
+                              models={models.models}
+                              value={activeModelRef}
+                              {...(models.defaultModel !== undefined
+                                ? { defaultModel: models.defaultModel }
+                                : {})}
+                              onPick={({ provider, modelId }) => {
+                                setModelAsked(false);
+                                onPickSessionModel({ provider, modelId }, true);
+                              }}
+                            />
+                          )}
                         </Arrival>
                       </Activity>
                       {/* The input box waits for nothing: it stands while the messages load, when
@@ -358,7 +383,11 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           {!draft && pageMachineId !== null && (
                             <MachineRestartNotice machineId={pageMachineId} />
                           )}
+                          {!draft && selected?.unsaved && (
+                            <UnsavedNotice unsaved={selected.unsaved} />
+                          )}
                           {stream.goal && <GoalStatusBanner goal={stream.goal} />}
+                          {folderNotice}
                           {input}
                         </ComposerFooter>
                       </Arrival>

@@ -208,17 +208,25 @@ test.describe("search palette", () => {
 
   test("a late answer joins below the lit row, which Enter opens", async ({ page }) => {
     // The file's name starts with the word, so it would come first; its answer is held back.
+    // It is a plain request, which the next keystroke can end.
     let land;
     const held = new Promise((done) => (land = done));
+    let searches = 0;
     await page.route(/\/search\?workspace=/, async (route) => {
+      searches += 1;
+      const response = await route.fetch();
       await held;
-      await route.continue();
+      await route.fulfill({ response });
     });
+    await page.reload();
+    await expect(page.getByText("Plan the spring regatta").first()).toBeVisible();
     await openPalette(page);
     await field(page).pressSequentially("harbour");
     const lit = row(page, "Chart the northern harbour");
     await expect(lit).toHaveAttribute("aria-selected", "true");
     const { y } = await lit.boundingBox();
+    await expect.poll(() => searches).toBeGreaterThan(0);
+    await expect(row(page, "harbour-map.ts")).toHaveCount(0);
     land();
     await expect(row(page, "harbour-map.ts")).toBeVisible();
     await expect(lit).toHaveAttribute("aria-selected", "true");
@@ -464,14 +472,20 @@ test.describe("search palette", () => {
         });
         expect(text, `${lang}, tab ${i}`).toBeLessThanOrEqual(room);
         const strip = panel(page).locator("[data-palette-foot] [role=group]").locator("..");
-        const goesOn = await strip.evaluate((e) => ({
-          left: e.scrollLeft > 1,
-          right: e.scrollLeft < e.scrollWidth - e.clientWidth - 1,
-          faded: ["s", "e"].map(
-            (side) => parseFloat(e.style.getPropertyValue(`--_sf-${side}`) || "0") > 0,
-          ),
-        }));
-        expect(goesOn.faded, `${lang}, tab ${i}`).toEqual([goesOn.left, goesOn.right]);
+        // The strip is measured once it is on screen, a moment after the panel.
+        await expect
+          .poll(
+            () =>
+              strip.evaluate((e) => {
+                const goesOn = [e.scrollLeft > 1, e.scrollLeft < e.scrollWidth - e.clientWidth - 1];
+                return ["s", "e"].every(
+                  (side, at) =>
+                    parseFloat(e.style.getPropertyValue(`--_sf-${side}`) || "0") > 0 === goesOn[at],
+                );
+              }),
+            `${lang}, tab ${i}: each end that goes on is faded, and no other`,
+          )
+          .toBe(true);
         const was = await pressedTab(page).textContent();
         await page.keyboard.press("Tab");
         await expect(pressedTab(page)).not.toHaveText(was);

@@ -329,7 +329,12 @@ import {
   type ModalityPrices,
 } from "./model-modality-prices";
 import { cardPriceNote, cardPriceText } from "./card-price";
-import { CONNECT_PARAM, GROUP_PARAM } from "../connect-link";
+import {
+  CONNECT_PARAM,
+  EDIT_MODEL_PARAM,
+  EDIT_PROVIDER_PARAM,
+  GROUP_PARAM,
+} from "../connect-link";
 import { ProviderSettingsDialog } from "./provider-settings-dialog";
 import { GroupSettingsControl } from "./group-settings-menu";
 import {
@@ -1342,6 +1347,19 @@ export function ModelsPage() {
     setSearchParams(next, { replace: true });
     if (isOwner && providerInfo(connectAsked)?.bridgeAuth !== undefined) setOauthFor(connectAsked);
   }, [connectAsked, rows, isOwner, searchParams, setSearchParams]);
+
+  // A failed request's way here: open on that model's dialog once, the same way.
+  const editProvider = searchParams.get(EDIT_PROVIDER_PARAM);
+  const editModel = searchParams.get(EDIT_MODEL_PARAM);
+  useEffect(() => {
+    if (editProvider === null || editModel === null || rows === null) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete(EDIT_PROVIDER_PARAM);
+    next.delete(EDIT_MODEL_PARAM);
+    setSearchParams(next, { replace: true });
+    setEditingMovedToCustom(false);
+    setEditing({ provider: editProvider, modelId: editModel });
+  }, [editProvider, editModel, rows, searchParams, setSearchParams]);
 
   // The model picker's 「配置密钥」: open on the provider's group, unfolded and in view, once.
   const groupAsked = searchParams.get(GROUP_PARAM);
@@ -3159,10 +3177,15 @@ export function ModelCard({
     yellow: "text-warning",
     red: "text-destructive",
   };
+  // For a word with a hover note: under the card's stretched title the pointer never reaches it and
+  // the note never shows. Positioned, and after the title in the card, it lies over it; a press
+  // there still opens the card.
+  const noted = { className: "relative cursor-default", onClick: onOpen };
   /** A reading with its hover note; the note is also spoken, after the reading. */
   const reading = (note: string, body: ReactNode, className = "") => (
     <Tooltip>
       <TooltipTrigger
+        {...noted}
         render={<span className={`flex shrink-0 items-center gap-1 text-xs ${className}`} />}
       >
         {body}
@@ -3268,7 +3291,7 @@ export function ModelCard({
             {tags.map((tag) =>
               tag.title !== undefined ? (
                 <Tooltip key={tag.key}>
-                  <TooltipTrigger render={<Badge variant={tagVariant(tag.tone)} />}>
+                  <TooltipTrigger {...noted} render={<Badge variant={tagVariant(tag.tone)} />}>
                     {tag.label}
                   </TooltipTrigger>
                   <TooltipContent>{tag.title}</TooltipContent>
@@ -3298,7 +3321,7 @@ export function ModelCard({
             {priced && (
               <MetaLineItem data-fact="price">
                 <Tooltip>
-                  <TooltipTrigger render={<span />}>
+                  <TooltipTrigger {...noted} render={<span />}>
                     {S.models.cardPrice(priceText("cacheWrite"), priceText("output"))}
                   </TooltipTrigger>
                   {/* The three buckets in full, then the modality prices where they add to it. */}
@@ -3321,7 +3344,9 @@ export function ModelCard({
                 keyStatusText(row, group)
               ) : (
                 <Tooltip>
-                  <TooltipTrigger render={<span />}>{keyStatusText(row, group)}</TooltipTrigger>
+                  <TooltipTrigger {...noted} render={<span />}>
+                    {keyStatusText(row, group)}
+                  </TooltipTrigger>
                   <TooltipContent>{keyNote}</TooltipContent>
                 </Tooltip>
               )}

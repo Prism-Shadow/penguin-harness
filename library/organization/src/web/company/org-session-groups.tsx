@@ -305,7 +305,7 @@ function DeskRow({
       ) : (
         // Right-click / press-and-hold open the row's menu.
         <RowContextMenu getItems={() => deskMenu(run)}>
-          <ContextMenuTrigger render={withHint(button)} />
+          {withHint(<ContextMenuTrigger render={button} />)}
         </RowContextMenu>
       )}
       <OpenOnly>
@@ -571,7 +571,8 @@ export function OrgSessionGroups({
       </FoldGroup>
       {tempRows.length > 0 && (
         <FoldGroup
-          label={S.company.sessionList.temporary(tempRows.length)}
+          label={S.company.sessionList.temporary}
+          count={tempRows.length}
           open={tempOpen}
           onOpenChange={setTempOpen}
           // One click, no confirmation: nothing is lost, each session stays one click away in
