@@ -223,6 +223,12 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     also: ["思考", "reasoning", "thinking"],
   },
   {
+    id: "send-shortcut",
+    category: "general",
+    label: (d) => d.settings.sendShortcut,
+    also: ["回车", "换行", "发送键", "快捷键", "enter", "return", "newline", "shortcut"],
+  },
+  {
     id: "tool-aliases",
     category: "general",
     label: (d) => d.settings.toolAliases,

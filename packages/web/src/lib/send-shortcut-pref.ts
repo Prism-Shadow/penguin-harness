@@ -1,4 +1,4 @@
-/** The settings dialog and every open composer share the account's send key. */
+/** The Settings page and every open message box share the account's send key. */
 import { createStore, useStore } from "zustand";
 import { subscribeAccountApplied, writeCached } from "./account-sync/cache";
 import { SEND_SHORTCUT_KEY } from "./account-sync/prefs";
@@ -32,9 +32,5 @@ export function setSendShortcut(next: SendShortcut): void {
 
 export function sendShortcutLabel(value: SendShortcut): string {
   if (value === "enter") return "Enter";
-  return currentPlatform() === "mac" ? "⌘+Enter" : "Ctrl+Enter";
-}
-
-export function newlineShortcutLabel(value: SendShortcut): string {
-  return value === "enter" ? "Shift+Enter" : "Enter";
+  return currentPlatform() === "mac" ? "⌘Enter" : "Ctrl+Enter";
 }

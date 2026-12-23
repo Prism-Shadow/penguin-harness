@@ -5,9 +5,9 @@
  * staged: the "+" menu, the text, the expand button, the microphone and the action button (the up
  * arrow, or Stop) in a row. Text that no longer fits, a line break, an attachment or a chip gives
  * the text the box's whole width and the controls a row under it; the content decides, never the
- * scroll position. Enter sends, Shift+Enter inserts a newline, pasted images are staged. The expand
- * button at the top right gives long writing the conversation's whole room; it, Escape and sending
- * put the box back.
+ * scroll position. Enter sends and Shift+Enter inserts a newline (Settings, "Send with", can give
+ * sending to ⌘Enter); pasted images are staged. The expand button at the top right gives long
+ * writing the conversation's whole room; it, Escape and sending put the box back.
  *
  * The row under it says where the message goes and what answers it: the parent's `details` (the
  * Agent, the folder, the machine), the permission (saved immediately on change), then the model
@@ -212,16 +212,19 @@ import {
   S,
   agentDisplayName,
   buildSkillsMessage,
+  currentPlatform,
   filesSettled,
   formatBytes,
   humanizeTokens,
   isImageFile,
   isLongPaste,
   isPhotoFile,
+  isSendShortcut,
   localizedShortText,
   longPasteFileName,
   onCommand,
   readPaste,
+  sendShortcutLabel,
   skillSlashItems,
   splitDroppedFiles,
   TEXT_ONLY_BOX,
@@ -231,6 +234,7 @@ import {
   usePageSession,
   useKeepCornerClear,
   useLocale,
+  useSendShortcut,
   rememberRecentModel,
   useProjectIfAny,
 } from "@prismshadow/penguin-web/internal";
@@ -2969,9 +2973,12 @@ export function ChatInput({
   const capturing = dictation.active || clipRecording.active;
 
   const { tall: tallDraft, onResizeKey } = useDraftHeight(textareaRef, text, resizableDraft);
+  const sendShortcut = useSendShortcut();
+  const sends = (e: KeyboardEvent<HTMLTextAreaElement>) =>
+    isSendShortcut(e.nativeEvent, sendShortcut, currentPlatform());
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (onResizeKey(e)) return;
-    if (capturing && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (capturing && sends(e)) {
       e.preventDefault();
       return;
     }
@@ -3035,7 +3042,7 @@ export function ChatInput({
       clearSwitchTarget();
       return;
     }
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+    if (sends(e)) {
       e.preventDefault();
       // Held since it opened this conversation from its row, it was never meant for the draft here.
       if (!e.repeat) void send();
@@ -4072,7 +4079,10 @@ export function ChatInput({
           <span role="status" data-slot="send-wait" className="sr-only">
             {onItsWay ? waitLabel : ""}
           </span>
-          <ToolbarTip label={actionLabel} {...(stopAction || onItsWay ? {} : { keys: "Enter" })}>
+          <ToolbarTip
+            label={actionLabel}
+            {...(stopAction || onItsWay ? {} : { keys: sendShortcutLabel(sendShortcut) })}
+          >
             <PromptInputSubmit
               status={stopAction ? "streaming" : "ready"}
               onStop={() => {
@@ -4125,6 +4135,7 @@ export function ChatInput({
       actionLabel,
       stopAction,
       actionDisabled,
+      sendShortcut,
       skillsOpen,
     ],
   );
@@ -4411,6 +4422,7 @@ export function ChatInput({
                       setCaret(e.currentTarget.selectionStart ?? 0);
                   }}
                   onKeyDown={onKeyDown}
+                  sends={sends}
                   onPaste={onPaste}
                 />
               </PromptInputBody>
