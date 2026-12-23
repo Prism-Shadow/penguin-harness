@@ -374,7 +374,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   /** The probe that failed got no answer about the Session at all, and why. */
   const [probeError, setProbeError] = useState<{ key: string; cause: unknown } | null>(null);
   const missing = probeKey !== null && probeMissingKey === probeKey;
-  const unanswered = probeKey !== null && probeError?.key === probeKey ? probeError : null;
+  const probeUnanswered = probeKey !== null && probeError?.key === probeKey ? probeError : null;
   const heldSession = useRef<SessionInfo | null>(null);
   heldSession.current = heldRouteSession(
     heldSession.current,
@@ -382,7 +382,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
     routeSessionId ?? null,
     deleted
       ? !isLeaving(routeSessionId)
-      : probeKey !== null && probeFailedKey === probeKey && unanswered === null,
+      : probeKey !== null && probeFailedKey === probeKey && probeUnanswered === null,
     projectId,
   );
   const routed = draft ? null : heldSession.current;
@@ -552,7 +552,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
     setProbeError,
     deleted,
     missing,
-    unanswered,
+    probeUnanswered,
     wasOpen,
     goneSessionId,
     /** A deletion sent the page to this conversation, not the person: its box waits for them. */

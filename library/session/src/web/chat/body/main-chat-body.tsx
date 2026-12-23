@@ -391,12 +391,12 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                       onNewChat={company.workMode === "company" ? null : scope.newChatWithTyped}
                       onOverview={() => navigate("/org")}
                     />
-                  ) : !sessionsLoading && scope.unanswered && scope.routeSessionId ? (
+                  ) : !sessionsLoading && scope.probeUnanswered && scope.routeSessionId ? (
                     <HistoryLoadFailed
                       projectId={projectId}
                       sessionId={scope.routeSessionId}
-                      error={apiErrorText(scope.unanswered.cause)}
-                      cause={scope.unanswered.cause}
+                      error={apiErrorText(scope.probeUnanswered.cause)}
+                      cause={scope.probeUnanswered.cause}
                       onRetry={scope.retryRoute}
                     />
                   ) : sessionsLoading || routeSessionPending ? (

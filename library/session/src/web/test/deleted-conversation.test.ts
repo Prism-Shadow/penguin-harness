@@ -6,9 +6,12 @@
  * - Deleted in another window: the page stays at its address and says that the conversation was
  *   deleted; what was typed is there to read, also after a reload, and nothing is sent.
  * - What was typed starts a new chat, unsent, and leaves the deleted conversation's draft.
+ * - A message whose answer never came was handed to another Agent, and began a conversation there:
+ *   the page of the deleted one stays all the same, with the words.
  * - With nothing typed, the page offers a new chat alone.
  * - Gone from the list and nobody said why: the page asks the server. Not there any more: the same
- *   page. Still there, or no answer: the conversation stays open.
+ *   page. Still there, or no answer: the conversation stays open. Opened while there is no answer,
+ *   the page says that it could not be loaded.
  * - Deleted in this window: the next conversation opens with its own draft, its box without the
  *   keyboard, and not a frame says that the conversation was deleted.
  * - A deletion the server refuses leaves the conversation as it was.
@@ -42,6 +45,7 @@ import {
 } from "@prismshadow/penguin-web/test-helpers/draft-world";
 import type { DraftWorld } from "@prismshadow/penguin-web/test-helpers/draft-world";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
+import { json } from "@prismshadow/penguin-web/test-helpers/fetch";
 import {
   loadDraft,
   saveDraft,
@@ -106,7 +110,12 @@ async function open(sessionId: string) {
 /** Two conversations of one Agent. The first was opened from the list. */
 beforeEach(async () => {
   localStorage.clear();
-  world = draftWorld();
+  world = draftWorld({
+    extra: ({ path }) =>
+      path === "/api/sessions/session-2/sent/k"
+        ? json({ taken: { sessionId: "session-2" }, keptMs: 3_600_000 })
+        : undefined,
+  });
   for (let i = 0; i < 2; i++) {
     await fetch(`/api/projects/${PROJECT_ID}/agents/${AGENT_ID}/sessions`, {
       method: "POST",
@@ -150,6 +159,18 @@ describe("a conversation that goes while it is open", () => {
     expect(world.tasks()).toHaveLength(0);
   });
 
+  it("stays when a message of it turns out to have begun another conversation", async () => {
+    await unmountAll();
+    const sending = { sentAt: "2026-12-23T10:00:00.000Z", text: TYPED, to: "session-2", key: "k" };
+    saveDraft(sessionDraftKey(USER, "session-1"), { id: "d", text: TYPED, sending });
+    await inOtherWindow("session-1");
+    await open("session-1");
+    await waitForMotion(() => kept() !== undefined);
+    await run(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(address()).toBe("/chat/session-1");
+    expect(kept()).toBe(TYPED);
+  });
+
   it("offers a new chat alone when nothing was typed", async () => {
     await run(() => inOtherWindow("session-1"));
     await waitForMotion(() => says(S.chat.sessionDeleted));
@@ -179,6 +200,15 @@ describe("a conversation that goes while it is open", () => {
     expect(address()).toBe("/chat/session-1");
     expect(box()!.value).toBe(TYPED);
     expect(says(S.chat.sessionDeleted)).toBe(false);
+  });
+
+  it("is not called deleted when it is opened and the server does not answer", async () => {
+    await unmountAll();
+    world.lose("session-1", "unanswered");
+    await open("session-1");
+    await waitForMotion(() => says(S.chat.historyLoadFailed));
+    expect(says(S.chat.sessionDeleted)).toBe(false);
+    expect(address()).toBe("/chat/session-1");
   });
 
   it("goes on to the next conversation when this window deletes it, without the keyboard", async () => {

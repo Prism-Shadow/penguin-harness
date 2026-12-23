@@ -99,7 +99,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     setProbeError,
     deleted,
     missing,
-    unanswered,
+    probeUnanswered,
     wasOpen,
     routed,
     selected,
@@ -508,7 +508,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     deleted,
     missing,
     wasOpen,
-    unanswered: unanswered !== null,
+    unanswered: probeUnanswered !== null,
   });
   /** Asks again after a lookup that got no answer. */
   const retryRoute = useCallback(() => {

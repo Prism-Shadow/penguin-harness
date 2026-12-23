@@ -87,7 +87,7 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     refuse: refuseDraft,
     loseAnswer: loseDraftAnswer,
     keyFor: messageKeyFor,
-    unanswered,
+    unanswered: lostMessage,
     isOpen: isDraftOpen,
     typed: typedText,
     keep: keepTyped,
@@ -95,6 +95,8 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
   } = useSessionDraft(
     scope.scopedHost?.isolatedDraft ? null : (selected?.sessionId ?? scope.goneSessionId),
   );
+  // The page of a conversation that has gone stays, wherever a message of it may have arrived.
+  const unanswered = selected ? lostMessage : null;
 
   // The rendered transcript: backfilled older windows (frozen items, negative ids) ahead
   // of the live tail model's items. Keyed on the prefix's identity as well as the stream

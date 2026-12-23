@@ -14,6 +14,7 @@ import { sameModelRef, turnPricing } from "@prismshadow/penguin-web/internal-hub
 import type { StreamRenderContext } from "../message-stream";
 import type { ForkTarget } from "../task-stats-line";
 import type { RequestFailure } from "../request-failure-report";
+import { chatDrafts } from "../chat-drafts";
 import { findForkPosition } from "../fork-position";
 import { prepareNewChatDraft, prepareNewChatWithText } from "../new-chat";
 import type { StoppedMessage } from "../stopped-turn";
@@ -48,7 +49,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     onStop,
     onRetry,
     composerRef,
-    discardSessionDraft,
+    goneSessionId,
     a2uiActions,
     onApprove,
     onSendToBackground,
@@ -70,10 +71,10 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     (text: string) => {
       if (!text) return newChat();
       if (user && projectId) prepareNewChatWithText(user.userId, projectId, text);
-      discardSessionDraft();
+      if (user && goneSessionId) chatDrafts.forgetSession(user.userId, goneSessionId);
       navigate(`/chat/${DRAFT_SESSION_ID}`);
     },
-    [user, projectId, navigate, newChat, discardSessionDraft],
+    [user, projectId, navigate, newChat, goneSessionId],
   );
 
   // "Edit" on a stopped run's marker: the message that opened the run goes back to the
