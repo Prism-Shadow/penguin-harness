@@ -429,12 +429,13 @@ test("a card turns into the next one where the grid has another column, and none
   const walk = (turnAt) =>
     page.evaluate(async (turnAt) => {
       const grid = document.querySelector('[data-slot="destination-grid"]');
+      // A card, and its copy in the card that is taking its place.
       const cards = () =>
-        [...grid.querySelectorAll("li")]
+        [...grid.querySelectorAll(".pk-destination-card")]
           .map((el) => ({
-            name: el.textContent.trim(),
-            seen: Number(getComputedStyle(el).opacity),
-            at: el.firstElementChild.getBoundingClientRect(),
+            name: el.querySelector(".pk-destination-card-title").textContent.trim(),
+            seen: getComputedStyle(el).opacity * getComputedStyle(el.closest("li")).opacity,
+            at: el.getBoundingClientRect(),
           }))
           .filter(({ seen, at }) => seen > 0.02 && at.left < innerWidth);
       const all = new Set(cards().map(({ name }) => name));

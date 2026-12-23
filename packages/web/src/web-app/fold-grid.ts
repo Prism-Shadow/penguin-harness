@@ -4,8 +4,9 @@
  * Cards then change their row. Carried from where they stood they would fly over each other. So it
  * is the grid's cells that are carried, each as its column goes and none over another, and where
  * another card stands in a cell now, the one there turns into it: a copy of the card that stood
- * there fades away on top of it. A card in a cell of its own that is new fades in, the copy of one
- * whose cell is gone fades out. So does the line under the grid, which goes up or down by a row.
+ * there fades away on top of it. It lies in that card, so it moves and grows with it and costs a
+ * frame nothing of its own. A card in a cell of its own that is new fades in, the copy of one whose
+ * cell is gone fades out. So does the line under the grid, which goes up or down by a row.
  */
 /** Where a part stood: its box and, for a part that holds text, where the text begins. */
 export interface Place {
@@ -117,7 +118,8 @@ export function regrid(
   placeOf: (el: HTMLElement) => Place,
   { columns, seen }: Grids,
 ): { copies: HTMLElement[]; fades: Fade[] } {
-  const made: HTMLElement[] = [];
+  /** The copies, each with what it goes into. That is once all are made, so none is copied itself. */
+  const made = new Map<HTMLElement, Element>();
   const fades: Fade[] = [];
   for (const grid of root.querySelectorAll<HTMLElement>(GRIDS)) {
     if (!before.has(grid)) continue;
@@ -128,27 +130,36 @@ export function regrid(
     const [old, cells] = [cellsOf(was, columns.get(grid)!), cellsOf(now, columnsOf(grid))];
     if (old.columns === cells.columns || !old.even || !cells.even) continue;
     const origin = placeOf(grid);
-    /** The copy of what stood at `from`, laid out at `to`, where its cell is now. */
-    const copy = (el: HTMLElement, from: Place, to: { x: number; y: number }, width?: number) => {
+    const copyOf = (el: Element, into: Element, style: Partial<CSSStyleDeclaration>) => {
       const left = el.cloneNode(true) as HTMLElement;
-      // It has the width of the cells now, so its card grows or shrinks as the one under it does.
-      const card = before.get(el.firstElementChild as HTMLElement);
-      if (card !== undefined) before.set(left.firstElementChild as HTMLElement, card);
       for (const named of [left, ...left.querySelectorAll("[id]")]) named.removeAttribute("id");
       left.inert = true;
       left.setAttribute(COPY, "");
-      Object.assign(left.style, {
-        position: "absolute",
-        // Once it has faded, until everything is let go of.
-        opacity: "0",
+      // Once it has faded, until everything is let go of.
+      Object.assign(left.style, { position: "absolute", opacity: "0", ...style });
+      made.set(left, into);
+      return left;
+    };
+    /** The copy of what stood at `from`, laid out at `to`, where its cell is now. */
+    const copy = (el: HTMLElement, from: Place, to: { x: number; y: number }, width?: number) => {
+      const left = copyOf(el, grid, {
         margin: `${to.y - origin.y}px 0 0 ${to.x - origin.x}px`,
         width: `${width ?? from.width}px`,
         height: `${from.height}px`,
       });
-      made.push(left);
+      // It has the width of the cells now, so its card grows or shrinks as the others do.
+      const card = before.get(el.firstElementChild as HTMLElement);
+      if (card !== undefined) before.set(left.firstElementChild as HTMLElement, card);
       before.set(left, { ...from, text: null });
       return left;
     };
+    /** The copy of the card in `el`, as a layer of the one in `on`. */
+    const layer = (el: HTMLElement, on: HTMLElement) =>
+      copyOf(el.firstElementChild!, on.firstElementChild!, {
+        inset: "0",
+        width: "auto",
+        aspectRatio: "auto",
+      });
     /** What is in `el` stood `x` and `y` further. */
     const shift = (el: HTMLElement, x: number, y: number) => {
       const at = before.get(el);
@@ -176,13 +187,19 @@ export function regrid(
       const comes = to[0]! >= old.columns || was[to[1]! * old.columns + to[0]!] === undefined;
       const on = from[0]! < cells.columns ? items[from[1]! * cells.columns + from[0]!] : undefined;
       if (stood !== undefined) {
-        const left = copy(el, stood, cells.at(from[0]!, from[1]!), now[0]!.width);
+        const left =
+          on === undefined
+            ? copy(el, stood, cells.at(from[0]!, from[1]!), now[0]!.width)
+            : layer(el, on);
         copies.set(left, { of: el, on, comes });
         fades.push({ el: left, from: shown.card, to: 0, begin: 1, end: LATE });
         shift(el, cell.x - stood.x, cell.y - stood.y);
       } else {
-        const { width, height } = now[items.indexOf(el)]!;
-        before.set(el, { ...cell, width, height, text: null, reached: false });
+        // It was out of the window. Under a copy it has the size of what stood there.
+        const { width, height } = comes ? now[items.indexOf(el)]! : was.find(Boolean)!;
+        const at = { ...cell, width, height, text: null, reached: false };
+        before.set(el, at);
+        if (!comes) before.set(el.firstElementChild as HTMLElement, at);
       }
       if (comes) fades.push({ el, from: shown.copy, to: 1, begin: EARLY, end: LATE });
     }
@@ -200,7 +217,7 @@ export function regrid(
         shift(under, 0, at.y - stood.y);
       }
     }
-    grid.append(...made.filter((left) => !left.isConnected));
   }
-  return { copies: made, fades };
+  for (const [left, into] of made) into.append(left);
+  return { copies: [...made.keys()], fades };
 }
