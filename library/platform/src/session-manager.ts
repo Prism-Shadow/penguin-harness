@@ -656,19 +656,29 @@ function isInPlaceHandoff(msg: AmspRecord, sessionId: string): boolean {
  * input keeps the record it was sent as, timestamp included. Steering is recorded as a new text
  * around the same words when it is delivered, and so is a message of attachments alone, as the
  * paths they were stored under: those two are known by the time the run was given them.
+ *
+ * Steering can be delivered on a full disk, and its row then still says that it waits. Such a one
+ * is known by its exact words, sent before they were recorded. Each record of steering stands for
+ * one message (`claimed`): the same words sent twice and recorded once leave one waiting.
  */
-function recordsMessage(records: readonly AmspRecord[], message: QueuedMessage): boolean {
+function recordsMessage(
+  records: readonly AmspRecord[],
+  message: QueuedMessage,
+  claimed: Set<AmspRecord>,
+): boolean {
   const { sentAt, takenAt, recall } = message;
   return records.some((m) => {
     const p = m.payload as { type?: string; role?: string; text?: string };
     if (m.type !== "model_msg" || p.role !== "user") return false;
     if (m.timestamp === sentAt) return true;
-    return (
-      p.type === "text" &&
-      takenAt !== null &&
-      m.timestamp >= takenAt &&
-      (recall.text === "" || parseUserSteeringText(p.text ?? "")?.includes(recall.text) === true)
-    );
+    if (p.type !== "text" || m.timestamp < (takenAt ?? sentAt)) return false;
+    if (recall.text === "") return takenAt !== null;
+    const words = parseUserSteeringText(p.text ?? "");
+    if (words === null || claimed.has(m)) return false;
+    const same =
+      takenAt !== null ? words.includes(recall.text) : words.trim() === recall.text.trim();
+    if (same) claimed.add(m);
+    return same;
   });
 }
 
@@ -1038,6 +1048,7 @@ export class SessionManager {
     // input in the Trace and its row still here, and any number of such runs can follow each other.
     const since = kept.reduce((first, m) => (m.sentAt < first ? m.sentAt : first), kept[0]!.sentAt);
     let open = kept;
+    const claimed = new Set<AmspRecord>();
     try {
       let cursor: MessageCursor | null = null;
       // Each step reads its whole file again, so it goes back four times as far as the one before.
@@ -1051,7 +1062,7 @@ export class SessionManager {
         );
         limit *= 4;
         const records: AmspRecord[] = (page?.messages ?? []).filter((m) => !m.origin?.length);
-        open = open.filter((message) => !recordsMessage(records, message));
+        open = open.filter((message) => !recordsMessage(records, message, claimed));
         // What the run wrote itself has the time it was written; an input has the time it was sent,
         // which says nothing about its place.
         const older = records.some((m) => m.timestamp < since && !isUserMessage(m));
