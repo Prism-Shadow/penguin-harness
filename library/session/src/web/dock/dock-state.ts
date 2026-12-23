@@ -891,6 +891,12 @@ export function currentDockScope(): string {
   return windowScopes.get(scope) ?? scope;
 }
 
+/** Whether the docks on screen are a conversation's: neither a draft's, nor those of no page. */
+export function isSessionScope(): boolean {
+  const on = currentDockScope();
+  return on !== NO_SCOPE && !on.includes(":");
+}
+
 /**
  * Whether a page with docks is on screen. Pages without them (organization pages, login, the
  * standalone /terminal page) sit on the `~none` placeholder, where a dock command would act on

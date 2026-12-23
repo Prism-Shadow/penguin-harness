@@ -37,6 +37,7 @@ import { dockCoveredFor } from "./dock-cover";
 import {
   currentDockScope,
   docksOnScreen,
+  isSessionScope,
   openPanel,
   panelBroughtBack,
   panelInUse,
@@ -195,9 +196,17 @@ export function emptyTerminal(
   return left === "open" ? "ended" : "none";
 }
 
-/** Whether the panel is offered here: a server with terminals, and a Session to own them. */
+/**
+ * Whether the panel is offered here: a server with terminals, and a Session to own them. From one
+ * conversation to the next the docks go first, and the conversation is there some frames later: the
+ * offer stands in between, or the panel would leave every list and come back, and the whole shell
+ * render for it twice.
+ */
 export function terminalPanelOffered(): boolean {
-  return terminalApiSupported() && dockSessionId() !== null;
+  const from = conversation.sessionId;
+  return (
+    terminalApiSupported() && (dockSessionId() !== null || (from !== null && isSessionScope()))
+  );
 }
 
 /**

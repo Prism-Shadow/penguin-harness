@@ -36,7 +36,15 @@
  * while non-file drags keep their native behavior. Both orders of the two window listeners
  * converge on the same outcome, so mount order cannot matter.
  */
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 import { createPortal } from "react-dom";
 import { PaperclipIcon } from "lucide-react";
@@ -50,18 +58,14 @@ import {
 import { S, dropRegionAction, isFileDrag } from "@prismshadow/penguin-web/internal";
 import type { DragSignal, DropRegionAction } from "@prismshadow/penguin-web/internal";
 
-/** The chat area's DOM node, or null when the composer is mounted outside a region. */
-const ChatDropRegionContext = createContext<HTMLElement | null>(null);
+/** The chat area's DOM node; null when the composer is mounted outside a region. */
+const ChatDropRegionContext = createContext<RefObject<HTMLElement | null> | null>(null);
 
 /**
  * Marks the chat column as the one region file drops apply to. `relative` is the caller's
- * job (the overlay is positioned against this element); the element is held in state rather
- * than a ref so that consumers re-render once it exists.
- *
- * `ref={setRegion}` passes the state setter itself, not a closure over it: React re-invokes a
- * callback ref whenever its identity changes, so an inline arrow would detach (null) and
- * re-attach (element) on every render, and the pair of state updates that produces would
- * schedule the next render — a loop. A useState setter is stable for the component's life.
+ * job (the overlay is positioned against this element). A ref and no state: the drop zone, in
+ * here, reads it in an effect, when it is there. State set by a ref has React render once more
+ * before the paint, and with it runs every effect of the page that is arriving in that same frame.
  */
 export function ChatDropRegion({
   className,
@@ -70,17 +74,18 @@ export function ChatDropRegion({
   className: string;
   children: ReactNode;
 }) {
-  const [region, setRegion] = useState<HTMLElement | null>(null);
+  const region = useRef<HTMLDivElement>(null);
   return (
-    <div className={className} ref={setRegion} data-chat-region="">
+    <div className={className} ref={region} data-chat-region="">
       <ChatDropRegionContext.Provider value={region}>{children}</ChatDropRegionContext.Provider>
     </div>
   );
 }
 
 export function FileDropZone({ onFiles }: { onFiles: (files: File[]) => void }) {
-  const region = useContext(ChatDropRegionContext);
-  const [active, setActive] = useState(false);
+  const regionRef = useContext(ChatDropRegionContext);
+  /** The region a file drag is over. */
+  const [active, setActive] = useState<HTMLElement | null>(null);
   // Mirror of `active` the listeners can read: they are registered once per region, so they
   // close over the mount's render, not the current one.
   const activeRef = useRef(false);
@@ -91,6 +96,7 @@ export function FileDropZone({ onFiles }: { onFiles: (files: File[]) => void }) 
   });
 
   useEffect(() => {
+    const region = regionRef?.current;
     if (!region) return;
     /** Is this node the chat area or inside it? A null relatedTarget (drag left the window) is not. */
     const within = (node: EventTarget | null): boolean =>
@@ -100,7 +106,7 @@ export function FileDropZone({ onFiles }: { onFiles: (files: File[]) => void }) 
       // dragover fires tens of times a second; only a real change is routed through state.
       if (activeRef.current !== action.active) {
         activeRef.current = action.active;
-        setActive(action.active);
+        setActive(action.active ? region : null);
       }
       if (action.claim) {
         e.preventDefault();
@@ -135,11 +141,11 @@ export function FileDropZone({ onFiles }: { onFiles: (files: File[]) => void }) 
       window.removeEventListener("drop", onDrop);
       window.removeEventListener("dragend", onDragEnd);
       activeRef.current = false;
-      setActive(false);
+      setActive(null);
     };
-  }, [region]);
+  }, [regionRef]);
 
-  if (!active || !region) return null;
+  if (!active) return null;
   return createPortal(
     // The veil over the chat area while a file drag is over it: decorative (the drop itself is
     // the action), so hidden from assistive tech; above the dock windows, below dialogs.
@@ -157,6 +163,6 @@ export function FileDropZone({ onFiles }: { onFiles: (files: File[]) => void }) 
         </EmptyHeader>
       </Empty>
     </div>,
-    region,
+    active,
   );
 }

@@ -15,17 +15,29 @@ import { pageSessionId, type OpenPage, type PageLayout } from "./page-layout";
 /** The address the router has gone to, by the conversation it names: null when it names none. */
 let ahead: { session: string | null } | null = null;
 let asked: PageLayout | null = null;
+/**
+ * What was asked for is there. The pages left for it are out of sight by then and go on as left for
+ * their own drawing (`usePageLeft`): to tell them would have React render once more in the frame in
+ * which the new page comes. For everyone else nothing is asked for any more.
+ */
+let arrived = false;
 const listeners = new Set<() => void>();
 const tell = () => {
   for (const listener of listeners) listener();
 };
 
 export function askForPages(next: PageLayout | null): void {
+  arrived = false;
   if (next === asked) return;
   asked = next;
   tell();
 }
-export const pagesAsked = () => asked;
+/** `layout` is on screen. */
+export function pagesArrived(layout: PageLayout): void {
+  if (layout === asked) arrived = true;
+  else askForPages(null);
+}
+export const pagesAsked = () => (arrived ? null : asked);
 
 /** `null`: the pages on screen are those of the router's address again. */
 export function goAhead(to: { session: string | null } | null): void {
@@ -37,17 +49,18 @@ export const addressIsAhead = () => ahead !== null;
 
 /** Has what is typed from now on held for the conversation that is on its way, if one is. */
 export function holdWhatIsTyped(): void {
-  const coming = asked?.pages.find(
-    ({ id, kind }) => kind === "session" && asked!.visible.includes(id),
+  const next = pagesAsked();
+  const coming = next?.pages.find(
+    ({ id, kind }) => kind === "session" && next.visible.includes(id),
   );
   const session = ahead !== null ? ahead.session : coming && pageSessionId(coming);
   if (session) holdWords(session);
 }
 
-function isLeft(page: OpenPage | undefined): boolean {
+function isLeft(page: OpenPage | undefined, next: PageLayout | null): boolean {
   if (page === undefined) return false;
   if (ahead !== null && page.kind === "session") return pageSessionId(page) !== ahead.session;
-  return asked !== null && !asked.visible.includes(page.id);
+  return next !== null && !next.visible.includes(page.id);
 }
 
 function subscribe(listener: () => void) {
@@ -59,7 +72,7 @@ function subscribe(listener: () => void) {
 export function usePageLeft(page: OpenPage | undefined): boolean {
   return useSyncExternalStore(
     subscribe,
-    () => isLeft(page),
+    () => isLeft(page, asked),
     () => false,
   );
 }
@@ -76,5 +89,5 @@ export function usePageSession(): string | null {
  */
 export function useIsPageLeft(): () => boolean {
   const page = useContext(PageIdentity);
-  return useCallback(() => isLeft(page), [page]);
+  return useCallback(() => isLeft(page, pagesAsked()), [page]);
 }

@@ -25,7 +25,14 @@ import { useAuth } from "../state/auth";
 import { useProject } from "../state/project";
 import { useSessionsStore, useSessionTitle } from "../state/sessions";
 import { endTyping, holdsKey } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
-import { addressIsAhead, askForPages, goAhead, holdWhatIsTyped, pagesAsked } from "./page-asked";
+import {
+  addressIsAhead,
+  askForPages,
+  goAhead,
+  holdWhatIsTyped,
+  pagesArrived,
+  pagesAsked,
+} from "./page-asked";
 import {
   closePage,
   emptyLayout,
@@ -223,7 +230,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
   }, []);
   useLayoutEffect(() => {
     onScreen.current = layout;
-    if (layout === ref.current) askForPages(null);
+    if (layout === ref.current) pagesArrived(layout);
   }, [layout]);
   // The router has a new address at once, and React renders it in a transition: a page that is not
   // of that address has been left already.
