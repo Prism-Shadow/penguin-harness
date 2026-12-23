@@ -8,6 +8,8 @@
  *   before the menu has faded out.
  * - An entry that puts the focus somewhere itself keeps it there.
  * - The rest of a held key is not typed into the field.
+ * - A second menu that opens while the first still fades out keeps the focus, and its keys work.
+ * - An entry of a submenu gives the focus back to the field too.
  * - A right-click on the open menu brings up no other.
  * - A menu opened through `open` stands on its first entry when a key opened it (`fromKey`), and
  *   only then.
@@ -25,6 +27,9 @@ const KINDS = {
     Trigger: context.ContextMenuTrigger,
     Content: context.ContextMenuContent,
     Item: context.ContextMenuItem,
+    Sub: context.ContextMenuSub,
+    SubTrigger: context.ContextMenuSubTrigger,
+    SubContent: context.ContextMenuSubContent,
     open: { type: "contextmenu", button: 2 },
   },
   "dropdown menu": {
@@ -32,6 +37,9 @@ const KINDS = {
     Trigger: dropdown.DropdownMenuTrigger,
     Content: dropdown.DropdownMenuContent,
     Item: dropdown.DropdownMenuItem,
+    Sub: dropdown.DropdownMenuSub,
+    SubTrigger: dropdown.DropdownMenuSubTrigger,
+    SubContent: dropdown.DropdownMenuSubContent,
     open: { type: "click", button: 0 },
   },
 }
@@ -73,6 +81,20 @@ describe.each(Object.entries(KINDS))("focus around a %s", (_name, kit) => {
               <kit.Item hotkey="r" onClick={() => by("other").focus()}>
                 Rename
               </kit.Item>
+              <kit.Sub>
+                <kit.SubTrigger>Move</kit.SubTrigger>
+                <kit.SubContent>
+                  <kit.Item hotkey="h">Harbour</kit.Item>
+                </kit.SubContent>
+              </kit.Sub>
+            </kit.Content>
+          </kit.Root>
+          <kit.Root>
+            <kit.Trigger render={<div id="second" />}>Letters</kit.Trigger>
+            <kit.Content>
+              <kit.Item hotkey="d" onClick={() => (by("second").dataset.done = "")}>
+                Duplicate
+              </kit.Item>
             </kit.Content>
           </kit.Root>
         </>
@@ -108,6 +130,34 @@ describe.each(Object.entries(KINDS))("focus around a %s", (_name, kit) => {
   it("leaves the focus where an entry put it", async () => {
     await fire(menu()!, key({ key: "r", code: "KeyR" }))
     expect(document.activeElement).toBe(by("other"))
+  })
+
+  it("leaves the focus in a second menu that opened while the first faded out", async () => {
+    let faded = () => {}
+    const fade = { finished: new Promise<void>((resolve) => (faded = resolve)) } as unknown as Animation
+    const first = menu()!
+    first.getAnimations = () => [fade]
+    await fire(first, key({ key: "Escape", code: "Escape" }))
+    await fire(by("second"), mouse(kit.open.type, kit.open.button))
+    const second = document.querySelector<HTMLElement>('[role="menu"][data-open]')!
+    expect(first.isConnected).toBe(true)
+    await React.act(async () => second.focus())
+    await React.act(async () => faded())
+    await vi.waitFor(() => expect(first.isConnected).toBe(false))
+    expect(second.contains(document.activeElement)).toBe(true)
+    await fire(document.activeElement!, key({ key: "d", code: "KeyD" }))
+    expect(by("second").dataset.done).toBe("")
+  })
+
+  it("gives the focus back from an entry of a submenu", async () => {
+    const trigger = document.querySelector<HTMLElement>('[role="menuitem"][aria-haspopup="menu"]')!
+    await React.act(async () => trigger.focus())
+    await fire(trigger, key({ key: "ArrowRight", code: "ArrowRight" }))
+    const entry = document.querySelector<HTMLElement>('[data-hotkey="h"]')!
+    await React.act(async () => entry.focus())
+    await fire(entry, key({ key: "h", code: "KeyH" }))
+    await vi.waitFor(() => expect(menu()).toBeNull())
+    expect(document.activeElement).toBe(by("message"))
   })
 
   it("types nothing of a held key into the field", async () => {

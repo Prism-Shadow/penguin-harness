@@ -526,6 +526,17 @@ test("a person writes on after a menu has closed", async ({ page }) => {
   }
   await expect(message).toHaveValue("Compare it it it it it it");
 
+  // A second menu opened while the first still fades keeps the focus, so its keys are its own.
+  await chat(page, QUIET).click({ button: "right" });
+  await expect(openMenu(page)).toBeVisible();
+  await page.mouse.click(900, 200);
+  await folderRow(page, "harbour").click({ button: "right" });
+  await expect(openMenu(page).getByRole("menuitem", { name: "Copy path" })).toBeVisible();
+  await expect(page.locator('[role="menu"]')).toHaveCount(1);
+  await page.keyboard.press("c");
+  await expect(openMenu(page)).toHaveCount(0);
+  await expect(message).toHaveValue("Compare it it it it it it");
+
   // Opened from the keyboard, it goes back to the row.
   await chat(page, QUIET).focus();
   await page.keyboard.press("Shift+F10");
@@ -537,7 +548,9 @@ test("a person writes on after a menu has closed", async ({ page }) => {
   await rightClick(page, folderRow(page, "harbour"));
   await page.keyboard.press("n");
   await expect(page).toHaveURL(/\/chat\/new/);
-  await expect(page.getByRole("textbox", { name: "Message" })).toBeFocused();
+  // The page left behind fades out, its message box with it.
+  await expect(message).toHaveCount(1);
+  await expect(message).toBeFocused();
 });
 
 test("in a conversation the menu is about what is under the pointer", async ({ page }) => {
