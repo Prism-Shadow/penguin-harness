@@ -7,7 +7,9 @@ import {
   latestConversation,
   machineForSession,
   noteSessionSeen,
+  scopeKey,
   scoped,
+  scopedValue,
   toastApiError,
   withoutOrgSessions,
 } from "@prismshadow/penguin-web/internal";
@@ -21,6 +23,7 @@ import { handOverSession } from "../session-handover";
 import { readSessionUsage } from "./session-usage-read";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SessionInfo, SessionStatus } from "@prismshadow/penguin-server/api";
+import type { Scoped } from "@prismshadow/penguin-web/internal";
 import { toastSuccess } from "@prismshadow/penguin-ui";
 
 import { latestTaskHasSubagent, taskStartCount } from "../agent-topology";
@@ -227,15 +230,17 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // basis the composer's context ring fills against, and the number its small-window notice is
   // judged against. A failed fetch leaves both unset (the picker shows an em dash until picked;
   // the ring falls back to the model window and the notice stays down).
-  const [agentThinkingLevel, setAgentThinkingLevel] = useState("");
-  const [compactionLimit, setCompactionLimit] = useState<number | undefined>(undefined);
-  // Cleared on an Agent switch only. A plain refresh must not blank values that are about to
-  // come back unchanged: doing that inside the fetch effect would flash the thinking picker's
-  // em dash and drop the ring to the window basis on every refetch.
-  useEffect(() => {
-    setAgentThinkingLevel("");
-    setCompactionLimit(undefined);
-  }, [projectId, selectedAgentId]);
+  // Both are held under the Agent and the machine they were read from: the Agent of the same id on
+  // another server is another Agent, and its values are never drawn for this one. A plain refresh
+  // keeps them until the answer, and changes nothing when it brings the same.
+  const agentSettingsScope = scopeKey(projectId, selectedAgentId, selectedAgentMachine);
+  const [agentSettings, setAgentSettings] = useState<Scoped<{
+    thinkingLevel: string;
+    compactionLimit: number | undefined;
+  }> | null>(null);
+  const shownSettings = scopedValue(agentSettings, agentSettingsScope);
+  const agentThinkingLevel = shownSettings?.thinkingLevel ?? "";
+  const compactionLimit = shownSettings?.compactionLimit;
   // Re-read on focus as well as on an Agent switch: the threshold is edited on another page, so
   // the value this composer holds can go stale under it. Routing to the settings page and back
   // remounts this page and refetches anyway; the focus listener covers the other tab editing the
@@ -244,12 +249,21 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // read itself rather than bumping state: see agent-config-refresh.ts for what that saves.
   const agentConfigRefresher = useRef<AgentConfigRefresher | null>(null);
   useEffect(() => {
-    if (!projectId || !selectedAgentId) return;
+    if (!projectId || !selectedAgentId || agentSettingsScope === null) return;
     const refresher = createAgentConfigRefresher(
-      () => api.getAgentConfig(projectId, selectedAgentId, null),
+      () => api.getAgentConfig(projectId, selectedAgentId, selectedAgentMachine),
       (res) => {
-        setAgentThinkingLevel(res.config.model?.thinkingLevel ?? "");
-        setCompactionLimit(configuredCompactionLimit(res.config.compaction?.maxContextLength));
+        const read = {
+          thinkingLevel: res.config.model?.thinkingLevel ?? "",
+          compactionLimit: configuredCompactionLimit(res.config.compaction?.maxContextLength),
+        };
+        setAgentSettings((held) => {
+          const before = scopedValue(held, agentSettingsScope);
+          return before?.thinkingLevel === read.thinkingLevel &&
+            before.compactionLimit === read.compactionLimit
+            ? held
+            : scoped(agentSettingsScope, read);
+        });
       },
     );
     agentConfigRefresher.current = refresher;
@@ -261,7 +275,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
       refresher.dispose();
       if (agentConfigRefresher.current === refresher) agentConfigRefresher.current = null;
     };
-  }, [projectId, selectedAgentId]);
+  }, [projectId, selectedAgentId, selectedAgentMachine, agentSettingsScope]);
   /**
    * Commits the threshold the context panel's cutter proposed, then re-reads the Agent config
    * this page holds so the ring, the cutter and the small-window notice all move together.
@@ -279,17 +293,24 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
           projectId,
           selectedAgentId,
           { config: { compaction: { maxContextLength } } },
-          null,
+          selectedAgentMachine,
         );
       } catch (e) {
         toastApiError(e);
         throw e;
       }
-      setCompactionLimit(configuredCompactionLimit(maxContextLength));
+      setAgentSettings((held) =>
+        held !== null && held.scope === agentSettingsScope
+          ? scoped(held.scope, {
+              ...held.value,
+              compactionLimit: configuredCompactionLimit(maxContextLength),
+            })
+          : held,
+      );
       agentConfigRefresher.current?.refresh(true);
       toastSuccess(S.chat.contextThresholdSaved(humanizeTokens(maxContextLength)));
     },
-    [projectId, selectedAgentId],
+    [projectId, selectedAgentId, selectedAgentMachine, agentSettingsScope],
   );
 
   // The Session list is paged: a deep-linked Session (old bookmark, cross-page jump) may sit
@@ -865,9 +886,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     liveSpawn,
     agentSkills,
     agentThinkingLevel,
-    setAgentThinkingLevel,
     compactionLimit,
-    setCompactionLimit,
     onChangeCompactionLimit,
     routeSessionOwner,
     machineNameOf,
