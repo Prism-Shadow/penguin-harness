@@ -324,14 +324,14 @@ function ModelSelectorLogoGroup({ className, ...props }: React.ComponentProps<"d
   )
 }
 
+// It takes its content width (basis auto), so a button sized to the name never cuts it by a
+// rounding error. With `wrap` it is cut only when the row cannot hold the name and one badge.
 /**
- * A model's name. One line, an ellipsis and its full text as a title when it is cut. It takes its
- * content width (basis auto), so a button sized to the name never cuts it by a rounding error.
+ * A model's name on one line, with an ellipsis and its full text as a title when it is cut.
  *
- * With `wrap` (an option row in a picker, where two models may share a long prefix) the name keeps
- * its width while anything else can give way: the `ModelSelectorItemId` first, then the badges from
- * the end. Only when the row cannot hold the name and one badge does it end with an ellipsis. It
- * never wraps; the prop keeps its name for compatibility.
+ * With `wrap` (an option row in a picker, where two models may share a long prefix) the
+ * `ModelSelectorItemId` gives way first, then the badges from the end, and the name last. It never
+ * wraps; the prop keeps its name for compatibility.
  */
 function ModelSelectorName({
   className,
@@ -358,8 +358,8 @@ function ModelSelectorName({
 
 /**
  * The model's upstream id after its name, in the mono face: the first thing on an option row to
- * give way. It takes whatever the row leaves after the name and the badges, cut with an ellipsis
- * (its full text as a title), and is hidden when less than about 3 characters and an ellipsis fit.
+ * give way. It is cut with an ellipsis (its full text as a title), and hidden when next to nothing
+ * of it fits.
  */
 function ModelSelectorItemId({ className, ref, children, ...props }: React.ComponentProps<"span">) {
   const titleRef = useOverflowTitle<HTMLSpanElement>({ title: props.title })

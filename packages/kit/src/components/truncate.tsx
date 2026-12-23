@@ -5,10 +5,12 @@ import { textsAreWatchedBy } from "../lib/measure-order"
 import { overflowPx } from "../lib/text"
 import { cn } from "../lib/utils"
 
+// How much of the end a middle cut keeps: the last path segment (from the last `/` or `\`), or a
+// number of characters. With no `tail`, a string with a separator keeps its last segment and any
+// other string keeps its last 6 characters (enough to tell two IDs apart).
 /**
- * How much of the end a middle cut keeps: the last path segment (from the last `/` or `\`), or a
- * number of characters. With no `tail`, a string with a separator keeps its last segment and any
- * other string keeps its last 6 characters (enough to tell two IDs apart).
+ * A text as [start, end] for a middle cut: the end is the last path segment or `tail` characters;
+ * by default the segment, or the last 6 characters where there is no separator.
  */
 function splitTail(text: string, tail: number | "segment" | undefined) {
   if (typeof tail === "number") {
@@ -22,10 +24,12 @@ function splitTail(text: string, tail: number | "segment" | undefined) {
   return [text.slice(0, at), text.slice(at)] as const
 }
 
+// A path's last segment in three parts: the separator, the stem, and the end a stem cut keeps (the
+// extension, `.nsh`, or a trailing separator). A dotfile (`/.env`) and a name with a long or no
+// extension have no end: the whole name is the stem.
 /**
- * A path's last segment in three parts: the separator, the stem, and the end a stem cut keeps (the
- * extension, `.nsh`, or a trailing separator). A dotfile (`/.env`) and a name with a long or no
- * extension have no end: the whole name is the stem.
+ * A path's last segment in three parts: the separator, the stem, and the extension or trailing
+ * separator.
  */
 function splitName(segment: string) {
   const sep = /^[/\\]/.test(segment) ? segment.charAt(0) : ""
@@ -108,24 +112,26 @@ function closeGap(head: HTMLElement, width: number | undefined) {
 
 type CutMode = "none" | "head" | "collapsed" | "tail" | "stem"
 
+// How a middle cut spends the room it has (px), from the parts' natural widths.
+//
+// A path (`path: true`, the tail is its last segment `/refresh.ts`) has one rule at every width:
+//
+// - `"none"`: the whole path fits.
+// - `"collapsed"`: the ellipsis and the whole file name, `…/refresh.ts`. The head is never shown
+//   in part, so a list of paths cut at different widths all reads the same way.
+// - `"stem"`: only when `…/name` alone does not fit, the file name keeps its start and its
+//   extension and is cut inside its stem (`windows-progr….nsh`). It is never cut at its start.
+//
+// Any other middle cut (an ID, a numeric `tail`):
+//
+// - `"head"`: the head is cut with an ellipsis and the tail shows whole (at least `minHead`, the
+//   first few characters of the head plus the ellipsis, fits before the tail).
+// - `"collapsed"`: the head is only the ellipsis and the tail shows whole: never a head letter
+//   without its ellipsis.
+// - `"tail"`: the tail alone does not fit; it is cut at its start so its end still shows.
 /**
- * How a middle cut spends the room it has (px), from the parts' natural widths.
- *
- * A path (`path: true`, the tail is its last segment `/refresh.ts`) has one rule at every width:
- *
- * - `"none"`: the whole path fits.
- * - `"collapsed"`: the ellipsis and the whole file name, `…/refresh.ts`. The head is never shown
- *   in part, so a list of paths cut at different widths all reads the same way.
- * - `"stem"`: only when `…/name` alone does not fit, the file name keeps its start and its
- *   extension and is cut inside its stem (`windows-progr….nsh`). It is never cut at its start.
- *
- * Any other middle cut (an ID, a numeric `tail`):
- *
- * - `"head"`: the head is cut with an ellipsis and the tail shows whole (at least `minHead`, the
- *   first few characters of the head plus the ellipsis, fits before the tail).
- * - `"collapsed"`: the head is only the ellipsis and the tail shows whole: never a head letter
- *   without its ellipsis.
- * - `"tail"`: the tail alone does not fit; it is cut at its start so its end still shows.
+ * Which form a middle cut takes in `room` px, from the parts' natural widths; with `path` the file
+ * name goes last.
  */
 function middleCut(
   room: number,
@@ -155,10 +161,12 @@ function textReach(el: HTMLElement, count: number) {
   return range.getBoundingClientRect().width
 }
 
+// How many characters of an end cut's first two words there are: what it keeps at least (its least
+// form, before the row gives way elsewhere), capped at 10ch, whichever is shorter. A command still
+// says what ran (`pnpm test…`), a sentence how it starts.
 /**
- * How many characters of an end cut's first two words there are: what it keeps at least (its least
- * form, before the row gives way elsewhere), capped at 10ch, whichever is shorter. A command still
- * says what ran (`pnpm test…`), a sentence how it starts.
+ * How many characters the first two words of a text take: the least an end cut keeps, capped at
+ * 10ch by `Truncate`.
  */
 function endKeepCount(text: string) {
   return /^\s*\S+(?:\s+\S+)?/.exec(text)?.[0].length ?? text.length
@@ -397,7 +405,11 @@ function Truncate({
 }: Omit<React.ComponentProps<"span">, "children"> & {
   children: string
   position?: "end" | "middle"
-  /** With `position="middle"`: what always shows at the end. See `splitTail`. */
+  /**
+   * With `position="middle"`: what always shows at the end: the last path segment, or a number of
+   * characters. By default a string with a separator keeps its last segment, any other its last 6
+   * characters.
+   */
   tail?: number | "segment"
 }) {
   const ref = React.useRef<HTMLSpanElement>(null)

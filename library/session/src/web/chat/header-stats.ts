@@ -88,19 +88,30 @@ export function createCostStatHold(): CostStatHold {
  * (new) priced to report; only the `*` flag updates when a row exists. A priced cost replaces
  * the base and absorbs the settled Tasks (and, via the snapshot taken on the next observation,
  * the open Task's live-so-far). Ignores a resolve that raced a session switch.
+ * Returns whether the hold changed: only then is there something to draw again.
  */
 export function applyUsageFetch(
   hold: CostStatHold,
   sessionId: string,
   row: UsageCostRow | null,
-): void {
-  if (hold.sessionId !== sessionId) return;
-  if (row === null) return;
+): boolean {
+  if (hold.sessionId !== sessionId || row === null) return false;
+  // What is held already, with nothing counted since: the hold stands as the row would leave it.
+  if (
+    (row.cost ?? null) === hold.sessionCost &&
+    row.hasUncosted === hold.costUncosted &&
+    hold.settledUsd === 0 &&
+    hold.lastLiveUsd === 0 &&
+    hold.liveAtFetchUsd === 0 &&
+    !hold.pendingFetchSnapshot
+  )
+    return false;
   hold.costUncosted = row.hasUncosted;
-  if (row.cost == null) return;
+  if (row.cost == null) return true;
   hold.sessionCost = row.cost;
   hold.settledUsd = 0;
   hold.pendingFetchSnapshot = true;
+  return true;
 }
 
 /** One per-render observation of the selected session's stream. */

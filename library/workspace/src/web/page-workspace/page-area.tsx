@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Outlet, useLocation, type Location } from "react-router";
 import {
   ErrorBoundary,
@@ -27,20 +27,21 @@ import { pageOnScreen, usePageSwitch } from "./page-switch";
 import { MAX_MOUNTED_SESSIONS, selectMountedPages, staysOpen } from "./session-mount-cap";
 
 /** A hidden page keeps its own history entry. DraftView uses that entry's key to
- * distinguish an explicit New chat from resuming the already-open draft. */
-function PageRoute({
+ * distinguish an explicit New chat from resuming the already-open draft. The page area renders for
+ * much that no page shows (a page left is let go, a drag over it): a page whose address stands
+ * is not rendered again for it. */
+export const PageRoute = memo(function PageRoute({
   path,
-  active,
   location,
   renderRoute,
 }: {
   path: string;
-  active: boolean;
-  location: Location;
+  /** Where the app is, for the page that shows it; null for the others. */
+  location: Location | null;
   renderRoute: (location: string | Location) => ReactNode;
 }) {
   const entry = useRef<Location | null>(null);
-  if (active) {
+  if (location) {
     const resumeDraft = location.pathname === "/chat/new" && location.state?.workspaceRequest;
     if (!resumeDraft || !entry.current) {
       const address = new URL(path, window.location.origin);
@@ -53,7 +54,7 @@ function PageRoute({
     }
   }
   return renderRoute(entry.current ?? path);
-}
+});
 
 /** The id of the page area's <main>: where the shell's skip link moves focus. */
 export const PAGE_MAIN_ID = "page-main";
@@ -248,8 +249,7 @@ export function PageArea({
               <ScopedChat page={page}>
                 <PageRoute
                   path={page.path}
-                  active={page.path === here || page.id === current?.id}
-                  location={location}
+                  location={page.path === here || page.id === current?.id ? location : null}
                   renderRoute={renderRoute}
                 />
               </ScopedChat>

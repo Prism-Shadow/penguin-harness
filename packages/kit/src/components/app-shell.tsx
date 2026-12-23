@@ -6,16 +6,13 @@ import { useDrawnScrollbars } from "../lib/drawn-scrollbars"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
+// Nothing here is fixed or transformed, so menus and dialogs opened from the columns are never
+// trapped under a stacking context.
 /**
  * The app window, inside a `SidebarProvider`: an optional `TitleBar` across the top, then
  * `AppShellBody` holding the columns, which are the Sidebar family's (`Sidebar`, `SidebarInset`),
- * plus an optional `Dock` on the end. The shell is exactly the viewport tall and never
- * scrolls; the inset (the main column) scrolls on its own, so the title bar and the sidebar stay
- * put. Because the provider is outside, a `SidebarTrigger` on the title bar works.
- *
- * Inside the body the sidebar is laid out under the title bar rather than over the whole viewport,
- * and the main column is ruled off from the bar. Nothing here is fixed or transformed, so menus
- * and dialogs opened from the columns are never trapped under a stacking context.
+ * plus an optional `Dock` on the end. The shell is exactly the viewport tall and never scrolls; the
+ * inset (the main column) scrolls on its own. A `SidebarTrigger` on the title bar works.
  */
 function AppShell({
   className,
@@ -25,9 +22,8 @@ function AppShell({
 }: React.ComponentProps<"div"> & {
   /**
    * `flat` (the default): the main column is ruled off from the sidebar and the title bar.
-   * `sheet`: from `md` up the window is the chrome plane (title bar and sidebar on one grey, no
-   * rule between them) and the main column a sheet laid on it, inset 8px, rounded, lifted by
-   * shadow-sheet and a soft edge (DESIGN.md §Elevation). Below `md` the column fills the screen.
+   * `sheet`: from `md` up the main column is a sheet laid on the one grey plane of title bar and
+   * sidebar (DESIGN.md §Elevation). Below `md` it fills the screen.
    */
   variant?: "flat" | "sheet"
 }) {
