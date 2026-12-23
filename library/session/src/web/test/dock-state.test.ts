@@ -1253,10 +1253,10 @@ describe("a right dock with no room beside the sidebar", () => {
     change({ matches: false });
     const seen = () => [fresh.isDockKeptBack(), fresh.isDockVisible("right")];
     expect(seen()).toEqual([true, false]);
-    host = least;
+    host = least + 47;
     window.dispatchEvent(new Event("resize"));
-    expect(seen(), "not at the very width it would go at").toEqual([true, false]);
-    host = least + 24;
+    expect(seen(), "not so near the width it would go at").toEqual([true, false]);
+    host = least + 48;
     window.dispatchEvent(new Event("resize"));
     expect(seen()).toEqual([false, true]);
     endFresh();

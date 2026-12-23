@@ -1,0 +1,693 @@
+/**
+ * The sidebar's fold, sampled on every frame.
+ *
+ * - Given the desktop window on a page, when the sidebar folds, unfolds, and is turned back halfway
+ *   in both directions, then every icon both states show stands still on every frame (within half
+ *   a pixel): the sidebar's button, back and forward, the Project (or the organization), the
+ *   navigation, the account, and the page's own actions. They are the same elements throughout.
+ * - And the top is one row on every frame: the window's buttons, the page's title and its actions
+ *   share one line, and the page's content starts right under it, at the same height in both states.
+ * - And every control of the sidebar and of the row can be pressed where it stands, open and folded.
+ * - And the content card's edges end where they belong: beside the sidebar and up to the window's
+ *   top gap when open, beside the icons and under the row when folded; never outside that way.
+ * - And a notice of the shell's stands under the row, whose title and actions stay on it.
+ * - With every theme pack, at the default and at a dragged sidebar width, and at the smallest and
+ *   the largest text; on a conversation, a page with a header, Settings and company mode; on macOS,
+ *   on Windows (whose window buttons stand clear of the page's actions) and in a browser.
+ * - And the sidebar's edge is dragged from either side of the card's visible edge, and its handle
+ *   says the width one sees.
+ * - And the row that has the keyboard's focus keeps it, a folded channel's unread count is at
+ *   its icon's corner, and a channel that fails to load says so clear of the card's corners.
+ * - Given reduced motion, the fold is there on the next frame.
+ */
+import { test, expect } from "@playwright/test";
+import { provisionAndLogin } from "./auth.mjs";
+import { setAccountPrefs } from "./account-prefs.mjs";
+import { allowCompanyMode, standInBridge } from "./shell-pages.mjs";
+
+const BASE = process.env.BASE_URL;
+const P = "password123";
+const THEMES = ["modern", "geek", "github", "doodle"];
+/** Text sizes and the root font size each sets, in px. */
+const SIZES = [
+  ["m", 16],
+  ["s", 15],
+  ["xl", 20],
+];
+/** The most a shared icon may stand from where it was, in px. */
+const STILL = 0.5;
+
+test.use({ viewport: { width: 1280, height: 800 } });
+
+/** Installs the recorder: what both states share, and a sample of it on every frame. */
+function installRecorder() {
+  const shell = () => document.querySelector(".ui-shell");
+  const box = (el) => {
+    const r = el.getBoundingClientRect();
+    return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+  };
+  const seen = (el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  /** The page's top bar that holds something, whoever draws it. */
+  const bar = () =>
+    [...document.querySelectorAll('[data-slot="page-bar-row"], [data-top-row]')].find(
+      (el) => el.childElementCount > 0 && seen(el),
+    );
+  /** The drawing in a cell: the glyph, the picture, or the cell's own mark. */
+  const drawing = (cell) => cell.querySelector("svg, img, [data-slot=avatar]") ?? cell;
+  const icons = () => {
+    const found = new Map();
+    const add = (name, el) => el !== null && el !== undefined && seen(el) && found.set(el, name);
+    for (const button of document.querySelectorAll('[data-slot="window-nav"] button'))
+      add(`top row: ${button.getAttribute("aria-label")}`, drawing(button));
+    for (const cell of document.querySelectorAll(
+      '[data-slot="sidebar-container"] .sidebar-row-icon',
+    ))
+      add(`sidebar: ${cell.closest("a, button, .sidebar-search")?.textContent}`, drawing(cell));
+    for (const control of bar()?.querySelectorAll(
+      ':is([data-slot="chat-header-actions"], [data-slot="page-header-actions"]) :is(button, a)',
+    ) ?? [])
+      add(`page: ${control.getAttribute("aria-label") ?? control.textContent}`, drawing(control));
+    return found;
+  };
+  window.__fold = {
+    icons: () => {
+      window.__fold.shared = [...icons()];
+      return window.__fold.shared.map(([, name]) => name);
+    },
+    /** Keeps the icons still shown now: those both states share. */
+    share: () => {
+      const now = icons();
+      window.__fold.shared = window.__fold.shared.filter(([el]) => now.has(el));
+      return window.__fold.shared.map(([, name]) => name);
+    },
+    toggle: () => document.querySelector('[data-slot="window-nav"] button').click(),
+    folded: () => shell().dataset.sidebar === "collapsed",
+    sample: () => {
+      const card = document.querySelector(".shell-card");
+      const nav = box(document.querySelector('[data-slot="window-nav"] button'));
+      const top = bar();
+      const title = top?.querySelector("h1, [data-slot=chat-header-title]");
+      const content = [...document.querySelectorAll('[data-slot="page-bar"]')].filter(seen)[0];
+      return {
+        fold: Number.parseFloat(getComputedStyle(card).getPropertyValue("--fold")),
+        card: box(card),
+        row: {
+          center: (nav.top + nav.bottom) / 2,
+          end: Math.max(
+            ...[...document.querySelectorAll('[data-slot="window-nav"] button')].map(
+              (b) => box(b).right,
+            ),
+          ),
+        },
+        bar: top === undefined ? null : box(top),
+        title: title === null || title === undefined ? null : box(title),
+        /** The lines of text or controls that stand above the page's content. */
+        contentTop: box(content.querySelector('[data-slot="page-bar-content"]')).top,
+        /** The top of the first thing a framed page shows. */
+        firstLine:
+          [...content.querySelectorAll('[data-slot="page-frame-content"] > *')]
+            .map(box)
+            .find((r) => r.bottom > r.top)?.top ?? null,
+        icons: window.__fold.shared.map(([el]) => (el.isConnected ? box(el) : null)),
+      };
+    },
+    /** The sidebar's and the top row's controls that something else would be pressed instead of. */
+    covered: () =>
+      [
+        ...document.querySelectorAll(
+          ':is([data-slot="window-nav"], [data-slot="sidebar-container"], [data-slot="page-bar-row"], [data-top-row]) :is(a, button)',
+        ),
+      ]
+        .filter((el) => seen(el) && getComputedStyle(el).pointerEvents !== "none")
+        .filter((el) => {
+          const at = box(el);
+          if (at.right - at.left < 8 || at.bottom > innerHeight) return false;
+          const hit = document.elementFromPoint((at.left + at.right) / 2, (at.top + at.bottom) / 2);
+          return !el.contains(hit);
+        })
+        .map((el) => el.getAttribute("aria-label") ?? el.textContent),
+    /** Presses the button, samples every frame until the fold rests, turning back at `turnAt`. */
+    record: (turnAt) =>
+      new Promise((resolve) => {
+        const frames = [];
+        let turned = turnAt === null;
+        let still = 0;
+        /** The state it comes to rest in: turned back, the one it starts from. */
+        const end = turnAt === null ? !window.__fold.folded() : window.__fold.folded();
+        window.__fold.toggle();
+        const tick = () => {
+          const frame = window.__fold.sample();
+          const last = frames.at(-1);
+          frames.push(frame);
+          if (!turned && Math.abs(frame.fold - (window.__fold.folded() ? 1 : 0)) >= turnAt) {
+            turned = true;
+            window.__fold.toggle();
+          }
+          still = last !== undefined && last.fold === frame.fold ? still + 1 : 0;
+          const there = window.__fold.folded() === end && frame.fold === (end ? 0 : 1);
+          if (still > 8 && turned && there) resolve(frames);
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+  };
+}
+
+/** The most any shared icon stood from where it was at rest, by name, over the frames. */
+function mostMoved(names, rest, frames) {
+  const moved = {};
+  for (const frame of frames)
+    names.forEach((name, i) => {
+      const at = frame.icons[i];
+      const was = rest.icons[i];
+      const by =
+        at === null
+          ? Infinity
+          : Math.max(
+              Math.abs(at.left - was.left),
+              Math.abs(at.top - was.top),
+              Math.abs(at.right - was.right),
+              Math.abs(at.bottom - was.bottom),
+            );
+      moved[name] = Math.max(moved[name] ?? 0, by);
+    });
+  return moved;
+}
+
+/** Folds, unfolds and turns back, and holds every frame to the rules. Returns the most any moved. */
+async function holdStill(page, { expected, title = true }) {
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(400);
+  await page.evaluate(() => window.__fold.icons());
+  const open = await page.evaluate(() => window.__fold.record(null));
+  const shared = await page.evaluate(() => window.__fold.share());
+  for (const name of expected)
+    expect(
+      shared.some((s) => s.includes(name)),
+      `shared icons hold ${name}: ${shared}`,
+    ).toBe(true);
+  // From here every recording holds the shared icons only.
+  const folded = await page.evaluate(() => window.__fold.sample());
+  expect(await page.evaluate(() => window.__fold.covered()), "pressable folded").toEqual([]);
+  const unfold = await page.evaluate(() => window.__fold.record(null));
+  const rest = await page.evaluate(() => window.__fold.sample());
+  expect(await page.evaluate(() => window.__fold.covered()), "pressable open").toEqual([]);
+  const fold = await page.evaluate(() => window.__fold.record(null));
+  const foldBack = await page.evaluate(() => window.__fold.record(0.4));
+  const unfoldBack = await page.evaluate(async () => {
+    const frames = await window.__fold.record(null);
+    return [...frames, ...(await window.__fold.record(0.4)), ...(await window.__fold.record(null))];
+  });
+  expect(open.length).toBeGreaterThan(5);
+
+  const frames = [...unfold, ...fold, ...foldBack, ...unfoldBack, folded];
+  const values = foldBack.map((f) => f.fold);
+  expect(Math.max(...values), "the turned-back fold was on its way").toBeGreaterThan(0.3);
+  expect(values.at(-1), "and went back").toBe(0);
+  // It turned from where it was: no frame jumps to an end and starts again.
+  const turn = values.indexOf(Math.max(...values));
+  for (let i = turn; i < values.length - 1; i++)
+    expect(values[i + 1]).toBeLessThanOrEqual(values[i] + 0.01);
+
+  const moved = mostMoved(shared, rest, frames);
+  for (const [name, by] of Object.entries(moved)) expect(by, name).toBeLessThanOrEqual(STILL);
+
+  for (const frame of frames) {
+    // One row: the page's title and actions are on the window's buttons' line, and the page starts
+    // right under that row, at one height.
+    if (frame.bar !== null) {
+      expect(Math.abs((frame.bar.top + frame.bar.bottom) / 2 - frame.row.center)).toBeLessThan(1);
+      expect(Math.abs(frame.contentTop - frame.bar.bottom)).toBeLessThan(1);
+    }
+    expect(Math.abs(frame.contentTop - rest.contentTop)).toBeLessThan(STILL);
+    if (rest.firstLine !== null)
+      expect(Math.abs(frame.firstLine - rest.firstLine)).toBeLessThan(STILL);
+    if (title) {
+      expect(frame.title.left).toBeGreaterThan(frame.row.end);
+      expect(frame.title.left).toBeGreaterThan(frame.card.left);
+      expect(frame.title.top).toBeGreaterThan(frame.row.center - 30);
+      expect(frame.title.bottom).toBeLessThan(frame.contentTop + 1);
+    }
+    // The card: between its two places, its bottom and its end where they always are.
+    expect(frame.card.left).toBeLessThanOrEqual(rest.card.left + STILL);
+    expect(frame.card.left).toBeGreaterThanOrEqual(folded.card.left - STILL);
+    expect(frame.card.top).toBeGreaterThanOrEqual(rest.card.top - STILL);
+    expect(frame.card.top).toBeLessThanOrEqual(folded.card.top + STILL);
+    expect(Math.abs(frame.card.right - rest.card.right)).toBeLessThan(STILL);
+    expect(Math.abs(frame.card.bottom - rest.card.bottom)).toBeLessThan(STILL);
+  }
+  // Folded, the card begins under the row; open, it holds the row.
+  expect(Math.abs(folded.card.top - folded.contentTop)).toBeLessThan(1);
+  expect(rest.card.top).toBeLessThan(rest.row.center - 10);
+  return Math.max(...Object.values(moved));
+}
+
+/** A user of its own, in Chinese, in one theme pack; the last browser choices apply on load. */
+async function prepare(page, { platform = "darwin", theme = "modern", choices = {}, prefs = {} }) {
+  if (platform !== null) await page.addInitScript(standInBridge, platform);
+  await page.addInitScript(installRecorder);
+  await page.addInitScript((stored) => {
+    for (const [key, value] of Object.entries(stored)) localStorage.setItem(key, value);
+  }, choices);
+  await setAccountPrefs(page.request, {
+    themeId: theme,
+    initialPasswordBannerDismissed: true,
+    ...prefs,
+  });
+}
+
+/** The user's first Project, with a model that answers from the mock. */
+async function project(page) {
+  const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
+  const id = projects[0].projectId;
+  const put = await page.request.put(`${BASE}/api/projects/${id}/models`, {
+    data: {
+      defaultModel: { provider: "custom", modelId: "claude-4-8" },
+      models: [
+        {
+          provider: "custom",
+          modelId: "claude-4-8",
+          apiKey: "sk-mock",
+          baseUrl: process.env.MOCK_URL,
+          contextWindow: 200000,
+        },
+      ],
+    },
+  });
+  expect(put.ok()).toBe(true);
+  return id;
+}
+
+/** One titled conversation in the user's first Project. */
+async function conversation(page) {
+  const id = await project(page);
+  const made = await page.request.post(`${BASE}/api/projects/${id}/agents/default_agent/sessions`, {
+    data: { provider: "custom", modelId: "claude-4-8" },
+  });
+  expect(made.ok()).toBe(true);
+  const { session } = await made.json();
+  await page.request.patch(`${BASE}/api/sessions/${session.sessionId}`, {
+    data: { title: "Fold" },
+  });
+  return `/chat/${session.sessionId}`;
+}
+
+const NAV = ["新建对话", "Agent", "应用中心", "搜索"];
+const WINDOW = ["top row: ", "后退", "前进"];
+
+for (const theme of THEMES) {
+  test(`shared icons stand still on every frame of the fold: ${theme}`, async ({ page }) => {
+    test.setTimeout(240_000);
+    const user = `fold_${theme}`;
+    await provisionAndLogin(page.request, user, P);
+    await prepare(page, { theme });
+    const chat = await conversation(page);
+    let most = 0;
+    for (const [size, rootPx] of SIZES)
+      for (const width of [null, "410"]) {
+        await setAccountPrefs(page.request, { textSize: size });
+        await page.goto(`${BASE}${chat}`);
+        await page.evaluate((width) => {
+          localStorage.setItem("penguin.sidebarCollapsed", "0");
+          if (width === null) localStorage.removeItem("penguin.sidebarWidth");
+          else localStorage.setItem("penguin.sidebarWidth", width);
+        }, width);
+        await page.goto(`${BASE}${chat}`);
+        await expect(page.locator("[data-session-toolbar] h1")).toBeVisible();
+        await test.step(`text ${size}, sidebar ${width ?? "as it comes"}`, async () => {
+          const root = await page.evaluate(() =>
+            Number.parseFloat(getComputedStyle(document.documentElement).fontSize),
+          );
+          expect(root).toBe(rootPx);
+          const by = await holdStill(page, {
+            expected: [...WINDOW, ...NAV, user, "page: 下侧栏", "page: 右侧栏"],
+          });
+          most = Math.max(most, by);
+        });
+      }
+    test.info().annotations.push({ type: "most moved (px)", description: String(most) });
+  });
+}
+
+test("a page with a header of its own keeps its title and actions on the window's row", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await provisionAndLogin(page.request, "fold_pages", P);
+  await prepare(page, {});
+  // The largest text too: the page then takes its narrow layout beside the open sidebar only.
+  for (const size of ["m", "xl"]) {
+    await setAccountPrefs(page.request, { textSize: size });
+    await page.goto(`${BASE}/agents`);
+    await expect(page.locator('[data-slot="page-bar-row"] h1')).toBeVisible();
+    await expect(
+      page.locator('[data-slot="page-frame-content"] [data-slot="item"]'),
+    ).not.toHaveCount(0);
+    await holdStill(page, { expected: [...WINDOW, ...NAV, "page: "] });
+    // It ends folded, and the next load starts as this one did.
+    await page.evaluate(() => localStorage.setItem("penguin.sidebarCollapsed", "0"));
+  }
+  // The page itself holds no second header.
+  await expect(
+    page.locator('[data-slot="page-bar-content"] [data-slot="page-header"]'),
+  ).toHaveCount(0);
+});
+
+test("Settings keeps its rows where they are", async ({ page }) => {
+  await provisionAndLogin(page.request, "fold_settings", P);
+  await prepare(page, {});
+  await page.goto(`${BASE}/settings/general`);
+  await expect(page.locator('nav a[href="/settings/appearance"]')).toBeVisible();
+  await holdStill(page, { expected: [...WINDOW, "返回应用", "账户", "外观"], title: false });
+});
+
+test("company mode keeps the organization, its pages, its channels and its desks", async ({
+  page,
+}) => {
+  await allowCompanyMode();
+  await provisionAndLogin(page.request, "fold_company", P);
+  await prepare(page, { prefs: { workMode: "company" } });
+  const id = await project(page);
+  const made = await page.request.post(`${BASE}/api/projects/${id}/organizations`, {
+    data: { orgId: "folding", name: "Folding", mission: "Fold" },
+  });
+  expect([200, 201, 409], await made.text()).toContain(made.status());
+  await page.goto(`${BASE}/org`);
+  await expect(page.locator('[data-slot="sidebar-container"] nav a').first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Folding CEO/ }).first()).toBeVisible();
+  await holdStill(page, {
+    expected: [...WINDOW, "Folding", "概览", "全员频道", "Folding CEO", "fold_company"],
+  });
+});
+
+for (const [name, platform] of [
+  ["Windows", "win32"],
+  ["a browser", null],
+]) {
+  test(`the same holds in ${name}`, async ({ page }) => {
+    await provisionAndLogin(page.request, `fold_${platform ?? "web"}`, P);
+    await prepare(page, { platform });
+    const chat = await conversation(page);
+    await page.goto(`${BASE}${chat}`);
+    await expect(page.locator("[data-session-toolbar] h1")).toBeVisible();
+    await holdStill(page, { expected: ["top row: ", ...NAV, "page: 右侧栏"] });
+    if (platform === null) return;
+    // The window's buttons are on the row's end, clear of the page's actions in both states.
+    const clear = () =>
+      page.evaluate(() => {
+        const actions = document
+          .querySelector('[data-slot="chat-header-actions"]')
+          .getBoundingClientRect();
+        const buttons = document
+          .querySelector('[data-slot="title-bar-controls"]')
+          .getBoundingClientRect();
+        return buttons.left - actions.right;
+      });
+    const folded = await clear();
+    expect(folded).toBeGreaterThan(0);
+    await page.evaluate(() => window.__fold.record(null));
+    expect(await clear()).toBeCloseTo(folded, 0);
+  });
+}
+
+test("an app's window stays in the card, beside the open sidebar and under the row", async ({
+  page,
+}) => {
+  await provisionAndLogin(page.request, "fold_app", P);
+  await prepare(page, {});
+  await page.goto(`${BASE}/apps?app=default_agent%2Fimages`);
+  const frame = page.locator("[data-window] iframe");
+  await expect(frame).toBeVisible({ timeout: 30_000 });
+  await page.evaluate(() => window.__fold.icons());
+  for (let state = 0; state < 2; state++) {
+    const box = await frame.boundingBox();
+    const place = await page.evaluate(() => window.__fold.sample());
+    expect(box.x).toBeCloseTo(place.card.left, 0);
+    expect(box.y).toBeCloseTo(place.contentTop, 0);
+    expect(await page.evaluate(() => window.__fold.covered())).toEqual([]);
+    await page.evaluate(() => window.__fold.record(null));
+  }
+});
+
+for (const [name, platform] of [
+  ["macOS", "darwin"],
+  ["Windows", "win32"],
+  ["Linux", "linux"],
+]) {
+  test(`a right dock's header is on the row, clear of the window's buttons, docked and grown: ${name}`, async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    await provisionAndLogin(page.request, `fold_dock_${platform}`, P);
+    await prepare(page, { platform });
+    const chat = await conversation(page);
+    await page.goto(`${BASE}${chat}`);
+    await page.getByRole("button", { name: "右侧栏" }).click();
+    const dock = page.locator('.pk-dock[data-side="right"]');
+    await dock.getByRole("button", { name: "应用中心" }).first().click();
+    const hide = dock.getByTestId("dock-close");
+    const controls = page.locator('[data-slot="title-bar-controls"]');
+    /** The dock's last button ends before the window's own; both on the row's line. */
+    const clear = async () => {
+      const [button, place] = [
+        await hide.boundingBox(),
+        await page.evaluate(() => window.__fold.sample()),
+      ];
+      if (platform !== "darwin")
+        expect(button.x + button.width).toBeLessThan((await controls.boundingBox()).x);
+      expect(Math.abs(button.y + button.height / 2 - place.row.center)).toBeLessThan(1);
+      return button.x;
+    };
+    await expect(dock.getByRole("tab").first()).toBeVisible();
+    await page.waitForTimeout(600);
+    await page.evaluate(() => window.__fold.icons());
+    const ends = [await clear()];
+    await dock.getByRole("button", { name: "全屏", exact: true }).click();
+    await expect(dock).toHaveAttribute("data-fullscreen", "full");
+    for (let state = 0; state < 2; state++) {
+      ends.push(await clear());
+      const place = await page.evaluate(() => window.__fold.sample());
+      const tab = await dock.getByRole("tab").first().boundingBox();
+      const title = await page
+        .locator('[data-pane="right"] [data-slot="page-header"] h1')
+        .boundingBox();
+      expect(tab.x).toBeGreaterThan(Math.max(place.row.end, place.card.left));
+      expect(Math.abs(tab.y + tab.height / 2 - place.row.center)).toBeLessThan(1);
+      // The page in it is the card's content: no second header slides under the first.
+      expect(title.x).toBeGreaterThan(place.card.left);
+      expect(title.x - place.card.left).toBeLessThan(200);
+      expect(title.y).toBeGreaterThan(place.contentTop);
+      expect((await dock.locator("[data-dock-content]").boundingBox()).x).toBeCloseTo(
+        place.card.left,
+        0,
+      );
+      await expect(page.locator("[data-session-toolbar] h1")).toBeHidden();
+      await page.evaluate(() => window.__fold.record(null));
+    }
+    for (const x of ends) expect(x).toBeCloseTo(ends[0], 0);
+  });
+}
+
+test("a full page has its title on the row, after the traffic lights", async ({ page }) => {
+  await provisionAndLogin(page.request, "fold_full", P);
+  await prepare(page, {});
+  await page.goto(`${BASE}/apps`);
+  await expect(page.locator(".shell-card")).toBeVisible();
+  // As a page's full screen opens it (lib/page-workspace.tsx).
+  await page.evaluate(() => {
+    const state = { nativeAppFullScreen: "app:system_agent/usage", returnTo: "/apps" };
+    history.pushState({ usr: state, key: "full", idx: history.state.idx + 1 }, "", "/usage");
+    dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await expect(page.locator('.ui-shell[data-sidebar="none"]')).toBeVisible();
+  const row = page.locator('[data-pane="full"] [data-slot="page-bar-row"]');
+  const title = await row.getByRole("heading", { level: 1 }).boundingBox();
+  const [box, card] = [await row.boundingBox(), await page.locator(".shell-card").boundingBox()];
+  expect(title.x).toBeGreaterThan(68);
+  expect(title.x).toBeLessThan(100);
+  expect(Math.abs(title.y + title.height / 2 - box.y - box.height / 2)).toBeLessThan(1);
+  expect(box.x).toBeCloseTo(card.x, 0);
+});
+
+test("a notice stands under the row, and the page's title and actions stay on it", async ({
+  page,
+}) => {
+  await provisionAndLogin(page.request, "fold_notice", P);
+  await prepare(page, { prefs: { initialPasswordBannerDismissed: false } });
+  // The notice of an account still on its first password.
+  await page.route("**/api/me", async (route) => {
+    const response = await route.fetch();
+    const me = await response.json();
+    if (me.user) me.user.passwordIsInitial = true;
+    await route.fulfill({ response, json: me });
+  });
+  const chat = await conversation(page);
+  for (const path of [chat, "/agents"]) {
+    await page.goto(`${BASE}${path}`);
+    const title = page.locator(
+      ':is([data-slot="page-bar-row"], [data-session-toolbar]) h1:visible',
+    );
+    await expect(title).toBeVisible();
+    await expect(page.locator("[data-shell-notices] [data-banner]")).toBeVisible();
+    const places = () =>
+      page.evaluate(() => {
+        const at = (selector) =>
+          [...document.querySelectorAll(selector)]
+            .map((el) => el.getBoundingClientRect())
+            .find((r) => r.height > 0);
+        const middle = (r) => (r.top + r.bottom) / 2;
+        const row = at('[data-slot="window-nav"] button');
+        const title = at(':is([data-slot="page-bar-row"], [data-session-toolbar]) h1');
+        const notice = at("[data-shell-notices]");
+        return { off: Math.abs(middle(title) - middle(row)), under: notice.top - title.bottom };
+      });
+    for (let state = 0; state < 2; state++) {
+      const { off, under } = await places();
+      expect(off, `${path}: the title is on the row`).toBeLessThan(1);
+      expect(under, `${path}: the notice is under it`).toBeGreaterThan(0);
+      await page.evaluate(() => window.__fold.icons());
+      await page.evaluate(() => window.__fold.record(null));
+    }
+  }
+});
+
+test("the sidebar's edge is taken from both sides of the line one sees", async ({ page }) => {
+  await provisionAndLogin(page.request, "fold_edge", P);
+  await prepare(page, {});
+  await page.goto(`${BASE}/agents`);
+  await expect(page.locator('[data-slot="page-bar-row"] h1')).toBeVisible();
+  const edge = () => page.locator(".shell-card").evaluate((el) => el.getBoundingClientRect().left);
+  const handle = await page.locator('[data-slot="sidebar-resize-handle"]').boundingBox();
+  expect(Math.abs(handle.x + handle.width / 2 - (await edge()))).toBeLessThan(STILL);
+  for (const side of [-3, 3]) {
+    const from = await edge();
+    await page.mouse.move(from + side, 400);
+    await page.mouse.down();
+    await page.mouse.move(from + side + 30, 400, { steps: 5 });
+    await page.mouse.up();
+    // The edge goes to the pointer, so it lands within the handle's own width.
+    await expect.poll(edge, `taken ${side} px beside the edge`).toBeGreaterThan(from + 20);
+  }
+});
+
+test("the sidebar's handle says and steps the width one sees", async ({ page }) => {
+  await provisionAndLogin(page.request, "fold_edge_keys", P);
+  await prepare(page, {});
+  await page.goto(`${BASE}/agents`);
+  const handle = page.locator('[data-slot="sidebar-resize-handle"]');
+  await handle.focus();
+  const width = Number(await handle.getAttribute("aria-valuenow"));
+  const box = await page.locator('[data-slot="sidebar-container"]').boundingBox();
+  expect(Math.abs(box.width - width)).toBeLessThan(STILL);
+  await page.keyboard.press("ArrowRight");
+  await expect(handle).toHaveAttribute("aria-valuenow", String(width + 16));
+});
+
+test("the row that has the focus keeps it as the sidebar folds and unfolds", async ({ page }) => {
+  await provisionAndLogin(page.request, "fold_focus", P);
+  await prepare(page, {});
+  await page.goto(`${BASE}/agents`);
+  const rows = page.locator('[data-slot="sidebar-container"] .sidebar-row');
+  await expect(rows.last()).toContainText("fold_focus");
+  for (let i = 0; i < (await rows.count()); i += 1) {
+    const row = rows.nth(i);
+    if (!(await row.isVisible())) continue;
+    await row.focus();
+    await row.evaluate((el) => (el.dataset.held = ""));
+    for (const state of ["collapsed", "expanded"]) {
+      // As the keyboard shortcut does: the focus stays where it is.
+      await page.evaluate(() => document.querySelector('[data-slot="window-nav"] button').click());
+      await expect(page.locator(`.ui-shell[data-sidebar="${state}"]`)).toBeVisible();
+      const held = await page.evaluate(() => document.activeElement?.dataset.held);
+      expect(held, `row ${i}, ${state}`).toBe("");
+    }
+    await row.evaluate((el) => delete el.dataset.held);
+  }
+});
+
+test("a folded channel shows its unread count on the icon's corner, clear of its middle", async ({
+  page,
+}) => {
+  await allowCompanyMode();
+  await provisionAndLogin(page.request, "fold_unread", P);
+  await prepare(page, { prefs: { workMode: "company" } });
+  const id = await project(page);
+  const made = await page.request.post(`${BASE}/api/projects/${id}/organizations`, {
+    data: { orgId: "folding", name: "Folding", mission: "Fold" },
+  });
+  expect([200, 201, 409], await made.text()).toContain(made.status());
+  await page.route(/\/organizations\/folding\/channels(\?.*)?$/, async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    for (const channel of body.channels) channel.unread = 3;
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto(`${BASE}/org`);
+  const row = page.getByRole("link", { name: /^全员频道/ }).first();
+  const count = row.locator("xpath=..").locator('[data-sidebar="menu-badge"]');
+  await expect(count).toHaveText("3");
+  await expect(row).toHaveAccessibleName(/3/);
+  await page.locator('[data-slot="window-nav"] button').first().click();
+  await expect(page.locator(".ui-shell[data-folding]")).toHaveCount(0);
+  const seen = await row.evaluate((el) => {
+    const shown = (part) =>
+      part.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+    const icon = el.querySelector(".sidebar-row-icon");
+    const { left, right, top, bottom } = icon.getBoundingClientRect();
+    const corner = [...icon.querySelectorAll("[data-corner-count]")].filter(shown).at(-1);
+    const box = corner?.getBoundingClientRect();
+    return {
+      count: shown(el.parentElement.querySelector('[data-sidebar="menu-badge"]')),
+      corner: corner?.textContent,
+      // From the middle of the icon.
+      aside: box && [box.left - (left + right) / 2, (top + bottom) / 2 - box.bottom],
+    };
+  });
+  expect(seen.count).toBe(false);
+  expect(seen.corner).toBe("3");
+  expect(Math.min(...seen.aside)).toBeGreaterThan(0);
+  await expect(row).toHaveAccessibleName(/3/);
+});
+
+test("a channel that does not load says so clear of the card's corners", async ({ page }) => {
+  await allowCompanyMode();
+  await provisionAndLogin(page.request, "fold_failed", P);
+  await prepare(page, { prefs: { workMode: "company" } });
+  const id = await project(page);
+  const made = await page.request.post(`${BASE}/api/projects/${id}/organizations`, {
+    data: { orgId: "folding", name: "Folding", mission: "Fold" },
+  });
+  expect([200, 201, 409], await made.text()).toContain(made.status());
+  await page.route(/\/channels\/default_channel(\/|\?|$)/, (route) =>
+    route.fulfill({ status: 500, json: { error: { code: "internal", message: "broken" } } }),
+  );
+  await page.goto(`${BASE}/org`);
+  await page
+    .getByRole("link", { name: /^全员频道/ })
+    .first()
+    .click();
+  const notice = page.locator('[data-slot="page-bar"] [data-slot="alert"]').first();
+  await expect(notice).toBeVisible();
+  for (const state of ["expanded", "collapsed"]) {
+    if (state === "collapsed")
+      await page.locator('[data-slot="window-nav"] button').first().click();
+    await expect(page.locator(".ui-shell[data-folding]")).toHaveCount(0);
+    const card = await page.locator(".shell-card").boundingBox();
+    const box = await notice.boundingBox();
+    expect(box.x - card.x, state).toBeGreaterThan(8);
+    expect(card.x + card.width - box.x - box.width, state).toBeGreaterThan(8);
+    expect(box.y - card.y, state).toBeGreaterThan(8);
+  }
+});
+
+test("reduced motion folds at once", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await provisionAndLogin(page.request, "fold_reduced", P);
+  await prepare(page, {});
+  await page.goto(`${BASE}/agents`);
+  await expect(page.locator('[data-slot="page-bar-row"] h1')).toBeVisible();
+  await page.evaluate(() => window.__fold.icons());
+  const frames = await page.evaluate(() => window.__fold.record(null));
+  expect(frames[1].fold).toBe(0);
+  expect(await page.locator("[data-folding]").count()).toBe(0);
+});

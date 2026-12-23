@@ -5,8 +5,9 @@
  * without one brings it back. Nothing slides on the way.
  *
  * Every painted frame is read between its layout and its paint (an observer made in the frame's
- * own callback runs behind the app's): the sidebar's width and which of its two sides are drawn,
- * the window's own buttons, and for each page drawn its text column and where its title starts.
+ * own callback runs behind the app's): the sidebar's width, how much is drawn of what only one of
+ * its states shows, the card under the page, the row's own buttons, and for each page drawn its text
+ * column and where its title starts.
  * Together they are the frame's picture, and each frame of a change is the picture of the page
  * before it at rest or that of the page after it, once and for all.
  *
@@ -74,7 +75,7 @@ const watch = (page) =>
     let on = true;
     let motions = 0;
     const count = ({ target, propertyName }) => {
-      if (propertyName === "width" && target.dataset.slot === "sidebar-gap") motions++;
+      if (propertyName === "--fold" && target.dataset.slot === "shell-card") motions++;
     };
     document.addEventListener("transitionrun", count);
     const left = (el) => (el ? Math.round(el.getBoundingClientRect().left) : null);
@@ -94,19 +95,21 @@ const watch = (page) =>
         if (!slot.offsetWidth || getComputedStyle(slot).visibility === "hidden") continue;
         const name = slot.dataset.workspacePage?.slice(5) ?? "route";
         if (!slot.inert) frame.on = name;
-        const column = slot.querySelector("[data-session-column]") ?? slot;
+        const column = slot.querySelector("[data-session-column], .pk-page-bar") ?? slot;
         const width = Math.round(column.getBoundingClientRect().width);
         if (strength > 0) frame.pages[name] = `from ${left(column)}, ${width} wide, ${title(slot)}`;
       }
       if (frame.on === null) return;
+      const sidebar = document.querySelector('[data-slot="sidebar-container"]');
+      const card = document.querySelector('[data-slot="shell-card"]').getBoundingClientRect();
+      const only = [...sidebar.querySelectorAll("[data-only]")].map(
+        (part) => `${part.dataset.only} ${getComputedStyle(part).opacity}`,
+      );
       frame.sidebar = JSON.stringify({
-        width: Math.round(
-          document.querySelector('[data-slot="sidebar-container"]').getBoundingClientRect().width,
-        ),
-        sides: [...document.querySelectorAll("[data-sidebar-layout]")].map(
-          (side) => `${side.dataset.sidebarLayout} ${getComputedStyle(side).opacity}`,
-        ),
-        buttons: [...document.querySelectorAll('[data-slot="window-nav"] button')].map(left),
+        width: Math.round(sidebar.getBoundingClientRect().width),
+        only: [...new Set(only)].sort(),
+        card: [card.left, card.top].map(Math.round),
+        buttons: [...document.querySelectorAll(".shell-nav-line button")].map(left),
       });
       const list = document.querySelector(
         '[data-sidebar-layout="expanded"] [data-slot="sidebar-content"]',

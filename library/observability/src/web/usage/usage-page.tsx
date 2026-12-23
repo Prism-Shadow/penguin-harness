@@ -468,7 +468,7 @@ export function UsagePage() {
     // answer the width they are given.
     <div
       data-pane-scroller
-      className="@container/main flex h-full flex-col gap-4 overflow-y-auto p-4 [--window-row-side:--spacing(4)] *:shrink-0 md:gap-6 lg:p-6"
+      className="@container/main flex h-full flex-col gap-4 overflow-y-auto p-4 *:shrink-0 md:gap-6 lg:p-6"
     >
       <PageHeader>
         <PageHeaderContent>
@@ -587,21 +587,9 @@ export function UsagePage() {
       <SettledHeight swapKey={data ? "data" : "loading"}>
         {data ? (
           <StatGroup columns={3} style={{ "--stat-min": "14rem" } as CSSProperties}>
-            <SummaryStat
-              title={S.usage.today}
-              bucket={data.summary.today}
-              currency={currency}
-            />
-            <SummaryStat
-              title={S.usage.last7d}
-              bucket={data.summary.last7d}
-              currency={currency}
-            />
-            <SummaryStat
-              title={S.usage.total}
-              bucket={data.summary.total}
-              currency={currency}
-            />
+            <SummaryStat title={S.usage.today} bucket={data.summary.today} currency={currency} />
+            <SummaryStat title={S.usage.last7d} bucket={data.summary.last7d} currency={currency} />
+            <SummaryStat title={S.usage.total} bucket={data.summary.total} currency={currency} />
           </StatGroup>
         ) : (
           <StatGroup aria-busy columns={3} style={{ "--stat-min": "14rem" } as CSSProperties}>

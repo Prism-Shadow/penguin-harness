@@ -51,7 +51,7 @@ export function maxWidthFor(windowWidth: number): number {
 export const RESIZE_HANDLE_PX = 6;
 
 /** What the window has to gain past the width at which the sidebar left, before it comes back (px). */
-const RETURN_MARGIN = 24;
+const RETURN_MARGIN = 48;
 
 /** Keep the conversation usable when the navigation column takes a larger share of the window. */
 export function dockWidthFor(preferred: number, hostWidth: number): number {

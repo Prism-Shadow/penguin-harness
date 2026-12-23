@@ -82,6 +82,7 @@ export function StartDashboard({
           above the composer. They leave with the page once the first message is sent. */}
       <div
         data-slot="start"
+        data-fold-scroller=""
         className="isolate flex min-h-0 flex-1 flex-col overflow-y-auto px-4 scrollbar-thin [scrollbar-gutter:stable] md:px-6"
       >
         <div className="mx-auto my-auto flex w-full max-w-3xl min-w-0 flex-col items-center gap-6 py-8">
@@ -188,7 +189,9 @@ function WaitingRow() {
                 <DropdownMenuItem key={s.sessionId} onClick={() => open(s.sessionId)}>
                   {avatar(s)}
                   <span className="min-w-0 flex-1 truncate">{title(s)}</span>
-                  <span className="text-xs text-warning tabular-nums">{s.pendingApprovalCount}</span>
+                  <span className="text-xs text-warning tabular-nums">
+                    {s.pendingApprovalCount}
+                  </span>
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>
