@@ -281,8 +281,15 @@ it("keeps the group when the default order is restored before the server refuses
 
 it("keeps a refused hiding's group when a later hiding is undone", async () => {
   const [alpha, work, delta] = GROUPED.items;
-  const play = { type: "folder", id: "f2", name: "Play", apps: [key("eps"), key("zeta")] } as const;
-  const both: AppCenterLayout = { v: 1, items: [alpha!, work!, delta!, play] };
+  const both: AppCenterLayout = {
+    v: 1,
+    items: [
+      alpha!,
+      work!,
+      delta!,
+      { type: "folder", id: "f2", name: "Play", apps: [key("eps"), key("zeta")] },
+    ],
+  };
   await open(both, ["alpha", "beta", "gamma", "delta", "eps", "zeta"]);
   await click(group());
   const slow = server.holdNext(null, /\/beta\/app-center$/);
