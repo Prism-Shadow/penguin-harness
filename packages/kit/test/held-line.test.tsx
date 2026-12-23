@@ -16,7 +16,9 @@ const PAD = 6
 let root: Root
 let host: HTMLElement
 let style: HTMLStyleElement
+/** Ends the motion that runs; replaces it by another, as a second press does. */
 let end = () => {}
+let replace = () => {}
 const proto: { getAnimations?: unknown } = Element.prototype
 const slot = (name: string) => host.querySelector<HTMLElement>(`[data-slot="${name}"]`)
 const view = () => slot("message-scroller-viewport")!
@@ -52,8 +54,19 @@ beforeEach(() => {
     [data-slot=trace-collapsible-content-inner] { margin-top: 8px }`
   // What jsdom lacks: a body with a height, motion that ends when the test says so, and places.
   vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(400)
-  const finished = new Promise<void>((resolve) => (end = resolve))
-  proto.getAnimations = () => [{ finished, pending: false }]
+  let cancel = () => {}
+  const start = () => {
+    const motion = { pending: false, playState: "running", finished: new Promise<void>((resolve, reject) => {
+      end = () => { motion.playState = "finished"; resolve() }
+      cancel = () => { motion.playState = "idle"; reject(new DOMException("", "AbortError")) }
+    }) }
+    motion.finished.catch(() => {})
+    running = [motion]
+  }
+  let running: object[] = []
+  start()
+  replace = () => { cancel(); start() }
+  proto.getAnimations = () => running
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     const own = ROW - view().scrollTop
     const open = this.getAttribute("aria-expanded") === "true"
@@ -124,17 +137,46 @@ describe("the line of a row that closes", () => {
     expect(body()!.style.clipPath).toBe("")
   })
 
-  it("gives the body and the view back when it is opened again before it has closed", async () => {
+  it("gives the body and the view back as the opening ends, not as the closing it replaced does", async () => {
+    await render(<Row />, 700)
+    await press()
+    const folded = body()!.style.marginTop
+    await frames(3)
+    await press()
+    // Two frames on, the motions of the closing still run. Then the opening takes their place.
+    await frames(3)
+    await act(async () => replace())
+    await frames(3)
+    expect(body()!.style.marginTop).toBe(folded)
+    expect(view().scrollTop).toBe(ROW - PAD)
+    // The frame that lets go of the height is the one that gives both back.
+    const height = () => slot("trace-collapsible-content")!.style.getPropertyValue("--collapsible-panel-height")
+    expect(height()).toBe("400px")
+    end()
+    await vi.waitFor(() => expect(height()).toBe("auto"))
+    expect(view().scrollTop).toBe(700)
+    expect(body()!.style.marginTop).toBe("")
+    expect(body()!.style.clipPath).toBe("")
+  })
+
+  it("owes both ways back to a row that is closed twice before it was whole again", async () => {
     await render(<Row />, 700)
     await press()
     await frames(3)
     await press()
+    await act(async () => replace())
+    // The reader goes on by 200px while the row opens again, and closes it once more.
+    view().scrollTop += 200
+    const at = view().scrollTop
+    await press()
     expect(view().scrollTop).toBe(ROW - PAD)
+    await frames(3)
+    await press()
+    await act(async () => replace())
+    await frames(3)
     end()
-    await frames(5)
-    expect(view().scrollTop).toBe(700)
-    expect(body()!.style.marginTop).toBe("")
-    expect(body()!.style.clipPath).toBe("")
+    await vi.waitFor(() => expect(body()!.style.marginTop).toBe(""))
+    expect(view().scrollTop).toBe(at + 700 - (ROW - PAD))
   })
 
   it("leaves no mark on a closed body that stays mounted", async () => {
