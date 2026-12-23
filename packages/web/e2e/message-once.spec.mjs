@@ -379,3 +379,33 @@ test("a first message sent from two windows begins one conversation", async ({ p
     })
     .toBe(1);
 });
+
+test("a first message that was refused goes into a Session of its own", async ({ page }) => {
+  const project = await mockProject(page, "oncerefused");
+  const frames = await watchSocket(page);
+  // The first Session's Task is refused, and its delete takes a while to get there.
+  const made = [];
+  frames.onAnswer((answer, call) => {
+    if (!isCreate(call)) return;
+    const { sessionId } = answer.body.session;
+    made.push(sessionId);
+    if (made.length > 1) return;
+    const error = { code: "internal", message: "Not now." };
+    frames.answer("POST", `/api/sessions/${sessionId}/tasks`, { status: 500, body: { error } });
+  });
+  const isDelete = (call) => call.method === "DELETE";
+  frames.slowDown((call) => (isDelete(call) ? 2_000 : 0));
+  const deleted = frames.nextAnswer(isDelete);
+  await page.goto("/chat/new");
+  await expect(composer(page)).toBeFocused();
+  await write(page, "alpha once");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Not now.")).toBeVisible();
+  await page.keyboard.press("Enter");
+  await page.waitForURL(/\/chat\/session-/);
+  await deleted;
+  expect(new Set(made).size).toBe(2);
+  await expect(sentMessages(page)).toHaveText("alpha once");
+  const list = await page.request.get(`${project}/agents/default_agent/sessions`);
+  expect((await list.json()).sessions.map((session) => session.sessionId)).toEqual([made[1]]);
+});

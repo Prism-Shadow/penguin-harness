@@ -19,7 +19,7 @@ import {
 import { toastAttention, toastError, withdrawToast } from "@prismshadow/penguin-ui";
 import { switchDeskModel } from "@prismshadow/penguin-web/internal-hub";
 
-import { discardUnstartedSession } from "../unstarted-session";
+import { discardUnstartedSession, sessionKey } from "../unstarted-session";
 import { handoffMessage, modelSwitchMessage } from "../agent-handoff";
 import { promptHooksField } from "../prompt-modes";
 import {
@@ -175,10 +175,10 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
    * same message by then, it is in the Session made there, and this one goes.
    */
   const keepCreated = useCallback(
-    (session: SessionInfo, tookId: string) => {
+    (session: SessionInfo, tookId: string, messageKey: string) => {
       if (session.sessionId === tookId) addSession(session);
       else {
-        void discardUnstartedSession(session.sessionId, {
+        void discardUnstartedSession(session.sessionId, messageKey, {
           remove: removeSession,
           deleteSession: api.deleteSession,
         });
@@ -304,7 +304,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
             workspace: selected.workspace,
             approvalMode: selected.approvalMode,
             sandbox: selected.sandbox,
-            messageKey,
+            messageKey: sessionKey(messageKey),
           },
           // On the machine the source Session is on: the Workspace being carried over is a
           // directory THERE, and this server would refuse a path it does not have
@@ -322,13 +322,13 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
           }),
         );
         const res = await api.postTask(createdId, { input: [origin, ...input], messageKey });
-        keepCreated(created.session, res.sessionId);
+        keepCreated(created.session, res.sessionId, messageKey);
         await goOnTo(res.sessionId, sent, sending);
         return true;
       } catch (e) {
         // Out of the list first, then off the server (unstarted-session.ts).
         if (createdId && !answerLost(e)) {
-          void discardUnstartedSession(createdId, {
+          void discardUnstartedSession(createdId, messageKey, {
             remove: removeSession,
             deleteSession: api.deleteSession,
           });
@@ -385,19 +385,23 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         const created = await api.createSession(
           projectId,
           target.agentId,
-          { approvalMode: selected.approvalMode, sandbox: selected.sandbox, messageKey },
+          {
+            approvalMode: selected.approvalMode,
+            sandbox: selected.sandbox,
+            messageKey: sessionKey(messageKey),
+          },
           null,
         );
         createdId = created.session.sessionId;
         markDraftSending(sendingMark(sent, { to: createdId, key: messageKey }));
         const res = await api.postTask(createdId, { input: [origin, ...input], messageKey });
-        keepCreated(created.session, res.sessionId);
+        keepCreated(created.session, res.sessionId, messageKey);
         await goOnTo(res.sessionId, sent, sending);
         return true;
       } catch (e) {
         // Out of the list first, then off the server (unstarted-session.ts).
         if (createdId && !answerLost(e)) {
-          void discardUnstartedSession(createdId, {
+          void discardUnstartedSession(createdId, messageKey, {
             remove: removeSession,
             deleteSession: api.deleteSession,
           });
