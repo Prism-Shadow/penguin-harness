@@ -58,8 +58,9 @@ export function hasUnsentDraft(user: string, project: string): boolean {
  * a new chat carries over, the model (as after any park or send) and staged skills. Everything
  * else a text-less draft left there is released: its Agent / Workspace / approval-mode
  * selections, so the draft seeds them afresh. The slot is rebuilt from what stays rather than
- * stripped of what goes, so a field the cache gains later starts released too. `files` parks files
- * without words too, for a caller that brings its own. Returns the parked entry's id, or null when
+ * stripped of what goes, so a field the cache gains later starts released too. `files`: files
+ * wait there (draftUploadsWait) that have to be parked without words too, for a caller that brings
+ * its own. Returns the parked entry's id, or null when
  * nothing was parked.
  */
 export function prepareNewChatDraft(

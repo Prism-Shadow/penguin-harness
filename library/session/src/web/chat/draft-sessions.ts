@@ -25,7 +25,6 @@ import { createStore } from "zustand/vanilla";
 import {
   DRAFT_SESSION_ID,
   forgetDraftUploads,
-  hasDraftUploads,
   parkDraftUploads,
   randomHex,
   subscribeAccountApplied,
@@ -185,7 +184,7 @@ export function parkActiveDraft(
   // which never happens outside a browser (tests always inject a storage).
   const draft = loadDraft(activeKey, storage);
   const written = draft.text !== undefined && draft.text.trim() !== "";
-  if (!written && !(files && hasDraftUploads(userId, projectId))) return null;
+  if (!written && !files) return null;
   if (draft.aiPrefill) {
     if (draft.modelRef) saveDraft(activeKey, { modelRef: draft.modelRef }, storage);
     else clearDraft(activeKey, storage);

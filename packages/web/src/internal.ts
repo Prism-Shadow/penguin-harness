@@ -233,6 +233,7 @@ export {
   forgetDraftUploads,
   adoptDraftUploads,
   hasDraftUploads,
+  draftUploadsWait,
   parkDraftUploads,
   passOnDraftUploads,
 } from "./lib/draft-uploads";

@@ -2,6 +2,7 @@ import { AttachmentTray } from "./attachment-tray/tray";
 import {
   forgetAllKeptFiles,
   forgetKeptFiles,
+  holdsKeptFiles,
   keepFiles,
   moveKeptFiles,
   sessionFilesDraft,
@@ -37,6 +38,14 @@ export function draftUploads(user: string, project: string, id?: string): DraftU
 export function hasDraftUploads(user: string, project: string): boolean {
   const value = uploads.get(uploadKey(user, project));
   return !!value && !value.tray.isEmpty;
+}
+
+/**
+ * Whether files wait in New chat: in its box, or, on a page that has not opened it since it was
+ * loaded, among those kept in this browser.
+ */
+export async function draftUploadsWait(user: string, project: string): Promise<boolean> {
+  return hasDraftUploads(user, project) || (await holdsKeptFiles(uploadKey(user, project)));
 }
 
 export function forgetDraftUploads(user: string, project: string, id?: string): void {

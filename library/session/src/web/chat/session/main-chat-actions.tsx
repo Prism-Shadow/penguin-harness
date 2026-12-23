@@ -6,6 +6,7 @@ import {
   adoptDraftUploads,
   api,
   bucketCostUsd,
+  draftUploadsWait,
   filesApi,
   requestModelSettings,
   requestSettings,
@@ -81,10 +82,13 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
   // The way on from a conversation whose folder is gone (body/folder-gone-line.tsx): a new one of
   // the same Agent in the folder chosen, with what was typed and attached here in its box.
   const onMoveFolder = useCallback(
-    (workspace: string, machineId: string | null) => {
+    async (workspace: string, machineId: string | null) => {
       const composer = composerRef.current;
       if (!user || !projectId || !selected || composer === null) return;
-      prepareNewChatDraft(user.userId, projectId, undefined, { files: true });
+      const files = await draftUploadsWait(user.userId, projectId);
+      // Somebody who has gone on to another conversation meanwhile stays there.
+      if (composerRef.current !== composer) return;
+      prepareNewChatDraft(user.userId, projectId, undefined, { files });
       const { text, references, skills, tray } = composer.handOver();
       const key = draftKey(user.userId, projectId);
       saveDraft(key, {
