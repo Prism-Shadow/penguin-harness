@@ -235,6 +235,7 @@ function spacesFor(heights: Map<string, number>): Map<string, number> {
 /** A mounted row, and where it stands: px below the top of the screen. */
 interface StandingRow {
   key: string;
+  el: Element;
   top: number;
   bottom: number;
 }
@@ -261,7 +262,7 @@ function measureRows(scroller: HTMLElement, heights: Map<string, number>): Stand
       }
       heights.set(key, height);
       if (!underSpacer || !spaces.has(key)) spaces.set(key, rect.top - foot);
-      rows.push({ key, top: rect.top - screen, bottom: rect.bottom - screen });
+      rows.push({ key, el, top: rect.top - screen, bottom: rect.bottom - screen });
     }
     foot = rect.bottom;
     underSpacer = spacer !== undefined;
@@ -272,6 +273,26 @@ function measureRows(scroller: HTMLElement, heights: Map<string, number>): Stand
 /** The first row that reaches into the screen, or the one nearest above it. */
 function rowOnScreen(rows: readonly StandingRow[]): StandingRow {
   return rows.find((row) => row.bottom > 0) ?? rows[rows.length - 1]!;
+}
+
+/** What is being read, and where on the screen it starts. */
+interface Reading {
+  el: Element;
+  top: number;
+}
+
+/**
+ * The row on screen, or in a reply that began above the screen its first part that reaches into it:
+ * what is above the screen in the same reply may get another height too (a picture, a diagram).
+ */
+function readingIn(row: StandingRow, screen: number): Reading {
+  if (row.top < 0) {
+    for (const el of row.el.querySelectorAll(".pk-typography > *")) {
+      const rect = el.getBoundingClientRect();
+      if (rect.bottom > screen && rect.bottom > rect.top) return { el, top: rect.top - screen };
+    }
+  }
+  return { el: row.el, top: row.top };
 }
 
 /** The mounted rows, and the list their indexes count in. */
@@ -486,15 +507,14 @@ export function TranscriptRows({
    * on.
    */
   const evenRef = useRef(0);
-  /** A row of the text being read, and where it stood when the page was last looked at. */
-  const textRef = useRef<{ key: string; top: number } | null>(null);
+  /** What is being read, and where it stood when the page was last looked at. */
+  const textRef = useRef<Reading | null>(null);
   const keepOnPixel = useCallback(() => {
     const scroller = scrollRef.current;
     const text = textRef.current;
     const spacer = scroller?.querySelector<HTMLElement>('[data-stream-spacer="top"]');
-    const row = text && scroller?.querySelector(`[data-stream-block="${CSS.escape(text.key)}"]`);
-    if (!scroller || !text || !spacer || !row) return;
-    const top = row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    if (!scroller || !spacer || !text?.el.isConnected) return;
+    const top = text.el.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
     const pixels = window.devicePixelRatio || 1;
     const off = (top - text.top) * pixels;
     const rest = (off - Math.round(off)) / pixels;
@@ -574,8 +594,7 @@ export function TranscriptRows({
       held,
       wentElsewhere(rows, scrollTop, viewport),
     );
-    const { key, top } = rowOnScreen(rows);
-    textRef.current = { key, top };
+    textRef.current = readingIn(rowOnScreen(rows), scroller.getBoundingClientRect().top);
     setRange(next.start, next.end);
   }, [
     scrollRef,

@@ -6,8 +6,8 @@
  *
  * - Given a reader at the end, when they leave it or come back, rows go and come in far above, and
  *   the page stays as tall and the text where it was.
- * - Given a picture arrives above the text, the text stays on its pixel, though the browser scrolls
- *   after it by whole pixels only.
+ * - Given a picture arrives above the text, in a message further up or in the same one, the text
+ *   stays on its pixel, though the browser scrolls after it by whole pixels only.
  * - Given every row was once on the page, each stands where it does with all of them mounted, at
  *   every place on the way down and up.
  */
@@ -31,8 +31,11 @@ const rows: TranscriptRow[] = Array.from({ length: COUNT }, (_, i) => ({
   key: `row-${i}`,
   estHeight: 300,
   estChars: 100,
-  render: () => h("div", { key: `row-${i}`, "data-stream-block": `row-${i}` }),
+  render: () =>
+    h("div", { key: `row-${i}`, "data-stream-block": `row-${i}` }, question(i) ? null : REPLY),
 }));
+/** A reply's two parts: a picture comes in the first, the second is as tall as the first was. */
+const REPLY = h("div", { className: "pk-typography" }, h("p"), h("p"));
 
 let scroller: HTMLElement;
 let top: number;
@@ -62,6 +65,14 @@ function layout() {
     below = under!;
   }
   return { starts, height: y + below + PADDING };
+}
+/** Where a part of a reply starts, and its height. */
+function partOf(el: HTMLElement) {
+  const row = el.closest<HTMLElement>("[data-stream-block]")!;
+  const second = el.previousElementSibling !== null;
+  const half = (box(row)[0]! - (late.get(Number(row.dataset["streamBlock"]!.slice(4))) ?? 0)) / 2;
+  const height = second ? half : box(row)[0]! - half;
+  return { at: layout().starts.get(row)! + (second ? box(row)[0]! - half : 0), height };
 }
 const end = () => layout().height - VIEW;
 /** Where the last row starts, from the top of the content: it is on the page near the end. */
@@ -116,6 +127,10 @@ beforeEach(async () => {
     },
   );
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    if (this.tagName === "P") {
+      const { at, height } = partOf(this as HTMLElement);
+      return { top: at - top, bottom: at - top + height } as DOMRect;
+    }
     const content = scroller.firstElementChild!;
     const { starts, height } = layout();
     const at = this === content ? 0 : starts.get(this);
@@ -172,6 +187,24 @@ it("keeps the text on its pixel when a picture above it arrives", async () => {
   await scrollTo(top + 111);
   expect(onScreen()).toBe(text);
   expect(text.getBoundingClientRect().top).toBeCloseTo(stood, 3);
+});
+
+it("keeps the text on its pixel when a picture above it in the same reply arrives", async () => {
+  following = false;
+  const row = 31;
+  await scrollTo(end() - 9000);
+  for (let n = 0; n < 40 && !scroller.querySelector(`[data-stream-block="row-${row}"]`); n += 1)
+    await scrollTo(top - 300);
+  const reply = scroller.querySelector<HTMLElement>(`[data-stream-block="row-${row}"]`)!;
+  const [picture, text] = reply.querySelectorAll("p");
+  // The picture's part is above the screen, the text reaches over its edge.
+  await scrollTo(partOf(text!).at + 20);
+  await scrollTo(partOf(text!).at + 20);
+  expect(picture!.getBoundingClientRect().bottom).toBeLessThan(0);
+  const stood = text!.getBoundingClientRect().top;
+  late.set(row, 110.75);
+  await scrollTo(top + 111);
+  expect(text!.getBoundingClientRect().top).toBeCloseTo(stood, 3);
 });
 
 it("has every row where it stands with all of them on the page, once each has been there", async () => {
