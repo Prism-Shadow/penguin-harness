@@ -56,6 +56,8 @@ import {
   useAgentAvatarSrc,
   useProject,
   useSessions,
+  WorkMark,
+  sessionWorkLabel,
 } from "@prismshadow/penguin-web/internal";
 import type {
   ComposerReference,
@@ -81,14 +83,14 @@ import { MessageStream, type StreamRenderContext } from "./message-stream";
 import { ownSend } from "./own-send";
 import { useListedAwayCover } from "./machine-cover";
 import { useAgentSkills } from "./use-agent-skills";
-import { WaitingMark, waitingWords } from "../lib/waiting-mark";
 import { AgentsLowBar, WaitingSign } from "./agents-low-bar";
 import {
   useAskedQuestion,
   useShownSubagent,
   type SubagentSelection as Selection,
 } from "./use-shown-subagent";
-import { COMPOSER_WHEN_LOW, HIDDEN_WHEN_LOW, STREAM_WHEN_LOW, waitingCalls, waitingSubagents } from "./waiting-subagents";
+import { COMPOSER_WHEN_LOW, HIDDEN_WHEN_LOW, STREAM_WHEN_LOW } from "./agents-low";
+import { waitingCalls, waitingSubagents } from "../lib/waiting-subagents";
 
 export function SubagentsView({
   session,
@@ -439,8 +441,8 @@ export function SubagentsView({
               className="shrink-0"
             />
             {activeWaiting > 0 ? (
-              <span role="img" aria-label={waitingWords(activeWaiting)} className="flex shrink-0">
-                <WaitingMark />
+              <span role="img" aria-label={sessionWorkLabel({ kind: "approvals", count: activeWaiting })} className="flex shrink-0">
+                <WorkMark kind="approvals" />
               </span>
             ) : activeRunning && (
               <Spinner role="img" aria-label={S.chat.subagentRunning} className="size-3 text-muted-foreground" />
@@ -576,7 +578,7 @@ function TurnPager({
         </PaginationItem>
         <PaginationItem>
           <span aria-live="polite" className="min-w-10 px-1 text-center text-xs tabular-nums text-muted-foreground">
-            {S.subagentPanel.page(pageCount - page)}
+            {S.subagentPanel.page(page + 1)}
           </span>
         </PaginationItem>
         <PaginationItem>

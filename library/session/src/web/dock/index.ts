@@ -105,3 +105,5 @@ export {
 } from "./dock-terminal";
 
 export { DockCoverProvider, useDockCovered } from "./dock-cover";
+
+export { useOptionalDockPanel } from "./panel-context";

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * A subagent that waits for the person: who waits (chat/waiting-subagents.ts), and which subagent
+ * A subagent that waits for the person: who waits (lib/waiting-subagents.ts), and which subagent
  * the Agents panel shows (chat/use-shown-subagent.ts).
  *
  * - Given approvals of the main conversation, of a subagent and of its own subagent, then the two
@@ -23,7 +23,7 @@ import {
   waitingCalls,
   waitingSubagents,
   type WaitingSubagent,
-} from "@prismshadow/penguin-library-session/web/chat/waiting-subagents";
+} from "@prismshadow/penguin-library-session/web/lib/waiting-subagents";
 import {
   useShownSubagent,
   type SubagentSelection,

@@ -1,6 +1,7 @@
-import type { MouseEvent as ReactMouseEvent } from "react";
+import { cloneElement, type MouseEvent as ReactMouseEvent, type ReactElement } from "react";
 import { Link } from "react-router";
 import {
+  ContextMenuTrigger,
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -18,8 +19,10 @@ import { APP_CENTER_PATH } from "../../lib/app-center-path";
 import { isPlainClick } from "../../lib/shortcuts/plain-click";
 import { pageTitle } from "../index";
 import { isCurrentPath } from "./router-link";
-import { UpdateDot } from "./account-avatar";
+import { noteLabel } from "../../lib/nav-note";
 import { DestinationIcon } from "./nav-icon";
+import { isDesktopShellWindow, opensInOwnWindow } from "../../lib/account-menu";
+import { ROW_MENU_MARK, RowContextMenu, pageMenu } from "../../components/ui/session-row-menu";
 import { projectDisplayName } from "../../state/project";
 import type { MainSidebarState } from "@prismshadow/penguin-library-session/web";
 
@@ -54,6 +57,7 @@ export function createMainSidebarNavigation(
     location,
     locale,
     user,
+    sessionVia,
     slotBadges,
     modeStates,
     currentMode,
@@ -103,14 +107,29 @@ export function createMainSidebarNavigation(
         );
 
   /**
+   * A page's row and its right-click menu. In a browser the row is a link and keeps the browser's
+   * own menu for one; the desktop window has none, and gets the app's where it can open the page.
+   */
+  const ownMenu = (to: string) =>
+    isDesktopShellWindow({ sessionVia }) && opensInOwnWindow(to, { sessionVia });
+  const pageTrigger = (to: string, button: ReactElement) =>
+    ownMenu(to) ? <ContextMenuTrigger render={button} /> : button;
+  const withPageMenu = (key: string, to: string, row: ReactElement) =>
+    ownMenu(to) ? (
+      <RowContextMenu key={key} getItems={() => pageMenu(to)}>
+        {row}
+      </RowContextMenu>
+    ) : (
+      cloneElement(row, { key })
+    );
+
+  /**
    * One page entry: the column's nav row, bound to its route and its badge trail. In development
    * mode two entries sit on badge trails — Agents (an outdated kernel, fixed on the Agent settings
-   * page two clicks down) and the App Center, whose one dot covers the system apps' trails
+   * page two clicks down) and the App Center, whose one count covers the system apps' trails
    * (Plugins, Models and the Cost Center, each cleared on its page; lib/system-app-notes.ts) and
-   * whose hint joins their sentences. The row's own label is visible, so the hint only adds what
-   * the dot means (marked extra, so it shows over the visible label), and the accessible name
-   * keeps the label as its prefix. The dot hangs at the row's right edge, vertically centred on
-   * the row.
+   * whose hint joins their sentences. The row ends with the count and its word, and the hint
+   * says what they are. The accessible name keeps the label as its prefix.
    *
    * A row with nowhere to go (company mode before there is an organization) keeps its place and
    * its glyph, muted, with nothing to click or tab to.
@@ -145,9 +164,10 @@ export function createMainSidebarNavigation(
       <SidebarMenuButton
         size="compact"
         isActive={active}
+        className={ROW_MENU_MARK}
         render={<Link to={to} aria-current={active ? "page" : undefined} />}
         onClick={handleNavClick}
-        {...(note !== null ? { "aria-label": `${label} · ${note}` } : {})}
+        {...(note !== null ? { "aria-label": `${label} · ${note.text}` } : {})}
       />
     );
     const content = (
@@ -156,57 +176,62 @@ export function createMainSidebarNavigation(
         <span>{label}</span>
       </>
     );
-    return (
-      <SidebarMenuItem key={key}>
+    const trigger = pageTrigger(to, button);
+    return withPageMenu(
+      key,
+      to,
+      <SidebarMenuItem>
         {note !== null ? (
           // The sentence is not on screen beside the label: the hint shows it.
           <Tooltip>
-            <TooltipTrigger render={button}>{content}</TooltipTrigger>
-            <TooltipContent side="right">{note}</TooltipContent>
+            <TooltipTrigger render={trigger}>{content}</TooltipTrigger>
+            <TooltipContent side="right">{note.text}</TooltipContent>
           </Tooltip>
         ) : (
-          <SidebarMenuButton
-            size="compact"
-            isActive={active}
-            render={<Link to={to} aria-current={active ? "page" : undefined} />}
-            onClick={handleNavClick}
-          >
-            {content}
-          </SidebarMenuButton>
+          cloneElement(trigger, undefined, content)
         )}
         {note !== null && (
-          <SidebarMenuBadge>
-            <UpdateDot />
+          <SidebarMenuBadge aria-hidden data-nav-count>
+            {noteLabel(note)}
           </SidebarMenuBadge>
         )}
         {children !== undefined && children.length > 0 && (
           /* A child is a plain indented row under its parent. */
           <SidebarMenuSub>
             {children.map((child) => {
-              const childActive = child.to !== null && isCurrentPath(child.to, location.pathname);
-              return (
-                <SidebarMenuSubItem key={child.key}>
-                  {child.to === null ? (
+              if (child.to === null)
+                return (
+                  <SidebarMenuSubItem key={child.key}>
                     <SidebarMenuSubButton aria-disabled>
                       <span>{child.label}</span>
                     </SidebarMenuSubButton>
-                  ) : (
-                    <SidebarMenuSubButton
-                      isActive={childActive}
-                      render={
-                        <Link to={child.to} aria-current={childActive ? "page" : undefined} />
-                      }
-                      onClick={() => onNavigate?.()}
-                    >
-                      <span>{child.label}</span>
-                    </SidebarMenuSubButton>
+                  </SidebarMenuSubItem>
+                );
+              const childActive = isCurrentPath(child.to, location.pathname);
+              return withPageMenu(
+                child.key,
+                child.to,
+                <SidebarMenuSubItem>
+                  {cloneElement(
+                    pageTrigger(
+                      child.to,
+                      <SidebarMenuSubButton
+                        isActive={childActive}
+                        render={
+                          <Link to={child.to} aria-current={childActive ? "page" : undefined} />
+                        }
+                        onClick={() => onNavigate?.()}
+                      />,
+                    ),
+                    undefined,
+                    <span>{child.label}</span>,
                   )}
-                </SidebarMenuSubItem>
+                </SidebarMenuSubItem>,
               );
             })}
           </SidebarMenuSub>
         )}
-      </SidebarMenuItem>
+      </SidebarMenuItem>,
     );
   };
 
@@ -228,7 +253,7 @@ export function createMainSidebarNavigation(
     user,
     label: footerLabel,
     accountName,
-    note: accountNote,
+    note: accountNote?.text ?? null,
     marks: accountMarks.length > 0 ? accountMarks : undefined,
   };
   return {

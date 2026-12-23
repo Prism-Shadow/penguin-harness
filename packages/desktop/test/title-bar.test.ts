@@ -50,6 +50,12 @@ describe("titleBarWindowOptions", () => {
     expect(y).toBe(DEFAULT_TOP_ROW_HEIGHT - (y + 14));
   });
 
+  it("starts the traffic lights where a page last had its row", () => {
+    expect(titleBarWindowOptions("darwin", 36.5)).toMatchObject({
+      trafficLightPosition: trafficLightPosition(36.5),
+    });
+  });
+
   it.each(["win32", "linux"] as const)(
     "leaves %s with no system control and no overlay: the page draws them",
     (platform) => {

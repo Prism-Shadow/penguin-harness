@@ -52,10 +52,11 @@ import {
   zoomAt,
   type CanvasSize,
   type CanvasView,
+  WorkMark,
+  sessionWorkLabel,
 } from "@prismshadow/penguin-web/internal";
-import { WaitingMark, waitingWords } from "../lib/waiting-mark";
 import { layoutTopology, NODE_H, NODE_W, type TopologyNode } from "./agent-topology";
-import { HIDDEN_WHEN_LOW } from "./waiting-subagents";
+import { HIDDEN_WHEN_LOW } from "./agents-low";
 
 /** Canvas height bounds (px): room for a 1-row tree to breathe, capped so the conversation below stays tall. */
 const CANVAS_MIN_H = 88;
@@ -98,13 +99,13 @@ export function labelsShared(
 
 /** What a node is doing, in words: waiting for the person before anything else. */
 export function nodeState(node: TopologyNode, waiting: number): string {
-  if (waiting > 0) return waitingWords(waiting);
+  if (waiting > 0) return sessionWorkLabel({ kind: "approvals", count: waiting });
   return node.running ? S.subagentPanel.nodeRunning : S.subagentPanel.nodeDone;
 }
 
 /** The same as a mark, in one box whatever it says; its words are its neighbour's to say. */
 export function NodeMark({ node, waiting }: { node: TopologyNode; waiting: number }) {
-  if (waiting > 0) return <WaitingMark />;
+  if (waiting > 0) return <WorkMark kind="approvals" />;
   return (
     <StatusIcon
       status={node.running ? "running" : "success"}
@@ -414,169 +415,173 @@ export function AgentTopologyView({
       </DockSubBar>
       {(notice || showCanvas) && (
         <div className={cn("border-b px-(--dock-gutter) py-2", !notice && HIDDEN_WHEN_LOW)}>
-      {notice}
-      {showCanvas && (
-        <div
-          ref={setFrameEl}
-          role="group"
-          aria-label={S.subagentPanel.topologyLabel}
-          tabIndex={0}
-          onKeyDown={onCanvasKeyDown}
-          onPointerDown={onPointerDown}
-          onClickCapture={onClickCapture}
-          style={{ height: canvasHeight, touchAction: "none" }}
-          className={cn(
-            "relative select-none overflow-hidden rounded-lg border bg-surface outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-            HIDDEN_WHEN_LOW,
-            panning ? "cursor-grabbing" : "cursor-grab",
-          )}
-        >
-          <div
-            className="absolute top-0 left-0 origin-top-left"
-            style={{
-              width: layout.width,
-              height: layout.height,
-              transform: viewTransform(current),
-            }}
-          >
-            {/* Edges only — nodes are HTML buttons layered above. */}
-            <svg
-              width={layout.width}
-              height={layout.height}
-              className="absolute inset-0 text-border"
-              aria-hidden
+          {notice}
+          {showCanvas && (
+            <div
+              ref={setFrameEl}
+              role="group"
+              aria-label={S.subagentPanel.topologyLabel}
+              tabIndex={0}
+              onKeyDown={onCanvasKeyDown}
+              onPointerDown={onPointerDown}
+              onClickCapture={onClickCapture}
+              style={{ height: canvasHeight, touchAction: "none" }}
+              className={cn(
+                "relative select-none overflow-hidden rounded-lg border bg-surface outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                HIDDEN_WHEN_LOW,
+                panning ? "cursor-grabbing" : "cursor-grab",
+              )}
             >
-              {layout.edges.map((edge) => (
-                <path
-                  key={`${edge.fromId}>${edge.toId}`}
-                  d={edge.path}
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                />
-              ))}
-            </svg>
-            {layout.nodes.map(({ node, x, y }) => {
-              const label = labelFor(node);
-              // Siblings spawned from one Agent share its name, so the name tells them apart not
-              // at all: such a node is titled by its task, and the name moves to the tooltip.
-              const byTask = node.description !== null && sharedLabels.has(label);
-              const title = byTask ? node.description! : label;
-              // Elapsed: ticking from first appearance while running, frozen at the settled span
-              // when done; omitted when the stamps are unknown (always for the root). Decorative —
-              // the aria-label pins the accessible name.
-              const elapsed = (node.running
-                ? node.startedMs !== undefined
-                : node.elapsedMs !== undefined) && (
-                <span className="shrink-0 text-xs leading-tight tabular-nums text-muted-foreground">
-                  {/* The app's notation ('1m5s', '58.5s', Latin units in both languages), as
-                      the sub-agent run rows and the Trace write it; whole seconds while live. */}
-                  {node.running ? (
-                    <ElapsedTime startTime={node.startedMs} format={humanizeDurationLive} />
-                  ) : (
-                    <ElapsedTime
-                      startTime={0}
-                      endTime={node.elapsedMs ?? 0}
-                      format={humanizeDuration}
+              <div
+                className="absolute top-0 left-0 origin-top-left"
+                style={{
+                  width: layout.width,
+                  height: layout.height,
+                  transform: viewTransform(current),
+                }}
+              >
+                {/* Edges only — nodes are HTML buttons layered above. */}
+                <svg
+                  width={layout.width}
+                  height={layout.height}
+                  className="absolute inset-0 text-border"
+                  aria-hidden
+                >
+                  {layout.edges.map((edge) => (
+                    <path
+                      key={`${edge.fromId}>${edge.toId}`}
+                      d={edge.path}
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
                     />
-                  )}
-                </span>
-              );
-              const selected = node.sessionId === selectedId;
-              const waiting = waitingOf?.(node) ?? 0;
-              const stateLabel = nodeState(node, waiting);
-              // The node renders the description truncated on its second line; the tooltip carries
-              // the full sentence, which is the only place it appears untruncated.
-              const tooltip =
-                node.description !== null
-                  ? `${label} · ${stateLabel}\n${node.description}`
-                  : `${label} · ${stateLabel}`;
-              return (
-                <Tooltip key={node.sessionId}>
-                  <TooltipTrigger
-                    render={
-                      <Item
-                        variant="outline"
-                        size="xs"
-                        style={{ left: x, top: y, width: NODE_W, height: NODE_H }}
-                        // Placed by the layout; selected: the accent fill and an ink edge, never
-                        // the brand colour.
-                        className={cn(
-                          "absolute flex-col flex-nowrap items-start justify-center gap-px bg-card px-2 py-0 text-start",
-                          selected ? "border-foreground/40 bg-accent text-accent-foreground" : "hover:bg-muted",
-                        )}
+                  ))}
+                </svg>
+                {layout.nodes.map(({ node, x, y }) => {
+                  const label = labelFor(node);
+                  // Siblings spawned from one Agent share its name, so the name tells them apart not
+                  // at all: such a node is titled by its task, and the name moves to the tooltip.
+                  const byTask = node.description !== null && sharedLabels.has(label);
+                  const title = byTask ? node.description! : label;
+                  // Elapsed: ticking from first appearance while running, frozen at the settled span
+                  // when done; omitted when the stamps are unknown (always for the root). Decorative —
+                  // the aria-label pins the accessible name.
+                  const elapsed = (node.running
+                    ? node.startedMs !== undefined
+                    : node.elapsedMs !== undefined) && (
+                    <span className="shrink-0 text-xs leading-tight tabular-nums text-muted-foreground">
+                      {/* The app's notation ('1m5s', '58.5s', Latin units in both languages), as
+                      the sub-agent run rows and the Trace write it; whole seconds while live. */}
+                      {node.running ? (
+                        <ElapsedTime startTime={node.startedMs} format={humanizeDurationLive} />
+                      ) : (
+                        <ElapsedTime
+                          startTime={0}
+                          endTime={node.elapsedMs ?? 0}
+                          format={humanizeDuration}
+                        />
+                      )}
+                    </span>
+                  );
+                  const selected = node.sessionId === selectedId;
+                  const waiting = waitingOf?.(node) ?? 0;
+                  const stateLabel = nodeState(node, waiting);
+                  // The node renders the description truncated on its second line; the tooltip carries
+                  // the full sentence, which is the only place it appears untruncated.
+                  const tooltip =
+                    node.description !== null
+                      ? `${label} · ${stateLabel}\n${node.description}`
+                      : `${label} · ${stateLabel}`;
+                  return (
+                    <Tooltip key={node.sessionId}>
+                      <TooltipTrigger
                         render={
-                          // kit-native: the kit's Item as a button, the way the kit's own examples render one
-                          <button
-                            type="button"
-                            aria-label={
-                              node.depth === 0
-                                ? `${label} · ${stateLabel}`
-                                : byTask
-                                  ? `${title} · ${label} · ${stateLabel} · ${node.sessionId}`
-                                  : `${label} · ${stateLabel} · ${node.sessionId}`
+                          <Item
+                            variant="outline"
+                            size="xs"
+                            style={{ left: x, top: y, width: NODE_W, height: NODE_H }}
+                            // Placed by the layout; selected: the accent fill and an ink edge, never
+                            // the brand colour.
+                            className={cn(
+                              "absolute flex-col flex-nowrap items-start justify-center gap-px bg-card px-2 py-0 text-start",
+                              selected
+                                ? "border-foreground/40 bg-accent text-accent-foreground"
+                                : "hover:bg-muted",
+                            )}
+                            render={
+                              // kit-native: the kit's Item as a button, the way the kit's own examples render one
+                              <button
+                                type="button"
+                                aria-label={
+                                  node.depth === 0
+                                    ? `${label} · ${stateLabel}`
+                                    : byTask
+                                      ? `${title} · ${label} · ${stateLabel} · ${node.sessionId}`
+                                      : `${label} · ${stateLabel} · ${node.sessionId}`
+                                }
+                                aria-pressed={selected}
+                                onClick={() => onSelect(node)}
+                              />
                             }
-                            aria-pressed={selected}
-                            onClick={() => onSelect(node)}
                           />
                         }
-                      />
-                    }
-                  >
-                    {byTask ? (
-                      // Titled by its task: the title takes two lines beside the avatar, and the
-                      // status sits over the time in a column of their own at the end.
-                      <span className="flex w-full min-w-0 items-center gap-1.5">
-                        <AgentAvatar
-                          id={node.agentId ?? node.sessionId}
-                          size={18}
-                          src={avatarFor(node)}
-                        />
-                        <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-tight font-medium wrap-break-word">
-                          {keepHyphenatedWhole(title)}
-                        </span>
-                        <span className="flex shrink-0 flex-col items-end gap-1">
-                          <NodeMark node={node} waiting={waiting} />
-                          {elapsed}
-                        </span>
-                      </span>
-                    ) : (
-                      <>
-                        <span className="flex w-full min-w-0 items-center gap-1.5">
-                          <AgentAvatar
-                            id={node.agentId ?? node.sessionId}
-                            size={18}
-                            src={avatarFor(node)}
-                          />
-                          <span className="min-w-0 flex-1 truncate text-sm font-medium">{title}</span>
-                          {elapsed}
-                          {/* Status is already part of the button's accessible name: keep the glyph decorative. */}
-                          <NodeMark node={node} waiting={waiting} />
-                        </span>
-                        {/* Second line: what this child was spawned to do. It sits a rung below the
+                      >
+                        {byTask ? (
+                          // Titled by its task: the title takes two lines beside the avatar, and the
+                          // status sits over the time in a column of their own at the end.
+                          <span className="flex w-full min-w-0 items-center gap-1.5">
+                            <AgentAvatar
+                              id={node.agentId ?? node.sessionId}
+                              size={18}
+                              src={avatarFor(node)}
+                            />
+                            <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-tight font-medium wrap-break-word">
+                              {keepHyphenatedWhole(title)}
+                            </span>
+                            <span className="flex shrink-0 flex-col items-end gap-1">
+                              <NodeMark node={node} waiting={waiting} />
+                              {elapsed}
+                            </span>
+                          </span>
+                        ) : (
+                          <>
+                            <span className="flex w-full min-w-0 items-center gap-1.5">
+                              <AgentAvatar
+                                id={node.agentId ?? node.sessionId}
+                                size={18}
+                                src={avatarFor(node)}
+                              />
+                              <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                                {title}
+                              </span>
+                              {elapsed}
+                              {/* Status is already part of the button's accessible name: keep the glyph decorative. */}
+                              <NodeMark node={node} waiting={waiting} />
+                            </span>
+                            {/* Second line: what this child was spawned to do. It sits a rung below the
                           name (small under body), so the node reads as who first and what second — CJK
                           text on the name's own rung looks larger than a Latin name above it. Indented to
                           the label's own left edge (avatar width + gap) and truncated to one line — the
                           model writes a free-form sentence into a fixed-size box, and the full text is in
                           the tooltip. Nodes without one (the root, a standalone child, an omitted
                           description) drop the line and the single row centers itself in the box instead. */}
-                        {node.description !== null && (
-                          <span className="w-full truncate pl-[24px] text-xs leading-tight text-muted-foreground">
-                            {node.description}
-                          </span>
+                            {node.description !== null && (
+                              <span className="w-full truncate pl-[24px] text-xs leading-tight text-muted-foreground">
+                                {node.description}
+                              </span>
+                            )}
+                          </>
                         )}
-                      </>
-                    )}
-                  </TooltipTrigger>
-                  <TooltipContent className="whitespace-pre-line">
-                    {node.depth === 0 ? tooltip : `${tooltip}\n${node.sessionId}`}
-                  </TooltipContent>
-                </Tooltip>
-              );
-            })}
-          </div>
-        </div>
-      )}
+                      </TooltipTrigger>
+                      <TooltipContent className="whitespace-pre-line">
+                        {node.depth === 0 ? tooltip : `${tooltip}\n${node.sessionId}`}
+                      </TooltipContent>
+                    </Tooltip>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

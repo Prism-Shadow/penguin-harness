@@ -5,8 +5,8 @@
  */
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
-import { useOptionalDockPanel } from "../dock/panel-context";
-import type { WaitingSubagent } from "./waiting-subagents";
+import { useOptionalDockPanel } from "../dock";
+import type { WaitingSubagent } from "../lib/waiting-subagents";
 
 export interface SubagentSelection {
   sessionId: string;

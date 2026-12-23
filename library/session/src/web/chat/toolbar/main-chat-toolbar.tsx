@@ -75,9 +75,9 @@ function PhoneBarHeader(props: ComponentProps<typeof ChatHeader>) {
 // Marked as the canvas surface, so the shell's wallpaper rules clear it with the page under it.
 // On a phone it is the one top bar: `data-phone-bar` lets the shell lay its sidebar trigger over
 // the bar's leading edge instead of drawing a bar of its own above (app-layout.tsx PhoneTopBar),
-// and the start padding is the trigger's room, under the same condition.
+// and the start padding is the trigger's room, under the same condition, wider beside a count.
 const BAR =
-  "@container/session-toolbar shrink-0 max-md:in-[[data-slot=sidebar-inset]:not([data-has-banner])]:ps-11";
+  "@container/session-toolbar shrink-0 max-md:in-[[data-slot=sidebar-inset]:not([data-has-banner],[data-phone-count])]:ps-11 max-md:in-[[data-slot=sidebar-inset][data-phone-count]:not([data-has-banner])]:ps-19";
 
 export function renderMainChatToolbar(scope: MainChatView) {
   const {

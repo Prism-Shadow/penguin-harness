@@ -66,7 +66,7 @@ PRFC-0010 settles how UI enters the Web App: the kernel module tree and slots, p
 - Settings offers the four built-ins and installed packs again. Browser tests exercise the imported Paper fixture, accent and font overrides, and every built-in in light and dark modes.
 - `pnpm --filter @prismshadow/penguin-kit build` regenerates the committed layout sheet and emits `dist/prebuilt.css` for consumers without Tailwind. Neither consumer path scans Kit source.
 - CI checks generated CSS, semantic colors and public imports. The Kit installation docs and skill describe plugin layers and supported imports. The requested review scope excludes accessibility.
-- `check:limits` caps the minified Kit entry at 256 KiB gzip with package dependencies external, the standalone CSS at 72 KiB gzip without optional fonts, and the generated declarations at 320 KiB uncompressed. Run `check:css` first to build the standalone sheet.
+- `check:limits` caps the minified Kit entry at 256 KiB gzip with package dependencies external, the standalone CSS at 71 KiB gzip without optional fonts, and the generated declarations at 328 KiB uncompressed. Run `check:css` first to build the standalone sheet.
 
 ## P4 Rewrite the PenguinHarness UI — host review complete
 

@@ -6,7 +6,7 @@
  * (what can open there); everything element-specific — the tab strips, each dock's "+" menu, the
  * start pages — lives on the dock surfaces themselves (features/dock).
  *
- * While a subagent waits for the person, the sidebar's mark for that rides the toggle of the dock
+ * While a subagent waits for the person, an hourglass rides the toggle of the dock
  * that holds the agents tab (the right one while the panel is closed — the default edge panels open
  * on), and a press that opens the dock goes to the question.
  */
@@ -14,7 +14,7 @@ import { useSyncExternalStore, type ComponentType, type SVGProps } from "react";
 import { PanelBottomIcon, PanelRightIcon } from "lucide-react";
 import { Toggle, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
 
-import { S, useShortcutTitle } from "@prismshadow/penguin-web/internal";
+import { CornerStatus, S, useShortcutTitle } from "@prismshadow/penguin-web/internal";
 
 import {
   dockVersion,
@@ -30,14 +30,13 @@ import {
   panelLabel,
   useOwnDocks,
 } from "../dock";
-import { WaitingMark, waitingWords } from "../lib/waiting-mark";
-import type { SubagentQuestions } from "./waiting-subagents";
+import type { SubagentQuestions } from "../lib/waiting-subagents";
 
 /**
  * One panel toggle: an icon-only kit Toggle, pressed while its panel is on screen, named by its
  * label and hinted by its tooltip (the label with its shortcut, or why it cannot open). An
  * unavailable one stays focusable and hoverable, so the reason can be read, and does nothing.
- * The mark of a waiting subagent says how many calls wait, in the hint and to a screen reader.
+ * What waits behind it is an hourglass on its corner, and its name and tooltip say so.
  */
 function PanelToggle({
   testId,
@@ -45,7 +44,7 @@ function PanelToggle({
   tooltip,
   icon: Icon,
   active,
-  waiting = 0,
+  pending = false,
   unavailable = false,
   onToggle,
 }: {
@@ -54,18 +53,19 @@ function PanelToggle({
   tooltip: string;
   icon: ComponentType<SVGProps<SVGSVGElement>>;
   active: boolean;
-  /** Calls of subagents that wait for an answer behind this toggle. */
-  waiting?: number;
+  /** A subagent behind this toggle waits for the person. */
+  pending?: boolean;
   unavailable?: boolean;
   onToggle: () => void;
 }) {
+  const waits = pending ? ` · ${S.dock.launcherPending}` : "";
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <Toggle
             size="sm"
-            aria-label={waiting > 0 ? `${label} · ${waitingWords(waiting)}` : label}
+            aria-label={`${label}${waits}`}
             data-testid={testId}
             pressed={active}
             aria-disabled={unavailable || undefined}
@@ -78,15 +78,9 @@ function PanelToggle({
         }
       >
         <Icon aria-hidden />
-        {waiting > 0 && (
-          <span aria-hidden data-slot="waiting" className="absolute top-0.5 right-0.5 flex">
-            <WaitingMark size={11} />
-          </span>
-        )}
+        {pending && <CornerStatus status="pending" />}
       </TooltipTrigger>
-      <TooltipContent>
-        {waiting > 0 ? `${tooltip} · ${waitingWords(waiting)}` : tooltip}
-      </TooltipContent>
+      <TooltipContent>{`${tooltip}${waits}`}</TooltipContent>
     </Tooltip>
   );
 }
@@ -101,8 +95,8 @@ export function DockToggles({ agents }: DockTogglesProps) {
   // The mark follows the agents tab's dock (a panel opened beside the conversation sits there under
   // its page's key); with the panel closed it sits on the right toggle, the edge the panel opens on.
   const agentsTab = panelTabKey("agents");
-  const agentsDock: DockPosition = (agentsTab && panelDock(agentsTab)) ?? "right";
-  const waiting = agents?.count ?? 0;
+  const agentsDock: DockPosition = (agentsTab ? panelDock(agentsTab) : null) ?? "right";
+  const pending = agents !== null;
   /** A closed dock that wears the mark opens on the question; else the toggle does what it does. */
   const press = (open: boolean, marked: boolean, toggle: () => void) => () => {
     if (!open && marked && agents) agents.onShow();
@@ -126,7 +120,7 @@ export function DockToggles({ agents }: DockTogglesProps) {
           tooltip={bottomTitle}
           icon={PanelBottomIcon}
           active={mergedOpen}
-          waiting={waiting}
+          pending={pending}
           onToggle={press(mergedOpen, true, toggleMergedView)}
         />
       </div>
@@ -143,7 +137,7 @@ export function DockToggles({ agents }: DockTogglesProps) {
         tooltip={bottomTitle}
         icon={PanelBottomIcon}
         active={bottomOpen}
-        waiting={agentsDock === "bottom" ? waiting : 0}
+        pending={pending && agentsDock === "bottom"}
         onToggle={press(bottomOpen, agentsDock === "bottom", () => toggleDock("bottom"))}
       />
       <PanelToggle
@@ -152,7 +146,7 @@ export function DockToggles({ agents }: DockTogglesProps) {
         tooltip={rightTitle}
         icon={PanelRightIcon}
         active={rightOpen}
-        waiting={agentsDock === "right" ? waiting : 0}
+        pending={pending && agentsDock === "right"}
         onToggle={press(rightOpen, agentsDock === "right", () => toggleDock("right"))}
       />
     </div>

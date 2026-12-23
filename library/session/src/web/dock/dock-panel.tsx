@@ -94,9 +94,10 @@ import {
   useKeymap,
   usePageWorkspace,
   useProjectIfAny,
+  WorkMark,
+  sessionWorkLabel,
 } from "@prismshadow/penguin-web/internal";
 import type { OpenPage } from "@prismshadow/penguin-web/internal";
-import { WaitingMark, waitingWords } from "../lib/waiting-mark";
 import { announceDockLayout } from "./dock-listeners";
 import { DockDragOverlay, dockDropCandidate } from "./dock-drag";
 import { DockPanelProvider, type DockPanelHandle } from "./panel-context";
@@ -823,7 +824,10 @@ export function DockPanel({
           closeLabel={`${S.dock.closeTab}: ${tab.label}`}
           // A tap in a strip that is not dragged (the merged one) and the keyboard's press land here.
           {...(tab.badge
-            ? { onClick: tab.badge.onShow, "aria-description": waitingWords(tab.badge.count) }
+            ? {
+                onClick: tab.badge.onShow,
+                "aria-description": sessionWorkLabel({ kind: "approvals", count: tab.badge.count }),
+              }
             : {})}
           className={cn(coarsePointer && "h-8")}
         >
@@ -843,9 +847,11 @@ export function DockPanel({
                     />
                   }
                 >
-                  <WaitingMark />
+                  <WorkMark kind="approvals" />
                 </TooltipTrigger>
-                <TooltipContent>{waitingWords(tab.badge.count)}</TooltipContent>
+                <TooltipContent>
+                  {sessionWorkLabel({ kind: "approvals", count: tab.badge.count })}
+                </TooltipContent>
               </Tooltip>
             )}
           </span>

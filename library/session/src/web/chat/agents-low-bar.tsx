@@ -2,7 +2,7 @@
  * The Agents panel where it is too low for the call graph over a conversation (the bottom panel of
  * a narrow window, above all): one line in place of the graph and the identity strip. It names the
  * subagent on display with what it is doing, and its menu lists them all. Which of the two shows is
- * the panel's height to say, in CSS (waiting-subagents.ts), so a question that arrives moves
+ * the panel's height to say, in CSS (agents-low.ts), so a question that arrives moves
  * nothing.
  */
 import type { ReactNode } from "react";
@@ -21,12 +21,11 @@ import {
   TooltipTrigger,
   cn,
 } from "@prismshadow/penguin-kit";
-import { S } from "@prismshadow/penguin-web/internal";
+import { S, WorkMark, sessionWorkLabel } from "@prismshadow/penguin-web/internal";
 
-import { WaitingMark, waitingWords } from "../lib/waiting-mark";
 import type { TopologyNode } from "./agent-topology";
 import { NodeMark, labelsShared, nodeState } from "./agent-topology-view";
-import { SHOWN_WHEN_LOW } from "./waiting-subagents";
+import { SHOWN_WHEN_LOW } from "./agents-low";
 
 /**
  * The way to a subagent that waits while another one is on display: the sidebar's mark with its
@@ -34,7 +33,7 @@ import { SHOWN_WHEN_LOW } from "./waiting-subagents";
  * kept while nobody waits, so the name beside it is not cut shorter as a question arrives.
  */
 export function WaitingSign({ count, onShow }: { count: number; onShow: () => void }) {
-  const words = waitingWords(Math.max(1, count));
+  const words = sessionWorkLabel({ kind: "approvals", count: Math.max(1, count) });
   return (
     <Tooltip>
       <TooltipTrigger
@@ -50,7 +49,7 @@ export function WaitingSign({ count, onShow }: { count: number; onShow: () => vo
           />
         }
       >
-        <WaitingMark />
+        <WorkMark kind="approvals" />
         <span className="hidden @lg/agents:inline">{words}</span>
       </TooltipTrigger>
       <TooltipContent>{`${words} · ${S.subagentPanel.showWaiting}`}</TooltipContent>

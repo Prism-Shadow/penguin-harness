@@ -16,10 +16,9 @@
  */
 import { useRef } from "react";
 import { Button, Spinner, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
-import { S, sessionActivityLabel } from "@prismshadow/penguin-web/internal";
+import { S, WorkMark, sessionActivityLabel } from "@prismshadow/penguin-web/internal";
 import type { SessionActivity } from "@prismshadow/penguin-web/internal";
 
-import { WaitingMark } from "../lib/waiting-mark";
 import { Presence, useSwapFade } from "./presence";
 
 export function RunStatus({
@@ -59,7 +58,7 @@ function RunParts({ waiting, onShow }: { waiting: boolean; onShow: (() => void) 
       <span ref={markRef} data-slot="mark" className="flex shrink-0">
         {waiting ? (
           <span role="status" aria-label={label} className="flex">
-            <WaitingMark />
+            <WorkMark kind="approvals" />
           </span>
         ) : (
           <Spinner aria-label={label} className="size-3.5" />
