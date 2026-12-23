@@ -24,7 +24,7 @@
  * - Given a Session that is deleted, its queued messages go with it.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, readdir, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { userText } from "@prismshadow/penguin-core";
@@ -76,9 +76,13 @@ describe("messages no run has recorded, across the end of the server", () => {
   /** The next process after this one was killed: it finds the disk as it is now. */
   const afterCrash = async (): Promise<{ app: TestApp; api: ReturnType<typeof apiClient> }> => {
     const root = await mkdtemp(path.join(os.tmpdir(), "penguin-queued-"));
+    // The database first: the copy takes a while, and the Trace may be ahead of the database, as
+    // after a crash, but never behind it.
+    const database = (await readdir(t.root)).filter((name) => name.startsWith("web.db"));
+    for (const name of database) await cp(path.join(t.root, name), path.join(root, name));
     // Without the reference documents, which a server that has just started is still writing.
-    const docs = path.join(t.root, "docs");
-    await cp(t.root, root, { recursive: true, filter: (from) => from !== docs });
+    const left = [...database, "docs"].map((name) => path.join(t.root, name));
+    await cp(t.root, root, { recursive: true, filter: (from) => !left.includes(from) });
     const app = await createTestApp({
       ...options,
       config: { root, dbPath: path.join(root, "web.db") },
@@ -253,15 +257,19 @@ describe("messages no run has recorded, across the end of the server", () => {
     const kept = rows();
     expect(kept).toHaveLength(2);
     const given = new Date().toISOString();
-    // The steering waits for a turn that does not come and goes back; the input becomes a Task.
+    // The first Task goes on for the steering; the input then becomes a Task of its own.
     for (const go of answer) go();
-    await waitFor(() => mock.requests.length >= 2, 15_000);
+    await waitFor(() => mock.requests.length === 3, 15_000);
     await waitFor(() => t.deps.manager.statusOf(sid) === "idle", 15_000);
-    const recorded = await transcript();
-    expect(recorded).toContain("a recorded input");
+    expect(await transcript()).toEqual([
+      "the first question",
+      expect.stringContaining("delivered steering"),
+      "a recorded input",
+    ]);
+    expect(rows()).toEqual([]);
 
+    // The server died before it could take the two rows away, and with a third nothing recorded.
     await t.deps.manager.shutdown();
-    t.deps.db.exec("DELETE FROM queued_messages");
     const put = t.deps.db.prepare(
       "INSERT INTO queued_messages (id, session_id, recall, sent_at, taken_at) VALUES (?, ?, ?, ?, ?)",
     );
@@ -269,20 +277,16 @@ describe("messages no run has recorded, across the end of the server", () => {
     put.run("lost", sid, '{"text":"never recorded","images":[],"files":[]}', given, given);
     await restart();
 
-    const back = (await snapshot()).returnedSteering?.map((m) => m.text);
-    expect(back).toEqual(
-      recorded.some((text) => text.includes("delivered steering"))
-        ? ["never recorded"]
-        : ["delivered steering", "never recorded"],
-    );
-    expect(rows().map((r) => r.taken_at)).toEqual(back!.map(() => null));
+    expect((await snapshot()).returnedSteering).toMatchObject([{ text: "never recorded" }]);
+    expect(rows()).toMatchObject([{ id: "lost", taken_at: null }]);
   });
 
   /** A Session of an Agent whose MCP server never answers: its run waits before the first request. */
   const besideSlowTools = async () => {
     const config = `/api/projects/${PROJECT}/agents/default_agent/config`;
+    const slow = { command: "/bin/sleep", args: ["600"], connectTimeoutMs: 600_000 };
     const put = await api.put(config, {
-      config: { mcpServers: [{ name: "slow", config: { command: "/bin/sleep", args: ["60"] } }] },
+      config: { mcpServers: [{ name: "slow", config: slow }] },
     });
     expect(put.status, await put.text()).toBe(200);
     const made = await api.post(`/api/projects/${PROJECT}/agents/default_agent/sessions`, {});
