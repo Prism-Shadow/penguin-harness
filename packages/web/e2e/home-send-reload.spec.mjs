@@ -46,6 +46,9 @@ async function open(page, user, { conversation }) {
     await page.keyboard.press("Enter");
     await page.waitForURL(/\/chat\/session-/);
     await expect(sentMessages(page)).toHaveText("the first message");
+    // What is sent while the answer runs goes along with it instead of beginning one.
+    await expect(page.getByText("Command finished")).toBeVisible();
+    await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
   }
   const box = composer(page).filter({ visible: true });
   return { frames, box, sendButton: send(page).filter({ visible: true }) };
