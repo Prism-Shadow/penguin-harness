@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:fafcabcd02e3 */}
+{/* en: sha256:1284f23274c3 */}
 
 <ComponentPreview name="app-shell-demo" type="block" />
 
@@ -99,7 +99,9 @@ SidebarProvider
 
 ### 不用标题栏 \{#without-a-title-bar\}
 
-桌面窗口可以不放 `TitleBar`，改用各栏的顶行，就像 Codex 和 Linear 那样：窗口控件压在侧边栏的顶行上，主栏的页头负责拖动窗口。给一个容器加 `data-window-drag`，它就能拖动窗口，里面的按钮、链接和输入框仍可点击。
+桌面窗口可以不放 `TitleBar`，改用各栏的顶行，就像 Codex 和 Linear 那样：窗口控件是侧边栏的第一行，主栏的页头与它同高，负责拖动窗口。给一个容器加 `data-window-drag`，它就能拖动窗口，里面的按钮、链接和输入框仍可点击。
+
+侧边栏收起为图标时仍然只有这一行：标题和操作留在这一行，跟在窗口控件后面，主栏的卡片从这一行下方开始。把每个页面包在 [PageBar](/docs/components/page-header#in-a-top-bar) 里，它的 `PageHeader` 就会排在这一行上。
 
 ### 窗口材质 \{#window-material\}
 

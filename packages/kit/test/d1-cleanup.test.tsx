@@ -59,7 +59,7 @@ describe("PageHeader", () => {
   })
 
   it("grows a SearchInput in a narrow frame, as it grows an Input", () => {
-    const rules = css.match(/> \.pk-page-header-actions > :is\([^)]*\)/g) ?? []
+    const rules = css.match(/> \.pk-page-header-actions > \* > :is\([^)]*\)/g) ?? []
     expect(rules).toHaveLength(3)
     for (const rule of rules) expect(rule).toContain('[data-slot="search-input"]')
   })

@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:84475243a3d2 */}
+{/* en: sha256:bae5b82d708c */}
 
 
 import { ExternalLinkIcon } from "lucide-react"
@@ -195,6 +195,7 @@ import {
 | `side`        | `left` 或 `right`                 | 侧边栏在哪一侧。          |
 | `variant`     | `sidebar`、`floating` 或 `inset` | 侧边栏的变体。       |
 | `collapsible` | `offcanvas`、`icon` 或 `none`    | 侧边栏的收起方式。 |
+| `layout`      | `state` 或 `expanded`             | 收起时采用的布局。 |
 
 | 值          | 说明                                                  |
 | ----------- | ------------------------------------------------------------ |
@@ -478,6 +479,8 @@ export function CustomTrigger() {
 
 每次拖动、按键或双击之后，`onValueCommitted` 报告新的宽度（px）。把它存下来，再通过 provider 的 `style` 传回去。侧边栏收起时和在手机上，手柄会隐藏。
 
+拖动期间，新宽度只写在侧边栏上，旁边的页面不必每移动一步就重新计算样式。侧边栏以外读取 `--sidebar-width` 的元素，松开后才得到新宽度；要跟着边缘一起移动的元素，加上 `data-beside-sidebar`。
+
 如果应用只在有人改过宽度后才记住它，就改传 `onReset`：双击时调用它，应用丢掉记住的宽度，回到默认宽度。
 
 <ComponentPreview name="sidebar-resize-handle" type="block" />
@@ -576,11 +579,16 @@ export function AppSidebar() {
 
 ### 折叠时不重排 \{#folding-without-reflow\}
 
-套件自带的部件通过 `sidebar-icon` 变体取得图标布局：在收起为图标的侧边栏里，或在标了 `data-sidebar-layout="icon"` 的容器里。标了 `data-sidebar-layout="expanded"` 的容器，即使侧边栏已收起，也保持展开布局。应用若在宽度变化期间同时显示完整的侧栏和图标栏，就分别标注两者，状态切换时两边都不会改变尺寸。
+套件自带的部件通过 `sidebar-icon` 变体取得图标布局：在收起为图标的侧边栏里，或在标了 `data-sidebar-layout="icon"` 的容器里。标了 `data-sidebar-layout="expanded"` 的容器，在收起的侧边栏里仍保持展开布局。
+
+两种状态下都用同一列，让图标位于图标栏宽度的正中，由页面的边缘滑过去盖住文字。这样侧边栏收起时，每个图标都停在原位。不要另排一列淡入的图标：它们会落在原来那些图标的旁边。
+
+给每一行加上收起时用的工具提示，并让被边缘盖住的内容不能用键盘聚焦。
+
+给 `Sidebar` 设置 `layout="expanded"` 后，侧边栏自己的标记（`data-state`、`data-collapsible`）也始终为展开。这样折叠时，侧边栏里的内容都不用重算样式，无论内容多少，折叠都从下一帧开始。折叠的样子由你读取 `useSidebar().state`，画在自己的元素上。
 
 ```tsx
-<Sidebar collapsible="icon">
-  <div data-sidebar-layout="expanded">{/* 侧栏，随宽度收拢被裁切 */}</div>
-  <div data-sidebar-layout="icon">{/* 图标栏 */}</div>
+<Sidebar collapsible="icon" layout="expanded">
+  <div data-sidebar-layout="expanded">{/* 同一列，两种状态通用 */}</div>
 </Sidebar>
 ```

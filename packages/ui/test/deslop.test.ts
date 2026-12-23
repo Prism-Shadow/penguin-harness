@@ -424,6 +424,14 @@ describe("the rule checks, on known shapes", () => {
     expect(found("theme.css", ".a { transition-property: width, border-radius; }")).toEqual([
       "1:transition-property: border-radius",
     ]);
+    // The app window's fold is one registered value in a layout-motion home, with the visibility of
+    // what is gone at one end; elsewhere it is refused, and so is visibility on its own.
+    const fold = ".a { transition-property: --fold, visibility; }";
+    expect(found("theme.css", fold)).toEqual([]);
+    expect(found("x.css", fold)).toEqual(["1:transition-property: --fold, visibility"]);
+    expect(found("theme.css", ".a { transition-property: visibility; }")).toEqual([
+      "1:transition-property: visibility",
+    ]);
     // The stream's veil eases its registered strength away; the same property on another hook,
     // another custom property on the stream, or a gradient transition there is refused.
     const veil = "--_stream-veil var(--ui-dur-reveal) var(--ui-ease-out)";
