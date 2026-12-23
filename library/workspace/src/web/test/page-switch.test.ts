@@ -96,6 +96,7 @@ function Area() {
           key: id,
           "data-workspace-page": id,
           "data-pane": id === drawn.current?.id ? "full" : undefined,
+          inert: id !== drawn.current?.id,
         },
         (id === "chat:new" || (id.startsWith("chat:") && loaded)) && foot(id),
         id.startsWith("chat:") && !loaded && h("div", { "data-slot": loading }),
@@ -201,6 +202,24 @@ describe("one conversation for another", () => {
     await pass(232);
     expect(mark()).toBeUndefined();
     expect(fades).toEqual([]);
+  });
+
+  it("turns inert with the frame it is gone in, and gives up the keyboard at once", async () => {
+    const inert = (id: string) => slot(id).hasAttribute("inert");
+    await mount("/chat/a");
+    slot("chat:a").querySelector("textarea")!.focus();
+    loaded = false;
+    await visit("/chat/b");
+    expect(document.activeElement).toBe(document.body);
+    expect([inert("chat:a"), inert("chat:b")]).toEqual([false, false]);
+    load();
+    await frame();
+    expect([inert("chat:a"), inert("chat:b")]).toEqual([true, false]);
+    // Gone back to while it stands, it is a page like any other.
+    loaded = false;
+    await visit("/chat/c");
+    await visit("/chat/b");
+    expect([inert("chat:b"), inert("chat:c")]).toEqual([false, true]);
   });
 
   it("is there from its first frame when it has nothing to load", async () => {

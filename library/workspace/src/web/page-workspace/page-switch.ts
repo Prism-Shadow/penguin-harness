@@ -106,6 +106,13 @@ export function subscribePageWaits(onChange: () => void): () => void {
  */
 function standIn(area: HTMLElement, standing: readonly Element[], done: () => void): () => void {
   for (const page of standing) page.setAttribute("data-stands", "");
+  // What is inert has every element styled again, a whole transcript. The page that leaves turns
+  // inert with the frame it is gone in, and only gives up the keyboard now.
+  const leaving = standing.filter((page) => !page.hasAttribute("data-pane"));
+  for (const page of leaving) {
+    page.removeAttribute("inert");
+    if (page.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+  }
   area.dataset.pageWait = "";
   setWaiting(true);
   const since = performance.now();
@@ -115,6 +122,7 @@ function standIn(area: HTMLElement, standing: readonly Element[], done: () => vo
     area.removeEventListener("pointerdown", show, true);
     delete area.dataset.pageWait;
     for (const page of standing) page.removeAttribute("data-stands");
+    for (const page of leaving) page.toggleAttribute("inert", !page.hasAttribute("data-pane"));
     if (waiting) setWaiting(false);
   };
   function show() {

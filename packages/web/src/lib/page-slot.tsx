@@ -71,8 +71,9 @@ export function useNarrow() {
  */
 const SLOT_ENTER =
   "transition-opacity starting:opacity-0 duration-(--duration-spring-effects-default) ease-(--ease-spring-effects-default) motion-reduce:duration-(--duration-spring-effects-fast)! motion-reduce:ease-(--ease-spring-effects-fast)! in-data-page-wait:not-data-stands:opacity-0";
+// Gone at once, a page is not styled or laid out any more either, however long it is.
 const SLOT_LEAVE =
-  "pointer-events-none transition-opacity opacity-0 duration-(--duration-spring-effects-through)! ease-(--ease-spring-effects-through) data-stands:opacity-100";
+  "not-data-stands:pointer-events-none in-data-page-switch:not-data-stands:[content-visibility:hidden] transition-opacity opacity-0 duration-(--duration-spring-effects-through)! ease-(--ease-spring-effects-through) data-stands:opacity-100";
 const SLOT_AT_ONCE = "in-data-page-switch:transition-none!";
 
 /**
