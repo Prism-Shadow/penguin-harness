@@ -72,6 +72,30 @@ test("Appearance loads the imported theme, its accent and a font override", asyn
   await expect(trigger).toHaveCSS("font-family", /Mona Sans/);
 });
 
+test("An imported theme that changes only its accent keeps Frost's main column", async ({
+  page,
+}) => {
+  await page.route("**/api/themes/paper/files/index.css?v=*", (route) =>
+    route.fulfill({
+      contentType: "text/css",
+      body: '@layer ui-theme { :root[data-theme="paper"] { --ui-accent: #7a3b12; } }',
+    }),
+  );
+  const token = (name) =>
+    page
+      .locator("html")
+      .evaluate((node, name) => getComputedStyle(node).getPropertyValue(name).trim(), name);
+  for (const mode of ["light", "dark"]) {
+    await page.goto(`/app.html?route=/plugins&theme=modern&mode=${mode}&lang=en`);
+    await page.locator("html[data-gallery-ready]").waitFor();
+    const frost = await token("--background");
+    await page.goto(`/app.html?route=/plugins&theme=paper&mode=${mode}&lang=en`);
+    await page.locator("html[data-gallery-ready]").waitFor();
+    await expect.poll(() => token("--primary")).toBe("#7a3b12");
+    expect(await token("--background")).toBe(frost);
+  }
+});
+
 test("Appearance keeps pack names and choices readable at 320 px and XL text", async ({ page }) => {
   await openAppearance(page, 320, "xl");
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
