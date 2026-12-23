@@ -56,7 +56,7 @@ it("says that an answer to an approval didn't arrive, unless somebody else gave 
   expect(resolveApproval).not.toHaveBeenCalled();
   expect(toasts()).toHaveLength(1);
   status = 404;
-  await act(() => onApprove("call-1", "allow", []));
+  await act(() => onApprove("call-2", "allow", []));
   expect(resolveApproval).toHaveBeenCalledOnce();
   expect(toasts()).toHaveLength(1);
 });
