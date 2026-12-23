@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
+    "test:e2e:map": "playwright test -c e2e/map.config.mjs",
     "shots": "node scripts/capture-shots.mjs",
     "blog-shots": "node scripts/capture-blog-shots.mjs",
     "blog-013-shots": "node scripts/capture-blog-013-shots.mjs",

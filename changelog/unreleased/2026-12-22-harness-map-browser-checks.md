@@ -1,0 +1,16 @@
+# CI runs the Harness Map's browser checks
+
+- **Date:** 2026-12-22
+- **Type:** process
+- **Scope:** `ci`, `landing`
+- **PR:** PRURL
+
+[中文版](2026-12-22-harness-map-browser-checks.zh.md)
+
+A pull request that changes the landing's code, the UI package or the map's content now runs the Harness Map in Chromium, on Linux, in the job that already tests the landing.
+
+## Details
+
+- The checks open the map at 1440, 1024 and phone width, go through it by mouse, keyboard and address, and fail when text is cut, covered or crossed by a line at any zoom.
+- Blog posts, the docs and the other packages do not start them.
+- `pnpm --filter @prismshadow/penguin-landing test:e2e:map` runs the same checks by hand.

@@ -34,6 +34,7 @@ coverage/
 
 # playwright e2e artifacts
 packages/web/test-results/
+packages/landing/test-results/
 # component gallery screenshots (scripts/shots.mjs); never committed
 packages/ui-gallery/shots/
 # the plugin market's pictures, copied from the community repository's assets/plugins/ to try
