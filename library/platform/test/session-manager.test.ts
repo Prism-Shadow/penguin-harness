@@ -1172,7 +1172,9 @@ describe("session-manager", () => {
         ),
       );
       await manager.startTask("session-1", [userText("go")]);
-      await vi.waitUntil(() => manager.statusOf("session-1") === "idle" && insert.mock.calls.length);
+      await vi.waitUntil(
+        () => manager.statusOf("session-1") === "idle" && insert.mock.calls.length,
+      );
       vi.advanceTimersByTime(3000);
       expect(insert).toHaveBeenCalledTimes(2);
       sessions.deleteById("session-1");

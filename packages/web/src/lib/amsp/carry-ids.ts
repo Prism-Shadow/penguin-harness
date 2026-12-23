@@ -100,7 +100,10 @@ export function carryIds(shown: Items, fresh: Items, live: StreamModel): void {
   const reply = from(live.replyFirstItemId);
   const open = live.openRequestFirstItemId === null ? null : from(live.openRequestFirstItemId);
   carryItems(shown.items, fresh.items);
-  const last = live.items.reduce((max, item) => Math.max(max, item.id), fresh.items.at(-1)?.id ?? 0);
+  const last = live.items.reduce(
+    (max, item) => Math.max(max, item.id),
+    fresh.items.at(-1)?.id ?? 0,
+  );
   live.nextItemId = Math.floor(last) + 1;
   live.taskFirstItemId = task?.id ?? live.nextItemId;
   live.replyFirstItemId = reply?.id ?? live.nextItemId;
