@@ -423,6 +423,7 @@ Archived conversations are listed under [Settings › Archived chats](/settings#
 | Ctrl+Alt+N | Start a new chat |
 | Ctrl+F | Find in the conversation, or in the area that holds the focus |
 | Ctrl+Shift+F | Find in every area on screen |
+| Ctrl+Z | While a notice with **Undo** is showing, undo what it names |
 | Ctrl+Alt+1 | Show or hide the sidebar |
 | Ctrl+Alt+2 | Show or hide the right sidebar |
 | Ctrl+Alt+3 | Show or hide the bottom panel |

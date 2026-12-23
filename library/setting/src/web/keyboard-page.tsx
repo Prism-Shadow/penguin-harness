@@ -237,7 +237,7 @@ export function KeyboardPage() {
   const [confirmReset, setConfirmReset] = useState(false);
   const groups = SHORTCUT_GROUPS.map((group) => ({
     group,
-    commands: SHORTCUT_COMMANDS.filter((cmd) => cmd.group === group && !cmd.unlisted),
+    commands: SHORTCUT_COMMANDS.filter((cmd) => cmd.group === group),
   })).filter(({ commands }) => commands.length > 0);
   // Said once, above the list, while some row carries the mark it explains.
   const sharedWithBrowser =
