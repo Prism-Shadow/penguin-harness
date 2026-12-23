@@ -277,10 +277,9 @@ const fileUploadOverlayVariants = cva(
 /**
  * What a region shows while files are dragged over it, saying what letting go does. `veil` washes
  * the region and centres a dashed card (a chat column: "Attach to message"); `frame` rings it and
- * pins the label at its foot, leaving the rows visible (a files panel: "Upload to src/"). Pure
- * feedback: it takes no pointer events and is hidden from assistive tech, since the accessible
- * way in is the region's own upload button. Renders nothing while nothing is dragged, unless
- * `open` says otherwise.
+ * pins the label at its foot, leaving the rows visible (a files panel: "Upload to src/"). It takes
+ * no pointer events and is hidden from assistive tech, so the region needs an upload button of its
+ * own. Renders nothing while nothing is dragged, unless `open` says otherwise.
  */
 function FileUploadOverlay({
   className,

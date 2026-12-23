@@ -119,7 +119,7 @@ function fontStyleKey(line: Element): string {
   const cls = typeof line.className === "string" ? line.className : "";
   if (typeof document === "undefined") return `${fontStyleEpoch}|${cls}`;
   const d = document.documentElement.dataset;
-  return `${fontStyleEpoch}|${d.theme ?? ""}|${d.textSize ?? ""}|${d.fontLatin ?? ""}|${d.fontCjk ?? ""}|${cls}`;
+  return `${fontStyleEpoch}|${d.theme ?? ""}|${d.textSize ?? ""}|${d.fontLatin ?? ""}|${d.fontCjk ?? ""}|${d.fontMono ?? ""}|${cls}`;
 }
 
 function onSharedFontsDone() {

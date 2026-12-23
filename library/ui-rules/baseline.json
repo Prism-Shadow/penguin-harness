@@ -28,6 +28,10 @@
         "<span"
       ]
     },
+    "library/setting/src/web/font-dialog.tsx raw-control": {
+      "a line of the listbox above.": ["role=\"option\""],
+      "hundreds of fonts, of which only those in sight are drawn.": ["role=\"listbox\""]
+    },
     "library/setting/src/web/settings-kit.tsx fixed-color": {
       "each page's own accent, which tells it from its neighbours in any theme": [
         "\"theme-packs\": page(PackageIcon, Line.PackageIcon, \"#EC4899\"),",
@@ -179,6 +183,9 @@
       "the slate of the destinations above, for a name without a drawing": [
         "const FALLBACK: Destination = { icon: AppWindowIcon, color: \"#64748B\" };"
       ]
+    },
+    "packages/web/src/window-chrome.css fixed-color": {
+      "no colour anyone sees, only something to draw": ["background: rgb(128 128 128 / 0.001);"]
     },
     "plugins/browser-automation/src/web/browser.css fixed-color": {
       "a site's icon is drawn for white, whatever the theme": ["background-color: #ffffff;"],

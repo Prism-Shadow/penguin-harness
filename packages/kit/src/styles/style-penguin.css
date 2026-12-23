@@ -1994,7 +1994,7 @@
 
   /* As wide as its text up to 18rem; a short breakdown stays narrow. */
   .pk-info-popover-content {
-    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground w-max max-w-[min(18rem,calc(100vw-2rem))] max-h-[70vh] overflow-y-auto rounded-lg px-3 py-2 text-sm leading-relaxed text-pretty wrap-break-word shadow-md motion-popup [&_a]:underline [&_a]:underline-offset-4 [&_a:hover]:text-primary [&_p+p]:mt-2;
+    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground w-max max-w-[min(18rem,calc(100vw-2rem))] max-h-[70vh] overflow-y-auto rounded-lg px-3 py-2 text-sm leading-relaxed text-pretty wrap-break-word shadow-md motion-popup [&_a]:underline [&_a]:underline-offset-4 [&_a:hover]:text-primary [&_p:not(:first-child)]:mt-2;
   }
 
   /* FieldLabel `optional`: the marker after the label's text, a word space from it. */
@@ -2305,7 +2305,7 @@
   }
 
   .pk-sidebar-rail {
-    @apply hover:after:bg-sidebar-border;
+    @apply hover:after:bg-ring/60;
   }
 
   /* Beside variant="inset" the main column is the sheet on the chrome, as AppShell's
@@ -5567,6 +5567,8 @@
   /* MARK: FloatingBall */
   .pk-floating-ball {
     --floating-ball-size: --spacing(12);
+    /* The area as a container is what it has beside the ball, whatever the text size makes of it. */
+    padding-bottom: var(--floating-ball-size);
   }
 
   /* At rest the ball springs to its edge on --ease-out; while a pointer drags it, it follows with no
@@ -5599,8 +5601,9 @@
     @apply bg-popover text-muted-foreground ring-1 ring-foreground/10 hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring w-5 min-w-[24px] shadow-lg outline-none [transition:background-color_var(--duration-state)_var(--ease-out),color_var(--duration-state)_var(--ease-out),opacity_var(--duration-state)_var(--ease-out)_var(--duration-exit)] data-moving:starting:opacity-0 focus-visible:ring-2 data-[side=left]:rounded-r-lg data-[side=right]:rounded-l-lg [&_svg]:size-3.5;
   }
 
-  /* An area lower than the ball shows none of it, not a slice of it. */
-  @container (height < 3rem) {
+  /* An area with less than 8px above and below the ball shows none of it: no slice, and no ball that
+     touches the line over it. */
+  @container (height < 16px) {
     .pk-floating-ball > * {
       visibility: hidden;
     }

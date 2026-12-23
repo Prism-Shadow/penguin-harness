@@ -99,11 +99,18 @@ export function useAnswerRoom(viewport: RefObject<HTMLElement | null>, waiting: 
     if (!(column instanceof HTMLElement) || typeof ResizeObserver === "undefined") return;
     const sizeOf = (entry: ResizeObserverEntry) => entry.borderBoxSize[0]!;
     if (waiting) {
+      column.style.minHeight = "";
       const seen = new ResizeObserver(([entry]) => {
         height.current = sizeOf(entry!).blockSize;
       });
       seen.observe(column);
-      return () => seen.disconnect();
+      return () => {
+        seen.disconnect();
+        // React ends an effect before it runs any other of the same update. The room stands from
+        // here on, so a layout read by a new row below finds the transcript as tall as it was: the
+        // browser would pull a view at the end up, and the reader would seem to have scrolled.
+        if (height.current > 0) column.style.minHeight = `${height.current}px`;
+      };
     }
     const room = height.current;
     height.current = 0;

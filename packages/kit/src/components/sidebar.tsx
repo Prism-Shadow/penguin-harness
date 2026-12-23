@@ -941,14 +941,15 @@ function SidebarMenuSubButton({
 }
 
 // app shell build-out
+// While it moves, `--sidebar-width` is on the sidebar and on what says `data-beside-sidebar`, so
+// nothing renders; let go, it is on the provider.
 /**
  * Lets the reader size the open sidebar by dragging its end edge (or with the arrow keys while it
- * has focus; Home and End go to the bounds, a double click back to the width it started with).
- * Put it inside `Sidebar`, in place of `SidebarRail`. While it moves, `--sidebar-width` is on the
- * sidebar and on what says `data-beside-sidebar`, so nothing renders; let go, it is on the provider.
- * `onValueChange` reports the width in px on every move, `onValueCommitted` once per gesture: store
- * it then, and hand it back in the provider's `style={{ "--sidebar-width": "280px" }}`.
- * It is hidden while the sidebar is collapsed and on phones, where the sidebar is a sheet.
+ * has focus; Home and End go to the bounds, a double click back to the width it started with). Put
+ * it inside `Sidebar`, in place of `SidebarRail`. `onValueChange` reports the width in px on every
+ * move, `onValueCommitted` once per gesture: store it then, and hand it back in the provider's
+ * `style={{ "--sidebar-width": "280px" }}`. It is hidden while the sidebar is collapsed and on
+ * phones, where the sidebar is a sheet.
  */
 function SidebarResizeHandle({
   className,

@@ -4,6 +4,7 @@ import {
   scopedValue,
   useAuth,
   useProject,
+  useSessionDeleted,
   useSessionRows,
   useSessionsBase,
   useSessionsStore,
@@ -43,6 +44,8 @@ export function useMainChatInputs() {
   // The list's row of the conversation this page shows, if it holds one: the page is not drawn
   // again for the others.
   const listRows = useSessionRows((rows) => rows.filter((s) => s.sessionId === routeSessionId));
+  // Its deletion is followed by itself: the row can have left the list before that is known.
+  const routeSessionDeleted = useSessionDeleted(routeSessionId);
   const sessionsStore = useSessionsStore();
   /** The whole list as it is by now, for a step that goes on to another conversation. */
   const allConversations = useCallback(
@@ -174,6 +177,7 @@ export function useMainChatInputs() {
     addSession,
     removeSession,
     isSessionDeleted,
+    routeSessionDeleted,
     replace,
     setStatus,
     setTitle,

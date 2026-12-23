@@ -8,6 +8,7 @@ import {
   useMessageScrollerScrollable,
   useMessageScrollerVisibility,
 } from "@shadcn/react/message-scroller"
+import { usePointedRow } from "../lib/pointed-row"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -37,7 +38,7 @@ function MessageScroller({
 }
 
 const STICKY_OPEN =
-  '[data-sticky-head][aria-expanded="true"], [data-slot="trace-collapsible"][data-open] > [data-sticky-head]'
+  '[data-sticky-head][aria-expanded="true"], .pk-trace-collapsible[data-open] > [data-sticky-head]'
 
 /**
  * Marks the sticky heads inside the scroller (an open Trace row's head, see `TraceCollapsible`)
@@ -68,7 +69,7 @@ function useStuckHeads<T extends HTMLElement>() {
       // Phase 1: batched layout/style reads before any DOM mutations.
       const edge = viewport.getBoundingClientRect().top
       const scrollTop = viewport.scrollTop
-      const states: Array<{ head: HTMLElement; stuck: boolean }> = []
+      const states: Array<{ head: HTMLElement; stuck: boolean; bottom: number }> = []
       for (const head of open) {
         // A head is stuck from the moment it reaches its sticky line until it has fully left it:
         // pinned at its `top` offset, and also while the end of its own row pushes it up past
@@ -81,14 +82,11 @@ function useStuckHeads<T extends HTMLElement>() {
           scrollTop > 0 &&
           rect.top - edge <= offset + 0.5 &&
           rect.bottom - edge > offset + 0.5
-        states.push({ head, stuck })
+        states.push({ head, stuck, bottom: rect.bottom })
       }
       // Phase 2: batched DOM attribute writes.
       for (const head of viewport.querySelectorAll<HTMLElement>("[data-stuck]")) {
         if (!open.has(head)) head.removeAttribute("data-stuck")
-      }
-      for (const head of viewport.querySelectorAll<HTMLElement>("[data-child-stuck]")) {
-        head.removeAttribute("data-child-stuck")
       }
       const stuckHeads: HTMLElement[] = []
       for (const { head, stuck } of states) {
@@ -98,20 +96,18 @@ function useStuckHeads<T extends HTMLElement>() {
       if (viewport.hasAttribute("data-has-stuck") !== (stuckHeads.length > 0)) {
         viewport.toggleAttribute("data-has-stuck", stuckHeads.length > 0)
       }
-      for (const head of stuckHeads) {
-        let parentContent = head.parentElement?.closest<HTMLElement>(
-          '[data-slot="trace-collapsible-content"]'
-        )
-        while (parentContent) {
-          const outerCollapsible = parentContent.closest<HTMLElement>('[data-slot="trace-collapsible"]')
-          const outerHead = outerCollapsible?.querySelector<HTMLElement>(
-            ":scope > [data-sticky-head][data-stuck]"
-          )
-          if (outerHead) outerHead.setAttribute("data-child-stuck", "")
-          parentContent = outerCollapsible?.parentElement?.closest<HTMLElement>(
-            '[data-slot="trace-collapsible-content"]'
-          )
-        }
+      // A head leaves the hairline to one that ends lower. Heads that end together keep it: a run
+      // inside a run pins at the height of its own open step, which then lies hidden under it.
+      const lowest = Math.max(...states.map(({ stuck, bottom }) => (stuck ? bottom : -Infinity)))
+      const covered = new Set(
+        states.filter(({ stuck, bottom }) => stuck && bottom < lowest - 0.5).map(({ head }) => head)
+      )
+      // Only a change is written: each write restyles the head.
+      for (const head of viewport.querySelectorAll<HTMLElement>("[data-child-stuck]")) {
+        if (!covered.has(head)) head.removeAttribute("data-child-stuck")
+      }
+      for (const head of covered) {
+        if (!head.hasAttribute("data-child-stuck")) head.setAttribute("data-child-stuck", "")
       }
     }
     const schedule = () => {
@@ -186,7 +182,8 @@ function MessageScrollerViewport({
   const t = useKitStrings()
   const stuckRef = useStuckHeads<HTMLDivElement>()
   const endRef = useStayAtEnd<HTMLDivElement>()
-  const composedRef = useComposedRefs(ref, stuckRef, endRef)
+  const pointedRef = usePointedRow<HTMLDivElement>()
+  const composedRef = useComposedRefs(ref, stuckRef, endRef, pointedRef)
   return (
     <MessageScrollerPrimitive.Viewport
       ref={composedRef}
@@ -434,7 +431,8 @@ function MessageScrollerFrame({
 }: MessageScrollerFrameProps) {
   const t = useKitStrings()
   const stuckRef = useStuckHeads<HTMLDivElement>()
-  const composedRef = useComposedRefs(ref, stuckRef)
+  const pointedRef = usePointedRow<HTMLDivElement>()
+  const composedRef = useComposedRefs(ref, stuckRef, pointedRef)
   return (
     <div
       data-slot="message-scroller"
