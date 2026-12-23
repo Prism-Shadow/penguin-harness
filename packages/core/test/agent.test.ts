@@ -61,7 +61,7 @@ import {
   userText,
 } from "../src/index.js";
 import { metaMaxTokens } from "../src/agent.js";
-import { findLatestTraceFile, readTrace } from "../src/trace/index.js";
+import { findLatestTraceFile, formatTraceFileName, readTrace } from "../src/trace/index.js";
 import { mapThinkingLevel } from "../src/llm/index.js";
 import { stubProviderKeys } from "./provider-keys.js";
 import { seedProject } from "./seeded-project.js";
@@ -304,6 +304,18 @@ describe("Agent.createSession under a given id (a host recreating a Session that
     expect((head.payload as { session_id?: string }).session_id).toBe(ID);
     // A Trace exists now: only a resume may continue it.
     await expect(agent.createSession({ sessionId: ID })).rejects.toThrow(/already has a Trace/);
+  });
+
+  it("begins in the file a process left there without a record, in that day's directory", async () => {
+    const dir = tracesDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    const left = path.join(dir, "2026-07-06", formatTraceFileName(ID, 1));
+    await fs.mkdir(path.dirname(left), { recursive: true });
+    await fs.writeFile(left, "");
+    const agent = await createAgent();
+    await bootstrapped(await agent.createSession({ sessionId: ID }));
+
+    expect((await readTrace(left)).map((record) => record.type)).toContain("session_meta");
+    expect(await fs.readdir(dir)).toEqual(["2026-07-06"]);
   });
 
   it("refuses an id that could name a path outside the Trace directory, creating no workspace", async () => {
