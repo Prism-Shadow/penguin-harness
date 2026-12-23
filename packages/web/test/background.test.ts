@@ -32,11 +32,11 @@ import { blockedStorage, stubLocalStorage } from "./helpers/storage";
 const picture = "data:image/png;base64,aW1hZ2U=";
 const nextPicture = "data:image/webp;base64,bmV3aW1hZ2U=";
 function Appearance() {
-  const { image, settings } = useBackground();
+  const { image, settings, setImage, setSettings } = useBackground();
   return h(AppShell, {
     nav: "Navigation",
     background: image === null ? undefined : backgroundStyle(image, settings),
-    children: h(BackgroundControls),
+    children: h(BackgroundControls, { setImage, setSettings }),
   });
 }
 const wallpaper = () => document.querySelector<HTMLElement>(".ui-shell > [data-wallpaper-layer]");

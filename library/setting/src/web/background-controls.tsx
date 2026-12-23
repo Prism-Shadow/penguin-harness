@@ -28,8 +28,11 @@ import {
 } from "./settings-kit";
 import { BlendIcon, CrosshairIcon, ExpandIcon, ImageIcon } from "kubai-icons-react/line";
 
-export function BackgroundControls() {
-  const { image, settings, setImage, setSettings } = useBackground();
+export function BackgroundControls({
+  setImage,
+  setSettings,
+}: Pick<ReturnType<typeof useBackground>, "setImage" | "setSettings">) {
+  const { image, settings } = useBackground();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const words = S.settings.background;

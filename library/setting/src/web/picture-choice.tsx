@@ -1,0 +1,87 @@
+/**
+ * A choice made by its picture: a theme, light or dark, a typeface. One radio group, so it is one
+ * tab stop and the arrow keys move the choice, with a picture and a name to each option. The radio
+ * itself covers the whole option and is not drawn; what it says is drawn by the picture's ring and
+ * the weight of the name, so the chosen one is not told by colour alone.
+ */
+import { useId, type ReactNode } from "react";
+import { RadioGroup, RadioGroupItem, cn } from "@prismshadow/penguin-kit";
+
+export function PictureChoices<T extends string>({
+  value,
+  onChange,
+  labelledBy,
+  describedBy,
+  className,
+  children,
+}: {
+  value: T;
+  onChange: (next: T) => void;
+  /** The id of the text that names the group. */
+  labelledBy: string;
+  describedBy?: string | undefined;
+  /** Its grid's columns. */
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <RadioGroup
+      aria-labelledby={labelledBy}
+      {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
+      value={value}
+      onValueChange={(next) => onChange(next as T)}
+      className={cn("gap-3", className)}
+    >
+      {children}
+    </RadioGroup>
+  );
+}
+
+export function PictureChoice({
+  value,
+  name,
+  note,
+  className,
+  children,
+}: {
+  value: string;
+  name: ReactNode;
+  /** A quieter line under the name (the face a theme brings). */
+  note?: ReactNode;
+  /** The picture's size. */
+  className?: string;
+  /** The picture, which says nothing the name does not. */
+  children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <label className="relative flex min-w-0 flex-col items-center gap-2 text-center text-sm">
+      <RadioGroupItem
+        value={value}
+        aria-labelledby={id}
+        className="absolute inset-0 z-1 aspect-auto size-full rounded-lg opacity-0 after:hidden"
+      />
+      <span
+        aria-hidden
+        className={cn(
+          "relative block w-full overflow-hidden rounded-lg ring-1 ring-foreground/15 outline-ring",
+          "transition-shadow duration-(--duration-state) ease-(--ease-out)",
+          "peer-hover:ring-foreground/30 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-6",
+          "peer-data-checked:ring-2 peer-data-checked:ring-primary peer-data-checked:ring-offset-2 peer-data-checked:ring-offset-card",
+          className,
+        )}
+      >
+        {children}
+      </span>
+      <span
+        id={id}
+        className="min-w-0 max-w-full text-muted-foreground wrap-anywhere peer-data-checked:font-medium peer-data-checked:text-foreground"
+      >
+        {name}
+        {note !== undefined && (
+          <span className="block text-xs font-normal text-muted-foreground">{note}</span>
+        )}
+      </span>
+    </label>
+  );
+}

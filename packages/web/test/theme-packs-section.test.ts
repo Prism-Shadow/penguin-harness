@@ -1,11 +1,10 @@
 // @vitest-environment jsdom
 /**
- * The theme-pack group on Settings → Appearance (features/settings/theme-packs-section.tsx) and the
- * page's theme row, signed in as an admin or a member against the package's fetch fake.
+ * Settings → Appearance → Theme packs (library/setting, theme-packs-section.tsx) and the themes the
+ * Appearance page offers, signed in as an admin or a member against the package's fetch fake.
  *
- * - The theme row offers the built-in themes as segments; once the server offers imported packs it
- *   is a select listing every theme, the built-in ones first, and picking a pack there switches to
- *   it.
+ * - The page offers every theme by its picture in one row, the built-in ones first and then the
+ *   packs the server offers, and picking a pack there switches to it.
  * - A member sees every pack, built-in ones first, each with Export, and no Remove and no import:
  *   a line says only an admin imports or removes.
  * - An admin can remove an imported pack and never a built-in one; Remove asks first, and a
@@ -166,10 +165,17 @@ async function openPage(
   const s = server(me);
   s.listed = cached;
   await mount(shell(page));
-  await waitFor(() => document.body.textContent?.includes(T.title) === true);
+  await waitFor(() => rowNames().length > 0 || themePictures().length > 0);
   return s;
 }
 
+/** The themes the Appearance page offers, each by the radio of its picture. */
+const themePictures = () => [
+  ...document.querySelectorAll('[aria-labelledby="appearance-theme"] [role="radio"]'),
+];
+/** What an option is called: the text its `aria-labelledby` names. */
+const nameOf = (radio: Element) =>
+  document.getElementById(radio.getAttribute("aria-labelledby") ?? "")?.textContent;
 /** The pack rows' names, in order: the text the row's name line shows. */
 const rowNames = () =>
   [...document.querySelectorAll<HTMLElement>("[data-pack-id]")].map((el) => el.textContent);
@@ -178,7 +184,7 @@ const zip = (bytes = 4) =>
   new File([new Uint8Array(bytes)], "ink.zip", { type: "application/zip" });
 const fileInput = () => document.querySelector<HTMLInputElement>('input[type="file"]');
 
-describe("the theme-pack group on the Appearance page", () => {
+describe("theme packs in Settings", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
   beforeEach(() => {
@@ -196,32 +202,22 @@ describe("the theme-pack group on the Appearance page", () => {
     document.head.innerHTML = "";
   });
 
-  it("offers built-in themes as segments, and every theme in a select once packs are offered", async () => {
+  it("offers every theme by its picture, imported packs after the built-in ones", async () => {
     const s = await openPage(MEMBER, [], () => h(AppearanceSection));
-    const themeSelect = () =>
-      document.querySelector<HTMLButtonElement>(
-        `#appearance-theme-select[role="combobox"][aria-label="${en.settings.theme}"]`,
-      );
-    const themes = [
-      ...document.querySelectorAll('[aria-labelledby="appearance-theme"] [role="radio"]'),
-    ];
-    expect(themes.map((item) => item.textContent)).toEqual(BUILTIN_NAMES);
-    expect(themes.find((item) => item.getAttribute("aria-checked") === "true")?.textContent).toBe(
-      "Frost",
-    );
-    expect(themeSelect()).toBeNull();
+    const chosen = () =>
+      themePictures().find((radio) => radio.getAttribute("aria-checked") === "true");
+    expect(themePictures().map(nameOf)).toEqual(BUILTIN_NAMES);
+    expect(nameOf(chosen()!)).toBe("Frost");
 
     s.listed = [PAPER, INK];
     await run(() => publishUserEvent({ type: "themes_changed" }));
-    await waitFor(() => themeSelect() !== null);
-    await click(themeSelect()!);
-    const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
-    expect(options.map((o) => o.textContent)).toEqual([...BUILTIN_NAMES, "Paper", "Ink"]);
-    const paper = options.find((o) => o.textContent === "Paper")!;
-    await run(() =>
-      paper.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" })),
-    );
-    await click(paper);
+    await waitFor(() => themePictures().length > BUILTIN_NAMES.length);
+    expect(themePictures().map(nameOf)).toEqual([...BUILTIN_NAMES, "Paper", "Ink"]);
+    // Its picture is drawn from the manifest's colours: the pack's stylesheet is not asked for.
+    expect(document.head.querySelector("link[data-theme-pack]")).toBeNull();
+
+    await click(themePictures().find((radio) => nameOf(radio) === "Paper")!);
+    expect(nameOf(chosen()!)).toBe("Paper");
     expect(localStorage.getItem(THEME_STORAGE_KEYS.themeId)).toBe("paper");
     expect(document.head.querySelector('link[data-theme-pack="paper"]')?.getAttribute("href")).toBe(
       PAPER.href,

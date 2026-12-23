@@ -749,12 +749,7 @@ export const en: Strings = {
       password: "After a change, you sign in with the new one.",
       signOut: "To come back, you sign in again with your username and password.",
       language: "The interface's language; Follow system uses your browser's or system's.",
-      colorMode: "Follow system switches with your system's light or dark appearance.",
-      textSize: "All the interface's text grows or shrinks together.",
       resetShortcuts: "Every shortcut you changed goes back to its default keys.",
-      fontLatin: "The face for Latin letters and digits.",
-      fontCjk: "The face for Chinese text.",
-      terminalTheme: "Follows the app's light or dark mode unless you pin one.",
       proxyAddress: "Like http://127.0.0.1:7890; blank follows the system proxy.",
       proxyForApp:
         "The server's own outbound requests use it, such as model calls and plugin downloads.",
@@ -1153,13 +1148,23 @@ export const en: Strings = {
       storageError:
         "Could not save the background. Check this browser's local storage space or permissions.",
     },
-    themeInfo:
-      "The app's overall style: layout, lines, type and motion change with it; content and every other setting stay as they are.",
+    preview: {
+      title: "Preview",
+      describe: (look) =>
+        `Preview of a conversation: ${look.theme} theme, ${look.dark ? "dark" : "light"}, accent ${look.accent}, font size ${look.size}`,
+      chats: ["Installation notes", "Release 0.3", "Tidy dependencies"],
+      message: "Use Homebrew for the install steps",
+      reply: "Done, the `npm` step is gone.",
+      comment: "Install",
+    },
+    undoChanges: "Undo changes",
     themeNames: { github: "Primer", modern: "Frost", geek: "Console", doodle: "Doodle" },
     themePackFailed: (name: string, shown: string) =>
       `${name}'s stylesheet did not load; showing ${shown}.`,
     themePacks: {
       title: "Theme packs",
+      manage: "Import, export and remove",
+      view: "View and export",
       versionLabel: (version: string) => `v${version}`,
       base: { root: "Base", modern: "On Frost", foundation: "Standalone" },
       baseHint: {
@@ -1204,21 +1209,20 @@ export const en: Strings = {
     themeDark: "Dark",
     followSystem: "System",
     terminalTheme: "Terminal theme",
-    followAppTheme: "App",
+    terminalThemeInfo: "Set apart from the app's light or dark.",
+    followAppTheme: "Same as app",
     langZh: "中文",
     langEn: "English",
     fontSize: "Font size",
     textSizeNames: { xs: "XS", s: "S", m: "M", l: "L", xl: "XL" },
     fonts: "Fonts",
-    fontsInfo:
-      "The face for Latin text and the face for CJK text, each following the theme by default. Code and other monospaced text always keep the theme's monospaced face.",
-    fontLatin: "Latin",
-    fontCjk: "CJK",
+    fontLatin: "Latin font",
+    fontLatinInfo: "Code always keeps the theme's monospaced font.",
+    fontCjk: "Chinese font",
     fontFollowTheme: "Theme's own",
     fontSystem: "System font",
     accent: "Accent",
-    accentInfo:
-      "Each theme offers its own set. After a theme change, a color the new theme does not offer shows as the theme's own until you return.",
+    accentInfo: "Used on buttons, switches, menu highlights and selected text.",
     launcher: "Shortcuts launcher",
     launcherInfo:
       "The round button on the conversation’s right edge with shortcuts to the panels and the terminal.",

@@ -1,0 +1,192 @@
+/**
+ * The Appearance page's live preview: a small window of the app with one exchange in it, drawn by
+ * the parts a conversation is drawn by (the sidebar's rows, the message bubble, the reply's
+ * Markdown with its code block, the message box) and wearing what the page wears, wallpaper
+ * included. So it shows a choice the moment the page takes it, and needs nothing of its own for it.
+ *
+ * It stands at the top of the page and stays there while the choices scroll under it, except in a
+ * window too low to spare the room. Pinned it is the same whole card, a little under the bar: a
+ * strip of the page's ground (`Ground`) keeps what passes from showing above it and in its two
+ * upper corners. It is one picture: a screen reader hears what it shows in one line, and nothing
+ * in it can be pressed or reached by the keyboard.
+ *
+ * It is as high at every text size and in every theme: larger text shows less of the conversation,
+ * as it does in the window itself, and nothing under it moves for a choice. While the text size is
+ * being dragged the picture alone is drawn at the new size (`zoom`). What it holds goes by the
+ * room it has at that size, so letting go, when the page takes the size over, changes nothing in it.
+ */
+import { memo, useEffect, useRef, useState } from "react";
+import {
+  Bubble,
+  BubbleContent,
+  CodeBlock,
+  CodeBlockContent,
+  CodeBlockLine,
+  Markdown,
+  PromptInput,
+  PromptInputBody,
+  PromptInputButton,
+  PromptInputFooter,
+  PromptInputSubmit,
+  PromptInputTextarea,
+  PromptInputTools,
+  SidebarMenuButton,
+  cn,
+} from "@prismshadow/penguin-kit";
+import { S, backgroundStyle, useBackground } from "@prismshadow/penguin-web/internal";
+import { CircleCheckIcon, PlusIcon, SquarePenIcon } from "lucide-react";
+
+/**
+ * What the page's scroller needs for a picture that covers its top. The picture is pinned only in
+ * a window at least 640 px high: under it the choices then have about as much room as it takes.
+ * Rows fade out in the 8 px over the picture, and what the keyboard or a link lands on stops below
+ * it, with room for the title of a card's first row.
+ */
+export const PREVIEW_EDGES = cn(
+  "[@media(min-height:640px)]:[--scroll-fade-t-size:8px]",
+  "[@media(min-height:640px)]:scroll-pt-[calc(296px+4rem)]",
+);
+
+/** True while the element is held at the top of the page's scroller, over what passes under it. */
+function useStuck() {
+  const held = useRef<HTMLDivElement>(null);
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    const el = held.current;
+    const root = el?.closest("[data-slot=page-frame]");
+    if (!el || !root || typeof IntersectionObserver === "undefined") return;
+    // Held, its first pixel lies outside a page that begins one pixel lower.
+    const seen = new IntersectionObserver(
+      ([entry]) => {
+        if (entry === undefined) return;
+        const top = entry.rootBounds?.top ?? Number.NEGATIVE_INFINITY;
+        setStuck(entry.intersectionRatio < 1 && entry.boundingClientRect.top < top);
+      },
+      { root, rootMargin: "-1px 0px 0px", threshold: [0, 1] },
+    );
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, []);
+  return { held, stuck };
+}
+
+export function AppearancePreview({ label, zoom }: { label: string; zoom: number }) {
+  const { image, settings } = useBackground();
+  const { held, stuck } = useStuck();
+  return (
+    <div
+      ref={held}
+      role="img"
+      aria-label={label}
+      data-slot="appearance-preview"
+      data-stuck={stuck ? "" : undefined}
+      // 8 px of its own over the card, taken back from the gap before it.
+      className="group/preview @container relative z-sticky-head -mt-[8px] pt-[8px] [@media(min-height:640px)]:sticky [@media(min-height:640px)]:top-0"
+    >
+      <Ground stuck={stuck} />
+      <div
+        inert
+        className={cn(
+          "relative isolate h-[232px] overflow-hidden rounded-xl bg-chrome ring-1 ring-foreground/10 [contain:layout_paint] @[560px]:h-[288px]",
+          // Pinned it lies over the rows that pass under it; at rest it lies on the page.
+          "transition-shadow duration-(--duration-state) ease-(--ease-out)",
+          "[@media(min-height:640px)]:group-data-stuck/preview:shadow-16",
+        )}
+      >
+        {image !== null && (
+          <div className="absolute inset-0 bg-background">
+            <div className="absolute inset-0" style={backgroundStyle(image, settings)} />
+          </div>
+        )}
+        <div className="@container relative flex h-full" style={{ zoom }}>
+          <Exchange wallpaper={image !== null} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The page's ground from the scroller's edge to past the card's upper corners, while the card is
+ * pinned: what passes under it ends at its top edge. Over a wallpaper it is a pinned head like any
+ * other, and paints the image again (wallpaper.css).
+ */
+function Ground({ stuck }: { stuck: boolean }) {
+  return (
+    <div
+      data-sticky-head=""
+      data-stuck={stuck ? "" : undefined}
+      className="absolute -inset-x-px top-0 isolate hidden h-[32px] bg-background [@media(min-height:640px)]:data-stuck:block"
+    />
+  );
+}
+
+/** The window's insides, which no choice draws again: they read everything from the page's tokens. */
+const Exchange = memo(function Exchange({ wallpaper }: { wallpaper: boolean }) {
+  const words = S.settings.preview;
+  return (
+    <>
+      <div
+        className={cn(
+          "hidden w-42 shrink-0 flex-col gap-0.5 p-2 @lg:flex",
+          wallpaper && "bg-chrome",
+        )}
+      >
+        <SidebarMenuButton size="compact" render={<div />}>
+          <SquarePenIcon />
+          <span className="truncate">{S.nav.newChat}</span>
+        </SidebarMenuButton>
+        {words.chats.map((title, index) => (
+          <SidebarMenuButton key={title} size="compact" isActive={index === 0} render={<div />}>
+            <span className="truncate">{title}</span>
+          </SidebarMenuButton>
+        ))}
+      </div>
+      <div
+        className={cn(
+          "flex min-w-0 flex-1 flex-col gap-2 px-3 pb-2.5 @lg:my-1.5 @lg:me-1.5 @lg:rounded-lg @lg:ring-1 @lg:ring-foreground/10",
+          !wallpaper && "bg-background",
+        )}
+      >
+        {/* Up from the message box, as in a conversation; what does not fit is left out whole. */}
+        <div className="flex min-h-0 flex-1 flex-col-reverse flex-wrap gap-1.5 overflow-hidden *:w-full *:shrink-0">
+          <CodeBlock size="sm">
+            <CodeBlockContent>
+              <CodeBlockLine className="text-(--code-comment)">{`# ${words.comment}`}</CodeBlockLine>
+              <CodeBlockLine>
+                brew <span className="text-(--code-string)">install penguin</span>
+              </CodeBlockLine>
+            </CodeBlockContent>
+          </CodeBlock>
+          <Markdown>{words.reply}</Markdown>
+          <p className="hidden items-center gap-1.5 text-sm text-muted-foreground @[42rem]:flex">
+            <CircleCheckIcon className="size-4" />
+            {[S.chat.workDone, S.chat.workGroupSteps(2), "8s"].join(" · ")}
+          </p>
+          <div className="flex justify-end pt-2">
+            <Bubble
+              variant="muted"
+              align="end"
+              className={cn(wallpaper && "*:bg-(--wallpaper-neutral-fill)")}
+            >
+              <BubbleContent>{words.message}</BubbleContent>
+            </Bubble>
+          </div>
+        </div>
+        <PromptInput variant="raised" inline>
+          <PromptInputBody>
+            <PromptInputTextarea placeholder={S.chat.inputPlaceholderShort} />
+          </PromptInputBody>
+          <PromptInputFooter>
+            <PromptInputTools>
+              <PromptInputButton size="icon-sm" aria-label={S.chat.plusMenu}>
+                <PlusIcon />
+              </PromptInputButton>
+            </PromptInputTools>
+            <PromptInputSubmit disabled={false} aria-label={S.chat.send} />
+          </PromptInputFooter>
+        </PromptInput>
+      </div>
+    </>
+  );
+});

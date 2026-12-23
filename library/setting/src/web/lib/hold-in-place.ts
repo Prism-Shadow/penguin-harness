@@ -34,6 +34,8 @@ function middle(el: Element): [number, number] {
 
 export function useHoldInPlace(
   control: RefObject<HTMLElement | null>,
+  /** The part the hand is on, by its selector (a slider's knob); the pressed option when left out. */
+  part?: string,
 ): (change: () => void) => void {
   /** Lets the page go; set while it is held. */
   const release = useRef<(() => void) | null>(null);
@@ -48,7 +50,10 @@ export function useHoldInPlace(
       if (!el || !frame || !(column instanceof HTMLElement)) return change();
       cancelAnimationFrame(next.current);
       // The option that was pressed: the control's own width may change around it.
-      const pressed = [...el.children].find((option) => option.matches(":hover")) ?? el;
+      const pressed =
+        part === undefined
+          ? ([...el.children].find((option) => option.matches(":hover")) ?? el)
+          : (el.querySelector(part) ?? el);
       let [x, y] = offsetOf(column);
       const [left, top] = middle(pressed);
       flushSync(change);
@@ -97,6 +102,6 @@ export function useHoldInPlace(
       document.documentElement.addEventListener("pointerleave", go);
       release.current = go;
     },
-    [control],
+    [control, part],
   );
 }
