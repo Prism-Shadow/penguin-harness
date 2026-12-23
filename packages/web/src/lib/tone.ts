@@ -17,8 +17,8 @@
  * | `muted`     | settled; the mark should recede                              |
  *
  * What does NOT belong here: categorical palettes, where colour is an identity rather than a
- * judgement — the chart series in `category-colors.ts`, the token buckets in `token-colors.ts`,
- * the timeline phase bars, the per-skill avatar tints, the terminal theme. Those must stay free
+ * judgement — the chart series in `category-colors.ts`, the kit's colours for kinds (`--kind-1` to
+ * `--kind-7`), the timeline phase bars, the per-skill avatar tints, the terminal theme. Those must stay free
  * to grow a new hue without it reading as a new severity. Secondary body text
  * (`text-gray-500 dark:text-gray-400`) is typography, not a status tone, and stays inline too.
  */
