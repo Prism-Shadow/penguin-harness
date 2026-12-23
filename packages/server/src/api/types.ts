@@ -210,6 +210,13 @@ type HostServerEvent =
    */
   | { type: "themes_changed" }
   /**
+   * What an Agent has installed changed through this server: a plugin, a Skill, a hook package or
+   * an MCP server was installed, imported, updated or uninstalled. A tab that shows the Agent's
+   * lists reads `GET …/agents/:agentId/plugins` again. On the user channel of everyone who can
+   * see the Project. A file edited by hand raises no event.
+   */
+  | { type: "agent_installs_changed"; projectId: string; agentId: string }
+  /**
    * The App re-assembled itself (a plugin was installed, removed, enabled or disabled), so what
    * `GET /api/contributions` answers may have changed — the plugin server modules it lists in
    * `modules` among it, which decide whether a plugin's web half is drawn. Every signed-in tab
