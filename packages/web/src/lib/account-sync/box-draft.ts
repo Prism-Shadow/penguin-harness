@@ -7,6 +7,7 @@
  * not seen, whether it can show them yet or not: an input method composes, a message is on its
  * way out, or their insertion was undone here.
  */
+import { EMPTIED } from "./cache";
 import { fieldsOf, joinBox } from "./join-drafts";
 import type { Place } from "./join-text";
 
@@ -45,7 +46,13 @@ export class BoxDraft<T extends { text?: string }> {
     /** The box's own draft when it was last compared. */
     private seen: T,
   ) {
-    this.stored = slot.read();
+    this.stored = this.read();
+  }
+
+  /** The stored draft; one that another window is emptying at this moment is gone already. */
+  private read(): string | null {
+    const stored = this.slot.read();
+    return stored === EMPTIED ? null : stored;
   }
 
   /**
@@ -55,7 +62,7 @@ export class BoxDraft<T extends { text?: string }> {
    * missing had no room or lost its conversation, and costs the box nothing.
    */
   save(mine: T, show: ShowText, gone = false): T | null {
-    const stored = this.slot.read();
+    const stored = this.read();
     const theirs = stored !== null ? fieldsOf(JSON.parse(stored)) : gone ? {} : this.seen;
     const { draft, place } = joinBox(
       this.seen as Record<string, unknown>,
@@ -65,7 +72,7 @@ export class BoxDraft<T extends { text?: string }> {
     const joined = draft as unknown as T;
     const text = joined.text ?? "";
     if (stored === null || JSON.stringify(joined) !== stored) this.slot.write(joined);
-    const now = this.slot.read();
+    const now = this.read();
     // Not stored, for want of room or because the browser keeps nothing: compared again next time.
     this.landed = (now === null ? "" : (JSON.parse(now) as T).text) === text;
     if (!this.landed) return null;

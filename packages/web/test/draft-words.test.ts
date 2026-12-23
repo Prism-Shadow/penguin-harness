@@ -445,12 +445,20 @@ describe("a box and its stored draft", () => {
     expect([box, words().trim()]).toEqual(["", "theirs"]);
   });
 
-  it("empties with a message sent in the other window, down to what was typed since", () => {
+  it.each([
+    ["has gone", null],
+    ["is going", "null"],
+  ])("empties with a message sent in the other window, whose draft %s", (_name, left) => {
     const draft = open("hello");
-    stored = null;
+    stored = left;
     box = "hellox";
     draft.save({ text: box }, show, true);
     expect([box, words()]).toEqual(["x", "x"]);
+
+    const other = open("hello");
+    stored = left;
+    other.save({ text: "hello" }, show, true);
+    expect([box, stored]).toEqual(["", null]);
   });
 
   it("keeps its words when the browser stores none, or lost them", () => {
