@@ -56,7 +56,8 @@ function MenuPopup({
       const at = event.target as Element
       // The focus has gone somewhere since: into this menu, or where something has put it.
       if (at.closest(OPEN_MENU) || !(at === from || at === document.body || at.closest(IN_MENU))) return
-      if (!menu || event.isComposing) return
+      // 229 is the first letter of a word that is about to be composed: the input method has it.
+      if (!menu || event.isComposing || event.keyCode === 229) return
       if (event.metaKey || event.ctrlKey || event.altKey || key === "Shift") return
       event.preventDefault()
       event.stopPropagation()
@@ -85,6 +86,18 @@ function MenuPopup({
       document.removeEventListener("keydown", early, true)
     }
   }, [open, back, id])
+  // A lower window (a phone turned on its side) leaves a long menu less room, and it scrolls: the
+  // entry the keyboard stands on stays in sight.
+  React.useEffect(() => {
+    const menu = open && id !== undefined ? document.getElementById(id) : null
+    if (!menu || typeof ResizeObserver === "undefined") return
+    const size = new ResizeObserver(() => {
+      const at = document.activeElement
+      if (at !== menu && menu.contains(at)) at!.scrollIntoView({ block: "nearest" })
+    })
+    size.observe(menu)
+    return () => size.disconnect()
+  }, [open, id])
   return (
     <div
       {...props}
