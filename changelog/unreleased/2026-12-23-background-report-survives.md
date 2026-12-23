@@ -13,3 +13,4 @@ A Session is loaded again with its next message after the Project's model settin
 
 - The replaced runtime stays until its report has been handed over, and is released at the next idle sweep after that.
 - Work that ends while the Session is being loaded again is reported too.
+- When the Session's model was deleted and the switch to another model is refused, the Session keeps the runtime it had, with its work and the report. Before, both were lost with the refused switch.

@@ -289,6 +289,9 @@ function runtimeModelOf(session: RuntimeSession): ModelRefDto | null {
   return { provider, modelId };
 }
 
+/** `RuntimeEntry.generation` of a runtime that the next access replaces, whatever the current one is. */
+const OUTDATED = -1;
+
 /**
  * Refuses work on a runtime loaded for a model switch alone while it is still on the model it
  * cannot reach (see `RuntimeEntry.stranded`), with the ordinary load's own refusal.
@@ -2244,12 +2247,23 @@ export class SessionManager {
       );
     }
     // A runtime loaded for this switch alone that the switch did not move is dropped once
-    // nothing holds it: the next access loads it the ordinary way.
+    // nothing holds it: the next access loads it the ordinary way. One it replaced that still
+    // works or has a report nobody has read is the Session's own again, as before the switch.
     const dropUnmoved = (): void => {
       if (!entry.stranded || this.entries.get(entry.sessionId) !== entry) return;
       if (entry.status !== "idle" || entry.running !== null || entry.followUps.length > 0) return;
-      this.entries.delete(entry.sessionId);
-      this.release(entry, entry.session);
+      const unmoved = entry.session;
+      const before = [...(entry.retired ?? [])].findLast(([, cleanup]) => cleanup === null)?.[0];
+      if (before) {
+        entry.retired?.delete(before);
+        entry.session = before;
+        entry.generation = OUTDATED;
+        delete entry.stranded;
+        this.publishBackgroundTasks(entry.sessionId);
+        this.recheckQuiescence(entry.sessionId);
+        void this.state.current?.startBackgroundNoticeTask(entry.sessionId);
+      } else this.entries.delete(entry.sessionId);
+      this.release(entry, unmoved);
     };
     const ac = new AbortController();
     const gen = entry.session.switchModel({
@@ -3344,8 +3358,10 @@ export class SessionManager {
           return;
         }
         // Busy or queued-behind: not a loss — the running/next run's engine drains the
-        // same notice queue at its own input-assembly boundaries.
+        // same notice queue at its own input-assembly boundaries. Nor on a runtime that runs
+        // nothing: the switch it was loaded for asks again when it is over (dropUnmoved).
         if (entry.status !== "idle" || entry.queuedModel || entry.followUps.length > 0) return;
+        if (entry.stranded) return;
         // A runtime a reload replaced keeps its own queue, which no engine drains any more.
         const input = [entry.session, ...(entry.retired?.keys() ?? [])].flatMap(
           (runtime) => runtime.takeBackgroundNotices?.() ?? [],
