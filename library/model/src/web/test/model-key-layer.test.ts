@@ -7,7 +7,7 @@
  *   over the page the person is on, and a key saved there reaches the group.
  * - Given the model has a key of its own, or its own settings are asked for, then the Models page
  *   opens on that model.
- * - Given a member, who cannot change a key, then the Models page opens.
+ * - Given a member, who can change neither, then a toast says who can, over the page they are on.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -23,6 +23,7 @@ import {
   setActiveStrings,
   zh,
 } from "@prismshadow/penguin-web/internal";
+import { Toaster } from "@prismshadow/penguin-ui";
 import { ModelKeyLayer } from "@prismshadow/penguin-library-model/web/models/model-key-layer";
 import { modelEditPath } from "@prismshadow/penguin-library-model/web/models/connect-link";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
@@ -90,7 +91,7 @@ async function overChat(role: ProjectSummary["role"], credential?: ModelInfo["cr
         h(
           ThemeProvider,
           null,
-          h(AuthProvider, null, h(ProjectProvider, null, h(ModelKeyLayer), h(Where))),
+          h(AuthProvider, null, h(ProjectProvider, null, h(ModelKeyLayer), h(Where), h(Toaster))),
         ),
       ),
     ),
@@ -133,12 +134,19 @@ describe("a model's key, asked for from a conversation", () => {
   it.each<[string, ProjectSummary["role"], ModelInfo["credential"], "key" | "model"]>([
     ["the model has a key of its own", "owner", { apiKeyMasked: "sk-o…1111" }, "key"],
     ["the model's settings are asked for", "owner", undefined, "model"],
-    ["the person cannot change keys", "member", undefined, "key"],
   ])("opens the Models page on the model when %s", async (_, role, credential, what) => {
     await overChat(role, credential);
     requestModelSettings({ ...MODEL, what });
     await waitFor(() => at !== "/chat/s1");
     expect(at).toBe(modelEditPath(MODEL.provider, MODEL.modelId));
+    expect(dialogs()).toHaveLength(0);
+  });
+
+  it.each(["key", "model"] as const)("tells a member who can change it (%s)", async (what) => {
+    await overChat("member");
+    requestModelSettings({ ...MODEL, what });
+    await waitFor(() => document.body.textContent!.includes(en.errors.modelsOwnerOnly));
+    expect(at).toBe("/chat/s1");
     expect(dialogs()).toHaveLength(0);
   });
 });

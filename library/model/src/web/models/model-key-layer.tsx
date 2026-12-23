@@ -5,14 +5,16 @@
  *
  * - The key a model uses is its group's: the group's settings dialog opens in place.
  * - The model has a key of its own, or its own settings were asked for: those live in the model's
- *   dialog, on the Models page, which opens on it. So does the page itself, for a member, who may
- *   read a key's state there but not change it.
+ *   dialog, on the Models page, which opens on it.
+ * - A member of the Project can change neither, and is told who can.
  */
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import type { ModelsResponse } from "@prismshadow/penguin-server/api";
+import { toastError } from "@prismshadow/penguin-ui";
 import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 import {
+  S,
   getModels,
   notifyModelsChanged,
   onModelSettingsRequest,
@@ -37,8 +39,9 @@ export function ModelKeyLayer() {
     setOpen(null);
     if (projectId === null) return;
     return onModelSettingsRequest(({ provider, modelId, what }) => {
+      if (!owner) return toastError(S.errors.modelsOwnerOnly);
       const toPage = () => void navigate(modelEditPath(provider, modelId));
-      if (what === "model" || !owner) return toPage();
+      if (what === "model") return toPage();
       getModels(projectId, null).then((table) => {
         const row = table.models.find((m) => m.provider === provider && m.modelId === modelId);
         if (row?.credential?.apiKeyMasked !== undefined) toPage();

@@ -334,22 +334,22 @@ describe("MessageStream error banner", () => {
     gaveUp: false,
     ...over,
   });
+  const failuresStream = (items: ChatItem[], taskRunning = true) =>
+    createElement(RouterStream, {
+      items,
+      version: 1,
+      ctx: {
+        ...ctx,
+        taskRunning,
+        onRetry: async () => {},
+        onRetryNow: () => {},
+        onGiveUp: () => {},
+        onShowFailure: () => {},
+      },
+      onAddExcerpt: () => {},
+    });
   const failures = (items: ChatItem[], taskRunning = true) =>
-    renderToStaticMarkup(
-      createElement(RouterStream, {
-        items,
-        version: 1,
-        ctx: {
-          ...ctx,
-          taskRunning,
-          onRetry: async () => {},
-          onRetryNow: () => {},
-          onGiveUp: () => {},
-          onShowFailure: () => {},
-        },
-        onAddExcerpt: () => {},
-      }),
-    );
+    renderToStaticMarkup(failuresStream(items, taskRunning));
   const groupHeaders = (html: string) => html.match(/data-group-header\b/g)?.length ?? 0;
 
   it.each<[string, ChatItem, boolean, string[]]>([
@@ -543,6 +543,20 @@ describe("MessageStream error banner", () => {
       expect.objectContaining({ switchedTo: to }),
       expect.objectContaining({ label: S.chat.retryRun }),
     );
+    await unmountAll();
+  });
+
+  it("keeps the room of the longest sentence a ladder has had", async () => {
+    const at = (attempt: number, errorMessage: string, plannedDelayMs: number) =>
+      failuresStream([ladder({ attempt, errorMessage, plannedDelayMs, arrivedAtMs: Date.now() })]);
+    const room = () => document.querySelector("[data-room]")!.getAttribute("data-room")!;
+    const { rerender } = await mount(at(4, "429 Too many requests (Retry-After: 9 s)", 9_000));
+    const asked = room();
+    expect(asked).toContain(S.chat.failure.asksToWait(9));
+    // The ladder's own wait is longer now, so the provider's is not named any more.
+    await rerender(at(5, "429 Too many requests (Retry-After: 9 s)", 16_000));
+    expect(document.body.textContent).not.toContain(S.chat.failure.asksToWait(9));
+    expect(room()).toBe(asked);
     await unmountAll();
   });
 

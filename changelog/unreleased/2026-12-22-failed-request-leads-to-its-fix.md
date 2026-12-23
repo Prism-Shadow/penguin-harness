@@ -10,13 +10,14 @@ When a model request fails, its line now says what happened in one sentence, wha
 
 ## Details
 
-- A rejected key opens the provider's settings over the conversation, where the new key goes in; Retry then sends the same message. A model with a key of its own opens in its own settings, and so does the page for a member who can't change keys.
+- A rejected key opens the provider's settings over the conversation, where the new key goes in; Retry then sends the same message. A model with a key of its own opens in its own settings.
 - No credit leads to the provider's site. A model that is unknown or not allowed, an input too long for the model, and an image it can't read lead to another model for this conversation. Fast mode on a model without it leads to the model's settings.
 - Another model chosen from the failed request's line gets the message at once. After a model chosen elsewhere, the line's button is Retry.
 - Too many requests, no answer, no connection, and a provider in trouble lead to Retry, after the number of attempts.
 - A rate limit is never called an empty account, also where a provider, like Google, words both alike.
 - An account whose quota is used up is called that, since it may have no credit left or a limit of its own.
-- A model that the account may not use is not called missing.
+- A model that the account may not use, or that is asked through the wrong endpoint, is not called missing.
+- Somebody who may not change the key, the model's settings or the proxy is told who can, and gets a button that works for them: another model, or Retry.
 - A country that a provider doesn't serve, a web page that answered in its place (a guard or a sign-in page on the way, where the failure shows that it was a page), a proxy that wants a password, a certificate that isn't accepted and a model server that isn't running are each called that, and not a key without rights or a missing internet connection. For a web page and a proxy the button opens the proxy settings.
 - For an address that somebody typed, whatever a wrong address may cause leads to the model's settings.
 - Where a provider answers one of these with another code than usual, its own words decide. A refused IP address isn't blamed on the key, and a request above the account's own limit isn't called too many requests. Where nobody can say for certain what happened, the line says who refused with which code, and shows the provider's own sentence, never the words of the library that read the answer.

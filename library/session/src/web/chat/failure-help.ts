@@ -19,7 +19,7 @@ import {
   lacksPermission,
   limitPasses,
   mayBeMissing,
-  namesModel,
+  missesModel,
   namesOtherCause,
   namesRate,
   providerSentenceOf,
@@ -61,6 +61,14 @@ export interface FailedRequest {
   model?: { provider: string; modelId: string } | undefined;
   /** The model the conversation went on to after the failure: the message goes to that one now. */
   switchedTo?: { provider: string; modelId: string } | undefined;
+  /** What the person who reads it may not change. */
+  locked?: LockedSettings | undefined;
+}
+
+/** Settings that belong to somebody else: a Project's owner has the models', an admin the proxy's. */
+export interface LockedSettings {
+  models: boolean;
+  network: boolean;
 }
 
 /** What the provider's words complain of, with a right that is missing told from a model that is. */
@@ -91,7 +99,7 @@ export function failureKind(failed: FailedRequest): FailureKind {
     case "denied":
       if (status === 402) return "credit";
       if (complaint !== null) return complaint;
-      if (status === 404 && namesModel(failed.message)) return "model";
+      if (status === 404 && missesModel(failed.message)) return "model";
       return lacksPermission(failed.message) ? "permission" : "refused";
     case "rejected":
       return complaint ?? (status === 413 ? "tooLong" : "refused");
@@ -208,6 +216,23 @@ const unsure = (kind: FailureKind, { message }: FailedRequest): boolean =>
     !limitPasses(message) &&
     !namesRate(message));
 
+/** What is left to somebody who may not open the settings that would help: who can, and a way on. */
+function withoutSettings(
+  kind: FailureKind,
+  fix: FailureFix,
+  locked: LockedSettings | undefined,
+): { fix: FailureFix; todo: string } | null {
+  const t = S.chat.failure.lockedTodo;
+  if (locked?.network && fix === "network")
+    return { fix: "again", todo: kind === "proxy" ? t.proxy : t.network };
+  if (!locked?.models) return null;
+  if (fix === "key") return { fix: "model", todo: t.key };
+  if (fix === "settings") return { fix: "model", todo: t.settings };
+  if (fix === "account" || ["credit", "quota", "permission"].includes(kind))
+    return { fix: "model", todo: t.account };
+  return null;
+}
+
 /** What happened and what helps. */
 export function failureHelp(failed: FailedRequest): FailureHelp {
   const t = S.chat.failure;
@@ -220,7 +245,7 @@ export function failureHelp(failed: FailedRequest): FailureHelp {
     kind !== "ours" &&
     (switchedTo.provider !== model?.provider || switchedTo.modelId !== model.modelId);
   const address = own ? MAYBE_THE_ADDRESS.find((it) => it === kind) : undefined;
-  const fix: FailureFix = moved
+  const helps: FailureFix = moved
     ? "again"
     : kind === "key"
       ? "key"
@@ -235,7 +260,9 @@ export function failureHelp(failed: FailedRequest): FailureHelp {
               : FIXED_BY_ANOTHER_MODEL.has(kind)
                 ? "model"
                 : "again";
-  const wait = fix === "again" ? askedWaitOf(failed.message) : null;
+  const instead = moved ? null : withoutSettings(kind, helps, failed.locked);
+  const fix = instead?.fix ?? helps;
+  const wait = helps === "again" ? askedWaitOf(failed.message) : null;
   return {
     kind,
     what: failureWhat(failed, kind),
@@ -243,9 +270,7 @@ export function failureHelp(failed: FailedRequest): FailureHelp {
       ? t.switched(switchedTo.modelId)
       : wait !== null
         ? `${t.asksToWait(wait)}${t.thenRetry}`
-        : address !== undefined
-          ? t.ownTodo[address]
-          : t.todo[kind],
+        : (instead?.todo ?? (address !== undefined ? t.ownTodo[address] : t.todo[kind])),
     words: !moved && unsure(kind, failed) ? providerSentenceOf(failed.message) : null,
     fix,
     label: fix === "account" ? t.fixAccount(provider) : t.fix[fix],

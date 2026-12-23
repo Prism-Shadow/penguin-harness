@@ -233,8 +233,7 @@ describe("a fatal error's notice", () => {
     const fatal = (errorMessage: string) =>
       llmErrorNotice(
         { kind: "llm_error", id: 1, errorCode: "denied", errorMessage } as LlmErrorItem,
-        undefined,
-        false,
+        { helps: false },
       );
     expect(fatal("403 You are not allowed to use this model")).toMatchObject({
       title: "This API key isn’t allowed to use this model",
@@ -242,6 +241,6 @@ describe("a fatal error's notice", () => {
     });
     expect(fatal("403 Forbidden").text).toContain("Forbidden");
     const gaveUp = ladder({ gaveUp: true, attempt: 6 });
-    expect(requestNotice(gaveUp, null, {}, false, undefined, false).text).toBe("Tried 6 times. ");
+    expect(requestNotice(gaveUp, null, {}, false, { helps: false }).text).toBe("Tried 6 times. ");
   });
 });

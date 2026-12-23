@@ -65,6 +65,12 @@ export interface RequestNotice {
   help: FailureHelp | null;
 }
 
+/** Where a failure that ended a run stands by now, and who reads it. */
+export interface FailureStanding extends Pick<FailedRequest, "switchedTo" | "locked"> {
+  /** Whether what helps can be pressed here (see helpText). */
+  helps?: boolean;
+}
+
 const NO_WAIT = {
   countdown: null,
   longest: null,
@@ -89,15 +95,12 @@ export function requestNotice(
   presses: RequestRetryPresses = {},
   /** Whether the ladder still goes on (ladderGoesOn). */
   goesOn = ladderGoesOn(item, false),
-  /** `gaveUp`: the model the conversation went on to since. */
-  switchedTo?: FailedRequest["switchedTo"],
-  /** `gaveUp`: whether what helps can be pressed here (see helpText). */
-  helps = true,
+  { helps = true, ...standing }: FailureStanding = {},
 ): RequestNotice {
   const t = S.chat.requestRetry;
   const next = item.attempt + 1;
   if (item.gaveUp === true) {
-    const help = failureHelp({ ...failedOf(item), switchedTo });
+    const help = failureHelp({ ...failedOf(item), ...standing });
     return {
       ...NO_WAIT,
       phase: "gaveUp",
@@ -158,15 +161,13 @@ const helpText = ({ words, todo }: FailureHelp, helps: boolean): string =>
 /** A fatal request's notice: what happened, what to do about it, and the button that does it. */
 export function llmErrorNotice(
   item: LlmErrorItem,
-  switchedTo?: FailedRequest["switchedTo"],
-  /** Whether what helps can be pressed here (see helpText). */
-  helps = true,
+  { helps = true, ...standing }: FailureStanding = {},
 ): {
   title: string;
   text: string;
   help: FailureHelp;
 } {
-  const help = failureHelp({ ...failedOf(item), switchedTo });
+  const help = failureHelp({ ...failedOf(item), ...standing });
   return { title: help.what, text: helpText(help, helps), help };
 }
 

@@ -12,6 +12,7 @@ import {
   toastApiError,
   toastFailure,
   toldFailure,
+  useProject,
 } from "@prismshadow/penguin-web/internal";
 import { sameModelRef, turnPricing } from "@prismshadow/penguin-web/internal-hub";
 
@@ -207,6 +208,12 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     },
     [],
   );
+  const modelsLocked = useProject().currentProject?.role === "member";
+  const networkLocked = user !== null && !user.isAdmin;
+  const lockedSettings = useMemo<StreamRenderContext["lockedSettings"]>(
+    () => ({ models: modelsLocked, network: networkLocked }),
+    [modelsLocked, networkLocked],
+  );
   const onGiveUp = useCallback(() => {
     void actionRefs.current.onStop();
   }, []);
@@ -260,6 +267,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
       ...(canRetry ? { onRetry, onEditStopped } : {}),
       onShowFailure,
       onFixRequest,
+      lockedSettings,
       onOpenFile: openWorkspaceFile,
       onOpenSubagent,
       onOpenMemory,
@@ -282,6 +290,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
       onGiveUp,
       onShowFailure,
       onFixRequest,
+      lockedSettings,
       canRetry,
       onRetry,
       onEditStopped,
