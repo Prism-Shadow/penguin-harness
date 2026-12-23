@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `project`
+- **PR:** [#2457](https://github.com/Prism-Shadow/penguin-harness/pull/2457)
 
 [English](2026-12-23-vision-detect-model-names.md)
 
