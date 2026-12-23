@@ -1,12 +1,13 @@
 ---
 name: penguin-kit
 description: >
-  Build React UI with Penguin Kit (@prismshadow/penguin-kit), the PenguinHarness component kit:
-  shadcn/ui's component API on Base UI, in the PenguinHarness design language. Use when writing,
-  reviewing or fixing code that imports @prismshadow/penguin-kit, building a PenguinHarness screen,
-  Workbench page or plugin UI, choosing a kit component, or porting shadcn/ui or Radix code to the
-  kit. Trigger on: penguin-kit, Penguin Kit, PenguinHarness UI, "style-penguin", KitProvider,
-  a shadcn snippet that fails to type-check against the kit (asChild, delayDuration, type="single").
+  Read before you write, change or review a PenguinHarness Web App screen (packages/web/src,
+  library/*/src/web, plugins/*/src/web) or any code that imports @prismshadow/penguin-kit, also for
+  a small change to an existing screen: which component to use, its props, the design rules, whole
+  screens to start from, and the rules for each flow (deletes, forms, status, search, approvals,
+  empty and loading states, which surface opens). Also for porting shadcn/ui or Radix code to the
+  kit, and for a shadcn snippet that fails to type-check against it (asChild, delayDuration,
+  type="single"). Not for a Workbench page, which can't import the kit: use penguin-plugin.
 ---
 
 # Penguin Kit
@@ -17,10 +18,12 @@ It is a **package**, not a copy-paste registry. Import every part from `@prismsh
 
 ## Workflow
 
-1. Find the component in the [catalogue](#catalogue) below. Prefer the obvious composition a shadcn/ui user would write.
-2. Read its entry in `references/<group>.md`: exports, usage, composition, and where it differs from shadcn/ui. For every example of a component, read the page's Markdown on the kit site (`/docs/components/<slug>.md`; `/llms.txt` lists them all).
-3. Write the code with the [conventions](#api-conventions) and the [design rules](#design-rules) below.
-4. Type-check. Most Radix habits fail there; the three that do not are in [Common mistakes](#common-mistakes).
+1. **Name the flow and read its page.** Deleting, filling in a form, searching, waiting, asking for approval, showing a status, opening a panel: each has one in `references/patterns/`, listed under [Patterns](#patterns). It says which surface opens, what the words are and which states to draw. Do this for a small change too, a button or a row.
+2. **Look for a whole screen** to start from in [Blocks](#blocks).
+3. **Find the components** in the [catalogue](#catalogue). Prefer the obvious composition a shadcn/ui user would write.
+4. **Read each one's entry** in `references/<group>.md`: exports, usage, composition, and where it differs from shadcn/ui. Search the file for `## <Component>`; don't read the whole group. Every example is in `packages/kit-site/src/content/components/<name>.mdx` in this repo, and at `/docs/components/<slug>.md` on the kit site.
+5. **Write the code** with the [conventions](#api-conventions) and the [design rules](#design-rules) below.
+6. **Check it.** Type-check: most Radix habits fail there, and the three that do not are in [Common mistakes](#common-mistakes). In this repo, also run `node scripts/check-ui-rules.mjs`.
 
 ## Install and set up
 
@@ -34,7 +37,7 @@ Full steps: [references/installation.md](references/installation.md). In short, 
 
 Applications that do not run Tailwind can build the kit first and import `@prismshadow/penguin-kit/prebuilt.css` instead of the Tailwind and Kit CSS entries. Both setups include the kit’s layout utilities.
 
-For a plugin in the host, import components only from `@prismshadow/penguin-kit`. The host supplies styles. Scope plugin CSS to the plugin root inside `@layer plugin`, after utilities and before `ui-base`, `ui-theme`, `ui-accent` and `ui-font`. Use semantic tokens and documented `data-slot` hooks. Keep Base UI and internal file imports inside the kit.
+A plugin's screen in this repo (`plugins/*/src/web`) is built with the Web App and uses the kit like any other screen. A Workbench page, or a web plugin installed at run time, can't import the kit: the server gives them React and `@prismshadow/penguin-ui`, and refuses other packages by name. Write those with the `penguin-plugin` skill. Never import Base UI or a file inside the kit from outside it.
 
 Put `class="style-penguin"` on `<body>` (or any ancestor of the kit). Without it every component renders unstyled and nothing reports an error. Dark mode is a `dark` class on an ancestor, usually `<html>`.
 
@@ -169,18 +172,23 @@ These are deliberate. A prop you pass always wins over the kit's default.
 
 ## Design rules
 
-The full design language is [references/design.md](references/design.md). The rules an agent breaks most:
+The full design language is [references/design.md](references/design.md), long: search its headings and read the section you need. The rules an agent breaks most:
 
 - **Semantic color tokens only**: `bg-primary`, `text-muted-foreground`, `border-border`, `bg-chart-1`. Never palette utilities (`bg-blue-500`), hex or `rgb()`. A chart of one measure takes `var(--chart-1)`; named series and the parts of a whole take `var(--kind-1)` … `var(--kind-7)`, never steps of the ramp.
 - **One primary action per view.** Primary is ink (`variant="default"`); the rest are `outline`, `secondary` or `ghost`.
-- **Gold (`brand`) is a mark, never a fill**: the brand mark, the active marker and "live" state. Never gold text on white, never a large gold area.
-- **Status colors** (`success`, `warning`, `destructive`, `info`) sit on an icon, a small badge or a thin bar, never a large tinted panel (an `Alert` keeps the card surface; only its icon takes the hue).
-- **No decoration**: no gradients, glows, glass, noise, colored dots that mean nothing, or "→" appended to buttons.
+- **Gold (`brand`) is the logo**, and at most one primary call to action per view. It never marks a state: no active marker, no “live” dot, no stripe, underline, outline or chart series, and no gold text on white.
+- **Status colors** (`success`, `warning`, `destructive`, `info`) go on an icon, a dot or a word. Never on a stripe, an outline round a card, an underline or a large tinted panel (an `Alert` keeps the card surface; only its icon takes the hue). A status in a list is an icon and a word, not a badge. Running work stays quiet: color marks what failed or waits for the person. See [status](references/patterns/status.md).
+- **No decoration**: no gradients, glows, glass, blur, noise, colored dots that mean nothing, or "→" appended to buttons. What lies behind a dialog is dimmed, never blurred.
 - **Text**: sentence case, no all-caps labels, no tracked-out eyebrows, no monospace except code, paths and IDs. `tabular-nums` only where digits line up down a column.
-- **Long and Chinese content holds**: never truncate silently (a cut label gets a `title`); let rows of buttons `flex-wrap`; size a button with `size`, not `h-*`. Chinese text is never letter-spaced or uppercased.
+- **Long and Chinese content holds**: never truncate silently (a cut label gets a `title`); a button's label wraps and is never cut; let rows of buttons `flex-wrap`; size a button with `size`, not `h-*`. Chinese text is never letter-spaced or uppercased.
 - **Every icon-only control** has an accessible name (`aria-label`) and a tooltip.
 - **A "?" only beside a title or a total** (`InfoPopover`, `FieldLabel info`), never alone on its own line; where there's no title, use a `Fold`. Its panel answers a question in at most two sentences, with a link for more.
-- **Density**: controls are 32px by default (`sm` 28, `lg` 36), list rows 32–40px, card padding 16px. Whitespace groups; it never fills.
+- **Density**: controls are 32px by default (`xs` 24, `sm` 28, `lg` 36), list rows 32–40px, card padding 16px. Whitespace groups; it never fills.
+- **Forms**: the submit button stays pressable. Pressing it checks the whole form, puts each error under its field and moves the focus to the first. A switch or a lone select saves at once. See [forms](references/patterns/forms.md).
+- **A settings page** is a `SettingsHero` over `InsetGroup` cards. A row is an icon tile, the name with what the setting means under it, and the control at the end.
+- **A thing has one menu**: a right-click on it and its “…” open the same entries, words without icons, each with its one-letter `hotkey`, delete last. The letters are in [references/design.md](references/design.md#menus).
+- **Icons**: Lucide in components, Kubai in the app's own sidebar, `AppIcon` for an app or a plugin, Simple Icons for a brand. Never two sets in one component, never a letter from a name.
+- **Nothing is covered and nothing jumps**: a floating button covers only its own circle, with no band, mask or fade made for it. Hover, a menu or a status that comes and goes moves no line.
 
 ## Common mistakes
 
@@ -198,6 +206,31 @@ The full design language is [references/design.md](references/design.md). The ru
 | `<Button className="h-12">` | Fights the size scale; long labels wrap inside it. | `size="lg"` |
 | No `style-penguin` class on an ancestor | Everything renders unstyled, silently. | `<body class="style-penguin">` |
 | `<Toaster />` outside `KitProvider` | Its close button and error text stay English. | Render it inside `KitProvider`. |
+
+## Blocks
+
+Whole screens built from the kit, each in one file: `packages/kit-site/src/blocks/<name>.tsx` in this repo, `/blocks.md` on the kit site. Copy the nearest one and change the content.
+
+<!-- generated:blocks -->
+- `chat`: Chat screen with tool calls
+- `cleanup-review`: Cleanup review before anything is deleted
+- `dashboard`: Usage console with charts
+- `delete-impact`: Delete confirmation that lists what it affects
+- `dock-start-page`: Start page of an empty Dock
+- `file-browser`: File tree with a preview
+- `filter-sidebar`: Filter sidebar with counts
+- `landing-bento`: Bento grid of five features
+- `landing-feature-grid`: Grid of six features
+- `landing-hero`: Landing hero with an install command
+- `landing-logo-wall`: Logo wall of the teams who use it
+- `login`: Sign-in page
+- `session-list`: Chat list grouped by last activity
+- `settings-dialog`: Settings dialog with a fixed save row
+- `settings-page`: Settings page with a section list
+- `status-page`: Status page with sub-pages
+- `sub-page-bar`: Sub-page switch with the page’s own controls
+- `system-check`: System check with a fix on each row
+<!-- /generated:blocks -->
 
 ## Catalogue
 
@@ -391,50 +424,50 @@ Reference: [references/app-shell.md](references/app-shell.md)
 
 ## Patterns
 
-When to use which component and how a flow behaves (which surface, which notification, how an approval asks), as numbered decision rules with states and en/zh copy. Before building a flow, check whether a pattern covers it, and apply its behaviour rules. The full pages are in [references/patterns.md](references/patterns.md).
+When to use which component and how a flow behaves (which surface, which notification, how an approval asks), as numbered decision rules with states and en/zh copy. Before you build or change a flow, read its page and apply the behaviour rules. One short file per flow; [how to read them](references/patterns/about.md).
 
 <!-- generated:patterns -->
 ### General
 
-- **Surfaces** ([choosing-a-surface](references/patterns.md#surfaces)): Open things where they cover the least of the page.
-- **Notifications** ([notification-hierarchy](references/patterns.md#notifications)): Interrupt only as much as the message is worth.
-- **Forms** ([forms](references/patterns.md#forms)): Check on submit, and put each error under its field with the fix.
-- **Empty states** ([empty-states](references/patterns.md#empty-states)): Say in one line what’s missing, and offer the action that fills it.
-- **Loading** ([loading](references/patterns.md#loading)): Show nothing for a short wait, and more the longer it runs.
-- **Degraded service** ([degraded-service](references/patterns.md#degraded-service)): Keep what still works usable, and mark only the part that failed.
-- **Disabled and read-only** ([disabled-and-read-only](references/patterns.md#disabled-and-read-only)): Say why a control is off, and show what can’t change as text.
-- **Destructive actions** ([destructive-actions](references/patterns.md#destructive-actions)): Offer Undo when you can, and confirm first only when you can’t.
-- **Status** ([status](references/patterns.md#status)): Show a state with an icon and a word, and keep color for what needs the person.
-- **Search and filter** ([search-and-filter](references/patterns.md#search-and-filter)): Filter in place as the person types, and show every filter that applies.
-- **Keyboard shortcuts** ([keyboard-shortcuts](references/patterns.md#keyboard-shortcuts)): Show each shortcut beside its action, and never take a key the browser or terminal owns.
-- **Onboarding** ([onboarding](references/patterns.md#onboarding)): Teach a feature where it’s used, once, and let the person close it for good.
-- **Long content** ([long-content](references/patterns.md#long-content)): Cut text where it says the least, and keep the whole of it one step away.
+- **Surfaces** ([choosing-a-surface](references/patterns/choosing-a-surface.md)): Open things where they cover the least of the page.
+- **Notifications** ([notification-hierarchy](references/patterns/notification-hierarchy.md)): Interrupt only as much as the message is worth.
+- **Forms** ([forms](references/patterns/forms.md)): Check on submit, and put each error under its field with the fix.
+- **Empty states** ([empty-states](references/patterns/empty-states.md)): Say in one line what’s missing, and offer the action that fills it.
+- **Loading** ([loading](references/patterns/loading.md)): Show nothing for a short wait, and more the longer it runs.
+- **Degraded service** ([degraded-service](references/patterns/degraded-service.md)): Keep what still works usable, and mark only the part that failed.
+- **Disabled and read-only** ([disabled-and-read-only](references/patterns/disabled-and-read-only.md)): Say why a control is off, and show what can’t change as text.
+- **Destructive actions** ([destructive-actions](references/patterns/destructive-actions.md)): Offer Undo when you can, and confirm first only when you can’t.
+- **Status** ([status](references/patterns/status.md)): Show a state with an icon and a word, and keep color for what needs the person.
+- **Search and filter** ([search-and-filter](references/patterns/search-and-filter.md)): Filter in place as the person types, and show every filter that applies.
+- **Keyboard shortcuts** ([keyboard-shortcuts](references/patterns/keyboard-shortcuts.md)): Show each shortcut beside its action, and never take a key the browser or terminal owns.
+- **Onboarding** ([onboarding](references/patterns/onboarding.md)): Teach a feature where it’s used, once, and let the person close it for good.
+- **Long content** ([long-content](references/patterns/long-content.md)): Cut text where it says the least, and keep the whole of it one step away.
 
 ### Agent
 
-- **Who did what** ([agent-provenance](references/patterns.md#who-did-what)): Mark everything the agent wrote, so nobody takes it for the person’s own work.
-- **Streaming** ([streaming-output](references/patterns.md#streaming)): Follow new text only while the reader is at the end, and never move what they are reading.
-- **Tool calls** ([tool-calls](references/patterns.md#tool-calls)): Show each call as one line that says what it did, with the details a click away.
-- **Tool approval** ([tool-approval](references/patterns.md#tool-approval)): Allow what this one command needs, and nothing more.
-- **Permission modes** ([permission-modes](references/patterns.md#permission-modes)): Let the person choose how much the agent does without asking, and keep it in sight.
-- **Plan preview** ([plan-preview](references/patterns.md#plan-preview)): Show the plan before the agent acts, and let the person change it before saying yes.
-- **Background tasks** ([background-tasks](references/patterns.md#background-tasks)): Let the person leave a running task and come back to what it changed.
-- **Interrupt and retry** ([interrupting](references/patterns.md#interrupt-and-retry)): Give each way of stepping in its own control, and say what was kept.
-- **Review and undo** ([review-and-undo](references/patterns.md#review-and-undo)): Show what the agent changed before it’s kept, and let the person rewind to any message.
-- **Context window** ([context-window](references/patterns.md#context-window)): Never let the window fill or shrink without the person seeing it.
-- **Sub-agents** ([subagents](references/patterns.md#sub-agents)): Show which agent did what, and which one is asking.
-- **Tool results** ([tool-results](references/patterns.md#tool-results)): Keep tool calls out of the answer’s way until one fails or needs the person.
-- **Reasoning** ([reasoning](references/patterns.md#reasoning)): Show that the model is thinking without burying the answer.
-- **Citations** ([citations](references/patterns.md#citations)): Every claim should be one click from its source.
-- **Verification** ([verification](references/patterns.md#verification)): Let the person trust the work only as far as it was checked.
-- **Asking the user** ([asking-the-user](references/patterns.md#asking-the-user)): A question should cost the person one click, not a paragraph.
-- **Feedback** ([response-feedback](references/patterns.md#feedback)): Let the person rate, retry or branch without losing the response they had.
-- **Cost and usage** ([cost-and-usage](references/patterns.md#cost-and-usage)): Show what the session costs as it runs, and pause at the limit the person set.
+- **Who did what** ([agent-provenance](references/patterns/agent-provenance.md)): Mark everything the agent wrote, so nobody takes it for the person’s own work.
+- **Streaming** ([streaming-output](references/patterns/streaming-output.md)): Follow new text only while the reader is at the end, and never move what they are reading.
+- **Tool calls** ([tool-calls](references/patterns/tool-calls.md)): Show each call as one line that says what it did, with the details a click away.
+- **Tool approval** ([tool-approval](references/patterns/tool-approval.md)): Allow what this one command needs, and nothing more.
+- **Permission modes** ([permission-modes](references/patterns/permission-modes.md)): Let the person choose how much the agent does without asking, and keep it in sight.
+- **Plan preview** ([plan-preview](references/patterns/plan-preview.md)): Show the plan before the agent acts, and let the person change it before saying yes.
+- **Background tasks** ([background-tasks](references/patterns/background-tasks.md)): Let the person leave a running task and come back to what it changed.
+- **Interrupt and retry** ([interrupting](references/patterns/interrupting.md)): Give each way of stepping in its own control, and say what was kept.
+- **Review and undo** ([review-and-undo](references/patterns/review-and-undo.md)): Show what the agent changed before it’s kept, and let the person rewind to any message.
+- **Context window** ([context-window](references/patterns/context-window.md)): Never let the window fill or shrink without the person seeing it.
+- **Sub-agents** ([subagents](references/patterns/subagents.md)): Show which agent did what, and which one is asking.
+- **Tool results** ([tool-results](references/patterns/tool-results.md)): Keep tool calls out of the answer’s way until one fails or needs the person.
+- **Reasoning** ([reasoning](references/patterns/reasoning.md)): Show that the model is thinking without burying the answer.
+- **Citations** ([citations](references/patterns/citations.md)): Every claim should be one click from its source.
+- **Verification** ([verification](references/patterns/verification.md)): Let the person trust the work only as far as it was checked.
+- **Asking the user** ([asking-the-user](references/patterns/asking-the-user.md)): A question should cost the person one click, not a paragraph.
+- **Feedback** ([response-feedback](references/patterns/response-feedback.md)): Let the person rate, retry or branch without losing the response they had.
+- **Cost and usage** ([cost-and-usage](references/patterns/cost-and-usage.md)): Show what the session costs as it runs, and pause at the limit the person set.
 <!-- /generated:patterns -->
 
 ## References
 
-- [references/patterns.md](references/patterns.md): every pattern page (summary, components, states, behaviour rules, copy, do and don't).
+- `references/patterns/<flow>.md`: one pattern page (summary, components, states, behaviour rules, copy, do and don't).
 - [references/installation.md](references/installation.md): the package, the style sheet, the class and the providers.
 - [references/coming-from-radix.md](references/coming-from-radix.md): every Radix habit and its Base UI spelling.
 - [references/i18n.md](references/i18n.md): `KitProvider`, `useKitStrings`, every string.

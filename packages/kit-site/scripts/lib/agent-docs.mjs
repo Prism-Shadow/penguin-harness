@@ -119,7 +119,7 @@ const byOrder = (a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.tit
  * A pattern page's agent notes: src/content/patterns/agent/<slug>.md (and .zh.md). The page for
  * people shows the pattern, at most five rules and its do and don't; the complete rule list, the
  * states keyed to AG-UI events, the copy table and the references live here, and are appended to
- * the page's Markdown variant and to the skill's references/patterns.md.
+ * the page's Markdown variant and to the skill's references/patterns/<slug>.md.
  */
 function agentNotes(dir, slug) {
   const read = (f) => (fs.existsSync(path.join(dir, f)) ? fs.readFileSync(path.join(dir, f), "utf8") : null)
@@ -545,13 +545,17 @@ export function chartsMarkdown({ origin = "" } = {}) {
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n"
 }
 
-/** `/blocks.md`: every block under src/blocks, with what it is and its source. */
-export function blocksMarkdown() {
-  const blocks = tsxFiles("src/blocks").map((b) => ({
+/** Every block under src/blocks: its name, source, category and what it is. */
+export const loadBlocks = () =>
+  tsxFiles("src/blocks").map((b) => ({
     ...b,
     description: b.src.match(/description:\s*\{\s*en:\s*"([^"]*)"/)?.[1] ?? "",
     category: b.src.match(/category:\s*"([^"]*)"/)?.[1] ?? "",
   }))
+
+/** `/blocks.md`: every block, with what it is and its source. */
+export function blocksMarkdown() {
+  const blocks = loadBlocks()
   const out = [
     "# Blocks",
     "",
@@ -690,8 +694,8 @@ export async function agentFiles({ origin = "" } = {}) {
     files.set("skills.md", skill.replace(/\]\((?!#|[a-z][a-z0-9+.-]*:|\/)([^)\s]+)\)/gi, "](skills/$1)"))
     const refs = path.join(skillDir, "references")
     if (fs.existsSync(refs))
-      for (const f of fs.readdirSync(refs).filter((f) => f.endsWith(".md")))
-        files.set(`skills/references/${f}`, fs.readFileSync(path.join(refs, f), "utf8"))
+      for (const f of fs.readdirSync(refs, { recursive: true }).filter((f) => f.endsWith(".md")))
+        files.set(`skills/references/${f.split(path.sep).join("/")}`, fs.readFileSync(path.join(refs, f), "utf8"))
   }
   return files
 }
