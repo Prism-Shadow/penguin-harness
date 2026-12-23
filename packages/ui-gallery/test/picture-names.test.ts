@@ -14,7 +14,7 @@ const picture = (id: string, state: string, view = "phone", look = "dark-zh", ti
 
 describe("the pages a branch names", () => {
   it("are read from a line of any commit message, before or after the trailers", () => {
-    const { named, unknown } = namedPages(
+    const { named, one, unknown } = namedPages(
       entry("aaa", "fix: one\n\nPages: chat, login\n\nCo-Authored-By: X <x@y.z>") +
         entry("bbb", "fix: two\n\npages: settings nowhere"),
       IDS,
@@ -24,18 +24,21 @@ describe("the pages a branch names", () => {
       ["login", "aaa fix: one"],
       ["settings", "bbb fix: two"],
     ]);
+    expect(one).toEqual(["chat", "login", "settings"]);
     expect(unknown).toEqual(["nowhere"]);
   });
 
   it("are all of them with `all`, and none without such a line", () => {
-    expect([...namedPages(entry("aaa", "x\n\nPages: all"), IDS).named.keys()]).toEqual(IDS);
+    const all = namedPages(entry("aaa", "x\n\nPages: all"), IDS);
+    expect([...all.named.keys()]).toEqual(IDS);
+    expect(all.one).toEqual([]);
     expect(namedPages(entry("aaa", "the Pages: chat"), IDS).named.size).toBe(0);
     expect(namedPages("", IDS).named.size).toBe(0);
   });
 });
 
 describe("what the picture check says", () => {
-  const none = { named: new Map<string, string>(), unknown: [] };
+  const none = { named: new Map<string, string>(), one: [], unknown: [] };
 
   it("is red for a changed page nobody named, with its place and the line to copy", () => {
     const { red, lines } = report({
@@ -47,6 +50,7 @@ describe("what the picture check says", () => {
         picture("login", "same"),
       ],
       named: new Map([["settings", "aaa x"]]),
+      one: ["settings"],
       unknown: [],
     });
     expect(red).toBe(true);
@@ -67,6 +71,7 @@ describe("what the picture check says", () => {
         ["chat", "aaa x"],
         ["settings", "bbb y"],
       ]),
+      one: ["chat", "settings"],
       unknown: ["nowhere"],
     });
     expect(red).toBe(false);

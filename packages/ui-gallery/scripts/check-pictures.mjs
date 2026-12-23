@@ -4,7 +4,7 @@
  * and fails on a page that looks different and that no commit since has named (picture-names.mjs).
  * For Kit Checks, whose job draws the pictures first (e2e/kit-snapshots.spec.mjs):
  *
- *   node packages/ui-gallery/scripts/check-pictures.mjs <this commit's set> <folder for the pairs>
+ *   node packages/ui-gallery/scripts/check-pictures.mjs <this commit's set> <page to write>
  *
  * The other set is an artifact, `gallery-set`, that the same job keeps for each push of the line; so
  * no picture is in git, where every change of a token would conflict with every other. GitHub's
@@ -12,18 +12,11 @@
  * set, as a push takes the place of one still waiting. With an older one more commits count, and a
  * page that one of them names is no longer red for this branch: the log says who named it.
  *
- * The pages that changed go to the second folder, before and after. With no set at all there is
- * nothing to compare with, and the job passes.
+ * The pictures that changed stand side by side, before and after, on one page that GitHub opens in
+ * the browser. With no set at all there is nothing to compare with, and the job passes.
  */
 import { execFileSync } from "node:child_process";
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { appendFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "@playwright/test";
@@ -32,7 +25,7 @@ import { comparePictures, limitsFor, overLimits } from "./compare-pictures.mjs";
 import { namedPages, report } from "./picture-names.mjs";
 import { LOOKS, VIEWS } from "./still-picture.mjs";
 
-const [own, pairs] = process.argv.slice(2).map((dir) => path.resolve(dir));
+const [own, shown] = process.argv.slice(2).map((dir) => path.resolve(dir));
 const repo = `repos/${process.env.GITHUB_REPOSITORY}`;
 const run = (command, ...args) =>
   execFileSync(command, args, { encoding: "utf8", maxBuffer: 2 ** 28 }).trim();
@@ -114,11 +107,7 @@ async function compare(page, { view, look, id }) {
   picture.place =
     `${width} × ${height} px at ${x},${y}, ` +
     `${most} ${Number(drift[most].toPrecision(3))} of ${limits[most]} allowed`;
-  for (const [name, from] of Object.entries({ before, after })) {
-    const to = path.join(pairs, view, look, `${id}-${name}.webp`);
-    mkdirSync(path.dirname(to), { recursive: true });
-    copyFileSync(from, to);
-  }
+  picture.files = [before, after];
 }
 
 try {
@@ -133,11 +122,27 @@ try {
 }
 
 const order = ({ id }) => SURFACE_IDS.indexOf(id);
+pictures.sort((a, b) => order(a) - order(b));
+const changed = pictures.filter(({ files }) => files);
+if (changed.length > 0) {
+  const image = (file) =>
+    `<img width="49%" src="data:image/webp;base64,${readFileSync(file).toString("base64")}">`;
+  const pair = ({ id, view, look, place, files }) =>
+    `<h2>${id}, ${view} ${look}</h2>\n<p>${place}</p>\n${files.map(image).join("\n")}`;
+  writeFileSync(
+    shown,
+    `<!doctype html>\n<meta charset="utf-8">\n<title>Before and after</title>\n` +
+      `<body style="font-family: sans-serif">\n${changed.map(pair).join("\n")}\n`,
+  );
+}
+
 const log = run("git", "log", "--format=%h%x00%s%x00%B%x01", `${base.sha}..HEAD`);
 const { red, lines } = report({
-  pictures: pictures.toSorted((a, b) => order(a) - order(b)),
+  pictures,
   since: base.sha.slice(0, 10),
   ...namedPages(log, SURFACE_IDS),
 });
 console.log(lines.join("\n"));
+if (process.env.GITHUB_STEP_SUMMARY)
+  appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\`\`\`\n${lines.join("\n")}\n\`\`\`\n`);
 process.exit(red ? 1 : 0);

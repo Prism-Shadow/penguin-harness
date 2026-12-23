@@ -169,7 +169,7 @@ jobs:
         if: ${{ !cancelled() && steps.draw.outcome != 'skipped' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node packages/ui-gallery/scripts/check-pictures.mjs "$GALLERY_SET" packages/ui-gallery/test-results/changed
+        run: node packages/ui-gallery/scripts/check-pictures.mjs "$GALLERY_SET" packages/ui-gallery/test-results/gallery-changed.html
 
       - name: Keep the line's set
         if: ${{ !cancelled() && steps.draw.outcome == 'success' && env.LINE == 'true' }}
@@ -179,13 +179,17 @@ jobs:
           path: ${{ env.GALLERY_SET }}
           retention-days: 14
       - name: Keep the pages that changed, before and after
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@v4
+        id: changed
+        if: ${{ !cancelled() && hashFiles('packages/ui-gallery/test-results/gallery-changed.html') != '' }}
+        uses: actions/upload-artifact@v7
         with:
-          name: gallery-changed
-          path: packages/ui-gallery/test-results/changed
-          if-no-files-found: ignore
+          path: packages/ui-gallery/test-results/gallery-changed.html
+          # Not zipped, GitHub opens it in the browser.
+          archive: false
           retention-days: 7
+      - name: Link them in the summary
+        if: ${{ !cancelled() && steps.changed.outcome == 'success' }}
+        run: echo "[Before and after](${{ steps.changed.outputs.artifact-url }})" >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the traces of pages that could not be drawn
         if: ${{ !cancelled() && steps.draw.outcome == 'failure' }}
         uses: actions/upload-artifact@v4
