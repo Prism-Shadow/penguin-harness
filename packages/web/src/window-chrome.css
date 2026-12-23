@@ -901,8 +901,15 @@
 :root[data-window-controls] .ui-shell [data-slot="page-bar-row"] {
   padding-inline-end: calc(var(--controls-room) + var(--spacing) * 4);
 }
+/* A channel's row too: its container then has the width that is left. On a phone's width the window's
+   buttons are on the row above. */
+@media (width >= 48rem) {
+  :root[data-window-controls] .ui-shell [data-top-row="padded"] {
+    padding-inline-end: calc(var(--controls-room) + var(--spacing) * 4);
+  }
+}
 /* A chat's row gives the room up as a right dock opens beside it, and takes it back. */
-:root[data-window-controls] .ui-shell [data-top-row]::after {
+:root[data-window-controls] .ui-shell [data-top-row]:not([data-top-row="padded"])::after {
   content: "";
   flex: none;
   width: var(--controls-room);
@@ -1024,9 +1031,18 @@
      (session-list/hold-place.ts). */
   :is(:root[data-vibrancy], [data-wallpaper]) [data-slot="sidebar-container"] {
     --ahead: 400px;
+    /* The section's heading, a folder's row, and room for one conversation; taller under a finger. */
+    --cut-heading: calc(var(--spacing) * 8);
+    --cut-folder: calc(var(--spacing) * 6.5);
+    --cut-row: calc(var(--spacing) * 8);
+    @media (pointer: coarse) {
+      --cut-heading: calc(var(--spacing) * 11);
+      --cut-folder: calc(var(--spacing) * 10);
+      --cut-row: calc(var(--spacing) * 11);
+    }
     & [data-session-group] {
       view-timeline: --session-group block;
-      view-timeline-inset: calc(var(--spacing) * 8) 0px;
+      view-timeline-inset: var(--cut-heading) 0px;
     }
     /* A browser draws nothing ahead of a scroll that a clip out of sight hides, and stops moving a box
        that shows nothing: only the page can go on with either, so a folder that comes into view while
@@ -1083,18 +1099,15 @@
     /* From the moment the group's row is pinned: the group's top pad and all its rows after it. */
     & [data-head-cut="rows"] {
       --cut-from: calc(var(--spacing) * 0.5);
-      /* At least as far as its rows reach, with a line that shows more of them: a row is 7 units
-         tall, 10 under a finger. More only runs longer. */
-      --cut-to: calc((var(--rows) + 3) * var(--spacing) * 8 + var(--ahead));
-      @media (pointer: coarse) {
-        --cut-to: calc((var(--rows) + 3) * var(--spacing) * 11 + var(--ahead));
-      }
+      /* At least as far as its rows reach, with a line that shows more of them. More only runs
+         longer. */
+      --cut-to: calc((var(--rows) + 3) * var(--cut-row) + var(--ahead));
     }
-    /* From the moment the group's end reaches its row, which is 6.5 units tall. At rest the row's
-       focus ring stands 2px over it: the cut starts that much higher, and that much earlier. */
+    /* From the moment the group's end reaches its row. At rest the row's focus ring stands 2px over
+       it: the cut starts that much higher, and that much earlier. */
     & [data-head-cut="head"] {
-      --cut-from: calc(100% - var(--spacing) * 6.5 - 2px);
-      --cut-to: calc(var(--spacing) * 6.5 + 2px + var(--ahead));
+      --cut-from: calc(100% - var(--cut-folder) - 2px);
+      --cut-to: calc(var(--cut-folder) + 2px + var(--ahead));
     }
     & [data-head-cut="head"] > div {
       clip-path: inset(-2px -100vw calc(-100vh - var(--ahead)));

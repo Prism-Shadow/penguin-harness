@@ -672,7 +672,7 @@ function TasksHeader({
           {/* On a narrow page the figure columns fold into each row, and their sortable heads with
             them: the sort is chosen here instead. */}
           {stacked && (
-            <div className="flex min-w-0 flex-1 items-center gap-1">
+            <div className="flex min-w-0 items-center gap-1">
               <Select
                 items={sortKeys}
                 value={sort.key}
@@ -684,7 +684,7 @@ function TasksHeader({
                   size="sm"
                   aria-label={words.sortBy}
                   data-testid="sort-select"
-                  className="min-w-0 flex-1"
+                  className="min-w-0"
                 >
                   <SelectValue />
                 </SelectTrigger>
