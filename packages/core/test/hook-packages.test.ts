@@ -156,16 +156,18 @@ describe("a hook package written by hand", () => {
         { command: "d.mjs", when: "STATE.json" },
         { command: "e.mjs", when: { scratchpad_file: "../../agent_state/AGENTS.md" } },
         { command: "f.mjs", when: { scratchpad_file: "/etc/passwd" } },
-        { command: "g.mjs", when: { scratchpad_file: "C:\\STATE.json" } },
-        { command: "h.mjs", when: { scratchpad_file: 7 } },
+        { command: "g.mjs", when: { scratchpad_file: "..\\STATE.json" } },
+        { command: "h.mjs", when: { scratchpad_file: "C:STATE.json" } },
+        { command: "i.mjs", when: { scratchpad_file: 7 } },
       ],
     });
 
     const listed = await listInstalledHooks(tmpRoot, ...ids);
     expect(listed.find((h) => h.name === "conditional")?.stop).toEqual([
       { command: "a.mjs", timeout: 5, when: state },
-      { command: "b.mjs", when: state },
-      ...["c", "d", "e", "f", "g", "h"].map((name) => ({ command: `${name}.mjs` })),
+      { command: "b.mjs", when: { ...state, moon_phase: "full" } },
+      { command: "c.mjs", when: { moon_phase: "full" } },
+      ...["d", "e", "f", "g", "h", "i"].map((name) => ({ command: `${name}.mjs` })),
     ]);
   });
 

@@ -21,8 +21,9 @@ function staysInside(rel: string): boolean {
 }
 
 /**
- * Reads a manifest's `when`: the conditions this version knows, none when it names none of them.
- * `problem` says what is wrong with a value that does not read; each reader decides what that costs.
+ * Checks a manifest's `when` and hands it on as it came, with the conditions this version does not
+ * know: a plugin's install writes them for the Agent, and a later version may know them. `problem`
+ * says what is wrong with a value that does not read; each reader decides what that costs.
  */
 export function readHookCondition(value: unknown): { when?: HookCondition; problem?: string } {
   if (value === undefined) return {};
@@ -30,13 +31,12 @@ export function readHookCondition(value: unknown): { when?: HookCondition; probl
     return { problem: "must be an object" };
   }
   const { scratchpad_file: file } = value as Record<string, unknown>;
-  if (file === undefined) return {};
-  if (typeof file !== "string" || !staysInside(file)) {
+  if (file !== undefined && (typeof file !== "string" || !staysInside(file))) {
     return {
       problem: 'scratchpad_file must be a "/"-separated path inside the scratchpad directory',
     };
   }
-  return { when: { scratchpad_file: file } };
+  return { when: value as HookCondition };
 }
 
 /** Whether a command may start now. Ask right before starting it: the file may be a moment old. */

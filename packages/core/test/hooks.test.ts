@@ -23,6 +23,7 @@ import {
 import type {
   CommandPolicyConfig,
   EnvironmentInterface,
+  HookCondition,
   HookPayload,
   HookSubagentRequest,
   HookSubagentSpawned,
@@ -365,14 +366,36 @@ describe("a command with a `when`", () => {
     },
   );
 
-  it("runs when it cannot tell whether the file is there", async () => {
-    // No scratchpad to look in, and a name no file system will look up.
+  it("reads a file standing where the path needs a folder as the file being missing", async () => {
+    await fs.mkdir(scratchpadDir, { recursive: true });
+    await fs.writeFile(path.join(scratchpadDir, "flow"), "");
+    expect(await run.stop()).toBeUndefined();
+    expect(await starts()).toBe(0);
+  });
+
+  it("runs when it cannot tell whether the condition holds", async () => {
+    // No scratchpad to look in, a name no file system will look up, and a condition of a later
+    // version.
+    const later = { moon_phase: "full" } as HookCondition;
     await scriptStopHook("demo", dir, "note.mjs", { when }).run(stopInput());
     await scriptStopHook("demo", dir, "note.mjs", {
       ...options(),
       when: { scratchpad_file: "STATE\0.json" },
     }).run(stopInput());
-    expect(await starts()).toBe(2);
+    await scriptStopHook("demo", dir, "note.mjs", { ...options(), when: later }).run(stopInput());
+    expect(await starts()).toBe(3);
+  });
+
+  it("a Stop during the lookup ends the hook before its script starts, one from before it does not", async () => {
+    await writeState();
+    const controller = new AbortController();
+    const hook = scriptStopHook("demo", dir, "note.mjs", options());
+    const running = hook.run(stopInput({ signal: controller.signal }));
+    controller.abort();
+    await expect(running).rejects.toThrow("aborted");
+    expect(await starts()).toBe(0);
+    expect(await hook.run(stopInput({ signal: controller.signal }))).toBeDefined();
+    expect(await starts()).toBe(1);
   });
 });
 

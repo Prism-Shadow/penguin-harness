@@ -254,7 +254,11 @@ function scriptRunner(
 ): (input: Record<string, unknown>, signal: AbortSignal | undefined) => Promise<unknown> {
   const script = path.resolve(dir, command);
   return async (input, signal) => {
+    const stopped = signal?.aborted ?? false;
     if (!(await hookConditionHolds(opts.when, opts.scope?.scratchpadDir))) return undefined;
+    // A Stop during the lookup ends the hook, as it does once the script runs. One from before
+    // does not: a stop hook runs after a stopped Task too.
+    if (!stopped && signal?.aborted) throw new Error("aborted");
     // Re-read per call, like the command-spawn side: the host may point PATH somewhere
     // else, or change the Session's policy, without the Session being rebuilt.
     const confiner = opts.confineSpawn?.() ?? null;
