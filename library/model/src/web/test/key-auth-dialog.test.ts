@@ -12,7 +12,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { Activity, act, createElement as h } from "react";
 import { en, setActiveStrings, zh } from "@prismshadow/penguin-web/internal";
-import { KeyAuthDialog } from "@prismshadow/penguin-library-model/web/models/key-auth-dialog";
+import { KeyAuthDialog } from "../models/key-auth-dialog";
 import {
   button,
   click,
