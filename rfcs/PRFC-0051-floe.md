@@ -77,6 +77,12 @@ The text form is part of the language, not of each surface. The terminal, the me
 
 Floe is a plugin. When its module is off, the Web App shows the text form. When its Skill is removed from an Agent, that Agent is no longer taught the language. A reply already written stays readable in both cases.
 
+### Agents that existed before Floe
+
+A new Agent has Floe from the start. An Agent made before its Project had Floe is offered it, once, above the text box where the user talks to it. The notice says what changes and that one Skill is added to this Agent. Nothing is written to an Agent before the user accepts, and accepting is an ordinary plugin installation on that Agent. "Not now" is remembered for the user's account. The Plugins page offers Floe in every case.
+
+The offer is not made to an Agent that has Floe or is newer than Floe in its Project, to a user who cannot install plugins on it, or in a Project where Floe is off. It gives way to any other notice above the text box.
+
 ### Next to A2UI
 
 Both formats draw. An Agent that has both guides uses Floe, and the Floe guide says so. A2UI keeps what Floe does not have: weather, clocks and countdowns, system resources, and a checker script.
@@ -137,6 +143,7 @@ A2UI contributed the trusted catalog, answers that return as text, and one conve
 
 - Whether A2UI's remaining widgets move into Floe, and its format is then only read, not taught.
 - Whether an Agent should be told about problems in its own last reply.
+- An uninstall leaves no trace on an Agent. A removal made in the Web App closes the offer for that account; one made elsewhere cannot be told from an Agent that never had Floe.
 
 Not goals: running model code, HTML in blocks, live data in a block.
 
@@ -150,4 +157,4 @@ Components contributed by plugins, with their text form. Diagrams. Blocks that a
 
 ### v1.0.0
 
-- Initial version: block recognition, state and bounded expressions, reading any prefix, the text form, answers that fill the message box, and the `Evolution` report.
+- Initial version: block recognition, state and bounded expressions, reading any prefix, the text form, answers that fill the message box, the `Evolution` report, and the offer to Agents that existed before.
