@@ -73,9 +73,7 @@ const BAR =
 // title's place from 48rem, and from 56rem the room beside the title. The run state stands at every
 // width: where the title gives its place up, only the state is left of its block (`contents`).
 const FIND_TITLE =
-  "group-data-find-open/session-toolbar:min-h-[calc(var(--pane-header-height)-1px)] group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:contents";
-const FIND_TITLE_TEXT =
-  "group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:sr-only";
+  "group-data-find-open/session-toolbar:min-h-[calc(var(--pane-header-height)-1px)] group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:contents group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:[&>h1]:sr-only";
 // On a phone that line starts at the bar's own edge: the sidebar's trigger, and the count beside
 // it, are on the first alone (`--trigger-room`).
 const FIND_SLOT =
@@ -117,7 +115,7 @@ export function renderMainChatToolbar(scope: MainChatView) {
             data-fold-title=""
             className={cn("flex-row items-center gap-3", FIND_TITLE)}
           >
-            <ConversationTitle session={selected} className={FIND_TITLE_TEXT} />
+            <ConversationTitle session={selected} />
             {/* Session-level state: the run indicator (run-status.tsx). */}
             <RunStatus activity={headerActivity} waiting={stream.pendingApprovals.size > 0} />
           </ChatHeaderContent>

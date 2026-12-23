@@ -41,13 +41,7 @@ function titleMenu(session: SessionInfo, run: ConversationActs["run"]): RowActio
   });
 }
 
-export function ConversationTitle({
-  session,
-  className,
-}: {
-  session: SessionInfo;
-  className?: string;
-}) {
+export function ConversationTitle({ session }: { session: SessionInfo }) {
   const { run, dialogs } = useConversationActs();
   return (
     <>
@@ -56,11 +50,7 @@ export function ConversationTitle({
           render={<h1 />}
           // The bar drags the desktop window, and what drags it gets no right-click.
           data-no-drag=""
-          className={cn(
-            TITLE,
-            "-mx-1.5 rounded-md px-1.5 py-1 data-popup-open:bg-muted/50",
-            className,
-          )}
+          className={cn(TITLE, "-mx-1.5 rounded-md px-1.5 py-1 data-popup-open:bg-muted/50")}
         >
           {words(session.title)}
         </ContextMenuTrigger>
