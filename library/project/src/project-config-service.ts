@@ -1754,9 +1754,12 @@ export class ProjectConfigService implements ProjectConfigStore {
         );
         // The key the row is used with — its own unless the clear box is ticked, else its
         // group's where the group reaches it (core's effectiveConnection decides both).
+        // The base URL is the one probed, not the stored row's: a group's key is not sent where
+        // the row, once saved with this draft, would not send it.
         const { apiKey: ownKey, ...own } = ownConnection(entry ?? {}, req.provider, req.modelId);
+        const draft = { ...own, baseUrl: req.baseUrl };
         const effective = effectiveConnection(
-          req.clearApiKey ? own : { ...own, apiKey: ownKey },
+          req.clearApiKey ? draft : { ...draft, apiKey: ownKey },
           providerConnectionShape(group),
         );
         apiKey = effective.apiKey;
