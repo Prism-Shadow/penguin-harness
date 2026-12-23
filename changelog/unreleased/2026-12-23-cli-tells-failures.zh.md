@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `cli`, `session`, `plugins`, `docs`
+- **PR:** [#2417](https://github.com/Prism-Shadow/penguin-harness/pull/2417)
 
 [English](2026-12-23-cli-tells-failures.md)
 
