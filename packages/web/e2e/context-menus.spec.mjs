@@ -417,7 +417,7 @@ test("archiving a conversation that waits for an approval says that it still doe
   await expect(page.getByText("Archived, still waiting for your approval")).toBeVisible();
   await expect(row).toHaveCount(0);
   const archived = page.getByRole("button", {
-    name: "Archived chats · 1 waiting for you",
+    name: "Archived chats: 1 waiting for you",
     exact: true,
   });
   await expect(archived).toBeVisible();
@@ -452,7 +452,10 @@ test("a parked draft can be discarded from its menu", async ({ page }) => {
   await openApp(page);
   const nav = sidebarOf(page).getByRole("button", { name: "New chat", exact: true });
   await nav.click();
+  // The conversation that is left stands until New chat is drawn, with its own message box.
+  await expect(page).toHaveURL(/\/chat\/new$/);
   const message = page.getByRole("textbox", { name: "Message" });
+  await expect(message).toHaveCount(1);
   await message.fill("Ask about the lanterns");
   await nav.click();
   const draft = sidebarOf(page).locator("[data-draft-id]", { hasText: "Ask about the lanterns" });
