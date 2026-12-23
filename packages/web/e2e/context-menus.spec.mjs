@@ -856,8 +856,10 @@ test("a file, a folder and the empty space of the Files panel", async ({ page })
   await expect(page.getByRole("button", { name: "Cancel" })).toHaveCount(0);
   await expect(row).toBeVisible();
 
-  const box = await panel.boundingBox();
-  await page.mouse.click(box.x + 80, box.y + box.height / 2, { button: "right" });
+  // Under the last row, wherever the panel stands.
+  const tree = panel.getByLabel("File tree", { exact: true });
+  const last = await tree.getByRole("treeitem").last().boundingBox();
+  await page.mouse.click(last.x + 80, last.y + last.height + 24, { button: "right" });
   expect(await keysOf(page), "the empty space").toEqual([
     ["New text file", "n"],
     ["New folder", "f"],
@@ -869,7 +871,6 @@ test("a file, a folder and the empty space of the Files panel", async ({ page })
   await name.fill(`tides-${process.pid}`);
   await name.press("Enter");
   // Made and opened, so the path over the tree names it too.
-  const tree = panel.getByLabel("File tree", { exact: true });
   const folder = tree.getByText(`tides-${process.pid}`, { exact: true });
   await expect(folder).toBeVisible();
   await folder.click({ button: "right" });
