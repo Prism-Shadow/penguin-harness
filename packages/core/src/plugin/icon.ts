@@ -63,13 +63,17 @@ export function iconImage(
   return { icon: { format, bytes, tint: isTintableSvg(text) } };
 }
 
-/** A plain file's bytes when it is one (a symlink is not followed) within the size cap; why not otherwise. */
+/**
+ * A plain file's bytes when it is one (a symlink is not followed) within the size cap; why not
+ * otherwise, and null when there is no such file. Throws when the file is there and will not read.
+ */
 function readPlainFile(file: string): { bytes: Uint8Array } | { problem: string } | null {
   let stat: fs.Stats;
   try {
     stat = fs.lstatSync(file);
-  } catch {
-    return null;
+  } catch (err) {
+    if (isAbsent(err)) return null;
+    throw err;
   }
   if (!stat.isFile()) return { problem: "is not a plain file" };
   if (stat.size > MAX_ICON_BYTES) return { problem: `is larger than ${MAX_ICON_BYTES / 1024} KB` };
