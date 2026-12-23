@@ -218,6 +218,8 @@ export function ModelPickerPanel({
   };
 
   const manage = !stay;
+  // Nothing at the foot beside the way to the Models page: the list goes down to the end.
+  const listToEnd = manage && !foot && !solo && !sheet;
   const total = countOf(catalog.groups);
   return (
     <div
@@ -233,7 +235,7 @@ export function ModelPickerPanel({
       <div className="@container/search flex shrink-0 items-center border-b pe-1.5">
         <SearchInput
           ref={search}
-          // kit-native: the list draws only its lines in sight, which the kit's Command cannot.
+          // ui-allow raw-control: the list draws only its lines in sight, which the kit's Command cannot.
           role="combobox"
           aria-expanded
           aria-controls={listId}
@@ -278,9 +280,10 @@ export function ModelPickerPanel({
             ? "grid-cols-[minmax(0,1fr)]"
             : "grid-cols-[max(calc(var(--spacing)*46),11.5rem)_minmax(0,1fr)]",
         )}
-        // The list's own height, or what is left for it; the foot takes what it needs.
+        // The list's own height, or what is left for it; the foot takes what it needs. Under a list
+        // that goes on beside the foot that is a fixed height, or the list's lines would count for it.
         style={{
-          gridTemplateRows: `${sheet && !solo ? "auto " : ""}minmax(0, calc(var(--spacing) * ${picker.settled?.[layout] ?? 13})) auto`,
+          gridTemplateRows: `${sheet && !solo ? "auto " : ""}minmax(0, calc(var(--spacing) * ${picker.settled?.[layout] ?? 13})) ${listToEnd ? "calc(var(--spacing) * 11)" : "auto"}`,
         }}
       >
         {!solo && (
@@ -321,8 +324,7 @@ export function ModelPickerPanel({
           held={held !== undefined}
           onChoose={choose}
           {...(stay || onOpenModels !== undefined ? {} : { onSetKey: openModels })}
-          // With nothing at the foot beside the way to the Models page, the list goes down to the end.
-          {...(!solo && !sheet && manage && !foot ? { className: "row-span-2" } : {})}
+          {...(listToEnd ? { className: "row-span-2" } : {})}
         />
         {(solo || sheet) && foot ? (
           <div
@@ -380,7 +382,7 @@ function Rail({
     <div ref={ref} className={cn(GROUND, "grid min-h-0 min-w-0", sheet ? "border-b" : "border-e")}>
       <div
         ref={scroller}
-        // kit-native: the kit's Tabs own their panels; these choose what one list shows.
+        // ui-allow raw-control: the kit's Tabs own their panels; these choose what one list shows.
         role="tablist"
         aria-label={S.modelPicker.providers}
         aria-orientation={sheet ? "horizontal" : "vertical"}
@@ -433,7 +435,7 @@ const RailEntry = memo(function RailEntry({
     <Button
       ref={button}
       variant="ghost"
-      // kit-native: see the tablist it is in.
+      // ui-allow raw-control: see the tablist it is in.
       role="tab"
       aria-selected={chosen}
       aria-controls={controls}

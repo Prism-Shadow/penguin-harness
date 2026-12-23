@@ -325,7 +325,7 @@ export function PickerList({
         )}
         <div
           id={id}
-          // kit-native: only the lines in sight are here, which the kit's lists cannot do.
+          // ui-allow raw-control: only the lines in sight are here, which the kit's lists cannot do.
           role="listbox"
           aria-label={S.chat.model}
           onClick={(e) => {
@@ -655,7 +655,7 @@ const Line = memo(function Line({
   return (
     <div
       id={id}
-      // kit-native: a line of the listbox above.
+      // ui-allow raw-control: a line of the listbox above.
       role="option"
       data-index={index}
       data-model={model === null ? undefined : item.key}
