@@ -17,7 +17,10 @@ import { createElement as h } from "react";
 import { SidebarProvider } from "@prismshadow/penguin-kit";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
-import { useMainSidebarRenderGroupBody } from "../session-list/main-sidebar-render-group-body";
+import {
+  GroupBody,
+  useMainSidebarRenderGroupBody,
+} from "../session-list/main-sidebar-render-group-body";
 
 type Scope = Parameters<typeof useMainSidebarRenderGroupBody>[0];
 
@@ -36,8 +39,15 @@ interface Folder {
   /** The conversation that is open. */
   open?: string;
 }
-const Body = ({ total, pending = true, here = 0, opened = false, unasked = false, open }: Folder) =>
-  useMainSidebarRenderGroupBody({
+const Body = ({
+  total,
+  pending = true,
+  here = 0,
+  opened = false,
+  unasked = false,
+  open,
+}: Folder) => {
+  const shown = useMainSidebarRenderGroupBody({
     hasMoreFor: () => true,
     activityWatermarkFor: () => null,
     isLoadedFor: () => !unasked,
@@ -51,17 +61,17 @@ const Body = ({ total, pending = true, here = 0, opened = false, unasked = false
     searching: false,
     effectiveSortMode: "recent",
     fetchScope: () => null,
-    renderRows: (rows: SessionInfo[]) => {
-      drawn = rows.map((s) => s.sessionId);
-      return null;
-    },
-    renderRevealRows: (_key: string, plan: { hidden: number }) => {
-      hidden = plan.hidden;
-      return null;
-    },
-  } as unknown as Scope).renderGroupBody("folder", SESSIONS.slice(0, here), false, total, [
-    "agent",
-  ]);
+    revealOf: (_key: string, plan: { hidden: number }) => plan,
+  } as unknown as Scope).groupBody("folder", SESSIONS.slice(0, here), false, total, ["agent"]);
+  drawn = shown.list.rows.map((s) => s.sessionId);
+  hidden = shown.reveal!.hidden;
+  // The rows themselves are drawn elsewhere (folder-isolation.test.ts).
+  return h(GroupBody, {
+    shown: { ...shown, list: { ...shown.list, rows: [] }, reveal: null },
+    from: { searching: false },
+    acts: {},
+  } as unknown as Parameters<typeof GroupBody>[0]);
+};
 
 const SESSIONS = Array.from({ length: 30 }, (_, i) => ({
   sessionId: `s${i}`,
