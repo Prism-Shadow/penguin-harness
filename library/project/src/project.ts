@@ -352,12 +352,8 @@ export abstract class ProjectConfigStore {
   ): Promise<number>;
   /** The group key (`[providers.<id>].api_key`), never a row's own. Server-side only. */
   abstract getGroupApiKey(projectId: string, provider: string): Promise<string | undefined>;
-  /** One row's own key (its override of the group's), or undefined. Server-side only. */
-  abstract getModelApiKey(
-    projectId: string,
-    provider: string,
-    modelId: string,
-  ): Promise<string | undefined>;
+  /** Whether one row is called with its group's key: it has none of its own, and the group's reaches it. */
+  abstract usesGroupApiKey(projectId: string, provider: string, modelId: string): Promise<boolean>;
   /**
    * What a group's account balance is read with. The key: the group key (never a row's own), or
    * else the environment key a first-party vendor group's client reads for the group's base URL
