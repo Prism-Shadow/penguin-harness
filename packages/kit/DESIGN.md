@@ -31,7 +31,7 @@ Every neutral is achromatic (chroma 0). The planes (chrome, sheet, recessed, rai
 | `card` / `popover` | white | `oklch(0.281 0 0)` (grey16) | Cards and every floating surface. In light a card is told from the sheet by its ring and shadow, not by a tint; in dark it is also a step lighter. In dark a flyout (menu, list, popover) sits one step up: `--flyout`, `popover` + 5% toward the foreground |
 | `foreground` | `oklch(0.145 0 0)` | `oklch(0.985 0 0)` | Text |
 | `primary` | `oklch(0.205 0 0)` | `oklch(0.922 0 0)` | Primary actions. Flat: no inner highlight, no shadow. One per view |
-| `secondary` / `muted` | `oklch(0.97 0 0)` | `oklch(0.335 0 0)` | Opaque quiet fills: secondary buttons, the track of a progress bar or slider, a skeleton. In dark ΔL ≥ 0.04 above the card and the dialog, so they read on every plane |
+| `secondary` / `muted` | `oklch(0.97 0 0)` | `oklch(0.335 0 0)` | Opaque quiet fills: secondary buttons, the track of a progress bar or slider, a skeleton in dark (in light it is `foreground` at 7%, because `muted` lies too close to a grey page to be seen). In dark ΔL ≥ 0.04 above the card and the dialog, so they read on every plane |
 | `accent` | black at 4% | white at 6% | The hover and selected wash: a ghost button, a row, a menu item, the highlighted item of a list (a sidebar row lights up instead, `sidebar-accent`). Translucent, so it reads on every plane (Fluent's subtle hover) |
 | `accent-pressed` | black at 8% | black at 12% | The pressed wash, for the moment a press lasts. Darker than rest in both modes, as Fluent |
 | `muted-foreground` | `oklch(0.54 0 0)` | `oklch(0.785 0 0)` | Secondary text. In light a hair darker than shadcn's 0.556 (4.34:1 on its own `muted`) so it stays above 4.5:1 on `muted`, `accent` and a checked choice card as well as on white. In dark lighter than shadcn's 0.708 so it holds the dark floor of 6:1 on `muted` (and `foreground` 11:1), the floors the theme packs keep |
@@ -279,7 +279,7 @@ Every part holds Chinese and English, unbreakable paths and emails, one-letter n
 A thing (a conversation, a folder, a file, a running app, a message) has one menu. A right-click on it and the "…" at its end open the same entries, from one definition, and the thing keeps its hover fill while the menu is open. Where a hover shows none (a message), it takes the fill then: a menu opened on one line of a reply copies the whole reply.
 
 - **When a thing has one.** When it can be acted on in several ways, or in a way no button on screen offers. The empty space under a list has one when it stands for a place, as a folder does: what goes into it, and Refresh. A place with nothing of its own to offer opens nothing, and a menu is never the only button beside it over again. A text field keeps the system's menu, and so does a link in a browser.
-- **Order.** Open, change, move, copy or share, remove, with a line between the groups. What ends the thing stands last, and the destructive entry last of all.
+- **Order.** Open, change, move, copy or share, remove, with a line between the groups. What ends the thing stands last, and the destructive entry last of all. Words selected in the thing come before all of it: C copies them, and what C copies otherwise stands below with another letter.
 - **Words, no icons.** Menus of actions on a thing have words, groups and keys, no icons; an icon stays where it tells things apart rather than decorates (the apps in "Open with", models and providers, what a + adds), and a check marks a chosen item.
 - **Every action has a key** (`hotkey`), one letter at the entry's end, which runs it while the menu is open. A verb has the same letter in every menu, so what is learned on a conversation holds on a file:
 
@@ -294,9 +294,10 @@ A thing (a conversation, a folder, a file, a running app, a message) has one men
   | E | Edit | A | Archive |
   | S | Settings | ⌫ | Delete |
 
-  A letter serves a second verb only where the first can't stand: a running app has X Close, F Full screen, R Reload and M Mute; a folder of files has F New folder and U Upload; a terminal has V Paste and A Select all; a reply has T Copy as plain text beside its C; and a conversation has T Remote control. A submenu shows its chevron alone, and an item that is chosen rather than run (a check, a radio) has no letter. A shortcut that works everywhere is shown as it is (⌘N), never as a letter.
+  A letter serves a second verb only where the first can't stand: a running app has X Close, F Full screen, R Reload and M Mute; a folder of files has F New folder and U Upload; a terminal has V Paste and A Select all; a reply has T Copy as plain text beside its C; a file with words selected has L Copy path; and a conversation has T Remote control. A submenu shows its chevron alone, and an item that is chosen rather than run (a check, a radio) has no letter. A shortcut that works everywhere is shown as it is (⌘N), never as a letter.
 - **Off, and why.** An entry that can't be used now is dimmed and says why where its key would stand ("No reply yet"). One that can never be used here is left out.
 - **The focus stays with the writer.** A right-click takes it from nobody, and a menu gives it back with the press that closes it, to where it was or to where the entry put it. The kit's menus do this by themselves. A row that leaves by its own menu hands the focus to the next one.
+- **Under a finger.** Holding a thing opens its menu, whose entries are taller there and show no letters. The "…" stays on screen, as nobody is told that a thing can be held.
 - **A slip costs nothing.** ⌫ asks first. An entry that acts at once and takes the thing out of sight (Archive) can be undone from its toast.
 
 ## Motion

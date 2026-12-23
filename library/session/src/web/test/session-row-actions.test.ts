@@ -2,7 +2,8 @@
  * The session list's row extensions (features/session-list/row-actions.ts).
  *
  * - Contributions are split by what they add, each kind in `order`.
- * - A row's marks: each kind says the first non-null label of its contributions.
+ * - A row's marks: each kind says the first non-null label of its contributions, and the list says
+ *   them with the same function until a contribution has new words.
  */
 import type { Contributed } from "@prismshadow/penguin-core/kernel";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
@@ -44,5 +45,15 @@ describe("composeMarks", () => {
     ])();
     expect(marksOf(session("a"))).toEqual({ scheduled: "alarm", relay: "via a" });
     expect(marksOf(session("b"))).toEqual({ relay: "via b" });
+  });
+
+  it("is the same function from one drawing of the list to the next, until the words change", () => {
+    let relay = () => "via one" as string | null;
+    const useRowMarks = composeMarks([{ kind: "relay", useLabel: () => relay }]);
+    const before = useRowMarks();
+    expect(useRowMarks()).toBe(before);
+    relay = () => "via two";
+    expect(useRowMarks()).not.toBe(before);
+    expect(useRowMarks()(session("a"))).toEqual({ relay: "via two" });
   });
 });

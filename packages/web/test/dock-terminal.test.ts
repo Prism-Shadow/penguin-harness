@@ -138,7 +138,7 @@ describe("which shells a conversation's panel lists and starts", () => {
     expect(fake.requests[0]).toMatchObject({ method: "GET" }); // the list came first
     expect(terminal.ownTerminals().map((t) => t.id)).toEqual(["created-1"]);
     expect(terminal.shownTerminalId()).toBe("created-1");
-    expect(dock.panelDock(terminal.TERMINAL_PANEL)).toBe("bottom");
+    expect(dock.panelDock(terminal.TERMINAL_PANEL)).toBe("right");
   });
 
   it("selects a created shell without opening a panel unless the global command requests it", async () => {
@@ -151,7 +151,7 @@ describe("which shells a conversation's panel lists and starts", () => {
     expect(commands.runCommand("terminal.new")).toBe(true);
     await vi.waitFor(() => {
       expect(terminal.shownTerminalId()).toBe("created-2");
-      expect(dock.panelDock(terminal.TERMINAL_PANEL)).toBe("bottom");
+      expect(dock.panelDock(terminal.TERMINAL_PANEL)).toBe("right");
     });
   });
 

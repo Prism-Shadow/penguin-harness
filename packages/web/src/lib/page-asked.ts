@@ -21,6 +21,8 @@ let asked: PageLayout | null = null;
  * which the new page comes. For everyone else nothing is asked for any more.
  */
 let arrived = false;
+/** What is typed on the way was meant for a conversation that was deleted: nobody holds it. */
+let afterDelete = false;
 const listeners = new Set<() => void>();
 const tell = () => {
   for (const listener of listeners) listener();
@@ -40,7 +42,8 @@ export function pagesArrived(layout: PageLayout): void {
 export const pagesAsked = () => (arrived ? null : asked);
 
 /** `null`: the pages on screen are those of the router's address again. */
-export function goAhead(to: { session: string | null } | null): void {
+export function goAhead(to: { session: string | null } | null, isAfterDelete = false): void {
+  afterDelete = isAfterDelete;
   if (to === ahead) return;
   ahead = to;
   tell();
@@ -49,12 +52,24 @@ export const addressIsAhead = () => ahead !== null;
 
 /** Has what is typed from now on held for the conversation that is on its way, if one is. */
 export function holdWhatIsTyped(): void {
+  const session = sessionOnItsWay();
+  if (session && !afterDelete) holdWords(session);
+}
+
+/** The conversation that is on its way to the screen: undefined when nothing is. */
+function sessionOnItsWay(): string | null | undefined {
+  if (ahead !== null) return ahead.session;
   const next = pagesAsked();
-  const coming = next?.pages.find(
-    ({ id, kind }) => kind === "session" && next.visible.includes(id),
-  );
-  const session = ahead !== null ? ahead.session : coming && pageSessionId(coming);
-  if (session) holdWords(session);
+  if (next === null) return undefined;
+  const { pages, visible } = next;
+  const coming = pages.find(({ id, kind }) => kind === "session" && visible.includes(id));
+  return coming ? pageSessionId(coming) : null;
+}
+
+/** Whether something else than the conversation `session` is on its way, though it may be seen. */
+export function isSessionLeft(session: string): boolean {
+  const coming = sessionOnItsWay();
+  return coming !== undefined && coming !== session;
 }
 
 function isLeft(page: OpenPage | undefined, next: PageLayout | null): boolean {

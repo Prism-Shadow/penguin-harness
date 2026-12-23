@@ -1391,9 +1391,9 @@ export function setSessionPanelOpener(opener: typeof sessionPanelOpener): void {
 }
 
 /**
- * Puts a panel on screen: adds its tab (to `position`, or where it already lives, or `fallback` —
- * the panel's own default edge, the right dock unless its definition names another) and
- * activates it. Idempotent when already shown.
+ * Puts a panel on screen: adds its tab (to `position`, or where it already lives, or `fallback`,
+ * the edge a plugin names for its own panel, else the right dock) and activates it. Idempotent when
+ * already shown.
  */
 export function openPanel(id: PanelId, position?: DockPosition, fallback?: DockPosition): void {
   if (isPanelId(id) && sessionPanelOpener?.(id, position)) return;

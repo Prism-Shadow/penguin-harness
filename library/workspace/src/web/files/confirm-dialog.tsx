@@ -2,7 +2,9 @@
  * The Files panel's two dialog shapes on the kit. `ConfirmDialog` asks before something that
  * cannot be taken back (overwrite, delete, a conflicting save, discarding a draft): an alert
  * dialog whose action is the destructive or the primary button. `FormDialog` takes a name (a
- * rename, a new entry): a dialog holding a form, where Enter is the action's own submit.
+ * rename, a new entry): a dialog holding a form, where Enter is the action's own submit. The kit
+ * puts the focus on its field; with `autoFocus` that would happen before the dialog has noted where
+ * the focus was, and closing it could not give the focus back.
  *
  * Neither closes itself on its action: the caller decides, exactly as it did before, because an
  * action can fail and leave the question open on what was typed. While `busy`, nothing closes

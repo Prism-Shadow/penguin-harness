@@ -12,6 +12,10 @@
  * Given a conversation beside an app that is being worked in,
  * When the edge between them is pressed to size them,
  * Then the app stays the page at work; a press in the conversation makes that the one.
+ *
+ * Given App Center in the bottom panel,
+ * When the panel grows or shrinks by its transition,
+ * Then App Center is at the panel's body in every frame of it.
  */
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -69,13 +73,17 @@ const area = (docked: OpenPage | null, full: OpenPage = chat) => {
       docked &&
         h(
           "div",
-          { "data-dock-content": "" },
-          h(SessionAppDockBody, {
-            key: docked.id,
-            page: docked,
-            host: chat,
-            active: true,
-          }),
+          { "data-slot": "dock" },
+          h(
+            "div",
+            { "data-dock-content": "" },
+            h(SessionAppDockBody, {
+              key: docked.id,
+              page: docked,
+              host: chat,
+              active: true,
+            }),
+          ),
         ),
     ),
   );
@@ -111,6 +119,7 @@ beforeEach(() => {
 afterEach(async () => {
   await unmountAll();
   vi.useRealTimers();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
   document.documentElement.style.cssText = "";
 });
@@ -165,4 +174,25 @@ it("keeps the page at work when the edge between two is pressed", async () => {
   expect(worksIn).not.toHaveBeenCalled();
   slot(chat).dispatchEvent(new Event("pointerdown", { bubbles: true }));
   expect(worksIn).toHaveBeenCalledWith(chat);
+});
+
+it("goes with the panel in every frame of its transition", async () => {
+  let frame: FrameRequestCallback | undefined;
+  vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => ((frame = run), 1));
+  vi.stubGlobal("cancelAnimationFrame", () => (frame = undefined));
+  await mount(area(apps));
+  const dock = document.querySelector<HTMLElement>('[data-slot="dock"]')!;
+  let growing = true;
+  dock.getAnimations = () =>
+    growing ? [{ transitionProperty: "height" } as unknown as Animation] : [];
+
+  await act(async () => void dock.dispatchEvent(new Event("transitionrun")));
+  for (const top of [30, 12, 0]) {
+    panel = { ...panel, top };
+    growing = top > 0;
+    await act(async () => frame!(0));
+    expect(place(apps)).toEqual(px(panel));
+  }
+  // Arrived: nothing is read any more until the panel moves again.
+  expect(frame).toBeUndefined();
 });

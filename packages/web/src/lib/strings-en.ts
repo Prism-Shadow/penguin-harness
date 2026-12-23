@@ -1637,6 +1637,9 @@ export const en: Strings = {
       moveTo: "Move to…",
       moveForward: "Move forward",
       moveBackward: "Move backward",
+      /** Why it can't be moved further, at the entry's end. */
+      isFirst: "Already first",
+      isLast: "Already last",
       removeFromFolder: "Remove from group",
       removeFromAppCenter: "Hide from the App Center",
       viewInSettings: "View in Agent settings",
@@ -1644,12 +1647,23 @@ export const en: Strings = {
       rename: "Rename",
       dissolve: "Ungroup",
       restoreDefault: "Restore default order",
+      isDefault: "Already default",
       /** Opens the new-folder dialog: the empty space's first row, and the first row of "Move to…". */
       newFolder: "New group…",
       /** The first row of the "Move to…" page, back to the menu. */
       back: "Back",
       /** "Move to…": the folders it can join, then the apps it can make a new folder with. */
       toFolders: "Into a group",
+    },
+    /** The line after a change, beside its Undo: what was done first, since a long name is cut. */
+    done: {
+      moved: (name: string) => `Moved “${name}”`,
+      movedInto: (name: string, group: string) => `Moved “${name}” to “${group}”`,
+      grouped: (group: string) => `Created the group “${group}”`,
+      ungrouped: (group: string) => `Ungrouped “${group}”`,
+      renamed: (group: string) => `Renamed the group to “${group}”`,
+      hidden: (name: string) => `Hid “${name}” for the whole project`,
+      restored: "Default order restored",
     },
     restoreTitle: "Restore default order",
     restoreBody:
@@ -6696,7 +6710,13 @@ Example: Optimize the current app's interface so complete beginners with no tech
     empty: "No subagents in this conversation yet",
     nodeRunning: "running",
     nodeDone: "done",
+    nodeFailed: "failed",
+    nodeStopped: "stopped",
     openAsSession: "Open as a full chat",
+    /** The sign that a subagent waits, where a press goes to its question. */
+    showWaiting: "Show the subagent's request",
+    /** The menu that names the subagents where the panel is too low for the call graph. */
+    chooseAgent: "Subagents",
     subagentGone: "This subagent's chat no longer exists and could not be revived",
   },
 
