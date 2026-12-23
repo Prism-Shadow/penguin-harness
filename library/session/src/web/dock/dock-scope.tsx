@@ -2,6 +2,7 @@ import {
   dockPageKey,
   existingDockPanel,
   pageSessionId,
+  panelHost,
   sessionAppPair,
   useEscapeLeaves,
   subscribeUserEvents,
@@ -109,14 +110,18 @@ export function DockScope() {
   }, [app, scope, windowKey, projectId]);
   // A tab brought back by a reload opens its page once it is in front, not before. With a page in
   // each panel the address names one: the other joins it, once the address is free. An app needs it
-  // to start from, so the next page waits for the one that is starting.
+  // to start from, so the next page waits for the one that is starting. And all wait for their own
+  // conversation: the docks and the address go to the next one first, and the one still on screen
+  // would get them, and keep the page that no address names.
   const version = useSyncExternalStore(subscribeDock, dockVersion);
   const running = useRunningAppRecords();
   const starting = app?.kind === "window" && !running.some(({ key }) => app.id === "app:" + key);
   const whole = !!workspace?.exitFullScreen;
+  const onScreen = workspace ? panelHost(workspace.layout) : null;
+  const theirs = onScreen !== null && onScreen.id === visibleSession?.id;
   useLayoutEffect(() => {
     const { workspace: shell } = paired.current;
-    if (!scope || starting || whole || !shell) return;
+    if (!scope || !theirs || starting || whole || !shell) return;
     if (!appId && shell.current?.kind !== "session") return;
     const front = frontDockPages().find(
       (page) =>
@@ -124,7 +129,7 @@ export function DockScope() {
         (!appId || !shell.layout.pages.some((open) => open.id === page.id)),
     );
     if (front) shell.resumeDockedPage(front);
-  }, [version, scope, windowKey, appId, projectId, starting, whole]);
+  }, [version, scope, theirs, windowKey, appId, projectId, starting, whole]);
   useLayoutEffect(() => {
     if (!appId || location.state?.fullScreenSessionTool !== appId) return;
     setDockFullscreen(narrow ? "bottom" : (tabHome(dockPageKey(appId)) ?? "right"));

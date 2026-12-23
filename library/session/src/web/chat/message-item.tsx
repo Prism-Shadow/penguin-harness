@@ -476,7 +476,10 @@ export function SentMessage({
           {text && (
             <Bubble variant="muted" align="end" className="max-w-[min(100%,42rem)]">
               <BubbleContent className="whitespace-pre-wrap wrap-anywhere">
-                <UserText text={text} />
+                {/* The words in a box of their own: cut between two lines, they leave the bubble whole. */}
+                <div>
+                  <UserText text={text} />
+                </div>
               </BubbleContent>
             </Bubble>
           )}

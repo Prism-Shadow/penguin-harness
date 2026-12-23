@@ -6,6 +6,8 @@
  * Loading:
  * - A fresh store is loading, and a reload with no Agent set does not claim to be done.
  * - A refresh over rows already on screen does not raise loading.
+ * - A refresh keeps the object of each row that has not changed: only a changed row and a new one
+ *   are other objects, so nothing else is drawn again.
  * - An empty list, once listed, stays listed: re-reads as a machine connects and names its own
  *   Agents never raise loading again (the sidebar's skeleton would stand in for "no Sessions yet").
  *
@@ -418,6 +420,24 @@ describe("loading", () => {
     await store.getState().reload();
     unsubscribe();
     expect(raised).toBe(false);
+  });
+
+  it("a refresh keeps the object of each row that has not changed", async () => {
+    // Each answer is new objects throughout: the stub turns it into JSON and the page reads it.
+    const same = row("same", "2026-01-02T00:00:00Z");
+    const moved = row("moved", "2026-01-01T00:00:00Z");
+    answers.set(key(null, "a1"), page([same, moved], 2));
+    const store = boot();
+    await store.getState().reload();
+    const before = new Map(store.getState().sessions.map((s) => [s.sessionId, s]));
+    const later = { ...moved, lastActiveAt: "2026-01-03T00:00:00Z" };
+    answers.set(key(null, "a1"), page([row("new", "2026-01-04T00:00:00Z"), later, same], 3));
+    await store.getState().reload();
+    expect(ids(store)).toEqual(["new", "moved", "same"]);
+    const [, movedNow, sameNow] = store.getState().sessions;
+    expect(sameNow).toBe(before.get("same"));
+    expect(movedNow).toEqual(later);
+    expect(movedNow).not.toBe(before.get("moved"));
   });
 
   it("an empty list once listed never raises loading again as a machine connects and names its Agents", async () => {

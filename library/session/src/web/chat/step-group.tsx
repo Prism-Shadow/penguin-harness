@@ -176,6 +176,7 @@ export function SessionStepGroup({
       summary: () => stepSummary(item, ctx, toolAliases, item === lastStep),
       active: stepActive(item, ctx) || needsAction(item),
       needsAction: needsAction(item) || (item.kind === "tool_call" && toolAwaitsReader(item, ctx)),
+      oneLine: item.kind === "thinking" || item.kind === "tool_call",
       content: () => renderStep(item, item === lastStep),
     })),
     ...after,

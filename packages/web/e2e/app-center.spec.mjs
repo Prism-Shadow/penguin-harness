@@ -101,7 +101,10 @@ test("the App Center opens Support windowed or full screen, and a hidden workben
     await expect(appWindow.locator("iframe")).toBeVisible();
     await page.goto(`${BASE}/apps`);
     await page.getByRole("main").getByRole("button", { name: "More actions", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Hidden apps" }).click();
+    await page
+      .getByRole("dialog", { name: "More actions" })
+      .getByRole("button", { name: "Hidden apps", exact: true })
+      .click();
     const hidden = page.getByRole("dialog", { name: "Hidden apps" });
     const support = hidden.getByRole("listitem").filter({ hasText: "Support" });
     await support.getByRole("button", { name: "Show in App Center" }).click();
@@ -518,18 +521,27 @@ test("disabling an app keeps its folder until the app is uninstalled", async ({ 
   await expect.poll(readLayout).toEqual({ v: 1, items: [{ type: "app", app: apps[0] }] });
 });
 
-test("a system app's tile opens its page, where the App Center stays lit", async ({ page }) => {
+test("a system app's tile opens its page: its own row is lit, and folded the App Center", async ({
+  page,
+}) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
   await setAccountPrefs(page.request, { lang: "en" });
   await page.goto(`${BASE}/apps`);
   const grid = page.getByRole("list", { name: "App Center" });
   await grid.getByRole("button", { name: "Cost Center, system app" }).click();
   await expect(page).toHaveURL(/\/usage(?:\?|$)/);
-  const appCenter = page.locator("aside").first().getByRole("link", { name: "App Center" });
+  const sidebar = page.locator('[data-slot="sidebar-container"]');
+  const appCenter = sidebar.getByRole("link", { name: "App Center" });
+  const app = sidebar.locator("[data-app-row]", { hasText: "Cost Center" });
+  await expect(app).toHaveAttribute("aria-current", "page");
+  await expect(appCenter).not.toHaveAttribute("data-active");
+  await expect(appCenter).not.toHaveAttribute("aria-current");
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  await expect(appCenter).toHaveAttribute("data-active");
   await expect(appCenter).toHaveAttribute("aria-current", "page");
 });
 
-test("searching, sorting and folding sidebar directories keeps the open page and its draft", async ({
+test("searching, sorting and folding the sidebar's apps keeps the open page and its draft", async ({
   page,
 }) => {
   await provisionAndLogin(page.request, "sidebarsearch", P);
@@ -570,15 +582,15 @@ test("searching, sorting and folding sidebar directories keeps the open page and
   await newChat.click();
   await expect(rows).toHaveCount(2);
   const count = await rows.count();
-  await side.getByRole("button", { name: "Search apps", exact: true }).click();
-  const query = side.getByRole("searchbox", { name: "Search apps" });
-  await query.fill("gamma");
-  await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText(/gamma/i);
-  await query.fill("no such workspace application");
-  await expect(side.getByText("No matching apps")).toBeVisible();
-  await query.press("Escape");
-  await expect(query).toHaveCount(0);
+  // The heading has no search of its own: the sidebar's one Search row finds the apps too.
+  await expect(side.getByRole("button", { name: "Search apps", exact: true })).toHaveCount(0);
+  await side.getByRole("button", { name: /^Search/ }).click();
+  const palette = page.getByRole("dialog").getByRole("combobox");
+  await palette.fill("gamma");
+  await expect(page.getByRole("option", { name: /^Gamma/ })).toBeVisible();
+  await palette.press("Escape");
+  await palette.press("Escape");
+  await expect(palette).toHaveCount(0);
   await side.getByRole("button", { name: "Sort apps", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Name", exact: true }).click();
   const names = await rows.locator("button[data-app-row] > .truncate").allTextContents();
@@ -747,11 +759,9 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
     await expect(last).toBeInViewport();
     await expect(first).not.toBeInViewport();
     await expect(page.getByRole("link", { name: /^App Center(?: ·|$)/ })).toBeInViewport();
-    await expect(
-      page
-        .getByRole("button", { name: /sidebarlonglist/ })
-        .and(page.locator('[aria-haspopup="menu"]')),
-    ).toBeInViewport();
+    // Both ends of the column stay: the switcher at its head, the account at its foot.
+    for (const name of ["Project · sidebarlonglist", /^sidebarlonglist · Member/])
+      await expect(page.getByRole("button", { name })).toBeInViewport();
     await expect.poll(() => scroll(-1), { intervals: [100] }).toBe(0);
     if (cdp) await cdp.detach();
 
@@ -781,14 +791,15 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
     ],
   };
   await expect(await page.request.put(catalog + "/layout", { data: { layout: kept } })).toBeOK();
-  await group.getByRole("button", { name: "Search apps" }).click();
-  const search = group.getByRole("searchbox", { name: "Search apps" });
+  // Search finds an app that a folder holds, and leaves the folder, the page and the list alone.
+  await page.keyboard.press("ControlOrMeta+k");
+  const search = page.getByRole("dialog").getByRole("combobox");
   await search.fill("Notebook-01");
-  await expect(list.getByRole("listitem")).toHaveCount(1);
-  await expect(list.getByRole("button", { name: /Notebook-01/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^Notebook-01/ })).toHaveCount(1);
   expect((await (await page.request.get(catalog)).json()).layout).toEqual(kept);
   await expect(page).toHaveURL(/notebook-30/);
   await search.press("Escape");
+  await expect(search).toHaveCount(0);
   await expect(list.getByRole("listitem")).toHaveCount(count);
 });
 
@@ -932,13 +943,13 @@ test("only open workbenches appear across the App Center, Session directory and 
   await page.getByText("Other reader notes", { exact: true }).first().click();
   await expect(rows).toHaveCount(1);
   await expect(group.getByText("UnopenedAtlas", { exact: true })).toHaveCount(0);
-  // The account button names the Project it shows, and its menu switches it.
-  const account = (project) => page.getByRole("button", { name: new RegExp(`^${project} · `) });
-  await account(projectName).click();
+  // The switcher at the sidebar's head names the Project it shows, and its menu switches it.
+  const switcher = (project) => page.getByRole("button", { name: `Project · ${project}` });
+  await switcher(projectName).click();
   await page.getByRole("menuitemradio", { name: /^Empty scope/ }).click();
-  await expect(account("Empty scope")).toBeVisible();
+  await expect(switcher("Empty scope")).toBeVisible();
   await expect(group).toHaveCount(0);
-  await account("Empty scope").click();
+  await switcher("Empty scope").click();
   await page.getByRole("menuitemradio", { name: /^Cabinet collection/ }).click();
   await page.getByRole("link", { name: /^App Center(?: ·|$)/ }).click();
   await expect(grid.getByRole("button", { name: /^Cabinet/ })).toHaveCount(30);

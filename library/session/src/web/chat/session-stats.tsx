@@ -63,10 +63,20 @@ function useSessionElapsedMs({ stats, taskOpen, taskStartLocalMs }: ElapsedSourc
  * Elapsed value for the header statistics. Whole seconds while ticking, decimals only on the
  * settled value — same convention as LiveDuration on running tool/thinking cards. A plain ticking
  * text, not a LiveNumber: it changes every second, so a count would only show each second late.
+ *
+ * With `room` it is as wide as the longest time with as many minutes (`9m59s`, `99m59s`): from
+ * `10m9s` to `10m10s` it would otherwise push what stands beside it, once a minute.
  */
-export function SessionElapsed(source: ElapsedSource) {
+export function SessionElapsed({ room = false, ...source }: ElapsedSource & { room?: boolean }) {
   const ms = useSessionElapsedMs(source);
-  return <>{source.taskOpen ? humanizeDurationLive(ms) : humanizeDuration(ms)}</>;
+  const text = source.taskOpen ? humanizeDurationLive(ms) : humanizeDuration(ms);
+  if (!room) return <>{text}</>;
+  const minuteDigits = `${Math.floor(ms / 60_000)}`.length;
+  return (
+    <span className="inline-block text-start" style={{ minWidth: `${minuteDigits + 4.4}ch` }}>
+      {text}
+    </span>
+  );
 }
 
 /**

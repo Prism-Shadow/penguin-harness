@@ -45,6 +45,7 @@
  *   left of 中文.
  */
 import { test, expect } from "@playwright/test";
+import { answer } from "./approvals.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { watchSocket } from "./api-socket.mjs";
@@ -67,6 +68,19 @@ const textOverlapCount = (page) =>
       const s = getComputedStyle(el);
       return s.visibility !== "hidden" && s.display !== "none" && Number(s.opacity) > 0.05;
     };
+    // What shows of it: text scrolled under a header, or in a row still unfolding, is cut off.
+    const shown = (el) => {
+      let { left, top, right, bottom } = el.getBoundingClientRect();
+      for (let up = el.parentElement; up; up = up.parentElement) {
+        const { overflowX, overflowY } = getComputedStyle(up);
+        const box = up.getBoundingClientRect();
+        if (overflowX !== "visible")
+          [left, right] = [Math.max(left, box.left), Math.min(right, box.right)];
+        if (overflowY !== "visible")
+          [top, bottom] = [Math.max(top, box.top), Math.min(bottom, box.bottom)];
+      }
+      return { left, top, right, bottom };
+    };
     const leaves = [];
     for (const el of document.querySelectorAll("body *")) {
       if (!isVisible(el)) continue;
@@ -74,8 +88,8 @@ const textOverlapCount = (page) =>
         (n) => n.nodeType === 3 && n.textContent && n.textContent.trim(),
       );
       if (!hasText) continue;
-      const r = el.getBoundingClientRect();
-      if (r.width < 2 || r.height < 2) continue;
+      const r = shown(el);
+      if (r.right - r.left < 2 || r.bottom - r.top < 2) continue;
       leaves.push({ el, r });
     }
     const TOL = 2;
@@ -384,22 +398,34 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   });
   expect(put.ok(), "put models").toBeTruthy();
 
-  // --- No sessions yet: the rail shows all 6 entries, "last conversation" disabled ---
+  // --- No sessions yet: the rail shows all its entries, "last conversation" disabled ---
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(`${BASE}/chat`);
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
-  // The sidebar's own rows above the lists, and the one entry that stands in the lists' place.
+  // The sidebar's own rows above the lists, the one entry that stands in the lists' place, and the
+  // foot's three, which sit beside the account while the column is open. An app that is open has
+  // its own icon between them, in the Apps' own nav.
   const rail = page.locator('[data-slot="sidebar-container"]');
   const entries = rail.locator(
-    ':is([data-slot="sidebar-header"], nav, [data-only="rail"]) :is(a, button)',
+    ':is([data-slot="sidebar-header"], nav:not(:has([data-app-row])), [data-only="rail"]) :is(a, button)',
   );
-  await expect(entries).toHaveCount(6);
+  await expect(entries).toHaveCount(9);
   await expect(rail.getByRole("button", { name: "Last chat" })).toBeDisabled();
 
   // --- Order and tooltips (en): the accessible name defines the order, and the styled tooltip shows
   // the same copy on hover. Traces has no rail entry — the Trace panel lives in the chat toolbar's
   // panel switcher. ---
-  const EN = ["Project", "New chat", "Agents", "App Center", "Search", "Last chat"];
+  const EN = [
+    "Project",
+    "New chat",
+    "Agents",
+    "App Center",
+    "Search",
+    "Last chat",
+    "Help",
+    "Archived chats",
+    "Settings",
+  ];
   const attrs = (name) =>
     entries.evaluateAll((els, n) => els.map((el) => el.getAttribute(n) || null), name);
   // The switcher appends the current Project (" · …") to its name, and an entry on a badge trail
@@ -477,8 +503,18 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   // --- zh: tooltips follow the product-specified wording ---
   await setAccountPrefs(page.request, { lang: "zh" });
   await page.reload();
-  await expect(entries).toHaveCount(6);
-  const ZH = ["Project", "新建对话", "Agent", "应用中心", "搜索", "最近一次对话"];
+  await expect(entries).toHaveCount(9);
+  const ZH = [
+    "Project",
+    "新建对话",
+    "Agent",
+    "应用中心",
+    "搜索",
+    "最近一次对话",
+    "帮助",
+    "已归档对话",
+    "设置",
+  ];
   expect(await names(), "rail order (zh)").toEqual(ZH);
   expect(await attrs("title"), "rail carries no native tooltips (zh)").toEqual(ZH.map(() => null));
   await rail.getByRole("link", { name: "应用中心" }).hover();
@@ -609,6 +645,23 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     await page.getByPlaceholder(/Type a message/).waitFor();
     for (const picker of [...pickers, /, choose agent$/, /, Workspace$/, /, choose machine$/])
       await check(picker, `draft ${vp.width}`);
+    // A long note, over a button of the folder window.
+    await page
+      .getByRole("main")
+      .getByRole("button", { name: /, Workspace$/ })
+      .click();
+    await page.getByRole("button", { name: "Start in a temporary workspace" }).hover();
+    const note = page.locator('[data-slot="tooltip-content"]').filter({ visible: true });
+    await expect(note).toContainText("/workspaces/");
+    await expect
+      .poll(() => note.evaluate((el) => el.getAnimations().length), "the note is at rest")
+      .toBe(0);
+    const noteBox = await note.boundingBox();
+    expect(noteBox.x, `note @${vp.width}: left`).toBeGreaterThanOrEqual(0);
+    expect(noteBox.x + noteBox.width, `note @${vp.width}: right`).toBeLessThanOrEqual(vp.width);
+    await page.mouse.move(0, 0);
+    await page.keyboard.press("Escape");
+    await expect(panel).toHaveCount(0);
   }
 
   // Session state (bottom-docked composer, the pickers open upward) — checked idle **and** while
@@ -659,7 +712,7 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   // Single line = ~33px (py-2 + one text line); a wrapped header would measure ~48px+.
   const workHeader = page
     .locator("[data-step-view]")
-    .filter({ has: page.getByRole("button", { name: "Allow", exact: true }) })
+    .filter({ has: allow })
     .locator("[data-group-header]");
   expect(
     await workHeader.evaluate((el) => el.clientHeight),
@@ -684,7 +737,7 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   // content below). On phones the row is slimmed to FIT: TPS is dropped and cost/elapsed use
   // compact decimals, the hidden-scrollbar sideways scroll remaining only as a fallback; the
   // copy button sits outside the scroll area so it can't scroll out of reach.
-  await allow.click();
+  await answer(allow);
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
   const footer = page
     .locator('[data-slot="message-footer"]')
@@ -764,7 +817,7 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   await page.goto(`${BASE}/chat/${sess2.session.sessionId}`);
   await page.getByPlaceholder(/Type a message/).fill("Help me check the directory");
   await page.getByRole("button", { name: "Send", exact: true }).click();
-  await deny.click();
+  await answer(deny);
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
   const deniedGroup = page.locator("button[aria-expanded]").filter({ hasText: "Denied by you" });
   await expect(page.locator("button[aria-expanded]").filter({ hasText: "Done" })).toHaveCount(0);

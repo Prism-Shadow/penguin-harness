@@ -22,8 +22,20 @@
  * did, so a folded value is fetched only for a step the reader asked for.
  *
  * Closing a card whose line has scrolled out of view lands the view back on the card.
+ *
+ * A long run opens on the frame after the press, however many steps it has: the steps that can be
+ * seen under the line are drawn at once, the ones below the window a few at a time after the
+ * opening, each in the line it already has (`draw-later.ts`).
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { Key, ReactNode } from "react";
 import {
   TraceCollapsible,
@@ -35,6 +47,8 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit";
 
+import { drawQueue } from "../../draw-later";
+import { WayToEndContext } from "../way-to-end";
 import { tokenEase, tokenMs } from "../../lib/motion-token";
 import { Presence, usePresence, useSwapFade } from "../presence";
 import {
@@ -68,6 +82,8 @@ export interface ActivityGroupRow {
   summary?: ActivityStepSummary | (() => ActivityStepSummary | undefined);
   needsAction?: boolean;
   active?: boolean;
+  /** One line while it is closed, so that line can hold its place until it is drawn. */
+  oneLine?: boolean;
 }
 
 export interface ActivityStepNavigation {
@@ -149,6 +165,52 @@ const initialReading = (mode: ActivityDisplayMode): ReadingState => ({
   open: null,
   disclosures: new Map(),
 });
+
+/** A closed step and the gap under it, in px at the default text size. */
+const STEP_PITCH = 28;
+
+/** The steps that wait: eight at a time once the body has its height, and at once near the window. */
+const queue = drawQueue(8, 100);
+
+/**
+ * One step under the line. `later`: it is below the window as the body opens, so its line stands
+ * empty until its turn comes.
+ */
+function StepRow({
+  rowKey,
+  later,
+  children,
+}: {
+  rowKey: Key;
+  later: boolean;
+  children: ReactNode;
+}) {
+  const [drawn, setDrawn] = useState(!later);
+  const waits = later && !drawn;
+  // Drawn for another reason (a search needs every row): it stays.
+  if (!later && !drawn) setDrawn(true);
+  const place = useRef<HTMLDivElement>(null);
+  useEffect(
+    () =>
+      waits
+        ? queue.later(
+            () => setDrawn(true),
+            () => place.current,
+          )
+        : undefined,
+    [waits],
+  );
+  return (
+    <div
+      ref={place}
+      data-row-key={String(rowKey)}
+      data-depth="1"
+      className={waits ? "h-lh text-sm" : "min-w-0"}
+    >
+      {waits ? null : children}
+    </div>
+  );
+}
 
 /** Calls `then` as the body around it leaves the page, which is when its closing has run. */
 function WhenGone({ then }: { then: () => void }) {
@@ -241,6 +303,7 @@ export function ActivityGroup({
     };
   }, [holdOpen]);
   const uiCtx = useSessionUiContext();
+  const wayToEnd = useContext(WayToEndContext);
   // Only work groups follow the reasoning preference. Other activities open while running.
   const displayMode = stepNavigation ? preference : "standard";
   const [view, setView] = useState(
@@ -277,6 +340,9 @@ export function ActivityGroup({
         ? (view.open ?? pending)
         : pending || (view.open ?? (displayMode === "expanded" || running))));
 
+  // The steps that were below the window as a press opened the body: from this one, up to that one.
+  const [below, setBelow] = useState<readonly [number, number]>([0, 0]);
+
   // A card closed from its pinned line is brought back into view once its body has left the page,
   // not after a time: while the body still folds, the card may be taller than the view, and
   // bringing that into view scrolls away from the line the reader pressed.
@@ -293,44 +359,18 @@ export function ActivityGroup({
 
   function toggle() {
     const landOnClose = shown && !finding && (compact || !pending);
+    if (!shown) {
+      const line = rootRef.current?.getBoundingClientRect();
+      const room = line ? Math.max(0, window.innerHeight - line.bottom) : Infinity;
+      setBelow([Math.ceil(room / STEP_PITCH) + 2, rows?.length ?? 0]);
+      queue.rest(tokenMs("--duration-spring-spatial-default"), wayToEnd);
+    }
     setView((prior) => {
       const next = { ...prior, open: !shown };
       writeGroupDisclosure(uiCtx, persistKey, next);
       return next;
     });
     landing.current = landOnClose;
-  }
-
-  function heldRows(): readonly ActivityGroupRow[] {
-    if (!stepNavigation) return rows ?? [];
-    return (rows ?? []).map((row) => {
-      const chosen = view.disclosures.get(row.key);
-      const expanded = chosen ?? displayMode === "expanded";
-      return {
-        ...row,
-        content: (
-          <HeldRow
-            control={{
-              open: finding || expanded,
-              requested: !finding && chosen === true,
-              toggle: () => {
-                if (!finding)
-                  setView((prior) => {
-                    const next = {
-                      ...prior,
-                      disclosures: new Map(prior.disclosures).set(row.key, !expanded),
-                    };
-                    writeGroupDisclosure(uiCtx, persistKey, next);
-                    return next;
-                  });
-              },
-            }}
-          >
-            {typeof row.content === "function" ? row.content() : row.content}
-          </HeldRow>
-        ),
-      };
-    });
   }
 
   const caption =
@@ -474,6 +514,54 @@ export function ActivityGroup({
   const everShownRef = useRef(shown);
   if (shown) everShownRef.current = true;
   const renderBody = shown || everShownRef.current;
+  const navigates = stepNavigation !== undefined;
+  // The same elements while only the body opens or closes: its steps have nothing to render then.
+  const stepRows = useMemo(
+    () =>
+      renderBody &&
+      rows?.map((row, index) => {
+        const content = typeof row.content === "function" ? row.content() : row.content;
+        if (!navigates) {
+          return (
+            <StepRow key={row.key} rowKey={row.key} later={false}>
+              {content}
+            </StepRow>
+          );
+        }
+        const chosen = view.disclosures.get(row.key);
+        const expanded = chosen ?? displayMode === "expanded";
+        const open = finding || expanded;
+        const settled = row.oneLine === true && !row.active && !row.needsAction;
+        return (
+          <StepRow
+            key={row.key}
+            rowKey={row.key}
+            later={index >= below[0] && index < below[1] && settled && !open}
+          >
+            <HeldRow
+              control={{
+                open,
+                requested: !finding && chosen === true,
+                toggle: () => {
+                  if (!finding)
+                    setView((prior) => {
+                      const next = {
+                        ...prior,
+                        disclosures: new Map(prior.disclosures).set(row.key, !expanded),
+                      };
+                      writeGroupDisclosure(uiCtx, persistKey, next);
+                      return next;
+                    });
+                },
+              }}
+            >
+              {content}
+            </HeldRow>
+          </StepRow>
+        );
+      }),
+    [renderBody, rows, navigates, view.disclosures, displayMode, finding, below, uiCtx, persistKey],
+  );
 
   // A row appended while the group is open arrives (row-arrivals.ts).
   const rowsRef = useRef<HTMLDivElement>(null);
@@ -527,18 +615,7 @@ export function ActivityGroup({
           <WhenGone then={land} />
           {renderBody && (
             <div ref={rowsRef} data-slot="rows" className="flex min-w-0 flex-col gap-2">
-              {rows !== undefined
-                ? heldRows().map((row) => (
-                    <div
-                      key={row.key}
-                      data-row-key={String(row.key)}
-                      data-depth="1"
-                      className="min-w-0"
-                    >
-                      {typeof row.content === "function" ? row.content() : row.content}
-                    </div>
-                  ))
-                : children}
+              {rows !== undefined ? stepRows : children}
               {hasActions && (
                 <div
                   data-slot="foot"

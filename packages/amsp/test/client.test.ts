@@ -42,7 +42,10 @@
  * - Given no callback, or one that throws, the answer posted is `deny`.
  * - Given a call cut short (written whole, then its Request ends without completing), the look
  *   it opened closes at that `request_end`.
- * - Given a call someone else answered first (`approval_not_found`), the run goes on.
+ * - Given a call someone else answered first (`approval_not_found`), the run goes on; given one
+ *   answered elsewhere while the callback still thinks about it, the next call is asked about, and
+ *   the late answer is not sent. The same when the subagent that asked was stopped alone, which
+ *   leaves no decision on the stream.
  *
  * The rest: `agent()`, `session()`, `messages()` with a page, `approvals()` with a wait,
  * `abort()` and `approve()` reach their routes; `parseArguments` reads a call's arguments.
@@ -615,6 +618,71 @@ describe("approvals", () => {
     expect((await clientOf(fake).run({ input: "x", onApproval: () => "deny" })).status).toBe(
       "completed",
     );
+  });
+
+  it("asks about the next call though the callback still thinks about one answered elsewhere", async () => {
+    const fake = createFetchFake();
+    lists(fake, pending("call_1"), pending("call_2"));
+    fake.empty("POST", answerPath("call_2"), 204);
+    const human = gate();
+    const asked: string[] = [];
+    fake.stream("POST", RUNS, [
+      ...opening(),
+      frame(taskBegin(), "ep-1"),
+      frame(call("call_1"), "ep-2"),
+      () => vi.waitFor(() => expect(asked).toEqual(["call_1"])),
+      frame(decision("call_1", "deny"), "ep-3"),
+      frame(call("call_2"), "ep-4"),
+      () => fake.requested("POST", answerPath("call_2")),
+      () => {
+        human.open();
+        return new Promise((resolve) => setTimeout(resolve, 0));
+      },
+      frame(decision("call_2", "allow"), "ep-5"),
+      frame(taskEnd(), "ep-6"),
+      DONE,
+    ]);
+    const result = await clientOf(fake).run({
+      input: "x",
+      onApproval: async ({ tool_call_id }) => {
+        asked.push(tool_call_id);
+        if (tool_call_id === "call_1") await human.promise;
+        return "allow" as const;
+      },
+    });
+    expect(result.status).toBe("completed");
+    expect(asked).toEqual(["call_1", "call_2"]);
+    const answers = fake.calls.filter((c) => c.method === "POST" && c.path.includes("/approvals/"));
+    expect(answers.map((c) => c.body)).toEqual([{ decision: "allow", id: "question of call_2" }]);
+  });
+
+  it("asks about the next call when the subagent that asked was stopped alone", async () => {
+    const fake = createFetchFake();
+    lists(fake, pending("call_1", ["child-1"]), pending("call_2", ["child-2"]));
+    fake.empty("POST", answerPath("call_2"), 204);
+    const asked: string[] = [];
+    fake.stream("POST", RUNS, [
+      ...opening(),
+      frame(taskBegin(), "ep-1"),
+      frame(toolCall("call_1", '{"cmd":"ls"}', ["child-1"]), "ep-2"),
+      () => vi.waitFor(() => expect(asked).toEqual(["call_1"])),
+      frame(requestEnd("aborted", {}, ["child-1"]), "ep-3"),
+      frame(toolCall("call_2", '{"cmd":"ls"}', ["child-2"]), "ep-4"),
+      () => fake.requested("POST", answerPath("call_2")),
+      frame(decision("call_2", "allow", ["child-2"]), "ep-5"),
+      frame(taskEnd(), "ep-6"),
+      DONE,
+    ]);
+    const result = await clientOf(fake).run({
+      input: "x",
+      onApproval: ({ tool_call_id }) => {
+        asked.push(tool_call_id);
+        return tool_call_id === "call_1" ? new Promise<never>(() => {}) : "allow";
+      },
+    });
+    expect(result.status).toBe("completed");
+    const answers = fake.calls.filter((c) => c.method === "POST" && c.path.includes("/approvals/"));
+    expect(answers.map((c) => c.body)).toEqual([{ decision: "allow", id: "question of call_2" }]);
   });
 
   it("does not look again while an answer is being decided", async () => {

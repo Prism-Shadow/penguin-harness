@@ -267,7 +267,7 @@ const result = await client.run({
 
 - `onApproval(toolCall, origin, { sessionId })` receives the `tool_call` record's payload, the child Session chain for a subagent's call (`undefined` for the main conversation's), and the run's Session id.
 - `parseArguments` turns a tool call's arguments, which a record carries as a JSON string, into an object: `{}` for none, `null` when they do not parse to an object.
-- An approval someone already answered in the Web App is not an error. An answer the server refuses otherwise, such as with a key deleted mid-run, ends the run with that `AmspHttpError`, closing the connection so the server aborts the run rather than wait for good.
+- An approval someone already answered in the Web App is not an error. If that happens while your callback is still deciding, or the subagent that asked is stopped, the run goes on and the callback's answer is not sent. An answer the server refuses otherwise, such as with a key deleted mid-run, ends the run with that `AmspHttpError`, closing the connection so the server aborts the run rather than wait for good.
 - `client.approvals(sessionId, wait?)` and `client.approve(sessionId, toolCallId, decision, id)` list and answer by hand, for a program that reads a stream itself.
 
 ### Aborting

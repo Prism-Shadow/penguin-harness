@@ -22,6 +22,9 @@
  * - Every key drawn in a menu is the key that menu answers to.
  * - A menu opened while a person writes gives the message box its focus back as it closes, on a key,
  *   on Escape and on a press beside it: what is typed next is in the message.
+ * - What is typed without a pause after New chat was pressed in a folder's menu, opened by a
+ *   right-click or from "…", with the mouse or its key, is in the new chat's box, every letter in
+ *   order, and the conversation that was left keeps its draft as it was.
  * - In a conversation the menu is about the thing under the pointer: a message or its code block
  *   (copy, quote, fork at a reply), a web link, a file from its link or its card, marked while the
  *   menu is open. A press selects no word the menu would then be about, and a place with nothing to
@@ -551,6 +554,59 @@ test("a person writes on after a menu has closed", async ({ page }) => {
   // The page left behind fades out, its message box with it.
   await expect(message).toHaveCount(1);
   await expect(message).toBeFocused();
+});
+
+test("words typed at once after New chat in a folder's menu are in the new chat", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await openApp(page);
+  const message = page.locator('[data-pane] [data-slot="composer"] textarea');
+  const folder = folderRow(page, "harbour");
+  const ways = {
+    "right-click": () => rightClick(page, folder),
+    "the … button": async () => {
+      await folder.hover();
+      const item = folder.locator('xpath=ancestor::*[@data-sidebar="menu-item"][1]');
+      await item.locator('[data-sidebar="menu-action"]').click();
+      await expect(openMenu(page)).toBeVisible();
+    },
+    "the … button with a key": async () => {
+      const item = folder.locator('xpath=ancestor::*[@data-sidebar="menu-item"][1]');
+      await item.locator('[data-sidebar="menu-action"]').focus();
+      await page.keyboard.press("Enter");
+      await expect(openMenu(page)).toBeVisible();
+    },
+  };
+  const presses = {
+    "a click": () => entry(page, "New chat").click(),
+    "its key": () => page.keyboard.press("n"),
+  };
+  const slow = await page.context().newCDPSession(page);
+  for (const [way, open] of Object.entries(ways)) {
+    for (const [press, choose] of Object.entries(presses)) {
+      for (const rate of [1, 6]) {
+        const how = `${way}, ${press}, slowed ${rate} times`;
+        await page.goto(`${BASE}/chat/${ids[QUIET]}`);
+        await message.fill("the old draft");
+        await open();
+        await slow.send("Emulation.setCPUThrottlingRate", { rate });
+        await choose();
+        await page.keyboard.type("every letter of it", { delay: 20 });
+        await slow.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+        await expect(page).toHaveURL(/\/chat\/new/);
+        await expect(message, how).toHaveCount(1);
+        await expect(message, how).toHaveValue("every letter of it");
+        await expect(message, how).toBeFocused();
+        await message.fill("");
+        await chat(page, QUIET).click();
+        await expect(page).toHaveURL(new RegExp(ids[QUIET]));
+        await expect(message, how).toHaveCount(1);
+        await expect(message, how).toHaveValue("the old draft");
+        await message.fill("");
+      }
+    }
+  }
 });
 
 test("in a conversation the menu is about what is under the pointer", async ({ page }) => {

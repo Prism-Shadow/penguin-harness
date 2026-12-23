@@ -5,6 +5,7 @@
  * - Given the focus on the row, or on nothing, when the row leaves, then the row after it has the
  *   focus; the last one hands it to the row before.
  * - Given the focus somewhere else by then (the message box), then it stays there.
+ * - Given the mouse in hand, then no other row gets it: Space would open that one.
  * - A whole folder leaves as one: the next row is one outside it.
  */
 import { afterLeaving } from "@prismshadow/penguin-library-session/web/session-list/leaving-row";
@@ -40,6 +41,26 @@ describe("the focus after a row has left", () => {
     at("harbour").remove();
     settle();
     expect(focused()).toBe("garden-head");
+  });
+
+  it("goes on from what the row stood in, where a dialog left it", () => {
+    const settle = afterLeaving(at("tides").closest("li"));
+    at("tides").closest("li")!.remove();
+    at("harbour").tabIndex = -1;
+    at("harbour").focus();
+    settle();
+    expect(focused()).toBe("moorings");
+  });
+
+  it("goes to no other row with the mouse in hand", () => {
+    at("tides").focus();
+    at("tides").dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    const settle = afterLeaving(at("tides").closest("li"));
+    at("tides").closest("li")!.remove();
+    settle();
+    expect(document.activeElement).toBe(document.body);
+    // A key on a control puts the mouse down again.
+    at("moorings").dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
   });
 
   it("stays with a person who writes", () => {

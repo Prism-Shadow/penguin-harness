@@ -1055,6 +1055,116 @@ describe("MessageStream Activity reveal follow", () => {
     }
   });
 
+  // The row of a queued message leaves: the view is taller, the transcript shorter for a moment,
+  // and the browser has pulled the view up. No one scrolled.
+  const HAND_OFF = 420;
+  const type = (kind: string, target: EventTarget = document) =>
+    target.dispatchEvent(new Event(kind, { bubbles: true }));
+  for (const [name, before, follows] of [
+    ["a press elsewhere that moved nothing", ["pointerdown", "pointerup"], true],
+    ["a key that moved nothing", ["keydown"], true],
+    ["the mouse still down on the scrollbar", ["pointerdown"], false],
+  ] as const)
+    for (const quick of [false, true])
+      it(`${name}, ${quick ? "at once" : "a while"} before the layout changes: the view ${follows && !quick ? "stays with the end" : "is the reader's"}`, async () => {
+        const scrollElRef = { current: null as HTMLDivElement | null };
+        const ctx: StreamRenderContext = {
+          pendingApprovals: new Map(),
+          onApprove: async () => {},
+          origin: [],
+          taskRunning: false,
+        };
+        await mount(
+          createElement(
+            LocaleProvider,
+            null,
+            createElement(RouterStream, {
+              items: [{ kind: "assistant_text", id: 1, text: "The reply", streaming: false }],
+              version: 1,
+              ctx,
+              scrollElRef,
+              onAddExcerpt: () => {},
+            }),
+          ),
+        );
+        try {
+          const el = scrollElRef.current!;
+          let [scrollHeight, clientHeight, top] = [2000, 460, 1540];
+          Object.defineProperties(el, {
+            scrollHeight: { configurable: true, get: () => scrollHeight },
+            clientHeight: { configurable: true, get: () => clientHeight },
+            scrollTop: {
+              configurable: true,
+              get: () => top,
+              set: (v: number) => {
+                top = Math.max(0, Math.min(v, scrollHeight - clientHeight));
+              },
+            },
+          });
+          await act(async () => {
+            type("scroll", el);
+            for (const kind of before) type(kind);
+            if (!quick) await new Promise((resolve) => setTimeout(resolve, HAND_OFF));
+            [scrollHeight, clientHeight, top] = [2089, 500, 1470];
+            type("scroll", el);
+          });
+          const away = document.querySelector(`[aria-label="${S.chat.jumpToLatest}"]`);
+          expect(away === null).toBe(follows && !quick);
+        } finally {
+          await unmountAll();
+        }
+      });
+
+  it("a press in the message box ends what an earlier press elsewhere counted for", async () => {
+    const scrollElRef = { current: null as HTMLDivElement | null };
+    const ctx: StreamRenderContext = {
+      pendingApprovals: new Map(),
+      onApprove: async () => {},
+      origin: [],
+      taskRunning: false,
+    };
+    await mount(
+      createElement(
+        LocaleProvider,
+        null,
+        createElement("div", { "data-slot": "prompt-input-dock" }, createElement("button")),
+        createElement(RouterStream, {
+          items: [{ kind: "assistant_text", id: 1, text: "The reply", streaming: false }],
+          version: 1,
+          ctx,
+          scrollElRef,
+          onAddExcerpt: () => {},
+        }),
+      ),
+    );
+    try {
+      const el = scrollElRef.current!;
+      let [scrollHeight, clientHeight, top] = [2000, 460, 1540];
+      Object.defineProperties(el, {
+        scrollHeight: { configurable: true, get: () => scrollHeight },
+        clientHeight: { configurable: true, get: () => clientHeight },
+        scrollTop: {
+          configurable: true,
+          get: () => top,
+          set: (v: number) => {
+            top = Math.max(0, Math.min(v, scrollHeight - clientHeight));
+          },
+        },
+      });
+      await act(async () => {
+        type("scroll", el);
+        type("pointerdown");
+        type("pointerup");
+        type("pointerdown", document.querySelector('[data-slot="prompt-input-dock"] button')!);
+        [scrollHeight, clientHeight, top] = [2089, 500, 1470];
+        type("scroll", el);
+      });
+      expect(document.querySelector(`[aria-label="${S.chat.jumpToLatest}"]`)).toBeNull();
+    } finally {
+      await unmountAll();
+    }
+  });
+
   it("preserves scroll position and stays unfollowed when the user had scrolled up before <Activity> hide", async () => {
     const scrollElRef = { current: null as HTMLDivElement | null };
     const items: ChatItem[] = [
