@@ -326,6 +326,26 @@ const server = http.createServer((req, res) => {
         { type: "input_json_delta", partial_json: JSON.stringify({ file_path: "photo.png" }) },
       ]);
       messageStop(res, "tool_use", 12);
+        return;
+      }
+
+    // Picture test case: the reply shows a picture, whose name says how soon the spec serves it, and
+    // a diagram between two lines of text.
+    const pictured = /(soon|late) picture test/.exec(flat);
+    if (pictured) {
+      block(res, 0, { type: "text", text: "" }, [
+        {
+          type: "text_delta",
+          text: [
+            "Here is the sketch.",
+            `![A sketch](/sketches/${pictured[1]}.svg)`,
+            "And how it works:",
+            `\`\`\`mermaid\nflowchart TD\n  A[Read ${pictured[1]}] --> B[Think] --> C[Write]\n\`\`\``,
+            "That is all of it.",
+          ].join("\n\n"),
+        },
+      ]);
+      messageStop(res, "end_turn", 30);
       return;
     }
 
