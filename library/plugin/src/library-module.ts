@@ -21,8 +21,8 @@ import {
   useInstalledPluginPrefix,
   useLibraryHost,
   usePushedPluginLibrary,
-} from "@prismshadow/penguin-core";
-import type { LibraryPlugin, ResolvedPluginGroup } from "@prismshadow/penguin-core";
+} from "@prismshadow/penguin-core/plugin-host";
+import type { LibraryPlugin, ResolvedPluginGroup } from "@prismshadow/penguin-core/plugin-host";
 import { Interface, Module, Provide, type ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type {
   DocsContribution,
@@ -36,7 +36,7 @@ import type {
 } from "@prismshadow/penguin-core/plugin";
 
 /** The plugin library: what can be installed on an Agent, read fresh from disk on every call. */
-@Interface("@prismshadow/penguin-server#PluginLibrary")
+@Interface()
 export abstract class PluginLibrary {
   /** Every plugin in the library, the shipped ones and the operator's, sorted by name. */
   abstract list(): LibraryPlugin[];

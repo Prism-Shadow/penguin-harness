@@ -210,16 +210,13 @@ export type { DockPanelBodyProps, DockPanelDefinition, PanelId } from "./lib/doc
 export {
   draftUploads,
   forgetDraftUploads,
+  forgetSessionUploads,
   hasDraftUploads,
   parkDraftUploads,
+  sessionUploads,
 } from "./lib/draft-uploads";
 export type { DraftUploads } from "./lib/draft-uploads";
-export {
-  AttachmentTray,
-  forgetKeptFiles,
-  keepFiles,
-  sessionFilesDraft,
-} from "./lib/attachment-tray";
+export { AttachmentTray } from "./lib/attachment-tray";
 export type {
   ImageQuality,
   IntakeRefusal,

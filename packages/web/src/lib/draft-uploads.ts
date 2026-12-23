@@ -1,18 +1,15 @@
 import { AttachmentTray } from "./attachment-tray/tray";
-import {
-  forgetAllKeptFiles,
-  forgetKeptFiles,
-  keepFiles,
-  moveKeptFiles,
-} from "./attachment-tray/kept-files";
+import { forgetKeptFiles, keepFiles, moveKeptFiles } from "./attachment-tray/kept-files";
 
 /**
- * Each draft keeps its composer's tray, uploads in flight included, while the draft is parked. The
- * files are also kept in this browser under the draft's key (attachment-tray/kept-files.ts), so
- * that they come back after a reload.
+ * Each unsent message keeps its composer's tray, uploads in flight included, while a draft is
+ * parked or a conversation's page is hidden or closed. The files are also kept in this browser
+ * under the message's key (attachment-tray/kept-files.ts), so that they come back after a reload.
  */
 export interface DraftUploads {
   tray: AttachmentTray;
+  /** The conversation the message is written in; none for a draft. */
+  sessionId?: string;
 }
 
 const uploads = new Map<string, DraftUploads>();
@@ -30,6 +27,33 @@ export function draftUploads(user: string, project: string, id?: string): DraftU
   return value;
 }
 
+/**
+ * What waits with a conversation's unsent text. A page that keeps a text of its own, beside the
+ * conversation's (`isolatedDraft`), keeps its files under its own id too, and like
+ * that text only until a reload.
+ */
+export function sessionUploads(user: string, sessionId: string, ownPage?: string): DraftUploads {
+  const key = JSON.stringify([user, "session", sessionId, ...(ownPage ? [ownPage] : [])]);
+  let value = uploads.get(key);
+  if (!value) {
+    value = { tray: new AttachmentTray(), sessionId };
+    uploads.set(key, value);
+    if (!ownPage) keepFiles(value.tray, key);
+  }
+  return value;
+}
+
+/** The conversation is gone, whoever deleted it: so is everything that waited in it. */
+export function forgetSessionUploads(sessionId: string): void {
+  const ofSession = `,"session",${JSON.stringify(sessionId)}]`;
+  forgetKeptFiles((key) => key.endsWith(ofSession));
+  for (const [key, value] of uploads) {
+    if (value.sessionId !== sessionId) continue;
+    discard(value);
+    uploads.delete(key);
+  }
+}
+
 export function hasDraftUploads(user: string, project: string): boolean {
   const value = uploads.get(uploadKey(user, project));
   return !!value && !value.tray.isEmpty;
@@ -37,7 +61,7 @@ export function hasDraftUploads(user: string, project: string): boolean {
 
 export function forgetDraftUploads(user: string, project: string, id?: string): void {
   const key = uploadKey(user, project, id);
-  forgetKeptFiles(key);
+  forgetKeptFiles((kept) => kept === key);
   discard(uploads.get(key));
   uploads.delete(key);
 }
@@ -68,5 +92,5 @@ export function clearDraftUploads(): void {
 export function discardDraftUploads(): void {
   uploads.forEach(discard);
   uploads.clear();
-  forgetAllKeptFiles();
+  forgetKeptFiles(() => true);
 }

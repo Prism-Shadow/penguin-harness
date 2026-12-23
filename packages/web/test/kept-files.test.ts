@@ -16,16 +16,16 @@
  *   closed before they were read), then the draft says its name, and nothing of it can be sent.
  * - Given a draft of another data root behind the same address, then its files stay away.
  */
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   KEPT_MAX_AGE_MS,
   KEPT_MAX_BYTES,
   KeptFiles,
-  UPLOAD_REUSE_MS,
   type KeptFile,
   type KeptStore,
 } from "../src/lib/attachment-tray/kept-files";
 import { AttachmentTray, type IntakeContext, type TrayPorts } from "../src/lib/attachment-tray";
+import { UPLOAD_KEPT_MS } from "../src/lib/attachment-tray/tray";
 import { INSTALL_ID_KEY } from "../src/lib/install-scope";
 import { settle } from "./helpers/dom";
 import { stubLocalStorage } from "./helpers/storage";
@@ -47,7 +47,6 @@ const DRAFT = "conversation 1";
 
 let rows: Map<string, KeptFile>;
 let room: number;
-let now: number;
 /** What the server holds of the uploads. */
 let staged: Set<string>;
 let uploads: string[];
@@ -87,7 +86,7 @@ const ports: TrayPorts = {
 
 /** The page as it stands after a load: one draft open, on what the browser kept. */
 async function open(draft = DRAFT) {
-  const kept = new KeptFiles(store, () => now);
+  const kept = new KeptFiles(store);
   const tray = new AttachmentTray(ports);
   kept.attach(tray, draft);
   await settle();
@@ -109,13 +108,16 @@ beforeEach(() => {
   localStorage.setItem(INSTALL_ID_KEY, "root-a");
   rows = new Map();
   room = Infinity;
-  now = 1_700_000_000_000;
+  vi.useFakeTimers({ toFake: ["Date"], now: 1_700_000_000_000 });
   staged = new Set();
   uploads = [];
   imagesReadable = true;
   // jsdom has none; an audio clip plays from one.
   Object.assign(URL, { createObjectURL: () => "blob:clip" });
 });
+
+afterEach(() => vi.useRealTimers());
+const pass = (ms: number) => vi.setSystemTime(Date.now() + ms);
 
 describe("the files of an unsent message", () => {
   it("are back after a reload, under the uploads the server holds, in their own draft only", async () => {
@@ -145,7 +147,7 @@ describe("the files of an unsent message", () => {
   it("upload again once the server no longer holds them", async () => {
     (await open()).tray.addFiles([file("sales.csv")], CTX);
     await settle();
-    now += UPLOAD_REUSE_MS;
+    pass(UPLOAD_KEPT_MS);
     const { tray } = await open();
     expect(shown(tray)).toEqual(["sales.csv: ready"]);
     expect(uploads).toEqual(["sales.csv", "sales.csv"]);
@@ -162,7 +164,7 @@ describe("the files of an unsent message", () => {
 
     first.tray.addFiles([file("discarded.csv")], CTX);
     await settle();
-    await first.kept.forget(DRAFT);
+    await first.kept.forget((draft) => draft === DRAFT);
     expect(shown((await open()).tray)).toEqual([]);
   });
 
@@ -209,8 +211,8 @@ describe("a file that can't be brought back", () => {
   it("is named when it is too old", async () => {
     (await open()).tray.addFiles([file("old.csv")], CTX);
     await settle();
-    now += KEPT_MAX_AGE_MS + 1;
-    await new KeptFiles(store, () => now).sweep();
+    pass(KEPT_MAX_AGE_MS + 1);
+    await new KeptFiles(store).sweep();
     await onlyNamed("old.csv");
   });
 
@@ -219,7 +221,7 @@ describe("a file that can't be brought back", () => {
     const { tray } = await open();
     tray.addFiles([file("first.csv", KEPT_MAX_BYTES / 2)], roomy);
     await settle();
-    now += 1000;
+    pass(1000);
     tray.addFiles([file("second.csv", KEPT_MAX_BYTES / 2 + 1)], roomy);
     await settle();
     await onlyNamed("first.csv");
@@ -239,6 +241,6 @@ it("leaves the files of another data root behind the same address alone", async 
   await settle();
   localStorage.setItem(INSTALL_ID_KEY, "root-b");
   expect(shown((await open()).tray)).toEqual([]);
-  await new KeptFiles(store, () => now).sweep();
+  await new KeptFiles(store).sweep();
   expect(rows.size).toBe(0);
 });

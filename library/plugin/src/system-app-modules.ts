@@ -38,7 +38,7 @@ export interface SystemAppData {
 export type SystemAppContribution = SystemAppData & { id: string; from: string };
 
 /** SystemApps: the system apps the running modules declare, which SystemAppModule provides. */
-@Interface("@prismshadow/penguin-server#SystemApps")
+@Interface()
 export abstract class SystemApps {
   /** Every declared system app, in module order. */
   abstract apps(): SystemAppContribution[];

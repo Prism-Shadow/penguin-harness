@@ -128,6 +128,10 @@ import {
 } from "./compile.js";
 import { compileWorkbenchUi, hasTsxPages, type UiBuild } from "./compile-ui.js";
 import { installHarnessTypes, readHarnessTable } from "./harness-types.js";
+import {
+  normalizeLegacyHarnessTable,
+  normalizeLegacyWorkbenchManifest,
+} from "./workbench-compat.js";
 import { containedFile } from "@prismshadow/penguin-library-http/contained-file";
 import { checkIfaces, ifaceQuestions } from "@prismshadow/penguin-library-http/iface-check";
 import { loadTypeScript, nodeTypesRoot } from "@prismshadow/penguin-library-http/typescript";
@@ -156,14 +160,13 @@ import {
   type WorkbenchFolder,
 } from "./store.js";
 
-const PKG = "@prismshadow/penguin-server";
 export const HOST_MODULE = "Host";
 export const ROOT_MODULE = "Workbench";
-export const HOST_IFACE = `${PKG}#WorkbenchHost`;
-export const MAIN_IFACE = `${PKG}#WorkbenchMain`;
+export const HOST_IFACE = "penguin#WorkbenchHost";
+export const MAIN_IFACE = "penguin#WorkbenchMain";
 /** The platform module whose slots the host opens to workbenches, and the slots it opens. */
 export const WEB_MODULE = "WebModule";
-export const WEB_IFACE = `${PKG}#WebShell`;
+export const WEB_IFACE = "penguin.server#WebShell";
 export const TABS_SLOT = "sessionTabs";
 const OPEN_WEB_SLOTS = [TABS_SLOT] as const;
 /** A burst of file writes (an editor, a git checkout, a rollback) becomes one reload. */
@@ -225,7 +228,7 @@ async function readManifests(folder: WorkbenchFolder): Promise<Manifest[]> {
   }
   return list.map((doc, i) => {
     try {
-      return parseManifest(doc);
+      return normalizeLegacyWorkbenchManifest(parseManifest(doc), HOST_IFACE, MAIN_IFACE);
     } catch (err) {
       throw new Error(`package.json#penguin.modules[${i}]: ${messageOf(err)}`);
     }
@@ -369,7 +372,7 @@ async function loadDefs(
   return root;
 }
 
-@Component({ key: "@prismshadow/penguin-server#WorkbenchService" })
+@Component()
 export class WorkbenchService implements Workbenches {
   @Use() private readonly paths!: Paths;
   @Use() private readonly config!: Config;
@@ -1524,7 +1527,12 @@ export class WorkbenchService implements Workbenches {
       }
       const written = readHarnessTable(folder.dir);
       if (typeof written === "string") throw new Error(written);
-      const fit = checkIfaces(ts, this.platformTable.table(), written, ifaceQuestions(manifests));
+      const fit = checkIfaces(
+        ts,
+        this.platformTable.table(),
+        normalizeLegacyHarnessTable(written, HOST_IFACE, MAIN_IFACE),
+        ifaceQuestions(manifests),
+      );
       // An interface the workbench names but holds no types for cannot be compared, and for a
       // workbench that is a problem, not a pass.
       const misfits = [

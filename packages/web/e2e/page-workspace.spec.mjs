@@ -1,5 +1,6 @@
 /**
  * - Workspace conversations keep their own drafts and staged files while switching full pages.
+ * - A conversation deleted elsewhere takes the upload that waited in it off the server.
  * - A conversation and a running app share the screen; dock actions preserve the actual iframe.
  * - A phone selects the other conversation from the Workspace in its drawer.
  * - Returning to an unsent conversation restores its staged upload and text.
@@ -95,6 +96,29 @@ test("two Sessions keep their own drafts and attachments without splitting the p
   await page.keyboard.press("Escape");
   await page.goBack();
   await expect(two.locator(composer)).toHaveValue("Second conversation draft");
+});
+
+test("a Session deleted elsewhere drops the upload that waited in it", async ({ page }) => {
+  const socket = await watchSocket(page);
+  const [first, second] = await start(page, "switchdeleted");
+  const one = slot(page, first);
+  const answered = page.waitForResponse(
+    (r) => r.request().method() === "POST" && r.url().includes("/api/me/uploads"),
+  );
+  await one.locator('input[type="file"]:not([accept])').setInputFiles({
+    name: "waiting.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Never sent"),
+  });
+  const { uploadId } = await (await answered).json();
+  await sessionRow(page, second).click();
+  await expect(one).not.toBeVisible();
+  const dropped = socket.nextCall(
+    (call) => call.method === "DELETE" && call.path.endsWith(`/api/me/uploads/${uploadId}`),
+  );
+  await expect(await page.request.delete("/api/sessions/" + first.slice(5))).toBeOK();
+  await dropped;
+  await expect(sessionRow(page, first)).toHaveCount(0);
 });
 
 for (const width of [1280, 375]) {

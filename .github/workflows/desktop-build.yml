@@ -167,7 +167,9 @@ jobs:
           D="$(date -u +%Y-%m-%d)"
           V="$V" D="$D" GITHUB_SHA="$(git rev-parse HEAD)" node -e '
             const fs = require("fs");
-            const p = "packages/core/src/index.ts";
+            const v = "packages/core/src/internal/version.ts";
+            const p = fs.existsSync(v) && /export const VERSION = "/.test(fs.readFileSync(v, "utf8"))
+              ? v : "packages/core/src/index.ts";
             let s = fs.readFileSync(p, "utf8");
             if (!/export const VERSION = "/.test(s)) throw new Error("VERSION const not found");
             s = s.replace(/export const VERSION = "[^"]*"/, `export const VERSION = "${process.env.V}"`);

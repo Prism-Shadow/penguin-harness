@@ -27,4 +27,3 @@ export {
 export type { EncodeStep, ImageQuality } from "./image-plan";
 export { Limiter } from "./limiter";
 export { StageError } from "./stage-upload";
-export { forgetKeptFiles, keepFiles, sessionFilesDraft } from "./kept-files";

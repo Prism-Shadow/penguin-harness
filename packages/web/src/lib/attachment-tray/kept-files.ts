@@ -19,7 +19,7 @@
  */
 import { INSTALL_ID_KEY } from "../install-scope";
 import { idbKeptStore } from "./kept-files-idb";
-import type { AttachmentTray, KeptClip, TrayItem } from "./tray";
+import { UPLOAD_KEPT_MS, type AttachmentTray, type KeptClip, type TrayItem } from "./tray";
 import type { UploadKind } from "./stage-upload";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -30,8 +30,6 @@ export const KEPT_MAX_BYTES = 512 * 1024 * 1024;
 export const KEPT_MAX_AGE_MS = 30 * DAY_MS;
 /** How long its name is. */
 const NAME_MAX_AGE_MS = 180 * DAY_MS;
-/** An upload younger than this is named again as it is: half of what the server keeps one for. */
-export const UPLOAD_REUSE_MS = DAY_MS / 2;
 
 /** One kept attachment. */
 export interface KeptFile {
@@ -52,7 +50,7 @@ export interface KeptFile {
   /** What is sent: the bytes, or the URL a recalled message came back with. Both null: only the name is left. */
   blob: Blob | null;
   url: string | null;
-  upload: { server: string | null; uploadId: string; at: number } | null;
+  upload: TrayItem["upload"];
 }
 
 /** Where the rows are (kept-files-idb.ts); a fake in tests. */
@@ -92,10 +90,7 @@ export class KeptFiles {
   /** Drafts whose rows are still being read back. */
   readonly #reading = new WeakSet<TrayKeep>();
 
-  constructor(
-    private readonly store: KeptStore,
-    private readonly now: () => number = Date.now,
-  ) {}
+  constructor(private readonly store: KeptStore) {}
 
   /**
    * Keeps what `tray` holds under `draft` from now on. An empty tray new to this gets what the
@@ -129,7 +124,7 @@ export class KeptFiles {
         .filter((row) => !written.has(row.id))
         .map((row) => ({
           ...row,
-          upload: row.upload && this.now() - row.upload.at < UPLOAD_REUSE_MS ? row.upload : null,
+          upload: row.upload && Date.now() - row.upload.at < UPLOAD_KEPT_MS ? row.upload : null,
         }));
       for (const { id, keptAt, blob, url, upload } of kept) {
         written.set(id, { keptAt, blob, url, uploadId: upload?.uploadId ?? null });
@@ -153,14 +148,13 @@ export class KeptFiles {
       if (item.error?.reason === "unreadable" || item.error?.reason === "heic") return;
       gone.delete(item.id);
       const before = written.get(item.id);
-      const { blob, url } = item;
-      const uploadId = item.upload?.uploadId ?? null;
+      const { blob, url, upload } = item;
+      const uploadId = upload?.uploadId ?? null;
       if (before && before.blob === blob && before.url === url && before.uploadId === uploadId) {
         return;
       }
-      const keptAt = before?.keptAt ?? this.now();
+      const keptAt = before?.keptAt ?? Date.now();
       written.set(item.id, { keptAt, blob, url, uploadId });
-      const upload = item.upload && { ...item.upload, at: this.now() };
       if (before && before.blob === blob && before.url === url) {
         void this.store.change([item.id], { upload }).catch(() => {});
         return;
@@ -210,26 +204,15 @@ export class KeptFiles {
     );
   }
 
-  /** Drops a draft that was sent, discarded, or whose conversation was deleted. */
-  async forget(draft: string): Promise<void> {
-    await this.store.remove((await this.store.ofDraft(draft)).map((row) => row.id));
-  }
-
-  /** Drops what the composer of a deleted conversation had, whoever wrote there. */
-  async forgetSession(sessionId: string): Promise<void> {
-    const drafts = `,"session",${JSON.stringify(sessionId)}]`;
-    const gone = (await this.store.all()).filter((row) => row.draft.endsWith(drafts));
-    if (gone.length > 0) await this.store.remove(gone.map((row) => row.id));
-  }
-
-  /** Drops everything: the person signs out of this browser. */
-  async forgetAll(): Promise<void> {
-    await this.store.remove((await this.store.all()).map((row) => row.id));
+  /** Drops the drafts that were discarded, whose conversation was deleted, or, at sign-out, all. */
+  async forget(gone: (draft: string) => boolean): Promise<void> {
+    const rows = (await this.store.all()).filter((row) => gone(row.draft));
+    if (rows.length > 0) await this.store.remove(rows.map((row) => row.id));
   }
 
   /** Keeps within the limits on age and size. */
   async sweep(): Promise<void> {
-    const now = this.now();
+    const now = Date.now();
     const install = installId();
     const gone: string[] = [];
     const nameOnly: string[] = [];
@@ -259,20 +242,10 @@ export function keepFiles(tray: AttachmentTray, draft: string): void {
 export function moveKeptFiles(from: string, to: string): void {
   browserFiles.move(from, to).catch(ignored);
 }
-export function forgetKeptFiles(draft: string): void {
-  browserFiles.forget(draft).catch(ignored);
-}
-export function forgetSessionFiles(sessionId: string): void {
-  browserFiles.forgetSession(sessionId).catch(ignored);
-}
-export function forgetAllKeptFiles(): void {
-  browserFiles.forgetAll().catch(ignored);
+export function forgetKeptFiles(gone: (draft: string) => boolean): void {
+  browserFiles.forget(gone).catch(ignored);
 }
 /** Once per page: the limits, also for drafts nobody opens. */
 export function sweepKeptFiles(): void {
   browserFiles.sweep().catch(ignored);
 }
-
-/** The draft of a conversation's composer, as its files are kept under. */
-export const sessionFilesDraft = (userId: string, sessionId: string): string =>
-  JSON.stringify([userId, "session", sessionId]);

@@ -80,7 +80,6 @@ import { probeSession } from "../api/session-probe";
 import { openMachineEvents, openUserEvents } from "../api/sse";
 import { publishMachinesChanged, useMachines } from "./machines";
 import type { UserEventHandler } from "./user-events";
-import { forgetSessionFiles } from "../lib/attachment-tray/kept-files";
 import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "../lib/workbench-tabs";
 import { publishUserEvent } from "../lib/amsp/user-events";
 import { mergeCounts, mostRecentFirst } from "../lib/session-merge";
@@ -100,6 +99,7 @@ import {
   subscribeMachineAgentsChanged,
 } from "../lib/machine-agent-lists";
 import { setTerminalMachines } from "../lib/terminal-machines";
+import { forgetSessionUploads } from "../lib/draft-uploads";
 import { noteLocalShown, useLocalShown } from "../lib/local-first";
 import { machineIdOf } from "../lib/workspace-machines";
 import {
@@ -799,6 +799,7 @@ export function createSessionsStore() {
         gen += 1;
         if (reloadsInFlight > 0) fetchUnheld = true;
       }
+      gone.forEach(forgetSessionUploads);
       set({
         sessions: rows,
         ...(gone.length > 0
@@ -1457,6 +1458,7 @@ export function createSessionsStore() {
         gen += 1;
         const row = get().sessions.find((s) => s.sessionId === sessionId);
         if (row) adjustCount(row, sessionCategory(row), -1);
+        forgetSessionUploads(sessionId);
         // Tombstone BEFORE pruning the list, in the same update: consumers re-render on the
         // pruned list, and any of them that reacts to the row's disappearance (the chat
         // page's deep-link lookup) must already be able to see that the id is dead rather
@@ -1693,8 +1695,6 @@ export function applyUserEvent(
   // action echoed back, another tab's, or one of the archive page's batches (one event per
   // Session). The store gathers them and applies a batch as one update.
   if (ev.type === "session_archived" || ev.type === "session_deleted") {
-    // Deleted wherever it was: in a list, on its archived page, one of a group in Settings.
-    if (ev.type === "session_deleted") forgetSessionFiles(ev.sessionId);
     store.getState().noteListingChange(
       ev.type === "session_deleted"
         ? { kind: "deleted", sessionId: ev.sessionId, projectId: ev.projectId }

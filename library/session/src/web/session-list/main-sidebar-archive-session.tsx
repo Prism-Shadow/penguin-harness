@@ -2,11 +2,9 @@ import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
   api,
   failureNode,
-  forgetKeptFiles,
   forgetSession,
   removeFromSessionOrder,
   saveSessionOrder,
-  sessionFilesDraft,
   showDeletionLeftovers,
   toastApiError,
   usePageWorkspace,
@@ -100,10 +98,7 @@ export function useMainSidebarArchiveSession(scope: ReturnType<typeof useMainSid
       // lanes, so scheduling tricks here cannot be relied on to sequence them.
       remove(target.sessionId);
       // The session is gone, so clear its input draft too (no orphaned keys left in localStorage; keys are scoped per user, #68).
-      if (user) {
-        clearDraft(sessionDraftKey(user.userId, target.sessionId));
-        forgetKeptFiles(sessionFilesDraft(user.userId, target.sessionId));
-      }
+      if (user) clearDraft(sessionDraftKey(user.userId, target.sessionId));
       // Prune its pin and manual-order entry as well (both helpers return the same
       // reference when the id wasn't present — the write is skipped then).
       const prunedPins = removePinnedSession(pinnedSessions, target.sessionId);
