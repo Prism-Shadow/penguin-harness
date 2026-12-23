@@ -372,7 +372,7 @@ Adding:
 
 A catalog correction to a model the Project already has, such as a new price or context window, therefore reaches it only through **Restore defaults** or by editing the model.
 
-**Restore defaults**, beside **Add new models** and always available to the owner, gives the Project the model configuration a new Project gets and keeps only the API keys. It asks for confirmation first and cannot be undone.
+**Restore defaults**, beside **Add new models** and always available to the owner, gives the Project the model configuration a new Project gets and keeps only the API keys. A model that is not built in is deleted along with its key, unless the key can become its built-in group's without any working model switching to it. It asks for confirmation first and cannot be undone.
 
 - The models become the catalog's presets in catalog order, with the catalog's context window, prices, vision flag, protocol and endpoint. Display names, **Max output tokens** and fast mode you set are cleared, and presets you deleted come back.
 - Every model that is not a preset is deleted: the models you added, in any group, and those an earlier version added that the catalog has since dropped, retired rows included. Groups you created are deleted with their settings and key.

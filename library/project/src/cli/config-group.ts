@@ -75,10 +75,13 @@ export function apiKeyScopeFor(
 /**
  * What a key newly stored on `provider`'s group switches over among its other models, one sentence
  * each: the ones that ran on a key from this shell's environment, and the ones used without a key.
- * `before` is the config the key was not in yet, `except` the model the command named.
+ * `before` is the config as the command found it, `after` as it left it (the same command may
+ * have moved the group's base URL, and with it which models the key reaches), `except` the model
+ * the command named.
  */
 export function groupKeySwitchLines(
   before: ProjectConfig,
+  after: ProjectConfig,
   provider: string,
   except: string | undefined,
   t: ConfigMessages,
@@ -95,6 +98,7 @@ export function groupKeySwitchLines(
       })),
     providerConnectionShape(before.providers?.[provider]),
     (variable) => (process.env[variable] ?? "").trim() !== "",
+    providerConnectionShape(after.providers?.[provider]),
   );
   return [
     ...env.map(({ variable, models }) => t.apiKeyReplacesEnv(models, variable)),
@@ -250,7 +254,7 @@ export async function addGroupConnection(
   ).length;
   process.stdout.write(`${t.providerSaved(group, overriding)}\n`);
   if (typeof patch.api_key === "string") {
-    for (const line of groupKeySwitchLines(before, group, undefined, t)) {
+    for (const line of groupKeySwitchLines(before, cfg, group, undefined, t)) {
       process.stdout.write(`${line}\n`);
     }
   }

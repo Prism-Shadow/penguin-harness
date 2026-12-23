@@ -122,16 +122,8 @@ function reachesTooFar({ provider, apiKey, group, keyed, keyless }: MoveFacts, e
   });
 }
 
-/**
- * The moves `table` calls for, by the module's rule; the table is not changed. The caller
- * deletes the rows from index `staying` on next: a key that only such rows hold moves even where a
- * row without a key would change to it, because it would be deleted with them otherwise.
- */
-export function planProviderKeyMoves(
-  table: RawTable,
-  env: Env,
-  staying = Infinity,
-): ProviderKeyMove[] {
+/** The moves `table` calls for, by the module's rule; the table is not changed. */
+export function planProviderKeyMoves(table: RawTable, env: Env): ProviderKeyMove[] {
   const models: unknown[] = Array.isArray(table.models) ? table.models : [];
   const providers = isTable(table.providers) ? table.providers : {};
   const groups = new Map<string, number[]>();
@@ -152,10 +144,7 @@ export function planProviderKeyMoves(
     if (apiKey === undefined || rows.some((i) => rowAt(i).api_key !== apiKey)) continue;
     const keyless = reached.filter((i) => !rows.includes(i));
     const keyed = rows.map(rowAt);
-    if (
-      rows.some((i) => i < staying) &&
-      reachesTooFar({ provider, apiKey, group, keyed, keyless: keyless.map(rowAt) }, env)
-    ) {
+    if (reachesTooFar({ provider, apiKey, group, keyed, keyless: keyless.map(rowAt) }, env)) {
       continue;
     }
     const createdAt = latestTimestamp(rows.map((i) => rowAt(i).created_at));

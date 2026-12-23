@@ -31,7 +31,7 @@ A new API key is stored once, on the model's group (`[providers.<id>]` in `.proj
 ## Existing keys
 
 - Keys that sit on single models move to their group once, when all of them are the same. See [backward compatibility](2026-12-22-backward-compatibility.md).
-- **Restore defaults** follows the same rule: a model on another host keeps its key and no longer stops the others' key from moving, and a model that uses a key from the environment, or none, is not switched to another. A key that only a deleted model had still moves to the group.
+- **Restore defaults** follows the same rule: a model on another host keeps its key and no longer stops the others' key from moving, and a model that uses a key from the environment, or none, is not switched to another. That holds for the key of a deleted model too: it moves to the group only under this rule, and is deleted with its model otherwise. The confirmation says so.
 - Restoring a backup over a Project keeps the group keys entered here, also when the backup holds no connection for that group.
 
 ## SDK

@@ -179,17 +179,19 @@ export interface GroupKeySwitches {
  * The models a key newly stored on their group would switch over: the ones that work today
  * without a key in the file, on the environment's key or on a server that asks for none, and that
  * the group's key reaches (groupKeyReaches). A model that has a key, or that no request goes
- * through for now, is not one. `envHolds` says whether a variable is set where the models run.
+ * through for now, is not one. `envHolds` says whether a variable is set where the models run;
+ * `groupAfter` is the group once the key is stored, when the same change moves its base URL too.
  */
 export function groupKeySwitches(
   rows: readonly (ModelCredentialShape & { apiKey?: string | undefined })[],
   group: ProviderConnectionShape | undefined,
   envHolds: (variable: string) => boolean,
+  groupAfter: ProviderConnectionShape | undefined = group,
 ): GroupKeySwitches {
   const env = new Map<string, number>();
   let keyless = 0;
   for (const row of rows) {
-    if (!groupKeyReaches(row.baseUrl, group?.baseUrl)) continue;
+    if (!groupKeyReaches(row.baseUrl, groupAfter?.baseUrl)) continue;
     if (effectiveConnection(row, group).apiKey !== undefined) continue;
     const variable = modelEnvironment(row, group).apiKeyEnv;
     if (variable !== undefined && envHolds(variable)) {

@@ -329,7 +329,7 @@ describe("the provider-key migration of a Project", () => {
     expect(keysInUse(await read())).toMatchObject({ ...before, "deepseek/deepseek-v4-pro": KEY });
   });
 
-  it("holds for Restore defaults, which still saves a key only a model it deletes holds", async () => {
+  it("holds for Restore defaults, for the key of a model it deletes as well", async () => {
     vi.stubEnv("DEEPSEEK_API_KEY", OTHER);
     const restored = async (...rows: string[]) => {
       await write(file(...rows));
@@ -343,9 +343,12 @@ describe("the provider-key migration of a Project", () => {
         row("deepseek", "deepseek-v4-pro"),
       ),
     ).toMatchObject({ "deepseek/deepseek-flash": KEY, "deepseek/deepseek-v4-pro": undefined });
-    expect(await restored(row("deepseek", "my-own-model", `api_key = "${KEY}"`))).toMatchObject({
-      "deepseek/deepseek-flash": KEY,
-    });
+    // The other models run on the environment's key: they stay on it, and the key goes with its model.
+    const only = row("deepseek", "my-own-model", `api_key = "${KEY}"`);
+    expect(await restored(only)).toMatchObject({ "deepseek/deepseek-flash": undefined });
+    // With none in the environment the key becomes the group's.
+    vi.stubEnv("DEEPSEEK_API_KEY", "");
+    expect(await restored(only)).toMatchObject({ "deepseek/deepseek-flash": KEY });
   });
 
   it("keeps a save made while it runs, and moves the keys that save holds", async () => {

@@ -235,7 +235,7 @@ export function registerConfigModelCommand(model: Command, t: ConfigMessages): v
       if (keyScope === "provider") {
         for (const line of [
           t.apiKeyOnProvider(provider),
-          ...groupKeySwitchLines(before, provider, modelId, t),
+          ...groupKeySwitchLines(before, cfg, provider, modelId, t),
         ]) {
           process.stdout.write(`${line}\n`);
         }

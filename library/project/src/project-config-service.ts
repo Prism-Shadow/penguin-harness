@@ -681,8 +681,9 @@ function sharedPlatformValue(
 /**
  * "Restore defaults"' last step: a key held on a built-in group's rows moves to the group when the
  * rule says it belongs there (provider-keys.ts), against the group's restored base URL. `deleted`
- * are the rows about to go: a key they share with the kept rows, or that only they hold, reaches
- * the group before they do. Returns new tables and the kept rows, in order; the inputs are not
+ * are the rows about to go: a key they share with the kept rows, or that only they hold, takes part
+ * like any other, and goes with them where the rule leaves it on its row. One without a key has
+ * nothing to move or to lose. Returns new tables and the kept rows, in order; the inputs are not
  * changed.
  */
 function relocateSharedKeys(
@@ -692,11 +693,13 @@ function relocateSharedKeys(
 ): { providers: RawTable; models: RawTable[] } {
   const next = {
     providers: { ...providers },
-    models: [...kept, ...deleted].map((row) => ({ ...row })),
+    models: [...kept, ...deleted.filter((row) => storedKey(row) !== undefined)].map((row) => ({
+      ...row,
+    })),
   };
   applyProviderKeyMoves(
     next,
-    planProviderKeyMoves(next, process.env, kept.length).filter(
+    planProviderKeyMoves(next, process.env).filter(
       ({ provider }) => providerInfo(provider) !== undefined,
     ),
   );
@@ -2881,8 +2884,9 @@ export class ProjectConfigService implements ProjectConfigStore {
    *   the same row, if that row is a preset. Then relocateSharedKeys runs over every row the
    *   file held, the deleted ones included, so a key a deleted row of a built-in group shares
    *   with the group's other keyed rows (or holds alone) moves to the group rather than going
-   *   with the row. Keys on a user-defined group, on the user's models in custom or in a
-   *   user-defined group, and differing keys on deleted rows go with them.
+   *   with the row, where the rule of provider-keys.ts allows it: a key that would switch a row
+   *   off the environment's key, say, goes with its row. So do keys on a user-defined group, on
+   *   the user's models in custom or in a user-defined group, and differing keys on deleted rows.
    *
    * Returns the models view with `added` (presets the file lacked) and `restored` (preset
    * rows the file held that changed; 0 for `add`). Nothing is written when nothing changes.

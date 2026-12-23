@@ -10,7 +10,8 @@
  * `model add --model-id … --api-key` stores the key on the group and says so; it stays on the model
  * when that already has its own, when the group holds another key, or when the group's key would not
  * reach the model. `--api-key-scope` names the place, and is refused where it cannot be followed.
- * A key new on a group says how many of its models ran on an environment key, or on none, until then.
+ * A key new on a group says how many of its models ran on an environment key, or on none, until
+ * then, counting the models it reaches after the command.
  * The `--clear-*` flags clear a model's own value too. `model list` prints the groups' tables,
  * then what each model is used with, read from the file alone: a group value marked
  * `(provider)`, nothing from the catalog, and the group key only where it reaches the model.
@@ -21,7 +22,11 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
 import { parse as parseToml } from "smol-toml";
-import { DEFAULT_PROJECT_ID, projectConfigPath } from "@prismshadow/penguin-core";
+import {
+  DEFAULT_PROJECT_ID,
+  projectConfigPath,
+  renderProjectConfigToml,
+} from "@prismshadow/penguin-core";
 import { registerConfigCommand } from "../src/cli/config.js";
 import { configEn, type ConfigMessages } from "../src/cli/config.messages.js";
 import { seedProject } from "./seeded-project.js";
@@ -197,6 +202,169 @@ describe("penguin config model add without --model-id: the group's connection", 
     }
     const vllm = await run(["add", "--provider", "vllm", "--api-key", "vllm-invented-key-0003"]);
     expect(vllm.out).toMatch(/\d+ models that were used without a key now send this one/);
+  });
+
+  /**
+   * One command that sets the group's key and base URL together: the models the key reaches are
+   * the ones the new base URL makes reachable, whatever they were before it.
+   */
+  describe("counts the models a key switches once the same command has moved the base URL", () => {
+    const VLLM = "openai-chat-vllm-adapter";
+    const DEEPSEEK = "https://api.deepseek.com";
+    const PROXY = "https://proxy.invalid/v1";
+    const LAB = "https://lab.invalid/v1";
+    const LOCAL = "http://127.0.0.1:25752/v1";
+    const BOX = "http://10.0.0.5:8000/v1";
+    const OWN = "sk-row-invented-0002";
+    interface Case {
+      what: string;
+      provider: string;
+      moveTo: string;
+      group?: { base_url?: string; client_type?: string };
+      models: { model_id: string; base_url?: string; client_type?: string; api_key?: string }[];
+      env: string[];
+      /** How many stop using each variable, and how many were used without a key. */
+      says: Record<string, number>;
+    }
+    const cases: Case[] = [
+      {
+        what: "a model on the client's default host, written out",
+        provider: "deepseek",
+        moveTo: DEEPSEEK,
+        models: [
+          { model_id: "deepseek-flash" },
+          { model_id: "deepseek-v4-pro" },
+          { model_id: "deepseek-search", base_url: PROXY },
+          { model_id: "deepseek-old", base_url: DEEPSEEK },
+        ],
+        env: ["DEEPSEEK_API_KEY"],
+        says: { DEEPSEEK_API_KEY: 3 },
+      },
+      {
+        what: "the same, all but one following the group",
+        provider: "deepseek",
+        moveTo: DEEPSEEK,
+        models: [
+          { model_id: "deepseek-flash" },
+          { model_id: "deepseek-v4-pro" },
+          { model_id: "deepseek-search", base_url: DEEPSEEK },
+          { model_id: "deepseek-old" },
+        ],
+        env: ["DEEPSEEK_API_KEY"],
+        says: { DEEPSEEK_API_KEY: 4 },
+      },
+      {
+        what: "the same, beside models with keys of their own",
+        provider: "deepseek",
+        moveTo: DEEPSEEK,
+        models: [
+          { model_id: "deepseek-flash", api_key: OWN },
+          { model_id: "deepseek-v4-pro", api_key: OWN },
+          { model_id: "deepseek-search" },
+          { model_id: "deepseek-old", base_url: DEEPSEEK },
+        ],
+        env: ["DEEPSEEK_API_KEY"],
+        says: { DEEPSEEK_API_KEY: 2 },
+      },
+      {
+        what: "the same, beside models that stay on another host",
+        provider: "deepseek",
+        moveTo: DEEPSEEK,
+        models: [
+          { model_id: "deepseek-flash", base_url: DEEPSEEK },
+          { model_id: "deepseek-v4-pro" },
+          { model_id: "deepseek-search", base_url: PROXY },
+          { model_id: "deepseek-old", base_url: PROXY },
+        ],
+        env: ["DEEPSEEK_API_KEY"],
+        says: { DEEPSEEK_API_KEY: 2 },
+      },
+      {
+        what: "an open server the group moves to, and a model on a variable",
+        provider: "my-lab",
+        moveTo: LAB,
+        group: { client_type: "mmsp" },
+        models: [
+          { model_id: "claude-opus-5", base_url: LAB },
+          { model_id: "gpt-5.5", client_type: VLLM },
+          { model_id: "home", api_key: OWN },
+        ],
+        env: ["VLLM_API_KEY"],
+        says: { VLLM_API_KEY: 1, none: 1 },
+      },
+      {
+        what: "an open server the group leaves",
+        provider: "my-lab",
+        moveTo: LAB,
+        group: { base_url: LOCAL, client_type: VLLM },
+        models: [
+          { model_id: "claude-opus-5" },
+          { model_id: "gpt-5.5", base_url: LOCAL },
+          { model_id: "home" },
+        ],
+        env: [],
+        says: { none: 2 },
+      },
+      {
+        what: "an open server only one model was on",
+        provider: "my-lab",
+        moveTo: LOCAL,
+        models: [
+          { model_id: "claude-opus-5", base_url: LOCAL, client_type: "mmsp" },
+          { model_id: "gpt-5.5", base_url: LAB },
+          { model_id: "home", base_url: LOCAL },
+        ],
+        env: [],
+        says: { none: 1 },
+      },
+      {
+        what: "a vLLM server another model was on already",
+        provider: "vllm",
+        moveTo: BOX,
+        group: { base_url: "http://127.0.0.1:8000/v1", client_type: VLLM },
+        models: [
+          { model_id: "guarded", base_url: BOX },
+          { model_id: "open", api_key: OWN },
+          { model_id: "third", api_key: OWN },
+        ],
+        env: [],
+        says: { none: 1 },
+      },
+      {
+        what: "a vLLM server beside a model on the variable",
+        provider: "vllm",
+        moveTo: BOX,
+        models: [
+          { model_id: "guarded", client_type: VLLM },
+          { model_id: "open", base_url: BOX, client_type: VLLM },
+          { model_id: "third" },
+        ],
+        env: ["VLLM_API_KEY"],
+        says: { VLLM_API_KEY: 1, none: 1 },
+      },
+    ];
+    afterEach(() => void vi.unstubAllEnvs());
+
+    it.each(cases)("$what", async ({ provider, moveTo, group, models, env, says }) => {
+      for (const name of ["DEEPSEEK_API_KEY", "VLLM_API_KEY", "MMSP_API_KEY", "OPENAI_API_KEY"]) {
+        vi.stubEnv(name, env.includes(name) ? "sk-env-invented-0001" : "");
+      }
+      const table = {
+        providers: group === undefined ? {} : { [provider]: group },
+        models: models.map((m) => ({ provider, ...m })),
+      };
+      await fs.writeFile(configFile(), renderProjectConfigToml(table));
+      const key = ["--api-key", "sk-typed-invented-0003"];
+      const set = await run(["add", "--provider", provider, ...key, "--base-url", moveTo]);
+      expect(set.code).toBe(0);
+      const said: Record<string, number> = {};
+      for (const [, n, variable] of set.out.matchAll(/(\d+) models? that used (\S+) from the/g)) {
+        said[variable!] = Number(n);
+      }
+      const none = /(\d+) models? that (?:was|were) used without a key/.exec(set.out);
+      if (none !== null) said.none = Number(none[1]);
+      expect(said).toEqual(says);
+    });
   });
 
   it("keeps a key on a model the group's key would not reach, and refuses to put it on the group", async () => {

@@ -2755,7 +2755,7 @@ export const zh = {
     restoreDefaultsTitle: "恢复默认模型设置",
     /** The confirmation's body: what is kept, what is reset and deleted, and that it is final. */
     restoreDefaultsBody:
-      "只保留 API key，其他模型设置全部恢复为内置默认，你添加的模型和分组都会被删除。此操作不可撤销。",
+      "保留 API key，其他模型设置全部恢复为内置默认。非内置的模型和分组会连同它们的 key 一起删除；只有不会让其他已可用的模型改用它时，这样的 key 才会留作所属内置分组的密钥。此操作不可撤销。",
     restoredDefaults: "已恢复默认模型设置",
     /**
      * The header's "Create with AI" entry: the dialog's title and lead, the prompt box's

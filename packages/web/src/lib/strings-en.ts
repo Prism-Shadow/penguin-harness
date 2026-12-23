@@ -2600,7 +2600,7 @@ export const en: Strings = {
     restoreDefaults: "Restore defaults",
     restoreDefaultsTitle: "Restore default model settings",
     restoreDefaultsBody:
-      "Only API keys are kept. Every other model setting returns to the built-in defaults, and the models and groups you added are deleted. This cannot be undone.",
+      "API keys are kept, and every other model setting returns to the built-in defaults. Models and groups that are not built in are deleted along with their keys; such a key stays, as the key of its built-in group, only if no other working model would switch to it. This cannot be undone.",
     restoredDefaults: "Model settings restored to defaults",
     aiAddTitle: "Add a model group with AI",
     aiAddIntro:
