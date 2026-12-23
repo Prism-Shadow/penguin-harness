@@ -358,7 +358,8 @@ test("two toolbar toggles: an opened empty dock shows its start page; hiding kee
   // (measured once the reopening has settled, and again before anything could animate), and
   // only the dock's own toggle puts it away.
   await right.evaluate((el) =>
-    Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished)),
+    // One that something newer cut short has ended too.
+    Promise.allSettled(el.getAnimations({ subtree: true }).map((a) => a.finished)),
   );
   const width = (await right.boundingBox()).width;
   await toolTab(right, "trace").locator('xpath=../*[@data-slot="dock-tab-close"]').click();
