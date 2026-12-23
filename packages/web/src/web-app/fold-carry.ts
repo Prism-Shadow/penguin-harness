@@ -21,8 +21,8 @@ import { letGo, readColumns, regrid } from "./fold-grid";
 
 /** Where every part stood. */
 export class Snapshot extends Map<HTMLElement, Place> {
-  /** What was out of the window. */
-  readonly away = new Set<HTMLElement>();
+  /** What was out of the window, and where: nothing in it is told. */
+  readonly away = new Map<HTMLElement, Place>();
   /** The transcripts that were read to their end. */
   readonly atEnd: HTMLElement[] = [];
   /** The titles that find their place by the fold's rules, and where their room ended. */
@@ -134,7 +134,7 @@ export function snapshot(shell: HTMLElement): Snapshot {
     const at = placeOf(el);
     if (unseen(at)) return;
     if (at.width > 0 || at.height > 0) {
-      if (outside(at)) return void places.away.add(el);
+      if (outside(at)) return void places.away.set(el, at);
     } else if (getComputedStyle(el).display !== "contents") return;
     places.set(el, at);
     for (const part of partsOf(el)) read(part);
@@ -245,7 +245,14 @@ function compare(
     height > innerHeight * TALL && !resized.has(el) && !painted(getComputedStyle(el));
   // Lines that wrap to fewer bring in what was past the window's edge: it comes along with the part
   // over or under it. `parts` is told nearest first, `up` if they stand above that part.
-  const bring = (parts: HTMLElement[], by: HTMLElement, x: number, y: number, up: boolean) => {
+  const bring = (
+    parts: HTMLElement[],
+    by: HTMLElement,
+    x: number,
+    y: number,
+    up: boolean,
+    live: boolean,
+  ) => {
     if (parts.length === 0) return;
     const beside = placeOf(by);
     for (const el of parts) {
@@ -254,8 +261,15 @@ function compare(
       if (outside(now) || Math.abs(now.x - beside.x) > beside.width / 2) return;
       if (tall(el, now)) {
         const inside = [...partsOf(el)];
-        bring(up ? inside.reverse() : inside, by, x, y, up);
-      } else if (Math.abs(x) >= STILL || Math.abs(y) >= STILL) moves.push({ el, x, y });
+        bring(up ? inside.reverse() : inside, by, x, y, up, live);
+        continue;
+      }
+      // Its far side comes with the edge, as that of the card over it does.
+      const was = before.away.get(el);
+      if (live && was !== undefined && !resized.has(el) && Math.abs(now.width - was.width) >= STILL)
+        if (!el.matches(DRAWN) && painted(getComputedStyle(el)) && light(el))
+          resizes.push({ el, was: { ...was, height: now.height }, now });
+      if (Math.abs(x) >= STILL || Math.abs(y) >= STILL) moves.push({ el, x, y });
     }
   };
   const visit = (el: HTMLElement, x: number, y: number, live: boolean): Ends | null => {
@@ -321,16 +335,17 @@ function compare(
     if (inside) {
       let away: HTMLElement[] = [];
       let last = el;
+      const within = live && !el.matches(TRANSCRIPT) && !tables.has(el);
       for (const part of partsOf(el)) {
-        const found = visit(part, x, y, live && !el.matches(TRANSCRIPT) && !tables.has(el));
+        const found = visit(part, x, y, within);
         if (found !== null) {
-          bring(away.reverse(), part, found.first.x - x, found.first.y - y, true);
+          bring(away.reverse(), part, found.first.x - x, found.first.y - y, true, within);
           away = [];
           last = part;
           ends = { first: ends?.first ?? found.first, last: found.last };
         } else if (before.away.has(part)) away.push(part);
       }
-      if (ends !== null) bring(away, last, ends.last.x - x, ends.last.y - y, false);
+      if (ends !== null) bring(away, last, ends.last.x - x, ends.last.y - y, false, within);
     }
     if ((cuts || stays) && !el.matches(ROW)) {
       const back = stays ? now.x - was.x : startNow - startWas;
