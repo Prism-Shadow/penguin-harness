@@ -148,6 +148,16 @@ test.describe("Shortcuts in a short Session", () => {
       await expect(notice).toBeVisible();
       const composer = chat.locator('[data-slot="composer"] textarea').first();
       await composer.fill("Keep this draft");
+      if (startHeight === 300) {
+        // The notice and the draft leave no room for the button. It steps aside, and is back once
+        // the notice is put away.
+        const ball = chat.locator(
+          '[data-slot="floating-ball-trigger"], [data-slot="floating-ball-handle"]',
+        );
+        await expect(ball.filter({ visible: true })).toHaveCount(0);
+        await chat.getByRole("button", { name: "Dismiss", exact: true }).tap();
+        await expect(notice).toHaveCount(0);
+      }
       const shortcuts = await shortcutsButton(chat);
       await shortcuts.tap();
       const list = page.getByTestId("dock-launcher-fan");
@@ -178,7 +188,7 @@ test.describe("Shortcuts in a short Session", () => {
       const box = await last.boundingBox();
       await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
       await expect(shortcuts).toBeHidden();
-      await expect(notice).toBeVisible();
+      if (startHeight === 1100) await expect(notice).toBeVisible();
       await expect(composer).toHaveValue("Keep this draft");
     });
   }
@@ -263,7 +273,8 @@ for (const lang of ["en", "zh"]) {
     const frame = page.locator('[data-workspace-page^="app:"][data-pane="right"] iframe').first();
     await expect(frame).toBeVisible();
     // The App's own page, not the empty one its frame begins with.
-    await expect(frame.contentFrame().getByRole("heading", { level: 1 })).toBeVisible();
+    const title = frame.contentFrame().getByRole("heading", { level: 1 });
+    await expect(title.filter({ visible: true }).first()).toBeVisible();
     const appBody = frame.contentFrame().locator("body");
     await appBody.evaluate((body) => {
       body.dataset.resizeCheck = "kept";
