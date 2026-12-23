@@ -187,7 +187,10 @@ function Player({ cases }: { cases: ReturnType<typeof recordedCases> }) {
           </Suspense>
         )}
         {recording?.acceptance && (
-          <p className="shrink-0 border-t border-gray-200 px-4 py-3 text-sm text-pretty text-gray-700 sm:px-6 dark:border-gray-800 dark:text-gray-300">
+          <p
+            // It is about the delivered result, so it appears with it; its space is kept from the start.
+            className={`shrink-0 border-t border-gray-200 px-4 py-3 text-sm text-pretty text-gray-700 sm:px-6 dark:border-gray-800 dark:text-gray-300 ${frame?.done ? "" : "invisible"}`}
+          >
             {T.acceptance(recording.acceptance.passed, recording.acceptance.total)}
           </p>
         )}

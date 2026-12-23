@@ -207,7 +207,7 @@ export const en: Strings = {
     title: "It upgrades only when it scores higher",
     subtitle: [
       "Turn on Self-Evolution Mode in a conversation and give the agent a real task.",
-      "It is scored, it improves, and it tries again.",
+      "The result is scored. If it loses points, the agent learns a lesson and starts over.",
     ],
     cases: {
       "refund-bot": { title: "Refund bot", scene: "An offline bot for refund fees" },

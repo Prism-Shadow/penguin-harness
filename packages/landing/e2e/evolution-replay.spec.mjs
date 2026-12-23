@@ -32,6 +32,9 @@ test("a run plays to its result by itself, and can be paused and replayed", asyn
   const section = await open(page);
   await expect(section.getByText("Write a refund bot")).toBeVisible();
   await expect(card(section)).toHaveCount(0);
+  // How the delivered bot did is not told before there is one.
+  const passed = section.getByText("passed 10 of 12 check conversations");
+  await expect(passed).toBeHidden();
   const height = await section.evaluate((node) => node.getBoundingClientRect().height);
 
   await section.getByRole("button", { name: "Pause" }).click();
@@ -46,6 +49,7 @@ test("a run plays to its result by itself, and can be paused and replayed", asyn
   const replay = section.getByRole("button", { name: "Replay" });
   await expect(replay).toBeVisible({ timeout: 20_000 });
   await expect(card(section)).toContainText("sample-lesson");
+  await expect(passed).toBeVisible();
   expect(await section.evaluate((node) => node.getBoundingClientRect().height)).toBe(height);
 
   await replay.click();

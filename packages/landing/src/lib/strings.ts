@@ -212,7 +212,10 @@ export const zh = {
    */
   evolution: {
     title: "考得更好，才升级",
-    subtitle: ["在对话里打开自进化模式，交给 Agent 一件真实的工作。", "它先打分，再改进，再重考。"],
+    subtitle: [
+      "在对话里打开自进化模式，交给 Agent 一件真实的工作。",
+      "做完先打分；丢了分，就总结经验，从头再做一遍。",
+    ],
     /** By case id. */
     cases: {
       "refund-bot": { title: "退票客服机器人", scene: "写一个离线机器人，算清退票费" },

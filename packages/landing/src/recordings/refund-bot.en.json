@@ -1,0 +1,70 @@
+{
+  "case": "refund-bot",
+  "lang": "en",
+  "model": "deepseek-flash",
+  "recordedAt": "2026-12-23T12:14:52.873Z",
+  "durationMs": 664960,
+  "outcome": "improved",
+  "checked": "The delivered bot, run on 12 prepared conversations the Agent never saw: 10/12 right in every reply",
+  "acceptance": {
+    "passed": 10,
+    "total": 12
+  },
+  "messages": [
+    {
+      "from": "user",
+      "at": 0,
+      "text": "Write a refund bot for a small regional train line: bot.py, offline, Python standard library only, 100 lines or fewer. Each line the traveler types gets one reply, and the bot remembers what was said before.\n\nThe refund fee depends on the time left before departure: free with 7 days or more; 10% of the fare with 48 hours or more but less than 7 days; 25% with 24 hours or more but less than 48 hours; 50% with less than 24 hours. Round each ticket's fee to the nearest 50 cents. When there is a fee, it is at least $5.\n\nTravelers write casually, change their minds, and ask about two tickets at once. Tell them the total fee and how much they get back. If something is missing, ask for it."
+    },
+    {
+      "from": "agent",
+      "at": 6742,
+      "text": "On it — building the refund bot now."
+    },
+    {
+      "from": "agent",
+      "at": 7174,
+      "text": "**How it will be scored**\n\n| Criterion | Points | Planned basis |\n| --- | --- | --- |\n| Fee by time left before departure | 40 | tests |\n| Fee rounding and minimum | 20 | tests |\n| Total fee and refund shown | 15 | tests |\n| Missing information requested | 10 | tests |\n| Multi-turn memory and casual input | 10 | tests |\n| Deliverable constraints (must hold) | 5 | judges |\n\nThe first result is on its way, in the background. You can keep talking to me meanwhile."
+    },
+    {
+      "from": "agent",
+      "at": 112198,
+      "text": "The trials it will be measured by are written. Two other subagents are working each one out again."
+    },
+    {
+      "from": "agent",
+      "at": 199912,
+      "text": "The first result is in. Two other subagents are checking it."
+    },
+    {
+      "from": "agent",
+      "at": 245689,
+      "text": "The review is done. The causes of the lost points are becoming a lesson."
+    },
+    {
+      "from": "agent",
+      "at": 349172,
+      "text": "The lesson is ready. New subagents are doing the task again with it, from the start."
+    },
+    {
+      "from": "agent",
+      "at": 363849,
+      "text": "Both versions are also doing another task of the same kind, as a check."
+    },
+    {
+      "from": "agent",
+      "at": 614433,
+      "text": "Two judges are scoring the results without knowing which version wrote them."
+    },
+    {
+      "from": "agent",
+      "at": 638450,
+      "text": "One subagent came back without a usable result. A new one is doing that part again."
+    },
+    {
+      "from": "agent",
+      "at": 664960,
+      "text": "I wrote the refund bot in `bot.py`. Run it with:\n\n    python3 bot.py\n\nType one message per line; every line gets one reply, and the bot remembers earlier lines. Press Ctrl-D (or Ctrl-Z then Enter on Windows) to finish.\n\nExample conversation:\n\n    What was the fare?                  <- I want a refund\n    $40\n    How much time is left before departure? (for example, 3 days or 20 hours)\n    20 hours\n    Total fee: $20.00. You get back: $20.00.\n\nWhat it understands:\n- Fares written with a currency marker: `$40`, `$22.50`, `40 dollars`, `40 bucks`, `40 usd`.\n- Time left written as hours, days, or weeks, in digits or simple words: `20 hours`, `3 days`, `2d`, `one week`, `48 hrs`.\n- Corrections and changes of mind: `actually 3 days not 20 hours`, `make the fare $50 instead of $40`, `$40 not $30`, `second ticket is 20 hours`. Only the mentioned field changes; the rest is kept. Saying `reset` or `start over` clears everything.\n- Multiple tickets in one line: `2 tickets, $40 each, 3 days left`, `3 tickets for $60 total, 3 days left` (the word `total` splits that fare across the tickets), or several pairs such as `2 tickets: $40 with 3 days left and $30 with 20 hours left`. `another ticket`, `add`, or `2 more tickets` start additional tickets.\n- Ticket counts are only taken from phrases like `2 tickets`, `two seats`, or `3 passengers`; a price before a ticket word (`$40 ticket`) is treated as a fare, not a count.\n\nFee rules used:\n- 7 days (168 hours) or more left: free.\n- 48 hours up to but not including 7 days: 10% of the fare.\n- 24 hours up to but not including 48 hours: 25%.\n- Less than 24 hours: 50%.\n- Each ticket's fee is rounded to the nearest 50 cents; a fee exactly halfway (for example $11.25) rounds up to the next 50 cents ($11.50). Whenever a fee applies it is at least $5. If no fee applies, the whole fare is refunded.\n\nThe reply gives each ticket's fee and refund when there is more than one ticket, then the total fee and the total amount you get back. If the fare or time left is missing, it asks for the first missing item: `What was the fare?` or `How much time is left before departure?` (with the ticket number when there is more than one).\n\n`bot.py` is 96 lines, runs offline, and uses only the Python standard library (`re` and `sys`). I tested it with scripted conversations covering corrections, multiple tickets, every time threshold, minimum fees, and rounding ties.\n\n**The Agent went from version 1 to version 2: done again with a new lesson, this task was scored higher.**\n\nOnly part of this was measured by running it: Fee by time left before departure, Fee rounding and minimum, Total fee and refund shown, Missing information requested, Multi-turn memory and casual input. The rest is the judges' opinion, so check it yourself before you rely on it: Deliverable constraints.\n\nThe lesson is saved as the Skill `rule-based-chat-bot-parsing`. New conversations use version 2 from now on; this one does after its context is next compacted.\n\n<Evolution\n  phase=\"done\"\n  outcome=\"improved\"\n  agent={{\"from\":1,\"to\":2}}\n  versions={[\"V1\",\"V2\"]}\n  scores={[{\"name\":\"Total\",\"values\":[82.6,92.5],\"max\":100,\"total\":true},{\"name\":\"Fee by time left before departure\",\"values\":[34.3,40],\"max\":40,\"measured\":true},{\"name\":\"Fee rounding and minimum\",\"values\":[15,20],\"max\":20,\"measured\":true},{\"name\":\"Total fee and refund shown\",\"values\":[15,7.5],\"max\":15,\"measured\":true},{\"name\":\"Missing information requested\",\"values\":[10,10],\"max\":10,\"measured\":true},{\"name\":\"Multi-turn memory and casual input\",\"values\":[3.3,10],\"max\":10,\"measured\":true},{\"name\":\"Deliverable constraints\",\"values\":[5,5],\"max\":5,\"judged\":true}]}\n  trials={{\"passed\":[16,19],\"total\":20}}\n  check={{\"name\":\"Holiday-cabin cancellation bot\",\"from\":33.3,\"to\":33.3,\"max\":100,\"kind\":\"sibling\"}}\n  causes={[\"A price written directly before the item noun is parsed as an item count and excluded from the fare, so the bot asks again for the price and multiplies the count.\",\"Correction lines that mention both a new and an old value (fare or time) are parsed as separate tickets instead of replacing the previous value, so remembered details are lost and requested again.\"]}\n  lesson={{\"kind\":\"skill\",\"name\":\"rule-based-chat-bot-parsing\",\"summary\":\"Learned to classify each number by its attached unit or currency before counting entities, to strip negated old values from correction lines, and to default follow-up lines to updating the remembered entity while testing exact conversations.\"}}\n/>\n\n<Button label=\"Add to the standard\" send=\"The standard missed: \" />\n\n<Button label=\"Undo this upgrade\" send=\"Undo this upgrade (v1 → v2, 20261223-121452-be3f2aae)\" anytime />"
+    }
+  ]
+}
