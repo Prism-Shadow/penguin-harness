@@ -33,6 +33,14 @@ export default defineConfig([
       "src/llm/context-limits.ts",
       // Hot-update kernel: zero-dependency subpath so web can bundle it directly.
       "src/kernel/index.ts",
+      // Minimal Node-only runtime defaults shared by CLI and server pre-bind paths.
+      "src/runtime-env.ts",
+      // Narrow Node-only plugin host / library discovery surface (shares singleton state with root).
+      "src/plugin/host.ts",
+      // Zero-SDK atomic file/stream replacement writer.
+      "src/internal/atomic-write.ts",
+      // Zero-import SDK version identity and User-Agent helper.
+      "src/internal/version.ts",
     ],
     format: ["esm"],
     target: "node24",

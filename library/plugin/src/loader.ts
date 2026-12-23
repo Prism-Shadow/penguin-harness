@@ -30,10 +30,10 @@ import {
   parsePluginTables,
   projectConfigPath,
   readPluginTable,
-} from "@prismshadow/penguin-core";
-import type { PluginDeclaration } from "@prismshadow/penguin-core";
+} from "@prismshadow/penguin-core/plugin-host";
+import type { PluginDeclaration } from "@prismshadow/penguin-core/plugin-host";
 import { findPackageJSON } from "node:module";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type {
@@ -159,6 +159,12 @@ export interface PluginBase {
    * the program from the builtin prefix and label it built in.
    */
   program?: true;
+  /**
+   * Flat directory layout (`<dir>/package.json` with `dependencies` + `<dir>/<pkg>/`, no nested
+   * `node_modules`) used where npm tarballs cannot ship nested `node_modules`. Requires exact
+   * declared package name, realpath containment, and an entry inside the package directory.
+   */
+  flat?: true;
 }
 
 /** A bare package name, scoped or not — never a subpath, a path, a URL or a version range. */
@@ -212,6 +218,48 @@ export async function committedAssetsDir(root: string): Promise<string | null> {
  * package (`node_modules` upward from the base): its directory, its manifest, and the base
  * that found it — or null. Nothing about the package is assumed: it is whatever npm put there.
  */
+function isInsideDir(root: string, candidate: string): boolean {
+  const rel = path.relative(root, candidate);
+  return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+}
+
+function resolveFlatPackage(
+  specifier: string,
+  base: PluginBase,
+): { dir: string; manifest: string; base: PluginBase } | null {
+  if (!PACKAGE_NAME.test(specifier)) return null;
+  let declared: unknown;
+  try {
+    declared = (JSON.parse(readFileSync(base.file, "utf8")) as { dependencies?: unknown })
+      .dependencies;
+  } catch {
+    return null;
+  }
+  if (
+    typeof declared !== "object" ||
+    declared === null ||
+    Array.isArray(declared) ||
+    typeof (declared as Record<string, unknown>)[specifier] !== "string"
+  ) {
+    return null;
+  }
+  const rootDir = path.dirname(base.file);
+  const pkgDir = path.resolve(rootDir, ...specifier.split("/"));
+  if (!existsSync(path.join(pkgDir, "package.json"))) return null;
+  let realRoot: string;
+  let realPkg: string;
+  try {
+    realRoot = realpathSync(rootDir);
+    realPkg = realpathSync(pkgDir);
+  } catch {
+    return null;
+  }
+  if (!isInsideDir(realRoot, realPkg)) return null;
+  const manifest = path.join(realPkg, "package.json");
+  if (packageNameOf(manifest) !== specifier) return null;
+  return { dir: realPkg, manifest, base };
+}
+
 export function resolvePluginPackage(
   specifier: string,
   bases: readonly PluginBase[],
@@ -221,6 +269,11 @@ export function resolvePluginPackage(
   // Windows drive letter is not read as a URL scheme.
   const lookup = path.isAbsolute(specifier) ? pathToFileURL(specifier).href : specifier;
   for (const base of bases) {
+    if (base.flat === true) {
+      const hit = resolveFlatPackage(specifier, base);
+      if (hit !== null) return hit;
+      continue;
+    }
     let manifest: string | undefined;
     try {
       manifest = findPackageJSON(lookup, base.file);
@@ -258,7 +311,19 @@ function resolvePlugin(
   if (found === null) return null;
   // core's rule: `exports["."]`, else `main`, else `index.js` (a package of content alone has none).
   const file = packageEntry(found.dir);
-  return file === null ? null : { file, base: found.base };
+  if (file === null) return null;
+  if (found.base.flat === true) {
+    if (!existsSync(file)) return null;
+    let realEntry: string;
+    try {
+      realEntry = realpathSync(file);
+    } catch {
+      return null;
+    }
+    if (!isInsideDir(found.dir, realEntry)) return null;
+    return { file: realEntry, base: found.base };
+  }
+  return { file, base: found.base };
 }
 
 /**
@@ -308,6 +373,7 @@ function entryStamp(file: string): number | null {
 async function importPlugin(
   specifier: string,
   bases: readonly PluginBase[],
+  strict = false,
 ): Promise<{ module: unknown; file: string | null; stamp: number | null }> {
   const resolved = resolvePlugin(specifier, bases);
   if (resolved !== null) {
@@ -317,6 +383,9 @@ async function importPlugin(
     const stamp = entryStamp(resolved.file);
     const url = pathToFileURL(resolved.file).href + (stamp === null ? "" : `?v=${stamp}`);
     return { module: await import(url), file: resolved.file, stamp };
+  }
+  if (strict) {
+    throw new Error(`cannot resolve '${specifier}' from the selected plugin base`);
   }
   return { module: await import(specifier), file: null, stamp: null };
 }
@@ -484,37 +553,28 @@ function asPlugin(module: unknown): Plugin | null {
  * be read or parsed contributes nothing (readProjectPluginList): the deployment comes up for
  * every other Project, and that one's list view reports the fault.
  */
-export async function loadPlugins(
-  root: string,
-  /**
-   * The assets of the version being booted, or undefined to read the COMMITTED one.
-   *
-   * The distinction is the difference between loading this push's plugins and the previous
-   * one's. A hot upgrade materializes its assets and publishes them BEFORE the new platform's
-   * create() runs, but commits `harness.json` only after that boot succeeds — so a create()
-   * that reads the committed pointer is reading the version it is replacing, and every push
-   * would ship plugins one version stale. Seen exactly that way: a corrected plugin arrived
-   * on a machine and the previous build's copy kept running until the NEXT push.
-   */
-  assetsDir?: string | null,
-  /**
-   * Entries an earlier App already imported, by specifier. Reused when the specifier still
-   * resolves to the FILE that entry came from, unchanged since — the objects then keep their
-   * identity across a swap, which is what the plugin host is parked for. A different file
-   * (a push moves the builtin plugins to a new assets directory) or a file rewritten in
-   * place (a package updated under `<root>/plugins`) means different code, and that is imported.
-   */
-  reuse: ReadonlyMap<string, LoadedPlugin> = new Map(),
-  /** This server's own machine id, which selects its `[plugins.<id>]` tables; null reads the shared tables alone. */
-  machineId: string | null = null,
+/**
+ * Loads an explicit list of plugin specifiers against `bases`, reusing unchanged entries from
+ * `reuse` and checking each plugin's generated `ifaces.json` and interface compatibility.
+ *
+ * Pure loading primitive shared by the optional Project-closure loader (`loadPlugins`) and the
+ * application root's explicit plugin list: caller controls which specifiers are requested,
+ * which bases are searched, and whether failures are skipped or fatal.
+ */
+export async function loadPluginSpecifiers(
+  specifiers: readonly string[],
+  bases: readonly PluginBase[],
+  options: {
+    assetsDir?: string | null;
+    reuse?: ReadonlyMap<string, LoadedPlugin>;
+    /** When true, refuse ambient `import(specifier)` fallback if `bases` does not resolve it. */
+    strict?: boolean;
+  } = {},
 ): Promise<PluginLoadResult> {
   const failed = new Map<string, string>();
-  const pushedAssets = assetsDir === undefined ? await committedAssetsDir(root) : assetsDir;
-  const bases = pluginBases(root, pushedAssets);
-  // The closure over this root's Projects, and nothing else. A plugin the BUILD ships is
-  // available without a download — that is what `builtin` means — but availability is not
-  // consent: it loads when a Project asks for it, like every other plugin.
-  const specifiers = await readPluginClosure(root, machineId);
+  const pushedAssets = options.assetsDir ?? null;
+  const reuse = options.reuse ?? new Map<string, LoadedPlugin>();
+  const strict = options.strict === true;
   const loaded: LoadedPlugin[] = [];
   for (const specifier of specifiers) {
     // Reused only when the SAME FILE is behind the name. A push writes the builtin plugins to
@@ -537,7 +597,7 @@ export async function loadPlugins(
       continue;
     }
     try {
-      const { module, file, stamp } = await importPlugin(specifier, bases);
+      const { module, file, stamp } = await importPlugin(specifier, bases, strict);
       const read = await readPackageTable(file);
       if (read === null) {
         failed.set(specifier, `no package.json above ${file}`);
@@ -586,6 +646,39 @@ export async function loadPlugins(
     }
   }
   return { loaded, failed };
+}
+
+export async function loadPlugins(
+  root: string,
+  /**
+   * The assets of the version being booted, or undefined to read the COMMITTED one.
+   *
+   * The distinction is the difference between loading this push's plugins and the previous
+   * one's. A hot upgrade materializes its assets and publishes them BEFORE the new platform's
+   * create() runs, but commits `harness.json` only after that boot succeeds — so a create()
+   * that reads the committed pointer is reading the version it is replacing, and every push
+   * would ship plugins one version stale. Seen exactly that way: a corrected plugin arrived
+   * on a machine and the previous build's copy kept running until the NEXT push.
+   */
+  assetsDir?: string | null,
+  /**
+   * Entries an earlier App already imported, by specifier. Reused when the specifier still
+   * resolves to the FILE that entry came from, unchanged since — the objects then keep their
+   * identity across a swap, which is what the plugin host is parked for. A different file
+   * (a push moves the builtin plugins to a new assets directory) or a file rewritten in
+   * place (a package updated under `<root>/plugins`) means different code, and that is imported.
+   */
+  reuse: ReadonlyMap<string, LoadedPlugin> = new Map(),
+  /** This server's own machine id, which selects its `[plugins.<id>]` tables; null reads the shared tables alone. */
+  machineId: string | null = null,
+): Promise<PluginLoadResult> {
+  const pushedAssets = assetsDir === undefined ? await committedAssetsDir(root) : assetsDir;
+  const bases = pluginBases(root, pushedAssets);
+  // The closure over this root's Projects, and nothing else. A plugin the BUILD ships is
+  // available without a download — that is what `builtin` means — but availability is not
+  // consent: it loads when a Project asks for it, like every other plugin.
+  const specifiers = await readPluginClosure(root, machineId);
+  return loadPluginSpecifiers(specifiers, bases, { assetsDir: pushedAssets, reuse });
 }
 
 /**

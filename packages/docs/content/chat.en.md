@@ -57,7 +57,7 @@ Press Enter to send, and Shift+Enter for a new line. In an empty composer, the u
 
 ### Attach images, audio and files
 
-- Paste an image or audio clip into the composer. A model with audio input can hear WAV and MP3 clips.
+- Paste images, audio clips or any other files into the composer. A model with audio input can hear WAV and MP3 clips.
 - Paste a very long text (more than 20,000 characters or 400 lines, such as a whole log) and it is attached as a text file named `pasted-<date>-<time>.txt` instead of filling the text box, so typing stays responsive; the model still reads all of it. In goal mode, which takes no file attachments, it is pasted as text.
 - In the + menu (**More input options**), select **Upload image** or **Upload file**.
 - In the + menu, select **Upload recording** just below **Upload file**. You can listen to the clip before sending it. While recording, the toolbar shows a cancel control and a level meter. Select the checkmark beside Send to finish or press Esc to cancel. The clip is a 16 kHz mono WAV named `recording-<hhmmss>.wav`, and recording stops by itself after 10 minutes. On a model without audio input the entry is disabled and says so.
@@ -424,6 +424,7 @@ Archived conversations are listed under [Settings › Archived chats](/settings#
 | Left / Right | Move the focused compaction threshold marker by 1,000 Tokens (10,000 with Shift) |
 | Ctrl+Alt+S | Open **Search chats** in the sidebar |
 | Ctrl+Alt+N | Start a new chat |
+| Ctrl+, | Open **Settings** (on a Mac, in the desktop app) |
 | Ctrl+F | Find in the conversation, or in the area that holds the focus |
 | Ctrl+Shift+F | Find in every area on screen |
 | Ctrl+Alt+1 | Show or hide the sidebar |
@@ -434,7 +435,7 @@ Archived conversations are listed under [Settings › Archived chats](/settings#
 | Ctrl+Alt+` | Close the focused terminal, after confirmation |
 | Ctrl+S | Save in the Files panel's editor or the handbook |
 
-On a Mac, ⌘ takes the place of Ctrl in Ctrl+S, Ctrl+F, Ctrl+Shift+F and in the Ctrl+Alt rows other than the terminal's (⌘S, ⌘F, ⌥⌘S); the three terminal keys use the Control key there too. Every row from Ctrl+Alt+S down is a default: change it under [System settings › Keyboard shortcuts](/settings#keyboard-shortcuts).
+On a Mac, ⌘ takes the place of Ctrl in Ctrl+S, Ctrl+F, Ctrl+Shift+F and in the Ctrl+Alt rows other than the terminal's (⌘S, ⌘F, ⌥⌘S); the three terminal keys use the Control key there too. Every row from Ctrl+Alt+S down is a default: change it under [System settings › Keyboard shortcuts](/settings#keyboard-shortcuts). In the macOS desktop app, the menu bar offers the same commands and shows the combinations you have set.
 
 ## Limits
 

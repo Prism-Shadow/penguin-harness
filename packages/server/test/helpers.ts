@@ -14,7 +14,13 @@ import { bootAppDeps, createApp } from "../src/app.js";
 import type { ServerBoot } from "../src/app.js";
 import type { ModuleTree, ModuleClass } from "@prismshadow/penguin-core/kernel";
 import type { DatabaseSync } from "node:sqlite";
-import type { ServerHmrHost } from "../src/hmr/platform.js";
+import { HmrHost } from "@prismshadow/penguin-hmr";
+import {
+  packagedPlatform,
+  platformImpl,
+  type PlatformApi,
+  type ServerHmrHost,
+} from "../src/hmr/platform.js";
 import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import type { AuthService } from "../src/auth/service.js";
@@ -65,7 +71,7 @@ import { wire } from "@prismshadow/penguin-core/kernel";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { FakeLinkSocket } from "./helpers/fake-link-socket.js";
 import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
-import type { Replacements, ShellFrames } from "../src/hmr/capabilities.js";
+import type { ReassemblyChange, Replacements, ShellFrames } from "../src/hmr/capabilities.js";
 import { ConsoleLog, SystemClock } from "../src/hmr/capabilities.js";
 import { hashPassword, ScryptHasher } from "@prismshadow/penguin-library-auth/password";
 import {
@@ -322,6 +328,7 @@ export function flattenForTests(boot: ServerBoot): TestDeps {
 }
 
 export interface TestApp {
+  reload(change?: ReassemblyChange): Promise<boolean>;
   app: Hono<AppEnv>;
   deps: TestDeps;
   /** The boot as the runtime holds it: `boot.tree` follows the App across swaps and re-assemblies, where `deps.tree` is the first generation's. */
@@ -394,6 +401,8 @@ export interface TestAppOptions {
   now?: () => Date;
   /** The plugins this app boots with (their modules and replacements), as the runtime would have loaded them. */
   plugins?: PluginHost;
+  /** Override the trusted `app-plugins/` directory (isolated, no ambient checkout fallback). */
+  appPluginsDir?: string;
   /**
    * Preinstall `rsi-workbench` on each new Project's default_agent, as production does. Off by
    * default: the host type-checks its workbench per Project (~1.1 s, ~415 MB RSS). TODO: a
@@ -584,9 +593,16 @@ async function bootTestApp(
   root: string,
   options: Omit<TestAppOptions, "beforeSeed" | "config" | "durableDatabase">,
 ): Promise<TestApp> {
-  const { plugins, assetsDir, preinstallRsiWorkbench, ...overrides } = options;
+  const { plugins, appPluginsDir, assetsDir, preinstallRsiWorkbench, ...overrides } = options;
   // Library-wide, so it also covers the Projects this app creates later.
   usePreinstallExclusions(preinstallRsiWorkbench === true ? [] : ["rsi-workbench"]);
+  let reload!: TestApp["reload"];
+  const impl: typeof platformImpl = {
+    create: (ctx, context, children) =>
+      platformImpl.create(ctx, context, children, (run) => {
+        reload = run;
+      }),
+  };
   let boot: ServerBoot | undefined;
   const replacements: Array<readonly [ModuleClass, object]> = [
     ...replacementsFor(
@@ -625,8 +641,17 @@ async function bootTestApp(
       ]);
     }
   }
+  const host = new HmrHost<PlatformApi>(config.root, { ...packagedPlatform, impl });
   try {
-    boot = await bootAppDeps(config, replacements, undefined, plugins);
+    boot = await bootAppDeps(
+      config,
+      replacements,
+      undefined,
+      plugins,
+      host,
+      undefined,
+      appPluginsDir,
+    );
     if (assetsDir !== undefined) {
       (flattenForTests(boot).hmr as { assetsDir(): string | null }).assetsDir = () => assetsDir;
     }
@@ -638,6 +663,7 @@ async function bootTestApp(
     // machines' look-over) reading a closed store, as unhandled rejections in whichever file
     // the worker runs next.
     if (boot !== undefined) disposeApp(flattenForTests(boot), config.root);
+    else host.dispose();
     throw error;
   }
   const deps = flattenForTests(boot);
@@ -657,6 +683,7 @@ async function bootTestApp(
     boot,
     root,
     adminPassword,
+    reload: (change) => reload(change),
     cleanup: async () => {
       disposeApp(deps, config.root);
       await removeTempRoot(root);

@@ -18,18 +18,30 @@ import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from "react";
  * the outer one. Pushed in mount order, so the top of the stack is the visually topmost layer.
  */
 const escLayers: symbol[] = [];
+const watchers = new Set<() => void>();
+
+/** Calls `watcher` as a layer opens or closes; returns its unsubscribe. */
+export function watchEscLayers(watcher: () => void): () => void {
+  watchers.add(watcher);
+  return () => {
+    watchers.delete(watcher);
+  };
+}
 
 /** Register an Escape-consuming layer (called when an overlay opens); pair with popEscLayer. */
 export function pushEscLayer(): symbol {
   const id = Symbol("esc-layer");
   escLayers.push(id);
+  for (const watcher of watchers) watcher();
   return id;
 }
 
 /** Remove a layer pushed by {@link pushEscLayer}; a layer already gone is a no-op. */
 export function popEscLayer(id: symbol): void {
   const i = escLayers.lastIndexOf(id);
-  if (i !== -1) escLayers.splice(i, 1);
+  if (i === -1) return;
+  escLayers.splice(i, 1);
+  for (const watcher of watchers) watcher();
 }
 
 /** Whether this layer is the topmost one — the only layer an Escape press may act on. */

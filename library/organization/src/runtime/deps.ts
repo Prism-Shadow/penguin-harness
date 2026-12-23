@@ -10,7 +10,6 @@ import type {
   SessionIndex,
 } from "@prismshadow/penguin-library-session";
 import type {
-  ServerEvent,
   Members,
   ProjectConfigStore,
   Projects,
@@ -19,7 +18,7 @@ import type {
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { MessagingChannel } from "@prismshadow/penguin-library-messaging/vocabulary";
-import type { OrgCache } from "../organization.js";
+import type { CompanyServerEvent, OrgCache } from "../organization.js";
 import type { OrgStore } from "../store.js";
 import type { ErrorSink } from "@prismshadow/penguin-library-observability";
 import type { SemanticIdKind, SemanticIdSuggestResponse } from "../types.js";
@@ -208,7 +207,7 @@ export interface OrgDeps {
   messagingChannel: (sessionId: string) => MessagingChannel | null;
   errors: ErrorSink;
   /** Company-mode notifications go to the Project's owner and members (app.ts binds the user channels). */
-  notifyProject: (projectId: string, event: ServerEvent) => void;
+  notifyProject: (projectId: string, event: CompanyServerEvent) => void;
   /** The admin master switch, read per pass so a change applies without a restart. */
   companyModeEnabled: () => boolean;
   now?: () => number;
@@ -216,7 +215,7 @@ export interface OrgDeps {
 }
 
 /** What company mode needs of the session runtime — declared at the consumer (Go style). */
-@Interface("@prismshadow/penguin-server#OrgRuns")
+@Interface()
 export abstract class OrgRuns {
   abstract statusOf(sessionId: string): SessionStatus;
   abstract startTask(
@@ -232,7 +231,7 @@ export abstract class OrgRuns {
   ): () => void;
 }
 
-@Interface("@prismshadow/penguin-server#OrgSessions")
+@Interface()
 export abstract class OrgSessions {
   abstract createSession(args: {
     projectId: string;
