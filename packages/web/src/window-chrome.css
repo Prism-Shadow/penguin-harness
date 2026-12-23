@@ -202,6 +202,9 @@
       0 0 0 1px var(--sidebar-border),
       0 0 0 200vmax var(--sidebar);
   }
+  .ui-shell[data-variant="flat"] .shell-card[data-recessed] {
+    background-color: color-mix(in oklab, var(--surface) 40%, transparent);
+  }
   .ui-shell[data-sidebar="none"] .shell-card {
     inset: var(--card-gap);
   }
