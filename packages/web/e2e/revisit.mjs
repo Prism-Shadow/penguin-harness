@@ -25,10 +25,8 @@ export async function openTwice(page, url, socket) {
   if (await drawer.isVisible()) await drawer.click();
   await center.click();
   await expect(page).toHaveURL(/\/apps$/);
-  // Back only once the conversation is put away: a page that has faded out is laid out a little
-  // longer, and until then it is still the first visit.
-  const laidOut = (boxes) => boxes.filter((box) => box.getClientRects().length > 0).length;
-  await expect.poll(() => page.locator('[data-slot="composer"]').evaluateAll(laidOut)).toBe(0);
+  // Back only once the conversation is off the screen: before that it is still the first visit.
+  await expect(page.locator('[data-slot="composer"]').filter({ visible: true })).toHaveCount(0);
   await page.goBack();
   await expect(page).toHaveURL(address);
 }
