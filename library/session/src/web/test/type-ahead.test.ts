@@ -26,6 +26,8 @@
  * - The stand-in has the keyboard at the click; where the box lies is read after the next frame.
  * - Given the person went elsewhere after the Enter, nothing is sent when they come back: the words
  *   are in the box.
+ * - Given the row of the conversation on screen is pressed right after another's, its own box has
+ *   the keyboard.
  * - The box of the page that was left gives the keyboard up. A field outside the pages, a dialog
  *   and a conversation that is on screen already keep it, and so does everything where the primary
  *   pointer is a finger.
@@ -37,6 +39,7 @@ import {
   endTyping,
   holdTyping,
   holdWords,
+  typeInto,
   useTypeAhead,
 } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
 import { mount, run, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -329,6 +332,23 @@ describe("typing on for a conversation that was asked for", () => {
     expect(rect).not.toHaveBeenCalled();
     await waitFor(() => standIn()!.style.left === "40px");
     expect(standIn()!.style.top).toBe("600px");
+  });
+
+  it("goes to the conversation on screen when its row is pressed right after another's", () => {
+    pointer(false);
+    document.body.innerHTML = `<div data-pane data-workspace-page="chat:${SESSION}"><div data-slot="composer"><textarea></textarea></div></div><button></button>`;
+    const box = document.querySelector("textarea")!;
+    const rowOf = document.querySelector("button")!;
+    vi.spyOn(rowOf, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    // With the keyboard on the row, and where a press leaves it with the other's stand-in.
+    typeInto("another");
+    rowOf.focus();
+    typeInto(SESSION);
+    expect(document.activeElement).toBe(box);
+    typeInto("another");
+    expect(document.activeElement).toBe(standIn());
+    typeInto(SESSION);
+    expect(document.activeElement).toBe(box);
   });
 
   it("takes the keyboard from nobody but the page that was left", () => {

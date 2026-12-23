@@ -34,6 +34,7 @@ import { flushSync } from "react-dom";
 import { hasEscLayers } from "@prismshadow/penguin-ui";
 import {
   COARSE_POINTER_QUERY,
+  isSessionLeft,
   kitLayerOpen,
   paletteLeaving,
   readPaste,
@@ -170,6 +171,8 @@ function isInUse(sessionId: string): boolean {
   if (paletteLeaving()) return false;
   if (hasEscLayers() || kitLayerOpen()) return true;
   const active = document.activeElement;
+  // One that stands in for another conversation: the person has gone on from that one.
+  if (active instanceof HTMLTextAreaElement && alongWith.has(active)) return false;
   if (focusHolder(active, document) !== "typing") return false;
   const page = active!.closest<HTMLElement>("[data-workspace-page]");
   return page === null || isPageOf(page, sessionId);
@@ -185,6 +188,27 @@ export function holdsKey({ key, metaKey, ctrlKey }: KeyboardEvent): boolean {
   return !metaKey && !ctrlKey && !(box.value === "" && PAGE_KEY.test(key));
 }
 
+/** The page of the conversation `sessionId`, when it takes the keyboard: on screen, and not left. */
+function pageOnScreen(sessionId: string): HTMLElement | undefined {
+  if (isSessionLeft(sessionId)) return undefined;
+  const pages = document.querySelectorAll<HTMLElement>("[data-pane]");
+  return [...pages].find((page) => isPageOf(page, sessionId));
+}
+
+/**
+ * Gives the keyboard to the conversation `sessionId`, whose row was pressed: to its own box when it
+ * is the one on screen, which another pressed just before may have been meant to replace, and until
+ * it is there to one that stands in ({@link holdWords}).
+ */
+export function typeInto(sessionId: string): void {
+  const page = pageOnScreen(sessionId);
+  if (page === undefined) return holdWords(sessionId);
+  if (window.matchMedia?.(COARSE_POINTER_QUERY).matches || isInUse(sessionId)) return;
+  page
+    .querySelector<HTMLElement>('[data-slot="composer"] textarea')
+    ?.focus({ preventScroll: true });
+}
+
 /**
  * Takes the keyboard for the conversation `sessionId`, which was asked for and is not on screen
  * yet, unless someone else has it or the primary pointer is a finger. Asked again while the
@@ -192,9 +216,7 @@ export function holdsKey({ key, metaKey, ctrlKey }: KeyboardEvent): boolean {
  */
 export function holdWords(sessionId: string): void {
   if (window.matchMedia?.(COARSE_POINTER_QUERY).matches) return;
-  for (const page of document.querySelectorAll<HTMLElement>("[data-pane]"))
-    if (isPageOf(page, sessionId)) return;
-  if (isInUse(sessionId)) return;
+  if (pageOnScreen(sessionId) !== undefined || isInUse(sessionId)) return;
   const box = held.get(sessionId) ?? standIn(sessionId);
   if (!box.isConnected) {
     const place = document.querySelector<HTMLTextAreaElement>(

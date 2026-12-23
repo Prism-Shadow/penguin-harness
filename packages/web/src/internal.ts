@@ -314,7 +314,7 @@ export {
   usePageArrival,
   usePaneFocus,
 } from "./lib/page-focus";
-export { goAhead, useIsPageLeft, usePageSession } from "./lib/page-asked";
+export { goAhead, isSessionLeft, useIsPageLeft, usePageSession } from "./lib/page-asked";
 export { PAGE_DRAG_TYPE, pageSessionId } from "./lib/page-layout";
 export type { OpenPage } from "./lib/page-layout";
 export * from "./lib/canvas-view";

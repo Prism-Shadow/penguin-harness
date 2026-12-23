@@ -35,7 +35,7 @@
  * - What is typed without a pause after New chat, or after a conversation was chosen in the search or
  *   clicked in the list, is in that one's box, every letter in order, and an Enter after it sends it
  *   there, once. A word being composed on the way is committed whole. The conversation that was left
- *   gets nothing.
+ *   gets nothing. After a click on another and at once one back, it is in the one gone back to.
  * - Opening the find bar in the middle of a long conversation and closing it again mounts every row
  *   and then the ones on screen: the reader stays at the rows they were reading on every frame.
  */
@@ -553,6 +553,39 @@ test("a message typed without a pause after a click in the list is sent there, w
     await expect(words).toHaveValue("");
     expect(await history(left)).not.toContain(message);
   }
+});
+
+test("words typed after going back at once are in the conversation gone back to", async ({
+  page,
+}) => {
+  test.setTimeout(600_000);
+  const projectId = await setUp(page);
+  const back = await conversation(page, projectId, "Middle", 6, 100);
+  const passed = await conversation(page, projectId, "Aside", 6, 100);
+  const words = (id) =>
+    page.locator(`[data-workspace-page="chat:${id}"] [data-slot="composer"] textarea`);
+  const slow = await page.context().newCDPSession(page);
+  const speed = (rate) => slow.send("Emulation.setCPUThrottlingRate", { rate });
+  await page.goto(`${BASE}/chat/${back}`);
+  await expect(words(back)).toBeFocused();
+  for (const rate of [1, 6])
+    // Before the router has the other's address, before the page has it, and while it is prepared.
+    for (const pause of [0, 15, 60]) {
+      const text = `back after ${pause} at ${rate}`;
+      const at = await Promise.all([passed, back].map((id) => row(page, id).boundingBox()));
+      await speed(rate);
+      for (const [n, { x, y, width, height }] of at.entries()) {
+        await page.mouse.click(x + width / 2, y + height / 2);
+        if (n === 0) await page.waitForTimeout(pause);
+      }
+      await page.keyboard.type(text);
+      await speed(1);
+      await expect(page).toHaveURL(new RegExp(back));
+      await expect(words(back)).toHaveValue(text);
+      await expect(words(back)).toBeFocused();
+      await words(back).fill("");
+      if ((await words(passed).count()) > 0) await expect(words(passed)).toHaveValue("");
+    }
 });
 
 test("a message typed without a pause after New chat is sent there, whole and once", async ({
