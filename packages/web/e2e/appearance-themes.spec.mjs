@@ -8,14 +8,19 @@
  * - Given text nobody could read, the app keeps the base's colours and the row offers a way out.
  * - Given a theme's file with more in it than values, only the values are taken and the rest named.
  * - Given each built-in theme as the base, the own one's colours show in light and in dark.
+ * - Given an imported pack as the base, the editor starts from the pack's own colours.
  * - Given Alt+Shift+0, the default look is back and the own theme is still there.
  */
 import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 
 const BASE = process.env.BASE_URL;
+const { strFromU8, strToU8, unzipSync, zipSync } = createRequire(
+  new URL("../../server/package.json", import.meta.url),
+)("fflate");
 
 async function open(page, prefs = {}) {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -178,4 +183,40 @@ test("Alt+Shift+0 brings the default look back and deletes nothing", async ({ pa
   await expect.poll(() => value(page, "--ui-shell-field")).toBe("");
   await expect(themes(page).getByRole("radio", { name: "Frost", exact: true })).toBeChecked();
   await expect(themes(page).getByRole("radio", { name: /^Moss/ })).toBeVisible();
+});
+
+test("a theme on an imported pack starts from the pack's own colours", async ({ page }) => {
+  await open(page);
+  const exported = await page.request.get(`${BASE}/api/themes/doodle/export`);
+  const files = unzipSync(new Uint8Array(await exported.body()));
+  for (const [name, bytes] of Object.entries(files)) {
+    if (name === "pack.json")
+      files[name] = strToU8(JSON.stringify({ ...JSON.parse(strFromU8(bytes)), id: "e2e-pack" }));
+    if (name.endsWith(".css"))
+      files[name] = strToU8(
+        strFromU8(bytes).replaceAll('[data-theme="doodle"]', '[data-theme="e2e-pack"]'),
+      );
+  }
+  const imported = await page.request.post(`${BASE}/api/themes?replace=1`, {
+    headers: { "Content-Type": "application/octet-stream" },
+    data: Buffer.from(zipSync(files)),
+  });
+  expect(imported.status()).toBe(201);
+  try {
+    await setAccountPrefs(page.request, {
+      themeId: "e2e-pack",
+      ownThemes: [{ ...MOSS, base: "e2e-pack" }],
+      ownTheme: MOSS.id,
+    });
+    await page.reload();
+    await expect.poll(() => value(page, "--ui-shell-field")).toBe("#cfe0d2");
+    await customize(page);
+    await expect(page.getByRole("button", { name: "#fffdf8, Main area" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "#402e40, Text" })).toBeVisible();
+    await page.getByRole("radio", { name: "Dark", exact: true }).click();
+    await expect(page.getByRole("button", { name: "#211d29, Main area" })).toBeVisible();
+  } finally {
+    await setAccountPrefs(page.request, { themeId: "modern", ownThemes: null, ownTheme: null });
+    await page.request.delete(`${BASE}/api/themes/e2e-pack`);
+  }
 });
