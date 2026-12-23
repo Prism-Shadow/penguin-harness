@@ -151,7 +151,7 @@ describe("the card of a waiting tool call", () => {
     const it = await card("exec_command", { cmd: "a\nb" });
     const start = () =>
       it.querySelector<HTMLElement>(
-        "[data-slot=confirmation-actions] > button:not([data-decision])",
+        "[data-slot=confirmation-actions] > button:not([data-decision]):not(.invisible)",
       );
     expect(start()).toBeNull();
     await act(async () => report([true, 100], [false, -300]));
