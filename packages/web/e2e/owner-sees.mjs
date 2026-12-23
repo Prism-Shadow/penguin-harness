@@ -50,16 +50,6 @@ export const OWNER_SEES = [
       {
         title: "nothing on a page jumps as the sidebar folds",
         says: [
-          "right dock at 1280",
-          "app center at 1440",
-          "app center at 1024",
-          "app center at 900",
-        ],
-        branch: "kit/fold-costs",
-      },
-      {
-        title: "nothing on a page jumps as the sidebar folds",
-        says: [
           "agent at 1024",
           "agent at 900",
           "company calendar at",
@@ -68,8 +58,7 @@ export const OWNER_SEES = [
           "plugins at 1280, unfolding",
           "plugins at 1024, unfolding",
           "plugins at 900, unfolding",
-          "tasks at 1024",
-          "tasks at 900",
+          "tasks at",
           "usage at",
         ],
         branch: "kit/fold-forms",
@@ -116,17 +105,7 @@ export const OWNER_SEES = [
   // Words that go elsewhere.
   { spec: "deleted-chat", breaks: "Words typed after a deletion land in another conversation" },
   { spec: "home-send-typing", breaks: "Words typed right after the first message are lost" },
-  {
-    spec: "window-focus",
-    breaks: "The keyboard is on the wrong thing once a window has closed",
-    known: [
-      {
-        title: "after deleting a conversation the focus is on the next row",
-        says: ["expect(locator).toBeFocused() failed"],
-        branch: "kit/typing-presses-nothing-2",
-      },
-    ],
-  },
+  { spec: "window-focus", breaks: "The keyboard is on the wrong thing once a window has closed" },
   // Pictures.
   { spec: "files-images", breaks: "A picture is invisible in the Files panel or in a reply" },
 ];
