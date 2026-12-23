@@ -4,7 +4,7 @@
  * owner only); for any other it is the provider's group, unfolded and in view. The page acts on
  * the parameter once, then drops it so a reload or a Back does not act on it again.
  */
-import { providerInfo } from "../../model-catalog/index";
+import { providerInfo } from "../model-catalog/index";
 
 /** The query parameter naming the provider whose connect flow the Models page opens on. */
 export const CONNECT_PARAM = "connect";

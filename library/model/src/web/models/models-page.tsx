@@ -323,7 +323,7 @@ import {
   type ModalityPrices,
 } from "./model-modality-prices";
 import { cardPriceNote, cardPriceText } from "./card-price";
-import { CONNECT_PARAM, GROUP_PARAM } from "./connect-link";
+import { CONNECT_PARAM, GROUP_PARAM } from "../connect-link";
 import { ProviderSettingsDialog } from "./provider-settings-dialog";
 import { GroupSettingsControl } from "./group-settings-menu";
 import {

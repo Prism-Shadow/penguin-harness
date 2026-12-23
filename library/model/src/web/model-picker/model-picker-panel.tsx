@@ -41,7 +41,7 @@ import {
 } from "@prismshadow/penguin-kit";
 import { S, rememberProject } from "@prismshadow/penguin-web/internal";
 import { ProviderMark } from "../brand-mark";
-import { setKeyPath } from "../models/connect-link";
+import { setKeyPath } from "../connect-link";
 import {
   ALL_VIEW,
   KEYLESS_VIEW,
