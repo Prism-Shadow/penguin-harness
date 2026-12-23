@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import { Interface, type Slot } from "@prismshadow/penguin-core/kernel";
 
+import type { NavNote } from "../../lib/nav-note";
 import type { NavBadge, SidebarMode, SidebarSection } from "../../lib/sidebar-contributions";
 
 /** The pinned column's props (the app layout mounts it beside the page and in the phone's drawer). */
@@ -27,8 +28,8 @@ export interface SidebarColumnState {
   inDefaultMode: boolean;
   /** What the column lists, the drawer button's name: conversations, or the current mode's list. */
   listName: string;
-  /** What a badge anywhere inside says, for the drawer button that covers them all; null = none. */
-  menuNote: string | null;
+  /** What waits anywhere inside, for the drawer button that covers it all; null = nothing. */
+  menuNote: NavNote | null;
 }
 
 @Interface()

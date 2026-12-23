@@ -395,6 +395,7 @@ function MessageScrollerFloatingButton({
   return (
     <Button
       data-slot="message-scroller-floating-button"
+      data-size={size}
       variant={variant}
       size={size}
       className={cn("pk-message-scroller-button absolute", className)}

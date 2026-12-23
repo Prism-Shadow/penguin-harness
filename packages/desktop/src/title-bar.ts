@@ -6,9 +6,9 @@
  * and the preload (preload.ts) bundles it.
  *
  * - macOS keeps the traffic lights (`hiddenInset`), placed in the page's top row: centred on the
- *   row's default height here (`trafficLightPosition`), then wherever the page says the row's
- *   centre is once it has laid it out (window-material.ts), since the row's height follows the
- *   theme pack and the text size. `titleBarOverlay` turns on the Window Controls Overlay, whose
+ *   row's default height here (`trafficLightPosition`) or where a page last had it, then wherever
+ *   the page says the row's centre is once it has laid it out (window-material.ts), since the
+ *   row's height follows the theme pack and the text size. `titleBarOverlay` turns on the Window Controls Overlay, whose
  *   `titlebar-area-*` CSS environment variables tell the page how much of the row the lights take.
  * - Windows and Linux keep no system control at all (`hidden`, with no overlay): the page draws
  *   minimize, maximize and close itself at the right end of its top row and drives them through
@@ -53,12 +53,16 @@ export type TitleBarWindowOptions =
     }
   | { titleBarStyle: "hidden" };
 
-export function titleBarWindowOptions(platform: NodeJS.Platform): TitleBarWindowOptions {
+export function titleBarWindowOptions(
+  platform: NodeJS.Platform,
+  /** Where a page last had the row's centre, so that the lights don't move as this one loads. */
+  rowCenter = DEFAULT_TOP_ROW_HEIGHT / 2,
+): TitleBarWindowOptions {
   if (platform === "darwin") {
     return {
       titleBarStyle: "hiddenInset",
       titleBarOverlay: { height: DEFAULT_TOP_ROW_HEIGHT },
-      trafficLightPosition: trafficLightPosition(DEFAULT_TOP_ROW_HEIGHT / 2),
+      trafficLightPosition: trafficLightPosition(rowCenter),
     };
   }
   return { titleBarStyle: "hidden" };

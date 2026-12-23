@@ -92,8 +92,9 @@ function StatusIcon({
 }
 
 /**
- * A state as a small solid dot, for a row that already names it or a notification ("a reply you
- * have not read"). It pulses while the status is `running`, the one loop a live thing may have.
+ * A state as a small solid dot, beside words that say the state. Never alone: a dot says nothing
+ * but its color, so where no word fits, `StatusIcon` says it by its shape. It pulses while the
+ * status is `running`, the one loop a live thing may have.
  */
 function StatusDot({
   status,

@@ -24,28 +24,24 @@ export function ContextMenuShortcuts() {
       </ContextMenuTrigger>
       <ContextMenuContent>
         <ContextMenuGroup>
+          <ContextMenuItem hotkey="o">Open</ContextMenuItem>
           <ContextMenuItem>
-            Open
-            <ContextMenuShortcut>↵</ContextMenuShortcut>
-          </ContextMenuItem>
-          <ContextMenuItem disabled>
-            Resume
-            <ContextMenuShortcut>⌘↵</ContextMenuShortcut>
-          </ContextMenuItem>
-          <ContextMenuItem>
-            Rename
-            <ContextMenuShortcut>F2</ContextMenuShortcut>
+            New chat
+            <ContextMenuShortcut>⌘N</ContextMenuShortcut>
           </ContextMenuItem>
         </ContextMenuGroup>
         <ContextMenuSeparator />
         <ContextMenuGroup>
-          <ContextMenuItem>
-            Copy link
-            <ContextMenuShortcut>⌘L</ContextMenuShortcut>
-          </ContextMenuItem>
-          <ContextMenuItem>
-            Archive
-            <ContextMenuShortcut>⌘⌫</ContextMenuShortcut>
+          <ContextMenuItem hotkey="p">Pin</ContextMenuItem>
+          <ContextMenuItem hotkey="r">Rename</ContextMenuItem>
+        </ContextMenuGroup>
+        <ContextMenuSeparator />
+        <ContextMenuItem hotkey="l">Copy link</ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuGroup>
+          <ContextMenuItem hotkey="a">Archive</ContextMenuItem>
+          <ContextMenuItem hotkey="backspace" variant="destructive">
+            Delete
           </ContextMenuItem>
         </ContextMenuGroup>
       </ContextMenuContent>

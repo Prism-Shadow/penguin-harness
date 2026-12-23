@@ -71,6 +71,14 @@ function press(target: Element, key: string, init: KeyboardEventInit = {}) {
   })
 }
 
+/** Tab, landing on an element: the browser moves the focus once the key has been heard. */
+function tabTo(target: Element | null) {
+  act(() => {
+    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }))
+    ;(target as HTMLElement).focus()
+  })
+}
+
 function Approval({
   state = "approval-requested",
   onAllow,
@@ -107,7 +115,7 @@ function Approval({
 }
 
 describe("Confirmation decision keys", () => {
-  it("names the group by its title and marks each decision's key", () => {
+  it("names the group by its title and marks each decision's key where it answers", () => {
     const el = render(<Approval />)
     const group = el.querySelector('[data-slot="confirmation"]')!
     expect(group.getAttribute("role")).toBe("group")
@@ -117,7 +125,11 @@ describe("Confirmation decision keys", () => {
     expect(deny.getAttribute("aria-keyshortcuts")).toBe("N")
     expect(allow.getAttribute("aria-keyshortcuts")).toBe("Y")
     expect(deny.className).toContain("pk-button-variant-outline")
-    expect(allow.querySelector('[data-slot="confirmation-action-key"]')?.getAttribute("aria-hidden")).toBe("true")
+    const key = () => allow.querySelector('[data-slot="confirmation-action-key"]')
+    expect(key()).toBeNull()
+    tabTo(group)
+    expect(key()?.textContent).toBe("Y")
+    expect(key()?.getAttribute("aria-hidden")).toBe("true")
   })
 
   it("Y allows and N denies while the focus is inside", () => {
@@ -125,7 +137,7 @@ describe("Confirmation decision keys", () => {
     const onDeny = vi.fn()
     const el = render(<Approval onAllow={onAllow} onDeny={onDeny} />)
     const group = el.querySelector<HTMLElement>('[data-slot="confirmation"]')!
-    act(() => group.focus())
+    tabTo(group)
     press(group, "y")
     expect(onAllow).toHaveBeenCalledTimes(1)
     press(group, "N")
@@ -140,10 +152,86 @@ describe("Confirmation decision keys", () => {
       </Approval>
     )
     const group = el.querySelector('[data-slot="confirmation"]')!
+    tabTo(group)
     press(group, "y", { metaKey: true })
     press(group, "y", { repeat: true })
     press(el.querySelector("input")!, "y")
     expect(onAllow).not.toHaveBeenCalled()
+  })
+
+  it("a click in the block does not turn typed letters into an answer", () => {
+    const onAllow = vi.fn()
+    const el = render(<Approval onAllow={onAllow} />)
+    const group = el.querySelector<HTMLElement>('[data-slot="confirmation"]')!
+    act(() => {
+      group.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))
+      group.focus()
+      group.dispatchEvent(new MouseEvent("click", { bubbles: true }))
+    })
+    for (const key of "yes") press(group, key)
+    expect(onAllow).not.toHaveBeenCalled()
+    expect(el.querySelector('[data-slot="confirmation-action-key"]')).toBeNull()
+  })
+
+  it.each([
+    ["clicked in it", false],
+    ["moved into it with Tab", true],
+  ])("a dialog that gives the focus back leaves typed letters without an answer, though the person had %s", async (_, tabbed) => {
+    const onAllow = vi.fn()
+    const el = render(<Approval onAllow={onAllow} />)
+    const group = el.querySelector<HTMLElement>('[data-slot="confirmation"]')!
+    const dialog = document.body.appendChild(document.createElement("input"))
+    if (tabbed) tabTo(group)
+    else
+      act(() => {
+        group.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }))
+        group.focus()
+      })
+    // The key's own moment is over by the time a dialog opens.
+    await act(async () => void (await new Promise((done) => setTimeout(done))))
+    act(() => dialog.focus())
+    act(() => group.focus())
+    for (const key of "yes") press(group, key)
+    expect(onAllow).not.toHaveBeenCalled()
+    expect(el.querySelector('[data-slot="confirmation-action-key"]')).toBeNull()
+  })
+
+  it("answers no letter while the app says the keys are not this one's", () => {
+    const onAllow = vi.fn()
+    const Asking = ({ live }: { live: boolean }) => (
+      <Confirmation shortcutsLive={live}>
+        <ConfirmationAction decision="allow" onClick={onAllow}>
+          Allow
+        </ConfirmationAction>
+      </Confirmation>
+    )
+    const el = render(<Asking live={false} />)
+    const group = el.querySelector('[data-slot="confirmation"]')!
+    tabTo(group)
+    press(group, "y")
+    expect(onAllow).not.toHaveBeenCalled()
+    rerender(<Asking live />)
+    press(group, "y")
+    expect(onAllow).toHaveBeenCalledTimes(1)
+  })
+
+  it("shows the app's own keys in place of the letters, and keeps their place where they do not answer", () => {
+    const Asking = ({ live }: { live: boolean }) => (
+      <Confirmation shortcutsLive={live}>
+        <ConfirmationActions>
+          <ConfirmationAction decision="allow" shortcut="Alt+Y">
+            Allow
+          </ConfirmationAction>
+        </ConfirmationActions>
+      </Confirmation>
+    )
+    const el = render(<Asking live />)
+    const key = () => el.querySelector('[data-slot="confirmation-action-key"]')!
+    expect(key().textContent).toBe("Alt+Y")
+    expect(key().hasAttribute("data-idle")).toBe(false)
+    rerender(<Asking live={false} />)
+    expect(key().textContent).toBe("Alt+Y")
+    expect(key().hasAttribute("data-idle")).toBe(true)
   })
 
   it("does nothing once decided", () => {
@@ -151,6 +239,53 @@ describe("Confirmation decision keys", () => {
     const el = render(<Approval state="output-available" onAllow={onAllow} />)
     press(el.querySelector('[data-slot="confirmation"]')!, "y")
     expect(onAllow).not.toHaveBeenCalled()
+  })
+})
+
+describe("Focus after a decision", () => {
+  const Page = ({ state }: { state?: ToolState }) => (
+    <>
+      <textarea aria-label="Message" />
+      {state && <Approval state={state} />}
+    </>
+  )
+
+  it.each([
+    ["the outcome takes the buttons' place", "output-available" as const],
+    ["the block is taken away", undefined],
+  ])("goes back to where it was when %s", (_, after) => {
+    const el = render(<Page state="approval-requested" />)
+    const box = el.querySelector("textarea")!
+    act(() => box.focus())
+    act(() => el.querySelector<HTMLElement>('[data-decision="allow"]')!.focus())
+    rerender(<Page state={after} />)
+    expect(document.activeElement).toBe(box)
+  })
+
+  it("a key still held after it decided does nothing there, and the next press does", () => {
+    const el = render(<Page state="approval-requested" />)
+    const box = el.querySelector("textarea")!
+    const heard = vi.fn()
+    box.addEventListener("keydown", heard)
+    act(() => box.focus())
+    act(() => el.querySelector<HTMLElement>('[data-decision="allow"]')!.focus())
+    rerender(<Page />)
+    press(box, "Enter", { repeat: true })
+    press(box, "Enter", { repeat: true })
+    expect(heard).not.toHaveBeenCalled()
+    act(() => void box.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true })))
+    press(box, "Enter")
+    expect(heard).toHaveBeenCalledTimes(1)
+  })
+
+  it("stays where the person has gone on to", () => {
+    const el = render(<Page state="approval-requested" />)
+    const elsewhere = document.createElement("button")
+    document.body.append(elsewhere)
+    act(() => el.querySelector<HTMLElement>('[data-decision="allow"]')!.focus())
+    act(() => elsewhere.focus())
+    rerender(<Page />)
+    expect(document.activeElement).toBe(elsewhere)
   })
 })
 
@@ -164,7 +299,9 @@ describe("ConfirmationScope", () => {
     const radios = el.querySelectorAll('[role="radio"]')
     expect(radios).toHaveLength(2)
     expect(radios[1].getAttribute("aria-describedby")).toBeTruthy()
-    press(el.querySelector('[data-slot="confirmation"]')!, "2")
+    const group = el.querySelector<HTMLElement>('[data-slot="confirmation"]')!
+    tabTo(group)
+    press(group, "2")
     expect(onScope).toHaveBeenCalledWith("session", expect.anything())
   })
 

@@ -126,6 +126,16 @@ describe("ShortcutsSection", () => {
     expect(count(desktop, S.shortcuts.browserCommon)).toBe(0);
   });
 
+  it("says nothing of the kind of a command that leaves its key alone when it has nothing to do", () => {
+    const undo = SHORTCUT_COMMANDS.find((cmd) => cmd.id === "undo")!;
+    expect(browserCommon(defaultChord(undo, "linux")!, "linux")).toBe(true);
+    const shared = SHORTCUT_COMMANDS.filter((cmd) => {
+      const chord = defaultChord(cmd, "linux");
+      return chord !== null && browserCommon(chord, "linux");
+    });
+    expect(count(render(), S.shortcuts.browserCommon)).toBe(shared.length - 1);
+  });
+
   it("shows a binding's note as soon as the binding lands", () => {
     expect(count(render(), S.shortcuts.browserReserved)).toBe(0);
     setBinding("palette.toggle", parseChord("Mod+KeyT"));
