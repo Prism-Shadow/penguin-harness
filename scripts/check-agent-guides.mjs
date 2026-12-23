@@ -16,15 +16,15 @@
  * - `pnpm <script>` and `pnpm --filter <package> <script>`, against the package.json they run in;
  * - a package under @prismshadow/, "the `x` skill", an `@file` import, and a link with its #heading.
  *
- * Paths outside the repository (`~/…`, `/…`) are not looked up, nor are names of components and
- * functions: the type checker doesn't read these pages, and neither does this.
+ * Paths outside the repository (`~/…`, `/…`) are not looked up. Nor are the names of components and
+ * functions, a section named in prose, or whether a file is the right one: a reviewer reads those.
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync, readlinkSync } from "node:fs";
 import { dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** The pages read (a folder: its Markdown); each must name something this can look up. */
+/** The pages read (a folder: its Markdown). Every page must name something this can look up. */
 export const GUIDES = [
   "AGENTS.md",
   "CLAUDE.md",
@@ -40,7 +40,7 @@ const ABSENT = new Map([
 
 const ENDING = /\.(?:cjs|css|html|js|json|md|mdx|mjs|mts|sh|ts|tsx|yaml|yml)$/;
 /** What pnpm does itself, so no package.json has it. */
-const PNPM = new Set(["add", "dlx", "exec", "install", "link", "remove", "update", "why"]);
+const PNPM = new Set(["add", "dlx", "exec", "install", "rebuild", "remove", "update", "why"]);
 
 const escape = (text) => text.replace(/[.+^${}()|[\]\\]/g, "\\$&");
 
@@ -219,7 +219,7 @@ export function repository(root) {
   return { files, packages, read };
 }
 
-/** The guides of a repository: every problem, a guide with nothing to look up being one. */
+/** The guides of a repository: every problem, a page with nothing to look up being one. */
 export function checkGuides(repo, guides = GUIDES) {
   const problems = [];
   let checked = 0;
@@ -228,14 +228,14 @@ export function checkGuides(repo, guides = GUIDES) {
       (file) =>
         file === guide || (guide.endsWith("/") && file.startsWith(guide) && file.endsWith(".md")),
     );
-    let here = 0;
+    if (pages.length === 0) problems.push(`${guide}: there is no such page`);
     for (const page of pages) {
       const result = checkPage(page, repo.read(page), repo);
       problems.push(...result.problems);
-      here += result.checked;
+      checked += result.checked;
+      if (result.checked === 0)
+        problems.push(`${page}: nothing to look up was found, so nothing was checked`);
     }
-    if (here === 0) problems.push(`${guide}: nothing to look up was found, so nothing was checked`);
-    checked += here;
   }
   return { checked, problems };
 }
@@ -246,5 +246,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   );
   for (const problem of problems) console.error(problem);
   console.log(`agent guides: ${checked} names looked up, ${problems.length} problems`);
-  if (problems.length > 0) process.exit(1);
+  if (problems.length > 0) {
+    console.error(
+      "A name that is right though git doesn't track it goes into ABSENT, with its reason.",
+    );
+    process.exit(1);
+  }
 }

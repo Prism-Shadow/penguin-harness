@@ -78,9 +78,14 @@ test("a person's own files, example code and names in it are left alone", () => 
     assert.deepEqual(problems(markdown), [], markdown);
 });
 
-test("a guide that is gone, or has nothing to look up, is a problem", () => {
+test("a guide that is gone, or a page with nothing to look up, is a problem", () => {
   assert.equal(checkGuides(repo, ["AGENTS.md"]).problems.length, 1);
   assert.equal(checkGuides(repo, ["gone/"]).problems.length, 1);
+  // One full page of a guide doesn't stand in for an empty one beside it.
+  const read = (path) => (path.endsWith("reference/forms.md") ? "`DESIGN.md`" : texts[path]);
+  assert.deepEqual(checkGuides({ ...repo, read }, [".agents/skills/looks/"]).problems, [
+    ".agents/skills/looks/SKILL.md: nothing to look up was found, so nothing was checked",
+  ]);
 });
 
 test("heading ids are GitHub's", () => {
