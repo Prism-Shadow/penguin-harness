@@ -5,7 +5,8 @@
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { afterEach, expect, it, vi } from "vitest"
-import { Trace, TraceIcon, TraceLine, TraceMeta, TraceTarget, TraceTitle } from "../src/components/trace"
+import { Tool } from "../src/components/tool"
+import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceMeta, TraceTarget, TraceTitle } from "../src/components/trace"
 
 afterEach(() => {
   vi.restoreAllMocks()
@@ -207,6 +208,46 @@ it("measures a line again when its time arrives, also when its own box stays the
   show(null)
   await frame()
   expect(line()).toBe(false)
+  act(() => root.unmount())
+  host.remove()
+})
+
+it("leaves the run's heading alone when one of its steps takes a second line", { timeout: 30_000 }, () => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  vi.stubGlobal("ResizeObserver", class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  })
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => 100)
+  vi.spyOn(Element.prototype, "getClientRects").mockImplementation(() => [{}] as unknown as DOMRectList)
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(() => ({ left: 0, right: 60, width: 60 }) as DOMRect)
+  const flags = vi.spyOn(Element.prototype, "toggleAttribute")
+  const host = document.body.appendChild(document.createElement("div"))
+  const root = createRoot(host)
+  act(() =>
+    root.render(
+      <TraceCollapsible variant="group" defaultOpen>
+        <TraceCollapsibleTrigger><TraceLine><TraceTitle>Done</TraceTitle></TraceLine></TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          <Tool>
+            <TraceCollapsibleTrigger>
+              <TraceLine>
+                <TraceTitle>Run</TraceTitle>
+                <TraceTarget><span data-slot="truncate" data-keep="50">pnpm test</span></TraceTarget>
+                <TraceMeta><time>1.3s</time></TraceMeta>
+              </TraceLine>
+            </TraceCollapsibleTrigger>
+          </Tool>
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    )
+  )
+  const [head, step] = host.querySelectorAll(".pk-trace-line")
+  expect(step.hasAttribute("data-meta-wrap")).toBe(true)
+  expect(head.hasAttribute("data-meta-wrap")).toBe(false)
+  expect(host.querySelector("[data-variant=group]")!.hasAttribute("data-head-meta-wrap")).toBe(false)
+  expect(flags.mock.calls.filter(([name]) => name === "data-head-meta-wrap")).toEqual([])
   act(() => root.unmount())
   host.remove()
 })
