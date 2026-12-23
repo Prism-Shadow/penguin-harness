@@ -23,7 +23,8 @@
  * - A notice above the transcript comes or goes: what is being read stays where it is on the
  *   screen, over all the frames of the closing too, and the reader is not taken to follow by it.
  *   A transcript that moves as a whole, or changes at its bottom edge, keeps its position; near
- *   its top it goes as far as it can.
+ *   its top it goes as far as it can. A notice that goes at once, taller than what is left below
+ *   the reader, moves nothing either, though the browser pulls the position to the new end first.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -435,7 +436,7 @@ describe("hold", () => {
 });
 
 describe("holdPlace", () => {
-  /** A transcript 2000px long in a box from `top` to `bottom`, which rounds positions as a browser does. */
+  /** A transcript 2000px long in a box from `top` to `bottom`, which rounds and limits positions as a browser does. */
   function transcript(edges: { top: number; bottom: number }, at: number) {
     let position = at;
     const box = { ...edges };
@@ -445,7 +446,7 @@ describe("holdPlace", () => {
       },
       set scrollTop(value: number) {
         const end = 2000 - (box.bottom - box.top);
-        position = Math.round(Math.min(Math.max(0, value), end));
+        position = Math.min(Math.max(0, Math.round(value)), end);
       },
       scrollHeight: 2000,
       get clientHeight() {
@@ -463,6 +464,8 @@ describe("holdPlace", () => {
       line: () => box.top - position,
       to: (next: { top?: number; bottom?: number }) => {
         Object.assign(box, next);
+        // The layout limits the position before the page hears that the box changed.
+        position = Math.min(position, 2000 - (box.bottom - box.top));
         place = holdPlace(el, follow, box, place);
       },
       scrolled: () =>
@@ -507,6 +510,29 @@ describe("holdPlace", () => {
     t.to({ top: 150 });
     t.scrolled();
     expect(t.follow.stick).toBe(false);
+  });
+
+  it("keeps the line, and does not follow, when a notice taller than what is left below goes at once", () => {
+    for (const left of [10, 29, 49]) {
+      const t = transcript({ top: 114, bottom: 700 }, 2000 - 586 - left);
+      const before = t.line();
+      t.to({ top: 60 });
+      t.scrolled();
+      expect(t.line(), `${left} px above the end`).toBe(before);
+      expect(t.follow.stick, `${left} px above the end`).toBe(false);
+    }
+  });
+
+  it("does not take a transcript that got shorter for the reader's way back to the end", () => {
+    const f = createStreamFollow();
+    f.scrolled({ scrollTop: 1400, scrollHeight: 2000, clientHeight: 600 });
+    f.wheel(-1);
+    f.scrolled({ scrollTop: 1360, scrollHeight: 2000, clientHeight: 600 });
+    f.scrolled({ scrollTop: 1300, scrollHeight: 1900, clientHeight: 600 });
+    expect(f.stick).toBe(false);
+    f.scrolled({ scrollTop: 1200, scrollHeight: 1900, clientHeight: 600 });
+    f.scrolled({ scrollTop: 1290, scrollHeight: 1900, clientHeight: 600 });
+    expect(f.stick).toBe(true);
   });
 
   it("leaves the position alone when the whole transcript moves, or its bottom edge does", () => {
