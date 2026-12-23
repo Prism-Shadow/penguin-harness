@@ -396,12 +396,12 @@ export function OwnThemePage() {
       </SettingsCard>
       <SettingsCard title={words.shape}>
         <SettingsRow icon={SquareIcon} label={words.radius} labelId="customize-radius">
-          <div className="flex w-64 max-w-full min-w-0 items-center gap-3 @max-md:w-full">
+          <div className="flex w-64 max-w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-1 @max-md:w-full">
             {draft.radius !== undefined && (
               <Reset name={words.radius} onClick={() => change(without(draft, "radius"))} />
             )}
             <Slider
-              className="min-w-0 flex-1"
+              className="min-w-0 flex-1 @max-[15rem]:order-first @max-[15rem]:basis-full"
               min={0}
               max={OWN_RADIUS_MAX}
               step={1}
@@ -412,7 +412,7 @@ export function OwnThemePage() {
                 if (typeof at === "number") change({ ...draft, radius: at });
               }}
             />
-            <span className="w-12 shrink-0 text-end text-sm text-muted-foreground tabular-nums">
+            <span className="ms-auto w-12 shrink-0 text-end text-sm text-muted-foreground tabular-nums">
               {draft.radius === undefined ? words.asTheme : `${draft.radius} px`}
             </span>
           </div>

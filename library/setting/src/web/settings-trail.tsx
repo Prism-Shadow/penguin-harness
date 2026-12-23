@@ -25,7 +25,8 @@ export function SettingsTrail({ title }: { title: ReactNode }) {
   const at = useSettingsNavigation()?.trail;
   if (at === undefined || at.slot === null) return null;
   return createPortal(
-    <Breadcrumb>
+    // Beside actions in the narrowest bar nothing of it fits whole: the arrows lead back.
+    <Breadcrumb className="group-has-[[data-page-actions]:not(:empty)]/bar:@max-[17rem]/bar:hidden">
       <BreadcrumbList>
         <BreadcrumbItem>
           <BreadcrumbLink render={<Link to={settingsPath({ category: at.category })} />}>
@@ -33,7 +34,8 @@ export function SettingsTrail({ title }: { title: ReactNode }) {
           </BreadcrumbLink>
         </BreadcrumbItem>
         <BreadcrumbSeparator />
-        <BreadcrumbItem>
+        {/* On a phone the page's actions take the room of its name, which its top says anyway. */}
+        <BreadcrumbItem className="group-has-[[data-page-actions]:not(:empty)]/bar:@max-[28rem]/bar:hidden">
           <BreadcrumbPage>{title}</BreadcrumbPage>
         </BreadcrumbItem>
       </BreadcrumbList>
