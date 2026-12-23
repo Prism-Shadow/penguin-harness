@@ -14,8 +14,18 @@ const FITS = "[data-fits]";
 const FORMS = '[class*=":hidden"]:not(.motion-fit, [class*="transition-discrete"])';
 /** A page that changes more than this on screen does so at once: each copy is laid out. */
 const MOST = 40;
-/** What a copy had from where it was. */
-const INHERITED = ["font", "color", "letterSpacing", "textAlign", "whiteSpace"] as const;
+/** What a copy had from where it was. Not `font`: it reads as empty where figures are of one width. */
+const INHERITED = [
+  "fontFamily",
+  "fontSize",
+  "fontWeight",
+  "fontVariantNumeric",
+  "lineHeight",
+  "color",
+  "letterSpacing",
+  "textAlign",
+  "whiteSpace",
+] as const;
 
 /** How one of them was drawn. */
 interface Form {
@@ -72,7 +82,11 @@ export function reform(
       .map((el) => [el, null] as const),
   ];
   const changed = own.filter(([el]) => !own.some(([other]) => other !== el && other.contains(el)));
-  const coming = changed.filter(([el, was]) => was === null && placeOf(el).y < innerHeight);
+  // A row that ends up under the window's edge may start above it.
+  const coming = changed.filter(
+    ([el, was]) =>
+      was === null && (placeOf(el).y < innerHeight || before.has(el.parentElement as HTMLElement)),
+  );
   const going = changed.filter(([, was]) => was !== null);
   if (coming.length + going.length === 0 || coming.length + going.length > MOST) return none;
   const origin = before.get(root)!;
