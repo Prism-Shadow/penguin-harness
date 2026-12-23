@@ -70,8 +70,7 @@ function useModelSelectorState({
 
 /**
  * The model picker: a trigger that shows the chosen model, and a searchable list of models
- * grouped by provider. Popover + Command underneath (AI SDK Elements uses a Dialog: a picker
- * beside the composer keeps the conversation in view); the value is the chosen item's `value`.
+ * grouped by provider. Popover + Command underneath; the value is the chosen item's `value`.
  * For a picker with no trigger, opened from a shortcut, use `ModelSelectorDialog`.
  */
 function ModelSelector({
@@ -177,7 +176,7 @@ function ModelSelectorTrigger({
 
 /**
  * The popup: a Command with the search box and the list. `title` is its accessible name
- * ("Choose a model" by default), as AI SDK Elements' sr-only dialog title.
+ * ("Choose a model" by default).
  */
 function ModelSelectorContent({
   className,
