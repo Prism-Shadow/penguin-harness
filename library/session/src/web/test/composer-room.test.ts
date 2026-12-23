@@ -11,6 +11,8 @@
  *   from whichever side it was reached, with one line and with ten. Both stand in the first frame.
  * - The text gives way first: one line is whole in the lowest window, and what stands around the
  *   text, with notices and queued messages too, is in view as long as the panel can give way.
+ * - A list open over the text takes its room from the messages: the panel stands still, and the text
+ *   gives way only for the list's least height.
  * - What the window changed is told apart from what was written: the panel gives a motion only to
  *   the second.
  */
@@ -63,7 +65,7 @@ function page(touch: boolean, around = PLAIN) {
   vi.stubGlobal("matchMedia", (query: string) => ({
     matches: touch && query === "(pointer: coarse)",
   }));
-  const now = { window: 860, lines: 1 };
+  const now = { window: 860, lines: 1, around };
   document.body.innerHTML = `
     <div data-dock-host><div data-dock-area><div data-prompt-input-room><div data-wrapper>
       <div data-foot><div><form data-slot="composer">
@@ -93,7 +95,7 @@ function page(touch: boolean, around = PLAIN) {
       limit("dock-composer-short", "--dock-composer-text-max-height"),
     );
   const footTall = () =>
-    Math.min(around + text(), limit("dock-composer-scroll", "--dock-composer-max-height"));
+    Math.min(now.around + text(), limit("dock-composer-scroll", "--dock-composer-max-height"));
   const panel = () =>
     bottomDockHeight(0.4, {
       host: now.window - 2 * UNDER,
@@ -127,9 +129,9 @@ function page(touch: boolean, around = PLAIN) {
   lay(
     foot,
     () => [footTop(), floor() - panel()],
-    () => around + text(),
+    () => now.around + text(),
   );
-  lay(foot.firstElementChild as HTMLElement, () => [footTop(), footTop() + around + text()]);
+  lay(foot.firstElementChild as HTMLElement, () => [footTop(), footTop() + now.around + text()]);
   lay(
     editor,
     () => [footTop(), footTop() + text()],
@@ -142,7 +144,7 @@ function page(touch: boolean, around = PLAIN) {
     return `box ${footTall()}, panel ${panel()}`;
   };
   /** What of the foot is out of sight. */
-  const cut = () => around + text() - footTall();
+  const cut = () => now.around + text() - footTall();
   return { now, frame, footTall, text, cut };
 }
 
@@ -177,6 +179,27 @@ describe("fitComposer", () => {
           }
           for (const height of [860, 500, 460, 500, 860, 420, 500]) visit(height);
         });
+
+  it("leaves the panel where it is while a list is open over the text", () => {
+    const { now, frame, text } = page(false);
+    now.window = 620;
+    now.lines = 2;
+    frame();
+    const [before, words] = [composerHeight(), text()];
+    const list = document.createElement("div");
+    list.setAttribute("data-composer-list", "");
+    Object.defineProperty(list, "offsetHeight", { value: 280 });
+    document.querySelector("form")!.prepend(list);
+    now.around += 280 + 40;
+    frame();
+    expect(composerHeight()).toBe(before);
+    expect(text()).toBe(words);
+    list.remove();
+    now.around -= 280 + 40;
+    now.lines = 3;
+    frame();
+    expect(composerHeight()).toBe(before + LINE);
+  });
 
   it("tells a change the window made from one that was written", () => {
     const { now, frame } = page(false);

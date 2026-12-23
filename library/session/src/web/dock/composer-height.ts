@@ -23,7 +23,13 @@ const LIMITS = {
   least: "--dock-composer-text-min-height",
 };
 
+/** The least height of a list open over the text, as the kit's box keeps it (LIST_LEAST there). */
+const LIST_LEAST = 72;
+
 const px = (length: string): number => parseFloat(length) || 0;
+
+/** The list that is open over the text: the "/" commands, the Agents. */
+const listIn = (foot: Element) => foot.querySelector<HTMLElement>("[data-composer-list]");
 
 let height = 0;
 let byRoom = false;
@@ -52,7 +58,10 @@ export function composerChangedByRoom(): boolean {
   return byRoom;
 }
 
-function take(raw: number, room: boolean): void {
+function take(foot: HTMLElement, raw: number, room: boolean): void {
+  // An expanded message box fills the conversation's room: that is no height a dock leaves clear.
+  // A list is open for a moment and takes its room from the messages: the dock stands still.
+  if (foot.hasAttribute("data-expanded") || (height > 0 && listIn(foot))) return;
   const next = Math.ceil(raw);
   if (next === 0 || next === height) return;
   height = next;
@@ -74,8 +83,7 @@ export function measureComposer(element: HTMLElement | null): (() => void) | und
     const across = box?.inlineSize ?? rect!.width;
     const reflowed = width > 0 && across !== width;
     width = across;
-    // An expanded message box fills the conversation's room: that is no height a dock leaves clear.
-    if (!element.hasAttribute("data-expanded")) take(box?.blockSize ?? rect!.height, reflowed);
+    take(element, box?.blockSize ?? rect!.height, reflowed);
   };
   if (!hasNativeResizeObserver()) measure();
   const observer = new ResizeObserver(measure);
@@ -199,7 +207,9 @@ export function fitComposer(element: HTMLElement | null): (() => void) | undefin
         content.getBoundingClientRect().height +
         px(foot.paddingTop) +
         px(foot.paddingBottom) -
-        editor.getBoundingClientRect().height,
+        editor.getBoundingClientRect().height -
+        // What the list has above its least is what the box has left over (the kit's own limit).
+        Math.max(0, (listIn(element)?.offsetHeight ?? 0) - LIST_LEAST),
       text,
       line: edge + (px(style.lineHeight) || text) + px(style.paddingBottom),
       touch: coarse?.matches ?? false,
@@ -220,7 +230,7 @@ export function fitComposer(element: HTMLElement | null): (() => void) | undefin
     }
     element.classList.toggle(SHORT, limits.text !== null);
     element.classList.toggle(SCROLLS, limits.foot !== null);
-    if (resized) take(element.getBoundingClientRect().height, byRoom);
+    if (resized) take(element, element.getBoundingClientRect().height, byRoom);
     if (resized && document.activeElement === editor && editor.clientHeight < oldHeight)
       keepEditingLine(editor, oldTop, oldHeight);
     if (resized || document.activeElement === editor) showEditor();
