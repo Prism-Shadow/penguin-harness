@@ -619,6 +619,12 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "exact",
+    key: "penguin.files.view",
+    scope: "install",
+    why: "The file open in each Files tab and its scroll place, keyed by file scope (a user, a Session or an Agent's folder).",
+  },
+  {
+    kind: "exact",
     key: "penguin.terminal.page.id",
     scope: "install",
     why: "The terminal (shell) id the standalone terminal page reattaches to.",

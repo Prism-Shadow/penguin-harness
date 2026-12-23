@@ -68,7 +68,7 @@ const area = (docked: OpenPage | null, full: OpenPage = chat) => {
           h(SessionAppDockBody, {
             key: docked.id,
             page: docked,
-            sessionId: "1",
+            host: chat,
             active: true,
           }),
         ),

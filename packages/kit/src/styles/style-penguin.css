@@ -4452,7 +4452,7 @@
 
   /* The shortcut key inside a decision button, quieter than the label. */
   .pk-confirmation-action-key {
-    @apply -me-1 h-4 min-w-4 bg-transparent px-0.5 text-current opacity-60;
+    @apply -me-1 h-4 min-w-4 bg-transparent px-0.5 text-current opacity-60 transition-opacity data-idle:opacity-0 pointer-coarse:hidden;
   }
 
   /* MARK: Permission rule */
