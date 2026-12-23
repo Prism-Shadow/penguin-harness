@@ -50,7 +50,7 @@ import {
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { TraceFileRow, TraceSessionRow } from "./repos/trace-index.js";
 import { TraceIndexRepo } from "./repos/trace-index.js";
-import { isDiskFull } from "@prismshadow/penguin-library-db";
+import { isDiskFull } from "@prismshadow/penguin-library-http/errors";
 import { cacheable, statMtime } from "@prismshadow/penguin-library-session/mtime-gate";
 import { traceFilePath } from "@prismshadow/penguin-library-session/trace-file-path";
 import { readTraceHead } from "./trace-head.js";

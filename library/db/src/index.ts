@@ -30,7 +30,6 @@ export {
 } from "./database.js";
 export { ensureColumn } from "./migrations/migration.js";
 export type { Migration } from "./migrations/migration.js";
-export { isDiskFull } from "./disk-full.js";
 export { withSavepoint } from "./savepoint.js";
 
 /** The SQLite handle (single-writer, one per process). Statements are host objects. */

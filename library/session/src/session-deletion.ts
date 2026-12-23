@@ -30,7 +30,7 @@
  */
 import path from "node:path";
 import { scratchpadDir } from "@prismshadow/penguin-core";
-import { isDiskFull } from "@prismshadow/penguin-library-db";
+import { isDiskFull } from "@prismshadow/penguin-library-http/errors";
 import { removeTree } from "@prismshadow/penguin-library-http/remove-tree";
 import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
 import { recordSkipped } from "@prismshadow/penguin-library-http/skipped-paths";
@@ -104,6 +104,12 @@ export async function deleteSessionTree(
 }
 
 /**
+ * The Sessions whose files are gone and whose rows wait for room. They stay closed to new Tasks
+ * until the rows go: a message taken in between would go with them.
+ */
+const waitForRoom = new Set<string>();
+
+/**
  * Whether `write` is made at once. On a full disk it is not: it is tried again until there is room,
  * and `written` hears of it. Any other error is thrown, or ends the later tries (the database is
  * closed, and the server is ending).
@@ -136,9 +142,13 @@ async function deleteOne(
   depth: number,
   skipped: SkippedPath[],
 ): Promise<void> {
+  // Deleted a second time meanwhile: there is nothing left to do, and nothing to open again.
+  if (waitForRoom.has(row.sessionId)) return onDeleted(row.sessionId);
   const runnings = deps.manager.beginSessionDeletion(row.sessionId);
-  const end = () => deps.manager.endSessionDeletion(row.sessionId);
-  let waitsForRoom = false;
+  const end = () => {
+    waitForRoom.delete(row.sessionId);
+    deps.manager.endSessionDeletion(row.sessionId);
+  };
   try {
     // Interrupt cleanup writes the Trace asynchronously: wait for it (capped) before reading
     // the pointers and removing the files, or a late write would recreate what was deleted.
@@ -193,7 +203,7 @@ async function deleteOne(
     skipped.push(
       ...(await deps.traces.deleteSessionTraces(row.projectId, row.agentId, row.sessionId)),
     );
-    waitsForRoom = !writesNow(() => {
+    const written = writesNow(() => {
       deps.sessions.deleteById(row.sessionId);
       // A bound Session takes its messaging bindings with it: close the channel connection and
       // drop every channel's row (bulk Agent/Project deletes are reconciled by the bridge's next
@@ -204,8 +214,9 @@ async function deleteOne(
       // A draft of a Session that is gone has nowhere to be sent, in any user's browser.
       deps.drafts.deleteBySession(row.sessionId);
     }, end);
+    if (!written) waitForRoom.add(row.sessionId);
     onDeleted(row.sessionId);
   } finally {
-    if (!waitsForRoom) end();
+    if (!waitForRoom.has(row.sessionId)) end();
   }
 }

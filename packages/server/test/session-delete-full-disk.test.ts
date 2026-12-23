@@ -4,6 +4,7 @@
  *
  * - Given a database that can delete nothing for want of room, the deletion succeeds and its files
  *   are gone. The Session takes no new Task, and its rows go by themselves once there is room.
+ * - Deleting it again meanwhile succeeds too, and does not open it to a Task.
  * - Given any other error of the database, the deletion fails, and the Session is not kept closed.
  */
 import fs from "node:fs/promises";
@@ -19,7 +20,7 @@ describe("deleting a Session whose rows the database keeps", () => {
   let t: TestApp;
   let owner: ReturnType<typeof apiClient>;
   let trace: string;
-  /** What the database answers to a deletion; null: it does it. */
+  /** What the database answers when the Session's rows are to go; null: they go. */
   let refusal: Error | null = null;
 
   beforeEach(async () => {
@@ -56,10 +57,16 @@ describe("deleting a Session whose rows the database keeps", () => {
     ]);
     // Read once, so that the index has its rows too.
     expect((await owner.get(`/api/sessions/${SID}/messages`)).status).toBe(200);
-    const prepare = t.deps.db.prepare.bind(t.deps.db);
-    vi.spyOn(t.deps.db, "prepare").mockImplementation((sql) => {
-      if (refusal !== null && sql.trimStart().startsWith("DELETE")) throw refusal;
-      return prepare(sql);
+    const { sessionsRepo, traceIndex } = t.deps;
+    const removeRow = sessionsRepo.deleteById.bind(sessionsRepo);
+    vi.spyOn(sessionsRepo, "deleteById").mockImplementation((id) => {
+      if (refusal !== null) throw refusal;
+      return removeRow(id);
+    });
+    const removeIndexed = traceIndex.repo.deleteBySession.bind(traceIndex.repo);
+    vi.spyOn(traceIndex.repo, "deleteBySession").mockImplementation((id) => {
+      if (refusal !== null) throw refusal;
+      return removeIndexed(id);
     });
   });
   afterEach(async () => {
@@ -86,6 +93,9 @@ describe("deleting a Session whose rows the database keeps", () => {
     const refused = await say();
     expect(refused.status).toBe(409);
     expect(await refused.json()).toMatchObject({ error: { code: "session_deleting" } });
+
+    expect((await owner.delete(`/api/sessions/${SID}`)).status).toBe(204);
+    expect((await say()).status).toBe(409);
 
     vi.advanceTimersByTime(3000);
     expect(t.deps.sessionsRepo.findById(SID)).not.toBeNull();
