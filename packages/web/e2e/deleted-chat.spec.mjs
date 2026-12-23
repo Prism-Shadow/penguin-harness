@@ -257,6 +257,10 @@ test("after a delete from the title the keyboard goes on in the page", async ({ 
   await page.getByRole("alertdialog").getByRole("button", { name: "Delete", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(new RegExp(other));
+  // The address changes a moment before the page does.
+  await expect(page.locator("[data-pane] [data-session-toolbar] h1")).toHaveText(
+    "Letters to the lighthouse",
+  );
   await expect(page.locator("main")).toBeFocused();
   await page.keyboard.press("Tab");
   expect(await page.evaluate(() => document.activeElement.closest("main") !== null)).toBe(true);
