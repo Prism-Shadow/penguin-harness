@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  renderFileToolApprovalPayload,
-  renderPartialToolCall,
-  shortenPath,
-} from "../src/tool-render.js";
+import { renderPartialToolCall, shortenPath } from "../src/tool-render.js";
 
 describe("renderPartialToolCall — exec_command", () => {
   it("previews the shell text under the `command` alias core also runs", () => {
@@ -12,6 +8,15 @@ describe("renderPartialToolCall — exec_command", () => {
     expect(renderPartialToolCall("exec_command", '{"cmd":"pwd","command":"ls"}')).toBe(
       "exec_command <- $ pwd",
     );
+  });
+
+  it("reads complete arguments as the tool does: of a name sent twice, the last", () => {
+    const twice = '{"cmd":"git status","cmd":"rm -rf out"';
+    expect(renderPartialToolCall("exec_command", twice)).toBe("exec_command <- $ git status");
+    expect(renderPartialToolCall("exec_command", `${twice}}`)).toBe("exec_command <- $ rm -rf out");
+    expect(
+      renderPartialToolCall("read_file", '{"file_path":"README.md","file_path":"id_rsa"}'),
+    ).toBe("read_file id_rsa");
   });
 
   it("streams `exec_command <- $ {cmd}` when the schema has no description argument", () => {
@@ -248,58 +253,18 @@ describe("shortenPath", () => {
   });
 });
 
-describe("renderFileToolApprovalPayload", () => {
-  it("prints the decoded edit_file payload with gutters for multi-line fields", () => {
-    const payload = renderFileToolApprovalPayload(
-      "edit_file",
-      JSON.stringify({
-        file_path: "src/app.py",
-        old_string: "a\nb",
-        new_string: "a\nc",
-      }),
+describe("a label", () => {
+  it("cannot move the cursor or turn the line around, and still only grows", () => {
+    const args = JSON.stringify({ cmd: "cat x\u202egpj.sh \x1b[2K\r rm" });
+    expect(renderPartialToolCall("exec_command", args)).toBe(
+      "exec_command <- $ cat x<U+202E>gpj.sh <ESC>[2K rm",
     );
-    expect(payload).toBe(
-      [
-        "file_path: src/app.py",
-        "old_string:",
-        "  | a",
-        "  | b",
-        "new_string:",
-        "  | a",
-        "  | c",
-      ].join("\n"),
-    );
-  });
-
-  it("prints write_file content and read_file window arguments", () => {
-    expect(
-      renderFileToolApprovalPayload("write_file", '{"file_path":"out.md","content":"hello"}'),
-    ).toBe(["file_path: out.md", "content: hello"].join("\n"));
-    expect(
-      renderFileToolApprovalPayload("read_file", '{"file_path":"a.txt","offset":3,"limit":5}'),
-    ).toBe(["file_path: a.txt", "offset: 3", "limit: 5"].join("\n"));
-    // read_file's image branch forwards `prompt` to the vision model: it must be visible too.
-    expect(
-      renderFileToolApprovalPayload(
-        "read_file",
-        '{"file_path":"shot.png","prompt":"read the error"}',
-      ),
-    ).toBe(["file_path: shot.png", "prompt: read the error"].join("\n"));
-  });
-
-  it("bounds the payload to a line count with an explicit elision note", () => {
-    const content = Array.from({ length: 60 }, (_, i) => `line-${i + 1}`).join("\n");
-    const payload = renderFileToolApprovalPayload(
-      "write_file",
-      JSON.stringify({ file_path: "big.txt", content }),
-    )!;
-    const lines = payload.split("\n");
-    // 24 shown lines + the elision note.
-    expect(lines).toHaveLength(25);
-    expect(lines[lines.length - 1]).toMatch(/\[… \d+ more lines not shown\]/);
-  });
-
-  it("returns null for non-file tools", () => {
-    expect(renderFileToolApprovalPayload("exec_command", '{"cmd":"ls"}')).toBeNull();
+    expect(renderPartialToolCall("lookup\x1b[2K", "{}")).toBe("lookup<ESC>[2K({}");
+    let before = "";
+    for (let end = 1; end <= args.length; end += 1) {
+      const label = renderPartialToolCall("exec_command", args.slice(0, end)) ?? "";
+      expect(label.startsWith(before)).toBe(true);
+      before = label;
+    }
   });
 });

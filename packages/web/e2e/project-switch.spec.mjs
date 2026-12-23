@@ -18,7 +18,7 @@
  *
  * A Project is created with a display name different from the username: a newly registered
  * user's initial Project is named after the user, and the account button at the sidebar's foot
- * shows the username too, so locating by name would match both.
+ * shows the username too, so the switcher is located in the sidebar's header.
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
@@ -199,21 +199,21 @@ function seededRandom(seed) {
 }
 
 /**
- * Opens the account menu at the sidebar's foot (its row reads the current Project's name) and
+ * Opens the Project switcher at the sidebar's head (it reads the current Project's name) and
  * picks `to` among its Project radio rows. Retried, because a render landing between the two
  * clicks may close the menu on a throttled machine; a pick that got through there, though its
  * click ran out of time, is not made again.
  */
 async function switchProject(page, from, to) {
-  const account = (project) =>
+  const switcher = (project) =>
     page
-      .locator('aside [data-sidebar="footer"] button[aria-haspopup="menu"]')
+      .locator('aside [data-sidebar="header"] button[aria-haspopup="menu"]')
       .filter({ hasText: project })
       .first();
   await expect(async () => {
-    if (from !== to && (await account(to).isVisible())) return;
+    if (from !== to && (await switcher(to).isVisible())) return;
     const row = page.getByRole("menuitemradio", { name: new RegExp(`^${to}`) });
-    if (!(await row.first().isVisible())) await account(from).click({ timeout: 2_000 });
+    if (!(await row.first().isVisible())) await switcher(from).click({ timeout: 2_000 });
     await row.first().click({ timeout: 2_000 });
   }).toPass({ timeout: 20_000 });
 }
@@ -253,7 +253,7 @@ test("clicking the current Project in the dropdown: Agent and Session lists must
   await expect(generalAgent).toBeVisible();
   await expect(draftTitle).toBeVisible();
 
-  // The key action: click this "currently selected" Project again in the account menu.
+  // The key action: click this "currently selected" Project again in the switcher.
   await switchProject(page, PROJ, PROJ);
 
   // The regression point: both the Agent and the draft page are still there (before the fix,
@@ -371,7 +371,7 @@ test("on a slow machine, quick Project switches keep each Project's Agents and c
   const conversationOf = (projectId) => new RegExp(`/chat/(${sessions[projectId]}|new)$`);
   await page.goto(`/chat/${sessions[a]}`);
   await expect(
-    page.locator('aside [data-sidebar="footer"]').getByText("Alpha Project", { exact: true }),
+    page.locator('aside [data-sidebar="header"]').getByText("Alpha Project", { exact: true }),
   ).toBeVisible({
     timeout: 30_000,
   });

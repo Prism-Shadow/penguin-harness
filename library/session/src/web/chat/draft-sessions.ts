@@ -203,6 +203,16 @@ export function parkActiveDraft(
   return entry.id;
 }
 
+/** The newest parked entry that passes `test`, or null. */
+export function findDraftSession(
+  userId: string,
+  projectId: string,
+  test: (entry: DraftSessionEntry) => boolean,
+  storage?: DraftStorage,
+): DraftSessionEntry | null {
+  return readEntries(draftSessionsKey(userId, projectId), storage).find(test) ?? null;
+}
+
 /** One parked entry by id, or null. */
 export function getDraftSession(
   userId: string,
@@ -210,7 +220,7 @@ export function getDraftSession(
   id: string,
   storage?: DraftStorage,
 ): DraftSessionEntry | null {
-  return readEntries(draftSessionsKey(userId, projectId), storage).find((e) => e.id === id) ?? null;
+  return findDraftSession(userId, projectId, (e) => e.id === id, storage);
 }
 
 /** Replaces a parked entry's content in place (savedAt untouched — edits don't reorder the list). Unknown ids are a no-op: the entry was deleted elsewhere. */

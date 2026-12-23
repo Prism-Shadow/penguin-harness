@@ -146,11 +146,13 @@ for (const where of ["remote", "local"]) {
         "true",
       );
 
-      // Away to another conversation and back: the conversation's own dock, showing Files.
+      // Away to another conversation and back: the conversation's own dock as it was left, showing
+      // Memory, with Files beside it.
       await openFromSidebar(page, other);
       await openFromSidebar(page, sid);
       const dock = dockAt(page, "right");
-      await expect(tab(dock, "workspace")).toHaveAttribute("aria-selected", "true");
+      await expect(toolTab(dock, "memory")).toHaveAttribute("aria-selected", "true");
+      await expect(tab(dock, "workspace")).toHaveCount(1);
       // A page or dock rebuilt from scratch loses these marks; the same nodes keep them.
       await conversation(page).evaluate((node) => {
         node.dataset.e2eKept = "page";
@@ -168,7 +170,7 @@ for (const where of ["remote", "local"]) {
       await expect(dockAt(page, "right")).toHaveAttribute("data-e2e-kept", "dock");
       await expect(tab(dockAt(page, "right"), "workspace")).toHaveCount(1);
 
-      // Memory, last shown beside the page the reload made, joins the same strip as well.
+      // Asked for again, Memory comes to the front of the same strip and gets no second tab.
       await addFromDock(page, "memory");
       await expect(toolTab(dockAt(page, "right"), "memory")).toHaveAttribute(
         "aria-selected",

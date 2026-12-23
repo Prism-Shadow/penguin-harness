@@ -4,10 +4,15 @@
  *
  * - Given a person writing in a field, when they right-click a thing, then its menu opens and the
  *   press took the focus from nobody; a press in a field of the thing itself is the field's.
+ * - A key pressed before the open menu has the focus is the menu's, and no letter in the field; a
+ *   shortcut and a word being composed are left alone.
  * - When the menu closes (an entry's key, Escape), then the field has the focus with that press,
  *   before the menu has faded out.
  * - An entry that puts the focus somewhere itself keeps it there.
  * - The rest of a held key is not typed into the field.
+ * - A second menu that opens while the first still fades out keeps the focus, and its keys work.
+ * - An entry of a submenu gives the focus back to the field too, and an open submenu leaves the
+ *   keys to its menu while the focus is there.
  * - A right-click on the open menu brings up no other.
  * - A menu opened through `open` stands on its first entry when a key opened it (`fromKey`), and
  *   only then.
@@ -25,6 +30,9 @@ const KINDS = {
     Trigger: context.ContextMenuTrigger,
     Content: context.ContextMenuContent,
     Item: context.ContextMenuItem,
+    Sub: context.ContextMenuSub,
+    SubTrigger: context.ContextMenuSubTrigger,
+    SubContent: context.ContextMenuSubContent,
     open: { type: "contextmenu", button: 2 },
   },
   "dropdown menu": {
@@ -32,6 +40,9 @@ const KINDS = {
     Trigger: dropdown.DropdownMenuTrigger,
     Content: dropdown.DropdownMenuContent,
     Item: dropdown.DropdownMenuItem,
+    Sub: dropdown.DropdownMenuSub,
+    SubTrigger: dropdown.DropdownMenuSubTrigger,
+    SubContent: dropdown.DropdownMenuSubContent,
     open: { type: "click", button: 0 },
   },
 }
@@ -73,6 +84,20 @@ describe.each(Object.entries(KINDS))("focus around a %s", (_name, kit) => {
               <kit.Item hotkey="r" onClick={() => by("other").focus()}>
                 Rename
               </kit.Item>
+              <kit.Sub>
+                <kit.SubTrigger>Move</kit.SubTrigger>
+                <kit.SubContent>
+                  <kit.Item hotkey="h">Harbour</kit.Item>
+                </kit.SubContent>
+              </kit.Sub>
+            </kit.Content>
+          </kit.Root>
+          <kit.Root>
+            <kit.Trigger render={<div id="second" />}>Letters</kit.Trigger>
+            <kit.Content>
+              <kit.Item hotkey="d" onClick={() => (by("second").dataset.done = "")}>
+                Duplicate
+              </kit.Item>
             </kit.Content>
           </kit.Root>
         </>
@@ -110,6 +135,60 @@ describe.each(Object.entries(KINDS))("focus around a %s", (_name, kit) => {
     expect(document.activeElement).toBe(by("other"))
   })
 
+  it("leaves the focus in a second menu that opened while the first faded out", async () => {
+    let faded = () => {}
+    const fade = { finished: new Promise<void>((resolve) => (faded = resolve)) } as unknown as Animation
+    const first = menu()!
+    first.getAnimations = () => [fade]
+    await fire(first, key({ key: "Escape", code: "Escape" }))
+    await fire(by("second"), mouse(kit.open.type, kit.open.button))
+    const second = document.querySelector<HTMLElement>('[role="menu"][data-open]')!
+    expect(first.isConnected).toBe(true)
+    await React.act(async () => second.focus())
+    await React.act(async () => faded())
+    await vi.waitFor(() => expect(first.isConnected).toBe(false))
+    expect(second.contains(document.activeElement)).toBe(true)
+    await fire(document.activeElement!, key({ key: "d", code: "KeyD" }))
+    expect(by("second").dataset.done).toBe("")
+  })
+
+  it.each(["message", "first"])("gives a second menu its first key, pressed in the %s", async (where) => {
+    const first = menu()!
+    first.getAnimations = () => [{ finished: new Promise(() => {}) } as unknown as Animation]
+    await fire(first, key({ key: "c", code: "KeyC" }))
+    await fire(by("second"), mouse(kit.open.type, kit.open.button))
+    expect(first.isConnected).toBe(true)
+    // It has no focus yet: that is still in the message box, or in the menu that fades out.
+    const at = where === "first" ? first : by("message")
+    await React.act(async () => at.focus())
+    expect(document.activeElement).toBe(at)
+    const press = key({ key: "d", code: "KeyD" })
+    await fire(at, press)
+    expect(press.defaultPrevented).toBe(true)
+    expect(by("second").dataset.done).toBe("")
+  })
+
+  it("leaves the keys to the menu while its submenu is open beside it", async () => {
+    const trigger = document.querySelector<HTMLElement>('[role="menuitem"][aria-haspopup="menu"]')!
+    await React.act(async () => trigger.focus())
+    await fire(trigger, key({ key: "ArrowRight", code: "ArrowRight" }))
+    expect(document.querySelectorAll('[role="menu"][data-open]')).toHaveLength(2)
+    await React.act(async () => trigger.focus())
+    await fire(trigger, key({ key: "r", code: "KeyR" }))
+    expect(document.activeElement).toBe(by("other"))
+  })
+
+  it("gives the focus back from an entry of a submenu", async () => {
+    const trigger = document.querySelector<HTMLElement>('[role="menuitem"][aria-haspopup="menu"]')!
+    await React.act(async () => trigger.focus())
+    await fire(trigger, key({ key: "ArrowRight", code: "ArrowRight" }))
+    const entry = document.querySelector<HTMLElement>('[data-hotkey="h"]')!
+    await React.act(async () => entry.focus())
+    await fire(entry, key({ key: "h", code: "KeyH" }))
+    await vi.waitFor(() => expect(menu()).toBeNull())
+    expect(document.activeElement).toBe(by("message"))
+  })
+
   it("types nothing of a held key into the field", async () => {
     await fire(menu()!, key({ key: "c", code: "KeyC" }))
     const held = key({ key: "c", code: "KeyC", repeat: true })
@@ -123,6 +202,64 @@ describe.each(Object.entries(KINDS))("focus around a %s", (_name, kit) => {
     const event = mouse("contextmenu", 2)
     await fire(menu()!, event)
     expect(event.defaultPrevented).toBe(true)
+  })
+})
+
+describe.each(Object.entries(KINDS))("a %s that has no focus yet", (_name, kit) => {
+  const copy = vi.fn()
+  beforeEach(async () => {
+    copy.mockClear()
+    // The focus comes with a frame, and that frame is late.
+    vi.stubGlobal("requestAnimationFrame", () => 0)
+    const root = createRoot(document.body.appendChild(document.createElement("div")))
+    cleanup = async () => {
+      vi.unstubAllGlobals()
+      await React.act(async () => root.unmount())
+    }
+    await React.act(async () =>
+      root.render(
+        <>
+          <textarea id="message" />
+          <kit.Root>
+            <kit.Trigger render={<div id="thing" />}>Tides</kit.Trigger>
+            <kit.Content>
+              <kit.Item hotkey="c" onClick={copy}>
+                Copy
+              </kit.Item>
+            </kit.Content>
+          </kit.Root>
+        </>
+      )
+    )
+    by("message").focus()
+    await fire(by("thing"), mouse(kit.open.type, kit.open.button))
+    expect(menu()).not.toBeNull()
+    expect(document.activeElement).toBe(by("message"))
+  })
+
+  it("takes the key of its entry", async () => {
+    const press = key({ key: "c", code: "KeyC" })
+    await fire(by("message"), press)
+    expect(press.defaultPrevented).toBe(true)
+    expect(copy).toHaveBeenCalledOnce()
+    expect(document.activeElement).toBe(by("message"))
+  })
+
+  it("runs nothing for the rest of a held key", async () => {
+    const press = key({ key: "c", code: "KeyC", repeat: true })
+    await fire(by("message"), press)
+    expect(press.defaultPrevented).toBe(true)
+    expect(copy).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["a shortcut", { key: "c", code: "KeyC", metaKey: true }],
+    ["a word being composed", { key: "c", code: "KeyC", isComposing: true }],
+  ])("leaves %s to the field", async (_what, init) => {
+    const press = key(init)
+    await fire(by("message"), press)
+    expect(press.defaultPrevented).toBe(false)
+    expect(copy).not.toHaveBeenCalled()
   })
 })
 

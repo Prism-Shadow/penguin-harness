@@ -97,8 +97,8 @@ export interface TaskRouteDeps {
   removeProcess?(sessionId: string, processId: string): "removed" | "running" | "not_found";
   /** Aborts a Session's current running turn. */
   abortSession?(sessionId: string): boolean;
-  /** Denies a pending tool approval. */
-  denyApproval?(sessionId: string, toolCallId: string): boolean;
+  /** Denies a pending tool approval; `id` is the approval's own. */
+  denyApproval?(sessionId: string, toolCallId: string, id: string): boolean;
   /** Sends an OS signal to a spawned process group / pid; defaults to `sendProcessSignal`. */
   signalPid?(pid: number, signal: TaskProcessSignal): boolean;
 }
@@ -192,6 +192,9 @@ function pendingSeed(approval: PendingApproval): ToolCallSeed {
 
 export function taskRoutes(deps: TaskRouteDeps): Hono<AppEnv> {
   const routes = new Hono<AppEnv>();
+  /** The approvals that show as rows of this Session: its own calls. A subagent's show as the subagent's. */
+  const ownApprovals = (sessionId: string): PendingApproval[] =>
+    deps.pendingOf(sessionId).filter((a) => !a.origin?.length || a.origin.at(-1) === sessionId);
 
   routes.get("/", async (c) => {
     const now = deps.now();
@@ -254,10 +257,7 @@ export function taskRoutes(deps: TaskRouteDeps): Hono<AppEnv> {
     const idsByProject = new Map<string, string[]>();
     for (const session of sessions) {
       toolCalls.set(session.sessionId, [
-        ...deps
-          .pendingOf(session.sessionId)
-          .filter((a) => !a.origin?.length || a.origin[a.origin.length - 1] === session.sessionId)
-          .map(pendingSeed),
+        ...ownApprovals(session.sessionId).map(pendingSeed),
         ...deps.toolCallsOf(session.sessionId).map((call) => ({
           toolCallId: call.toolCallId,
           name: call.name,
@@ -392,11 +392,11 @@ export function taskRoutes(deps: TaskRouteDeps): Hono<AppEnv> {
     }
 
     // 3. Pending tool approval in this session.
-    const pending = deps
-      .pendingOf(sessionId)
-      .find((app) => app.toolCall.payload.tool_call_id === processId);
+    const pending = ownApprovals(sessionId).find(
+      (app) => app.toolCall.payload.tool_call_id === processId,
+    );
     if (pending !== undefined) {
-      deps.denyApproval?.(sessionId, processId);
+      deps.denyApproval?.(sessionId, processId, pending.id);
       return c.body(null, 204);
     }
 

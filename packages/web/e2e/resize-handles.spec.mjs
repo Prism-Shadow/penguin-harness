@@ -489,6 +489,9 @@ test("a press takes the panel's edge or the scrollbar beside it, never both", as
     await openPanel(page, "memory");
     const transcript = page.locator('[data-find-region="conversation"]');
     const { x } = await panel(page).boundingBox();
+    const size = await transcript.evaluate(
+      (el) => `bar ${el.offsetWidth - el.clientWidth}, ${el.clientHeight} of ${el.scrollHeight} px`,
+    );
     // The two change hands at a part of a px, so whole ones would miss it.
     for (let across = -6; across <= 4; across += 0.25) {
       await transcript.evaluate((el) => (el.scrollTop = 0));
@@ -497,7 +500,10 @@ test("a press takes the panel's edge or the scrollbar beside it, never both", as
       const scrolled = async () => (await transcript.evaluate((el) => el.scrollTop)) > 0;
       const held = async () => (await resizing(page).count()) > 0;
       await expect
-        .poll(async () => (await held()) || (await scrolled()), `${across} px: a press takes one`)
+        .poll(
+          async () => (await held()) || (await scrolled()),
+          `${across} px: a press takes one (${size})`,
+        )
         .toBe(true);
       // Time for the other to answer as well.
       await page.waitForTimeout(120);

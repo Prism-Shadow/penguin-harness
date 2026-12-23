@@ -27,8 +27,16 @@ function socketFrame(message) {
  * - `silence(call)` — stop forwarding that subscription while other calls and retries continue;
  * - `slowDown(fn)` — forward each call after the milliseconds returned by `fn(call)`.
  *   The function may also wait for a test-controlled release before returning the delay;
+ * - `cutAt(test, when)` — the connection ends once, at the next call `test(call)` accepts: before
+ *   the server has it (`"call"`), or when its answer comes back, before the page has that
+ *   (`"answer"`). The page connects again as it would. Returns a promise for that moment;
+ * - `hang()` — from now on the server does nothing, as when its process is stopped: no frame passes
+ *   either way, on this connection and on later ones. Returns the function that wakes it, which
+ *   then gets what was sent meanwhile, also over a connection the page has closed by now;
  * - `nextCall(test)` — a promise for the next call frame `test(call)` accepts;
  * - `nextAnswer(test)` — a promise for the next answer frame whose call `test(call)` accepts;
+ * - `nextGivenUp(test)` — a promise for the page giving up on a call `test(call)` accepts;
+ * - `nextBeat()` — a promise for the next heartbeat of the connection;
  * - `answerLate(test, wait)` — hold back the server's answer to each call `test(call)` accepts
  *   until the promise from `wait(call)` settles; the server has done its work by then;
  * - `answer(method, path, { status, body })` — answer every later call to that method and path
@@ -43,9 +51,14 @@ export async function watchSocket(page, { forwardPath } = {}) {
   const answerHooks = [];
   const callWaiters = [];
   const answerWaiters = [];
+  const giveUpWaiters = [];
+  const beatWaiters = [];
   const fakes = [];
   const late = [];
   let slowdown = null;
+  let cut = null;
+  /** While the server hangs, the promise of its wake. */
+  let hung = null;
   const streams = new Map();
   const callOf = new Map();
 
@@ -53,10 +66,32 @@ export async function watchSocket(page, { forwardPath } = {}) {
     (url) => url.pathname === "/api/socket",
     (ws) => {
       const server = ws.connectToServer();
+      let ended = false;
+      /** Ends the connection when this is the moment asked for; says whether it has ended. */
+      const ends = (call, when) => {
+        if (!ended && call !== undefined && cut?.when === when && cut.test(call)) {
+          ended = true;
+          const { done } = cut;
+          cut = null;
+          void Promise.allSettled([ws.close(), server.close()]).then(() => done(call));
+        }
+        return ended;
+      };
+      ws.onClose(async (code, reason) => {
+        if (hung !== null) await hung;
+        await server.close({ code, reason }).catch(() => undefined);
+      });
       ws.onMessage(async (message) => {
         const frame = socketFrame(message);
         // A cancel (`{ id, cancel: true }`) names no endpoint and is not a call.
         if (frame === null || frame.call === undefined) {
+          const given = frame?.cancel === true ? callOf.get(frame.id) : undefined;
+          for (let i = giveUpWaiters.length - 1; i >= 0; i -= 1) {
+            if (given !== undefined && giveUpWaiters[i].test(given)) {
+              giveUpWaiters.splice(i, 1)[0].resolve(given);
+            }
+          }
+          if (hung !== null) await hung;
           server.send(message);
           return;
         }
@@ -71,6 +106,8 @@ export async function watchSocket(page, { forwardPath } = {}) {
         callOf.set(call.id, call);
         calls.push(call);
         for (const hook of callHooks) hook(call);
+        if (hung !== null) await hung;
+        if (ends(call, "call")) return;
         const fake = fakes.find(
           (f) =>
             f.method === call.method &&
@@ -105,7 +142,11 @@ export async function watchSocket(page, { forwardPath } = {}) {
         else server.send(forwarded);
       });
       server.onMessage(async (message) => {
+        if (hung !== null) await hung;
         const frame = socketFrame(message);
+        if (frame?.heartbeat === true) {
+          for (const heard of beatWaiters.splice(0)) heard();
+        }
         const asked = frame === null ? undefined : callOf.get(frame.id);
         const hold = asked && late.find((entry) => entry.test(asked));
         if (hold) await hold.wait(asked);
@@ -113,6 +154,7 @@ export async function watchSocket(page, { forwardPath } = {}) {
           answers.push(frame);
           const call = callOf.get(frame.id);
           if (silent.has(call)) return;
+          if (ends(call, "answer")) return;
           if (call !== undefined) for (const hook of answerHooks) hook(frame, call);
           for (let i = answerWaiters.length - 1; i >= 0; i -= 1) {
             const waiter = answerWaiters[i];
@@ -121,7 +163,7 @@ export async function watchSocket(page, { forwardPath } = {}) {
             }
           }
         }
-        ws.send(message);
+        if (!ended) ws.send(message);
       });
     },
   );
@@ -132,12 +174,23 @@ export async function watchSocket(page, { forwardPath } = {}) {
     onCall: (fn) => callHooks.push(fn),
     onAnswer: (fn) => answerHooks.push(fn),
     silence: (call) => silent.add(call),
+    cutAt: (test, when) => new Promise((done) => (cut = { test, when, done })),
+    hang: () => {
+      const { promise, resolve } = Promise.withResolvers();
+      hung = promise;
+      return () => {
+        hung = null;
+        resolve();
+      };
+    },
     slowDown: (fn) => {
       slowdown = fn;
     },
     answerLate: (test, wait) => late.push({ test, wait }),
     nextCall: (test) => new Promise((resolve) => callWaiters.push({ test, resolve })),
     nextAnswer: (test) => new Promise((resolve) => answerWaiters.push({ test, resolve })),
+    nextGivenUp: (test) => new Promise((resolve) => giveUpWaiters.push({ test, resolve })),
+    nextBeat: () => new Promise((resolve) => beatWaiters.push(resolve)),
     answer: (method, path, response) => {
       const fake = { method, path, response };
       fakes.push(fake);

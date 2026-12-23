@@ -106,7 +106,7 @@ import { PinnedBalanceBadge } from "@prismshadow/penguin-library-model/web/model
 import { ProjectCreateLayer } from "@prismshadow/penguin-library-project/web/projects/project-create-layer";
 import { ProjectSettingsLayer } from "@prismshadow/penguin-library-project/web/projects/project-settings-layer";
 import { DefaultModelsLayer } from "@prismshadow/penguin-library-model/web/models/default-models-layer";
-import { ProjectMenu } from "@prismshadow/penguin-library-project/web/projects/project-menu";
+import { ProjectSwitcher } from "@prismshadow/penguin-library-project/web/projects/project-switcher";
 import {
   companyChannels,
   companyDesks,
@@ -153,7 +153,6 @@ beforeAll(async () => {
       sidebarSlots = contributions;
       sidebar.sidebar = {
         Column: () => null,
-        Rail: () => null,
         useColumnState: () => ({ inDefaultMode: true, listName: "", menuNote: null }),
       };
     },
@@ -349,10 +348,11 @@ describe("the booted shell slots", () => {
 });
 
 describe("the booted sidebar slots", () => {
-  it("development mode: the Projects in the account menu, the Agent's apps then the session list below", () => {
+  it("development mode: the Project switcher at the head, the Agent's apps then the session list below", () => {
     const sections = sectionsOf(sidebarSlots.sections ?? []);
-    expect(sectionsIn(sections, "dev", "header")).toEqual([]);
-    expect(sectionsIn(sections, "dev", "menu").map((s) => s.section.Full)).toEqual([ProjectMenu]);
+    expect(sectionsIn(sections, "dev", "header").map((s) => s.section)).toEqual([
+      { Full: ProjectSwitcher },
+    ]);
     const body = sectionsIn(sections, "dev", "body").map((s) => s.section);
     expect(body.map((section) => section.Full)).toEqual([MainSidebarApps, expect.any(Function)]);
     expect(body[1]).toBe(sessionListSection);

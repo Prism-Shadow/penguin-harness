@@ -73,7 +73,7 @@ test("switching accounts: B does not restore A's draft; both drafts coexist", as
   // By name: while the page that was left fades out, its message box still has a submit button.
   await page.getByRole("button", { name: "登录", exact: true }).click();
   await page.waitForURL(/\/chat/);
-  await expect(page.getByRole("heading", { name: "今天要做什么？", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "今天要做什么？" })).toBeVisible();
 
   // The leak's regression point: B's input area must be empty (before the fix, it would restore A's body and selections).
   await expect(ta).toHaveValue("");

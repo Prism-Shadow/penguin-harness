@@ -21,6 +21,11 @@ import { syncedStorage } from "@prismshadow/penguin-web/internal";
 const APPROVAL_MODES: ApprovalMode[] = ["always-ask", "read-only", "allow-all", "deny-all"];
 
 export interface DraftCache {
+  /**
+   * Names the draft until it is sent: what goes out of it carries the same key from every window
+   * that shows it (sent-draft.ts `messageKey`).
+   */
+  id?: string;
   text?: string;
   agentId?: string;
   workspace?: string;
@@ -72,6 +77,36 @@ export interface DraftCache {
    * Dropped by the first edit: from then on the text is the user's and is cached like any other.
    */
   aiPrefill?: true;
+  /** The message that is on its way out of this draft, until its answer is in. */
+  sending?: SendingMark;
+}
+
+/**
+ * A message whose answer is not in yet, kept with the draft it leaves. The server may have it by
+ * now: a page that finds this mark in a draft asks what became of the message before the text in
+ * the box can be sent a second time (sent-draft.ts).
+ */
+export interface SendingMark {
+  /** When it was sent (ISO), which also names it: two drafts can hold the same text. */
+  sentAt: string;
+  /** What it takes from the draft. */
+  text: string;
+  skills?: string[];
+  /** The staged images and files it carries, by the ids they are kept under in this browser. */
+  attachments?: string[];
+  /** It started a goal. */
+  goal?: true;
+  /** The new Session it was posted to, and the machine that one is on; absent before it was. */
+  to?: string;
+  machineId?: string;
+  /** The key it was posted under, by which the server can say whether it has it. */
+  key?: string;
+  /** Posted to the conversation it was written in: its words as the transcript will show them. */
+  body?: string;
+  /** The time (ms) of the newest message that conversation held when it was sent. */
+  after?: number;
+  /** How many messages with the same words, newer than that, were on their way in before it. */
+  already?: number;
 }
 
 /** Minimal storage interface (a subset of localStorage). */
@@ -101,6 +136,28 @@ function parseModelRef(value: unknown): { provider: string; modelId: string } | 
   return { provider: r.provider, modelId: r.modelId };
 }
 
+function parseSending(value: unknown): SendingMark | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const o = value as Record<string, unknown>;
+  const { sentAt, text, skills, attachments, goal, to, machineId, key, body, after, already } = o;
+  if (typeof sentAt !== "string" || typeof text !== "string") return undefined;
+  return {
+    sentAt,
+    text,
+    ...(Array.isArray(skills) ? { skills: skills.filter((s) => typeof s === "string") } : {}),
+    ...(Array.isArray(attachments)
+      ? { attachments: attachments.filter((s) => typeof s === "string") }
+      : {}),
+    ...(goal === true ? { goal } : {}),
+    ...(typeof to === "string" ? { to } : {}),
+    ...(typeof machineId === "string" ? { machineId } : {}),
+    ...(typeof key === "string" ? { key } : {}),
+    ...(typeof body === "string" ? { body } : {}),
+    ...(typeof after === "number" ? { after } : {}),
+    ...(typeof already === "number" ? { already } : {}),
+  };
+}
+
 /** Parses and validates raw JSON field-by-field: null / malformed JSON / non-object / invalid fields are all dropped. */
 export function parseDraft(raw: string | null): DraftCache {
   if (!raw) return {};
@@ -116,6 +173,7 @@ export function draftFromUnknown(parsed: unknown): DraftCache {
   if (typeof parsed !== "object" || parsed === null) return {};
   const o = parsed as Record<string, unknown>;
   const out: DraftCache = {};
+  if (typeof o.id === "string") out.id = o.id;
   if (typeof o.text === "string") out.text = o.text;
   if (typeof o.agentId === "string") out.agentId = o.agentId;
   if (typeof o.workspace === "string") out.workspace = o.workspace;
@@ -138,6 +196,8 @@ export function draftFromUnknown(parsed: unknown): DraftCache {
   }
   if (o.aiPrefill === true) out.aiPrefill = true;
   if (o.goal === true) out.goal = true;
+  const sending = parseSending(o.sending);
+  if (sending) out.sending = sending;
   if (Array.isArray(o.promptHooks)) {
     const names = o.promptHooks.filter((n): n is string => typeof n === "string");
     if (names.length > 0) out.promptHooks = names;

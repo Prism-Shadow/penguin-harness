@@ -69,7 +69,6 @@ import {
   PageHeader,
   PageHeaderActions,
   PageHeaderContent,
-  PageHeaderMore,
   PageHeaderSecondary,
   PageHeaderTitle,
   SearchInput,
@@ -981,7 +980,6 @@ export function AgentsPage() {
           <PageHeaderActions>
             <SearchInput
               size="sm"
-              className="w-48 @max-4xl/page-frame:min-w-24 @max-4xl/page-frame:flex-1 @max-lg/page-frame:basis-full"
               value={query}
               onValueChange={setQuery}
               placeholder={S.agent.searchPlaceholder}
@@ -1019,29 +1017,6 @@ export function AgentsPage() {
                 {S.agent.importAgent}
               </Button>
             </PageHeaderSecondary>
-            <PageHeaderMore>
-              <DropdownMenu>
-                <Tip label={S.agent.moreWaysToAdd}>
-                  <DropdownMenuTrigger
-                    render={
-                      <Button variant="outline" size="icon-sm" aria-label={S.agent.moreWaysToAdd} />
-                    }
-                  >
-                    <EllipsisIcon aria-hidden />
-                  </DropdownMenuTrigger>
-                </Tip>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={openCreate}>
-                    <HandIcon aria-hidden />
-                    {S.aiCreate.manual}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setImportOpen(true)}>
-                    <UploadIcon aria-hidden />
-                    {S.agent.importAgent}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </PageHeaderMore>
             <AiCreateButtons size="sm" onAi={() => setAiOpen(true)} />
           </PageHeaderActions>
         </PageHeader>
