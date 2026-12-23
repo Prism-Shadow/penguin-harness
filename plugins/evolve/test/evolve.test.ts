@@ -228,7 +228,10 @@ describe("a task whose result can be made better", () => {
     chat.play({ ...BETTER, files: (kind) => ({ "mine.txt": "theirs", "out/new.txt": kind }) });
     expect(fs.readFileSync(path.join(stage.workspace, "out/new.txt"), "utf8")).toBe("optimize");
     expect(fs.readFileSync(path.join(stage.workspace, "mine.txt"), "utf8")).toBe("the user's edit");
-    expect(chat.report()).toContain("Not overwritten, because you changed them meanwhile: mine");
+    const report = chat.report();
+    expect(report).toContain("Not overwritten, because you changed them meanwhile: mine");
+    // The card draws what follows its block without a break as its own.
+    expect(report.indexOf("Not overwritten")).toBeLessThan(report.indexOf("<Evolution"));
   });
 });
 
@@ -263,7 +266,9 @@ describe("the better result", () => {
     chat.play(BETTER);
     expect(chat.said).toHaveLength(before + 1);
     const last = chat.said.at(-1)!;
-    expect(last).toContain("**The Agent went from version 4 to version 5**: what worked here also");
+    // The version and the check are in the card, so the sentence above it leaves them out.
+    expect(above(last)).toMatch(/^New conversations use the new version from now on[^\n]*$/);
+    expect(prop(last, "agent")).toEqual({ from: 4, to: 5 });
     expect(last).not.toMatch(/quality 12|scores=|better=/);
     expect(prop(last, "check")).toMatchObject({ from: 67, to: 83 });
     expect(prop(last, "lesson").name).toBe("refund-dates");
@@ -304,12 +309,12 @@ describe("the better result", () => {
   });
 
   it.each([
-    ["stops the run", "you stopped the trial"],
-    ["loses the trial of its lesson", "could not be tried to the end"],
-  ])("is kept when the user %s after the gain", (_, why) => {
+    ["stops the run", /^You stopped the run;/],
+    ["loses the trial of its lesson", /^You keep/],
+  ])("is kept when the user %s after the gain", (what, why) => {
     const before = stage.bytes();
     const chat = stage.session();
-    if (why.startsWith("you")) {
+    if (what === "stops the run") {
       upToHandover(chat);
       chat.send("Stop the evolution");
       expect(chat.run("stop")).toContain("you are called with the report");
@@ -317,7 +322,9 @@ describe("the better result", () => {
     } else chat.evolve(TASK, { ...BETTER, act: ({ kind, lesson }) => kind === "work" && !!lesson });
     const report = chat.report();
     expect(report).toMatch(LINES);
-    expect(report).toMatch(new RegExp(`the Agent stays at version 4, because .*${why}`, "i"));
+    expect(above(chat.said.at(-1)!)).toMatch(/^[^\n]*[Yy]ou keep the better result above\.$/);
+    expect(above(chat.said.at(-1)!)).toMatch(why);
+    expect(prop(report, "agent")).toEqual({ from: 4, to: 4 });
     expect(chat.event).toMatchObject({ outcome: "rolled_back" });
     expect(stage.bytes()).toEqual(before);
   });
@@ -362,9 +369,7 @@ describe("a lesson", () => {
     const report = stage.session().evolve(TASK, { ...BETTER, with: 4 });
     expect(report).toContain("quality 12 improved");
     expect(report).toContain("Your result went from 67 to 83 of 100 points");
-    expect(report).toContain(
-      "The Agent stays at version 4, because what worked here did not help on another task of this kind",
-    );
+    expect(report).toContain("You keep the better result above.");
     expect(prop(report, "check")).toMatchObject({
       name: "Another refund 1",
       from: 67,
@@ -1722,7 +1727,9 @@ describe("the Agent belongs to one run at a time", () => {
     });
     expect(stage.read("skills/refund-dates/SKILL.md")).toBe("written by the user");
     expect(stage.version()).toBe(4);
-    expect(report).toContain("nothing was overwritten");
+    expect(above(chat.said.at(-1)!)).toContain(
+      "files were changed during the run and not overwritten",
+    );
   });
 
   // Root may write anywhere, so there is nothing to refuse.
@@ -1920,9 +1927,7 @@ it("speaks Chinese to a Chinese request", () => {
   const chat = stage.session();
   const report = chat.evolve("顾客退三件商品，一共退多少钱？", BETTER);
   expect(report).toContain("**你的结果从 67 分提高到 83 分（满分 100）**。");
-  expect(report).toContain(
-    "**智能体从版本 4 升级到版本 5**：这次有效的做法放到另一道同类题上也有帮助。",
-  );
+  expect(report).toContain("新对话现在就使用新版本，这个对话在下一次压缩上下文之后使用。");
   const undo = sends(report, "撤销这次升级", "zh");
   expect(chat.press(undo)).toContain("back at version 4");
 });

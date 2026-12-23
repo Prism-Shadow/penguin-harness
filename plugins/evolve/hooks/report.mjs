@@ -45,11 +45,11 @@ const TEXT = {
         ? `**Your result went from ${r.from} to ${r.to} of ${FULL} points; the Agent stays at version ${r.agent.from}, because ${r.why}.**`
         : `**Your own result was already good (${r.first} of ${FULL} points); the Agent stays at version ${r.agent.from}, because ${r.why}.**`,
     handover: (r) => `**Your result went from ${r.from} to ${r.to} of ${FULL} points.**`,
-    /** After the user has got the better result: what became of the version. */
-    upgraded: (r) =>
-      `**The Agent went from version ${r.agent.from} to version ${r.agent.to}**: what worked here ${r.check.to > r.check.from ? "also helped" : "did no harm"} ${r.check.kind === "retest" ? "when the task was done again from nothing" : "on another task of this kind"}.`,
-    stays: (r) =>
-      `**The Agent stays at version ${r.agent.from}, because ${r.why}.** You keep the better result above.`,
+    /** Above the second card, which itself says that the version stays and what the check gave. */
+    keeps: () => "You keep the better result above.",
+    keepsAfterConflict: () =>
+      "The Agent's files were changed during the run and not overwritten; you keep the better result above.",
+    keepsAfterStop: () => "You stopped the run; you keep the better result above.",
     harm: (c) =>
       `what worked here did not help ${c.kind === "retest" ? "when the task was done again from nothing" : "on another task of this kind"} (${c.from} → ${c.to})`,
     conflict: () => "its files were changed during the run, and nothing was overwritten",
@@ -84,8 +84,8 @@ const TEXT = {
       `The result was run with test inputs kept back until the end. These points are the share of them it got right: ${names.join(", ")}.`,
     others: (some) =>
       `${some ? "All other points" : "The points"} are the opinion of judges who did not know which version they were reading.`,
-    effect: (r) =>
-      `New conversations use version ${r.agent.to} from now on; this one does after its older part has been compacted.`,
+    effect: () =>
+      "New conversations use the new version from now on, this one after its next compaction.",
     left: (files) => `Not overwritten, because you changed them meanwhile: ${files.join(", ")}.`,
     lost: ({ from, to }) =>
       to < from
@@ -145,9 +145,9 @@ const TEXT = {
         ? `**你的结果从 ${r.from} 分提高到 ${r.to} 分（满分 ${FULL}）；智能体保持版本 ${r.agent.from}，因为${r.why}**。`
         : `**你自己的结果本来就很好（${r.first} 分，满分 ${FULL}）；智能体保持版本 ${r.agent.from}，因为${r.why}**。`,
     handover: (r) => `**你的结果从 ${r.from} 分提高到 ${r.to} 分（满分 ${FULL}）**。`,
-    upgraded: (r) =>
-      `**智能体从版本 ${r.agent.from} 升级到版本 ${r.agent.to}**：这次有效的做法${r.check.kind === "retest" ? "从头重做一遍时" : "放到另一道同类题上"}${r.check.to > r.check.from ? "也有帮助" : "没有坏处"}。`,
-    stays: (r) => `**智能体保持版本 ${r.agent.from}，因为${r.why}**。上面更好的结果照样归你使用。`,
+    keeps: () => "上面更好的结果归你使用。",
+    keepsAfterConflict: () => "智能体的文件在运行期间被改动过，没有覆盖；上面更好的结果归你使用。",
+    keepsAfterStop: () => "你停止了这次运行，上面更好的结果归你使用。",
     harm: (c) =>
       `这次有效的做法${c.kind === "retest" ? "从头重做一遍时" : "放到另一道同类题上"}没有帮助（${c.from} → ${c.to}）`,
     conflict: () => "它的文件在运行期间被改动过，没有覆盖任何内容",
@@ -173,7 +173,7 @@ const TEXT = {
     measured: (names) =>
       `结果用留到最后才拿出来的测试实际运行过，以下得分就是答对的比例：${names.join("、")}。`,
     others: (some) => `${some ? "其余的" : ""}得分是评委的看法，他们不知道自己读的是哪一版。`,
-    effect: (r) => `新对话从现在起使用版本 ${r.agent.to}；这个对话要等较早的内容压缩之后才会使用。`,
+    effect: () => "新对话现在就使用新版本，这个对话在下一次压缩上下文之后使用。",
     left: (files) => `以下文件你在此期间改过，没有覆盖：${files.join("、")}。`,
     lost: ({ from, to }) =>
       to < from ? `得 ${to} 分，此前最好的是 ${from} 分` : "那一轮的评委没有认为它比此前最好的更好",
@@ -486,7 +486,7 @@ function detailsOf(run, c, t, part) {
         kept: handed(run, c) === c.base,
       }),
     asked.length > 0 && t.asked(asked),
-    part === "whole" && run.outcome === "improved" && t.effect(run),
+    part === "whole" && run.outcome === "improved" && t.effect(),
   ].filter(Boolean);
 }
 
@@ -508,10 +508,12 @@ function askedOf(run, c) {
   return list.some((a) => !a.passed) ? list : [];
 }
 
+const stoppedByUser = (run) => /^the user/.test(run.cut?.reason);
+
 /** Why the version stays although a gain was confirmed. */
 function whyStays(run, t) {
   if (run.conflict) return t.conflict();
-  return run.cut ? t.cut(/^the user/.test(run.cut.reason)) : t.harm(run.check);
+  return run.cut ? t.cut(stoppedByUser(run)) : t.harm(run.check);
 }
 
 function headline(run, c, t, part) {
@@ -531,11 +533,12 @@ function headline(run, c, t, part) {
   return t.rolled_back({ ...facts, minutes: c.late ? Math.ceil(run.duration_s / 60) : 0 });
 }
 
-/** What stands above the card of the second message: what became of the version. */
-const verdictText = (run, t) =>
-  run.outcome === "improved"
-    ? [t.upgraded(run), t.effect(run)].join(t.join)
-    : t.stays({ agent: run.agent, why: whyStays(run, t) });
+/** What the second card cannot say: from when the new version is used, or why there is none. */
+function besideCard(run, t) {
+  if (run.outcome === "improved") return t.effect();
+  if (run.conflict) return t.keepsAfterConflict();
+  return stoppedByUser(run) ? t.keepsAfterStop() : t.keeps();
+}
 
 /**
  * The report, or a part of it: what the user has from the run in two sentences, the card, and
@@ -561,9 +564,10 @@ export function reportText(run, part = lastPart(run)) {
             : []),
         ];
   return [
-    after ? verdictText(run, t) : above(run, c, t, part),
-    evolutionBlock(run, part),
+    after ? besideCard(run, t) : above(run, c, t, part),
+    // What follows the block without a break belongs to the card, so nothing else may stand there.
     ...(left.length > 0 && !after ? [t.left(left)] : []),
+    evolutionBlock(run, part),
     ...(details.length > 0
       ? [[`<Details title={${title}}>`, "", ...details, "", "</Details>"].join("\n")]
       : []),
