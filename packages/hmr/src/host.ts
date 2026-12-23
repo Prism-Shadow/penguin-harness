@@ -301,9 +301,11 @@ export class HmrHost<Api extends Park = Park> {
       );
       return;
     }
-    if (manifest.platform === undefined && manifest.web === undefined) {
-      return; // nothing committed yet
+    if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
+      this.warn("harness.json is not an object; booting the packaged platform");
+      return;
     }
+    if (Object.keys(manifest).length === 0) return;
     try {
       if (manifest.platform === undefined) {
         throw new Error("harness.json has no `platform` entry");
@@ -349,9 +351,11 @@ export class HmrHost<Api extends Park = Park> {
       this.current = bundle;
       this.webMem = webMem;
     } catch (err) {
+      // A rejected platform must not supply plugins or native assets to the packaged one.
+      this.publishAssets(null);
       this.warn(
         `persisted version failed to restore (platform+cli+web are committed as one unit); ` +
-          `using the packaged default: ${errMsg(err)}`,
+          `using the packaged default without changing harness.json: ${errMsg(err)}`,
       );
     }
   }

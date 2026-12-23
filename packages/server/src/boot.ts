@@ -71,7 +71,6 @@ export async function bootProduct(
 class PenguinProduct {
   private pendingFirstLoginNotice = false;
   private announcedPortFile = false;
-  private expectActiveSelection = false;
   private config!: ServerConfig;
   private plugins: PluginHost | undefined;
   private host: ServerHmrHost | undefined;
@@ -149,11 +148,6 @@ class PenguinProduct {
           },
         );
         this.checkOpen();
-        if (this.expectActiveSelection && host.resolveWebSource() === null) {
-          throw new Error(
-            `Active harness selection in ${path.join(this.config.root, "hmr")} failed to restore; refusing to fall back to packaged build.`,
-          );
-        }
         this.server.serve(this.buildApp());
       });
     } catch (err) {
@@ -193,19 +187,16 @@ class PenguinProduct {
       const outcome = await syncCarriedImage(this.config.root, carriedBody());
       if (outcome.kind === "broken") {
         throw new Error(
-          `Broken active harness selection in ${path.join(this.config.root, "hmr")}: ${outcome.reason}`,
+          `Unsafe or inaccessible Home storage in ${path.join(this.config.root, "hmr")}: ${outcome.reason}`,
         );
       }
       if (outcome.kind === "copied") {
-        this.expectActiveSelection = true;
         console.log(
           `[server] harness image copied into ${this.config.root}` +
             (outcome.source.revision ? ` (${outcome.source.revision})` : ""),
         );
-      } else if (outcome.kind === "kept" && outcome.reason === "existing") {
-        this.expectActiveSelection = true;
       } else if (outcome.kind === "failed") {
-        console.warn(`[server] could not copy the harness image: ${outcome.detail}`);
+        console.warn(`[server] could not provision the harness image: ${outcome.detail}`);
       }
     });
   }

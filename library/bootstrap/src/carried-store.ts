@@ -4,6 +4,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync, type Stats } from "no
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import zlib from "node:zlib";
 import * as tar from "tar";
 import type { Manifest } from "@prismshadow/penguin-hmr/manifest";
@@ -15,10 +16,13 @@ export interface CarriedSource {
   image: string;
 }
 
-export type ValidationResult = { ok: true } | { ok: false; reason: string };
+export type ValidationResult = { ok: true } | { ok: false; reason: string; missing?: true };
 
 export type ActiveCarriedSelection =
-  { kind: "none" } | { kind: "existing"; manifest: Manifest } | { kind: "broken"; reason: string };
+  | { kind: "none" }
+  | { kind: "existing"; manifest: Manifest }
+  | { kind: "incomplete"; manifest?: Manifest }
+  | { kind: "broken"; reason: string };
 
 export interface AppPluginFileEntry {
   rel: string;
@@ -101,7 +105,9 @@ export async function assertNoSymlinkChain(
       st = await fs.lstat(cur);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-        return options?.requireExist ? { ok: false, reason: `${label} is missing` } : { ok: true };
+        return options?.requireExist
+          ? { ok: false, reason: `${label} is missing`, missing: true }
+          : { ok: true };
       }
       return { ok: false, reason: `${label} could not be inspected: ${errMsg(err)}` };
     }
@@ -206,25 +212,32 @@ export async function validateCarriedSelection(
     const dir = typeof m.assets === "object" && m.assets !== null ? m.assets.dir : undefined;
     checks.push(["assets.dir", dir, "dir"]);
   }
+  let result: ValidationResult = { ok: true };
   for (const [field, value, kind] of checks) {
+    if (value === undefined) {
+      result = { ok: false, reason: `missing ${field} pointer in harness.json`, missing: true };
+      continue;
+    }
     if (!isSafeStorePointer(value)) {
-      return { ok: false, reason: `invalid or missing ${field} pointer in harness.json` };
+      return { ok: false, reason: `invalid ${field} pointer in harness.json` };
     }
     const parts = value.split("/");
     const check = await assertNoSymlinkChain(hmrDir, parts, kind, { requireExist: true });
-    if (!check.ok) return check;
+    if (!check.ok) {
+      // A missing file is repairable, but it must not hide a later unsafe pointer.
+      if (!check.missing) return check;
+      result = check;
+      continue;
+    }
     if (options?.checkWebArchive && field === "web.manifest") {
       const webCheck = await validateWebArchive(path.join(hmrDir, ...parts), value);
       if (!webCheck.ok) return webCheck;
     }
   }
-  return { ok: true };
+  return result;
 }
 
-/**
- * Inspects `<dataRoot>/hmr/harness.json`, distinguishing an absent/empty Home selection (`none`)
- * from a valid selection (`existing`) or corrupt/linked state (`broken`).
- */
+/** Missing files can be repaired. Unsafe paths must never reach the HMR loader. */
 export async function inspectCarriedSelection(
   dataRoot: string,
   options?: { checkCarriedDir?: boolean; checkWebArchive?: boolean },
@@ -242,39 +255,28 @@ export async function inspectCarriedSelection(
   }
   const hmrDir = path.join(normalizedRoot, "hmr");
   const file = path.join(hmrDir, "harness.json");
-  let raw: string;
-  try {
-    raw = await fs.readFile(file, "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return { kind: "none" };
-    return { kind: "broken", reason: `${file} could not be read: ${errMsg(err)}` };
-  }
   let parsed: unknown;
   try {
-    parsed = JSON.parse(raw);
+    parsed = JSON.parse(await fs.readFile(file, "utf8"));
   } catch (err) {
-    return { kind: "broken", reason: `${file} is not readable JSON: ${errMsg(err)}` };
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return { kind: "none" };
+    // HMR reports read/parse failures. An unreadable record is not permission to replace it.
+    return { kind: "incomplete" };
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return { kind: "broken", reason: `${file} must be a JSON object` };
+    return { kind: "incomplete" };
   }
-  const obj = parsed as Record<string, unknown>;
-  if (
-    obj.platform === undefined &&
-    obj.cli === undefined &&
-    obj.web === undefined &&
-    obj.assets === undefined
-  ) {
-    return { kind: "none" };
-  }
+  // A damaged record may still hold the only installation receipt.
+  if (Object.keys(parsed).length === 0) return { kind: "none" };
   const valid = await validateCarriedSelection(
     hmrDir,
     parsed,
     options?.checkWebArchive ? { checkWebArchive: true } : undefined,
   );
-  return valid.ok
-    ? { kind: "existing", manifest: parsed as Manifest }
-    : { kind: "broken", reason: valid.reason };
+  const manifest = parsed as Manifest;
+  if (valid.ok) return { kind: "existing", manifest };
+  if (valid.missing) return { kind: "incomplete", manifest };
+  return { kind: "broken", reason: valid.reason };
 }
 
 interface PairedAppPlugins {
@@ -402,7 +404,11 @@ export function isShadowedCarriedPluginAsset(
   }
   if (relPath.startsWith("plugins/node_modules/")) {
     const parts = relPath.slice("plugins/node_modules/".length).split("/");
-    const pkg = parts[0]?.startsWith("@") ? (parts[1] ? `${parts[0]}/${parts[1]}` : "") : (parts[0] ?? "");
+    const pkg = parts[0]?.startsWith("@")
+      ? parts[1]
+        ? `${parts[0]}/${parts[1]}`
+        : ""
+      : (parts[0] ?? "");
     return pkg !== "" && shadowed.packages.has(pkg);
   }
   return false;
@@ -660,12 +666,12 @@ export async function readCarriedStore(dir: string): Promise<{
  * Copy into staging, materialize any paired `app-plugins/` omitted by `--skip-app-plugins`,
  * validate the actual staged contents (no symlinks, valid pointers and readable web archive),
  * move the immutable content into place (repairing non-symlink damage on `EEXIST`, failing
- * closed on symlinks), then atomically commit `harness.json`.
+ * closed on symlinks), then atomically commit `harness.json` unless repairing the same selection.
  */
 export async function layCarriedStore(
   dir: string,
   target: string,
-  options?: { activation?: string; dryRun?: boolean },
+  options?: { activation?: string; dryRun?: boolean; repair?: Manifest },
 ): Promise<CarriedSource> {
   const resolvedDir = path.resolve(dir);
   const resolvedTarget = path.resolve(target);
@@ -679,7 +685,8 @@ export async function layCarriedStore(
   });
   if (!storeSrc.ok) throw new CarriedStoreInvalidError(storeSrc.reason);
 
-  const { manifest, source, paired, installedPlugins } = await readCarriedStoreWithPaired(resolvedDir);
+  const { manifest, source, paired, installedPlugins } =
+    await readCarriedStoreWithPaired(resolvedDir);
   const content = `store/carried/${source.image}`;
   const pointer = (value: unknown, field: string): string => {
     if (!isSafeStorePointer(value)) {
@@ -719,6 +726,16 @@ export async function layCarriedStore(
       : {}),
     source: { ...manifest.source, ...source },
   };
+  if (options?.repair) {
+    const selected = options.repair.source as CarriedSource | undefined;
+    if (
+      selected?.channel !== "shipped-image" ||
+      selected.image !== source.image ||
+      !isDeepStrictEqual(carriedStorePointers(options.repair), carriedStorePointers(stamped))
+    ) {
+      throw new Error("The installed image does not match the incomplete selection");
+    }
+  }
   if (options?.activation) {
     stamped.installActivation = { image: source.image, id: options.activation };
   } else {
@@ -873,6 +890,8 @@ export async function layCarriedStore(
       }
     }
 
+    // Repair only the files. The original selection, including its activation receipt, stays put.
+    if (options?.repair) return source;
     const harnessChain = await assertNoSymlinkChain(resolvedTarget, ["harness.json"], "file");
     if (!harnessChain.ok) throw new CarriedStoreInvalidError(harnessChain.reason);
 

@@ -2,7 +2,7 @@
  * Unified Home active selection (`<root>/hmr`): one authoritative selection per Home.
  *
  * - Ordinary launch (`syncCarriedImage`): seeds an empty Home once, keeps any valid existing
- *   selection regardless of carrier, and fails closed on broken or symlinked storage.
+ *   selection regardless of carrier, and repairs missing files only from the same image.
  * - Explicit activation (`activateCarriedImage` / `runCarriedImageCli`): single TS authority
  *   invoked by `install.sh --manifest` with bundled Node via `dist/carried-image.js`, serialized
  *   on `<root>/server.owner` (`acquireRootOwner`) and backed by `layCarriedStore`.
@@ -28,7 +28,7 @@ export { carriedStore as carriedBody };
 
 export type SyncOutcome =
   | { kind: "copied"; source: CarriedSource }
-  | { kind: "kept"; reason: "existing" | "unreadable-body" }
+  | { kind: "kept"; reason: "existing" }
   | { kind: "broken"; reason: string }
   | { kind: "absent"; reason: "no-body" }
   | { kind: "failed"; detail: string };
@@ -65,29 +65,22 @@ async function assertSafeHomePaths(
   return { ok: true };
 }
 
-async function inspectActiveSelection(normalizedRoot: string) {
-  return inspectCarriedSelection(normalizedRoot, { checkCarriedDir: true });
-}
-
-/** Ordinary launch reconciliation: keep valid selection, seed empty Home once, fail closed on broken/linked state. */
+/** Ordinary launch may fill an empty Home or repair its files, never choose another release. */
 export async function syncCarriedImage(root: string, dir: string | null): Promise<SyncOutcome> {
-  const normalizedRoot = path.resolve(root);
-  const existing = await inspectActiveSelection(normalizedRoot);
-  if (existing.kind === "broken") return existing;
-  if (existing.kind === "existing") return { kind: "kept", reason: "existing" };
-
-  if (dir === null || !fs.existsSync(dir)) return { kind: "absent", reason: "no-body" };
-  try {
-    await readCarriedStore(dir);
-  } catch (err) {
-    if (err instanceof CarriedStoreInvalidError) return { kind: "broken", reason: err.message };
-    return { kind: "kept", reason: "unreadable-body" };
+  const home = path.resolve(root);
+  const selection = await inspectCarriedSelection(home, { checkCarriedDir: true });
+  if (selection.kind === "broken") return selection;
+  const repair = selection.kind === "incomplete" ? selection.manifest : undefined;
+  const selected = repair?.source as Partial<CarriedSource> | undefined;
+  if (selection.kind !== "none" && selected?.channel !== "shipped-image") {
+    return { kind: "kept", reason: "existing" };
   }
+  if (dir === null || !fs.existsSync(dir)) return { kind: "absent", reason: "no-body" };
+
   try {
-    const source = await layCarriedStore(dir, path.join(normalizedRoot, "hmr"));
+    const source = await layCarriedStore(dir, path.join(home, "hmr"), { repair });
     return { kind: "copied", source };
   } catch (err) {
-    if (err instanceof CarriedStoreInvalidError) return { kind: "broken", reason: err.message };
     return { kind: "failed", detail: errMsg(err) };
   }
 }
