@@ -274,7 +274,9 @@ describe("the library for a page that opens", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const whole = await currentLibraryPlugins();
     const notes = whole.find(({ name }) => name === "notes")!;
-    expect([notes.icon, notes.docsDir, notes.hooks, notes.workbenches[0]]).not.toContain(undefined);
+    expect([notes.icon, notes.docsDir, notes.hooks, notes.workbenches?.[0]]).not.toContain(
+      undefined,
+    );
 
     const installed = path.join(prefix, "node_modules", "@acme", "notes");
     let seconds = 0;
