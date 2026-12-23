@@ -1075,6 +1075,15 @@ describe("ChatInput draft state persists across unmount + remount", () => {
     expect(readSessionUiSnapshot(SCOPE, "s-draft")!.composer).toEqual({});
   });
 
+  it("puts the caret at the end of a draft it was given, which nobody has edited here", async () => {
+    stubAuth();
+    await mount(renderComposer("s-given", { initialText: "half a thought", autoFocus: true }));
+    await waitFor(() => document.querySelector("textarea") !== null);
+    const field = document.querySelector<HTMLTextAreaElement>("textarea")!;
+    await waitFor(() => document.activeElement === field);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([14, 14]);
+  });
+
   it("restores goal mode and budget across unmount + remount", async () => {
     stubAuth();
     const control1 = createRef<ComposerControl>();

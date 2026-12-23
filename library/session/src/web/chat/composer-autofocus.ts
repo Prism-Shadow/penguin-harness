@@ -30,10 +30,8 @@ import { composerMayTakeFocus, focusHolder, type FocusMoment } from "./composer-
 
 /**
  * Focuses `ref`'s text box, caret and selection as they are, whenever the calling component comes on
- * screen
- * (its mount, each reveal of an `<Activity>` around it, and each return of its page to the
- * front), if {@link composerMayTakeFocus}
- * allows it at that moment. Off when `enabled` is false.
+ * screen (its mount, each reveal of an `<Activity>` around it, and each return of its page to the
+ * front), if {@link composerMayTakeFocus} allows it at that moment. Off when `enabled` is false.
  */
 export function useComposerAutoFocus(
   ref: RefObject<HTMLTextAreaElement | null>,
