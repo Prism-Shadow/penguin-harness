@@ -12,15 +12,20 @@
  * order they were sent, in front of what was typed since; one already asked for is not asked for
  * again.
  *
+ * notInTray: a page that went before the server heard that it has a message finds the message offered
+ * again. Of what was attached, what the box has already stays as it is and the rest is put to it.
+ *
  * mergeRestoredSkills: a stopped run's message put back by 「[修改]」 brings the Skills it was sent
  * with. Given Skills already picked, they stay and the message's join after them, each once;
  * given a Skill the Agent no longer has, it is not picked.
  */
 import { describe, expect, it } from "vitest";
+import type { TraySnapshot } from "@prismshadow/penguin-web/internal";
 import {
   mergeRecalledDraft,
   mergeRestoredSkills,
   nextReturned,
+  notInTray,
 } from "@prismshadow/penguin-library-session/web/chat/recall-draft";
 
 const merge = (over: Partial<Parameters<typeof mergeRecalledDraft>[0]> = {}) =>
@@ -71,6 +76,31 @@ describe("nextReturned — several messages at once", () => {
       draft = merge({ recalledText: next.text, currentText: draft }).text;
     }
     expect(draft).toBe("first\nsecond\nthird\ntyped since");
+  });
+});
+
+describe("notInTray — what a reload did not bring back", () => {
+  const file = (n: number) => ({ fileName: `${n}.txt`, dataUrl: `data:text/plain;base64,${n}` });
+  const message = {
+    text: "two files",
+    images: ["data:one", "data:two"],
+    files: [file(1), file(2)],
+  };
+  const tray = (urls: string[]) =>
+    ({ images: urls.map((url) => ({ url })), files: [], audio: [] }) as unknown as TraySnapshot;
+
+  it("is all of it for an empty tray", () => {
+    expect(notInTray(message, tray([]))).toMatchObject({
+      images: message.images,
+      files: message.files,
+    });
+  });
+
+  it("is the rest when another message's file is there, or a part of this one's", () => {
+    expect(notInTray(message, tray(["data:other", "data:two", file(1).dataUrl]))).toMatchObject({
+      images: ["data:one"],
+      files: [file(2)],
+    });
   });
 });
 

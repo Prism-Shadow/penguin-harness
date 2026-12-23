@@ -97,13 +97,15 @@ describe("a message on its way out of a conversation's draft", () => {
     expect(stored().sending).toBeUndefined();
   });
 
-  it.each(["there", "gone"])("keeps a returned message named, its page %s", async (where) => {
+  it.each(["there", "gone"])("names a returned message as sent, its page %s", async (where) => {
     const draft = await page();
     draft().takeBack("returned", "fix");
     draft().markSending(sendingMark(sent, { body: "fix" }));
     if (where === "gone") await unmountAll();
     draft().discard(sent);
-    expect(stored()).toMatchObject({ tookBack: ["returned"] });
+    expect(stored()).toMatchObject({ sentOn: ["returned"] });
+    expect(stored().tookBack).toBeUndefined();
+    expect(draft().whereIs("returned")).toBe("sent");
   });
 
   it("changes nothing once a newer message is on its way", async () => {

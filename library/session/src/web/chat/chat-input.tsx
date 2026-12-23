@@ -280,7 +280,7 @@ import { useGoalPluginGate } from "./goal-plugin-gate";
 import type { GoalPluginGate } from "./goal-plugin-gate";
 import { toggled, type ComposerSwitches } from "./prompt-modes";
 import type { SkillsAnswer } from "./use-agent-skills";
-import { mergeRecalledDraft, mergeRestoredSkills, nextReturned } from "./recall-draft";
+import { mergeRecalledDraft, mergeRestoredSkills, nextReturned, notInTray } from "./recall-draft";
 import type { RestoredMessage } from "./stopped-turn-content";
 import { buildExampleFill } from "./example-fill";
 import {
@@ -2018,7 +2018,7 @@ export function ChatInput({
   leavingRef.current = leaving;
   const takeReturned = async (
     id: string,
-    { read, isInDraft, putInDraft, letGo }: ReturnedMessages,
+    { read, whereIs, putInDraft, letGo }: ReturnedMessages,
   ) => {
     if (doneIds.current.has(id)) return;
     const done = () => {
@@ -2031,7 +2031,7 @@ export function ChatInput({
         asked.current.ids.delete(id);
         askAgain();
       }, ASK_AGAIN_MS);
-    if (!givenIds.current.has(id)) {
+    if (!givenIds.current.has(id) && whereIs(id) !== "sent") {
       const message = await read(id);
       if (!mounted.current) return;
       if (message === null) return done();
@@ -2041,14 +2041,12 @@ export function ChatInput({
         asked.current.ids.delete(id);
         return;
       }
-      if (!isInDraft(id)) putInDraft(id, applyRecalled(message));
+      if (whereIs(id) === null) putInDraft(id, applyRecalled(message));
       else {
         // Read before, and the page went before the server heard so. Its words came back with the
         // draft; its files did unless they were still being written.
         await filesSettled();
-        const words = textareaRef.current?.value ?? "";
-        if (mounted.current && tray.isEmpty && words.startsWith(message.text))
-          tray.restore(message);
+        if (mounted.current) tray.restore(notInTray(message, tray.getSnapshot()));
       }
       givenIds.current.add(id);
     }

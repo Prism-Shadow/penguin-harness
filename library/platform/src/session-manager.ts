@@ -542,8 +542,8 @@ function hasBackgroundWork(runtime: RuntimeSession): boolean {
 /** Active-table idle eviction: same convention as the SSE channel (an idle entry with no activity for 30 minutes releases its memory). */
 const ENTRY_IDLE_MS = 30 * 60 * 1000;
 const ENTRY_SWEEP_INTERVAL_MS = 60 * 1000;
-/** How long the page that reads a returned message has to put it into its box. */
-const TAKING_MS = 60 * 1000;
+/** How long a returned message is the page's that read it last: a page asks again every minute. */
+const TAKING_MS = 3 * 60 * 1000;
 
 /** How often the rows of subagents that the database's disk refused are written again. */
 const REFUSED_ROWS_RETRY_MS = 3000;
@@ -2894,8 +2894,8 @@ export class SessionManager {
    * `not_pending` when it is not there to be taken back by `by`, the signed-in person who asks.
    *
    * The same person may have the conversation open on several devices, and each of them asks. The
-   * first `page` to do so has a minute to put the message into its box and have it deleted; to the
-   * others it answers 409 `being_taken`.
+   * first `page` to do so has three minutes to put the message into its box and have it deleted, or
+   * to read it again; to the others it answers 409 `being_taken`.
    */
   returnedMessage(sessionId: string, id: string, by?: string, page = ""): RecallStore {
     const returned = this.entries.get(sessionId)?.returnedSteering ?? this.leftBehind(sessionId);
