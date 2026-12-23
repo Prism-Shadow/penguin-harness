@@ -36,6 +36,29 @@ export function kitLayerOverPage(): boolean {
   return document.querySelector(OVER_THE_PAGE) !== null;
 }
 
+const WINDOW = ["dialog-content", "sheet-content", "alert-dialog-content"]
+  .map((slot) => `[data-slot="${slot}"][data-open]${HERE}`)
+  .join(", ");
+
+/**
+ * What `selector` finds in the window on top (a dialog, a sheet, an alert dialog), or that window
+ * itself. Never look for "the dialog" with `document.querySelector`: one that waits on a page that
+ * was left is in the document too.
+ */
+export function inOpenDialog(selector: string): HTMLElement | null {
+  const windows = [...document.querySelectorAll<HTMLElement>(WINDOW)].reverse();
+  for (const window of windows) {
+    const found = window.matches(selector) ? window : window.querySelector<HTMLElement>(selector);
+    if (found !== null) return found;
+  }
+  return null;
+}
+
+/** Puts the caret in the open dialog's first field marked wrong, once this render has marked it. */
+export function focusFirstInvalid(): void {
+  requestAnimationFrame(() => inOpenDialog('[aria-invalid="true"]')?.focus());
+}
+
 /**
  * Calls `watcher` whenever one of them may have opened or closed; returns how to stop. A popup hangs
  * in the body, or in its page's layer there, while it is open, and one that stays there closed loses

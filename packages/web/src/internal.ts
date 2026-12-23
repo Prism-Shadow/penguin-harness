@@ -401,7 +401,7 @@ export { forgetSession, noteSessionSeen, useSessionSeen } from "./lib/session-se
 export * from "./lib/session-source-mark";
 export * from "./lib/session-workbenches";
 export { useEscapeLeaves } from "./lib/escape-leaves";
-export { kitLayerOpen } from "./lib/kit-layers";
+export { focusFirstInvalid, inOpenDialog, kitLayerOpen } from "./lib/kit-layers";
 export * from "./lib/shortcuts/platform";
 export * from "./lib/shortcuts/use-keymap";
 export * from "./lib/shortcuts/types";

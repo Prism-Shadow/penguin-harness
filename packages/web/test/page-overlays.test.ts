@@ -7,6 +7,7 @@
  * - While the next page is on its way, the dialog stands with the page it belongs to and takes
  *   nothing; it goes in the commit that shows the next page, and comes back with its own.
  * - No shortcut, no Escape and no autofocus of the new page is held up by it.
+ * - Who looks for "the dialog" finds the one on the page in front, never the one that waits.
  * - A page that goes on running unseen (a Workbench app) takes its dialog with it too.
  * - A dialog a page asks the shell for goes with the page that asked, and closes when that page is
  *   closed.
@@ -14,7 +15,12 @@
 import { createElement as h, use, useLayoutEffect, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Dialog, DialogContent, DialogTitle, PageOverlaysProvider } from "@prismshadow/penguin-kit";
-import { kitLayerOpen, watchKitLayers } from "../src/lib/kit-layers";
+import {
+  focusFirstInvalid,
+  inOpenDialog,
+  kitLayerOpen,
+  watchKitLayers,
+} from "../src/lib/kit-layers";
 import { useAskingPage } from "../src/lib/page-overlays";
 import { PageSlot } from "../src/lib/page-slot";
 import { usePageWorkspace } from "../src/lib/page-workspace-context";
@@ -42,12 +48,19 @@ function DialogOf({ title, onClose }: { title: string; onClose?: () => void }) {
   return h(
     Dialog,
     { open, onOpenChange: (next: boolean) => (next ? undefined : (onClose ?? setOpen)(false)) },
-    h(DialogContent, null, h(DialogTitle, null, title), h("input", { "aria-label": title })),
+    h(
+      DialogContent,
+      null,
+      h(DialogTitle, null, title),
+      h("input", { "aria-label": title, "aria-invalid": true }),
+    ),
   );
 }
 function Page({ id }: { id: string }) {
   if (id === "chat:slow") use(slow);
-  return id === "chat:here" || id === "tab:app" ? h(DialogOf, { title: id }) : h("textarea");
+  return ["chat:here", "chat:also", "tab:app"].includes(id)
+    ? h(DialogOf, { title: id })
+    : h("textarea");
 }
 function PageArea({ running = false }: { running?: boolean }) {
   const { layout } = usePageWorkspace()!;
@@ -143,6 +156,28 @@ describe("a dialog of a page", () => {
     expect(seen()).toEqual([]);
     await run(() => router.navigate(-1));
     expect(seen()).toEqual(["chat:here"]);
+  });
+
+  it("is not the dialog that another page's own form looks in", async () => {
+    const own = () => inOpenDialog('[data-slot="dialog-content"]')?.textContent;
+    const router = await mountPages("/chat/here");
+    await waitFor(() => seen().length === 1);
+    await run(() => router.navigate("/chat/also"));
+    // Both are open in the document, the waiting one first.
+    expect(
+      [...document.querySelectorAll('[data-slot="dialog-content"][data-open] input')].map((field) =>
+        field.getAttribute("aria-label"),
+      ),
+    ).toEqual(["chat:here", "chat:also"]);
+    expect(own()).toContain("chat:also");
+    (document.activeElement as HTMLElement).blur();
+    focusFirstInvalid();
+    await waitFor(() => document.activeElement?.getAttribute("aria-label") === "chat:also");
+
+    await run(() => router.navigate("/chat/there"));
+    expect(own()).toBeUndefined();
+    await run(() => router.navigate("/chat/here"));
+    expect(own()).toContain("chat:here");
   });
 
   it("tells who watches the layers when it goes and comes", async () => {

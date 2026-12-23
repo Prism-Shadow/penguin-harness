@@ -101,6 +101,8 @@ import {
   sameModelRef,
   thinkingLevelLabel,
   thinkingLevelName,
+  focusFirstInvalid,
+  inOpenDialog,
 } from "@prismshadow/penguin-web/internal";
 import type { ThinkingRow } from "@prismshadow/penguin-web/internal";
 
@@ -128,18 +130,9 @@ import { managerCandidates } from "./org-chart-tree";
 /** The plugins a new employee starts with: the organization procedures and the development skills. */
 const DEFAULT_EMPLOYEE_PLUGINS = ["agent-company", "agent-development"];
 
-/** Puts the caret in the dialog's first field marked wrong, once this render has marked it. */
-function focusFirstInvalid() {
-  requestAnimationFrame(() =>
-    document
-      .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
-      ?.focus(),
-  );
-}
-
 /** The open dialog's first field: a text box, a pick-one list or a switch of two, never a label's "?". */
 function firstFormControl(): HTMLElement | null {
-  return document.querySelector<HTMLElement>(
+  return inOpenDialog(
     '[data-slot="dialog-body"] :is(input, textarea, [data-slot="select-trigger"], [data-slot="segmented-item"][tabindex="0"]):not([disabled])',
   );
 }
@@ -379,9 +372,7 @@ function FormDialog({
         // first in the tab order).
         // While that field is still loading (and disabled) the dialog itself holds the focus.
         initialFocus={() =>
-          firstFormControl() ??
-          document.querySelector<HTMLElement>('[data-slot="dialog-content"]') ??
-          true
+          firstFormControl() ?? inOpenDialog('[data-slot="dialog-content"]') ?? true
         }
       >
         <DialogHeader>
@@ -984,7 +975,7 @@ export function EmployeeEditDialog({
   useEffect(() => {
     if (edit !== "thinkingLevel" || reading) return;
     const frame = requestAnimationFrame(() => {
-      const popup = document.querySelector<HTMLElement>('[data-slot="dialog-content"]');
+      const popup = inOpenDialog('[data-slot="dialog-content"]');
       if (popup !== null && document.activeElement === popup) firstFormControl()?.focus();
     });
     return () => cancelAnimationFrame(frame);

@@ -43,7 +43,14 @@ import {
   Textarea,
 } from "@prismshadow/penguin-kit";
 import { discardUnsaved, useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
-import { api, ApiError, S, apiErrorText, failureNode } from "@prismshadow/penguin-web/internal";
+import {
+  api,
+  ApiError,
+  S,
+  apiErrorText,
+  failureNode,
+  focusFirstInvalid,
+} from "@prismshadow/penguin-web/internal";
 
 import { SemanticIdField } from "@prismshadow/penguin-web/features/semantic-id";
 
@@ -224,11 +231,7 @@ function NewChannelForm({
     setSubmitted(true);
     if (problem !== null) {
       // The id field marks itself invalid on this render; put the caret in it.
-      requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
-          ?.focus(),
-      );
+      focusFirstInvalid();
       return;
     }
     setBusy(true);
@@ -362,11 +365,7 @@ function ChannelTextForm({
     setSubmitted(true);
     if (!valid) {
       // The field marks itself invalid on this render; put the caret in it.
-      requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
-          ?.focus(),
-      );
+      focusFirstInvalid();
       return;
     }
     setBusy(true);

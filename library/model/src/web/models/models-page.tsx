@@ -242,6 +242,7 @@ import {
   MENU_KEY,
   ThingMenu,
   copyAndSay,
+  focusFirstInvalid,
 } from "@prismshadow/penguin-web/internal";
 import {
   AiCreateModal,
@@ -2545,11 +2546,7 @@ function AddGroupDialog({
   /** Says what is wrong on this render and puts the caret in the first wrong field. */
   const flagWrong = () => {
     setSubmitted(true);
-    requestAnimationFrame(() =>
-      document
-        .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
-        ?.focus(),
-    );
+    focusFirstInvalid();
   };
 
   const confirmCreate = () => {
@@ -3998,11 +3995,7 @@ function ModelDialog({
   const check = (): boolean => {
     setSubmitted(true);
     if (valid) return true;
-    requestAnimationFrame(() =>
-      document
-        .querySelector<HTMLElement>('[data-slot="dialog-content"] [aria-invalid="true"]')
-        ?.focus(),
-    );
+    focusFirstInvalid();
     return false;
   };
   // A wrong field inside the closed fold opens it, so no error is said out of view.
