@@ -612,6 +612,12 @@ export const KEY_RULES: readonly KeyRule[] = [
     why: "Manual order of those same per-Project provider groups.",
   },
   {
+    kind: "family",
+    key: "penguin.modelsRecent.",
+    scope: "install",
+    why: "The models last used in a Project; each names a row of that Project's model table.",
+  },
+  {
     kind: "exact",
     key: "penguin.dock.layout",
     scope: "install",
