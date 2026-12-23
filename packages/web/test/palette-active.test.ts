@@ -3,7 +3,7 @@
  * The conversations under way in the search palette (web-app/palette/shell-palette.tsx): with
  * nothing typed those that wait for the person come first, then those that run, each with its state
  * in a word. Which they are is settled as the panel opens: a run that ends keeps its place, and its
- * word goes.
+ * word goes; so does one of another Project that is no longer among the latest there.
  */
 import { act, createElement } from "react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -12,7 +12,20 @@ import type { PaletteQuery, PaletteSourceResult } from "../src/lib/palette/palet
 import { S } from "../src/lib/strings";
 import { mount, unmountAll } from "./helpers/dom";
 
-const agent = { agentId: "writer", name: "Writer" };
+const { agent, list, far } = vi.hoisted(() => {
+  const agent = { agentId: "writer", name: "Writer" };
+  return {
+    agent,
+    list: { sessions: [] as unknown[], loading: true },
+    /** Another Project's latest conversations: the last opening's, and the server's answer. */
+    far: {
+      project: { projectId: "far", name: "Far", agents: [agent] },
+      remembered: [] as unknown[],
+      now: [] as unknown[],
+      answer: null as null | (() => void),
+    },
+  };
+});
 function session(title: string, day: number, more: Partial<SessionInfo> = {}): SessionInfo {
   const at = `2026-12-${day}T09:00:00.000Z`;
   return {
@@ -36,12 +49,28 @@ function session(title: string, day: number, more: Partial<SessionInfo> = {}): S
   };
 }
 
-const { list } = vi.hoisted(() => ({ list: { sessions: [] as unknown[], loading: true } }));
 const PROJECT = { projectId: "here", name: "here" };
 vi.mock("../src/state/project", async (original) => ({
   ...(await original<object>()),
-  useProject: () => ({ projects: [PROJECT], currentProject: PROJECT, agents: [agent] }),
+  useProject: () => ({
+    projects: [PROJECT, far.project],
+    currentProject: PROJECT,
+    agents: [agent],
+  }),
 }));
+vi.mock("../src/web-app/palette/other-projects", async (original) => {
+  const others = [far.project];
+  return {
+    ...(await original<object>()),
+    useOtherProjects: () => ({ others, pending: false }),
+    rememberedLatest: () => far.remembered,
+    rememberedAgents: () => [agent],
+    readLatest: () =>
+      new Promise((go) => {
+        far.answer = () => go([{ agentId: agent.agentId, ok: true, sessions: far.now }]);
+      }),
+  };
+});
 vi.mock("../src/state/sessions", async (original) => ({
   ...(await original<object>()),
   useSessions: () => ({ ...list }),
@@ -71,6 +100,7 @@ const said = () => now.items.map((i) => `${i.title}: ${i.state?.label ?? "-"}`);
 afterEach(async () => {
   await unmountAll();
   Object.assign(list, { sessions: [], loading: true });
+  Object.assign(far, { remembered: [], now: [], answer: null });
 });
 
 it("lists those that wait for the person, then those that run, and keeps them in place", async () => {
@@ -112,4 +142,20 @@ it("leaves out what the place does not take in, and what the sidebar does not li
   });
   await mount(createElement(Reader));
   expect(said()).toEqual([`Runs: ${S.chat.statusRunning}`]);
+});
+
+it("keeps the place of another Project's that is no longer among the latest there", async () => {
+  const there = (title: string, day: number, more: Partial<SessionInfo> = {}) =>
+    session(title, day, { projectId: "far", status: "running", ...more });
+  far.remembered = [there("First", 21), there("Second", 20)];
+  far.now = [there("Third", 22), there("Second", 20)];
+  Object.assign(list, { sessions: [], loading: false });
+  await mount(createElement(Reader));
+  expect(said()).toEqual([`First: ${S.chat.statusRunning}`, `Second: ${S.chat.statusRunning}`]);
+  await vi.waitFor(() => expect(far.answer).not.toBeNull());
+  await act(async () => far.answer!());
+  expect(said().filter((s) => !s.startsWith("Third"))).toEqual([
+    "First: -",
+    `Second: ${S.chat.statusRunning}`,
+  ]);
 });

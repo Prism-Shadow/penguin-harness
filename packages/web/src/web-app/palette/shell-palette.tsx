@@ -288,7 +288,7 @@ function useLatestElsewhere(query: PaletteQuery) {
  * The conversations of every Project in the place that wait for the person, then those that run.
  * A row keeps its place while someone reads: each is ranked as it was when the panel first knew of
  * it, and one that ends stays, its word gone. This Project's are known at once; the others' are
- * the last opening's at first, and what the server adds to those joins below the lit row.
+ * the last opening's at first, and what the server adds to those joins below all that is listed.
  */
 export function useUnderWay(query: PaletteQuery, actions: ShellActions): PaletteSourceResult {
   const { place } = query;
@@ -322,8 +322,11 @@ export function useUnderWay(query: PaletteQuery, actions: ShellActions): Palette
     const own = new Map(agents.map((a) => [a.agentId, agentDisplayName(a)]));
     const far = new Map(others.map((p) => [p.projectId, p]));
     const now = new Map([...elsewhere.sessions, ...sessions].map((s) => [s.sessionId, s]));
-    const all = underWay([...known.first.values()]).flatMap(({ sessionId }) => {
-      const s = now.get(sessionId);
+    const all = underWay([...known.first.values()]).flatMap((first) => {
+      const { sessionId, projectId } = first;
+      // Only a few of another Project's are asked for: one that is not among them has ended.
+      const ended = { ...first, status: "idle" as const, pendingApprovalCount: 0 };
+      const s = now.get(sessionId) ?? (projectId === currentId ? undefined : ended);
       if (s === undefined || !isSidebarRow(s) || !inPlaceProject(place, s.projectId)) return [];
       return s.projectId !== currentId || inPlace(place, machineForSession(sessionId)) ? [s] : [];
     });
