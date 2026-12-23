@@ -251,10 +251,10 @@ export interface ContextEngineDeps {
    */
   bootstrapRecords?: AmspRecord[];
   /**
-   * Input adapter for images: puts each image message's picture on disk and names it by an
-   * `[attached image: …]` line appended to the input's user text; an image record it keeps
-   * (for a model that views images) must be a reference, never inline bytes. Absent = images
-   * reach the model as they were given. `run`'s Prompt is folded by the caller before it
+   * Input adapter for images and audio clips: puts each one on disk and names it by an
+   * `[attached image: …]` or `[attached file: …]` line appended to the input's user text; a
+   * record it keeps (for a model that takes it) must be a reference, never inline bytes.
+   * Absent = both reach the model as they were given. `run`'s Prompt is folded by the caller before it
    * reaches the engine; this hook exists for the one input the engine assembles itself —
    * steering (see `steeringMessages`). A `null` answer leaves the input as it is too.
    *
