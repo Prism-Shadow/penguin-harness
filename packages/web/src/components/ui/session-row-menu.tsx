@@ -379,7 +379,11 @@ export function RowActionsMenu({
           e.preventDefault();
           handleOpenChange(true);
         }}
-        render={<SidebarMenuAction showOnHover className={className} aria-label={label} />}
+        // It stands in for the plain button that was pressed, and takes over its focus: a dialog
+        // the menu opens gives the focus back to a button that is on the page.
+        render={
+          <SidebarMenuAction autoFocus showOnHover className={className} aria-label={label} />
+        }
       >
         <LineIcon icon={MoreHorizontalIcon} />
       </DropdownMenuTrigger>
