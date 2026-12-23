@@ -119,11 +119,6 @@
         "error: error instanceof Error ? error.message : String(error),"
       ]
     },
-    "packages/kit/src/components/mermaid.tsx raw-error": {
-      "Mermaid says which line it could not read, over the source itself": [
-        "(error: unknown) => show({ source, error: messageOf(error) })"
-      ]
-    },
     "packages/ui/src/components/overlays/command-palette/command-palette.tsx focus-hidden": {
       "the palette's one stop, focused for as long as it is open; the caret is in it": [
         "className=\"w-full border-b border-line bg-transparent px-4 py-3 text-sm outline-none placeholder:text-fg-subtle\""
