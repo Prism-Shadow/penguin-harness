@@ -104,7 +104,7 @@ export function FontDialog({
   const [listing, setListing] = useState<"denied" | "failed" | null>(null);
   const [query, setQuery] = useState("");
   const wanted = useDeferredValue(query).trim();
-  const [picked, setPicked] = useState<FontSource | null>(
+  const [choice, setPicked] = useState<FontSource | null>(
     chosen === undefined ? null : { ...chosen, label: chosen.name },
   );
   const [busy, setBusy] = useState(false);
@@ -132,6 +132,9 @@ export function FontDialog({
 
   const families = useMemo(() => keptFamilies(kept), [kept]);
   useKeptFaces(families.map(({ source }) => source.file!));
+  // A file in use that a newer one has replaced stands for its family.
+  const picked =
+    families.find(({ files }) => files.some(({ id }) => id === choice?.file))?.source ?? choice;
 
   const groups = useMemo(() => {
     const match = ({ label }: FontSource) => label.toLowerCase().includes(wanted.toLowerCase());
@@ -243,17 +246,40 @@ export function FontDialog({
     );
   }
 
+  const usable = !busy && picked !== null && check !== null && check !== undefined;
+  function use() {
+    if (!usable) return;
+    const { label: _label, ...font } = picked;
+    onUse({ ...font, ...(bold !== undefined ? { bold } : {}), scale: check.scale });
+  }
+
+  /** How many rows a page of the list holds. */
+  function pageSize() {
+    const row = list.current?.querySelector<HTMLElement>("[role=option]");
+    const view = list.current?.parentElement;
+    return row && view ? Math.max(1, Math.floor(view.clientHeight / row.offsetHeight) - 1) : 1;
+  }
+
   function move(event: KeyboardEvent) {
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      // Only a font that is seen: a search may have hidden the chosen one.
+      if (at >= 0) use();
+      return;
+    }
     const last = rows.length - 1;
+    const page = event.key === "PageDown" || event.key === "PageUp" ? pageSize() : 0;
     const steps: Record<string, number> = {
       ArrowDown: Math.min(last, at + 1),
       ArrowUp: at < 0 ? last : Math.max(0, at - 1),
       Home: 0,
       End: last,
+      PageDown: Math.min(last, Math.max(0, at) + page),
+      PageUp: Math.max(0, at - page),
     };
     const fromSearch = event.target instanceof HTMLInputElement;
     if (fromSearch && (event.key === "Home" || event.key === "End")) return;
-    if (event.nativeEvent.isComposing) return;
     const to = steps[event.key] === undefined ? named(event) : rows[steps[event.key]!];
     if (to === undefined) return;
     event.preventDefault();
@@ -268,7 +294,6 @@ export function FontDialog({
       ?.scrollIntoView({ block: "nearest" });
   }, [pickedKey, kept, error]);
 
-  const usable = picked !== null && check !== null && check !== undefined;
   const placeOf = (key: string) => rows.findIndex((row) => row.key === key);
   const group = (label: string, of: readonly Row[], headingId: string) =>
     of.length > 0 && (
@@ -410,14 +435,7 @@ export function FontDialog({
           <DialogClose render={<Button variant="outline" disabled={busy} />}>
             {S.common.cancel}
           </DialogClose>
-          <Button
-            disabled={!usable || busy}
-            onClick={() => {
-              if (!usable) return;
-              const { label: _label, ...font } = picked;
-              onUse({ ...font, ...(bold !== undefined ? { bold } : {}), scale: check.scale });
-            }}
-          >
+          <Button disabled={!usable} onClick={use}>
             {words.use}
           </Button>
         </DialogFooter>
