@@ -62,7 +62,6 @@ export function RuleTable({
   editing,
   editor,
   rejected,
-  editId,
   onToggle,
   onEdit,
   onDelete,
@@ -78,8 +77,6 @@ export function RuleTable({
   /** The editor that takes the place of the row at `index` while it is edited. */
   editor: (index: number) => ReactNode;
   rejected: RejectedRule | null;
-  /** The id of the edit button of the row at `index`. */
-  editId: (index: number) => string;
   onToggle: (index: number, enabled: boolean) => void;
   onEdit: (index: number) => void;
   onDelete: (index: number) => void;
@@ -152,7 +149,6 @@ export function RuleTable({
               {isOwner && (
                 <>
                   <IconAction
-                    id={editId(i)}
                     label={S.project.commandPolicyEditRuleNamed(r.name)}
                     disabled={locked || editing !== null}
                     onClick={() => onEdit(i)}

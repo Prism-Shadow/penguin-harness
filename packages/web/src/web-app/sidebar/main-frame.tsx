@@ -147,7 +147,11 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
     label: string,
     shortcut: ReactNode,
     onClick: () => void,
-    { active = false, page }: { active?: boolean; page?: string } = {},
+    {
+      active = false,
+      page,
+      opensWindow = false,
+    }: { active?: boolean; page?: string; opensWindow?: boolean } = {},
   ) => {
     const button = (
       <SidebarMenuButton
@@ -155,6 +159,7 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
         className={cn(SIDEBAR_ROW, ROW_MENU_MARK)}
         isActive={active}
         aria-current={active ? "page" : undefined}
+        aria-haspopup={opensWindow ? "dialog" : undefined}
         tooltip={{
           hidden: false,
           children: (
@@ -205,11 +210,18 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
             )}
           {navEntries.map(renderNavEntry)}
           {!inCompany &&
-            controlRow("search", SearchIcon, S.nav.search, <CommandKbd id="search.open" />, () => {
-              // Opens the search palette on All; a second click leaves it open (never a toggle).
-              openPalette();
-              onNavigate?.();
-            })}
+            controlRow(
+              "search",
+              SearchIcon,
+              S.nav.search,
+              <CommandKbd id="search.open" />,
+              () => {
+                // Opens the search palette on All; a second click leaves it open (never a toggle).
+                openPalette();
+                onNavigate?.();
+              },
+              { opensWindow: true },
+            )}
         </SidebarMenu>
       </nav>
     </SidebarGroup>

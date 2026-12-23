@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { initialFocusOutsideFooter } from "./focus"
 
 // What a page draws over the window goes with that page. Dialogs, menus and hints hang in the
 // document's body, outside the page's own box, so hiding the box leaves them where they are. A host
@@ -53,15 +54,17 @@ function putCaret({ field, start, end, direction, range }: Caret): void {
 
 // What closes as a page is left, and hangs in none.
 const ofWindow = new Set<() => void>()
+const WINDOWS = '[role="dialog"][data-open], [role="alertdialog"][data-open]'
 const MENUS = '[role="menu"], [role="listbox"], [data-slot="popover-content"]'
 
 export class PageOverlays {
   place: PagePlace = "here"
   #layer: HTMLElement | null = null
   readonly #followers = new Set<() => void>()
-  // The field last at work in one of the page's overlays.
-  #field: HTMLElement | null = null
-  #caret: Caret | null = null
+  // What had the keyboard in the page's overlays, the last one last, and where it stood in each as the
+  // page was left. More than one: a menu open in a dialog closes meanwhile, and its entry is gone.
+  #fields: HTMLElement[] = []
+  #carets: Caret[] = []
   // The keyboard was in one of them when the page was left.
   #heldFocus = false
 
@@ -71,7 +74,8 @@ export class PageOverlays {
     if (!this.#layer) {
       this.#layer = document.createElement("div")
       this.#layer.addEventListener("focusin", ({ target }) => {
-        this.#field = target as HTMLElement
+        const field = target as HTMLElement
+        this.#fields = [...this.#fields.filter((other) => other !== field && other.isConnected), field].slice(-9)
       })
       this.#mark(this.#layer)
     }
@@ -93,7 +97,7 @@ export class PageOverlays {
       const holder = document.activeElement
       if (from === "here") {
         this.#heldFocus = this.#layer.contains(holder)
-        this.#caret = this.#field?.isConnected ? caretIn(this.#field) : null
+        this.#carets = this.#fields.filter((field) => field.isConnected).map(caretIn)
       }
       if (place !== "here" && holder instanceof HTMLElement && this.#layer.contains(holder)) holder.blur()
       this.#mark(this.#layer)
@@ -104,7 +108,7 @@ export class PageOverlays {
 
   // Whether it knows where the keyboard was in what is open.
   get hasCaret(): boolean {
-    return !!this.#caret?.field.isConnected
+    return this.#carets.length > 0
   }
 
   follow(onMove: () => void): () => void {
@@ -112,11 +116,16 @@ export class PageOverlays {
     return () => void this.#followers.delete(onMove)
   }
 
-  // Hands the keyboard back to where it was in them; `always` also if it was elsewhere by then.
+  // Hands the keyboard back to where it was in them; `always` also if it was elsewhere by then. With
+  // nothing left of where it was, what is open on top has it, as if it had just opened.
   takeBack(always: boolean): void {
-    const caret = this.#caret
-    if (this.place !== "here" || !caret?.field.isConnected || !(always || this.#heldFocus)) return
-    putCaret(caret)
+    if (this.place !== "here" || !(always || this.#heldFocus)) return
+    const caret = this.#carets.findLast(({ field }) => field.isConnected && !field.closest("[data-closed]"))
+    if (caret) putCaret(caret)
+    if (!always || this.#layer?.contains(document.activeElement)) return
+    const open = [...(this.#layer?.querySelectorAll<HTMLElement>(WINDOWS) ?? [])].at(-1) ?? null
+    const first = initialFocusOutsideFooter(open)
+    ;(first === true ? open : first)?.focus({ preventScroll: true })
   }
 
   // They stand as they stood: what is drawn anew would play its entrance once more.
@@ -129,7 +138,8 @@ export class PageOverlays {
   end(): void {
     this.place = "away"
     this.#layer?.remove()
-    this.#layer = this.#field = this.#caret = null
+    this.#layer = null
+    this.#fields = this.#carets = []
   }
 
   #mark(layer: HTMLElement): void {
@@ -273,36 +283,7 @@ export function closesWithPage<T>(root: T): T {
 
 // What Escape takes back in a dialog before the dialog itself, the innermost last.
 type EscapeSteps = (() => void)[]
-const StepsContext = React.createContext<React.RefObject<EscapeSteps> | null>(null)
-
-// Stands beside an editor that is open inside a dialog, a sheet or a drawer: Escape runs `onEscape`,
-// from wherever the focus is in it, and leaves the dialog open. An open list or menu still goes first.
-// `back` is what opened the editor: it gets the focus as the editor goes, unless that has moved on.
-export function EscapeStep({ onEscape, back }: { onEscape: () => void; back?: () => HTMLElement | null }): null {
-  const steps = React.useContext(StepsContext)
-  const latest = React.useRef({ onEscape, back })
-  latest.current = { onEscape, back }
-  React.useLayoutEffect(() => {
-    const all = steps?.current
-    if (!all) return
-    let holder: Element | null = null
-    const step = () => {
-      holder = document.activeElement
-      latest.current.onEscape()
-    }
-    all.push(step)
-    return () => {
-      all.splice(all.indexOf(step), 1)
-      if (!holder) return
-      queueMicrotask(() => {
-        // An editor in a list's row still fades out, with the focus in it.
-        const at = document.activeElement
-        if (at === holder || at === document.body) latest.current.back?.()?.focus()
-      })
-    }
-  }, [steps])
-  return null
-}
+export const StepsContext = React.createContext<React.RefObject<EscapeSteps> | null>(null)
 
 // The root of what stays with its page: a dialog, a sheet, a drawer, a panel.
 export function staysWithPage<T>(root: T): T {

@@ -22,6 +22,7 @@ import {
   SegmentedItem,
   Skeleton,
   Spinner,
+  useFieldReturnFocus,
 } from "@prismshadow/penguin-kit";
 import { toastError, toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
 import {
@@ -108,6 +109,7 @@ export function RuleEditor({
   // Checked on Apply (the kit's Forms pattern); after the first press, as the fields change.
   const [submitted, setSubmitted] = useState(false);
   const ids = useId();
+  useFieldReturnFocus();
   const nameError =
     submitted && name.trim() === "" ? S.project.commandPolicyRuleNameRequired : undefined;
   const patternError =
@@ -250,8 +252,6 @@ export function SecurityPolicySection({
   const enabled = policySwitch.value;
   /** Index being edited inline, "new" for the add form, null when idle. */
   const [editing, setEditing] = useState<number | "new" | null>(null);
-  const ids = useId();
-  const opener = editing === null ? "" : `${ids}-edit-${editing}`;
   /** "Restore defaults" awaiting confirmation: it replaces every rule in the list. */
   const [confirmRestore, setConfirmRestore] = useState(false);
   /** The table's page; held past the last page only until the next render clamps it. */
@@ -412,7 +412,6 @@ export function SecurityPolicySection({
                 {S.project.commandPolicyRestore}
               </Button>
               <Button
-                id={`${ids}-edit-new`}
                 size="sm"
                 variant="outline"
                 disabled={busy || !enabled || editing !== null}
@@ -438,12 +437,7 @@ export function SecurityPolicySection({
             first page to show it there. The rules are order-independent — a deny match refuses
             wherever it sits, even past an ask match, and list order only picks which rule name
             a decision reports — so the head of the list is as good a home as the tail. */}
-          {editing !== null && (
-            <EscapeStep
-              onEscape={() => setEditing(null)}
-              back={() => document.getElementById(opener)}
-            />
-          )}
+          {editing !== null && <EscapeStep onEscape={() => setEditing(null)} />}
           {editing === "new" && (
             <RuleEditor
               initial={null}
@@ -470,7 +464,6 @@ export function SecurityPolicySection({
               locked={busy || !enabled}
               editing={editing}
               rejected={rejected}
-              editId={(i) => `${ids}-edit-${i}`}
               editor={(i) => (
                 <RuleEditor
                   initial={rules[i]!}

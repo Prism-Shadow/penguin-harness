@@ -373,6 +373,9 @@ test("two machines can open and close the same workbench independently in Apps",
   }
   await tile("fast").click();
   await expect(frame("fast").getByRole("heading", { name: "Office" })).toBeVisible();
+  // The folder's panel goes with its page and leaves the app's address alone.
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/folder=(%7E|~)remote&app=/);
   await page.getByRole("link", { name: /^App Center(?: ·|$)/ }).click();
   // The page still shows the folder it was left with until the address is the App Center's own.
   await expect(page).toHaveURL(/\/apps$/);

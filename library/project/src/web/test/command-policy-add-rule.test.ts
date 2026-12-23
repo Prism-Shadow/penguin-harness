@@ -150,9 +150,10 @@ describe("command policy: what a new rule does on a hit", () => {
     await click(button(edit));
     await type(field(en.project.commandPolicyRuleName), "another-name");
     await pressEscape();
-    // The row's editor fades out; the rule is back already.
-    expect(document.activeElement).toBe(button(edit));
+    // The row's editor fades out before it goes.
     await waitForMotion(() => !hasButton(en.project.commandPolicyApplyRule));
+    await waitForMotion(() => document.activeElement === button(edit));
+    expect(document.activeElement).toBe(button(edit));
     expect(hasButton(en.project.commandPolicyApplyRule)).toBe(false);
     expect(hasButton(en.common.discard)).toBe(false);
     expect(dialogText()).toContain(FACTORY_RULE.name);
@@ -160,6 +161,7 @@ describe("command policy: what a new rule does on a hit", () => {
 
     await click(button(en.project.commandPolicyAddRule));
     await pressEscape();
+    await waitForMotion(() => document.activeElement === button(en.project.commandPolicyAddRule));
     expect(hasButton(en.project.commandPolicyApplyRule)).toBe(false);
     expect(document.activeElement).toBe(button(en.project.commandPolicyAddRule));
     expect(onClose).not.toHaveBeenCalled();

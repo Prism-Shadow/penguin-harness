@@ -199,6 +199,7 @@ import {
   TooltipTrigger,
   Truncate,
   cn,
+  useCloseWithPage,
   useKitStrings,
 } from "@prismshadow/penguin-kit";
 // Non-visual helpers (the app's toasts, focus across the machine cover).
@@ -1790,13 +1791,36 @@ export function ChatInput({
     [goalBudgetText, cancelGoalBudgetRefocus, commitGoalBudget],
   );
 
-  /** Cancel without committing, keeping the last committed budget. */
-  const cancelGoalBudget = useCallback(() => {
+  /** Close without committing, keeping the last committed budget. */
+  const dropGoalBudgetDraft = useCallback(() => {
     cancelGoalBudgetRefocus();
     setGoalBudgetShowError(false);
     setGoalBudgetOpen(false);
-    textareaRef.current?.focus();
   }, [cancelGoalBudgetRefocus]);
+
+  /**
+   * The limit that a press beside the emptied field took away, until the person's next press or
+   * key: if that same press leaves the page, the limit stands again.
+   */
+  const goalBudgetEmptiedRef = useRef<string | null>(null);
+  useCloseWithPage(
+    () => goalBudgetEmptiedRef.current !== null,
+    () => {
+      setGoalBudgetText(goalBudgetEmptiedRef.current ?? "");
+      goalBudgetEmptiedRef.current = null;
+    },
+  );
+  const rememberEmptiedGoalBudget = () => {
+    if (goalBudgetDraft.trim() !== "" || goalBudgetText === "") return;
+    goalBudgetEmptiedRef.current = goalBudgetText;
+    const forget = () => {
+      goalBudgetEmptiedRef.current = null;
+      window.removeEventListener("pointerdown", forget, true);
+      window.removeEventListener("keydown", forget, true);
+    };
+    window.addEventListener("pointerdown", forget, true);
+    window.addEventListener("keydown", forget, true);
+  };
 
   /** Commit only valid input; Enter and the check button share this path. */
   const saveGoalBudget = useCallback(() => {
@@ -3340,14 +3364,22 @@ export function ChatInput({
   /**
    * The goal chip's budget: a value button whose editor opens as an upward popover, so it never
    * covers the objective typed below. A press outside saves a valid draft (an invalid one keeps
-   * the editor open); Escape cancels it.
+   * the editor open); Escape cancels it, and so does leaving the page.
    */
   const goalBudgetPicker = goalOn ? (
     <Popover
       open={goalBudgetOpen}
       onOpenChange={(next, details) => {
-        if (!next && details.reason === "escape-key") cancelGoalBudget();
-        else setGoalBudgetEditorOpen(next);
+        if (next) return setGoalBudgetEditorOpen(true);
+        // "imperative-action": the kit closes it because the page is left, which saves nothing.
+        if (details.reason === "imperative-action") return dropGoalBudgetDraft();
+        if (details.reason === "escape-key") {
+          dropGoalBudgetDraft();
+          textareaRef.current?.focus();
+          return;
+        }
+        rememberEmptiedGoalBudget();
+        setGoalBudgetEditorOpen(false);
       }}
     >
       <PopoverTrigger

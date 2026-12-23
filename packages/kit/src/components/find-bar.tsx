@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { ArrowDownIcon, ArrowUpIcon, CaseSensitiveIcon, SearchIcon, XIcon } from "lucide-react"
+import { backInPlace, beforeField, standOf, type Stand } from "../lib/return-focus"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -258,7 +259,11 @@ function FindBar({
     finalFocus?: React.RefObject<HTMLElement | null>
   }) {
   const t = useKitStrings()
-  const before = React.useRef<HTMLElement | null>(null)
+  const before = React.useRef<Stand | null>(null)
+  // Opened in the place of its button: that has left by the time the query box has the focus.
+  React.useInsertionEffect(() => {
+    before.current = beforeField()
+  }, [])
   const close = React.useMemo(
     () =>
       onClose &&
@@ -267,11 +272,7 @@ function FindBar({
         onClose()
         if (!root) return
         // Once the bar is gone, focus returns instead of falling to the page.
-        requestAnimationFrame(() => {
-          const lost = !document.activeElement || document.activeElement === document.body
-          const target = finalFocus?.current ?? before.current
-          if (lost && target?.isConnected) target.focus()
-        })
+        requestAnimationFrame(() => backInPlace(standOf(finalFocus?.current) ?? before.current))
       }),
     [onClose, finalFocus]
   )
@@ -290,7 +291,7 @@ function FindBar({
         onFocus={(event) => {
           onFocus?.(event)
           const from = event.relatedTarget as HTMLElement | null
-          if (from && !event.currentTarget.contains(from)) before.current = from
+          if (from && !event.currentTarget.contains(from)) before.current = standOf(from)
         }}
         onKeyDown={(event) => {
           onKeyDown?.(event)

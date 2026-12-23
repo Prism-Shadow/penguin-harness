@@ -1240,7 +1240,6 @@ export function ChoiceSelect<T extends string>({
 
 /** An icon-only button with its name as its tooltip (R5): the name and the tooltip are one string. */
 export function IconAction({
-  id,
   label,
   onClick,
   disabled,
@@ -1249,7 +1248,6 @@ export function IconAction({
   size = "icon-sm",
   className,
 }: {
-  id?: string;
   label: string;
   onClick?: () => void;
   disabled?: boolean;
@@ -1263,7 +1261,6 @@ export function IconAction({
       <TooltipTrigger
         render={
           <Button
-            id={id}
             variant={variant}
             size={size}
             aria-label={label}
