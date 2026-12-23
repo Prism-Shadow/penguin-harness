@@ -3,7 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** process
 - **Scope:** `ci`, `landing`
-- **PR:** PRURL
+- **PR:** [#2405](https://github.com/Prism-Shadow/penguin-harness/pull/2405)
 
 [English](2026-12-22-harness-map-browser-checks.md)
 
