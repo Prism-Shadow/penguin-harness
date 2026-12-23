@@ -28,7 +28,15 @@ const trayWith = (name: string) => {
   made.push(tray);
   tray.addFiles([new File(["a,b"], name)], {
     server: null,
-    limits: { imageMaxMb: 1, imageMaxCount: 1, attachmentMaxMb: 1, attachmentMaxCount: 9 },
+    limits: {
+      attachmentMaxMb: 1,
+      attachmentTotalMb: 1,
+      attachmentMaxCount: 9,
+      imageMaxMb: 1,
+      imageMaxCount: 1,
+      attachmentLimitMinMb: 1,
+      attachmentLimitMaxMb: 1,
+    },
     refuse: () => {},
   });
   return tray;
