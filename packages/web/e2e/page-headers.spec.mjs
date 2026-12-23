@@ -9,7 +9,8 @@
  * - Given a narrower window, down to 320 px, then the header stands in the page, where nothing of
  *   it lies over the rest or leaves the window.
  * - And the same holds at the extra large text size, but for a conversation's title: it may be
- *   narrower there, down to 3rem.
+ *   narrower there, down to 5rem (the narrowest measured is 5.5rem, 111 px beside
+ *   the open sidebar at 780).
  * - Given the Agents page in a window of 1440 px, then every action is on the row and there is no
  *   "…" menu; at 900 px the menu has three of them, each a row from the menu's one edge to the
  *   other that starts at its leading edge; and at 1440 px again they are back on the row.
@@ -90,7 +91,7 @@ function header(phone) {
     const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
     // At the largest text the buttons beside a conversation's title leave it less.
     const less = rem > 16 && head.matches("[data-session-toolbar]");
-    const least = Math.min(own, (less ? 3 : 10) * rem);
+    const least = Math.min(own, (less ? 5 : 10) * rem);
     const shown = title.getBoundingClientRect().width;
     if (!phone && shown < least - 1.5)
       faults.push(`the title is ${shown | 0} px wide, under ${least | 0}`);
@@ -243,15 +244,23 @@ async function survey(widths) {
     // The title has its place once the panel has answered the width: until then a button comes to
     // stand where its middle was.
     let place = "";
-    for (let same = 0; same < 3;) {
+    let whole = false;
+    let same = 0;
+    for (const until = performance.now() + 3000; same < 3 && performance.now() < until;) {
       await new Promise((done) => setTimeout(done, 100));
       const { left, right } = [
         ...document.querySelectorAll("[data-session-toolbar] h1, .pk-page-header h1"),
       ]
         .find((el) => el.checkVisibility({ visibilityProperty: true }))
         .getBoundingClientRect();
-      same = header(false).cut !== null && place === `${left} ${right}` ? same + 1 : 0;
+      whole = header(false).cut === null;
+      same = !whole && place === `${left} ${right}` ? same + 1 : 0;
       place = `${left} ${right}`;
+    }
+    if (same < 3) {
+      const fault = whole ? "is whole when looked at again" : "has no steady place after 3 s";
+      wrong[`the title cut there ${fault}`] = [`${cut.width}${cut.folded ? " folded" : ""}`];
+      cut = null;
     }
   }
   return { wrong, cut };
