@@ -1,37 +1,54 @@
 import * as React from "react"
 
+type Origin = React.RefObject<HTMLElement | null>
+
+/** What had the focus before each window and each menu. */
+const origins = new WeakMap<Element, Origin>()
+
 /**
  * Where a dialog or sheet leaves the focus as it closes: with what had it before. Base UI notes
  * that once the window is on the page, and by then a field with `autoFocus` has the focus, so it
  * would go back to a field that has left together with the window.
  *
- * `finalFocus` is the popup's; `note` stands last in it, after every field.
+ * `finalFocus` is the popup's; `note` stands in it.
  */
 function useReturnFocus(popup: React.RefObject<HTMLElement | null>) {
-  const before = React.useRef<HTMLElement | null>(null)
+  const before: Origin = React.useRef(null)
   const finalFocus = () => {
-    const at = document.activeElement
-    // What has taken the focus since keeps it. A menu or a question opened from the window is in
-    // the window's own portal.
+    // A menu's entry or another window's button that opened this one has left with it: then what
+    // had the focus before that menu or window.
+    let back = before.current
+    while (back && (!back.isConnected || back.closest('[role="menu"]'))) {
+      const gone = back.closest('[role="menu"], [role="dialog"], [role="alertdialog"]')
+      back = (gone && origins.get(gone)?.current) ?? null
+    }
+    // What has taken the focus since keeps it; a menu or a question opened from this window is in
+    // its portal.
     const portal = popup.current?.closest("[data-base-ui-portal]")
-    if (portal && at && at !== document.body && !portal.contains(at)) return false
-    return before.current?.isConnected ? before.current : true
+    const free = () => {
+      const at = document.activeElement
+      return !at?.isConnected || at === document.body || portal?.contains(at) === true
+    }
+    if (back === null) return free()
+    // After the commit: in it, the next window's field may get the focus.
+    queueMicrotask(() => {
+      if (free()) back.focus({ preventScroll: true })
+    })
+    return false
   }
-  return { finalFocus, note: <NoteFocus before={before} /> }
+  return { finalFocus, note: <NoteFocus popup={popup} before={before} /> }
 }
 
-function NoteFocus({ before }: { before: React.RefObject<HTMLElement | null> }) {
-  const had = React.useRef<Element | null>(null)
+function NoteFocus({ popup, before }: { popup: React.RefObject<HTMLElement | null>; before: Origin }) {
   // Runs before React gives a field its `autoFocus`; a layout effect runs after.
   React.useInsertionEffect(() => {
-    had.current = document.activeElement
-  }, [])
-  React.useLayoutEffect(() => {
-    const taken = document.activeElement !== had.current
-    const known = had.current instanceof HTMLElement && had.current !== document.body
-    before.current = taken && known ? (had.current as HTMLElement) : null
+    const at = document.activeElement
+    before.current = at instanceof HTMLElement && at !== document.body ? at : null
   }, [before])
+  React.useEffect(() => {
+    if (popup.current) origins.set(popup.current, before)
+  }, [popup, before])
   return null
 }
 
-export { useReturnFocus }
+export { origins, useReturnFocus }

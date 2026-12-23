@@ -1,5 +1,6 @@
 import * as React from "react"
 import { isApplePlatform } from "./hotkey"
+import { origins } from "./return-focus"
 
 const IN_MENU = '[role="menu"]'
 const OPEN_MENU = `${IN_MENU}[data-open]`
@@ -31,6 +32,8 @@ function MenuPopup({
 }) {
   const stepped = React.useRef(false)
   React.useLayoutEffect(() => {
+    const popup = id === undefined ? null : document.getElementById(id)
+    if (popup) origins.set(popup, back)
     stepped.current = false
     if (!open) {
       let closing = true
