@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `session`
+- **PR:** [#2464](https://github.com/Prism-Shadow/penguin-harness/pull/2464)
 
 [English](2026-12-23-outline-preview-names.md)
 
