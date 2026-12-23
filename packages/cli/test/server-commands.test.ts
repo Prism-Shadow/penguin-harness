@@ -982,7 +982,7 @@ describe("an approval nobody here can give", () => {
 
   it("asks on stderr under --json, so that stdout holds the object alone", async () => {
     expect(await runPiped([...run, "--approve", "always-ask", "--json"], "y\n")).toBe(0);
-    expect(err()).toContain(t.approvePrompt(true));
+    expect(err()).toContain(t.approvePrompt("deny"));
     expect(JSON.parse(out())).toMatchObject({ status: "completed" });
   });
 
