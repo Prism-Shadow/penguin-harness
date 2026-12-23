@@ -3,7 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** refactor
 - **Scope:** `library/agent`, `library/toolchain`, `library/http`, `plugins/computer-use`
-- **PR:** [#0000](https://github.com/Prism-Shadow/penguin-harness/pull/0000)
+- **PR:** [#2415](https://github.com/Prism-Shadow/penguin-harness/pull/2415)
 
 [中文](2026-12-22-fold-small-packages.zh.md)
 
