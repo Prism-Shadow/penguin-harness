@@ -101,9 +101,11 @@ export default defineConfig({
     environment: "node",
     // Kubai's React binding stays a Node dependency; a module hook points its
     // `kubai-icons/runtime` import at the app's shim (src/lib/kubai-runtime.js), as the app's
-    // alias does (test/kubai-runtime-hooks.mjs). The same hook reads the binding's some 9,000 icon
-    // and data modules from one bundle, which the global setup makes before the first suite.
-    globalSetup: [fileURLToPath(new URL("./test/kubai-bundle.mjs", import.meta.url))],
+    // alias does (test/module-hooks.mjs). The same hook reads it, Lucide, Base UI and the kit's
+    // calendar, some 13,000 modules, from bundles that the global setup makes before the first suite.
+    // Another version of one has another store path, so another bundle; `vi.mock` answers before the
+    // hook is asked, so a mocked one stays mocked (test/package-bundles.test.ts).
+    globalSetup: [fileURLToPath(new URL("./test/package-bundles.mjs", import.meta.url))],
     // Node 25 and later define their own `localStorage` global, which is `undefined` without
     // `--localstorage-file`; vitest's jsdom environment leaves a global Node already has alone,
     // so every jsdom suite would read that one instead of jsdom's. Turned off, the name is
@@ -111,7 +113,7 @@ export default defineConfig({
     execArgv: [
       "--no-experimental-webstorage",
       "--import",
-      fileURLToPath(new URL("./test/kubai-runtime-register.mjs", import.meta.url)),
+      fileURLToPath(new URL("./test/module-hooks-register.mjs", import.meta.url)),
     ],
     // The scroll-driven component tests simulate a run of animation frames over a tall trace;
     // under a loaded CI runner (the import pass alone can take minutes) the default 5 s has let

@@ -161,7 +161,7 @@ describe("WorkspaceBrowser view persistence across dock unmount + remount", () =
         }
       }
       if (path === `${base}/content` && gone.includes(query.get("path") ?? ""))
-        return apiError(404, "not_found");
+        return apiError(404, "path_not_found");
       if (path === `${base}/content` && method === "GET") {
         return new Response("# Guide\n\nBody text.\n", {
           headers: { "content-type": "text/plain", etag: 'W/"1"' },

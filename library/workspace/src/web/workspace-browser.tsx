@@ -1098,8 +1098,9 @@ export function WorkspaceBrowser({
         reachRef.current.answered();
         // A re-read that fails (the Agent deleted the file mid-turn, a blip) keeps the
         // preview the user is looking at; only a fresh open reports it.
-        const gone = err instanceof ApiError && err.status === 404;
-        if (!refresh) present({ path: filePath, name, kind: gone ? "gone" : "unsupported", nonce });
+        if (refresh) return;
+        const gone = err instanceof ApiError && err.code === "path_not_found";
+        present({ path: filePath, name, kind: gone ? "gone" : "unsupported", nonce });
       }
     },
     [scopeKey, files, waitForMountPaint],

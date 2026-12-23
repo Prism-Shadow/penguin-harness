@@ -6846,6 +6846,7 @@ export const zh = {
     root: "工作区",
     empty: "空目录",
     previewUnsupported: "该类型不支持预览，请下载查看",
+    /** A file that was there when its row was drawn, and is not when it is opened. */
     previewGone: "这个文件已经不在了，可能已被移动或删除。",
     /** A video or audio file whose encoding the browser cannot decode. */
     previewUnplayable: "浏览器无法播放该文件，请下载查看",
