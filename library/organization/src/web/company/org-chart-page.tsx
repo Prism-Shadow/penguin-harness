@@ -117,7 +117,6 @@ import { OrgPage, OrgPageSkeleton, useOrg } from "./org-layout";
 
 import { liveEmployeeStates } from "./org-sessions";
 import {
-  CHART_DETACHED_LABEL_H,
   CHART_READABLE_SCALE,
   chartClippedSides,
   chartFadeMask,
@@ -157,6 +156,13 @@ interface ChartFailure {
 const CANVAS_MIN_H = 240;
 /** One arrow-key press, in frame pixels: the canvas has to be navigable without a pointer. */
 const CANVAS_KEY_PAN = 48;
+/** Before the chart is there, no side is cut. */
+const NO_SIDES = { top: false, right: false, bottom: false, left: false };
+
+/** The text size in use as a share of the middle one. */
+function textShare(): number {
+  return parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1;
+}
 
 /**
  * A press that landed on a control is that control's own: the cards' kebabs must open their
@@ -247,9 +253,11 @@ export function OrgChartPage() {
     void load();
   }, [load, runs, tickets, budget]);
 
+  /** The text size as a share of the middle one; the cards are drawn that much larger. */
+  const [text, setText] = useState(textShare);
   const layout = useMemo(
-    () => (chart === null ? null : layoutOrgTree(chart.employees, chart.ceoAgentId)),
-    [chart],
+    () => (chart === null ? null : layoutOrgTree(chart.employees, chart.ceoAgentId, text)),
+    [chart, text],
   );
 
   // The dots' states: the live session list first, the chart's own state for an employee whose
@@ -278,7 +286,9 @@ export function OrgChartPage() {
   const current = view ?? opening;
   const percent = Math.round(current.scale * 100);
   const atFloor = current.scale <= CHART_READABLE_SCALE + SCALE_EPSILON;
-  const fadeMask = chartFadeMask(chartClippedSides(layout?.nodes ?? [], current, frame));
+  const fadeMask = chartFadeMask(
+    layout === null ? NO_SIDES : chartClippedSides(layout, current, frame),
+  );
 
   // The wheel listener and the pan gesture outlive the render that created them, so they read
   // the view and the two boxes it is clamped against from here rather than from their closure.
@@ -315,6 +325,7 @@ export function OrgChartPage() {
   // which is a move no ResizeObserver reports.
   const measure = useCallback(() => {
     if (frameEl === null) return;
+    setText(textShare());
     const rect = frameEl.getBoundingClientRect();
     const height = Math.max(CANVAS_MIN_H, columnBottom(frameEl) - rect.top);
     setFrame((prev) =>
@@ -708,7 +719,7 @@ export function OrgChartPage() {
                 {layout.detachedTop !== null && (
                   <p
                     className="absolute inset-x-0 text-center text-xs font-medium text-destructive"
-                    style={{ top: layout.detachedTop - CHART_DETACHED_LABEL_H }}
+                    style={{ top: layout.detachedTop - layout.detachedLabelH }}
                   >
                     {S.company.chart.detached}
                   </p>
@@ -727,6 +738,7 @@ export function OrgChartPage() {
                       pauseRatio={chart.budgetPauseRatio}
                       x={node.x}
                       y={node.y}
+                      size={layout.card}
                       detached={node.detached}
                       viewEpoch={viewEpoch}
                       menu={nodeMenu(employee, isCeo)}

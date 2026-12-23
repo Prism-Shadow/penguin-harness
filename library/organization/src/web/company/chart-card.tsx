@@ -64,7 +64,7 @@ import { formatOrgMoney } from "./budget-input";
 import { EmployeeAvatar } from "./employee-avatar";
 import { budgetTone } from "./finance-tree";
 import { InvalidIcon } from "./shared";
-import { CHART_NODE_H, CHART_NODE_W } from "./org-chart-tree";
+import type { ChartCardSize } from "./org-chart-tree";
 
 /** The legend's order: the states a reader is most likely to be looking for first. */
 const LEGEND_STATES: readonly OrgEmployeeState[] = ["running", "idle", "paused"];
@@ -153,6 +153,7 @@ export function ChartCard({
   pauseRatio,
   x,
   y,
+  size,
   detached = false,
   viewEpoch,
   menu,
@@ -166,6 +167,7 @@ export function ChartCard({
   /** Top-left corner inside the drawing. */
   x: number;
   y: number;
+  size: ChartCardSize;
   /** In the detached row: its reporting line does not reach the CEO. */
   detached?: boolean;
   /**
@@ -202,10 +204,7 @@ export function ChartCard({
   const menuLabel = `${employee.name} · ${S.company.chart.nodeMenu}`;
   const warned = tone === "attention" || tone === "danger";
   return (
-    <div
-      className="absolute"
-      style={{ left: x, top: y, width: CHART_NODE_W, height: CHART_NODE_H }}
-    >
+    <div className="absolute" style={{ left: x, top: y, ...size }}>
       {/* Secondary click opens the card's menu at the pointer; the native menu is suppressed on
           the card only, so the rest of the app keeps the browser's own. */}
       <ContextMenu open={contextOpen} onOpenChange={setContextOpen}>

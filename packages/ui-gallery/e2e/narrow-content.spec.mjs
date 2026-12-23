@@ -176,6 +176,20 @@ test("a channel's name keeps its place beside the header's controls", async ({ p
   expect(over).toBeLessThanOrEqual(0);
 });
 
+test("an employee's card holds its last line at the largest text size", async ({ page }) => {
+  await open(page, "/org/demo/docs-team/chart&company=1", 1280, "xl");
+  const cards = page.locator("article", { has: page.locator('[data-slot="meta-line"]') });
+  await expect(cards.first()).toBeVisible();
+  const below = await cards.evaluateAll((els) =>
+    els.map((el) => {
+      const line = el.querySelector('[data-slot="meta-line"]').getBoundingClientRect();
+      return Math.round(line.bottom - el.getBoundingClientRect().bottom);
+    }),
+  );
+  expect(below).toHaveLength(3);
+  for (const by of below) expect(by).toBeLessThanOrEqual(-8);
+});
+
 test("the bottom panel's start page shows its names whole beside the sidebar", async ({ page }) => {
   await open(page, "/chat/s-hooks-index", 800, "xl");
   await page.getByTestId("dock-toggle-bottom").first().click();

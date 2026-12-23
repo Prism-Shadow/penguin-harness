@@ -96,6 +96,17 @@ describe("layoutOrgTree", () => {
     expect(layout.detachedTop).toBeNull();
   });
 
+  it("larger text grows the cards and the detached label, and leaves the gaps", () => {
+    const chart = [...employees, { agentId: "x", reportsTo: "gone" }];
+    const layout = layoutOrgTree(chart, "ceo", 1.25);
+    const card = { width: W * 1.25, height: H * 1.25 };
+    expect(layout.card).toEqual(card);
+    expect(at(layout, "cto").y).toBe(PAD + card.height + GY);
+    expect(at(layout, "dev2").x - at(layout, "dev1").x).toBe(card.width + GX);
+    expect(layout.detachedLabelH).toBe(CHART_DETACHED_LABEL_H * 1.25);
+    expect(layout.height).toBe(layout.detachedTop! + card.height + PAD);
+  });
+
   it("two levels: siblings sit one gap apart on the second row and the root is centred over them", () => {
     const layout = layoutOrgTree(
       [
