@@ -141,7 +141,16 @@ Before the Recall button sits an **Interrupt** text link. It works like sending 
 
 ### Approve tool calls
 
-When a tool call needs your approval, it shows allow and deny buttons in the conversation, and its step group opens. A subagent's pending approval shows as an amber dot on its row. You can change the approval mode during a Session. See [Tools and Approvals](/tools).
+When a tool call needs your approval, it shows allow and deny buttons in the conversation, and its step group opens. Above the buttons stands the call itself, with every argument whole:
+
+- A command keeps its lines and blanks. A long one scrolls inside its box, which says how many more lines there are, and **Show all** opens it to its full length.
+- Characters you would not see, or that change the reading direction, appear as marks such as `U+202E`, and the card says how many there are.
+- A path that leads outside the Workspace is pointed out next to the buttons, with where it leads. It is checked again when you allow the call: if it has come to lead outside since, you are asked again. For a command, only its working directory is checked.
+- An argument the call gives more than once is pointed out there, too: only the last value counts, and the card shows that one.
+- When the start of a tall card is out of sight, **Starts above** next to the buttons brings it into view.
+- The agent's own description of the call stands under it, marked as the agent's.
+
+A subagent's pending approval shows as an amber dot on its row. You can change the approval mode during a Session. See [Tools and Approvals](/tools).
 
 ### Send a tool call to the background
 
