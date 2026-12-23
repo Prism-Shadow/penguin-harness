@@ -7,7 +7,7 @@
  *   becomes too narrow for it (`hideBelow`), where it goes, or wide enough again.
  * - Given no limit, it is there before anything is measured, and no size renders it.
  */
-import { act } from "react"
+import { act, Profiler } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { FloatingBall, FloatingBallTrigger } from "../src"
@@ -19,17 +19,14 @@ let renders = 0
 
 const ball = () => host.querySelector('[data-slot="floating-ball-wrapper"]')
 
-function Face() {
-  renders += 1
-  return <FloatingBallTrigger aria-label="Panels" />
-}
-
 const show = (hideBelow?: number) =>
   act(() =>
     root.render(
-      <FloatingBall hideBelow={hideBelow}>
-        <Face />
-      </FloatingBall>
+      <Profiler id="ball" onRender={() => (renders += 1)}>
+        <FloatingBall hideBelow={hideBelow}>
+          <FloatingBallTrigger aria-label="Panels" />
+        </FloatingBall>
+      </Profiler>
     )
   )
 
