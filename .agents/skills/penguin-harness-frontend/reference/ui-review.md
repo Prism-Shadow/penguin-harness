@@ -36,6 +36,10 @@ neighbours, and does the grouping read at a glance?
    - zh and en;
    - **every width**: 1440, 1280, 1024, 768 and 390 px, with the sidebar and the dock open. Between two
      of these, look for the width where something wraps, gets cut or lands on top of something else;
+   - **the largest text size** (`textSize: "xl"` through `setAccountPrefs`) at 390 and 1024 px, in both
+     languages: that is where a row runs out of room first;
+   - **a low window**, down to 640 by 480 px, the smallest the desktop window gets, with the dock open at
+     the bottom and ten lines in the message box: what the person needs next stays in view;
    - normal data and the worst case: the longest real name, a hundred items, none;
    - the theme packs the change could break, set through `setAccountPrefs`
      (`packages/web/e2e/account-prefs.mjs`): `github` (Primer), `modern` (Frost) for its colours,
@@ -116,8 +120,8 @@ rules win; about looks that is `packages/kit/DESIGN.md`.
   controls in the main path and justify each one.
 - **Few controls, quiet chrome.** Status is an icon and a word, never red prose or a bare dot, and what
   runs stays quiet. Icon buttons are flat. A menu holds the actions that are actually used, and each
-  must work, from the mouse and by its letter. Secondary actions live where they belong (settings, the detail page), not in
-  every row.
+  must work, from the mouse and by its letter. Secondary actions live where they belong (settings, the
+  detail page), not in every row.
 - **Toggles explain behind the "?".** For every switch and checkbox the diff touches: nothing
   under its name says what it means, changes or when it applies — that is in the "?" beside the
   name, and the only visible line is its current state or a caution. Shoot the "?" open as well as
@@ -144,14 +148,18 @@ rules win; about looks that is `packages/kit/DESIGN.md`.
   pack you shot. Watch Frost's cool grounds, Console's monospace widths and Doodle's wider
   glyphs.
 - **Icons.** One set inside one component, one size for one role: Lucide, and Kubai in the sidebar and
-  on the Settings pages. An app or a plugin is its own full-colour icon, the same drawing everywhere, and nothing
-  without an image is a letter from its name (`packages/kit/DESIGN.md`, "Iconography").
+  on the Settings pages. An app or a plugin is its own full-colour icon, the same drawing
+  everywhere, and nothing without an image is a letter from its name (`packages/kit/DESIGN.md`,
+  "Iconography").
 - **Gradients and decoration.** If a gradient, glow, blur, shadow or badge is in the shot, name its
   job (data shape, state, the one emphasis). Otherwise remove it. Try removing one more element before
   you finish.
 - **Motion.** Slow it to 0.1× and look at the frames in between in
   each theme pack. What opens folds, inner parts too; nothing else moves on load; and reduced motion
   comes to rest in the right place.
+- **Fast.** Fill the page with a long real list, then scroll it and type beside it while a trace runs
+  (`browser.startTracing`, as `packages/web/e2e/fold-restyle.spec.mjs` does). Do the same for whatever
+  opens or moves. No frame's own work passes 3 ms.
 - **Console.** The page logs no errors or warnings while you click through it. Read
   `page.on("console")` in the spec.
 

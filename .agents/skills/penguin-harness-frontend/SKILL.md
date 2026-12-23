@@ -4,7 +4,7 @@ description: >-
   Read when you change how a PenguinHarness Web App screen behaves (packages/web/src,
   library/*/src/web, plugins/*/src/web): saving settings and forms, leaving with unsaved changes,
   errors and their report, menus and undo, popups, layers and Esc, local and remote data, hints and
-  explanations, texts in two languages, and the check in a real browser before you report.
+  explanations, texts in two languages, speed, and the check in a real browser before you report.
   Components and looks are in penguin-kit: read that first. For the docs, landing and gallery sites
   and packages/ui, read reference/penguin-ui.md instead.
 ---
@@ -173,6 +173,20 @@ before any request. The helpers decide, so a call site never does:
   back. No second, floating way out (owner, 2026-10-03, three rounds on #961).
 - No gradient for atmosphere (owner, 2026-10-11: "UI 里面使用渐变一定要保持克制").
 
+## Fast
+
+- **Every frame's own work fits in 3 ms, with the animations kept.** Never drop or shorten a motion to win
+  time: make its frames cheaper. Measure with a long conversation and a full list, not an empty account.
+- What follows the hand (a scroll, a drag, a resize, typing) renders no React per frame. Write a
+  `transform` or an attribute on the element, and read the layout before you write it.
+- A change renders only what shows it. Setting a value to what it already is, or a refetch that returns
+  the same, renders nothing.
+- A long list draws what is in view: `content-visibility` with the height its rows will have
+  (`library/session/src/web/session-list/gradual-rows.tsx`), or the kit's `MessageScroller` and `LogView`.
+- An attribute that turns on a large wrapper can have everything below it styled again.
+  `packages/web/e2e/fold-restyle.spec.mjs` shows how to count that in a trace.
+- The `animation-performance` skill finds what drops a frame. Its budget is the screen's; ours is 3 ms.
+
 ## Before you report
 
 ```sh
@@ -187,6 +201,7 @@ A real exception to a rule is a comment on the line above with the rule's name a
 `library/ui-rules/baseline.json`.
 
 Then look at it: open every changed surface in a real browser, in light and dark, Chinese and English,
-at every width, with its empty, loading and error states and the longest real text.
+at every width, at the largest text size and in a low window, with its empty, loading and error states
+and the longest real text.
 [reference/ui-review.md](reference/ui-review.md) has the process and the checklist. For anything that
 opens, folds or moves, look at frames from the middle of the motion.

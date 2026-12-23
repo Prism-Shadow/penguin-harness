@@ -43,6 +43,7 @@ The third-party skills in `.agents/skills` (`shadcn`, `impeccable`, `emil-design
 - Node 24 or later, and pnpm. Run the narrowest check that would fail for your change: one test file, one package's `typecheck`.
 - After any UI change: `node scripts/check-ui-rules.mjs`. Each problem it names says what to write instead.
 - A text on screen exists in Chinese and English: `packages/web/src/lib/strings.ts` and `packages/web/src/lib/strings-en.ts`, or the module's own `src/web/strings.ts`.
-- A UI change is done when you have looked at it in a real browser: light and dark, Chinese and English, and every width from 1440 down to 390 px, with the panels beside it open.
+- A UI change is done when you have looked at it in a real browser: light and dark, Chinese and English, every width from 1440 down to 390 px with the panels beside it open, the largest text size, and a low window.
+- Every frame's own work fits in 3 ms, with the animations kept: `.agents/skills/penguin-harness-frontend/SKILL.md`, "Fast".
 - Every change ships its changelog pair in `changelog/unreleased/`.
 - `~/.penguin/data` is a person's real data. Never point a dev server, a test or a script at it.
