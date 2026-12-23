@@ -11,9 +11,9 @@
  * A toast is a notice: each one renders through `NoticeStrip` as a button, so it carries the
  * `ui-notice` hook and the strip's tone colours, and a theme that restyles notices restyles toasts
  * with them. An error toast may carry a problem report (`toastError(text, { report })`, for a
- * failure rather than a refusal: `isReportable`) or the press that helps with a refusal, and a
- * success an action such as Undo (`toastSuccess(text, { action })`): the toast then holds two
- * presses, its words (dismiss) and 「[报告问题]」 or the action after them, and stays a little longer so the second can be reached. The stack is portaled to the body on the `toast` layer, above dialogs and
+ * failure rather than a refusal: `isReportable`) or the press that helps with a refusal
+ * (`action`): it then holds two presses, its words (dismiss) and 「[报告问题]」 or the action after
+ * them, and stays a little longer so the second can be reached. The stack is portaled to the body on the `toast` layer, above dialogs and
  * drawers (`modal`) and their menus (`popover`), so a toast raised inside a dialog is still seen; the stack lets the pointer through and
  * only the toasts take it.
  *
@@ -40,7 +40,7 @@ import type { ErrorReport } from "../../report/error-report";
 /** `attention` is the advisory kind: the write went through, and something in it needs a look. */
 export type ToastKind = "success" | "error" | "info" | "attention";
 
-/** A second press on the toast, such as Undo. Pressing it also dismisses the toast. */
+/** What helps with a refusal, as a second press on the toast. Pressing it also dismisses the toast. */
 export interface ToastAction {
   label: string;
   onPress: () => void;
@@ -115,7 +115,7 @@ export function withdrawToast(text: string): void {
 function push(
   kind: ToastKind,
   text: string,
-  { report, action }: ErrorToastOptions & SuccessToastOptions = {},
+  { report, action }: ErrorToastOptions = {},
 ): void {
   if (!text) return;
   const id = nextId++;
@@ -138,12 +138,7 @@ export interface ErrorToastOptions {
   action?: ToastAction;
 }
 
-export interface SuccessToastOptions {
-  action?: ToastAction;
-}
-
-export const toastSuccess = (text: string, options?: SuccessToastOptions): void =>
-  push("success", text, options);
+export const toastSuccess = (text: string): void => push("success", text);
 export const toastError = (text: string, options?: ErrorToastOptions): void =>
   push("error", text, options);
 export const toastInfo = (text: string): void => push("info", text);

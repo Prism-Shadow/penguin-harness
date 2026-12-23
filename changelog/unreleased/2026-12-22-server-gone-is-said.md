@@ -13,7 +13,7 @@ When PenguinHarness is closed or restarted, one line under the page's header say
 - The page keeps trying by itself, at most five seconds apart while it is on screen, and asks at once when the person comes back to it or presses Try now. What may have happened, and after half a minute what to do, is behind the "?" in the line.
 - The line fits the air under a page's title and above a conversation's first message, at every width, so it covers no text. A page without that air gets a row for it at its top.
 - PenguinHarness that hangs counts as out of reach too: the connection stands, and nothing comes over it. The same goes for a line that died without being closed. After a press that gets no answer the page finds out within six seconds. A message given up on after 20 seconds without an answer is not sent later, when it goes on, whether it waited for its turn, for a slow folder or for another machine.
-- Archiving a conversation and answering an approval say why when they fail. Both failed without a word.
+- Answering an approval says why when it fails. It failed without a word.
 - A request that goes unanswered no longer blames the network.
 - A connection that is back within two seconds says nothing.
 - Requests that fail only because PenguinHarness is out of reach show no message of their own while the line stands.

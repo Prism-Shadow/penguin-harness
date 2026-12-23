@@ -7,7 +7,7 @@
  * `toastStore`, which suites read and which times each one out. `AppToasts` forwards every new
  * entry to the kit's `toast()` with the same kind and lifetime; an error that carries a report
  * gets the kit toast's action, which opens the report and closes the toast, and so does a toast
- * with an action of its own (Undo). One the app takes back (`withdrawToast`) closes there too;
+ * with an action of its own. One the app takes back (`withdrawToast`) closes there too;
  * otherwise the kit's own timer closes it, which waits while the pointer is on it. Mount it once,
  * beside the kit `Toaster`.
  */

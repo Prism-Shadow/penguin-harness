@@ -88,11 +88,14 @@ export * from "./lib/stat-icons";
 export * from "./lib/status-tone";
 export * from "./lib/strings";
 export * from "./lib/system-app-notes";
+export * from "./lib/nav-note";
+export * from "./components/ui/corner-mark";
 export * from "./lib/system-apps";
 export { LucideByName } from "./lib/lucide-mark";
 export { markHueOf } from "./lib/app-mark-hue";
 export { useImagesSettled } from "./lib/use-images-settled";
 export * from "./lib/todo-dismissals";
+export * from "./lib/offer-undo";
 export * from "./lib/toast-api-error";
 export * from "./lib/server-reach";
 export * from "./lib/deletion-leftovers";
@@ -119,8 +122,11 @@ export { VersionStamp } from "./components/account/version-stamp";
 export * from "./components/ui/chord-kbd";
 export * from "./components/ui/group-list";
 export * from "./components/ui/session-row-menu";
-export { restoreSelection } from "./components/ui/text-selection";
+export * from "./components/ui/work-mark";
+export { onSelection, restoreSelection } from "./components/ui/text-selection";
 export * from "./components/ui/truncated";
+export { KUBAI_STROKE, kubaiSize } from "./lib/kubai-size";
+export { MENU_KEY, menuGroups, type MenuGroup } from "./lib/menu-keys";
 export { a2uiDrafts } from "./lib/a2ui-drafts";
 export * from "./lib/account-menu";
 export {
@@ -184,6 +190,7 @@ export type {
   ReconnectItem,
   StreamModel,
   SubagentItem,
+  TaskStatsItem,
   ThinkingItem,
   ToolCallItem,
 } from "./lib/amsp/stream-model";
@@ -205,6 +212,7 @@ export {
 export * from "./lib/brand-logo";
 export * from "./lib/category-colors";
 export * from "./lib/clipboard";
+export { copyAndSay } from "./lib/copy-and-say";
 export { useCompany as useCompanyContext } from "./lib/company-context";
 export { confirmClose, setCloseGuard } from "./lib/dock-close-guard";
 export {
@@ -329,10 +337,8 @@ export * from "./lib/plugin-config-event";
 export { randomHex } from "./lib/random-id";
 export * from "./lib/reply-link";
 export * from "./lib/app-route";
-export { inEditable, writeSelectionCopy } from "./lib/selection-copy";
+export { inEditable } from "./lib/selection-copy";
 export {
-  LINK_MENU_ITEMS,
-  SELECTION_MENU_ITEMS,
   excerptLabel,
   excerptReference,
   linkAnchor,
@@ -429,6 +435,7 @@ export * from "./lib/settings-request";
 export * from "./lib/settings-categories";
 export * from "./lib/route-sidebar";
 export * from "./lib/shortcuts/format";
+export * from "./lib/shortcuts/plain-key";
 export * from "./lib/shortcuts/registry";
 export * from "./lib/shortcuts/reserved";
 export * from "./lib/shortcuts/store";

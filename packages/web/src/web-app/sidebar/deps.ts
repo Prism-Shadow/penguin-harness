@@ -5,6 +5,7 @@
 import { S } from "../../lib/strings";
 import { createDeps } from "../../lib/module-deps";
 import type { ChatDrafts } from "@prismshadow/penguin-library-session/web";
+import type { NavNote } from "../../lib/nav-note";
 import type { ModeState } from "../../lib/sidebar-contributions";
 import type { SidebarColumnState } from "./iface";
 import { type BadgeEntry, type ModeEntry, type SectionEntry, currentModeIndex } from "./modes";
@@ -16,7 +17,7 @@ export interface SidebarDeps {
   /** Every contributed mode's state, in `modes` order (a hook). */
   useModes: () => readonly ModeState[];
   /** The note on each badged anchor (a hook). */
-  useNotes: () => ReadonlyMap<string, string>;
+  useNotes: () => ReadonlyMap<string, NavNote>;
   drafts: ChatDrafts;
 }
 

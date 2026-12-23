@@ -1,20 +1,17 @@
 // @vitest-environment jsdom
 /**
- * A press that changes nothing says why (session-list/main-sidebar-archive-session.tsx,
- * chat/session/main-chat-composer.tsx).
+ * An answer to an approval that changes nothing says why (chat/session/main-chat-composer.tsx).
  *
- * - Given a conversation that can't be archived, its row stays and a message says why.
  * - Given an answer to an approval that didn't arrive, the approval stays open and a message says
  *   why; given somebody else answered first, it closes and nothing is said.
  *
- * That neither is said twice while PenguinHarness is out of reach: packages/web's
- * server-away.test.ts.
+ * An archive that was refused: conversation-acts.test.ts. That neither is said twice while
+ * PenguinHarness is out of reach: packages/web's server-away.test.ts.
  */
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { toastStore } from "@prismshadow/penguin-ui";
 import { useMainChatComposer } from "@prismshadow/penguin-library-session/web/chat/session/main-chat-composer";
-import { useMainSidebarArchiveSession } from "@prismshadow/penguin-library-session/web/session-list/main-sidebar-archive-session";
 import { LocaleProvider } from "@prismshadow/penguin-web/internal";
 import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 import { apiError, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
@@ -34,7 +31,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-/** What a hook returns when it is given only the part of the page these two presses use. */
+/** What a hook returns when it is given only the part of the page this press uses. */
 async function hook<Scope, Result>(use: (scope: Scope) => Result, part: object): Promise<Result> {
   let result: Result | undefined;
   const Host = () => {
@@ -44,15 +41,6 @@ async function hook<Scope, Result>(use: (scope: Scope) => Result, part: object):
   await mount(h(LocaleProvider, null, h(Host)));
   return result!;
 }
-
-it("keeps the row of a conversation that can't be archived, and says so", async () => {
-  const replace = vi.fn();
-  const { archiveSession } = await hook(useMainSidebarArchiveSession, { replace });
-  status = 500;
-  await act(() => archiveSession(SESSION));
-  expect(replace).not.toHaveBeenCalled();
-  expect(toasts()).toHaveLength(1);
-});
 
 it("says that an answer to an approval didn't arrive, unless somebody else gave one", async () => {
   const resolveApproval = vi.fn();

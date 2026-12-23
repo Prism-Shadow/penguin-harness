@@ -1457,7 +1457,7 @@ Agent 在一轮中的第一条浏览器命令会为它的 Session 开始一份�
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/api/desktop/link` | 桌面链路：桌面应用向其数据根上的服务器打开的 WebSocket |
-| GET | `/api/desktop/work` | 现在关闭服务器会中断什么：仍在运行的对话 `chats`、等待发送的消息 `messages`、后台运行的命令 `commands` |
+| GET | `/api/desktop/work` | 现在关闭服务器会中断什么：仍在运行的对话 `chats`、等待发送的消息 `messages`、后台运行的命令 `commands`、有程序在运行的终端 `terminals`，程序名在 `programs` 中 |
 | POST | `/api/desktop/shutdown` | 应桌面应用的请求优雅关闭服务器；202 |
 | GET | `/api/desktop/update` | 桌面应用更新器的状态：`{status}` |
 | POST | `/api/desktop/update/check`、`/api/desktop/update/download`、`/api/desktop/update/install` | 把命令转发给桌面 shell；202 |

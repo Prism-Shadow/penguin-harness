@@ -6,9 +6,7 @@ import {
   adoptDraftUploads,
   api,
   bucketCostUsd,
-  createStreamModel,
-  finalizeHistory,
-  pushMessage,
+  filesApi,
   requestModelSettings,
   requestSettings,
   toastApiError,
@@ -21,6 +19,7 @@ import type { StreamRenderContext } from "../message-stream";
 import type { ForkTarget } from "../task-stats-line";
 import type { FailurePress, RequestFailure } from "../request-failure-report";
 import { draftKey, loadDraft, saveDraft } from "../draft-cache";
+import { findForkPosition } from "../fork-position";
 import { prepareNewChatDraft } from "../new-chat";
 import type { StoppedMessage } from "../stopped-turn";
 import { readStoppedMessage } from "../stopped-turn-content";
@@ -127,20 +126,10 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
         // read resolves the just-finished footer onto the immutable Trace position; the fork
         // request itself always sends that position, never display text or a timestamp.
         if (position === undefined) {
-          const history = await api.getMessages(selected.sessionId);
-          const model = createStreamModel();
-          for (const message of history.messages) pushMessage(model, message);
-          finalizeHistory(model);
-          const match = [...model.items]
-            .reverse()
-            .find(
-              (item) =>
-                item.kind === "task_stats" &&
-                item.assistantText === target.assistantText &&
-                item.atMs === target.atMs &&
-                item.forkPosition !== undefined,
-            );
-          position = match?.kind === "task_stats" ? match.forkPosition : undefined;
+          position = await findForkPosition(
+            selected.sessionId,
+            (item) => item.assistantText === target.assistantText && item.atMs === target.atMs,
+          );
         }
         if (position === undefined) {
           // No fork position for the reply: the record the fork is cut at was not found.
@@ -243,6 +232,16 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     });
   }, []);
 
+  const sessionId = selected?.sessionId ?? null;
+  const fileActs = useMemo<StreamRenderContext["fileActs"]>(() => {
+    if (sessionId === null) return undefined;
+    const session = filesApi({ kind: "session", sessionId });
+    return {
+      url: (path) => session.fileUrl(path, true),
+      reveal: (path) => void session.reveal(path).catch(toastApiError),
+    };
+  }, [sessionId]);
+
   const taskRunning = stream.taskState !== "idle";
   // Held while a run goes on by whoever draws them (retryOffer, failureActions in message-item.tsx).
   const canRetry = Boolean(selected);
@@ -268,6 +267,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
       ...(deletedMemoryKeys !== undefined ? { deletedMemoryKeys } : {}),
       workspace,
       files,
+      ...(fileActs ? { fileActs } : {}),
       onFork,
       a2uiActions,
     }),
@@ -292,6 +292,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
       deletedMemoryKeys,
       workspace,
       files,
+      fileActs,
       onFork,
       a2uiActions,
       pricingOf,

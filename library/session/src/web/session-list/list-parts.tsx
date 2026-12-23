@@ -18,18 +18,21 @@ import { CrossFade } from "./list-motion";
 
 /**
  * The leading slot of a row with no icon of its own (a conversation, a draft, "Show more"): the
- * width of a group row's icon, which is a fixed 16px line icon (not a spacing-scaled length), so
- * the row's text starts exactly under its group's name under every theme pack.
+ * width of a group row's icon, which follows the text size and not the theme pack's spacing
+ * (kubai-size.ts), so the row's text starts exactly under its group's name in every pack.
  */
-export const ICON_BOX = { width: 16 } as const;
+export const ICON_BOX = { width: "1rem" } as const;
 
-/** Skeleton rows that hold the list's place while its first page loads. */
+/**
+ * Skeleton rows that hold the list's place while its first page loads. Each is as tall as a
+ * conversation's row, so a group that knows how many are coming holds their exact room.
+ */
 export function ListWaiting({ rows }: { rows: number }) {
   return (
-    <SidebarMenu role="status" aria-label={S.common.loading}>
+    <SidebarMenu compact role="status" aria-label={S.common.loading}>
       {Array.from({ length: rows }, (_, i) => (
         <SidebarMenuItem key={i}>
-          <SidebarMenuSkeleton />
+          <SidebarMenuSkeleton className="h-6.5 ps-7.5" />
         </SidebarMenuItem>
       ))}
     </SidebarMenu>
@@ -66,11 +69,12 @@ export function ListMoreRow({
       render={<SidebarMenuItem />}
     >
       <SidebarMenuButton
-        size="sm"
+        // The rows' own size, so its words start where their titles do in every theme.
+        size="compact"
         disabled={pending}
         aria-busy={pending || undefined}
         onClick={onClick}
-        className="text-muted-foreground"
+        className="text-xs text-muted-foreground"
       >
         {/* One icon in, under the titles of the rows it reveals. */}
         <span aria-hidden className="shrink-0" style={ICON_BOX} />

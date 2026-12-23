@@ -318,6 +318,11 @@ export interface StreamRenderContext {
   workspace?: string | null;
   /** Which of the files its replies name exist; the card doesn't render if this isn't wired up. */
   files?: NamedFiles;
+  /**
+   * What a menu on a file does with the Workspace's files: the address to download one from, and
+   * showing it in its folder. A file's menu keeps to its path if this isn't wired up.
+   */
+  fileActs?: { url: (path: string) => string; reveal: (path: string) => void };
   /** Creates a new root Session through the selected completed assistant turn. */
   onFork?: (target: ForkTarget) => Promise<void>;
   /**
@@ -734,7 +739,7 @@ export const MessageStream = memo(function MessageStream({
   const navigate = useNavigate();
   // A search of this region opens its collapsed work groups (lib/find-expand.ts).
   const revealedForFind = useRegionRevealed(scrollRef);
-  const selectionMenu = useStreamSelectionMenu(onAddExcerpt);
+  const selectionMenu = useStreamSelectionMenu(onAddExcerpt, items, ctx);
   // Painted: the first frame after the conversation first showed messages; reset on hide and
   // unmount, so rows that joined while it was off screen are there when it comes back.
   const paintedRef = useRef(false);
@@ -1554,6 +1559,7 @@ export const MessageStream = memo(function MessageStream({
       // A selection inside the stream answers a secondary click with the app's own menu;
       // everything else keeps the browser's (see stream-selection-menu.tsx).
       onPointerDown={selectionMenu.hostProps.onPointerDown}
+      onMouseDown={selectionMenu.hostProps.onMouseDown}
       onContextMenu={selectionMenu.hostProps.onContextMenu}
       onKeyDown={(e) => {
         if (pendingRestoreAnchorRef.current !== null && SCROLL_KEYS.has(e.key)) {

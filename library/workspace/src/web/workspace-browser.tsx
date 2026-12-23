@@ -127,6 +127,7 @@ import type { WorkspaceSearchHit } from "@prismshadow/penguin-library-workspace/
 import {
   ApiError,
   apiErrorText,
+  copyAndSay,
   filesApi,
   filesScopeKey,
   useAuth,
@@ -137,7 +138,6 @@ import {
   currentPlatform,
   keymap,
   joinWorkspacePath,
-  writeClipboard,
   dropRegionAction,
   isFileDrag,
   MB_BYTES,
@@ -2074,13 +2074,7 @@ export function WorkspaceBrowser({
 
   // ------------------------------------------------------------------------ context menus
 
-  const copyPath = (target: FileMenuTarget): void => {
-    // A menu row cannot carry the copy button's own at-the-control feedback: the row acts and
-    // the panel closes out from under it. A toast is the confirmation that survives that, and
-    // it says the same word (sidebar.tsx's copy-id row does the same) — only once the write
-    // has landed.
-    void writeClipboard(target.path).then((ok) => ok && toastSuccess(S.common.copied));
-  };
+  const copyPath = (target: FileMenuTarget): void => void copyAndSay(target.path);
 
   const addToChat = (target: FileMenuTarget): void => {
     onAddReference?.({

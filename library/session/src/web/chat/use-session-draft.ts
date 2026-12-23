@@ -8,10 +8,11 @@
  * session's model.
  *
  * Write strategy matches the draft page: text is debounced and merge-written (an unflushed
- * edit gets one extra flush before switching sessions/unmounting); the switch chips and the
- * skill selection write immediately; **clearing content deletes the key** (leaving an empty
- * shell per session would bloat localStorage); discard on a successful send cancels the
- * pending timer first, otherwise it would write the just-cleared draft back.
+ * edit gets one extra flush before switching sessions/unmounting, and when the page may be gone
+ * in a moment: `onPageLeave`); the switch chips and the skill selection write immediately;
+ * **clearing content deletes the key** (leaving an empty shell per session would bloat
+ * localStorage); discard on a successful send cancels the pending timer first, otherwise it
+ * would write the just-cleared draft back.
  *
  * A message sent from here marks the draft until its answer is in (`markSending`, sent-draft.ts):
  * `unanswered` is the mark of one this page has not heard back about, because the page was loaded
@@ -37,6 +38,7 @@ import {
   type SendingMark,
 } from "./draft-cache";
 import { isUnderWay, messageKey, noteMark, sentFromStored, type SentDraft } from "./sent-draft";
+import { onPageLeave } from "./on-page-leave";
 
 const SAVE_DEBOUNCE_MS = 300;
 
@@ -157,6 +159,15 @@ export function useSessionDraft(sessionId: string | null): {
       openKey.current = null;
     };
   }, [key, initial, initialId, initialMark, persistNow]);
+
+  // The window closes within the debounce: what was typed last is written now.
+  useEffect(
+    () =>
+      onPageLeave(() => {
+        if (timer.current !== null) persistNow();
+      }),
+    [persistNow],
+  );
 
   const onTextChange = useCallback(
     (text: string) => {

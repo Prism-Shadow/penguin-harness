@@ -1457,7 +1457,7 @@ Routes that serve the desktop shell, hot updates and the Web App's own module sy
 | Method | Path | Description |
 | --- | --- | --- |
 | GET | `/api/desktop/link` | The desktop link: the WebSocket the desktop app opens to the server on its data root |
-| GET | `/api/desktop/work` | What shutting the server down would cut off right now: `chats` still working, `messages` waiting to be sent and `commands` running in the background |
+| GET | `/api/desktop/work` | What shutting the server down would cut off right now: `chats` still working, `messages` waiting to be sent, `commands` running in the background and `terminals` with a program running, whose names are in `programs` |
 | POST | `/api/desktop/shutdown` | Shuts the server down gracefully, at the desktop app's request; 202 |
 | GET | `/api/desktop/update` | The desktop app updater's status: `{status}` |
 | POST | `/api/desktop/update/check`, `/api/desktop/update/download`, `/api/desktop/update/install` | Relays the command to the desktop shell; 202 |
