@@ -176,12 +176,10 @@ function indexAgentPlugins(library: readonly LibraryPlugin[]) {
 export type { AgentListItem, AgentCreation } from "./types.js";
 
 /**
- * The agent service's component declaration: it keeps the server's manifest key
- * (`@prismshadow/penguin-server#AgentService`, the one plugins require) while the class lives
- * in this package; the server's provider node — named `AgentService`, as the component was —
- * builds and binds it, so this declaration is not itself an assembled node.
+ * The agent service's component declaration (`penguin#AgentService`): the server's provider node
+ * — named `AgentService` — builds and binds it, so this declaration is not itself an assembled node.
  */
-@Component({ name: "AgentServiceImpl", key: "@prismshadow/penguin-server#AgentService" })
+@Component({ name: "AgentServiceImpl" })
 export class AgentService implements AgentLifecycle {
   @Use() private readonly paths!: AgentPaths;
   private get root(): string {

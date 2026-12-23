@@ -21,8 +21,8 @@ import { refuseSystemAgentInstall } from "@prismshadow/penguin-library-agent/sys
 import type { DocsSync } from "../../services/docs-sync.js";
 import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
-import { pluginBases } from "../../plugin/loader.js";
-import { offlineArchives } from "../../plugin/offline-archives.js";
+import { pluginBases } from "@prismshadow/penguin-library-plugin/loader";
+import { offlineArchives } from "@prismshadow/penguin-library-plugin/offline-archives";
 import { pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
 import { IndexSources } from "@prismshadow/penguin-library-plugin/index-config";
 import type { CachedRegistry, IndexSnapshot } from "@prismshadow/penguin-library-plugin/registry";

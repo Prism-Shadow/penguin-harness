@@ -6,11 +6,7 @@
 import { normalizeSessionSource } from "@prismshadow/penguin-core";
 import type { SessionSource } from "@prismshadow/amsp";
 
-/** A recorded source: what the trace head stores - the amsp source, else null (a row
- * from before sources were required). Local to the library: the server's
- * session-sources module derives its own from the amsp type when it reads the head;
- * the reading stays server-side, only the stored shape lives here. */
-type RecordedSource = SessionSource | null;
+import type { RecordedSource } from "@prismshadow/penguin-library-session/listing";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Db } from "@prismshadow/penguin-library-db";
 import type { TraceIndexStore } from "../trace.js";

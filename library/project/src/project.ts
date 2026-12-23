@@ -60,8 +60,8 @@ export interface CommandPolicyRuleDto {
   patternError?: string;
 }
 
-/** The roles a Project membership carries (was api/types.ts's Project authorization section). */
-export type ProjectRole = "owner" | "member";
+import type { ProjectRole } from "@prismshadow/penguin-library-session/ports";
+export type { ProjectRole };
 
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
 import type { TraceFileInfo } from "@prismshadow/penguin-library-trace";
