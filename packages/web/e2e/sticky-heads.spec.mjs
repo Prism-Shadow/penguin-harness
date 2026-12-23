@@ -13,6 +13,9 @@
  *   a flicker, are the list's fault.
  * - Given the list has come to rest, then no row is there at all.
  * - Given the cut is taken away, then both checks find rows there, so they can see them.
+ * - Given folders out of sight, above or below, when the list scrolls to them while the page is stuck,
+ *   then their names and conversations are there.
+ * - Given a window that is low, and a folder longer than it, then the folder's name is there.
  * - Given a pinned head, then it has no fill, which would lie over the desktop as a band.
  * - Given the user's own picture instead of the material, then both hold too.
  * - Given a list scrolled to its end, or a pinned folder folded and opened, then the cut has not made
@@ -245,6 +248,137 @@ test("no row stays over a pinned head, also while the page is busy", async ({ pa
   expect(seen.folders, "folders without the cut").toBeGreaterThan(0);
   const back = await leaks(page, { from: "end", speed: 400, busy: 80 });
   expect(back.rest.rows, "without the cut, at rest").toBe(true);
+});
+
+/** The pictures of a scroll that the page sleeps through, then the one after it has woken up. */
+async function filmStuck(page, list, box, from, to) {
+  await list.evaluate((el, top) => {
+    el.scrollTop = top;
+  }, from);
+  await page.waitForTimeout(500);
+  // From the first step of the scroll on, for longer than the scroll takes.
+  await list.evaluate((el) => {
+    window.__stuck = null;
+    const stick = () => {
+      const start = Date.now();
+      while (Date.now() - start < 2500);
+      window.__stuck = [start, Date.now()];
+    };
+    el.addEventListener("scroll", stick, { once: true });
+  });
+  const cdp = await page.context().newCDPSession(page);
+  const frames = [];
+  cdp.on("Page.screencastFrame", ({ data, sessionId, metadata }) => {
+    frames.push([data, metadata.timestamp * 1000]);
+    cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+  });
+  await cdp.send("Page.startScreencast", { format: "png", everyNthFrame: 1 });
+  await cdp.send("Input.synthesizeScrollGesture", {
+    x: Math.round(box.x + box.width / 2),
+    y: Math.round(box.y + box.height / 2),
+    yDistance: from - to,
+    speed: 800,
+    gestureSourceType: "mouse",
+  });
+  await page.waitForFunction(() => window.__stuck !== null);
+  const [start, end] = await page.evaluate(() => window.__stuck);
+  // What the free page changes about the last picture comes as one more: both have one scale.
+  await page.waitForTimeout(600);
+  await cdp.send("Page.stopScreencast");
+  await cdp.detach();
+  const during = frames.filter(([, at]) => at > start && at < end);
+  return during.length === 0 ? [] : [...during, frames.at(-1)].map(([data]) => data);
+}
+
+test.describe("while the page is stuck", () => {
+  // At one pixel to a point, Linux leaves a list without a fill to the page to scroll, for its text.
+  test.use({ deviceScaleFactor: 2 });
+  test("folders that come into view are all there", async ({ page }) => {
+    await open(page);
+    const list = page.locator(SCROLLER);
+    const box = await list.boundingBox();
+    const room = await list.evaluate((el) => el.scrollHeight - el.clientHeight);
+    // Back into the folders that were cut away by then, and down to the ones not seen yet.
+    for (const [from, to] of [
+      [room, 110],
+      [0, 380],
+    ]) {
+      const where = `from ${from} to ${to}`;
+      // On a slow machine a scroll can be over before the page hears of it: then there was nothing to see.
+      let film = [];
+      for (let attempt = 0; attempt < 4 && film.length < 5; attempt++)
+        film = await filmStuck(page, list, box, from, to);
+      expect(film.length, `${where}, frames while the page was stuck`).toBeGreaterThan(4);
+      const [stuck, settled] = await page.evaluate(
+        async ({ pictures, box }) => {
+          const inks = [];
+          for (const data of pictures) {
+            const image = new Image();
+            image.src = `data:image/png;base64,${data}`;
+            await image.decode();
+            const scale = image.width / innerWidth;
+            const canvas = new OffscreenCanvas(image.width, image.height);
+            const context = canvas.getContext("2d", { willReadFrequently: true });
+            context.drawImage(image, 0, 0);
+            const { data: px } = context.getImageData(
+              Math.round(box.x * scale),
+              Math.round(box.y * scale),
+              Math.round((box.width - 2) * scale),
+              Math.round(box.height * scale),
+            );
+            const ink = { rows: 0, folders: 0 };
+            for (let i = 0; i < px.length; i += 4) {
+              if (px[i] - Math.max(px[i + 1], px[i + 2]) > 60) ink.rows++;
+              if (px[i + 2] - Math.max(px[i], px[i + 1]) > 60) ink.folders++;
+            }
+            inks.push(ink);
+          }
+          return inks;
+        },
+        { pictures: film.slice(-2), box },
+      );
+      expect(settled.folders * settled.rows, `${where}, at rest`).toBeGreaterThan(0);
+      // A glyph is smoothed otherwise at half a pixel; a row or a name that is missing is far more.
+      expect(stuck.folders / settled.folders, `${where}, the folders' names`).toBeGreaterThan(0.85);
+      expect(stuck.rows / settled.rows, `${where}, the conversations`).toBeGreaterThan(0.85);
+    }
+  });
+});
+
+test("a long folder has its name in a low window too", async ({ page }) => {
+  const add = await open(page);
+  for (let i = 0; i < 12; i++) await add("one");
+  await page.reload();
+  await page.addStyleTag({ content: INK });
+  const folder = page.locator("[data-session-group]", { hasText: "one" });
+  await folder.getByRole("button", { name: /展开其余|Show \d+ more/ }).click();
+  await expect(folder.locator('[data-testid="session-row"]')).toHaveCount(20);
+  await page.setViewportSize({ width: 1200, height: 340 });
+  const head = folder.locator("[data-session-group-head]");
+  await head.evaluate((el) => {
+    const list = el.closest('[data-slot="sidebar-content"]');
+    list.scrollTop += el.getBoundingClientRect().top - list.getBoundingClientRect().top - 32;
+  });
+  await page.waitForTimeout(500);
+  const blue = async () => {
+    const picture = (await head.screenshot()).toString("base64");
+    return page.evaluate(async (data) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      context.drawImage(image, 0, 0);
+      const { data: px } = context.getImageData(0, 0, image.width, image.height);
+      let n = 0;
+      for (let i = 0; i < px.length; i += 4) if (px[i + 2] - Math.max(px[i], px[i + 1]) > 60) n++;
+      return n;
+    }, picture);
+  };
+  const seen = await blue();
+  await page.addStyleTag({ content: NO_CUT });
+  const whole = await blue();
+  expect(whole, "without the cut").toBeGreaterThan(0);
+  expect(seen / whole).toBeGreaterThan(0.95);
 });
 
 test("over the user's own picture the heads are as clear, and hide the rows as well", async ({

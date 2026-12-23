@@ -4,6 +4,7 @@
  * - Given a running mark that is scrolled away, it is marked as out of sight, and no longer when it
  *   is back.
  * - Given an element that also starts something that ends (a page's way out), it is never held.
+ * - Given an element that a scroll moves, it is never looked at.
  * - Given the light over a line, only its band is watched: the words stop and go with it.
  */
 import { act } from "react"
@@ -85,4 +86,11 @@ it("forgets an element that is gone, and leaves the words under a light to its b
   words.dataset.shimmer = "text"
   begin(words)
   expect(watched.has(words)).toBe(false)
+})
+
+it("leaves alone what a scroll moves, however often that starts", () => {
+  const moved = document.body.appendChild(document.createElement("div"))
+  moved.setAttribute("data-moved-by-scroll", "")
+  begin(moved)
+  expect(watched.has(moved)).toBe(false)
 })
