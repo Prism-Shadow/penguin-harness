@@ -97,6 +97,7 @@ function Page() {
         hasPendingAnchorRestore: () => false,
         restoreEpoch: 0,
         preparePrependAnchor: () => {},
+        evenOutRef: { current: null },
       }),
     ),
   );

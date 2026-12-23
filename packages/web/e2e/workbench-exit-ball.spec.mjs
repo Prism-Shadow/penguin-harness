@@ -29,16 +29,16 @@ async function openFullPage(page) {
 async function expectReadableExit(control) {
   await expect(control).toHaveCSS("opacity", "1");
   const paint = await control.evaluate((node) => {
-    const { color, backgroundColor } = getComputedStyle(node);
-    return { color, backgroundColor };
+    const { color, backgroundColor, boxShadow } = getComputedStyle(node);
+    return { color, backgroundColor, boxShadow };
   });
   const fill = parseColor(paint.backgroundColor);
   expect(fill.a, "opaque over the workbench").toBe(1);
-  expect(contrastRatio(WHITE, fill), "control against a white page").toBeGreaterThanOrEqual(3);
-  expect(
-    contrastRatio(parseColor(paint.color), fill),
-    "glyph against its fill",
-  ).toBeGreaterThanOrEqual(4.5);
+  // Raised and neutral, never a filled primary: on a white page its glyph and its ring show it.
+  const glyph = parseColor(paint.color);
+  expect(contrastRatio(glyph, fill), "glyph against its fill").toBeGreaterThanOrEqual(4.5);
+  expect(contrastRatio(glyph, WHITE), "glyph against a white page").toBeGreaterThanOrEqual(4.5);
+  expect(paint.boxShadow, "ring and shadow").not.toBe("none");
 }
 
 test("the exit ball drags to the other edge, tucks away and comes back, and still exits", async ({
@@ -50,7 +50,7 @@ test("the exit ball drags to the other edge, tucks away and comes back, and stil
   await openFullPage(page);
   const { width, height } = page.viewportSize();
   const ball = page.getByRole("button", { name: "Exit full screen", exact: true });
-  const handle = page.getByRole("button", { name: "Show", exact: true });
+  const handle = page.getByRole("button", { name: "Show the exit button", exact: true });
 
   await expectReadableExit(ball);
   const resting = await ball.boundingBox();
@@ -86,7 +86,7 @@ test("the exit ball drags to the other edge, tucks away and comes back, and stil
   await expectReadableExit(handle);
 
   await page.keyboard.press("ControlOrMeta+Shift+KeyP");
-  await expect(page.getByRole("combobox", { name: "Search and commands" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Search and commands" })).toBeFocused();
   await expect(
     page.getByRole("option", { name: "Exit full screen (back to the app window)", exact: true }),
   ).toBeVisible();

@@ -243,13 +243,16 @@ export {
   hasDraftUploads,
   parkDraftUploads,
   passOnDraftUploads,
+  takeUpDraftUploads,
 } from "./lib/draft-uploads";
 export type { DraftUploads } from "./lib/draft-uploads";
 export {
   AttachmentTray,
   forgetKeptFiles,
   forgetSentFiles,
+  forgetSessionFiles,
   keepFiles,
+  leftFilesDraft,
   sessionFilesDraft,
 } from "./lib/attachment-tray";
 export type {
@@ -311,6 +314,7 @@ export {
   usePageArrival,
   usePaneFocus,
 } from "./lib/page-focus";
+export { goAhead, useIsPageLeft, usePageSession } from "./lib/page-asked";
 export { PAGE_DRAG_TYPE, pageSessionId } from "./lib/page-layout";
 export type { OpenPage } from "./lib/page-layout";
 export * from "./lib/canvas-view";

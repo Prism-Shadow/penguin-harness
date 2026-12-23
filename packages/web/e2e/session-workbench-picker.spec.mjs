@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
+import { watchApi } from "./api-socket.mjs";
 
 test("an App Center workbench lists archived Sessions and closes only their selected terminal groups", async ({
   page,
@@ -32,6 +33,7 @@ test("an App Center workbench lists archived Sessions and closes only their sele
       ).json()
     ).counts;
   await page.setViewportSize({ width: 375, height: 750 });
+  const { sent } = await watchApi(page);
   await page.goto("/apps");
   await terminalTile.click();
   await expect(page.getByText("No open terminals", { exact: true })).toBeVisible();
@@ -110,15 +112,8 @@ test("an App Center workbench lists archived Sessions and closes only their sele
   // Its count changes without fetching the paged Session history or clearing selection.
   const retainedSelection = page.getByRole("checkbox", { name: /Select Session Prior terminal/ });
   await retainedSelection.check();
-  const historyPages = [];
-  const recordDirectoryRead = (request) => {
-    if (
-      request.method() === "GET" &&
-      /\/agents\/[^/]+\/sessions$/.test(new URL(request.url()).pathname)
-    )
-      historyPages.push(request.url());
-  };
-  page.on("request", recordDirectoryRead);
+  const historyPages = () => sent("GET", /\/agents\/[^/]+\/sessions(\?|$)/).length;
+  const before = historyPages();
   const extra = await page.request.post("/api/terminals", {
     data: { sessionId: child.sessionId, cwd: child.workspace },
   });
@@ -128,8 +123,7 @@ test("an App Center workbench lists archived Sessions and closes only their sele
   await expect(await page.request.delete("/api/terminals/" + (await extra.json()).id)).toBeOK();
   await expect(childRow).toContainText("1 open terminal", { timeout: 15000 });
   await expect(retainedSelection).toBeChecked();
-  expect(historyPages).toEqual([]);
-  page.off("request", recordDirectoryRead);
+  expect(historyPages()).toBe(before);
   await retainedSelection.uncheck();
   // Archived parents and subagents are first-class resource owners. Inspecting either
   // group leaves its archive state and the other Session's live terminals intact.
@@ -168,21 +162,19 @@ test("an App Center workbench lists archived Sessions and closes only their sele
     await menus.locator('[data-app-row="system_agent/session-tools-terminal"]').click();
   }
   await page.setViewportSize({ width: 375, height: 750 });
-  const hasWrites = [];
-  page.on("request", (r) => {
-    if (r.method() === "POST" && r.url().includes("terminals")) hasWrites.push(r.url());
-  });
+  const writes = () => sent("POST", /terminals/).map((call) => call.path);
+  const written = writes().length;
   await page.getByRole("checkbox", { name: /Select Session Prior terminal/ }).check();
   await page.getByRole("button", { name: /Close selected resources/ }).click();
-  const confirm = page.getByRole("dialog");
+  const confirm = page.getByRole("alertdialog");
   await expect(confirm).toContainText("Prior terminal");
   await expect(confirm).toContainText("Running commands");
   await confirm.getByRole("button", { name: "Cancel" }).click();
-  expect(hasWrites).toEqual([]);
+  expect(writes()).toHaveLength(written);
   await childRow.locator("..").getByRole("checkbox").check();
   await page.getByRole("button", { name: /Close selected resources/ }).click();
-  await expect(page.getByRole("dialog")).toContainText(child.title || child.sessionId);
-  await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByRole("alertdialog")).toContainText(child.title || child.sessionId);
+  await page.getByRole("alertdialog").getByRole("button", { name: "Close", exact: true }).click();
   await expect.poll(counts).toEqual({ [second.sessionId]: 1 });
   await expect(old).toHaveCount(0);
   await expect(childRow).toHaveCount(0);
@@ -193,11 +185,11 @@ test("an App Center workbench lists archived Sessions and closes only their sele
     .getByRole("region", { name: "Terminal", exact: true })
     .getByRole("button", { name: /Working terminal/ });
   await expect(match).toContainText("1 open terminal");
-  await match.focus();
-  await page.keyboard.press("Enter");
-  const attached = page.locator(
-    '[data-testid="dock-tab"][data-tab-id^=":app:session-tool/terminal"]',
-  );
+  await match.press("Enter");
+  // The conversations left behind keep their docks, hidden.
+  const attached = page
+    .locator('[data-testid="dock-tab"][data-tab-id^=":app:session-tool/terminal"]')
+    .filter({ visible: true });
   await expect(attached).toBeVisible();
   await expect(
     page.locator('[data-pane="left"][data-workspace-page*="' + second.sessionId + '"]'),
@@ -208,8 +200,9 @@ test("an App Center workbench lists archived Sessions and closes only their sele
   expect(
     (await (await page.request.get("/api/sessions/" + first.sessionId)).json()).session.archived,
   ).toBe(true);
-  expect(hasWrites.filter((u) => u.endsWith("/close"))).toHaveLength(1);
-  expect(hasWrites.filter((u) => u.endsWith("/api/terminals"))).toEqual([]);
+  const since = writes().slice(written);
+  expect(since.filter((path) => path.endsWith("/close"))).toHaveLength(1);
+  expect(since.filter((path) => path === "/api/terminals")).toEqual([]);
   const chat = page.locator('[data-pane="full"][data-workspace-page*="' + second.sessionId + '"]');
   const composer = chat.locator('[data-slot="composer"] textarea').first();
   await composer.fill("Keep my draft while browsing");
@@ -317,7 +310,7 @@ test("an App Center workbench lists archived Sessions and closes only their sele
   const moved = right.getByRole("textbox", editorName);
   await expect(moved).toHaveValue("Draft in my original Files tab");
   expect(await moved.evaluate((node, original) => node === original, originalNode)).toBe(true);
-  await right.getByRole("button", { name: "Close panel: Files", exact: true }).click();
+  await right.locator('[data-slot="dock-tab-close"][aria-label="Close panel: Files"]').click();
   await expect(page).toHaveURL(new RegExp("/chat/" + none.sessionId));
   expect(
     await originalNode.evaluate(

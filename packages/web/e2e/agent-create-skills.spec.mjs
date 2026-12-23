@@ -29,7 +29,7 @@ const pickedCount = (page, n) => page.getByText(`已选 ${n} 个`, { exact: true
  * buttons the moment the library grows such a pair.
  */
 const row = (page, name) =>
-  page.getByRole("button", {
+  page.getByRole("checkbox", {
     name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w-])`),
   });
 
@@ -58,7 +58,7 @@ test("agent create: pick library plugins (select all / none, filtered) -> they a
   await idField.fill("seeded_agent");
 
   // —— The Plugins field: placeholder until something is picked ——
-  const picker = page.getByRole("button", { name: "插件", exact: true });
+  const picker = page.getByRole("button", { name: /插件$/ }).last();
   await expect(picker).toContainText("未选择插件");
   await picker.click();
 
@@ -72,10 +72,10 @@ test("agent create: pick library plugins (select all / none, filtered) -> they a
   // —— 全选 / 全不选: the panel stays open and the count follows ——
   await page.getByRole("button", { name: "全选" }).click();
   await expect(pickedCount(page, libraryNames.length)).toBeVisible();
-  await expect(row(page, libraryNames[0])).toHaveAttribute("aria-pressed", "true");
+  await expect(row(page, libraryNames[0])).toBeChecked();
   await page.getByRole("button", { name: "全不选" }).click();
   await expect(pickedCount(page, 0)).toBeVisible();
-  await expect(row(page, libraryNames[0])).toHaveAttribute("aria-pressed", "false");
+  await expect(row(page, libraryNames[0])).not.toBeChecked();
 
   // —— The search box narrows the list, and 全选 then acts on the matches only ——
   await page.getByPlaceholder("搜索插件").fill("agent-development");
@@ -86,7 +86,7 @@ test("agent create: pick library plugins (select all / none, filtered) -> they a
 
   // A second plugin picked by clicking its row (toggle, panel stays open).
   await row(page, "software-development").click();
-  await expect(row(page, "software-development")).toHaveAttribute("aria-pressed", "true");
+  await expect(row(page, "software-development")).toBeChecked();
   await expect(pickedCount(page, 2)).toBeVisible();
 
   // Escape closes the picker panel without closing the dialog (the Esc-layer stack).
@@ -114,8 +114,9 @@ test("agent create: pick library plugins (select all / none, filtered) -> they a
 
   // The Skills sub-page lists every Skill on the Agent, one row each.
   await page.goto(`${BASE}/agents/seeded_agent?tab=skills`);
-  await expect(page.locator("li").getByText("penguin-sdk", { exact: true })).toBeVisible();
-  await expect(page.locator("li").getByText("web-design", { exact: true })).toBeVisible();
+  const skillRow = (name) => page.getByRole("listitem").getByRole("button", { name, exact: true });
+  await expect(skillRow("penguin-sdk")).toBeVisible();
+  await expect(skillRow("web-design")).toBeVisible();
 
   // —— Creating without picking anything leaves a plain Agent ——
   await page.goto(`${BASE}/agents`);
