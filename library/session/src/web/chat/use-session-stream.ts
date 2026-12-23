@@ -40,6 +40,7 @@ import {
 import type {
   ChatItem,
   HistoryTransfer,
+  NamedFilesReading,
   OlderHistoryState,
   PendingApproval,
   StreamController,
@@ -95,6 +96,8 @@ export interface SessionStreamState {
   outlineOffset: number;
   /** Scroll-up backfill state (top affordance: spinner / retry / beginning-of-history). */
   older: OlderHistoryState;
+  /** Which of the files the window read last names exist, as the server said beside it. */
+  namedFiles: NamedFilesReading | null;
   /** Prepend the previous history window (triggered near the top of the loaded transcript). */
   loadOlder: () => void;
   version: number;
@@ -1221,6 +1224,7 @@ export function useSessionStream(
     prefixSubagents: activeController?.prefixSubagents ?? EMPTY_SUBAGENTS,
     outlineOffset: activeController?.outlineOffset ?? 0,
     older: activeController?.older ?? IDLE_OLDER,
+    namedFiles: activeController?.namedFiles ?? null,
     loadOlder,
     version,
     loading:

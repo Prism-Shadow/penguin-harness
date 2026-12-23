@@ -51,6 +51,7 @@ import { parseUserSteeringText } from "@prismshadow/amsp/markers";
 import type {
   ApprovalReason,
   GoalServerEvent,
+  HistoryNamedFiles,
   HistoryProgress,
   MessagesLiveTail,
   MessagesPageInfo,
@@ -207,6 +208,10 @@ export interface StreamControllerDeps {
   now?: () => number;
 }
 
+export interface NamedFilesReading extends HistoryNamedFiles {
+  asOf: number;
+}
+
 /** Scroll-up backfill state (drives the stream's top affordance). */
 export interface OlderHistoryState {
   /** Older windows exist beyond the loaded prefix. */
@@ -258,6 +263,11 @@ export interface StreamController {
   /** Outline entries that exist before the OLDEST loaded window: the outline's global numbering offset. */
   readonly outlineOffset: number;
   readonly older: OlderHistoryState;
+  /**
+   * Which of the files the window read last names exist, and the server's clock before it looked;
+   * null when that window did not say (an older server).
+   */
+  readonly namedFiles: NamedFilesReading | null;
   readonly transfer: HistoryTransfer;
   readonly pendingApprovals: ReadonlyMap<string, PendingApproval>;
   /**
@@ -350,6 +360,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
   };
   /** Outline entries before the OLDEST loaded window (the outline's numbering offset). */
   let outlineOffset = 0;
+  let namedFiles: NamedFilesReading | null = null;
   /** Units (the server's Tasks) of the tail window as read, and of every frozen window. */
   let tailUnits = 0;
   let prefixUnits = 0;
@@ -412,6 +423,8 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         if (waitingRead === self.read) waitingRead = null;
         if (fills) fillRead = self.read;
         else end();
+        if (window.namedFiles !== undefined && window.serverNowMs !== null)
+          namedFiles = { ...window.namedFiles, asOf: window.serverNowMs };
         // The first paint's backfill keeps its row's last reading between its windows.
         if (track === "window" || (track === "older" && owned() && !backfilling)) {
           setTransfer(track, null);
@@ -1284,6 +1297,9 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     },
     get older(): OlderHistoryState {
       return older;
+    },
+    get namedFiles() {
+      return namedFiles;
     },
     get transfer(): HistoryTransfer {
       return transfer;

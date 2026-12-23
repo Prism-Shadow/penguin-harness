@@ -329,7 +329,7 @@ describe("WorkspaceBrowser view persistence across dock unmount + remount", () =
     await readGuideAndQuit();
     stubFiles(["docs/guide.md"]);
     await mount(docked());
-    await waitFor(() => document.body.textContent!.includes(S.files.previewGone));
+    await waitFor(() => document.body.textContent!.includes(S.files.previewMissing));
     expect(document.querySelector(`button[aria-label="${S.files.download}"]`)).toBeNull();
   });
 

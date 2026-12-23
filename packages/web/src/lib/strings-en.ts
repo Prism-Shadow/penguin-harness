@@ -6484,7 +6484,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     root: "Workspace",
     empty: "Empty directory",
     previewUnsupported: "Preview not supported for this type; download instead",
-    previewGone: "This file is no longer here. It may have been moved or deleted.",
+    /** A file that was there when its row was drawn, and is not when it is opened. */
+    previewMissing: "This file no longer exists",
     previewUnplayable: "The browser can't play this file; download instead",
     uploadedCount: (n: number): string => (n === 1 ? "1 file uploaded" : `${n} files uploaded`),
     uploading: (done: number, total: number): string => `Uploading ${done}/${total}…`,
