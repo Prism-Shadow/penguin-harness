@@ -199,6 +199,21 @@ for (const width of [1440, 1024, 390, 320]) {
                       label.right > card.right,
                   )
                   .map(({ name }) => name.textContent),
+                // A word that starts on one line and ends on the next.
+                broken: options.flatMap(({ name }) => {
+                  const texts = document.createTreeWalker(name, NodeFilter.SHOW_TEXT);
+                  const found = [];
+                  while (texts.nextNode()) {
+                    const text = texts.currentNode;
+                    for (const word of text.data.matchAll(/[A-Za-z']+/g)) {
+                      const range = document.createRange();
+                      range.setStart(text, word.index);
+                      range.setEnd(text, word.index + word[0].length);
+                      if (range.getClientRects().length > 1) found.push(word[0]);
+                    }
+                  }
+                  return found;
+                }),
                 // The pictures of one choice are one size.
                 sizes: new Set(
                   options.map(({ picture }) =>
@@ -212,6 +227,7 @@ for (const width of [1440, 1024, 390, 320]) {
         expect(groups.length, lang).toBe(5);
         for (const g of groups) {
           expect(g.cut, `${lang} ${g.name}`).toEqual([]);
+          expect(g.broken, `${lang} ${g.name}`).toEqual([]);
           expect(g.sizes, `${lang} ${g.name}`).toBe(1);
           expect(g.least, `${lang} ${g.name}`).toBeGreaterThan(36);
         }
