@@ -3,7 +3,7 @@
 // Agent, read off the Trace, and not when a command has printed it: a model may call a command
 // twice, or do something else with what it reads. Until it is told every command prints it again,
 // and the stop hook asks for it, though not without end; what is left stands before the result.
-import { phaseOf, standardText } from "./report.mjs";
+import { phaseOf, redoText, standardText } from "./report.mjs";
 import { saidIn } from "./trace.mjs";
 
 /** How often the stop hook asks for the same piece of news before it lets go. */
@@ -18,14 +18,19 @@ const words = (text) =>
 
 const add = (run, id, text) => run.news.push({ id, text, at: new Date().toISOString() });
 
-/** Takes down where the run is, when it got there since the last time. */
+/** Takes down what is new since the last time: a phase, or a part that is done again. */
 export function note(run) {
   if (!run.news) {
     run.news = [];
     add(run, "standard", standardText(run));
   }
+  for (const [i, job] of run.jobs.entries()) {
+    const again = run.jobs.slice(i + 1).some((j) => j.step === job.step);
+    if (job.state === "void" && again && !run.news.some((n) => n.id === job.id))
+      add(run, job.id, redoText(run));
+  }
   const { id, text } = phaseOf(run);
-  if (run.news.at(-1).id !== id) add(run, id, text);
+  if (!run.news.some((n) => n.id === id)) add(run, id, text);
 }
 
 /** Marks what the user has got to read by now. */

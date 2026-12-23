@@ -87,6 +87,7 @@ Runs after every task: the model's final reply, or a cutoff (the user's abort, a
 | `reason` | One line for people |
 | `output` | Your own record: an object of string, number or boolean values |
 | `subagent` | `{ "prompt": "<text>", "agent_id": "<optional>" }` — hands work to a detached background session |
+| `hold_notices`, `until` | Two lists of background task ids (`subagent_id`, `process_id`). The completion notices of `hold_notices` are kept back until every task in `until` has settled, then arrive together in one turn; an answer with nothing else leaves no event |
 
 The first `continue` wins. After a cutoff a `continue` is recorded but not run: the user's interruption outranks every hook. A `stop` hook that always continues never lets the agent finish — decide from state (the Trace, a file in the scratchpad), and make sure the state eventually says stop.
 

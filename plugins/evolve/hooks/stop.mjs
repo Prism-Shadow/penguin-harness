@@ -3,7 +3,9 @@
 // once more or the turn may end.
 //
 // stdin:  { "hook": "stop", "session_id", "trace_path" }
-// stdout: nothing without a run, or while background subagents work;
+// stdout: nothing without a run; while background subagents work,
+//         { "hold_notices", "until" }: which of them the next step needs, so that no turn opens
+//         before there is something to do;
 //         { "decision": "continue", "input" } when the next step is the main Agent's;
 //         { "decision": "stop", "reason", "output": { run, outcome, from, to, … } } once, when a
 //         run is over: the record a host and the Trace keep.
@@ -11,7 +13,7 @@ import path from "node:path";
 import { readInput } from "./files.mjs";
 import { hear, overdue, untold } from "./news.mjs";
 import { finalInstruction, say, strayed } from "./report.mjs";
-import { handOver, loadRun, observe, saveRun, stopRun } from "./run.mjs";
+import { handOver, holdOf, loadRun, observe, saveRun, stopRun } from "./run.mjs";
 import { endOf, lastTask, readTrace, saidIn, toolCalls } from "./trace.mjs";
 
 /** Turns in a row the hook asks for the same step before it lets go. */
@@ -30,7 +32,10 @@ const scratchpad = path.join(path.dirname(agentState), "scratchpad", String(inpu
 const run = loadRun(scratchpad);
 if (!run || run.status === "offered" || run.reported) process.exit(0);
 
-const emit = (result) => process.stdout.write(`${JSON.stringify(result)}\n`);
+const emit = (result) => {
+  const answer = { ...result, ...(run.status === "running" ? holdOf(run) : {}) };
+  if (Object.keys(answer).length > 0) process.stdout.write(`${JSON.stringify(answer)}\n`);
+};
 const task = lastTask(records);
 const end = endOf(task);
 
@@ -75,7 +80,10 @@ if (run.status === "running") {
     if (onRun) {
       stopRun(run, "the user stopped it");
       conclude();
-    } else saveRun(run);
+    } else {
+      saveRun(run);
+      emit({});
+    }
   } else if (end === "completed") {
     // Due: a subagent nobody started, or one that ended and was not taken over yet. The end of
     // any other one arrives as a notice and opens a turn of its own.
@@ -89,15 +97,20 @@ if (run.status === "running") {
       // The user has to have read the standard and where the run is before the turn may end.
       const news = overdue(run);
       saveRun(run);
-      if (news) {
-        emit({
-          decision: "continue",
-          input: `Self-evolution run: the user has not been told this yet. Run nothing. ${say(news)}`,
-          reason: "news due",
-        });
-      }
+      emit(
+        news
+          ? {
+              decision: "continue",
+              input: `Self-evolution run: the user has not been told this yet. Run nothing. ${say(news)}`,
+              reason: "news due",
+            }
+          : {},
+      );
     }
-  } else saveRun(run);
+  } else {
+    saveRun(run);
+    emit({});
+  }
 } else if (run.status === "done") {
   const lost = end === "completed" ? strayed(saidIn(task), run) : null;
   if (lost === null || run.resent >= MAX_RESENDS) conclude();

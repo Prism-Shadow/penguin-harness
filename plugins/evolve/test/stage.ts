@@ -293,6 +293,10 @@ export class Chat {
   mute = 0;
   /** Whether all the subagents at work end at once, each with a notice in the same turn. */
   burst = false;
+  /** What the stop hook asked the harness to keep back, and the subagents whose notices wait. */
+  private hold: { hold_notices: string[]; until: string[] } | null = null;
+  private readonly settled: string[] = [];
+  private turnOpen = false;
 
   constructor(
     readonly stage: Stage,
@@ -425,15 +429,18 @@ export class Chat {
     this.said.push(text);
     this.message({ type: "text", role: "assistant", text });
     this.event_(end === "abort" ? { type: "abort" } : { type: "request_end", status: end });
+    this.turnOpen = false;
     const answer = this.hook("stop.mjs", { hook: "stop" });
     if (answer?.output) this.event = answer.output;
+    this.hold = answer?.until ? answer : null;
     return answer;
   }
 
   /** The harness reports a subagent as over, which opens a turn. */
   notice(id: string, status = "completed") {
     this.working.delete(id);
-    this.event_({ type: "task_begin" });
+    if (!this.turnOpen) this.event_({ type: "task_begin" });
+    this.turnOpen = true;
     this.message({
       type: "text",
       role: "user",
@@ -445,7 +452,8 @@ export class Chat {
   /** What the main Agent says after a command: the text it was handed, or the finished report. */
   reply(printed: string): string {
     const text = /below this line, .*\n\n([\s\S]*)$/.exec(printed)?.[1];
-    if (text === undefined) return printed.includes("write no text at all") ? "" : "Done.";
+    // Nothing was handed over; a model asked to say nothing still writes something.
+    if (text === undefined) return "Still at work.";
     const last = printed.includes("Write your final message now");
     if (!last && this.mute > 0) {
       this.mute -= 1;
@@ -462,17 +470,26 @@ export class Chat {
     return text;
   }
 
-  /** One finished subagent, and everything the main Agent does until its turn may end. */
+  /**
+   * One finished subagent. The harness keeps its notice back as the stop hook asked; once it may
+   * go, with those that wait, the main Agent has a turn and does everything until that may end.
+   */
   step(script: Script): boolean {
-    const ended = [...this.working].slice(0, this.burst ? undefined : 1);
+    const ended = [...this.working].filter(([id]) => !this.settled.includes(id));
     if (ended.length === 0) return false;
-    for (const [, job] of ended) this.stage.perform(job.dir, script);
-    let printed = "";
-    for (const [id] of ended) {
-      this.notice(id);
-      printed = this.next();
+    for (const [id, job] of this.burst ? ended : ended.slice(0, 1)) {
+      this.stage.perform(job.dir, script);
+      this.settled.push(id);
     }
-    this.settle(printed);
+    const waits = this.hold?.until.some((id) => !this.settled.includes(id));
+    const held = waits ? [...this.hold!.hold_notices, ...this.hold!.until] : [];
+    const due = this.settled.filter((id) => !held.includes(id));
+    if (due.length === 0) return true;
+    for (const id of due) {
+      this.settled.splice(this.settled.indexOf(id), 1);
+      this.notice(id);
+    }
+    this.settle(this.next());
     return true;
   }
 

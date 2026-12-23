@@ -267,6 +267,24 @@ export function observe(run, records) {
 }
 
 /**
+ * What the next step waits for, as the harness's `hold_notices` answer: the notice of a finished
+ * subagent opens a turn, and a turn with nothing to start and nothing to tell only makes the
+ * main Agent say that it is waiting. So the notices are kept back until the ones named in
+ * `until` are all there; the turn that then opens has a step to take.
+ */
+export function holdOf(run) {
+  const open = run.jobs.filter((j) => j.state === "started" && !j.ended && j.subagent);
+  if (open.length === 0) return {};
+  // The steps that let others start while longer ones still work; without one of these the next
+  // thing to do needs them all.
+  const first = [/^trials-/, /^(lesson-\d|sibling)$/, /^solve-sibling$/]
+    .map((steps) => open.filter((j) => steps.test(j.step)))
+    .find((jobs) => jobs.length > 0);
+  const ids = (jobs) => jobs.map((j) => j.subagent);
+  return { hold_notices: ids(open), until: ids(first ?? open) };
+}
+
+/**
  * Whether a subagent opened what it was told to leave alone: another job's folder, the run's
  * state, or the exams kept beside the snapshots. Read off its Trace, so asking is not needed.
  */

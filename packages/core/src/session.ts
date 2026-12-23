@@ -44,7 +44,7 @@ import { imagesToScratchpadPaths } from "./internal/session-support.js";
 import { audioToScratchpadPaths } from "./internal/audio-input.js";
 import { subagentReuseHint } from "./internal/subagent-reuse-hint.js";
 import { runStopHooks } from "./hooks/stop-hook.js";
-import type { HookSubagentSpawner, SessionHooks, StopHook } from "./hooks/stop-hook.js";
+import type { HookSubagentSpawner, NoticeHold, SessionHooks, StopHook } from "./hooks/stop-hook.js";
 import { runPreToolUseHooks } from "./hooks/tool-hook.js";
 import type { PreToolUseHook } from "./hooks/tool-hook.js";
 import { runUserPromptHooks } from "./hooks/prompt-hook.js";
@@ -488,6 +488,8 @@ export class Session {
    * the engine drain stamps `delivery: steering`, the host take does not).
    */
   private pendingNotices: BackgroundTaskDoneEvent[] = [];
+  /** What the stop hooks asked to keep back when they last ran (see NoticeHold). */
+  private noticeHolds: NoticeHold[] = [];
   /** Idle-arrival signal for the host (see `onBackgroundNotice`); null until a host subscribes. */
   private noticeListener: (() => void) | null = null;
   /** The host's background-state listener (see `onBackgroundState`); the Session owns the Environment's slot and fans out. */
@@ -555,8 +557,8 @@ export class Session {
       // the steering delivery path — the notice joins a Task that already exists — so the
       // built message carries the `delivery: steering` stamp.
       backgroundNotices: {
-        drain: () => this.pendingNotices.splice(0).map((e) => backgroundDoneNotice(e, "steering")),
-        pending: () => this.pendingNotices.length,
+        drain: () => this.takeDueNotices().map((e) => backgroundDoneNotice(e, "steering")),
+        pending: () => this.dueNotices().length,
       },
     };
     // Completion events of run_in_background launches flow from the Environment into the
@@ -567,6 +569,9 @@ export class Session {
     config.environment.setBackgroundStateListener?.(() => {
       this.backgroundStateListener?.();
       this.quiescenceWait?.poke();
+      // A held notice waits for a task that may end without a report (killed, released). A task
+      // that does report pings here first, in the same synchronous step.
+      if (this.noticeHolds.length > 0) queueMicrotask(() => this.signalNotices());
     });
     // Live-forwarded background-subagent messages flow straight to the host's subscriber —
     // display copies only (the child's own Trace is the durable record), so with no
@@ -803,6 +808,7 @@ export class Session {
             yield ev;
           }
           next = outcome.next;
+          this.noticeHolds = outcome.holds;
         }
         // Reached when the Task returned, however it ended; a throw or an abandoned run closes
         // the pair below instead.
@@ -1683,8 +1689,35 @@ export class Session {
   /** Queues a background completion event; a running Task delivers it at the next boundary, otherwise the host is signaled (see pendingNotices). */
   private handleBackgroundDone(event: BackgroundTaskDoneEvent): void {
     this.pendingNotices.push(event);
-    if (!(this.engine?.isTaskRunning ?? false)) this.noticeListener?.();
+    this.signalNotices();
     this.quiescenceWait?.poke();
+  }
+
+  /** Tells an idle host that a notice is due; a running Task drains the queue itself. */
+  private signalNotices(): void {
+    if (this.engine?.isTaskRunning ?? false) return;
+    if (this.dueNotices().length > 0) this.noticeListener?.();
+  }
+
+  /**
+   * The queued notices nothing holds back. A hold is over once a notice of every task it waits
+   * for is in the queue, or once no background work is left that could still report.
+   */
+  private dueNotices(): BackgroundTaskDoneEvent[] {
+    const settled = new Set(this.pendingNotices.map((e) => e.id));
+    const standing = this.noticeHolds.filter((h) => !h.until.every((id) => settled.has(id)));
+    if (standing.length === 0 || !(this.environment.hasReportingBackgroundWork?.() ?? false)) {
+      return this.pendingNotices;
+    }
+    const held = new Set(standing.flatMap((h) => [...h.notices, ...h.until]));
+    return this.pendingNotices.filter((e) => !held.has(e.id));
+  }
+
+  private takeDueNotices(): BackgroundTaskDoneEvent[] {
+    const due = new Set(this.dueNotices());
+    const taken = this.pendingNotices.filter((e) => due.has(e));
+    this.pendingNotices = this.pendingNotices.filter((e) => !due.has(e));
+    return taken;
   }
 
   /**
@@ -1704,7 +1737,7 @@ export class Session {
         output: tailForReport(event.output),
       });
     }
-    if (!(this.engine?.isTaskRunning ?? false)) this.noticeListener?.();
+    this.signalNotices();
     this.quiescenceWait?.poke();
   }
 
@@ -1723,11 +1756,11 @@ export class Session {
    * Takes the queued background completion notices (harness user messages) for submission as
    * a task's input — the notices become that task's starting input, so they carry no
    * `delivery` stamp and keep their independent turn in every render layer. Empties the
-   * queue — the caller owns delivery of what it took; anything queued after this call is
-   * signaled/drained separately.
+   * queue but for the notices a stop hook holds back (see NoticeHold) — the caller owns
+   * delivery of what it took; anything due after this call is signaled/drained separately.
    */
   takeBackgroundNotices(): AmspRecord[] {
-    return this.pendingNotices.splice(0).map((e) => backgroundDoneNotice(e));
+    return this.takeDueNotices().map((e) => backgroundDoneNotice(e));
   }
 
   /** Whether completion notices are still queued (hosts use it to keep a Session's runtime entry alive until they are delivered). */

@@ -17,16 +17,21 @@ const TEXT = {
     phase: {
       baseline:
         "The first result is on its way, in the background. You can keep talking to me meanwhile.",
+      trials:
+        "The trials it will be measured by are written. Two other subagents are working each one out again.",
+      dispute: "They got different values for some of the trials. A third one is deciding those.",
       review: "The first result is in. Two other subagents are checking it.",
       settle: "The two reviewers disagree. A third one is deciding what they disagree on.",
       optimize: "The review is done. The causes of the lost points are becoming a lesson.",
       again: "The first lesson did not help enough. A second one is being written.",
       verify:
         "The lesson is ready. New subagents are doing the task again with it, from the start.",
+      check: "Both versions are also doing another task of the same kind, as a check.",
       judge: "Two judges are scoring the results without knowing which version wrote them.",
       verify2: "The second lesson is ready. The task is being done once more with it.",
       judge2: "Two judges are scoring the second attempt in the same way.",
     },
+    redo: "One subagent came back without a usable result. A new one is doing that part again.",
     title: "Total",
     improved: (r) =>
       `**The Agent went from version ${r.agent.from} to version ${r.agent.to}.** Two judges who did not know which version was which scored the new one ${r.last} out of 100, and the old one ${r.first}.`,
@@ -100,15 +105,19 @@ const TEXT = {
     must: "必须满足",
     phase: {
       baseline: "第一版正在后台进行，你可以继续和我聊别的。",
+      trials: "用来衡量的测试已写好，另外两个子智能体正在逐道重算。",
+      dispute: "有些测试他们算出的结果不同，第三个子智能体正在裁定。",
       review: "第一版已完成，另外两个子智能体正在复核。",
       settle: "两位复核者意见不一，第三位正在裁定有分歧的地方。",
       optimize: "复核完成，正在把失分原因归纳成一条经验。",
       again: "第一条经验的效果不够，正在写第二条。",
       verify: "经验已写好，新的子智能体正带着它从头重做。",
+      check: "两个版本还在各做一道同类任务，作为检查。",
       judge: "两名评委正在打分，他们不知道哪份出自哪个版本。",
       verify2: "第二条经验已写好，正带着它再做一遍。",
       judge2: "两名评委正在用同样的方式给第二次尝试打分。",
     },
+    redo: "有一个子智能体没有交出可用的结果，新的正在重做这一部分。",
     title: "总分",
     improved: (r) =>
       `**智能体从版本 ${r.agent.from} 升级到版本 ${r.agent.to}。** 两名评委在不知道版本的情况下打分，新版 ${r.last} 分，旧版 ${r.first} 分（满分 100）。`,
@@ -213,6 +222,14 @@ export function standardText(run) {
 export function phaseOf(run) {
   const t = TEXT[run.language].phase;
   const issued = (step) => run.jobs.some((j) => j.step === step && j.state !== "void");
+  if (run.phase === "baseline") {
+    const id = issued("solve-3")
+      ? "dispute"
+      : issued("solve-1") || issued("solve-2")
+        ? "trials"
+        : "baseline";
+    return { id, text: t[id] };
+  }
   if (run.phase === "review" && issued("settle")) return { id: "settle", text: t.settle };
   if (run.phase === "optimize") {
     const n = run.attempts.length + 1;
@@ -220,11 +237,16 @@ export function phaseOf(run) {
   }
   if (run.phase === "verify") {
     const n = run.attempts.length;
+    if (n === 1 && !issued("judge-1-1") && issued("solve-sibling") && issued("check-new-1"))
+      return { id: "check", text: t.check };
     const step = issued(`judge-${n}-1`) ? "judge" : "verify";
     return { id: `${step}-${n}`, text: t[n > 1 ? `${step}2` : step] };
   }
   return { id: run.phase, text: t[run.phase] ?? "" };
 }
+
+/** The line for a part that has to be done a second time. */
+export const redoText = (run) => TEXT[run.language].redo;
 
 const attr = (name, value) =>
   value === undefined

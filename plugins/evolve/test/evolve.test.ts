@@ -415,6 +415,22 @@ console.log("It is " + n * (${limit} ? 3 : 4) + ".");
     expect(report).toContain("16 trials were written from the task alone");
   });
 
+  it("is announced step by step, with nothing repeated", () => {
+    const { chat } = evolve({ trials: [[trial(1, "77"), ...first.slice(1)], second] });
+    const lines = chat.said
+      .slice(0, -1)
+      .map((text) => text.trim().split("\n").at(-1)!.split(".")[0]);
+    expect(lines).toEqual([
+      "The first result is on its way, in the background",
+      "The trials it will be measured by are written",
+      "They got different values for some of the trials",
+      "The first result is in",
+      "The review is done",
+      "The lesson is ready",
+      "Two judges are scoring the results without knowing which version wrote them",
+    ]);
+  });
+
   it("goes to the user from a rejected attempt when that try passed the most, and the report says so", () => {
     const { report } = evolve({
       fresh: [
@@ -733,10 +749,7 @@ describe("what the user is told during a run", () => {
     ["runs every command twice before it says anything", (chat) => (chat.hasty = true)],
     ["says something else instead, now and then", (chat) => (chat.mute = 2)],
     ["gets the notices of several subagents at once", (chat) => (chat.burst = true)],
-    [
-      "does all of that",
-      (chat) => Object.assign(chat, { hasty: true, mute: 2, burst: true }) as unknown as void,
-    ],
+    ["does all of that", (chat) => void Object.assign(chat, { hasty: true, mute: 2, burst: true })],
   ])("is the standard and every change of phase, each once, when the main Agent %s", (_, how) => {
     const chat = stage.session();
     how(chat);
@@ -745,11 +758,32 @@ describe("what the user is told during a run", () => {
     expect(chat.event).toMatchObject({ outcome: "rolled_back" });
   });
 
-  it("is nothing at all while nothing has changed", () => {
+  it("is nothing while nothing has changed: no turn opens before there is a step to take", () => {
     const chat = stage.session();
-    chat.evolve(TASK, BETTER);
-    // The standard, four phases and the report; every other turn ends without a word.
-    expect(chat.said.filter((text) => text !== "")).toHaveLength(6);
+    chat.evolve(TASK, TWO_ATTEMPTS);
+    // One message for each change of phase, the first with the standard, and the report.
+    expect(chat.said).toHaveLength(PHASES.length);
+  });
+
+  it("says so when a part has to be done again", () => {
+    const chat = stage.session();
+    let lost = 0;
+    chat.evolve(TASK, {
+      ...BETTER,
+      act: ({ kind }) => kind === "lesson" && (lost += 1) === 1,
+    });
+    const told = chat.said.join("\n").match(/came back without a usable result/g);
+    expect(told).toHaveLength(1);
+    expect(chat.event).toMatchObject({ outcome: "improved" });
+  });
+
+  it("is told in the turn that answers another message, when a step is due by then", () => {
+    const chat = stage.session();
+    chat.send(TASK);
+    chat.endTurn(chat.reply(chat.begin()));
+    chat.mute = 1;
+    chat.play(TWO_ATTEMPTS);
+    expect(read(chat)).toEqual(PHASES);
   });
 
   it("does not stop the run when the main Agent never passes it on", () => {
@@ -769,7 +803,7 @@ describe("the conversation during a run", () => {
     const context = chat.send("What is the capital of France?");
     expect(context).toContain("Answer the user's message above now");
     expect(context).not.toContain(" begin ");
-    expect(chat.endTurn("Paris.")).toBeNull();
+    expect(chat.endTurn("Paris.").decision).toBeUndefined();
     chat.play(BETTER);
     expect(chat.event).toMatchObject({ run: first, outcome: "improved" });
   });

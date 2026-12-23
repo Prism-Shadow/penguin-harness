@@ -34,6 +34,8 @@ The agent decides whether the message is a task. A greeting or a question about 
 
 A script, not a model, decides which step is next, does the arithmetic and writes to the agent.
 
+While it works, the agent shows you the standard and writes one line when a new step begins. Between steps it says nothing; the agent panel shows which subagents are at work.
+
 ### Results that can be run
 
 A program, a function or a query is measured, not judged. While the first version is being written, two subagents who see only your task write trials: an input, and what must come out. Another one works out every expected value again, and only trials on which two people agree are used. Every version then runs the same set, and the points are the share of trials passed. The report says how many: "14 of 16". The commands run through the agent's normal command tool, under your permission and sandbox settings.
@@ -44,7 +46,12 @@ A program, a function or a query is measured, not judged. While the first versio
 | --- | --- |
 | Improved | The agent went from version N to N+1. The lesson is saved, and the previous version is kept as a snapshot. |
 | Kept | The reviewers took no points off the first answer. Nothing was changed. This is not proof that the answer is correct. |
-| Rolled back | The new version was not better. Nothing was changed, and you get the best answer there was. |
+| Rolled back | The new version was not better. Nothing about the agent was changed. |
+
+Which answer you get depends on how it was scored:
+
+- **Measured by trials**: the try that passed the most, whichever version made it. On a tie, the one of the version you have. When it comes from a version that was turned down, the report says so, and why the agent itself stays as it was.
+- **Scored by judges**: the answer of the version the agent ends up at. After a rollback that is the old one.
 
 The report shows the points per criterion and version. Something that no reviewer could hold against a source or a test earns no points and is listed as not verified. **Add to the standard** starts the next message for you: say what was missing, and the same task is judged again with your rule as a mandatory criterion.
 

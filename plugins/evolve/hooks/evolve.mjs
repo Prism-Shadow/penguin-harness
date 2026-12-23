@@ -86,10 +86,10 @@ function nextText(run) {
   const start = toStart(run);
   const news = untold(run);
   const then = start ? "Once they are started, end your turn" : "End your turn now";
-  const later = `When a subagent is finished, a notice opens a new turn, and in that one you run \`${run.command} next\`. Until then nothing is left to do: no \`next\`, no sleep, no look at the subagents.`;
+  const later = `When the next step is due, a notice opens a new turn, and in that one you run \`${run.command} next\`. Until then nothing is left to do: no \`next\`, no sleep, no look at the subagents.`;
   const message = news
     ? `${then} with one message to the user; it takes the place of any an earlier command asked for and you have not written yet. ${later} ${say(news)}`
-    : `There is nothing new to tell the user. ${later} ${then} with an empty reply: write no text at all and call no tool. An empty reply is valid here, and the right one; a line that work is going on would only bury the result.`;
+    : `There is nothing new to tell the user. ${later} ${then}; if the user has written something in this turn, answer that first.`;
   return start ? `${start}\n\n${message}` : message;
 }
 

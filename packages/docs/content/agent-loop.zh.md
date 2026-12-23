@@ -146,7 +146,8 @@ stdout  nothing = no opinion; otherwise
           "input": "…",
           "reason": "one line for people",
           "output": { "…": scalars },        // the hook's own record
-          "subagent": { "prompt": "…", "agent_id": "…" } }   // ask for a detached background subagent
+          "subagent": { "prompt": "…", "agent_id": "…" },    // ask for a detached background subagent
+          "hold_notices": ["<id>", …], "until": ["<id>", …] }   // deliver these completion notices together
 exit    non-zero = failure (stderr's tail becomes the reason); a timeout (default 60 s) kills it
 ```
 
@@ -159,6 +160,7 @@ exit    non-zero = failure (stderr's tail becomes the reason); a timeout (defaul
 - 第一个 `continue` 生效。它的输入带上 [`sender: "harness"`](/amsp-records#modelmsg完整消息) 标记先推到流上，再在同一次 `run` 调用内驱动下一个 Task。普通运行从不产出自己的输入，宿主据流渲染这条注入的输入；说明它来自 harness 的是这一标记，而不是文本内容。无人 `continue` 时调用返回。
 - Task 被掐断之后，或 signal 已中止时，`continue` 只记录、不执行：用户的中断压过一切钩子。
 - `subagent` 回答让 Session 派生一个游离的后台子 Session（同一 Agent，或 `agent_id` 指定的 Agent），以该 prompt 为第一条 user 消息。它继承本次运行的审批回调，输出流被丢弃（它自己的 Trace 才是记录），其 Session id 以 `output.session_id` 记在事件上。
+- `hold_notices` 与 `until` 供同时运行多个后台任务、要等其中几个结束才能继续的流程使用。id 即完成通知里的 `subagent_id` 或 `process_id`。Session 留住列出的通知，等 `until` 中的任务全部结束后在同一轮里一并送达；其他任务的通知照常送达。留住的状态保持到下一个 Task 结束、钩子再次运行为止；不再有会回报的后台任务时提前解除。只含这两项的回答不记录事件。
 - 钩子失败（崩溃、打印的不是 JSON，或超时）时，以错误信息为 `reason` 记录，按无意见处理，永远不会拖垮运行。
 
 插件库内置两个钩子包：

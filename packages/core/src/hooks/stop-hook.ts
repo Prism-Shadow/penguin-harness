@@ -12,7 +12,9 @@
  * answer is recorded as one `hook` event message, streamed and written to the Trace; the
  * injected input is not in the event, it is the user message that follows it. The first
  * `continue` wins; the Session refuses to continue after a cutoff or once its signal is
- * aborted (the answer is still recorded). A hook that throws is recorded with the error as
+ * aborted (the answer is still recorded). A hook whose flow runs several background tasks may
+ * also name completion notices that can wait for one another (`hold`); an answer that says only
+ * this is not recorded. A hook that throws is recorded with the error as
  * its reason and treated as having no opinion, so a broken hook never takes the run down.
  *
  * Hooks installed into an Agent's `agent_state/hooks/` are scripts run through
@@ -46,6 +48,18 @@ export interface HookSubagentRequest {
   agentId?: string;
 }
 
+/**
+ * Completion notices that can wait for one another. A background task that settles opens a turn
+ * of its own; a flow that starts several and can go on only when some of them are over names
+ * those: the Session keeps back their notices, and those of `notices`, until every task of
+ * `until` has settled, and then delivers them together. Tasks go by the id their notice carries
+ * (subagent_id, process_id).
+ */
+export interface NoticeHold {
+  notices: string[];
+  until: string[];
+}
+
 /** A stop hook's answer; `undefined` (no answer) means "no opinion, nothing to record". */
 export interface StopHookResult {
   /** `continue` keeps the run going with `input` as the next Task's user text; `stop` lets it end. Omitted: the hook only leaves a record. */
@@ -58,6 +72,8 @@ export interface StopHookResult {
   output?: Record<string, string | number | boolean>;
   /** Work to hand off: a detached background child Session; its session id joins `output` as `session_id`. */
   subagent?: HookSubagentRequest;
+  /** Completion notices the Session keeps back for now. It stands until the hooks are asked again, after the next Task. */
+  hold?: NoticeHold;
 }
 
 /** A named stop hook. The name identifies its `hook` events (e.g. `goal`, `continual-learning`). */
@@ -106,6 +122,7 @@ export interface SessionHooks {
 export interface StopHooksOutcome {
   events: AmspRecord[];
   next: string | null;
+  holds: NoticeHold[];
 }
 
 /**
@@ -123,6 +140,7 @@ export async function runStopHooks(
 ): Promise<StopHooksOutcome> {
   const events: AmspRecord[] = [];
   let next: string | null = null;
+  const holds: NoticeHold[] = [];
   for (const hook of hooks) {
     let result: StopHookResult | void;
     try {
@@ -131,6 +149,9 @@ export async function runStopHooks(
       result = failedAnswer(err);
     }
     if (!result) continue;
+    const { hold, ...said } = result;
+    if (hold) holds.push(hold);
+    if (hold && Object.keys(said).length === 0) continue;
     if (result.decision === "continue" && next === null && result.input) next = result.input;
     let output = result.output;
     let reason = result.reason;
@@ -159,5 +180,5 @@ export async function runStopHooks(
       ...childRecords,
     );
   }
-  return { events, next };
+  return { events, next, holds };
 }
