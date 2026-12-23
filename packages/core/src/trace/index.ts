@@ -7,6 +7,7 @@ export {
   findLatestTraceFile,
   holdsContext,
   latestSessionId,
+  listTraceFiles,
   parseTraceLines,
   parseTraceTolerant,
   readTraceTolerant,

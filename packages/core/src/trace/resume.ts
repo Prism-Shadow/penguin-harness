@@ -243,6 +243,17 @@ export async function findLatestTraceFile(
   tracesDir: string,
   sessionId: string,
 ): Promise<LocatedTraceFile | null> {
+  for (const file of await listTraceFiles(tracesDir, sessionId)) {
+    if (await holdsContext(file.path)) return file;
+  }
+  return null;
+}
+
+/** A Session's Trace files, the highest index first, those in which no context has begun included. */
+export async function listTraceFiles(
+  tracesDir: string,
+  sessionId: string,
+): Promise<LocatedTraceFile[]> {
   const found: LocatedTraceFile[] = [];
   for (const dateDir of await listDirs(tracesDir)) {
     for (const file of await listFiles(join(tracesDir, dateDir))) {
@@ -251,9 +262,7 @@ export async function findLatestTraceFile(
       found.push({ path: join(tracesDir, dateDir, file), dateDir, index: parsed.index });
     }
   }
-  found.sort((a, b) => b.index - a.index);
-  for (const file of found) if (await holdsContext(file.path)) return file;
-  return null;
+  return found.sort((a, b) => b.index - a.index);
 }
 
 /**
