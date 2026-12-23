@@ -50,7 +50,7 @@ test("the exit ball drags to the other edge, tucks away and comes back, and stil
   await openFullPage(page);
   const { width, height } = page.viewportSize();
   const ball = page.getByRole("button", { name: "Exit full screen", exact: true });
-  const handle = page.getByRole("button", { name: "Show", exact: true });
+  const handle = page.getByRole("button", { name: "Show the exit button", exact: true });
 
   await expectReadableExit(ball);
   const resting = await ball.boundingBox();
