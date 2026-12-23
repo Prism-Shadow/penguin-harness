@@ -39,6 +39,7 @@ import {
 import type { AmspRecord, TokenCounts } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { ChannelEvent } from "@prismshadow/penguin-library-session/runtime/channel";
@@ -376,6 +377,51 @@ describe("SessionManager.startGoal", () => {
     await manager.startTask(ROW.sessionId, [userText("x")]);
     await waitFor(() => manager.statusOf(ROW.sessionId) === "idle");
     expect(session.runs).toHaveLength(1);
+  });
+
+  it("a goal its sender has given up by then is not started, and no goal file is written", async () => {
+    const session = goalFakeSession(() => []);
+    const manager = makeManager(session);
+    const start = manager.startGoal(
+      ROW.sessionId,
+      {
+        messages: [userText("obj")],
+        objective: "obj",
+        budget: -1,
+      },
+      () => {
+        throw new HttpError(409, "given_up", "The caller gave this request up.");
+      },
+    );
+    await expect(start).rejects.toMatchObject({ code: "given_up" });
+    expect(session.starts).toEqual([]);
+    expect(session.runs).toEqual([]);
+    expect(manager.statusOf(ROW.sessionId)).toBe("idle");
+  });
+
+  it("a goal given up while its start hook runs is not started, and the hook's goal file goes", async () => {
+    const session = goalFakeSession(() => []);
+    const manager = makeManager(session);
+    let takenBack = 0;
+    const start = manager.startGoal(
+      ROW.sessionId,
+      {
+        messages: [userText("obj")],
+        objective: "obj",
+        budget: -1,
+      },
+      () => {
+        if (session.starts.length > 0)
+          throw new HttpError(409, "given_up", "The caller gave this request up.");
+      },
+      async () => {
+        takenBack += 1;
+      },
+    );
+    await expect(start).rejects.toMatchObject({ code: "given_up" });
+    expect(takenBack).toBe(1);
+    expect(session.runs).toEqual([]);
+    expect(manager.statusOf(ROW.sessionId)).toBe("idle");
   });
 
   it("a throw after the terminal event does not publish a contradicting outcome", async () => {
