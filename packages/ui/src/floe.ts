@@ -8,4 +8,4 @@
  */
 export * from "./components/content/floe";
 export { A2uiActionsProvider } from "./components/content/a2ui/actions";
-export type { A2uiActions, A2uiDrafts } from "./components/content/a2ui/actions";
+export type { A2uiActions, A2uiDrafts, LaterResults } from "./components/content/a2ui/actions";

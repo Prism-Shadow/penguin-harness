@@ -50,6 +50,7 @@ import type { RequestFailure } from "./request-failure-report";
 import { parseUserMessageBody } from "./user-message-body";
 import { interactiveReplyIndex } from "./a2ui-reply";
 import { readOnlyActions } from "./a2ui-answered";
+import { createLaterResults } from "./later-results";
 
 import { SessionWorkGroup, isWorkItem } from "./work-group";
 import { ElidedBodiesContext } from "./elided-body";
@@ -225,6 +226,8 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
   const liveReply =
     live !== undefined ? items[interactiveReplyIndex(items, ctx.origin)] : undefined;
   const keptActions = useRef(NO_ACTIONS);
+  const [later] = useState(createLaterResults);
+  useLayoutEffect(() => later.update(items));
   const still =
     live === undefined
       ? undefined
@@ -234,6 +237,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
           live.lang,
           // The composer is the main conversation's: a subagent's reply never writes in it.
           ctx.origin.length === 0 ? live.fill : undefined,
+          later,
         );
   if (still !== undefined) keptActions.current = still;
 

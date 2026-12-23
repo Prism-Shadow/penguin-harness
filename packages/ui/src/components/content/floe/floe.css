@@ -138,6 +138,29 @@
 .floe-stat {
   min-width: 0;
 }
+/* A report's two "from → to" figures: each column is at least as wide as its figure, and the
+   notes under it wrap to that. */
+.floe-stats[data-report]:has(> .floe-stat:nth-child(2)) {
+  grid-template-columns: repeat(2, minmax(max-content, 1fr));
+}
+/* Beside an open panel the score, with the most said under it, gets the wider column. */
+@container (max-width: 18rem) {
+  .floe-stats[data-report]:has(> .floe-stat:nth-child(2)) {
+    grid-template-columns: minmax(max-content, 1.4fr) minmax(max-content, 1fr);
+  }
+  .floe-stats[data-report] .floe-figure {
+    font-size: 1.125rem;
+  }
+  .floe-stats[data-report] > .floe-stat {
+    /* The room on the left is what the row's own edge is cut to. */
+    padding-right: calc(var(--ui-space-unit) * 2);
+  }
+}
+.floe-stats[data-report] .floe-stat-change {
+  width: 0;
+  min-width: 100%;
+  text-wrap: balance;
+}
 .floe-figure {
   font-size: 1.75rem;
   line-height: 1.25;
@@ -146,12 +169,6 @@
   letter-spacing: -0.01em;
   /* A unit stays in one piece ("570万元"); only a figure wider than its place breaks. */
   word-break: keep-all;
-  overflow-wrap: anywhere;
-}
-.floe-figure-text {
-  font-size: 1.125rem;
-  line-height: calc(1.75rem * 1.25);
-  font-weight: var(--ui-weight-strong);
   overflow-wrap: anywhere;
 }
 .floe-stat-change {
@@ -361,6 +378,8 @@
   line-height: 1.5;
   font-weight: var(--ui-weight-strong);
   color: var(--ui-fg-emphasis);
+  /* The version never stands alone on a second line. */
+  text-wrap: balance;
 }
 .floe-stages {
   display: grid;
@@ -392,6 +411,10 @@
   line-height: var(--ui-text-small-lh);
   font-weight: normal;
   color: var(--ui-fg-muted);
+}
+/* The one that holds for the whole table is read before its figures. */
+.floe-table-group[data-whole] {
+  color: var(--ui-fg);
 }
 .floe-fact > .floe-stat-label {
   padding-top: 0.1em;
@@ -433,18 +456,6 @@
   margin-bottom: 0;
 }
 
-/* A name is not a figure: beside two of them it has twice their room, and where that is not enough
-   it takes a line of its own. */
-@container (min-width: 46rem) {
-  .floe-stats:has(> .floe-stat[data-wide]:nth-child(3)) {
-    grid-template-columns: 1fr 1fr 2fr;
-  }
-}
-@container (max-width: 45.99rem) {
-  .floe-stats > .floe-stat[data-wide] {
-    grid-column: 1 / -1;
-  }
-}
 @container (max-width: 26rem) {
   /* The heading over a count of trials already says how many there are. */
   .floe-table-of {
@@ -457,13 +468,27 @@
   }
   .md-body .floe-table-group,
   .floe-table :is(th, td) {
-    padding-inline: calc(var(--ui-space-unit) * 1.25);
+    padding-inline: calc(var(--ui-space-unit) * 1);
+  }
+  .floe-table :is(th, td):first-child {
+    padding-left: 0;
+  }
+  .floe-table :is(th, td):last-child {
+    padding-right: 0;
+  }
+  /* The change keeps its sign and its colour; the arrow makes room. */
+  .floe-table [data-direction] > svg {
+    display: none;
   }
   .floe-fact {
     grid-template-columns: minmax(0, 1fr);
   }
   .floe-stats {
     --_min: 7rem;
+  }
+  /* Two scores to one decimal and their arrow, in half a phone's width. */
+  .floe-stats .floe-figure {
+    font-size: 1.25rem;
   }
 }
 @media (max-width: 26rem) {

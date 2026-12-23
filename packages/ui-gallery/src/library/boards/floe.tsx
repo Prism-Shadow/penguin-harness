@@ -22,6 +22,16 @@ const ACTIONS: Readonly<Record<"zh" | "en", A2uiActions>> = {
   en: { interactive: true, fill, lang: "en" },
 };
 
+/** The conversation after the reader sent what the undo button wrote, and the script ran. */
+const LATER = {
+  subscribe: () => () => {},
+  resultOf: () => "Undone: the Agent is back at version 4 (it was 5).",
+};
+const UNDONE: typeof ACTIONS = {
+  zh: { interactive: false, fill, fillAnytime: fill, lang: "zh", later: LATER },
+  en: { interactive: false, fill, fillAnytime: fill, lang: "en", later: LATER },
+};
+
 /** The reply's body as the conversation draws it, with its Markdown. */
 function Body(props: FloeReplyProps) {
   return (
@@ -89,15 +99,15 @@ export function EvolutionBoard() {
   const samples = useMemo(() => evolutionSamples(t), [t]);
   return (
     <div className="lib-board">
-      <A2uiActionsProvider value={ACTIONS[state.lang]}>
-        <BoardGroup title={t.evolution} aside={t.evolutionHint}>
-          <div className="lib-stack lib-stack-wide">
-            {samples.map((sample) => (
-              <Sample key={sample.id} {...sample} />
-            ))}
-          </div>
-        </BoardGroup>
-      </A2uiActionsProvider>
+      <BoardGroup title={t.evolution} aside={t.evolutionHint}>
+        <div className="lib-stack lib-stack-wide">
+          {samples.map(({ undone = false, ...sample }) => (
+            <A2uiActionsProvider key={sample.id} value={(undone ? UNDONE : ACTIONS)[state.lang]}>
+              <Sample {...sample} />
+            </A2uiActionsProvider>
+          ))}
+        </div>
+      </BoardGroup>
     </div>
   );
 }

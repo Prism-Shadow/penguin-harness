@@ -44,6 +44,11 @@ export interface EvolutionView {
   shownIndex: number;
   /** The trials the shown version passed, and the first one's count beside it. */
   trials?: { passed: number; before?: number; total: number };
+  /**
+   * Set when nothing was measured, so every point is an opinion, marked as one or not. A report
+   * that marks them all says that no test could be run; an older one only shows that none was.
+   */
+  opinion?: { testPossible: boolean };
   /** The scored versions, named as the reader knows them. */
   versions: readonly FloeEvolutionVersion[];
 }
@@ -107,6 +112,12 @@ export function evolutionView(props: FloeEvolutionProps, lang: FloeLang): Evolut
   if (trials !== undefined && known(passed)) {
     view.trials = { passed, total: trials.total, ...(known(before) ? { before } : {}) };
   }
+  if (trials === undefined && !props.scores.some((score) => score.measured)) {
+    const criteria = props.scores.filter((score) => !score.total);
+    view.opinion = {
+      testPossible: criteria.length === 0 || criteria.some((score) => !score.judged),
+    };
+  }
   if (props.phase !== "done") view.stage = props.phase;
   if (state === "rolled_back") {
     view.reason =
@@ -122,4 +133,16 @@ export function evolutionView(props: FloeEvolutionProps, lang: FloeLang): Evolut
 /** A score as a share of its own maximum, 0 to 100; null when it is unknown. */
 export function shareOf(value: number | null | undefined, max: number): number | null {
   return known(value) && max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : null;
+}
+
+/**
+ * Whether the undo a report offers was carried out, read from what its command printed: the
+ * evolution plugin's `evolve.mjs undo` starts with "Undone: ", and says "already taken back on"
+ * when it was done before. The model's own words about it are not evidence.
+ */
+export function tookBack(printed: string | undefined): boolean {
+  return (
+    printed !== undefined &&
+    /^(Undone: |Nothing was undone: .*\balready taken back on )/m.test(printed)
+  );
 }

@@ -380,6 +380,7 @@ export function ChartLabel({
   y,
   anchor = "middle",
   strong = false,
+  size = strong ? 14 : 11,
   children,
 }: {
   x: number;
@@ -387,6 +388,7 @@ export function ChartLabel({
   anchor?: "start" | "middle" | "end";
   /** The one value the chart is about: larger, in the body ink. */
   strong?: boolean;
+  size?: number;
   children: ReactNode;
 }) {
   return (
@@ -395,7 +397,7 @@ export function ChartLabel({
       x={x}
       y={y}
       textAnchor={anchor}
-      fontSize={strong ? 14 : 11}
+      fontSize={size}
       className={`tabular-nums ${strong ? "fill-fg-emphasis font-semibold" : "fill-fg-muted"}`}
     >
       {children}
