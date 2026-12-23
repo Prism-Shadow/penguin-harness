@@ -8,8 +8,8 @@
  *   close at the row's end (the kit's `TitleBarControls`, pinned to the window's corner). On macOS
  *   it tells the shell where the row's line is, so the traffic lights sit on it, and sets the room
  *   the row leaves them, which follows the page's zoom. It sits outside every route so the sign-in
- *   page and a full-page Workbench have the buttons too, and a crashed page cannot take them away. Without the bridge (a browser, or an older desktop
- *   shell) it renders nothing.
+ *   page and a full-page Workbench have the buttons too, and a crashed page cannot take them away.
+ *   Without the bridge (a browser, or an older desktop shell) it renders nothing.
  * - `WindowNav` is the row's start (window-chrome.css): the sidebar's one fold control and, in the
  *   desktop window, back and forward through its history (each live only when there is somewhere to
  *   go) after the traffic lights' room on macOS. The page's title and actions follow on the same

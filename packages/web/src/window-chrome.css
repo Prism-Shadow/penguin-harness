@@ -712,10 +712,6 @@
     --card-gap: 0px;
     --shell-gap: 0px;
   }
-  :root[data-window-controls] .ui-shell > .shell-nav {
-    display: block;
-    visibility: hidden;
-  }
   :root[data-window-controls] .ui-shell .pk-app-shell-header {
     padding-inline-end: calc(var(--window-controls-width) + var(--spacing) * 2);
   }
