@@ -116,9 +116,10 @@ const END: IteratorResult<AmspRecord> = { value: undefined, done: true };
  * else by now), which its answer waits for.
  *
  * No look is opened while an answer is being decided or posted: the server still lists that call
- * until the answer lands, and the look would come back with it at once, over and over. A decision
- * on the stream ends that: somebody answered elsewhere, and the callback's own answer, which may
- * never come, is not waited for and not sent.
+ * until the answer lands, and the look would come back with it at once, over and over. The stream
+ * can end that first: with a decision, when somebody answered elsewhere, or with the end of the
+ * Request, when a subagent was stopped alone. The callback's own answer, which may never come, is
+ * then not waited for and not sent.
  */
 class ApprovalLoop {
   readonly #transport: Transport;
@@ -129,7 +130,7 @@ class ApprovalLoop {
   /** Completed calls seen on the stream with no decision yet: approvalKey → originKey. */
   readonly #undecided = new Map<string, string>();
   /** The answers being decided or posted, each with its call's approvalKey. */
-  readonly #answering = new Set<{ key: string }>();
+  readonly #answering = new Set<{ readonly key: string }>();
   #look: AbortController | null = null;
   #open = true;
 
@@ -157,18 +158,26 @@ class ApprovalLoop {
       this.#undecided.set(approvalKey(rec.origin, p.tool_call_id ?? ""), originKey(rec.origin));
       this.#kick();
     } else if (rec.type === "event_msg" && p.type === "approval_decision") {
-      const key = approvalKey(rec.origin, p.tool_call_id ?? "");
-      this.#undecided.delete(key);
-      for (const answer of this.#answering) if (answer.key === key) this.#answering.delete(answer);
-      if (this.#wanted()) this.#kick();
-      else this.#look?.abort();
+      this.#settled(approvalKey(rec.origin, p.tool_call_id ?? ""));
+      this.#lookOrStop();
     } else if (rec.type === "event_msg" && p.type === "request_end" && p.status !== "completed") {
       // A Request that did not complete: a call of its Session still undecided was closed with
       // it (an interruption or a failure cut the call short) and is never dispatched.
       const origin = originKey(rec.origin);
-      for (const [key, from] of this.#undecided) if (from === origin) this.#undecided.delete(key);
-      if (!this.#wanted()) this.#look?.abort();
+      for (const [key, from] of this.#undecided) if (from === origin) this.#settled(key);
+      this.#lookOrStop();
     }
+  }
+
+  /** The stream says that this call waits no more: not for the server, nor for an answer here. */
+  #settled(key: string): void {
+    this.#undecided.delete(key);
+    for (const answer of this.#answering) if (answer.key === key) this.#answering.delete(answer);
+  }
+
+  #lookOrStop(): void {
+    if (this.#wanted()) this.#kick();
+    else this.#look?.abort();
   }
 
   /** The run is over: nothing more is answered. */
