@@ -94,6 +94,20 @@ async function open(page, id) {
         const row = rows().find((el) => el.getBoundingClientRect().bottom > top + 40);
         return { row, at: row.getBoundingClientRect().top - top };
       },
+      /**
+       * `look`'s answer as the next frame is painted: after the page's own observers, which may have
+       * put right what a script saw before them.
+       */
+      painted: (look) =>
+        new Promise((done) =>
+          requestAnimationFrame(() => {
+            const frame = new ResizeObserver(() => {
+              frame.disconnect();
+              done(look());
+            });
+            frame.observe(scroller);
+          }),
+        ),
       /** Does nothing for `ms`: how often the mounted rows changed, and how far the text went. */
       watch: async (ms) => {
         let last = mounted();
@@ -104,12 +118,14 @@ async function open(page, id) {
           last = now;
         });
         watcher.observe(content, { childList: true });
-        const { row, at } = window.rest.read();
+        const { painted, read } = window.rest;
+        const { row, at } = await painted(read);
         const top = scroller.getBoundingClientRect().top;
         let moved = 0;
         for (const until = performance.now() + ms; performance.now() < until;) {
           await new Promise((done) => setTimeout(done, 25));
-          moved = Math.max(moved, Math.abs(row.getBoundingClientRect().top - top - at));
+          const now = await painted(() => row.getBoundingClientRect().top - top);
+          moved = Math.max(moved, Math.abs(now - at));
         }
         watcher.disconnect();
         return { changes, moved, mounted: last };
