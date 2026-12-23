@@ -29,6 +29,21 @@ A void evaluation's `failed_runs[].reason` carries the raw judge diagnostic for 
 read; `reflexion_loop` never reflects on a void evaluation, so the diagnostic never reaches
 the reflector, the bank or the next proposal. A complete evaluation still banks its lesson.
 
+The same reference-isolation guarantees hold as in the TypeScript SDK. `evaluate` captures the
+candidate's version and files once at entry, so editing the caller's candidate mid-run cannot
+mix scoring or wrongly promote. The tree's `get`, `current`, `commit`, `lineage`, `best`,
+`evaluation_of`, `to_json` and `from_json` return deep copies (nested files, scores, metrics and
+tokens included); editing a returned, exported or restored value never reaches internal state,
+and rollback still matches the original files and score. `sample` gives each proposal its own
+version and deep-copied metrics — `failed_runs` and other diagnostics never cross into the
+mutation port — and the reflector receives a deep-copied evaluation it may edit or throw on
+without affecting the loop. `update` constructs and serializes the proof before promotion, so a
+runtime that fails canonicalization throws without moving `current`/`effective`/evaluations and
+the approval stays retryable. The bank identities a lesson on `text`, `agent_state_version` and
+`benchmark_id` alone, so re-appending a full entry (which carries an `id`) deduplicates. An
+integer-valued `runs_per_case` such as `2.0` normalizes to `2` (the evaluation ID spells it `2`,
+matching the TypeScript SDK); boolean, fractional and non-finite values are rejected.
+
 ## Finding the trace for a run
 
 The primitives never copy a Trace into the evaluation record. The rollout port drives the

@@ -1,5 +1,6 @@
 """OPRO-style search and a Reflexion-style lesson loop, pure over the ports."""
 
+from .copy import copy_record
 from .primitives import evaluate, sample, update
 from .rng import mulberry32
 
@@ -108,7 +109,9 @@ async def reflexion_loop(
             lesson = await reflector.reflect(
                 {
                     "agent_state_version": current["agent_state_version"],
-                    "evaluation": current_eval,
+                    # A deep copy: an in-place edit or a throw by the reflector cannot reach
+                    # the evaluation the loop holds, the tree's attached record, or a later round.
+                    "evaluation": copy_record(current_eval),
                     "lessons": bank.list(),
                     "seed": reflection_seed,
                     "round": round_number,

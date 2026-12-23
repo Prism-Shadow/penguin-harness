@@ -6,6 +6,7 @@
  */
 import { benchmarkContentSha256, evaluationId, proofSha256, stateSha256 } from "./canonical.js";
 import { promoteApproved, type CandidateTree } from "./candidate-tree.js";
+import { copyMetrics } from "./copy.js";
 import type { ExperienceBank } from "./experience-bank.js";
 import type { EvaluatorPort, MutationPort, RolloutPort } from "./ports.js";
 import { mulberry32 } from "./rng.js";
@@ -78,7 +79,13 @@ export async function sample(options: SampleOptions): Promise<Candidate[]> {
           // Copies per proposal, so an in-place edit — even one followed by a throw —
           // cannot rewrite the bank's entries for later proposals or readers.
           lessons: lessons.map((entry) => ({ ...entry })),
-          history,
+          // Each proposal gets its own version and deep-copied metrics; diagnostics such as
+          // failed_runs never cross into the mutation port, and an in-place edit by one
+          // proposal cannot reach the caller's baseline or a sibling proposal.
+          history: history.map((entry) => ({
+            agent_state_version: entry.agent_state_version,
+            metrics: entry.metrics === null ? null : copyMetrics(entry.metrics),
+          })),
           seed,
           round: options.round,
         }),
@@ -110,16 +117,20 @@ function stddev(values: readonly number[], mean: number): number {
  * come back null with a failure_code, never a partial average (PRFC-0019).
  */
 export async function evaluate(options: EvaluateOptions): Promise<EvaluationRecord> {
-  const { benchmark, candidate } = options;
+  const { benchmark } = options;
   const runs = options.runs_per_case ?? 2;
+  // Capture the candidate once at entry: every cell evaluates this same snapshot, so a
+  // caller editing its candidate after the first run cannot mix scoring or seal a stale hash.
+  const agentStateVersion = options.candidate.agent_state_version;
+  const files = { ...options.candidate.files };
   const benchmarkSha = await benchmarkContentSha256(benchmark);
   // Sealed before any cell runs: the record names the snapshot it was asked to evaluate.
-  const stateSha = await stateSha256(candidate.files);
+  const stateSha = await stateSha256(files);
   const base = {
     evaluation_id: null,
     benchmark_id: benchmark.id,
     benchmark_content_sha256: benchmarkSha,
-    agent_state_version: candidate.agent_state_version,
+    agent_state_version: agentStateVersion,
     agent_state_sha256: stateSha,
     bundle_sha256: options.bundle_sha256 ?? "absent",
     runs_per_case: runs,
@@ -159,8 +170,8 @@ export async function evaluate(options: EvaluateOptions): Promise<EvaluationReco
         const rollout = await options.rollout.run({
           // A copy per cell, so an in-place edit by the rollout port — even one that
           // throws — cannot change the candidate snapshot the tree holds.
-          files: { ...candidate.files },
-          agent_state_version: candidate.agent_state_version,
+          files: { ...files },
+          agent_state_version: agentStateVersion,
           // Only id and prompt cross the boundary: extra fields a caller attached
           // to a case (a rubric, say) must never reach the rollout port.
           case: { id: case_.id, prompt: case_.prompt },
@@ -221,7 +232,7 @@ export async function evaluate(options: EvaluateOptions): Promise<EvaluationReco
   const id = await evaluationId({
     benchmark_content_sha256: benchmarkSha,
     bundle_sha256: base.bundle_sha256,
-    agent_state_version: candidate.agent_state_version,
+    agent_state_version: agentStateVersion,
     runs_per_case: runs,
     metrics,
   });
@@ -417,7 +428,6 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
   }
   if (decision === "rejected") return refuse(reasons, regressions);
 
-  promoteApproved(tree, challengerVersion);
   const side = (record: EvaluationRecord): VerificationProof["baseline"] => ({
     evaluation_id: record.evaluation_id!,
     agent_state_version: record.agent_state_version,
@@ -443,5 +453,9 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
     override: decision === "override_by_user" ? (options.override ?? null) : null,
   };
   const proof: VerificationProof = { ...unsigned, proof_sha256: await proofSha256(unsigned) };
+  // Promotion happens only after the proof is fully constructed and serialized: a runtime
+  // that fails JCS throws here, leaving current/effective/evaluations/rollback untouched and
+  // the approval retryable.
+  promoteApproved(tree, challengerVersion);
   return { approved: true, proof, regressions, reasons: [] };
 }

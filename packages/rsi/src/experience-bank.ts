@@ -21,10 +21,17 @@ export class ExperienceBank {
   async append(
     content: Pick<ExperienceEntry, "text" | "agent_state_version" | "benchmark_id">,
   ): Promise<ExperienceEntry> {
-    const id = await experienceId(content);
+    // Identity and storage use only the three content fields: an extra field a caller
+    // attached (an old id, say) never changes the hash or leaks into the stored entry.
+    const fields = {
+      text: content.text,
+      agent_state_version: content.agent_state_version,
+      benchmark_id: content.benchmark_id,
+    };
+    const id = await experienceId(fields);
     const existing = this.entries.find((entry) => entry.id === id);
     if (existing) return copyEntry(existing);
-    const entry: ExperienceEntry = { id, ...content };
+    const entry: ExperienceEntry = { id, ...fields };
     this.entries.push(entry);
     return copyEntry(entry);
   }

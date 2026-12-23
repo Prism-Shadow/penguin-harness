@@ -5,6 +5,7 @@
  * reflected: its raw diagnostics stay in the record for the host, out of the bank and proposals.
  */
 import type { CandidateTree } from "../candidate-tree.js";
+import { copyRecord } from "../copy.js";
 import type { ExperienceBank } from "../experience-bank.js";
 import type { EvaluatorPort, MutationPort, ReflectorPort, RolloutPort } from "../ports.js";
 import { evaluate, sample, update } from "../primitives.js";
@@ -54,7 +55,9 @@ export async function reflexionLoop(options: ReflexionOptions): Promise<Algorith
     if (currentEval.metrics !== null) {
       lesson = await options.reflector.reflect({
         agent_state_version: current.agent_state_version,
-        evaluation: currentEval,
+        // A deep copy: an in-place edit or a throw by the reflector cannot reach the
+        // evaluation the loop holds, the tree's attached record, or a later round.
+        evaluation: copyRecord(currentEval),
         lessons: options.bank.list(),
         seed: reflectionSeed,
         round,

@@ -1162,5 +1162,21 @@
       "expected_update_reasons": ["invalid_score"],
       "expected_update_approved": false
     }
+  },
+  "evaluation_id_runs_float": {
+    "note": "The evaluation_id input with runs_per_case spelled as the float 2.0 (JSON stores the integer 2; each SDK passes the float literal 2.0 when replaying). JS String(2.0) is '2' and the Python SDK normalizes integer-valued floats to int, so both must reproduce the integer hex exactly. Bool, non-integer and non-finite runs stay rejected at the evaluate entry and the gate; this vector loosens nothing.",
+    "input": {
+      "benchmark_content_sha256": "f1a786072dba0295b1f5c41bf9619394ad88b1ad5d75e465117c5c62cf0cd5ef",
+      "bundle_sha256": "absent",
+      "agent_state_version": "v2",
+      "runs_per_case": 2,
+      "metrics": {
+        "score": 62.5,
+        "cost_usd": 0.012,
+        "duration_ms": 8300,
+        "tokens": { "input": 18000, "output": 4200 }
+      }
+    },
+    "hex": "6048730df3f1ab213b160c403cf20cea3e79b825eb22d50e89256cde06de9235"
   }
 }

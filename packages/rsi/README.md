@@ -33,7 +33,9 @@ Design rules the package holds:
   `EvaluatorPort`; mutation and rollout never receive it.
 - **Complete matrices only.** `evaluate` runs every case `runs_per_case` times. Any missing
   cell voids the record: `metrics` and `evaluation_id` come back `null` with a `failure_code`,
-  never a partial average (PRFC-0019).
+  never a partial average (PRFC-0019). An integer-valued `runs_per_case` such as `2.0`
+  normalizes to `2` in both SDKs (the evaluation ID spells it `2`); boolean, fractional and
+  non-finite values are rejected.
 - **Versions are never reused.** The candidate tree hands out monotonic versions; a rejected
   or rolled-back version stays in the tree and its number is never issued again.
 - **The gate is deterministic.** `update` checks complete matrices, one published benchmark
@@ -41,11 +43,23 @@ Design rules the package holds:
   or `pareto` — or a complete user override that acknowledges every regression it waives.
   Refusals carry structured reasons (`unknown_version`, `version_rejected`,
   `override_unacknowledged`, ...). Approval rolls the tree forward and seals a
-  `VerificationProof`.
+  `VerificationProof`. The proof is constructed and serialized before promotion, so a runtime
+  that fails canonicalization throws without moving `current`/`effective`/evaluations and the
+  approval stays retryable.
 - **Diagnostics stay with the host.** A void evaluation's `failed_runs[].reason` carries the
   raw judge diagnostic for the host to read. The Reflexion loop never reflects on a void
   evaluation, so that diagnostic never reaches the reflector, the bank or the next proposal;
   a complete evaluation still banks its lesson normally.
+- **References are detached at every boundary.** `evaluate` captures the candidate's version
+  and files once at entry, so editing the caller's candidate mid-run cannot mix scoring or
+  wrongly promote. The tree's `get`, `current`, `commit`, `lineage`, `best`, `evaluationOf`,
+  `toJSON` and `fromJSON` hand back deep copies (nested files, scores, metrics and tokens
+  included); editing a returned, exported or restored value never reaches internal state, and
+  rollback still matches the original files and score. `sample` gives each proposal its own
+  version and deep-copied metrics — `failed_runs` and other diagnostics never cross into the
+  mutation port — and the reflector receives a deep-copied evaluation it may edit or throw on
+  without affecting the loop. The bank identities a lesson on `text`, `agent_state_version`
+  and `benchmark_id` alone, so re-appending a full entry (which carries an `id`) deduplicates.
 
 ## Finding the trace for a run
 

@@ -45,6 +45,7 @@ interface Vectors {
   domain: Array<{ domain: string; payload: string; hex: string }>;
   rng: { seed: number; values: number[] };
   evaluation_id: { input: Parameters<typeof evaluationId>[0]; hex: string };
+  evaluation_id_runs_float: { input: Parameters<typeof evaluationId>[0]; hex: string };
   proof: { unsigned: Parameters<typeof proofSha256>[0]; hex: string };
   opro_trajectory: {
     options: {
@@ -237,6 +238,10 @@ describe("frozen digests", () => {
     const rng = mulberry32(vectors.rng.seed);
     expect(vectors.rng.values.map(() => rng())).toEqual(vectors.rng.values);
     expect(await evaluationId(vectors.evaluation_id.input)).toBe(vectors.evaluation_id.hex);
+    // The float spelling 2.0 normalizes to the same ID as the integer 2 (cross-SDK parity).
+    expect(
+      await evaluationId({ ...vectors.evaluation_id_runs_float.input, runs_per_case: 2.0 }),
+    ).toBe(vectors.evaluation_id_runs_float.hex);
     expect(await proofSha256(vectors.proof.unsigned)).toBe(vectors.proof.hex);
   });
 });

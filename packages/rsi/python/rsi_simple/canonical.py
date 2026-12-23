@@ -6,6 +6,7 @@ and UTF-16 code-unit key order (which differs from Python's code-point order).
 """
 
 import hashlib
+import math
 
 
 def _format_number(x: float) -> str:
@@ -130,6 +131,12 @@ def evaluation_id(
     runs_per_case: int,
     metrics: dict,
 ) -> str:
+    # Integer-valued run counts normalize to their integer spelling (2.0 -> "2"), matching
+    # the TypeScript SDK's String(); a non-integer keeps its own spelling. Validation of
+    # bool/non-integer/non-finite runs happens at the evaluate entry and the gate, never here.
+    runs = runs_per_case
+    if isinstance(runs, float) and math.isfinite(runs) and runs.is_integer():
+        runs = int(runs)
     return domain_hash(
         "rsi-eval-v1",
         "\0".join(
@@ -137,7 +144,7 @@ def evaluation_id(
                 benchmark_content_sha256,
                 bundle_sha256,
                 agent_state_version,
-                str(runs_per_case),
+                str(runs),
                 canonicalize(metrics),
             ]
         ),

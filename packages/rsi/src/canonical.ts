@@ -70,11 +70,19 @@ export async function stateSha256(files: Record<string, string>): Promise<string
   return domainHash("rsi-state-v1", canonicalize(files));
 }
 
-/** The content identity of a lesson; the bank deduplicates on it. */
+/** The content identity of a lesson; the bank deduplicates on it. Only the three content
+ * fields are hashed, so re-appending a full entry (which carries an id) names the same lesson. */
 export async function experienceId(
   content: Pick<ExperienceEntry, "text" | "agent_state_version" | "benchmark_id">,
 ): Promise<string> {
-  return domainHash("rsi-experience-v1", canonicalize(content));
+  return domainHash(
+    "rsi-experience-v1",
+    canonicalize({
+      text: content.text,
+      agent_state_version: content.agent_state_version,
+      benchmark_id: content.benchmark_id,
+    }),
+  );
 }
 
 /**
@@ -89,13 +97,19 @@ export async function evaluationId(input: {
   runs_per_case: number;
   metrics: Metrics;
 }): Promise<string> {
+  // Integer-valued run counts normalize to their integer spelling (2.0 -> "2"), matching
+  // the Python SDK; a non-integer keeps its own spelling. Validation of bool/non-integer/
+  // non-finite runs happens at the evaluate entry and the gate, never here.
+  const runsPerCase = Number.isInteger(input.runs_per_case)
+    ? Math.trunc(input.runs_per_case)
+    : input.runs_per_case;
   return domainHash(
     "rsi-eval-v1",
     [
       input.benchmark_content_sha256,
       input.bundle_sha256,
       input.agent_state_version,
-      String(input.runs_per_case),
+      String(runsPerCase),
       canonicalize(input.metrics),
     ].join("\u0000"),
   );

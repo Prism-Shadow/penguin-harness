@@ -68,6 +68,20 @@ class TestFrozenDigests(unittest.TestCase):
             case["hex"],
         )
 
+    def test_evaluation_id_float_runs_normalize_to_the_integer_hex(self):
+        case = VECTORS["evaluation_id_runs_float"]
+        i = case["input"]
+        self.assertEqual(
+            evaluation_id(
+                i["benchmark_content_sha256"],
+                i["bundle_sha256"],
+                i["agent_state_version"],
+                2.0,
+                i["metrics"],
+            ),
+            case["hex"],
+        )
+
     def test_proof_hash(self):
         self.assertEqual(proof_sha256(VECTORS["proof"]["unsigned"]), VECTORS["proof"]["hex"])
 

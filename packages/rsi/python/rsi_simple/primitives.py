@@ -8,6 +8,7 @@ import asyncio
 import math
 
 from .canonical import benchmark_content_sha256, evaluation_id, proof_sha256, state_sha256
+from .copy import copy_metrics
 from .rng import mulberry32
 
 DEFAULT_CONCURRENCY = 4
@@ -56,7 +57,16 @@ async def sample(
                 # Copies per proposal, so an in-place edit — even one followed by a throw —
                 # cannot rewrite the bank's entries for later proposals or readers.
                 "lessons": [dict(entry) for entry in lessons],
-                "history": history,
+                # Each proposal gets its own version and deep-copied metrics; diagnostics such
+                # as failed_runs never cross into the mutation port, and an in-place edit by
+                # one proposal cannot reach the caller's baseline or a sibling proposal.
+                "history": [
+                    {
+                        "agent_state_version": h["agent_state_version"],
+                        "metrics": copy_metrics(h["metrics"]) if h["metrics"] is not None else None,
+                    }
+                    for h in history
+                ],
                 "seed": draw,
                 "round": round,
             }
@@ -92,14 +102,18 @@ async def evaluate(
     # JS numbers do not distinguish 2.0 from 2; normalize so records and digests match.
     if isinstance(runs, float) and math.isfinite(runs) and runs.is_integer():
         runs = int(runs)
+    # Capture the candidate once at entry: every cell evaluates this same snapshot, so a
+    # caller editing its candidate after the first run cannot mix scoring or seal a stale hash.
+    agent_state_version = candidate["agent_state_version"]
+    files = dict(candidate["files"])
     benchmark_sha = benchmark_content_sha256(benchmark)
     base = {
         "evaluation_id": None,
         "benchmark_id": benchmark["id"],
         "benchmark_content_sha256": benchmark_sha,
-        "agent_state_version": candidate["agent_state_version"],
+        "agent_state_version": agent_state_version,
         # Sealed before any cell runs: the record names the snapshot it was asked to evaluate.
-        "agent_state_sha256": state_sha256(candidate["files"]),
+        "agent_state_sha256": state_sha256(files),
         "bundle_sha256": bundle_sha256,
         "runs_per_case": runs,
         "metrics": None,
@@ -130,8 +144,8 @@ async def evaluate(
                 {
                     # A copy per cell, so an in-place edit by the rollout port — even one
                     # that throws — cannot change the candidate snapshot the tree holds.
-                    "files": dict(candidate["files"]),
-                    "agent_state_version": candidate["agent_state_version"],
+                    "files": dict(files),
+                    "agent_state_version": agent_state_version,
                     # Only id and prompt cross the boundary: extra fields a caller
                     # attached to a case (a rubric, say) never reach the rollout port.
                     "case": {"id": case["id"], "prompt": case["prompt"]},
@@ -198,7 +212,7 @@ async def evaluate(
             "output": _sum(o["rollout"]["tokens"]["output"] for o in scored),
         },
     }
-    record_id = evaluation_id(benchmark_sha, bundle_sha256, candidate["agent_state_version"], runs, metrics)
+    record_id = evaluation_id(benchmark_sha, bundle_sha256, agent_state_version, runs, metrics)
     return {**base, "evaluation_id": record_id, "metrics": metrics, "per_case": per_case, "failure_code": None}
 
 
@@ -386,8 +400,6 @@ async def update(
     if decision == "rejected":
         return refuse(reasons, regressions)
 
-    tree._promote(challenger_version)
-
     def side(record):
         return {
             "evaluation_id": record["evaluation_id"],
@@ -415,4 +427,8 @@ async def update(
         "override": override if decision == "override_by_user" else None,
     }
     proof = {**unsigned, "proof_sha256": proof_sha256(unsigned)}
+    # Promotion happens only after the proof is fully constructed and serialized: a runtime
+    # that fails JCS throws here, leaving current/effective/evaluations/rollback untouched and
+    # the approval retryable.
+    tree._promote(challenger_version)
     return {"approved": True, "proof": proof, "regressions": regressions, "reasons": []}

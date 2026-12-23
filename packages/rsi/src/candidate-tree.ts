@@ -3,6 +3,7 @@
  * are never reused (PRFC-0019's learning-slot rule), with parent links for lineage, a
  * current pointer for rollback, and the latest evaluation attached to each version.
  */
+import { copyCandidate, copyRecord } from "./copy.js";
 import type { Candidate, EvaluationRecord } from "./types.js";
 
 export interface CandidateTreeJson {
@@ -51,7 +52,7 @@ export class CandidateTree {
 
   /** Adds a child of `parentVersion` as the next version and returns it. */
   commit(parentVersion: number, files: Record<string, string>, note = ""): Candidate {
-    this.get(parentVersion);
+    this.live(parentVersion);
     const version = this.nextVersion++;
     const candidate: Candidate = {
       version,
@@ -63,12 +64,12 @@ export class CandidateTree {
       reject_reason: null,
     };
     this.candidates.set(version, candidate);
-    return candidate;
+    return copyCandidate(candidate);
   }
 
   /** Marks a version rejected; it stays in the tree and its version is never handed out again. */
   reject(version: number, reason: string): void {
-    const candidate = this.get(version);
+    const candidate = this.live(version);
     // The root is the fallback every retreat depends on, so it is never rejected —
     // whether or not it is still current.
     if (version === 1) {
@@ -85,9 +86,9 @@ export class CandidateTree {
       let parent = candidate.parent_version;
       while (
         parent !== null &&
-        (!this.effective.has(parent) || this.get(parent).status === "rejected")
+        (!this.effective.has(parent) || this.live(parent).status === "rejected")
       ) {
-        parent = this.get(parent).parent_version;
+        parent = this.live(parent).parent_version;
       }
       if (parent === null) throw new Error(`cannot reject v${version}: no fallback`);
       fallback = parent;
@@ -103,16 +104,21 @@ export class CandidateTree {
    * become current either.
    */
   rollbackTo(version: number): void {
-    const candidate = this.get(version);
+    const candidate = this.live(version);
     if (candidate.status === "rejected") throw new Error(`v${version} is rejected`);
     if (!this.effective.has(version)) throw new Error(`v${version} was never approved`);
     this.currentVersion = version;
   }
 
-  get(version: number): Candidate {
+  /** The internal live candidate, for mutation and traversal only — never returned publicly. */
+  private live(version: number): Candidate {
     const candidate = this.candidates.get(version);
     if (!candidate) throw new Error(`unknown version v${version}`);
     return candidate;
+  }
+
+  get(version: number): Candidate {
+    return copyCandidate(this.live(version));
   }
 
   has(version: number): boolean {
@@ -126,10 +132,10 @@ export class CandidateTree {
   /** The chain from the root to `version`, inclusive, in birth order. */
   lineage(version: number): Candidate[] {
     const chain: Candidate[] = [];
-    let node: Candidate | undefined = this.get(version);
+    let node: Candidate | undefined = this.live(version);
     while (node) {
-      chain.push(node);
-      node = node.parent_version === null ? undefined : this.get(node.parent_version);
+      chain.push(copyCandidate(node));
+      node = node.parent_version === null ? undefined : this.live(node.parent_version);
     }
     return chain.reverse();
   }
@@ -139,11 +145,12 @@ export class CandidateTree {
     if (!Number.isInteger(record.runs_per_case)) {
       throw new Error("runs_per_case must be an integer");
     }
-    this.evaluations.set(record.agent_state_version, record);
+    this.evaluations.set(record.agent_state_version, copyRecord(record));
   }
 
   evaluationOf(version: number): EvaluationRecord | null {
-    return this.evaluations.get(`v${version}`) ?? null;
+    const record = this.evaluations.get(`v${version}`);
+    return record ? copyRecord(record) : null;
   }
 
   /**
@@ -164,7 +171,7 @@ export class CandidateTree {
         bestScore = metrics.score;
       }
     }
-    return best;
+    return best ? copyCandidate(best) : null;
   }
 
   toJSON(): CandidateTreeJson {
@@ -172,8 +179,10 @@ export class CandidateTree {
       next_version: this.nextVersion,
       current_version: this.currentVersion,
       effective_versions: [...this.effective].sort((a, b) => a - b),
-      candidates: [...this.candidates.values()],
-      evaluations: Object.fromEntries(this.evaluations),
+      candidates: [...this.candidates.values()].map(copyCandidate),
+      evaluations: Object.fromEntries(
+        [...this.evaluations].map(([key, record]) => [key, copyRecord(record)]),
+      ),
     };
   }
 
@@ -224,7 +233,7 @@ export class CandidateTree {
       if (!Number.isInteger(record.runs_per_case)) {
         throw new Error("runs_per_case must be an integer");
       }
-      tree.evaluations.set(key, record);
+      tree.evaluations.set(key, copyRecord(record));
     }
     return tree;
   }
@@ -233,7 +242,7 @@ export class CandidateTree {
     const match = /^v(\d+)$/.exec(agentStateVersion);
     if (!match) throw new Error(`not an agent_state_version: ${agentStateVersion}`);
     const version = Number(match[1]);
-    this.get(version);
+    this.live(version);
     return version;
   }
 }
