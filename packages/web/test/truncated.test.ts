@@ -1,0 +1,100 @@
+// @vitest-environment jsdom
+/**
+ * A line that ends in an ellipsis (components/ui/truncated.tsx) says itself whole in a hint, and only
+ * while it is cut: the room or the words can change under a pointer that rests on it.
+ */
+import { act, createElement as h, useState } from "react";
+import { TooltipProvider } from "@prismshadow/penguin-kit";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { Truncated } from "../src/components/ui/truncated";
+import { mount, unmountAll } from "./helpers/dom";
+
+const LONG = "Refactor the nightly export";
+/** The room the line has, and one unit of width for each letter. */
+let room = 0;
+type Told = (entries: unknown[]) => void;
+let resized: Told[] = [];
+let setText: (text: string) => void;
+
+function Line() {
+  const [text, set] = useState(LONG);
+  setText = set;
+  return h(TooltipProvider, { delay: 0, closeDelay: 0 } as never, h(Truncated, { text }));
+}
+
+const line = () =>
+  [...document.querySelectorAll<HTMLElement>("span")].find((el) =>
+    el.className.includes("truncate"),
+  )!;
+const hint = () => document.querySelector('[data-slot="tooltip-content"]')?.textContent ?? null;
+const hover = () =>
+  act(
+    async () =>
+      void line().dispatchEvent(
+        new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }),
+      ),
+  );
+/** The browser's word that sizes have changed. */
+const resize = (width: number) =>
+  act(async () => {
+    room = width;
+    for (const told of resized) told([]);
+  });
+
+beforeEach(() => {
+  resized = [];
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private readonly told: Told) {}
+      observe() {
+        resized.push(this.told);
+        queueMicrotask(() => this.told([]));
+      }
+      unobserve() {}
+      disconnect() {
+        resized = resized.filter((told) => told !== this.told);
+      }
+    },
+  );
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => room);
+  vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (
+    this: HTMLElement,
+  ) {
+    return Math.max(room, (this.textContent ?? "").length);
+  });
+});
+
+afterEach(async () => {
+  await unmountAll();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+/** The line under the pointer: the first look makes the hint's trigger, the second opens it. */
+async function rest() {
+  await mount(h(Line));
+  await hover();
+  await hover();
+}
+
+it("has no hint while the line is whole", async () => {
+  room = 100;
+  await rest();
+  expect(hint()).toBeNull();
+});
+
+it("has the hint while the line is cut, and loses it when the room grows", async () => {
+  room = 10;
+  await rest();
+  expect(hint()).toContain(LONG);
+  await resize(100);
+  expect(hint()).toBeNull();
+});
+
+it("loses the hint when the words get shorter", async () => {
+  room = 10;
+  await rest();
+  await act(async () => setText("Export"));
+  expect(hint()).toBeNull();
+});

@@ -10,7 +10,7 @@
 import { useLayoutEffect, useRef, type ComponentProps } from "react";
 import { ChatHeader, ChatHeaderActions, ChatHeaderContent } from "@prismshadow/penguin-kit";
 
-import { ConversationTitle, PlainTitle } from "./conversation-title";
+import { ConversationTitle, PlainTitle } from "../../lib/conversation-title";
 import { renderMainSessionDetails } from "./main-session-details";
 import { OutlineMenuButton } from "../conversation-outline";
 import { useArrival } from "../arrival";

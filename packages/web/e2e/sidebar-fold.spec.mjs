@@ -25,9 +25,9 @@
  * - Given reduced motion, the fold is there on the next frame.
  */
 import { test, expect } from "@playwright/test";
+import { watchSocket } from "./api-socket.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
-import { watchSocket } from "./api-socket.mjs";
 import { allowCompanyMode, standInBridge } from "./shell-pages.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -75,7 +75,7 @@ function installRecorder() {
     return found;
   };
   window.__fold = {
-    /** The icons a recording follows; none until a test names them. */
+    /** The icons a sample measures: none until `icons` has looked for them. */
     shared: [],
     icons: () => {
       window.__fold.shared = [...icons()];
@@ -685,12 +685,74 @@ test("the row that has the focus keeps it as the sidebar folds and unfolds", asy
     for (const state of ["collapsed", "expanded"]) {
       // As the keyboard shortcut does: the focus stays where it is.
       await page.evaluate(() => document.querySelector('[data-slot="window-nav"] button').click());
-      await expect(page.locator(`.ui-shell[data-sidebar="${state}"]`)).toBeVisible();
+      // At rest: while the fold runs, the rows of the other state are in the page as well.
+      await expect(
+        page.locator(`.ui-shell[data-sidebar="${state}"]:not([data-folding])`),
+      ).toBeVisible();
       const held = await page.evaluate(() => document.activeElement?.dataset.held);
       expect(held, `row ${i}, ${state}`).toBe("");
     }
     await row.evaluate((el) => delete el.dataset.held);
   }
+});
+
+test("the focus on a button of the sidebar's foot is on the same button folded and open", async ({
+  page,
+}) => {
+  await provisionAndLogin(page.request, "fold_focus_foot", P);
+  await prepare(page, {});
+  await page.goto(`${BASE}/agents`);
+  const foot = page.locator('[data-slot="sidebar-container"] [data-slot="sidebar-footer"]');
+  const fold = async (state) => {
+    await page.evaluate(() => document.querySelector('[data-slot="window-nav"] button').click());
+    await expect(
+      page.locator(`.ui-shell[data-sidebar="${state}"]:not([data-folding])`),
+    ).toBeVisible();
+  };
+  for (const name of ["帮助", "已归档对话", "设置"]) {
+    const button = foot.locator(`button[aria-label="${name}"]:visible`);
+    // From the open sidebar, and from the folded one.
+    for (const from of ["expanded", "collapsed"]) {
+      if (from === "collapsed") await fold("collapsed");
+      await button.focus();
+      for (const state of from === "expanded" ? ["collapsed", "expanded"] : ["expanded"]) {
+        await fold(state);
+        await expect(button, `${name}, ${state}`).toBeFocused();
+      }
+    }
+  }
+  // The rail's way back to a conversation has no other half: the focus stays in the sidebar.
+  await fold("collapsed");
+  await page.getByRole("button", { name: "最近一次对话" }).focus();
+  await fold("expanded");
+  await expect(page.locator('[data-slot="sidebar-container"] button:focus')).toBeVisible();
+});
+
+test("the focus on a conversation waits on the rail and comes back", async ({ page }) => {
+  await provisionAndLogin(page.request, "fold_focus_list", P);
+  await prepare(page, {});
+  const id = await project(page);
+  const made = await page.request.post(`${BASE}/api/projects/${id}/agents/default_agent/sessions`, {
+    data: { provider: "custom", modelId: "claude-4-8" },
+  });
+  expect([200, 201], await made.text()).toContain(made.status());
+  const { session } = await made.json();
+  await page.goto(`${BASE}/agents`);
+  const row = page.locator(
+    `[data-slot="sidebar-container"] button[data-session-id="${session.sessionId}"]`,
+  );
+  await row.focus();
+  const fold = async (state) => {
+    // As the keyboard shortcut does: the button is not pressed, so it does not take the focus.
+    await page.evaluate(() => document.querySelector('[data-slot="window-nav"] button').click());
+    await expect(
+      page.locator(`.ui-shell[data-sidebar="${state}"]:not([data-folding])`),
+    ).toBeVisible();
+  };
+  await fold("collapsed");
+  await expect(page.getByRole("button", { name: "最近一次对话" })).toBeFocused();
+  await fold("expanded");
+  await expect(row).toBeFocused();
 });
 
 test("a folded channel shows that messages wait beside its icon, which stays whole", async ({
@@ -704,12 +766,13 @@ test("a folded channel shows that messages wait beside its icon, which stays who
     data: { orgId: "folding", name: "Folding", mission: "Fold" },
   });
   expect([200, 201, 409], await made.text()).toContain(made.status());
-  const list = await page.request.get(`${BASE}/api/projects/${id}/organizations/folding/channels`);
-  expect(list.ok(), await list.text()).toBeTruthy();
-  const body = await list.json();
-  for (const channel of body.channels) channel.unread = 3;
+  const channels = `/api/projects/${id}/organizations/folding/channels`;
+  const { channels: listed } = await (await page.request.get(`${BASE}${channels}`)).json();
   const socket = await watchSocket(page);
-  socket.answer("GET", /\/organizations\/folding\/channels(\?.*)?$/, { status: 200, body });
+  socket.answer("GET", channels, {
+    status: 200,
+    body: { channels: listed.map((channel) => ({ ...channel, unread: 3 })) },
+  });
   await page.goto(`${BASE}/org`);
   const row = page.getByRole("link", { name: /^全员频道/ }).first();
   const count = row.locator("xpath=..").locator('[data-sidebar="menu-badge"]');
@@ -724,28 +787,37 @@ test("a folded channel shows that messages wait beside its icon, which stays who
     const drawing = icon.querySelector("svg").getBoundingClientRect();
     const dot = [...icon.querySelectorAll("[data-corner-dot]")].filter(shown).at(-1);
     const box = dot?.getBoundingClientRect();
-    const line = el.getBoundingClientRect();
-    const radius = Number.parseFloat(getComputedStyle(el).borderTopRightRadius);
-    // How far its middle is past the middle of the row's rounded corner, which cuts what is outside.
-    const past = box && [
-      Math.max(0, box.left + box.width / 2 - (line.right - radius)),
-      Math.max(0, line.top + radius - box.top - box.height / 2),
-    ];
+    const row = el.getBoundingClientRect();
+    const radius = parseFloat(getComputedStyle(el).borderTopRightRadius);
     return {
       count: shown(el.parentElement.querySelector('[data-sidebar="menu-badge"]')),
       dot: box?.width,
-      toTheEdge: box && radius - Math.hypot(...past) - box.width / 2,
-      // Past the drawing's edge, or above it.
-      aside: box && Math.max(box.left - drawing.right, drawing.top - box.bottom),
-      icon: drawing.width,
+      // How much of it lies over the icon's box, whose drawing starts a little further in.
+      over:
+        box &&
+        (Math.max(0, drawing.right - box.left) * Math.max(0, box.bottom - drawing.top)) /
+          (box.width * box.height),
+      // How far it reaches past the row's rounded corner, which would cut it.
+      cut:
+        box &&
+        Math.hypot(
+          Math.max(0, radius - (row.right - (box.left + box.right) / 2)),
+          Math.max(0, radius - ((box.top + box.bottom) / 2 - row.top)),
+        ) +
+          box.width / 2 -
+          radius,
     };
   });
   expect(seen.count).toBe(false);
   expect(seen.dot).toBeGreaterThan(4);
-  // Whole in the row, and over the icon's corner at most.
-  expect(seen.toTheEdge).toBeGreaterThanOrEqual(0);
-  expect(-seen.aside).toBeLessThan(seen.icon / 4);
+  expect(seen.over).toBeLessThan(0.3);
+  expect(seen.cut).toBeLessThan(0);
   await expect(row).toHaveAccessibleName(/3/);
+  // What the dot means is in words, for the eye too.
+  await row.hover();
+  await expect(page.locator('[data-slot="tooltip-content"]:visible')).toHaveText(
+    /全员频道 · 3 条未读/,
+  );
 });
 
 test("the organization's row leaves out a Project's name that would be cut to a letter or two", async ({
@@ -826,10 +898,12 @@ test("a channel that does not load says so clear of the card's corners", async (
   });
   expect([200, 201, 409], await made.text()).toContain(made.status());
   const socket = await watchSocket(page);
-  socket.answer("GET", /\/channels\/default_channel(\/|\?|$)/, {
-    status: 500,
-    body: { error: { code: "internal", message: "broken" } },
-  });
+  for (const what of ["", "/messages"])
+    socket.answer(
+      "GET",
+      `/api/projects/${id}/organizations/folding/channels/default_channel${what}`,
+      { status: 500, body: { error: { code: "internal", message: "broken" } } },
+    );
   await page.goto(`${BASE}/org`);
   await page
     .getByRole("link", { name: /^全员频道/ })
