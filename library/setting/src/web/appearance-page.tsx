@@ -241,18 +241,19 @@ const TextSizeRow = memo(function TextSizeRow({
       // A line of its own before the room kept for the name would shorten it.
       className="@max-[630px]:*:data-[slot=item-actions]:max-w-[calc(100%-var(--spacing)*11)]! @max-[630px]:*:data-[slot=item-actions]:basis-full"
     >
-      {/* In px and at the row's end, so it is as long and stands at the same place at every text
-          size: letting go moves the knob, and with it the page, as little as can be. In a narrow
-          card the two letters make way, so the largest text leaves the track its length too. */}
+      {/* At the row's end and as long at every text size: letting go moves the knob, and with it
+          the page, as little as can be. So the length goes by the window, whose width no text
+          size changes, and is what the largest text leaves: at 390 px and at 800 px, with the
+          sidebar beside it, 180 px. The two letters stand where there is room for both. */}
       <div
         ref={box}
         className="flex max-w-full min-w-0 items-center justify-end gap-3 @max-[630px]:w-full"
       >
-        <span aria-hidden className="text-xs @max-[630px]:hidden">
+        <span aria-hidden className="text-xs max-xl:hidden">
           A
         </span>
         <div
-          className="w-[234px] min-w-0 @max-[630px]:w-[180px]"
+          className="w-[min(180px,100vw-210px)] min-w-0 md:w-[min(180px,100vw-620px)] xl:w-[234px]"
           onPointerDownCapture={press}
           onKeyDownCapture={() => {
             dropped.current = false;
@@ -284,7 +285,7 @@ const TextSizeRow = memo(function TextSizeRow({
             }}
           />
         </div>
-        <span aria-hidden className="text-xl leading-none @max-[630px]:hidden">
+        <span aria-hidden className="text-xl leading-none max-xl:hidden">
           A
         </span>
         <span
