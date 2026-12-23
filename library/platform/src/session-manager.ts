@@ -537,6 +537,8 @@ function hasBackgroundWork(runtime: RuntimeSession): boolean {
 /** Active-table idle eviction: same convention as the SSE channel (an idle entry with no activity for 30 minutes releases its memory). */
 const ENTRY_IDLE_MS = 30 * 60 * 1000;
 const ENTRY_SWEEP_INTERVAL_MS = 60 * 1000;
+/** How long the page that reads a returned message has to put it into its box. */
+const TAKING_MS = 60 * 1000;
 
 /**
  * Queue depth cap per session. Every queued follow-up is a full model run waiting to
@@ -788,6 +790,8 @@ export class SessionManager {
   /** Each Project's model config as last seen (see noticeModelConfigEdit). */
   private readonly modelConfigSeen = new Map<string, { table: unknown; models: string }>();
   /** Hosted subagent children tracked while their parent entry is loaded. */
+  /** Which page is taking a returned message, and until when no other one may ({@link returnedMessage}). */
+  private readonly takers = new Map<string, { page: string; until: number }>();
   private readonly hostedChildren = new Map<string, HostedChildState>();
   /** Runtimes the table let go of without a deletion, still being disposed (see release). */
   private readonly releasing = new Set<ReleasingRuntime>();
@@ -2651,6 +2655,7 @@ export class SessionManager {
       if (returned >= 0) {
         const [taken] = entry.returnedSteering.splice(returned, 1);
         this.updateQueued((kept) => kept.remove(steerId));
+        this.takers.delete(steerId);
         entry.lastActivityMs = Date.now();
         this.publishState(entry, entry.status);
         return taken!.recall;
@@ -2661,6 +2666,7 @@ export class SessionManager {
       );
       if (left) {
         this.updateQueued((kept) => kept.remove(steerId));
+        this.takers.delete(steerId);
         return left.recall;
       }
     }
@@ -2674,12 +2680,21 @@ export class SessionManager {
   /**
    * What a message no run delivered says (`returnedSteeringOf`), left where it is; 409
    * `not_pending` when it is not there to be taken back by `by`, the signed-in person who asks.
+   *
+   * The same person may have the conversation open on several devices, and each of them asks. The
+   * first `page` to do so has a minute to put the message into its box and have it deleted; to the
+   * others it answers 409 `being_taken`.
    */
-  returnedMessage(sessionId: string, id: string, by?: string): RecallStore {
+  returnedMessage(sessionId: string, id: string, by?: string, page = ""): RecallStore {
     const returned = this.entries.get(sessionId)?.returnedSteering ?? this.leftBehind(sessionId);
     const message = returned.find((p) => p.info.id === id && belongsTo(p, by));
-    if (message !== undefined) return message.recall;
-    throw new HttpError(409, "not_pending", "This message is no longer here to be taken back.");
+    if (message === undefined)
+      throw new HttpError(409, "not_pending", "This message is no longer here to be taken back.");
+    const taker = this.takers.get(id);
+    if (taker !== undefined && taker.page !== page && taker.until > Date.now())
+      throw new HttpError(409, "being_taken", "Another page is taking this message back.");
+    this.takers.set(id, { page, until: Date.now() + TAKING_MS });
+    return message.recall;
   }
 
   /**
@@ -4535,7 +4550,7 @@ export abstract class Sessions {
    * What a message no run delivered says (`returnedSteeringOf`), left where it is; 409
    * `not_pending` when it is not there to be taken back by `by`, the signed-in person who asks.
    */
-  abstract returnedMessage(sessionId: string, id: string, by?: string): RecallStore;
+  abstract returnedMessage(sessionId: string, id: string, by?: string, page?: string): RecallStore;
   /**
    * Recall a queued follow-up task (#287): remove it from the queue before it auto-starts,
    * re-broadcast state, and hand back its original content (plus the thinking level it was
