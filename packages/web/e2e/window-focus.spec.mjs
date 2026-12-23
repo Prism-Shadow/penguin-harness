@@ -266,7 +266,7 @@ test("after an app is put into a new group the focus is on the group", async ({ 
   const form = page.getByRole("dialog");
   await form.getByRole("textbox").fill("Notebooks");
   await form.getByRole("checkbox", { checked: false }).first().check();
-  await form.getByRole("button", { name: "Create", exact: true }).click();
+  await form.getByRole("button", { name: "Create", exact: true }).press("Enter");
   await expect(form).toHaveCount(0);
   await expect(page.locator("main li[data-folder] button").first()).toBeFocused();
 });
