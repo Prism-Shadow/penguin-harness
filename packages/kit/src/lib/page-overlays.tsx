@@ -9,7 +9,8 @@ import * as React from "react"
 // shown with the page. What asks for work in itself (a dialog, a sheet, a drawer, a floating panel, a
 // lightbox) stays open for when the page comes back, with its words and its caret, and holds neither
 // the scroll nor the keyboard meanwhile. What hangs on a control (a menu, a popover, a list, a hint)
-// closes. Without a provider nothing of this applies.
+// closes. Without a provider nothing of this applies, except that a menu of the window itself, such as
+// a sidebar's, closes too as any page is left: its keys would run entries over the next page.
 //
 // These comments are not doc comments: the kit's declarations have a limit, and only `PageOverlays`
 // and its provider are public.
@@ -49,6 +50,10 @@ function putCaret({ field, start, end, direction, range }: Caret): void {
   selection?.removeAllRanges()
   selection?.addRange(range)
 }
+
+// What closes as a page is left, and hangs in none.
+const ofWindow = new Set<() => void>()
+const MENUS = '[role="menu"], [role="listbox"], [data-slot="popover-content"]'
 
 export class PageOverlays {
   place: PagePlace = "here"
@@ -94,6 +99,7 @@ export class PageOverlays {
       this.#mark(this.#layer)
     }
     for (const follow of [...this.#followers]) follow()
+    if (from === "here") for (const close of [...ofWindow]) close()
   }
 
   // Whether it knows where the keyboard was in what is open.
@@ -151,6 +157,13 @@ export function usePageLeft(): () => boolean {
   return React.useCallback(() => !!page && page.place !== "here", [page])
 }
 
+// The same for a menu, which may also be the window's own and have closed as a page was left.
+export function useMenuLeft(): () => boolean {
+  const isPageLeft = usePageLeft()
+  const closing = React.useContext(ClosingContext)
+  return React.useCallback(() => isPageLeft() || !!closing?.left.current, [isPageLeft, closing])
+}
+
 // `null` for overlays of no page, as where no provider is.
 export function PageOverlaysProvider({ value, children }: { value: PageOverlays | null; children?: React.ReactNode }) {
   return <PageContext.Provider value={value}>{children}</PageContext.Provider>
@@ -177,29 +190,40 @@ function useIsOpen({ open, defaultOpen = false }: RootProps): React.RefObject<bo
 }
 
 // Runs `close` when the page around the caller is left, if `isOpen`: for a dialog or a sheet that
-// hangs on a control, as a menu does.
+// hangs on a control, as a menu does. One of no page closes as any page is left.
 export function useCloseWithPage(isOpen: () => boolean, close: () => void): void {
   const page = React.useContext(PageContext)
   const latest = React.useRef({ isOpen, close })
   latest.current = { isOpen, close }
-  React.useLayoutEffect(
-    () =>
-      page?.follow(() => {
-        if (page.place !== "here" && latest.current.isOpen()) latest.current.close()
-      }),
-    [page]
-  )
+  React.useLayoutEffect(() => {
+    const leave = () => {
+      if (page?.place !== "here" && latest.current.isOpen()) latest.current.close()
+    }
+    if (page) return page.follow(leave)
+    ofWindow.add(leave)
+    return () => void ofWindow.delete(leave)
+  }, [page])
 }
 
-// What the popup below closes with its page: a closed menu costs its page nothing.
-type Closing = { root: React.RefObject<{ close(): void } | null>; isOpen: React.RefObject<boolean> }
+// What the popup below closes with its page: a closed menu costs its page nothing. `left`: it has.
+type Closing = {
+  root: React.RefObject<{ close(): void } | null>
+  isOpen: React.RefObject<boolean>
+  left: React.RefObject<boolean>
+}
 const ClosingContext = React.createContext<Closing | null>(null)
 
-function ClosesWithPage({ root, isOpen, children }: React.PropsWithChildren<Closing>) {
+function ClosesWithPage({ root, isOpen, left, children }: React.PropsWithChildren<Closing>) {
   const [closing, setClosing] = React.useState(false)
+  // It is open anew: one that its owner opens tells its root nothing.
+  React.useInsertionEffect(() => void (left.current = false), [left])
   useCloseWithPage(
     () => isOpen.current,
     () => {
+      left.current = true
+      // A page's layer has given it up already.
+      const at = document.activeElement
+      if (at instanceof HTMLElement && at.closest(MENUS)) at.blur()
       setClosing(true)
       root.current?.close()
     }
@@ -225,18 +249,18 @@ export function closingPopupOfPage<T>(popup: T): T {
 export function closesWithPage<T>(root: T): T {
   const Root = root as Part<RootProps>
   function Closes(props: RootProps) {
-    const page = React.useContext(PageContext)
     const own = React.useRef<{ close(): void } | null>(null)
     const isOpen = useIsOpen(props)
     const actions = props.actionsRef ?? own
-    const closing = React.useMemo(() => ({ root: actions, isOpen }), [actions, isOpen])
-    if (!page) return <Root {...props} />
+    const left = React.useRef(false)
+    const closing = React.useMemo(() => ({ root: actions, isOpen, left }), [actions, isOpen])
     return (
       <ClosingContext.Provider value={closing}>
         <Root
           {...props}
           actionsRef={actions}
           onOpenChange={(open, details) => {
+            if (open) left.current = false
             props.onOpenChange?.(open, details)
             if (props.open === undefined && !details.isCanceled) isOpen.current = open
           }}
@@ -383,9 +407,9 @@ export function portalOfPage<T>(portal: T): T {
     const page = React.useContext(PageContext)
     const inOverlay = React.useContext(InOverlay)
     const closing = React.useContext(ClosingContext)
-    if (!page) return <Portal {...props}>{children}</Portal>
+    if (!page && !closing) return <Portal {...props}>{children}</Portal>
     return (
-      <Portal {...props} container={props.container ?? (inOverlay ? undefined : page)}>
+      <Portal {...props} container={props.container ?? (inOverlay || !page ? undefined : page)}>
         {closing ? (
           <ClosesWithPage {...closing}>{children}</ClosesWithPage>
         ) : (
