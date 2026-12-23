@@ -301,12 +301,13 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   await expect(sidebar.getByText("Configure Tailwind theme")).toBeVisible();
 
   // --- settings: adjustable accent color + font size (default gray/white) ---
-  // The username button shares its name with the Project switcher (the initial Project's
-  // display name defaults to the username), so take the last match — the bottom user menu.
-  await page.getByRole("button", { name: "e2euser" }).last().click();
-  await page.getByRole("menuitem", { name: "设置", exact: true }).click();
-  const settings = page.getByRole("dialog");
-  await settings.getByRole("button", { name: "外观", exact: true }).click();
+  const conversation = page.url();
+  await sidebar.getByRole("button", { name: "设置", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "设置分类" })
+    .getByRole("link", { name: "外观", exact: true })
+    .click();
+  const settings = page.getByRole("main");
   await settings.getByRole("radio", { name: "海蓝", exact: true }).click();
   await expect
     .poll(() => page.evaluate(() => document.documentElement.dataset.accent))
@@ -316,7 +317,8 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   await expect
     .poll(() => page.evaluate(() => document.documentElement.style.fontSize))
     .toBe("18px");
-  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "返回应用", exact: true }).click();
+  await expect(page).toHaveURL(conversation);
 
   // --- session rename (manual title wins over the auto-generated one) ---
   // Row actions live in the per-row ellipsis menu ("更多操作"); its panel is body-portaled,
