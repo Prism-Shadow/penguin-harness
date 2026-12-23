@@ -214,7 +214,7 @@ A pack may set:
 A pack may not change, and the bridge never maps:
 
 - **The focus ring** (`ring`, `sidebar-ring`): glacier under every pack. A pack's accent is also its primary fill, so a ring in that colour disappears on a checked switch or a primary button.
-- **The modal scrim** (`overlay`): black at 30%, no blur (a search overlay's blur is the kit's, not a pack's).
+- **The modal scrim** (`overlay`): black at 30%, no blur, a search overlay's included.
 - **The chart ramp** (`chart-1`…`chart-5`): the one glacier hue.
 - **What a status hue means**, or where status colour may appear.
 

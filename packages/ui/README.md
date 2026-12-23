@@ -79,7 +79,7 @@ target.
 ## Theme and dark mode
 
 Set the theme on the root element. Every theme is a pack over Frost, the base: Frost's values
-apply to any root, and its look (the frosted menus, the lineless activity rows, the banded
+apply to any root, and its look (the lineless activity rows, the banded
 settings rows) applies where `data-theme-base="modern"` says the pack builds on it.
 `applyThemeAttributes` (`@prismshadow/penguin-ui/boot`) writes both attributes from the id.
 
