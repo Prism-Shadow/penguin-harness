@@ -13,7 +13,7 @@
 import { useLayoutEffect, type RefObject } from "react";
 import { leaveFarTextOut } from "@prismshadow/penguin-ui";
 
-const BLOCKS = '[data-stream-block] [data-slot="typography"] > :not(:first-child):not(:last-child)';
+const BLOCKS = '[data-stream-block] [data-slot="markdown"] > :not(:first-child):not(:last-child)';
 
 export function useFarText(scrollRef: RefObject<HTMLElement | null>): void {
   useLayoutEffect(() => {
