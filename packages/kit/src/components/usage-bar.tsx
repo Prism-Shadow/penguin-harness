@@ -91,9 +91,9 @@ function useUsageBar(part: string) {
 // Pointing at a segment or a legend entry fades the other parts.
 /**
  * How one total splits into parts, as one stacked bar: storage by kind, spend by agent, a context
- * window by source. Each part takes a share proportional to its value in the order given, never
- * less than a sliver. `max` sets what the whole track stands for, so bars in a list compare (the
- * rest of each track stays empty).
+ * window by source. Each part takes a share proportional to its value in the order given; a part
+ * too small to see is held at a sliver, and a part of zero is left out. `max` sets what the whole
+ * track stands for, so bars in a list compare (the rest of each track stays empty).
  *
  * Children are its parts: `UsageBarTrack` (the default when there are none) and `UsageBarLegend`.
  * With a legend, the legend is the text screen readers get; without one the track is an image named

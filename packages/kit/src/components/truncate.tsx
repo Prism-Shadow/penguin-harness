@@ -8,6 +8,10 @@ import { cn } from "../lib/utils"
 // How much of the end a middle cut keeps: the last path segment (from the last `/` or `\`), or a
 // number of characters. With no `tail`, a string with a separator keeps its last segment and any
 // other string keeps its last 6 characters (enough to tell two IDs apart).
+/**
+ * A text as [start, end] for a middle cut: the end is the last path segment or `tail` characters;
+ * by default the segment, or the last 6 characters where there is no separator.
+ */
 function splitTail(text: string, tail: number | "segment" | undefined) {
   if (typeof tail === "number") {
     const at = Math.max(0, text.length - Math.max(0, tail))
@@ -23,6 +27,10 @@ function splitTail(text: string, tail: number | "segment" | undefined) {
 // A path's last segment in three parts: the separator, the stem, and the end a stem cut keeps (the
 // extension, `.nsh`, or a trailing separator). A dotfile (`/.env`) and a name with a long or no
 // extension have no end: the whole name is the stem.
+/**
+ * A path's last segment in three parts: the separator, the stem, and the extension or trailing
+ * separator.
+ */
 function splitName(segment: string) {
   const sep = /^[/\\]/.test(segment) ? segment.charAt(0) : ""
   const name = segment.slice(sep.length)
@@ -121,6 +129,10 @@ type CutMode = "none" | "head" | "collapsed" | "tail" | "stem"
 // - `"collapsed"`: the head is only the ellipsis and the tail shows whole: never a head letter
 //   without its ellipsis.
 // - `"tail"`: the tail alone does not fit; it is cut at its start so its end still shows.
+/**
+ * Which form a middle cut takes in `room` px, from the parts' natural widths; with `path` the file
+ * name goes last.
+ */
 function middleCut(
   room: number,
   {
@@ -152,6 +164,10 @@ function textReach(el: HTMLElement, count: number) {
 // How many characters of an end cut's first two words there are: what it keeps at least (its least
 // form, before the row gives way elsewhere), capped at 10ch, whichever is shorter. A command still
 // says what ran (`pnpm test…`), a sentence how it starts.
+/**
+ * How many characters the first two words of a text take: the least an end cut keeps, capped at
+ * 10ch by `Truncate`.
+ */
 function endKeepCount(text: string) {
   return /^\s*\S+(?:\s+\S+)?/.exec(text)?.[0].length ?? text.length
 }
