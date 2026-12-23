@@ -115,6 +115,9 @@ function readMetaWrap(line: HTMLElement): MetaWrap {
   if (!yielding || !meta || !(keep > 0)) return found
   const gap = Number.parseFloat(getComputedStyle(line).columnGap) || 0
   const fixed: number[] = []
+  // On a line of its own the meta's box is as wide as the row: what it takes beside the title is its
+  // text and the padding it has there, half a gap.
+  const wrapped = line.hasAttribute("data-meta-wrap")
   for (const child of line.children) {
     if (
       child instanceof HTMLElement &&
@@ -122,7 +125,7 @@ function readMetaWrap(line: HTMLElement): MetaWrap {
       child.getClientRects().length > 0 &&
       getComputedStyle(child).position !== "absolute"
     ) {
-      fixed.push(child.getBoundingClientRect().width)
+      fixed.push(wrapped && child === meta ? textExtent(meta) + gap / 2 : child.getBoundingClientRect().width)
     }
   }
   return { ...found, wrap: metaWraps({ room: line.clientWidth, gap, fixed, keep, endCut }) }
@@ -136,12 +139,11 @@ function setFlag(el: HTMLElement | null, name: string, on: boolean) {
 /**
  * All the lines of a pass together: every line is read before one is written. Line by line, each
  * line's flags would have the browser lay the page out again for the next one's widths, a hundred
- * times over as a long run of steps opens.
+ * times over as a long run of steps opens. A second line stays while it is measured: without it the
+ * page would be shorter for a moment, and the browser would pull a view at its end up.
  */
 function updateMetaWrap(lines: Iterable<HTMLElement>) {
   const shown = [...lines].filter((line) => line.isConnected && line.getClientRects().length > 0)
-  // The widths are read on one line, whatever the last pass decided.
-  for (const line of shown) setFlag(line, "data-meta-wrap", false)
   for (const { line, hasTarget, hasMeta, hasLeadIcon, wrap, group } of shown.map(readMetaWrap)) {
     setFlag(line, "data-has-target", hasTarget)
     setFlag(line, "data-has-meta", hasMeta)

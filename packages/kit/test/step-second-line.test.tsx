@@ -49,7 +49,10 @@ it("gives a step its second line at once, however often the run opens", { timeou
     (el) => new Proxy(real(el), { get: (style, key) => (key === "font" ? "13px mono" : Reflect.get(style, key)) })
   )
   vi.spyOn(Element.prototype, "getClientRects").mockImplementation(() => [{}] as unknown as DOMRectList)
-  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(() => ({ width: 60 }) as DOMRect)
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    // Figures on a line of their own have a box as wide as the row.
+    return { width: this.matches("[data-meta-wrap] > .pk-trace-meta") ? 230 : 60 } as DOMRect
+  })
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => 230)
   vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(() => 120)
 
@@ -85,6 +88,16 @@ it("gives a step its second line at once, however often the run opens", { timeou
     show(true)
     frame()
     expect(secondLines(), `${opening} opening`).toBe(3)
+    // The second line made the row taller, so the browser reports it again. Measured without its
+    // second line, the page would be shorter meanwhile, and the browser would pull a view at its end up.
+    const touched = vi.spyOn(Element.prototype, "toggleAttribute")
+    for (const { run } of observers) {
+      const entries = [...host.querySelectorAll(".pk-trace-line")].map((target) => ({ target }) as unknown as ResizeObserverEntry)
+      act(() => run(entries, {} as ResizeObserver))
+    }
+    expect(secondLines(), `${opening} opening, measured again`).toBe(3)
+    expect(touched.mock.calls.filter(([name]) => name === "data-meta-wrap")).toEqual([])
+    touched.mockRestore()
     show(false)
     frame()
   }
