@@ -80,6 +80,9 @@ function lineWidth(text: string, font: string, spacing: string) {
 
 const px = (value: string) => parseFloat(value) || 0
 
+/** The least a list open over the text keeps of its height (px): a row or two to pick from. */
+const LIST_LEAST = 72
+
 const header = (box: HTMLElement) => box.querySelector<HTMLElement>(".pk-prompt-input-header")
 
 function createLayout(parts: () => Parts | null) {
@@ -106,6 +109,8 @@ function createLayout(parts: () => Parts | null) {
   let lap = 0
   let ride: Ride | null = null
   let stood: { page: HTMLElement; at: number; top: number } | null = null
+  // The open list's greatest height by its style sheet.
+  let own: { list: HTMLElement; most: number } | null = null
 
   /** What the box lies over takes no focus while it does. */
   const cover = (dock: HTMLElement, room: HTMLElement, on: boolean) => {
@@ -198,6 +203,25 @@ function createLayout(parts: () => Parts | null) {
     if (value.length > room / 2 || (value === wrapped.text && room <= wrapped.room)) return false
     if (value !== measured.text) measured = { text: value, width: lineWidth(value, font, spacing) }
     return measured.width <= room - (form.hasAttribute("data-inline") ? 1 : SLACK)
+  }
+
+  /**
+   * A list open over the text (the "/" commands) is no taller than the room allows: in a low window it
+   * scrolls, and the text and send stay in view. What stands beside it counts as laid out now, so the
+   * list's own height never answers itself.
+   */
+  const limit = ({ box, dock, room: around }: Parts) => {
+    const list = header(box)?.querySelector<HTMLElement>('[data-slot="command-list"]')
+    // The dock's content, not the dock: a page may cap that one and let it scroll.
+    const content = dock?.firstElementChild
+    if (!list || !(content instanceof HTMLElement) || !around) return
+    const foot = getComputedStyle(dock!)
+    const beside = content.offsetHeight + px(foot.paddingTop) + px(foot.paddingBottom) - list.offsetHeight
+    const left = want.expanded ? box.offsetHeight / 2 : around.clientHeight - beside
+    const most = Math.max(Math.floor(left), LIST_LEAST)
+    if (own?.list !== list) own = { list, most: px(getComputedStyle(list).maxHeight) || Infinity }
+    const cap = most < own.most ? `${most}px` : ""
+    if (list.style.maxHeight !== cap) list.style.maxHeight = cap
   }
 
   const stop = () => {
@@ -364,6 +388,7 @@ function createLayout(parts: () => Parts | null) {
     form.toggleAttribute("data-inline", inline)
     form.toggleAttribute("data-expanded", want.expanded)
     form.removeAttribute("data-moving")
+    limit(p)
     if (opens) seeCaret(p.text)
     rest = read(p)
     const visible = from?.height && settled && rest.height && getComputedStyle(form).visibility === "visible"
@@ -393,6 +418,7 @@ function createLayout(parts: () => Parts | null) {
     if (!p || !p.box.offsetHeight) return
     const before = rest
     const inline = p.form.hasAttribute("data-inline")
+    limit(p)
     // A list opened under a long text (the "/" commands) takes its room from it: the end stays in view.
     if (want.expanded) seeCaret(p.text)
     const now = read(p)
@@ -421,6 +447,9 @@ function createLayout(parts: () => Parts | null) {
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(resized)
     observer?.observe(p.box)
     observer?.observe(p.text)
+    // A lower window takes from an open list before the box's own observer reads the box.
+    const low = observer && p.room ? new ResizeObserver(() => limit(p)) : null
+    if (low) low.observe(p.room!)
     // A browser that puts text in place of a selection takes the selection out first and lays the
     // page out in between. The box would be lower for that moment, and a transcript at its end
     // would lose its place. So the text keeps its height until the edit is done.
@@ -459,6 +488,7 @@ function createLayout(parts: () => Parts | null) {
       text.removeEventListener("input", release)
       release()
       observer?.disconnect()
+      low?.disconnect()
       settle(p)
       stop()
       if (!p.dock || !p.room) return
