@@ -11,6 +11,8 @@
  *   set of heights, whichever way it was reached, and every frame painted in that size shows it.
  * - A box that grows while the window is low takes its room from the panel in the frame that paints
  *   its new line.
+ * - The panel opens in a window that is already narrow: the box and the row of details under it
+ *   stand whole above the panel.
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
@@ -165,5 +167,33 @@ test("a box that grows in a low window takes its room from the panel at once", a
       for (const [box, panels] of by)
         expect([...panels], `line ${line} at ${width} px, box ${box}`).toHaveLength(1);
     }
+  }
+});
+
+test("the panel opens below the box and its details, whole at every width", async ({ page }) => {
+  test.setTimeout(300_000);
+  const chat = await openSession(page, "lowopen");
+  const toggle = chat.getByTestId("dock-toggle-bottom");
+  const dock = chat.locator('[data-testid="dock"][data-position="bottom"]');
+  for (const width of [700, 900, 1016, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await toggle.click();
+    await expect(dock).toBeVisible();
+    // The opening has a motion: what counts is where it comes to rest.
+    await page.waitForTimeout(1200);
+    const covered = await chat.evaluate((root) => {
+      const panel = root.querySelector('[data-testid="dock"][data-position="bottom"]');
+      const foot = root.querySelector('[data-slot="prompt-input-dock"]');
+      const box = foot.querySelector('[data-slot="composer"]');
+      const below = (el) =>
+        Math.max(0, el.getBoundingClientRect().bottom - panel.getBoundingClientRect().top);
+      return {
+        box: Math.round(below(box)),
+        details: Math.round(Math.max(...[...foot.querySelectorAll("button")].map(below))),
+      };
+    });
+    expect(covered, `px under the panel at ${width} px`).toEqual({ box: 0, details: 0 });
+    await toggle.click();
+    await expect(dock).toBeHidden();
   }
 });
