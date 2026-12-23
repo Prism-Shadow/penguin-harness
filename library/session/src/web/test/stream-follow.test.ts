@@ -482,6 +482,17 @@ describe("holdPlace", () => {
     expect(t.el.scrollTop).toBe(800);
   });
 
+  it("keeps the line where it is when the panel under it gives way for a moment as well", () => {
+    const t = transcript({ top: 60, bottom: 460 }, 800);
+    const before = t.line();
+    t.to({ top: 105, bottom: 478 });
+    t.to({ bottom: 460 });
+    expect(t.line()).toBe(before);
+    t.to({ top: 60, bottom: 442 });
+    t.to({ bottom: 460 });
+    expect(t.line()).toBe(before);
+  });
+
   it("goes on from where the reader scrolled in the meantime", () => {
     const t = transcript({ top: 60, bottom: 700 }, 800);
     t.to({ top: 150 });

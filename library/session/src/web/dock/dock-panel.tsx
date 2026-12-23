@@ -559,8 +559,12 @@ export function DockPanel({
   // composer needs now: the dock gives it up in the same commit rather than through the layout
   // motion, under which the composer would sit beneath the dock's edge until the motion ended. A
   // dock growing back, or resized on purpose, still moves. A window that changes its height leaves
-  // the box's text as it is: the dock follows by layout, and an opening under way goes on.
+  // the box's text as it is: the dock follows by layout, and an opening under way goes on. A toolbar
+  // that takes a line or gives it back (the find bar's) changes the text and not the height, so the
+  // dock, and the composer over it, stand still.
+  const toolbar = column.host === 0 ? null : column.host - column.area;
   const [lastBottom, setLastBottom] = useState({
+    toolbar,
     max: bottomMax,
     height: bottomHeight,
     box: bottomBox,
@@ -571,13 +575,10 @@ export function DockPanel({
       lastBottom.height !== bottomHeight ||
       lastBottom.box !== bottomBox)
   ) {
-    setLastBottom({ max: bottomMax, height: bottomHeight, box: bottomBox });
-    if (
-      bottomBox !== lastBottom.box &&
-      bottomMax < lastBottom.max &&
-      bottomHeight < lastBottom.height
-    )
-      setSnap(true);
+    setLastBottom({ toolbar, max: bottomMax, height: bottomHeight, box: bottomBox });
+    const toolbarMoved = lastBottom.toolbar !== null && toolbar !== lastBottom.toolbar;
+    const gaveWay = bottomMax < lastBottom.max && bottomHeight < lastBottom.height;
+    if (bottomBox !== lastBottom.box && (toolbarMoved || gaveWay)) setSnap(true);
   }
   useEffect(() => {
     if (!snap) return;

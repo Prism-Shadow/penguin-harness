@@ -241,9 +241,9 @@ export function placeOf(el: ScrollContainer, { top, bottom }: Edges): Place {
 
 /**
  * Keeps what is being read where it is on the screen when something above the container takes room
- * or gives it back (a notice across the top of the page): its top edge moves then, and its bottom
- * edge stays. A container that moved as a whole, or that something below it made taller or
- * shorter, is left alone, and so is its position. Near the top of a transcript, and in one too
+ * or gives it back (a notice across the top of the page, the find bar's line in the header): its
+ * top edge moves then, by more than its bottom edge does. A container that moved as a whole, or
+ * that something below it made taller or shorter, is left alone, and so is its position. Near the top of a transcript, and in one too
  * short to scroll, there is less to scroll than the edge moved; the rest moves with the edge.
  *
  * Returns the place to compare the next change with. The browser rounds a position to device
@@ -256,9 +256,10 @@ export function holdPlace(
   now: Edges,
   before: Place | null,
 ): Place {
-  const moved =
-    before === null || Math.abs(now.bottom - before.bottom) > 1 ? 0 : now.top - before.top;
-  if (before === null || moved === 0) return placeOf(el, now);
+  if (before === null) return placeOf(el, now);
+  const moved = now.top - before.top;
+  const whole = Math.abs(now.bottom - before.bottom - moved) <= 1;
+  if (moved === 0 || whole) return placeOf(el, now);
   const from = el.scrollTop === before.took ? before.asked : el.scrollTop;
   const asked = Math.max(0, from + moved);
   el.scrollTop = asked;

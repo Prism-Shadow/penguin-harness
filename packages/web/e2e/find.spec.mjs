@@ -340,6 +340,7 @@ test("the bar stands in the header at every width, and nothing moves for it", as
   const send = sender(page, ta);
   for (let n = 1; n <= 6; n++) await send(`place question ${n}`);
   const bar = page.getByRole("search");
+  const DOCK = '[data-testid="dock"][data-position="bottom"][data-open="true"]';
   /** Where the header's controls and the rows on screen are, and what the bar lies over. */
   const read = () =>
     page.evaluate(() => {
@@ -359,6 +360,7 @@ test("the bar stands in the header at every width, and nothing moves for it", as
         rows: rows.map((el) => box(el).bottom).filter((y) => y > edge.top + 100 && y < edge.bottom),
         covered: find ? [header.querySelector("h1"), ...buttons].filter(over).length : 0,
         line: Math.round(box(header).height),
+        end: Math.round(edge.bottom),
       };
     });
   /** The widest a row has moved, among those on screen in both readings (matched from the last). */
@@ -366,11 +368,27 @@ test("the bar stands in the header at every width, and nothing moves for it", as
     const [x, y] = [[...a.rows].reverse(), [...b.rows].reverse()];
     return Math.max(0, ...x.slice(0, y.length).map((row, i) => Math.abs(row - y[i])));
   };
-  for (const width of [1280, 1000, 820, 560, 390]) {
+  // With the bottom panel open too: its height is a share of the page, so it hears of the line.
+  for (const at of [
+    "1280",
+    "1000",
+    "820",
+    "560",
+    "390",
+    "1000 with the panel",
+    "390 with the panel",
+  ]) {
+    const width = parseInt(at, 10);
+    const panel = at.endsWith("panel");
+    if (panel && (await page.locator(DOCK).count()) === 0) {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.getByTestId("dock-toggle-bottom").first().click();
+      await expect(page.locator(DOCK)).toBeVisible();
+    }
     await page.setViewportSize({ width, height: 800 });
     for (const place of ["end", "middle", "top"]) {
-      await page.locator('[data-find-region="conversation"]').evaluate((el, at) => {
-        el.scrollTop = { end: el.scrollHeight, middle: el.scrollHeight / 2, top: 0 }[at];
+      await page.locator('[data-find-region="conversation"]').evaluate((el, to) => {
+        el.scrollTop = { end: el.scrollHeight, middle: el.scrollHeight / 2, top: 0 }[to];
       }, place);
       await page.waitForTimeout(500);
       const before = await read();
@@ -378,16 +396,16 @@ test("the bar stands in the header at every width, and nothing moves for it", as
       await page.keyboard.press("ControlOrMeta+f");
       await expect(bar).toBeVisible();
       const open = await read();
-      expect.soft(open.covered, `${width} ${place}: covered`).toBe(0);
-      expect.soft(open.buttons, `${width} ${place}: buttons`).toEqual(before.buttons);
-      expect.soft(moved(before, open), `${width} ${place}: opened`).toBeLessThanOrEqual(1);
-      if (width <= 820)
-        expect.soft(open.line, `${width}: a second line`).toBeGreaterThan(before.line);
+      expect.soft(open.covered, `${at} ${place}: covered`).toBe(0);
+      expect.soft(open.buttons, `${at} ${place}: buttons`).toEqual(before.buttons);
+      expect.soft(moved(before, open), `${at} ${place}: opened`).toBeLessThanOrEqual(1);
+      expect.soft(open.end, `${at} ${place}: the transcript's end`).toBe(before.end);
+      if (width <= 820) expect.soft(open.line, `${at}: a second line`).toBeGreaterThan(before.line);
       await page.keyboard.press("Escape");
       await expect(bar).toHaveCount(0);
       const closed = await read();
-      expect.soft(moved(before, closed), `${width} ${place}: closed`).toBeLessThanOrEqual(1);
-      expect.soft(closed.line, `${width} ${place}: the header's height`).toBe(before.line);
+      expect.soft(moved(before, closed), `${at} ${place}: closed`).toBeLessThanOrEqual(1);
+      expect.soft(closed.line, `${at} ${place}: the header's height`).toBe(before.line);
     }
   }
 });
