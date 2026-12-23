@@ -212,7 +212,8 @@ export function stickToBottom(el: ScrollContainer, follow: StreamFollow): void {
 /**
  * Fills a transcript's height up to a whole pixel, above its text. The rows' heights have fractions
  * and the browser scrolls whole pixels, so the end would stand up to a pixel elsewhere each time
- * rows above it come in.
+ * rows above it come in. Not for a reply being written: its end moves anyway, and each step would
+ * lay the whole transcript out once more.
  */
 export function fillUpToPixel(content: HTMLElement, height: number): void {
   const margin = `${Math.round((Math.ceil(height) - height) * 64) / 64}px`;
