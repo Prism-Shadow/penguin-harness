@@ -88,4 +88,16 @@ describe("a command in a directory whose disk does not answer", () => {
     expect(await waiting).toMatchObject({ status: "aborted" });
     expect(await readdir(lost.directory)).toEqual([]);
   });
+
+  it("says only that it was stopped, also when the directory turns out to be gone", async () => {
+    const stop = new AbortController();
+    const waiting = run(lost.directory, "echo ran", stop.signal);
+    await reached;
+    stop.abort();
+    await rm(lost.directory, { recursive: true });
+    diskIsBack();
+    const { status, output } = await waiting;
+    expect(status).toBe("aborted");
+    expect(output).not.toContain(lost.directory);
+  });
 });
