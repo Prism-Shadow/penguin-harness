@@ -45,7 +45,8 @@ import { useTitleRow } from "./title-row";
 
 const ICONS = { panel: PanelRightIcon, play: PlayIcon };
 
-type Press = (from: HTMLElement | null, id: string, value?: string) => void;
+/** `byHand`: from a menu used by mouse, which leaves the focus on nothing. */
+type Press = (from: HTMLElement | null, id: string, value?: string, byHand?: boolean) => void;
 
 /** What the page in `frame` says; `loads` counts the pages it has loaded. */
 function useSaid(frame: RefObject<HTMLIFrameElement | null>, loads: number, on: boolean) {
@@ -91,11 +92,10 @@ function usePress(frame: RefObject<HTMLIFrameElement | null>, shut: boolean): Pr
     if (press.opened && (at === null || at.localName === "body")) press.from?.focus();
   }, [shut, frame]);
   return useCallback(
-    (from, id, value) => {
+    (from, id, value, byHand) => {
       last.current = { from, opened: false };
-      // A menu used by mouse leaves the focus on nothing. It goes back into the page, where the caret
-      // was; what the press opens there takes it.
-      if (document.activeElement === document.body) frame.current?.focus();
+      // It goes back into the page, where the caret was; what the press opens there takes it.
+      if (byHand) frame.current?.focus();
       frame.current?.contentWindow?.postMessage(
         { type: TITLE_ROW_PRESS_MESSAGE, id, ...(value === undefined ? {} : { value }) },
         window.location.origin,
@@ -114,13 +114,14 @@ interface PartProps {
 function RowMenu({ button, off, press }: PartProps) {
   const trigger = useRef<HTMLButtonElement>(null);
   /** The page hears of it once the menu is gone: the focus may go to what the page opens. */
-  const picked = useRef<string | null>(null);
+  const picked = useRef<{ id: string; byHand: boolean } | null>(null);
   return (
     <DropdownMenu
       onOpenChangeComplete={(open) => {
         if (open || picked.current === null) return;
-        press(trigger.current, picked.current);
+        const { id, byHand } = picked.current;
         picked.current = null;
+        press(trigger.current, id, undefined, byHand);
       }}
     >
       <DropdownMenuTrigger
@@ -140,8 +141,8 @@ function RowMenu({ button, off, press }: PartProps) {
                 <DropdownMenuItem
                   key={id}
                   disabled={disabled}
-                  onClick={() => {
-                    picked.current = id;
+                  onClick={({ detail }) => {
+                    picked.current = { id, byHand: detail > 0 };
                   }}
                 >
                   {label}
