@@ -140,7 +140,7 @@ const rowsFor = (context: SearchContext) => {
     entries: context.viewer.isAdmin ? ENTRIES : [],
     library: LIBRARY,
     machines: [],
-    retry: () => {},
+    retry: () => Promise.resolve(),
   });
   return [...SEARCH_ROWS, ...contributedRows(model, names), ...rows];
 };
@@ -181,6 +181,10 @@ describe("settings search", () => {
         "project-settings",
       ]);
     expect(ids("外观设置")[0]).toBe("category-appearance");
+    // Initials are not looked for across two English words: "archiveD Chats".
+    expect(ids("dc")[0]).toBe("logout");
+    expect(ids("版本号")[0]).toBe("version");
+    expect(ids("proxies")[0]).toBe("proxy-address");
     // "MB" is one of the upload limits' words.
     expect(ids("mbps")).toEqual([]);
   });
@@ -197,6 +201,9 @@ describe("settings search", () => {
     ["检查更新", "updates"],
     ["check for updates", "updates"],
     ["切换语言", "language"],
+    ["切换到英文", "language"],
+    ["切换到深色", "color-mode"],
+    ["改成深色", "color-mode"],
     ["换头像", "avatar"],
     ["关闭通知", "category-notifications"],
     ["设置代理", "proxy-address"],

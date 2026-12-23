@@ -29,7 +29,10 @@ import {
   isAbout,
   looselyAbout,
   mistyped,
+  phraseHolds,
+  phraseOf,
   vocabularyOf,
+  type Phrase,
   type Vocabulary,
 } from "./settings-search-words";
 
@@ -375,21 +378,21 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     id: "proxy-address",
     category: "network",
     label: (d) => d.settings.proxyAddress,
-    also: ["代理", "proxy", "http_proxy", "vpn", "网络"],
+    also: ["代理", "proxy", "proxies", "http_proxy", "vpn", "网络"],
     when: admin,
   },
   {
     id: "proxy-app",
     category: "network",
     label: (d) => d.settings.proxyForApp,
-    also: ["代理", "proxy"],
+    also: ["代理", "proxy", "proxies"],
     when: admin,
   },
   {
     id: "proxy-agent",
     category: "network",
     label: (d) => d.settings.proxyForAgent,
-    also: ["代理", "proxy"],
+    also: ["代理", "proxy", "proxies"],
     when: admin,
   },
   {
@@ -467,7 +470,12 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     when: admin,
   },
   // About
-  { id: "version", category: "about", label: (d) => d.appInfo.current, also: ["版本", "version"] },
+  {
+    id: "version",
+    category: "about",
+    label: (d) => d.appInfo.current,
+    also: ["版本", "版本号", "version"],
+  },
   {
     id: "updates",
     category: "about",
@@ -606,23 +614,21 @@ function wordsOf(row: SearchRow): Vocabulary {
 function scoreOf(row: SearchRow, query: string): number {
   const [name, english, ...also] = wordsOf(row).phrases;
   const names = [name!, english!];
-  if (names.some((n) => n === query)) return 100;
-  if (also.includes(query)) return 90;
-  if (names.some((n) => n.startsWith(query))) return 80;
-  if (names.some((n) => n.includes(query))) return 60;
-  if (also.some((w) => w.includes(query))) return 40;
+  const whole = (phrase: Phrase) => phrase.join("");
+  const holds = (phrase: Phrase) => phraseHolds(phrase, query);
+  if (names.some((n) => whole(n) === query)) return 100;
+  if (also.some((w) => whole(w) === query)) return 90;
+  if (names.some((n) => whole(n).startsWith(query))) return 80;
+  if (names.some(holds)) return 60;
+  if (also.some(holds)) return 40;
   if (/^[a-z]+$/.test(query) && pinyinInitials(namesOf(row).zh).startsWith(query)) return 30;
   // The page it is on: a plugin's settings by the plugin's name, a category's by the category's.
   if (row.within !== undefined) {
-    return [row.within.zh, row.within.en].map(fold).some((n) => n.includes(query)) ? 20 : 0;
+    return [row.within.zh, row.within.en].map(phraseOf).some(holds) ? 20 : 0;
   }
   const zhCategory = zh.settingsPage.categories[row.category].title;
   const enCategory = en.settingsPage.categories[row.category].title;
-  if (
-    row.outside === undefined &&
-    [zhCategory, enCategory].map(fold).some((n) => n.includes(query))
-  )
-    return 10;
+  if (row.outside === undefined && [zhCategory, enCategory].map(phraseOf).some(holds)) return 10;
   return 0;
 }
 

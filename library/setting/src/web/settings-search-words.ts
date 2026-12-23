@@ -9,7 +9,7 @@
 
 /** What is to be done, and how one asks for it. The longest first: "更改" before "改". */
 const ACTIONS =
-  "怎么样 怎么 怎样 如何 修改 更改 改变 更换 切换 变更 设置 设定 配置 调整 调节 打开 开启 启用 关闭 关掉 禁用 停用 取消 添加 新增 增加 新建 创建 删除 移除 清除 清空 清理 查看 检查 管理 选择 忘记 找回 重设 我的 改 换 开 关 加 删 设 查 看 选 调".split(
+  "怎么样 怎么 怎样 如何 切换到 切换成 切换为 更换成 更换为 修改成 修改为 更改成 更改为 设置成 设置为 调整到 调整为 改成 改为 换成 换到 调成 调到 设成 设为 修改 更改 改变 更换 切换 变更 设置 设定 配置 调整 调节 打开 开启 启用 关闭 关掉 禁用 停用 取消 添加 新增 增加 新建 创建 删除 移除 清除 清空 清理 查看 检查 管理 选择 忘记 找回 重设 我的 改 换 开 关 加 删 设 查 看 选 调".split(
     " ",
   );
 /** What ends a query without narrowing it. */
@@ -59,10 +59,17 @@ export function aboutOf(query: string): readonly string[] {
   );
 }
 
+/** A name's words, apart. */
+export type Phrase = readonly string[];
+export const phraseOf = (text: string): Phrase => plain(text).split(/[\s_-]+/);
+/** Whether a name holds a folded query: within one of its words, or in several from the start of one. */
+export const phraseHolds = (phrase: Phrase, query: string) =>
+  phrase.some((word, i) => word.includes(query) || phrase.slice(i).join("").startsWith(query));
+
 /** A row's own words, and those of the place it is on. */
 export interface Vocabulary {
-  /** Each name and synonym, folded. */
-  phrases: readonly string[];
+  /** Each name and synonym, by its words. */
+  phrases: readonly Phrase[];
   /** Their single words. */
   words: ReadonlySet<string>;
   around: ReadonlySet<string>;
@@ -70,7 +77,7 @@ export interface Vocabulary {
 
 export function vocabularyOf(own: readonly string[], place: readonly string[]): Vocabulary {
   return {
-    phrases: own.map(fold),
+    phrases: own.map(phraseOf),
     words: new Set(own.flatMap(partsOf)),
     around: new Set(place.flatMap(partsOf)),
   };
