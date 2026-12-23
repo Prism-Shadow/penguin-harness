@@ -137,8 +137,13 @@ async function open(page, id) {
       },
     };
   });
-  // The pictures, cards and colours of the rows at the end.
+  // The pictures, cards and colours of the rows at the end, and the diagrams, which are drawn later
+  // on a busy machine and change the page's height when they are.
   await page.waitForTimeout(1500);
+  await expect(page.locator('[data-slot="mermaid"][data-state="loading"]')).toHaveCount(0, {
+    timeout: 120_000,
+  });
+  await page.waitForTimeout(1000);
   await page.mouse.move(700, 300);
 }
 

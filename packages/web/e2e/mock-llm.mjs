@@ -29,7 +29,8 @@
  *    that conversation (scroll-follow-bounce.spec wheels up while each reply streams)
  *  - "still at rest test <n>" -> a finished reply whose kind goes round with <n>: prose, a table, a
  *    code block, a file the card under it lists, a picture without a size, a diagram
- *    (still-at-rest.spec parks a reader in a long conversation of them)
+ *    (still-at-rest.spec parks a reader in a long conversation of them, diagram-rest.spec asks for
+ *    the diagram)
  *  - "sticky rows test" -> thinking + three tool_use(exec_command) printing long runs of numbers
  *    (sticky-rows.spec scrolls an open output under the pinned group head and tool row)
  *  - last message has tool_result -> final text (turn 2)
@@ -831,9 +832,9 @@ const server = http.createServer((req, res) => {
       return;
     }
 
-    // Still-at-rest test case (still-at-rest.spec): replies of many heights, and in them what gets
-    // its height late: a table, a code block coloured after it is drawn, a card of files the server
-    // is asked about, a picture that says no size, a diagram.
+    // Still-at-rest test case (still-at-rest.spec, diagram-rest.spec): replies of many heights, and
+    // in them what gets its height late: a table, a code block coloured after it is drawn, a card of
+    // files the server is asked about, a picture that says no size, a diagram.
     const rest = isTitle ? null : /still at rest test (\d+)/.exec(lastFlat);
     if (rest) {
       const n = Number(rest[1]);

@@ -56,7 +56,7 @@ import { CommandKbd } from "../../components/ui/chord-kbd";
 import { showDownloads, useDownloadsListed } from "../../components/downloads/downloads-panel";
 
 /** The product's documentation, opened in a new tab (in the desktop window, the browser). */
-const DOCS_URL = "https://penguin.ooo/docs";
+export const DOCS_URL = "https://penguin.ooo/docs";
 
 export function UserMenu({
   trigger,
