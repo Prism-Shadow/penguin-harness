@@ -5,17 +5,20 @@
  * expert can take it elsewhere. Controlled and embeddable: AiCreateModal wraps it in a dialog, a
  * page may inline it. It sends nothing itself.
  */
-import { useLayoutEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactElement, type ReactNode } from "react";
 
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import {
+  AppIcon,
   CopyButton,
   FieldError,
   Fold,
   FoldContent,
   FoldTrigger,
   Item,
+  ItemContent,
   ItemDescription,
+  ItemMedia,
   ItemTitle,
   Select,
   SelectContent,
@@ -36,10 +39,16 @@ import {
 import { composeAiPrompt } from "./ai-create-prompt";
 
 export interface AiExample {
+  /** Names it among its surface's examples. */
   key: string;
   label: string;
   /** One muted line under the label. */
   description?: string;
+  /**
+   * What it wears: a drawing of the app icon set by its name, or the icon of the thing it is about
+   * (a plugin, a model service). The set's `idea/<key>` when omitted.
+   */
+  icon?: string | ReactElement;
   /** Replaces the draft when the example is clicked. */
   prompt: string;
 }
@@ -213,7 +222,7 @@ export function AiExamples({
               variant="outline"
               size="xs"
               className={cn(
-                "min-w-0 flex-col flex-nowrap items-stretch gap-0 text-start disabled:pointer-events-none disabled:opacity-50",
+                "min-w-0 flex-nowrap text-start disabled:pointer-events-none disabled:opacity-50",
                 selected ? "border-foreground bg-accent" : "hover:bg-muted",
               )}
               render={
@@ -225,10 +234,19 @@ export function AiExamples({
                 />
               }
             >
-              <ItemTitle className="block truncate">{ex.label}</ItemTitle>
-              {ex.description !== undefined && (
-                <ItemDescription className="line-clamp-2">{ex.description}</ItemDescription>
-              )}
+              <ItemMedia className="self-center">
+                {typeof ex.icon === "object" ? (
+                  ex.icon
+                ) : (
+                  <AppIcon app={ex.icon ?? `idea/${ex.key}`} size={32} />
+                )}
+              </ItemMedia>
+              <ItemContent className="min-w-0 gap-0">
+                <ItemTitle className="block truncate">{ex.label}</ItemTitle>
+                {ex.description !== undefined && (
+                  <ItemDescription className="line-clamp-2">{ex.description}</ItemDescription>
+                )}
+              </ItemContent>
             </Item>
           );
         })}

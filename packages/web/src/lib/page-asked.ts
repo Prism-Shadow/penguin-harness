@@ -9,13 +9,19 @@
  */
 import { useCallback, useContext, useSyncExternalStore } from "react";
 import { holdWords } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
-import { kitMenuOpen } from "./kit-layers";
+import { kitMenuOpen, watchKitLayers } from "./kit-layers";
 import { PageIdentity } from "./page-focus";
 import { pageSessionId, type OpenPage, type PageLayout } from "./page-layout";
 
 /** The address the router has gone to, by the conversation it names: null when it names none. */
 let ahead: { session: string | null } | null = null;
 let asked: PageLayout | null = null;
+/**
+ * What was asked for is there: nothing is asked for any more. The slots hear of it a moment later
+ * (`pagesSettled`), when those out of sight know that they are: told before, the page that was left
+ * would be rendered once more in the frame in which the new one comes.
+ */
+let arrived = false;
 /** What is typed on the way was meant for a conversation that was deleted: nobody holds it. */
 let afterDelete = false;
 const listeners = new Set<() => void>();
@@ -24,11 +30,21 @@ const tell = () => {
 };
 
 export function askForPages(next: PageLayout | null): void {
-  if (next === asked) return;
+  if (next === asked && !arrived) return;
+  arrived = false;
   asked = next;
   tell();
 }
-export const pagesAsked = () => asked;
+/** `layout` is on screen. */
+export function pagesArrived(layout: PageLayout): void {
+  if (layout === asked) arrived = true;
+  else askForPages(null);
+}
+/** The effects of the pages that came have run. */
+export function pagesSettled(): void {
+  if (arrived) askForPages(null);
+}
+export const pagesAsked = () => (arrived ? null : asked);
 
 /** `null`: the pages on screen are those of the router's address again. */
 export function goAhead(to: { session: string | null } | null, isAfterDelete = false): void {
@@ -44,15 +60,23 @@ export function holdWhatIsTyped(): void {
   const session = sessionOnItsWay();
   if (!session || afterDelete) return;
   holdWords(session);
-  // An entry of a menu that leads there closes the menu in the same step, but only after this.
-  if (kitMenuOpen()) setTimeout(() => !kitMenuOpen() && holdWhatIsTyped());
+  if (!kitMenuOpen()) return;
+  // An entry of a menu that leads there closes the menu in the same step, but only after this. The
+  // words are held from that moment on: next the menu gives the focus back to its button, where the
+  // first letter would be lost.
+  const stop = watchKitLayers(() => {
+    if (kitMenuOpen()) return;
+    stop();
+    holdWhatIsTyped();
+  });
 }
 
 /** The conversation that is on its way to the screen: undefined when nothing is. */
 function sessionOnItsWay(): string | null | undefined {
   if (ahead !== null) return ahead.session;
-  if (asked === null) return undefined;
-  const { pages, visible } = asked;
+  const next = pagesAsked();
+  if (next === null) return undefined;
+  const { pages, visible } = next;
   const coming = pages.find(({ id, kind }) => kind === "session" && visible.includes(id));
   return coming ? pageSessionId(coming) : null;
 }
@@ -63,10 +87,10 @@ export function isSessionLeft(session: string): boolean {
   return coming !== undefined && coming !== session;
 }
 
-function isLeft(page: OpenPage | undefined): boolean {
+function isLeft(page: OpenPage | undefined, next: PageLayout | null): boolean {
   if (page === undefined) return false;
   if (ahead !== null && page.kind === "session") return pageSessionId(page) !== ahead.session;
-  return asked !== null && !asked.visible.includes(page.id);
+  return next !== null && !next.visible.includes(page.id);
 }
 
 function subscribe(listener: () => void) {
@@ -75,10 +99,10 @@ function subscribe(listener: () => void) {
 }
 
 /** Whether this page has been left for one that is not on screen yet. */
-export function usePageLeft(page: OpenPage | undefined): boolean {
+export function usePageLeft(page: OpenPage | undefined, shown: boolean): boolean {
   return useSyncExternalStore(
     subscribe,
-    () => isLeft(page),
+    () => shown && isLeft(page, asked),
     () => false,
   );
 }
@@ -95,5 +119,5 @@ export function usePageSession(): string | null {
  */
 export function useIsPageLeft(): () => boolean {
   const page = useContext(PageIdentity);
-  return useCallback(() => isLeft(page), [page]);
+  return useCallback(() => isLeft(page, pagesAsked()), [page]);
 }

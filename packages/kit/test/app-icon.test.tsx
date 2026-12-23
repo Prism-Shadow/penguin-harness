@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { act, type ReactNode } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { HandIcon } from "lucide-react"
@@ -103,6 +105,13 @@ it("draws a third party's mark white on its tile, and its picture until it fails
   // Our own drawing wins over anything a manifest brings.
   show(<AppIcon app="models" image="/colour.png" mark={HandIcon} />)
   expect(src(icons()[0]!)).toMatch(/models\.purple\.svg/)
+})
+
+it("keeps a mark white on its tile inside a menu row, whose focus recolours all it holds", () => {
+  const css = readFileSync(join(import.meta.dirname, "../src/styles/style-penguin.css"), "utf8")
+  // The rows' rule, by which a focused row would paint the mark in the row's ink.
+  expect(css).toMatch(/\.pk-dropdown-menu-item \{[^}]*focus:\*\*:text-accent-foreground/)
+  expect(css).toMatch(/\.pk-app-icon,\s*\.pk-app-icon \* \{\s*color: white !important;/)
 })
 
 it("lays destination cards in a list, marks a drag, and opens on a press", () => {

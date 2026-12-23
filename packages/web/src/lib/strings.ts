@@ -934,7 +934,7 @@ export const zh = {
     /** Agent sandbox: the card of backend pages. */
     sandboxBackends: "沙箱后端",
     /** Users & organization: where each person turns company mode on for themselves. */
-    companyPersonalNote: "开放后，每个人在「通用」里决定自己的侧栏是否出现公司模式。",
+    companyPersonalNote: "开放后，每个人在「通用」里决定自己的账户菜单是否提供公司模式。",
     categories: {
       account: {
         title: "账户",
@@ -950,7 +950,7 @@ export const zh = {
       },
       general: {
         title: "通用",
-        description: "界面语言、对话的显示方式，以及侧栏是否出现公司模式。",
+        description: "界面语言、对话的显示方式，以及账户菜单是否提供公司模式。",
       },
       appearance: {
         title: "外观",
@@ -1400,7 +1400,7 @@ export const zh = {
     companyModeTitle: "公司模式",
     companyModePersonal: "公司模式",
     companyModePersonalInfo:
-      "只决定你的侧栏是否出现公司模式；关闭后组织照常运转。管理员在「用户与组织」中为整个服务端开放公司模式。",
+      "打开后，账户菜单的「工作模式」里多一项「公司」；关闭后组织照常运转。管理员在「用户与组织」中为整个服务端开放公司模式。",
     companyModeServer: "启用公司模式",
     /** Asked before the master switch goes off (turning it on does not ask). */
     companyModeOffTitle: "关闭公司模式",
@@ -1898,7 +1898,7 @@ export const zh = {
     aiCreateExamples: {
       board: {
         label: "每日待办看板",
-        description: "按状态分列的卡片，可新增、拖动与删除",
+        description: "按状态分列，可新增、拖动与删除",
         prompt:
           "做一个每日待办看板：按「待办 / 进行中 / 已完成」三列放卡片，可以新增、拖动和删除，数据保存在工作台里。",
       },
@@ -2187,7 +2187,9 @@ export const zh = {
    * button (`scopeThisRegion`).
    */
   find: {
-    placeholder: "在当前区域查找…",
+    /** The field's hint, short enough for a phone: the search is limited to one region, or not. */
+    placeholder: "在此处查找…",
+    placeholderAll: "查找…",
     next: "下一个",
     prev: "上一个",
     close: "关闭",
@@ -2669,14 +2671,14 @@ export const zh = {
       {
         key: "jotting",
         label: "随记 Agent",
-        description: "零碎想法整理成一套 Markdown 文件体系",
+        description: "零碎想法整理成 Markdown 文件",
         prompt:
           "创建一个随记 Agent：我会不断向它发送零碎的想法和只言片语，它要在工作区里把这些内容整理成一套 Markdown 文件体系（按主题建文件、维护一个索引文件、合并重复内容、保留时间线），每次收到内容后回复归档到了哪个文件。",
       },
       {
         key: "finance",
         label: "金融 Copilot",
-        description: "财报、行情与新闻的基本面与估值分析",
+        description: "分析财报、行情、新闻与估值",
         prompt:
           "创建一个金融 Copilot Agent：能读取我提供的财报、行情数据与新闻链接，做基本面与估值分析，用表格与要点输出结论，标注不确定性与数据来源，不给出直接的买卖建议。",
       },
@@ -2697,7 +2699,7 @@ export const zh = {
       {
         key: "report-writer",
         label: "报告写作 Agent",
-        description: "零散材料整理成结构化报告；id 为 report-writer",
+        description: "零散材料成报告；id 为 report-writer",
         prompt:
           "创建一个报告写作 Agent，agent id 用 report-writer：擅长把零散材料整理成结构化的商业或技术报告（摘要、背景、分析、结论与建议），产出 Markdown 文件，并附一份写作检查清单。",
       },
@@ -4014,7 +4016,7 @@ export const zh = {
     showAll: "显示全部",
     /** 删除确认里说明会失去什么。 */
     deleteBody: "任务文件会被删除，之后不再触发。此操作无法撤销。",
-    /** 建议行的按钮：带着这条建议的提示词打开 AI 创建对话框。 */
+    /** 建议卡片的读屏名称的开头（「使用: 每日简报」）：按下即带着这条建议的提示词打开 AI 创建对话框。 */
     useSuggestion: "使用",
     /** The panel's body on the draft page, where no Session exists yet. */
     panelDraftEmpty: "发送第一条消息后即可为这段对话安排定时任务",
@@ -7108,8 +7110,6 @@ export const zh = {
     showWaiting: "查看子 Agent 的审批请求",
     /** The menu that names the subagents where the panel is too low for the call graph. */
     chooseAgent: "子 Agent",
-    /** The child's session record no longer exists and could not be revived. */
-    subagentGone: "该子 Agent 的对话已不存在，无法恢复",
   },
 
   files: {
@@ -8376,6 +8376,8 @@ export const zh = {
       file_not_found: "该文件已不存在。",
       not_pending: "该插话已随本轮送达模型，无法撤回。",
       follow_up_started: "该跟进消息已开始发送，无法撤回。",
+      subagent_gone: "该子 Agent 的对话已不存在，无法恢复。",
+      subagent_busy: "该子 Agent 现在不能接收消息，请稍后再发。",
       file_too_large: "文件过大。",
       too_many_files: "一条消息附加的文件过多。",
       payload_too_large: "请求体过大。",

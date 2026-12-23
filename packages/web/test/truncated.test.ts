@@ -57,17 +57,19 @@ beforeEach(() => {
       }
     },
   );
-  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => room);
-  vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (
-    this: HTMLElement,
-  ) {
-    return Math.max(room, (this.textContent ?? "").length);
-  });
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+    () => ({ width: room }) as DOMRect,
+  );
+  // jsdom measures no words.
+  Range.prototype.getBoundingClientRect = function () {
+    return { width: this.toString().length } as DOMRect;
+  };
 });
 
 afterEach(async () => {
   await unmountAll();
   vi.restoreAllMocks();
+  Reflect.deleteProperty(Range.prototype, "getBoundingClientRect");
   vi.unstubAllGlobals();
 });
 

@@ -20,23 +20,20 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import type { SettingsSectionCode } from "@prismshadow/penguin-web-plugin";
 import { cn } from "@prismshadow/penguin-kit";
-import { S, useSessionsIfAny } from "@prismshadow/penguin-web/internal";
-import type { PluginPage, PluginSectionRef } from "./lib/plugin-pages";
+import { PluginIcon, S, useSessionsIfAny } from "@prismshadow/penguin-web/internal";
+import { pluginOf, type PluginPage, type PluginSectionRef } from "./lib/plugin-pages";
 import { PluginsSection } from "./plugins-section";
-import { pluginDrawing } from "./lib/plugin-drawings";
 import { useSectionProps } from "./section-props";
-import { LIT_ROWS, PageIconMark } from "./settings-kit";
+import { LIT_ROWS } from "./settings-kit";
 
 type Page = PluginPage<SettingsSectionCode>;
 
-/** The plugin's drawing (lib/plugin-drawings.ts), the same in the lists and on its page. */
-export function pluginPageIcon(page: Page): string {
-  return pluginDrawing(page.package, page.glyph);
-}
-
-/** The plugin's mark in a list of plugins. */
-export function PluginRailIcon({ page }: { page: Page }) {
-  return <PageIconMark name={pluginPageIcon(page)} />;
+/**
+ * The plugin's icon, the market's own (`PluginIcon`): in the lists of plugins and at the top of its
+ * page. A plugin the library does not list is drawn from what its settings group carries.
+ */
+export function PluginPageIcon({ page, size }: { page: Page; size: number | "fill" }) {
+  return <PluginIcon plugin={pluginOf(page)} size={size} />;
 }
 
 /** The plugin's version as the page shows it ('v0.2.21'), or nothing when it has none. */

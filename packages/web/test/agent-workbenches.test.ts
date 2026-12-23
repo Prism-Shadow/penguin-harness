@@ -167,23 +167,21 @@ it("offers management, Enable and Open without making visibility changes for a h
   expect(server.writes().filter((r) => r.path.endsWith("/app-center"))).toHaveLength(0);
 });
 const row = () => rowOf("Support");
-// The row's mark is the kit tile (SkillTile): a monochrome icon is a mask in the text colour over
-// a hidden <img> of the same URL; without one, the tile's own glyph (the anvil).
+// The row's icon is the App Center's own (TileIcon): a monochrome icon is a white mask over a hidden
+// <img> of the same URL on the tile the app's id picks; without one, the default app icon.
+const rowIcon = () => row().querySelector(".pk-app-icon")!;
 it("leads the row with the workbench's own monochrome icon, masked on the app tile", async () => {
   await open([], { icon: { url: "/api/icons/support.svg?rev=1", tint: true } });
-  expect(row().querySelector("span[aria-hidden] > img[hidden]")?.getAttribute("src")).toBe(
-    "/api/icons/support.svg?rev=1",
-  );
-  expect(row().querySelector("svg.lucide-anvil")).toBeNull();
+  expect(rowIcon().innerHTML).toContain("/api/icons/support.svg?rev=1");
+  expect(rowIcon().querySelector(":scope > img")).toBeNull();
 });
 it("leads the row with the default app icon when the workbench's icon is a coloured picture", async () => {
   await open([], { icon: { url: "/api/icons/support.png?rev=1", tint: false } });
-  expect(row().querySelector("img")).toBeNull();
-  expect(row().querySelector("svg.lucide-anvil")).not.toBeNull();
+  expect(rowIcon().querySelector("img")?.getAttribute("src")).toMatch(/default\.white\.svg/);
 });
 it("leads the row with the default app icon when the workbench names no icon", async () => {
   await open();
-  expect(row().querySelector("img")).toBeNull();
+  expect(rowIcon().querySelector("img")?.getAttribute("src")).toMatch(/default\.white\.svg/);
 });
 it("opens a workbench hidden from the sidebar and the App Center in its window all the same", async () => {
   const router = await openWithWindows({ showInSidebar: false, appCenter: { show: false } });

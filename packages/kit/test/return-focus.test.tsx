@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import * as React from "react"
 import { createRoot, type Root } from "react-dom/client"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { AlertDialog, AlertDialogContent, AlertDialogTitle, AlertDialogTrigger } from "../src/components/alert-dialog"
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "../src/components/dialog"
@@ -17,6 +17,7 @@ import {
 } from "../src/components/dropdown-menu"
 import { Popover, PopoverContent, PopoverTrigger } from "../src/components/popover"
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "../src/components/sheet"
+import { mouseInHand } from "../src/lib/return-focus"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -405,5 +406,214 @@ describe.each(Object.entries(KINDS))("the focus after a %s", (name, [Root, Conte
     })
     await settle()
     expect(document.activeElement).toBe(by("message"))
+  })
+})
+
+describe("the focus after a menu's button was pressed", () => {
+  const press = (type: string, Kind: typeof MouseEvent = MouseEvent, init: object = {}) =>
+    new Kind(type, { bubbles: true, cancelable: true, button: 0, detail: 1, ...init })
+  /** As a browser does it: the press moves the focus unless something prevents that. */
+  const mouse = (el: HTMLElement) =>
+    React.act(async () => {
+      el.dispatchEvent(press("pointerdown", PointerEvent as never, { pointerType: "mouse" }))
+      if (el.dispatchEvent(press("mousedown"))) el.focus()
+      el.dispatchEvent(press("mouseup"))
+      el.dispatchEvent(press("click"))
+    })
+  const type = (key: string) =>
+    React.act(async () => {
+      const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })
+      document.activeElement!.dispatchEvent(event)
+    })
+  const keyboard = async (el: HTMLElement) => {
+    await React.act(async () => el.focus())
+    await type("Enter")
+    await React.act(async () => el.click())
+  }
+  const entry = () => document.querySelector<HTMLElement>('[role="menuitem"]')!
+  /** The menu is open and has the keyboard. */
+  const inMenu = async () => {
+    await vi.waitFor(async () => {
+      await settle()
+      expect(document.activeElement!.closest('[role="menu"]')).not.toBeNull()
+    }, 4000)
+  }
+  const noMenu = async () => {
+    await vi.waitFor(async () => {
+      await settle()
+      expect(document.querySelector('[role="menu"]')).toBeNull()
+    }, 4000)
+  }
+  /** The menu's own word on where the focus goes. */
+  let own: React.ComponentProps<typeof DropdownMenuContent>["finalFocus"]
+  /** The window is on the page only while it is open, and leaves without a motion. */
+  let brief = false
+  /** Whether the window's field asks for the focus itself. */
+  let byItself = true
+  function Page() {
+    const [open, set] = React.useState(false)
+    setOpen = set
+    return (
+      <>
+        <textarea id="message" />
+        <button id="older">Older</button>
+        <DropdownMenu>
+          <DropdownMenuTrigger id="more">More</DropdownMenuTrigger>
+          <DropdownMenuContent finalFocus={own}>
+            <DropdownMenuItem onClick={() => set(true)}>Rename</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {(open || !brief) && (
+          <Dialog open={open} onOpenChange={set}>
+            <DialogContent>
+              <DialogTitle>Rename</DialogTitle>
+              <input id="field" autoFocus={byItself} />
+            </DialogContent>
+          </Dialog>
+        )}
+      </>
+    )
+  }
+  beforeEach(async () => {
+    own = undefined
+    brief = false
+    byItself = true
+    await React.act(async () => root.render(<Page />))
+    // Whoever used the keyboard before.
+    await focus("older")
+    await type("Tab")
+  })
+  const place = { message: () => by("message"), page: () => document.body, button: () => by("more") }
+
+  describe.each([
+    ["the mouse, out of a field", "message", mouse, place.message],
+    ["the mouse", "older", mouse, place.page],
+    ["a key", "older", keyboard, place.button],
+  ] as const)("by %s", (_how, from, open, expected) => {
+    beforeEach(async () => {
+      await focus(from)
+      await open(by("more"))
+      await inMenu()
+    })
+
+    it("once its menu has closed", async () => {
+      await type("Escape")
+      await settle()
+      expect(document.activeElement).toBe(expected())
+    })
+
+    it("once a second press of the mouse on its button has closed the menu", async () => {
+      await mouse(by("more"))
+      await noMenu()
+      expect(document.activeElement).toBe(expected())
+    })
+
+    it.each([false, true])("once a window from its menu has closed, at once: %s", async (gone) => {
+      brief = gone
+      await React.act(async () => entry().click())
+      await settle()
+      expect(document.activeElement).toBe(by("field"))
+      await React.act(async () => setOpen(false))
+      expect(document.activeElement, "at once").toBe(expected())
+      await settle()
+      expect(document.activeElement).toBe(expected())
+    })
+  })
+
+  // As the list's options have it: a place for one of its entries, none for the others.
+  it.each([
+    ["message", place.message],
+    ["older", place.page],
+  ] as const)("holds for a menu that names no place of its own, from %s", async (from, expected) => {
+    own = () => true
+    await React.act(async () => root.render(<Page />))
+    await focus(from)
+    await mouse(by("more"))
+    await settle()
+    await type("Escape")
+    await settle()
+    expect(document.activeElement).toBe(expected())
+  })
+
+  it("leaves the focus where a menu's own word puts it", async () => {
+    own = () => by("older")
+    await React.act(async () => root.render(<Page />))
+    await focus("message")
+    await mouse(by("more"))
+    await settle()
+    await type("Escape")
+    await settle()
+    expect(document.activeElement).toBe(by("older"))
+  })
+
+  it("does not take a letter on what only holds the focus for the use of the keyboard", async () => {
+    const list = document.createElement("ul")
+    list.tabIndex = -1
+    document.body.append(list)
+    await mouse(by("older"))
+    await React.act(async () => list.focus())
+    await type("g")
+    expect(mouseInHand()).toBe(true)
+    list.remove()
+    await focus("older")
+    await type("Tab")
+    expect(mouseInHand()).toBe(false)
+  })
+
+  it("starts in the window's field in the step that opens it from a menu", async () => {
+    // jsdom measures nothing, and a window starts on what can be seen.
+    const rects = Element.prototype.getClientRects
+    Element.prototype.getClientRects = () => [{}] as never
+    byItself = false
+    await React.act(async () => root.render(<Page />))
+    await focus("message")
+    await mouse(by("more"))
+    await inMenu()
+    const told: string[] = []
+    const note = (event: FocusEvent) => void told.push((event.target as Element).id)
+    document.addEventListener("focusin", note)
+    await React.act(async () => entry().click())
+    document.removeEventListener("focusin", note)
+    Element.prototype.getClientRects = rects
+    // In the menu, which lights the entry, and then in the field: not in the message box between.
+    expect(told.at(-1)).toBe("field")
+    expect(told).not.toContain("message")
+  })
+
+  it("counts a press that no pointer began, a screen reader's, as one by the keyboard", async () => {
+    await mouse(by("older"))
+    await focus("more")
+    await React.act(async () => by("more").click())
+    await inMenu()
+    await type("Escape")
+    await settle()
+    expect(document.activeElement).toBe(by("more"))
+  })
+
+  it("counts the key that opens the menu, not the mouse before it", async () => {
+    await mouse(by("more"))
+    await inMenu()
+    await type("Escape")
+    await noMenu()
+    await keyboard(by("more"))
+    await inMenu()
+    await type("Escape")
+    await noMenu()
+    expect(document.activeElement).toBe(by("more"))
+  })
+
+  it("takes a press in a window for one of the mouse, and a letter for no use of the keyboard", async () => {
+    await React.act(async () => setOpen(true))
+    await settle()
+    expect(mouseInHand()).toBe(false)
+    await mouse(by("field"))
+    expect(mouseInHand(), "in a window").toBe(true)
+    await React.act(async () => setOpen(false))
+    await settle()
+    await focus("older")
+    await type("g")
+    expect(mouseInHand(), "a letter on a button").toBe(true)
+    await type("Tab")
+    expect(mouseInHand(), "Tab").toBe(false)
   })
 })
