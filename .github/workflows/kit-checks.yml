@@ -55,6 +55,10 @@ jobs:
           node packages/web/scripts/check-kit-native.mjs --all
           pnpm --filter @prismshadow/penguin-kit check:limits
 
+      - name: Verify the UI rules
+        if: matrix.suite == 'Kit and docs'
+        run: node scripts/check-ui-rules.mjs
+
       - name: Verify the kit and docs
         if: matrix.suite == 'Kit and docs'
         run: |

@@ -168,6 +168,11 @@ jobs:
       - name: Lint (oxlint)
         run: pnpm lint
 
+      # The rules of library/ui-rules over the product and the bundled workbenches' pages: what a
+      # theme, a text size, a wallpaper or a keyboard would find wrong in them.
+      - name: UI rules
+        run: node scripts/check-ui-rules.mjs
+
       # A workflow that does not parse produces a run with zero jobs and no annotation
       # anywhere useful -- the failure this very file shipped once, over a double-quoted
       # string in a ${{ }} expression, where only single quotes are legal. Cheap to catch.

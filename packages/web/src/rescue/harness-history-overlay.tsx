@@ -12,6 +12,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   Alert,
+  AlertAction,
   AlertDescription,
   Badge,
   Button,
@@ -148,14 +149,9 @@ function IfaceRow({ i }: { i: IfaceChange }) {
   );
 }
 
-/** An error's own words, as this panel has always shown them. */
-function messageOf(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
 /** The history could not be read. */
 function historyFailure(err: unknown): ReactNode {
-  return failureNode(err, { text: messageOf(err), what: "the harness history could not be read" });
+  return failureNode(err, { what: "the harness history could not be read" });
 }
 
 type DiffLoad =
@@ -168,8 +164,11 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
   const t = S.harnessHistory;
   const [history, setHistory] = useState<VersionHistoryResponse | null>(null);
   const [error, setError] = useState<ReactNode>(null);
+  // Raised by "Retry", which reads the list (below: the version's changes) once more.
+  const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState(0);
   const [diff, setDiff] = useState<DiffLoad>({ state: "idle" });
+  const [diffAttempt, setDiffAttempt] = useState(0);
   // What the detail pane shows for the selected version: its changes, or its whole tree.
   const [view, setView] = useState<"changes" | "tree">("changes");
   // Rollback: armed by the first click, sent by the second. A push that lands replaces the
@@ -200,7 +199,7 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, [open, attempt]);
 
   const reload = () =>
     api
@@ -257,7 +256,7 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
     } catch (err) {
       setRollback({
         state: "error",
-        failure: failureNode(err, { text: messageOf(err), what: "a harness rollback failed" }),
+        failure: failureNode(err, { what: "a harness rollback failed" }),
       });
     } finally {
       conn.close();
@@ -287,7 +286,6 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
         setDiff({
           state: "error",
           failure: failureNode(err, {
-            text: messageOf(err),
             what: "a harness version's changes could not be read",
           }),
         });
@@ -295,13 +293,20 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
     return () => {
       cancelled = true;
     };
-  }, [entry, previous]);
+  }, [entry, previous, diffAttempt]);
 
   const muted = "text-sm text-muted-foreground";
-  const failed = (failure: ReactNode, className = "") => (
+  const failed = (failure: ReactNode, className = "", retry?: () => void) => (
     <Alert variant="destructive" className={className}>
       <CircleAlertIcon />
       <AlertDescription>{failure}</AlertDescription>
+      {retry && (
+        <AlertAction>
+          <Button size="sm" variant="outline" onClick={retry}>
+            {S.common.retry}
+          </Button>
+        </AlertAction>
+      )}
     </Alert>
   );
 
@@ -321,13 +326,15 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
           <div className="mx-auto max-w-6xl">
-            {error !== null && failed(error, "mt-4")}
+            {error !== null && failed(error, "mt-4", () => setAttempt((n) => n + 1))}
 
             {history === null ? (
-              <div className="mt-6 space-y-2">
-                <Skeleton className="h-4 w-40" />
-                <Skeleton className="h-9 w-full" />
-              </div>
+              error === null && (
+                <div className="mt-6 space-y-2">
+                  <Skeleton className="h-4 w-40" />
+                  <Skeleton className="h-9 w-full" />
+                </div>
+              )
             ) : entries.length === 0 ? (
               <Empty className="mt-6">
                 <EmptyHeader>
@@ -342,7 +349,6 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
                       key={`${e.bundles.platform ?? ""}-${i}`}
                       size="sm"
                       variant={i === selected ? "muted" : "default"}
-                      // kit-native: a selectable row is an Item rendered as a button (master-detail list)
                       render={<button type="button" />}
                       onClick={() => setSelected(i)}
                       aria-current={i === selected ? "true" : undefined}
@@ -372,9 +378,7 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
                       {entry.source?.revision ?? t.noProvenance}
                     </h2>
                     {entry.source ? (
-                      <p className={`break-all ${muted}`}>
-                        {entry.source.repo}
-                      </p>
+                      <p className={`break-all ${muted}`}>{entry.source.repo}</p>
                     ) : null}
                     <DescriptionList className="mt-3">
                       <DescriptionListItem>
@@ -470,7 +474,7 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
                         ) : diff.state === "loading" || diff.state === "idle" ? (
                           <Skeleton className="mt-2 h-9 w-full" />
                         ) : diff.state === "error" ? (
-                          failed(diff.failure, "mt-2")
+                          failed(diff.failure, "mt-2", () => setDiffAttempt((n) => n + 1))
                         ) : diff.diff.modules.length + diff.diff.ifaces.length === 0 &&
                           diff.diff.types.added +
                             diff.diff.types.removed +

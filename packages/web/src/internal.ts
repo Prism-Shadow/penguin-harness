@@ -218,7 +218,6 @@ export {
   splitAttachments,
 } from "./lib/attachments";
 export * from "./lib/brand-logo";
-export * from "./lib/category-colors";
 export * from "./lib/clipboard";
 export { copyAndSay } from "./lib/copy-and-say";
 export { useCompany as useCompanyContext } from "./lib/company-context";

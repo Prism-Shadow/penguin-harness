@@ -56,7 +56,7 @@ export function SessionList({ sessions }: { sessions: Session[] }) {
       {sessions.map((session) => (
         <Item
           key={session.id}
-          data-selected={session.id === selected}
+          render={<button type="button" aria-pressed={session.id === selected} />}
           onClick={() => setSelected(session.id)}
         >
           <ItemContent>

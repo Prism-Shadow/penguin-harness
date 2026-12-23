@@ -63,7 +63,6 @@ import {
   XIcon,
 } from "lucide-react";
 import {
-  ApiError,
   apiErrorText,
   formatBytes,
   isInstallCancelled,
@@ -734,12 +733,7 @@ export function PluginBatchInstallModal({
               }
               continue;
             }
-            const message =
-              err instanceof ApiError
-                ? apiErrorText(err)
-                : err instanceof Error && err.message.trim() !== ""
-                  ? err.message
-                  : apiErrorText(err);
+            const message = apiErrorText(err);
             failed.push({
               specifier: item.specifier,
               error: message,

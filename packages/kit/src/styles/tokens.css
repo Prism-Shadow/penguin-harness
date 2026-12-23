@@ -558,6 +558,8 @@
   --success-foreground: oklch(0.985 0.005 162);
   --warning: oklch(0.66 0.16 52);
   --warning-foreground: oklch(0.2 0.03 52);
+  /* Warning as text: the hue pulled 30% toward ink. A theme pack has its own ink for it. */
+  --warning-ink: color-mix(in oklab, var(--warning) 70%, var(--foreground));
   --info: oklch(0.53 0.14 248);
   --info-foreground: oklch(0.985 0.005 248);
 
@@ -684,6 +686,7 @@
   --success-foreground: oklch(0.18 0.03 162);
   --warning: oklch(0.76 0.15 58);
   --warning-foreground: oklch(0.2 0.03 58);
+  --warning-ink: color-mix(in oklab, var(--warning) 70%, var(--foreground));
   --info: oklch(0.72 0.12 248);
   --info-foreground: oklch(0.18 0.03 248);
 
