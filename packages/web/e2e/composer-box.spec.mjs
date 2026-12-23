@@ -488,7 +488,7 @@ test("a folder whose name is cut opens one hint, its whole path", async ({ page 
   );
   fs.mkdirSync(folder);
   await page.setViewportSize({ width: 900, height: 720 });
-  await conversation(page, undefined, folder);
+  const text = await conversation(page, undefined, folder);
   const item = page.locator('[data-pane] [data-slot="prompt-input-details"] [data-shorten="5"]');
   expect(await item.locator(".truncate").evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(
     true,
@@ -505,10 +505,18 @@ test("a folder whose name is cut opens one hint, its whole path", async ({ page 
   await page.mouse.move(700, 200);
   await expect(hint).toHaveCount(0);
   await page.setViewportSize({ width: 420, height: 720 });
-  await item.hover();
-  await expect(hint).toBeVisible();
-  await expect(hint).toHaveText(fs.realpathSync(folder));
-  await clearOfTheRow(hint, item, 720, "at 420 px");
+  for (const lines of [1, 5, 12]) {
+    await text.fill(Array.from({ length: lines }, () => "What is being written").join("\n"));
+    await item.hover();
+    await expect(hint).toBeVisible();
+    await expect(hint).toHaveText(fs.realpathSync(folder));
+    await clearOfTheRow(hint, item, 720, `at 420 px, ${lines} lines`);
+    const at = await hint.boundingBox();
+    expect(at.x).toBeGreaterThanOrEqual(8);
+    expect(at.x + at.width).toBeLessThanOrEqual(420 - 8);
+    await page.mouse.move(210, 120);
+    await expect(hint).toHaveCount(0);
+  }
 });
 
 /** The skills list, once it has been read, and the chips over the message that say which are picked. */
