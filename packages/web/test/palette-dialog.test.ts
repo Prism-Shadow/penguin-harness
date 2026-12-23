@@ -400,7 +400,10 @@ describe("the palette panel", () => {
     const places = () =>
       new Map(
         [...document.querySelectorAll<HTMLElement>("[role=option], [data-palette-heading]")].map(
-          (e) => [e.getAttribute("data-value") ?? `heading: ${e.textContent}`, e.style.top],
+          (e) => [
+            e.getAttribute("data-value") ?? `heading: ${e.firstElementChild?.textContent}`,
+            e.style.top,
+          ],
         ),
       );
     /** What was on the page is where it was; what is new is below all of it. */
@@ -1241,7 +1244,13 @@ describe("the palette panel", () => {
     try {
       await open();
       const [listed, lit] = [rows(), highlighted()];
-      const words = document.querySelector("[role=dialog]")!.textContent;
+      /** What stands on the panel; the live region tells the count in its own time. */
+      const onPanel = () =>
+        [...document.querySelectorAll("[role=dialog] > :not([role=status])")].map(
+          (e) => e.textContent,
+        );
+      const words = onPanel();
+      expect(words.join("")).toContain("Redesign the palette");
       await act(async () => {
         field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
         // The conversation is another Project's: the sources answer for that one from here on.
@@ -1253,7 +1262,7 @@ describe("the palette panel", () => {
       await settle();
       expect(ran).toEqual(["conversations:Redesign the palette"]);
       expect(paletteState().open).toBe(false);
-      expect(document.querySelector("[role=dialog]")?.textContent).toBe(words);
+      expect(onPanel()).toEqual(words);
       expect([rows(), highlighted()]).toEqual([listed, lit]);
     } finally {
       Element.prototype.getAnimations = none;
