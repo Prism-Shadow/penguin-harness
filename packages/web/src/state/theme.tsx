@@ -64,6 +64,7 @@ import {
   CURRENCY_KEY,
   TERMINAL_THEME_KEY,
   TOOL_ALIASES_KEY,
+  effectiveAccent,
   readAccent,
   readThemeId,
   readThemePrefs,
@@ -325,12 +326,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     [ownThemes, ownThemeId],
   );
   // The values of the reader's own theme, as they are on the root; an accent chosen for every
-  // theme goes before the theme's own.
+  // theme goes before the theme's own, where the theme under it lists that accent.
+  const accentOver = effectiveAccent(theme, accent) !== "neutral";
   const values = useRef<ThemePaint | null>(themePaint);
   const paintNow = useRef((_dark: boolean) => {});
   paintNow.current = (inDark) => {
     const all = Object.entries(values.current?.[inDark ? "dark" : "light"] ?? {});
-    const kept = all.filter(([name]) => accent === "neutral" || !name.startsWith("--ui-accent"));
+    const kept = all.filter(([name]) => !accentOver || !name.startsWith("--ui-accent"));
     applyThemePaint(document.documentElement, Object.fromEntries(kept));
   };
   /** Works them out for the theme now on the root; true when they are others than before. */
@@ -369,7 +371,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     },
     [],
   );
-  useEffect(() => paintNow.current(darkNow.current), [accent]);
+  useEffect(() => paintNow.current(darkNow.current), [accentOver]);
   const themeFonts = editing === null ? ownTheme?.fonts : editing.fonts;
   const shownFonts = useMemo(() => {
     const chosen = { latin: fontLatin, cjk: fontCjk, mono: fontMono };

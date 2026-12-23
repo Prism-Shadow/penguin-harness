@@ -917,7 +917,7 @@ export const zh = {
       "terminal.close": "结束你正在输入的终端，结束前会先询问。",
       "editor.save": "保存你正在编辑的文件。",
       "settings.open": "外观、键盘、账户等所有选项。",
-      "appearance.reset": "主题、强调色和字体回到默认，你的自定义主题不会删除。",
+      "appearance.reset": "主题、强调色和字体回到默认，自定义主题会保留。",
       "approval.allow": "作用于快捷键亮着的那条审批，打字时也能用。",
       "approval.deny": "作用于快捷键亮着的那条审批，打字时也能用。",
       "notice.undo": "出现带“撤销”的提示时可用。",

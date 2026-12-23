@@ -42,6 +42,7 @@ import {
   S,
   changesOf,
   checkColors,
+  effectiveAccent,
   isOwnThemeName,
   readBaseLook,
   readable,
@@ -327,7 +328,7 @@ export function OwnThemePage() {
             description={words.colorInfo[key]}
             error={warning(key)}
             status={
-              key === "accent" && theme.accent !== "neutral" ? (
+              key === "accent" && effectiveAccent(theme.theme, theme.accent) !== "neutral" ? (
                 <Covered text={words.accentCovered} onUncover={() => theme.setAccent("neutral")} />
               ) : undefined
             }

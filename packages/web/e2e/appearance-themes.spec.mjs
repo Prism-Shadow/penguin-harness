@@ -165,7 +165,8 @@ for (const [name, base] of [
     const own = { ...MOSS, base, dark: { accent: "#7fd6a4" } };
     await open(page, { themeId: base, ownThemes: [own], ownTheme: own.id });
     await expect.poll(() => value(page, "--ui-accent")).toBe("#1f7a4d");
-    await page.getByRole("radio", { name: "Dark", exact: true }).first().click({ force: true });
+    const dark = page.getByRole("radio", { name: "Dark", exact: true });
+    await page.locator("label", { has: dark }).first().click();
     await expect.poll(() => value(page, "--ui-accent")).toBe("#7fd6a4");
   });
 }
@@ -175,6 +176,6 @@ test("Alt+Shift+0 brings the default look back and deletes nothing", async ({ pa
   await expect.poll(() => value(page, "--ui-shell-field")).toBe("#cfe0d2");
   await page.keyboard.press("Alt+Shift+Digit0");
   await expect.poll(() => value(page, "--ui-shell-field")).toBe("");
-  await expect(themes(page).getByRole("radio", { name: "Frost" })).toBeChecked();
+  await expect(themes(page).getByRole("radio", { name: "Frost", exact: true })).toBeChecked();
   await expect(themes(page).getByRole("radio", { name: /^Moss/ })).toBeVisible();
 });
