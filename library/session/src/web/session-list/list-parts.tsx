@@ -32,7 +32,7 @@ export function ListWaiting({ rows }: { rows: number }) {
     <SidebarMenu compact role="status" aria-label={S.common.loading}>
       {Array.from({ length: rows }, (_, i) => (
         <SidebarMenuItem key={i}>
-          <SidebarMenuSkeleton className="h-6.5 ps-7.5" />
+          <SidebarMenuSkeleton className="h-(--sidebar-row) ps-7.5" />
         </SidebarMenuItem>
       ))}
     </SidebarMenu>

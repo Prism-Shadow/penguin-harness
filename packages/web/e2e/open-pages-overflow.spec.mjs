@@ -128,7 +128,7 @@ test("many visited conversations and repeated launches use only their own sideba
   await slot(page, first.key).locator(composer).click();
   await expect(slot(page, first.key).locator(composer)).toHaveValue("A draft from the first page");
   await page.setViewportSize({ width: 390, height: 844 });
-  const drawer = page.getByRole("banner").getByRole("button", { name: /^Sessions/ });
+  const drawer = page.getByRole("banner").getByRole("button", { name: /^Chats/ });
   await expect(slot(page, first.key)).toBeVisible();
   await expect(
     slot(page, first.key).locator('[data-testid="dock"][data-position="bottom"]'),
@@ -240,7 +240,7 @@ test.describe("touch app controls", () => {
     await page.goto("/apps");
     const models = "system_agent/models";
     await page.locator(`[data-app="${models}"] > button`).first().tap();
-    const drawer = page.getByRole("banner").getByRole("button", { name: /^Sessions/ });
+    const drawer = page.getByRole("banner").getByRole("button", { name: /^Chats/ });
     await drawer.tap();
     const row = apps(page)
       .getByRole("listitem")

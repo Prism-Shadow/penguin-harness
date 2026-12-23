@@ -365,7 +365,7 @@ export function AppSidebar() {
 
 菜单项里可点击的那一行。它默认渲染为按钮；要跳转页面，通过 `render` 传入 `Link` 或 `a`，并给当前页对应的项设置 `isActive`。
 
-当前项是一层柔和的底色（侧边栏文字色的 14%），悬停是同一颜色的 4%。给它的 `SidebarMenu` 加上 `indicator="soft"`，底色会在行间滑动。密集的列表用 `size="compact"`，正文字号、行高 26px。
+当前项是一层柔和的底色（侧边栏文字色的 14%），悬停是同一颜色的 4%。给它的 `SidebarMenu` 加上 `indicator="soft"`，底色会在行间滑动。密集的列表用 `size="compact"`，正文字号、行高 26px。在触屏上，每一行和行上的按钮都是 40px 高。
 
 ```tsx showLineNumbers
 <SidebarMenuButton render={<a href="#" />} isActive>

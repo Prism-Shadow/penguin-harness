@@ -161,7 +161,7 @@ export function GroupBlock({
       className={cn(
         // A right-click where there is no menu selects no word of the heading either.
         "select-none",
-        menu !== undefined && ["max-md:pe-7 md:pe-1", ROW_MENU_MARK],
+        menu !== undefined && ["max-md:pe-7 md:pe-1 pointer-coarse:pe-10", ROW_MENU_MARK],
       )}
     />
   );
@@ -219,7 +219,7 @@ export function GroupBlock({
       open={open}
       onOpenChange={() => onToggle()}
       // Clear of the list's heading, which sticks over the top of the scroller.
-      className="scroll-mt-8"
+      className="scroll-mt-8 pointer-coarse:scroll-mt-11"
     >
       <SidebarGroup data-session-group="" className="relative p-0 pt-0.5">
         {dropEdge !== null && (
@@ -255,7 +255,7 @@ export function GroupBlock({
         <CollapsibleContent>
           <HeadCut of="rows">
             {/* Clear of both pinned headings when the keyboard goes up to a row under them. */}
-            <SidebarGroupContent className="pt-0.5 [&_button]:scroll-mt-15">
+            <SidebarGroupContent className="pt-0.5 [&_button]:scroll-mt-15 pointer-coarse:[&_button]:scroll-mt-22">
               <GroupRows>{children}</GroupRows>
             </SidebarGroupContent>
           </HeadCut>

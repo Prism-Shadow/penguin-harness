@@ -261,7 +261,7 @@ function AppsGroup({
       {/* No side padding of its own: its label and rows line up with the session list's
           headings and rows below, on the scroller's own inset. */}
       <SidebarGroup className="px-0 py-1">
-        <div className="flex h-8 min-w-0 items-center gap-1">
+        <div className="flex h-8 min-w-0 items-center gap-1 pointer-coarse:h-10">
           {/* The label and the search field trade places in one spot, cross-fading. */}
           <CrossFade
             swapKey={searching}
@@ -271,7 +271,7 @@ function AppsGroup({
             {searching ? (
               <SearchInput
                 autoFocus
-                className="h-7 min-w-0 flex-1"
+                className="h-7 min-w-0 flex-1 pointer-coarse:h-10"
                 aria-label={S.sidebarApps.search}
                 placeholder={S.sidebarApps.search}
                 value={query}
@@ -442,7 +442,10 @@ function AppMenuRow({
       size="compact"
       isActive={active}
       // Room for the ×, the speaker and "more" (the kit's own padding fits one action).
-      className={cn(audio !== null ? "pr-19" : "pr-13", ROW_MENU_MARK)}
+      className={cn(
+        audio !== null ? "pr-19 pointer-coarse:pr-30" : "pr-13 pointer-coarse:pr-20",
+        ROW_MENU_MARK,
+      )}
       data-app-row={row.key}
       aria-current={active ? "page" : undefined}
       {...(name !== row.title ? { "aria-label": name } : {})}
@@ -499,7 +502,7 @@ function AppMenuRow({
                 <SidebarMenuAction
                   data-audio={audio}
                   aria-label={audioLabel}
-                  className="right-13"
+                  className="right-13 pointer-coarse:right-20"
                   onClick={onToggleAudio}
                 />
               }
@@ -510,7 +513,7 @@ function AppMenuRow({
           </Tooltip>
         )}
         {/* As a browser tab: "more" on hover, then the × at the end, always there. */}
-        <RowActionsMenu getItems={getMenu} className="right-7" />
+        <RowActionsMenu getItems={getMenu} className="right-7 pointer-coarse:right-10" />
         <Tooltip>
           <TooltipTrigger
             render={<SidebarMenuAction aria-label={S.common.close} onClick={onClose} />}

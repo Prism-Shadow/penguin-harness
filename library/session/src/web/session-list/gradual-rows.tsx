@@ -102,10 +102,12 @@ export function GradualRows({
     <div
       ref={box}
       data-session-rows
-      // A compact row's 6.5 units and the half unit between two of them. Not an intrinsic size:
+      // The rows and the half unit between two of them. Not an intrinsic size:
       // Chromium does not lay a skipped box out again when only that changes, so a list that grew
       // out of view would push the ones below it on the way back into view.
-      style={{ minBlockSize: `calc(var(--spacing) * ${order.length * 7 - 0.5})` }}
+      style={{
+        minBlockSize: `calc(var(--sidebar-row) * ${order.length} + var(--spacing) * ${(order.length - 1) / 2})`,
+      }}
       // The margin leaves room for a focused row's ring.
       className="[content-visibility:auto] [overflow-clip-margin:--spacing(1)]"
     >
@@ -132,5 +134,5 @@ export function useDrawn(): { drawn: boolean; waited: boolean } {
 
 /** The place of a row that is not drawn yet: a compact row's height. */
 export function WaitingRow({ ref }: { ref?: Ref<HTMLLIElement> | undefined }) {
-  return <SidebarMenuItem ref={ref} aria-hidden data-row-waiting className="h-6.5" />;
+  return <SidebarMenuItem ref={ref} aria-hidden data-row-waiting className="h-(--sidebar-row)" />;
 }

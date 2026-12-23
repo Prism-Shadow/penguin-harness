@@ -21,6 +21,8 @@
  * - No row changes its place for a start, and none moves at all while the pointer is on the list: with
  *   the folders or the Agents as groups, during a drag, and with a modifier key pressed.
  * - The phone's drawer opens without a hint over the rows.
+ * - Under a finger, on a phone and on a tablet, every row and button of the list is 40 px, none over
+ *   another, and a row's menu button shows without a hover.
  * - A conversation keeps its place while it runs, and no row changes place under the pointer: what
  *   has risen or come meanwhile shows once the pointer has left the sidebar, and what was archived
  *   elsewhere goes then. The search finds a conversation that still waits.
@@ -403,6 +405,60 @@ test("the phone's drawer opens without a hint over its rows", async ({ page }) =
   await page.waitForTimeout(900);
   await expect(page.locator('[data-slot="tooltip-content"]')).toHaveCount(0);
 });
+
+for (const [name, width, height] of [
+  ["a phone", 390, 844],
+  ["a tablet", 1180, 820],
+])
+  test.describe(`under a finger, on ${name}`, () => {
+    test.use({ hasTouch: true, viewport: { width, height } });
+
+    test("each row and each button of the list has 40 px of its own", async ({ page }) => {
+      await login(page.request, U, P);
+      await setAccountPrefs(page.request, { lang: "zh", textSize: "m" });
+      await page.goto(`${BASE}/chat`);
+      if (width < 768) await page.getByRole("button", { name: /^对话/ }).tap();
+      const list = page.locator('[data-sidebar="content"]').filter({ visible: true });
+      const rows = list.locator('[data-testid="session-row"]');
+      await expect(rows).toHaveCount(FIRST_PAGE + 6);
+      const controls = () =>
+        list.evaluate((el) =>
+          [...el.querySelectorAll("button")]
+            .filter((b) => b.checkVisibility({ opacityProperty: true, visibilityProperty: true }))
+            .map((b) => {
+              const { x, y, right, bottom } = b.getBoundingClientRect();
+              const row = b.closest("li") ?? b.parentElement;
+              return {
+                name: b.getAttribute("aria-label") ?? b.textContent,
+                action: b.dataset.sidebar === "menu-action",
+                row: [...el.querySelectorAll("li, div")].indexOf(row),
+                box: [x, y, right, bottom],
+              };
+            }),
+        );
+      const shown = await controls();
+      // Every conversation offers its menu without a hover.
+      expect(shown.filter((c) => c.action).length).toBeGreaterThanOrEqual(FIRST_PAGE + 6);
+      const short = shown.filter(({ box: [x, y, r, b] }) => r - x < 39.9 || b - y < 39.9);
+      expect(short, "smaller than a finger").toEqual([]);
+      // A button lies on its own row and beside the row's other buttons.
+      const actions = shown.filter((c) => c.action);
+      const over = actions.flatMap((a, i) =>
+        actions.slice(i + 1).filter((b) => {
+          const [ax, ay, ar, ab] = a.box;
+          const [bx, by, br, bb] = b.box;
+          return ax < br - 0.1 && bx < ar - 0.1 && ay < bb - 0.1 && by < ab - 0.1;
+        }),
+      );
+      expect(over, "over another button").toEqual([]);
+      // The rows a long list draws later hold the place they will take.
+      const box = list.locator("[data-session-rows]").first();
+      const tall = () =>
+        box.evaluate((el) => [el.offsetHeight, parseFloat(getComputedStyle(el).minBlockSize)]);
+      const [height0, reserved] = await tall();
+      expect(Math.abs(height0 - reserved)).toBeLessThan(1);
+    });
+  });
 
 /** Opens a conversation the way a link or another part of the app does: not from the list. */
 const openElsewhere = (page, sessionId) =>

@@ -39,7 +39,7 @@ export const LIST_HEAD_STICKY = `sticky top-0 z-sticky-head -mx-2 bg-sidebar px-
  * A group's row sticking: under the section heading (`h-8`), bled past the scroller's side padding
  * (2) for the same full-width rule.
  */
-export const GROUP_HEAD_STICKY = `sticky top-8 z-sticky -mx-2 bg-sidebar px-2 ${EDGE}`;
+export const GROUP_HEAD_STICKY = `sticky top-8 pointer-coarse:top-11 z-sticky -mx-2 bg-sidebar px-2 ${EDGE}`;
 
 /**
  * What passes under a pinned head, in a `data-session-group`: the group's conversations (`rows`)
