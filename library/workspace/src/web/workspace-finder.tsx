@@ -2018,9 +2018,10 @@ export function WorkspaceFinder({
             )}
           </SheetContent>
         </Sheet>
-        {/* The key map reaches the footer's buttons too, so F5 from Choose refreshes rather
+        {/* Its panes run to the edges, so a hairline ends them here; every other dialog has none.
+            The key map reaches the footer's buttons too, so F5 from Choose refreshes rather
             than reloading the app. */}
-        <DialogFooter onKeyDown={onKeyDown} className="m-0 rounded-none sm:rounded-b-xl">
+        <DialogFooter onKeyDown={onKeyDown} className="m-0 border-t px-4 py-3">
           {/* The host's "no folder" choice; the folder a temporary Workspace would get is its
               tooltip. */}
           {clear !== null &&

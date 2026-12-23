@@ -43,6 +43,7 @@ import { discardUnsaved, useFormDraft, useGuardedClose } from "@prismshadow/peng
 import {
   Button,
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -406,12 +407,7 @@ function CreateAgentForm({
           </DialogHeader>
           {/* The fields scroll between the fixed header and footer, so Create stays on screen when
               an error or a picked directory makes the form taller than the window. */}
-          <div
-            role="region"
-            tabIndex={0}
-            aria-label={S.agent.createTitle}
-            className="scroll-fade-y -mx-4 min-h-0 flex-1 overflow-y-auto px-4 py-1 [--scroll-fade-size:--spacing(8)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
-          >
+          <DialogBody>
             <FieldGroup className="gap-4">
               {/* Where the Agent is created, first: everything below is read from that server. Only
                   once there is a machine to pick. */}
@@ -612,7 +608,7 @@ function CreateAgentForm({
                 )}
               </Field>
             </FieldGroup>
-          </div>
+          </DialogBody>
           <DialogFooter>
             <Button variant="outline" onClick={requestClose}>
               {S.common.cancel}

@@ -231,8 +231,10 @@ describe("PluginBatchInstallModal", () => {
     expect(modal.textContent).toContain("Required by @acme/alpha, @acme/gamma");
 
     const alphaButtons = Array.from(modal.querySelectorAll("button")).filter(
-      (b) => b.textContent === "@acme/alpha",
+      (b) => (b.getAttribute("aria-label") ?? b.textContent) === "@acme/alpha",
     );
+    // The row leads with the package's own name: what a narrow panel cuts is the scope after it.
+    expect(alphaButtons[0]!.textContent).toBe("alpha @acme");
     expect(alphaButtons.length).toBeGreaterThanOrEqual(2);
     await click(alphaButtons[0]!);
     expect(onOpenPlugin).toHaveBeenCalledTimes(1);

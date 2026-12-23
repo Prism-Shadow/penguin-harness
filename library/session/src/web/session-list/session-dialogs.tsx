@@ -107,7 +107,7 @@ export function RenameSessionDialog(props: {
             {error ? <FieldError>{error}</FieldError> : null}
           </Field>
           {/* A submit button inside the form: Enter in the field saves, as Save does. */}
-          <DialogFooter className="mt-6">
+          <DialogFooter className="mt-4">
             <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>
               {S.common.cancel}
             </Button>

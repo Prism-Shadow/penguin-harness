@@ -1207,7 +1207,7 @@ export function PluginDetailModal({
           {...extras}
         />
         {footer !== null && (
-          <SheetFooter className="flex-row flex-wrap justify-end border-t">{footer}</SheetFooter>
+          <SheetFooter className="flex-row flex-wrap justify-end">{footer}</SheetFooter>
         )}
       </SheetContent>
     </Sheet>

@@ -72,7 +72,7 @@ function RenameWorkspaceDialog(props: {
             />
             <FieldDescription>{S.chat.renameWorkspaceHint}</FieldDescription>
           </Field>
-          <DialogFooter className="mt-6">
+          <DialogFooter className="mt-4">
             <Button type="button" variant="outline" onClick={requestClose}>
               {S.common.cancel}
             </Button>

@@ -960,7 +960,7 @@ export function PagedDialog<K extends string>({
         // not on its own section list (Shift+Tab reaches the list); a page with no control yet
         // (still loading) starts on the page's scroll region.
         initialFocus={() => resolvePageFocus(paneRef.current, focusWatchRef)}
-        className="flex h-[calc(100svh-2rem)] flex-col gap-0 overflow-hidden p-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:h-[min(44rem,calc(100svh-2rem))] sm:max-w-4xl md:flex-row"
+        className="flex h-[calc(100svh-2rem)] flex-col gap-0 overflow-hidden p-0 [--dialog-pad:--spacing(4)] [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:h-[min(44rem,calc(100svh-2rem))] sm:max-w-4xl md:flex-row"
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>
         {/* The rail's box: at phone width it ends short of the dialog's ×, so the strip inside it
@@ -1043,7 +1043,7 @@ export function PagedDialog<K extends string>({
           <div
             ref={setActionsRow}
             data-slot="paged-dialog-actions"
-            className="shrink-0 border-t px-4 py-3 empty:hidden sm:px-6"
+            className="shrink-0 px-4 pt-2 pb-4 empty:hidden sm:px-6 sm:pb-6"
           />
         </div>
       </DialogContent>

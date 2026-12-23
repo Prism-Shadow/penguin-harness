@@ -399,7 +399,7 @@ function CreateUserForm({ onClose, onDone }: { onClose: () => void; onDone: () =
             )}
           </FieldGroup>
           {/* A submit button inside the form: Enter in a field creates, as Create does. */}
-          <DialogFooter className="mt-6">
+          <DialogFooter className="mt-4">
             <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>
               {S.common.cancel}
             </Button>
@@ -492,7 +492,7 @@ function ResetPasswordForm({ user, onClose }: { user: UserInfo; onClose: () => v
               )}
             </FormField>
           </FieldGroup>
-          <DialogFooter className="mt-6">
+          <DialogFooter className="mt-4">
             <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>
               {S.common.cancel}
             </Button>

@@ -171,7 +171,7 @@ function ChangePasswordForm({
             />
           </FieldGroup>
           {/* A submit button inside the form: Enter in a field saves, as Save does. */}
-          <DialogFooter className="mt-6">
+          <DialogFooter className="mt-4">
             <Button
               type="button"
               size="sm"
