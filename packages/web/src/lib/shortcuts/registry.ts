@@ -62,6 +62,22 @@ export const SHORTCUT_COMMANDS: readonly ShortcutCommand[] = [
     // On macOS ⇧⌘F is Firefox's full screen.
     defaults: { default: "Mod+Shift+KeyF" },
   },
+  // The answers to a waiting approval, from wherever the focus is; a modifier keeps typed words
+  // from answering. On macOS ⌘Y is the browser's history, ⇧⌘N its private window, ⌥⌘N the new
+  // chat, ⌃⇧N extends a selection by a line and ⌃⌥ is VoiceOver's: ⌃⌘ is what is left. Elsewhere
+  // Alt alone types nothing, and Ctrl+Y and Ctrl+N are redo and a new window.
+  {
+    id: "approval.allow",
+    scope: "global",
+    group: "general",
+    defaults: { default: "Alt+KeyY", mac: "Mod+Ctrl+KeyY" },
+  },
+  {
+    id: "approval.deny",
+    scope: "global",
+    group: "general",
+    defaults: { default: "Alt+KeyN", mac: "Mod+Ctrl+KeyN" },
+  },
   {
     id: "undo",
     scope: "global",

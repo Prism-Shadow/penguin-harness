@@ -34,6 +34,8 @@ export type CommandId =
   | "find.open"
   | "find.all"
   | "undo"
+  | "approval.allow"
+  | "approval.deny"
   | "sidebar.toggle"
   | "dock.toggleRight"
   | "dock.toggleBottom"

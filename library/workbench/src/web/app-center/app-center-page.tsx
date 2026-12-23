@@ -119,8 +119,8 @@ import {
 } from "lucide-react";
 import {
   APP_CENTER_PATH,
-  WINDOW_PARAM,
   S,
+  WINDOW_PARAM,
   agentSettingsPath,
   appWindowPath,
   chordOf,
@@ -129,9 +129,11 @@ import {
   localizedText,
   offerUndo,
   openFullPage,
+  pageSessionId,
   panelHost,
   returnToHostEntry,
   serializeChord,
+  sessionAppPair,
   takeListedShortcuts,
   toastApiError,
   useAgentAvatarSrc,
@@ -191,6 +193,7 @@ import {
   type LocatedShortcut,
 } from "./arrangement";
 import { BuildErrorDialog } from "./build-error-dialog";
+import { DockedAppStatus } from "./docked-app-status";
 import { FolderNameDialog } from "./folder-name-dialog";
 import { FolderPanel } from "./folder-panel";
 import { NewFolderDialog } from "./new-folder-dialog";
@@ -319,6 +322,7 @@ export function AppCenterPage() {
   const { locale } = useLocale();
   const navigate = useNavigate();
   const workspace = usePageWorkspace();
+  const pair = workspace && sessionAppPair(workspace.layout);
   const docked = workspace != null && panelHost(workspace.layout) !== null;
   const coarse = useCoarsePointer();
   const gridRoot = useRef<HTMLDivElement>(null);
@@ -905,6 +909,27 @@ export function AppCenterPage() {
       }}
     />
   );
+
+  // In a conversation's panel an app's tab is the app's alone: until its window is up (after a
+  // reload the list comes first) the tab says that it opens, or that there is no such app.
+  if (
+    openKey !== null &&
+    !windowShown &&
+    error === null &&
+    workspace &&
+    pair?.app.kind === "window"
+  ) {
+    const machine = machines.find((m) => openKey.startsWith(m.machineId + ":"));
+    const asking = machine
+      ? machine.state === "loading"
+      : isRemoteAppKey(openKey) && awaitedApp(openKey);
+    return (
+      <DockedAppStatus
+        gone={grid !== null && windowApp === null && !asking}
+        onAppCenter={() => workspace.openAppCenterBesideSession(pageSessionId(pair.session))}
+      />
+    );
+  }
 
   return (
     <WindowStack className="h-full">

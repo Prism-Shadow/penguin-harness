@@ -490,6 +490,8 @@ export const en: Strings = {
       "find.open": "Find in page",
       "find.all": "Find in all areas",
       undo: "Undo the last action",
+      "approval.allow": "Allow the waiting step",
+      "approval.deny": "Deny the waiting step",
       "sidebar.toggle": "Show or hide the sidebar",
       "dock.toggleRight": "Show or hide the right sidebar",
       "dock.toggleBottom": "Show or hide the bottom panel",
@@ -543,6 +545,7 @@ export const en: Strings = {
     newShell: "New terminal",
     /** The terminal panel with no shell open yet, above its New terminal button. */
     noShells: "No terminal open yet",
+    shellEnded: "The terminal that was open here has ended",
     /** The terminal panel's name: its dock tab, its "+" menu row, picker row and launcher entry. */
     shellEntry: "Terminal",
     /** The terminal panel's strip of shells, for assistive technology. */
@@ -766,6 +769,8 @@ export const en: Strings = {
       "find.open": "Find text in the area you are working in.",
       "find.all": "Find text in every area of the page at once.",
       undo: "Works while a notice with Undo is showing.",
+      "approval.allow": "Answers the approval whose buttons show the keys, even while you type.",
+      "approval.deny": "Answers the approval whose buttons show the keys, even while you type.",
     } as Partial<Record<string, string>>,
     open: "Open",
     chatCard: "Chats",
@@ -1555,6 +1560,7 @@ export const en: Strings = {
     title: "App Center",
     loading: "Loading…",
     emptyTitle: "The App Center is empty",
+    appGone: "This app is not in the App Center now. It may have been removed or hidden.",
     empty:
       "A workbench is a page an Agent hosts beside the chat. The ones your Agents create appear here.",
     /** A tile whose current files failed to load: it still opens, and its menu shows the error. */
@@ -5215,6 +5221,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     sessionScheduled: "Has a scheduled task still to fire",
     /** The tool row's marker for the ONE call whose work went to the background — launched with `run_in_background`, or moved there by the user — rather than for a count. Plain words in the row's muted face: no brackets. */
     backgroundCall: "Background",
+    /** On a command's row, when it did not end with 0. */
+    exitCode: (code: string) => `Exit code ${code}`,
     /** The tool row's inline text action, shown while the call is executing (also its accessible name). */
     sendToBackground: "Send to background",
     /** Its tooltip: what the click does to the call and to the conversation. */
@@ -5309,11 +5317,12 @@ Example: Optimize the current app's interface so complete beginners with no tech
     approvalPolicyReason: ["Confirmation required by command-policy rule ", ""] as [string, string],
     approvalPolicyReasonHint:
       "This rule of the Project's command policy asks a person every time, whatever the approval mode. Change it on the security page of the Project settings.",
-    decisionAllow: "Approved",
-    decisionDeny: "Denied",
-    decisionManual: "manual",
-    decisionAuto: "auto",
-    decisionPolicy: "policy",
+    /** What was decided about a tool call, and by whom where that is known. */
+    approved: "Approved",
+    approvedByYou: "Approved by you",
+    denied: "Denied",
+    deniedByYou: "Denied by you",
+    deniedByRule: "Denied by a rule",
     thinking: "Thinking",
     subagent: "Subagent",
     subagentRunning: "Running",
@@ -5828,6 +5837,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
     workRetryStep: (n: number) => `Retry #${n}`,
     workElapsed: "Activity time",
     workGroupSteps: (n: number) => `${n} ${n === 1 ? "step" : "steps"}`,
+    /** A run whose every step failed, one that was refused aside. */
+    workStepsFailed: "Failed",
+    /** Beside the step count: how many of the steps failed and were refused; nothing for none. */
+    workGroupUndone: (failed: number, denied: number) =>
+      [failed && `${failed} failed`, denied && `${denied} denied`].filter(Boolean).join(", "),
     approvalWaiting: "awaiting approval",
     copyCode: "Copy code",
     copyReply: "Copy reply",
@@ -6482,7 +6496,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     empty: "Empty directory",
     previewUnsupported: "Preview not supported for this type; download instead",
     /** A file that was there when its row was drawn, and is not when it is opened. */
-    previewMissing: "This file no longer exists",
+    previewGone: "This file is no longer here. It may have been moved or deleted.",
     previewUnplayable: "The browser can't play this file; download instead",
     uploadedCount: (n: number): string => (n === 1 ? "1 file uploaded" : `${n} files uploaded`),
     uploading: (done: number, total: number): string => `Uploading ${done}/${total}…`,
