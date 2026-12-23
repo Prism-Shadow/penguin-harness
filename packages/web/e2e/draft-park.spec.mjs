@@ -126,9 +126,9 @@ test("what is set in New chat stays over a visit to a conversation", async ({ pa
   await box.locator("textarea").fill("/agent-initialization");
   await page.getByRole("option", { name: /^\/agent-initialization/ }).click();
   await expect(box.locator("textarea")).toHaveValue("");
-  await box
-    .locator('input[type="file"]')
-    .first()
+  // The input behind "Add images", which stands beside the box.
+  await pane
+    .locator('input[type="file"][accept="image/*"]:not([data-slot="composer"] *)')
     .setInputFiles({ name: "chart.png", mimeType: "image/png", buffer: PNG });
 
   const allThere = async () => {
