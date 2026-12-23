@@ -176,9 +176,14 @@ describe("a page's overlays", () => {
   describe.each(Object.entries(STAYS))("a %s", (_name, [slot, make]) => {
     it("goes with its page and is there again with its words and its caret", async () => {
       const asked = vi.fn()
-      await draw(make(asked))
+      const opener = <button id="opener">Rename</button>
+      await draw(<>{opener}{null}</>)
+      act(() => document.getElementById("opener")!.focus())
+      await draw(<>{opener}{make(asked)}</>)
       const field = document.getElementById("name") as HTMLInputElement
       expect(layer()!.contains(popup(slot))).toBe(true)
+      const before = host.getAttribute("aria-hidden")
+      expect(before).toBe(slot === "floating-panel-content" ? null : "true")
       act(() => {
         field.focus()
         field.value = "Blue harbour, east"
@@ -210,8 +215,13 @@ describe("a page's overlays", () => {
       expect(popup(slot)!.hasAttribute("data-open")).toBe(true)
       expect(document.activeElement).toBe(field)
       expect([field.value, field.selectionStart, field.selectionEnd]).toEqual(["Blue harbour, east", 5, 7])
+      // A modal one holds the rest of the window again.
+      await vi.waitFor(() => expect(host.getAttribute("aria-hidden")).toBe(before))
       await press("Escape")
       expect(asked).toHaveBeenCalledOnce()
+      // Closed, it gives the keyboard back to what opened it, as if the page had never been left.
+      await draw(<>{opener}{null}</>)
+      await vi.waitFor(() => expect(document.activeElement?.id).toBe("opener"))
     })
   })
 

@@ -131,8 +131,9 @@ const PageContext = React.createContext<PageOverlays | null>(null)
 /** In a page's overlay: what opens there hangs in that overlay, and goes with it. */
 const InOverlay = React.createContext(false)
 type FocusProps = { initialFocus?: unknown; finalFocus?: unknown }
-/** What the popup of a dialog is told about the focus while its page is not at work. */
-const FocusContext = React.createContext<FocusProps | undefined>(undefined)
+/** What the popup of a dialog is told about the focus once its page was left. */
+type Told = FocusProps & { opener?: () => HTMLElement | true }
+const FocusContext = React.createContext<Told>({})
 /** Out of sight it hands the focus to nobody. */
 const NO_RETURN: FocusProps = { finalFocus: false }
 /** One that was open before takes up its caret again, not its first field. */
@@ -229,31 +230,56 @@ export function staysWithPage<T>(root: T): T {
     React.useLayoutEffect(follow)
     // Out of sight its effects end, which gives back the scroll, the keyboard and Escape. Its popup
     // hears about the focus first, and until it is back at work.
-    const [focus, setFocus] = React.useState<FocusProps>()
+    const [focus, setFocus] = React.useState<Told>({})
     const told = React.useRef(focus)
     told.current = focus
+    // What had the focus as it opened, which it goes back to. The popup itself only knows what had it
+    // when the page came back.
+    const opener = React.useRef<Element | null>(null)
+    React.useLayoutEffect(() => {
+      if (!isOpen.current) opener.current = null
+      else if (page.place === "here") opener.current ??= document.activeElement
+    })
     React.useLayoutEffect(() => {
       if (place !== "here") {
-        if (!told.current) setFocus(kept.current && page.hasCaret ? NO_FOCUS : NO_RETURN)
+        if (told.current.finalFocus !== false)
+          setFocus(kept.current && page.hasCaret ? NO_FOCUS : NO_RETURN)
         return
       }
-      if (!told.current) return
+      if (told.current.finalFocus !== false) return
       // After the popup's own effects are back.
       queueMicrotask(() => {
         page.finishEntrances()
         if (told.current === NO_FOCUS && isOpen.current) page.takeBack(modal)
-        setFocus(undefined)
+        setWaking(3)
       })
     }, [place, isOpen, page, modal])
-    // A hidden tree doesn't hear its own store, and would come back as it went. One that is opened
+    // A store's change is lost on a tree that is hidden, and the popup is taken out of its root's store
+    // and put back while it is: the root finds it in its next render and passes it on in the one after,
+    // which starts the focus trap again. Then the popup may think of the focus itself.
+    const [waking, setWaking] = React.useState(0)
+    React.useLayoutEffect(() => {
+      if (!waking) return
+      if (waking > 1) return setWaking(waking - 1)
+      queueMicrotask(() => {
+        setWaking(0)
+        const { current: from } = opener
+        if (page.place === "here")
+          setFocus(
+            kept.current
+              ? { opener: () => (from instanceof HTMLElement && from.isConnected ? from : true) }
+              : {}
+          )
+      })
+    }, [waking, page])
+    // A hidden tree doesn't hear its own store, and would come back as it went. One that was opened
     // or closed meanwhile starts again, and is open, or gone, from the first frame on.
-    const hidden = place === "away" && !!focus
-    const unseen = hidden ? isOpen.current : null
-    const [was, setWas] = React.useState(unseen)
+    const hidden = place === "away" && focus.finalFocus === false
+    const [went, setWent] = React.useState<boolean | null>(null)
     const [round, setRound] = React.useState(0)
-    if (was !== unseen) {
-      setWas(unseen)
-      if (was !== null && unseen !== null) setRound(round + 1)
+    if (hidden !== (went !== null)) {
+      setWent(hidden ? isOpen.current : null)
+      if (!hidden && went !== isOpen.current) setRound(round + 1)
     }
     const { onOpenChangeComplete } = props
     const toldOf = React.useRef(0)
@@ -294,7 +320,8 @@ export function staysWithPage<T>(root: T): T {
 export function popupOfPage<T>(popup: T): T {
   const Popup = popup as Part<FocusProps>
   function PopupOfPage(props: FocusProps) {
-    return <Popup {...props} {...React.useContext(FocusContext)} />
+    const { opener, ...focus } = React.useContext(FocusContext)
+    return <Popup {...props} {...focus} {...(opener && !("finalFocus" in props) && { finalFocus: opener })} />
   }
   return PopupOfPage as T
 }
