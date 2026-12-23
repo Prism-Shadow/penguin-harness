@@ -80,6 +80,7 @@ import {
   pushMessage,
   pushMessages,
   seedHistoryWindow,
+  forgetLocalDecision,
   registerLocalDecision,
   type BodyLoad,
   type ChatItem,
@@ -293,6 +294,8 @@ export interface StreamController {
   handleServer: (ev: ServerEvent, eventId?: string | null) => void;
   /** Register that this end clicked an approval ("manual" label, persists across resync rebuilds). */
   markLocalDecision: (toolCallId: string) => void;
+  /** The answer marked by `markLocalDecision` did not count. */
+  forgetLocalDecision: (origin: readonly string[], toolCallId: string) => void;
   /** Remove a pending approval by its composite key (optimistic update; also removed as a fallback when the event arrives). */
   resolveApproval: (key: string) => void;
   dispose: () => void;
@@ -1386,6 +1389,10 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     },
     markLocalDecision: (toolCallId) => {
       registerLocalDecision(model, toolCallId);
+    },
+    forgetLocalDecision: (origin, toolCallId) => {
+      forgetLocalDecision(model, origin, toolCallId);
+      deps.onModelChange();
     },
     resolveApproval: (key) => {
       const entry = pending.get(key);
