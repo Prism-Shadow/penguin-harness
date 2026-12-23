@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `organization`
+- **PR:** [#2456](https://github.com/Prism-Shadow/penguin-harness/pull/2456)
 
 [中文版](2026-12-23-org-ticket-headings.zh.md)
 
