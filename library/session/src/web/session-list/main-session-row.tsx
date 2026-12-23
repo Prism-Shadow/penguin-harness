@@ -25,7 +25,7 @@ import {
   type DragEvent as ReactDragEvent,
   type Ref,
 } from "react";
-import { AlarmClockIcon, CircleCheckIcon, PinIcon, SendIcon } from "kubai-icons-react/line";
+import { AlarmClockIcon, MessageSquareDotIcon, PinIcon, SendIcon } from "kubai-icons-react/line";
 import {
   ContextMenuTrigger,
   MotionItem,
@@ -84,7 +84,7 @@ function GlyphMark({ glyph }: { glyph: RowGlyph }) {
     case "background":
       return <WorkMark kind={glyph.kind} />;
     case "unread":
-      return <LineIcon icon={CircleCheckIcon} box={14} className="text-info" />;
+      return <LineIcon icon={MessageSquareDotIcon} box={14} className="text-info" />;
     case "scheduled":
       return <LineIcon icon={AlarmClockIcon} box={14} className="text-muted-foreground" />;
     case "relay":
@@ -101,8 +101,9 @@ function GlyphMark({ glyph }: { glyph: RowGlyph }) {
  * button's cut-title hint never reads it as the title), or nothing. One mark turning into another
  * (running, then an unread reply) cross-fades in place. It stays on screen while the row is
  * hovered, so its tooltip can say what it means: the "more" button stands in the box before it
- * (MARKED_ACTION). A row with no mark keeps the box empty for the "more" button, except on a
- * phone, where the button keeps its own gutter and an empty box would only cost the title room.
+ * (MARKED_ACTION). A row with no mark keeps the box empty for the "more" button, except on a phone
+ * and under a finger, where the button keeps its own gutter and an empty box would only cost the
+ * title room.
  */
 function TrailingGlyph({ glyph }: { glyph: RowGlyph | null }) {
   const label = glyph === null ? "" : glyphLabel(glyph);
@@ -112,7 +113,7 @@ function TrailingGlyph({ glyph }: { glyph: RowGlyph | null }) {
       {...(glyph === null ? { "aria-hidden": true } : { "data-glyph": glyph.kind })}
       className={cn(
         "flex w-5 shrink-0 items-center justify-center",
-        glyph === null && "max-md:hidden",
+        glyph === null && "max-md:hidden pointer-coarse:hidden",
       )}
     >
       <CrossFade
@@ -145,7 +146,7 @@ function TrailingGlyph({ glyph }: { glyph: RowGlyph | null }) {
  * `md` up, so the title never moves when the button shows. On a phone it keeps the kit's place,
  * after the mark, in the row's gutter.
  */
-const MARKED_ACTION = "md:right-8";
+const MARKED_ACTION = "md:right-8 pointer-coarse:right-0";
 
 export const SidebarSessionRow = memo(function SidebarSessionRow({
   ref,
@@ -290,7 +291,7 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
                 // From `md` up the "more" button takes a box inside the row (the empty end box, or
                 // the one before the mark), so the row keeps no gutter for it; on a phone it always
                 // shows, so the row keeps a gutter for it and the mark stands just before it.
-                className={cn("max-md:pe-7 md:pe-1", ROW_MENU_MARK)}
+                className={cn("max-md:pe-7 md:pe-1 pointer-coarse:pe-10", ROW_MENU_MARK)}
               />
             }
           >
@@ -309,7 +310,9 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
               {title}
             </span>
             {/* The "more" button's box, kept on a row with a mark (MARKED_ACTION). */}
-            {glyph !== null && <span aria-hidden className="w-5 shrink-0 max-md:hidden" />}
+            {glyph !== null && (
+              <span aria-hidden className="w-5 shrink-0 max-md:hidden pointer-coarse:hidden" />
+            )}
             <TrailingGlyph glyph={glyph} />
           </ContextMenuTrigger>
           <RowActionsMenu

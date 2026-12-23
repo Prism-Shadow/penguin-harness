@@ -418,16 +418,13 @@ test("a panel is not brought by a narrower window, nor by deleting the conversat
 
   const here = async () => {
     await page.getByRole("alertdialog").getByRole("button", { name: "删除", exact: true }).click();
-    await expect(kept).toBeVisible();
   };
-  // Deleted in another window, its page stays and says so (deleted-chat.spec.mjs).
-  const elsewhere = async () => {
-    await page.request.delete(`${BASE}/api/sessions/${third}`);
-    await expect(pane(page, third).getByText("这个对话已被删除")).toBeVisible();
-  };
-  for (const [gone, remove] of [
-    [plain, here],
-    [third, elsewhere],
+  const elsewhere = () => page.request.delete(`${BASE}/api/sessions/${third}`);
+  // Deleted elsewhere, a conversation stays on screen and says so, with the words not yet sent.
+  const saysSo = pane(page, third).getByText("这个对话已被删除");
+  for (const [gone, remove, next, shown] of [
+    [plain, here, panel, kept],
+    [third, elsewhere, third, saysSo],
   ]) {
     await row(page, gone).click();
     await expect(pane(page, gone)).toBeVisible();
@@ -437,8 +434,11 @@ test("a panel is not brought by a narrower window, nor by deleting the conversat
       await row(page, gone).click({ button: "right" });
       await page.getByRole("menuitem", { name: /^删除/ }).click();
     }
-    const frames = await during(page, remove);
-    expect(frames.at(-1).on).toBe(remove === here ? panel : third);
+    const frames = await during(page, async () => {
+      await remove();
+      await expect(shown).toBeVisible();
+    });
+    expect(frames.at(-1).on).toBe(next);
     expect([...new Set(frames.map(width))], "the sidebar").toEqual([width(wide)]);
   }
 });
@@ -458,8 +458,9 @@ test("a window being dragged changes the sidebar once each way", async ({ page }
       const step = Math.sign(to - from) * 20;
       for (let width = from; width !== to + step; width += step) {
         await page.setViewportSize({ width, height: HEIGHT });
-        // A hand's pace. A machine is past the widths without room before they count: 150 ms.
-        await page.waitForTimeout(40);
+        // As slow as a hand: the sidebar answers a width that lasts (WIDTH_LASTS_MS, 150), and the
+        // five without room for it would be over sooner.
+        await page.waitForTimeout(50);
       }
     });
   const [open] = await during(page, async () => {});

@@ -319,7 +319,7 @@ export function carry(before: Snapshot, edge: Edge): Carried {
         const taller = was.height - now.height;
         const words = el.matches(WORDS);
         // Its place in the layout stays the final one: what the box lacks or has over is margin.
-        const at: Path["at"] = (fold) => {
+        const at = (fold: number): ReturnType<Path["at"]> => {
           const wider = aside(was.width - now.width, fold);
           // An item of a row has its final words, which show as far as it has opened.
           if (words) return { clipPath: `inset(-4px ${-wider}px -4px -4px)` };
