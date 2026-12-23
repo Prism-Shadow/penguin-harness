@@ -70,6 +70,7 @@ import {
   TooltipContent,
   TooltipTrigger,
   toast,
+  useFieldReturnFocus,
   type RunStatus,
 } from "@prismshadow/penguin-kit";
 import { CheckIcon, ChevronRightIcon, PencilIcon, XIcon } from "lucide-react";
@@ -245,6 +246,7 @@ export function BudgetEditor({
 }) {
   const stored = fromStoredUsd(initial, currency);
   const [text, setText] = useState(stored);
+  useFieldReturnFocus();
   useUnsavedChanges(text.trim() !== stored.trim(), {
     scope: BUDGET_EDIT_SCOPE,
     discard: onCancel,

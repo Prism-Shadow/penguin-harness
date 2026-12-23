@@ -1,8 +1,8 @@
 /**
  * The plugin market's card, in the kit's parts, with exactly one action — the same one in both
  * layouts (market-action.ts): Install while it is installed nowhere, Open once an Agent carries it,
- * the step words while its server install runs, "Installed" (quiet words) for a running server
- * module that adds nothing to an Agent, a placeholder while this server has not said yet.
+ * the step words while it installs, its status as a mark where there is nothing to open (a running
+ * server module, an Agent out of reach), a placeholder while this server has not said yet.
  *
  * - `cover`: an upright `EntityCard` — the cover as its image media, the title (the card's
  *   opener, stretched over it), a two-line description, the version and the state badge on a
@@ -95,10 +95,10 @@ interface MarketPluginCardProps {
   /** The id behind the title, on its hover when it differs from the title. */
   detailsLabel: string;
   /**
-   * The one action: a button, a quiet word (`quiet`), or a placeholder (`"pending"`) while the
-   * row's state is not known yet.
+   * The one action: a button, its status in the button's place (`mark`), or a placeholder
+   * (`"pending"`) while the row's state is not known yet.
    */
-  action: MarketAction | { quiet: string } | "pending";
+  action: MarketAction | { mark: ReactNode } | "pending";
   /** The quiet line under the description: who uses it, an update, the machine. */
   meta?: string | undefined;
   /** Why this build cannot run all of it, on the meta line's hover. */
@@ -166,9 +166,9 @@ export function MarketPluginCard({
   const actions =
     action === "pending" ? (
       <Skeleton className="h-7 w-16 shrink-0 rounded-md" />
-    ) : "quiet" in action ? (
+    ) : "mark" in action ? (
       <span className="text-sm text-muted-foreground" data-market-action="installed">
-        {action.quiet}
+        {action.mark}
       </span>
     ) : (
       <MarketActionButton action={action} title={title} />

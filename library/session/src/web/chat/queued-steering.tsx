@@ -48,16 +48,19 @@ function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-/** What a row's text cannot show: its images and files, counted. */
-function attachmentCounts(p: { images: number; files: number }): string {
+/** What a row's text cannot show: its images, recordings and files, counted. */
+function attachmentCounts(p: { images: number; audio?: number; files: number }): string {
   const parts: string[] = [];
   if (p.images > 0) parts.push(S.chat.imagesInMessage(p.images));
+  if (p.audio) parts.push(S.chat.audioInMessage(p.audio));
   if (p.files > 0) parts.push(S.chat.filesInMessage(p.files));
   return parts.join(" · ");
 }
 
-/** One-line summary of a queued follow-up: its text, then image/file counts for what the text cannot show. */
-export function queuedSummary(p: { text: string; images: number; files: number }): string {
+/** One-line summary of a queued follow-up: its text, then what the text cannot show. */
+export function queuedSummary(
+  p: { text: string } & Parameters<typeof attachmentCounts>[0],
+): string {
   return [oneLine(p.text), attachmentCounts(p)].filter((part) => part !== "").join(" · ");
 }
 

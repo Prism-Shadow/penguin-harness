@@ -283,7 +283,17 @@ export function InstallGuide(props: InstallGuideProps) {
   const done = run.phase === "done";
   const failed = run.phase === "failed";
   const cancelled = run.phase === "cancelled";
-  const mark = done ? "done" : running || props.busy ? "running" : failed ? "failed" : null;
+  // A watched install says how it ended through the card: failed, or the plugin is there now. One
+  // cancelled from elsewhere is neither.
+  const ended = watching && !props.busy;
+  const status =
+    ended && props.failure != null
+      ? "failed"
+      : ended && props.server === "done"
+        ? "done"
+        : run.phase;
+  const mark =
+    status === "done" || status === "failed" ? status : running || props.busy ? "running" : null;
 
   // Mounted closed and opened on the next pass, so the kit's dialog plays its enter; closed, it
   // plays its exit and then tells the caller (`onClosed`).
@@ -317,6 +327,13 @@ export function InstallGuide(props: InstallGuideProps) {
     const held = props.server === "held" && !agentsAllowed;
     const askLocation = props.forAgents && agentsAllowed;
     const chosenTarget = props.targets.find((t) => t.key === chosen);
+    // Why the plugin's service is not running here, or that installing turns a built-in one on.
+    const serviceNote =
+      props.server === "enable"
+        ? flow.enableBody(props.title)
+        : props.server === "unavailable" || props.agentPackageAvailable === true
+          ? props.moduleStatus
+          : undefined;
     const installDisabled = props.forAgents
       ? !agentsAllowed ||
         // The server's part alone may be the install: every Agent may have it already.
@@ -330,7 +347,7 @@ export function InstallGuide(props: InstallGuideProps) {
         {...(needsServer ? { "aria-description": S.plugins.applyConfirmWarning(true) } : {})}
         onClick={start}
       >
-        {props.server === "enable" ? flow.enableNow : S.skills.install}
+        {S.skills.install}
       </Button>
     );
     body = (
@@ -398,10 +415,9 @@ export function InstallGuide(props: InstallGuideProps) {
           <p className="break-words text-muted-foreground">{asked ? flow.asked : flow.askBody}</p>
         )}
         {held && <p className="text-muted-foreground">{flow.adminOnly}</p>}
-        {props.moduleStatus !== undefined &&
-          (props.server === "unavailable" || props.agentPackageAvailable === true) && (
-            <p className="break-words text-muted-foreground">{props.moduleStatus}</p>
-          )}
+        {serviceNote !== undefined && (
+          <p className="break-words text-muted-foreground">{serviceNote}</p>
+        )}
         {askLocation && chosen !== null && props.disclosure?.([chosen])}
       </section>
     );
@@ -443,31 +459,43 @@ export function InstallGuide(props: InstallGuideProps) {
         })
       : run.steps;
     const states = watching ? watchedStates(plan, props) : run.states;
-    const amount = installAmount(props.progress);
+    const at =
+      run.phase === "running" || (watching && props.busy)
+        ? plan.findIndex((step) => states.get(step.key) === "current")
+        : -1;
+    // Only the download has an amount; its last report outlives it.
+    const amount = plan[at]?.kind === "fetch" ? installAmount(props.progress) : null;
     const failedStep = run.failure?.step;
     const opener = props.onOpenPlugin;
     const added = run.added;
     body = (
       <section className="flex flex-col gap-3 text-sm" data-guide-page="installing">
         <h3 className="font-medium" role="status">
-          {done
+          {status === "done"
             ? flow.doneTitle(props.title)
-            : failed
+            : status === "failed"
               ? flow.failedTitle(props.title)
               : cancelled
                 ? flow.cancelledTitle(props.title)
                 : words.installingTitle(props.title)}
+          {at !== -1 && plan.length > 1 && (
+            <>
+              {" "}
+              <span className="text-xs font-normal whitespace-nowrap text-muted-foreground">
+                {words.stepOf(at + 1, plan.length)}
+              </span>
+            </>
+          )}
         </h3>
         <RunSteps
           label={runWords.stepsLabel}
           steps={plan.map((step) => {
             const state = states.get(step.key) ?? "pending";
-            const showAmount = step.kind === "fetch" && state === "current" && amount !== null;
             return {
               key: step.key,
               name: stepName(step, names),
               state,
-              ...(showAmount ? { aside: amount } : {}),
+              ...(state === "current" && amount !== null ? { aside: amount } : {}),
               ...(state === "failed" && step.key === failedStep && run.failure !== null
                 ? { detail: failureWords(run.failure.failure) }
                 : {}),
@@ -557,7 +585,8 @@ export function InstallGuide(props: InstallGuideProps) {
         )}
         {(running || (watching && props.busy)) && (
           <Button variant="secondary" onClick={props.onClose}>
-            {flow.background}
+            {/* While it undoes a cancelled install there is nothing left to continue. */}
+            {run.phase === "cancelling" ? S.common.close : flow.background}
           </Button>
         )}
         {(cancelled || failed) && (

@@ -11,6 +11,7 @@ import { compileWorkbenchUi, discardPages, hasTsxPages } from "./compile-ui.js";
 import { harnessIdentity, installHarnessTypes, readHarnessTable } from "./harness-types.js";
 import type { Source } from "./source-host.js";
 import type { WorkbenchFolder } from "./store.js";
+import { normalizeLegacyHarnessTable } from "./workbench-compat.js";
 import { requireUiRuntime, type WebFiles } from "./ui-runtime.js";
 
 export interface BuildJob {
@@ -41,7 +42,7 @@ export interface BuildOutput {
 export function buildWorkbench(
   ts: TypeScript,
   platform: IfaceTable & { hash?: string },
-  keys: readonly string[],
+  keys: readonly [host: string, main: string],
   job: BuildJob,
 ): BuildOutput {
   const { folder, source } = job;
@@ -59,7 +60,12 @@ export function buildWorkbench(
   try {
     const written = readHarnessTable(folder.dir);
     if (typeof written === "string") throw new Error(written);
-    const fit = checkIfaces(ts, platform, written, job.questions);
+    const fit = checkIfaces(
+      ts,
+      platform,
+      normalizeLegacyHarnessTable(written, ...keys),
+      job.questions,
+    );
     // An interface the workbench names but holds no types for cannot be compared, and for a
     // workbench that is a problem, not a pass.
     const misfits = [

@@ -171,6 +171,7 @@ const watch = (page, id) =>
         boxAt,
         box: Math.round(box.height),
         boxVeils: composer ? veils(composer, pane) : "",
+        head: Math.round(at.top),
         foot: Math.round(at.bottom),
         column: `${Math.round(at.left)} to ${Math.round(at.right)}`,
         bar,
@@ -952,14 +953,18 @@ test("the find bar comes and goes without moving what the reader is reading", as
   };
   await scroll(-1500);
   await expect(left.first(), "rows are left out").toBeAttached();
-  /** Presses the key and says which of the rows on screen before it moved in any frame after. */
+  /**
+   * Presses the key and says which of the rows on screen before it moved in any frame after. One
+   * that the bar's line in the header covers stands where it was, behind it.
+   */
   const press = async (key) => {
     await watch(page, id);
     await page.waitForFunction(() => window.__frames.length > 0);
     await page.keyboard.press(key);
     const [before, ...after] = await frames(page);
-    return after.flatMap(({ rows }, i) =>
+    return after.flatMap(({ rows, head }, i) =>
       Object.entries(before.rows)
+        .filter(([row, was]) => rows[row] !== undefined || was.bottom > head + 2)
         .filter(([row, was]) => !(Math.abs(rows[row]?.bottom - was.bottom) <= 2))
         .map(([row, was]) => `frame ${i + 1}: ${row} ${was.bottom}, then ${rows[row]?.bottom}`),
     );
@@ -972,6 +977,48 @@ test("the find bar comes and goes without moving what the reader is reading", as
   expect.soft(await press("Escape"), "the find bar closes").toEqual([]);
   await expect(page.getByRole("search")).toBeHidden();
   await expect(left.first(), "rows are left out again").toBeAttached();
+
+  // A slow scroll, by a pixel at a time, while the groups fold: it is the reader's.
+  await page.keyboard.press("ControlOrMeta+f");
+  await page.getByRole("search").locator("input").fill("words");
+  await expect(left, "find reads every row").toHaveCount(0);
+  await page.waitForTimeout(1500);
+  await watch(page, id);
+  await page.waitForFunction(() => window.__frames.length > 0);
+  await page.keyboard.press("Escape");
+  await page.locator("[data-pane] [data-find-region=conversation]").hover();
+  for (let step = 0; step < 12; step += 1) {
+    await page.mouse.wheel(0, 1);
+    await page.waitForTimeout(20);
+  }
+  const seen = await frames(page);
+  const [from, to] = [seen[0].rows, seen.at(-1).rows];
+  const went = Object.keys(from)
+    .filter((key) => key in to)
+    .map((key) => from[key].bottom - to[key].bottom);
+  expect(went.length, "rows on screen before and after").toBeGreaterThan(0);
+  for (const by of went) expect(Math.abs(by - 12), `scrolled by 12, went ${by}`).toBeLessThan(3);
+
+  // The same with nothing typed, as a slowly dragged scrollbar does it: a change of the window's
+  // height long after it leaves the text where the reader took it.
+  await page.keyboard.press("ControlOrMeta+f");
+  await page.waitForTimeout(500);
+  await page.evaluate(async () => {
+    const scroller = document.querySelector("[data-pane] [data-find-region=conversation]");
+    for (let step = 0; step < 80; step += 1) {
+      scroller.scrollTop += 1;
+      await new Promise((next) => requestAnimationFrame(next));
+    }
+  });
+  await page.waitForTimeout(1500);
+  await watch(page, id);
+  await page.waitForFunction(() => window.__frames.length > 0);
+  const { width, height } = page.viewportSize();
+  await page.setViewportSize({ width, height: height - 30 });
+  const [was, ...then] = await frames(page);
+  const first = Object.keys(was.rows)[0];
+  for (const { rows } of then)
+    expect(Math.abs(rows[first].bottom - was.rows[first].bottom), first).toBeLessThanOrEqual(2);
 });
 
 test("find opens and folds groups around the line the reader is at", async ({ page }) => {

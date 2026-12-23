@@ -16,6 +16,9 @@
  * - The header's New group makes a folder of the apps checked in its dialog, under the name
  *   typed there, at the first checked app's place.
  * - An old folder containing the built-in Files tile still opens a separately installed Files app.
+ * - An app opened from a group stays open, with the mouse and with Enter: the group's panel goes
+ *   with its page and leaves the address alone. Back finds the group open, App Center's own row
+ *   finds none, and Escape or a press beside the panel takes the group out of the address.
  * - A system app's tile opens its own page, where the nav keeps the App Center lit.
  */
 import { test, expect } from "@playwright/test";
@@ -148,8 +151,8 @@ const manifest = (title) => ({
     modules: [
       {
         name: "Workbench",
-        requires: { host: { iface: "@prismshadow/penguin-server#WorkbenchHost", from: "Host" } },
-        provides: { main: "@prismshadow/penguin-server#WorkbenchMain" },
+        requires: { host: { iface: "penguin#WorkbenchHost", from: "Host" } },
+        provides: { main: "penguin#WorkbenchMain" },
         contributes: {
           "WebModule.sessionTabs": [
             {
@@ -483,6 +486,71 @@ for (const width of [1280, 375]) {
     await dialog.getByRole("button", { name: "Create" }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByRole("button", { name: /^New group, group, 2 apps/ })).toBeVisible();
+  });
+}
+
+for (const by of ["the mouse", "Enter"]) {
+  test(`an app opened from a group with ${by} stays open, and Back finds the group open`, async ({
+    page,
+  }) => {
+    await provisionAndLogin(page.request, U, P);
+    await setAccountPrefs(page.request, { lang: "en" });
+    const { projects } = await (await page.request.get("/api/projects")).json();
+    const apps = APPS.map((name) => "default_agent/" + name.toLowerCase());
+    const items = [{ type: "folder", id: "tasks", name: "Tasks", apps }];
+    await expect(
+      await page.request.put("/api/projects/" + projects[0].projectId + "/app-center/layout", {
+        data: { layout: { v: 1, items } },
+      }),
+    ).toBeOK();
+    await page.goto("/chat/new");
+    const center = page.getByRole("link", { name: /^App Center(?: ·|$)/ });
+    await center.click();
+    const folder = page.locator('[data-folder="tasks"] > button').first();
+    const panel = page.getByRole("dialog", { name: "Tasks", exact: true });
+    const beta = panel.getByRole("button", { name: /^Beta,/ });
+    const press = (button) => (by === "Enter" ? button.press("Enter") : button.click());
+    const heading = page
+      .getByRole("region", { name: "Beta" })
+      .frameLocator("iframe")
+      .getByRole("heading", { name: "Beta" });
+    await press(folder);
+    await expect(beta).toBeEnabled({ timeout: 30_000 });
+    await expect(page).toHaveURL(/\/apps\?folder=tasks$/);
+    await press(beta);
+    await expect(heading).toBeVisible({ timeout: 30_000 });
+    await expect(page).toHaveURL(/folder=tasks&app=default_agent%2Fbeta$/);
+    // The panel goes with its page, and that changes no address, also not a moment later.
+    await expect(panel).toBeHidden();
+    await page.waitForTimeout(500);
+    await expect(page).toHaveURL(/folder=tasks&app=default_agent%2Fbeta$/);
+    await expect(heading).toBeVisible();
+
+    await page.goBack();
+    await expect(page).toHaveURL(/\/apps\?folder=tasks$/);
+    await expect(panel).toBeVisible();
+    await expect(beta).toBeVisible();
+
+    // Opened again and left at once for App Center itself: no folder is open there.
+    await press(beta);
+    await expect(heading).toBeVisible();
+    await center.click();
+    await expect(page).toHaveURL(/\/apps$/);
+    await expect(panel).toHaveCount(0);
+    await expect(folder).toHaveAttribute("aria-expanded", "false");
+
+    // Closed by the person, the folder leaves the address.
+    await press(folder);
+    await expect(page).toHaveURL(/\/apps\?folder=tasks$/);
+    await expect(panel).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page).toHaveURL(/\/apps$/);
+    await expect(panel).toHaveCount(0);
+    await press(folder);
+    await expect(panel).toBeVisible();
+    await page.getByRole("heading", { name: "App Center", exact: true }).click();
+    await expect(page).toHaveURL(/\/apps$/);
+    await expect(panel).toHaveCount(0);
   });
 }
 

@@ -95,6 +95,20 @@ async function expectPaperEdge(page, surface) {
   expect(sides, "painted top, right, bottom and left borders").toEqual([true, true, true, true]);
 }
 
+// Compact starts folded. Let the opening transition finish before sampling the closing edge.
+async function openRunningGroup(page) {
+  const frame = page
+    .locator(".ui-frame")
+    .filter({ has: page.locator('[data-group-header][data-state="running"]') })
+    .first();
+  const head = frame.locator("[data-group-header]");
+  await expect(head).toHaveAttribute("aria-expanded", "false");
+  await head.click();
+  await expect(head).toHaveAttribute("aria-expanded", "true");
+  await expect(frame.locator(":scope > [data-fold]")).toHaveAttribute("data-fold", "settled");
+  return { frame, head };
+}
+
 for (const [mode, lang, width] of [
   ["light", "en", 1280],
   ["dark", "zh", 390],

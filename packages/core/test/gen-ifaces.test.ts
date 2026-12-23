@@ -37,6 +37,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { describeProblem } from "../src/kernel/check.js";
+import { satisfies, show } from "../src/kernel/sig.js";
 
 const BIN = fileURLToPath(new URL("../bin/gen-ifaces.mjs", import.meta.url));
 const SOURCE = path.join("src", "index.ts");
@@ -185,7 +187,9 @@ export interface CatalogSlots { commands: Slot<{ title: string }, Handler> }
     expect(run.status, run.stderr).toBe(0);
     const table = JSON.parse(fs.readFileSync(path.join(dir, "ifaces.json"), "utf8"));
     const own = table.ifaces["@example/other#Catalog"];
-    expect(table.ifaces["@example/demo#Catalog"]).toEqual(own);
+    expect(own).toBeDefined();
+    expect(table.ifaces).not.toHaveProperty("@example/demo#Catalog");
+    expect(table.aliases).toBeUndefined();
     expect(own.methods.value.returns.object.run.fn.returns).toEqual({ data: "number" });
     const handler = table.ifaces[own.slots.commands.code.iface];
     expect(handler.methods.invoke.returns).toEqual({ data: "number" });
@@ -667,5 +671,203 @@ export default { modules: [ParityComp] } satisfies Plugin;
       expect(fs.existsSync(path.join(dir, "--check"))).toBe(false);
     },
     SPAWN_BUDGET,
+  );
+});
+describe("external plugin declaration builds without workspace source", () => {
+  const DIST_CLI = fileURLToPath(new URL("../dist/penguin-kit/cli.js", import.meta.url));
+  const CORE_PKG_DIR = path.resolve(import.meta.dirname, "..");
+
+  it(
+    "resolves stamped published .d.ts declarations across renamed forwarding and rejects unmarked, concrete, forged, and missing-table inputs",
+    () => {
+      const storeDecl = {
+        name: "Store",
+        methods: {
+          get: { params: [{ data: "string" }], returns: { data: { $ref: "@example/owner#Row" } } },
+        },
+        slots: {},
+      };
+      const hostTable = {
+        ifaces: {
+          "@example/owner#Store": storeDecl,
+          "@example/host#Concrete": {
+            name: "Concrete",
+            methods: { run: { params: [], returns: { void: true } } },
+            slots: {},
+          },
+        },
+        types: { "@example/owner#Row": { id: "string" } },
+        modules: {
+          Concrete: {
+            name: "Concrete",
+            kind: "component",
+            requires: {},
+            provides: { Concrete: "@example/host#Concrete" },
+            contributes: {},
+            children: [],
+          },
+        },
+      };
+      const hostTableText = JSON.stringify(hostTable);
+      const root = plugin({
+        "tsconfig.json": JSON.stringify({
+          compilerOptions: {
+            target: "ES2022",
+            module: "NodeNext",
+            moduleResolution: "NodeNext",
+            strict: true,
+            noEmit: true,
+            skipLibCheck: true,
+          },
+          include: ["src"],
+        }),
+        "node_modules/@example/host/package.json": JSON.stringify({
+          name: "@example/host",
+          type: "module",
+          exports: {
+            "./plugin": { types: "./dist/index.d.ts", import: "./dist/index.js" },
+            "./ifaces.json": "./dist/ifaces.json",
+          },
+        }),
+        "node_modules/@example/host/dist/index.d.ts": `/** @penguin @example/owner#Row */
+export interface Row { id: string; }
+/** @penguin @example/owner#Store */
+export declare abstract class Store { abstract get(id: string): Row; }
+/** @penguin @example/ghost#Forged */
+export declare abstract class Forged { abstract ping(): void; }
+export declare abstract class Unmarked { abstract ping(): void; }
+export declare class Concrete { run(): void; }
+`,
+        "node_modules/@example/host/dist/ifaces.json": hostTableText,
+        "src/forward.ts": `export type { Store } from "@example/host/plugin";
+export type { Store as ForwardedStore } from "@example/host/plugin";
+`,
+        "src/index.ts": `import { Component, Use } from "@prismshadow/penguin-core/kernel";
+import type { Plugin } from "@prismshadow/penguin-core/plugin";
+import type { Row } from "@example/host/plugin";
+import type { ForwardedStore as LocalStore } from "./forward.js";
+@Component()
+export class MyStore implements LocalStore {
+  @Use() private readonly backing!: LocalStore;
+  get(id: string): Row { return this.backing.get(id); }
+}
+export default { replaces: [MyStore] } satisfies Plugin;
+`,
+      });
+      const coreLink = path.join(root, "node_modules/@prismshadow/penguin-core");
+      fs.mkdirSync(coreLink, { recursive: true });
+      fs.copyFileSync(path.join(CORE_PKG_DIR, "package.json"), path.join(coreLink, "package.json"));
+      fs.symlinkSync(path.join(CORE_PKG_DIR, "dist"), path.join(coreLink, "dist"));
+
+      const runCli = (out: string) =>
+        spawnSync(
+          process.execPath,
+          [DIST_CLI, "build", "--project", "tsconfig.json", "--out", out],
+          { cwd: root, encoding: "utf8" },
+        );
+
+      const ok = runCli("ifaces.json");
+      expect(ok.status, ok.stderr).toBe(0);
+      const emitted = JSON.parse(fs.readFileSync(path.join(root, "ifaces.json"), "utf8"));
+      expect(emitted.aliases).toBeUndefined();
+      expect(emitted.plugin).toEqual({ modules: [], replaces: ["MyStore"] });
+      expect(emitted.modules.MyStore.requires.backing).toEqual({ iface: "@example/owner#Store" });
+      expect(emitted.modules.MyStore.provides.Store).toBe("@example/owner#Store");
+      expect(emitted.ifaces).toHaveProperty(["@example/owner#Store"]);
+      expect(emitted.ifaces).not.toHaveProperty(["@example/host#Store"]);
+      expect(emitted.ifaces).not.toHaveProperty(["@example/demo#Store"]);
+      expect(emitted.ifaces).not.toHaveProperty(["@example/demo#ForwardedStore"]);
+      expect(emitted.types["@example/owner#Row"]).toEqual({ id: "string" });
+      expect(emitted.types).not.toHaveProperty(["@example/host#Row"]);
+      expect(
+        satisfies(
+          emitted.ifaces["@example/demo#MyStore"],
+          hostTable.ifaces["@example/owner#Store"],
+          emitted,
+        ),
+      ).toEqual([]);
+
+      const badFile = path.join(root, "src/bad.ts");
+      fs.writeFileSync(
+        badFile,
+        `import { Component, Use } from "@prismshadow/penguin-core/kernel";
+import type { Concrete, Forged, Unmarked } from "@example/host/plugin";
+@Component()
+export class Bad implements Concrete {
+  @Use() private readonly u!: Unmarked;
+  @Use() private readonly f!: Forged;
+  run() {}
+}
+`,
+      );
+      const badClass = runCli("bad.json");
+      expect(badClass.status).toBe(1);
+      expect(badClass.stderr).toContain("implements 'Concrete', which is not an interface class");
+      expect(badClass.stderr).toContain("got 'Unmarked'");
+      expect(badClass.stderr).toContain("got 'Forged'");
+      expect(fs.existsSync(path.join(root, "bad.json"))).toBe(false);
+      fs.rmSync(badFile, { force: true });
+
+      const pubHost = path.join(root, "node_modules/@example/host");
+      const pubIfaces = path.join(pubHost, "dist/ifaces.json");
+      fs.rmSync(pubIfaces, { force: true });
+      fs.mkdirSync(path.join(pubHost, "src"), { recursive: true });
+      fs.writeFileSync(path.join(pubHost, "src/ifaces.json"), hostTableText);
+      const missingRun = runCli("missing.json");
+      expect(missingRun.status).toBe(1);
+      expect(missingRun.stderr).toContain("not an interface class");
+      expect(fs.existsSync(path.join(root, "missing.json"))).toBe(false);
+    },
+    SPAWN_BUDGET * 2,
+  );
+
+  it(
+    "demangles namespace display names and rejects cross-library data collisions and manual pins",
+    () => {
+      expect(
+        describeProblem({
+          path: "/App/Demo",
+          kind: "unknown-iface",
+          alias: "machines",
+          ref: "penguin.server#ProjectMachines",
+        }),
+      ).toContain("'penguin::server::ProjectMachines'");
+      expect(show({ iface: "penguin#Db" })).toBe("penguin::Db");
+      expect(show({ iface: "penguin.xyz#Repo" })).toBe("penguin.xyz::Repo");
+      expect(show({ iface: "@acme/git#Repo" })).toBe("@acme/git::Repo");
+
+      const collideDir = plugin({
+        "tsconfig.json": JSON.stringify({
+          compilerOptions: { target: "es2022", module: "nodenext", noLib: true, types: [] },
+          include: ["library/a/src", "library/b/src"],
+        }),
+        "library/a/package.json": JSON.stringify({ name: "@prismshadow/penguin-library-a" }),
+        "library/a/src/index.ts": `declare function Interface(): any;
+export interface Shared { id: string; }
+@Interface()
+export abstract class A { abstract get(): Shared; }
+`,
+        "library/b/package.json": JSON.stringify({ name: "@prismshadow/penguin-library-b" }),
+        "library/b/src/index.ts": `declare function Interface(): any;
+export interface Shared { id: string; }
+@Interface()
+export abstract class B { abstract get(): Shared; }
+`,
+      });
+      const collided = build(collideDir);
+      expect(collided.status).toBe(1);
+      expect(collided.stderr).toContain("data type key 'penguin#Shared' is already claimed");
+
+      const pinDir = plugin({
+        "src/index.ts": `declare function Interface(key?: string): any;
+@Interface("penguin#Forged")
+export abstract class Forged { abstract ping(): void; }
+`,
+      });
+      const pinned = build(pinDir);
+      expect(pinned.status).toBe(1);
+      expect(pinned.stderr).toContain("per-interface namespace/key annotations are not allowed");
+    },
+    SPAWN_BUDGET * 2,
   );
 });
