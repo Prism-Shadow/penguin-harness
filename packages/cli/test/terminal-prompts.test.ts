@@ -1,6 +1,7 @@
 /**
- * The CLI's prompts, answered from a real terminal. Runs the built CLI under a pseudo-terminal
- * (node-pty; ConPTY on Windows) against the fake server, served over HTTP.
+ * The CLI's prompts, answered from a real terminal and over a pipe. Runs the built CLI, under a
+ * pseudo-terminal (node-pty; ConPTY on Windows) for the first, against the fake server, served
+ * over HTTP.
  *
  * - Given `penguin chat`, when a local command is typed, the chat answers it, and `/exit` then
  *   ends it with status 0.
@@ -9,6 +10,7 @@
  *   next `y` tells the server `allow`, and the run ends with status 0.
  * - Given a run that asks three times, when a yes is typed before each question is there, then it
  *   answers nothing; a paste with a blank line and a `y` in it is asked for again, and `n` denies.
+ * - Given a program that writes `y` over a pipe and keeps the pipe open, the run ends all the same.
  * - Given `penguin auth login`, when Enter takes the suggested account and the password is
  *   typed, the password reaches the server and never shows on the screen, and the sign-in ends
  *   with status 0.
@@ -22,7 +24,7 @@ import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -76,12 +78,12 @@ interface Terminal {
   running(): boolean;
 }
 
-function startInTerminal(file: string, args: string[], cwd: string, home: string): Terminal {
+/** This process's environment, without what would point the CLI at another server or Session. */
+function cliEnv(home: string): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined) env[key] = value;
   }
-  // Nothing inherited may point the CLI at another server, Session, account or runtime mode.
   for (const key of [
     "PENGUIN_API_URL",
     "PENGUIN_API_TOKEN",
@@ -94,13 +96,16 @@ function startInTerminal(file: string, args: string[], cwd: string, home: string
   ]) {
     delete env[key];
   }
-  Object.assign(env, { PENGUIN_HOME: home, PENGUIN_LANG: "en", TERM: "xterm-256color" });
+  return Object.assign(env, { PENGUIN_HOME: home, PENGUIN_LANG: "en", TERM: "xterm-256color" });
+}
+
+function startInTerminal(file: string, args: string[], cwd: string, home: string): Terminal {
   const term: IPty = pty.spawn(file, args, {
     name: "xterm-256color",
     cols: 200,
     rows: 50,
     cwd,
-    env,
+    env: cliEnv(home),
   });
   let raw = "";
   let code: number | null = null;
@@ -196,7 +201,7 @@ const promptLaunches = windows ? [DESKTOP] : [NODE];
 // case also fetches the Electron binary the lockfile pins (its package does that on first use).
 const PROCESS_TIMEOUT = 30_000;
 
-describe("the CLI's prompts in a terminal", () => {
+describe("the CLI's prompts", () => {
   let server: FakeServer;
   let url = "";
   let closeServer: () => Promise<void> = async () => {};
@@ -238,12 +243,8 @@ describe("the CLI's prompts in a terminal", () => {
     return running;
   };
 
-  /** `penguin run` whose task waits on one tool call's approval and ends once it is answered. */
-  const runAsking = (
-    launch: Launch,
-    beforeAsking: () => Promise<void> = async () => {},
-    calls = 1,
-  ) => {
+  /** The arguments of a run whose Task waits on the approval of each call, and ends with the last. */
+  const asking = (beforeAsking: () => Promise<void> = async () => {}, calls = 1): string[] => {
     server.hangTasks = true;
     let asked = 0;
     const ask = async (sessionId: string): Promise<void> => {
@@ -271,8 +272,7 @@ describe("the CLI's prompts in a terminal", () => {
       session.status = "idle";
       server.emitServerEvent(session.sessionId, { type: "task_state", state: "idle" });
     };
-    const args = ["run", "--approve", "always-ask", "-m", "list it", "--server", url];
-    return start(launch, args);
+    return ["run", "--approve", "always-ask", "-m", "list it", "--server", url];
   };
   const answers = (): unknown[] =>
     server.requests
@@ -296,7 +296,7 @@ describe("the CLI's prompts in a terminal", () => {
   it.each(promptLaunches)(
     "run --approve always-ask, started through $name, sends the approval typed at its prompt",
     async (launch) => {
-      const run = runAsking(launch);
+      const run = start(launch, asking());
       await run.shows(t.approvePrompt());
       run.type("y\r");
       await run.shows(t.approveTooSoon());
@@ -384,7 +384,7 @@ describe("the CLI's prompts in a terminal", () => {
         run!.type(`${keys}\r`);
         await run!.shows(keys);
       };
-      run = runAsking(NODE, typeAhead, 3);
+      run = start(NODE, asking(typeAhead, 3));
       const denied: unknown[] = [];
       for (const question of [1, 2, 3]) {
         await run.shows(t.approvePrompt(), question);
@@ -396,6 +396,24 @@ describe("the CLI's prompts in a terminal", () => {
         await vi.waitFor(() => expect(answers()).toEqual(denied));
       }
       await run.exited;
+    },
+    PROCESS_TIMEOUT,
+  );
+
+  it(
+    "run --approve always-ask ends with the run when its answer came over a pipe that stays open",
+    async () => {
+      const run = spawn(process.execPath, [entry, ...asking()], {
+        cwd: dir,
+        env: cliEnv(home),
+        stdio: ["pipe", "ignore", "ignore"],
+        // A command that hangs ends without a status.
+        timeout: PROCESS_TIMEOUT - 5_000,
+        killSignal: "SIGKILL",
+      });
+      run.stdin.write("y\n");
+      expect(await new Promise((resolve) => run.on("exit", resolve))).toBe(0);
+      expect(answers()).toEqual([{ decision: "allow", id: "question-1" }]);
     },
     PROCESS_TIMEOUT,
   );
