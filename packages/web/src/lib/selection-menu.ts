@@ -1,7 +1,7 @@
 /**
  * Pure rules of the conversation's own context menu (features/chat/stream-selection-menu.tsx):
  * when a secondary click in the message stream opens the app's menu instead of the browser's,
- * which rows it offers — a web link's, the selection's, or both — where it hangs when the
+ * which of the two it is about — a web link, the selection, or both — where it hangs when the
  * keyboard asked for it, and what an excerpt becomes once it is added to the conversation.
  * Kept free of the DOM so they can be tested in this package's node-only vitest environment.
  */
@@ -42,12 +42,6 @@ export function opensSelectionMenu(request: SelectionMenuRequest): boolean {
   if (!request.firstRangeInStream) return false;
   return takesSelectionCopy(request);
 }
-
-/** One row of the selection menu. */
-export type SelectionMenuItem = "copy" | "addToConversation";
-
-/** The rows, in order. */
-export const SELECTION_MENU_ITEMS: readonly SelectionMenuItem[] = ["copy", "addToConversation"];
 
 /**
  * Where a keyboard-opened menu hangs: a zero-width point at the right edge of the selection's
@@ -101,7 +95,7 @@ export function excerptBlockquote(excerpt: string): string {
     .join("\n");
 }
 
-/** What "Add to conversation" stages: the normalized excerpt, carried into the message as a blockquote. */
+/** What "Quote" stages: the normalized excerpt, carried into the message as a blockquote. */
 export function excerptReference(selectedText: string): ExcerptReference {
   const excerpt = normalizeExcerpt(selectedText);
   return { kind: "excerpt", excerpt, text: excerptBlockquote(excerpt) };
@@ -132,15 +126,6 @@ export function menuLinkHref(rawHref: string | null): string | null {
     ? url.href
     : null;
 }
-
-/** One of the app's own rows of the menu for a web link. */
-export type LinkMenuItem = "openExternal" | "copyLink";
-
-/**
- * The app's own rows for a web link, in order: open it outside the app, copy its address. Rows
- * other modules contribute (`ChatModule.linkActions`) come before these.
- */
-export const LINK_MENU_ITEMS: readonly LinkMenuItem[] = ["openExternal", "copyLink"];
 
 /** A gesture as the whole menu takes it: the selection rules' request, and the link it landed on. */
 export interface StreamMenuRequest extends SelectionMenuRequest {

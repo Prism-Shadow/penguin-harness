@@ -15,6 +15,8 @@
  *   the list longer.
  * - Given a conversation arrives above the ones being read, or a folder above them folds, then they
  *   stay where they are.
+ * - Given the first conversation in view moves to the top of its folder, and says so by turning its
+ *   scroll anchoring off, then the list does not follow it up.
  */
 import { test, expect } from "@playwright/test";
 import { randomUUID } from "node:crypto";
@@ -281,4 +283,31 @@ test("what is read stays in place as the list changes above it", async ({ page }
   await expect(page.locator('[data-head-cut="rows"]')).toHaveCount(2);
   await page.waitForTimeout(300);
   expect(Math.abs((await place()) - later)).toBeLessThan(3);
+});
+
+test("a conversation that rises does not take the list up with it", async ({ page }) => {
+  await open(page);
+  const list = page.locator(SCROLLER);
+  await standIn(list, 1);
+  // In one step, as the list does it.
+  const moved = await list.evaluate(async (el) => {
+    const frames = () =>
+      new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    const top = el.getBoundingClientRect().top;
+    const rows = [...el.querySelectorAll('[data-head-cut="rows"] [data-sidebar="menu-item"]')];
+    const first = rows.findIndex((row) => row.getBoundingClientRect().top >= top + 58);
+    const [riser, next] = [rows[first], rows[first + 1]];
+    if (riser.parentElement !== next.parentElement)
+      throw new Error("the folder ends at the first row");
+    if (riser === riser.parentElement.firstElementChild) throw new Error("the row is at the top");
+    const before = { scrollTop: el.scrollTop, next: next.getBoundingClientRect().top };
+    riser.parentElement.prepend(riser);
+    await frames();
+    return {
+      list: el.scrollTop - before.scrollTop,
+      next: next.getBoundingClientRect().top - before.next,
+    };
+  });
+  expect(Math.abs(moved.list)).toBeLessThan(2);
+  expect(Math.abs(moved.next)).toBeLessThan(2);
 });

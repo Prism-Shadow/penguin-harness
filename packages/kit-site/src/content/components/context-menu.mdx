@@ -33,10 +33,10 @@ import {
 <ContextMenu>
   <ContextMenuTrigger>Right click here</ContextMenuTrigger>
   <ContextMenuContent>
-    <ContextMenuItem>Rename</ContextMenuItem>
-    <ContextMenuItem>Pin</ContextMenuItem>
-    <ContextMenuItem>Copy link</ContextMenuItem>
-    <ContextMenuItem>Archive</ContextMenuItem>
+    <ContextMenuItem hotkey="p">Pin</ContextMenuItem>
+    <ContextMenuItem hotkey="r">Rename</ContextMenuItem>
+    <ContextMenuItem hotkey="l">Copy link</ContextMenuItem>
+    <ContextMenuItem hotkey="a">Archive</ContextMenuItem>
   </ContextMenuContent>
 </ContextMenu>
 ```
@@ -86,9 +86,11 @@ Use `ContextMenuSub` to nest secondary actions.
 
 <ComponentPreview name="context-menu-submenu" />
 
-## Shortcuts
+## Keys
 
-Add `ContextMenuShortcut` to show keyboard hints.
+Give an entry a `hotkey` and it shows that letter at its end; pressing the letter while the menu is open runs the entry. It goes by the key’s place on the keyboard where a press types no Latin letter, so it works with a Chinese input method on. Removing is `hotkey="backspace"`: ⌫ on a Mac, Delete elsewhere, and either key runs it.
+
+A verb keeps its letter in every menu; the [design rules](/design/menus) list them. `ContextMenuShortcut` is for a shortcut that works anywhere, such as ⌘N: it shows the keys and binds nothing.
 
 <ComponentPreview name="context-menu-shortcuts" />
 
@@ -99,6 +101,8 @@ Group related actions and separate them with dividers.
 <ComponentPreview name="context-menu-groups" />
 
 ## Icons
+
+A menu of actions on a thing has words, groups and keys, no icons. Use icons where they tell things apart rather than decorate, such as the apps a file can open in.
 
 <ComponentPreview name="context-menu-icons" />
 

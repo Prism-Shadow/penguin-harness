@@ -46,6 +46,7 @@ export function AppCenterMenu({
     >
       <ContextMenuTrigger
         {...area}
+        popups
         onContextMenu={(event) => {
           if (!aim(event.target)) event.preventBaseUIHandler();
         }}
