@@ -174,7 +174,7 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   await facts.locator("[data-store-open]").click();
   const detailOf = page.getByRole("dialog").first();
   await page.getByRole("button", { name: "安装到 Agent data-analysis" }).click();
-  const guide = page.getByRole("dialog", { name: "安装 数据分析" });
+  const guide = page.getByRole("dialog", { name: "安装数据分析" });
   await guide.locator("[data-guide-change]").click();
   const defaultRow = guide.getByRole("radio", { name: "General Agent", exact: true });
   await expect(defaultRow).toBeDisabled();
@@ -195,7 +195,7 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   const uninstallHelper = detailOf.getByRole("button", { name: "卸载 Helper Agent" });
   await expect(uninstallHelper).toBeVisible();
   await uninstallHelper.click();
-  const uninstall = page.getByRole("dialog", { name: "卸载 数据分析" });
+  const uninstall = page.getByRole("dialog", { name: "卸载数据分析" });
   await uninstall.getByRole("button", { name: "卸载", exact: true }).click();
   await uninstall.getByRole("button", { name: "完成", exact: true }).click();
   await expect(uninstallHelper).toHaveCount(0);
