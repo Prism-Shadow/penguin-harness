@@ -9,7 +9,8 @@
  * Which switches are on is the composer's state for one conversation, kept in this browser: a
  * draft carries it in its cache (`DraftCache.promptHooks`), a Session under a key of its own, since
  * a Session's draft is discarded on every send and a switch stays on until it is turned off. A
- * switch the Agent no longer offers is neither shown nor sent.
+ * switch the Agent no longer offers is neither shown nor sent; until it is known what the Agent
+ * offers, every switch turned on is sent (`modesOn`).
  *
  * A composer mode the Agent lacks is offered too: listed greyed with an install, which goes
  * through the same path as goal mode's (hook-plugin-install.ts). Existing Agents get no sweep
@@ -48,6 +49,8 @@ export interface PromptModeOffer extends PromptMode {
 export interface PromptModes {
   modes: PromptMode[];
   offers: PromptModeOffer[];
+  /** The Agent has answered, nothing changed since, and no question about it is under way. */
+  settled: boolean;
   /**
    * Installs an offered mode on the Agent. Resolves true once its switch is offered on the same
    * Agent; false when the install was refused (the reason is toasted) or the composer has moved
@@ -163,7 +166,8 @@ export function usePromptModes(
     [key, projectId, agentId, machineId],
   );
 
-  return useMemo(() => {
+  const settled = onAgent !== null && library !== null && !installs.stale && !installs.reading;
+  const offering = useMemo(() => {
     const busy = installing.key === key ? installing.names : [];
     // A mode installed while this menu is up goes after the switches it already showed, so none
     // of them moves; the next mount lists them all in library order.
@@ -196,11 +200,24 @@ export function usePromptModes(
       install,
     };
   }, [library, onAgent, installed, installing, key, locale, install]);
+  return useMemo(() => ({ ...offering, settled }), [offering, settled]);
 }
 
 /** The names among `names` that `modes` offers. */
 export function offered(names: readonly string[], modes: readonly PromptMode[]): string[] {
   return names.filter((name) => modes.some((mode) => mode.name === name));
+}
+
+/**
+ * The switches on, of the `names` turned on: those the Agent offers. While that is not settled, all
+ * of them: a message sent early must not go without one, and the server refuses a message that
+ * names one the Agent lacks.
+ */
+export function modesOn(
+  names: readonly string[],
+  { modes, settled }: Pick<PromptModes, "modes" | "settled">,
+): string[] {
+  return settled ? offered(names, modes) : [...names];
 }
 
 /** The `promptHooks` part of a Task request: the switches on, or nothing when none is. */
@@ -237,11 +254,11 @@ export function saveSessionPromptModes(userId: string, sessionId: string, names:
   }
 }
 
-/** One Session's switches: those the Agent offers, as stored for the Session, and its offers. */
+/** One Session's switches: the ones turned on, as stored for the Session, and what the Agent offers. */
 export function useSessionSwitches(
   userId: string | null,
   sessionId: string | null,
-  { modes, offers, install }: PromptModes,
+  { modes, offers, settled, install }: PromptModes,
 ): ComposerSwitches {
   const key = userId && sessionId ? `${userId}\0${sessionId}` : "";
   const read = () => ({
@@ -264,7 +281,7 @@ export function useSessionSwitches(
     },
     [key, userId, sessionId],
   );
-  const on = useMemo(() => offered(names, modes), [names, modes]);
+  const on = useMemo(() => modesOn(names, { modes, settled }), [names, modes, settled]);
   return useMemo(
     () => ({ modes, on, onChange, offers, install }),
     [modes, on, onChange, offers, install],

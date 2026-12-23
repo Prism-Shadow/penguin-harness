@@ -20,13 +20,21 @@
  * - Given a list remembered from before a reload, nothing of it is offered before the Agent's
  *   server answered.
  * - Given events were missed, what the Agent has installed is read again.
+ * - Given a mode turned on in a conversation, a message sent before the Agent answered names it,
+ *   and so does one sent while the kept list is older than the mode; once the Agent is known to
+ *   lack the mode, no message names it.
  */
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ServerEvent } from "@prismshadow/penguin-server/api";
 import type { PluginItem } from "@prismshadow/penguin-library-plugin/types";
 import { useAgentSkills } from "@prismshadow/penguin-library-session/web/chat/use-agent-skills";
-import { usePromptModes } from "@prismshadow/penguin-library-session/web/chat/prompt-modes";
+import {
+  promptHooksField,
+  saveSessionPromptModes,
+  usePromptModes,
+  useSessionSwitches,
+} from "@prismshadow/penguin-library-session/web/chat/prompt-modes";
 import {
   LocaleProvider,
   publishUserEvent,
@@ -284,5 +292,56 @@ describe("what a composer offers of its Agent", () => {
     agents["here/a"]!.skills = { read: "Reads." };
     await say({ type: "resync_required" });
     expect(shows(page)).toBe("read: Reads. | plan | review");
+  });
+});
+
+/** A conversation's message box: the modes a message sent now names, and the ones it shows as on. */
+function Sends({ agentId = "a", machineId = null, shown = true }: Conversation) {
+  const { modes, on } = useSessionSwitches(
+    "admin",
+    "s1",
+    usePromptModes(PROJECT, agentId, machineId, shown),
+  );
+  const named = promptHooksField(on).promptHooks ?? [];
+  const chips = modes.filter((m) => on.includes(m.name)).map((m) => m.name);
+  return h("p", null, `${named.join(",")} | ${chips.join(",")}`);
+}
+const sends = (of: Conversation = {}) => h(LocaleProvider, null, h(Sends, of));
+
+describe("a mode turned on in a conversation", () => {
+  beforeEach(() => saveSessionPromptModes("admin", "s1", ["plan"]));
+
+  it("goes with a message sent before the Agent answered", async () => {
+    held = [];
+    const page = await mount(sends({ shown: false }));
+    expect(shows(page)).toBe("plan | ");
+    await page.rerender(sends());
+    await settle();
+    expect(shows(page)).toBe("plan | ");
+    const waiting = held;
+    held = null;
+    await run(() => waiting.forEach((answer) => answer()));
+    await settle();
+    expect(shows(page)).toBe("plan | plan");
+  });
+
+  it("goes with a message while the kept list is older than the mode", async () => {
+    agents["here/a"]!.hooks = [];
+    await (await open()).unmount();
+    agents["here/a"]!.hooks = ["plan"];
+    await say(changed("a"));
+    later(60_000);
+    const page = await mount(sends({ shown: false }));
+    expect(shows(page)).toBe("plan | ");
+    await page.rerender(sends());
+    await settle();
+    expect(shows(page)).toBe("plan | plan");
+  });
+
+  it("goes with none once the Agent is known to lack it", async () => {
+    agents["here/a"]!.hooks = [];
+    const page = await mount(sends());
+    await settle();
+    expect(shows(page)).toBe(" | ");
   });
 });

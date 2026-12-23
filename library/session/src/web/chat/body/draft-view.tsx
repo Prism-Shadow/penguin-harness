@@ -97,7 +97,7 @@ import { ChatInput } from "../chat-input";
 import type { ComposerControl } from "../chat-input";
 import { goalPluginGate } from "../goal-plugin-gate";
 import {
-  offered,
+  modesOn,
   promptHooksField,
   saveSessionPromptModes,
   usePromptModes,
@@ -557,7 +557,7 @@ export function DraftView({
   const switches = useMemo<ComposerSwitches>(
     () => ({
       modes: promptModes.modes,
-      on: offered(promptHooks, promptModes.modes),
+      on: modesOn(promptHooks, promptModes),
       onChange: setPromptHooks,
       offers: promptModes.offers,
       install: promptModes.install,
