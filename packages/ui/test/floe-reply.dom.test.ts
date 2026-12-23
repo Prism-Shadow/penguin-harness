@@ -272,6 +272,41 @@ describe("the chart of a self-evolution report", () => {
     }
   });
 
+  it("draws no line two attempts share, whether they lie near each other or tie", async () => {
+    const box = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(0, 0, 600, 200));
+    try {
+      for (const [old, first, second] of [
+        [79.4, 65.8, 55.7],
+        [91, 74.3, 74.3],
+        [60, 74.3, 90],
+      ] as const) {
+        await reply(
+          `<Evolution phase="done" outcome="rolled_back" versions={["V1", "V2", "V3"]} scores={[{ name: "Total", values: [${old}, ${first}, ${second}], max: 100, total: true }]} />`,
+        );
+        const lines = [...page().querySelectorAll('[data-score="Total"] [data-part="series"]')].map(
+          (line) =>
+            [...line.getAttribute("d")!.matchAll(/[ML]([\d.]+),([\d.]+)/g)].map(([, x, y]) => [
+              Number(x),
+              Number(y),
+            ]),
+        );
+        const upright = lines.filter(([a, b]) => a![0] === b![0]);
+        const level = lines.filter(([a, b]) => a![1] === b![1]);
+        // One level for the version both are held against, and one line in each attempt's column.
+        expect([lines.length, level.length, upright.length]).toEqual([3, 1, 2]);
+        expect(upright[0]![0]![0]).not.toBe(upright[1]![0]![0]);
+        for (const [foot] of upright) expect(foot![1]).toBe(level[0]![0]![1]);
+        const drawn = drawnShares("Total");
+        [old, first, second].forEach((value, i) => expect(drawn[i]).toBeCloseTo(value, 5));
+        await unmountAll();
+      }
+    } finally {
+      box.mockRestore();
+    }
+  });
+
   it("holds one criterion at a time against the total, and puts it away again", async () => {
     const box = vi
       .spyOn(HTMLElement.prototype, "getBoundingClientRect")

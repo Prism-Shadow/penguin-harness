@@ -10,6 +10,7 @@ import {
   evolutionView as viewOf,
   totalScore,
 } from "../src/components/content/floe/evolution/evolution-model";
+import { placeOf } from "../src/components/content/floe/evolution/score-chart";
 
 /** The report as the script writes it, read by the language itself. */
 function report(attributes: string): FloeEvolutionProps {
@@ -22,6 +23,22 @@ const evolutionView = (props: FloeEvolutionProps) => viewOf(props, "en");
 
 const total = (values: string) =>
   `scores={[{ name: "Total", values: ${values}, max: 100, total: true }]}`;
+
+describe("where a middle score is written", () => {
+  it("is on the side no line crosses, or beside its own stem when both are taken", () => {
+    const above = { under: false, aside: false };
+    const under = { under: true, aside: false };
+    // The page's y grows downwards: a level of 40 stands above a point at 60.
+    expect(placeOf(60, undefined, [])).toEqual(above);
+    expect(placeOf(60, 40, [])).toEqual(under);
+    expect(placeOf(60, 80, [])).toEqual(above);
+    expect(placeOf(60, 60, [])).toEqual(above);
+    // An adopted version's slope passes close: over it, under it, and on its free side.
+    expect(placeOf(60, 80, [62])).toEqual(above);
+    expect(placeOf(60, 80, [50])).toEqual({ under: true, aside: true });
+    expect(placeOf(60, 40, [70])).toEqual({ under: false, aside: true });
+  });
+});
 
 describe("an evolution report", () => {
   it("compares the first version with the adopted one, stepping over a rejected attempt", () => {

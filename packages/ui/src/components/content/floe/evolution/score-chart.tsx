@@ -8,9 +8,12 @@
  * be seen: the total is the wide one underneath. Every point of every criterion is in the table.
  *
  * Two versions are the usual case, so the plot is drawn as a slope between them: the columns sit
- * well inside the frame, and the total is written at both ends. An attempt that was not adopted
- * keeps its points, hollow, at the end of a dashed line, and its column says so; the next attempt
- * starts again from the version the Agent stayed on.
+ * well inside the frame, and the total is written at both ends.
+ *
+ * An attempt that was not adopted is held against the version the Agent stayed on, not joined to
+ * it by a slope: two slopes from one point run into each other as soon as one attempt lies near
+ * the way to the next. That version's score goes on as one thin dotted level, and each attempt
+ * stands off it in its own column, its point hollow, so no two share a line even when they tie.
  *
  * The values are read by pointing, by touch, or with the arrow keys once the chart has the focus.
  */
@@ -33,6 +36,8 @@ const TOP = 110;
 const AXIS_FONT = 12;
 /** A second line under the axis, for the attempts that were not adopted. */
 const NOTE_LINE = 15;
+/** The widest a character of that line gets, in the theme with a monospaced axis. */
+const NOTE_CHAR = 10;
 /** Wide enough to show on both sides of a criterion that runs along it. */
 const TOTAL_WEIGHT = 2;
 
@@ -118,7 +123,13 @@ export function ScoreChart({
     [versions, series, t],
   );
 
-  const noted = versions.some(({ rejected }) => rejected) ? NOTE_LINE : 0;
+  // On a phone the longer note of a language would run into the next column's; the hollow points
+  // and the table's headings say it there.
+  const noteWidth = [...t.evolution.notAdopted].length * NOTE_CHAR;
+  const noted =
+    versions.some(({ rejected }) => rejected) && width / versions.length > noteWidth
+      ? NOTE_LINE
+      : 0;
   const height = HEIGHT + noted;
   const geom = makeRangeGeom(versions.length, 0, TOP, width, 12, {
     h: height,
@@ -149,7 +160,7 @@ export function ScoreChart({
                 <ChartAxis x={geom.x(i)} y={height - noted - 6} anchor="middle" size={AXIS_FONT}>
                   {name}
                 </ChartAxis>
-                {rejected && (
+                {rejected && noted > 0 && (
                   <ChartAxis x={geom.x(i)} y={height - 6} anchor="middle" size={AXIS_FONT}>
                     {t.evolution.notAdopted}
                   </ChartAxis>
@@ -164,23 +175,50 @@ export function ScoreChart({
                   : [{ i, x: geom.x(i), y: geom.y(share), rejected: version.rejected }];
               });
               // Every attempt starts from the version the Agent was on, so an attempt after a
-              // rejected one is drawn from the version before both.
+              // rejected one is held against the version before both.
               const steps = at.slice(1).flatMap((to, k) => {
                 const from = at.slice(0, k + 1).findLast((mark) => !mark.rejected);
                 return from === undefined ? [] : [{ from, to }];
               });
+              const slopes = steps.filter(({ to }) => !to.rejected);
+              const attempts = steps.filter(({ to }) => to.rejected);
+              // One level for each version that attempts were held against, as far as the last.
+              const levels = attempts.filter(({ from }, k) => attempts[k + 1]?.from.i !== from.i);
+              const weight = score.total ? TOTAL_WEIGHT : 1;
               return (
                 <g key={name} data-score={name}>
-                  {steps.map(({ from, to }) => (
+                  {levels.map(({ from, to }) => (
                     <ChartLine
-                      key={to.i}
+                      key={`level-${from.i}`}
+                      points={[
+                        [from.x, from.y],
+                        [to.x, from.y],
+                      ]}
+                      paint={look.paint}
+                      scale={weight / 2}
+                      dash="2 4"
+                    />
+                  ))}
+                  {attempts.map(({ from, to }) => (
+                    <ChartLine
+                      key={`attempt-${to.i}`}
+                      points={[
+                        [to.x, from.y],
+                        [to.x, to.y],
+                      ]}
+                      paint={look.paint}
+                      scale={weight}
+                    />
+                  ))}
+                  {slopes.map(({ from, to }) => (
+                    <ChartLine
+                      key={`slope-${to.i}`}
                       points={[
                         [from.x, from.y],
                         [to.x, to.y],
                       ]}
                       paint={look.paint}
-                      scale={score.total ? TOTAL_WEIGHT : 1}
-                      {...(to.rejected ? { dash: score.total ? "8 6" : "5 4" } : {})}
+                      scale={weight}
                     />
                   ))}
                   {at.map(({ i, x, y, rejected }) => (
@@ -200,13 +238,16 @@ export function ScoreChart({
                         key={i}
                         x={x}
                         y={y}
-                        // The line that passes a middle point lies under it or over it; the
-                        // value goes to the other side.
-                        under={steps.some(
-                          ({ from, to }) =>
-                            from.x < x &&
-                            to.x > x &&
-                            from.y + ((to.y - from.y) * (x - from.x)) / (to.x - from.x) < y,
+                        // Away from the level it stands off, and from a slope that passes.
+                        {...placeOf(
+                          y,
+                          attempts.find(({ to }) => to.i === i)?.from.y,
+                          slopes
+                            .filter(({ from, to }) => from.x < x && to.x > x)
+                            .map(
+                              ({ from, to }) =>
+                                from.y + ((to.y - from.y) * (x - from.x)) / (to.x - from.x),
+                            ),
                         )}
                         first={i === 0}
                         last={i === versions.length - 1}
@@ -254,6 +295,30 @@ export function ScoreChart({
   );
 }
 
+/** A value's height with its gap to the point: what has to be free above or under it. */
+const LABEL_ROOM = 26;
+
+/**
+ * Where a middle point's value goes, given the height of the level it stands off (none when it
+ * was adopted) and of the slopes that pass its column. Above or under, whichever nothing crosses;
+ * between the two, under and to the side of its own stem.
+ */
+export function placeOf(
+  y: number,
+  level: number | undefined,
+  passing: readonly number[],
+): { under: boolean; aside: boolean } {
+  const lines = level === undefined ? passing : [...passing, level];
+  const above = lines.some((line) => line < y && line > y - LABEL_ROOM);
+  const below = lines.some((line) => line > y && line < y + LABEL_ROOM);
+  // The stem of an attempt fills the side its level is on, however far that is.
+  const stemAbove = level !== undefined && level < y;
+  const stemBelow = level !== undefined && level > y;
+  if (!above && !stemAbove) return { under: false, aside: false };
+  if (!below && !stemBelow) return { under: true, aside: false };
+  return { under: stemBelow, aside: true };
+}
+
 /** The total beside its point: outside the slope at either end, above or under it in between. */
 function TotalLabel({
   x,
@@ -261,11 +326,13 @@ function TotalLabel({
   first,
   last,
   under,
+  aside,
   children,
 }: {
   x: number;
   y: number;
   under: boolean;
+  aside: boolean;
   first: boolean;
   last: boolean;
   children: string;
@@ -273,9 +340,9 @@ function TotalLabel({
   const side = first ? -1 : last ? 1 : 0;
   return (
     <ChartLabel
-      x={x + side * 11}
+      x={x + (side === 0 && aside ? 9 : side * 11)}
       y={side === 0 ? (under ? y + 19 : y - 10) : y + 5}
-      anchor={side < 0 ? "end" : side > 0 ? "start" : "middle"}
+      anchor={side < 0 ? "end" : side > 0 || aside ? "start" : "middle"}
       strong
     >
       {children}
