@@ -151,12 +151,16 @@ function Player({ cases }: { cases: ReturnType<typeof recordedCases> }) {
           <p className="flex min-w-0 gap-x-3 truncate text-sm text-gray-600 dark:text-gray-400">
             {frame && (
               <>
-                <span
-                  className="shrink-0 tabular-nums"
-                  // The width of the finished clock, so the words beside it stay put.
-                  style={{ minWidth: `${clockText(recording.durationMs).length * 2 + 2}ch` }}
-                >
-                  {clockText(frame.elapsed)} / {clockText(recording.durationMs)}
+                <span className="shrink-0">
+                  {T.runTime}{" "}
+                  <span
+                    className="inline-block tabular-nums"
+                    // The width of the longest clock, so the words beside it stay put.
+                    style={{ minWidth: `${clockText(recording.durationMs).length * 2 + 2}ch` }}
+                  >
+                    {!frame.done && `${clockText(frame.elapsed)} / `}
+                    {clockText(recording.durationMs)}
+                  </span>
                 </span>
                 <span className="truncate">{recording.model}</span>
                 <time className="hidden sm:inline">{recording.recordedAt.slice(0, 10)}</time>
@@ -177,13 +181,7 @@ function Player({ cases }: { cases: ReturnType<typeof recordedCases> }) {
         </div>
         {near && frame && (
           <Suspense fallback={null}>
-            <ReplayTranscript
-              key={chosen.id}
-              lang={recording.lang}
-              label={T.replayLabel}
-              mode={T.mode}
-              frame={frame}
-            />
+            <ReplayTranscript key={chosen.id} lang={recording.lang} words={T} frame={frame} />
           </Suspense>
         )}
         {recording?.acceptance && (

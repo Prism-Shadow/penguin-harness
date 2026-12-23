@@ -1,6 +1,7 @@
 /**
  * A recorded run of Self-Evolution Mode, replayed as the conversation it was: what the person sent,
- * the Agent's short progress lines, and the last message with the answer and the evolution report.
+ * the first answer, the Agent's short progress lines with the scores of its rounds, the better answer
+ * with its card, and what became of the Agent's version.
  *
  * A recording is made by `scripts/record-evolution.ts` from a real Trace. It holds the visible
  * messages word for word with the time each one was finished; tool calls are left out, and the
@@ -14,6 +15,8 @@ export interface RecordedMessage {
   at: number;
   /** Markdown and Floe, exactly as in the Trace. */
   text: string;
+  /** Where in `text` an answer to the task stands: the first one, or the better one. */
+  answer?: readonly [start: number, end: number];
 }
 
 export interface Recording {
@@ -57,10 +60,29 @@ const READ_PROMPT_MS = 1800;
 const WAIT_MS = 1100;
 /** ...and all of a run's waits together at most this much: a long run has thirty messages. */
 const WAITS_MAX_MS = 16_000;
+/** Time to read an answer, and a card with scores, before the next message. */
+const READ_ANSWER_MS = 2500;
+const READ_CARD_MS = 5000;
+/** An answer is folded once it is long; the part below the fold does not take time to arrive. */
+const ABOVE_FOLD = 400;
 /** Text arrives at this pace, within limits that keep a line visible and a report short. */
 const MS_PER_CHAR = 7;
 const WRITE_MIN_MS = 400;
 const WRITE_MAX_MS = 5000;
+
+/** The characters of a message that arrive unseen, below the fold of its answer. */
+function unseen({ answer }: RecordedMessage): readonly [start: number, count: number] {
+  if (!answer) return [0, 0];
+  const start = Math.min(answer[0] + ABOVE_FOLD, answer[1]);
+  return [start, answer[1] - start];
+}
+
+/** How long a message is left alone before the next one. */
+function pauseAfter(message: RecordedMessage, wait: number): number {
+  if (message.from === "user") return READ_PROMPT_MS;
+  if (/<Evolution\b[^]*^\s*scores=/m.test(message.text)) return READ_CARD_MS;
+  return message.answer ? READ_ANSWER_MS : wait;
+}
 
 interface Beat {
   start: number;
@@ -76,10 +98,11 @@ function beatsOf(recording: Recording): readonly Beat[] {
   let at = 0;
   const wait = Math.min(WAIT_MS, WAITS_MAX_MS / recording.messages.length);
   const made = recording.messages.map((message, i): Beat => {
-    if (i > 0) at += i === 1 ? READ_PROMPT_MS : wait;
+    if (i > 0) at += pauseAfter(recording.messages[i - 1]!, wait);
     const start = at;
     if (message.from === "agent") {
-      at += Math.min(WRITE_MAX_MS, Math.max(WRITE_MIN_MS, message.text.length * MS_PER_CHAR));
+      const seen = message.text.length - unseen(message)[1];
+      at += Math.min(WRITE_MAX_MS, Math.max(WRITE_MIN_MS, seen * MS_PER_CHAR));
     }
     return { start, end: at };
   });
@@ -89,6 +112,13 @@ function beatsOf(recording: Recording): readonly Beat[] {
 
 /** How long the replay takes, ms. */
 export const replayLength = (recording: Recording): number => beatsOf(recording).at(-1)?.end ?? 0;
+
+/** What has arrived of a message after this share of its time. */
+function arrived(message: RecordedMessage, share: number): string {
+  const [fold, hidden] = unseen(message);
+  const seen = Math.floor((message.text.length - hidden) * share);
+  return prefix(message.text, seen < fold ? seen : seen + hidden);
+}
 
 /** The first `count` UTF-16 units of `text`, never half a character. */
 function prefix(text: string, count: number): string {
@@ -112,8 +142,7 @@ export function replayAt(recording: Recording, t: number): ReplayFrame {
     const share = end > start ? Math.min(1, (t - start) / (end - start)) : 1;
     messages.push({
       ...message,
-      text:
-        share < 1 ? prefix(message.text, Math.floor(message.text.length * share)) : message.text,
+      text: share < 1 ? arrived(message, share) : message.text,
       streaming: share < 1,
     });
     elapsed = message.at;

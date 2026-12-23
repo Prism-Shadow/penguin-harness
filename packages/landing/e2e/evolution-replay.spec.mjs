@@ -2,8 +2,8 @@
  * Recorded runs of Self-Evolution Mode on the home page, played on the made-up samples.
  *
  * Given the section comes on screen, the conversation plays by itself, can be paused and replayed,
- * and ends with the card of the run's outcome in view; another case starts from its own first
- * message. Given reduced motion, it is finished from the start. The page around it never moves, and
+ * and ends with the answer and the card of the run's outcome in view; another case starts from its
+ * own first message. Given reduced motion, it is finished from the start. The page around it never moves, and
  * nothing is asked of a model or another host.
  */
 import { expect, test } from "@playwright/test";
@@ -22,7 +22,15 @@ const open = async (page, lang = "en") => {
 };
 test.setTimeout(120_000);
 
-/** The card that says how the run ended. A run in progress shows cards too. */
+const inView = async (section, locator) => {
+  const [box, frame] = [
+    await locator.boundingBox(),
+    await section.getByRole("region").first().boundingBox(),
+  ];
+  return box !== null && box.y >= frame.y - 1 && box.y < frame.y + frame.height - 40;
+};
+
+/** The card that says how the run ended. The one of the better result comes before it. */
 const card = (section) =>
   section.locator('[data-floe="Evolution"]', {
     has: section.page().locator('[data-outcome]:not([data-outcome="running"])'),
@@ -45,11 +53,18 @@ test("a run plays to its result by itself, and can be paused and replayed", asyn
   expect(await messages.count()).toBe(shown);
 
   await section.getByRole("button", { name: "Play", exact: true }).click();
+  // The better answer takes the first one's place, and its card has the scores.
+  await expect(section.getByText("Final answer")).toBeVisible({ timeout: 40_000 });
   await expect(card(section)).toBeInViewport({ timeout: 40_000 });
   const replay = section.getByRole("button", { name: "Replay" });
   await expect(replay).toBeVisible({ timeout: 20_000 });
   await expect(card(section)).toContainText("sample-lesson");
   await expect(passed).toBeVisible();
+  // It is much shorter than the run, and says how long that took.
+  await expect(section.getByText("Real run time 1:07:23")).toBeVisible();
+  expect(await inView(section, section.getByText("Conclusion: the sample figure is 200"))).toBe(
+    true,
+  );
   expect(await section.evaluate((node) => node.getBoundingClientRect().height)).toBe(height);
 
   await replay.click();
@@ -64,20 +79,33 @@ test("reduced motion shows each run finished, whatever came of it", async ({ pag
   });
   const section = await open(page, "zh");
   await expect(section.getByRole("button", { name: /播放|暂停|重播/ })).toHaveCount(0);
-  for (const [tab, outcome] of [
-    ["退票客服机器人", "improved"],
-    ["离职结算", "rolled_back"],
-    ["机票燃油费", "kept"],
+  for (const [tab, outcome, answer] of [
+    ["退票客服机器人", "improved", "最终答案"],
+    ["离职结算", "rolled_back", "最终答案"],
+    ["机票燃油费", "kept", "初版答案"],
+    ["苏州无锡一日游", "rolled_back", "初版答案"],
   ]) {
     await section.getByRole("tab", { name: tab }).click();
     await expect(card(section).locator("[data-outcome]")).toHaveAttribute("data-outcome", outcome);
-    await expect(card(section)).toBeInViewport();
+    expect(await inView(section, card(section))).toBe(true);
+    expect(await inView(section, section.getByText(answer, { exact: true }))).toBe(true);
     // Only a bot is run against check conversations; the page says how many it passed.
     await expect(section.getByText("通过了 12 段检验对话中的 10 段")).toHaveCount(
       tab === "退票客服机器人" ? 1 : 0,
     );
   }
   expect(asked).toEqual([]);
+});
+
+test("a folded answer can be opened and read to its end", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const section = await open(page);
+  const last = section.getByText("This is a sample note").last();
+  await section.getByRole("button", { name: "Show all" }).last().click();
+  await last.scrollIntoViewIfNeeded();
+  expect(await inView(section, last)).toBe(true);
+  await section.getByRole("button", { name: "Show less" }).click();
+  await expect(section.getByRole("button", { name: "Show all" })).toHaveCount(2);
 });
 
 test("the cases can be walked with the arrow keys", async ({ page }) => {

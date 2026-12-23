@@ -207,7 +207,7 @@ export const en: Strings = {
     title: "It upgrades only when it scores higher",
     subtitle: [
       "Turn on Self-Evolution Mode in a conversation and give the agent a real task.",
-      "The result is scored. If it loses points, the agent learns a lesson and starts over.",
+      "It scores its first answer, improves it round by round and keeps what worked as a lesson.",
     ],
     cases: {
       "refund-bot": { title: "Refund bot", scene: "An offline bot for refund fees" },
@@ -218,10 +218,15 @@ export const en: Strings = {
     casesLabel: "Choose a case",
     mode: "Self-Evolution Mode",
     replayLabel: "Replay of a run",
+    runTime: "Real run time",
+    firstAnswer: "First answer",
+    finalAnswer: "Final answer",
+    showAll: "Show all",
+    showLess: "Show less",
     recorded:
-      "A replay of a real run. Only waiting and tool calls are left out; every word and score is as it was.",
+      "A replay of a real run. Waits are shortened and tool calls left out; every word and score is as it was.",
     safer:
-      "Improving is safer, too: a version that does not score higher is rolled back, and Self-Evolution Mode does not change permissions.",
+      "Improving is safer, too: a lesson that makes another task worse is not kept, and Self-Evolution Mode does not change permissions.",
     acceptance: (passed, total) =>
       `The delivered bot passed ${passed} of ${total} check conversations. The agent never saw them.`,
     pause: "Pause",

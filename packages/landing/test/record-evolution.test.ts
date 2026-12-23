@@ -9,19 +9,49 @@ const text = (minute: number, role: string, value: string, extra: object = {}) =
   type: "model_msg",
   payload: { type: "text", role, text: value, ...extra },
 });
-const report = (totals: number[]) =>
-  `The answer.\n\n<Evolution\n  phase="done"\n  scores={[{"name":"Total","values":${JSON.stringify(totals)},"max":100,"total":true}]}\n/>`;
+/** A card as the plugin writes it. */
+const card = (props: Record<string, unknown>) =>
+  `<Evolution\n${Object.entries(props)
+    .map(
+      ([key, v]) =>
+        `  ${key}=${typeof v === "string" ? JSON.stringify(v) : `{${JSON.stringify(v)}}`}`,
+    )
+    .join("\n")}\n/>`;
+const scores = (values: number[]) => [{ name: "Total", values, max: 100, total: true }];
+const [stays, up] = [
+  { from: 1, to: 1 },
+  { from: 1, to: 2 },
+];
+const ANSWERS = { base: "First:\n\n96,000.\n", "round-2": "Better:\n\n60,000.\n" };
 
 const run: EvolveRun = {
+  run: "r1",
   status: "done",
   outcome: "improved",
   session: "s1",
   language: "en",
   request: "Do the task.",
   offered_at: at(10),
-  points: [{ total: 60 }, { total: 90 }],
+  agent: up,
+  at: 0,
+  best: "round-2",
+  cases: [
+    {
+      base: "base",
+      first: { score: { total: 60 } },
+      rounds: [
+        { step: "round-1", from: "base", scored: true, score: { total: 50 } },
+        { step: "round-2", from: "base", scored: true, score: { total: 95 } },
+      ],
+      // Two others scored the first result and the better one again; their points count.
+      confirmed: { scores: { base: { total: 62 }, "round-2": { total: 90 } } },
+    },
+  ],
 };
-const trace = (last = report([60, 90])) => [
+const better = (totals = [62, 50, 90]) =>
+  `Better:\n60,000.\n\n**Your result went up.**\n\n${card({ phase: "verify", agent: stays, scores: scores(totals) })}`;
+const version = card({ phase: "done", outcome: "improved", agent: up });
+const trace = (...last: string[]) => [
   { timestamp: at(0), type: "session_meta", payload: { model_id: "a-model" } },
   text(1, "user", "Hello."),
   text(2, "assistant", "Hello to you."),
@@ -35,47 +65,93 @@ const trace = (last = report([60, 90])) => [
   { timestamp: at(11), type: "model_msg", payload: { type: "tool_call", role: "assistant" } },
   text(12, "assistant", "**How it will be scored**"),
   { ...text(13, "assistant", "A subagent's own words."), origin: ["s2"] },
-  text(40, "assistant", "Two judges are scoring."),
-  text(52, "assistant", last),
-  text(60, "user", "Thanks."),
+  text(20, "assistant", "First:\n\n96,000.\n\nNobody has checked it yet."),
+  text(40, "assistant", "Round 2: 60 → 95 points."),
+  ...(last.length > 0 ? last : [better(), version]).map((t, i) =>
+    text(50 + 10 * i, "assistant", t),
+  ),
+  text(75, "user", "Thanks."),
 ];
+const record = (records = trace(), of = run) => toRecording(of, records, "fare", ANSWERS);
+/** What of a recording is marked as an answer. */
+const answers = ({ messages }: ReturnType<typeof record>) =>
+  messages.flatMap((m) => (m.answer ? [m.text.slice(...m.answer)] : []));
 
 describe("recording a run", () => {
   it("keeps the visible conversation of the run, word for word, on the run's own clock", () => {
-    const recording = toRecording(run, trace(), "refund-bot");
-    expect(recording.messages).toEqual([
-      { from: "user", at: 0, text: "Do the task." },
-      { from: "agent", at: 2 * 60_000, text: "**How it will be scored**" },
-      { from: "agent", at: 30 * 60_000, text: "Two judges are scoring." },
-      { from: "agent", at: 42 * 60_000, text: report([60, 90]) },
+    const recording = record();
+    expect(recording.messages.map(({ from, at, text }) => [from, at / 60_000, text])).toEqual([
+      ["user", 0, "Do the task."],
+      ["agent", 2, "**How it will be scored**"],
+      ["agent", 10, "First:\n\n96,000.\n\nNobody has checked it yet."],
+      ["agent", 30, "Round 2: 60 → 95 points."],
+      ["agent", 40, better()],
+      ["agent", 50, version],
     ]);
-    expect(recording).toMatchObject({ model: "a-model", durationMs: 42 * 60_000, checked: null });
+    expect(recording).toMatchObject({ model: "a-model", durationMs: 50 * 60_000, checked: null });
+  });
+
+  it("marks the first answer and the better one, however their lines were broken", () => {
+    expect(answers(record())).toEqual(["First:\n\n96,000.", "Better:\n60,000."]);
   });
 
   it("records a run that did not improve like any other", () => {
-    const back = { ...run, outcome: "rolled_back", points: [{ total: 60 }, { total: 55 }] };
-    expect(toRecording(back, trace(report([60, 55])), "fare").outcome).toBe("rolled_back");
-    const kept = { ...run, outcome: "kept", points: undefined, review: { score: { total: 100 } } };
-    expect(toRecording(kept, trace(report([100])), "fare").outcome).toBe("kept");
+    const none = { ...run, outcome: "rolled_back", agent: stays, best: "base" };
+    const end = card({
+      phase: "done",
+      outcome: "rolled_back",
+      agent: stays,
+      scores: scores([62, 50, 90]),
+    });
+    const recording = record(trace(`The first result stands.\n\n${end}`), none);
+    expect(recording.outcome).toBe("rolled_back");
+    expect(answers(recording)).toEqual(["First:\n\n96,000."]);
+  });
+
+  it("records a first result that was kept, with the points of the task it was given for", () => {
+    const [own, harder] = [
+      { first: { score: { total: 100 } } },
+      { first: { score: { total: 99 } } },
+    ];
+    const kept = {
+      ...run,
+      outcome: "kept",
+      agent: stays,
+      best: "base",
+      at: 1,
+      cases: [own, harder],
+    };
+    const end = card({ phase: "done", outcome: "kept", agent: stays, scores: scores([100]) });
+    expect(record(trace(end), kept).outcome).toBe("kept");
   });
 
   it("says a repeated message once, as a compaction leaves two copies in the Trace", () => {
     const records = trace();
     records.splice(9, 0, text(12, "assistant", "**How it will be scored**"));
-    expect(toRecording(run, records, "fare")).toEqual(toRecording(run, trace(), "fare"));
+    expect(record(records)).toEqual(record());
   });
 
-  it("refuses a report whose scores are not the run's", () => {
-    expect(() => toRecording(run, trace(report([60, 95])), "fare")).toThrow(/scored \[60,90\]/);
+  it("refuses a report whose scores, outcome or version are not the run's", () => {
+    expect(() => record(trace(better([62, 50, 95]), version))).toThrow(/scores.*\[62,50,90\]/);
+    const rolled = { ...run, outcome: "rolled_back" };
+    expect(() => record(trace(), rolled)).toThrow(/outcome.*"rolled_back"/);
+    expect(() => record(trace(), { ...run, agent: stays })).toThrow(/agent.*"to":1/);
+  });
+
+  it("refuses a conversation whose answers are not the ones that were scored", () => {
+    const other = better().replace("60,000", "61,000");
+    expect(() => record(trace(other, version))).toThrow('"round-2"');
+    const unseen = trace().filter((r) => !JSON.stringify(r).includes("Nobody has checked"));
+    expect(() => record(unseen)).toThrow('"base"');
   });
 
   it("refuses words that would publish where the run took place, and does not edit them", () => {
-    const leaky = trace(`Saved to /home/someone/bot.py. ${report([60, 90])}`);
-    expect(() => toRecording(run, leaky, "fare")).toThrow("/home/someone/bot.py");
+    const leaky = trace(`Saved to /home/someone/bot.py. ${better()}`, version);
+    expect(() => record(leaky)).toThrow("/home/someone/bot.py");
   });
 
   it("refuses a run that is not finished", () => {
-    expect(() => toRecording({ ...run, status: "running" }, trace(), "fare")).toThrow("running");
+    expect(() => record(trace(), { ...run, status: "running" })).toThrow("running");
   });
 
   it("goes onto the page only checked, and a bot only with its count of check conversations", () => {

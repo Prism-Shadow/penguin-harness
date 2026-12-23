@@ -104,3 +104,11 @@
 .replay-ui .site-prose > :last-child {
   margin-bottom: 0;
 }
+/* A folded answer spends its few lines on what it says, not on its headings. */
+.replay-ui [data-pinned] .site-prose :is(h1, h2, h3) {
+  font-size: 15px;
+  line-height: 1.5;
+}
+.replay-ui [data-pinned] .site-prose :is(h1, h2, h3):not(:first-child) {
+  margin-block: 0.375rem 0.125rem;
+}

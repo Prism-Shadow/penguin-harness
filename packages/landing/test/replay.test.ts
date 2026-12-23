@@ -43,6 +43,28 @@ describe("replaying a recorded run", () => {
     expect(clock.some((ms) => ms > HOUR / 4 && ms < (HOUR * 3) / 4)).toBe(true);
   });
 
+  it("shows the head of an answer as it is written, and does not wait for the part folded away", () => {
+    const head = "The conclusion comes first. ".repeat(15);
+    const long = `${head}${"Then the details. ".repeat(500)}`;
+    const said = (text: string): Recording => ({
+      ...run,
+      messages: [run.messages[0]!, { from: "agent", at: HOUR, text, answer: [0, text.length] }],
+    });
+    expect(replayLength(said(long))).toBeLessThan(replayLength(said(head)) + 500);
+    const parts = Array.from({ length: 200 }, (_, i) => replayAt(said(long), i * 50).messages[1]);
+    expect(parts.some((m) => m && m.text.length > 0 && m.text.length < head.length / 2)).toBe(true);
+  });
+
+  it("leaves time to read a card with scores before the next message", () => {
+    const card = "<Evolution\n  scores={[]}\n/>";
+    const after = (text: string) => {
+      const [user, news] = run.messages;
+      const messages = [user!, { ...news!, text }, { ...news!, text: "Then." }];
+      return replayLength({ ...run, messages });
+    };
+    expect(after(card) - after("x".repeat(card.length))).toBeGreaterThan(3000);
+  });
+
   it("ends on the whole conversation and stays there", () => {
     for (const t of [replayLength(run), Infinity]) {
       const { messages, elapsed, done } = replayAt(run, t);
