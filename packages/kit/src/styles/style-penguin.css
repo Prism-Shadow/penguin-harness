@@ -6025,7 +6025,7 @@
 
   /* MARK: Image */
   .pk-image {
-    @apply @container/image rounded-lg;
+    @apply rounded-lg;
   }
 
   .pk-image-variant-default {
@@ -6052,13 +6052,15 @@
     @apply opacity-100 transition-opacity duration-(--duration-enter);
   }
 
+  /* The container is this layer, which lies over the frame, and never the frame: a container takes
+     no width from what is in it, and a frame without a width of its own is as wide as its picture. */
   .pk-image-error {
-    @apply text-muted-foreground gap-1.5 p-2 text-center text-xs [&_svg]:size-4 @[7rem]/image:[&_svg]:size-5;
+    @apply @container/image text-muted-foreground gap-1.5 p-2 text-center text-xs [&_svg]:size-4 @[6rem]/image:[&_svg]:size-5;
   }
 
   /* Small frames keep the icon only: the words need room. */
   .pk-image-error-text {
-    @apply hidden line-clamp-2 @[7rem]/image:block;
+    @apply hidden line-clamp-2 @[6rem]/image:block;
   }
 
   .pk-image-grid {
