@@ -14,6 +14,9 @@
  *   person answers, so the line says that it waits, with the hourglass, and nothing in it moves.
  * - The group clock runs only while thinking, generating tool arguments or executing a tool.
  * - The last step of a settled Task carries how the Task ended, which the title reports.
+ * - A run whose every call was refused or failed did nothing: it says so in place of "Done",
+ *   naming who refused when one answer covers them all. One with some such calls counts them
+ *   beside its steps (step-group.tsx).
  */
 import { memo } from "react";
 import { S } from "@prismshadow/penguin-web/internal";
@@ -22,8 +25,8 @@ import type { ChatItem } from "@prismshadow/penguin-web/internal";
 import { MessageItem } from "./message-item";
 import type { StreamRenderContext } from "./message-stream";
 import { SessionStepGroup, stepActive, stepNeedsAction, type StepGroupHead } from "./step-group";
-import { toolAwaitsReader } from "./tool-activity";
-import { summarizeWork } from "./work-summary";
+import { decisionText, toolAwaitsReader } from "./tool-activity";
+import { summarizeWork, undoneWork } from "./work-summary";
 
 /**
  * Item kinds that belong in the group: thinking, tool calls, and retry notices whose ladder did
@@ -68,6 +71,11 @@ function runHead(items: ChatItem[], ctx: StreamRenderContext, isLast: boolean): 
   // once the reply has moved past it. "Done" would be read as the run's state, and the run may
   // still be writing its reply under this very group.
   const thinkingOnly = items.every((it) => it.kind === "thinking");
+  const { denied, failed, all } = undoneWork(items);
+  const deniedBy = new Set(denied.map(decisionText));
+  const undone = all && (outcome ? outcome.state === "done" : !running);
+  const refused = undone && failed.length === 0;
+  const settled = undone ? (refused ? "denied" : "failed") : undefined;
   const title =
     outcome?.state === "failed"
       ? S.chat.workFailed
@@ -79,19 +87,24 @@ function runHead(items: ChatItem[], ctx: StreamRenderContext, isLast: boolean): 
             ? thinkingOnly
               ? S.chat.workThinking
               : S.chat.workRunning
-            : thinkingOnly
-              ? S.chat.workThought
-              : S.chat.workDone;
+            : refused
+              ? ((deniedBy.size === 1 ? [...deniedBy][0] : undefined) ?? S.chat.denied)
+              : undone
+                ? S.chat.workStepsFailed
+                : thinkingOnly
+                  ? S.chat.workThought
+                  : S.chat.workDone;
   return {
-    terminal: outcome && { ...outcome, label: title },
-    state: outcome?.state ?? (waiting ? "waiting" : running ? "running" : "done"),
+    terminal: outcome && { state: settled ?? outcome.state, label: title },
+    state: settled ?? outcome?.state ?? (waiting ? "waiting" : running ? "running" : "done"),
     stepRunning,
     // A group of thinking only is thinking; anything with a tool call in it is tool work.
     kind: thinkingOnly ? "thinking" : "tool",
     // The title doubles as status: "Running", "Waiting for you", then "Done".
     title,
     ...(startMs !== undefined ? { startMs } : {}),
-    durationMs,
+    // As on its rows: what never ran has no time.
+    durationMs: refused ? undefined : durationMs,
   };
 }
 

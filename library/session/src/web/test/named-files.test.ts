@@ -3,9 +3,12 @@
  * The cards that list the files a conversation's replies name (named-files.ts,
  * message-files-card.tsx) stand where they stay.
  *
- * - Given a conversation opened for the first time, its messages are shown together with the cards:
- *   once the server has said which files exist, or after a while without them. Replies that name
- *   none are shown at once.
+ * - Given a conversation opened for the first time, its cards are there with its messages: the server
+ *   says beside them which files exist, and is asked nothing. A reply that ended after it looked is
+ *   asked about.
+ * - Given files it said nothing of, the messages wait for the answer to that question, or are shown
+ *   after a while without it. What it says later joins the cards once they are off the screen, or on
+ *   the next visit. Replies that name no file are shown at once.
  * - Given a conversation shown before, its cards are there before the server answers, and one
  *   request asks for all of them again. The cards stay when it cannot answer.
  * - Given a Task that ends, on the screen or while another conversation is, its reply's card goes by
@@ -16,7 +19,11 @@
  */
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { LocaleProvider, type ChatItem } from "@prismshadow/penguin-web/internal";
+import {
+  LocaleProvider,
+  type ChatItem,
+  type NamedFilesReading,
+} from "@prismshadow/penguin-web/internal";
 import { MessageFilesCard } from "@prismshadow/penguin-library-session/web/chat/message-files-card";
 import {
   FILES_WAIT_MS,
@@ -32,8 +39,12 @@ const reply = (id: number, text: string) =>
   ({ kind: "task_stats", id, stats: null, assistantText: text, atMs: id * 1000 }) as ChatItem;
 const ITEMS = [reply(1, "Wrote `src/a.ts` and `src/b.ts`."), reply(2, "Now `docs/c.md`.")];
 
+interface PageProps {
+  items?: ChatItem[];
+  said?: NamedFilesReading | null;
+}
 /** A page showing these replies: the cards, or "waiting" while its messages are held back. */
-function Page({ items = ITEMS }: { items?: ChatItem[] }) {
+function Page({ items = ITEMS, said = null }: PageProps) {
   const { files, settled } = useNamedFiles({
     scopeKey: "me:project",
     sessionId: "s1",
@@ -41,6 +52,7 @@ function Page({ items = ITEMS }: { items?: ChatItem[] }) {
     arrived: true,
     items,
     older: [],
+    said,
   });
   if (!settled) return "waiting";
   return items.map((item) =>
@@ -55,8 +67,9 @@ function Page({ items = ITEMS }: { items?: ChatItem[] }) {
       : null,
   );
 }
-const page = (items?: ChatItem[]) => h(LocaleProvider, null, h(Page, items && { items }));
-const open = (items?: ChatItem[]) => mount(page(items));
+const page = (items?: ChatItem[], said?: NamedFilesReading) =>
+  h(LocaleProvider, null, h(Page, { items, said }));
+const open = (items?: ChatItem[], said?: NamedFilesReading) => mount(page(items, said));
 const text = () => document.body.textContent ?? "";
 const server = (existing: string[]) => () => json({ existing });
 const unanswered = () => new Promise<Response>(() => {});
@@ -95,6 +108,23 @@ afterEach(async () => {
 });
 
 describe("a conversation opened for the first time", () => {
+  it("has the cards the server speaks of beside its messages, and asks nothing", async () => {
+    const { requests } = stubFetch(unanswered);
+    const said = { existing: ["/ws/src/a.ts", "docs/c.md"], missing: ["src/b.ts"], asOf: 3000 };
+    await open([reply(1, "Wrote `/ws/src/a.ts` and `src/b.ts`."), ITEMS[1]!], said);
+    expect(text()).toContain("a.ts");
+    expect(text()).toContain("c.md");
+    expect(text()).not.toContain("b.ts");
+    expect(requests).toEqual([]);
+  });
+
+  it("asks about the files of a reply that ended after the server looked", async () => {
+    const { requests } = stubFetch(server(["docs/c.md"]));
+    await open(ITEMS, { existing: ["src/a.ts"], missing: ["src/b.ts", "docs/c.md"], asOf: 1500 });
+    await waitFor(() => text().includes("c.md"));
+    expect(requests.map((r) => r.body)).toEqual([{ paths: ["docs/c.md"] }]);
+  });
+
   it("shows its messages together with the cards of the files that exist", async () => {
     let answer = (_: Response): void => {};
     const { requests } = stubFetch(() => new Promise((resolve) => (answer = resolve)));
@@ -107,6 +137,35 @@ describe("a conversation opened for the first time", () => {
     expect(text()).toContain("a.ts");
     expect(text()).toContain("c.md");
     expect(text()).not.toContain("b.ts");
+  });
+
+  /** Opens it with one file the server said nothing of, and waits until its messages are shown. */
+  async function opened() {
+    vi.useFakeTimers();
+    let answer = (_: Response): void => {};
+    stubFetch(() => new Promise((resolve) => (answer = resolve)));
+    const visit = await open(ITEMS, { existing: ["src/a.ts"], missing: ["src/b.ts"], asOf: 3000 });
+    await act(async () => vi.advanceTimersByTime(FILES_WAIT_MS));
+    vi.useRealTimers();
+    expect(text()).toContain("a.ts");
+    await act(async () => answer(json({ existing: ["docs/c.md"] })));
+    await settle();
+    return visit;
+  }
+
+  it("lists what the server says too late once the card is off the screen", async () => {
+    await opened();
+    expect(text()).not.toContain("c.md");
+    await act(async () => show(false));
+    expect(text()).toContain("c.md");
+  });
+
+  it("lists what the server said too late on the next visit", async () => {
+    const visit = await opened();
+    await visit.unmount();
+    stubFetch(unanswered);
+    await open();
+    expect(text()).toContain("c.md");
   });
 
   it("shows its messages without the cards when the server takes long", async () => {
