@@ -472,15 +472,24 @@ test.describe("search palette", () => {
           ),
         }));
         expect(goesOn.faded, `${lang}, tab ${i}`).toEqual([goesOn.left, goesOn.right]);
+        const was = await pressedTab(page).textContent();
         await page.keyboard.press("Tab");
-        await page.waitForTimeout(600);
-        // The tab switched to is in sight, whole.
-        const inSight = await pressedTab(page).evaluate((button) => {
-          const box = button.parentElement.parentElement.getBoundingClientRect();
-          const own = button.getBoundingClientRect();
-          return own.left >= box.left - 1 && own.right <= box.right + 1;
-        });
-        expect(inSight, `${lang}, after ${i + 1} switches`).toBe(true);
+        await expect(pressedTab(page)).not.toHaveText(was);
+        // The tab switched to comes into sight, whole, and the strip to rest.
+        const place = () =>
+          pressedTab(page).evaluate((button) => {
+            const box = button.parentElement.parentElement.getBoundingClientRect();
+            const own = button.getBoundingClientRect();
+            const inSight = own.left >= box.left - 1 && own.right <= box.right + 1;
+            return `${inSight ? "in" : "out of"} sight at ${Math.round(own.left)}`;
+          });
+        let last = "";
+        await expect(async () => {
+          const before = last;
+          last = await place();
+          expect(last, `${lang}, after ${i + 1} switches`).toMatch(/^in sight/);
+          expect(last).toBe(before);
+        }).toPass({ intervals: [250] });
       }
       await page.keyboard.press("Escape");
       await expect(panel(page)).toHaveCount(0);
