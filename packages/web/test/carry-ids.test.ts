@@ -63,11 +63,15 @@ describe("carryIds", () => {
   });
 
   it("carries the ids of a subagent's transcript", () => {
-    const call = next(toolCall("call-1", "run_subagent", '{"prompt":"go"}'));
+    const call = next(
+      toolCall({ name: "run_subagent", arguments: '{"prompt":"go"}', toolCallId: "call-1" }),
+    );
     const child = [task("x"), task("y"), task("z")].map((t) =>
       t.map((m) => withOrigin(m, "child-1")),
     );
-    const done = next(toolCallOutput("call-1", "done"));
+    const done = next(
+      toolCallOutput({ output: "done", toolCallId: "call-1", status: "completed" }),
+    );
     const head = [next(userText("start")), call];
     const shown = read([...head, ...child[0]!, ...child[2]!, done]);
     const fresh = read([...head, ...child.flat(), done]);
