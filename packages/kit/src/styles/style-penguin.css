@@ -302,8 +302,13 @@
     justify-content: center;
     overflow: hidden;
     border-radius: 22%;
-    color: white;
     box-shadow: 0 0 0 1px var(--edge-soft), var(--shadow-2);
+  }
+
+  /* The tile's ink is the icon's own: a menu row recolours all it holds while it has the focus. */
+  .pk-app-icon,
+  .pk-app-icon * {
+    color: white !important;
   }
 
   .pk-app-icon:not([data-form=""]) {
@@ -319,6 +324,7 @@
     position: absolute;
     width: 100%;
     height: 100%;
+    object-fit: contain;
     pointer-events: none;
   }
 

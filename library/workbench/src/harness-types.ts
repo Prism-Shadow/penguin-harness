@@ -138,8 +138,9 @@ keep uploaded files in \`dataDir\` (below), never among the source. Never edit s
 \`host.createSession({ model: { provider, modelId } })\` opens the Session on that model of the
 Project's catalog instead of its default. To let the user choose it, a page calls the page SDK's
 \`chooseChatModel(current?)\`: the app shows its own model picker and the call resolves
-\`{ provider, modelId, label }\`, or null when the user closes it. \`getChatModel(current?)\` names
-a model, the Project default when none is given. Both reject with \`WorkbenchHostUnavailable\` when
+\`{ provider, modelId, label, mark? }\`, or null when the user closes it. \`getChatModel(current?)\`
+names a model, the Project default when none is given. Hand \`mark\` to \`ModelSelect\`, which draws
+the model as the app does. Both reject with \`WorkbenchHostUnavailable\` when
 the page is not shown in the app. From a visible workbench on the local server,
 \`openModelSettings()\` opens the host's Models page for the workbench's Project. Users enter keys there.
 

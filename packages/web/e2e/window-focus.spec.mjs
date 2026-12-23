@@ -110,11 +110,27 @@ test("the words go on in the message box after a row's … button was pressed", 
     await expect(message).toHaveValue(before + words);
   }
   await row(page, id).hover();
-  await more(page, id).click();
+  // The last two have an entry that puts the focus somewhere itself.
+  const buttons = [
+    more(page, id),
+    sidebar(page).getByRole("button", { name: "List options" }),
+    page.getByRole("button", { name: "More input options" }),
+  ];
+  for (const button of buttons) {
+    await button.click();
+    await expect(page.locator('[role="menu"][data-open]')).toBeVisible();
+    await page.keyboard.press("Escape");
+    expect(await typesOn(page, " a")).toEqual([]);
+  }
+  // The same button closes its menu as well.
+  await more(page, id).hover();
+  await page.mouse.down();
+  await page.mouse.up();
   await expect(entry(page, "Rename")).toBeVisible();
-  await page.keyboard.press("Escape");
+  await page.mouse.down();
+  await page.mouse.up();
   expect(await typesOn(page, " a")).toEqual([]);
-  await expect(message).toHaveValue("Hello is all and more a");
+  await expect(message).toHaveValue("Hello is all and more a a a a");
   await expect(row(page, id)).toBeVisible();
 });
 
@@ -136,6 +152,23 @@ test("what is typed after a row's … button presses nothing without a field", a
     expect(await typesOn(page, " a d"), leave).toEqual([]);
     await expect(row(page, id)).toBeVisible();
   }
+  await sidebar(page).getByRole("button", { name: "List options" }).click();
+  await expect(page.locator('[role="menu"][data-open]')).toBeVisible();
+  await page.keyboard.press("Escape");
+  expect(await typesOn(page, " a d")).toEqual([]);
+});
+
+test("the first letter typed as Rename is pressed is the new name's", async ({ page }) => {
+  const [id] = await open(page, "focusfirst");
+  const message = page.locator('[data-pane] [data-slot="composer"] textarea');
+  await message.fill("Hello ");
+  await row(page, id).hover();
+  await more(page, id).click();
+  await entry(page, "Rename").hover();
+  // One after the other without a pause: a frame lies between the press and the first letter at most.
+  await Promise.all([page.mouse.down(), page.mouse.up(), page.keyboard.type("Lamps")]);
+  await expect(page.getByRole("dialog").getByRole("textbox")).toHaveValue("Lamps");
+  await expect(message).toHaveValue("Hello ");
 });
 
 test("Enter held down as it saves a name does not open the menu again", async ({ page }) => {
@@ -183,9 +216,9 @@ test("after deleting a conversation the focus is on the next row", async ({ page
   await page.keyboard.press("Escape");
   await more(page, id).focus();
   await page.keyboard.press("Enter");
-  await entry(page, "Delete").click();
+  await entry(page, "Delete").press("Enter");
   const ask = page.getByRole("alertdialog");
-  await ask.getByRole("button", { name: "Delete", exact: true }).click();
+  await ask.getByRole("button", { name: "Delete", exact: true }).press("Enter");
   await expect(ask).toHaveCount(0);
   await expect(row(page, id)).toHaveCount(0);
   await expect(row(page, other)).toBeFocused();
@@ -199,6 +232,9 @@ test("after deleting one with the mouse a Space opens no other", async ({ page }
   await entry(page, "Delete").click();
   const ask = page.getByRole("alertdialog");
   await ask.getByRole("button", { name: "Delete", exact: true }).click();
+  // At once, as the question fades and the row leaves: the letters before the Space count as well.
+  const others = (lines) => lines.filter((line) => !line.includes(id));
+  expect(others(await typesOn(page, "so a b"))).toEqual([]);
   await expect(ask).toHaveCount(0);
   await expect(row(page, id)).toHaveCount(0);
   await page.waitForTimeout(500);
@@ -230,7 +266,7 @@ test("after an app is put into a new group the focus is on the group", async ({ 
   const form = page.getByRole("dialog");
   await form.getByRole("textbox").fill("Notebooks");
   await form.getByRole("checkbox", { checked: false }).first().check();
-  await form.getByRole("button", { name: "Create", exact: true }).click();
+  await form.getByRole("button", { name: "Create", exact: true }).press("Enter");
   await expect(form).toHaveCount(0);
   await expect(page.locator("main li[data-folder] button").first()).toBeFocused();
 });

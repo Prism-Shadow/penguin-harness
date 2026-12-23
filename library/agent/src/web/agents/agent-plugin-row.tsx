@@ -30,22 +30,13 @@
 import type { ReactNode } from "react";
 import type { PluginModuleStatus } from "@prismshadow/penguin-library-plugin/types";
 import { Button, Spinner } from "@prismshadow/penguin-kit";
-import {
-  DownloadIcon,
-  HandIcon,
-  PuzzleIcon,
-  RotateCwIcon,
-  ServerIcon,
-  Trash2Icon,
-} from "lucide-react";
-import { cardBodyClick, S, deleteEntry } from "@prismshadow/penguin-web/internal";
+import { DownloadIcon, HandIcon, RotateCwIcon, ServerIcon, Trash2Icon } from "lucide-react";
+import { PluginIcon, cardBodyClick, S, deleteEntry } from "@prismshadow/penguin-web/internal";
 import {
   McpServerMarks,
   ModuleStatusMark,
   pluginMcpState,
   pluginTags,
-  rowColorIcon,
-  rowIcon,
   rowShortDescription,
   rowVersion,
   AgentInstalls,
@@ -53,7 +44,7 @@ import {
   AgentPluginGroup,
   AgentPluginStatus,
   PluginRow,
-  SkillTile,
+  PluginTile,
 } from "@prismshadow/penguin-web/internal-hub";
 import type { AgentPluginActions } from "./agent-plugin-actions";
 import type { IconComponent } from "./kit-parts";
@@ -339,12 +330,11 @@ export function AgentPluginRow({
   return (
     <PartRow
       leading={
-        <SkillTile
-          icon={row === undefined ? undefined : rowIcon(row)}
-          colorIcon={row === undefined ? undefined : rowColorIcon(row)}
-          name={entry.name}
-          fallback={PuzzleIcon}
-        />
+        row === undefined ? (
+          <PluginIcon plugin={{ package: entry.name }} />
+        ) : (
+          <PluginTile row={row} />
+        )
       }
       title={title}
       titleTrail={

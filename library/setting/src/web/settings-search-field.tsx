@@ -19,8 +19,8 @@ import {
   type SearchInput,
 } from "@prismshadow/penguin-kit";
 import { S, isSettingsPath } from "@prismshadow/penguin-web/internal";
-import { PageIconMark } from "./settings-kit";
 import type { SearchResult } from "./settings-search";
+import { ResultMark } from "./settings-result-mark";
 import { useSettingsSearch } from "./settings-search-index";
 
 /**
@@ -63,14 +63,7 @@ function SearchResults({
         {results.map((result) => (
           <SidebarMenuItem key={result.row.id}>
             <SidebarMenuButton size="lg" render={<Link to={result.to} onClick={onNavigate} />}>
-              <PageIconMark
-                name={
-                  result.row.outside === undefined
-                    ? (result.row.icon ?? result.row.category)
-                    : "appWindow"
-                }
-                line
-              />
+              <ResultMark row={result.row} line />
               <span className="grid min-w-0 flex-1 leading-tight">
                 <span className="truncate">{result.label}</span>
                 {result.where !== undefined && (

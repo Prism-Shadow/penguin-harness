@@ -11,7 +11,8 @@
  *
  * Given cards laid out in rows,
  * When the person presses an arrow key, Home or End on one,
- * Then the focus goes to the card that way, and at an edge, or with a modifier, the key is left alone.
+ * Then the focus goes to the card that way, and at an edge, or with a modifier, the key is left alone;
+ * and a card that is inert (one lying in another while they change places) is passed over.
  */
 import { act, type ReactNode } from "react"
 import { createPortal } from "react-dom"
@@ -165,6 +166,17 @@ it("walks its cards with the arrow keys, Home and End", () => {
   )
   // The third column has no card in the second row: the nearest one there.
   expect(walked("ArrowRight", "ArrowRight", "ArrowDown")).toEqual(["b", "c", "e"])
+})
+
+it("passes over a card that is inert", () => {
+  rows()
+  for (const id of ["a", "e"]) {
+    const copy = document.getElementById(id)!.cloneNode(true) as HTMLElement
+    copy.id = `copy-${id}`
+    copy.setAttribute("inert", "")
+    document.getElementById(id)!.append(copy)
+  }
+  expect(walked("ArrowRight", "ArrowLeft", "End")).toEqual(["b", "a", "e"])
 })
 
 it("walks the way it is read in a right-to-left page", () => {

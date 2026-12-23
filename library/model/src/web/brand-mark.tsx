@@ -25,6 +25,7 @@ import {
   siModelscope,
   siMoonshotai,
   siNvidia,
+  siOllama,
   siOpencode,
   siOpenrouter,
   siQwen,
@@ -58,6 +59,7 @@ const MARKS: Record<string, Mark> = {
   minimax: siMinimax,
   modelscope: siModelscope,
   moonshot: siMoonshotai,
+  ollama: siOllama,
   openai: siOpenai,
   "opencode-go": siOpencode,
   openrouter: siOpenrouter,
@@ -205,6 +207,33 @@ export function ProviderMark({
   );
 }
 
+/** The maker's mark by the name a model is shown by, else by its id. */
+function makerFor(name: string, modelId: string): Mark | null | undefined {
+  const maker = makerOf(name);
+  return maker === undefined ? makerOf(modelId.slice(modelId.lastIndexOf("/") + 1)) : maker;
+}
+
+/** A mark as data, for a page that can't import this: a 24 by 24 path, and its colour or the text's. */
+export interface ModelMarkData {
+  path: string;
+  color: string | null;
+}
+
+/**
+ * What {@link ModelMark} draws, as data for a workbench's page: the mark, null for the box, and
+ * undefined where the page draws the provider its own way (it is PenguinHarness's, or has no mark).
+ */
+export function modelMarkData(
+  provider: string,
+  modelId: string,
+  name: string,
+): ModelMarkData | null | undefined {
+  const maker = makerFor(name, modelId);
+  if (maker === null) return null;
+  const mark = maker ?? (Object.hasOwn(MARKS, provider) ? MARKS[provider] : undefined);
+  return mark && { path: mark.path, color: brandColor(mark) };
+}
+
 /**
  * A model's mark: its maker's, whichever provider serves it (a Claude is Anthropic's Claude on
  * OpenRouter too); its provider's where the name tells no maker.
@@ -221,8 +250,7 @@ export function ModelMark({
   name: string;
   className?: string;
 }) {
-  let maker = makerOf(name);
-  if (maker === undefined) maker = makerOf(modelId.slice(modelId.lastIndexOf("/") + 1));
+  const maker = makerFor(name, modelId);
   if (maker === undefined)
     return <ProviderMark id={provider} label={provider} className={cn(className)} />;
   return (
