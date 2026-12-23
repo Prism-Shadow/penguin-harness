@@ -32,7 +32,7 @@ export function RunStatus({
 }) {
   // It fades in when a run starts and out when it ends (DESIGN.md §Motion, presence), holding
   // its last state while it leaves.
-  const state = useLastingMark(
+  const state = useLastingMark<keyof typeof URGENCY>(
     activity !== "running" ? "over" : waiting ? "waiting" : "running",
     (s) => URGENCY[s],
   );
