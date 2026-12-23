@@ -14,6 +14,9 @@
  * - It takes the lowest free space that holds it, whole or with its body scrolling
  *   (`minHeight`). When none does without covering content, it is told that it does not fit, and
  *   given a place that covers content only: it can fold itself, or stand there if asked for.
+ * - Content it stands over sideways is marked `data-corner-over`, so a page can leave room at its
+ *   end and the last line is never stuck behind the panel. Sideways only: the room itself moves the
+ *   content up and down, and must not undo the mark.
  * - There is no corner while an app's window is in front, a dock is full screen, or company mode is
  *   shown, whose pages register no composer.
  */
@@ -54,6 +57,10 @@ interface View {
   edge: number;
 }
 
+/** Whether a box standing between `left` and `right` has `content` above, below or behind it. */
+const sharesColumn = (content: Box, left: number, right: number): boolean =>
+  content.right > left - GAP_PX && content.left < right + GAP_PX;
+
 /** Where a panel of `size` stands in `area` clear of `obstacles`, all in window coordinates. */
 export function placeInPageCorner(
   area: Box,
@@ -77,7 +84,7 @@ function standClearOf(
   const top = area.top + view.edge;
   // Walks up from the corner: each obstacle in the way ends one free space and starts the next.
   const inTheWay = obstacles
-    .filter((o) => o.right > left - GAP_PX && o.left < right + GAP_PX && o.bottom > o.top)
+    .filter((o) => sharesColumn(o, left, right) && o.bottom > o.top)
     .sort((a, b) => b.bottom - a.bottom);
   const spaces: Array<{ floor: number; height: number }> = [];
   let floor = area.bottom - view.edge;
@@ -193,8 +200,25 @@ export function usePageCorner(
       return;
     }
     let frame = 0;
+    let over: readonly HTMLElement[] = [];
+    const markOver = (next: PageCorner | null) => {
+      const panel = ref.current;
+      const main = viewport();
+      const right = window.innerWidth - (next?.right ?? 0);
+      // A hidden panel (inert) only asks for its place.
+      const now =
+        next === null || panel === null || panel.inert || main === null
+          ? []
+          : kept(main, "content").filter((element) =>
+              sharesColumn(element.getBoundingClientRect(), right - panel.offsetWidth, right),
+            );
+      for (const element of over) if (!now.includes(element)) delete element.dataset.cornerOver;
+      for (const element of now) element.dataset.cornerOver = "";
+      over = now;
+    };
     const update = () => {
       const next = measure(ref.current, minHeight);
+      markOver(next);
       setCorner((current) => (same(current, next) ? current : next));
     };
     // The boxes that move the corner: the page's areas, the app's corner column, the panel itself.
@@ -234,6 +258,7 @@ export function usePageCorner(
     }
     return () => {
       cancelAnimationFrame(frame);
+      markOver(null);
       if (settling !== null) clearTimeout(settling);
       areaListeners.delete(watch);
       stop();
