@@ -33,7 +33,9 @@ interface DiagramValue {
   locale: SiteLocale;
   planned: boolean;
   /** Its name and sentence, for a place or for one of the view's own items. */
-  textOf(id: string): { title: Text; line: Text; node?: NodeSummary } | undefined;
+  textOf(
+    id: string,
+  ): { title: Text; line: Text; planned?: boolean; node?: NodeSummary } | undefined;
   stateOf(id: string): BoxState;
   markOf(id: string): string | undefined;
   toggle(id: string): void;
@@ -90,7 +92,9 @@ export function Diagram({
     () =>
       new Set([
         ...data.places(nodes).filter((one) => planned || nodes.get(one)?.status !== "planned"),
-        ...Object.keys(data.items ?? {}).map((own) => `${id}:${own}`),
+        ...Object.entries(data.items ?? {})
+          .filter(([, item]) => planned || !item.planned)
+          .map(([own]) => `${id}:${own}`),
       ]),
     [id, data, nodes, planned],
   );
@@ -108,7 +112,7 @@ export function Diagram({
       planned,
       textOf: (one) => {
         const node = nodes.get(one);
-        if (node) return { title: node.title, line: node.line, node };
+        if (node) return { ...node, planned: node.status === "planned", node };
         return data.items?.[one.slice(id.length + 1)];
       },
       stateOf: (one) => {
@@ -233,7 +237,7 @@ export function Box({
 }: BoxProps) {
   const { textOf, stateOf, markOf, toggle, locale, planned } = useDiagram();
   const text = textOf(id);
-  if (!text || (text.node?.status === "planned" && !planned)) return null;
+  if (!text || (text.planned && !planned)) return null;
   const { node } = text;
   const state = stateOf(id);
   const mark = markOf(id);
@@ -246,7 +250,7 @@ export function Box({
       data-box={id}
       data-tone={tone}
       data-state={state}
-      data-planned={node?.status === "planned" ? "" : undefined}
+      data-planned={text.planned ? "" : undefined}
       data-line={line ? undefined : text.line[locale]}
       aria-pressed={state === "on"}
       aria-description={line ? undefined : text.line[locale]}
@@ -533,15 +537,23 @@ function drawArrow(arrow: Arrow, key: string, root: HTMLElement): Drawn | null {
   };
 }
 
-/** Lines from box to box, over the diagram they stand in; measured again whenever it changes size. */
+/**
+ * Lines from box to box, over the diagram they stand in; measured again whenever it changes size.
+ * A view may hide them where there is no room, and then none are measured either.
+ */
 export function Arrows({ links }: { links: readonly Arrow[] }) {
   const { stateOf, locale } = useDiagram();
   const svg = useRef<SVGSVGElement>(null);
   const [drawn, setDrawn] = useState<readonly Drawn[]>([]);
   useLayoutEffect(() => {
-    const root = svg.current!.closest<HTMLElement>(".mv")!;
-    const draw = () =>
-      setDrawn(links.flatMap((arrow, index) => drawArrow(arrow, `${index}`, root) ?? []));
+    const own = svg.current!;
+    const root = own.closest<HTMLElement>(".mv")!;
+    const draw = () => {
+      const shown = own.getClientRects().length > 0;
+      setDrawn(
+        shown ? links.flatMap((arrow, index) => drawArrow(arrow, `${index}`, root) ?? []) : [],
+      );
+    };
     draw();
     const observer = new ResizeObserver(draw);
     observer.observe(root);

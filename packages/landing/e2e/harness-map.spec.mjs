@@ -12,7 +12,7 @@ async function open(page, path = "/map/", { locale = "en", width = 1440, height 
   await page.setViewportSize({ width, height });
   await page.addInitScript((lang) => localStorage.setItem("penguin-site.lang", lang), locale);
   await page.goto(path);
-  await expect(diagram(page).locator("button").first()).toBeVisible();
+  await expect(diagram(page).locator("button:visible").first()).toBeVisible();
 }
 
 test("opens on the whole stack, on one screen", async ({ page }) => {
@@ -211,7 +211,9 @@ const untidy = (page) =>
       range.selectNodeContents(walk.currentNode);
       const rect = range.getBoundingClientRect();
       if (rect.width === 0) continue;
-      words.push({ text, rect });
+      // Line by line: text that wraps inside a sentence covers nothing but its own lines.
+      for (const line of range.getClientRects())
+        words.push({ text, rect: line, node: walk.currentNode });
       if (parseFloat(getComputedStyle(parent).fontSize) < 12) found.push(`small: ${text}`);
       const around = parent.closest(".mv-box, .mv-layer, .mv-frame, li, td");
       const room = around?.getBoundingClientRect();
@@ -229,11 +231,13 @@ const untidy = (page) =>
     }
     for (const [i, a] of words.entries())
       for (const b of words.slice(i + 1)) {
+        if (a.node === b.node) continue;
         const w = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
         const h = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
         if (w > 1 && h > 3) found.push(`over: ${a.text} / ${b.text}`);
       }
     for (const path of root.querySelectorAll(".mv-arrows path")) {
+      if (!path.checkVisibility()) continue;
       const matrix = path.getScreenCTM();
       const length = path.getTotalLength();
       const crossed = new Set();
@@ -258,8 +262,8 @@ for (const width of [1440, 1024, 390])
         await open(page, `/map/?view=${view}`, { locale, width, height: 900 });
         await page.evaluate(() => document.fonts.ready);
         expect(await untidy(page), view).toEqual([]);
-        await diagram(page).locator("[data-box]").first().click();
-        await expect(diagram(page).locator('[aria-pressed="true"]').first()).toBeVisible();
+        await diagram(page).locator("button[data-box]:visible").first().click();
+        await expect(diagram(page).locator('[aria-pressed="true"]:visible').first()).toBeVisible();
         expect(await untidy(page), `${view}, a box chosen`).toEqual([]);
       }
     });

@@ -10,6 +10,8 @@ const HOMES: Readonly<Record<string, ViewId>> = {
   capabilities: "architecture",
   libraries: "code",
   engine: "code",
+  // A package of another repository: the module diagram has no box for it.
+  "engine/mmsp": "architecture",
   "engine/task": "task",
   "engine/disk": "runtime",
   "engine/update": "release",

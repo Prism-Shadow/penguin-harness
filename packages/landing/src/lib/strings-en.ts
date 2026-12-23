@@ -836,7 +836,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       },
       release: {
         name: "Release",
-        line: "The steps a change goes through, from left to right, until you have it.",
+        line: "Two runs: from a change to the tag, and from the tag to you.",
       },
       conventions: {
         name: "Conventions",

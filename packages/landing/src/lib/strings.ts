@@ -830,7 +830,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       task: { name: "一次任务", line: "你发出一条消息之后，自上而下依次发生的事。" },
       code: { name: "代码", line: "仓库里的包和库，谁建在谁上面，以及全部命令。" },
       ecosystem: { name: "生态", line: "有哪些插件，从哪里装，代码放在哪些仓库。" },
-      release: { name: "发布", line: "一处改动从左到右经过哪些步骤，才到你手里。" },
+      release: { name: "发布", line: "两段流程：先从改动到标签，再从标签到你手里。" },
       conventions: { name: "约定", line: "依赖它之前值得知道的默认值、版本号和文档。" },
     },
     /** What a colour stands for, in every view. */

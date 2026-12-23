@@ -210,6 +210,7 @@
   }
   .rt-outside > .rt-models {
     height: auto;
+    margin: 0 0 0.5rem;
   }
   .rt-sources .rt-pieces > li:last-child .rt-piece {
     min-height: 0;
@@ -222,8 +223,8 @@
   }
   .rt-step {
     position: absolute;
-    top: -0.5rem;
-    left: -0.25rem;
+    top: 0.25rem;
+    left: 0.25rem;
     display: grid;
     width: 1.25rem;
     height: 1.25rem;
