@@ -73,6 +73,9 @@ async function setup(page, userId = U) {
   };
 }
 
+/** Wide enough for every button of the bar on its row, beside the open sidebar: none is in the menu. */
+const ROW_HOLDS_ALL = { width: 1440, height: 800 };
+
 /** The conversation's row in the sidebar's list. */
 const sessionRow = (page) =>
   page
@@ -102,6 +105,7 @@ const sender = (page, ta) => async (text) => {
 
 test("Ctrl+F scopes to the focused area, Ctrl+Shift+F searches them all", async ({ page }) => {
   const newSession = await setup(page);
+  await page.setViewportSize(ROW_HOLDS_ALL);
   await page.goto(`${BASE}/chat/${await newSession()}`);
   const ta = page.getByPlaceholder(/输入消息/);
   await ta.waitFor();
@@ -287,6 +291,7 @@ test("load and keep searching backfills earlier turns and lands on the nearest h
   // text replies.
   test.setTimeout(240_000);
   const newSession = await setup(page);
+  await page.setViewportSize(ROW_HOLDS_ALL);
   const sessionId = await newSession();
   await page.goto(`${BASE}/chat/${sessionId}`);
   const ta = page.getByPlaceholder(/输入消息/);
@@ -549,6 +554,22 @@ for (const [lang, textSize] of [
     const input = page.locator('[data-session-toolbar] [role="search"] input');
     await expect(input).toBeFocused();
     await page.evaluate(() => document.fonts.ready);
+    // The title is made from the first message, and the field stands beside it.
+    await expect(page.locator("[data-pane] [data-session-toolbar] h1")).toHaveText(TITLE);
+    /** The sidebar folds or opens with the window: the field once that is over. */
+    const settled = async () => {
+      let last;
+      await expect
+        .poll(
+          async () => {
+            const before = last;
+            last = JSON.stringify(await field(page));
+            return last === before;
+          },
+          { intervals: [250] },
+        )
+        .toBe(true);
+    };
     for (const panel of [false, true]) {
       if (panel) {
         await page.setViewportSize({ width: 1440, height: 900 });
@@ -559,6 +580,8 @@ for (const [lang, textSize] of [
       for (const width of [1440, 1290, 1140, 990, 890, 820, 690, 540, 440, 390]) {
         await page.setViewportSize({ width, height: 900 });
         const at = `${width}px${panel ? ", the panel open" : ""}`;
+        await input.fill("");
+        await settled();
         const seen = {};
         for (const [name, words] of [
           ["empty", ""],
@@ -595,4 +618,38 @@ test("in a short bar match case and the scope are picked in its menu", async ({ 
   await expect(input).toBeFocused();
   await bar.getByRole("button", { name: "Find options" }).click();
   await expect(page.getByRole("menuitemcheckbox", { name: "Match case" })).toBeChecked();
+});
+
+test("Enter on a button of the bar presses that button", async ({ page }) => {
+  const newSession = await setup(page, "findenter");
+  await setAccountPrefs(page.request, { lang: "en", textSize: "m" });
+  await page.setViewportSize({ width: 490, height: 800 });
+  await page.goto(`${BASE}/chat/${await newSession()}`);
+  const box = page.locator('[data-slot="composer"] textarea').first();
+  await box.fill("find marker test");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("A second paragraph also says findmarker.")).toBeVisible();
+  const bar = page.locator('[role="search"]');
+  for (const [keys, areas] of [
+    ["ControlOrMeta+f", "one area"],
+    ["ControlOrMeta+Shift+f", "all areas"],
+  ]) {
+    await page.keyboard.press(keys);
+    await bar.locator("input").fill("findmarker");
+    const status = bar.getByRole("status");
+    await expect(status, areas).toHaveText(new RegExp(` of ${HITS}$`));
+    const at = async () => Number.parseInt(await status.textContent(), 10);
+    // The first step only shows the match it stands on.
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(300);
+    const before = await at();
+    await bar.getByRole("button", { name: "Next match" }).focus();
+    await page.keyboard.press("Enter");
+    await expect.poll(at, { message: `${areas}: the count goes on` }).toBe((before % HITS) + 1);
+    await bar.getByRole("button", { name: "Find options" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("menuitemcheckbox", { name: "Match case" }), areas).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menuitemcheckbox", { name: "Match case" })).toHaveCount(0);
+  }
 });

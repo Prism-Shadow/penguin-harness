@@ -591,10 +591,21 @@ export function FindBar() {
     anchorRef.current = null;
     setAllRegions((v) => !v);
   };
+  /**
+   * `Command` takes Enter, Home and End from all that stands in it, for its list. On a button they
+   * are the button's: Enter presses it.
+   */
+  const keepButtonKeys = (e: ReactKeyboardEvent): void => {
+    if (!["Enter", "Home", "End"].includes(e.key)) return;
+    if ((e.target as Element).closest("button")) e.stopPropagation();
+  };
   const row = (
     // On the shortest line the field's own controls go under it, or they would leave no room to read
     // the query; under a finger they are larger, so it comes sooner.
-    <div className="@container/find-row flex w-full flex-wrap items-center gap-1">
+    <div
+      className="@container/find-row flex w-full flex-wrap items-center gap-1"
+      onKeyDown={keepButtonKeys}
+    >
       <KitFindBar
         className="min-w-0 grow basis-56 @max-[26rem]/find-row:h-auto @max-[26rem]/find-row:flex-wrap pointer-coarse:@max-[28rem]/find-row:h-auto pointer-coarse:@max-[28rem]/find-row:flex-wrap"
         query={query}
