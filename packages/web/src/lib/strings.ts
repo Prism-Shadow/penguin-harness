@@ -14,6 +14,7 @@ import type { AccentChoice } from "@prismshadow/penguin-ui/boot";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
 import type { PeakWindows } from "./peak-windows";
 import type { ProtocolClientType } from "./protocol-client-types";
+import type { CommandId } from "./shortcuts/types";
 import type { ModelGroupSort } from "@prismshadow/penguin-library-model/web/models/model-sort";
 import type { AgentAuthor, SemanticIdSuggestReason } from "@prismshadow/penguin-server/api";
 import { setWebLocale } from "@prismshadow/penguin-web-plugin/host";
@@ -118,7 +119,8 @@ export const zh = {
     mainNav: "主导航",
     /** The column's Search row: opens the search palette. */
     search: "搜索",
-    /** The account menu's rows (Help opens the documentation), and the role beside the account's name. */
+    /** The rows of the account menu, whose Help opens the documentation, and of the foot's help menu; the role beside the account's name. */
+    docs: "使用文档",
     help: "帮助",
     roleMember: "成员",
     shortcuts: "键盘快捷键",
@@ -573,7 +575,7 @@ export const zh = {
       "find.all": "在所有区域查找",
       "approval.allow": "允许等待批准的步骤",
       "approval.deny": "拒绝等待批准的步骤",
-      undo: "撤销上一步",
+      "notice.undo": "撤销上一步",
       "sidebar.toggle": "显示或隐藏侧栏",
       "dock.toggleRight": "显示或隐藏右侧栏",
       "dock.toggleBottom": "显示或隐藏下侧栏",
@@ -604,7 +606,9 @@ export const zh = {
     resetRow: "恢复默认",
     resetAll: "全部恢复默认",
     resetAllBody: (n: number): string => `将 ${n} 条快捷键恢复为默认值？`,
-    conflictSame: (other: string): string => `与「${other}」使用同一个快捷键，只有排在前面的生效`,
+    /** Two commands with the same keys: on the row that fires, and on the one that does not. */
+    conflictWins: (other: string): string => `与「${other}」重复`,
+    conflictLoses: (other: string): string => `已被「${other}」占用`,
     conflictShadowed: (other: string, surface: string): string =>
       `在${surface}里会被「${other}」抢先`,
     browserReserved: "浏览器保留了这个组合，只在桌面应用里生效",
@@ -885,6 +889,7 @@ export const zh = {
       proxyAddress: "形如 http://127.0.0.1:7890；留空则跟随系统代理。",
       proxyForApp: "服务端自己的出站请求走代理，例如调用模型和下载插件。",
       proxyForAgent: "Agent 运行的命令会带上 HTTP(S)_PROXY 环境变量。",
+      proxyProbe: "按已保存的设置测；改过地址，先保存再测。",
       traceProject: "只列出你拥有的 Project。",
       traceAgent: "导入的对话归到这个 Agent 名下。",
       traceFile: "一个 .jsonl 文件，选好就开始导入。",
@@ -895,13 +900,26 @@ export const zh = {
     /** Keyboard: what a command does, where its name alone does not say. */
     commandHints: {
       "palette.toggle": "搜索并运行任意命令，或跳到一个页面。",
+      "search.open": "查找对话、Agent、工作区里的文件或设置。",
       "sessions.search": "在你所有的对话里查找。",
+      "chat.new": "打开一个空白对话。",
       "find.open": "在你正在使用的区域里查找文字。",
       "find.all": "同时在页面的每个区域里查找文字。",
+      "sidebar.toggle": "左侧的对话列表和页面入口。",
+      "dock.toggleRight": "对话右侧的工具区。",
+      "dock.toggleBottom": "对话下方的工具区。",
+      "dock.closeTab": "在面板里操作时有效。",
+      "terminal.toggle": "当前对话的终端。",
+      "terminal.new": "在当前对话的工作区里再开一个终端。",
+      "terminal.close": "结束你正在输入的终端，结束前会先询问。",
+      "editor.save": "保存你正在编辑的文件。",
+      "settings.open": "外观、键盘、账户等所有选项。",
       "approval.allow": "回答按钮上显示快捷键的那个审批，正在输入时也可以。",
       "approval.deny": "回答按钮上显示快捷键的那个审批，正在输入时也可以。",
-      undo: "出现带“撤销”的提示时可用。",
-    } as Partial<Record<string, string>>,
+      "notice.undo": "出现带“撤销”的提示时可用。",
+    } satisfies Record<CommandId, string>,
+    /** A plugin's row in Settings, where the plugin does not say what it is. */
+    pluginOptions: "这个插件的选项。",
     /** A row's button to a screen outside Settings. */
     open: "打开",
     /** General: the chat card's caption. */
@@ -1026,18 +1044,19 @@ export const zh = {
     importTraceTooLarge: "文件超过 14MB 上限。",
     /** Admin-only sub-page (server-global); its explanation is disclosed at the pane heading. */
     proxyTitle: "代理选项",
-    proxyInfo:
-      "服务端全局设置，保存即生效，无需重启。测速测的是已保存的设置，改过地址请先保存再测。",
+    proxyInfo: "服务端全局设置，保存即生效，无需重启。",
     /** The two switches: the server's own outbound traffic / agent command subprocess environments. */
     proxyForApp: "应用程序使用代理",
     proxyForAgent: "Agent 环境使用代理",
     /** The shared explicit proxy address (empty = follow the proxy environment variables). */
     proxyAddress: "代理地址",
-    proxyAddressPlaceholder: "留空 = 跟随系统代理",
+    proxyAddressPlaceholder: "系统代理",
     /** Under the two switches while the address has unsaved edits: they act on the saved address. */
     saveProxyAddressFirst: "先保存代理地址",
     /** Reachability test: the block's heading, and its button at rest and while probing. */
     proxyProbe: "连通性测速",
+    /** The row of its button: every provider listed under it is asked. */
+    proxyProbeAll: "全部 Provider",
     proxyProbeRun: "测速",
     proxyProbeRunning: "测速中…",
     /** A provider answered: the latency IS the result, so this is the only visible text. */
@@ -2342,7 +2361,7 @@ export const zh = {
     /** Nickname row: the field, and its length and blank-clears rule, disclosed by the "?" (user decision, 2026-10-03). */
     displayName: "昵称",
     displayNameInfo: "1–32 个字符，留空即清除",
-    displayNamePlaceholder: "留空则显示用户名",
+    displayNamePlaceholder: "用户名",
   },
 
   account: {

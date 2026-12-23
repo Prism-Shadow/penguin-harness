@@ -79,7 +79,7 @@ export const SHORTCUT_COMMANDS: readonly ShortcutCommand[] = [
     defaults: { default: "Alt+KeyN", mac: "Mod+Ctrl+KeyN" },
   },
   {
-    id: "undo",
+    id: "notice.undo",
     scope: "global",
     group: "general",
     // Answered only while a notice offers to undo something (lib/offer-undo.tsx); at any other time,

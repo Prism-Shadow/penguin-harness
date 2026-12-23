@@ -9,6 +9,8 @@
  * - An app docked beside a conversation leaves from its dock's box, never from the whole page.
  * - The page leaving still reads the workspace it was last shown in, so a conversation keeps its dock
  *   under its fade; once hidden it reads the one on screen.
+ * - A page left for a conversation that is still being prepared stands as it was, but takes no press
+ *   and no keyboard (page-asked.ts); the page beside it that stays goes on.
  * - A slot dropped in a change of page leaves no copy. One dropped beside a page that stays (an
  *   app closed in its dock) is put back to fade out where it stood.
  * - A press on the edge between two pages, to size them, leaves the one at work as it is; a press in
@@ -18,6 +20,8 @@ import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { layer } from "@prismshadow/penguin-ui";
+import { askForPages } from "../src/lib/page-asked";
+import { usePageArrival } from "../src/lib/page-focus";
 import type { OpenPage } from "../src/lib/page-layout";
 import { PageSlot } from "../src/lib/page-slot";
 import {
@@ -79,9 +83,12 @@ function show(
 }
 /** The pages on screen in the workspace, as each page last read it. */
 const reads: Record<string, string> = {};
+/** How often each page has come to the front. */
+const arrivals: Record<string, number> = {};
 function Reads({ id }: { id: string }) {
+  arrivals[id] = usePageArrival();
   reads[id] = usePageWorkspace()!.layout.visible.join(" ");
-  return null;
+  return h("textarea");
 }
 const slot = (page: OpenPage) =>
   host.querySelector<HTMLElement>(`[data-workspace-page="${page.id}"]`);
@@ -130,6 +137,39 @@ describe("PageSlot", () => {
     expect(slot(a)!.hasAttribute("inert")).toBe(true);
     expect(slot(a)!.style.zIndex).toBe(layer("behind"));
     expect(slot(agents)!.style.zIndex).toBe("");
+  });
+
+  it("takes nothing more on a page left for a conversation still being prepared", () => {
+    show(a, [a, app], { dock: app });
+    const words = slot(a)!.querySelector("textarea")!;
+    words.focus();
+    const ask = (visible: string[] | null) =>
+      act(() =>
+        askForPages(visible && { pages, visible, focus: visible[0]!, recent: [], minimized: [] }),
+      );
+    const before = arrivals[a.id]!;
+    ask([b.id, app.id]);
+    expect(arrivals[a.id]).toBe(before);
+    expect(document.activeElement).toBe(document.body);
+    // The search panel closes, and gives the keyboard back to where it was.
+    act(() => words.focus());
+    expect(document.activeElement).toBe(document.body);
+    let pressed = 0;
+    words.addEventListener("click", () => (pressed += 1));
+    act(() => words.click());
+    expect(pressed).toBe(0);
+    expect(slot(a)!.dataset.pane).toBe("left");
+    expect(classes(a)).not.toContain("opacity-0");
+    const beside = slot(app)!.querySelector("textarea")!;
+    act(() => beside.focus());
+    expect(document.activeElement).toBe(beside);
+    // Pressed again before the other was there: it has come back, and its message box hears it.
+    ask([a.id, app.id]);
+    act(() => words.focus());
+    expect(document.activeElement).toBe(words);
+    expect(arrivals[a.id]).toBe(before + 1);
+    ask(null);
+    expect(arrivals[a.id]).toBe(before + 1);
   });
 
   it("hides the page that left once the arriving one has faded in", () => {

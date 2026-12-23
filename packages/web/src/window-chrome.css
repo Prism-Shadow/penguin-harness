@@ -534,6 +534,19 @@
   .ui-shell [data-slot="sidebar-container"] [data-fold-rows] [data-only="open"] {
     width: auto;
   }
+  /* The three icons over the account's picture (sidebar/account-footer.tsx): the lists end above
+     them, so none of a list's own lies under one. */
+  .pk-sidebar-container {
+    --rail-foot: calc(var(--spacing) * 19.5);
+  }
+  .ui-shell[data-sidebar="collapsed"] .main-lists[data-fold-rows] {
+    margin-block-end: var(--rail-foot);
+  }
+  .sidebar-foot-rail {
+    position: absolute;
+    inset-block-end: calc(100% - var(--spacing) * 1.5);
+    inset-inline: calc(var(--spacing) * 2);
+  }
   .ui-shell[data-folding] .sidebar-search {
     overflow: clip;
     border-radius: var(--radius-md);
@@ -603,6 +616,35 @@
 }
 .ui-shell [data-slot="sidebar-container"] [data-fold-rows] .sidebar-row-fill {
   flex-basis: max(100%, var(--row-open));
+}
+/* The account's row ends where the three buttons after it begin, and the edge passes over both. */
+.sidebar-foot {
+  --foot-buttons: calc(var(--spacing) * 24);
+  position: relative;
+}
+.sidebar-foot > .sidebar-row {
+  width: calc(100% - var(--foot-buttons));
+}
+.sidebar-foot > [data-only="open"] {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: flex;
+  gap: var(--spacing);
+  align-items: center;
+}
+.ui-shell [data-slot="sidebar-container"] .sidebar-foot {
+  --foot-row: calc(var(--sidebar-width) - var(--spacing) * 4 - var(--foot-buttons));
+  > .sidebar-row {
+    width: min(100%, var(--foot-row));
+  }
+  .sidebar-row-fill {
+    flex-basis: var(--foot-row);
+  }
+  > [data-only="open"] {
+    inset-inline: calc(var(--foot-row) + var(--spacing)) auto;
+    width: auto;
+  }
 }
 /* What stands at such a row's end beside it, an action or a count, in a wrapper of its own that
    goes when the sidebar folds: on the row's line, with the row's text kept clear of it. */

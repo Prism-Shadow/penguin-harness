@@ -81,7 +81,7 @@ it("is stopped when its prompt is taken back out of the queue", async () => {
   queue.push("ours");
   round.sent(true);
   queue.shift();
-  round.takenBack();
+  round.cutShort();
   rest();
   expect(await round.ended).toEqual({ status: "stopped", detail: "", text: "" });
 });
