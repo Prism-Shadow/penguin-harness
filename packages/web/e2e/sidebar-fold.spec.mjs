@@ -759,12 +759,12 @@ test("the focus on a conversation waits on the rail and comes back", async ({ pa
   await fold("expanded");
   await expect(row).toBeFocused();
 
-  // Deleted while the sidebar is folded, with the other one left: the focus still goes to what one
-  // sees.
+  // Deleted elsewhere while the sidebar is folded. The list stands still under the keyboard, so the
+  // row is still in it, and takes no focus: that goes to what does.
   await fold("collapsed");
   const deleted = await page.request.delete(`${BASE}/api/sessions/${session.sessionId}`);
   await expect(deleted).toBeOK();
-  await expect(row).toHaveCount(0);
+  await expect(page.locator("[data-gone]").filter({ has: row })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "最近一次对话" })).toBeFocused();
   await fold("expanded");
   await expect(page.locator('[data-slot="sidebar-container"] button:focus')).toBeVisible();

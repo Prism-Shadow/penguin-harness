@@ -137,8 +137,9 @@ class Fold {
     const back = this.folded ? null : this.left;
     const waited = at !== null && at === this.kept;
     if (!this.folded) this.left = this.kept = null;
-    // What had the focus may be gone from the list by now: then the search below finds a place.
-    if (back?.isConnected && waited) {
+    // The row may have left the list by now, or stand in it as a deleted one (inert): it takes no
+    // focus then, and the search below finds a place.
+    if (back !== null && waited) {
       back.focus({ preventScroll: true });
       if (document.activeElement === back) return;
     }
