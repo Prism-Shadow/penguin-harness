@@ -9,9 +9,8 @@
  * - Controls (new chat, the last conversation, the sidebar toggle, back and forward) use Kubai's
  *   line style, in the text colour.
  *
- * Both styles are drawn 18/16 larger than their layout box (a line icon with its stroke scaled
- * down by as much): Kubai keeps more inner margin than Lucide, and this matches the two by eye.
- * One factor for both styles, so a destination and a control side by side are one size.
+ * Both styles take one size (lib/kubai-size.ts), so a destination and a control side by side
+ * match, and both follow the reader's text size.
  *
  * Neither plays Kubai's hover motion (`trigger="none"`; lib/kubai-runtime.js stops it for every
  * other call site too): its tween runs far outside the kit's motion tokens (DESIGN.md §Motion,
@@ -44,6 +43,8 @@ import {
   TerminalIcon,
   UsersIcon,
 } from "kubai-icons-react";
+
+import { KUBAI_STROKE, kubaiSize } from "../../lib/kubai-size";
 
 /** A destination's drawing and its accent. */
 interface Destination {
@@ -89,27 +90,14 @@ export function destinationIcon(name: string | undefined): Destination {
   );
 }
 
-const SCALE = 18 / 16;
-const STROKE = 1.75 / SCALE;
-
 /**
  * A destination icon: the page's registry name, drawn in Kubai's colour style. Drawn at the
- * control icons' size (the same 18/16 on the same grid and inner margin, in a layout box of
- * `box`), so a column that mixes the two styles, as the rail does, holds one icon size.
+ * control icons' size, in a layout box of `box`, so a column that mixes the two styles, as the
+ * rail does, holds one icon size.
  */
 export function DestinationIcon({ name, box = 16 }: { name: string | undefined; box?: number }) {
   const { icon: Icon, color } = destinationIcon(name);
-  const size = box * SCALE;
-  const inset = (box - size) / 2;
-  return (
-    <Icon
-      aria-hidden
-      size={size}
-      color={color}
-      style={{ width: size, height: size, margin: inset, flexShrink: 0 }}
-      trigger="none"
-    />
-  );
+  return <Icon aria-hidden {...kubaiSize(box)} color={color} trigger="none" />;
 }
 
 /** A control icon: a Kubai line drawing (`kubai-icons-react/line`) in the text colour. */
@@ -122,14 +110,13 @@ export function ControlIcon({
   box?: number;
   style?: CSSProperties;
 }) {
-  const size = box * SCALE;
-  const inset = (box - size) / 2;
+  const { size, style: sized } = kubaiSize(box);
   return (
     <Icon
       aria-hidden
       size={size}
-      strokeWidth={STROKE}
-      style={{ width: size, height: size, margin: inset, flexShrink: 0, ...style }}
+      strokeWidth={KUBAI_STROKE}
+      style={{ ...sized, ...style }}
       trigger="none"
     />
   );

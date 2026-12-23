@@ -139,8 +139,8 @@ import {
 import {
   api,
   ApiError,
-  writeClipboard,
   S,
+  copyAndSay,
   isElectronRenderer,
   formatDateTime,
   machineLabel,
@@ -880,9 +880,7 @@ export function WorkspaceFinder({
         editQuickAccess(target.path, target.machine, item === "addToQuickAccess");
         break;
       case "copyPath":
-        // A menu row cannot show the copy button's own feedback — the panel closes out from
-        // under it — so a toast confirms, as the Files panel's copy-path row does.
-        void writeClipboard(target.path).then((ok) => ok && toast.success(S.common.copied));
+        void copyAndSay(target.path);
         break;
       case "refresh":
         refresh();

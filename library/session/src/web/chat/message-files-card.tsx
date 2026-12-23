@@ -122,6 +122,7 @@ export function MessageFilesCard({
             {paths.map((path) => (
               <ChangesItem
                 key={path}
+                data-file-path={path}
                 render={<button type="button" onClick={() => onOpenFile(path)} />}
               >
                 <ChangesItemIcon>

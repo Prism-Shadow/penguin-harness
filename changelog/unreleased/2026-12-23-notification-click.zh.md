@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `desktop`, `web`
+- **PR:** [#2358](https://github.com/Prism-Shadow/penguin-harness/pull/2358)
 
 [English](2026-12-23-notification-click.md)
 

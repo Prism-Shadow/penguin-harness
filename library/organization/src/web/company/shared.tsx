@@ -26,7 +26,6 @@ import {
   InputGroupInput,
   InputGroupText,
   Link,
-  StatusDot,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -170,11 +169,6 @@ const ORG_STATUS_BADGE: Record<OrgStatusKind, BadgeVariant> = {
   paused: "warning",
   active: "secondary",
 };
-const ORG_STATUS_DOT: Record<OrgStatusKind, "error" | "warning" | "idle"> = {
-  invalid: "error",
-  paused: "warning",
-  active: "idle",
-};
 
 /** An organization's headline state as a badge: invalid outranks paused, paused outranks active. The reason rides in the tooltip when the configuration is invalid. */
 export function OrgStatusPill({ org }: { org: { status: OrgStatus; invalid?: string } }) {
@@ -187,18 +181,6 @@ export function OrgStatusPill({ org }: { org: { status: OrgStatus; invalid?: str
     </Tooltip>
   ) : (
     badge
-  );
-}
-
-/** The same state as a small dot (the switcher's rows), its name in the tooltip and sr text. */
-export function OrgStatusDot({ org }: { org: { status: OrgStatus; invalid?: string } }) {
-  const kind = orgStatusKind(org);
-  const label = orgStatusLabel(kind);
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<StatusDot status={ORG_STATUS_DOT[kind]} aria-label={label} />} />
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
   );
 }
 
