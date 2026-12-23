@@ -20,5 +20,5 @@ Subagents and commands that run in the background when you save settings now sta
 
 Two cases in which work still ends:
 
-- A command that a subagent left running, for example a development server, ends when that subagent has finished and is released, as before. After a save, the finished subagent's page may no longer list the command in the meantime.
+- A command that a subagent left running, for example a development server, ends when that subagent has finished and is released, as before. After a save, the finished subagent's page may no longer list the command in the meantime. A subagent's running commands also end when, after a save, the main agent stops that subagent and gives it a new prompt in one call; the subagent is not told.
 - After a hot update to this version, the first setting you save ends the background work that was already running during the update, once for each Session. A command ends without a notice, and a subagent is reported as stopped. Work started after the update goes on as described above.

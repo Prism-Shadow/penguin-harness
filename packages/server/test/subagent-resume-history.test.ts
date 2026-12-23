@@ -40,12 +40,14 @@ it("addresses and stops original child Sessions by true ID across authorized par
   const pending = new Map<string, { name: string; args: Record<string, unknown> }>();
   let deletedInputs = 0;
   const provider = await startMmspServer((request) => {
-    const last = request.messages.at(-1);
-    const texts = last?.content_items.map((item) => item.text ?? "").join(" ") ?? "";
-    if (texts.trim() === "MUST_NOT_RECREATE_THE_CHILD") deletedInputs++;
-    if (/^HOLD_UNTIL_ABORT_[A-Z0-9_]+$/.test(texts.trim())) return { hang: true };
+    // One request can carry a message together with a subagent's report, or with an earlier
+    // message whose run was stopped: each text is looked at by itself.
+    const parts = (request.messages.at(-1)?.content_items ?? []).map((i) => (i.text ?? "").trim());
+    const texts = parts.join(" ");
+    if (parts.includes("MUST_NOT_RECREATE_THE_CHILD")) deletedInputs++;
+    if (/^HOLD_UNTIL_ABORT_[A-Z0-9_]+$/.test(parts.at(-1) ?? "")) return { hang: true };
     for (const [key, tool] of pending) {
-      if (texts.trim() !== key || !request.config.tools) continue;
+      if (!parts.includes(key) || !request.config.tools) continue;
       pending.delete(key);
       return {
         events: [
