@@ -9,10 +9,14 @@
  * - Given a narrower window, down to 320 px, then the header stands in the page, where nothing of
  *   it lies over the rest or leaves the window.
  * - And the same holds at the extra large text size.
+ * - Given the Agents page in a window of 1440 px, then every action is on the row and there is no
+ *   "…" menu; at 900 px the menu has three of them, each a row from the menu's one edge to the
+ *   other that starts at its leading edge; and at 1440 px again they are back on the row.
  */
 import { test, expect } from "@playwright/test";
 import { eachShellPage, shellPages, shellRoutes, standInBridge } from "./shell-pages.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
+import { provisionAndLogin } from "./auth.mjs";
 
 /** Every 40 px, and the widths at which something changed or broke once. */
 const WIDTHS = [
@@ -116,6 +120,47 @@ test("every page the shell has is in the list these specs walk", async ({ page }
   expect(routes.length).toBeGreaterThan(15);
   const missing = routes.filter(({ pattern }) => !listed.some((path) => pattern.test(path)));
   expect(missing.map(({ path }) => path)).toEqual([]);
+});
+
+test("the Agents page's actions are on its row while they fit, and rows of the menu otherwise", async ({
+  page,
+}) => {
+  await provisionAndLogin(page.request, "heads_room", "password123");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/agents");
+  const row = page.locator('[data-slot="page-header-actions"]');
+  const more = row.getByRole("button", { name: "更多操作" });
+  const wide = async () => {
+    for (const name of ["手动创建", "导入 Agent", "用 AI 创建"])
+      await expect(row.getByRole("button", { name })).toBeVisible();
+    await expect(row.getByRole("combobox")).toBeVisible();
+    await expect(more).toHaveCount(0);
+  };
+  await wide();
+  await page.setViewportSize({ width: 900, height: 900 });
+  await more.click();
+  const menu = page.locator(".pk-page-header-menu");
+  await expect(menu.getByRole("combobox")).toBeVisible();
+  const rows = await menu.locator("button").evaluateAll((all) =>
+    all.map((el) => {
+      const [box, around] = [el, el.parentElement].map((one) => one.getBoundingClientRect());
+      const [first] = el.children;
+      return {
+        before: Math.round(box.left - around.left),
+        after: Math.round(around.right - box.right),
+        words: Math.round(first.getBoundingClientRect().left - box.left),
+      };
+    }),
+  );
+  expect(rows).toHaveLength(3);
+  for (const { before, after, words } of rows) {
+    expect(before).toBe(rows[0].before);
+    expect(after).toBe(before);
+    expect(words).toBeLessThan(12);
+  }
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await wide();
 });
 
 /** The page's header at every width, open and folded: what is wrong and the widths it is wrong at. */

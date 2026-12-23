@@ -46,6 +46,7 @@ import {
   dockPageId,
 } from "./session-app-dock";
 import { confirmClose } from "./dock-close-guard";
+import { commandKeyHeld } from "./shortcuts/mod-held";
 import { openFullPage, returnToHostEntry } from "./host-history";
 
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
@@ -253,7 +254,7 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       if (MODIFIERS.has(key)) return;
       if (addressIsAhead()) {
         const holder = document.activeElement;
-        if (event.metaKey || event.ctrlKey || holder?.closest(TAKES_KEYS)) return;
+        if (commandKeyHeld(event) || holder?.closest(TAKES_KEYS)) return;
         // A focused button or row keeps what moves on from it and what presses it.
         const free = holder === null || holder === document.body;
         if (!free && key !== "Escape" && (key.length > 1 || key === " ")) return;

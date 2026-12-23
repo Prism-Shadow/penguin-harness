@@ -76,11 +76,10 @@ test("company mode: create the organization, meet the CEO, see the board and the
   await page.goto("/");
   await expect(page.getByText("General Agent").first()).toBeVisible();
 
-  // The mode switch sits above the Project switcher; company mode shows the organization switcher.
-  const modeSwitch = page.getByRole("group", { name: "工作模式" });
-  await expect(modeSwitch).toBeVisible();
+  // The work mode is a choice in the account menu; company mode shows the organization switcher.
+  await page.locator('aside [data-sidebar="footer"] button[aria-haspopup="menu"]').first().click();
   // The option's accessible name carries the beta tag as a suffix ("公司 · 内测版").
-  await modeSwitch.getByRole("button", { name: /^公司/ }).click();
+  await page.getByRole("menuitemradio", { name: /^公司/ }).click();
   await expect(page).toHaveURL(/\/org/);
   // With no organization yet, the landing page offers creation directly (the switcher does too).
   await page.getByRole("button", { name: "新建组织", exact: true }).first().click();
@@ -91,7 +90,7 @@ test("company mode: create the organization, meet the CEO, see the board and the
   await page.getByRole("textbox", { name: /^显示名/ }).fill("Plugin Marketplace");
   await page.getByRole("textbox", { name: /^使命/ }).fill(MISSION);
   // The CEO's budget is the whole company's, and the dialog offers the default it would send.
-  await expect(page.getByRole("spinbutton", { name: /^CEO 预算/ })).toHaveValue("100");
+  await expect(page.getByRole("textbox", { name: /^CEO 预算/ })).toHaveValue("100");
   await page.getByRole("button", { name: "创建", exact: true }).click();
 
   // Creation opens the CEO's desk conversation: an ordinary chat page that renders while the
@@ -128,8 +127,10 @@ test("company mode: create the organization, meet the CEO, see the board and the
   // Opening one renders the ordinary conversation view with the company sidebar around it,
   // and the sidebar marks the desk that is open.
   const sidebar = page.getByRole("complementary");
-  const ceoDeskRow = sidebar.getByRole("button", { name: /Plugin Marketplace CEO 的工位/ });
-  await expect(sidebar.getByRole("button", { name: /^工位（/ })).toBeVisible();
+  // A desk's row says who sits there and as what, its group's label how many there are.
+  const ceoDeskRow = sidebar.getByRole("button", { name: /^Plugin Marketplace CEO CEO/ });
+  const desksHeader = (n) => sidebar.getByRole("button", { name: `工位 ${n}`, exact: true });
+  await expect(desksHeader(1)).toBeVisible();
   await ceoDeskRow.click();
   await expect(page).toHaveURL(new RegExp(`/chat/${detail.ceoDeskSessionId}$`));
   await expect(page.getByText(/组织触发\s*marketplace/).first()).toBeVisible();
@@ -142,7 +143,7 @@ test("company mode: create the organization, meet the CEO, see the board and the
   // mock's answer has landed the row says nothing at all, and the composer is back to taking
   // an ordinary message rather than steering a run in flight.
   await expect(page.getByText("chunk-40").first()).toBeVisible({ timeout: 30_000 });
-  await expect(ceoDeskRow).toHaveAttribute("aria-label", "Plugin Marketplace CEO 的工位");
+  await expect(ceoDeskRow).toHaveAttribute("aria-label", "Plugin Marketplace CEO CEO");
   await expect(page.getByPlaceholder(/输入消息/)).toBeEnabled();
 
   // A desk opened from the org chart renders too: the routed Session is not in the
@@ -162,10 +163,11 @@ test("company mode: create the organization, meet the CEO, see the board and the
   await page.getByRole("menuitem", { name: "打开工位会话" }).click();
   await expect(page).toHaveURL(/\/chat\/session-/);
   await expect(page.getByText("Dana Dev 的工位").first()).toBeVisible();
-  await expect(sidebar.getByRole("button", { name: /Dana Dev 的工位/ })).toHaveAttribute(
+  await expect(sidebar.getByRole("button", { name: /^Dana Dev 站点工程师/ })).toHaveAttribute(
     "aria-current",
     "true",
   );
+  await expect(desksHeader(2)).toBeVisible();
 
   // A ticket filed against the CEO shows on the board in the proposed column.
   const created = await page.request.post(api(`/organizations/${ORG}/tickets`), {
@@ -185,7 +187,7 @@ test("company mode: create the organization, meet the CEO, see the board and the
 
   // A click anywhere on a card opens its ticket in place.
   const board = `/org/${projectId}/${ORG}/tickets`;
-  const card = (title) => page.locator("[data-ticket-column] button", { hasText: title }).first();
+  const card = (title) => page.locator("[data-ticket-card]", { hasText: title }).first();
   await card("Build the marketplace site").click();
   const siteDialog = page.getByRole("dialog", { name: "Build the marketplace site" });
   await expect(siteDialog).toBeVisible();
@@ -204,11 +206,11 @@ test("company mode: create the organization, meet the CEO, see the board and the
   // Near the column's top rather than its middle: a tall column can end below the viewport.
   await page.mouse.move(to.x + to.width / 2, to.y + Math.min(60, to.height / 2), { steps: 12 });
   await page.mouse.up();
-  const moveConfirm = page.getByRole("dialog", { name: "移动工单" });
+  const moveConfirm = page.getByRole("alertdialog", { name: "移动工单" });
   await expect(
     moveConfirm.getByText("将「Build the marketplace site」移到「进行中」？"),
   ).toBeVisible();
-  await moveConfirm.getByRole("button", { name: "确认", exact: true }).click();
+  await moveConfirm.getByRole("button", { name: "移动", exact: true }).click();
   await expect(
     page.locator('[data-ticket-column="in_progress"]').getByText("Build the marketplace site"),
   ).toBeVisible();
@@ -228,7 +230,11 @@ test("company mode: create the organization, meet the CEO, see the board and the
     await card(title).click();
     const dialog = page.getByRole("dialog", { name: title });
     await dialog.getByRole("button", { name: /^关联工单会话/ }).click();
-    await dialog.locator(`button[data-tooltip$="${sessionId}"]`).first().click();
+    // Each ticket here has one conversation; its row's title opens it.
+    const sessions = dialog.locator('[data-slot="section"]').filter({
+      has: page.getByRole("button", { name: /^关联工单会话/ }),
+    });
+    await sessions.locator('[data-slot="item"] button').click();
     await expect(page).toHaveURL(new RegExp(`/chat/${sessionId}$`));
     await expect(page.getByPlaceholder(/输入消息/)).toBeVisible();
     expect(new URL(page.url()).pathname).toBe(`/chat/${sessionId}`);
@@ -237,11 +243,11 @@ test("company mode: create the organization, meet the CEO, see the board and the
   await openFromTicket("Build the marketplace site", siteSession);
 
   // It joins the 临时 group below 工位, marked as the session on screen, and a reload keeps it.
-  const tempHeader = (n) => sidebar.getByRole("button", { name: `临时（${n}）` });
-  const anyTempHeader = sidebar.getByRole("button", { name: /^临时（/ });
+  const tempHeader = (n) => sidebar.getByRole("button", { name: `临时 ${n}`, exact: true });
+  const anyTempHeader = sidebar.getByRole("button", { name: /^临时/ });
   const removeRow = sidebar.getByRole("button", { name: "从「临时」中移除" });
   await expect(tempHeader(1)).toBeVisible();
-  const desksTop = (await sidebar.getByRole("button", { name: /^工位（/ }).boundingBox()).y;
+  const desksTop = (await desksHeader(2).boundingBox()).y;
   expect((await tempHeader(1).boundingBox()).y).toBeGreaterThan(desksTop);
   await expect(sidebar.locator('li button[aria-current="true"]')).toHaveCount(1);
   await page.reload();
@@ -269,7 +275,7 @@ test("company mode: create the organization, meet the CEO, see the board and the
   await expect(anyTempHeader).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/chat/${launchSession}$`));
   await page.reload();
-  await expect(sidebar.getByRole("button", { name: /^工位（/ })).toBeVisible();
+  await expect(desksHeader(2)).toBeVisible();
   await expect(anyTempHeader).toHaveCount(0);
 
   // An organization opens on its overview; its channels are the sidebar's own list, where
@@ -427,18 +433,16 @@ test("company mode: create the organization, meet the CEO, see the board and the
 
   // Switching back to development mode from an organization page takes effect at once: the
   // development sidebar (with its new-chat entry) replaces the company one.
-  await page
-    .getByRole("group", { name: "工作模式" })
-    .getByRole("button", { name: "开发", exact: true })
-    .click();
+  await page.locator('aside [data-sidebar="footer"] button[aria-haspopup="menu"]').first().click();
+  await page.getByRole("menuitemradio", { name: /^开发/ }).click();
   await expect(page.getByRole("button", { name: "新建对话" }).first()).toBeVisible({
     timeout: 5_000,
   });
   await expect(page).not.toHaveURL(/\/org\//);
   // …and it lists the user's own conversations only: the organization's desks are the
   // company sidebar's rows, and the old 「组织」 folder is gone with them.
-  await expect(sidebar.getByText("Dana Dev 的工位")).toHaveCount(0);
-  await expect(sidebar.getByRole("button", { name: /^组织（/ })).toHaveCount(0);
+  await expect(sidebar.getByText(/Dana Dev/)).toHaveCount(0);
+  await expect(sidebar.getByText(/^(组织|工位|临时)( \d+)?$/)).toHaveCount(0);
   const overview = await (await page.request.get(api(`/organizations/${ORG}`))).json();
   expect(overview.board.proposed).toBe(1);
   expect(overview.board.in_progress).toBe(1);

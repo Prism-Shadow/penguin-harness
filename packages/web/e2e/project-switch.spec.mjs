@@ -201,18 +201,19 @@ function seededRandom(seed) {
 /**
  * Opens the Project switcher at the sidebar's head (it reads the current Project's name) and
  * picks `to` among its Project radio rows. Retried, because a render landing between the two
- * clicks may close the menu on a throttled machine.
+ * clicks may close the menu on a throttled machine; a pick that got through there, though its
+ * click ran out of time, is not made again.
  */
 async function switchProject(page, from, to) {
+  const switcher = (project) =>
+    page
+      .locator('aside [data-sidebar="header"] button[aria-haspopup="menu"]')
+      .filter({ hasText: project })
+      .first();
   await expect(async () => {
+    if (from !== to && (await switcher(to).isVisible())) return;
     const row = page.getByRole("menuitemradio", { name: new RegExp(`^${to}`) });
-    if (!(await row.first().isVisible())) {
-      await page
-        .locator('aside [data-sidebar="header"] button[aria-haspopup="menu"]')
-        .filter({ hasText: from })
-        .first()
-        .click({ timeout: 2_000 });
-    }
+    if (!(await row.first().isVisible())) await switcher(from).click({ timeout: 2_000 });
     await row.first().click({ timeout: 2_000 });
   }).toPass({ timeout: 20_000 });
 }
