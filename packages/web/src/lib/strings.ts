@@ -5634,7 +5634,7 @@ export const zh = {
     /** Server-side queued follow-up count (auto-sent once the current run finishes). */
     followUpQueuedChip: (n: number) => `${n} 条跟进消息已排队，本轮结束后自动发送`,
     /** The status words on a queued follow-up's row, ahead of its message. Short: in a narrow column the message is cut, not these. */
-    followUpQueuedStatus: "本轮结束后发送",
+    followUpQueuedStatus: "本轮结束后",
     /** Accessible name of the recall control on a queued follow-up line and in a pending steering message's footer — it is icon-only (a curved-back arrow), so this is what names it for screen readers (#287). */
     recallQueued: "撤回",
     /** Its tooltip: what the icon does, spelled out. */

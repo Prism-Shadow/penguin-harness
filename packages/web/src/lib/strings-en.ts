@@ -5369,7 +5369,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     followUpQueuedChip: (n: number) =>
       `${n} follow-up ${n === 1 ? "message" : "messages"} queued — sent when this run finishes`,
     /** The status words on a queued follow-up's row, ahead of its message. Short: in a narrow column the message is cut, not these. */
-    followUpQueuedStatus: "Sent after this run",
+    followUpQueuedStatus: "After this run",
     /** Accessible name of the recall control on a queued follow-up line and in a pending steering message's footer — it is icon-only (a curved-back arrow), so this is what names it for screen readers (#287). */
     recallQueued: "Recall",
     /** Its tooltip: what the icon does, spelled out. */

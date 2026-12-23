@@ -429,7 +429,7 @@ test("a long queue scrolls, and the message box stays in the window", async ({ p
   }
   const view = page.locator("[data-pane] .pk-message-scroller-viewport");
   expect((await view.boundingBox()).height).toBeGreaterThan(150);
-  // The half of one more row says that there are others, once every row has glided to its place.
+  // Most of one more row says that there are others, once every row has glided to its place.
   const shown = () =>
     list.evaluate((el) => {
       const top = el.getBoundingClientRect().top;
@@ -437,7 +437,7 @@ test("a long queue scrolls, and the message box stays in the window", async ({ p
       const first = rows.find((row) => row.bottom > top + 1);
       return Math.round(((first.bottom - top) / first.height) * 10) / 10;
     });
-  await expect.poll(shown).toBe(0.5);
+  await expect.poll(shown).toBe(0.7);
   await list.hover();
   await page.mouse.wheel(0, -2000);
   await expect(list.getByText("waiting 1.")).toBeInViewport();

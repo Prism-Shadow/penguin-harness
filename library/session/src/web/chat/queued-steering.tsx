@@ -160,10 +160,10 @@ export function QueuedMessageLine({
 
 /**
  * The most of a queue that shows: whole rows up to three tenths of the room, four at the most, and
- * the half of one more, which says that there are others. `--row` is a row and the gap under it.
+ * most of one more, which says that there are others. `--row` is a row and the gap under it.
  */
 const MOST =
-  "calc(clamp(var(--row), round(down, 30cqh, var(--row)), var(--row) * 4) + var(--row) * 0.45)";
+  "calc(clamp(var(--row), round(down, 30cqh, var(--row)), var(--row) * 4) + var(--row) * 0.65)";
 
 /**
  * The rows of one queue. A row more or less, and it glides to its new height with the transcript.
@@ -219,7 +219,7 @@ export function QueuedRows({
         ref={list}
         aria-label={label}
         style={{ maxHeight: MOST }}
-        className="relative flex flex-col gap-1 *:shrink-0 data-over:overflow-y-auto data-over:overscroll-contain data-over:scroll-fade-y data-over:[--scroll-fade-size:--spacing(4)]"
+        className="relative flex flex-col gap-1 *:shrink-0 data-over:overflow-y-auto data-over:overscroll-contain data-over:scroll-fade-y data-over:[--scroll-fade-size:--spacing(2)]"
       >
         <MotionList>{children}</MotionList>
       </ul>

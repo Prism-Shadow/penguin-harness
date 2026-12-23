@@ -6,8 +6,8 @@
 
 [中文版](2026-12-23-long-queue-scrolls.zh.md)
 
-Each message you queue during a run gets a row above the message box. With twelve or more waiting in a window of ordinary height, the rows covered the conversation and pushed the message box out of sight. Now at most four and a half rows show, fewer in a low window, and you scroll to the others.
+Each message you queue during a run gets a row above the message box. With twelve or more waiting in a window of ordinary height, the rows covered the conversation and pushed the message box out of sight. Now at most four rows and part of a fifth show, fewer in a low window, and you scroll to the others.
 
 ## Details
 
-- A queued row says "Sent after this run" and then your message. A longer sentence used to stand in front and left no room for the message in a narrow column.
+- A queued row says "After this run" and then your message. A longer sentence used to stand in front and left no room for the message in a narrow column.

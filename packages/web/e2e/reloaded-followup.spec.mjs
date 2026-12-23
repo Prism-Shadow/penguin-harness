@@ -102,7 +102,7 @@ test("a stale steer response after reload queues the follow-up instead of strand
   // "N queued" count is only the fallback for a server that predates pendingFollowUps), and
   // it ends in the icon-only recall control — which must still answer to its name (#287).
   const row = page.locator('[data-slot="prompt-input-dock"] li').filter({ visible: true });
-  await expect(row).toHaveText(/本轮结束后发送.*hello after reload/);
+  await expect(row).toHaveText(/本轮结束后.*hello after reload/);
   await expect(page.getByRole("button", { name: "撤回" })).toHaveCount(1);
   await expect(composer).toHaveValue("");
 
