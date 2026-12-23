@@ -27,6 +27,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
 import { renderDts } from "@prismshadow/penguin-library-http/iface-check";
+import { digest } from "./source-host.js";
 import { IDLE_RELEASE_MS } from "./subscribe.js";
 
 export const HARNESS_DIR = ".harness";
@@ -257,6 +258,17 @@ export function installHarnessTypes(
   );
   fs.renameSync(staging, target);
   writeReadme(target);
+}
+
+/** The types and the table a workbench was written against, as a text that differs when they do; null without them. */
+export function harnessIdentity(dir: string): string | null {
+  try {
+    return [TYPES_FILE, TABLE_FILE]
+      .map((name) => digest(fs.readFileSync(path.join(dir, HARNESS_DIR, name))))
+      .join(":");
+  } catch {
+    return null;
+  }
 }
 
 /** The table the workbench was written against, or why it cannot be read. */
