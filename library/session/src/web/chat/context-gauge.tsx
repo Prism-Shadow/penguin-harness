@@ -709,7 +709,7 @@ function ThresholdMenu({
         <DropdownMenuRadioGroup value={inForce} onValueChange={(v) => onPropose(v as number)}>
           {values.map((n) => (
             <DropdownMenuRadioItem key={n} value={n} closeOnClick className="tabular-nums">
-              {humanizeTokens(n)}
+              {humanizeTokens(n)}{" "}
               {n === max && (
                 <span className="ms-2 text-xs text-muted-foreground">
                   {S.chat.contextThresholdMax}
