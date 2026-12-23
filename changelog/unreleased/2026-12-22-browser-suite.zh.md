@@ -3,7 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** process
 - **Scope:** `web`
-- **PR:** PRLINK
+- **PR:** [#2432](https://github.com/Prism-Shadow/penguin-harness/pull/2432)
 
 [English](2026-12-22-browser-suite.md)
 
