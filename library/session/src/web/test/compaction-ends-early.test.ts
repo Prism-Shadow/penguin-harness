@@ -84,7 +84,7 @@ for (const status of ["aborted", "fatal", "completed"] as const) {
 
 it("shows the first row of a group that stood without one", async () => {
   const group = (rows: { key: string; content: string }[]) =>
-    app(h(ActivityGroup, { title: "Running", state: "running", rows }));
+    app(h(ActivityGroup, { kind: "tool", title: "Running", state: "running", rows }));
   const view = await mount(group([]));
   await view.rerender(group([{ key: "a", content: "the first row" }]));
   expect(document.body.textContent).toContain("the first row");

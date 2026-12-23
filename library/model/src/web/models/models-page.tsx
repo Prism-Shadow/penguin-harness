@@ -96,14 +96,12 @@ import {
   BoxesIcon,
   CircleAlertIcon,
   ClockIcon,
-  EllipsisIcon,
   ExternalLinkIcon,
   HandIcon,
   PlusIcon,
   RefreshCwIcon,
   RotateCcwIcon,
   SearchIcon,
-  SlidersHorizontalIcon,
   StarIcon,
   TriangleAlertIcon,
   XIcon,
@@ -135,10 +133,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
   Empty,
   EmptyContent,
   EmptyHeader,
@@ -1075,23 +1069,6 @@ export function ModelsPage() {
   /** Target group (provider id) for adding a model: taken from the group header entry point, falling back to custom when empty. */
   const [addingTo, setAddingTo] = useState<string | null>(null);
   const [query, setQuery] = useState("");
-  /** The header is stuck (something has scrolled under it): it draws its hairline. */
-  // The sentinel as state: the page mounts its frame only once it has a Project to show.
-  const [headerSentinel, setHeaderSentinel] = useState<HTMLDivElement | null>(null);
-  const [headerStuck, setHeaderStuck] = useState(false);
-  useEffect(() => {
-    const sentinel = headerSentinel;
-    if (sentinel === null || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(
-      ([entry]) => setHeaderStuck(entry !== undefined && !entry.isIntersecting),
-      { root: sentinel.closest('[data-slot="page-frame"]'), threshold: 0 },
-    );
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [headerSentinel]);
-  /** The header's secondary actions are folded away (a narrow frame): its menu offers them. */
-  const secondaryProbe = useRef<HTMLButtonElement>(null);
-  const [secondaryFolded, setSecondaryFolded] = useState(false);
   // Only group-header toggles are persisted. Searching temporarily reveals matching groups.
   const [expanded, setExpanded] = useState<Set<string>>(() => loadExpandedProviders(projectId));
   // Project resolved on first load / switched: swap in that Project's persisted expansion set.
@@ -1650,7 +1627,9 @@ export function ModelsPage() {
     const running = speedRunning === id;
     return (
       <>
-        {actions.includes("balance") && <GroupBalance projectId={projectId} provider={provider} />}
+        {actions.includes("balance") && (
+          <GroupBalance projectId={projectId} provider={provider} connection={providers[id]} />
+        )}
         {actions.includes("connect") && (
           // One control: "Not connected", which connects when pressed, or a "Connected" menu
           // (Sync models on Penguin Go, Reconnect, Disconnect); a member reads the status alone.
@@ -1896,22 +1875,12 @@ export function ModelsPage() {
     <PageFrame>
       {/* The header holds search, Default model settings, "Add new models" while presets are
             waiting, the create pair (the group form and the AI path, the one primary) and, for the
-            owner, a menu with Restore defaults. In a narrow frame search and the one primary stay, and the rest
-            fold into the menu. A member reads why nothing here is editable behind the title's
-            "?". From a tablet's width up the header sticks to the top of the page while the
-            groups scroll under it, with a hairline once something is under it; on a phone its
+            owner, Restore defaults in the "…" menu, where what does not fit goes too. A member
+            reads why nothing here is editable behind the title's "?". The groups scroll under the
+            header, which stands on the window's top row; on a phone it scrolls with them, as its
             two rows would take too much of the screen. The notices sit under it. */}
-      {/* Where the header's top edge rests: once it scrolls out, the header is stuck. */}
-      <div ref={setHeaderSentinel} aria-hidden className="-mt-px -mb-6 h-px" />
-      <PageHeader
-        data-stuck={headerStuck ? "" : undefined}
-        // The rule under the header fades in as it sticks and out as it settles.
-        className={`bg-background z-sticky -my-3 border-b py-3 transition-[border-color] duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) @min-[40rem]/page-frame:sticky @min-[40rem]/page-frame:top-0 ${
-          headerStuck ? "border-border" : "border-transparent"
-        }`}
-      >
-        {/* The title takes its own width, so the actions stay on its row in both languages. */}
-        <PageHeaderContent className="basis-auto">
+      <PageHeader>
+        <PageHeaderContent>
           <PageHeaderTitle>
             {S.models.title}
             {!isOwner && (
@@ -1922,8 +1891,6 @@ export function ModelsPage() {
         <PageHeaderActions>
           <SearchInput
             size="sm"
-            // The kit's PageHeader gives it a full line of its own in a narrow frame.
-            className="w-48"
             value={query}
             onValueChange={setQuery}
             placeholder={S.models.searchPlaceholder}
@@ -1931,7 +1898,7 @@ export function ModelsPage() {
           />
           <PageHeaderSecondary>
             {/* Every default at once: chat, the multimodal operations and the tools. */}
-            <Button ref={secondaryProbe} size="sm" variant="outline" onClick={requestDefaultModels}>
+            <Button size="sm" variant="outline" onClick={requestDefaultModels}>
               {S.defaultModels.title}
             </Button>
             {/* "Add new models" appears only while new presets are actually waiting; its
@@ -1962,75 +1929,21 @@ export function ModelsPage() {
           {/* The AI path is left live without the table precisely because a failed load is
                   one of the things it can repair. */}
           {isOwner && <AiCreateButtons size="sm" onAi={() => setAiAddOpen(true)} />}
-          {/* The menu: Restore defaults (it resets the whole model configuration but the API
-                  keys, so it waits here behind a confirmation), and, in a narrow frame, the
-                  actions folded out of the row. A member has it only while it holds those. */}
-          {(() => {
-            const menu = (
-              <DropdownMenu
-                onOpenChange={(open) => {
-                  if (open) setSecondaryFolded(secondaryProbe.current?.offsetWidth === 0);
-                }}
+          {/* It resets the whole model configuration but the API keys, so it waits in the menu,
+              behind a confirmation. */}
+          {isOwner && (
+            <PageHeaderMore>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy || rows === null}
+                onClick={() => setRestoreOpen(true)}
               >
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <DropdownMenuTrigger
-                        render={
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            aria-label={S.models.moreActions}
-                          />
-                        }
-                      />
-                    }
-                  >
-                    <EllipsisIcon />
-                  </TooltipTrigger>
-                  <TooltipContent>{S.models.moreActions}</TooltipContent>
-                </Tooltip>
-                <DropdownMenuContent align="end">
-                  {secondaryFolded && (
-                    <>
-                      <DropdownMenuItem onClick={requestDefaultModels}>
-                        <SlidersHorizontalIcon />
-                        {S.defaultModels.title}
-                      </DropdownMenuItem>
-                      {isOwner && todo && presetHost && (
-                        <DropdownMenuItem
-                          disabled={busy || rows === null}
-                          onClick={() => setSyncConfirmOpen(true)}
-                        >
-                          <RefreshCwIcon />
-                          {S.models.syncNewPresets}
-                        </DropdownMenuItem>
-                      )}
-                      {isOwner && (
-                        <DropdownMenuItem
-                          disabled={rows === null}
-                          onClick={() => setAddGroupOpen(true)}
-                        >
-                          <HandIcon />
-                          {S.models.addGroup}
-                        </DropdownMenuItem>
-                      )}
-                    </>
-                  )}
-                  {isOwner && (
-                    <DropdownMenuItem
-                      disabled={busy || rows === null}
-                      onClick={() => setRestoreOpen(true)}
-                    >
-                      <RotateCcwIcon />
-                      {S.models.restoreDefaults}
-                    </DropdownMenuItem>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            );
-            return isOwner ? menu : <PageHeaderMore>{menu}</PageHeaderMore>;
-          })()}
+                <RotateCcwIcon />
+                {S.models.restoreDefaults}
+              </Button>
+            </PageHeaderMore>
+          )}
         </PageHeaderActions>
       </PageHeader>
 
