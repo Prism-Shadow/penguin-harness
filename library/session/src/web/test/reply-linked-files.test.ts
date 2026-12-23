@@ -16,6 +16,7 @@ import {
   type StreamRenderContext,
 } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 import { type ChatItem, S, LocaleProvider, ThemeProvider } from "@prismshadow/penguin-web/internal";
+import { existingFiles } from "./existing-files";
 import { click, mount, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const WS = "/home/user/workspaces/song";
@@ -29,7 +30,6 @@ afterEach(async () => {
 describe("a reply linking an audio file", () => {
   it("keeps the link a link, and the Task's files card lists the file", async () => {
     const onOpenFile = vi.fn();
-    const asked: string[][] = [];
     const ctx: StreamRenderContext = {
       pendingApprovals: new Map(),
       onApprove: async () => {},
@@ -37,10 +37,7 @@ describe("a reply linking an audio file", () => {
       taskRunning: false,
       workspace: WS,
       onOpenFile,
-      statFiles: async (paths) => {
-        asked.push(paths);
-        return new Set(paths);
-      },
+      files: existingFiles(),
     };
     const items = [
       { kind: "assistant_text", id: 1, text: REPLY, streaming: false },
@@ -76,7 +73,6 @@ describe("a reply linking an audio file", () => {
     expect(onOpenFile).toHaveBeenLastCalledWith("take.mp3");
 
     await waitFor(() => page.container.textContent?.includes(S.chat.filesInMessage(1)) ?? false);
-    expect(asked).toEqual([["take.mp3"]]);
     const row = [...page.container.querySelectorAll("button")].find(
       (b) => b.textContent?.includes("take.mp3") ?? false,
     );

@@ -47,8 +47,9 @@ import { advancePanelTaskScope, createPanelTaskScope } from "../panel-task-scope
 import { type AgentConfigRefresher, createAgentConfigRefresher } from "../agent-config-refresh";
 import { exitedProcessIds, reportableProcessFailure } from "../process-list";
 import { changeCompactionLimit } from "./change-compaction-limit";
-import { PROCESS_POLL_MS, STAT_PATHS_PER_REQUEST } from "./main-chat-helpers";
-import { lastAgentSettings, lastModels } from "./last-read";
+import { PROCESS_POLL_MS } from "./main-chat-helpers";
+import { useNamedFiles } from "../named-files";
+import { lastAgentSettings, lastModels, lastUsage } from "./last-read";
 import type { useMainChatTranscript } from "./main-chat-transcript";
 
 /** Exact consecutive main ChatPage statements 76..128; called once, in original order. */
@@ -95,6 +96,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     routed,
     selected,
     stream,
+    allItems,
     user,
   } = scope;
 
@@ -586,19 +588,27 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     noteSessionSeen(projectId, selectedSessionId, selectedLastActiveAt);
   }, [projectId, selectedSessionId, selectedLastActiveAt, stream.taskState]);
 
-  // Positive-only existence cache for file summary cards (session-level): normalized relative
-  // path -> true, or the shared in-flight lookup. Missing files aren't retained — a later Task may
-  // create the same path, so its summary must re-check instead of inheriting stale false state.
-  const statCacheRef = useRef(new Map<string, true | Promise<boolean>>());
+  const pageWorkspace = usePageWorkspace();
+  const uiScopeKey = pageWorkspace ? `${pageWorkspace.accountScope}:${pageWorkspace.scope}` : null;
+  // Which of the files the replies name exist: kept with the Session, asked again behind it.
+  const { files, settled: filesSettled } = useNamedFiles({
+    scopeKey: uiScopeKey,
+    sessionId: selected?.sessionId ?? null,
+    workspace: selected?.workspace ?? null,
+    arrived: selected !== null && !stream.loading && stream.error === null,
+    items: allItems,
+    older: stream.prefixItems,
+    said: stream.namedFiles,
+  });
 
-  // Session switch: resets the usage-fetch marker, the file-card existence cache, any
-  // thinking-level switch staged behind its dialog (per-session UI state — a compaction
-  // that self-heals to a new session id routes through here too and drops the held pick),
-  // a model switch waiting behind its own dialog (it was asked of the conversation left),
-  // and the popover's per-session data (process list / token buckets / cost parts),
-  // avoiding stale data from the previous Session (the panel jump commands reset in their
-  // own effect above, and the cost hold re-keys itself inside advanceCostStat). The thinking level itself needs no reset — it is read off the
-  // selected Session row, so it changes with the session by construction.
+  // Session switch: resets the usage-fetch marker, any thinking-level switch staged behind its
+  // dialog (per-session UI state — a compaction that self-heals to a new session id routes
+  // through here too and drops the held pick), a model switch waiting behind its own dialog (it
+  // was asked of the conversation left), and the popover's per-session data (process list / token
+  // buckets / cost parts), avoiding stale data from the previous Session (the panel jump commands
+  // reset in their own effect above, and the cost hold re-keys itself inside advanceCostStat).
+  // The thinking level itself needs no reset — it is read off the selected Session row, so it
+  // changes with the session by construction.
   const prevResetSessionRef = useRef(routeSessionId);
   useEffect(() => {
     if (prevResetSessionRef.current === routeSessionId) return;
@@ -606,49 +616,10 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     usageAppliedRef.current = null;
     setThinkingSwitch(null);
     setModelSwitchAsk(null);
-    statCacheRef.current = new Map();
     setProcesses([]);
     setUsageBuckets(null);
     setUsageCostParts(null);
   }, [routeSessionId]);
-
-  // Batched existence check for file summaries: cache stable positive results and share in-flight
-  // requests, but never retain a negative result. Each pending lookup mutates the cache only while
-  // it is still the current entry, so an old request can't delete or overwrite a newer one.
-  const statFiles = useCallback(
-    async (paths: string[]): Promise<ReadonlySet<string>> => {
-      const sessionId = selected?.sessionId ?? null;
-      const cache = statCacheRef.current;
-      const misses = sessionId === null ? [] : paths.filter((p) => !cache.has(p));
-      if (sessionId !== null && misses.length > 0) {
-        for (let i = 0; i < misses.length; i += STAT_PATHS_PER_REQUEST) {
-          const chunk = misses.slice(i, i + STAT_PATHS_PER_REQUEST);
-          const batch = api
-            .statSessionFiles(sessionId, chunk)
-            .then((res) => new Set(res.existing))
-            .catch(() => null);
-          for (const p of chunk) {
-            const pending = batch.then((existing) => existing?.has(p) ?? false);
-            cache.set(p, pending);
-            void pending.then((exists) => {
-              if (cache.get(p) !== pending) return;
-              if (exists) cache.set(p, true);
-              else cache.delete(p);
-            });
-          }
-        }
-      }
-      const result = new Set<string>();
-      await Promise.all(
-        paths.map(async (p) => {
-          const hit = cache.get(p);
-          if (hit === true || (hit instanceof Promise && (await hit))) result.add(p);
-        }),
-      );
-      return result;
-    },
-    [selected?.sessionId],
-  );
 
   // Session's cumulative cost (priced by the server in real time from its usage rows): fetched
   // once when the session becomes selected — even mid-run, so a page load during an active run
@@ -679,6 +650,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         const alreadyApplied = usageAppliedRef.current === usageSessionId;
         usageAppliedRef.current = usageSessionId;
         applyUsageFetch(costHoldRef.current, usageSessionId, row);
+        if (row) lastUsage.set(user?.userId, usageSessionId, row);
         const nextBuckets = row
           ? { cacheRead: row.cacheRead, cacheWrite: row.cacheWrite, output: row.output }
           : null;
@@ -915,8 +887,6 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     };
   }, [projectId, selectedSessionId, userId]);
 
-  const pageWorkspace = usePageWorkspace();
-  const uiScopeKey = pageWorkspace ? `${pageWorkspace.accountScope}:${pageWorkspace.scope}` : null;
   // Self-heal: the server returned a new session_id, update the route and list (shared by tasks and compact).
   const syncHealedSessionId = useCallback(
     async (currentId: string, respondedId: string) => {
@@ -962,8 +932,8 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     settledTurnSignal,
     setSettledTurnSignal,
     selectedLastActiveAt,
-    statCacheRef,
-    statFiles,
+    files,
+    filesSettled,
     selectedSessionIdRef,
     runningProcessCount,
     processesCanChange,
