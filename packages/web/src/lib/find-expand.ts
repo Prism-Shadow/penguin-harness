@@ -64,7 +64,7 @@ export function revealCollapsedIn(
  * `before` runs ahead of every change, while the region still stands as it was.
  */
 export function useRegionRevealed(
-  region: RefObject<Element | null>,
+  region: RefObject<HTMLElement | null>,
   kind: string,
   before: (at: Element | null) => void,
 ): "all" | "drawn" | null {
