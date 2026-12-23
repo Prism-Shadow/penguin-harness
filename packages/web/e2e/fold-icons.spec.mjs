@@ -3,8 +3,9 @@
  *
  * - Given the desktop window on a conversation, on a page with a header, in Settings, and in company
  *   mode, when the sidebar folds, unfolds, is turned back half way in either direction, or its button
- *   is pressed twice quickly, then each icon that is on screen both open and folded is one element,
+ *   is pressed twice within 15, 60 or 150 ms, then each icon that is on screen both open and folded is one element,
  *   drawn once: it never moves by more than half a pixel, and it never fades.
+ * - And the folder of a group in the conversation list opens and closes in one step.
  *
  * What is shared is found by name, whatever draws it, so a rail of its own that takes the column's
  * place fails here, and so does one that fades in over it.
@@ -69,7 +70,17 @@ function installRecorder() {
     );
   let shared = new Map();
   window.__icons = {
-    toggle: () => toggle().click(),
+    /** Presses a row and says, for every painted frame, how strong each icon at its start is. */
+    async watch(row) {
+      const frames = [];
+      const start = row.querySelector("svg").parentElement.closest("[aria-hidden]");
+      row.click();
+      for (const end = performance.now() + 500; performance.now() < end;) {
+        await painted();
+        frames.push([...start.querySelectorAll("svg")].filter(shown).map(opacity));
+      }
+      return frames;
+    },
     /** Folds and unfolds once, and keeps what is there in both states. Returns the names. */
     async share() {
       const open = icons();
@@ -92,17 +103,18 @@ function installRecorder() {
         const key = `${name}: ${kind}`;
         faults.set(key, Math.max(faults.get(key) ?? 0, by));
       };
-      const started = performance.now();
-      let pressed = 0;
       let frames = 0;
+      let left = presses;
       let end = Infinity;
+      const press = () => {
+        toggle().click();
+        left -= 1;
+        if (left === 0) end = performance.now() + 900;
+        else if (apart === 0) press();
+        else setTimeout(press, apart);
+      };
+      press();
       while (performance.now() < end) {
-        while (pressed < presses && performance.now() - started >= pressed * apart) {
-          toggle().click();
-          pressed += 1;
-          if (pressed === presses) end = performance.now() + 900;
-          if (apart > 0) break;
-        }
         await painted();
         frames += 1;
         titles.push(title());
@@ -139,11 +151,9 @@ async function holdStill(page, expected) {
     ["is turned back while it folds", 2, 120],
     ["folds again", 1, 0],
     ["is turned back while it unfolds", 2, 120],
-    ["is pressed twice quickly, folded", 2, 40],
-    ["is pressed twice at once, folded", 2, 0],
+    ...[0, 15, 60, 150].map((ms) => [`is pressed twice in ${ms} ms, folded`, 2, ms]),
     ["unfolds again", 1, 0],
-    ["is pressed twice quickly, open", 2, 40],
-    ["is pressed twice at once, open", 2, 0],
+    ...[0, 15, 60, 150].map((ms) => [`is pressed twice in ${ms} ms, open`, 2, ms]),
   ];
   const found = {};
   for (const [way, presses, apart] of WAYS) {
@@ -165,38 +175,58 @@ async function holdStill(page, expected) {
     ).toBe(true);
 }
 
+/** The mock model every Project here runs on. */
+const MODEL = { provider: "custom", modelId: "claude-4-8" };
+
 async function prepare(page, user, prefs = {}) {
   await provisionAndLogin(page.request, user, P);
   await page.addInitScript(standInBridge, "darwin");
   await page.addInitScript(installRecorder);
   await setAccountPrefs(page.request, { initialPasswordBannerDismissed: true, ...prefs });
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
-  return projects[0].projectId;
+  const id = projects[0].projectId;
+  const put = await page.request.put(`${BASE}/api/projects/${id}/models`, {
+    data: {
+      defaultModel: MODEL,
+      models: [
+        { ...MODEL, apiKey: "sk-mock", baseUrl: process.env.MOCK_URL, contextWindow: 200000 },
+      ],
+    },
+  });
+  expect(put.ok()).toBe(true);
+  return id;
 }
 
 const ROW = ["the sidebar's button", "后退", "前进"];
 const NAV = ["新建对话", "Agent", "应用中心", "搜索"];
 
-test("a conversation", async ({ page }) => {
-  test.setTimeout(120_000);
-  const id = await prepare(page, "icons_chat");
-  const model = { provider: "custom", modelId: "claude-4-8" };
-  await page.request.put(`${BASE}/api/projects/${id}/models`, {
-    data: {
-      defaultModel: model,
-      models: [
-        { ...model, apiKey: "sk-mock", baseUrl: process.env.MOCK_URL, contextWindow: 200000 },
-      ],
-    },
-  });
+/** One conversation in the user's Project, on screen. */
+async function conversation(page, id) {
   const made = await page.request.post(`${BASE}/api/projects/${id}/agents/default_agent/sessions`, {
-    data: model,
+    data: MODEL,
   });
   expect(made.ok()).toBe(true);
   const { session } = await made.json();
   await page.goto(`${BASE}/chat/${session.sessionId}`);
   await expect(page.locator("[data-session-toolbar] h1")).toBeVisible();
+}
+
+test("a conversation", async ({ page }) => {
+  test.setTimeout(120_000);
+  await conversation(page, await prepare(page, "icons_chat"));
   await holdStill(page, [...ROW, ...NAV, "icons_chat", "下侧栏", "右侧栏"]);
+});
+
+test("a group's folder turns in one step, at full strength", async ({ page }) => {
+  await conversation(page, await prepare(page, "icons_folder"));
+  const row = page.locator("[data-session-group-head] button[aria-expanded]").first();
+  await expect(row).toBeVisible();
+  for (const expanded of ["false", "true"]) {
+    const frames = await row.evaluate((row) => window.__icons.watch(row));
+    await expect(row).toHaveAttribute("aria-expanded", expanded);
+    expect(frames.length).toBeGreaterThan(5);
+    for (const icons of frames) expect(icons).toEqual([1]);
+  }
 });
 
 test("a page with a header", async ({ page }) => {
