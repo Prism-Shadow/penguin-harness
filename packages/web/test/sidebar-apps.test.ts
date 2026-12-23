@@ -396,8 +396,8 @@ it("shows no hover hint over a title already on screen: an app's row, its tile, 
   // The accessible name still says what the title leaves out.
   expect(row(key("board"))!.getAttribute("aria-label")).toBe(running("Board"));
   expect(await hint(closeOf(key("board")))).toBe(en.common.close);
-  expect(await hint(document.querySelector(`button[aria-label="${en.sidebarApps.search}"]`)!)).toBe(
-    en.sidebarApps.search,
+  expect(await hint(document.querySelector(`button[aria-label="${en.sidebarApps.sort}"]`)!)).toBe(
+    en.sidebarApps.sort,
   );
 
   // Back on the grid, the running app's tile has no hint either.

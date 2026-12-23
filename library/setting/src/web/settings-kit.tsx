@@ -988,7 +988,7 @@ export function PagedDialog<K extends string>({
             fades at both of its own edges; from `md` up it is the column beside the page. */}
         <div
           data-slot="paged-dialog-rail"
-          className="flex min-h-0 shrink-0 border-b bg-surface max-md:pe-11 md:w-56 md:border-e md:border-b-0"
+          className="flex min-h-0 shrink-0 border-b bg-sidebar max-md:pe-11 md:w-56 md:border-e md:border-b-0"
         >
           <nav
             ref={setRail}
@@ -1128,7 +1128,7 @@ function resolvePageFocus(
   return pane;
 }
 
-/** One page on the rail: its drawing, its name and its count; the active page takes the accent fill. */
+/** One page on the rail: its drawing, its name and its count; the active page lights up. */
 const RailEntry = memo(function RailEntry<K extends string>({
   item,
   active,
@@ -1153,11 +1153,11 @@ const RailEntry = memo(function RailEntry<K extends string>({
       onClick={() => onSelectKey(item.key)}
       className={cn(
         "shrink-0 justify-start gap-2 px-2 font-normal",
-        // Selected is the accent fill in ink at 500; hover is a half-step fill and leaves the
-        // text muted, so a hovered row never reads as a second selected one.
+        // The sidebar's rule: the selected row is lighter than its ground, with an edge; hover is a
+        // weak step the same way and leaves the text muted, so it never reads as a second one.
         active
-          ? "bg-sidebar-accent font-medium text-foreground hover:bg-sidebar-accent"
-          : "text-muted-foreground hover:bg-sidebar-accent/50 hover:text-muted-foreground",
+          ? "bg-sidebar-accent font-medium text-foreground shadow-[0_0_0_1px_var(--edge-soft)] hover:bg-sidebar-accent active:bg-sidebar-accent dark:shadow-[inset_0_0_0_1px_var(--edge-soft)]"
+          : "text-muted-foreground hover:bg-sidebar-accent/30 hover:text-muted-foreground active:bg-sidebar-accent/65",
       )}
     >
       {icon}

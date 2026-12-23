@@ -366,7 +366,7 @@ export function AppSidebar() {
 
 菜单项里可点击的那一行。它默认渲染为按钮；要跳转页面，通过 `render` 传入 `Link` 或 `a`，并给当前页对应的项设置 `isActive`。
 
-当前项是一层柔和的底色（侧边栏文字色的 14%），悬停是同一颜色的 4%。给它的 `SidebarMenu` 加上 `indicator="soft"`，底色会在行间滑动。密集的列表用 `size="compact"`，正文字号、行高 26px。
+当前项会亮起：浅色和深色下都比侧边栏亮，悬停是同一方向上更弱的一级。给它的 `SidebarMenu` 加上 `indicator`，底色会在行间滑动。密集的列表用 `size="compact"`，正文字号、行高 26px。
 
 ```tsx showLineNumbers
 <SidebarMenuButton render={<a href="#" />} isActive>
@@ -384,7 +384,7 @@ export function AppSidebar() {
 
 ### 实心 \{#filled\}
 
-设置页的侧边栏用 `variant="filled"`：当前项是一块柔和的灰色胶囊，文字和图标保持侧边栏自己的文字色。给它的 `SidebarMenu` 加上 `indicator`，胶囊会在行间滑动。
+设置页的侧边栏用 `variant="filled"`：当前项是同一层亮起的底色。给它的 `SidebarMenu` 加上 `indicator`，底色会在行间滑动。
 
 <ComponentPreview name="sidebar-filled" />
 
@@ -537,15 +537,15 @@ export function AppSidebar() {
 
 ## 主题 \{#theming\}
 
-侧边栏读取这些变量，除 `--sidebar` 外都默认取对应的基础 Token。覆盖其中一个，只改侧边栏。
+侧边栏读取这些变量，大多默认取对应的基础 Token。覆盖其中一个，只改侧边栏。`--sidebar-accent` 是当前行亮起的底色，要比 `--sidebar` 亮。
 
 ```css
 :root {
-  --sidebar: oklch(0.985 0 0);
+  --sidebar: oklch(0.935 0 0);
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: var(--accent);
+  --sidebar-accent: oklch(1 0 0 / 0.9);
   --sidebar-accent-foreground: var(--accent-foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
@@ -553,6 +553,7 @@ export function AppSidebar() {
 
 .dark {
   --sidebar: oklch(0.205 0 0);
+  --sidebar-accent: oklch(1 0 0 / 0.14);
 }
 ```
 
