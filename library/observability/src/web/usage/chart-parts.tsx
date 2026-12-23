@@ -453,6 +453,8 @@ export function SettledHeight({
       last = next;
       tween?.cancel();
       tween = undefined;
+      // The sidebar's fold carries the page from where it stood: a second motion would add to that.
+      if (el.closest("[data-page-folding]")) return;
       const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
       const t = springTiming("spatial-default");
       if (reduce || !t.duration || typeof el.animate !== "function") return;
