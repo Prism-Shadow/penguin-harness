@@ -301,6 +301,47 @@ for (const lang of ["en", "zh"]) {
   });
 }
 
+test("a page's search and buttons share one line in a panel with room for them, and stay in its header without", async ({
+  page,
+}) => {
+  const { sessionId } = await seed(page, "panelheader", "en");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/chat/" + sessionId);
+  await (await shortcutsButton(page.locator('[data-workspace-page^="chat:"]'))).click();
+  await page.getByTestId("dock-launcher-open-app-center").click();
+  const catalog = page.locator('[data-workspace-page="catalog"]');
+  // On the right the panel is narrow, and "New group" is in the "…" menu.
+  await expect(catalog.getByRole("button", { name: "Create with AI", exact: true })).toBeVisible();
+  await page.getByTestId("dock-move").filter({ visible: true }).click();
+  await expect(catalog.getByRole("button", { name: "New group", exact: true })).toBeVisible();
+  // How far below the title's line each control stands.
+  const lines = (at) =>
+    at.locator('[data-slot="page-header"]').evaluate((header) => {
+      const middle = (el) => {
+        const { top, bottom } = el.getBoundingClientRect();
+        return (top + bottom) / 2;
+      };
+      const title = middle(header.querySelector("h1"));
+      return [...header.querySelectorAll("input, button")]
+        .filter((el) => el.checkVisibility({ visibilityProperty: true }))
+        .map((el) => Math.round((middle(el) - title) / 4));
+    });
+  await expect.poll(async () => new Set(await lines(catalog))).toEqual(new Set([0]));
+
+  // Models has the most buttons of all headers with a search.
+  await catalog.locator('li[data-app="system_agent/models"] > button').first().click();
+  const models = page.locator('[data-workspace-page="app:system_agent/models"]');
+  await expect(models.locator('[data-slot="page-header"] input')).toBeVisible();
+  await expect.poll(async () => new Set(await lines(models))).toEqual(new Set([0]));
+
+  // With less room the search goes on a line of its own, and no button leaves the header for it.
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await expect.poll(async () => new Set(await lines(models)).size).toBe(3);
+  for (const name of ["Default model settings", "Add group", "Create with AI"]) {
+    await expect(models.getByRole("button", { name, exact: true })).toBeVisible();
+  }
+});
+
 // Two Sessions can keep their own Browser Dock. Opening and revisiting the resource
 // directories should give each directory one global row throughout those switches.
 test("only an opened resource directory appears in Apps when two Sessions use Browser", async ({
