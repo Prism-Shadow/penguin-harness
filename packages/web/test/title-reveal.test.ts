@@ -32,6 +32,7 @@ describe("revealDistancePx", () => {
 
   it("reports the full overflow once past the tolerance", () => {
     expect(revealDistancePx(420, 418.734375)).toBe(1.265625); // a title at a 1032px window
+    expect(revealDistancePx(200.5, 200)).toBe(0.5); // cut by the browser like any other
     expect(revealDistancePx(202, 200)).toBe(2);
     expect(revealDistancePx(350, 200)).toBe(150);
   });

@@ -72,3 +72,88 @@ for (const lang of ["en", "zh"]) {
     ).toBe(true);
   });
 }
+
+/** The elements that cut their text off or run out of their own width, by their words. */
+const cutOff = (list) =>
+  list.evaluateAll((els) =>
+    els
+      .filter((el) =>
+        [el, ...el.querySelectorAll("*")].some(
+          (e) => e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1,
+        ),
+      )
+      .map((el) => el.textContent.trim()),
+  );
+
+for (const { width, size, lang, last } of [
+  { width: 768, size: "xl", lang: "en", last: "Other" },
+  { width: 320, size: "m", lang: "zh", last: "其他" },
+]) {
+  test(`the plugins' names are whole and every tab is in reach at ${width}px in ${lang}`, async ({
+    page,
+  }) => {
+    await open(page, "/plugins", width, size, lang);
+    const names = page.locator("[data-store-open]");
+    await expect(names.first()).toBeVisible();
+    expect(await cutOff(names)).toEqual([]);
+    // The tabs that have no room are in the menu at the end of their row.
+    await page.locator('[data-slot="tabs-menu"]:visible').click();
+    await page.getByRole("menu").getByText(last, { exact: true }).click();
+    await expect(page.getByRole("tab", { name: last, exact: true })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+}
+
+for (const width of [320, 776]) {
+  test(`the button under a reply leaves the time beside it alone at ${width}px`, async ({
+    page,
+  }) => {
+    await open(page, "/chat/s-hooks-index", width, "xl");
+    const more = page.getByRole("button", { name: "More usage", exact: true });
+    await expect(more.last()).toBeAttached();
+    const over = await more.evaluateAll((buttons) =>
+      buttons.flatMap((button) => {
+        const box = button.getBoundingClientRect();
+        const footer = button.closest('[data-slot="message-footer"]');
+        const texts = document.createTreeWalker(footer, NodeFilter.SHOW_TEXT);
+        const hit = [];
+        while (texts.nextNode()) {
+          const words = document.createRange();
+          words.selectNodeContents(texts.currentNode);
+          let { left, right } = words.getBoundingClientRect();
+          for (let el = texts.currentNode.parentElement; el !== footer; el = el.parentElement)
+            if (getComputedStyle(el).overflowX !== "visible")
+              right = Math.min(right, el.getBoundingClientRect().right);
+          if (right > left && right > box.left + 1 && left < box.right - 1)
+            hit.push(texts.currentNode.data);
+        }
+        return hit;
+      }),
+    );
+    expect(over).toEqual([]);
+  });
+}
+
+test("the bottom panel's start page shows its names whole beside the sidebar", async ({ page }) => {
+  await open(page, "/chat/s-hooks-index", 800, "xl");
+  await page.getByTestId("dock-toggle-bottom").first().click();
+  const names = page.locator("[data-launch-key]");
+  await expect(names.first()).toBeVisible();
+  expect(await cutOff(names)).toEqual([]);
+});
+
+for (const size of ["m", "xl"]) {
+  test(`the resting ball keeps its distance from the edge at size ${size}`, async ({ page }) => {
+    await open(page, "/chat/s-hooks-index", 1600, size);
+    const ball = page.getByTestId("dock-launcher-ball");
+    await expect(ball).toBeVisible();
+    const gap = () =>
+      ball.evaluate((el) => {
+        const area = el.closest('[data-slot="floating-ball"]').getBoundingClientRect();
+        return Math.round(area.right - el.getBoundingClientRect().right);
+      });
+    await expect.poll(gap).toBe(16);
+  });
+}
