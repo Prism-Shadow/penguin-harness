@@ -49,6 +49,7 @@ let tops: number[] = [];
 let version = 1;
 /** How far down the rows begin: less than 0 once what stood above them shrank. */
 let above = 0;
+let rowHeight = 1000;
 
 const stream = (items: ChatItem[]) =>
   h(
@@ -104,14 +105,21 @@ beforeEach(async () => {
   height = 3000;
   top = 0;
   above = 0;
+  rowHeight = 1000;
   version = 1;
-  // Rows a thousand px tall, one under the other, in a view at the top of the page.
+  // Rows a thousand px tall, one under the other, in a view at the top of the page. The spacer for
+  // those that are not mounted is as tall as it says.
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     const content = scroller.current?.firstElementChild;
     if (content == null || this.parentElement !== content)
       return { top: 0, bottom: VIEW } as DOMRect;
-    const at = above + [...content.children].indexOf(this) * 1000 - top;
-    return { top: at, bottom: at + 1000 } as DOMRect;
+    const heightOf = (el: Element) => parseFloat((el as HTMLElement).style.height) || rowHeight;
+    let at = above - top;
+    for (const el of content.children) {
+      if (el === this) break;
+      at += heightOf(el);
+    }
+    return { top: at, bottom: at + heightOf(this), height: heightOf(this) } as DOMRect;
   });
   view = await mount(stream(HISTORY));
   Object.defineProperties(scroller.current!, {
@@ -168,12 +176,13 @@ describe("a message sent while scrolled up", () => {
         scroller.current!.querySelector<HTMLElement>("[data-outline-anchor]")!.dataset
           .outlineAnchor,
       );
+    rowHeight = 276;
     await grow(long, 30 * 276);
     await pass(64);
     await act(async () => {
       await ownSend(scroller, async () => true)();
     });
-    await grow([...long, { ...MINE, id: 200 }], 30 * 276 + 78);
+    await grow([...long, { ...MINE, id: 200 }], 31 * 276);
     const first: number[] = [];
     for (let i = 0; i < 100 && top < end(); i++) {
       first.push(firstRow());
