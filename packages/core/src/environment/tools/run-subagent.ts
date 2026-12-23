@@ -205,7 +205,14 @@ export function createSubagentTool(
       // An interruption within the startup window kills the child session (consistent with
       // exec_command); once switched to background, this listener is removed in `finally`.
       // A detach is not on this listener: it leaves the child running, which is the point.
-      const onAbort = (): void => session.kill(signal?.reason);
+      // Nobody reads this window after an interruption, so the records the child still writes
+      // as it stops (its `abort`, its `task_end`) go to the host by the tap: without them the
+      // frontend would go on showing it at work.
+      const onAbort = (): void => {
+        const forward = services?.backgroundForward;
+        if (forward) session.setMessageTap(forward);
+        session.kill(signal?.reason);
+      };
       let registered = false;
       signal?.addEventListener("abort", onAbort, { once: true });
       const windowSignal = collectUntil(signal, detachSignal);

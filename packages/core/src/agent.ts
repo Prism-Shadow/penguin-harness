@@ -1020,7 +1020,10 @@ export class Agent {
         ? {}
         : { systemPrompt: relocatedSystemPrompt(this.state.root, meta.system_prompt) },
     );
-    const rt = this.buildRuntime(spec, context, { validateClient: unreachable === undefined });
+    const rt = this.buildRuntime(spec, context, {
+      validateClient: unreachable === undefined,
+      usedToolCallIds: resumed.toolCallIds,
+    });
 
     // History is injected once into the freshly built context object as part of the lazy
     // bootstrap (setHistory is only used on resume); Session cumulative Token counts carry
@@ -1220,7 +1223,7 @@ export class Agent {
   private buildRuntime(
     spec: SessionSpec,
     initial: AssembledContext,
-    opts: { validateClient?: boolean } = {},
+    opts: { validateClient?: boolean; usedToolCallIds?: readonly string[] } = {},
   ): SessionRuntime {
     const { sessionId, workspaceDir, subagentDepth } = spec;
     // The context the Session is running: the initial one, then whatever `openNextContext` last
@@ -1601,6 +1604,7 @@ export class Agent {
     // uniqueness scope is the Session's whole render span, so same-named tool calls after
     // compaction don't collide with earlier cards' ids.
     const toolCallIds = new ToolCallIdAllocator();
+    for (const id of opts.usedToolCallIds ?? []) toolCallIds.markUsed(id);
     // The LLM object of one context: the context's model entry and its credentials, plus the
     // context's prompt, toolset and model defaults. The model id sent to MMSP is always
     // the entry's upstream `model_id` (routed by the effective client type — the row's, else
