@@ -9,6 +9,9 @@
  *   4. the standing facts, last: scheduled to run on its own, background work still running,
  *      relayed to a messaging channel, pinned, and the program that opened it.
  *
+ * The first two last for a moment after they are over (lasting-mark.ts), so that an answer followed
+ * by the next question is one wait.
+ *
  * A row with none of these draws no mark. What the mark leaves unsaid is still one click away:
  * the conversation itself, and its menu.
  */
@@ -50,4 +53,10 @@ export function rowGlyph(row: RowGlyphInput): RowGlyph | null {
   if (row.source !== null)
     return { kind: "source", label: row.source.sourceLabel, icon: row.source.sourceIcon };
   return null;
+}
+
+/** How much a mark asks of the person: an answer, some patience (live work), or nothing now. */
+export function glyphUrgency(glyph: RowGlyph | null): number {
+  if (glyph?.kind === "approvals") return 2;
+  return glyph?.kind === "running" || glyph?.kind === "compacting" ? 1 : 0;
 }

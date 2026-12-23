@@ -11,4 +11,5 @@ When a chat asks for several permissions in a row, the hourglass now stays from 
 ## Details
 
 - The mark beside a chat in the sidebar and the state at the top of the chat used to turn to "Running" and back at every answer, for as little as a thirtieth of a second.
-- A new question still shows at once, and a run that ends or that you stop shows its result at once.
+- The same mark no longer turns to "Ended, unread" and back when a message you sent during a run starts right after it.
+- A new question still shows at once. A run that ends shows its result a moment later than before, about a third of a second.
