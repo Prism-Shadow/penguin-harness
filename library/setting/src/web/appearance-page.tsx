@@ -554,6 +554,7 @@ const Background = memo(BackgroundControls);
 export function AppearancePage() {
   const { theme: chosen, appliedTheme, themePackFailed, retryThemePack } = useTheme();
   const { look, set, changed, undo, dropFonts } = useLook();
+  const [undone, setUndone] = useState(0);
   const [bringing, setBringing] = useState<OwnFontKind | null>(null);
   const bring = useCallback((kind: OwnFontKind) => setBringing(kind), []);
   const { locale } = useLocale();
@@ -601,6 +602,7 @@ export function AppearancePage() {
           // Pressed, it turns itself off: the keyboard's place stays on it.
           focusableWhenDisabled
           onClick={() => {
+            setUndone((n) => n + 1);
             try {
               undo();
             } catch {
@@ -692,7 +694,7 @@ export function AppearancePage() {
           />
         )}
       </DialogPresence>
-      <Background setImage={set.image} setSettings={set.background} />
+      <Background setImage={set.image} setSettings={set.background} undone={undone} />
       <SettingsCard title={S.settingsPage.sections.terminal}>
         <TerminalRow value={look.terminalMode} dark={dark} onChange={set.terminalMode} />
       </SettingsCard>
