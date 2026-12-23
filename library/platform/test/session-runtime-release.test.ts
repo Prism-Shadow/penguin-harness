@@ -5,6 +5,7 @@
  * deletion that begins while that disposal runs waits for it.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { toolCall, withOrigin, type ApproveFn } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
@@ -201,5 +202,27 @@ describe("a runtime dropped from the active table", () => {
     manager.endSessionDeletion(row.sessionId);
     expect(disposed).toEqual(["slow"]);
     expect(manager.sessionInUse(row.sessionId)).toBe(false);
+  });
+
+  it("still puts its subagents' questions to a person after a reload replaced it", async () => {
+    const row = sessionRow(uniqueSessionId(), { approvalMode: "always-ask" });
+    sessions.insert(row);
+    let ask!: ApproveFn;
+    manager.adopt(
+      row,
+      fakeSession(row.sessionId, {
+        hasRunningBackgroundSubagents: () => true,
+        setSubagentApprovalFallback: (approve) => (ask = approve),
+      }),
+    );
+    loader = { load: async (loaded) => fakeSession(loaded.sessionId) };
+    manager.invalidateProjectRuntimes(row.projectId);
+    await manager.preload(row.sessionId);
+
+    const call = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "call-1" });
+    const answer = ask(withOrigin(call, "session-child"));
+    expect(manager.pendingApprovalCount(row.sessionId)).toBe(1);
+    expect(manager.decideApproval(row.sessionId, "call-1", "allow")).toBe(true);
+    expect(await answer).toBe("allow");
   });
 });

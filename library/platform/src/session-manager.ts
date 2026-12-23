@@ -3230,7 +3230,9 @@ export class SessionManager {
       modelId: row.modelId,
       session,
       status: "idle",
-      approvals: new ApprovalRegistry(() => this.publishApprovals(entry)),
+      // The one a replaced runtime's subagents ask on: they may still work, and a question there
+      // is the Session's to show and to answer.
+      approvals: existing?.approvals ?? new ApprovalRegistry(() => this.publishApprovals(entry)),
       abort: null,
       running: null,
       generation,
