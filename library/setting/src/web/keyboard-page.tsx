@@ -135,9 +135,9 @@ const EVEN_ROWS =
 /**
  * One row of keys: its icon, what they do, and the keys at the end, beside it in a narrow card too
  * and under it in a card under 20rem, where the name would no longer fit beside them.
- * Where the keys stand beside, every row keeps the room of a name and one line under it (two in a
- * narrow card, where that line wraps), however long that line is, so they stand at one pitch down
- * the page.
+ * Every row keeps the room of a name and one line under it (two in a narrow card, where that line
+ * wraps), however long that line is, so a warning in its place moves nothing, and keys that stand
+ * beside are at one pitch down the page.
  */
 function KeyRow({
   anchor,
@@ -157,7 +157,7 @@ function KeyRow({
       className="scroll-mt-6 data-highlight:ring-2 data-highlight:ring-ring data-highlight:ring-inset"
     >
       <RowMedia icon={icon} />
-      <ItemContent className="justify-center @xs:min-h-[calc(var(--text-sm)*1.375+var(--spacing)+var(--text-xs)*3)] @md:min-h-[calc(var(--text-sm)*1.375+var(--spacing)+var(--text-xs)*1.5)]">
+      <ItemContent className="min-h-[calc(var(--text-sm)*1.375+var(--spacing)+var(--text-xs)*3)] @xs:justify-center @md:min-h-[calc(var(--text-sm)*1.375+var(--spacing)+var(--text-xs)*1.5)]">
         {children}
       </ItemContent>
       <ItemActions className="@xs:ms-auto @xs:max-w-full @xs:basis-auto @xs:justify-end">
