@@ -19,7 +19,7 @@ import {
 } from "./icon-format.js";
 import type { IconFormat } from "./icon-format.js";
 import { isSafeIconSvg, isTintableSvg } from "./icon-svg.js";
-import { isAbsent } from "./kept-read.js";
+import { noteUnread } from "./kept-read.js";
 
 /** An icon that reads clean: its format (from its bytes), its bytes, and whether it takes the text colour. */
 export interface IconImage {
@@ -65,15 +65,15 @@ export function iconImage(
 
 /**
  * A plain file's bytes when it is one (a symlink is not followed) within the size cap; why not
- * otherwise, and null when there is no such file. Throws when the file is there and will not read.
+ * otherwise, and null when there is no such file.
  */
 function readPlainFile(file: string): { bytes: Uint8Array } | { problem: string } | null {
   let stat: fs.Stats;
   try {
     stat = fs.lstatSync(file);
   } catch (err) {
-    if (isAbsent(err)) return null;
-    throw err;
+    noteUnread(err);
+    return null;
   }
   if (!stat.isFile()) return { problem: "is not a plain file" };
   if (stat.size > MAX_ICON_BYTES) return { problem: `is larger than ${MAX_ICON_BYTES / 1024} KB` };
@@ -146,16 +146,15 @@ export function readPluginColorIcon(
  * ICON_FILE_NAMES there that is a plain file (a symlink is not followed) and reads clean. An
  * `icon.svg` written by an install before icons came in other formats is one of them, read the
  * same way. Undefined when there is none: the UI then draws the kind's glyph. Read at once: it is
- * a small file, and a list reads one per package. `unsure` is called when one is there and would
- * not read (./kept-read.ts).
+ * a small file, and a list reads one per package.
  */
-export function readInstalledIconNow(dir: string, unsure?: () => void): IconImage | undefined {
+export function readInstalledIconNow(dir: string): IconImage | undefined {
   for (const name of ICON_FILE_NAMES) {
     let read: ReturnType<typeof readPlainFile>;
     try {
       read = readPlainFile(path.join(dir, name));
     } catch (err) {
-      if (!isAbsent(err)) unsure?.();
+      noteUnread(err);
       continue;
     }
     if (read === null || "problem" in read) continue;
