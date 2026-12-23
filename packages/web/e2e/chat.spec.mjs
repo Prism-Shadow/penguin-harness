@@ -107,10 +107,13 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   await toolCard.click();
   await expect(toolCard).toHaveAttribute("aria-expanded", "true");
 
-  // Approval presents the command in the Kit's wrapping code block on every screen.
-  const command = page.getByRole("group", { name: "执行命令" }).getByRole("code");
-  await expect(command).toHaveText("$ ls -la");
-  await expect(command).toHaveCSS("white-space", "pre-wrap");
+  // The waiting call shows its command whole, in the Kit's wrapping code block, under the
+  // argument's own name (at 390 in layout.spec).
+  const command = page
+    .getByRole("group", { name: "执行命令" })
+    .getByRole("region", { name: "cmd" });
+  await expect(command).toHaveText("ls -la");
+  await expect(command).toHaveCSS("white-space", "break-spaces");
   await page.getByRole("button", { name: "仅本次允许", exact: true }).click();
 
   // Final assistant answer (turn 2 from mock).

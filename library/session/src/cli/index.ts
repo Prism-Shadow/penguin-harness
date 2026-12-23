@@ -12,6 +12,7 @@
  * plus the group the command contributes).
  */
 export * from "./approval.js";
+export * from "./approval-answer.js";
 export * from "./render.js";
 export * from "./server-session.js";
 export * from "./schedule.js";

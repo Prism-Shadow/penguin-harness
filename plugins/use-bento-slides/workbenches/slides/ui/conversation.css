@@ -23,7 +23,7 @@
 .turn-step {
   min-width: 0;
   align-self: stretch;
-  border-inline-start: 2px solid var(--wb-line);
+  border-inline-start: 2px solid var(--wb-border);
   padding-inline-start: 0.65rem;
 }
 .turn-history > summary,
@@ -54,7 +54,7 @@
   font-size: 0.8rem;
 }
 .turn-error {
-  color: var(--wb-danger, var(--wb-fg));
+  color: var(--wb-tone-danger-fg);
 }
 .turn-retry {
   align-self: flex-start;

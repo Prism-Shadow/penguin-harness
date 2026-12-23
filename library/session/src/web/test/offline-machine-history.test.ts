@@ -16,6 +16,8 @@
  *   reach: `machine_unreachable`), the cover says the server is not responding, with a Retry; the
  *   machine's API socket coming up reads again once, a socket fact that did not change does not,
  *   and Retry reads again.
+ * - Given a conversation left while its read goes on, which gives up behind another, coming back
+ *   reads again, and the cover and its Retry are there when that read gives up too.
  * - Given a reachable machine, the conversation opens as before and its box is never covered:
  *   its reads start at once, and a wait the hub reports while the machine drops mid-load stays on
  *   the loading row (no offline view, no cached read) until the read gives up.
@@ -167,6 +169,8 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await unmountAll();
+  // The page goes, and what still loads behind it.
+  window.dispatchEvent(new Event("pagehide"));
   forgetSessionMachines();
   account.machines = [];
 });
@@ -227,6 +231,28 @@ describe("a conversation on a machine the hub cannot reach", () => {
     // Given up again with the socket still up since then: only a press reads again.
     await run(() => reads("tail")[1]!.handlers.onError(gaveUp));
     expect(reads("tail")).toHaveLength(2);
+    await click(button(S.common.retry));
+    expect(reads("tail")).toHaveLength(3);
+  });
+
+  it("reads again on return when the read gave up behind another conversation, and offers Retry when that fails too", async () => {
+    account.machines = [machine()];
+    const ui = await mount(h(Conversation));
+    await settle();
+    await ui.rerender(h("div"));
+    await run(() => reads("tail")[0]!.handlers.onError(gaveUp));
+    expect(reads("tail")).toHaveLength(1);
+
+    await ui.rerender(h(Conversation));
+    await settle();
+    expect(reads("tail")).toHaveLength(2);
+    expect(transcript()).toBe("live");
+    expect(covered()).toBe("");
+
+    await run(() => reads("tail")[1]!.handlers.onError(gaveUp));
+    await run(() => reads("cached")[0]!.handlers.onError(noCopy));
+    expect(covered()).toContain(cover.noService("studio"));
+    expect(transcript()).toBe(words.miss);
     await click(button(S.common.retry));
     expect(reads("tail")).toHaveLength(3);
   });

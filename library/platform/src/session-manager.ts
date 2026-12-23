@@ -51,6 +51,7 @@ import type {
   SessionBackgroundTasks,
   SwitchModelOpts,
   SessionSandbox,
+  ShownPermission,
   ApprovalMode,
   SessionInfo,
 } from "@prismshadow/penguin-library-session";
@@ -87,6 +88,7 @@ import type {
   ApproveFn,
   BackgroundCommandInfo,
   BackgroundSubagentInfo,
+  HostedRoundEnd,
   HostedSubagentAccess,
   CompactAvailability,
   ControlEnvContext,
@@ -105,6 +107,7 @@ import type {
 } from "@prismshadow/penguin-core";
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
 import { agentNoProxy, cliShimDir } from "./agent-env.js";
+import { HostedRound } from "./hosted-round.js";
 import {
   HttpError,
   isMissingCredential,
@@ -703,9 +706,11 @@ function stripApprovalOrigin(
   return {
     childSessionId,
     pending: {
+      id: pending.id,
       toolCall,
       ...(restOrigin.length > 0 ? { origin: restOrigin } : {}),
       ...(pending.reason !== undefined ? { reason: pending.reason } : {}),
+      ...(pending.outside !== undefined ? { outside: pending.outside } : {}),
     },
   };
 }
@@ -748,6 +753,8 @@ export class SessionManager {
   private readonly modelConfigSeen = new Map<string, { table: unknown; models: string }>();
   /** Hosted subagent children tracked while their parent entry is loaded. */
   private readonly hostedChildren = new Map<string, HostedChildState>();
+  /** Rounds sent to a subagent that another runtime drives and not over yet (accessHostedSubagent). */
+  private readonly hostedRounds = new Set<HostedRound>();
   /** The last lookup of a subagent's parent; the next one waits for it (withParent). */
   private parentLookup: Promise<void> = Promise.resolve();
   /** Runtimes the table let go of without a deletion, still being disposed (see release). */
@@ -850,16 +857,7 @@ export class SessionManager {
   pendingApprovals(sessionId: string): PendingApproval[] {
     const direct = this.entries.get(sessionId)?.approvals.list() ?? [];
     if (direct.length > 0) return direct;
-    const hosted: PendingApproval[] = [];
-    for (const entry of this.entries.values()) {
-      for (const pending of entry.approvals.list()) {
-        if (pending.origin?.[0] === sessionId) {
-          const stripped = stripApprovalOrigin(pending);
-          if (stripped) hosted.push(stripped.pending);
-        }
-      }
-    }
-    return hosted;
+    return this.questionsOf(sessionId).map(({ pending }) => pending);
   }
 
   pendingModel(sessionId: string): ModelRefDto | undefined {
@@ -1019,7 +1017,6 @@ export class SessionManager {
       entry &&
       this.childOwner(entry, childSessionId)?.abortBackgroundSubagentRun?.(childSessionId)
     ) {
-      this.denyChildApprovals(entry, childSessionId);
       return true;
     }
     if (this.entryStatusOf(childSessionId) === "idle") return false;
@@ -1032,14 +1029,6 @@ export class SessionManager {
     )
       return false;
     return this.abortTask(childSessionId);
-  }
-
-  private denyChildApprovals(entry: RuntimeEntry, childSessionId: string): void {
-    for (const pending of entry.approvals.list()) {
-      if (pending.origin?.[0] === childSessionId) {
-        entry.approvals.decide(pending.toolCall.payload.tool_call_id, "deny");
-      }
-    }
   }
 
   /** Queued follow-up tasks awaiting auto-start, as their display/recall info (id + content summary). */
@@ -1155,7 +1144,10 @@ export class SessionManager {
       modelId: row.modelId,
       session,
       status: "idle",
-      approvals: new ApprovalRegistry(() => this.publishApprovals(entry)),
+      approvals: new ApprovalRegistry(
+        () => this.publishApprovals(entry),
+        (question) => this.publishQuestion(entry, "approval_closed", question),
+      ),
       abort: null,
       running: null,
       generation: this.generationOf(row.projectId, row.agentId),
@@ -1336,7 +1328,7 @@ export class SessionManager {
       access: async (options) => {
         if (!allowed() || !this.deps.sessions.findById(target.sessionId))
           throw new Error("The subagent Session is unavailable.");
-        return this.accessHostedSubagent(target, options, driver!);
+        return this.accessHostedSubagent(callerId, target, options, driver!);
       },
     };
     return { ...result, hosted };
@@ -1345,13 +1337,15 @@ export class SessionManager {
   /**
    * Operate through the current owner. A cold child runs under its own indexed Agent and Trace, so
    * its calls ask on its own Session (or its owner's), never on the caller's: the wait ends there,
-   * and the caller is told, since the answer is not the caller's to wait for.
+   * and the caller is told, since the answer is not the caller's to wait for. A round it started
+   * that goes on past this access is followed to its end for it (`ended`).
    */
   private async accessHostedSubagent(
+    callerId: string,
     target: SessionRow,
     options: Parameters<HostedSubagentAccess["access"]>[0],
     driver: string,
-  ) {
+  ): ReturnType<HostedSubagentAccess["access"]> {
     const id = target.sessionId;
     this.assertSessionNotDeleting(id);
     let ownerId: string | undefined;
@@ -1364,11 +1358,14 @@ export class SessionManager {
         break;
       }
     }
-    const running = () =>
+    let round: HostedRound | undefined;
+    const atWork = () =>
       this.entryStatusOf(id) !== "idle" ||
       managed
         ?.listBackgroundSubagents?.()
         .some((child) => child.sessionId === id && child.running) === true;
+    // A prompt that waits its turn there is work too, though the Session rests in between.
+    const running = () => round?.open === true || atWork();
     const channel = this.deps.channels.get(
       this.entryStatusOf(id) !== "idle" ? id : (ownerId ?? id),
     );
@@ -1387,10 +1384,13 @@ export class SessionManager {
           resolve();
         }
         options.signal?.addEventListener("abort", finish, { once: true });
+        void round?.ended.then(finish);
         done();
       });
     let action: string | undefined;
     if (options.abort) {
+      for (const sent of this.hostedRounds)
+        if (sent.what.senderId === callerId && sent.what.sessionId === id) sent.stopping();
       const stopped =
         (this.entryStatusOf(id) !== "idle" && this.abortTask(id)) ||
         managed?.abortBackgroundSubagentRun?.(id);
@@ -1403,31 +1403,87 @@ export class SessionManager {
       if (options.abort && running())
         throw new Error("The original run is still stopping. Send the follow-up after it settles.");
       const input = [userText(options.prompt, "parent_agent")];
-      if (managed && this.entryStatusOf(id) === "idle") {
-        const sent = await managed.sendToBackgroundSubagent?.(id, input);
-        if (sent !== "started" && sent !== "steered")
-          throw new Error("The subagent cannot accept input right now.");
-      } else await this.startTask(id, input, { steerIfBusy: true, driver });
+      // By its input: "send now" puts a new item for the same message into the queue.
+      const sending = new HostedRound(
+        { senderId: callerId, sessionId: id, input },
+        this.deps.channels.get(id),
+        () => this.entries.get(id)?.followUps.some((item) => item.input === input) === true,
+      );
+      this.hostedRounds.add(sending);
+      void sending.ended.then(() => this.hostedRounds.delete(sending));
+      try {
+        let steered: boolean;
+        if (managed && this.entryStatusOf(id) === "idle") {
+          const sent = await managed.sendToBackgroundSubagent?.(id, input);
+          if (sent !== "started" && sent !== "steered")
+            throw new Error("The subagent cannot accept input right now.");
+          steered = sent === "steered";
+        } else {
+          const sent = await this.startTask(id, input, { steerIfBusy: true, driver });
+          steered = sent.steered === true;
+        }
+        // A message to a round already under way starts none: that one is somebody's own.
+        if (steered) sending.drop();
+        else {
+          sending.sent(atWork());
+          round = sending;
+        }
+      } catch (err) {
+        sending.drop();
+        throw err;
+      }
     }
     if (running() && !options.signal?.aborted)
       await wait(options.yieldMs, () => !running() || asking());
-    if (asking()) {
-      const held = `[subagent held: a tool call of Session ${id} waits for a person to approve it in the Web App; it goes no further until then]`;
-      action = action === undefined ? held : `${action}\n${held}`;
+    const say = (line: string) => {
+      action = action === undefined ? line : `${action}\n${line}`;
+    };
+    if (asking())
+      say(
+        `[subagent held: a tool call of Session ${id} waits for a person to approve it in the Web App; it goes no further until then]`,
+      );
+    // Over within this access, and no report follows: an answer is read below, anything else said.
+    const end = round?.end;
+    if (end?.status === "stopped") say("[this prompt's round was stopped before it finished]");
+    else if (end?.status === "failed") say(end.detail);
+    // From here on the end is the report's to tell: what is read below may be from before it.
+    const ended = round?.open ? this.followRound(round, target, driver) : undefined;
+    let text: string | undefined;
+    try {
+      text = await this.latestAnswerOf(target, driver, options.signal);
+    } catch (err) {
+      round?.drop();
+      throw err;
     }
+    // Stopped meanwhile, the caller hands the end on to nobody.
+    if (options.signal?.aborted) round?.drop();
+    return {
+      running: ended !== undefined || running(),
+      ...(action ? { action } : {}),
+      ...(text ? { text } : {}),
+      ...(ended ? { ended } : {}),
+    };
+  }
+
+  /** What a Session last said, read from its Trace for `driver`. */
+  private async latestAnswerOf(
+    target: SessionRow,
+    driver: string,
+    signal?: AbortSignal,
+  ): Promise<string | undefined> {
     let cursor: MessageCursor | null = null;
     let text: string | undefined;
     do {
-      if (options.signal?.aborted) break;
+      if (signal?.aborted) break;
       if (
         !this.deps.access?.canAccess(driver, target.projectId) ||
-        !this.deps.sessions.findById(id)
+        !this.deps.sessions.findById(target.sessionId)
       )
         throw new Error("The subagent Session is unavailable.");
       const page: MessagesPageResult | undefined = await this.deps.traces?.readMessagesPage?.(
         target.projectId,
         target.agentId,
-        id,
+        target.sessionId,
         cursor ? { kind: "before", cursor, limit: 4 } : { kind: "tail", limit: 1 },
       );
       const answer = page?.messages.findLast(
@@ -1442,7 +1498,24 @@ export class SessionManager {
         text = answer.payload.text;
       cursor = page?.before ? decodeCursor(page.before) : null;
     } while (text === undefined && cursor);
-    return { running: running(), ...(action ? { action } : {}), ...(text ? { text } : {}) };
+    return text;
+  }
+
+  /** The end of a round that outlives the access that started it. */
+  private followRound(
+    round: HostedRound,
+    target: SessionRow,
+    driver: string,
+  ): Promise<HostedRoundEnd | null> {
+    // Whose access has ended meanwhile reads nothing of that Project any more.
+    return round.ended.then((end) =>
+      this.deps.access?.canAccess(driver, target.projectId) ? end : null,
+    );
+  }
+
+  /** A queued message will never run: whoever sent it as a round is told. */
+  private tookBack(item: QueuedFollowUp): void {
+    for (const round of this.hostedRounds) if (round.what.input === item.input) round.takenBack();
   }
 
   /**
@@ -1471,31 +1544,41 @@ export class SessionManager {
       toolPermission: (name) => entry.session.toolPermission(name),
       registry: entry.approvals,
       unattended: () => this.deps.sessions.findById(entry.sessionId)?.client === "org",
-      publishRequest: (pending) => {
-        this.publishEvent(entry, {
-          type: "approval_request",
-          toolCall: pending.toolCall,
-          ...(pending.origin !== undefined ? { origin: pending.origin } : {}),
-          ...(pending.reason !== undefined ? { reason: pending.reason } : {}),
-        });
-        const childApproval = stripApprovalOrigin(pending);
-        if (childApproval) {
-          this.deps.channels.get(childApproval.childSessionId).publish(
-            {
-              type: "approval_request",
-              toolCall: childApproval.pending.toolCall,
-              ...(childApproval.pending.origin !== undefined
-                ? { origin: childApproval.pending.origin }
-                : {}),
-              ...(childApproval.pending.reason !== undefined
-                ? { reason: childApproval.pending.reason }
-                : {}),
-            },
-            "server_event",
-          );
-        }
-      },
+      workspace: () => this.deps.sessions.findById(entry.sessionId)?.workspace,
+      publishRequest: (pending) => this.publishQuestion(entry, "approval_request", pending),
     });
+  }
+
+  /**
+   * Tells the Session's pages that a call waits for a person, or that a question ended without
+   * an answer. A subagent's goes to its own page too, where it is the Session's own call.
+   */
+  private publishQuestion(
+    entry: RuntimeEntry,
+    type: "approval_request" | "approval_closed",
+    question: PendingApproval,
+  ): void {
+    const event = ({ id, toolCall, origin, reason, outside }: PendingApproval): ServerEvent =>
+      type === "approval_request"
+        ? {
+            type,
+            id,
+            toolCall,
+            ...(origin !== undefined ? { origin } : {}),
+            ...(reason !== undefined ? { reason } : {}),
+            ...(outside !== undefined ? { outside } : {}),
+          }
+        : {
+            type,
+            id,
+            toolCallId: toolCall.payload.tool_call_id,
+            ...(origin !== undefined ? { origin } : {}),
+          };
+    this.publishEvent(entry, event(question));
+    const child = stripApprovalOrigin(question);
+    if (child) {
+      this.deps.channels.get(child.childSessionId).publish(event(child.pending), "server_event");
+    }
   }
 
   /** Publishes one live background-subagent message and records its usage (fire-and-forget; the child's own Trace is the durable record). */
@@ -2332,19 +2415,68 @@ export class SessionManager {
     }
   }
 
-  /** Submit an approval decision; returns false if the pending approval doesn't exist (already decided/unknown). */
-  decideApproval(sessionId: string, toolCallId: string, decision: "allow" | "deny"): boolean {
-    const entry = this.entries.get(sessionId);
-    if (entry?.approvals.decide(toolCallId, decision)) return true;
-    for (const parent of this.entries.values()) {
-      const pending = parent.approvals
-        .list()
-        .find((p) => p.toolCall.payload.tool_call_id === toolCallId && p.origin?.[0] === sessionId);
-      if (pending) {
-        return parent.approvals.decide(toolCallId, decision);
+  /**
+   * Submit an approval decision; returns false if the pending approval doesn't exist (already
+   * decided/unknown). `id` names the question. An answer without it is taken only while one single
+   * question was ever asked under this `tool_call_id`, else refused (409): its giver may have
+   * seen the other question, and an answer must not run a call that nobody allowed.
+   */
+  decideApproval(
+    sessionId: string,
+    toolCallId: string,
+    decision: "allow" | "deny",
+    id?: string,
+  ): boolean {
+    const open = this.questionsOf(sessionId).filter(
+      ({ pending }) => pending.toolCall.payload.tool_call_id === toolCallId,
+    );
+    if (open.length === 0) return false;
+    if (id === undefined && this.timesAsked(sessionId, toolCallId) > 1) {
+      throw new HttpError(
+        409,
+        "approval_ambiguous",
+        `Nothing was decided, and the question stays open: there was more than one question under "${toolCallId}", and this answer does not say which one it means. Reload the page, or update penguin, and answer again. A program sends the question's \`id\`, as the approvals list gives it.`,
+      );
+    }
+    const question = open.find(({ pending }) => id === undefined || pending.id === id);
+    return question?.registry.decide(toolCallId, decision, question.origin) ?? false;
+  }
+
+  /** How many questions one Session's page has seen under this `tool_call_id`, the ones that ended included. */
+  private timesAsked(sessionId: string, toolCallId: string): number {
+    return [...this.entries.values()].flatMap((entry) =>
+      entry.approvals
+        .askedUnder(toolCallId)
+        .filter((origin) => entry.sessionId === sessionId || origin[0] === sessionId),
+    ).length;
+  }
+
+  /**
+   * The open questions of one Session, as its own page sees them (`pending`), each with where it
+   * waits: its own runtime's registry, or its parent's when it runs as a subagent there.
+   */
+  private questionsOf(
+    sessionId: string,
+  ): { pending: PendingApproval; registry: Approvals; origin: string[] | undefined }[] {
+    const own = this.entries.get(sessionId)?.approvals;
+    const questions = (own?.list() ?? []).map((pending) => ({
+      pending,
+      registry: own!,
+      origin: pending.origin,
+    }));
+    for (const { approvals } of this.entries.values()) {
+      for (const pending of approvals.list()) {
+        if (pending.origin?.[0] !== sessionId) continue;
+        const stripped = stripApprovalOrigin(pending);
+        if (stripped)
+          questions.push({
+            pending: stripped.pending,
+            registry: approvals,
+            origin: pending.origin,
+          });
       }
     }
-    return false;
+    return questions;
   }
 
   /**
@@ -2473,6 +2605,7 @@ export class SessionManager {
       );
     }
     entry.followUps.splice(i, 1);
+    this.tookBack(queued);
     entry.lastActivityMs = Date.now();
     this.publishState(entry, entry.status);
     return { recall: queued.recall };
@@ -2540,10 +2673,7 @@ export class SessionManager {
       entry.abort.abort();
       return;
     }
-    const hostedOwner = this.runningChildOwner(entry.sessionId);
-    if (hostedOwner && hostedOwner.runtime.abortBackgroundSubagentRun?.(entry.sessionId)) {
-      this.denyChildApprovals(hostedOwner.entry, entry.sessionId);
-    }
+    this.runningChildOwner(entry.sessionId)?.runtime.abortBackgroundSubagentRun?.(entry.sessionId);
   }
 
   /**
@@ -2586,17 +2716,14 @@ export class SessionManager {
     const entry = this.entries.get(sessionId);
     if (entry?.abort) {
       // Deny only the MAIN session's pending approvals: an approval blocks the run the user is
-      // stopping. A subagent child survives the parent's stop, and so does its question.
+      // stopping. A subagent in the background survives the parent's stop, and so does its
+      // question; one the run waits for is stopped with it and withdraws its own.
       entry.approvals.denyMain();
       entry.abort.abort();
       return true;
     }
     const hostedOwner = this.runningChildOwner(sessionId);
-    if (hostedOwner && hostedOwner.runtime.abortBackgroundSubagentRun?.(sessionId)) {
-      this.denyChildApprovals(hostedOwner.entry, sessionId);
-      return true;
-    }
-    return false;
+    return hostedOwner?.runtime.abortBackgroundSubagentRun?.(sessionId) ?? false;
   }
 
   /**
@@ -2719,6 +2846,7 @@ export class SessionManager {
    * once the drive and the children's cancellation writes are done.
    */
   private disposeRemoved(entry: RuntimeEntry): Promise<void> {
+    for (const item of entry.followUps) this.tookBack(item);
     const runtimes = [entry.session, ...(entry.retired?.keys() ?? [])];
     const pending: Promise<void>[] = [];
     for (const runtime of runtimes) {
@@ -2934,7 +3062,8 @@ export class SessionManager {
       const retired = entry.retired;
       if (retired?.size) {
         for (const [runtime, cleanup] of retired) {
-          if (cleanup || hasBackgroundWork(runtime)) continue;
+          if (cleanup || hasBackgroundWork(runtime) || runtime.hasPendingBackgroundNotices?.())
+            continue;
           // Keep the cleanup reachable by a deletion racing this sweep.
           retired.set(
             runtime,
@@ -3181,9 +3310,14 @@ export class SessionManager {
       currentId = session.sessionId;
     }
     const retired = existing?.retired ?? new Map<RuntimeSession, Promise<void> | null>();
-    // The runtime this load replaces: kept while background work it owns still runs (see
-    // sweepIdle), disposed now otherwise. One idle eviction already let go of is its own.
-    if (existing && hasBackgroundWork(existing.session)) retired.set(existing.session, null);
+    // The runtime this load replaces: kept while background work it owns still runs or has a
+    // report nobody has read (see sweepIdle), disposed now otherwise. One idle eviction already
+    // let go of is its own.
+    if (
+      existing &&
+      (hasBackgroundWork(existing.session) || existing.session.hasPendingBackgroundNotices?.())
+    )
+      retired.set(existing.session, null);
     else if (existing && this.entries.get(sessionId) === existing) {
       this.release(existing, existing.session);
     }
@@ -3196,7 +3330,10 @@ export class SessionManager {
       modelId: row.modelId,
       session,
       status: "idle",
-      approvals: new ApprovalRegistry(() => this.publishApprovals(entry)),
+      approvals: new ApprovalRegistry(
+        () => this.publishApprovals(entry),
+        (question) => this.publishQuestion(entry, "approval_closed", question),
+      ),
       abort: null,
       running: null,
       generation,
@@ -3254,7 +3391,10 @@ export class SessionManager {
         // Busy or queued-behind: not a loss — the running/next run's engine drains the
         // same notice queue at its own input-assembly boundaries.
         if (entry.status !== "idle" || entry.queuedModel || entry.followUps.length > 0) return;
-        const input = entry.session.takeBackgroundNotices?.() ?? [];
+        // A runtime a reload replaced keeps its own queue, which no engine drains any more.
+        const input = [entry.session, ...(entry.retired?.keys() ?? [])].flatMap(
+          (runtime) => runtime.takeBackgroundNotices?.() ?? [],
+        );
         if (input.length === 0) return;
         this.launchTask(entry, input);
       });
@@ -4188,11 +4328,16 @@ export abstract class Sessions {
    * model is its desk Session's.
    */
   abstract onModelChanged(listener: (sessionId: string, model: ModelRefDto) => void): () => void;
-  /** Submit an approval decision; returns false if the pending approval doesn't exist (already decided/unknown). */
+  /**
+   * Submit an approval decision; returns false if the pending approval doesn't exist (already
+   * decided/unknown). `id` names the question; left out where more than one was asked under this
+   * `tool_call_id`, the answer is refused (409 `approval_ambiguous`).
+   */
   abstract decideApproval(
     sessionId: string,
     toolCallId: string,
     decision: "allow" | "deny",
+    id?: string,
   ): boolean;
   /**
    * Mid-run steering: forward the message to the running Session (core delivers it between
@@ -4450,7 +4595,8 @@ export abstract class SessionServiceIface {
    * picker's "recently used") and once over the active ones (`workspaceLatestActive`) — so the
    * sidebar can list every Workspace that holds active Sessions (not only the ones its loaded
    * pages happen to touch) and place the groups by the recency of what they show, all without
-   * loading them.
+   * loading them. It also returns the user's own archived conversations with a run going on
+   * (`archivedAtWork`): archiving stops no work, and what they ask has to reach the person.
    *
    * `workspaceGroup` filters the same way, to one Workspace group (see workspace-group.ts),
    * so a sidebar grouped by Workspace pages each group down its OWN stream instead of
@@ -4496,6 +4642,7 @@ export abstract class SessionServiceIface {
     workspaceCounts?: Record<string, SessionCategoryCounts>;
     workspaceLatest?: Record<string, string>;
     workspaceLatestActive?: Record<string, string>;
+    archivedAtWork?: SessionInfo[];
   }>;
   /**
    * The archive page's walk (services/archived-sessions-service.ts): every row of the Agent the
@@ -4597,6 +4744,8 @@ export abstract class SessionServiceIface {
   ): SandboxSettings;
   /** Stores one Session's policy (`pickSandbox`'s): its next command runs under it. */
   abstract updateSandbox(sessionId: string, policy: SandboxSettings): void;
+  /** Makes a Session as strict as the page that sends to it showed it; it never loosens one. */
+  abstract holdToShown(sessionId: string, shown: ShownPermission | undefined): void;
   /**
    * Absolute path of a Session's **latest** Trace file (the current context shard);
    * undefined when no Trace exists. Costs a directory walk, so only the single-session
@@ -4673,13 +4822,12 @@ export class SessionsModule {
     const assembly: AgentAssembly = {
       // ModelScope's group key is an access token the bridge refreshes, so each request reads
       // it fresh. A model with a key of its own keeps that key (undefined = the credential
-      // the client was built with stands); the rest use the group key, refreshed first, and a
-      // model with neither has nothing to send.
+      // the client was built with stands), and so does one on an address the group's key was not
+      // issued for; the rest use the group key, refreshed first, and a model with neither has
+      // nothing to send.
       resolveModelApiKey: async ({ projectId, provider, modelId }) => {
         if (provider !== MODELSCOPE_PROVIDER_ID) return undefined;
-        if ((await projectConfig.getModelApiKey(projectId, provider, modelId)) !== undefined) {
-          return undefined;
-        }
+        if (!(await projectConfig.usesGroupApiKey(projectId, provider, modelId))) return undefined;
         await modelScopeAuth.ensureFresh({ projectId, provider });
         const apiKey = await projectConfig.getGroupApiKey(projectId, provider);
         if (apiKey === undefined) throw modelCredentialMissing(modelId);

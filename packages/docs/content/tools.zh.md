@@ -252,7 +252,7 @@ WSL 后端下，助手在发行版内运行，初始化时已把 `nodejs` 装进
 3. 子 Agent 空闲时发送的 `prompt`，会在同一 Session 中开启一轮后续对话。
 4. `abort: true` 只停止子 Agent **当前这次运行**。Session 保留下来，仍可插话和继续对话；配合 `prompt` 使用，则中断当前运行并把它引向新的方向。
 
-每次 `input_subagent` 调用都会向模型返回子 Agent **最近一次完整回复**：这是对它上一次发言的幂等快照，而不是增量式的逐段取回。属于另一个 Session 的子 Agent 在它自己的 Session 上请求审批，不会问到调用方：它的调用需要有人批准时，`input_subagent` 立即返回并指出是哪个 Session。
+每次 `input_subagent` 调用都会向模型返回子 Agent **最近一次完整回复**：这是对它上一次发言的幂等快照，而不是增量式的逐段取回。属于另一个 Session 的子 Agent 在它自己的 Session 上请求审批，不会问到调用方：它的调用需要有人批准时，`input_subagent` 立即返回并指出是哪个 Session。这一轮之后如何结束，会像它发起的其他轮次一样通知它。
 
 设置 `run_in_background: true` 后，启动调用立即返回 `subagent_id`；模型发起的每一轮结束时，都会以一条自动用户消息送达完成通知。对其他子会话，`input_subagent` 发起的续跑轮如果在调用返回时仍在运行，结束时同样会送达完成通知。从面板启动的轮次、以及经显式 abort 结束的轮次则保持静默（参见[后台完成回报](#后台完成回报)）。
 
@@ -315,7 +315,7 @@ Web App 的子 Agent 面板用**与主对话相同的输入框**（子 Agent 变
 以下情况不发送报告：
 
 - 通过 `input_command` 的 `kill` 终止的命令：那次调用自身的结果已经说明了结局；
-- 经显式 `abort` 结束的子 Agent 轮次：发起 abort 的调用方会直接读到结局；
+- 经显式 `abort` 结束的子 Agent 轮次：发起 abort 的调用方会直接读到结局。对另一个 Session 的子 Agent 发起的轮次，如果被别人停止，则会报告 `status: stopped`；
 - 用户从子 Agent 面板发起的轮次：这是用户与子 Agent 自己的对话。回答文本会留在面向模型的缓冲区里，供下一次轮询使用。报告只覆盖**模型发起的轮次**：`run_in_background` 启动的运行，以及 `input_subagent` 的后续轮次。
 
 **停止不等于失败。** 有意终止的命令报告 `status: stopped`，标记块里会直白地写明：没人要求就不要重启它。有意为之的停止包括：
@@ -372,7 +372,7 @@ type ApproveFn = (
 
 因此，命中策略绝不会在文案上显得像人工取消。参见 [ApproveFn](/interfaces#approvefn)。每次决策都会以 `approval_decision` 事件写入 Trace，策略否决记录为 `forbidden`，因此 Trace 就是一份完整的审计记录。审批发生在 [Agent 运行循环](/agent-loop)的工具执行阶段。
 
-**子 Agent 审批。** 父任务结束时，绝不会自动拒绝子 Agent 的审批。服务器会为它运行的每个 Session（包括 CLI 驱动的 Session）挂上一个与 Session 同生命周期的兜底审批出口。子 Agent 的审批请求只要既没有活跃的轮询窗口，也没有后台启动时挂上的出口，就会直接上报给用户，父 Session 空闲时也一样。父任务结束或停止时，只处理**主** Session 的待审批请求；带 `origin` 标记的子 Agent 审批会一直待定，卡片也一直留在屏幕上，直到用户作出决定。从不调用 `Session.setSubagentApprovalFallback` 的 SDK 嵌入方仍然只在轮询窗口内审批：子 Agent 的请求会一直等到 `run_subagent` 或 `input_subagent` 调用处于活跃状态。Session 会用自己的命令策略包住兜底出口，所以落到这里的子 Agent `ask` 命中会带着原因到达宿主的回调，仍然交给人决定。
+**子 Agent 审批。** 父任务结束时，绝不会自动拒绝子 Agent 的审批。服务器会为它运行的每个 Session（包括 CLI 驱动的 Session）挂上一个与 Session 同生命周期的兜底审批出口。子 Agent 的审批请求只要既没有活跃的轮询窗口，也没有后台启动时挂上的出口，就会直接上报给用户，父 Session 空闲时也一样。已经向用户提出的问题不会再提一次：父 Agent 的调用不再等待子 Agent 时（被转入后台，或前台窗口到时），问题原样保持打开。父任务结束或停止时，**主** Session 的待审批请求随之结束。后台的子 Agent 继续运行，它带 `origin` 标记的问题保持待定，卡片留在屏幕上，直到用户作出决定。子 Agent 被停止时（父任务正等待它时被停止，或单独停止它），它的问题会在各处撤回，记录显示为中断，而不是拒绝。从不调用 `Session.setSubagentApprovalFallback` 的 SDK 嵌入方仍然只在轮询窗口内审批：子 Agent 的请求会一直等到 `run_subagent` 或 `input_subagent` 调用处于活跃状态。Session 会用自己的命令策略包住兜底出口，所以落到这里的子 Agent `ask` 命中会带着原因到达宿主的回调，仍然交给人决定。
 
 在服务器上，子 Agent 的 Session 不会比派生它的 Session 更宽松，后者改模式时它跟着改。不论从哪里用到这个 Session 都是如此：由父 Session 调用、直接向它发送任务，或在它里面运行 `penguin run`、`penguin chat`（新 Session 采用调用方的模式）。为子 Agent 的 Session 单独设的更严格的模式会保留。服务器已无从得知是谁派生了它时，它在每次工具调用前询问，直到有人为它设定模式。
 

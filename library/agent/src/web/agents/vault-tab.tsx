@@ -22,7 +22,6 @@ import {
   Alert,
   AlertDescription,
   Badge,
-  DropdownMenuItem,
   Empty,
   EmptyHeader,
   EmptyMedia,
@@ -41,11 +40,14 @@ import {
   SectionHeader,
   SectionTitle,
 } from "@prismshadow/penguin-kit";
-import { KeyRoundIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
+import { KeyRoundIcon, TriangleAlertIcon } from "lucide-react";
 import { toastSuccess, type Failure } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
+  ThingMenu,
+  ThingMenuButton,
+  deleteEntry,
   failureOf,
   failureNode,
   toastFailure,
@@ -56,7 +58,7 @@ import {
 import { AiCreateModal, AiCreateButtons } from "@prismshadow/penguin-web/internal-hub";
 import { ConfirmDialog, HelpFold, Loading } from "./kit-parts";
 import { usePromptInjection } from "./prompt-injection-controls";
-import { RowMenu } from "./row-menu";
+
 import { VaultAddDialog } from "./vault-add-dialog";
 
 export function VaultTab({
@@ -212,7 +214,14 @@ export function VaultTab({
                   {entries.map((entry, i) => (
                     <Fragment key={entry.key}>
                       {i > 0 && <ItemSeparator />}
-                      <Item size="sm">
+                      <ThingMenu
+                        getItems={() =>
+                          isOwner && !busy
+                            ? [deleteEntry(() => setDeleting(entry.key), S.vault.remove)]
+                            : []
+                        }
+                        render={<Item size="sm" />}
+                      >
                         <ItemMedia variant="icon" className="text-muted-foreground">
                           <KeyRoundIcon aria-hidden />
                         </ItemMedia>
@@ -225,18 +234,13 @@ export function VaultTab({
                         </ItemContent>
                         {isOwner && (
                           <ItemActions>
-                            <RowMenu label={S.vault.rowActions(entry.key)} disabled={busy}>
-                              <DropdownMenuItem
-                                variant="destructive"
-                                onClick={() => setDeleting(entry.key)}
-                              >
-                                <Trash2Icon aria-hidden />
-                                {S.vault.remove}
-                              </DropdownMenuItem>
-                            </RowMenu>
+                            <ThingMenuButton
+                              label={S.vault.rowActions(entry.key)}
+                              disabled={busy}
+                            />
                           </ItemActions>
                         )}
-                      </Item>
+                      </ThingMenu>
                     </Fragment>
                   ))}
                 </ItemGroup>

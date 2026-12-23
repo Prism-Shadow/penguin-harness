@@ -25,7 +25,9 @@ const lines = [
   'export { formatTokenCount } from "./lib/format"',
   // For an app that gives a page its new width in one step: the message box's row takes its words then.
   'export { fitPromptInputDetails } from "./lib/prompt-input-layout"',
-  'export { usePresence, useSwapAnimation, fadeIn, fadeOut } from "./lib/presence"',
+  // Presence and the kit's motion timing, for an app's own Web Animations: the spring tokens read
+  // once from the live theme (`timingOf`), the reduced-motion test.
+  'export { usePresence, useSwapAnimation, fadeIn, fadeOut, holdClip, panelFadeThrough, prefersReducedMotion, timingOf } from "./lib/presence"',
   'export { moveFocusInGrid } from "./lib/grid-focus"',
   // What `scroll-fade-x` and `scroll-fade-y` need on a scroller of a consumer's own: they measure
   // the edges the fade is drawn at. The hook where a component holds the scroller.

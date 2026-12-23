@@ -8,7 +8,7 @@ export { highlightCode, loadHighlighter, penguinCodeTheme } from "./lib/highligh
 export { spring, type SpringPreset } from "./lib/spring"
 export { formatTokenCount } from "./lib/format"
 export { fitPromptInputDetails } from "./lib/prompt-input-layout"
-export { usePresence, useSwapAnimation, fadeIn, fadeOut } from "./lib/presence"
+export { usePresence, useSwapAnimation, fadeIn, fadeOut, holdClip, panelFadeThrough, prefersReducedMotion, timingOf } from "./lib/presence"
 export { moveFocusInGrid } from "./lib/grid-focus"
 export { useScrollFade, watchScrollFade } from "./lib/scroll"
 export * from "./components/accordion"
