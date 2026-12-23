@@ -57,7 +57,7 @@
   --ui-surface: #ffffff;
   --ui-surface-muted: #f3f4f5;
   --ui-fill-neutral: var(--color-gray-100);
-  --ui-inset: #f5f6f7;
+  --ui-inset: #f1f2f4;
   --ui-overlay: #ffffff;
   /* The modal scrim is Fluent's Smoke: black at 30%, the same in both modes (DESIGN.md). */
   --ui-overlay-backdrop: rgb(0 0 0 / 0.3);
@@ -161,7 +161,7 @@
   --ui-chart-bar-opacity: 0.7;
 
   /* Colour — code */
-  --ui-code-bg: #f5f6f7;
+  --ui-code-bg: #f1f2f4;
   --ui-code-line: #e9eaec;
   --ui-code-gutter: #979b9f;
   --ui-code-selection: rgb(47 102 196 / 0.16);
@@ -205,8 +205,8 @@
      cool grey, the column clear over it, and the main column sits on it a step lighter (the
      content layer), as does the current row's light. The field is as dark as the navigation's own
      muted ink (--ui-shell-fg-muted-vibrant) allows on it (4.5:1). No wash or
-     gradient on the field (owner, 2026-10-11). The main column is the sheet, pure white as
-     Fluent's content layer (Background1), so it lifts clear of the field. */
+     gradient on the field (owner, 2026-10-11). The main column is the canvas grey, well
+     clear of the field and a step under the white surfaces, so a message box is told from it. */
   --ui-shell-field: #dfe1e5;
   --ui-shell-nav-bg: transparent;
   /* Over the macOS sidebar material (Electron's `sidebar` vibrancy) the desktop shows through more
@@ -217,7 +217,7 @@
      chrome and inks, so a pack built on Frost keeps its colours over the material. */
   --ui-shell-nav-vibrant: color-mix(in srgb, var(--ui-shell-field) 45%, transparent);
   --ui-shell-fg-muted-vibrant: color-mix(in srgb, var(--ui-fg-muted) 74%, var(--ui-fg));
-  --ui-shell-main-bg: #ffffff;
+  --ui-shell-main-bg: #fafafa;
   --ui-shell-line: rgb(28 40 72 / 0.08);
   --ui-shell-gap: 0px;
   --ui-shell-radius: 0px;
@@ -485,7 +485,7 @@
   --ui-tone-attention-fg: #ebc247;
   --ui-tone-attention-bg: rgb(235 194 71 / 0.14);
   --ui-tone-attention-emphasis-fg: #1b1c1e;
-  --ui-tone-danger-fg: #f0765a;
+  --ui-tone-danger-fg: #f38469;
   --ui-tone-danger-bg: rgb(233 78 42 / 0.13);
   --ui-tone-danger-emphasis: #c23a1c;
   --ui-tone-done-fg: #c9a8f0;

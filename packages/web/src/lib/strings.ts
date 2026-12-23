@@ -119,7 +119,8 @@ export const zh = {
     mainNav: "主导航",
     /** The column's Search row: opens the search palette. */
     search: "搜索",
-    /** The account menu's rows (Help opens the documentation), and the role beside the account's name. */
+    /** The rows of the account menu, whose Help opens the documentation, and of the foot's help menu; the role beside the account's name. */
+    docs: "使用文档",
     help: "帮助",
     roleMember: "成员",
     shortcuts: "键盘快捷键",
@@ -1624,8 +1625,6 @@ export const zh = {
     /** The full page's way out to the app's window (the one it was opened from, or a new one). */
     exitToWindow: "退出全屏（回到应用窗口）",
     exitFullPageButton: "退出全屏",
-    exitBallTuck: "收起到边缘",
-    exitBallShow: "显示退出按钮",
     retryHistory: "重试",
     exitHint: (palette: string | null): string =>
       palette === null ? "打开命令面板可退出全屏。" : `按 ${palette} 打开命令面板可退出全屏。`,

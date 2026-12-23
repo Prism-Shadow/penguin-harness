@@ -107,6 +107,14 @@ export function BackgroundProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** The reader's wallpaper as a layer's style, or null without one (and outside the app, where none is read). */
+export function useWallpaper(): CSSProperties | null {
+  const context = useContext(BackgroundContext);
+  return context === null || context.image === null
+    ? null
+    : backgroundStyle(context.image, context.settings);
+}
+
 export function useBackground(): BackgroundContextValue {
   const context = useContext(BackgroundContext);
   if (!context) throw new Error("useBackground must be used within a BackgroundProvider");

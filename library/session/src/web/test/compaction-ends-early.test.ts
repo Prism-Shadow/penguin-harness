@@ -9,6 +9,7 @@ import {
   taskBegin,
   userText,
 } from "@prismshadow/amsp";
+import { ActivityGroup } from "@prismshadow/penguin-library-session/web/chat/body/activity-card";
 import { MessageItems } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 import {
   LocaleProvider,
@@ -22,7 +23,7 @@ import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-h
 /*
  * A compaction that ends before it wrote anything loses its steps while its card stands. The card
  * asked for one hook fewer then, React threw, and the page showed its error screen in place of the
- * whole conversation.
+ * whole conversation. A group that gets its first row while it stands is the same the other way.
  */
 
 beforeEach(() => {
@@ -37,27 +38,20 @@ afterEach(unmountAll);
 
 type ItemsProps = Parameters<typeof MessageItems>[0];
 
+const app = (content: ReactElement): ReactElement =>
+  h(MemoryRouter, null, h(LocaleProvider, null, h(ThemeProvider, null, content)));
+
 const page = (items: unknown[]): ReactElement =>
-  h(
-    MemoryRouter,
-    null,
-    h(
-      LocaleProvider,
-      null,
-      h(
-        ThemeProvider,
-        null,
-        h(MessageItems, {
-          items: [...items],
-          ctx: {
-            origin: [],
-            pendingApprovals: new Map(),
-            onApprove: async () => {},
-            taskRunning: true,
-          },
-        } as unknown as ItemsProps),
-      ),
-    ),
+  app(
+    h(MessageItems, {
+      items: [...items],
+      ctx: {
+        origin: [],
+        pendingApprovals: new Map(),
+        onApprove: async () => {},
+        taskRunning: true,
+      },
+    } as unknown as ItemsProps),
   );
 
 for (const status of ["aborted", "fatal", "completed"] as const) {
@@ -87,3 +81,11 @@ for (const status of ["aborted", "fatal", "completed"] as const) {
     expect(document.querySelectorAll("[data-slot='activity-card']").length).toBeGreaterThan(0);
   });
 }
+
+it("shows the first row of a group that stood without one", async () => {
+  const group = (rows: { key: string; content: string }[]) =>
+    app(h(ActivityGroup, { kind: "tool", title: "Running", state: "running", rows }));
+  const view = await mount(group([]));
+  await view.rerender(group([{ key: "a", content: "the first row" }]));
+  expect(document.body.textContent).toContain("the first row");
+});

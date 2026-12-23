@@ -61,7 +61,8 @@ function useSessionElapsedMs({ stats, taskOpen, taskStartLocalMs }: ElapsedSourc
 
 /**
  * Elapsed value for the header statistics. Whole seconds while ticking, decimals only on the
- * settled value — same convention as LiveDuration on running tool/thinking cards.
+ * settled value — same convention as LiveDuration on running tool/thinking cards. A plain ticking
+ * text, not a LiveNumber: it changes every second, so a count would only show each second late.
  */
 export function SessionElapsed(source: ElapsedSource) {
   const ms = useSessionElapsedMs(source);
@@ -100,8 +101,8 @@ export function SessionStatsList({
   elapsed,
   elapsedSplit,
 }: {
-  /** The live token total (main conversation and its subagents), formatted. */
-  tokens: string;
+  /** The live token total (main conversation and its subagents), counting as it changes. */
+  tokens: ReactNode;
   /**
    * The recorded usage from the last usage fetch, null until one has applied. The hit rate and
    * the token parts come from it, so mid-run they can trail the live total beside them until the
@@ -109,7 +110,7 @@ export function SessionStatsList({
    */
   usage: UsageParts | null;
   /** The cost reading, or null when the session has none to show (no pricing, nothing run yet). */
-  cost: { text: string; uncosted: boolean; parts: CostParts | null } | null;
+  cost: { text: ReactNode; uncosted: boolean; parts: CostParts | null } | null;
   currency: Currency;
   /** The elapsed reading. */
   elapsed: ReactNode;

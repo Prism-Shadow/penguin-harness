@@ -10,6 +10,7 @@
  * - Done, the guide says the new Agent has it and the page goes nowhere; the new Agent is in the
  *   location's list, reading Installed.
  * - An id the list already shows is not asked for: the next one is.
+ * - A new Agent the server refuses: the guide says the server's reason.
  * - A plugin with a stdio MCP server says, with the new Agent chosen, the command it runs on this
  *   server; nothing is created until Install.
  */
@@ -174,6 +175,15 @@ describe("installing a plugin on a new blank Agent", () => {
     const target = choice("Charts")!;
     expect(target.closest("label")?.textContent).toContain(en.plugins.guide.alreadyInstalled);
     expect(isDisabled(target)).toBe(true);
+  });
+
+  it("says why the server refused the new Agent", async () => {
+    const { server } = await openInstalls(CHARTS);
+    server.refuseNext(400, "agent_limit", "This server holds five Agents at most.");
+    await installOnBlank();
+    await waitFor(() =>
+      (topDialog().textContent ?? "").includes("This server holds five Agents at most."),
+    );
   });
 
   it("skips an id the list already shows", async () => {
