@@ -68,15 +68,6 @@ function OpenConversation() {
   return h("p", null, "open");
 }
 
-/** The message that went out: nothing of what stands in the box is left beyond it. */
-const GONE: Parameters<typeof draft.discard>[0] = {
-  sentAt: "2026-12-23T08:00:00.000Z",
-  text: "Sent",
-  skills: [],
-  attachments: [],
-  left: () => ({ text: "", references: [], skills: [] }),
-};
-
 let channel: ReturnType<typeof useChannelDraft>;
 function OpenChannel() {
   channel = useChannelDraft(PROJECT_ID, "acme", "dev");
@@ -133,7 +124,9 @@ describe.each(Object.entries(LEAVING))("%s right after a key", (_name, leave) =>
   it("does not bring back the text of a message that has gone", async () => {
     await openConversation();
     await now(() => draft.onTextChange("Sent"));
-    await now(() => draft.discard(GONE));
+    const sent = { sentAt: "2026-12-23T10:00:00.000Z", text: "Sent", skills: [], attachments: [] };
+    const left = () => ({ text: "", skills: [], references: [] });
+    await now(() => draft.discard({ ...sent, left }));
     await now(leave);
     expect(loadDraft(CONVERSATION).text).toBeUndefined();
   });

@@ -37,8 +37,8 @@ import {
   type DraftCache,
   type SendingMark,
 } from "./draft-cache";
-import { isUnderWay, messageKey, noteMark, sentFromStored, type SentDraft } from "./sent-draft";
 import { onPageLeave } from "./on-page-leave";
+import { isUnderWay, messageKey, noteMark, sentFromStored, type SentDraft } from "./sent-draft";
 
 const SAVE_DEBOUNCE_MS = 300;
 

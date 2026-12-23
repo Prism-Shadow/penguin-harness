@@ -11,14 +11,20 @@
  * longer knows, the transcript of the conversation it was written in or began.
  */
 import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
-import type { ChatItem, ComposerReference } from "@prismshadow/penguin-web/internal";
+import type {
+  AttachmentTray,
+  ChatItem,
+  ComposerReference,
+} from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
   api,
   createStreamModel,
   forgetSentFiles,
+  keepFiles,
   pushMessages,
   randomHex,
+  sessionFilesDraft,
 } from "@prismshadow/penguin-web/internal";
 import {
   clearDraft,
@@ -53,8 +59,11 @@ export interface SentDraft {
    * last when it is off the page and another one may have been written in since.
    */
   left: (kept?: Partial<Pick<DraftRest, "text" | "references">>) => DraftRest;
-  /** `left()` for another composer to take over; this one then has nothing left. */
-  handOver: () => DraftRest;
+  /**
+   * `left()` for another composer to take over, with the tray of what was attached since, unless
+   * the draft keeps that itself; this one then has nothing left.
+   */
+  handOver: () => DraftRest & { tray?: AttachmentTray };
 }
 
 export interface DraftRest {
@@ -103,7 +112,7 @@ export function passOn(
   userId: string | null,
   uiScopeKey: string | null,
 ): void {
-  const { text, skills, references } = sent.handOver();
+  const { text, skills, references, tray } = sent.handOver();
   const id = randomHex(16);
   const keep = (text: string) => {
     if (userId === null) return;
@@ -113,9 +122,12 @@ export function passOn(
   // In the same step as `handOver`, so that no key falls between the two boxes.
   holdTyping(sent.box, sessionId, text, keep);
   if (text !== "" || skills.length > 0) keep(text);
-  if (references.length === 0) return;
   const composer = ensureSessionUiSnapshot(uiScopeKey, sessionId)?.composer;
-  if (composer) composer.references = references;
+  if (!composer) return;
+  if (references.length > 0) composer.references = references;
+  if (tray === undefined) return;
+  composer.tray = tray;
+  if (userId !== null) keepFiles(tray, sessionFilesDraft(userId, sessionId));
 }
 
 /** The mark a sent message leaves on its draft; `at` says where it was posted, once it was. */
@@ -324,8 +336,12 @@ export function before(
 export const reachesBack = ({ after = 0 }: SendingMark, items: readonly ChatItem[]): boolean =>
   items.some((item) => isSent(item) && (item.atMs ?? Infinity) <= after);
 
-/** Whether a post ended without an answer: the server may have the message all the same. */
-export const answerLost = (e: unknown): boolean => e instanceof ApiError && e.status === 0;
+/**
+ * Whether a call ended without the server's own answer: the connection ended, or a gateway or a
+ * server still starting spoke in its place. After a post it may have the message all the same.
+ */
+export const answerLost = (e: unknown): boolean =>
+  e instanceof ApiError && (e.status === 0 || (e.code === "not_the_server" && e.status >= 500));
 
 /** The Session a first message began, and the staged images and files that went along. */
 export interface Landed {
@@ -408,7 +424,8 @@ async function untilAnswered<T>(ask: () => Promise<T>, still: () => boolean): Pr
  * What became of the message `mark` stands for: as the send under way here ends, else as the
  * server says. `here` is the conversation it was written in. The server knows a message by its
  * key while it runs; for one from before it started, the conversation the message was posted to
- * is read.
+ * is read. The row of a Session it began doesn't tell: it has a title and counts as started before
+ * the run has written the message down.
  */
 export async function whereArrived(
   mark: SendingMark,
@@ -434,20 +451,18 @@ export async function whereArrived(
     if (answer?.taken) return { sessionId: answer.taken.sessionId, attachments };
     if (answer && kept(answer.keptMs)) return "not-taken";
   }
-  if (began) {
-    const session = (await untilAnswered(() => api.getSession(sessionId, on), still))?.session;
-    const started =
-      session && (session.hasTrace || session.title !== undefined || session.status !== "idle");
-    return started ? { sessionId: session.sessionId, attachments } : "unknown";
-  }
   const last = await untilAnswered(
-    () => api.getMessages(sessionId, { kind: "tail", limit: LAST_TASKS }),
+    () => api.getMessages(sessionId, { kind: "tail", limit: LAST_TASKS }, on),
     still,
   );
   if (last === null) return "unknown";
   const model = createStreamModel();
   pushMessages(model, last.messages, Date.now(), last.serverNowMs);
-  return arrivedHere(mark, model.items, []) ? { sessionId, attachments } : "unknown";
+  // The end of a long run can begin at one of its steps: then the message it began with is above.
+  const found = began
+    ? last.page?.before !== undefined || model.items.some(isSent)
+    : arrivedHere(mark, model.items, []);
+  return found ? { sessionId, attachments } : "unknown";
 }
 
 /** Where it is by that; null when it is nowhere, or nobody can say. */

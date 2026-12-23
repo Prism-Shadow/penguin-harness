@@ -325,7 +325,11 @@ export function readGroupDisclosure(
 export function writeGroupDisclosure(
   ctx: SessionUiContextValue | null,
   key: string | undefined,
-  value: { mode: ActivityDisplayMode; open: boolean | null; disclosures: ReadonlyMap<Key, boolean> },
+  value: {
+    mode: ActivityDisplayMode;
+    open: boolean | null;
+    disclosures: ReadonlyMap<Key, boolean>;
+  },
 ): void {
   if (!ctx || !key) return;
   const snap = ensureSessionUiSnapshot(ctx.scopeKey, ctx.sessionId);

@@ -271,18 +271,20 @@ function parseMessageKey(body: unknown): string | undefined {
   return key;
 }
 
+const isApprovalMode = (mode: string): boolean =>
+  (APPROVAL_MODES as readonly string[]).includes(mode);
+
 /** What the sender's page showed of a Session's permission: absent, or checked. */
-function parseShownPermission(body: unknown): ShownPermission | undefined {
+function parseShownPermission(body: unknown, row?: SessionRow): ShownPermission | undefined {
   const shown = (body as Record<string, unknown>).noLooserThan;
   if (shown === undefined) return undefined;
   if (shown === null || typeof shown !== "object" || Array.isArray(shown)) {
     throw badRequest("noLooserThan must be an object with approvalMode and/or sandbox.");
   }
-  const approvalMode = optionalEnum(
-    shown as Record<string, unknown>,
-    "approvalMode",
-    APPROVAL_MODES,
-  );
+  const named = shown as Record<string, unknown>;
+  // The Session's own mode can be one that only a newer version knows: it asks for everything here.
+  const newer = row && named.approvalMode === row.approvalMode && !isApprovalMode(row.approvalMode);
+  const approvalMode = newer ? "always-ask" : optionalEnum(named, "approvalMode", APPROVAL_MODES);
   const sandbox = parseSandboxPick(shown);
   return {
     ...(approvalMode !== undefined ? { approvalMode } : {}),
@@ -784,6 +786,8 @@ export function sessionsArchiveRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
 /** Agent-level entry: /api/projects/:p/agents/:a/sessions. */
 export function agentSessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
+  /** The Sessions made for a first message, by its key and all that was asked for. */
+  const begun = new SentMessages<SessionCreateResponse>();
 
   // Serves every row straight from the DB, whichever client created it (legacy CLI-direct
   // Traces were adopted by the boot sweep; see SessionService.listSessions) — unless the
@@ -885,19 +889,30 @@ export function agentSessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       // An explicitly specified Workspace must be an existing directory (never auto-created); reachability is determined by file permissions.
       workspace = await assertWorkspaceAllowed({ workspace });
     }
-    const session = await deps.sessionService.createSession({
-      projectId,
-      agentId,
-      ...(modelId !== undefined ? { modelId } : {}),
-      ...(provider !== undefined ? { provider } : {}),
-      ...(workspace !== undefined ? { workspace } : {}),
-      ...(approvalMode !== undefined ? { approvalMode } : {}),
-      ...(sandbox !== undefined ? { sandbox, isAdmin: c.var.user.isAdmin } : {}),
-      ...(noLooserThan !== undefined ? { noLooserThan } : {}),
-      ...(client !== undefined ? { client } : {}),
-      ...(source !== undefined ? { source } : {}),
+    const messageKey = parseMessageKey(body);
+    const create = async (): Promise<SessionCreateResponse> => ({
+      session: await deps.sessionService.createSession({
+        projectId,
+        agentId,
+        ...(modelId !== undefined ? { modelId } : {}),
+        ...(provider !== undefined ? { provider } : {}),
+        ...(workspace !== undefined ? { workspace } : {}),
+        ...(approvalMode !== undefined ? { approvalMode } : {}),
+        ...(sandbox !== undefined ? { sandbox, isAdmin: c.var.user.isAdmin } : {}),
+        ...(noLooserThan !== undefined ? { noLooserThan } : {}),
+        ...(client !== undefined ? { client } : {}),
+        ...(source !== undefined ? { source } : {}),
+      }),
     });
-    return c.json({ session } satisfies SessionCreateResponse, 201);
+    const asked =
+      messageKey && JSON.stringify([messageKey, projectId, agentId, Object.entries(body).sort()]);
+    const answer = await begun.once(
+      c.var.user.userId,
+      asked,
+      create,
+      ({ session }) => deps.sessionsRepo.findById(session.sessionId) !== null,
+    );
+    return c.json(answer, 201);
   });
 
   return app;
@@ -1289,9 +1304,11 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       },
       ...deps.manager.pendingApprovals(row.sessionId).map((p) => ({
         type: "approval_request" as const,
+        id: p.id,
         toolCall: p.toolCall,
         ...(p.origin !== undefined ? { origin: p.origin } : {}),
         ...(p.reason !== undefined ? { reason: p.reason } : {}),
+        ...(p.outside !== undefined ? { outside: p.outside } : {}),
       })),
     ];
     return sseEndpoint(c, channel, {
@@ -1341,7 +1358,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     body.input = staged.value;
     const goal = parseGoalField(body);
     const promptHooks = parsePromptHooks(body);
-    const shown = parseShownPermission(body);
+    const shown = parseShownPermission(body, row);
     // A goal's round 1 is the goal plugin's protocol; a switch's text behind it would contradict
     // it (and ride none of the later rounds).
     if (goal && promptHooks.length > 0) {
@@ -1488,7 +1505,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     );
     const body = staged.value;
     const text = typeof body.text === "string" ? body.text.trim() : "";
-    const shown = parseShownPermission(body);
+    const shown = parseShownPermission(body, row);
     const images = parseSteerImages(body);
     const limits = toAttachmentLimits(deps.serverSettingsRepo.getAttachmentLimitsMb());
     // The images spend the per-message total the files do (they land in the same scratchpad).
@@ -1596,7 +1613,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     const text = typeof body.text === "string" ? body.text.trim() : "";
     if (!text) throw badRequest("text must carry the message.");
     // The button beside a subagent's box is its parent's: the child runs no looser than that.
-    deps.sessionService.holdToShown(row.sessionId, parseShownPermission(body));
+    deps.sessionService.holdToShown(row.sessionId, parseShownPermission(body, row));
     const outcome = await deps.manager.sendToSubagent(
       row.sessionId,
       pathParam(c, "childSessionId"),
@@ -1704,7 +1721,12 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     const row = resolveSession(c);
     const body = await readJson(c);
     const decision = requireEnum(body, "decision", ["allow", "deny"] as const);
-    const ok = deps.manager.decideApproval(row.sessionId, pathParam(c, "toolCallId"), decision);
+    const ok = deps.manager.decideApproval(
+      row.sessionId,
+      pathParam(c, "toolCallId"),
+      decision,
+      optionalString(body, "id"),
+    );
     if (!ok) {
       throw new HttpError(
         404,

@@ -13,8 +13,12 @@
  * - Given the server hangs, so that the page gives up waiting, and works again later: the message
  *   goes once and its box is empty, whether the person stayed, went to another conversation and
  *   came back, or had sent it so late that the connection was given up first.
+ * - Given the server made the Session for a first message, but its answer was lost, the next Enter
+ *   sends the message to that Session; no empty one is left.
  * - Given the same words were sent just before and still wait for the run, a second message that
  *   gets lost is not taken for the first: its text stays, and the next Enter sends it.
+ * - Given the server died between taking a first message and writing it down, the Session it left
+ *   behind is no proof: the text is back in the box, and the page says so.
  * - Given the server has started since and knows no keys, the transcript decides, which has the
  *   message.
  * - Given a second window that shows the same draft, a message sent from the first leaves its box
@@ -25,6 +29,7 @@ import { watchSocket } from "./api-socket.mjs";
 import { composer, mockProject, send, sentMessages } from "./home-send.mjs";
 
 const isTask = (call) => call.method === "POST" && /\/sessions\/[^/]+\/tasks$/.test(call.path);
+const isCreate = (call) => call.method === "POST" && /\/agents\/[^/]+\/sessions$/.test(call.path);
 const isSteer = (call) => call.method === "POST" && /\/sessions\/[^/]+\/steer$/.test(call.path);
 const isQuestion = (call) => /\/sessions\/[^/]+\/sent\/[^/]+$/.test(call.path);
 
@@ -64,7 +69,7 @@ async function heldAnswer(page, name) {
   /** Lets the answer go on to its end, with all it was given meanwhile. */
   const finish = async () => {
     await expect(async () => {
-      if (await allow.isVisible()) await allow.click();
+      if (await allow.isVisible()) await allow.click({ timeout: 1_000 });
       await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0, { timeout: 500 });
     }).toPass();
   };
@@ -74,6 +79,12 @@ async function heldAnswer(page, name) {
 async function write(page, text) {
   await page.keyboard.type(text);
   await expect(send(page).filter({ visible: true })).toBeEnabled();
+}
+
+/** The Project's conversations; asked again when the server had just ended the idle connection. */
+async function sessionsOf(page, project) {
+  const path = `${project}/agents/default_agent/sessions`;
+  return (await (await page.request.get(path, { maxRetries: 3 })).json()).sessions;
 }
 
 /** Enter, and again every moment until the box is empty: what a person does after "network error". */
@@ -163,6 +174,29 @@ test("a server that has started since leaves it to the transcript", async ({ pag
   await expect(sentMessages(page)).toHaveText(["the first message", "alpha once"]);
 });
 
+test("a first message that ended with its server is back in the box", async ({ page }) => {
+  await mockProject(page, "oncedied");
+  const frames = await watchSocket(page);
+  await page.goto("/chat/new");
+  await expect(composer(page)).toBeFocused();
+  await write(page, "alpha once");
+  frames.onCall((call) => {
+    if (!isTask(call)) return;
+    const session = call.path.replace(/\/tasks$/, "");
+    // Started since, and the message is not in the file. The Session's row has its title already.
+    const sent = `${session}/sent/${call.body.messageKey}`;
+    frames.answer("GET", sent, { status: 200, body: { keptMs: 0 } });
+    const last = `${session}/messages?tailLimit=5`;
+    frames.answer("GET", last, { status: 200, body: { messages: [] } });
+  });
+  const cut = frames.cutAt(isTask, "answer");
+  await page.keyboard.press("Enter");
+  await cut;
+  await expect(page.getByText(NOT_ARRIVED)).toBeVisible();
+  await expect(composer(page)).toHaveValue("alpha once");
+  await expect(page).not.toHaveURL(/session-/);
+});
+
 test("a message a hanging server takes late goes once", async ({ page }) => {
   const { frames, box } = await conversation(page, "oncehang");
   await write(page, "alpha once");
@@ -216,6 +250,23 @@ test("a message left with a hanging server is not in the box on return", async (
   wake();
   await expect(box).toHaveValue("");
   await expect(sentMessages(page)).toHaveText(["the first message", "alpha once"]);
+});
+
+test("a new chat whose Session was made without an answer goes on in it", async ({ page }) => {
+  const project = await mockProject(page, "oncecreate");
+  const frames = await watchSocket(page);
+  await page.goto("/chat/new");
+  await expect(composer(page)).toBeFocused();
+  await write(page, "alpha once");
+  const cut = frames.cutAt(isCreate, "answer");
+  await page.keyboard.press("Enter");
+  await cut;
+  await expect(send(page).filter({ visible: true })).toBeEnabled();
+  await expect(composer(page)).toHaveValue("alpha once");
+  await page.keyboard.press("Enter");
+  await page.waitForURL(/\/chat\/session-/);
+  await expect(sentMessages(page)).toHaveText("alpha once");
+  expect(await sessionsOf(page, project)).toHaveLength(1);
 });
 
 /** What stands in the conversation or waits for its answer, in these words. */
@@ -299,8 +350,7 @@ for (const lost of ["answer", "call"]) {
     // The page goes on by itself once it knows.
     await page.waitForURL(/\/chat\/session-/);
     await expect(sentMessages(page)).toHaveText("alpha once");
-    const list = await page.request.get(`${project}/agents/default_agent/sessions`);
-    const begun = (await list.json()).sessions.filter((session) => session.title);
+    const begun = (await sessionsOf(page, project)).filter((session) => session.title);
     expect(begun).toHaveLength(1);
   });
 }
@@ -326,10 +376,35 @@ test("a first message sent from two windows begins one conversation", async ({ p
   await composer(other).press("Enter");
   await other.waitForURL(page.url());
   await expect(sentMessages(other)).toHaveText("alpha once");
-  await expect
-    .poll(async () => {
-      const list = await page.request.get(`${project}/agents/default_agent/sessions`);
-      return (await list.json()).sessions.length;
-    })
-    .toBe(1);
+  await expect.poll(async () => (await sessionsOf(page, project)).length).toBe(1);
+});
+
+test("a first message that was refused goes into a Session of its own", async ({ page }) => {
+  const project = await mockProject(page, "oncerefused");
+  const frames = await watchSocket(page);
+  // The first Session's Task is refused, and its delete takes a while to get there.
+  const made = [];
+  frames.onAnswer((answer, call) => {
+    if (!isCreate(call)) return;
+    const { sessionId } = answer.body.session;
+    made.push(sessionId);
+    if (made.length > 1) return;
+    const error = { code: "not_now", message: "Not now." };
+    frames.answer("POST", `/api/sessions/${sessionId}/tasks`, { status: 500, body: { error } });
+  });
+  const isDelete = (call) => call.method === "DELETE";
+  frames.slowDown((call) => (isDelete(call) ? 2_000 : 0));
+  const deleted = frames.nextAnswer(isDelete);
+  await page.goto("/chat/new");
+  await expect(composer(page)).toBeFocused();
+  await write(page, "alpha once");
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Not now.")).toBeVisible();
+  await page.keyboard.press("Enter");
+  await page.waitForURL(/\/chat\/session-/);
+  await deleted;
+  expect(new Set(made).size).toBe(2);
+  await expect(sentMessages(page)).toHaveText("alpha once");
+  const kept = await sessionsOf(page, project);
+  expect(kept.map((session) => session.sessionId)).toEqual([made[1]]);
 });

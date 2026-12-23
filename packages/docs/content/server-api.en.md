@@ -486,7 +486,7 @@ Manage a Project's model table and probe model endpoints. Reading the table and 
 | PUT | `/api/projects/:projectId/models` | Replaces the whole table, keyed by `(provider, modelId)`; an entry's `discount` stores or clears its promotion |
 | PUT | `/api/projects/:projectId/models/providers/:provider` | Sets or clears one group's connection in `[providers.<provider>]`, field by field: `{apiKey?, clearApiKey?, baseUrl?, clientType?}` (`null` clears a field) → the model table |
 | POST | `/api/projects/:projectId/models/sync-presets` | **Add new models** or **Restore defaults** against the built-in catalog: `{mode: add\|restore}` → the model table plus `added` and `restored` counts |
-| GET | `/api/projects/:projectId/models/balance?provider=<group>` | Reads a group's account balance with the group key, else the environment key its endpoint allows (`force=1` skips the one-minute cache): `{ok, provider, amount?, currency?, error?, fetchedAt, …}` |
+| GET | `/api/projects/:projectId/models/balance?provider=<group>` | Reads a group's account balance with the group key, else the environment key its endpoint allows (`force=1` skips the one-minute cache); while the group's requests go to another address than the provider's, nothing is requested and `error` is `custom_base_url`: `{ok, provider, amount?, currency?, error?, fetchedAt, …}` |
 | PUT | `/api/projects/:projectId/models/default` | Sets the default model: `{provider, modelId}` → `{defaultModel}` |
 | GET | `/api/projects/:projectId/models/tool-bindings` | The tool-model bindings the loaded plugins declare: `{bindings: [{key, title, package, model?, candidates}]}` — `candidates` are the configured models the binding accepts |
 | PATCH | `/api/projects/:projectId/models/tool-bindings` | Owner only. Binds one key, or unbinds it with `model: null`: `{key, model}` → the bindings; `404 unknown_binding` for a key no plugin declares, `400 model_not_accepted` for a model the binding does not take |
@@ -904,7 +904,7 @@ The paths below omit the `/api/projects/:projectId` prefix.
 | Method | Path | Description |
 | --- | --- | --- |
 | GET | `/agents/:agentId/sessions` | Lists the agent's Sessions with their run state, whichever client created them, unless `excludeOrg=1` asks for the user's own rows only |
-| POST | `/agents/:agentId/sessions` | Creates a Session: `{modelId?, provider?, workspace?, approvalMode?, sandbox?, noLooserThan?, client?, source?}` → 201 `{session}` |
+| POST | `/agents/:agentId/sessions` | Creates a Session: `{modelId?, provider?, workspace?, approvalMode?, sandbox?, noLooserThan?, messageKey?, client?, source?}` → 201 `{session}` |
 | GET | `/dirs?path=` | Server-side directory browser behind the Workspace picker |
 | POST | `/dirs/access` | Desktop app: has the shell read a folder macOS refused, in the app's own name, so that macOS asks the user: `{path}` → `{granted, packaged}` |
 | GET | `/dir-skills?path=` | The Skills a directory carries, for importing them into a new agent |
@@ -1077,7 +1077,7 @@ A fork clones the retained Trace files and snapshots the source scratchpad under
 - `POST /tasks` with `goal: {budget?}` starts a goal loop instead. It returns 409 `goal_plugin_not_installed` unless the `goal` plugin is installed on the agent. If the plugin's start hook fails (its script errors or times out, or the sandbox refuses to run it), it returns 409 `goal_start_failed` with the reason, and no task is started. The objective is the input's text, with any leading marker blocks removed, so the input must carry non-empty text (400 otherwise): an image alone states no objective. Images are sent in round 1 as ordinary input, and later rounds re-inject only the objective text. `file` parts are refused with 400, because nothing carries them into the objective that every round re-injects. See [Goal mode](/goal-mode).
 - `POST /tasks` with `promptHooks: [name, …]` carries the composer's switches. For each named hook package, in order, the Server runs its `"trigger": "host"` `user_prompt` command on the user's words and sends the context right behind the message, stamped `sender: "harness"`. The commands run when the request is accepted, so a queued or interrupting input waits with its contexts, while its queue line and recall stay the user's own; an input that becomes steering runs none. A package the agent does not have, or that declares no such command, returns 409 `prompt_hook_not_installed`; a command that fails returns 409 `prompt_hook_failed` with the reason. Neither starts or queues anything. Combining it with `goal` returns 400.
 - `noLooserThan` (`{approvalMode?, sandbox?: {mode?, network?}}`) on `POST /tasks`, `POST /steer` and a subagent's message says what the sender was shown of the Session's permission. The Session is made as strict as that before the message reaches a run, and stays so; it is never loosened. For a subagent's message, that is the Session in the path, which the child runs under. A level this server cannot enforce returns 400 `sandbox_unsupported`, and the message goes nowhere.
-- `messageKey` on the same three requests names the message, with 1 to 128 letters, digits, `.`, `_` or `-` that the sender chooses. The server takes a message once: when the same user sends it again under its key, to this Session or another, nothing starts and the first answer comes back. A refused message frees its key.
+- `messageKey` on the same three requests names the message, with 1 to 128 letters, digits, `.`, `_` or `-` that the sender chooses. The server takes a message once: when the same user sends it again under its key, to this Session or another, nothing starts and the first answer comes back. A refused message frees its key. On `POST /agents/:agentId/sessions` it names the first message the Session is made for: the same request again returns that Session, as long as it exists.
 - `GET /sent/:messageKey` is for a sender whose request got no answer. `taken` is what the message was answered with, and one that is still being taken in is waited for. Without `taken`, no message came under that key in the last `keptMs` milliseconds. Keys are kept in memory, so they end with the server process. It does not cover messages to subagents.
 - `POST /steer` delivers the message between turns as a standalone `[user_steering]` user message, with its images right after it. Either field can carry the message on its own, but a request with neither returns 400. It returns 409 `not_running` when no Task is in progress.
 - `DELETE /steer/:steerId` takes an id from `pendingSteering` in `task_state` and withdraws that message from the queue. It answers 200 with the original content, `{text, images, files}`, so the composer can restore it for editing: files are read back from the scratchpad as data URLs, and their copies on disk are deleted. Once the message was delivered to the model, it returns 409 `not_pending`.
@@ -1116,6 +1116,9 @@ type TaskInputPart =
 // POST /api/sessions/:sessionId/approvals/:toolCallId
 interface ApprovalDecisionRequest {
   decision: "allow" | "deny";
+  // The question that is answered: the id of its approval_request. Omitted: taken while only one
+  // question was ever asked under this toolCallId, else 409 approval_ambiguous
+  id?: string;
 }
 ```
 
@@ -1494,7 +1497,8 @@ Default (unnamed) SSE events carry raw AMSP records as single-line JSON: the sam
 
 ```ts
 export type ServerEvent =
-  | { type: "approval_request"; toolCall: AmspRecord<ToolCallPayload>; origin?: string[] }
+  | { type: "approval_request"; id: string; toolCall: AmspRecord<ToolCallPayload>; origin?: string[] }
+  | { type: "approval_closed"; id: string; toolCallId: string; origin?: string[] }
   | {
       type: "task_state";
       state: "idle" | "running" | "compacting";
@@ -1533,6 +1537,7 @@ export type ServerEvent =
 | Event | Fired when |
 | --- | --- |
 | `approval_request` | A tool call needs human approval |
+| `approval_closed` | A tool call no longer needs the approval it asked for, because its run was stopped |
 | `task_state` | The Session's run state changes (`idle` / `running` / `compacting`) |
 | `session_title` | The model-generated title is saved after the first turn |
 | `session_state` | A Session's run state changes; the user-channel counterpart of `task_state` |
@@ -1558,6 +1563,7 @@ export type ServerEvent =
 | `org_budget` | An employee's budget was warned, paused or resumed |
 
 - `approval_request` covers every call under `always-ask`, and calls with `rw` or unknown permission under `read-only`. Pending approvals are sent again on reconnect.
+- `approval_closed` ends an `approval_request` that got no answer: the run that asked was stopped. A changed approval mode does not answer an open question. An answered one ends with its `approval_decision` record instead. For a subagent's call both are also sent on the subagent's own stream, without its `origin`.
 - `task_state` also carries the number of queued follow-ups (`queued`), the steering messages still waiting for delivery (`pendingSteering`), steering that the run ended without delivering (`returnedSteering`), the queued follow-ups themselves (`pendingFollowUps`) and the live subagent children (`subagents`). An absent field means none.
 - `session_title` is sent on the Session's channel and on the user channels of the Project's owner and members.
 - `session_state` names the Session by `sessionId` and its Project by `projectId`, so every row of a Session list stays live, not only the conversation a client has open, and a list can tell a Session of its own Project that it holds no row for, which it can then fetch by id; the Web App's sidebar shows that row only if the Session is active. It carries the row fields needed to redraw the row without refetching: `lastActiveAt` as just stamped, and `hasTrace`, which is true whenever the state is `running` or `compacting`, because a running Session has by definition started a Task. It is sent to the user channels of the Project's owner and members.

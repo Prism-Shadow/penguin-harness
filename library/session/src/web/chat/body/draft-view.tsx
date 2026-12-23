@@ -106,7 +106,7 @@ import {
   usePromptModes,
   type ComposerSwitches,
 } from "../prompt-modes";
-import { discardUnstartedSession } from "../unstarted-session";
+import { discardUnstartedSession, sessionKey } from "../unstarted-session";
 import { APPROVAL_MODES } from "../approval-mode";
 
 import { adoptDockScope, currentDockScope, setDockConversation } from "../../dock";
@@ -1024,6 +1024,7 @@ export function DraftView({
         body.modelId = modelInfo.modelId;
         body.provider = modelInfo.provider;
         if (workspace.trim()) body.workspace = workspace.trim();
+        body.messageKey = sessionKey(key);
         // Created ON the machine that owns the workspace: that server runs the agent in it.
         const created = await api.createSession(projectId, resolvedAgentId, body, workspaceMachine);
         createdId = created.session.sessionId;
@@ -1052,7 +1053,10 @@ export function DraftView({
         if (res.sessionId !== createdId) {
           rememberSessionMachine(res.sessionId, workspaceMachine);
           // Or another window sent this draft first, and the message is in the Session made there.
-          void discardUnstartedSession(createdId, { remove, deleteSession: api.deleteSession });
+          void discardUnstartedSession(createdId, key, {
+            remove,
+            deleteSession: api.deleteSession,
+          });
         }
         // Re-fetch the row before listing it: the server persisted the fallback title at
         // Task start (inside the postTask call), and its session_title push may have gone
@@ -1077,7 +1081,10 @@ export function DraftView({
         const lost = createdId !== null && answerLost(e);
         if (createdId && !lost) {
           await handOverSession(createdId, dockScope);
-          void discardUnstartedSession(createdId, { remove, deleteSession: api.deleteSession });
+          void discardUnstartedSession(createdId, key, {
+            remove,
+            deleteSession: api.deleteSession,
+          });
         }
         sending.end(null);
         if (lost && openRef.current) void askAfterLost();

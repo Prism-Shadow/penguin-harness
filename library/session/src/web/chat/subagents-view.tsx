@@ -9,7 +9,15 @@
  * The durable parent index supplies turn boundaries and child identities across all history.
  * A loaded conversation contributes live content, liveness and its nested call graph.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 
 import { useNavigate } from "react-router";
 import type {
@@ -38,11 +46,7 @@ import {
   TooltipTrigger,
   cn,
 } from "@prismshadow/penguin-kit";
-import {
-  BotIcon,
-  ChevronsRightIcon,
-  SquareArrowOutUpRightIcon,
-} from "lucide-react";
+import { BotIcon, ChevronsRightIcon, SquareArrowOutUpRightIcon } from "lucide-react";
 import {
   ApiError,
   S,
@@ -358,9 +362,18 @@ export function SubagentsView({
           }
           notice={
             history.error ? (
-              <div role="status" className="mb-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+              <div
+                role="status"
+                className="mb-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
+              >
                 {history.error}
-                <Button type="button" size="xs" variant="outline" className="rounded-full" onClick={history.retry}>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  className="rounded-full"
+                  onClick={history.retry}
+                >
                   {S.common.retry}
                 </Button>
               </div>
@@ -376,9 +389,7 @@ export function SubagentsView({
         </div>
       ) : isRoot ? (
         <div className="flex min-h-0 flex-1 items-center justify-center p-4">
-          <p className="text-sm text-muted-foreground">
-            {S.subagentPanel.mainSessionNote}
-          </p>
+          <p className="text-sm text-muted-foreground">{S.subagentPanel.mainSessionNote}</p>
         </div>
       ) : (
         <>
@@ -404,7 +415,11 @@ export function SubagentsView({
               className="shrink-0"
             />
             {activeRunning && (
-              <Spinner role="img" aria-label={S.chat.subagentRunning} className="size-3 text-muted-foreground" />
+              <Spinner
+                role="img"
+                aria-label={S.chat.subagentRunning}
+                className="size-3 text-muted-foreground"
+              />
             )}
             <span className="min-w-0 flex-1" />
             {/* Jump out of the panel: the child conversation as a full Session. */}
@@ -539,7 +554,10 @@ function TurnPager({
           />
         </PaginationItem>
         <PaginationItem>
-          <span aria-live="polite" className="min-w-10 px-1 text-center text-xs tabular-nums text-muted-foreground">
+          <span
+            aria-live="polite"
+            className="min-w-10 px-1 text-center text-xs tabular-nums text-muted-foreground"
+          >
             {S.subagentPanel.page(page + 1)}
           </span>
         </PaginationItem>

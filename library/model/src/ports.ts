@@ -15,6 +15,7 @@ import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
 import type {
   EndpointModelListRequest,
   EndpointModelListResponse,
+  GroupBalanceConnection,
   ModelProtocolDetectRequest,
   ModelProtocolDetectResponse,
   ModelTestRequest,
@@ -107,5 +108,5 @@ export interface ModelRouteConfigStore {
     projectId: string,
     req: ModelVisionDetectRequest,
   ): Promise<ModelVisionDetectResponse>;
-  getGroupBalanceKey(projectId: string, provider: string): Promise<string | undefined>;
+  getGroupBalanceConnection(projectId: string, provider: string): Promise<GroupBalanceConnection>;
 }

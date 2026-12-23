@@ -12,6 +12,7 @@ import type {
   ToolCallPayload,
   ThinkingLevelName,
 } from "@prismshadow/penguin-core";
+import type { OutsidePath } from "@prismshadow/penguin-core/interfaces";
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
 import type { AccessibleProjectRow, ProjectRow } from "./repos/projects.js";
@@ -112,6 +113,7 @@ import type {
   ProviderConnectionDto,
   ProviderConnectionResponse,
   PresetSyncResponse,
+  GroupBalanceConnection,
   GroupKeyApplied,
   ModelPromotion,
   ModelProviderAuthToken,
@@ -213,10 +215,19 @@ export type ServerEvent =
    */
   | {
       type: "approval_request";
+      /** What the answer names (`ApprovalDecisionRequest.id`); absent from a server older than it. */
+      id?: string;
       toolCall: AmspRecord<ToolCallPayload>;
       origin?: string[];
       reason?: ApprovalReason;
+      /** The path arguments that lead outside the Session's workspace; absent when none does. */
+      outside?: OutsidePath[];
     }
+  /**
+   * An `approval_request` that ended without an answer: the run that asked was stopped. No
+   * `approval_decision` follows; whoever still shows the question takes it back.
+   */
+  | { type: "approval_closed"; id?: string; toolCallId: string; origin?: string[] }
   /** Session run status flip (for toggling the input area and list); `queued` = queued follow-up count (see TaskCreateRequest.queueIfBusy). */
   | {
       type: "task_state";
@@ -533,16 +544,30 @@ export abstract class ProjectConfigStore {
   ): Promise<number>;
   /** The group key (`[providers.<id>].api_key`), never a row's own. Server-side only. */
   abstract getGroupApiKey(projectId: string, provider: string): Promise<string | undefined>;
-  /** One row's own key (its override of the group's), or undefined. Server-side only. */
+  /**
+   * One row's own key (its override of the group's), or undefined. Server-side only; kept for
+   * plugins, as getGroupBalanceKey is.
+   */
   abstract getModelApiKey(
     projectId: string,
     provider: string,
     modelId: string,
   ): Promise<string | undefined>;
+  /** Whether one row is called with its group's key: it has none of its own, and the group's reaches it. */
+  abstract usesGroupApiKey(projectId: string, provider: string, modelId: string): Promise<boolean>;
   /**
-   * The key a group's account balance is read with: the group key (never a row's own), or
-   * else the vendor's environment key where MMSP's vendor client reads it for the group's base
-   * URL (none, or the vendor's own default endpoint). Server-side only.
+   * What a group's account balance is read with. The key: the group key (never a row's own), or
+   * else the environment key a first-party vendor group's client reads for the group's base URL
+   * (none, or that client's own default endpoint). The address: where the group's requests go,
+   * which is where that key belongs. Server-side only.
+   */
+  abstract getGroupBalanceConnection(
+    projectId: string,
+    provider: string,
+  ): Promise<GroupBalanceConnection>;
+  /**
+   * The key of getGroupBalanceConnection without its address. Kept because plugins are checked
+   * against this interface: one built when it held this method is skipped by a server without it.
    */
   abstract getGroupBalanceKey(projectId: string, provider: string): Promise<string | undefined>;
   abstract setModelApiKeyResolver(

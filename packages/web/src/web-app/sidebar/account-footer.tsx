@@ -1,187 +1,69 @@
 /**
- * The pinned column's foot, one row: the account and Project anchor (the avatar and the current
- * Project's name, the account's own name where there is no Project), which opens the account menu
- * (user-menu.tsx: the Projects, the work mode, sign out), then three quiet icon buttons: help (a
- * menu: the docs, the keyboard shortcuts, the release notes, About), the archived chats
- * (Settings › Chats › Archived) and Settings. While the software update has something to do or
- * something moving, its button stands on a line of its own above the row: it is the update's one
- * prompt, and the row has no room left beside three icons.
- *
- * Every icon is Kubai's line style in the text colour (DESIGN.md §Iconography: the sidebar is one
- * set). Each icon button names itself in a tooltip and its accessible name, the words it does not
- * show.
+ * The column's foot: the signed-in account's row, its picture (all that shows while the sidebar is
+ * folded), name and role, which opens the account menu (user-menu.tsx). Everything about the account and the app is behind that one
+ * row — Settings, the archived chats, help and signing out — so nothing stands beside it. While
+ * the software update has something to do or something moving, its button stands on a line of its
+ * own above the row: it is the update's one prompt.
  */
-import type { ReactElement, ReactNode } from "react";
-import {
-  Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuShortcut,
-  DropdownMenuTrigger,
-  SidebarFooter,
-  SidebarMenuButton,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-  useSidebar,
-} from "@prismshadow/penguin-kit";
-import {
-  ArchiveIcon,
-  BookOpenIcon,
-  CircleHelpIcon,
-  InfoIcon,
-  KeyboardIcon,
-  NewspaperIcon,
-  SettingsIcon,
-} from "kubai-icons-react/line";
-import type { KubaiIconComponent } from "kubai-icons-react";
+import type { ReactNode } from "react";
+import { SidebarFooter, SidebarMenuButton } from "@prismshadow/penguin-kit";
+import { ChevronsUpDownIcon } from "kubai-icons-react/line";
 
 import { S } from "../../lib/strings";
-import { requestSettings } from "../../lib/settings-request";
-import { openAppInfo, useUpdateFlow } from "../../lib/use-update-flow";
-import type { AccountLike } from "./account-avatar";
+import { useAuth } from "../../state/auth";
 import { AccountAvatar } from "./account-avatar";
+import { SIDEBAR_ROW, RowFill, useSidebarFolded } from "./fold-row";
 import { ControlIcon } from "./nav-icon";
 import { SidebarUpdate } from "./update-button";
 import { UserMenu } from "./user-menu";
 
-/** The product's documentation, opened in a new tab (in the desktop window, the browser). */
-export const DOCS_URL = "https://penguin.ooo/docs";
-
-/**
- * A quiet icon button of the footer: a ghost icon of the small rung, named by its tooltip.
- * `menu`: it is the trigger of the `DropdownMenu` around it.
- */
-function FooterButton({
-  label,
-  icon,
-  onClick,
-  menu = false,
-}: {
-  label: string;
-  icon: KubaiIconComponent;
-  onClick?: () => void;
-  menu?: boolean;
-}) {
-  const button = (
-    <Button
-      variant="ghost"
-      size="icon-sm"
-      aria-label={label}
-      className="shrink-0 text-muted-foreground hover:text-foreground aria-expanded:text-foreground"
-      {...(onClick ? { onClick } : {})}
-    />
-  );
-  return (
-    <Tooltip>
-      <TooltipTrigger render={menu ? <DropdownMenuTrigger render={button} /> : button}>
-        <ControlIcon icon={icon} />
-      </TooltipTrigger>
-      <TooltipContent side="top">{label}</TooltipContent>
-    </Tooltip>
-  );
-}
-
-/**
- * Help: where to read more, the shortcuts, what changed, and what is running. `trigger` is the
- * anchor's element (the footer's icon button, the rail's row), rendered as the menu's trigger.
- */
-export function HelpMenu({ trigger }: { trigger?: ReactElement }) {
-  const { isMobile } = useSidebar();
-  const { currentVersion } = useUpdateFlow();
-  return (
-    <DropdownMenu>
-      {trigger === undefined ? (
-        <FooterButton label={S.nav.help} icon={CircleHelpIcon} menu />
-      ) : (
-        <Tooltip>
-          <TooltipTrigger render={<DropdownMenuTrigger render={trigger} />}>
-            <ControlIcon icon={CircleHelpIcon} />
-          </TooltipTrigger>
-          <TooltipContent side="right">{S.nav.help}</TooltipContent>
-        </Tooltip>
-      )}
-      <DropdownMenuContent side={isMobile ? "top" : "right"} align="end" className="min-w-56">
-        <DropdownMenuGroup>
-          <DropdownMenuItem render={<a href={DOCS_URL} target="_blank" rel="noreferrer" />}>
-            <ControlIcon icon={BookOpenIcon} />
-            {S.nav.docs}
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => requestSettings({ section: "shortcuts" })}>
-            <ControlIcon icon={KeyboardIcon} />
-            {S.nav.shortcuts}
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => openAppInfo("notes")}>
-            <ControlIcon icon={NewspaperIcon} />
-            {S.nav.releaseNotes}
-          </DropdownMenuItem>
-          {/* About: the version, the update flow and the credits (Settings › About). The running
-              version sits muted on the right. */}
-          <DropdownMenuItem onClick={() => openAppInfo()}>
-            <ControlIcon icon={InfoIcon} />
-            <span className="min-w-0 flex-1">{S.appInfo.menuEntry}</span>
-            {currentVersion !== null && (
-              <DropdownMenuShortcut>{`v${currentVersion}`}</DropdownMenuShortcut>
-            )}
-          </DropdownMenuItem>
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
 export function SidebarAccountFooter({
-  user,
-  label,
-  accountName,
   note,
   marks,
-  groups,
 }: {
-  user: AccountLike | null | undefined;
-  /** What the anchor says: the current Project's name, else the account's. */
-  label: string;
-  /** The signed-in account's name, which the anchor's accessible name carries after the label. */
-  accountName: string;
-  /** A note a plugin contributed for the account: named on the anchor's hint and name. */
+  /** A note a plugin contributed for the account: named on the row's hint and name. */
   note: string | null;
-  /** The account's contributed marks, after the label. */
+  /** The account's contributed marks, after its role. */
   marks?: ReactNode;
-  /** The account menu's groups (user-menu.tsx). */
-  groups?: ReactNode;
 }) {
-  const name = [label, label === accountName ? null : accountName, note]
-    .filter((part) => part !== null && part !== "")
-    .join(" · ");
+  const { user } = useAuth();
+  const folded = useSidebarFolded();
+  const accountName = user?.displayName ?? user?.userId ?? "";
+  const role = !user ? "" : user.isAdmin ? S.admin.roleAdmin : S.nav.roleMember;
+  const name = [accountName, role, note].filter((part) => part !== null && part !== "").join(" · ");
   return (
-    <SidebarFooter>
+    <SidebarFooter className="gap-1">
       <SidebarUpdate />
-      <div className="flex min-w-0 items-center gap-1">
-        <div className="min-w-0 flex-1">
-          <UserMenu
-            groups={groups}
-            trigger={({ open }) => <SidebarMenuButton isActive={open} aria-label={name} />}
-            {...(note !== null ? { tooltip: note } : {})}
-          >
-            <AccountAvatar user={user} />
-            <span className="min-w-0 flex-1 truncate text-start">{label}</span>
-            {marks}
-          </UserMenu>
-        </div>
-        <HelpMenu />
-        <FooterButton
-          label={S.nav.archivedChats}
-          icon={ArchiveIcon}
-          onClick={() => requestSettings({ section: "archived" })}
-        />
-        <FooterButton
-          label={S.settings.title}
-          icon={SettingsIcon}
-          onClick={() => requestSettings()}
-        />
-      </div>
+      <UserMenu
+        trigger={({ open }) => (
+          // The hint below says what the row does; no native title over it.
+          <SidebarMenuButton
+            size="compact"
+            className={SIDEBAR_ROW}
+            title=""
+            isActive={open}
+            aria-label={name}
+          />
+        )}
+        {...(folded
+          ? { tooltip: note === null ? S.nav.account : `${S.nav.account} · ${note}` }
+          : note !== null
+            ? { tooltip: note }
+            : {})}
+      >
+        <RowFill icon={<AccountAvatar user={user} />}>
+          <span className="flex min-w-0 flex-1 items-baseline gap-1.5 text-start">
+            <span className="min-w-0 truncate font-medium">{accountName}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">{role}</span>
+          </span>
+          {marks}
+          <ControlIcon
+            icon={ChevronsUpDownIcon}
+            box={14}
+            style={{ color: "var(--muted-foreground)" }}
+          />
+        </RowFill>
+      </UserMenu>
     </SidebarFooter>
   );
 }

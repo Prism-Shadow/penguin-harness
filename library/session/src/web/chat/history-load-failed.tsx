@@ -91,7 +91,9 @@ export function HistoryLoadFailed({
   return (
     <PaneState icon={<ServerIcon />} title={away.headline} description={S.chat.machineAway.hint}>
       {away.retry !== null && <HistoryMachineRetry projectId={projectId} away={away} />}
-      <LineAction onClick={() => navigate("/machines")}>{S.chat.machineAway.openMachines}</LineAction>
+      <LineAction onClick={() => navigate("/machines")}>
+        {S.chat.machineAway.openMachines}
+      </LineAction>
       <Collapsible className="w-full text-left">
         <CollapsibleTrigger className="group/details flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
           <ChevronRightIcon className="size-4 motion-chevron group-aria-expanded/details:rotate-90" />

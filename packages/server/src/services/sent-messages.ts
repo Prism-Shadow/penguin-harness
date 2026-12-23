@@ -1,7 +1,8 @@
 /**
  * The messages this server has taken, by the key each was sent under (`messageKey` of a Task, of
- * a steering message and of one to a subagent). A connection can end after a message was taken and before its answer is
- * out: the page then sends it again, and has to be answered as if that were the first time.
+ * a steering message, of one to a subagent, and of the Session a first message is to begin). A
+ * connection can end after a message was taken and before its answer is out: the page then sends it
+ * again, and has to be answered as if that were the first time.
  *
  * A key is the sender's own, and holds across Sessions: a first message sent again comes with a
  * Session of its own. A message that is refused gives its key back. The keys are kept in memory,
@@ -22,17 +23,22 @@ export class SentMessages<Answer extends object> {
     this.#since = now();
   }
 
-  /** Takes a message in, or answers one that came before as it was answered then. */
+  /**
+   * Takes a message in, or answers one that came before as it was answered then, while that answer
+   * still `holds`.
+   */
   async once(
     userId: string,
     key: string | undefined,
     take: () => Promise<Answer>,
+    holds: (answer: Answer) => boolean = () => true,
   ): Promise<Answer> {
     if (key === undefined) return take();
     const name = nameOf(userId, key);
     for (let before = this.#taken.get(name); before; before = this.#taken.get(name)) {
       const answer = await before.answer.catch(() => null);
-      if (answer !== null) return answer;
+      if (answer !== null && holds(answer)) return answer;
+      if (this.#taken.get(name) === before) this.#taken.delete(name);
     }
     const answer = take().catch((err: unknown) => {
       this.#taken.delete(name);

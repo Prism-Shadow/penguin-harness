@@ -1488,11 +1488,14 @@ export function ChatInput({
   const [tray, setTray] = useState(
     () => draftUploads?.tray ?? savedComposer?.tray ?? new AttachmentTray(),
   );
-  /** The tray that went to another conversation (handOver), which disposes of it. */
+  /** The tray that went to another conversation (handOver), which disposes of it; this one stays. */
   const trayGivenAway = useRef<AttachmentTray | null>(null);
+  /** The tray went on with the conversation (sent-draft.ts `passOn`), which keeps it from then on. */
+  const trayGone = useRef(false);
   useEffect(() => {
     if (draftUploads?.tray === tray) return undefined;
     return () => {
+      if (trayGone.current) return;
       // Read the latest session id via ref so an in-place id heal never stashes/disposes the
       // live tray under the old id, and resolve healed ids on unmount so no orphan is created.
       const latestUi = persistUiRef.current;
@@ -2501,7 +2504,10 @@ export function ChatInput({
       handOver: () => {
         const rest = left();
         handedOver = true;
-        return rest;
+        if (draftUploads?.tray === tray) return rest;
+        tray.clearSent(took.attachments, machineId);
+        trayGone.current = true;
+        return { ...rest, tray };
       },
     };
   };
