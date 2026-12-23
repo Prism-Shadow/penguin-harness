@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:238f692ac76c */}
+{/* en: sha256:d3649059aafc */}
 
 
 import { ExternalLinkIcon } from "lucide-react"
@@ -367,6 +367,8 @@ export function AppSidebar() {
 菜单项里可点击的那一行。它默认渲染为按钮；要跳转页面，通过 `render` 传入 `Link` 或 `a`，并给当前页对应的项设置 `isActive`。
 
 当前项会亮起：浅色和深色下都比侧边栏亮，悬停是同一方向上更弱的一级。给它的 `SidebarMenu` 加上 `indicator`，底色会在行间滑动。密集的列表用 `size="compact"`，正文字号、行高 26px。
+
+在触屏上，每一行和行上的按钮会变大，方便手指点按。
 
 ```tsx showLineNumbers
 <SidebarMenuButton render={<a href="#" />} isActive>

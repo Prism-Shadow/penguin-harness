@@ -19,6 +19,7 @@ import {
 } from "../src/components/chat/assistant-text/stream-style";
 import type { StreamReveal } from "../src/tokens";
 import {
+  LeftMidway,
   MAX_ARRIVALS,
   REVEAL_MAX_LAG_MS,
   noteArrival,
@@ -258,6 +259,27 @@ describe("the paced reveal", () => {
     expect(startReveal(text, 0, { streaming: true, rate: 100 }).cursor).toBe(850);
     expect(startReveal(text, 0, { streaming: false, rate: 100 }).cursor).toBe(1000);
     expect(startReveal("", 0, { streaming: true, rate: 100 }).cursor).toBe(0);
+  });
+
+  it("starts a reply that comes back at what the reader left of it, and reveals what came since", () => {
+    const left = new LeftMidway();
+    const read = "word ".repeat(40);
+    left.leave(read);
+    left.leave("word ");
+    const text = `${read}and more`;
+    expect(left.seen(text)).toBe(200);
+    expect(left.seen("Another reply")).toBe(0);
+    let s = startReveal(text, 0, { streaming: true, rate: 100 }, left.seen(text));
+    expect(visibleLength(s, "fade", true, 0)).toBe(200);
+    s = stepReveal(s, REVEAL_MAX_LAG_MS, 100);
+    expect(visibleLength(s, "fade", true, REVEAL_MAX_LAG_MS)).toBe(text.length);
+  });
+
+  it("forgets the streams left longest ago", () => {
+    const left = new LeftMidway();
+    for (let n = 1; n <= 40; n += 1) left.leave(`reply ${n}.`);
+    expect(left.seen("reply 1. goes on")).toBe(0);
+    expect(left.seen("reply 40. goes on")).toBe(9);
   });
 
   it("reveals a new reply whose first delta was large from its start, within the lag cap", () => {

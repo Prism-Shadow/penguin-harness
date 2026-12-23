@@ -23,6 +23,8 @@
  * - The round button at the transcript's edge, or the handle it is tucked into, is there from the
  *   first frame, also when a panel opened beside the page before had taken its room.
  * - While a reply is written the figures grow, and no button of the bar moves, wide or narrow.
+ * - Back in one whose reply is still being written, what was read of it stands; only what came
+ *   since is written out.
  * - A message sent there still rises in.
  * - Given a compaction threshold above the model's window, the notice about it stands over the
  *   message box from the first frame of the next conversation opened, and does not unfold there.
@@ -822,6 +824,43 @@ for (const width of [1080, 480]) {
     else expect(grown.size).toBe(1);
   });
 }
+
+test("a reply still being written goes on from what the reader left of it", async ({ page }) => {
+  test.setTimeout(240_000);
+  const projectId = await setUp(page);
+  const other = await conversation(page, projectId, "Aside", 1, 5);
+  const id = await conversation(page, projectId, "Written", 1, 5);
+  await page.goto(`${BASE}/chat/${id}`);
+  await expect(row(page, other)).toBeVisible();
+  const text = page.locator('[data-pane] [data-slot="composer"] textarea');
+  await text.click();
+  await text.fill("slow text test");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("[data-pane]")).toContainText("chunk-20 ", { timeout: 30_000 });
+  // The length of the reply on every frame this conversation is on screen.
+  await page.evaluate((sessionId) => {
+    window.__written = [];
+    const tick = () => {
+      const pane = document.querySelector(`[data-workspace-page="chat:${sessionId}"][data-pane]`);
+      if (pane) window.__written.push(pane.innerText.match(/chunk-[^]*chunk-\d+/)?.[0].length ?? 0);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, id);
+  await row(page, other).click();
+  await expect(page.locator(`[data-workspace-page="chat:${other}"][data-pane]`)).toBeVisible();
+  const read = await page.evaluate(() => window.__written.splice(0).at(-1));
+  expect(read).toBeGreaterThan(100);
+  await page.waitForTimeout(300);
+  await row(page, id).click();
+  await expect(page.locator("[data-pane]")).toContainText("chunk-39", { timeout: 30_000 });
+  const back = await page.evaluate(() => window.__written);
+  const short = back.filter((length, i) => length < Math.max(read, back[i - 1] ?? 0));
+  expect(
+    short,
+    `${read} characters were read; the first frames back: ${back.slice(0, 80)}`,
+  ).toEqual([]);
+});
 
 test("a message sent into an open conversation still rises in", async ({ page }) => {
   const id = await conversation(page, await setUp(page), "Sent", 2, 150);
