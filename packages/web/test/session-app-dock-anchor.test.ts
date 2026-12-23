@@ -15,6 +15,13 @@ import type { OpenPage } from "../src/lib/page-layout";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const app: OpenPage = { id: "catalog", kind: "catalog", title: "Apps", path: "/apps" };
+/** The conversation whose dock stands at `at`. */
+const chat = (at: number): OpenPage => ({
+  id: `chat:${at}`,
+  kind: "session",
+  title: "Notes",
+  path: `/chat/${at}`,
+});
 let host: HTMLDivElement;
 let root: Root;
 let left: number | undefined;
@@ -36,7 +43,7 @@ function show(docks: number[]) {
           h(
             "div",
             { key: at, "data-at": at },
-            h(SessionAppDockBody, { page: app, sessionId: `s${at}`, active: true }),
+            h(SessionAppDockBody, { page: app, host: chat(at), active: true }),
           ),
         ),
       ),
