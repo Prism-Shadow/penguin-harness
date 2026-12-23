@@ -17,8 +17,8 @@
  * - Given a record that cannot be written, then the Workbench loads all the same.
  * - Given a removed Workbench, then its record is gone.
  * - Given a file that can't be read for a moment, then it is read again, and the version holds it.
- * - Given a package.json that stays away, then the load fails and no version or record is written;
- *   given another file that can't be read, then the Workbench loads and no version deletes it.
+ * - Given a package.json that stays away, then the load fails and no version or record is written,
+ *   the other Workbenches of the list answer, and it loads once the file is back; given another file that can't be read, then the Workbench loads and no version deletes it.
  */
 import nodeFs from "node:fs";
 import fs from "node:fs/promises";
@@ -235,7 +235,7 @@ describe("a Workbench's compiled output", { timeout: 60_000 }, () => {
         .spyOn(fs, "readFile")
         .mockImplementation(((at: string, ...rest: []) =>
           at === file && fails(++reads)
-            ? Promise.reject(Object.assign(new Error("ENOENT"), { code: "ENOENT" }))
+            ? Promise.reject(Object.assign(new Error(`ENOENT: ${at}`), { code: "ENOENT" }))
             : readFile(at, ...rest)) as typeof fs.readFile);
       try {
         return await act();
@@ -264,8 +264,9 @@ describe("a Workbench's compiled output", { timeout: 60_000 }, () => {
         const id = name === "notes.txt" ? "short-notes" : "short-package";
         const { client, last, reload } = await edited(id);
         const before = await last();
-        // The request looks at the folder first; the load's own read is the second.
-        const res = await away(path.join(dirOf(id), name), (n) => n === 2, reload);
+        const loadsRead = name === "package.json" ? 3 : 2;
+        // The request reads the folder first (package.json twice); this is the load's own reading.
+        const res = await away(path.join(dirOf(id), name), (n) => n === loadsRead, reload);
         expect(res.status).toBe(200);
         expect(await answer(client, id)).toBe("after");
         const after = await last();
@@ -280,12 +281,47 @@ describe("a Workbench's compiled output", { timeout: 60_000 }, () => {
       const before = await last();
       const record = await fs.readFile(recordOf("no-package"), "utf8");
       const file = path.join(dirOf("no-package"), "package.json");
-      expect((await away(file, (n) => n >= 2, reload)).status).toBe(404);
+      await away(file, (n) => n >= 3, reload);
       expect(await last()).toEqual(before);
       expect(await fs.readFile(recordOf("no-package"), "utf8")).toBe(record);
       expect((await reload()).status).toBe(200);
       expect(await answer(client, "no-package")).toBe("after");
       expect((await last()).files).toEqual(all("no-package"));
+    });
+
+    it("lists the other Workbenches when one goes away during its load", async () => {
+      root = await makeTempRoot();
+      const ids = ["aaa", "bbb", "ccc"];
+      for (const id of ids) await write(id, { "index.ts": index(JSON.stringify(id)) });
+      const client = await start();
+      const list = async () => {
+        const res = await client.get(BASE);
+        expect(res.status).toBe(200);
+        const { workbenches } = (await res.json()) as { workbenches: WorkbenchInfo[] };
+        return Object.fromEntries(workbenches.map((w) => [w.id, w.error]));
+      };
+      const file = path.join(dirOf("bbb"), "package.json");
+      const during = await away(file, (n) => n >= 3, list);
+      expect(during).toMatchObject({ aaa: null, ccc: null });
+      expect(during.bbb).toContain("package.json");
+      expect(await list()).toMatchObject({ aaa: null, bbb: null, ccc: null });
+      expect(await answer(client, "bbb")).toBe("bbb");
+    });
+
+    it("answers with the error, then loads, when only the load missed the file", async () => {
+      root = await makeTempRoot();
+      await write("late", { "index.ts": index('"late"') });
+      const client = await start();
+      const file = path.join(dirOf("late"), "package.json");
+      // Away for the load's four reads, and back when its manifest is read.
+      const missed = await away(
+        file,
+        (n) => n >= 3 && n <= 6,
+        () => one(client, "late"),
+      );
+      expect(missed.error).toContain("package.json");
+      expect((await one(client, "late")).error).toBeNull();
+      expect(await answer(client, "late")).toBe("late");
     });
 
     it("loads without another file, and writes no version that deletes it", async () => {
