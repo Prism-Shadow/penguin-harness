@@ -5493,6 +5493,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
     dropFilesDesc: "Images and files are added to the message draft",
     /** Toast when non-image files are dropped in goal mode (the objective carries images only). */
     dropFilesGoalHint: "Goal mode takes images only; the files were not attached.",
+    /** Toast: folders in a paste, by name; "" stands for a file that cannot be read. */
+    pasteRefused: (names: string[]): string => {
+      const named = names.filter((name) => name !== "");
+      return named.length === 0
+        ? "What you copied can't be read as a file, so it was not attached."
+        : `Folders can't be attached: ${named.join(", ")}. Copy the files inside instead.`;
+    },
+    /** Toast: a file pasted into the box of a subagent's conversation, which takes text only. */
+    pasteTextOnly: "Messages to a subagent are text only; the file was not attached.",
     /** A paste too long for the text box, attached as a text file instead. */
     longPasteAttached: (name: string): string =>
       `The pasted text was long, so it was attached as ${name}.`,
