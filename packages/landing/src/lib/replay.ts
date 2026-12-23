@@ -29,6 +29,11 @@ export interface Recording {
   outcome: "improved" | "rolled_back" | "kept";
   /** How the final answer was checked against the case's known answer; null until it was. */
   checked: string | null;
+  /**
+   * For a result with no single right answer: how the delivered one did on checks prepared
+   * beforehand and kept from the Agent. Shown beside the replay; the checks themselves are not.
+   */
+  acceptance?: { passed: number; total: number };
   messages: readonly RecordedMessage[];
   /** Made up for development; never in `src/recordings/`. */
   sample?: true;

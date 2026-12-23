@@ -222,6 +222,8 @@ export const en: Strings = {
       "A replay of a real run. Only waiting and tool calls are left out; every word and score is as it was.",
     safer:
       "Improving is safer, too: a version that does not score higher is rolled back, and Self-Evolution Mode does not change permissions.",
+    acceptance: (passed, total) =>
+      `The delivered bot passed ${passed} of ${total} check conversations. The agent never saw them.`,
     pause: "Pause",
     play: "Play",
     replay: "Replay",

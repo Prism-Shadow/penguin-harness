@@ -225,6 +225,8 @@ export const zh = {
     replayLabel: "运行回放",
     recorded: "真实运行的回放。只略去等待和工具调用，文字和分数都是原样。",
     safer: "改进也更安全：没有考得更好的版本会退回，自进化模式也不改动权限。",
+    acceptance: (passed: number, total: number) =>
+      `交付的机器人通过了 ${total} 段检验对话中的 ${passed} 段。Agent 从未见过这些对话。`,
     pause: "暂停",
     play: "播放",
     replay: "重播",

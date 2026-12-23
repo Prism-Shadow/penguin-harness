@@ -68,6 +68,10 @@ test("reduced motion shows each run finished, whatever came of it", async ({ pag
     await section.getByRole("tab", { name: tab }).click();
     await expect(card(section).locator("[data-outcome]")).toHaveAttribute("data-outcome", outcome);
     await expect(card(section)).toBeInViewport();
+    // Only a bot is run against check conversations; the page says how many it passed.
+    await expect(section.getByText("通过了 12 段检验对话中的 10 段")).toHaveCount(
+      tab === "退票客服机器人" ? 1 : 0,
+    );
   }
   expect(asked).toEqual([]);
 });
