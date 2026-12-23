@@ -13,7 +13,9 @@ import type {
   BackgroundTaskDoneEvent,
   EnvironmentInterface,
   ToolDetachResult,
+  ToolExecutionRequest,
 } from "../interfaces/index.js";
+import { WakeSignal } from "./tools/background/index.js";
 import { INPUT_COMMAND_NAME } from "./tools/input-command.js";
 import { INPUT_SUBAGENT_NAME } from "./tools/input-subagent.js";
 
@@ -39,6 +41,10 @@ export function hasBackgroundWork(environment: EnvironmentInterface): boolean {
 
 export class ReplacedEnvironments {
   private held: EnvironmentInterface[] = [];
+  /** Where a call works now, once per call. */
+  private readonly calls: EnvironmentInterface[] = [];
+  /** A round there began or ended. */
+  private readonly rounds = new WakeSignal();
   /** The releases still going on, for whoever ends the Session to wait for. */
   private readonly releasing = new Set<Promise<void>>();
 
@@ -46,7 +52,10 @@ export class ReplacedEnvironments {
     for (const environment of environments) {
       environment.setBackgroundTaskListener?.(sinks.done);
       environment.setBackgroundMessageListener?.(sinks.message);
-      environment.setSubagentStateListener?.(sinks.subagentState);
+      environment.setSubagentStateListener?.(() => {
+        this.rounds.notify();
+        sinks.subagentState();
+      });
       environment.setBackgroundStateListener?.(() => {
         sinks.backgroundState();
         // A round signals its end just before it reports it.
@@ -68,7 +77,7 @@ export class ReplacedEnvironments {
    */
   releaseEnded(): void {
     this.held = this.held.filter((environment) => {
-      if ((environment.listToolCalls?.() ?? []).length > 0) return true;
+      if (this.calls.includes(environment)) return true;
       const needed = hasBackgroundWork(environment);
       if (!needed) this.release(environment.dispose?.());
       else if (!environment.hasRunningBackgroundSubagents?.())
@@ -123,9 +132,37 @@ export class ReplacedEnvironments {
     return "not_running";
   }
 
+  /** Runs a call in the Environment `hostOfCall` named, which stays until the call is over. */
+  async *execute(
+    host: EnvironmentInterface,
+    request: ToolExecutionRequest,
+  ): AsyncGenerator<AmspRecord> {
+    this.calls.push(host);
+    try {
+      yield* host.executeTool(request);
+    } finally {
+      this.calls.splice(this.calls.indexOf(host), 1);
+      this.releaseEnded();
+    }
+  }
+
+  /**
+   * Stops a subagent's round for the parent's model, so that its next one can start on the current
+   * settings. Resolves once the round has ended or the caller stopped waiting; undefined when no
+   * round of it runs here.
+   */
+  endRound(childSessionId: string, signal?: AbortSignal): Promise<void> | undefined {
+    const host = this.hostOf(childSessionId);
+    if (!host?.abortBackgroundSubagentRun?.(childSessionId)) return undefined;
+    return (async () => {
+      while (this.hostOf(childSessionId) && !signal?.aborted) await this.rounds.wait(200);
+    })();
+  }
+
   /**
    * The one a call has to run in: `input_command` where its process is, `input_subagent` where its
-   * subagent's round is. A call that names neither, or cannot be read, belongs to the current one.
+   * subagent's round is. A call that names neither, or cannot be read, belongs to the current one;
+   * so does a redirect (`abort` with a prompt), whose new round runs on the current settings.
    */
   hostOfCall({ payload }: AmspRecord<ToolCallPayload>): EnvironmentInterface | undefined {
     if (this.held.length === 0) return undefined;
@@ -137,15 +174,24 @@ export class ReplacedEnvironments {
     } catch {
       return undefined;
     }
-    const id = args?.[payload.name === INPUT_COMMAND_NAME ? "process_id" : "subagent_id"];
-    if (typeof id !== "string") return undefined;
+    if (payload.name === INPUT_COMMAND_NAME) {
+      return this.held.find((environment) =>
+        environment
+          .listBackgroundCommands?.()
+          .some((command) => command.processId === args?.["process_id"]),
+      );
+    }
+    const id = args?.["subagent_id"];
+    if (typeof id !== "string" || isRedirect(args)) return undefined;
     return this.held.find((environment) =>
-      payload.name === INPUT_COMMAND_NAME
-        ? environment.listBackgroundCommands?.().some((command) => command.processId === id)
-        : runningSubagents(environment).some((child) => isAddressedBy(child, id)),
+      runningSubagents(environment).some((child) => isAddressedBy(child, id)),
     );
   }
 }
+
+/** As `input_subagent` reads its arguments. */
+const isRedirect = (args: Record<string, unknown> | null): boolean =>
+  args?.["abort"] === true && typeof args["prompt"] === "string" && args["prompt"].trim() !== "";
 
 const runningSubagents = (environment: EnvironmentInterface): BackgroundSubagentInfo[] =>
   (environment.listBackgroundSubagents?.() ?? []).filter((child) => child.running);

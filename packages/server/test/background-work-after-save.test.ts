@@ -19,6 +19,10 @@
  * - Given a subagent that runs on, then it is listed as running, input_subagent reaches it, also in
  *   the Task another one's report started, and its question for an approval, asked after the save,
  *   reaches the person and takes the answer.
+ * - Given such a subagent, then its own page reaches its running call and its command: they are
+ *   listed, the call is moved to the background, the command ended, its thinking level set.
+ * - Given that the Agent redirects it (an abort with a new prompt), then that round goes out with
+ *   the saved settings and what the subagent knew, and is reported once.
  * - Given that the Session is deleted or the server stops, then the work ends with it. Given that it
  *   is ended in the Task Manager, saved in between or not, then the same, and nothing starts it again.
  * - Given a command nobody waits for that ended after a save, then it stays listed as ended until
@@ -78,7 +82,7 @@ let model: MmspServer;
 let parent: string;
 /** What the parent's model answers to a user text, by that text; anything else gets "Done". */
 let script: Map<string, () => MmspReply | Promise<MmspReply>>;
-/** The one request of each subagent, by its prompt, open until it is answered. */
+/** The first request of each subagent, by its prompt, open until it is answered; its later ones, by that and " NEXT". */
 let children: Map<string, { answered: Promise<MmspReply>; answer: (reply: MmspReply) => void }>;
 let commandEnds: string;
 
@@ -206,6 +210,8 @@ beforeEach(async () => {
     const last = request.messages.at(-1)!.content_items.map((item) => item.text ?? "");
     const said = last.join(" ").trim();
     if (said.startsWith("CHILD")) return childOf(said).answered;
+    const next = children.get(request.messages[0]!.content_items[0]!.text + " NEXT");
+    if (next) return next.answered;
     if (said.includes("background_task_done"))
       return script.get("A REPORT")?.() ?? textReply("Noted", usage);
     return script.get(said)?.() ?? textReply("Done", usage);
@@ -402,6 +408,60 @@ it("the Agent reaches a subagent that runs on after a save, and there is one of 
   await expectReportedOnce(work);
   const heard = model.requests.filter((r) => JSON.stringify(r.messages).includes("ALSO THIS"));
   expect(heard.filter((r) => JSON.stringify(r.messages).includes("CHILD"))).not.toHaveLength(0);
+});
+
+/** The requests of the subagent "CHILD", its title's not counted. */
+const ofChild = () =>
+  model.requests.filter((r) => r.messages[0]!.content_items[0]!.text === "CHILD");
+
+const heardFromChild = (times: number) =>
+  expect.poll(ofChild, { timeout: 10_000 }).toHaveLength(times);
+
+it("a redirect after a save starts the next round on the saved settings", async () => {
+  const work = WORK["a subagent completes"];
+  await launch(work);
+  await heardFromChild(1);
+  const [child] = (await manager()).subagentsOf(parent);
+  await saveModels("second-key");
+  const redirect = { subagent_id: child!.subagentId, abort: true, prompt: "THE OTHER WAY" };
+  expect(await called("REDIRECT", "input_subagent", redirect)).toContain(
+    "interrupted and redirected",
+  );
+  // What the subagent was asked first is still in its context, and both are its input now.
+  await heardFromChild(2);
+  expect(JSON.stringify(ofChild()[1]!.headers)).toContain("second-key");
+  const input = [...children.keys()].find((said) => said.includes("THE OTHER WAY"))!;
+  answerChild(textReply("The answer", usage), input);
+  await expectReportedOnce(work);
+});
+
+it.each([0, 1])("a subagent's page reaches what it runs after %i save(s)", async (saves) => {
+  const work = WORK["a subagent completes"];
+  await launch(work);
+  const [{ sessionId }] = (await manager()).subagentsOf(parent) as [BackgroundSubagentInfo];
+  await save(saves);
+  const page = `/api/sessions/${sessionId}`;
+  await ok(client.patch(page, { thinkingLevel: "high" }));
+  const next = childOf("CHILD NEXT");
+  answerChild(toolCall("works", "exec_command", { cmd: "sleep 60", yield_time_ms: 25_000 }));
+  const m = await manager();
+  await expect
+    .poll(() => m.listToolCalls(sessionId), { timeout: 10_000 })
+    .toMatchObject([{ toolCallId: "works" }]);
+
+  expect((await client.post(`${page}/tool-calls/works/background`, {})).status).toBe(204);
+  const commands = async () =>
+    (await read<{ processes: Process[] }>(`${page}/processes`)).processes;
+  await expect.poll(commands, { timeout: 10_000 }).toMatchObject([{ running: true }]);
+  const [{ processId, pid }] = (await commands()) as [Process];
+  expect((await client.post(`${page}/processes/${processId}/kill`, {})).status).toBe(204);
+  await expect.poll(() => alive(pid), { timeout: 10_000 }).toBe(false);
+  expect(await commands()).toEqual([]);
+
+  await heardFromChild(2);
+  expect(ofChild()[1]).toMatchObject({ config: { thinking_level: "high" } });
+  next.answer(textReply("The answer", usage));
+  await expectReportedOnce(work);
 });
 
 /** A second subagent, and a save; then the first one ends, and its report starts a Task on the new runtime. */

@@ -233,6 +233,8 @@ export class Environment implements EnvironmentInterface {
     this.sessionScratchpadDir = config.sessionScratchpadDir ?? null;
     this.confineSpawn = config.confineSpawn;
     this.subagentSessions = new SubagentSessionManager();
+    this.subagentSessions.endReplacedRound = (childSessionId, signal) =>
+      this.replaced.endRound(childSessionId, signal);
     // Background-task liveness fans in from both registries and from the subagent run-state
     // pings: the host's background-state listener hears every change of "what is still
     // running in the background", while its run-state listener hears only the rounds.
@@ -782,14 +784,7 @@ export class Environment implements EnvironmentInterface {
    */
   async *executeTool(request: ToolExecutionRequest): AsyncGenerator<AmspRecord> {
     const host = this.replaced.hostOfCall(request.toolCall);
-    if (host) {
-      try {
-        yield* host.executeTool(request);
-      } finally {
-        this.replaced.releaseEnded();
-      }
-      return;
-    }
+    if (host) return yield* this.replaced.execute(host, request);
 
     const payload = request.toolCall.payload;
     // tool_call_id is passed through unchanged, so context_engine and the LLM can associate the
