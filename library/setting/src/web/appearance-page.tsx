@@ -201,34 +201,43 @@ function TextSizeRow({
       label={S.settings.fontSize}
       labelId="appearance-size"
     >
-      <div ref={box} className="flex w-76 max-w-full min-w-0 items-center gap-3 @max-md:w-full">
+      {/* In px and at the row's end, so it is as long and stands at the same place at every text
+          size: letting go moves the knob, and with it the page, as little as can be. */}
+      <div
+        ref={box}
+        className="flex max-w-full min-w-0 items-center justify-end gap-[12px] @max-md:w-full"
+      >
         <span aria-hidden className="text-xs">
           A
         </span>
-        <Slider
-          className="min-w-0 flex-1"
-          min={0}
-          max={TEXT_SIZES.length - 1}
-          step={1}
-          value={[TEXT_SIZES.indexOf(shown)]}
-          aria-label={S.settings.fontSize}
-          getAriaValueText={(_text, index) => S.settings.textSizeNames[sizeOf(index)]}
-          onValueChange={(next) => {
-            setAt(sizeOf(next));
-            onDrag(sizeOf(next));
-          }}
-          onValueCommitted={(next) => {
-            const size = sizeOf(next);
-            hold(() => {
-              setAt(null);
-              onChange(size);
-            });
-          }}
-        />
+        <div className="w-[234px] min-w-0">
+          <Slider
+            min={0}
+            max={TEXT_SIZES.length - 1}
+            step={1}
+            value={[TEXT_SIZES.indexOf(shown)]}
+            aria-label={S.settings.fontSize}
+            getAriaValueText={(_text, index) => S.settings.textSizeNames[sizeOf(index)]}
+            onValueChange={(next) => {
+              setAt(sizeOf(next));
+              onDrag(sizeOf(next));
+            }}
+            onValueCommitted={(next) => {
+              const size = sizeOf(next);
+              hold(() => {
+                setAt(null);
+                onChange(size);
+              });
+            }}
+          />
+        </div>
         <span aria-hidden className="text-xl leading-none">
           A
         </span>
-        <span aria-hidden className="w-10 shrink-0 text-end text-sm text-muted-foreground">
+        <span
+          aria-hidden
+          className="w-[40px] shrink-0 text-end text-sm whitespace-nowrap text-muted-foreground"
+        >
           {S.settings.textSizeNames[shown]}
         </span>
       </div>
