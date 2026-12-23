@@ -1,8 +1,8 @@
 # 下一条回答开始时，对话不再离开末尾
 
-- **日期：** 2026-12-24
-- **类型：** fix
-- **范围：** `session`
+- **Date:** 2026-12-24
+- **Type:** fix
+- **Scope:** `session`
 
 [English](2026-12-24-conversation-keeps-its-end.md)
 
