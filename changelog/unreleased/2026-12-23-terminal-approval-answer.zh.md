@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `session`, `cli`, `project`, `docs`
+- **PR:** [#2435](https://github.com/Prism-Shadow/penguin-harness/pull/2435)
 
 [English](2026-12-23-terminal-approval-answer.md)
 
