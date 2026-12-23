@@ -86,6 +86,20 @@ const NONE: MachinesAccount = {
 
 const MachinesContext = createContext<MachinesAccount>(NONE);
 
+/** `list` without what each request to a machine changes. */
+const withoutTraffic = (list: MachinesResponse | null) =>
+  list && { ...list, machines: list.machines.map((machine) => ({ ...machine, api: null })) };
+
+/**
+ * Whether two lists say the same to every screen. A machine's `api` is left out: it moves with
+ * each request forwarded there, and no screen shows it. In a list that is held, `api` can
+ * therefore be old: a screen that wants it has to take it into this comparison first.
+ */
+function saysTheSame(held: MachinesResponse | null, next: MachinesResponse | null): boolean {
+  const before = withoutTraffic(held);
+  return keepEqual(before, withoutTraffic(next)) === before;
+}
+
 export function MachinesProvider({ children }: { children: ReactNode }) {
   const { currentProject } = useProject();
   const projectId = currentProject?.projectId ?? null;
@@ -113,7 +127,7 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
       );
       forgetCatalogs((key) => inCatalogScope(key, scope) && !allowed.has(key));
       // An answer that says what the last one said draws nothing again.
-      setState((held) => keepEqual(held, next));
+      setState((held) => (saysTheSame(held, next) ? held : next));
     },
     [scope],
   );

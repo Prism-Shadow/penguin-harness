@@ -19,7 +19,8 @@
  * - Given a machine whose next attempt was due and nothing said since, the list is read again —
  *   once for that moment, however often the answer still names it — and again for the next one,
  *   another machine's too, also where the answer in between said nothing new.
- * - Given a list read again that says what the last one said, nothing is drawn again for it.
+ * - Given a list read again that says what the last one said, nothing is drawn again for it, also
+ *   where a machine answered other requests in between.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -319,6 +320,19 @@ describe("the machines account", () => {
     await account.accept(machineList("alpha-box-back"));
     expect(account.draws()).toBeGreaterThan(draws);
     expect(account.shown()).toBe("settled alpha-box-back");
+  });
+
+  it("draws nothing for a machine that only answered another request since", async () => {
+    const server = machinesServer();
+    const answered = (at: string): MachinesResponse => {
+      const list = machineList("alpha-box");
+      return { ...list, machines: [{ ...list.machines[0]!, api: { answeredAt: at } }] };
+    };
+    server.lists.alpha = answered("2026-12-24T08:00:00Z");
+    const account = await mountAccount();
+    const draws = account.draws();
+    await account.accept(answered("2026-12-24T08:00:05Z"));
+    expect(account.draws()).toBe(draws);
   });
 
   it("takes the list a request already brought without reading again", async () => {
