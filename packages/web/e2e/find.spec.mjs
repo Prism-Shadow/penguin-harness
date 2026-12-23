@@ -368,6 +368,20 @@ test("the bar stands in the header at every width, and nothing moves for it", as
     const [x, y] = [[...a.rows].reverse(), [...b.rows].reverse()];
     return Math.max(0, ...x.slice(0, y.length).map((row, i) => Math.abs(row - y[i])));
   };
+  // A reply still writes its last lines out when the next question has its answer.
+  let grown;
+  await expect
+    .poll(
+      async () => {
+        const was = grown;
+        grown = await page
+          .locator('[data-find-region="conversation"]')
+          .evaluate((el) => el.scrollHeight);
+        return grown === was;
+      },
+      { intervals: [700] },
+    )
+    .toBe(true);
   // With the bottom panel open too: its height is a share of the page, so it hears of the line.
   for (const at of [
     "1280",
