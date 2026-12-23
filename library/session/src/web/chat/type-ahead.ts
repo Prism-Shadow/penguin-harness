@@ -197,16 +197,21 @@ function pageOnScreen(sessionId: string): HTMLElement | undefined {
 
 /**
  * Gives the keyboard to the conversation `sessionId`, whose row was pressed: to its own box when it
- * is the one on screen, which another pressed just before may have been meant to replace, and until
- * it is there to one that stands in ({@link holdWords}).
+ * is the one on screen, as after a click on another that was taken back at once, and until it is
+ * there to one that stands in ({@link holdWords}).
  */
 export function typeInto(sessionId: string): void {
   const page = pageOnScreen(sessionId);
   if (page === undefined) return holdWords(sessionId);
   if (window.matchMedia?.(COARSE_POINTER_QUERY).matches || isInUse(sessionId)) return;
-  page
-    .querySelector<HTMLElement>('[data-slot="composer"] textarea')
-    ?.focus({ preventScroll: true });
+  // Pressed with a key, the row keeps the keyboard: a second Enter would send the draft in the box.
+  if (document.activeElement?.matches(":not(textarea):focus-visible")) return;
+  // Words that still wait for the box come before the next ones.
+  const waiting = held.get(sessionId);
+  const box = waiting?.isConnected
+    ? waiting
+    : page.querySelector<HTMLElement>('[data-slot="composer"] textarea');
+  box?.focus({ preventScroll: true });
 }
 
 /**

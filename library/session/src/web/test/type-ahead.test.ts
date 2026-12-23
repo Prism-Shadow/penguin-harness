@@ -26,8 +26,8 @@
  * - The stand-in has the keyboard at the click; where the box lies is read after the next frame.
  * - Given the person went elsewhere after the Enter, nothing is sent when they come back: the words
  *   are in the box.
- * - Given the row of the conversation on screen is pressed right after another's, its own box has
- *   the keyboard.
+ * - Given the row of the conversation on screen is clicked, right after another's too, its own box
+ *   has the keyboard. Pressed with a key, the row keeps it.
  * - The box of the page that was left gives the keyboard up. A field outside the pages, a dialog
  *   and a conversation that is on screen already keep it, and so does everything where the primary
  *   pointer is a finger.
@@ -340,6 +340,7 @@ describe("typing on for a conversation that was asked for", () => {
     const box = document.querySelector("textarea")!;
     const rowOf = document.querySelector("button")!;
     vi.spyOn(rowOf, "getClientRects").mockReturnValue([{}] as unknown as DOMRectList);
+    const byKey = vi.spyOn(rowOf, "matches").mockReturnValue(false);
     // With the keyboard on the row, and where a press leaves it with the other's stand-in.
     typeInto("another");
     rowOf.focus();
@@ -349,6 +350,11 @@ describe("typing on for a conversation that was asked for", () => {
     expect(document.activeElement).toBe(standIn());
     typeInto(SESSION);
     expect(document.activeElement).toBe(box);
+    // Pressed with a key, it keeps the keyboard.
+    byKey.mockReturnValue(true);
+    rowOf.focus();
+    typeInto(SESSION);
+    expect(document.activeElement).toBe(rowOf);
   });
 
   it("takes the keyboard from nobody but the page that was left", () => {
