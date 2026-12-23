@@ -37,6 +37,7 @@ let tickets = [];
 let selected = null;
 let busy = false;
 let loaded = false;
+let unread = false; // the last read failed: the error above the list says so
 let requestVersion = 0;
 let listSignature = "";
 let detailSignature = "";
@@ -63,14 +64,18 @@ async function api(route, body) {
   try {
     data = JSON.parse(await response.text());
   } catch {
-    throw new Error(copy.connectionError(response.status));
+    throw new Told(copy.connectionError(response.status));
   }
-  if (!response.ok) throw new Error(data.error?.message || data.error || copy.error);
+  if (!response.ok) throw new Told(data.error?.message || data.error || copy.error);
   return data;
 }
 
+/** An error whose message is a sentence for the person; any other's is for the console. */
+class Told extends Error {}
+
 function report(id, error) {
-  $(id).textContent = error.message || copy.error;
+  if (!(error instanceof Told)) console.error(error);
+  $(id).textContent = error instanceof Told ? error.message : copy.error;
   $(id).hidden = false;
 }
 
@@ -116,6 +121,7 @@ function renderList() {
   const signature = JSON.stringify([
     language,
     loaded,
+    unread,
     query,
     filter,
     visible.map(({ id, title, status, updatedAt }) => [id, title, status, updatedAt]),
@@ -149,7 +155,7 @@ function renderList() {
     row.append(button);
     return row;
   });
-  if (!rows.length) {
+  if (!rows.length && (loaded || !unread)) {
     const empty = document.createElement("li");
     empty.className = "empty wb-muted";
     empty.textContent = !loaded
@@ -258,7 +264,7 @@ function renderTicket() {
     $("messages").replaceChildren(...messages);
     const error = errorText(ticket);
     $("dialog-error").hidden = !error;
-    if (error) report("dialog-error", new Error(error));
+    if (error) report("dialog-error", new Told(error));
   }
   const disabled = busy || ticket.status === "running";
   $("resolve").textContent = ticket.status === "resolved" ? copy.reopen : copy.resolve;
@@ -446,10 +452,14 @@ async function refresh() {
     if (version !== requestVersion) return;
     tickets = data.tickets;
     loaded = true;
+    unread = false;
     $("page-error").hidden = true;
     render();
   } catch (error) {
-    if (version === requestVersion) report("page-error", error);
+    if (version !== requestVersion) return;
+    report("page-error", error);
+    unread = true;
+    renderList();
   }
 }
 
@@ -574,7 +584,7 @@ $("stop-yes").onclick = async () => {
     if (!(await sdk.abortSession(ticket.sessionId))) stopping = null;
   } catch {
     stopping = null;
-    report("dialog-error", new Error(copy.error));
+    report("dialog-error", new Told(copy.error));
   }
   await refresh();
 };

@@ -1091,8 +1091,9 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     } catch (e) {
       if (disposed || currentEpoch !== epoch) return;
       failed = true;
-      deps.onLoading(false);
+      // The error first: whoever takes "loaded" at its word must not find an empty conversation.
       deps.onError(e instanceof Error ? e.message : String(e), e);
+      deps.onLoading(false);
     }
   };
 

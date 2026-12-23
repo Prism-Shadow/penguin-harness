@@ -102,7 +102,8 @@ export const en: Strings = {
     mainNav: "Main navigation",
     /** The column's Search row: opens the search palette. */
     search: "Search",
-    /** The account menu's rows (Help opens the documentation), and the role beside the account's name. */
+    /** The rows of the account menu, whose Help opens the documentation, and of the foot's help menu; the role beside the account's name. */
+    docs: "Documentation",
     help: "Help",
     roleMember: "Member",
     shortcuts: "Keyboard shortcuts",
@@ -289,6 +290,7 @@ export const en: Strings = {
       use: "Use",
       settings: "Settings",
       copyRoot: "Copy data directory",
+      busy: "Working",
       syncConfig: "Sync config",
       delete: "Delete",
       more: "More actions",
@@ -487,7 +489,7 @@ export const en: Strings = {
       "find.all": "Find in all areas",
       "approval.allow": "Allow the waiting step",
       "approval.deny": "Deny the waiting step",
-      undo: "Undo the last action",
+      "notice.undo": "Undo the last action",
       "sidebar.toggle": "Show or hide the sidebar",
       "dock.toggleRight": "Show or hide the right sidebar",
       "dock.toggleBottom": "Show or hide the bottom panel",
@@ -520,10 +522,10 @@ export const en: Strings = {
     resetAll: "Reset all",
     resetAllBody: (n: number): string =>
       n === 1 ? "Restore 1 shortcut to its default?" : `Restore ${n} shortcuts to their defaults?`,
-    conflictSame: (other: string): string =>
-      `Shares its shortcut with "${other}"; only the first in the list fires`,
+    conflictWins: (other: string): string => `Same keys as "${other}"`,
+    conflictLoses: (other: string): string => `Taken by "${other}"`,
     conflictShadowed: (other: string, surface: string): string =>
-      `In ${surface}, "${other}" takes this shortcut first`,
+      `Taken by "${other}" in ${surface}`,
     browserReserved:
       "The browser keeps this combination for itself; it only works in the desktop app",
     browserCommon:
@@ -630,6 +632,7 @@ export const en: Strings = {
     addTab: "Add panel",
     startPage: "Start page",
     closeTab: "Close panel",
+    closeOtherTabs: "Close other panels",
     hideDock: "Hide sidebar",
     moveToRight: "Move to the right",
     moveToBottom: "Move to the bottom",
@@ -755,6 +758,7 @@ export const en: Strings = {
       proxyForApp:
         "The server's own outbound requests use it, such as model calls and plugin downloads.",
       proxyForAgent: "Commands the Agents run get HTTP(S)_PROXY in their environment.",
+      proxyProbe: "Checks the saved settings: save an edited address first.",
       traceProject: "Lists only the Projects you own.",
       traceAgent: "The imported conversation belongs to this Agent.",
       traceFile: "A .jsonl file; the import starts as soon as you pick it.",
@@ -764,13 +768,25 @@ export const en: Strings = {
     },
     commandHints: {
       "palette.toggle": "Search and run any command, or jump to a page.",
-      "sessions.search": "Find a conversation among all of yours.",
+      "search.open": "Find chats, Agents, Workspace files or settings.",
+      "sessions.search": "Find a chat among all of yours.",
+      "chat.new": "Open an empty chat.",
       "find.open": "Find text in the area you are working in.",
       "find.all": "Find text in every area of the page at once.",
+      "sidebar.toggle": "Your chats and pages, on the left.",
+      "dock.toggleRight": "The tools to the right of a chat.",
+      "dock.toggleBottom": "The tools below a chat.",
+      "dock.closeTab": "Works while you are in a panel.",
+      "terminal.toggle": "The terminal of the chat you are in.",
+      "terminal.new": "Open one more terminal in this chat’s Workspace.",
+      "terminal.close": "End the terminal you are typing in. It asks first.",
+      "editor.save": "Save the file you are editing.",
+      "settings.open": "Appearance, keyboard, account and every other option.",
       "approval.allow": "Answers the approval whose buttons show the keys, even while you type.",
       "approval.deny": "Answers the approval whose buttons show the keys, even while you type.",
-      undo: "Works while a notice with Undo is showing.",
-    } as Partial<Record<string, string>>,
+      "notice.undo": "Works while a notice with Undo is showing.",
+    },
+    pluginOptions: "This plugin’s options.",
     open: "Open",
     chatCard: "Chats",
     closeToTrayNote:
@@ -895,18 +911,19 @@ export const en: Strings = {
     importTraceTooLarge: "The file exceeds the 14MB limit.",
     /** Admin-only sub-page (server-global); its explanation is disclosed at the pane heading. */
     proxyTitle: "Proxy options",
-    proxyInfo:
-      "Server-global; applies at once, no restart. The test checks the saved settings, so save an edited address before testing.",
+    proxyInfo: "Server-global; applies at once, no restart.",
     /** The two switches: the server's own outbound traffic / agent command subprocess environments. */
     proxyForApp: "Application uses the proxy",
     proxyForAgent: "Agent environment uses the proxy",
     /** The shared explicit proxy address (empty = follow the proxy environment variables). */
     proxyAddress: "Proxy address",
-    proxyAddressPlaceholder: "Empty = system proxy",
+    proxyAddressPlaceholder: "System proxy",
     /** Under the two switches while the address has unsaved edits: they act on the saved address. */
     saveProxyAddressFirst: "Save the proxy address first",
     /** Reachability test: the block's heading, and its button at rest and while probing. */
     proxyProbe: "Reachability test",
+    /** The row of its button: every provider listed under it is asked. */
+    proxyProbeAll: "All providers",
     proxyProbeRun: "Test",
     proxyProbeRunning: "Testing…",
     /** A provider answered: the latency IS the result, so this is the only visible text. */
@@ -2170,7 +2187,7 @@ export const en: Strings = {
     /** Nickname row: the field, and its length and blank-clears rule, disclosed by the "?" (user decision, 2026-10-03). */
     displayName: "Nickname",
     displayNameInfo: "1–32 characters; leave blank to clear",
-    displayNamePlaceholder: "Blank = username",
+    displayNamePlaceholder: "Username",
   },
 
   account: {
@@ -3201,6 +3218,7 @@ export const en: Strings = {
       name: "Name (A→Z)",
     },
     groupSettingsEntry: "Group settings…",
+    copyModelId: "Copy model ID",
     groupSettingsTitle: (label: string): string => `${label} group settings`,
     clearGroupKey: "Clear the group key",
     baseUrlDefault: "Leave blank to use the default base URL",
@@ -5671,7 +5689,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     contextPartToolRequests: "Tool requests",
     contextPartToolResults: "Tool results",
     contextTopTools: "Top 5 tools",
-    contextWindowIs: (n: string): string => `Max context ${n}`,
+    contextFree: "Free space",
+    contextNoToolTraffic: "No tool calls in this context",
+    contextEstimateHint: "The model service reports the total; the parts are estimated by length",
     contextTopToolsHint:
       "Ranked by the context each tool's calls and results occupy (definitions count under “Tool definitions”)",
     contextTopFiles: "Top 5 files",
@@ -5685,11 +5705,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "Just compacted — the next request reports the usage, and the composition with it",
     contextBreakdownEmpty: "Nothing in the current context to break down yet",
     contextBreakdownFailed: "Could not read the context composition",
-    contextThresholdCutter: "Compaction threshold",
-    contextThresholdHover: (n: string): string => `Compaction threshold ${n} (drag to adjust)`,
-    /** Tooltip of the hatched stretch of the bar past the cutter: room the model has, unusable before compaction fires. */
-    contextBeyondThreshold:
-      "Room past the compaction threshold: compaction fires first, so this part is not usable yet",
+    contextThreshold: "Compaction threshold",
+    contextThresholdOff: "Off",
+    contextThresholdMax: "Model maximum",
+    contextThresholdOther: "Other…",
+    contextWindow: "Max context",
     contextThresholdTitle: "Change the compaction threshold",
     contextThresholdBody: (agentName: string, old: string): string =>
       `Change ${agentName}'s compaction threshold from ${old} to the value below? It takes effect immediately, including the running conversation.`,
@@ -5870,9 +5890,18 @@ Example: Optimize the current app's interface so complete beginners with no tech
     workGroupSteps: (n: number) => `${n} ${n === 1 ? "step" : "steps"}`,
     /** A run whose every step failed, one that was refused aside. */
     workStepsFailed: "Failed",
-    /** Beside the step count: how many of the steps failed and were refused; nothing for none. */
-    workGroupUndone: (failed: number, denied: number) =>
-      [failed && `${failed} failed`, denied && `${denied} denied`].filter(Boolean).join(", "),
+    /**
+     * Beside the step count: how many of the steps failed and were refused, and how the one command
+     * that did not end well did (`exits`, the words of its row), or how many; nothing for none.
+     */
+    workGroupUndone: (failed: number, denied: number, exits: readonly string[] = []) =>
+      [
+        failed && `${failed} failed`,
+        denied && `${denied} denied`,
+        exits.length > 1 ? `${exits.length} nonzero exit codes` : exits[0]?.replace("Exit", "exit"),
+      ]
+        .filter(Boolean)
+        .join(", "),
     approvalWaiting: "awaiting approval",
     copyCode: "Copy code",
     copyPlain: "Copy as plain text",

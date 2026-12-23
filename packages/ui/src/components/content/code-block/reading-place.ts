@@ -6,7 +6,7 @@
  * it is the block there and how much of the block is above the edge.
  */
 import { readCodePlace, restoreCodePlace, type CodePlace } from "./code-place";
-import { farBlocks } from "./far-blocks";
+import { leaveFarTextOut } from "./far-blocks";
 
 export interface ReadingPlace extends CodePlace {
   /**
@@ -83,23 +83,6 @@ export interface KeptPlace {
 
 /** How long a scroll rests before its place is read: the blocks are measured then, not on the way. */
 const REST_MS = 120;
-/** How long a width rests before the text far from the view is laid out for it. */
-const WIDTH_REST_MS = 300;
-/**
- * What may need all of the text, wherever it is: a jump measures the way it goes (a key, a press on
- * a button or the scrollbar), a selection is read whole, and so is a page that is printed.
- */
-const NEEDS_ALL = [
-  "keydown",
-  "pointerdown",
-  "contextmenu",
-  "selectionchange",
-  "copy",
-  "cut",
-  "beforeprint",
-];
-/** What a press drags to change a width. */
-const EDGE = '[role="separator"]';
 /** How far from its place a box may stand and still be at it: less than a row. */
 const SAME_PX = 8;
 
@@ -119,10 +102,6 @@ export function keepReadingPlace(
   /** The width it was last placed at; 0 until it is first laid out. */
   let width = 0;
   let resting: ReturnType<typeof setTimeout> | undefined;
-  const far = farBlocks(box, () => box.querySelector(TEXT));
-  /** Runs while the width is changing, and on until the far text is laid out again. */
-  let settling: ReturnType<typeof setTimeout> | undefined;
-  let skipping = false;
   /** Whether the browser itself keeps what is in view in its place as the text above it changes. */
   const anchors = globalThis.CSS?.supports("overflow-anchor", "auto") ?? false;
   const restore = (to: ReadingPlace) => {
@@ -134,25 +113,19 @@ export function keepReadingPlace(
    * is not `place`: the person may have just begun to scroll, by a pixel or two. And nothing is
    * written where the browser does it, as a write would end a scroll that is still gliding.
    */
-  const holding = <T>(take: () => T): T => {
+  const holding = (take: () => void) => {
     const here = anchors ? null : readReadingPlace(box);
-    const more = take();
+    take();
     if (here !== null) restoreReadingPlace(box, here);
-    return more;
   };
-  const settle = () => {
-    skipping = false;
-    // A few blocks for each frame, so none of them is late for what the person does next.
-    settling = holding(far.revealSome) ? setTimeout(settle, 16) : undefined;
-  };
-  /** All of it at once, and until the width has rested. */
-  const layOutAll = (event: Event) => {
-    // A caret that moves selects nothing.
-    if (event.type === "selectionchange" && document.getSelection()?.isCollapsed) return;
-    // A press on an edge goes nowhere in the text: it only drags on.
-    if (event.type === "pointerdown" && (event.target as Element).closest?.(EDGE)) return;
-    if (settling !== undefined) holding(far.revealAll);
-  };
+  const far = leaveFarTextOut(
+    box,
+    () => {
+      const text = box.querySelector(TEXT);
+      return (text?.childElementCount === 1 ? text.firstElementChild : text)?.children ?? [];
+    },
+    holding,
+  );
   // Where the text above changed its height the browser scrolls too, to hold what is in view: still
   // the same place, and reading it again at another width would round it. So is the end of the text,
   // where a wider box shows all that is left before the place gets to the top edge.
@@ -168,11 +141,7 @@ export function keepReadingPlace(
     if (place !== null) onRest?.(place);
   };
   const onScroll = () => {
-    // What comes back has another height, and more of it may be in view then.
-    if (settling !== undefined)
-      holding(() => {
-        while (far.reveal());
-      });
+    far.scrolled();
     // At another width than it was placed at, the box has just been laid out anew: the observer
     // places it before this frame is painted.
     if (Math.abs(box.scrollTop - put) < 1 || (width > 0 && box.clientWidth !== width)) return;
@@ -194,30 +163,17 @@ export function keepReadingPlace(
           // Still on its way: the browser's own anchor held it through this change.
           const held = place === null || resting !== undefined ? null : place;
           if (held === null) read();
-          // A width that changes once is laid out once; this is for the second in a row on.
-          if (settling !== undefined && !skipping) {
-            if (held !== null) restore(held);
-            far.skip();
-            skipping = true;
-          }
-          do {
-            if (held !== null) restore(held);
-          } while (far.reveal());
-          clearTimeout(settling);
-          settling = setTimeout(settle, WIDTH_REST_MS);
+          far.sized(held === null ? undefined : () => restore(held));
         });
   box.addEventListener("scroll", onScroll, { passive: true });
   observer?.observe(box);
-  for (const type of NEEDS_ALL) window.addEventListener(type, layOutAll, true);
   return {
     box,
     release: () => {
       clearTimeout(resting);
-      clearTimeout(settling);
-      far.revealAll();
+      far.release();
       observer?.disconnect();
       box.removeEventListener("scroll", onScroll);
-      for (const type of NEEDS_ALL) window.removeEventListener(type, layOutAll, true);
     },
   };
 }

@@ -39,6 +39,7 @@ import {
   docksOnScreen,
   openPanel,
   panelBroughtBack,
+  panelInUse,
   setShownShell,
   shownShell,
   subscribeDock,
@@ -164,11 +165,34 @@ export function shownTerminalId(
 }
 
 /**
- * Whether the panel came back with its conversation or the window, and its shells did not (a restart
- * ends them all): it then says so, where one just opened starts a shell.
+ * Conversations whose terminal has had a shell since the window's load, and how it was left: with
+ * one ("open"), or after the reader saw the last one end or closed it ("closed").
  */
-export function shellEndedAway(group?: SessionWorkbenchScope, docked = false): boolean {
-  return panelBroughtBack(TERMINAL_PANEL) && shownTerminalId(group, docked) === null;
+const leftWith = new Map<string, "open" | "closed">();
+
+/** A shell shows in this conversation's panel, or the last one went before the reader's eyes. */
+export function noteShells(sessionId: string, left: "open" | "closed"): void {
+  leftWith.set(sessionId, left);
+  panelInUse(TERMINAL_PANEL);
+}
+
+/**
+ * What a panel without a shell does: one just opened starts a shell ("start"). One that came back
+ * and had a shell starts none; it says that it "ended" meanwhile (a restart ends them all), unless
+ * the reader knows ("none"). Until the page knows its conversation, one that came back waits.
+ */
+export function emptyTerminal(
+  group?: SessionWorkbenchScope,
+  docked = false,
+): "start" | "ended" | "none" | "wait" {
+  const back = panelBroughtBack(TERMINAL_PANEL);
+  if (back === null || shownTerminalId(group, docked) !== null) return "start";
+  const sessionId = group?.sessionId ?? dockSessionId();
+  if (sessionId === null) return "wait";
+  const left = leftWith.get(sessionId);
+  // What stood in one that the window's load brought back is not known: most likely a shell.
+  if (left === undefined) return back === "load" ? "ended" : "start";
+  return left === "open" ? "ended" : "none";
 }
 
 /** Whether the panel is offered here: a server with terminals, and a Session to own them. */

@@ -196,7 +196,6 @@ export function RulePager({
             text=""
             size="icon-sm"
             aria-label={S.common.previousPage}
-            // kit-native: the kit's Pagination steps render a button for pages held in state
             render={<button type="button" />}
             disabled={disabled || page <= 0}
             onClick={() => onChange(page - 1)}
@@ -215,7 +214,6 @@ export function RulePager({
             text=""
             size="icon-sm"
             aria-label={S.common.nextPage}
-            // kit-native: the kit's Pagination steps render a button for pages held in state
             render={<button type="button" />}
             disabled={disabled || page >= pageCount - 1}
             onClick={() => onChange(page + 1)}

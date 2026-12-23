@@ -654,7 +654,6 @@ export function HarnessNote({
   const button = (
     <Marker
       data-slot="harness-note"
-      // kit-native: Marker's documented render for a marker that leads somewhere
       render={<button type="button" aria-label={action.name} onClick={action.onClick} />}
       className={cn("my-2 hover:text-foreground", className)}
     >
@@ -849,10 +848,7 @@ export function ImageTile({
 }) {
   return (
     <ImageLightbox>
-      <ImageLightboxTrigger
-        // kit-native: ImageLightboxTrigger's documented render, a button around the thumbnail
-        render={<button type="button" className="block shrink-0" />}
-      >
+      <ImageLightboxTrigger render={<button type="button" className="block shrink-0" />}>
         <Image
           src={src}
           alt={alt}

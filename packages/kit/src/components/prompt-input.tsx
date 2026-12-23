@@ -141,7 +141,7 @@ function PromptInput({
 }: Omit<React.ComponentProps<"form">, "onSubmit"> & {
   /**
    * `filled` (the default): a soft filled field, its toolbar controls outlined pills. `raised`:
-   * a card lifted off the page, its toolbar controls ghost buttons.
+   * a card for a conversation, flat until its text has focus, its toolbar controls ghost buttons.
    */
   variant?: "filled" | "raised"
   /**

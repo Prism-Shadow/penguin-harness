@@ -56,6 +56,7 @@ import {
   VolumeXIcon,
 } from "lucide-react";
 import {
+  ContextMenuTrigger,
   DockActions,
   DockClose,
   DockContent,
@@ -80,9 +81,11 @@ import {
   AppCrashBoundary,
   DockPanelTitle,
   ListIconButton,
+  RowContextMenu,
   S,
   ScopedPanelSession,
   SessionAppDockBody,
+  TAB_MENU_MARK,
   confirmClose,
   dockPageId,
   pageSessionId,
@@ -104,6 +107,7 @@ import { CoveredPane, useDockCover } from "./dock-cover";
 import { useOwnDocks } from "./dock-owner";
 import { DockFrame } from "./dock-frame";
 import { DockStartPage, type DockStartChoice } from "./dock-start-page";
+import { dockTabMenu } from "./dock-tab-menu";
 import { usePointerDrag } from "./gesture";
 import { fade, useSwapFade } from "./dock-motion";
 
@@ -116,6 +120,7 @@ import {
   type PanelBodyProps,
 } from "./dock-panel-bodies";
 import type { ComponentProps, CSSProperties } from "react";
+import type { RowActionItem } from "@prismshadow/penguin-web/internal";
 import { flushSync } from "react-dom";
 import {
   DOCK_MIN_HEIGHT_PX,
@@ -633,8 +638,7 @@ export function DockPanel({
       const tab = stripRef.current
         ?.querySelector(`[data-tab-id="${CSS.escape(key)}"]`)
         ?.closest<HTMLElement>("[data-slot='dock-tab']");
-      // The first tab takes the start page's header label's place: it waits for the label to go.
-      if (tab) fade(tab, false, before.size === 0);
+      if (tab) fade(tab);
       if (before.size === 0) continue;
       const body = rootRef.current?.querySelector<HTMLElement>(
         `[data-dock-panel="${CSS.escape(key)}"]:not([hidden])`,
@@ -646,6 +650,24 @@ export function DockPanel({
     const tab = tabs.find((t) => tabKey(t) === key);
     if (tab) closeTab(tab);
   };
+  /** What a right-click on a tab offers: the header's own moves on that tab, and closing. */
+  const tabMenu = (key: string): RowActionItem[] =>
+    dockTabMenu({
+      fullscreen,
+      onFullscreen: () => {
+        if (!fullscreen) selectTab(key);
+        toggleFullscreen();
+      },
+      ...(!merged && !fullscreen ? { moveTo: other, onMove: () => moveTab(key, other) } : {}),
+      onClose: () => closeByKey(key),
+      ...(tabs.length > 1
+        ? {
+            onCloseOthers: () => {
+              for (const tab of tabs) if (tabKey(tab) !== key) closeTab(tab);
+            },
+          }
+        : {}),
+    });
 
   // An open dock with no tabs shows its start page: the "+" menu's choices as destination cards,
   // in its order (the terminal only with a Session to own its shells, the built-in browser only
@@ -665,8 +687,8 @@ export function DockPanel({
   // the closed tab's × had, never focus that is somewhere else (the composer).
   //
   // The other way, a pick on the start page fades through: the page and its header label stay
-  // where they were, lifted out of the flow and out of reach, and fade out on effects.fast; the
-  // tabs and the pane fade in where they were once they have gone; then they go.
+  // where they were, lifted out of the flow and out of reach, and are gone within a few frames
+  // while the tabs and the pane fade in there from the same frame.
   const startRef = useRef<HTMLDivElement | null>(null);
   const startLabelRef = useRef<HTMLSpanElement | null>(null);
   const [hadTabs, setHadTabs] = useState(tabs.length > 0);
@@ -696,11 +718,9 @@ export function DockPanel({
   const leaving = startLeaving !== null;
   useLayoutEffect(() => {
     if (!leaving) return;
-    // A fade-through: the pane comes in once the start page has gone, never drawn over it.
-    const pane = coveredPaneRef.current;
-    if (pane) fade(pane, false, true);
+    if (coveredPaneRef.current) fade(coveredPaneRef.current);
     const outs = [startRef.current, startLabelRef.current]
-      .map((el) => (el ? fade(el, true) : undefined))
+      .map((el) => (el ? fade(el, true, true) : undefined))
       .filter((animation): animation is Animation => animation !== undefined);
     let done = false;
     void Promise.all(outs.map((animation) => animation.finished)).then(
@@ -807,35 +827,41 @@ export function DockPanel({
       {...stripDragProps}
     >
       {stripTabs.map((tab) => (
-        <KitDockTab
-          key={tab.key}
-          value={tab.key}
-          data-testid="dock-tab"
-          data-tab-id={tab.key}
-          onClose={() => closeByKey(tab.key)}
-          closeLabel={`${S.dock.closeTab}: ${tab.label}`}
-          className={cn(coarsePointer && "h-8")}
-        >
-          <span aria-hidden className="flex shrink-0 [&_svg]:size-3.5">
-            <tab.icon />
-          </span>
-          <span className="min-w-0 truncate">{tab.label}</span>
-          {tab.badge && (
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <StatusIcon
-                    status="pending"
-                    aria-label={S.dock.launcherPending}
-                    className="size-3.5"
-                  />
-                }
+        <RowContextMenu key={tab.key} getItems={() => tabMenu(tab.key)}>
+          <ContextMenuTrigger
+            render={
+              <KitDockTab
+                value={tab.key}
+                data-slot="dock-tab-trigger"
+                data-testid="dock-tab"
+                data-tab-id={tab.key}
+                onClose={() => closeByKey(tab.key)}
+                closeLabel={`${S.dock.closeTab}: ${tab.label}`}
+                className={cn(TAB_MENU_MARK, coarsePointer && "h-8")}
               />
-              <TooltipContent>{S.dock.launcherPending}</TooltipContent>
-            </Tooltip>
-          )}
-          {tab.audio !== undefined && <TabSpeaker {...tab.audio} />}
-        </KitDockTab>
+            }
+          >
+            <span aria-hidden className="flex shrink-0 [&_svg]:size-3.5">
+              <tab.icon />
+            </span>
+            <span className="min-w-0 truncate">{tab.label}</span>
+            {tab.badge && (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <StatusIcon
+                      status="pending"
+                      aria-label={S.dock.launcherPending}
+                      className="size-3.5"
+                    />
+                  }
+                />
+                <TooltipContent>{S.dock.launcherPending}</TooltipContent>
+              </Tooltip>
+            )}
+            {tab.audio !== undefined && <TabSpeaker {...tab.audio} />}
+          </ContextMenuTrigger>
+        </RowContextMenu>
       ))}
     </DockTabList>
   );
@@ -981,6 +1007,7 @@ function TabSpeaker({
     <Tooltip>
       <TooltipTrigger
         render={
+          // ui-allow clickable-box: for the pointer only, inside the tab's own button; the sidebar's row has the button
           <span
             role="button"
             aria-label={label}

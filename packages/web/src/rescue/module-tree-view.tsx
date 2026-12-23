@@ -100,7 +100,14 @@ function Node({ name, table, path }: { name: string; table: Table; path: string 
 function Hinted({ hint, children }: { hint: string; children: ReactNode }) {
   return (
     <Tooltip>
-      <TooltipTrigger render={<span tabIndex={0} className="rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring" />}>
+      <TooltipTrigger
+        render={
+          <span
+            tabIndex={0}
+            className="rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          />
+        }
+      >
         {children}
       </TooltipTrigger>
       <TooltipContent>{hint}</TooltipContent>
@@ -130,57 +137,57 @@ function Detail({ name, table }: { name: string; table: Table }) {
         <span className="min-w-0 break-all font-mono text-sm">{name}</span>
       </div>
       <DescriptionList>
-      {row(
-        t.requires,
-        req.length === 0 ? (
-          <span className="text-muted-foreground">—</span>
-        ) : (
-          <ul className="flex flex-col gap-px font-mono text-xs">
-            {req.map(([f, r]) => (
-              <li key={f}>
-                <Hinted hint={r.iface}>
-                  {f}: {short(r.iface)}
-                </Hinted>
-                {r.from ? <span className="text-muted-foreground"> ← {r.from}</span> : null}
-              </li>
-            ))}
-          </ul>
-        ),
-      )}
-      {row(
-        kind === "group" ? t.exports : t.provides,
-        prov.length === 0 ? (
-          <span className="text-muted-foreground">—</span>
-        ) : (
-          <ul className="flex flex-col gap-px font-mono text-xs">
-            {prov.map(([a, k]) => (
-              <li key={a}>
-                <Hinted hint={k}>
-                  {a}
-                  {a !== short(k) ? (
-                    <span className="text-muted-foreground">: {short(k)}</span>
-                  ) : null}
-                </Hinted>
-                {kind === "group" && !exportsSet.has(a) ? (
-                  <span className="text-muted-foreground"> ({t.ownProvision})</span>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        ),
-      )}
-      {contrib.length > 0
-        ? row(
-            t.contributes,
+        {row(
+          t.requires,
+          req.length === 0 ? (
+            <span className="text-muted-foreground">—</span>
+          ) : (
             <ul className="flex flex-col gap-px font-mono text-xs">
-              {contrib.map(([slot, items]) => (
-                <li key={slot}>
-                  {slot} × {items.length}
+              {req.map(([f, r]) => (
+                <li key={f}>
+                  <Hinted hint={r.iface}>
+                    {f}: {short(r.iface)}
+                  </Hinted>
+                  {r.from ? <span className="text-muted-foreground"> ← {r.from}</span> : null}
                 </li>
               ))}
-            </ul>,
-          )
-        : null}
+            </ul>
+          ),
+        )}
+        {row(
+          kind === "group" ? t.exports : t.provides,
+          prov.length === 0 ? (
+            <span className="text-muted-foreground">—</span>
+          ) : (
+            <ul className="flex flex-col gap-px font-mono text-xs">
+              {prov.map(([a, k]) => (
+                <li key={a}>
+                  <Hinted hint={k}>
+                    {a}
+                    {a !== short(k) ? (
+                      <span className="text-muted-foreground">: {short(k)}</span>
+                    ) : null}
+                  </Hinted>
+                  {kind === "group" && !exportsSet.has(a) ? (
+                    <span className="text-muted-foreground"> ({t.ownProvision})</span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ),
+        )}
+        {contrib.length > 0
+          ? row(
+              t.contributes,
+              <ul className="flex flex-col gap-px font-mono text-xs">
+                {contrib.map(([slot, items]) => (
+                  <li key={slot}>
+                    {slot} × {items.length}
+                  </li>
+                ))}
+              </ul>,
+            )
+          : null}
       </DescriptionList>
     </div>
   );
@@ -205,7 +212,6 @@ export function ModuleTreeView({ hash }: { hash: string }) {
         if (cancelled) return;
         setError(
           failureNode(err, {
-            text: err instanceof Error ? err.message : String(err),
             what: "a harness version's module tree could not be read",
           }),
         );

@@ -334,6 +334,7 @@ export function DropdownMenu({
           return item;
         });
         triggerNode = (
+          // ui-allow clickable-box: hears the click of the button it wraps, which has the keyboard
           <span
             onClick={(e) => {
               if (!e.defaultPrevented) {

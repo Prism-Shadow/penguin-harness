@@ -549,7 +549,6 @@ function TurnPager({
             aria-label={S.subagentPanel.previousTurn}
             disabled={page <= 0}
             onClick={() => step(-1)}
-            // kit-native: Pagination's documented render for pages held in state
             render={<button type="button" />}
           />
         </PaginationItem>
@@ -568,7 +567,6 @@ function TurnPager({
             aria-label={S.subagentPanel.nextTurn}
             disabled={atEnd}
             onClick={() => step(1)}
-            // kit-native: Pagination's documented render for pages held in state
             render={<button type="button" />}
           />
         </PaginationItem>
@@ -583,7 +581,6 @@ function TurnPager({
             size="icon-sm"
             aria-label={S.subagentPanel.latestTurn}
             onClick={() => onChange(pageCount - 1)}
-            // kit-native: Pagination's documented render for pages held in state
             render={<button type="button" />}
           >
             <ChevronsRightIcon className="rtl:-scale-x-100" />

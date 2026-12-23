@@ -39,7 +39,8 @@ Every color follows the `name` / `name-foreground` convention. The base variable
 | `--border`                                   | Default border color             |
 | `--input`                                    | Form input borders               |
 | `--ring`                                     | Focus ring color                 |
-| `--chart-1` through `--chart-5`              | Chart/data visualization         |
+| `--chart-1` through `--chart-5`              | Charts: how much (one ramp)      |
+| `--kind-1` through `--kind-7`                | Charts: which kind (seven hues)  |
 | `--sidebar-*`                                | Sidebar-specific colors          |
 | `--surface` / `--surface-foreground`         | Secondary surface                |
 

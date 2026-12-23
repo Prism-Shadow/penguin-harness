@@ -252,7 +252,7 @@ WSL 后端下，助手在发行版内运行，初始化时已把 `nodejs` 装进
 3. 子 Agent 空闲时发送的 `prompt`，会在同一 Session 中开启一轮后续对话。
 4. `abort: true` 只停止子 Agent **当前这次运行**。Session 保留下来，仍可插话和继续对话；配合 `prompt` 使用，则中断当前运行并把它引向新的方向。
 
-每次 `input_subagent` 调用都会向模型返回子 Agent **最近一次完整回复**：这是对它上一次发言的幂等快照，而不是增量式的逐段取回。属于另一个 Session 的子 Agent 在它自己的 Session 上请求审批，不会问到调用方：它的调用需要有人批准时，`input_subagent` 立即返回并指出是哪个 Session。
+每次 `input_subagent` 调用都会向模型返回子 Agent **最近一次完整回复**：这是对它上一次发言的幂等快照，而不是增量式的逐段取回。属于另一个 Session 的子 Agent 在它自己的 Session 上请求审批，不会问到调用方：它的调用需要有人批准时，`input_subagent` 立即返回并指出是哪个 Session。这一轮之后如何结束，会通知调用方，与它发起的其他轮次相同。
 
 设置 `run_in_background: true` 后，启动调用立即返回 `subagent_id`；模型发起的每一轮结束时，都会以一条自动用户消息送达完成通知。对其他子会话，`input_subagent` 发起的续跑轮如果在调用返回时仍在运行，结束时同样会送达完成通知。从面板启动的轮次、以及经显式 abort 结束的轮次则保持静默（参见[后台完成回报](#后台完成回报)）。
 
@@ -315,7 +315,7 @@ Web App 的子 Agent 面板用**与主对话相同的输入框**（子 Agent 变
 以下情况不发送报告：
 
 - 通过 `input_command` 的 `kill` 终止的命令：那次调用自身的结果已经说明了结局；
-- 经显式 `abort` 结束的子 Agent 轮次：发起 abort 的调用方会直接读到结局；
+- 经显式 `abort` 结束的子 Agent 轮次：发起 abort 的调用方会直接读到结局。对另一个 Session 的子 Agent 发起的轮次，如果被别人停止，则会报告 `status: stopped`；
 - 用户从子 Agent 面板发起的轮次：这是用户与子 Agent 自己的对话。回答文本会留在面向模型的缓冲区里，供下一次轮询使用。报告只覆盖**模型发起的轮次**：`run_in_background` 启动的运行，以及 `input_subagent` 的后续轮次。
 
 **停止不等于失败。** 有意终止的命令报告 `status: stopped`，标记块里会直白地写明：没人要求就不要重启它。有意为之的停止包括：
