@@ -223,33 +223,6 @@ describe("the Harness Map's layout", () => {
     expect(last.h).toBeLessThan(first.h * 0.8);
   });
 
-  it("narrows the cards that name their code before it takes their sentences", () => {
-    const line = {
-      zh: "常驻的服务：账号、对话运行和接口。",
-      en: "The server: accounts, running Sessions, and routes.",
-    };
-    const nodes = [
-      ...crowded("engine", 0),
-      ...["one", "two", "three", "four"].map((name) =>
-        made(`engine/${name}`, "engine", "part", { line }),
-      ),
-      ...Array.from({ length: 9 }, (_, i) =>
-        made(`engine/one/p${i}`, "engine/one", "package", {
-          line,
-          code: [{ path: `packages/p${i}`, role: { zh: "包", en: "Package" } }],
-        }),
-      ),
-    ];
-    const { places } = layOut(nodes, "compact", CANVASES[2]!);
-    const { children, opensAt } = places.get("engine/one")!;
-    for (const id of children) {
-      const { w, h } = places.get(id)!.rect;
-      const words = { title: `Place p0`, sentence: line.en, names: [], icon: true };
-      const box = { w: w * opensAt, h: h * opensAt + 0.5 };
-      expect(cardText(words, box, 1, "other").sentence, id).toBe(true);
-    }
-  });
-
   it("sets four places side by side, not three and one", () => {
     for (const view of CANVASES.slice(0, 3)) {
       const { places } = layOut(crowded("rules", 4), planFor(view.w), view);

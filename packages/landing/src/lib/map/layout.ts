@@ -46,7 +46,7 @@ const NAME_CELL = 2.6;
  */
 const OPENS = { from: 0.8, to: 0.985 };
 /** The height of a card that holds others, as a part of its width. */
-const HOLDER = { low: 0.42, high: 0.6 };
+const HOLDER = { low: 0.42, high: 0.66 };
 /** The bands of a stack of layers: the column of their names, or its height over them. */
 const BAND = { side: 140, top: 48, gap: 18, card: 168 };
 
@@ -119,18 +119,35 @@ function ordered(nodes: NodeSummary[]): NodeSummary[] {
   return [...nodes].sort((a, b) => rank(a) - rank(b) || (b.layer ?? 0) - (a.layer ?? 0));
 }
 
+/** The least width in which a name takes two lines at most, broken between words. */
+function widthOnTwoLines(name: string): number {
+  const words = name.split(/(?<=[\s-])/);
+  if (words.length === 1) return nameWidth(name, 15) * (/\w/.test(name) ? 1 : 0.6);
+  return Math.min(
+    ...words.slice(1).map((_, at) =>
+      Math.max(
+        nameWidth(
+          words
+            .slice(0, at + 1)
+            .join("")
+            .trimEnd(),
+          15,
+        ),
+        nameWidth(words.slice(at + 1).join(""), 15),
+      ),
+    ),
+  );
+}
+
 /**
  * The width in which every one of these names fits its box on two lines when it is first seen, in
  * either language, and never broken inside a word.
  */
 function roomForNames(children: readonly NodeSummary[]): number {
   const widths = children.flatMap(({ title, source, kind }) =>
-    [title.zh, title.en].map((name) => {
-      const longest = Math.max(...name.split(/[\s-]+/).map((word) => nameWidth(word, 15)));
-      return (
-        Math.max(longest, nameWidth(name, 15) * 0.58) + (source || kind === "repository" ? 50 : 28)
-      );
-    }),
+    [title.zh, title.en].map(
+      (name) => widthOnTwoLines(name) + (source || kind === "repository" ? 50 : 28),
+    ),
   );
   return Math.max(...widths);
 }
@@ -432,7 +449,8 @@ export function layOut(
     let scale = from;
     let filled: Filled | null = null;
     if (!layered)
-      for (let z = from; z <= to; z *= 1.03) {
+      // Up to and with the last of them, where the place fills the canvas.
+      for (let z = from; z <= to; z = z < to ? Math.min(to, z * 1.03) : Infinity) {
         const cardsAt = rowsOfCards(children, cards, roomAt(z));
         if (cardsAt === null || (filled !== null && cardsAt.worth <= filled.worth + 0.1)) continue;
         [filled, scale] = [cardsAt, z];
