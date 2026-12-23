@@ -69,9 +69,8 @@ function FloatingBall({
   value?: FloatingBallValue
   defaultValue?: FloatingBallValue
   onValueChange?: (value: FloatingBallValue) => void
-  /** Area width in px under which neither the ball nor its handle is rendered. */
   hideBelow?: number
-  /** Accessible name of the edge handle, saying what it brings back: "Show launcher". */
+  /** The handle's name: "Show launcher". */
   showLabel?: string
 }) {
   const t = useKitStrings()
