@@ -1,7 +1,7 @@
 {
   "name": "@penguinharness/evolve",
   "version": "0.2.23",
-  "description": "Self-Evolution Mode: background subagents do the task, review it, turn the causes of lost points into a lesson, and redo it with that lesson. The Agent version goes up only when blind judges score the new one higher.",
+  "description": "Self-Evolution Mode: background subagents score the result of a task and improve it until fresh judges confirm the gain. What worked becomes a lesson, and the Agent goes up one version.",
   "keywords": [
     "penguin-plugin",
     "penguinharness",

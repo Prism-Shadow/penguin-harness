@@ -7,7 +7,7 @@ import path from "node:path";
 import { judgeBrief, METHODS, optimizeBrief, reviewBrief, settleBrief } from "./briefs.mjs";
 import { measureOf, secretsOf, setOf, textOf } from "./cases.mjs";
 import { hashTree, visiblePath, writeJson } from "./files.mjs";
-import { copyWork, holdAnswers, liveData, pagesOf } from "./jobs.mjs";
+import { copyWork, holdAnswers, keyPages, liveData, pagesOf } from "./jobs.mjs";
 import { checkList, FULL, gained, LITTLE, mean, score } from "./score.mjs";
 import {
   doneJob,
@@ -157,7 +157,7 @@ export function judge(run, c, prefix, steps, { count, confirming, ranking, cause
         check,
         criteria,
         labels,
-        pages: [...new Set(reviews.flatMap((j) => pagesOf(j.dir)))],
+        pages: [...new Set([...keyPages(c.key), ...reviews.flatMap((j) => pagesOf(j.dir))])],
         data: reviews.flatMap((j) => liveData(j.dir)),
         ranking,
         causes,

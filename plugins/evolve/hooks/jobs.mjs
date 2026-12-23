@@ -170,14 +170,13 @@ export function unverified(dir, calls) {
     .map(([id]) => id);
 }
 
+const pagesIn = (rows) =>
+  rows.filter((row) => row?.source === "page").flatMap((row) => String(row.ref).match(PAGE) ?? []);
 /** The pages a reviewer took its facts from: a judge may start from them, not from its verdicts. */
-export const pagesOf = (dir) => [
-  ...new Set(
-    Object.values(readJson(path.join(dir, "facts.json")) ?? {})
-      .filter((row) => row?.source === "page")
-      .flatMap((row) => String(row.ref).match(PAGE) ?? []),
-  ),
-];
+export const pagesOf = (dir) =>
+  pagesIn(Object.values(readJson(path.join(dir, "facts.json")) ?? {}));
+/** The pages the key conclusions of a task rest on. */
+export const keyPages = (key) => pagesIn(key?.conclusions ?? []);
 
 /** What a reviewer found that changes by the hour, with the time: later judges go by the same data. */
 export const liveData = (dir) => {

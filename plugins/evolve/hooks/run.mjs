@@ -59,7 +59,7 @@ export { RunError };
  * When a run stops looking for a gain: real time and the Tokens of its subagents, whichever is
  * reached first. What is under way then is finished, and the user can have it go on.
  */
-export const LIMIT = { minutes: 60, tokens: 400_000 };
+export const LIMIT = { minutes: 60, tokens: 1_500_000 };
 /** How many harder tasks a run climbs to when the current version has nothing to lose on them. */
 const MOST_CASES = 4;
 
