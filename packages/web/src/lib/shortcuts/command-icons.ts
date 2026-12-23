@@ -34,7 +34,7 @@ export const COMMAND_ICONS: Readonly<Record<CommandId, KubaiIconComponent>> = {
   "find.all": ScanSearchIcon,
   "approval.allow": CircleCheckIcon,
   "approval.deny": CircleXIcon,
-  undo: Undo2Icon,
+  "notice.undo": Undo2Icon,
   "sidebar.toggle": SidebarIcon,
   "dock.toggleRight": PanelRightIcon,
   "dock.toggleBottom": PanelBottomIcon,

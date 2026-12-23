@@ -143,7 +143,7 @@ describe("ShortcutsSection", () => {
   });
 
   it("says nothing of the kind of a command that leaves its key alone when it has nothing to do", () => {
-    const undo = SHORTCUT_COMMANDS.find((cmd) => cmd.id === "undo")!;
+    const undo = SHORTCUT_COMMANDS.find((cmd) => cmd.id === "notice.undo")!;
     expect(browserCommon(defaultChord(undo, "linux")!, "linux")).toBe(true);
     const shared = SHORTCUT_COMMANDS.filter((cmd) => {
       const chord = defaultChord(cmd, "linux");

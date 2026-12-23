@@ -574,7 +574,7 @@ export const zh = {
       "find.all": "在所有区域查找",
       "approval.allow": "允许等待批准的步骤",
       "approval.deny": "拒绝等待批准的步骤",
-      undo: "撤销上一步",
+      "notice.undo": "撤销上一步",
       "sidebar.toggle": "显示或隐藏侧栏",
       "dock.toggleRight": "显示或隐藏右侧栏",
       "dock.toggleBottom": "显示或隐藏下侧栏",
@@ -913,7 +913,7 @@ export const zh = {
       "settings.open": "外观、键盘、账户等所有选项。",
       "approval.allow": "回答按钮上显示快捷键的那个审批，正在输入时也可以。",
       "approval.deny": "回答按钮上显示快捷键的那个审批，正在输入时也可以。",
-      undo: "出现带“撤销”的提示时可用。",
+      "notice.undo": "出现带“撤销”的提示时可用。",
     } satisfies Record<CommandId, string>,
     /** A plugin's row in Settings, where the plugin does not say what it is. */
     pluginOptions: "这个插件的选项。",
