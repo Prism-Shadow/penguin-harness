@@ -332,8 +332,16 @@ test("nothing on a page jumps as the sidebar folds", async ({ page }) => {
   const pages = await shellPages(page, "still_pages", "password123");
   const script = `(${standInBridge})("darwin"); (${partsOfPage})(${STILL})`;
   await eachShellPage(page, pages, script, async (tab, entry) => {
+    // What comes in place of its skeleton is another element, and no jump. A machine that does not
+    // answer keeps its own for longer than that.
+    const loading = tab.locator('[data-slot="page-bar"] [data-slot="skeleton"]');
+    await expect(loading.filter({ visible: true }))
+      .toHaveCount(0, { timeout: 15_000 })
+      .catch(() => {});
     for (const width of [1440, 1280, 1024, 900]) {
       await tab.setViewportSize({ width, height: 860 });
+      // Beside a right dock the sidebar may fold by itself at the new width: not while it is pressed.
+      await tab.waitForTimeout(400);
       await foldSidebar(tab, false);
       await tab.waitForTimeout(400);
       const turn = async (what) => {
