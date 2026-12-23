@@ -176,6 +176,50 @@ describe("work display modes", () => {
     expect(said).toEqual([S.chat.runWaiting, `${S.chat.workRunning}, turns`]);
   });
 
+  it("keeps the step that asked in the compact line until the next one asks or the run goes on", async () => {
+    mode("compact");
+    const spawned = (id: number): ToolCallItem => ({
+      ...call(id),
+      name: "run_subagent",
+      argumentsText: JSON.stringify({ description: `Subagent ${id}` }),
+      subagentSessionId: `child-${id}`,
+      output: "",
+      outputComplete: false,
+    });
+    const steps = [spawned(1), spawned(2)];
+    const approval = waitingOn([call(1)])
+      .values()
+      .next().value!;
+    const asks = (...ids: number[]) => ({
+      ...context,
+      pendingApprovals: new Map(ids.map((id) => [approvalKey([`child-${id}`], "deep"), approval])),
+    });
+    /** What the line says and whether its mark turns, each change once. */
+    const said: string[] = [];
+    const read = () => {
+      if (!header()) return;
+      const who = /Subagent \d/.exec(header().textContent ?? "")?.[0];
+      const now = `${who}${header().querySelector(".animate-spin") ? ", turns" : ""}`;
+      if (said.at(-1) !== now) said.push(now);
+    };
+    const view = await mount(group(steps, asks(1)));
+    read();
+    const all = { attributes: true, childList: true, characterData: true, subtree: true };
+    new MutationObserver(read).observe(document.body, all);
+    // Answered, and the first asks again a moment later.
+    await view.rerender(group(steps, asks()));
+    await view.rerender(group(steps, asks(1)));
+    expect(said).toEqual(["Subagent 1"]);
+    // Answered, and the second asks.
+    await view.rerender(group(steps, asks()));
+    await view.rerender(group(steps, asks(2)));
+    expect(said).toEqual(["Subagent 1", "Subagent 2"]);
+    // Answered, and nothing asks: it runs.
+    await view.rerender(group(steps, asks()));
+    await waitForMotion(() => said.length > 2);
+    expect(said).toEqual(["Subagent 1", "Subagent 2", "Subagent 2, turns"]);
+  });
+
   it("goes from waiting to stopped without running in between", async () => {
     const asked = { ...call(2), output: "", outputComplete: false };
     const view = await mount(

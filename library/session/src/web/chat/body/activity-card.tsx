@@ -248,14 +248,19 @@ export function ActivityGroup({
 
   const compact = displayMode === "compact";
   const finding = !!stepNavigation?.revealAll;
+  const asking = rows?.findLast((row) => row.needsAction);
   const currentRow =
     compact && running && !terminal && !finding
-      ? (rows?.findLast((row) => row.needsAction) ??
-        rows?.findLast((row) => row.active) ??
-        rows?.at(-1))
+      ? (asking ?? rows?.findLast((row) => row.active) ?? rows?.at(-1))
       : undefined;
   const rawSummary = currentRow?.summary;
-  const stepSummary = typeof rawSummary === "function" ? rawSummary() : rawSummary;
+  let stepSummary = typeof rawSummary === "function" ? rawSummary() : rawSummary;
+  // While the run waits the line keeps the step that asked last, also from an answer to the next
+  // question: the step that runs in between would flash by.
+  const asked = useRef<ActivityStepSummary>(undefined);
+  if (state !== "waiting" || currentRow === undefined) asked.current = undefined;
+  else if (asking) asked.current = stepSummary;
+  else stepSummary = asked.current ?? stepSummary;
   const summary: ActivityStepSummary = terminal ?? stepSummary ?? { label: title, state };
   const shown =
     expandable &&
