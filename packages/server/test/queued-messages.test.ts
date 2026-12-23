@@ -11,6 +11,8 @@
  *   ones, images and files included, when the server stops and starts again, the stream's snapshot
  *   names all three in the order they were sent, the model is asked nothing, and each comes back
  *   whole when the composer takes it. After that it is gone, through another restart too.
+ * - Given a page that is open while the server closes, it is handed nothing by that one, whose line is
+ *   about to go; the next one offers all of them at once, in order.
  * - Given a message that came back, reading it leaves it there with its files, for a page that goes
  *   away before it has it; it goes when the composer says that it has it.
  * - Given the same queue and a server that dies, the messages come back just the same.
@@ -239,6 +241,23 @@ describe("messages no run has recorded, across the end of the server", () => {
     await restart();
     expect((await snapshot()).returnedSteering).toBeUndefined();
     expect(mock.requests).toHaveLength(2);
+  });
+
+  it("a server that is closing hands back none of them, and the next one all in order", async () => {
+    await send("the next one", { queueIfBusy: true });
+    await steer({ text: "for this Task" });
+    const page = await watch();
+    await t.deps.manager.shutdown();
+    let last = await page.next();
+    while (last.state !== "idle") last = await page.next();
+    expect(last.returnedSteering).toBeUndefined();
+    expect(last.pendingSteering).toMatchObject([{ text: "for this Task" }]);
+    expect(last.pendingFollowUps).toMatchObject([{ text: "the next one" }]);
+    await page.close();
+
+    await restart();
+    const back = (await snapshot()).returnedSteering ?? [];
+    expect(back.map((message) => message.text)).toEqual(["the next one", "for this Task"]);
   });
 
   it("one that came back can be read before it is taken, and is there until it is", async () => {
