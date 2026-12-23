@@ -739,8 +739,8 @@ const versions: MapNodeInput[] = [
     t("三种写法够用，新东西从中选一种。", "Three forms are enough; anything new picks one."),
     {
       more: t(
-        "1. **会被安装或依赖的东西**用 `主.次.修订`：发行版、npm 包、插件。别人要靠它判断能不能一起用。\n2. **复制进 Agent、你还能改的内容**用日期 `年.月.日.序号`：Skill、钩子包、工作台。只需要知道哪份更新。\n3. **只和自己比较的东西**用整数 1、2、3：Agent State、文件格式、通信协议。\n\n内容变了，版本号必须变；已经发布的版本号不再指向别的内容。",
-        "1. **What is installed or depended on** uses `major.minor.patch`: releases, npm packages, plugins. Others rely on it to know what works together.\n2. **What is copied into an Agent and may be edited there** uses a date, `YYYY.MM.DD.N`: Skills, hook packages, workbenches. All that matters is which copy is newer.\n3. **What is only compared with itself** uses whole numbers, 1, 2, 3: an Agent State, a file format, a wire protocol.\n\nChanged content always takes a new version, and a published version never comes to mean something else.",
+        "1. **会被安装或依赖的东西**用 `主.次.修订`：发行版、npm 包、插件。别人要靠它判断能不能一起用。\n2. **复制进 Agent、你还能改的内容**用日期 `年.月.日.序号`：Skill、钩子包、工作台。只需要知道哪份更新。\n3. **只和自己比较的东西**用整数 1、2、3：Agent State、文件格式、通信协议。\n\n内容变了，版本号必须变；已经发布的版本号不再指向别的内容。\n\n这条规则只约束新东西，现有的写法都不改。唯一不合的是默认配置：它是复制进 Agent 的内容，日期却没有序号，作为例外保留。",
+        "1. **What is installed or depended on** uses `major.minor.patch`: releases, npm packages, plugins. Others rely on it to know what works together.\n2. **What is copied into an Agent and may be edited there** uses a date, `YYYY.MM.DD.N`: Skills, hook packages, workbenches. All that matters is which copy is newer.\n3. **What is only compared with itself** uses whole numbers, 1, 2, 3: an Agent State, a file format, a wire protocol.\n\nChanged content always takes a new version, and a published version never comes to mean something else.\n\nThe rule binds new things only; no existing version changes its form. One does not fit: the default configuration is copied into an Agent, yet its date has no number. It stays as an exception.",
       ),
       code: [
         at(
@@ -847,8 +847,8 @@ const versions: MapNodeInput[] = [
     t("Agent 记着自己基于哪天的默认值。", "An Agent records the day its defaults date from."),
     {
       more: t(
-        "只写日期，没有序号；同一天的几次改动共用一个版本。默认值变了而版本没变，测试会失败。",
-        "A plain date without a number; several changes on one day share it. A test fails when the defaults change and the version does not.",
+        "这是版本标准的例外，保持原样：只写日期，没有序号，同一天的几次改动共用一个版本。默认值变了而版本没变，测试会失败。",
+        "This is the exception to the version rule, and it stays: a plain date without a number, shared by several changes on one day. A test fails when the defaults change and the version does not.",
       ),
       facts: [
         fact("value:packages/core/src/state/kernel-history.ts#KERNEL_VERSION", "当前", "Now"),
