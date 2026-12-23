@@ -10,10 +10,12 @@ export { evaluate, type Evaluated } from "./evaluate.js";
 export {
   betterOnly,
   evolutionCheckResult,
+  evolutionPart,
   evolutionSentence,
   evolutionTotal,
   evolutionVersions,
   judgedBlind,
+  whyNotSaved,
   type FloeCheckResult,
 } from "./evolution.js";
 export { elementFallback, hasFloe, toFallback, type FallbackOptions } from "./fallback.js";
