@@ -95,6 +95,23 @@ function statNow(p: string): { mtimeMs: number; size: number } | null {
   }
 }
 
+/**
+ * Writes what a reader learned back to the index, and says whether that worked. The index can be
+ * made again from the files, so a disk that takes no more must not keep anybody from reading a
+ * conversation; whoever reads next tries again.
+ */
+export function tryIndexWrite(write: () => void): boolean {
+  try {
+    write();
+    return true;
+  } catch (err) {
+    console.warn(
+      `[trace] the index was not updated: ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return false;
+  }
+}
+
 /** How long a pass runs before the event loop turns. */
 const SLICE_MS = 4;
 
@@ -263,6 +280,8 @@ export class TraceIndexService implements TraceIndex {
     // Rows this pass has written. A Session has one row per file number whatever the day, so a
     // copy in another day's directory takes it over, and what was `known` before is its no more.
     const written = new Set<string>();
+    /** The index kept an older size of a known file: the next pass compares again. */
+    let refused = false;
     for (const date of listDirs(dir)) {
       await pace.rest();
       const m = statNow(path.join(dir, date))?.mtimeMs ?? null;
@@ -282,8 +301,13 @@ export class TraceIndexService implements TraceIndex {
         const fileKey = `${sessionId}\0${fileIndex}`;
         const size = statNow(path.join(dir, date, file))?.size;
         if (size === undefined) continue; // Vanished between readdir and stat: skip; a later pass settles it.
-        if (written.has(fileKey) || known.get(fileKey)?.sizeBytes !== size) {
-          this.repo.upsertFile({ projectId, agentId, sessionId, fileIndex, date, sizeBytes: size });
+        const before = known.get(fileKey);
+        if (written.has(fileKey) || before?.sizeBytes !== size) {
+          const row = { projectId, agentId, sessionId, fileIndex, date, sizeBytes: size };
+          // Readers find a known file without its new size. One the index lacks they would miss
+          // without a word, so that refusal is an error.
+          if (before === undefined) this.repo.upsertFile(row);
+          else if (!tryIndexWrite(() => this.repo.upsertFile(row))) refused = true;
           written.add(fileKey);
         }
         known.delete(fileKey);
@@ -307,7 +331,8 @@ export class TraceIndexService implements TraceIndex {
     for (const sessionId of newSessions) {
       await this.classifySession(projectId, agentId, sessionId);
     }
-    this.seen.set(key, next);
+    if (refused) this.seen.delete(key);
+    else this.seen.set(key, next);
   }
 
   /** Head-reads the Session's earliest indexed shard and stores its facts (origin/workspace/title/model ref). */

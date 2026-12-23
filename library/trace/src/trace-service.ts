@@ -116,7 +116,7 @@ import {
   listingMarksOf,
   readRecordedSource,
 } from "@prismshadow/penguin-library-session/listing";
-import { TraceIndexService, traceFilePath } from "./trace-index.js";
+import { TraceIndexService, traceFilePath, tryIndexWrite } from "./trace-index.js";
 import { TraceLineIndex } from "./trace-line-index.js";
 import { traceMentions } from "./trace-mentions.js";
 import type { TraceLineIndexEntry } from "./trace-line-index.js";
@@ -577,7 +577,9 @@ export class TraceService implements Traces {
       if (size === null) return null;
       // A file that grew voids the window scan kept for it, as a reconcile would.
       if (size !== row.sizeBytes) {
-        this.store.updateFileSize(projectId, agentId, sessionId, row.fileIndex, size);
+        tryIndexWrite(() =>
+          this.store.updateFileSize(projectId, agentId, sessionId, row.fileIndex, size),
+        );
       }
       files.push({ path, date: row.date, index: row.fileIndex, sizeBytes: size });
     }
@@ -1066,7 +1068,7 @@ export class TraceService implements Traces {
     for (let j = 0; j <= upto; j++) {
       const file = files[j]!;
       const cached = deserializePrefix(
-        this.store.getPageStats(projectId, agentId, sessionId, file.index),
+        this.store.getPageStats(projectId, agentId, sessionId, file.index, file.sizeBytes),
       );
       if (cached !== null) {
         states.push(cached);
@@ -1080,13 +1082,15 @@ export class TraceService implements Traces {
         () => {},
         (sid) => this.aggregateChild(projectId, sid, ctx),
       );
-      this.store.setPageStats(
-        projectId,
-        agentId,
-        sessionId,
-        file.index,
-        file.sizeBytes,
-        serializePrefix(state),
+      tryIndexWrite(() =>
+        this.store.setPageStats(
+          projectId,
+          agentId,
+          sessionId,
+          file.index,
+          file.sizeBytes,
+          serializePrefix(state),
+        ),
       );
       states.push(state);
     }

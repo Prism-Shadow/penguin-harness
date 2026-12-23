@@ -929,6 +929,7 @@ export abstract class TraceIndexStore {
     agentId: string,
     sessionId: string,
     fileIndex: number,
+    sizeBytes: number,
   ): string | null;
   abstract setPageStats(
     projectId: string,

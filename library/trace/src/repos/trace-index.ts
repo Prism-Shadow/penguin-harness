@@ -112,19 +112,20 @@ export class TraceIndexRepo implements TraceIndexStore {
       .run(sizeBytes, sizeBytes, projectId, agentId, sessionId, fileIndex);
   }
 
-  /** Cached message-window prefix record of one shard (see services/message-window.ts); null = none. */
+  /** Cached message-window prefix record of one shard at its size now (see services/message-window.ts); null = none. */
   getPageStats(
     projectId: string,
     agentId: string,
     sessionId: string,
     fileIndex: number,
+    sizeBytes: number,
   ): string | null {
     const r = this.db
       .prepare(
         `SELECT page_stats FROM trace_files
-         WHERE project_id = ? AND agent_id = ? AND session_id = ? AND file_index = ?`,
+         WHERE project_id = ? AND agent_id = ? AND session_id = ? AND file_index = ? AND size_bytes = ?`,
       )
-      .get(projectId, agentId, sessionId, fileIndex);
+      .get(projectId, agentId, sessionId, fileIndex, sizeBytes);
     return r ? ((r.page_stats as string | null) ?? null) : null;
   }
 
