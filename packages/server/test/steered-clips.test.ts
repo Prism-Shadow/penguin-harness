@@ -27,6 +27,7 @@ describe("audio clips sent as steering", () => {
   let api: ReturnType<typeof apiClient>;
   let mock: MockLLM;
   let sid: string;
+  let userId: string;
   /** Lets the model's first answer end. */
   let goOn: () => void;
 
@@ -37,7 +38,9 @@ describe("audio clips sent as steering", () => {
       (n) => (n === 1 ? held : undefined),
     );
     t = await createTestApp({ titles: { maybeGenerate: () => {} } });
-    api = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+    const admin = await loginAdmin(t.app);
+    userId = admin.user.userId;
+    api = apiClient(t.app, admin.cookie);
     const model = { provider: "custom", modelId: MOCK_MODEL_ID };
     const models = await api.put(`/api/projects/${PROJECT}/models`, {
       defaultModel: model,
@@ -79,7 +82,7 @@ describe("audio clips sent as steering", () => {
   };
   const waiting = () => [
     ...t.deps.manager.pendingSteeringOf(sid),
-    ...t.deps.manager.returnedSteeringOf(sid),
+    ...t.deps.manager.returnedSteeringOf(sid, userId),
   ];
 
   it("a clip with text is saved and named, as in an ordinary message", async () => {
