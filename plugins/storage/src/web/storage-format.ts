@@ -81,6 +81,6 @@ export function widestSegments(): CategorySegment[] {
     label: S.storage.categories[category],
     value: 1,
     color: categoryColor(category),
-    display: "1000.5 MB",
+    display: "999.9 MB",
   }));
 }
