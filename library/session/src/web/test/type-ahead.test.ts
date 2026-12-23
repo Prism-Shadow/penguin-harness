@@ -16,6 +16,9 @@
  * - Given the person was not typing in home's box, or the primary pointer is a finger, nothing
  *   takes the keyboard.
  *
+ * - An Enter in the stand-in sends its words as soon as the composer can, once. Given the person
+ *   went elsewhere and comes back, the words are there once.
+ *
  * And for a conversation that was asked for:
  * - The words join the draft its composer has, at the caret. An Enter after them sends them there,
  *   once, and what follows stays in the box. With a draft that was there already nothing goes.
@@ -63,6 +66,12 @@ function type(box: HTMLTextAreaElement, value: string) {
   box.value = value;
   box.dispatchEvent(new Event("input", { bubbles: true }));
 }
+
+/** A key pressed in `box`. */
+const key = (box: HTMLElement, key: string, more: KeyboardEventInit = {}) =>
+  box.dispatchEvent(
+    new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...more }),
+  );
 
 let show: (on: boolean) => void;
 /** The composer's draft before anything is handed over, and what it sent. */
@@ -130,6 +139,35 @@ describe("typing on after a send from home", () => {
     expect(standIn()).toBeNull();
   });
 
+  it("sends what is typed after it with an Enter, once the composer can", async () => {
+    pointer(false);
+    await mount(h(Conversation));
+    const saved: string[] = [];
+    holdTyping(homeBox("and more"), SESSION, "and more", (text) => saved.push(text));
+    key(standIn()!, "Enter");
+    type(standIn()!, "and then");
+    expect(saved).toEqual(["and more\nand then"]);
+    await run(() => show(true));
+    await waitFor(() => composer().value === "and then");
+    expect(sent).toEqual(["and more"]);
+    expect(document.activeElement).toBe(composer());
+  });
+
+  it("has the words once when the person comes back to the conversation", async () => {
+    pointer(false);
+    // The composer starts with what was saved as the Session's draft: the same words.
+    draft = "and more";
+    await mount(h(Conversation));
+    holdTyping(homeBox("and more"), SESSION, "and more", () => {});
+    endTyping(() => true);
+    holdWords(SESSION);
+    expect(standIn()!.value).toBe("and more");
+    type(standIn()!, "and more!");
+    await run(() => show(true));
+    await waitFor(() => composer().value === "and more!");
+    expect(sent).toEqual([]);
+  });
+
   it("waits for a word being composed", async () => {
     pointer(false);
     await mount(h(Conversation));
@@ -194,10 +232,6 @@ describe("typing on after a send from home", () => {
 });
 
 describe("typing on for a conversation that was asked for", () => {
-  const key = (box: HTMLElement, key: string, more: KeyboardEventInit = {}) =>
-    box.dispatchEvent(
-      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...more }),
-    );
   /** The box of a page of the workspace, focused. */
   function pagesBox(id: string, shown: boolean) {
     const page = document.body.appendChild(document.createElement("div"));

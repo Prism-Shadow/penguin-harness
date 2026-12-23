@@ -18,9 +18,11 @@
  * moving the focus would cut it off: both changes wait until it is committed ({@link composed}).
  *
  * For a conversation that was asked for ({@link holdWords}) it holds the words typed on the way, and
- * the composer adds them at its caret, to the draft it may have. An Enter pressed after them sends
- * them there: the first one only, what follows stays in the box. With a draft that the person has
- * not seen yet, nothing goes: it would be sent along.
+ * the composer adds them at its caret, to the draft it may have.
+ *
+ * An Enter in either sends the words as soon as the composer can: the first one only, what follows
+ * stays in the box. With a draft that the person has not seen yet, nothing goes: it would be sent
+ * along.
  *
  * The stand-in can go once the conversation's composer is on screen, with a box that takes text
  * and focus, in the same commit that changes the page: then nothing is left between the two
@@ -76,14 +78,55 @@ export async function composed(box: HTMLTextAreaElement | null): Promise<void> {
 
 /** The stand-ins whose text no composer has taken yet, by Session. */
 const held = new Map<string, HTMLTextAreaElement>();
-/** Of those, the ones that hold words typed on the way, with what goes along with them. */
-const onTheWay = new WeakMap<HTMLTextAreaElement, { message?: string; files: File[] }>();
 
-/** Not drawn, but where `place` was: an input method opens its candidates there. */
-function standIn(sessionId: string, place: Element | null): HTMLTextAreaElement {
+/** What a stand-in holds beside its text. */
+interface Along {
+  /** What stood in it at the first Enter: the composer sends it. */
+  message?: string;
+  files: File[];
+  /** Given while the first message is sent from home: keeps the text as the Session's draft. */
+  save?: (text: string) => void;
+}
+const alongWith = new WeakMap<HTMLTextAreaElement, Along>();
+
+/** Not a word: a key of the page itself, which an empty stand-in would keep from it. */
+const PAGE_KEY = /^(Page|Arrow|Home$|End$|Tab$|Escape$)/;
+
+const allWords = (box: HTMLTextAreaElement, { message = "" }: Along) =>
+  [message, box.value].filter((text) => text !== "").join("\n");
+
+/** A stand-in for the composer of `sessionId`, not on the page yet ({@link show}). */
+function standIn(sessionId: string, save?: Along["save"]): HTMLTextAreaElement {
   const box = document.createElement("textarea");
   box.dataset.nextMessage = sessionId;
   box.tabIndex = -1;
+  const along: Along = { files: [], ...(save && { save }) };
+  alongWith.set(box, along);
+  held.set(sessionId, box);
+  followComposition(box);
+  box.addEventListener("input", () => save?.(allWords(box, along)));
+  box.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+      e.preventDefault();
+      if (e.repeat || along.message !== undefined || box.value.trim() === "") return;
+      along.message = box.value;
+      box.value = "";
+    } else if (box.value === "" && PAGE_KEY.test(e.key)) {
+      box.blur();
+    }
+  });
+  box.addEventListener("paste", (e) => {
+    const paste = e.clipboardData && readPaste(e.clipboardData);
+    if (paste?.kind !== "files") return;
+    // Their names are not words. The composer takes them as pasted there.
+    e.preventDefault();
+    along.files.push(...paste.files);
+  });
+  return box;
+}
+
+/** Puts it on the page, not drawn, but where `place` is: an input method opens its candidates there. */
+function show(box: HTMLTextAreaElement, place: HTMLTextAreaElement | null): void {
   const at = place?.getBoundingClientRect();
   Object.assign(box.style, {
     position: "fixed",
@@ -94,18 +137,16 @@ function standIn(sessionId: string, place: Element | null): HTMLTextAreaElement 
     opacity: "0",
     pointerEvents: "none",
   });
-  if (place instanceof HTMLTextAreaElement) {
+  if (place !== null) {
     const { font, padding } = getComputedStyle(place);
     Object.assign(box.style, { font, padding });
     box.placeholder = place.placeholder;
     const label = place.getAttribute("aria-label");
     if (label !== null) box.setAttribute("aria-label", label);
   }
-  followComposition(box);
   // One left behind for a conversation that never came on screen keeps its text, not its place.
   for (const left of held.values()) left.remove();
-  held.set(sessionId, box);
-  return box;
+  document.body.append(box);
 }
 
 /** Whether `page` of the workspace is the conversation `sessionId` (page-layout.ts names them). */
@@ -125,16 +166,13 @@ function isInUse(sessionId: string): boolean {
   return page === null || isPageOf(page, sessionId);
 }
 
-/** Not a word: a key of the page itself, which an empty stand-in would keep from it. */
-const PAGE_KEY = /^(Page|Arrow|Home$|End$|Tab$|Escape$)/;
-
 /**
  * Whether a stand-in has the keyboard for a conversation on its way and keeps the key `event`: a
  * letter, an Enter. The conversation need not be brought at once for it.
  */
 export function holdsKey({ key, metaKey, ctrlKey }: KeyboardEvent): boolean {
   const box = document.activeElement;
-  if (!(box instanceof HTMLTextAreaElement) || !onTheWay.has(box)) return false;
+  if (!(box instanceof HTMLTextAreaElement) || !alongWith.has(box)) return false;
   return !metaKey && !ctrlKey && !(box.value === "" && PAGE_KEY.test(key));
 }
 
@@ -147,48 +185,19 @@ export function holdWords(sessionId: string): void {
   if (window.matchMedia?.(COARSE_POINTER_QUERY).matches) return;
   for (const page of document.querySelectorAll<HTMLElement>("[data-pane]"))
     if (isPageOf(page, sessionId)) return;
-  const again = held.get(sessionId);
-  if (again?.isConnected === true) {
-    if (document.activeElement !== again && !isInUse(sessionId)) again.focus();
-    return;
-  }
   if (isInUse(sessionId)) return;
-  const box = standIn(
-    sessionId,
-    document.querySelector('[data-pane] [data-slot="composer"] textarea'),
-  );
-  // Words of an earlier time that no composer has taken: they stay in front.
-  box.value = again?.value ?? "";
-  const along: { message?: string; files: File[] } = {
-    files: (again && onTheWay.get(again)?.files) ?? [],
-  };
-  onTheWay.set(box, along);
-  box.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
-      e.preventDefault();
-      if (e.repeat || along.message !== undefined || box.value.trim() === "") return;
-      along.message = box.value;
-      box.value = "";
-    } else if (box.value === "" && PAGE_KEY.test(e.key)) {
-      box.blur();
-    }
-  });
-  box.addEventListener("paste", (e) => {
-    const paste = e.clipboardData && readPaste(e.clipboardData);
-    if (paste?.kind !== "files") return;
-    // Their names are not words. The composer takes them as pasted there.
-    e.preventDefault();
-    along.files.push(...paste.files);
-  });
-  document.body.append(box);
+  const box = held.get(sessionId) ?? standIn(sessionId);
+  if (!box.isConnected)
+    show(box, document.querySelector('[data-pane] [data-slot="composer"] textarea'));
   box.focus({ preventScroll: true });
 }
 
 /**
  * Takes the keyboard from home's box `from` for the composer of `sessionId`, with `text`, what
  * `from` holds beyond the message sent. `save` keeps the text as the Session's draft on every
- * change. Does nothing when the person is not typing in `from`, nor where the primary pointer is a
- * finger: there the on-screen keyboard closes with the page, as it does on every change of page.
+ * change; the caller has kept `text` itself. Does nothing when the person is not typing in `from`,
+ * nor where the primary pointer is a finger: there the on-screen keyboard closes with the page, as
+ * it does on every change of page.
  */
 export function holdTyping(
   from: HTMLTextAreaElement | null,
@@ -198,16 +207,11 @@ export function holdTyping(
 ): void {
   if (from === null || document.activeElement !== from) return;
   if (window.matchMedia(COARSE_POINTER_QUERY).matches) return;
-  const box = standIn(sessionId, from);
+  const box = standIn(sessionId, save);
   box.value = text;
   // `text` is the end of what `from` holds, so the caret is counted from there.
   const caret = (at: number) => Math.max(0, text.length - (from.value.length - at));
-  box.addEventListener("input", () => save(box.value));
-  box.addEventListener("keydown", (e) => {
-    // As in a composer that is still sending: Enter sends nothing and leaves the text alone.
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) e.preventDefault();
-  });
-  document.body.append(box);
+  show(box, from);
   box.focus({ preventScroll: true });
   box.setSelectionRange(caret(from.selectionStart), caret(from.selectionEnd));
 }
@@ -221,9 +225,8 @@ export function endTyping(of: (sessionId: string) => boolean): void {
   for (const [sessionId, box] of held) {
     if (!of(sessionId)) continue;
     box.remove();
-    const along = onTheWay.get(box);
-    if (along?.message === undefined) continue;
-    box.value = along.message + box.value;
+    const along = alongWith.get(box)!;
+    box.value = allWords(box, along);
     delete along.message;
   }
 }
@@ -253,19 +256,12 @@ export function useTypeAhead(
       const box = ref.current;
       if (!onScreen || box === null || held.get(sessionId) !== from) return;
       const typing = document.activeElement === from;
-      const along = onTheWay.get(from);
+      const { message, files, save } = alongWith.get(from)!;
       held.delete(sessionId);
-      if (along === undefined) {
-        const { value, selectionStart, selectionEnd } = from;
-        flushSync(() => putRef.current(value));
-        if (typing) {
-          box.focus({ preventScroll: true });
-          box.setSelectionRange(selectionStart, selectionEnd);
-        }
-        from.remove();
-        return;
-      }
-      // At the caret, as if typed there: the box may hold a draft of its own.
+      // The words join the box's own draft at the caret. What was typed at home is that draft: it
+      // takes its place.
+      if (save) flushSync(() => putRef.current(""));
+      else box.setSelectionRange(box.selectionEnd, box.selectionEnd);
       const add = (text: string, back = 0) => {
         if (text === "") return;
         const at = box.selectionStart + text.length;
@@ -276,14 +272,14 @@ export function useTypeAhead(
       };
       const { isEmpty } = draft.current;
       if (typing) box.focus({ preventScroll: true });
-      if (along.files.length > 0) {
+      if (files.length > 0) {
         const clipboardData = new DataTransfer();
-        for (const file of along.files) clipboardData.items.add(file);
+        for (const file of files) clipboardData.items.add(file);
         box.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true }));
       }
-      if (along.message !== undefined) {
-        add(along.message);
-        if (isEmpty) draft.current.send();
+      if (message !== undefined) {
+        add(message);
+        if (isEmpty || save) draft.current.send();
       }
       add(from.value, from.value.length - from.selectionEnd);
       from.remove();
