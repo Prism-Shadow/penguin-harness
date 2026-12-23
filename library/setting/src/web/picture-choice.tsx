@@ -1,7 +1,7 @@
 /**
  * A choice made by its picture: a theme, light or dark, a typeface. One radio group, so it is one
  * tab stop and the arrow keys move the choice, with a picture and a name to each option. The radio
- * itself is as large as the whole option and is not drawn; what it says is drawn by the picture's ring and
+ * itself covers the whole option and is not drawn; what it says is drawn by the picture's ring and
  * the weight of the name, so the chosen one is not told by colour alone.
  */
 import { useId, type ReactNode } from "react";
@@ -55,11 +55,11 @@ export function PictureChoice({
 }) {
   const id = useId();
   return (
-    <label className="group/choice relative flex min-w-0 flex-col items-center gap-2 text-center text-sm">
+    <label className="group/choice relative isolate flex min-w-0 flex-col items-center gap-2 text-center text-sm">
       <RadioGroupItem
         value={value}
         aria-labelledby={id}
-        className="absolute inset-0 aspect-auto size-full rounded-lg opacity-0 after:hidden"
+        className="absolute inset-0 z-raised aspect-auto size-full rounded-lg opacity-0 after:hidden"
       />
       <span
         aria-hidden
