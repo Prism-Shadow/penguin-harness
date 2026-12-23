@@ -14,3 +14,4 @@ Dialogs lost the tinted band and the line under their text. Title, text and butt
 - "Cancel" and other secondary buttons in a dialog are a soft fill without a border.
 - A long dialog still keeps its title and buttons in view. A thin line above the buttons shows while there is more to read, and only then. Buttons that don't fit on one line are stacked, the main one on top.
 - Side panels and the plugin download panel follow the same look. In the download panel each package starts with its own name, followed by its publisher in quieter text; a name that doesn't fit ends in an ellipsis and shows whole when you point at it.
+- After a failed plugin download, "Retry failed" stands out from "Close".

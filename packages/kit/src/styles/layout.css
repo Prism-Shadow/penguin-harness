@@ -788,8 +788,10 @@
 @source inline("size-auto");
 @source inline("size-full");
 @source inline("sm:block");
+@source inline("sm:data-stacked:*:mx-0!");
 @source inline("sm:data-stacked:flex-col-reverse");
 @source inline("sm:data-stacked:flex-nowrap");
+@source inline("sm:data-stacked:items-stretch!");
 @source inline("sm:flex");
 @source inline("sm:flex-row");
 @source inline("sm:flex-wrap");

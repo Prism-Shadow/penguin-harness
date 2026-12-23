@@ -69,4 +69,27 @@ describe("a footer's buttons stand on one line or are all stacked", () => {
     expect(footer.hasAttribute("data-stacked")).toBe(false)
     act(() => root.unmount())
   })
+
+  it("asks again when a label changes, which moves no size in a stack", async () => {
+    vi.stubGlobal("ResizeObserver", class {
+      static toString = () => "function ResizeObserver() { [native code] }"
+      observe() {}
+      disconnect() {}
+    })
+    const host = document.body.appendChild(document.createElement("div"))
+    const root = createRoot(host)
+    const draw = (label: string) =>
+      act(async () => root.render(<DialogFooter><button>Cancel</button><button>{label}</button></DialogFooter>))
+    await draw("Compact the whole conversation, then switch")
+    const footer = host.querySelector<HTMLElement>("[data-slot=dialog-footer]")!
+    const last = footer.lastElementChild as HTMLElement
+    Object.defineProperty(footer.firstElementChild!, "offsetHeight", { value: 32, configurable: true })
+    Object.defineProperty(last, "offsetTop", { value: 40, configurable: true })
+    await draw("Compact everything, then switch")
+    expect(footer.hasAttribute("data-stacked")).toBe(true)
+    Object.defineProperty(last, "offsetTop", { value: 0, configurable: true })
+    await draw("Save")
+    expect(footer.hasAttribute("data-stacked")).toBe(false)
+    act(() => root.unmount())
+  })
 })

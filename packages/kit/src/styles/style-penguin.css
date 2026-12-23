@@ -19,11 +19,12 @@
 
   /* The body of a dialog, sheet, drawer or panel is cut at a hairline, and only while something is
      hidden past that edge: no fade, which would lie over words (owner 2026-12-24). The two lines
-     are always laid out, so nothing moves when one shows; lib/scroll.ts says how far (0 to 1). */
+     are always laid out, so nothing moves when one shows; lib/scroll.ts says how far, from 0 to 1
+     over 96px, which is for a fade: the line takes it 50 times, so it is whole once 8px are hidden. */
   :is(.pk-dialog-body, .pk-drawer-body, .pk-sheet-body, .pk-floating-panel-body) {
     border-block: 1px solid transparent;
-    border-top-color: color-mix(in oklab, var(--border) calc(var(--_sf-t, 0) * 100%), transparent);
-    border-bottom-color: color-mix(in oklab, var(--border) calc(var(--_sf-b, 0) * 100%), transparent);
+    border-top-color: color-mix(in oklab, var(--border) calc(min(1, var(--_sf-t, 0) * 50) * 100%), transparent);
+    border-bottom-color: color-mix(in oklab, var(--border) calc(min(1, var(--_sf-b, 0) * 50) * 100%), transparent);
   }
 
   :is(.pk-alert-dialog-content, .pk-combobox-list, .pk-command-list, .pk-context-menu-content, .pk-context-menu-sub-content, .pk-dialog-content, .pk-dropdown-menu-content, .pk-dropdown-menu-sub-content, .pk-menubar-content, .pk-menubar-sub-content, .pk-sheet-content, .pk-model-selector-list) {

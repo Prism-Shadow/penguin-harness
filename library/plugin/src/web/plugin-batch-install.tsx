@@ -1249,7 +1249,6 @@ export function PluginBatchInstallModal({
                 </Button>
                 <Button
                   size="sm"
-                  variant="outline"
                   data-testid="batch-install-retry"
                   onClick={() =>
                     void runQueue(

@@ -159,7 +159,7 @@ export function CreateProjectForm({
               }}
             />
           </FieldGroup>
-          <DialogFooter className="mt-4">
+          <DialogFooter className="mt-2">
             <Button
               type="button"
               size="sm"
