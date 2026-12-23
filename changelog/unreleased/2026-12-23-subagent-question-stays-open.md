@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `session`, `server`, `docs`
+- **PR:** [#2399](https://github.com/Prism-Shadow/penguin-harness/pull/2399)
 
 [中文版](2026-12-23-subagent-question-stays-open.zh.md)
 

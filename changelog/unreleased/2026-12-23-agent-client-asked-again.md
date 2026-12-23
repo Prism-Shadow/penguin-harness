@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `amsp`, `docs`
+- **PR:** [#2399](https://github.com/Prism-Shadow/penguin-harness/pull/2399)
 
 [中文版](2026-12-23-agent-client-asked-again.zh.md)
 

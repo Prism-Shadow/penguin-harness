@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `cli`, `session`, `docs`
+- **PR:** [#2399](https://github.com/Prism-Shadow/penguin-harness/pull/2399)
 
 [English](2026-12-23-terminal-question-taken-back.md)
 

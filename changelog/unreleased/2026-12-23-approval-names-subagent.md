@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `session`, `server`, `web`, `cli`, `amsp`, `plugins`, `docs`
+- **PR:** [#2399](https://github.com/Prism-Shadow/penguin-harness/pull/2399)
 
 [中文版](2026-12-23-approval-names-subagent.zh.md)
 
