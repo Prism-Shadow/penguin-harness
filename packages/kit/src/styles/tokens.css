@@ -117,6 +117,13 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-kind-1: var(--kind-1);
+  --color-kind-2: var(--kind-2);
+  --color-kind-3: var(--kind-3);
+  --color-kind-4: var(--kind-4);
+  --color-kind-5: var(--kind-5);
+  --color-kind-6: var(--kind-6);
+  --color-kind-7: var(--kind-7);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -490,9 +497,10 @@
   --radius: 0.625rem;
 
   /* Planes, light (Fluent 2 layering): the window chrome (title bar and sidebar, the base layer)
-     is grey96; the main pane sheet (the content layer), cards and every floating surface are
-     white, told apart by shadow. A recessed area (a code well) is grey96 again. */
-  --chrome: oklch(0.97 0 0);
+     is a step darker than any fill on the page, so that the sidebar's current row can light up on
+     it; the main pane sheet (the content layer), cards and every floating surface are white, told
+     apart by shadow. A recessed area (a code well) is grey96. */
+  --chrome: oklch(0.935 0 0);
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -553,13 +561,27 @@
   /* Series colours: one cool ramp on the glacier hue (248, the focus ring's), as ui.shadcn.com
      draws its charts in one blue. Neighbouring series alternate strong and pale (chart-1 vs
      chart-2: ΔL 0.25, 2.6:1), so two stacked areas never blur into one; chart-1 is the strong
-     step, 4.8:1 on white, so a single series is readable as a line. A chart that has to tell
-     five series apart by hue passes its own colours in its ChartConfig. */
+     step, 4.8:1 on white, so a single series is readable as a line. The ramp says how much;
+     which kind is the palette below. */
   --chart-1: oklch(0.55 0.15 248);
   --chart-2: oklch(0.8 0.08 248);
   --chart-3: oklch(0.68 0.12 248);
   --chart-4: oklch(0.45 0.12 248);
   --chart-5: oklch(0.9 0.04 248);
+
+  /* Which kind: seven hues in a fixed order (blue, orange, teal, violet, olive, pink, green),
+     given to a kind once and kept. Checked with the dataviz validator on the panels of all four
+     theme packs: 3:1 at least, any two of the first six ΔE 8 apart for the red- and green-blind
+     and 16 for everyone else, so they may stand next to each other in any order; the seventh
+     only beside the sixth. No red, which is destructive; grey is for the rest and for free room.
+     A theme pack cannot change it. */
+  --kind-1: oklch(0.62 0.19 261);
+  --kind-2: oklch(0.66 0.176 41);
+  --kind-3: oklch(0.59 0.102 189);
+  --kind-4: oklch(0.515 0.2 303);
+  --kind-5: oklch(0.505 0.104 101);
+  --kind-6: oklch(0.66 0.21 340);
+  --kind-7: oklch(0.6 0.17 141);
 
   /* The sidebar is part of the window chrome: one plane with the title bar. */
   --sidebar: var(--chrome);
@@ -570,8 +592,12 @@
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: var(--accent);
+  /* The current row's light: white in some strength, so it is lighter than any ground (a pack's,
+     the window's material, a picture). Hover and pressed are parts of it (style-penguin.css). */
+  --sidebar-accent: oklch(1 0 0 / 0.9);
   --sidebar-accent-foreground: var(--accent-foreground);
+  /* Secondary text on the sidebar's ground, 4.5:1 there. */
+  --sidebar-muted-foreground: color-mix(in oklab, var(--muted-foreground) 85%, var(--foreground));
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
 
@@ -664,9 +690,17 @@
   --chart-3: oklch(0.62 0.14 248);
   --chart-4: oklch(0.86 0.07 248);
   --chart-5: oklch(0.4 0.1 248);
+  --kind-1: oklch(0.699 0.16 249);
+  --kind-2: oklch(0.62 0.15 40);
+  --kind-3: oklch(0.62 0.107 181);
+  --kind-4: oklch(0.625 0.2 294);
+  --kind-5: oklch(0.697 0.14 97);
+  --kind-6: oklch(0.69 0.2 350);
+  --kind-7: oklch(0.695 0.17 147);
 
   --sidebar: var(--chrome);
-  --sidebar-accent: var(--accent);
+  --sidebar-accent: oklch(1 0 0 / 0.14);
+  --sidebar-muted-foreground: color-mix(in oklab, var(--muted-foreground) 85%, var(--foreground));
   --sidebar-accent-foreground: var(--accent-foreground);
 
   --surface: oklch(0.191 0 0);

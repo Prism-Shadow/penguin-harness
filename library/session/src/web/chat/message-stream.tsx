@@ -73,6 +73,7 @@ import {
   stickToBottom,
 } from "./stream-follow";
 import { driftOf, lineAgain, readingLine, saveLine, type ReadingLine } from "./reading-line";
+import { useFarText } from "./use-far-text";
 import { useOwnSend } from "./own-send";
 import type { Place, StreamFollow } from "./stream-follow";
 import type { ForkTarget } from "./task-stats-line";
@@ -1522,6 +1523,10 @@ export const MessageStream = memo(function MessageStream({
     // syncJump is recreated per render; the observer only needs the stable follow object.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [follow]);
+
+  // After the observer above: it puts the view where it belongs at each width, and this then sees
+  // what is far from there.
+  useFarText(scrollRef);
 
   // The wheel is heard natively, by a listener that is not passive and never prevents the
   // default. React registers its wheel handlers as passive, and the browser then scrolls on the
