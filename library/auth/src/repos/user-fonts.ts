@@ -15,11 +15,15 @@ export class UserFontsRepo implements UserFontsStore {
   list(userId: string): StoredFont[] {
     return this.db
       .prepare(
-        `SELECT font_id AS id, name, format, weight, italic, length(bytes) AS size
+        `SELECT font_id AS id, name, format, weight, italic, variable, length(bytes) AS size
          FROM user_fonts WHERE user_id = ? ORDER BY added_at, font_id`,
       )
       .all(userId)
-      .map((row) => ({ ...(row as unknown as StoredFont), italic: row.italic === 1 }));
+      .map((row) => ({
+        ...(row as unknown as StoredFont),
+        italic: row.italic === 1,
+        variable: row.variable === 1,
+      }));
   }
 
   file(userId: string, fontId: string): { bytes: Uint8Array; format: FontFormat } | null {
@@ -32,8 +36,8 @@ export class UserFontsRepo implements UserFontsStore {
   add(userId: string, font: StoredFont, bytes: Uint8Array): void {
     this.db
       .prepare(
-        `INSERT INTO user_fonts (user_id, font_id, name, format, weight, italic, bytes, added_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, font_id) DO NOTHING`,
+        `INSERT INTO user_fonts (user_id, font_id, name, format, weight, italic, variable, bytes, added_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id, font_id) DO NOTHING`,
       )
       .run(
         userId,
@@ -42,6 +46,7 @@ export class UserFontsRepo implements UserFontsStore {
         font.format,
         font.weight,
         font.italic ? 1 : 0,
+        font.variable ? 1 : 0,
         bytes,
         new Date().toISOString(),
       );

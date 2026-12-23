@@ -21,6 +21,8 @@ export interface FontFacts {
   /** 1 to 1000; 400 when the file does not say. */
   weight: number;
   italic: boolean;
+  /** One file with every weight. */
+  variable: boolean;
   /** Its maker allows it on the device it is licensed for and nowhere else (OS/2 `fsType`). */
   restricted: boolean;
 }
@@ -70,6 +72,7 @@ export function fontFacts(tables: ReadonlyMap<string, Uint8Array>): FontFacts | 
     family: familyName(tables.get("name")),
     weight: weight >= 1 && weight <= 1000 ? weight : 400,
     italic: known && (view.getUint16(62) & 1) === 1,
+    variable: tables.has("fvar"),
     restricted: known && (view.getUint16(8) & 0xf) === 2,
   };
 }

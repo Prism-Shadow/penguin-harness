@@ -94,7 +94,13 @@ describe("an account's fonts", () => {
     const kept = await send(ann, bytes);
     expect(kept.status).toBe(201);
     const { font } = (await kept.json()) as UserFontResponse;
-    expect(font).toMatchObject({ name: "Made Up", format: "ttf", weight: 700, italic: false });
+    expect(font).toMatchObject({
+      name: "Made Up",
+      format: "ttf",
+      weight: 700,
+      italic: false,
+      variable: false,
+    });
     expect((await send(ann, bytes)).status).toBe(200);
     expect(await fontsOf(ann)).toEqual([font]);
 
@@ -146,13 +152,16 @@ describe("an account's fonts", () => {
 
   it("checks the chosen fonts as the preferences store them", async () => {
     const latin = { name: "Maple Mono NF CN", bold: "Maple Mono NF CN Bold", scale: 101.5 };
+    const variable = { name: "Inter", variable: true, scale: 100 };
     const file = { name: "霞鹜文楷", file: "A".repeat(22), scale: 100 };
     const put = (ownFonts: unknown) => ann.put("/api/me/prefs", { fontLatin: "own", ownFonts });
-    expect((await put({ latin: { ...latin, extra: 1 }, cjk: file })).status).toBe(200);
+    expect((await put({ latin: { ...latin, extra: 1 }, cjk: file, mono: variable })).status).toBe(
+      200,
+    );
     const { prefs } = (await (await ann.get("/api/me/prefs")).json()) as {
       prefs: { ownFonts: unknown };
     };
-    expect(prefs.ownFonts).toEqual({ latin, cjk: file });
+    expect(prefs.ownFonts).toEqual({ latin, cjk: file, mono: variable });
     for (const bad of [
       { name: 'x");}*{display:none}', scale: 100 },
       { name: "a\\", scale: 100 },

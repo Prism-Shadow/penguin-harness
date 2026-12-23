@@ -26,8 +26,10 @@ export interface OwnFontDto {
   name: string;
   /** The file's id; absent for an installed font. */
   file?: string;
-  /** An installed font's bold cut, by its full name. */
+  /** The bold cut: another file's id, or the installed cut's full name. */
   bold?: string;
+  /** One file with every weight. */
+  variable?: boolean;
   /** 88–114: per cent of its drawn size, so its letters stand as high as the theme's. */
   scale: number;
 }
@@ -80,7 +82,7 @@ function parseOwnFonts(raw: unknown): OwnFontsDto {
   for (const kind of OWN_FONT_KINDS) {
     const value = (raw as Record<string, unknown>)[kind];
     if (value === undefined || value === null) continue;
-    const { name, file, bold, scale } = value as Record<string, unknown>;
+    const { name, file, bold, variable, scale } = value as Record<string, unknown>;
     if (!named(name) || (bold !== undefined && !named(bold))) {
       throw badRequest(`ownFonts.${kind} must name a font in one line of at most 80 characters.`);
     }
@@ -94,6 +96,7 @@ function parseOwnFonts(raw: unknown): OwnFontsDto {
       name,
       ...(file !== undefined ? { file } : {}),
       ...(bold !== undefined ? { bold } : {}),
+      ...(variable === true ? { variable } : {}),
       scale,
     };
   }

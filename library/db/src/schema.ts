@@ -219,6 +219,7 @@ CREATE TABLE IF NOT EXISTS user_fonts ( -- user data: the font files a user brou
   format   TEXT NOT NULL,                     -- 'ttf' | 'otf' | 'woff2', by the file's first bytes
   weight   INTEGER NOT NULL,                  -- 1..1000 (OS/2 usWeightClass)
   italic   INTEGER NOT NULL,                  -- 0 | 1
+  variable INTEGER NOT NULL,                  -- 0 | 1: one file with every weight (fvar)
   added_at TEXT NOT NULL,
   bytes    BLOB NOT NULL,                     -- the file as it came (<= FONT_MAX_BYTES); last, so a list never reads past it
   PRIMARY KEY (user_id, font_id)

@@ -1142,9 +1142,9 @@ describe("a database from before the fonts' files: 2026-12-24-user-fonts", () =>
           " ('ben', 'x', '2026-12-24T00:00:00.000Z')",
       );
       db.exec(
-        "INSERT INTO user_fonts (user_id, font_id, name, format, weight, italic, added_at, bytes)" +
-          " VALUES ('ann', 'f', 'A', 'ttf', 400, 0, '2026-12-24T00:00:00.000Z', x'00')," +
-          " ('ben', 'f', 'A', 'ttf', 400, 0, '2026-12-24T00:00:00.000Z', x'00')",
+        "INSERT INTO user_fonts (user_id, font_id, name, format, weight, italic, variable, added_at, bytes)" +
+          " VALUES ('ann', 'f', 'A', 'ttf', 400, 0, 0, '2026-12-24T00:00:00.000Z', x'00')," +
+          " ('ben', 'f', 'A', 'ttf', 400, 0, 0, '2026-12-24T00:00:00.000Z', x'00')",
       );
       db.exec("DELETE FROM users WHERE user_id = 'ben'");
       expect(db.prepare("SELECT user_id FROM user_fonts").all()).toEqual([{ user_id: "ann" }]);

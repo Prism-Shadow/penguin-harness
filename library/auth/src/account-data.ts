@@ -65,6 +65,8 @@ export interface StoredFont {
   format: FontFormat;
   weight: number;
   italic: boolean;
+  /** One file with every weight. */
+  variable: boolean;
   /** The file's bytes. */
   size: number;
 }

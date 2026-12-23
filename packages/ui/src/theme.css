@@ -1102,7 +1102,20 @@
       "IBM Plex Sans Variable", var(--ui-font-cjk), ui-sans-serif, system-ui, sans-serif;
   }
   :root[data-font-latin="misans"] {
-    --ui-font-sans: "MiSans", var(--ui-font-cjk), ui-sans-serif, system-ui, sans-serif;
+    --ui-font-sans: "MiSans Latin", var(--ui-font-cjk), ui-sans-serif, system-ui, sans-serif;
+  }
+  :root[data-font-latin="own"] {
+    --ui-font-sans: "Penguin Own Latin", var(--ui-font-cjk), ui-sans-serif, system-ui, sans-serif;
+  }
+  /* What the reader's own Chinese font lacks is written in the bundled one, a slice at a time. */
+  :root[data-font-cjk="own"] {
+    --ui-font-cjk: "Penguin Own CJK", "MiSans", "PingFang SC", "Microsoft YaHei";
+  }
+  /* The one choice that reaches code: the reader's own, with the Chinese it may bring. */
+  :root[data-font-mono="own"] {
+    --ui-font-mono:
+      "Penguin Own Mono", "JetBrains Mono Variable", ui-monospace, Menlo, var(--ui-font-cjk),
+      monospace;
   }
   :root[data-font-cjk="system"] {
     --ui-font-cjk: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC";

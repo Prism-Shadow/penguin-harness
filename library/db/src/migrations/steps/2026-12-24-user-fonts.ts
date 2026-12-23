@@ -17,6 +17,7 @@ export const userFonts: Migration = {
         format   TEXT NOT NULL,
         weight   INTEGER NOT NULL,
         italic   INTEGER NOT NULL,
+        variable INTEGER NOT NULL,
         added_at TEXT NOT NULL,
         bytes    BLOB NOT NULL,
         PRIMARY KEY (user_id, font_id)

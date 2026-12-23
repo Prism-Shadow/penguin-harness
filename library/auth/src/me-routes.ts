@@ -700,6 +700,7 @@ export function meRoutes(deps: MeRouteDeps): Hono<AppEnv> {
       format: facts.format,
       weight: facts.weight,
       italic: facts.italic,
+      variable: facts.variable,
       size: bytes.length,
     };
     deps.fonts.add(userId, font, bytes);
