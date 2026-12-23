@@ -117,12 +117,20 @@ function stddev(values: readonly number[], mean: number): number {
  * come back null with a failure_code, never a partial average (PRFC-0019).
  */
 export async function evaluate(options: EvaluateOptions): Promise<EvaluationRecord> {
-  const { benchmark } = options;
   const runs = options.runs_per_case ?? 2;
   // Capture the candidate once at entry: every cell evaluates this same snapshot, so a
   // caller editing its candidate after the first run cannot mix scoring or seal a stale hash.
   const agentStateVersion = options.candidate.agent_state_version;
   const files = { ...options.candidate.files };
+  // Capture the benchmark once at entry, before any async yield, callback or digest: the id
+  // and an ordered copy of every case (id, prompt and any other field the digest hashes) are
+  // detached from the caller, so a mid-run edit to a prompt, a case id or the array cannot mix
+  // scoring under the digest sealed here. Every later read uses this snapshot, never the caller.
+  const benchmark: Benchmark = {
+    id: options.benchmark.id,
+    status: options.benchmark.status,
+    cases: options.benchmark.cases.map((c) => ({ ...c })),
+  };
   const benchmarkSha = await benchmarkContentSha256(benchmark);
   // Sealed before any cell runs: the record names the snapshot it was asked to evaluate.
   const stateSha = await stateSha256(files);

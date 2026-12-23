@@ -106,6 +106,15 @@ async def evaluate(
     # caller editing its candidate after the first run cannot mix scoring or seal a stale hash.
     agent_state_version = candidate["agent_state_version"]
     files = dict(candidate["files"])
+    # Capture the benchmark once at entry, before any callback or digest: the id and an ordered
+    # copy of every case (id, prompt and any other field the digest hashes) are detached from the
+    # caller, so a mid-run edit to a prompt, a case id or the array cannot mix scoring under the
+    # digest sealed here. Every later read uses this snapshot, never the caller.
+    benchmark = {
+        "id": benchmark["id"],
+        "status": benchmark["status"],
+        "cases": [dict(c) for c in benchmark["cases"]],
+    }
     benchmark_sha = benchmark_content_sha256(benchmark)
     base = {
         "evaluation_id": None,

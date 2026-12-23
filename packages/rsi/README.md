@@ -51,8 +51,10 @@ Design rules the package holds:
   evaluation, so that diagnostic never reaches the reflector, the bank or the next proposal;
   a complete evaluation still banks its lesson normally.
 - **References are detached at every boundary.** `evaluate` captures the candidate's version
-  and files once at entry, so editing the caller's candidate mid-run cannot mix scoring or
-  wrongly promote. The tree's `get`, `current`, `commit`, `lineage`, `best`, `evaluationOf`,
+  and files and the benchmark's id and ordered cases once at entry, before any async yield,
+  callback or digest, so editing the caller's candidate or benchmark mid-run — a prompt, a case
+  id, the benchmark id, or adding, removing or reordering cases — cannot mix scoring under the
+  sealed digest or wrongly promote. The tree's `get`, `current`, `commit`, `lineage`, `best`, `evaluationOf`,
   `toJSON` and `fromJSON` hand back deep copies (nested files, scores, metrics and tokens
   included); editing a returned, exported or restored value never reaches internal state, and
   rollback still matches the original files and score. `sample` gives each proposal its own

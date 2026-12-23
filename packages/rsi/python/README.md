@@ -30,8 +30,10 @@ read; `reflexion_loop` never reflects on a void evaluation, so the diagnostic ne
 the reflector, the bank or the next proposal. A complete evaluation still banks its lesson.
 
 The same reference-isolation guarantees hold as in the TypeScript SDK. `evaluate` captures the
-candidate's version and files once at entry, so editing the caller's candidate mid-run cannot
-mix scoring or wrongly promote. The tree's `get`, `current`, `commit`, `lineage`, `best`,
+candidate's version and files and the benchmark's id and ordered cases once at entry, before any
+callback or digest, so editing the caller's candidate or benchmark mid-run — a prompt, a case id,
+the benchmark id, or adding, removing or reordering cases — cannot mix scoring under the sealed
+digest or wrongly promote. The tree's `get`, `current`, `commit`, `lineage`, `best`,
 `evaluation_of`, `to_json` and `from_json` return deep copies (nested files, scores, metrics and
 tokens included); editing a returned, exported or restored value never reaches internal state,
 and rollback still matches the original files and score. `sample` gives each proposal its own

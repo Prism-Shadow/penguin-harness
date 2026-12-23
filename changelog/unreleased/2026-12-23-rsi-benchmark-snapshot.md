@@ -1,0 +1,11 @@
+# RSI Simple APIs: `evaluate` snapshots the benchmark at entry
+
+- **Date:** 2026-12-23
+- **Type:** fix
+- **Scope:** `rsi`
+- **PR:** [#2327](https://github.com/Prism-Shadow/penguin-harness/pull/2327)
+- **Issue:** Community [#95](https://github.com/Prism-Shadow/penguin-harness-community/issues/95)
+
+[中文版](2026-12-23-rsi-benchmark-snapshot.zh.md)
+
+Closed a benchmark reference-aliasing gap a review found in both the TypeScript and Python SDKs. `evaluate` sealed the benchmark digest at entry but kept reading the caller's live case objects, so a rollout that edited the caller's prompt mid-run could score a later run against the edited prompt under the already-sealed digest: with identical files in v1 and v2, one case whose prompt was `"0"`, two runs and concurrency 1, editing the prompt to `"100"` after the first v2 rollout gave v2 `[0, 100]` against v1 `[0, 0]` with the same recorded digest, and the gate promoted the unchanged candidate. `evaluate` now copies the benchmark id and an ordered copy of every case (id, prompt and any other field the digest hashes) once at entry, before any async yield, callback or digest, and the digest, validation, scheduling, rollouts, judging, aggregation, record generation and exception paths all read that snapshot rather than the caller's object; the rollout and judge ports still receive only a fresh `{id, prompt}` projection. The public API, valid record format, evaluation IDs and failure semantics are unchanged, and the snapshot seals the same digest as an unmodified control. Added five regression tests per SDK covering the original scenario serial and concurrent (both versions stay `[0, 0]`, the digest and case identity match the control, `update` refuses and v1 stays current), mid-run edits to the benchmark id, case ids, prompts and adding/removing/reordering cases across multiple cases, and a genuinely better candidate still promoting. The previously fixed candidate, history, proof, bank and runs-normalization boundaries are unaffected.
