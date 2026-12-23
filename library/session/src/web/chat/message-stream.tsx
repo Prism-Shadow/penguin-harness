@@ -988,7 +988,9 @@ export const MessageStream = memo(function MessageStream({
   // join above. Where that first part is shorter than the window it stands at the foot, by the
   // message box, from its first frame on: what joins above it moves nothing. It stays there when
   // nothing more comes, so a conversation that is short as a whole does not go up either.
-  const [fromFoot] = useState(older?.hasMore === true);
+  // Not asked when this mounts: the page draws it, unseen, before its messages are read.
+  const [fromFoot, setFromFoot] = useState(false);
+  if (!fromFoot && older?.hasMore === true) setFromFoot(true);
 
   /** Held refs for prepend scroll anchoring (see the layout effect below). */
   const olderRef = useRef(older);

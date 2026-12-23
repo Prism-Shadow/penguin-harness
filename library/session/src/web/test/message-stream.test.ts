@@ -538,18 +538,24 @@ describe("MessageStream older history", () => {
   };
 
   it("stands a first part that older messages join at the window's foot, and leaves it there", async () => {
-    const stream = (hasMore: boolean) =>
-      createElement(RouterStream, {
-        items: [reply],
-        version: 1,
-        ctx,
-        onAddExcerpt: () => {},
-        findRegion: "main",
-        older: { hasMore, loading: hasMore, error: null, prependedCount: 0, onLoad: () => {} },
-      });
+    const stream = (hasMore: boolean, read = true) =>
+      createElement(
+        Activity,
+        { mode: read ? "visible" : "hidden" },
+        createElement(RouterStream, {
+          items: read ? [reply] : [],
+          version: read ? 1 : 0,
+          ctx,
+          onAddExcerpt: () => {},
+          findRegion: "main",
+          older: { hasMore, loading: hasMore, error: null, prependedCount: 0, onLoad: () => {} },
+        }),
+      );
     const atFoot = () =>
       document.querySelector('[data-find-region="main"]')!.classList.contains("content-end-safe");
-    const page = await mount(stream(true));
+    // The page draws the transcript, unseen, before it is read.
+    const page = await mount(stream(false, false));
+    await page.rerender(stream(true));
     expect(atFoot()).toBe(true);
     await page.rerender(stream(false));
     expect(atFoot()).toBe(true);
