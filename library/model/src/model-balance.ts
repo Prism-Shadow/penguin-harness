@@ -7,6 +7,9 @@
  * reading in place of the vendor's own reply: an amount as a decimal string, its currency,
  * and when it was read.
  *
+ * - **Address.** A key belongs to the endpoint it was issued for, so a vendor is asked only while
+ *   the group's requests go to the vendor's own origin (scheme, host and port). A group pointed at
+ *   another address holds that address's key, and nobody is asked with it.
  * - **Readers.** One per published response shape (`ModelProviderBalance.format`), each strict
  *   about what it accepts: an answer that does not carry a number where the vendor documents
  *   one is a failure, never a zero.
@@ -23,9 +26,11 @@
  */
 import { createHash } from "node:crypto";
 import { userAgent } from "@prismshadow/penguin-core";
+import { groupKeyReaches } from "@prismshadow/penguin-core/model-connection";
 import { providerInfo } from "./model-catalog/catalog.js";
 import type { ModelProviderBalance } from "./model-catalog/catalog.js";
 import type {
+  GroupBalanceConnection,
   ModelBalanceAmount,
   ModelBalanceFailure,
   ModelBalanceReading,
@@ -158,8 +163,11 @@ interface CacheEntry {
 }
 
 export interface ModelBalanceDeps {
-  /** The group's own key, or its permitted environment fallback; never a model's own key. */
-  groupKey(projectId: string, provider: string): Promise<string | undefined>;
+  /**
+   * The group's own key, or its permitted environment fallback, never a model's own; and where
+   * the group's requests go. One read, so the two always belong together.
+   */
+  connection(projectId: string, provider: string): Promise<GroupBalanceConnection>;
   /** The same trusted origin used by Penguin Go authorization, resolved by the route owner. */
   penguinGoOrigin?: string;
   /** Replaced in tests; defaults to the global fetch at call time, which carries the proxy settings. */
@@ -187,12 +195,21 @@ export class ModelBalances {
             url: new URL("/api/me/by-key", this.deps.penguinGoOrigin ?? published.url).href,
           }
         : published;
-    const key = await this.deps.groupKey(projectId, provider);
+    const { apiKey: key, baseUrl } = await this.deps.connection(projectId, provider);
     if (key === undefined) {
       return this.failure(
         provider,
         "no_key",
         `The ${info.label} group has no API key to ask with.`,
+      );
+    }
+    // The published origin counts beside a configured Penguin Go one: both are the vendor's.
+    const own = [published.url, descriptor.url];
+    if (!own.some((url) => groupKeyReaches(url, baseUrl))) {
+      return this.failure(
+        provider,
+        "custom_base_url",
+        `The ${info.label} group's requests do not go to ${info.label}, so no balance was asked for.`,
       );
     }
     const slot = `${projectId}\u0000${provider}\u0000${descriptor.url}`;

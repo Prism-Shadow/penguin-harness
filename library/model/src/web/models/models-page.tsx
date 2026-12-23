@@ -1648,7 +1648,9 @@ export function ModelsPage() {
     const running = speedRunning === id;
     return (
       <>
-        {actions.includes("balance") && <GroupBalance projectId={projectId} provider={provider} />}
+        {actions.includes("balance") && (
+          <GroupBalance projectId={projectId} provider={provider} connection={providers[id]} />
+        )}
         {actions.includes("connect") && (
           // One control: "Not connected", which connects when pressed, or a "Connected" menu
           // (Sync models on Penguin Go, Reconnect, Disconnect); a member reads the status alone.
