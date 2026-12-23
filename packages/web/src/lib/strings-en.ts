@@ -1247,7 +1247,7 @@ export const en: Strings = {
       kept: "Added by you",
       installed: "On this device",
       list: "Read font list",
-      listInfo: "Then you can choose from the list.",
+      listInfo: "Read the list to choose from it.",
       listDenied:
         "The font list couldn't be read. Allow it in the browser's site settings, or type a font's name.",
       listNone: "This browser doesn't list fonts. Type a font's name above, or add a file.",
