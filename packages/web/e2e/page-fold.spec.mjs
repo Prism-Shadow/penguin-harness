@@ -4,7 +4,7 @@
  * - Given any page, at 1440, 1280, 1024 and 900 px, with a dock open or not, when the sidebar
  *   folds or unfolds, then in its first frame everything on the page stands where it stood: each
  *   text, icon, field and button is carried from there with the card's edge, none jumps and none
- *   is gone.
+ *   is gone; and a card on the page ends where it ended, not over the one beside it.
  * - And a fold turned back halfway goes on from what is on screen.
  * - And in a conversation everything goes to its place once: nothing goes past it and comes back.
  * - And in a conversation the message box keeps to the messages' edge in every frame.
@@ -22,7 +22,7 @@ import {
 const STILL = 1.5;
 
 function partsOfPage(STILL) {
-  /** Every text, icon and control on screen, with where it stands. */
+  /** Every text, icon, control and card on screen, with where it stands. */
   const places = () => {
     const found = new Map();
     for (const el of document.querySelectorAll('[data-slot="page-bar"] *')) {
@@ -30,14 +30,16 @@ function partsOfPage(STILL) {
       // The round button at the edge tucks itself away where it would lie over the messages.
       if (el.closest('[data-slot="floating-ball-wrapper"]') !== null) continue;
       const text = [...el.childNodes].some((node) => node.nodeType === 3 && node.data.trim());
-      if (!text && !/^(svg|img|input|button|textarea|canvas)$/i.test(el.tagName)) continue;
+      // A card is seen by its edge, which can lie over the next one while all in it stands still.
+      const card = el.matches('[data-slot="card"], [data-slot="entity-card"]');
+      if (!text && !card && !/^(svg|img|input|button|textarea|canvas)$/i.test(el.tagName)) continue;
       if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
       const range = document.createRange();
       range.selectNodeContents(el);
       const { left, top, right, bottom } = (text ? range : el).getBoundingClientRect();
       if (right - left < 2 || bottom - top < 2) continue;
       if (bottom < 0 || top > innerHeight || right < 0 || left > innerWidth) continue;
-      found.set(el, { left, top });
+      found.set(el, { left, top, ...(card && !text ? { right } : null) });
     }
     return found;
   };
@@ -77,6 +79,8 @@ function partsOfPage(STILL) {
         if (is === undefined) off.push(`${nameOf(el)} is gone`);
         else if (Math.abs(is.left - was.left) > STILL || Math.abs(is.top - was.top) > STILL)
           off.push(`${nameOf(el)} by ${(is.left - was.left) | 0}, ${(is.top - was.top) | 0}`);
+        else if (Math.abs(is.right - was.right) > STILL)
+          off.push(`the end of ${nameOf(el)} by ${(is.right - was.right) | 0}`);
       }
       return { parts: before.size, off };
     },

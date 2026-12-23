@@ -48,6 +48,9 @@ const MEASURES = '.pk-dock[data-state="open"]';
 const WORDS = '[data-slot="prompt-input-details"] > *';
 /** What draws itself anew for every width it is given, however few elements it holds. */
 const DRAWN = "iframe, canvas, .recharts-wrapper";
+/** Holds a chart at the width it was drawn for and draws it anew once: it is given its final width at
+ * once, and the card around it can be laid out on every frame. */
+const SETTLES = "[data-settled-width]";
 /** The most elements a box may hold to be laid out on every frame. */
 const SMALL = 400;
 /** How many boxes deep the ones that keep their old width may stand. */
@@ -100,6 +103,16 @@ export function snapshot(shell: HTMLElement): Snapshot {
     if (places.has(el) && el.scrollHeight - el.scrollTop - el.clientHeight <= 1)
       if (el.querySelector(HELD) === null) places.atEnd.push(el);
   return places;
+}
+
+/** Whether a box can be laid out on every frame. */
+function light(el: HTMLElement): boolean {
+  let parts = el.getElementsByTagName("*").length;
+  for (const chart of el.querySelectorAll(SETTLES)) parts -= chart.getElementsByTagName("*").length;
+  return (
+    parts <= SMALL &&
+    [...el.querySelectorAll(DRAWN)].every((drawn) => drawn.closest(SETTLES) !== null)
+  );
 }
 
 interface Move {
@@ -160,8 +173,7 @@ function compare(before: Snapshot, roots: HTMLElement[], resized: ReadonlySet<HT
         live &&
         !el.matches(DRAWN) &&
         (clips || painted(style) || style.display === "table" || el.matches(WORDS)) &&
-        el.getElementsByTagName("*").length <= SMALL &&
-        el.querySelector(DRAWN) === null
+        light(el)
       ) {
         resizes.push({ el, was, now });
         inside = false;
@@ -228,6 +240,9 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       return compare(before, roots, resized);
     };
     let found = look();
+    const charts = roots
+      .flatMap((root) => [...root.querySelectorAll<HTMLElement>(SETTLES)])
+      .map((el) => ({ el, width: `${el.getBoundingClientRect().width}px` }));
     // Again after each round: a box inside may have a width of its own, which has changed too.
     for (let round = 0; found.resizes.length > 0 && round < ROUNDS; round++) {
       const ends = found.resizes.map(({ el }) => {
@@ -263,6 +278,10 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       });
       found = look();
     }
+    // Shown as far as its card, which clips, has closed over it.
+    for (const { el, width } of charts)
+      if ([...resized].some((box) => box.contains(el)))
+        go(el, () => ({ minWidth: width, maxWidth: width, overflow: "visible" }));
     const insets = found.cutters.map((el) => getComputedStyle(el).paddingInlineStart);
     const own = found.moves.map(({ el }) => getComputedStyle(el).translate);
     found.moves.forEach(({ el, x, y }, i) => {
