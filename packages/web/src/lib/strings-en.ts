@@ -6529,6 +6529,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     empty: "No subagents in this conversation yet",
     nodeRunning: "running",
     nodeDone: "done",
+    nodeFailed: "failed",
+    nodeStopped: "stopped",
     openAsSession: "Open as a full chat",
     /** The sign that a subagent waits, where a press goes to its question. */
     showWaiting: "Show the subagent's request",

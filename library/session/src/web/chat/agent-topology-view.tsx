@@ -97,18 +97,21 @@ export function labelsShared(
   return new Set([...seen].filter(([, count]) => count > 1).map(([label]) => label));
 }
 
-/** What a node is doing, in words: waiting for the person before anything else. */
+/** What a node is doing, or how its run ended: waiting for the person before anything else. */
 export function nodeState(node: TopologyNode, waiting: number): string {
   if (waiting > 0) return sessionWorkLabel({ kind: "approvals", count: waiting });
-  return node.running ? S.subagentPanel.nodeRunning : S.subagentPanel.nodeDone;
+  if (node.running) return S.subagentPanel.nodeRunning;
+  if (node.outcome === "failed") return S.subagentPanel.nodeFailed;
+  return node.outcome === "stopped" ? S.subagentPanel.nodeStopped : S.subagentPanel.nodeDone;
 }
 
 /** The same as a mark, in one box whatever it says; its words are its neighbour's to say. */
 export function NodeMark({ node, waiting }: { node: TopologyNode; waiting: number }) {
   if (waiting > 0) return <WorkMark kind="approvals" />;
+  const ended = node.outcome === "failed" ? "error" : (node.outcome ?? "success");
   return (
     <StatusIcon
-      status={node.running ? "running" : "success"}
+      status={node.running ? "running" : ended}
       aria-hidden="true"
       className="size-3.5 shrink-0"
     />

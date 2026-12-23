@@ -204,7 +204,12 @@ export function SubagentsView({
       const candidate = graph ?? latest;
       return candidate.filter((node) => node.depth === 0 || liveStates.has(node.origin[0]!));
     }
-    const root = graph?.[0] ?? { ...latest[0]!, running: index === 0 && taskRunning };
+    // Of a turn outside the loaded transcript, only that it is over is known.
+    const root = graph?.[0] ?? {
+      ...latest[0]!,
+      running: index === 0 && taskRunning,
+      outcome: index === 0 ? latest[0]!.outcome : undefined,
+    };
     const result = [root];
     const ids = new Set(turn.map((child) => child.sessionId));
     // A stored historical turn can be wholly outside the parent's current transcript window.
