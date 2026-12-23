@@ -75,6 +75,7 @@ describe("which errors offer a report", () => {
     ["a thing that is not there", answer(404, "session_not_found"), false],
     ["a name already taken", answer(409, "agent_exists"), false],
     ["a file too large", answer(413, "file_too_large"), false],
+    ["a full disk", answer(507, "disk_full"), false],
     ["a stop the person made", Object.assign(new Error("aborted"), { name: "AbortError" }), false],
     ["nothing at all", null, false],
   ])("%s: %s", (_, err, reportable) => {

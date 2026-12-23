@@ -99,13 +99,36 @@ const AlertTitle = part("div", "pk-alert-title", "[&_a]:underline [&_a]:underlin
 const AlertDescription = part("div", "pk-alert-description", "[&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground")
 
 /**
+ * Marks the alert whose actions end in a close button, an icon button after the others or by itself,
+ * with `data-close` ("last" or "alone"): it closes the whole alert, so its place is the corner.
+ */
+function useCloseButton(actionsRef: React.RefObject<HTMLDivElement | null>) {
+  React.useLayoutEffect(() => {
+    const actions = actionsRef.current
+    const alert = actions?.parentElement
+    if (!actions || !alert) return
+    if (actions.lastElementChild?.matches('[class*="pk-button-size-icon"]'))
+      alert.dataset.close = actions.childElementCount === 1 ? "alone" : "last"
+    else delete alert.dataset.close
+  })
+  React.useLayoutEffect(() => {
+    const alert = actionsRef.current?.parentElement
+    return () => {
+      if (alert) delete alert.dataset.close
+    }
+  }, [actionsRef])
+}
+
+/**
  * The alert's own buttons, one row beside the title while that row fits half the alert and the title
  * still fits on one line beside it. Otherwise the alert gets `data-stacked` and the row moves under
- * the description, starting at the text column.
+ * the description, starting at the text column. A close button at the end of the row stays in the
+ * alert's top corner either way.
  */
 function AlertAction(allProps: React.ComponentProps<"div">) {
   const { className, ref, ...props } = allProps
   const actionsRef = React.useRef<HTMLDivElement>(null)
+  useCloseButton(actionsRef)
   useStackWhenWide(actionsRef, { title: "[data-slot=alert-title]" })
   useAncestorFlag(actionsRef, '[data-slot="alert"], [data-slot="alert-banner"]', "data-has-action")
   return (

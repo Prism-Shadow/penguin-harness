@@ -103,7 +103,7 @@ test("copying selected text writes plain text alone, from the keyboard and the m
   await page.getByRole("button", { name: "发送", exact: true }).click();
   const reply = page.getByText(SENTENCE, { exact: true });
   await expect(reply).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator("[data-slot=markdown][data-reveal] table").last()).toBeVisible();
+  await expect(page.locator("[data-slot=markdown] table").last()).toBeVisible();
 
   await expect(page.getByRole("button", { name: "复制回复" })).toBeVisible();
   // A completed work group folds its tool row away. Wait for that text to
@@ -116,7 +116,7 @@ test("copying selected text writes plain text alone, from the keyboard and the m
     selectBetween(
       page,
       { selector: "[data-slot=bubble-content]", text: "then report back" },
-      { selector: "[data-slot=markdown][data-reveal]", text: "completed" },
+      { selector: "[data-slot=markdown]", text: "completed" },
     );
   const selected = await conversation();
   expect(selected).toContain("then report back");

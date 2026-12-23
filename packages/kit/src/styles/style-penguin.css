@@ -51,7 +51,8 @@
   /* AlertAction takes its own trailing column beside the title (at most half the alert), so a long
      title wraps beside it instead of running under it; the description spans the full width below. */
   .pk-alert {
-    @apply @container/alert grid grid-cols-[minmax(0,1fr)] *:min-w-0 gap-0.5 rounded-lg border bg-card text-card-foreground px-2.5 py-2 text-left text-sm data-[has-action]:grid-cols-[minmax(0,1fr)_auto] data-[has-action]:gap-x-2 data-[has-icon]:grid-cols-[auto_minmax(0,1fr)] data-[has-icon]:data-[has-action]:grid-cols-[auto_minmax(0,1fr)_auto] data-[has-icon]:gap-x-2 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-4;
+    --alert-inset: calc(var(--spacing) * 2.5);
+    @apply @container/alert grid grid-cols-[minmax(0,1fr)] *:min-w-0 gap-0.5 rounded-lg border bg-card text-card-foreground px-(--alert-inset) py-2 text-left text-sm data-[has-action]:grid-cols-[minmax(0,1fr)_auto] data-[has-action]:gap-x-2 data-[has-icon]:grid-cols-[auto_minmax(0,1fr)] data-[has-icon]:data-[has-action]:grid-cols-[auto_minmax(0,1fr)_auto] data-[has-icon]:gap-x-2 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-4;
   }
 
   /* Every alert keeps the card surface and ink text (.pk-alert); only the icon carries the status
@@ -75,7 +76,8 @@
   /* A banner owns its row: square, a rule under it, the muted surface for every variant, its text
      in ink. Only the icon takes the status hue (DESIGN.md §Color: never a large tinted panel). */
   .pk-alert-banner {
-    @apply bg-muted rounded-none border-x-0 border-t-0 px-4 py-2;
+    --alert-inset: calc(var(--spacing) * 4);
+    @apply bg-muted rounded-none border-x-0 border-t-0 px-(--alert-inset) py-2;
   }
 
   .pk-alert-banner .pk-alert-description {
@@ -163,6 +165,47 @@
 
     .pk-alert[data-has-icon] > .pk-alert-action {
       grid-column: 2 / -1;
+    }
+
+    .pk-alert[data-close="last"] {
+      & > .pk-alert-action:not([data-one-row]) > :last-child {
+        @apply absolute top-[calc(var(--spacing)*2.5+0.5lh)] right-(--alert-inset) -translate-y-1/2;
+      }
+
+      & > .pk-alert-title,
+      & > .pk-alert-description:first-of-type {
+        padding-inline-end: calc(var(--spacing) * 9);
+      }
+    }
+  }
+
+  /* A close button (AlertAction marks the alert) closes the whole alert, so it stays in the corner,
+     level with the first line, at every width: by itself in the trailing column, and after buttons
+     that have moved under the text, out of their row (above for a narrow alert, here for the rest).
+     The half unit over the padding is what the icon lowers the first line by. */
+  .pk-alert[data-close="alone"] {
+    & > .pk-alert-action {
+      grid-area: 1 / -2 / auto / -1;
+      margin-block: calc(var(--spacing) * -0.5);
+    }
+
+    & > .pk-alert-title {
+      grid-column-end: -2;
+    }
+
+    & > .pk-alert-description:first-of-type {
+      grid-area: 1 / -3 / auto / -2;
+    }
+  }
+
+  .pk-alert[data-close="last"][data-stacked] {
+    & > .pk-alert-action:not([data-one-row]) > :last-child {
+      @apply absolute top-[calc(var(--spacing)*2.5+0.5lh)] right-(--alert-inset) -translate-y-1/2;
+    }
+
+    & > .pk-alert-title,
+    & > .pk-alert-description:first-of-type {
+      padding-inline-end: calc(var(--spacing) * 9);
     }
   }
 
@@ -563,7 +606,7 @@
 
   /* MARK: Button Group */
   .pk-button-group {
-    @apply has-[>[data-slot=button-group]]:gap-2 has-[select[aria-hidden=true]:last-child]:[&>[data-slot=select-trigger]:last-of-type]:rounded-r-lg;
+    @apply has-[>[data-slot=button-group]]:gap-2;
   }
 
   .pk-button-group-orientation-horizontal {
@@ -1351,12 +1394,14 @@
   /* A field whose own control is disabled dims its label and its text with the control, with no
      `data-disabled` on the Field. Only the field's direct control counts, so a disabled control
      deeper in (a choice card's inner field) dims its own field once and no other label. A Field
-     marked `data-disabled="true"` already dims its label and title (below). */
+     marked `data-disabled="true"` already dims its label and title (below).
+     The dimmed parts are named by class: after a `:has()`, `[data-slot=…]` makes the browser restyle
+     every element with a data-slot on the page whenever anything on it is added or removed. */
   .pk-field:not([data-disabled="true"]):has(
       > :is([data-slot="checkbox"], [data-slot="switch"], [data-slot="radio-group-item"])[data-disabled],
       > :is(input, textarea, select, button):disabled
     )
-    > :is([data-slot="field-label"], [data-slot="field-label-row"], [data-slot="field-content"]) {
+    > :is(.pk-field-label, .pk-field-title, .pk-field-label-row, .pk-field-content) {
     opacity: 0.5;
   }
 
@@ -5285,12 +5330,13 @@
     @apply min-h-8 grow flex-wrap justify-start gap-2 self-start sm:grow-0 group-data-[size=sm]/page-header:min-h-7;
   }
 
-  /* The "…" menu: the controls themselves, each a row of it, an icon button with its name. */
+  /* The "…" menu: the controls themselves, each a row of it from edge to edge, an icon button with
+     its name. A row's width and side are utilities of the control's own, hence the "!". */
   .pk-page-header-menu {
-    @apply w-auto min-w-48 gap-0.5 p-1;
+    @apply w-auto! min-w-48 gap-0.5 p-1;
 
-    > .pk-button, > div > .pk-button:only-child {
-      @apply w-full justify-start border-transparent bg-transparent bg-none px-1.5 font-normal text-popover-foreground shadow-none hover:bg-accent hover:text-accent-foreground;
+    > :is(.pk-button, .pk-select-trigger), > div > .pk-button:only-child {
+      @apply w-full! justify-start! border-transparent bg-transparent bg-none px-1.5 font-normal text-popover-foreground shadow-none hover:bg-accent hover:text-accent-foreground;
 
       &[class*="size-icon"]::after {
         content: attr(aria-label);

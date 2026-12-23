@@ -47,7 +47,7 @@
 @source inline("@md/field-group:*:w-auto");
 @source inline("@md/field-group:flex-row");
 @source inline("[&+[data-slot=item-content]]:flex-none");
-@source inline("[&::-webkit-search-cancel-button]:appearance-none");
+@source inline("[&::-webkit-search-cancel-button]:hidden");
 @source inline("[&::-webkit-search-decoration]:appearance-none");
 @source inline("[&:first-child[data-selected=true]_button]:rounded-l-(--cell-radius)");
 @source inline("[&:last-child[data-selected=true]_button]:rounded-r-(--cell-radius)");

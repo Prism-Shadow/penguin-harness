@@ -680,12 +680,14 @@ test("a reply forks from its own menu, and a selection has its own entries", asy
   }
   await words.selectText();
   await page.locator('[data-slot="bubble-content"]').last().click({ button: "right" });
+  await expect(openMenu(page).getByRole("menuitem")).toHaveCount(2);
   await page.keyboard.press("c");
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
     .toBe("message menu test");
 
   await words.click({ button: "right" });
+  await expect(openMenu(page).getByRole("menuitem")).toHaveCount(4);
   await page.keyboard.press("f");
   await expect(page).not.toHaveURL(new RegExp(ids[REPLIED]));
   await expect(page).toHaveURL(/\/chat\/session-/);

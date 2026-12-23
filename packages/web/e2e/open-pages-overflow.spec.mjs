@@ -109,7 +109,7 @@ test("many visited conversations and repeated launches use only their own sideba
   await workspace(first.id).click();
   const chat = slot(page, first.key);
   await chat.getByRole("button", { name: "Shortcuts", exact: true }).click();
-  await chat.getByRole("button", { name: "Open App Center", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Open App Center", exact: true }).click();
   await page
     .locator('[data-workspace-page="catalog"] li[data-app="system_agent/models"] > button')
     .first()
@@ -154,7 +154,7 @@ test("a hidden workbench's sidebar row restores the same frame and close ends it
   const chat = slot(page, notes.key);
   await chat.locator(composer).fill("Keep this triage note");
   await chat.getByRole("button", { name: "Shortcuts", exact: true }).click();
-  await chat.getByRole("button", { name: "Open App Center", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Open App Center", exact: true }).click();
   await page
     .getByRole("list", { name: "App Center", exact: true })
     .locator('li[data-app="penguin_support/support"] > button')

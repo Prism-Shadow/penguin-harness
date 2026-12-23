@@ -6,7 +6,8 @@ import { textOf, truncateText } from "../lib/text"
 import { cn } from "../lib/utils"
 import { part } from "../lib/part"
 
-const entityCardVariants = cva("pk-entity-card group/entity-card @container/entity-card relative flex min-w-0", {
+// `isolate`: what lies over the stretched title stays under a sticky bar the card scrolls below.
+const entityCardVariants = cva("pk-entity-card group/entity-card @container/entity-card relative isolate flex min-w-0", {
   variants: {
     orientation: {
       horizontal: "pk-entity-card-orientation-horizontal flex-row items-start",

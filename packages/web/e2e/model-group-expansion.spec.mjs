@@ -27,9 +27,7 @@ test("model groups remember manual toggles while search and import leave them al
   const key = "penguin.modelsExpandedGroups." + projects[0].projectId;
   const saved = () => page.evaluate((k) => JSON.parse(localStorage.getItem(k)), key);
   await page.goto("/models");
-  const toggles = page.locator('[data-slot="group"] button[aria-expanded]').filter({
-    has: page.locator('[data-slot="name"]'),
-  });
+  const toggles = page.locator('[data-group] [data-slot="collapsible-trigger"]');
   const deepSeek = toggles.filter({ hasText: "DeepSeek" });
   await expect(deepSeek).toBeVisible();
   await expect(toggles.and(page.locator('[aria-expanded="true"]'))).toHaveCount(0);
@@ -42,7 +40,7 @@ test("model groups remember manual toggles while search and import leave them al
   await expect(deepSeek).toHaveAttribute("aria-expanded", "true");
   expect(await saved()).toEqual(["deepseek"]);
 
-  const search = page.getByPlaceholder("Search models: id / name / provider");
+  const search = page.getByRole("searchbox", { name: "ID, name, provider" });
   await search.fill("openrouter");
   const openRouter = toggles.filter({ hasText: "OpenRouter" });
   await expect(openRouter).toHaveAttribute("aria-expanded", "true");
@@ -52,12 +50,12 @@ test("model groups remember manual toggles while search and import leave them al
 
   await page.getByRole("button", { name: /Add group$/ }).click();
   const form = page.getByRole("dialog", { name: "Add group" });
-  await form.getByPlaceholder(/^Starts with a lowercase/).fill("test-import");
-  await form.getByText("Import models", { exact: true }).click();
+  await form.getByRole("textbox", { name: "Group name" }).fill("test-import");
+  await form.getByRole("radio", { name: "Import models" }).click();
   await form
-    .getByPlaceholder("Enter a base URL")
+    .getByRole("textbox", { name: "Custom base URL" })
     .fill(`http://127.0.0.1:${provider.address().port}/v1`);
-  await form.getByPlaceholder(/endpoint.s API key/).fill("fixture");
+  await form.getByRole("textbox", { name: "API key" }).fill("fixture");
   await form.getByRole("button", { name: /^Protocol:/ }).click();
   await page.getByRole("menuitemradio", { name: /OpenAI Chat Completions/ }).click();
   await form.getByRole("button", { name: "Fetch model list" }).click();
