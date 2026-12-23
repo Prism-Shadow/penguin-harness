@@ -237,8 +237,8 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   }, [selectedSessionId, streamSessionId, taskCount, liveSpawn]);
 
   // Skills installed on the session's Agent, on its machine (candidates for the input area's
-  // skill dropdown); a switch clears them, which also clears the input area's selection.
-  const { skills: agentSkills } = useAgentSkills(
+  // skill dropdown).
+  const { skills: agentSkills, answer: agentSkillsAnswer } = useAgentSkills(
     projectId,
     selectedAgentId,
     selectedAgentMachine,
@@ -970,6 +970,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     taskCount,
     liveSpawn,
     agentSkills,
+    agentSkillsAnswer,
     agentThinkingLevel,
     setAgentThinkingLevel,
     compactionLimit,

@@ -58,6 +58,7 @@ export function createMainChatView(
     goalPlugin,
     switches,
     agentSkills,
+    agentSkillsAnswer,
     agentThinkingLevel,
     compactionLimit,
     onChangeCompactionLimit,
@@ -209,6 +210,7 @@ export function createMainChatView(
       machineId={machineForSession(selected.sessionId)}
       currentAgentId={selected.agentId}
       skills={agentSkills}
+      skillsAnswer={agentSkillsAnswer}
       {...(sessionDraft.skills && sessionDraft.skills.length > 0
         ? { initialSkills: sessionDraft.skills }
         : {})}
