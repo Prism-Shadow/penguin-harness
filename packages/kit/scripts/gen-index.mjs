@@ -30,7 +30,7 @@ const lines = [
   'export { usePresence, useSwapAnimation, fadeIn, fadeOut, holdClip, panelFadeThrough, prefersReducedMotion, timingOf } from "./lib/presence"',
   'export { moveFocusInGrid } from "./lib/grid-focus"',
   // What a host that keeps its pages in memory gives each of them: where its overlays hang.
-  'export { PageOverlays, PageOverlaysProvider, useCloseWithPage } from "./lib/page-overlays"',
+  'export { EscapeStep, PageOverlays, PageOverlaysProvider, useCloseWithPage } from "./lib/page-overlays"',
   'export { mouseInHand } from "./lib/return-focus"',
   // What `scroll-fade-x` and `scroll-fade-y` need on a scroller of a consumer's own: they measure
   // the edges the fade is drawn at. The hook where a component holds the scroller.

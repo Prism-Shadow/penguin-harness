@@ -271,6 +271,39 @@ export function closesWithPage<T>(root: T): T {
   return Closes as T
 }
 
+// What Escape takes back in a dialog before the dialog itself, the innermost last.
+type EscapeSteps = (() => void)[]
+const StepsContext = React.createContext<React.RefObject<EscapeSteps> | null>(null)
+
+// Stands beside an editor that is open inside a dialog, a sheet or a drawer: Escape runs `onEscape`,
+// from wherever the focus is in it, and leaves the dialog open. An open list or menu still goes first.
+// `back` is what opened the editor: it gets the focus as the editor goes, unless that has moved on.
+export function EscapeStep({ onEscape, back }: { onEscape: () => void; back?: () => HTMLElement | null }): null {
+  const steps = React.useContext(StepsContext)
+  const latest = React.useRef({ onEscape, back })
+  latest.current = { onEscape, back }
+  React.useLayoutEffect(() => {
+    const all = steps?.current
+    if (!all) return
+    let holder: Element | null = null
+    const step = () => {
+      holder = document.activeElement
+      latest.current.onEscape()
+    }
+    all.push(step)
+    return () => {
+      all.splice(all.indexOf(step), 1)
+      if (!holder) return
+      queueMicrotask(() => {
+        // An editor in a list's row still fades out, with the focus in it.
+        const at = document.activeElement
+        if (at === holder || at === document.body) latest.current.back?.()?.focus()
+      })
+    }
+  }, [steps])
+  return null
+}
+
 // The root of what stays with its page: a dialog, a sheet, a drawer, a panel.
 export function staysWithPage<T>(root: T): T {
   const Root = root as Part<RootProps>
@@ -382,9 +415,20 @@ export function staysWithPage<T>(root: T): T {
       </FocusContext.Provider>
     )
   }
-  function Stays(props: RootProps) {
+  function Stays({ onOpenChange, ...props }: RootProps) {
     const page = React.useContext(PageContext)
-    return page ? <StaysWithPage {...props} page={page} /> : <Root {...props} />
+    const steps = React.useRef<EscapeSteps>([])
+    const change: RootProps["onOpenChange"] = (open, details) => {
+      const step = steps.current.at(-1)
+      if (open || details.reason !== "escape-key" || !step) return onOpenChange?.(open, details)
+      details.cancel()
+      step()
+    }
+    return (
+      <StepsContext.Provider value={steps}>
+        {page ? <StaysWithPage {...props} onOpenChange={change} page={page} /> : <Root {...props} onOpenChange={change} />}
+      </StepsContext.Provider>
+    )
   }
   return Stays as T
 }

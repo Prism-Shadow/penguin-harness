@@ -10,6 +10,8 @@
  *   carries no mark.
  * - Editing a stored rule that refuses (no action stored) and applying it keeps it refusing: the
  *   new rule's default must not turn an existing refusal into a question.
+ * - Escape in an open rule takes back that rule alone, with its old value, and gives the focus to
+ *   the button that opened it. The next Escape closes the settings.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -34,9 +36,11 @@ import {
   field,
   hasButton,
   mount,
+  pressEscape,
   type,
   unmountAll,
   waitFor,
+  waitForMotion,
 } from "@prismshadow/penguin-web/test-helpers/dom";
 
 describe("command policy: adding a rule", () => {
@@ -57,7 +61,7 @@ describe("command policy: what a new rule does on a hit", () => {
     await unmountAll();
   });
 
-  async function openSecurityPage() {
+  async function openSecurityPage(onClose = vi.fn()) {
     const server = projectSettingsServer();
     await mount(
       h(
@@ -66,7 +70,7 @@ describe("command policy: what a new rule does on a hit", () => {
         h(
           ProjectProvider,
           null,
-          h(ProjectSettingsDialog, { open: true, onClose: vi.fn() }),
+          h(ProjectSettingsDialog, { open: true, onClose }),
           h(UnsavedPrompt),
         ),
       ),
@@ -137,6 +141,32 @@ describe("command policy: what a new rule does on a hit", () => {
 
     const body = server.policyPuts()[0] as { rules: unknown[] };
     expect(body.rules[0]).toEqual({ name: "no-curl", pattern: "curl", enabled: true });
+  });
+
+  it("Escape takes back the open rule, and only then closes the settings", async () => {
+    const onClose = vi.fn();
+    await openSecurityPage(onClose);
+    const edit = en.project.commandPolicyEditRuleNamed(FACTORY_RULE.name);
+    await click(button(edit));
+    await type(field(en.project.commandPolicyRuleName), "another-name");
+    await pressEscape();
+    // The row's editor fades out; the rule is back already.
+    expect(document.activeElement).toBe(button(edit));
+    await waitForMotion(() => !hasButton(en.project.commandPolicyApplyRule));
+    expect(hasButton(en.project.commandPolicyApplyRule)).toBe(false);
+    expect(hasButton(en.common.discard)).toBe(false);
+    expect(dialogText()).toContain(FACTORY_RULE.name);
+    expect(dialogText()).not.toContain("another-name");
+
+    await click(button(en.project.commandPolicyAddRule));
+    await pressEscape();
+    expect(hasButton(en.project.commandPolicyApplyRule)).toBe(false);
+    expect(document.activeElement).toBe(button(en.project.commandPolicyAddRule));
+    expect(onClose).not.toHaveBeenCalled();
+
+    await pressEscape();
+    await waitFor(() => onClose.mock.calls.length > 0);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("editing a stored refusal keeps it refusing", async () => {

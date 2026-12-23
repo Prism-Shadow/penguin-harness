@@ -76,6 +76,7 @@ import {
   DescriptionListDetails,
   DescriptionListItem,
   DescriptionListTerm,
+  EscapeStep,
   Field,
   FieldDescription,
   FieldError,
@@ -320,6 +321,7 @@ function TicketDialog({
    * waiting for names that are never coming would hold the skeleton open forever.
    */
   const [contextOrg, setContextOrg] = useState<string | null>(null);
+  const ids = useId();
   const [editing, setEditing] = useState<Editing | null>(null);
   const [summaryDraft, setSummaryDraft] = useState<SummaryDraft | null>(null);
   const [textDraft, setTextDraft] = useState("");
@@ -546,6 +548,7 @@ function TicketDialog({
       </>
     ) : (
       <Button
+        id={`${ids}-edit-${section}`}
         size="sm"
         variant="ghost"
         disabled={busy || editing !== null}
@@ -673,6 +676,14 @@ function TicketDialog({
           )}
         </SheetHeader>
 
+        {editing !== null && (
+          <EscapeStep
+            onEscape={() => {
+              if (!busy) leaveSection(() => setEditing(null));
+            }}
+            back={() => document.getElementById(`${ids}-edit-${editing}`)}
+          />
+        )}
         <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto p-4">
           {error !== null && detail === null ? (
             <ErrorLine message={error} onRetry={() => void load()} />
@@ -1101,7 +1112,12 @@ function TicketDialog({
                 {S.company.tickets.unblock}
               </Button>
             ) : (
-              <Button variant="outline" disabled={busy || editing !== null} onClick={startBlock}>
+              <Button
+                id={`${ids}-edit-block`}
+                variant="outline"
+                disabled={busy || editing !== null}
+                onClick={startBlock}
+              >
                 {S.company.tickets.block}
               </Button>
             )}

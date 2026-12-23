@@ -7,6 +7,7 @@
  * - An emptied title is named under it when the summary's Save is pressed, and nothing is sent.
  * - Leaving a section with unsaved edits asks first — its Cancel, and the dialog's close —
  *   "keep editing" keeps the text; an untouched section closes without a question.
+ * - Escape leaves the open section first, and the ticket only on the next press.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h, useEffect } from "react";
@@ -35,6 +36,7 @@ import {
   field,
   hasButton,
   mount,
+  pressEscape,
   type,
   unmountAll,
   waitFor,
@@ -197,7 +199,22 @@ describe("a ticket's sections", () => {
     await waitFor(promptOpen);
     expect(promptOpen()).toBe(true);
     await click(button(en.common.discard));
+    // Escape left the section; the ticket is still there, as it was.
+    expect(dialogs()).toHaveLength(1);
+    expect(hasButton(en.common.save)).toBe(false);
+    expect(document.body.textContent).toContain("Ship the guide");
+    await pressEscape();
+    await waitFor(() => dialogs().length === 0);
     expect(dialogs()).toEqual([]);
+  });
+
+  it("Escape in an untouched section closes the section alone", async () => {
+    await openTicket();
+    await editGoal();
+    await pressEscape();
+    expect(promptOpen()).toBe(false);
+    expect(hasButton(en.common.save)).toBe(false);
+    expect(dialogs()).toHaveLength(1);
   });
 
   it("closes an untouched section without a question", async () => {
