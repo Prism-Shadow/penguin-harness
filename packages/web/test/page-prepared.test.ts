@@ -14,6 +14,7 @@
 import { createElement as h, use, useLayoutEffect } from "react";
 import { useLocation } from "react-router";
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { holdWords } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
 import { PageSlot } from "../src/lib/page-slot";
 import { usePageWorkspace } from "../src/lib/page-workspace-context";
 import { setActiveStrings, zh } from "../src/lib/strings";
@@ -156,10 +157,15 @@ it("gives a page the keyboard back when a navigation ends where it began", async
   await run(() => router.navigate("/chat/here"));
   expect(await takesWords()).toBe(true);
 
-  // Held back by a question about unsaved words.
+  // Held back by a question about unsaved words. The row pressed for it had begun to hold what is
+  // typed; that is over, too.
   router.getBlocker("unsaved", () => true);
+  await run(() => words.focus());
+  holdWords("held");
+  expect(typedFor()).toBe("held");
   await run(() => router.navigate("/chat/held"));
   expect(router.state.location.pathname).toBe("/chat/here");
+  expect(document.activeElement).toBe(document.body);
   expect(await takesWords()).toBe(true);
   router.deleteBlocker("unsaved");
 });

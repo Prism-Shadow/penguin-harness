@@ -234,8 +234,10 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
     const session = to ? addressedSession(to) : null;
     goAhead(!to || to.key === shownKey.current ? null : { session });
     // Only the conversation that is addressed now may have the keyboard before it is there. The
-    // router also reports what is no new address.
-    if (to && to.key !== followed.current) endTyping((id) => id !== session);
+    // router also reports what is no new address. One that an unsaved form holds back ends it too.
+    const { blockers = new Map() } = router?.state ?? {};
+    const isHeldBack = [...blockers.values()].some(({ state }) => state === "blocked");
+    if (to && (to.key !== followed.current || isHeldBack)) endTyping((id) => id !== session);
     followed.current = to?.key;
     holdWhatIsTyped();
   }, [router]);
