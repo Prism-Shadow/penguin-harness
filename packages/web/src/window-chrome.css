@@ -68,8 +68,14 @@
   inherits: false;
   initial-value: 0px;
 }
-/* The own inset of a scroller that reaches back over the sidebar's place (`data-fold-reach`). */
+/* The own inset of a box that reaches back over the sidebar's place (`data-fold-reach`), and how far
+   it does: measured, for `--sidebar-width` ends at what a page or a dock holds (styles.css). */
 @property --fold-inset {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fold-back {
   syntax: "<length>";
   inherits: false;
   initial-value: 0px;
@@ -390,11 +396,11 @@
     overflow: visible;
   }
   .ui-shell [data-fold-reach] {
-    width: calc(100% + var(--sidebar-width) - var(--sidebar-width-icon));
-    margin-inline-start: calc(var(--sidebar-width-icon) - var(--sidebar-width));
-    padding-inline-start: calc(
-      var(--sidebar-width) - var(--sidebar-width-icon) + var(--fold-inset)
-    );
+    width: calc(100% + var(--fold-back));
+    /* A resizable panel caps its box inline. */
+    max-width: none !important;
+    margin-inline-start: calc(-1 * var(--fold-back));
+    padding-inline-start: calc(var(--fold-back) + var(--fold-inset));
   }
   /* Folding, a column or a bottom dock starts out past the conversation's end: it is cut there, not
      drawn through the dock beside it. */
@@ -403,6 +409,10 @@
   }
   .ui-shell[data-page-folding] [data-session-column]:dir(rtl) {
     clip-path: inset(-100vh -100vw -100vh 0);
+  }
+  /* The rule under its title goes on to that cut: the dock is not yet where the row ends. */
+  .ui-shell[data-page-folding] [data-session-column] [data-top-row]::before {
+    inset-inline-end: -100vw;
   }
   /* The dock's floating button rests at the page's end, which does not move: no glide after the
      page's new width. */
