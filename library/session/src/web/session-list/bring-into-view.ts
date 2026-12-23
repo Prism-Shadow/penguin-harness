@@ -2,7 +2,7 @@
 const FADE_REM = 2.5;
 /** What stays between a pinned heading, with the rule under it, and the row it was scrolled to. */
 const UNDER_HEAD_REM = 0.25;
-/** A folder that opens has its height by then. */
+/** A row that is not drawn by then does not come. */
 const LONGEST_MS = 1000;
 
 /**
@@ -20,9 +20,9 @@ export function leastScroll(
 
 /**
  * Scrolls the sidebar's list the least that shows a row whole, clear of the headings pinned over
- * the list's top and of the fade at its bottom. The row may take a moment to be drawn, and in a
- * folder that is opening the list follows as the folder grows. Only the list itself is scrolled:
- * `scrollIntoView` would also move what holds it, such as the phone's drawer on its way in.
+ * the list's top and of the fade at its bottom: in one step, once the row is drawn and its folder
+ * stands open. Only the list itself is scrolled: `scrollIntoView` would also move what holds it,
+ * such as the phone's drawer on its way in.
  *
  * `arriving`: the list is new, or folded away as this begins: it is seen in its place from its first
  * frame on the screen, be it this one or a later one.
@@ -40,8 +40,10 @@ export function bringIntoView(
     const list = row?.getClientRects().length
       ? row.closest<HTMLElement>('[data-slot="sidebar-content"]')
       : null;
-    if (row && list && !follow(row, list)) return;
-    if (performance.now() < until) requestAnimationFrame(step);
+    if (row && list && !isOpening(row)) return show(row, list);
+    // How long a folder takes to open is not for the clock to say: on a busy machine its first
+    // frame alone can come after a second.
+    if (list || performance.now() < until) requestAnimationFrame(step);
   };
   // Otherwise not in this frame: the rows are measuring where they stood before the change, and
   // would take the scroll for a move of their own and glide.
@@ -58,10 +60,25 @@ export function bringIntoView(
   } else step();
 }
 
-/** One step of it. Returns whether the row's folder is still opening. */
-function follow(row: HTMLElement, list: HTMLElement): boolean {
-  const group = row.closest<HTMLElement>("[data-group-key]");
-  const head = group?.querySelector<HTMLElement>("[data-session-group-head]");
+/**
+ * Whether the row's folder is on its way open. By the folder's own height: over the window's
+ * material a row's box also has an animation that runs with the scrolling and never ends.
+ */
+function isOpening(row: HTMLElement): boolean {
+  const panel = row.closest<HTMLElement>('[data-slot="collapsible-content"]');
+  if (panel === null) return false;
+  return (
+    panel.hasAttribute("data-starting-style") ||
+    (panel.getAnimations?.() ?? []).some(
+      (a) => a.playState === "running" && (a as CSSTransition).transitionProperty === "height",
+    )
+  );
+}
+
+function show(row: HTMLElement, list: HTMLElement): void {
+  const head = row
+    .closest("[data-group-key]")
+    ?.querySelector<HTMLElement>("[data-session-group-head]");
   const box = list.getBoundingClientRect();
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
   const pinned = head ? parseFloat(getComputedStyle(head).top) + head.offsetHeight : 0;
@@ -70,16 +87,9 @@ function follow(row: HTMLElement, list: HTMLElement): boolean {
     bottom: box.bottom - FADE_REM * rem,
     gap: UNDER_HEAD_REM * rem,
   });
-  if (by !== 0) {
-    list.scrollTop += by;
-    // The browser says so only with the next frame. What keeps the list's view in place as the
-    // folder grows would take the scroll for one it has to undo.
-    list.dispatchEvent(new Event("scroll"));
-  }
-  return (
-    group
-      ?.getAnimations?.({ subtree: true })
-      .some((a) => a.playState === "running" && a.effect?.getTiming().iterations !== Infinity) ===
-    true
-  );
+  if (by === 0) return;
+  list.scrollTop += by;
+  // The browser says so only with the next frame. What keeps the list's view in place would take
+  // the scroll for one it has to undo.
+  list.dispatchEvent(new Event("scroll"));
 }
