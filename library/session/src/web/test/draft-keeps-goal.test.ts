@@ -1,0 +1,101 @@
+// @vitest-environment jsdom
+/**
+ * Goal mode in New chat (body/draft-view.tsx): it is part of the draft, with its budget.
+ *
+ * - Given goal mode with a budget and nothing typed, when the page is left and opened again, then
+ *   both are there; the same without a budget, and in a draft kept in the sidebar.
+ * - When it is switched off, then it is off on the return.
+ * - When the "New chat" button starts anew with nothing typed, then it is off, as the folder is
+ *   the Project's again.
+ */
+import { act } from "react";
+import { afterEach, expect, it } from "vitest";
+import {
+  draftKey,
+  loadDraft,
+  parseDraft,
+  saveDraft,
+} from "@prismshadow/penguin-library-session/web/chat/draft-cache";
+import {
+  getDraftSession,
+  parkActiveDraft,
+} from "@prismshadow/penguin-library-session/web/chat/draft-sessions";
+import { prepareNewChatDraft } from "@prismshadow/penguin-library-session/web/chat/new-chat";
+import { S } from "@prismshadow/penguin-web/internal";
+import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
+import {
+  button,
+  click,
+  hasButton,
+  type,
+  unmountAll,
+  waitFor,
+} from "@prismshadow/penguin-web/test-helpers/dom";
+import {
+  PROJECT_ID,
+  draftWorld,
+  mountDraft,
+} from "@prismshadow/penguin-web/test-helpers/draft-world";
+
+const USER = ADMIN_ME.user.userId;
+const NEW_CHAT = draftKey(USER, PROJECT_ID);
+const stored = () => loadDraft(NEW_CHAT).goal;
+
+afterEach(async () => {
+  await unmountAll();
+  localStorage.clear();
+});
+
+/** New chat opened, in goal mode as the draft says. */
+async function open() {
+  draftWorld();
+  await mountDraft();
+  await waitFor(() => hasButton(S.chat.goalRemove));
+}
+
+it("keeps goal mode and its budget while nothing is typed", async () => {
+  saveDraft(NEW_CHAT, { goal: true });
+  await open();
+  await click(button(S.chat.goalBudgetUnlimited));
+  const field = document.querySelector<HTMLInputElement>("#goal-budget-input")!;
+  await type(field, "500k");
+  await act(async () => {
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  });
+  await waitFor(() => hasButton(S.chat.goalBudgetValue("500k")));
+  expect(stored()).toEqual({ budget: "500k" });
+
+  await unmountAll();
+  await open();
+  expect(hasButton(S.chat.goalBudgetValue("500k"))).toBe(true);
+  expect(stored()).toEqual({ budget: "500k" });
+
+  await click(button(S.chat.goalRemove));
+  expect(hasButton(S.chat.goalRemove)).toBe(false);
+  expect(stored()).toBeUndefined();
+});
+
+it("keeps goal mode without a budget", async () => {
+  saveDraft(NEW_CHAT, { goal: true });
+  await open();
+  await unmountAll();
+  expect(stored()).toBe(true);
+});
+
+it("goes to the sidebar with a written draft, and not into the next New chat", () => {
+  saveDraft(NEW_CHAT, { text: "Ship it", goal: { budget: "500k" } });
+  const id = parkActiveDraft(USER, PROJECT_ID)!;
+  expect(getDraftSession(USER, PROJECT_ID, id)?.draft.goal).toEqual({ budget: "500k" });
+  expect(stored()).toBeUndefined();
+
+  saveDraft(NEW_CHAT, { workspace: "/srv/app", goal: { budget: "500k" } });
+  prepareNewChatDraft(USER, PROJECT_ID);
+  expect(loadDraft(NEW_CHAT)).toEqual({});
+});
+
+it("reads goal mode with a budget, without one, and nothing else", () => {
+  expect(parseDraft('{"goal":{"budget":"2m"}}').goal).toEqual({ budget: "2m" });
+  expect(parseDraft('{"goal":true}').goal).toBe(true);
+  expect(parseDraft('{"goal":{"budget":5}}').goal).toBeUndefined();
+  expect(parseDraft('{"goal":null}').goal).toBeUndefined();
+});

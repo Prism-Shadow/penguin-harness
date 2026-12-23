@@ -189,6 +189,7 @@ import { useDictation } from "./voice/dictation";
 import { useClipRecording } from "./voice/clip-recording";
 import { isAudioFileName, splitAudioClips } from "./audio-clips";
 import { useDraftHeight } from "./use-draft-height";
+import type { DraftGoal } from "./draft-cache";
 
 import { PermissionSelect } from "./permission-select";
 
@@ -719,6 +720,7 @@ export function ChatInput({
   initialSkills,
   initialSteeringSkills,
   initialGoal,
+  onGoalChange,
   goalPlugin = null,
   switches,
   banner,
@@ -969,8 +971,10 @@ export function ChatInput({
   initialSkills?: string[];
   /** The subset explicitly chosen for the running task in this draft. */
   initialSteeringSkills?: string[] | undefined;
-  /** Start in goal mode (a plugin's quick start whose demo is a goal): read once on mount. */
-  initialGoal?: boolean;
+  /** Start in goal mode, with this budget (a draft's, or a plugin's quick start): read once on mount. */
+  initialGoal?: DraftGoal | undefined;
+  /** Goal mode or its budget changed; undefined: it is off. After a send it calls back too. */
+  onGoalChange?: (goal: DraftGoal | undefined) => void;
   /**
    * The goal plugin check for the Agent this composer sends to (goal-plugin-gate.ts): while the
    * goal chip is engaged and the plugin is missing, a notice above the input offers to install
@@ -1125,8 +1129,13 @@ export function ChatInput({
   // images and selected skills ride the round-1 message exactly as in a normal send: the images
   // as image input (saved to the scratchpad and named by path lines, which is all a model
   // without vision gets), the skills as a [use_skills] block. Later rounds restate the objective text alone.
-  const [goalOn, setGoalOn] = useState(initialGoal === true);
-  const [goalBudgetText, setGoalBudgetText] = useState("");
+  const [goalOn, setGoalOn] = useState(initialGoal !== undefined);
+  const [goalBudgetText, setGoalBudgetText] = useState(
+    typeof initialGoal === "object" ? initialGoal.budget : "",
+  );
+  useEffect(() => {
+    onGoalChange?.(!goalOn ? undefined : goalBudgetText === "" ? true : { budget: goalBudgetText });
+  }, [onGoalChange, goalOn, goalBudgetText]);
   const [goalBudgetOpen, setGoalBudgetOpen] = useState(false);
   const [goalBudgetDraft, setGoalBudgetDraft] = useState("");
   /** The committed budget is always valid: the popover keeps invalid edits in its local draft. */
