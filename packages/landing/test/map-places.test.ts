@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeAll, describe, expect, it } from "vitest";
 import { buildAtlas, loadContent } from "../../docs/map/src/atlas";
-import type { NodeSummary } from "../../docs/map/src/types";
+import type { Journey, NodeSummary } from "../../docs/map/src/types";
 import { standIn } from "../src/lib/map/thread";
 import { architecture } from "../src/lib/map/views/architecture";
 import { code } from "../src/lib/map/views/code";
@@ -33,10 +33,12 @@ const isArea = ({ kind }: NodeSummary) => kind === "region" || kind === "group";
 
 describe("the views of the Harness Map", () => {
   let nodes: ReadonlyMap<string, NodeSummary>;
+  let journeys: readonly Journey[];
   const drawnBy = (view: ViewId) => new Set(VIEWS[view].places(nodes));
   beforeAll(async () => {
     const content = await loadContent(path.join(REPO, "packages/docs/map/content"));
     const { atlas } = buildAtlas(REPO, content);
+    journeys = atlas.journeys;
     nodes = new Map(atlas.nodes.map((node) => [node.id, node]));
   }, 120_000);
 
@@ -62,5 +64,14 @@ describe("the views of the Harness Map", () => {
       return at === null;
     });
     expect(lost.map(({ id }) => `${id} in ${homeOf(nodes.get(id)!)}`)).toEqual([]);
+  });
+
+  it("mark a box in Architecture for every step of every example", () => {
+    const drawn = drawnBy("architecture");
+    const steps = journeys.flatMap(({ id, steps }) => steps.map(({ node }) => `${id}: ${node}`));
+    expect(steps.length).toBeGreaterThan(0);
+    expect(steps.filter((step) => standIn(nodes, drawn, step.split(": ")[1]!) === null)).toEqual(
+      [],
+    );
   });
 });
