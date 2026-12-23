@@ -26,39 +26,38 @@
  * Given a `sessionId` the ring becomes a button that discloses the panel, which answers what the
  * ring cannot: what the context is full of. The server splits the Session's newest Trace shard —
  * one shard is one complete model context — into six parts and ranks the tools whose traffic
- * occupies the most of it, and the files the file tools named; a switch above the ranking picks
+ * occupies the most of it, and the files the file tools named; the ranking's own switch picks
  * which of the two it lists. Those figures come from a character heuristic, not a tokenizer (this
  * project bundles none), so only their **shares** are used: each part is drawn as its share of
  * `now`, the measured occupancy the ring itself shows. The parts therefore always add up to the
  * figure in the panel header, and the estimate's absolute error never reaches the display; the
- * `~` on every derived value marks what is still an approximation.
+ * header's hint says which figure is measured and which are estimated.
  *
- * The bar runs to the **model window**, not to the threshold the ring uses. The two answer
- * different questions and each keeps its own scale: the ring says how close compaction is, the
- * bar says how much model there is and where inside it the trigger sits — drawn as a dashed
- * cutter at the effective threshold. Making both read the threshold cost the bar its only
- * answer, since a bar that ends on the trigger point can no longer show the room past it. The
- * header carries the ring's figures (`used / threshold`) and the bar names its own scale
- * underneath itself, so neither number has to be inferred from the other. While the panel is open
- * the server's own reading of the threshold wins over the client's: both come from the same
- * derivation, so they differ only when the Agent's config changed after this page loaded. The
- * parts subdivide the filled run; their exact shares are the legend's job, since at low
- * occupancy the run is only a few pixels wide. Hovering a segment or its legend row links the
- * two: the row lights up and the other segments fade, and clicking either pins that link until
- * it is clicked again or another part is picked — the pinned legend row carries a ring as well
- * as the wash, so it does not read as a hover that happened to stay. The stretch past the
- * cutter is hatched rather than plain: it is room the model has but compaction fires before the
- * Session can use, and it follows the pending value while the cutter is dragged.
+ * **One scale for everything**: the room up to where compaction starts, the ring's basis. The
+ * header's per cent, the bar and every per cent under it are shares of that room, so the parts
+ * add up to the header and, with the free room, to 100. (Until 12-23 the bar ran to the model's
+ * window and the list counted against what was used: a sliver of 4% under a header of 15%, beside
+ * a row of 62%.) Each part has a hue of its own (context-parts.ts) and at least MIN_PIECE_PX of
+ * the bar, so the smallest can still be found. While the panel is open the server's own reading of
+ * the threshold wins over the client's: both come from the same derivation, so they differ only
+ * when the Agent's config changed after this page loaded.
  *
- * The cutter is also the control that moves the threshold. Dragging it (or focusing it and
- * using the arrow keys) proposes a value on a 1,000-token lattice, and the release opens a
- * confirmation carrying an editable number — a gesture this coarse must not write a
- * configuration value on its own, and the dialog is also where a threshold above the window can
- * be typed deliberately. Confirming writes the Agent's `compaction.max_context_length` and it
- * applies to this conversation at once, without waiting for a compaction to rotate the context.
- * While a proposal is in flight the panel's own dismissal stands down (see `gesture` below):
- * Esc has to cancel the adjustment and then the dialog, and the dialog's overlay would
- * otherwise read as a click outside the panel.
+ * Pointing at a piece or its row links the two: the row lights up and the other pieces fade.
+ * Pressing either pins that link until it is pressed again or another part is picked — the pinned
+ * row carries a ring as well as the wash, so it does not read as a hover that happened to stay.
+ *
+ * Two rows under the bar name what it cannot show: the threshold, and the model's window. The
+ * threshold's row is also the control that moves it: a menu of round sizes, the most this model
+ * allows, and "Other…". A pick opens a confirmation carrying an editable number — a menu must not
+ * rewrite an Agent's configuration on its own, and the dialog is also where any other number, one
+ * above the window included, is typed deliberately. Confirming writes the Agent's
+ * `compaction.max_context_length` and it applies to this conversation at once, without waiting for
+ * a compaction to rotate the context. While the dialog is open the panel's own dismissal stands
+ * down: the dialog's overlay would otherwise read as a click outside the panel.
+ *
+ * Nothing moves when the figures arrive. The panel opens upwards, so a row that arrives late would
+ * push all the others up: opening waits OPEN_WAIT_MS for the answer, which is usually there by
+ * then, and a slower one finds the panel standing at a height it keeps.
  *
  * The ring and the panel are the kit's Context: a Popover, portaled so the composer's own
  * overflow cannot clip it, opening upward (the composer sits at the bottom of the page) and
@@ -72,16 +71,16 @@
  * bottom sheet) so the dialog's field and its Save button stay reachable.
  */
 import {
+  useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
   type ReactElement,
   type ReactNode,
-  type RefObject,
 } from "react";
+import { ChevronDownIcon } from "lucide-react";
 
 import type { SessionContextResponse } from "@prismshadow/penguin-server/api";
 import {
@@ -96,6 +95,13 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
   Field,
   FieldDescription,
   FieldError,
@@ -112,37 +118,42 @@ import {
   cn,
 } from "@prismshadow/penguin-kit";
 import {
-  MIN_COMPACTION_THRESHOLD,
   S,
-  THRESHOLD_STEP,
   contextFillBasis,
   failureNode,
-  formatPercent,
   getSessionContext,
   humanizeTokens,
   resolveContextWindow,
-  snapThreshold,
   thresholdCappedByWindow,
-  thresholdFraction,
-  thresholdFromPointer,
+  thresholdChoices,
 } from "@prismshadow/penguin-web/internal";
 
-import { contextComposition, type ContextPartKey } from "./context-parts";
+import {
+  CONTEXT_PART_KEYS,
+  contextComposition,
+  contextFill,
+  formatShare,
+  type ContextPartKey,
+  type ContextShare,
+} from "./context-parts";
 
-/** Smallest painted width (px) of the filled run, so a context with a few hundred tokens in it still shows a mark rather than nothing. */
-const MIN_FILL_PX = 2;
+/**
+ * The narrowest a part is drawn in the bar (px): a mark for what is under half a per cent. No
+ * wider, or a few tokens would look like a few thousand.
+ */
+const MIN_PIECE_PX = 2;
 
-/** How far (px) the compaction cutter runs past the bar top and bottom: a 9px dash inside the bar reads as a dot, an 18px one reads as dashed. */
-const MARK_OVERHANG_PX = 4;
+/** How long opening waits for the figures (ms): under what a hand notices. */
+const OPEN_WAIT_MS = 120;
 
-/** Width (px) of the cutter's pointer target, centred on its 1px line: a line is not something a pointer can be asked to hit. */
-const CUTTER_HIT_PX = 14;
+/** How many rows a ranking has at most. */
+const RANKING_ROWS = 5;
 
-/** Pointer travel (px) before a press on the cutter counts as a drag. */
-const DRAG_SLOP_PX = 3;
+/** A list row of the panel: it bleeds into the panel's padding, so its text stands on the title's x. */
+const ROW = "-mx-1.5 flex items-center gap-2 rounded-sm px-1.5 py-1 tabular-nums";
 
-/** What Shift multiplies the arrow-key step by, so a 1M window is crossable without holding a key down. */
-const ARROW_MULTIPLIER = 10;
+/** The fill of what no part has taken: the end of the bar, and its row's swatch. */
+const FREE_FILL = "bg-foreground/12";
 
 type PanelState =
   | { status: "loading" }
@@ -190,47 +201,31 @@ export function ContextGauge({
   /**
    * Writes a new `compaction.max_context_length` to the Agent and re-reads the config this
    * gauge was given, rejecting when the write failed (the caller reports it). Its absence
-   * leaves the cutter a readout: a composer with no Agent config to write back to must not
-   * offer to change one.
+   * leaves the threshold's row a readout: a composer with no Agent config to write back to must
+   * not offer to change one.
    */
   onChangeCompactionLimit?: (maxContextLength: number) => Promise<void>;
 }) {
   const basis = contextFillBasis(compactionLimit, win);
-  const windowTokens = resolveContextWindow(win);
   const pct = unknown ? 0 : Math.min(1, now / basis);
-  const [open, setOpen] = useState(false);
-  // The threshold gesture, held here rather than inside the panel because the panel's own
-  // dismissal has to stand down while one is in flight: an Esc meant for the adjustment (or for
-  // the dialog above it) would otherwise close the panel too, and the dialog's overlay is an
-  // outside press as far as the panel is concerned.
-  const [pendingThreshold, setPendingThreshold] = useState<number | null>(null);
-  const [proposal, setProposal] = useState<number | null>(null);
+  const { open, setOpen, state, reload } = useComposition(sessionId);
+  // The threshold being confirmed, held here rather than inside the panel because the panel's own
+  // dismissal has to stand down while the dialog above it is open.
+  const [proposal, setProposal] = useState<{ from: number; to: number } | null>(null);
   const [savingThreshold, setSavingThreshold] = useState(false);
-  // Bumped after a successful write: the panel's data is a snapshot from when it opened, and
-  // its `compactionThreshold` would otherwise keep overriding the fresher value the config
-  // refetch just produced.
-  const [reloadTick, setReloadTick] = useState(0);
-  const gesture = pendingThreshold !== null || proposal !== null;
-  // A gesture must not outlive the panel it was made in: an adjustment left pending would keep
-  // the panel's own dismissal suspended for as long as this composer is mounted. The cutter's
-  // blur cannot do this — closing the panel unmounts it rather than blurring it.
   const onOpenChange = (next: boolean): void => {
-    if (!next && gesture) return;
+    if (!next && proposal !== null) return;
     setOpen(next);
-    if (!next) setPendingThreshold(null);
   };
-  // What the cutter stands on: the effective threshold, and nothing at all when compaction is
-  // off (no trigger point to draw) or no Agent config reached this composer. A threshold the
-  // window cannot reach still draws — pinned to the right edge by `thresholdFraction` — because
-  // the cutter is how such a threshold gets lowered.
-  const cutAt = compactionLimit !== undefined && compactionLimit > 0 ? basis : null;
   const confirmThreshold = async (tokens: number): Promise<void> => {
     if (!onChangeCompactionLimit) return;
     setSavingThreshold(true);
     try {
       await onChangeCompactionLimit(tokens);
       setProposal(null);
-      setReloadTick((n) => n + 1);
+      // The panel's data is a snapshot from when it opened, and its `compactionThreshold` would
+      // otherwise keep overriding the fresher value the config refetch just produced.
+      reload();
     } catch {
       // Reported by the caller; the dialog stays open on its edited value.
     } finally {
@@ -275,28 +270,28 @@ export function ContextGauge({
         <ContextContent
           align="start"
           aria-label={S.chat.contextComposition}
-          className="max-h-[70vh] w-[300px] max-w-[calc(100vw-2rem)] overflow-y-auto p-3 text-xs"
+          className="max-h-[70vh] w-[19rem] max-w-[calc(100vw-2rem)] overflow-y-auto p-3 text-xs"
         >
           <ContextPanel
-            sessionId={sessionId}
+            state={state}
             now={now}
             fallbackBasis={basis}
-            windowTokens={windowTokens}
+            contextWindow={win}
             unknown={unknown}
-            cutAt={cutAt}
-            reloadTick={reloadTick}
-            editable={onChangeCompactionLimit !== undefined}
-            pendingThreshold={pendingThreshold}
-            onPendingThreshold={setPendingThreshold}
-            onProposeThreshold={(tokens) => setProposal(tokens)}
+            compactionLimit={compactionLimit}
+            onProposeThreshold={
+              onChangeCompactionLimit !== undefined && compactionLimit !== undefined
+                ? (from, to) => setProposal({ from, to })
+                : undefined
+            }
           />
         </ContextContent>
       </Context>
       {proposal !== null && (
         <ThresholdDialog
           agentName={agentName ?? ""}
-          current={cutAt ?? basis}
-          proposed={proposal}
+          current={proposal.from}
+          proposed={proposal.to}
           contextWindow={win}
           busy={savingThreshold}
           onClose={() => setProposal(null)}
@@ -306,49 +301,95 @@ export function ContextGauge({
     </>
   );
 }
+
+/**
+ * The panel's figures and whether it is open. A snapshot taken when it opens, not a live counter:
+ * the endpoint re-reads a whole Trace shard, so polling it through a streaming run is not free,
+ * and neither is reading it for a passing pointer. Opening asks first and shows the panel with the
+ * answer, or after OPEN_WAIT_MS without it.
+ */
+function useComposition(sessionId: string | undefined) {
+  const [open, setOpenNow] = useState(false);
+  const [state, setState] = useState<PanelState>({ status: "loading" });
+  /** The newest read; an older one that answers late is dropped. */
+  const readRef = useRef(0);
+  const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  const read = useCallback(
+    (then?: () => void) => {
+      if (sessionId === undefined) return;
+      const mine = ++readRef.current;
+      getSessionContext(sessionId)
+        .then(
+          (data): PanelState => ({ status: "ready", data }),
+          (err: unknown): PanelState => ({
+            status: "failed",
+            failure: failureNode(err, {
+              text: S.chat.contextBreakdownFailed,
+              what: "the context composition could not be read",
+            }),
+          }),
+        )
+        .then((next) => {
+          if (mine !== readRef.current) return;
+          setState(next);
+          then?.();
+        });
+    },
+    [sessionId],
+  );
+  const setOpen = useCallback(
+    (next: boolean) => {
+      clearTimeout(timerRef.current);
+      if (!next) {
+        readRef.current += 1;
+        setOpenNow(false);
+        return;
+      }
+      setState({ status: "loading" });
+      const show = () => {
+        clearTimeout(timerRef.current);
+        setOpenNow(true);
+      };
+      read(show);
+      timerRef.current = setTimeout(show, OPEN_WAIT_MS);
+    },
+    [read],
+  );
+  // Another conversation's figures never show under this one's ring.
+  useEffect(() => () => setOpen(false), [setOpen]);
+  const reload = useCallback(() => read(), [read]);
+  return { open, setOpen, state, reload };
+}
+
 function ContextPanel({
-  sessionId,
+  state,
   now,
   fallbackBasis,
-  windowTokens,
+  contextWindow,
   unknown,
-  cutAt,
-  reloadTick,
-  editable,
-  pendingThreshold,
-  onPendingThreshold,
+  compactionLimit,
   onProposeThreshold,
 }: {
-  sessionId: string;
+  state: PanelState;
   now: number;
   /** The ring's own basis, shown until the server's reading of the threshold arrives. */
   fallbackBasis: number;
-  /** The model's resolved context window: the bar's scale, and named beside the ratio when it is larger than the basis. */
-  windowTokens: number;
+  /** The model's context window as configured, if it is. */
+  contextWindow: number | undefined;
   unknown: boolean;
-  /** The client's reading of the effective compaction threshold, or null when there is no cutter to draw. */
-  cutAt: number | null;
-  /** Changes when a threshold write lands, re-running the fetch so the snapshot below stops being older than the config. */
-  reloadTick: number;
-  /** Whether the cutter accepts a gesture at all. */
-  editable: boolean;
-  /** The value the cutter is being dragged (or arrowed) to, held by the gauge above. */
-  pendingThreshold: number | null;
-  onPendingThreshold: (tokens: number | null) => void;
-  onProposeThreshold: (tokens: number) => void;
+  /** The Agent's configured threshold: zero or less is "off", undefined is "not known here". */
+  compactionLimit: number | undefined;
+  /** Opens the confirmation; left out where the threshold cannot be written. */
+  onProposeThreshold: ((from: number, to: number) => void) | undefined;
 }) {
-  // A snapshot taken when the panel opens (it only mounts while open), not a live counter: the
-  // endpoint re-reads a whole Trace shard, so polling it through a streaming run is not free.
-  // The figures in the header above stay live — they come from the ring's own props — so what
-  // holds still is the composition breakdown, for as long as the panel is left open.
-  const [state, setState] = useState<PanelState>({ status: "loading" });
   // Row id under the pointer — a part key, or `tool:<name>` / `file:<path>` for the ranking
   // below. One piece of state for both lists, so a hovered ranking row cannot also dim the bar
-  // it has no segment in.
+  // it has no piece in.
   const [hovered, setHovered] = useState<string | null>(null);
-  // A click pins a part's highlight — the segment and its legend row together — until the
-  // same part is clicked again or another one is picked, so a reader can hold a highlight
-  // while moving the pointer elsewhere; a hover still wins while it lasts.
+  // A click pins a part's highlight — the piece and its row together — until the same part is
+  // clicked again or another one is picked, so a reader can hold a highlight while moving the
+  // pointer elsewhere; a hover still wins while it lasts.
   const [pinned, setPinned] = useState<string | null>(null);
   const togglePinned = (key: string): void =>
     setPinned((current) => (current === key ? null : key));
@@ -358,225 +399,163 @@ function ContextPanel({
     lastRankingView = view;
     setRanking(view);
   };
-  useEffect(() => {
-    let cancelled = false;
-    setState({ status: "loading" });
-    getSessionContext(sessionId).then(
-      (data) => {
-        if (!cancelled) setState({ status: "ready", data });
-      },
-      (err: unknown) => {
-        if (!cancelled) {
-          setState({
-            status: "failed",
-            failure: failureNode(err, {
-              text: S.chat.contextBreakdownFailed,
-              what: "the context composition could not be read",
-            }),
-          });
-        }
-      },
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [sessionId, reloadTick]);
+  // Opened before the figures were there: the panel keeps the height it has now, whatever they
+  // turn out to need, because its foot stands still and every row above would move.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [early] = useState(state.status === "loading");
+  const [height, setHeight] = useState<number>();
+  useLayoutEffect(() => {
+    if (early) setHeight(rootRef.current?.offsetHeight);
+  }, [early]);
 
   const data = state.status === "ready" ? state.data : null;
   // The server re-reads the Agent's config from disk when the panel opens, so its threshold is
   // the fresher of the two; the client's is the same derivation over the config this page
-  // loaded with. Null means no threshold is in force (compaction off), and then the ring's own
-  // fallback — the window — is what both the header and the bar are drawn against.
+  // loaded with. Null means no threshold is in force (compaction off, or past the window), and
+  // then the ring's own fallback is what everything is drawn against.
   const basis = data?.compactionThreshold ?? fallbackBasis;
-  const pct = Math.min(1, now / basis);
-  // The bar's own scale is the window, so its filled run is a different ratio from the header's.
-  const fill = Math.min(1, now / windowTokens);
-  // The server re-read the config when the panel opened, so its threshold is the fresher of the
-  // two — but it reports null both for "compaction off" and for "at or past the window", and the
-  // second of those still needs a cutter (pinned to the right edge) to lower it with. The
-  // client's value settles that case, and a write bumps `reloadTick` so this can never be the
-  // stale one.
-  const threshold = data?.compactionThreshold ?? cutAt;
-  const barRef = useRef<HTMLDivElement>(null);
+  const off = compactionLimit !== undefined && compactionLimit <= 0 && !data?.compactionThreshold;
+  const known = compactionLimit !== undefined || data?.compactionThreshold != null;
   // `contextClosed` is the server seeing what `unknown` reports from the stream: a completed
   // compaction, and no measurement of the new context yet. Both say the occupancy is unknown
   // rather than zero, so both render `—` instead of describing a context that no longer exists.
   const unmeasured = unknown || data?.contextClosed === true;
-  const composition = data === null ? null : contextComposition(data, now);
-  const litPart = composition?.parts.some((p) => p.key === lit) ? lit : null;
-  // The room past the compaction threshold, as a fraction of the bar: hatched below the fills
-  // so it reads as room the model has but compaction fires before the Session can use —
-  // distinct from the plain free run left of the cutter — and it follows the pending value
-  // while the cutter is dragged.
-  const shownThreshold = pendingThreshold ?? threshold;
-  const beyondFraction =
-    shownThreshold === null ? null : thresholdFraction(shownThreshold, windowTokens);
+  const loading = state.status === "loading";
+  const composition = data === null ? null : contextComposition(data, now, basis);
+
+  // While the figures are on their way the list stands there with its names, and the bar shows
+  // the one thing already known: how much is taken.
+  const rows: { key: string; label: string; fill: string; share: ContextShare | null }[] = [
+    ...CONTEXT_PART_KEYS.map((key) => {
+      const part = composition?.parts.find((p) => p.key === key);
+      return {
+        key,
+        label: PART_LABELS[key](),
+        fill: part?.color ?? "bg-muted-foreground/40",
+        share: part ?? null,
+      };
+    }),
+    { key: "free", label: S.chat.contextFree, fill: FREE_FILL, share: composition?.free ?? null },
+  ];
+  const pieces = loading
+    ? [
+        { key: "used", fill: "bg-muted-foreground/40", tokens: now },
+        { key: "rest", fill: FREE_FILL, tokens: Math.max(0, basis - now) },
+      ]
+    : rows.map((r) => ({ key: r.key, fill: r.fill, tokens: r.share?.tokens ?? 0 }));
+  const litPiece = pieces.some((p) => p.key === lit && p.tokens > 0) ? lit : null;
 
   return (
-    <>
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="flex items-baseline gap-1.5">
-          <span className="text-muted-foreground">{S.chat.contextUsage}</span>
-          <span className="text-sm font-semibold">{unmeasured ? "—" : formatPercent(pct)}</span>
-        </span>
-        <span className="text-muted-foreground tabular-nums">
+    <div ref={rootRef} style={{ minHeight: height }}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <Hint text={S.chat.contextEstimateHint}>
+          <span className="flex items-baseline gap-1.5">
+            <span className="text-muted-foreground">{S.chat.contextUsage}</span>
+            <span className="text-sm font-semibold tabular-nums">
+              {unmeasured ? "—" : formatShare({ tokens: now, percent: contextFill(now, basis) })}
+            </span>
+          </span>
+        </Hint>
+        <span className="whitespace-nowrap text-muted-foreground tabular-nums">
           {unmeasured ? "—" : humanizeTokens(now)} / {humanizeTokens(basis)}
         </span>
       </div>
 
+      {/* Decorative: the list below carries every figure and is where the keyboard reaches a part,
+          so the bar is hidden from assistive tech and stays mouse-only. */}
+      {!unmeasured && (loading || composition !== null) && (
+        <div aria-hidden className="mt-2 flex h-2 gap-px">
+          {pieces.map((p) =>
+            p.tokens > 0 ? (
+              // ui-allow clickable-box: a shortcut for the mouse; the legend's row below is the button
+              <span
+                key={p.key}
+                onMouseEnter={() => setHovered(p.key)}
+                onMouseLeave={() => setHovered(null)}
+                onClick={() => togglePinned(p.key)}
+                style={{ flex: `${p.tokens} 0 0px`, minWidth: MIN_PIECE_PX }}
+                className={cn(
+                  "rounded-xs transition-opacity",
+                  p.fill,
+                  litPiece !== null && litPiece !== p.key && "opacity-25",
+                )}
+              />
+            ) : null,
+          )}
+        </div>
+      )}
+
+      <dl className="mt-2">
+        <div className="flex min-h-6 items-center justify-between gap-3">
+          <dt className="text-muted-foreground">{S.chat.contextThreshold}</dt>
+          {/* The menu's arrow ends on the figures' edge; its wash hangs over by the padding. */}
+          <dd className={cn("tabular-nums", !off && onProposeThreshold && "-me-2")}>
+            {off ? (
+              S.chat.contextThresholdOff
+            ) : onProposeThreshold !== undefined ? (
+              <ThresholdMenu
+                inForce={basis}
+                contextWindow={contextWindow}
+                onPropose={(to) => onProposeThreshold(basis, to)}
+              />
+            ) : known ? (
+              humanizeTokens(basis)
+            ) : (
+              "—"
+            )}
+          </dd>
+        </div>
+        <div className="flex min-h-6 items-center justify-between gap-3">
+          <dt className="text-muted-foreground">{S.chat.contextWindow}</dt>
+          <dd className="tabular-nums">{humanizeTokens(resolveContextWindow(contextWindow))}</dd>
+        </div>
+      </dl>
+
       {unmeasured ? (
         <p className="mt-2 leading-relaxed text-muted-foreground">{S.chat.contextUnknownHint}</p>
-      ) : state.status === "loading" ? (
-        <p className="mt-2 text-muted-foreground">{S.common.loading}</p>
       ) : state.status === "failed" ? (
         <p className="mt-2 text-muted-foreground">{state.failure}</p>
-      ) : composition === null ? (
+      ) : !loading && composition === null ? (
         <p className="mt-2 text-muted-foreground">{S.chat.contextBreakdownEmpty}</p>
       ) : (
         <>
-          {/* The bar's scale is the model window: the filled run is the occupancy, the rest is
-              the room the model still has, and the dashed cutter is where compaction fires.
-              Squared off, and with no gaps between the fills — the bar carries an absolute
-              position scale, so a surface gap would push every fill after it off the coordinate
-              the cutter is drawn on. The track is decorative (the legend below carries every
-              figure, which is why it is hidden from assistive tech and offers hover rather than
-              focus); the cutter beside it is not, and it is a focusable control, which is why
-              `aria-hidden` sits on the track alone and never on the box that holds both. */}
-          <div
-            ref={barRef}
-            className="relative mt-2 h-2"
-            style={{ marginBottom: MARK_OVERHANG_PX }}
-          >
-            <div aria-hidden className="absolute inset-0 bg-muted">
-              {beyondFraction !== null && beyondFraction < 1 && (
-                <Hint text={S.chat.contextBeyondThreshold}>
-                  <div
-                    className="context-hatch absolute inset-y-0 right-0"
-                    style={{ left: `${beyondFraction * 100}%` }}
-                  />
-                </Hint>
-              )}
-              <div
-                className="absolute inset-y-0 left-0 flex overflow-hidden"
-                style={{ width: `${fill * 100}%`, minWidth: now > 0 ? MIN_FILL_PX : 0 }}
-              >
-                {composition.parts.map((p) =>
-                  p.tokens > 0 ? (
-                    <Hint
-                      key={p.key}
-                      text={`${PART_LABELS[p.key]()} ~${humanizeTokens(p.tokens)} · ${p.percent}%`}
-                    >
-                      {/* ui-allow clickable-box: a shortcut for the mouse; the legend's row below is the button */}
-                      <span
-                        onMouseEnter={() => setHovered(p.key)}
-                        onMouseLeave={() => setHovered(null)}
-                        onClick={() => togglePinned(p.key)}
-                        style={{ flexGrow: p.tokens, flexBasis: 0 }}
-                        className={cn(
-                          "h-full cursor-default transition-opacity",
-                          p.color,
-                          litPart !== null && litPart !== p.key && "opacity-25",
-                        )}
-                      />
-                    </Hint>
-                  ) : null,
-                )}
-              </div>
-            </div>
-            {threshold !== null && (
-              <ThresholdCutter
-                barRef={barRef}
-                threshold={threshold}
-                windowTokens={windowTokens}
-                editable={editable}
-                pending={pendingThreshold}
-                onPending={onPendingThreshold}
-                onPropose={onProposeThreshold}
-              />
-            )}
-          </div>
-          {/* The bar's scale, spelled out: the header's ratio is measured against the compaction
-              threshold, so without this the number the bar actually runs to appears nowhere. It
-              fades out — not away, so nothing shifts — while a threshold gesture is running,
-              because the cutter's pending value hangs into exactly this row. */}
-          <p
-            className={cn(
-              "mt-1 text-right text-muted-foreground tabular-nums transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
-              pendingThreshold !== null && "opacity-0",
-            )}
-          >
-            {S.chat.contextWindowIs(humanizeTokens(windowTokens))}
-          </p>
-
-          {/* The bar's segments sit inside its aria-hidden track and stay mouse-only, so this
-              legend is the only surface pinning can be reached from at all: each row is a
-              toggle button carrying the pin's state. */}
-          {/* On the ranking's grid: the rows bleed into the panel's padding as the ranking's do,
-              so the swatch starts on the title's x and the figures end on the header's edge, in
-              the panel's 12px face with the ranking's row pitch. */}
-          <ul className="-mx-1.5 mt-1.5 flex flex-col">
-            {composition.parts.map((p) => (
-              <li key={p.key}>
+          <ul aria-busy={loading || undefined} className="mt-1.5 flex flex-col border-t pt-1.5">
+            {rows.map((r) => (
+              <li key={r.key}>
                 <Toggle
                   size="sm"
-                  pressed={pinned === p.key}
-                  onPressedChange={() => togglePinned(p.key)}
-                  onMouseEnter={() => setHovered(p.key)}
+                  pressed={pinned === r.key}
+                  onPressedChange={() => togglePinned(r.key)}
+                  onMouseEnter={() => setHovered(r.key)}
                   onMouseLeave={() => setHovered(null)}
-                  onFocus={() => setHovered(p.key)}
+                  // By keyboard only: opening the panel may hand its focus to a row.
+                  onFocus={(e) => {
+                    if (e.currentTarget.matches(":focus-visible")) setHovered(r.key);
+                  }}
                   onBlur={() => setHovered(null)}
-                  // Lit from the bar too: hovering a segment lights its row.
+                  // Lit from the bar too: hovering a piece lights its row.
                   className={cn(
-                    "h-auto min-h-0 w-full justify-start gap-2 px-1.5 py-1 text-xs font-normal tabular-nums",
-                    lit === p.key && "bg-muted",
+                    ROW,
+                    "h-auto min-h-0 w-[calc(100%+--spacing(3))] justify-start text-xs font-normal whitespace-normal",
+                    lit === r.key && "bg-muted",
                   )}
                 >
-                  <span aria-hidden className={cn("size-2 shrink-0 rounded-xs", p.color)} />
-                  <span className="min-w-0 flex-1 truncate text-start">{PART_LABELS[p.key]()}</span>
-                  <ShareFigures tokens={p.tokens} percent={p.percent} />
+                  <span aria-hidden className={cn("size-3 shrink-0 rounded-xs", r.fill)} />
+                  {/* Wraps where a narrow window and large text leave no room; never cut. */}
+                  <span className="min-w-0 flex-1 text-start">{r.label}</span>
+                  <ShareFigures share={r.share} />
                 </Toggle>
               </li>
             ))}
           </ul>
-
-          {composition.tools.length > 0 && (
-            <>
-              {/* The heading names the ranking on show and its tooltip says what it is ordered
-                  by; the segmented switch beside it swaps both. A context with tool traffic but no
-                  file traffic keeps the switch, so the Files view can say so itself. */}
-              <div className="mt-2 flex items-center justify-start gap-2 border-t pt-1.5">
-                <Hint
-                  text={
-                    ranking === "tools" ? S.chat.contextTopToolsHint : S.chat.contextTopFilesHint
-                  }
-                >
-                  <p className="min-w-0 truncate text-muted-foreground">
-                    {ranking === "tools" ? S.chat.contextTopTools : S.chat.contextTopFiles}
-                  </p>
-                </Hint>
-                {/* A switch, not column heads: it sits right after the title, clear of the
-                    figure columns, and the chosen view is a filled segment however it was reached. */}
-                <Segmented
-                  size="sm"
-                  aria-label={S.chat.contextRankLabel}
-                  value={ranking}
-                  onValueChange={(next) => pickRanking(next as RankingView)}
-                  className="shrink-0"
-                >
-                  {RANKING_VIEWS.map(({ view, label }) => (
-                    <SegmentedItem key={view} value={view}>
-                      {label()}
-                    </SegmentedItem>
-                  ))}
-                </Segmented>
-              </div>
-              {/* The rankings share the parts' rows, without a swatch (they have no segment)
-                  and without a pin: hovering one only lights its own row. */}
-              {ranking === "files" && composition.files.length === 0 ? (
-                <p className="mt-1 text-muted-foreground">{S.chat.contextNoFileTraffic}</p>
-              ) : (
-                <ul className="mt-1 flex flex-col">
-                  {(ranking === "tools"
+          {(early || (composition !== null && composition.tools.length > 0)) && (
+            <Ranking
+              view={ranking}
+              onPick={pickRanking}
+              rows={
+                composition === null
+                  ? null
+                  : ranking === "tools"
                     ? composition.tools.map((t) => ({
                         key: `tool:${t.name}`,
                         label: t.name,
@@ -591,34 +570,98 @@ function ContextPanel({
                         path: f.path,
                         share: f,
                       }))
-                  ).map((row) => {
-                    const item = (
-                      <li
-                        key={row.key}
-                        onMouseEnter={() => setHovered(row.key)}
-                        onMouseLeave={() => setHovered(null)}
-                        className={cn(
-                          "-mx-1.5 flex items-center gap-2 rounded-sm px-1.5 py-1 tabular-nums transition-colors",
-                          hovered === row.key && "bg-accent text-accent-foreground",
-                        )}
-                      >
-                        <span className="min-w-0 flex-1 truncate">{row.label}</span>
-                        <ShareFigures tokens={row.share.tokens} percent={row.share.percent} />
-                      </li>
-                    );
-                    return row.path === undefined ? (
-                      item
-                    ) : (
-                      <Hint key={row.key} text={row.path}>
-                        {item}
-                      </Hint>
-                    );
-                  })}
-                </ul>
-              )}
-            </>
+              }
+              hovered={hovered}
+              onHover={setHovered}
+            />
           )}
         </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The Top 5 of what fills the context: tools or files. The heading names the ranking on show and
+ * its tooltip says what it is ordered by; the segmented switch beside it swaps both. A context
+ * with tool traffic but no file traffic keeps the switch, so the Files view can say so itself.
+ * The rows share the parts' grid, without a swatch (they have no piece) and without a pin.
+ */
+function Ranking({
+  view,
+  onPick,
+  rows,
+  hovered,
+  onHover,
+}: {
+  view: RankingView;
+  onPick: (view: RankingView) => void;
+  /** Null while the figures are on their way: the room of a full ranking is kept free. */
+  rows: { key: string; label: string; path: string | undefined; share: ContextShare }[] | null;
+  hovered: string | null;
+  onHover: (key: string | null) => void;
+}) {
+  return (
+    <>
+      <div className="mt-2 flex items-center justify-start gap-2 border-t pt-1.5">
+        <Hint text={view === "tools" ? S.chat.contextTopToolsHint : S.chat.contextTopFilesHint}>
+          <p className="min-w-0 truncate text-muted-foreground">
+            {view === "tools" ? S.chat.contextTopTools : S.chat.contextTopFiles}
+          </p>
+        </Hint>
+        {/* A switch, not column heads: it sits right after the title, clear of the
+            figure columns, and the chosen view is a filled segment however it was reached. */}
+        <Segmented
+          size="sm"
+          aria-label={S.chat.contextRankLabel}
+          value={view}
+          onValueChange={(next) => onPick(next as RankingView)}
+          className="shrink-0"
+        >
+          {RANKING_VIEWS.map(({ view: v, label }) => (
+            <SegmentedItem key={v} value={v}>
+              {label()}
+            </SegmentedItem>
+          ))}
+        </Segmented>
+      </div>
+      {rows !== null && rows.length === 0 ? (
+        <p className="mt-1 text-muted-foreground">
+          {view === "tools" ? S.chat.contextNoToolTraffic : S.chat.contextNoFileTraffic}
+        </p>
+      ) : (
+        <ul className="mt-1 flex flex-col">
+          {rows === null
+            ? Array.from({ length: RANKING_ROWS }, (_, i) => (
+                <li key={i} className={ROW}>
+                  {i === 0 ? S.common.loading : "\u00a0"}
+                </li>
+              ))
+            : rows.map((row) => {
+                const item = (
+                  <li
+                    key={row.key}
+                    onMouseEnter={() => onHover(row.key)}
+                    onMouseLeave={() => onHover(null)}
+                    className={cn(
+                      ROW,
+                      "transition-colors",
+                      hovered === row.key && "bg-accent text-accent-foreground",
+                    )}
+                  >
+                    <span className="min-w-0 flex-1 truncate">{row.label}</span>
+                    <ShareFigures share={row.share} />
+                  </li>
+                );
+                return row.path === undefined ? (
+                  item
+                ) : (
+                  <Hint key={row.key} text={row.path}>
+                    {item}
+                  </Hint>
+                );
+              })}
+        </ul>
       )}
     </>
   );
@@ -635,205 +678,60 @@ function Hint({ text, children }: { text: string; children: ReactElement }) {
 }
 
 /**
- * The dashed mark on the bar at the effective compaction threshold — and the control that moves
- * it. Two absolutely positioned children of the bar box: the line itself inside a comfortable
- * pointer target, and the value being proposed while a gesture is running.
- *
- * The gesture is deliberately coarse and deliberately does not commit. It snaps to
- * `THRESHOLD_STEP` because nobody means 127,431 tokens, it stops at the bar's own ends, and its
- * release hands the value to a confirmation rather than writing it: a stray drag across a panel
- * must not silently re-configure an Agent, and the dialog is where a threshold above the window
- * can still be typed on purpose.
- *
- * Keyboard reaches the same place: `role="slider"` with the arrow keys on the same lattice
- * (Shift takes ten steps), Enter for the release and Escape to abandon the adjustment. Escape
- * gets to stop here rather than closing the panel because the gauge refuses the panel's close
- * while a proposal is pending. The pending value also lives up there, so the refusal and the
- * mark can never disagree about whether a gesture is running.
+ * The threshold in force, and the menu that moves it. A pick is a proposal: the confirmation
+ * writes it, and there it can still be edited. "Other…" opens the same confirmation on the value
+ * in force, for a number the menu does not have.
  */
-function ThresholdCutter({
-  barRef,
-  threshold,
-  windowTokens,
-  editable,
-  pending,
-  onPending,
+function ThresholdMenu({
+  inForce,
+  contextWindow,
   onPropose,
 }: {
-  barRef: RefObject<HTMLDivElement | null>;
-  threshold: number;
-  windowTokens: number;
-  editable: boolean;
-  pending: number | null;
-  onPending: (tokens: number | null) => void;
+  inForce: number;
+  contextWindow: number | undefined;
   onPropose: (tokens: number) => void;
 }) {
-  const [focused, setFocused] = useState(false);
-  const shown = pending ?? threshold;
-  // The release can land in the same tick as the last move, before React has re-rendered with
-  // the new pending value, so it reads the value from a ref rather than from a closure that is
-  // one value behind.
-  const pendingRef = useRef(pending);
-  pendingRef.current = pending;
-  /** The press in flight: where it started, the bar it measures against, and whether it moved far enough to be a drag. */
-  const dragRef = useRef<{
-    id: number;
-    x: number;
-    y: number;
-    rect: DOMRect;
-    dragged: boolean;
-  } | null>(null);
-
-  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>): void => {
-    if (event.button !== 0) return;
-    const rect = barRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    // Take focus on the press, so the arrow keys continue where the pointer left off.
-    event.currentTarget.focus();
-    event.preventDefault();
-    try {
-      event.currentTarget.setPointerCapture(event.pointerId);
-    } catch {
-      // Capture is unavailable (jsdom, a released pointer): the moves still arrive while over the target.
-    }
-    dragRef.current = {
-      id: event.pointerId,
-      x: event.clientX,
-      y: event.clientY,
-      rect,
-      dragged: false,
-    };
-  };
-  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>): void => {
-    const drag = dragRef.current;
-    if (drag === null || drag.id !== event.pointerId) return;
-    if (!drag.dragged) {
-      if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < DRAG_SLOP_PX) return;
-      drag.dragged = true;
-    }
-    const next = thresholdFromPointer(event.clientX, drag.rect.left, drag.rect.width, windowTokens);
-    pendingRef.current = next;
-    onPending(next);
-  };
-  const onPointerUp = (event: ReactPointerEvent<HTMLDivElement>): void => {
-    const drag = dragRef.current;
-    if (drag === null || drag.id !== event.pointerId) return;
-    dragRef.current = null;
-    const proposed = pendingRef.current;
-    if (!drag.dragged || proposed === null) return;
-    onPending(null);
-    onPropose(proposed);
-  };
-  const onPointerCancel = (event: ReactPointerEvent<HTMLDivElement>): void => {
-    if (dragRef.current?.id !== event.pointerId) return;
-    dragRef.current = null;
-    onPending(null);
-  };
-
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-      event.preventDefault();
-      const step = THRESHOLD_STEP * (event.shiftKey ? ARROW_MULTIPLIER : 1);
-      const from = pendingRef.current ?? threshold;
-      onPending(snapThreshold(from + (event.key === "ArrowRight" ? step : -step), windowTokens));
-    } else if (event.key === "Enter") {
-      event.preventDefault();
-      const proposed = pendingRef.current;
-      if (proposed === null) return;
-      onPending(null);
-      onPropose(proposed);
-    } else if (event.key === "Escape" && pendingRef.current !== null) {
-      event.preventDefault();
-      onPending(null);
-    }
-  };
-
-  const fraction = thresholdFraction(shown, windowTokens);
-  const active = pending !== null;
-  const box = {
-    left: `${fraction * 100}%`,
-    marginLeft: -CUTTER_HIT_PX / 2,
-    width: CUTTER_HIT_PX,
-    top: -MARK_OVERHANG_PX,
-    bottom: -MARK_OVERHANG_PX,
-  };
-  const line = (
-    <span
-      aria-hidden
-      className={cn(
-        "h-full border-l border-dashed transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
-        active || focused ? "border-foreground" : "border-muted-foreground",
-      )}
-    />
-  );
-  const hint = S.chat.contextThresholdHover(humanizeTokens(shown));
+  const { values, max } = thresholdChoices(inForce, contextWindow);
   return (
-    <>
-      {editable ? (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <div
-                role="slider"
-                tabIndex={0}
-                aria-label={S.chat.contextThresholdCutter}
-                aria-valuemin={MIN_COMPACTION_THRESHOLD}
-                // A bogus `context_window` — small enough that core reads it as unconfigured and
-                // derives the threshold from the assumed default instead — can leave the
-                // threshold above the bar's own scale. The mark pins to the right edge; the
-                // announced range has to hold the announced value all the same.
-                aria-valuemax={Math.max(windowTokens, shown)}
-                aria-valuenow={shown}
-                aria-valuetext={humanizeTokens(shown)}
-                onFocus={() => setFocused(true)}
-                onBlur={() => {
-                  setFocused(false);
-                  onPending(null);
-                }}
-                onPointerDown={onPointerDown}
-                onPointerMove={onPointerMove}
-                onPointerUp={onPointerUp}
-                onPointerCancel={onPointerCancel}
-                onKeyDown={onKeyDown}
-                style={box}
-                className="absolute flex cursor-ew-resize touch-none justify-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              />
-            }
-          >
-            {line}
-          </TooltipTrigger>
-          <TooltipContent>{hint}</TooltipContent>
-        </Tooltip>
-      ) : (
-        // No config to write back to (the subagent composer): the mark is what it always was —
-        // decorative, naming the threshold on hover, and nothing to focus.
-        <Hint text={hint}>
-          <div aria-hidden style={box} className="absolute flex justify-center">
-            {line}
-          </div>
-        </Hint>
-      )}
-      {/* The proposed value, anchored to whichever side keeps it inside the bar's box: a chip
-          centred on the cutter would hang past the panel's edge at either end, and the panel's
-          vertical scroll forces the horizontal axis to `auto`, so hanging past it means a
-          scrollbar under the whole panel rather than a chip that merely overlaps. */}
-      {active && (
-        <span
-          style={
-            fraction > 0.5 ? { right: `${(1 - fraction) * 100}%` } : { left: `${fraction * 100}%` }
-          }
-          className="absolute -bottom-6 rounded-sm bg-foreground px-1.5 py-0.5 text-xs whitespace-nowrap tabular-nums text-background"
-        >
-          {humanizeTokens(shown)}
-        </span>
-      )}
-    </>
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="xs"
+            className="font-normal tabular-nums"
+            aria-label={`${S.chat.contextThreshold} ${humanizeTokens(inForce)}`}
+          />
+        }
+      >
+        {humanizeTokens(inForce)}
+        <ChevronDownIcon data-icon="inline-end" className="text-muted-foreground" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-40">
+        <DropdownMenuRadioGroup value={inForce} onValueChange={(v) => onPropose(v as number)}>
+          {values.map((n) => (
+            <DropdownMenuRadioItem key={n} value={n} closeOnClick className="tabular-nums">
+              {humanizeTokens(n)}{" "}
+              {n === max && (
+                <span className="ms-2 text-xs text-muted-foreground">
+                  {S.chat.contextThresholdMax}
+                </span>
+              )}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => onPropose(inForce)}>
+          {S.chat.contextThresholdOther}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
 /**
- * The confirmation a released cutter opens: what the threshold is now, what it would become,
- * and an editable number in case the drag landed near the intended value rather than on it.
+ * The confirmation a pick in the threshold's menu opens: what the threshold is now, what it would
+ * become, and an editable number for a value the menu does not have.
  *
  * The field validates only what a threshold has to be — a whole number above zero. A value
  * above the model window is accepted on purpose (the Agent may move to a roomier model later),
@@ -852,7 +750,7 @@ function ThresholdDialog({
   agentName: string;
   /** The threshold being replaced, as it stands right now. */
   current: number;
-  /** What the gesture proposed; the field opens on it and stays editable. */
+  /** What the menu proposed; the field opens on it and stays editable. */
   proposed: number;
   contextWindow: number | undefined;
   busy: boolean;
@@ -941,16 +839,14 @@ const PART_LABELS: Record<ContextPartKey, () => string> = {
   toolResults: () => S.chat.contextPartToolResults,
 };
 
-/**
- * A share's figures after its label in the legend rows (the six parts and both rankings): the
- * estimate, and the whole percent — apportioned for the parts, rounded for the rankings, and not
- * re-rounded here.
- */
-function ShareFigures({ tokens, percent }: { tokens: number; percent: number }) {
+/** A row's figures after its label: the tokens, and their share of the room up to compaction. */
+function ShareFigures({ share }: { share: ContextShare | null }) {
   return (
     <>
-      <span className="shrink-0 font-medium tabular-nums">~{humanizeTokens(tokens)}</span>
-      <span className="w-8 shrink-0 text-right text-muted-foreground tabular-nums">{percent}%</span>
+      <span className="shrink-0 font-medium">{share ? humanizeTokens(share.tokens) : ""}</span>
+      <span className="w-10 shrink-0 text-right text-muted-foreground">
+        {share ? formatShare(share) : ""}
+      </span>
     </>
   );
 }
