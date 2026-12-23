@@ -554,9 +554,9 @@ test("a person writes on after a menu has closed", async ({ page }) => {
   await rightClick(page, folderRow(page, "harbour"));
   await page.keyboard.press("n");
   await expect(page).toHaveURL(/\/chat\/new/);
-  // The page left behind fades out, its message box with it.
+  // Not that of the page left behind.
+  await expect(page.locator('[data-pane] [data-slot="composer"] textarea')).toBeFocused();
   await expect(message).toHaveCount(1);
-  await expect(message).toBeFocused();
 });
 
 test("a letter pressed as soon as a menu is there is the menu's, on a busy machine too", async ({
