@@ -683,26 +683,23 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     dDone.clientWidth,
   );
 
-  // The decision is said once, for a screen reader alone ("Approved · manual", in the row's name):
-  // no visible word of it on the row, and the row stays one line.
-  const callOf = (decision) => page.getByRole("button", { name: `Run command ${decision}` });
+  // An approval is said to a screen reader only, and the header stays one line.
   await page.locator("button[aria-expanded]").filter({ hasText: "Done" }).last().click();
-  const approved = callOf("Approved · manual");
-  await expect(approved, "the row's name carries the decision @390").toBeVisible();
-  const words = await approved
-    .getByText(/Approved/)
-    .last()
-    .evaluate((el) => el.getBoundingClientRect().width);
-  expect(words, "no visible decision text on the row").toBeLessThanOrEqual(1);
+  const toolHeader = page
+    .locator("button[aria-expanded]", { has: page.locator("[data-slot=tool-title]") })
+    .filter({ hasText: "Approved by you" })
+    .first();
+  await expect(toolHeader, "the row says who approved it @390").toBeVisible();
+  await expect(toolHeader.locator(".sr-only", { hasText: "Approved by you" })).toHaveCount(1);
   expect(
-    await approved.evaluate((el) => el.clientHeight),
+    await toolHeader.evaluate((el) => el.clientHeight),
     "tool-call row stays single-line @390",
   ).toBeLessThanOrEqual(40);
   expect(await textOverlapCount(page), "finished @390 no overlapping text").toBe(0);
 
-  // A DENIED call must state its outcome once, not twice: the deny path itself reports
-  // status "aborted", so the row says "Denied · manual" and no "aborted" beside it. Fresh
-  // session: the mock answers with plain text once any tool_result exists in the history.
+  // A DENIED call says so once, in words, on the folded group and on its row, and never "Done"
+  // or "aborted" (the status the denial feeds back). Fresh session: the mock answers with plain
+  // text once any tool_result exists in the history.
   const sess2 = await (
     await page.request.post(`${BASE}/api/projects/${projectId}/agents/default_agent/sessions`, {
       data: { provider: "custom", modelId: "claude-4-8", approvalMode: "always-ask" },
@@ -713,12 +710,17 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   await page.getByRole("button", { name: "Send", exact: true }).click();
   await deny.click();
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
-  await page.locator("button[aria-expanded]").filter({ hasText: "Done" }).last().click();
-  const denied = callOf("Denied · manual");
-  await expect(denied, "the row's name carries the denial @390").toBeVisible();
-  await expect(denied, "no duplicate aborted badge on a denied call").not.toContainText("aborted");
+  const deniedGroup = page.locator("button[aria-expanded]").filter({ hasText: "Denied by you" });
+  await expect(page.locator("button[aria-expanded]").filter({ hasText: "Done" })).toHaveCount(0);
+  await deniedGroup.last().click();
+  const deniedHeader = deniedGroup.filter({ has: page.locator("[data-slot=tool-title]") }).first();
+  await expect(deniedHeader, "the row says who denied it @390").toBeVisible();
+  await expect(
+    deniedHeader.getByText("aborted"),
+    "no duplicate aborted badge on a denied call",
+  ).toHaveCount(0);
   expect(
-    await denied.evaluate((el) => el.clientHeight),
+    await deniedHeader.evaluate((el) => el.clientHeight),
     "denied row stays single-line @390",
   ).toBeLessThanOrEqual(40);
 });
