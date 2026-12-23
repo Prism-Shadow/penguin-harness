@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** process
 - **Scope:** `ci`, `web`
-- **PR:** PRLINK
+- **PR:** [#2436](https://github.com/Prism-Shadow/penguin-harness/pull/2436)
 
 [English](2026-12-23-nightly-comparison.md)
 
