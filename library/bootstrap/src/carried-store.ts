@@ -402,7 +402,11 @@ export function isShadowedCarriedPluginAsset(
   }
   if (relPath.startsWith("plugins/node_modules/")) {
     const parts = relPath.slice("plugins/node_modules/".length).split("/");
-    const pkg = parts[0]?.startsWith("@") ? (parts[1] ? `${parts[0]}/${parts[1]}` : "") : (parts[0] ?? "");
+    const pkg = parts[0]?.startsWith("@")
+      ? parts[1]
+        ? `${parts[0]}/${parts[1]}`
+        : ""
+      : (parts[0] ?? "");
     return pkg !== "" && shadowed.packages.has(pkg);
   }
   return false;
@@ -679,7 +683,8 @@ export async function layCarriedStore(
   });
   if (!storeSrc.ok) throw new CarriedStoreInvalidError(storeSrc.reason);
 
-  const { manifest, source, paired, installedPlugins } = await readCarriedStoreWithPaired(resolvedDir);
+  const { manifest, source, paired, installedPlugins } =
+    await readCarriedStoreWithPaired(resolvedDir);
   const content = `store/carried/${source.image}`;
   const pointer = (value: unknown, field: string): string => {
     if (!isSafeStorePointer(value)) {

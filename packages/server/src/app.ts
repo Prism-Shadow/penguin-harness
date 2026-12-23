@@ -103,7 +103,6 @@ import {
   SessionManager,
 } from "@prismshadow/penguin-library-platform/session-manager";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
-import { Scheduler } from "@prismshadow/penguin-library-platform/scheduler";
 import {
   TitleGenerator,
   TitleNotifier,

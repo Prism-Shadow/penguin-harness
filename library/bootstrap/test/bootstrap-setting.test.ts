@@ -44,7 +44,7 @@ describe.skipIf(SKIP)("bootstrap with stock Setting and root-entry closure", () 
 
     // Ensure the real Setting root entry bundle and ifaces.json exist in library/setting.
     if (
-      !fs.existsSync(path.join(setting!.dir, (setting!.entry ?? "dist/index.js"))) ||
+      !fs.existsSync(path.join(setting!.dir, setting!.entry ?? "dist/index.js")) ||
       !fs.existsSync(path.join(setting!.dir, "ifaces.json"))
     ) {
       execFileSync("pnpm", ["--dir", setting!.dir, "build"], { stdio: "inherit" });
@@ -172,7 +172,7 @@ describe.skipIf(SKIP)("bootstrap with stock Setting and root-entry closure", () 
       };
 
       // 1. Unchanged stock npm pack Setting installs cleanly via bootstrap() without repacking,
-      //    preserving domain main and dependencies, and its staged ./plugin entry imports cleanly.
+      //    preserving domain main and dependencies, and its staged root entry imports cleanly.
       const okManifest = await writeManifest("ok", settingBlob);
       const result = await bootstrap(okManifest, registryUrl, p("stage-ok"), p("cache"));
       expect(result.main).toBe(hostName);
@@ -227,7 +227,7 @@ describe.skipIf(SKIP)("bootstrap with stock Setting and root-entry closure", () 
         }),
       ).rejects.toThrow(/needs npm to install: it depends on/);
 
-      // 3. Packages whose ./plugin entry has unresolved direct/transitive/dynamic imports or
+      // 3. Packages whose root entry has unresolved direct/transitive/dynamic imports or
       //    invalid exports or install scripts are refused without silent fallback.
       const v = setting!.version;
       const basePluginPkg = (extra: Record<string, unknown> = {}) =>
@@ -332,9 +332,9 @@ describe.skipIf(SKIP)("bootstrap with stock Setting and root-entry closure", () 
         "package/dist/index.js":
           'import { createRequire } from "node:module";\n' +
           'import { tag } from "./helper.js";\n' +
-          'export const loadAsset = (dir, name) => createRequire(dir)(name);\n' +
-          'export const lazy = (m) => import(m);\n' +
-          'export default { modules: [], tag };\n',
+          "export const loadAsset = (dir, name) => createRequire(dir)(name);\n" +
+          "export const lazy = (m) => import(m);\n" +
+          "export default { modules: [], tag };\n",
         "package/dist/helper.js": 'import path from "node:path"; export const tag = path.sep;\n',
       });
       const multiBlob = putBlob(await packDir(p("src-multi"), "package", p("multi.tgz")));
@@ -402,11 +402,13 @@ describe.skipIf(SKIP)("bootstrap with stock Setting and root-entry closure", () 
       );
       await expect(
         bootstrap(collidingManifest, registryUrl, p("stage-body-host"), p("cache")),
-      ).rejects.toThrow(/tarball collision: penguin\/.*app-plugins\/@prismshadow\/penguin-library-setting already exists/);
+      ).rejects.toThrow(
+        /tarball collision: penguin\/.*app-plugins\/@prismshadow\/penguin-library-setting already exists/,
+      );
 
       // 6. Ordinary manifest role=plugin packages install via standard "package" admission into
       //    penguin/lib/plugins/node_modules/<name> (writing penguin/lib/plugins/package.json),
-      //    and NEVER get ./plugin dependency bypass.
+      //    and NEVER get entry-closure dependency bypass.
       const okPluginName = "@example/zero-dep-plugin";
       await writeTree(p("src-ok-plugin"), {
         "package/package.json": JSON.stringify({
@@ -417,7 +419,9 @@ describe.skipIf(SKIP)("bootstrap with stock Setting and root-entry closure", () 
         }),
         "package/dist/index.js": "export default { modules: [] };\n",
       });
-      const okPluginBlob = putBlob(await packDir(p("src-ok-plugin"), "package", p("ok-plugin.tgz")));
+      const okPluginBlob = putBlob(
+        await packDir(p("src-ok-plugin"), "package", p("ok-plugin.tgz")),
+      );
       const withPluginManifest = p("manifest-with-plugin.json");
       await fsp.writeFile(
         withPluginManifest,
@@ -463,7 +467,9 @@ describe.skipIf(SKIP)("bootstrap with stock Setting and root-entry closure", () 
       expect(pluginsPrefixPkg.name).toBe("penguin-builtin-plugins");
       expect(pluginsPrefixPkg.dependencies).toEqual({ [okPluginName]: v });
       expect(
-        fs.existsSync(path.join(pluginsRoot, "node_modules", ...okPluginName.split("/"), "dist", "index.js")),
+        fs.existsSync(
+          path.join(pluginsRoot, "node_modules", ...okPluginName.split("/"), "dist", "index.js"),
+        ),
       ).toBe(true);
 
       const depPluginName = "@example/ordinary-dep-plugin";
@@ -509,7 +515,12 @@ describe.skipIf(SKIP)("bootstrap with stock Setting and root-entry closure", () 
                 integrity: webBlob.integrity,
               },
               { role: "library", name: SETTING_NAME, version: v, integrity: settingBlob.integrity },
-              { role: "plugin", name: depPluginName, version: v, integrity: depPluginBlob.integrity },
+              {
+                role: "plugin",
+                name: depPluginName,
+                version: v,
+                integrity: depPluginBlob.integrity,
+              },
             ],
           },
           null,

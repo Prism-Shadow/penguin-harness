@@ -93,7 +93,7 @@ import { isGoalOutcome } from "@prismshadow/penguin-library-session/runtime/goal
 import { deleteSessionTree } from "@prismshadow/penguin-library-session/session-deletion";
 import type { SessionDeletionDeps } from "@prismshadow/penguin-library-session/session-deletion";
 import { archiveWorkspaceGroup } from "@prismshadow/penguin-library-workspace/workspace-archive";
-import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { HttpError, isHttpError } from "@prismshadow/penguin-library-http/errors";
 import { sseEndpoint, streamRevocation } from "../sse.js";
 import {
   badRequest,
@@ -755,7 +755,7 @@ export function sessionsBatchRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         results.push({
           agentId,
           ok: false,
-          reason: err instanceof HttpError && err.status === 404 ? "absent" : "error",
+          reason: isHttpError(err) && err.status === 404 ? "absent" : "error",
         });
       }
     }

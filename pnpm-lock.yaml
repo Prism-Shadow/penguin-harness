@@ -54,9 +54,6 @@ importers:
       semver:
         specifier: ^7.8.6
         version: 7.8.6
-      tar:
-        specifier: ^8.1.6
-        version: 8.1.6
       tsx:
         specifier: ^4.20.0
         version: 4.22.4
