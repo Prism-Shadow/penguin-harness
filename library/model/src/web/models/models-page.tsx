@@ -5112,8 +5112,15 @@ function ModelOAuthDialog({
   // A flow is opened as soon as the dialog shows, so the authorize URL is already in hand
   // when the button is pressed — window.open then runs inside that click's own user
   // activation, which is what keeps a popup blocker out of the way.
+  // The effect also runs as the page comes back to the screen: the flow in hand goes on, and one
+  // the server opened meanwhile is taken.
+  const start = useRef<{ asked: string } | null>(null);
   useEffect(() => {
-    let cancelled = false;
+    const asked = JSON.stringify([projectId, provider.id, manual, attempt]);
+    if (start.current?.asked === asked) return;
+    // Its own mark: a switch to the code and back asks for the same again.
+    const mine = { asked };
+    start.current = mine;
     setPhase("starting");
     setFlow(null);
     setError(null);
@@ -5124,19 +5131,16 @@ function ModelOAuthDialog({
           provider: provider.id,
           mode: manual ? "manual" : "callback",
         });
-        if (cancelled) return;
+        if (start.current !== mine) return;
         if (!manual && res.mode === "manual") setRedirectRefused(true);
         setFlow(res);
         setPhase("ready");
       } catch (e) {
-        if (cancelled) return;
+        if (start.current !== mine) return;
         setError(failureNode(e, { what: "a model provider's authorization could not start" }));
         setPhase("failed");
       }
     })();
-    return () => {
-      cancelled = true;
-    };
   }, [projectId, provider.id, manual, attempt]);
 
   // Redirect mode: the outcome lands on the server, so this tab only learns of it by asking.
