@@ -51,6 +51,7 @@ export type {
   ModelProtocolDetectResponse,
   EndpointModelListRequest,
   EndpointModelListResponse,
+  GroupBalanceConnection,
   ModelBalanceAmount,
   ModelBalanceErrorCode,
   ModelBalanceFailure,

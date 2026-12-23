@@ -317,12 +317,14 @@ export function registerRunCommand(run: Command, t: Messages): void {
           sessionId: session.sessionId,
           t,
           ...(renderer ? { renderer } : {}),
-          approvalPrompt: (toolCall, rule) => {
+          approvalPrompt: (toolCall, { rule, ...asked }) => {
             const tool = toolCall.payload.name;
-            if (hasTerminal()) return promptApproval(asking);
+            if (hasTerminal()) return promptApproval({ ...asking, ...asked });
             // --approve chose a mode that asks: the answers are on the input. A rule that asks in
             // one that never does was nobody's choice here, so no answer is waiting there.
-            if (opts.approve !== undefined && modeAsks(mode)) return promptApproval(asking);
+            if (opts.approve !== undefined && modeAsks(mode))
+              return promptApproval({ ...asking, ...asked });
+            asked.show();
             return unasked.stop(
               rule !== undefined
                 ? t.run.approvalRule(tool, rule)
