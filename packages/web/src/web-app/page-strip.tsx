@@ -7,7 +7,8 @@
  * It hides nothing either. It is one line at every width, no taller than the air a page leaves
  * under its title and a conversation above its first message; what does not fit the line goes
  * behind its "?". A page without that air (an app's own page, a full-height list) gives it a row
- * of its own at the top instead.
+ * of its own instead: the first under the top row and the notices, and the page starts under that
+ * (`--shell-strip`, window-chrome.css).
  *
  * One strip at a time: whatever else uses it stays away while the server does (useServerReach).
  */
@@ -24,6 +25,13 @@ import { usePresence } from "../lib/swap-fade";
 /** The conversation's column under its header (chat/drop-zone.tsx), and a page's own head. */
 const CONVERSATION = "[data-chat-region]";
 const PAGE_HEAD = '[data-slot="page-header"], [data-slot="settings-hero"]';
+/** A page's own box: what holds it reaches under the open sidebar (window-chrome.css). */
+const PAGE = '[data-slot="page-bar"]';
+/** The window's top row, and the notices that stay (app-layout.tsx), which lie right under it. */
+const ROWS = '[data-slot="page-bar-row"], [data-top-row], [data-shell-notices]';
+const OWN_ROW = "--shell-strip";
+/** The content card, whose start edge slides while the sidebar folds. */
+const CARD = '[data-slot="shell-card"]';
 /** How far the strip may reach into what follows the air: its rule on the next box's edge. */
 const TOUCH = 2;
 
@@ -37,48 +45,93 @@ const onScreen = (el: HTMLElement) =>
 function footOf(head: HTMLElement): number {
   const held = document.createRange();
   held.selectNodeContents(head);
-  const drawn = [held, ...head.querySelectorAll("svg > *, img")];
-  return Math.max(...drawn.map((it) => it.getBoundingClientRect().bottom));
+  const drawn = [held, ...head.querySelectorAll("svg > *, img")].map((it) =>
+    it.getBoundingClientRect(),
+  );
+  // What an icon only defines (a gradient) is drawn nowhere: it says 0, the window's top.
+  const seen = drawn.filter(({ width, height }) => width + height > 0);
+  return Math.max(...seen.map(({ bottom }) => bottom));
 }
 
-/** The air under a page's head: down to what the next box after it holds. */
-function airUnder(head: HTMLElement, area: Element): number {
-  const foot = footOf(head);
+/**
+ * Where what a box holds begins while nothing in it is scrolled: the air may be the padding of a box
+ * in it that one doesn't see.
+ */
+function contentTop(box: Element): number {
+  const { paddingTop, borderTopWidth, backgroundColor } = getComputedStyle(box);
+  const top = box.getBoundingClientRect().top;
+  if (parseFloat(borderTopWidth) > 0 || !/^(transparent|rgba\(.*, 0\))?$/.test(backgroundColor))
+    return top;
+  const first = [...box.children].find((child) => child.getBoundingClientRect().height > 1);
+  const inner = first === undefined ? top : contentTop(first) + box.scrollTop;
+  return Math.max(top + parseFloat(paddingTop), inner);
+}
+
+/** The air under a page's head, from `foot` down to what the next box after it holds. */
+function airUnder(head: HTMLElement, foot: number, area: Element): number {
   for (let at: Element | null = head; at !== null && at !== area; at = at.parentElement) {
     let air = Infinity;
     for (let next = at.nextElementSibling; next !== null; next = next.nextElementSibling) {
       const box = next.getBoundingClientRect();
-      if (box.height > 0 && box.top >= foot)
-        air = Math.min(air, box.top + parseFloat(getComputedStyle(next).paddingTop) - foot);
+      // The notices' height is a whole number of px, the page under them starts at a part of one.
+      if (box.height > 0 && box.top >= foot - 1) air = Math.min(air, contentTop(next) - foot);
     }
     if (air !== Infinity) return air;
   }
   return Infinity;
 }
 
+/** The shell, while its sidebar folds (shell-fold.tsx). */
+const folding = (strip: HTMLElement) => strip.closest(".ui-shell[data-folding]");
+
 /** Puts the strip under the header in front, as wide as what that header heads. */
-function hang(strip: HTMLElement, anchor: HTMLElement, area: Element): void {
+function hang(strip: HTMLElement, anchor: HTMLElement, area: HTMLElement): void {
   const find = (selector: string) =>
     [...area.querySelectorAll<HTMLElement>(selector)].find(onScreen);
   const from = anchor.getBoundingClientRect();
+  const { height } = strip.getBoundingClientRect();
+  // The page has its final width from a fold's first frame on; what one sees of it begins at the
+  // card. A phone has no card, and its rows push the page down by themselves.
+  const card = strip.closest(".ui-shell")?.querySelector(CARD)?.getBoundingClientRect();
+  const rows = card?.height ? [...area.querySelectorAll<HTMLElement>(ROWS)].filter(onScreen) : [];
+  const rowsEnd = Math.max(...rows.map((row) => row.getBoundingClientRect().bottom));
+
   const conversation = find(CONVERSATION);
-  const head = conversation === undefined ? find(PAGE_HEAD) : undefined;
-  const height = strip.offsetHeight;
-  const header = head && airUnder(head, area) >= height - TOUCH ? head : undefined;
-  const column = (conversation ?? header?.closest("[data-pane]") ?? anchor).getBoundingClientRect();
-  anchor.style.height = (conversation ?? header) ? "" : `${height}px`;
-  strip.style.left = `${column.left - from.left}px`;
-  strip.style.width = `${column.width}px`;
-  strip.style.top =
-    conversation !== undefined
-      ? `${column.top - from.top}px`
-      : header !== undefined
-        ? // A header scrolled off takes the strip up with it, as far as the page's top edge.
-          `${Math.max(0, footOf(header) - from.top)}px`
-        : "0px";
+  let header = conversation === undefined ? find(PAGE_HEAD) : undefined;
+  let foot = 0;
+  if (header !== undefined) {
+    const ends = footOf(header);
+    foot = Math.max(ends, rowsEnd);
+    // The air of a head on the top row is under all rows, without one that the strip has already.
+    // A head in the page scrolls with what is under it, and its air stays the same.
+    const onRow = header.closest(ROWS) !== null;
+    const had = onRow ? parseFloat(area.style.getPropertyValue(OWN_ROW)) || 0 : 0;
+    const air = airUnder(header, onRow ? foot : ends, area) - had;
+    if (air < height - TOUCH) header = undefined;
+  }
+  const own = conversation === undefined && header === undefined;
+  if (own && rows.length > 0) area.style.setProperty(OWN_ROW, `${height}px`);
+  else area.style.removeProperty(OWN_ROW);
+  anchor.style.height = own && rows.length === 0 ? `${height}px` : "";
+
+  const column = (
+    conversation ??
+    header?.closest(PAGE) ??
+    find(PAGE) ??
+    anchor
+  ).getBoundingClientRect();
+  const left = card && folding(strip) ? card.left : column.left;
+  strip.style.left = `${left - from.left}px`;
+  strip.style.width = `${column.right - left}px`;
+  // Never over the rows: a new conversation has no header, and begins behind them. A header that is
+  // scrolled off takes the strip up with it, as far as the page's top edge.
+  const under = conversation ? column.top : header ? foot : from.top;
+  const top = Math.max(under, rowsEnd, from.top);
+  strip.style.top = `${top - from.top}px`;
+  strip.toggleAttribute("data-topmost", !!card?.height && top <= card.top + 1);
 }
 
-/** Keeps the strip in its place while it is there: another page, a scroll, a resized panel. */
+/** Keeps the strip in its place while it is there: another page, a scroll, a resized panel, a fold. */
 function useHung(
   strip: RefObject<HTMLElement | null>,
   anchor: RefObject<HTMLElement | null>,
@@ -89,12 +142,12 @@ function useHung(
     const area = at?.parentElement ?? null;
     if (!shown || el === null || at === null || area === null) return;
     const place = () => hang(el, at, area);
-    place();
     const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(place);
     const watchSizes = () => {
       sizes?.disconnect();
       sizes?.observe(area);
-      for (const box of area.querySelectorAll(`${CONVERSATION}, ${PAGE_HEAD}`)) sizes?.observe(box);
+      const boxes = `${CONVERSATION}, ${PAGE_HEAD}, ${PAGE}, ${ROWS}`;
+      for (const box of area.querySelectorAll(boxes)) sizes?.observe(box);
     };
     watchSizes();
     const pages = new MutationObserver(() => {
@@ -103,11 +156,27 @@ function useHung(
     });
     pages.observe(area, { childList: true, subtree: true, attributeFilter: ["data-pane"] });
     area.addEventListener("scroll", place, { capture: true, passive: true });
+    // A fold carries the page's parts to where they stay: it goes with them, and once more after.
+    let frame = 0;
+    const follow = () => {
+      place();
+      frame = folding(el) ? requestAnimationFrame(follow) : 0;
+    };
+    const folds = new MutationObserver(() => {
+      if (frame === 0) follow();
+    });
+    const shell = area.closest(".ui-shell");
+    if (shell) folds.observe(shell, { attributeFilter: ["data-folding"] });
+    // One may be under way already.
+    follow();
     return () => {
+      cancelAnimationFrame(frame);
+      folds.disconnect();
       sizes?.disconnect();
       pages.disconnect();
       area.removeEventListener("scroll", place, { capture: true });
       at.style.height = "";
+      area.style.removeProperty(OWN_ROW);
     };
   }, [strip, anchor, shown]);
 }
@@ -146,7 +215,8 @@ export function PageStrip({
         <AlertBanner
           {...props}
           ref={ref}
-          className="absolute flex h-6 items-center gap-2 py-0 whitespace-nowrap"
+          // With nothing of the card above it, it has the card's corners.
+          className="absolute flex h-6 items-center gap-2 py-0 whitespace-nowrap data-topmost:rounded-t-xl"
           inert={!show}
           onFocus={onFocus}
         >

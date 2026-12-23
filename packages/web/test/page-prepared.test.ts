@@ -6,13 +6,15 @@
  * - The page on screen is left from the press on, also before the new address is rendered: the
  *   keyboard is with the box that holds what is typed for the next one (type-ahead.ts in
  *   library/session), and a key that nobody takes does not reach what listens for it there.
- * - Given an entry of a menu led to the next page, that box has the keyboard once the menu closes,
- *   and leaves it alone while the menu stays open.
+ * - Given an entry of a menu led to the next page, that box has the keyboard as the menu closes,
+ *   before the menu gives it back to its button, and leaves it alone while the menu stays open.
  * - Given a deletion leads to the next page, that box does not come: what is typed on was meant for
  *   the conversation that has gone. The one a person asks for after it has the box again.
  * - A letter or an Enter typed into that box leaves the next page to be prepared in its own time.
  * - A navigation that ends where it began leaves nothing: the page there takes the keyboard again.
  *   When its row was pressed for that, what is typed before the address is back is held for it.
+ * - App Center is drawn in pieces too, and the hand has its turn between them. In the panel of the
+ *   conversation on screen it leaves nothing, and the message box keeps the keyboard.
  * - Given the next conversation is pressed meanwhile, then the one pressed past never comes on
  *   screen, and the next does not wait for it.
  */
@@ -36,13 +38,26 @@ let slow: Promise<void>;
 let shown: string[];
 /** How often the slow conversation was begun to be drawn. */
 let tries: number;
+/** How often others had their turn, and that number for each card that was drawn. */
+let turns: number;
+let drawnAt: number[];
 
 function Words({ id }: { id: string }) {
   if (id === "chat:slow") {
     tries += 1;
     use(slow);
   }
-  return h("textarea");
+  return id === "catalog"
+    ? Array.from({ length: CARDS }, (_, key) => h(Card, { key }))
+    : h("textarea");
+}
+/** App Center's cards: the work of each takes longer than one piece may (5 ms). */
+const CARDS = 6;
+function Card() {
+  const end = performance.now() + 6;
+  while (performance.now() < end);
+  drawnAt.push(turns);
+  return null;
 }
 function PageArea() {
   const { layout } = usePageWorkspace()!;
@@ -62,6 +77,8 @@ beforeEach(() => {
   setActiveStrings(en);
   shown = [];
   tries = 0;
+  turns = 0;
+  drawnAt = [];
   slow = new Promise((resolve) => (ready = resolve));
   agentServer();
 });
@@ -159,11 +176,15 @@ it("holds what is typed after an entry of a menu that led to another conversatio
 
   // The menu closes in the step that asks for the page.
   open();
+  let next: string | undefined;
   await run(() => {
     void router.navigate("/chat/held");
     close();
+    // The menu gives the focus back to its button now, and the next letter may come.
+    queueMicrotask(() => (next = typedFor()));
   });
-  await waitFor(() => typedFor() === "held");
+  expect(next).toBe("held");
+  expect(typedFor()).toBe("held");
   menu.remove();
 });
 
@@ -270,4 +291,31 @@ it("leaves the page on screen at the press, and never shows one that was pressed
   await run(() => router.navigate("/chat/slow"));
   expect(page("chat:slow")!.dataset.pane).toBe("full");
   expect(shown).toEqual(["chat:here", "chat:next", "chat:slow"]);
+});
+
+it("draws App Center in pieces, with the conversation on screen until it is whole", async () => {
+  const router = await mountPages();
+  const others = setInterval(() => (turns += 1));
+  // `act` draws everything in one go.
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
+  try {
+    await router.navigate("/apps");
+    await vi.waitFor(() => expect(shown).toEqual(["chat:here", "catalog"]), 10_000);
+  } finally {
+    clearInterval(others);
+    vi.unstubAllGlobals();
+  }
+  expect(new Set(drawnAt.slice(0, CARDS)).size).toBeGreaterThan(1);
+});
+
+it("leaves the keyboard in the message box when App Center opens in the conversation's panel", async () => {
+  const router = await mountPages();
+  const words = page("chat:here")!.querySelector("textarea")!;
+  words.focus();
+  let left = 0;
+  words.addEventListener("blur", () => (left += 1));
+  await run(() => router.navigate("/apps?beside=here&fromCatalog=1"));
+  expect(page("catalog")).not.toBeNull();
+  expect(document.activeElement).toBe(words);
+  expect(left).toBe(0);
 });

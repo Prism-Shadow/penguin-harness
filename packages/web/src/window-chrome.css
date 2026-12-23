@@ -481,6 +481,8 @@
   .ui-shell[data-page-beside="rail"] [data-session-toolbar] {
     --title-start: max(var(--sidebar-width-icon), var(--shell-nav-end));
     --title-room: calc(var(--shell-bar-start) - var(--title-start));
+    /* An open find bar's own line is on the card: it goes back to the card's inset. */
+    --trigger-room: calc(var(--title-start) - var(--sidebar-width-icon));
     margin-inline-start: calc(var(--title-start) - var(--sidebar-width-icon));
     &::before {
       margin-inline-start: var(--title-room);
@@ -489,6 +491,51 @@
       position: relative;
       inset-inline-start: var(--title-room);
       margin-inline-end: var(--title-room);
+    }
+  }
+  /* That line stands under the folded card's edge as far as over the rule below, and in the same
+     place beside the open sidebar: a fold leaves the row's height. */
+  .ui-shell[data-page-beside] [data-session-toolbar] {
+    --find-room: calc(var(--spacing) * 2 + 1px);
+  }
+  /* Beside the rail an open find bar has it (`--find-line: 1`) up to the same window as beside the
+     open sidebar, where this bar ends it at 48rem. Here the bar is wider by the title's room, of
+     which the window's buttons take a part. */
+  .ui-shell[data-page-beside="rail"] [data-find-open] {
+    &::before {
+      --row-rule: var(--find-line);
+    }
+    > [data-find-slot] {
+      order: var(--find-line, 0);
+      flex: calc(1.5 * (1 - var(--find-line, 0))) 1 calc(300% * var(--find-line, 0));
+      max-width: calc(34rem + 100vw * var(--find-line, 0));
+      margin-inline-start: calc(var(--trigger-room) * -1 * var(--find-line, 0));
+      padding-block: calc(var(--find-room) * var(--find-line, 0))
+        calc(var(--spacing) * 2 * var(--find-line, 0));
+    }
+  }
+  @container session-toolbar (width < 65.06rem) {
+    :root:not([data-window-controls]) .ui-shell [data-find-open] {
+      &::before,
+      > * {
+        --find-line: 1;
+      }
+    }
+  }
+  @container session-toolbar (width < 61.06rem) {
+    :root[data-window-controls]:not([data-window-platform="mac"]) .ui-shell [data-find-open] {
+      &::before,
+      > * {
+        --find-line: 1;
+      }
+    }
+  }
+  @container session-toolbar (width < 56.56rem) {
+    :root[data-window-platform="mac"] .ui-shell [data-find-open] {
+      &::before,
+      > * {
+        --find-line: 1;
+      }
     }
   }
   .ui-shell[data-column-next]
@@ -539,7 +586,14 @@
   }
   .ui-shell[data-sidebar="collapsed"] :is(.pk-page-bar-row, [data-top-row])::before {
     inset-inline-start: calc(var(--sidebar-width-icon) - var(--shell-bar-start));
-    opacity: 0;
+    opacity: var(--row-rule, 0);
+  }
+  /* Under an open find bar with a line of its own, the rule is on the card in both states (beside the
+     rail, see `--find-line`). */
+  @container session-toolbar (width < 48rem) {
+    .ui-shell [data-top-row][data-find-open]::before {
+      --row-rule: 1;
+    }
   }
   /* A block that held the page's header and the notices under it, once it holds nothing. */
   .ui-shell
@@ -551,7 +605,9 @@
   /* A page that draws its own top row (a chat) covers the empty one the shell keeps for the rest,
      and the room under it for the notices, which its own row then keeps. */
   .ui-shell [data-page-top] {
-    --own-row: calc(var(--pane-header-height) + var(--shell-notices, 0px));
+    --own-row: calc(
+      var(--pane-header-height) + var(--shell-notices, 0px) + var(--shell-strip, 0px)
+    );
     height: calc(100% + var(--own-row));
     margin-block-start: calc(var(--own-row) * -1);
   }
@@ -626,7 +682,8 @@
     content-visibility: hidden;
   }
 
-  /* The notices lie under the top row, over the page, whose header keeps their height free. */
+  /* The notices lie under the top row, over the page, whose header keeps their height free. So does
+     the strip about the whole app where a page has no air for it (web-app/page-strip.tsx). */
   .ui-shell [data-shell-notices] {
     position: absolute;
     z-index: var(--layer-sticky);
@@ -636,7 +693,11 @@
   }
   .ui-shell
     :is([data-slot="page-bar-row"], [data-top-row], .pk-dock[data-side="right"] .pk-dock-header) {
-    margin-block-end: var(--shell-notices, 0px);
+    margin-block-end: calc(var(--shell-notices, 0px) + var(--shell-strip, 0px));
+  }
+  /* The strip is as wide as the page, so a panel beside that keeps no room for it. */
+  .ui-shell .pk-dock[data-side="right"] {
+    --shell-strip: 0px;
   }
 }
 /* A row both states show (sidebar/fold-row.tsx): its icon in a square cell at its start, the rest

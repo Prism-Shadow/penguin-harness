@@ -25,38 +25,17 @@ import {
 } from "react";
 import { MotionList, SidebarMenuItem } from "@prismshadow/penguin-kit";
 
+import { drawQueue } from "../draw-later";
 import { GlidingRows } from "./list-motion";
 
 /** How many rows one change draws at once: more than an ordinary insert or a list's first page. */
 const AT_ONCE = 12;
-/** How many waiting rows a frame draws. */
-const PER_FRAME = 4;
+
+/** The rows that wait, of every list in the sidebar: four per frame. */
+const queue = drawQueue(4);
 
 /** For a list that does not glide. */
 const NO_ORDER: readonly string[] = [];
-
-/** The rows that wait to be drawn, first come first, across every list. */
-const waiting = new Set<() => void>();
-let frame = 0;
-
-function drawSome() {
-  frame = 0;
-  let left = PER_FRAME;
-  for (const draw of waiting) {
-    if (left-- === 0) break;
-    waiting.delete(draw);
-    draw();
-  }
-  if (waiting.size > 0) frame = requestAnimationFrame(drawSome);
-}
-
-function wait(draw: () => void): () => void {
-  waiting.add(draw);
-  if (frame === 0) frame = requestAnimationFrame(drawSome);
-  return () => {
-    waiting.delete(draw);
-  };
-}
 
 /** What is left of a list's `AT_ONCE` in the render under way; the rows mounting in it draw on it. */
 const Allowance = createContext<{ left: number } | null>(null);
@@ -128,7 +107,7 @@ export function useDrawn(): { drawn: boolean; waited: boolean } {
   const allowance = useContext(Allowance);
   const [waited] = useState(() => allowance !== null && allowance.left-- <= 0);
   const [drawn, setDrawn] = useState(!waited);
-  useEffect(() => (drawn ? undefined : wait(() => setDrawn(true))), [drawn]);
+  useEffect(() => (drawn ? undefined : queue.later(() => setDrawn(true))), [drawn]);
   return { drawn, waited };
 }
 

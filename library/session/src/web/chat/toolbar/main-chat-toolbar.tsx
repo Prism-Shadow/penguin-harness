@@ -8,7 +8,8 @@
  * chips appear by the bar's own width, which the docks squeeze, not by the viewport's.
  */
 import { useLayoutEffect, useRef, type ComponentProps } from "react";
-import { ChatHeader, ChatHeaderActions, ChatHeaderContent } from "@prismshadow/penguin-kit";
+import { ChatHeader, ChatHeaderActions, ChatHeaderContent, cn } from "@prismshadow/penguin-kit";
+import { FindSlot } from "@prismshadow/penguin-web/internal";
 
 import { ConversationTitle, PlainTitle } from "../../lib/conversation-title";
 import { renderMainSessionDetails } from "./main-session-details";
@@ -65,7 +66,24 @@ function PhoneBarHeader(props: ComponentProps<typeof ChatHeader>) {
 // the bar's leading edge instead of drawing a bar of its own above (app-layout.tsx PhoneTopBar),
 // and the start padding is the trigger's room, under the same condition, wider beside a count.
 const BAR =
-  "@container/session-toolbar shrink-0 max-md:in-[[data-slot=sidebar-inset]:not([data-has-banner],[data-phone-count])]:ps-11 max-md:in-[[data-slot=sidebar-inset][data-phone-count]:not([data-has-banner])]:ps-19";
+  "group/session-toolbar @container/session-toolbar shrink-0 max-md:in-[[data-slot=sidebar-inset]:not([data-has-banner],[data-phone-count])]:ps-11 max-md:in-[[data-slot=sidebar-inset]:not([data-has-banner],[data-phone-count])]:[--trigger-room:--spacing(7)] max-md:in-[[data-slot=sidebar-inset][data-phone-count]:not([data-has-banner])]:ps-19 max-md:in-[[data-slot=sidebar-inset][data-phone-count]:not([data-has-banner])]:[--trigger-room:--spacing(15)] data-find-open:relative data-find-open:z-handle data-find-open:h-auto data-find-open:flex-wrap data-find-open:gap-y-0";
+
+// An open find bar (`data-find-open`, find-slot.tsx) stands in this bar, and nothing in the bar
+// moves for it. The first line keeps the bar's height; the find takes a second one under it, the
+// title's place from 48rem, and from 56rem the room beside the title. The run state stands at every
+// width: where the title gives its place up, only the state is left of its block (`contents`).
+// Beside the folded sidebar the title has more room and keeps it, and this bar is wider by that:
+// from which width the find shares the line there is said with the bar's own rules
+// (window-chrome.css).
+const FIND_TITLE =
+  "group-data-find-open/session-toolbar:min-h-[calc(var(--pane-header-height)-1px)] group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:in-[.ui-shell:not([data-page-beside=rail])]:contents group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:in-[.ui-shell:not([data-page-beside=rail])]:[&>h1]:sr-only";
+// That second line starts at the page's own edge, not after what stands on the first alone
+// (`--trigger-room`): on a phone the sidebar's trigger with its count, beside the folded sidebar
+// the window's buttons. There it is the first line on the card (`--find-room`). The find asks for
+// three lines' width and gets one: so no line has room for it beside the title, which a fold draws
+// back out of its place.
+const FIND_SLOT =
+  "hidden min-w-0 group-data-find-open/session-toolbar:flex order-1 ms-[calc(-1*var(--trigger-room,0px))] flex-[0_1_300%] pt-(--find-room,0px) pb-2 @min-[48rem]/session-toolbar:order-none @min-[48rem]/session-toolbar:ms-0 @min-[48rem]/session-toolbar:flex-1 @min-[48rem]/session-toolbar:py-0 @min-[56rem]/session-toolbar:min-w-80 @min-[56rem]/session-toolbar:max-w-[34rem] @min-[56rem]/session-toolbar:flex-[1.5]";
 
 export function renderMainChatToolbar(scope: MainChatView) {
   const {
@@ -99,7 +117,10 @@ export function renderMainChatToolbar(scope: MainChatView) {
           data-wallpaper-surface="canvas"
           className={BAR}
         >
-          <ChatHeaderContent data-fold-title="" className="flex-row items-center gap-3">
+          <ChatHeaderContent
+            data-fold-title=""
+            className={cn("flex-row items-center gap-3", FIND_TITLE)}
+          >
             <ConversationTitle session={selected} />
             {/* Session-level state: the run indicator (run-status.tsx). */}
             <RunStatus
@@ -108,6 +129,7 @@ export function renderMainChatToolbar(scope: MainChatView) {
               onShow={subagentQuestions?.onShow}
             />
           </ChatHeaderContent>
+          <FindSlot className={FIND_SLOT} />
           <ChatHeaderActions>
             {/* Details entry: the stats are the trigger (main-session-details). Before the buttons, so
                 that a figure that arrives or gains a digit moves none of them. */}
