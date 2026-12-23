@@ -20,10 +20,23 @@ import {
   type Ref,
 } from "react";
 import { flushSync } from "react-dom";
-import { ChevronLeftIcon, CheckIcon, ChevronRightIcon, ImageIcon, KeyRoundIcon, XIcon, ZapIcon } from "lucide-react";
+import {
+  ChevronLeftIcon,
+  CheckIcon,
+  ChevronRightIcon,
+  ImageIcon,
+  KeyRoundIcon,
+  XIcon,
+  ZapIcon,
+} from "lucide-react";
 import type { ModelInfo, ModelRefDto } from "@prismshadow/penguin-server/api";
 import { Badge, Button, Tooltip, TooltipContent, cn } from "@prismshadow/penguin-kit";
-import { S, hasConfiguredKey, sameModelRef, type ModelTag } from "@prismshadow/penguin-web/internal";
+import {
+  S,
+  hasConfiguredKey,
+  sameModelRef,
+  type ModelTag,
+} from "@prismshadow/penguin-web/internal";
 import { ModelMark } from "../brand-mark";
 import {
   canPick,
@@ -196,7 +209,8 @@ export function PickerList({
     top: `calc(var(--spacing) * ${tops[index]!})`,
     height: `calc(var(--spacing) * ${heights[index]!})`,
   });
-  const hinted = hint !== null && explained?.kind === "model" && explained.key === hint ? explained : null;
+  const hinted =
+    hint !== null && explained?.kind === "model" && explained.key === hint ? explained : null;
   return (
     <div
       ref={scroller}
@@ -217,11 +231,7 @@ export function PickerList({
           {searching ? S.models.noSearchResults : S.models.empty}
         </p>
       )}
-      <div
-        ref={sized}
-        className="relative"
-        style={{ height: `calc(var(--spacing) * ${height})` }}
-      >
+      <div ref={sized} className="relative" style={{ height: `calc(var(--spacing) * ${height})` }}>
         {visible.map(([index, item]) =>
           item.kind === "heading" ? (
             <div
@@ -243,7 +253,11 @@ export function PickerList({
               )}
             </div>
           ) : item.kind === "rule" ? (
-            <div key={item.key} style={line(index)} className="absolute inset-x-2.5 flex items-center">
+            <div
+              key={item.key}
+              style={line(index)}
+              className="absolute inset-x-2.5 flex items-center"
+            >
               <span className="h-px flex-1 bg-border" />
             </div>
           ) : null,
@@ -321,7 +335,7 @@ export function PickerList({
             collisionPadding={16}
             collisionAvoidance={{ side: "flip", fallbackAxisSide: "none" }}
             anchor={() => besidePopup(document.getElementById(`${id}-${active}`), sheet)}
-            className="max-w-64 flex-col items-start gap-0.5"
+            className="max-w-64 flex-col items-start gap-1"
           >
             <Explained item={hinted} {...(defaultModel !== undefined ? { defaultModel } : {})} />
           </TooltipContent>
@@ -394,7 +408,7 @@ function Found({ text, words }: { text: string; words: readonly string[] }): Rea
     }
   }
   const parts: ReactNode[] = [];
-  for (let from = 0; from < text.length; ) {
+  for (let from = 0; from < text.length;) {
     let to = from + 1;
     while (to < text.length && hit[to] === hit[from]) to++;
     const part = text.slice(from, to);
@@ -477,17 +491,14 @@ const Line = memo(function Line({
     ].join(", ");
     body = (
       <>
-        <ModelMark
-          provider={item.group.id}
-          modelId={m.modelId}
-          name={name}
-          className={MARK_TILE}
-        />
+        <ModelMark provider={item.group.id} modelId={m.modelId} name={name} className={MARK_TILE} />
         <span
           className={cn(
             "flex min-w-0 flex-1 items-center gap-x-3",
             // Too narrow for two names on one line: the provider goes under the model's.
-            sheet && item.mixed && "@max-sm/list:flex-col @max-sm/list:items-start @max-sm/list:gap-0",
+            sheet &&
+              item.mixed &&
+              "@max-sm/list:flex-col @max-sm/list:items-start @max-sm/list:gap-0",
           )}
         >
           <span className="flex min-w-0 max-w-full shrink items-center gap-2">
@@ -538,7 +549,8 @@ const Line = memo(function Line({
         : item.kind === "keyless"
           ? `${S.modelPicker.modelsWithoutKey}, ${item.count}`
           : S.modelPicker.backToKeyed;
-    const Glyph = item.kind === "clear" ? XIcon : item.kind === "keyless" ? KeyRoundIcon : ChevronLeftIcon;
+    const Glyph =
+      item.kind === "clear" ? XIcon : item.kind === "keyless" ? KeyRoundIcon : ChevronLeftIcon;
     body = (
       <>
         <span className="grid size-4.5 shrink-0 place-items-center">
@@ -576,7 +588,7 @@ const Line = memo(function Line({
       aria-setsize={count}
       style={{ top, height }}
       className={cn(
-        "absolute inset-x-0 flex cursor-default items-center gap-2.5 rounded-md px-2.5 text-sm select-none",
+        "absolute inset-x-0 flex cursor-default items-center gap-2 rounded-md px-2.5 text-sm select-none",
         active && "bg-accent",
         disabled && "opacity-50",
       )}

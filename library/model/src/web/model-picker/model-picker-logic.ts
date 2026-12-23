@@ -219,8 +219,19 @@ export const KEYLESS_VIEW = "\u0000keyless";
 
 /** One line of the list. */
 export type PickerItem<T> =
-  | { kind: "heading"; key: string; label: string; /** The provider whose key it offers to set. */ setup?: string }
-  | { kind: "model"; key: string; model: T; group: PickerGroup<T>; /** It names its provider. */ mixed: boolean }
+  | {
+      kind: "heading";
+      key: string;
+      label: string;
+      /** The provider whose key it offers to set. */ setup?: string;
+    }
+  | {
+      kind: "model";
+      key: string;
+      model: T;
+      group: PickerGroup<T>;
+      /** It names its provider. */ mixed: boolean;
+    }
   /** "Nothing chosen", where that is a choice. */
   | { kind: "clear"; key: string }
   /** The way to the models without a key, with how many there are (or match). */
@@ -260,13 +271,19 @@ export function pickerItems<T extends ModelCredentialRowLike>(
   const solo = groups.length < 2;
   const items: PickerItem<T>[] = [];
   const add = (group: PickerGroup<T>, rows: readonly T[], mixed = false) => {
-    for (const model of rows) items.push({ kind: "model", key: modelKey(model), model, group, mixed });
+    for (const model of rows)
+      items.push({ kind: "model", key: modelKey(model), model, group, mixed });
   };
   if (query.trim() !== "") {
     const scope =
-      view === ALL_VIEW ? groups : view === KEYLESS_VIEW ? keyless : groups.filter((g) => g.id === view);
+      view === ALL_VIEW
+        ? groups
+        : view === KEYLESS_VIEW
+          ? keyless
+          : groups.filter((g) => g.id === view);
     const found = searchGroups(scope, query);
-    const only = view !== ALL_VIEW && view !== KEYLESS_VIEW ? (scope[0]?.provider.label ?? null) : null;
+    const only =
+      view !== ALL_VIEW && view !== KEYLESS_VIEW ? (scope[0]?.provider.label ?? null) : null;
     if (found.length > 0) {
       items.push({ kind: "heading", key: "matches", label: words.matches(found.length, only) });
     }
@@ -296,7 +313,9 @@ export function pickerItems<T extends ModelCredentialRowLike>(
   }
   if (clearable) items.push({ kind: "clear", key: "clear" });
   const byKey = new Map(
-    groups.flatMap((group) => group.rows.map((model) => [modelKey(model), { model, group }] as const)),
+    groups.flatMap((group) =>
+      group.rows.map((model) => [modelKey(model), { model, group }] as const),
+    ),
   );
   const lately =
     byKey.size < RECENT_FROM ? [] : recent.filter((key) => byKey.has(key)).slice(0, RECENT_SHOWN);
@@ -369,7 +388,13 @@ export function layOut<T>(
   let height = 0;
   for (const [i, item] of items.entries()) {
     const h =
-      item.kind === "heading" ? (i === 0 ? HEADING - 1.5 : HEADING) : item.kind === "rule" ? RULE : row;
+      item.kind === "heading"
+        ? i === 0
+          ? HEADING - 1.5
+          : HEADING
+        : item.kind === "rule"
+          ? RULE
+          : row;
     tops.push(height);
     heights.push(h);
     height += h;
@@ -389,14 +414,7 @@ export function inSight(tops: readonly number[], from: number, to: number): [num
 
 /** What a key does in the picker. */
 export type PickerAction =
-  | "next"
-  | "previous"
-  | "first"
-  | "last"
-  | "pageDown"
-  | "pageUp"
-  | "nextGroup"
-  | "previousGroup";
+  "next" | "previous" | "first" | "last" | "pageDown" | "pageUp" | "nextGroup" | "previousGroup";
 
 /** The list's keys as the search box sees them; Ctrl with n, j, p and k move as in a terminal. */
 export function pickerAction(e: {

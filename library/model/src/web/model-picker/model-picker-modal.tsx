@@ -25,7 +25,8 @@ import { useModelPicker, type ModelPicker, type ModelPickerOptions } from "./use
 
 /** Narrower than this the picker's two columns do not fit: it is a sheet. */
 const NARROW = "(max-width: 39.99rem)";
-const narrowNow = () => typeof window.matchMedia === "function" && window.matchMedia(NARROW).matches;
+const narrowNow = () =>
+  typeof window.matchMedia === "function" && window.matchMedia(NARROW).matches;
 function onNarrow(changed: () => void) {
   if (typeof window.matchMedia !== "function") return () => undefined;
   const media = window.matchMedia(NARROW);
@@ -34,8 +35,7 @@ function onNarrow(changed: () => void) {
 }
 
 /** The popup's width, and its height as it opened: never more than there is room for. */
-const widthOf = (picker: ModelPicker) =>
-  picker.solo || !picker.catalog.keyed ? "w-96" : "w-140";
+const widthOf = (picker: ModelPicker) => (picker.solo || !picker.catalog.keyed ? "w-96" : "w-140");
 const heightOf = (picker: ModelPicker, layout: "popup" | "sheet", around: number, room: string) =>
   picker.settled === null || !picker.catalog.keyed
     ? undefined
@@ -105,7 +105,10 @@ export function ModelPickerPopup({
           <DialogContent
             showCloseButton={false}
             // Opened many times a day, it only fades, as the command palette does.
-            className={cn("gap-0 overflow-hidden p-0 [--motion-from-scale:1] sm:max-w-none", widthOf(picker))}
+            className={cn(
+              "gap-0 overflow-hidden p-0 [--motion-from-scale:1] sm:max-w-none",
+              widthOf(picker),
+            )}
             style={heightOf(picker, layout, around, "100dvh - 2rem")}
             initialFocus={() => firstFocus("dialog-content")}
           >

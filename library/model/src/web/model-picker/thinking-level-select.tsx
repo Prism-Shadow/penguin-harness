@@ -147,11 +147,21 @@ export function ThinkingLevelSelect({
  * The thinking level as the conversation composer's model label shows it (its short name, muted
  * after the model's), or undefined where the model offers no choice; "…" while it loads.
  */
-export function thinkingLevelSuffix(row: ThinkingRow | null | undefined, value: string | null): string | undefined {
+export function thinkingLevelSuffix(
+  row: ThinkingRow | null | undefined,
+  value: string | null,
+): string | undefined {
   const levels = pickerLevels(row);
   if (!offersThinkingChoice(levels)) return undefined;
   if (value === null) return "…";
-  return pickerLevelLabel(S.chat.thinkingLevelNames, thinkingOnOffNames(), levels, appliedLevel(row, value)) ?? "—";
+  return (
+    pickerLevelLabel(
+      S.chat.thinkingLevelNames,
+      thinkingOnOffNames(),
+      levels,
+      appliedLevel(row, value),
+    ) ?? "—"
+  );
 }
 
 /**

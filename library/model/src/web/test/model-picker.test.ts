@@ -131,7 +131,11 @@ describe("pickerCatalog: what there is to choose", () => {
   });
 
   it("knows that no model has a key", () => {
-    const { groups, keyless: rest, keyed } = pickerCatalog(
+    const {
+      groups,
+      keyless: rest,
+      keyed,
+    } = pickerCatalog(
       pool.map((m) => keyless(m.provider, m.modelId)),
       {},
     );
@@ -186,7 +190,12 @@ describe("pickerItems: the lines of a view", () => {
 
   it("searches every provider, says what it found, and leads to the matches without a key", () => {
     const found = lines(pool, { query: "claude" });
-    expect(read(found)).toEqual(["[1 in all]", "claude-sonnet-4-6 @anthropic", "rule", "keyless 1"]);
+    expect(read(found)).toEqual([
+      "[1 in all]",
+      "claude-sonnet-4-6 @anthropic",
+      "rule",
+      "keyless 1",
+    ]);
     expect(read(lines(pool, { query: "claude", view: "anthropic" }))[0]).toBe("[1 in Anthropic]");
     expect(read(lines(pool, { query: "claude", view: KEYLESS_VIEW }))).toEqual([
       "[1 in all]",
@@ -228,7 +237,11 @@ describe("openingItem: where the highlight stands first", () => {
 
   it("with nothing chosen, is the first model with a key", () => {
     // The default without a key puts deepseek first, but it cannot run.
-    const items = lines(pool, {}, { defaultModel: { provider: "deepseek", modelId: "deepseek-v4" } });
+    const items = lines(
+      pool,
+      {},
+      { defaultModel: { provider: "deepseek", modelId: "deepseek-v4" } },
+    );
     expect(read(items)[1]).toBe("deepseek-v4");
     expect(read(items)[openingItem(items, null)]).toBe("claude-sonnet-4-6");
   });
@@ -294,16 +307,9 @@ describe("matchRank", () => {
 
 describe("keyboard", () => {
   // [Anthropic] 1 2 3 [Moonshot] 5, a rule, 7
-  const items = [
-    "heading",
-    "model",
-    "model",
-    "model",
-    "heading",
-    "model",
-    "rule",
-    "keyless",
-  ].map((kind) => ({ kind })) as unknown as PickerItem<ModelCredentialRowLike>[];
+  const items = ["heading", "model", "model", "model", "heading", "model", "rule", "keyless"].map(
+    (kind) => ({ kind }),
+  ) as unknown as PickerItem<ModelCredentialRowLike>[];
 
   it("steps over headings and rules, and wraps", () => {
     expect(moveHighlight(items, 3, "next", 2)).toBe(5);
@@ -406,7 +412,7 @@ describe("ModelPickerModal", () => {
     expect(options().length).toBeLessThan(40);
     expect(active().dataset.model).toBe("openrouter:model-200");
     expect(active().getAttribute("aria-selected")).toBe("true");
-    expect(document.activeElement).toBe(box());
+    await waitFor(() => document.activeElement === box());
     await press("ArrowDown");
     expect(active().dataset.model).toBe("openrouter:model-201");
     await press("Enter");
@@ -416,6 +422,7 @@ describe("ModelPickerModal", () => {
   it("searches every provider although one is chosen, and goes back to it", async () => {
     await mountPicker({});
     const tab = () => document.querySelector('[role="tab"][aria-selected="true"]')!;
+    await waitFor(() => document.activeElement === box());
     await press("ArrowLeft");
     await press("ArrowDown");
     expect(document.activeElement).toBe(tab());
@@ -424,7 +431,9 @@ describe("ModelPickerModal", () => {
     expect(document.activeElement).toBe(box());
     await type("model-29");
     expect(tab().textContent).toBe(`${S.modelPicker.all}11`);
-    expect(document.querySelector('[role="status"]')!.textContent).toBe(S.modelPicker.matchesInAll(11));
+    expect(document.querySelector('[role="status"]')!.textContent).toBe(
+      S.modelPicker.matchesInAll(11),
+    );
     await press("Escape");
     expect(box().value).toBe("");
     expect(tab().textContent).toContain("150");
@@ -440,10 +449,11 @@ describe("ModelPickerModal", () => {
       "openrouter:model-299",
     ]);
     await mountPicker({});
-    expect(options().slice(0, 2).map((o) => o.dataset.model)).toEqual([
-      "anthropic:model-3",
-      "openrouter:model-299",
-    ]);
+    expect(
+      options()
+        .slice(0, 2)
+        .map((o) => o.dataset.model),
+    ).toEqual(["anthropic:model-3", "openrouter:model-299"]);
   });
 
   it("chooses no model while the conversation is held, and says why", async () => {

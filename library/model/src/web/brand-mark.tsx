@@ -223,7 +223,8 @@ export function ModelMark({
 }) {
   let maker = makerOf(name);
   if (maker === undefined) maker = makerOf(modelId.slice(modelId.lastIndexOf("/") + 1));
-  if (maker === undefined) return <ProviderMark id={provider} label={provider} className={cn(className)} />;
+  if (maker === undefined)
+    return <ProviderMark id={provider} label={provider} className={cn(className)} />;
   return (
     <ModelSelectorLogo provider={maker?.title ?? provider} className={cn(className)}>
       {maker === null ? null : drawn(maker)}

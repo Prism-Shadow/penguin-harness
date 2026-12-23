@@ -54,8 +54,10 @@ import {
 import { MARK_TILE, PickerList, type PickerListHandle } from "./model-picker-list";
 import { ROW, type ModelPicker, type ModelPickerOptions } from "./use-model-picker";
 
-export interface ModelPickerPanelProps
-  extends Omit<ModelPickerOptions, "projectId" | "purpose" | "models"> {
+export interface ModelPickerPanelProps extends Omit<
+  ModelPickerOptions,
+  "projectId" | "purpose" | "models"
+> {
   picker: ModelPicker;
   /** In a sheet at the bottom of a narrow window, or in a popup of its own. */
   layout: "popup" | "sheet";
@@ -120,7 +122,10 @@ export function ModelPickerPanel({
 
   const choose = (index: number) => {
     const item = items[index];
-    if (item === undefined || (held !== undefined && item.kind !== "keyless" && item.kind !== "back")) {
+    if (
+      item === undefined ||
+      (held !== undefined && item.kind !== "keyless" && item.kind !== "back")
+    ) {
       return;
     }
     if (item.kind === "model") onChoose(item.model);
@@ -293,7 +298,9 @@ export function ModelPickerPanel({
                 }
                 count={picker.counts.get(id) ?? 0}
                 chosen={id === view}
-                digit={altHeld && index > 0 && index <= Math.min(9, catalog.groups.length) ? index : null}
+                digit={
+                  altHeld && index > 0 && index <= Math.min(9, catalog.groups.length) ? index : null
+                }
                 sheet={sheet}
                 controls={listId}
                 onChoose={() => picker.setView(id)}
@@ -342,13 +349,15 @@ export function ModelPickerPanel({
                   variant="ghost"
                   size="sm"
                   onClick={() => openModels()}
-                  className="w-full justify-start gap-2.5 px-2.5 text-muted-foreground hover:bg-sidebar-accent/30"
+                  className="w-full justify-start gap-2 px-2.5 text-muted-foreground hover:bg-sidebar-accent/30"
                 >
                   {manageWord}
                 </Button>
               )}
             </div>
-            <div className="flex min-h-11 flex-wrap items-center border-t px-1.5 py-1.5">{foot}</div>
+            <div className="flex min-h-11 flex-wrap items-center border-t px-1.5 py-1.5">
+              {foot}
+            </div>
           </Fragment>
         ) : null}
       </div>
@@ -393,10 +402,10 @@ function RailEntry({
       onClick={onChoose}
       className={cn(
         "h-auto min-h-8 shrink-0 justify-start rounded-md px-2.5 text-start font-normal",
-        sheet ? "gap-1.5" : "w-full gap-2.5 whitespace-normal",
+        sheet ? "gap-1.5" : "w-full gap-2 whitespace-normal",
         // Lit on a darker ground, as the sidebar's current row is.
         chosen
-          ? "bg-sidebar-accent font-medium shadow-[inset_0_0_0_1px_var(--edge-soft)] hover:bg-sidebar-accent"
+          ? "bg-sidebar-accent font-medium ring-1 ring-edge-soft ring-inset hover:bg-sidebar-accent"
           : "hover:bg-sidebar-accent/30",
         count === 0 && "text-muted-foreground",
       )}
@@ -406,9 +415,15 @@ function RailEntry({
           {id === ALL_VIEW ? <LayoutGridIcon /> : <KeyRoundIcon />}
         </span>
       ) : (
-        <ProviderMark id={id} label={label} className={cn(MARK_TILE, count === 0 && "opacity-50")} />
+        <ProviderMark
+          id={id}
+          label={label}
+          className={cn(MARK_TILE, count === 0 && "opacity-50")}
+        />
       )}
-      <span className={cn("min-w-0", !sheet && "flex-1 py-1 leading-4.5 wrap-anywhere")}>{label}</span>
+      <span className={cn("min-w-0", !sheet && "flex-1 py-1 leading-4.5 wrap-anywhere")}>
+        {label}
+      </span>
       <span className="relative text-xs text-muted-foreground tabular-nums">
         <span className={digit === null ? undefined : "invisible"}>{count}</span>
         {digit !== null && (

@@ -143,7 +143,10 @@ export function useModelPicker({
     const count = (groups: PickerCatalog<ModelInfo>["groups"]) =>
       searching ? searchGroups(groups, query).length : countOf(groups);
     const by = new Map(catalog.groups.map((g) => [g.id, count([g])]));
-    by.set(ALL_VIEW, [...by.values()].reduce((a, b) => a + b, 0));
+    by.set(
+      ALL_VIEW,
+      [...by.values()].reduce((a, b) => a + b, 0),
+    );
     by.set(KEYLESS_VIEW, count(catalog.keyless));
     return by;
   }, [catalog, searching, query]);
