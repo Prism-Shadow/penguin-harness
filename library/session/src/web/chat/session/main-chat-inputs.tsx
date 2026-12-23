@@ -4,7 +4,9 @@ import {
   scopedValue,
   useAuth,
   useProject,
-  useSessions,
+  useSessionRows,
+  useSessionsBase,
+  useSessionsStore,
   useTheme,
   type PermissionPick,
 } from "@prismshadow/penguin-web/internal";
@@ -37,8 +39,12 @@ export function useMainChatInputs() {
     useProject();
   const projectId = currentProject?.projectId ?? null;
   const agentId = currentAgent?.agentId ?? null;
+  const routeSessionId = params.sessionId ?? null;
+  // The list's row of the conversation this page shows, if it holds one: the page is not drawn
+  // again for the others.
+  const listRows = useSessionRows((rows) => rows.filter((s) => s.sessionId === routeSessionId));
+  const sessionsStore = useSessionsStore();
   const {
-    sessions,
     loading: sessionsLoading,
     machineLabels,
     machinesUnreachable,
@@ -51,7 +57,7 @@ export function useMainChatInputs() {
     replace,
     setStatus,
     setTitle,
-  } = useSessions();
+  } = useSessionsBase();
 
   // Cost chip state lives in a mutable per-session hold (header-stats.ts, pure/unit-tested):
   // the fetched session cost + a client-settled live base + the last shown value, advanced once
@@ -147,7 +153,9 @@ export function useMainChatInputs() {
     agentsRead,
     projectId,
     agentId,
-    sessions,
+    routeSessionId,
+    listRows,
+    sessionsStore,
     sessionsLoading,
     machineLabels,
     machinesUnreachable,

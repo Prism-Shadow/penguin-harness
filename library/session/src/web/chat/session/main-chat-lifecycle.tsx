@@ -63,7 +63,8 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     reloadAgents,
     agents,
     projectId,
-    sessions,
+    listRows,
+    sessionsStore,
     sessionsLoading,
     machineLabels,
     machinesUnreachable,
@@ -490,7 +491,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         },
       },
     );
-    // `selected` rather than `sessions`: while the routed row stays unloaded, list churn
+    // `selected` rather than the list's rows: while the routed row stays unloaded, list churn
     // (status flips, new pages) keeps it null and leaves the in-flight lookup alone —
     // depending on the array identity cancelled and re-issued it on every user event.
   }, [
@@ -512,10 +513,10 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     const row = addWhenListed.current;
     if (sessionsLoading || row === null) return;
     addWhenListed.current = null;
-    if (row.sessionId !== routeSessionId || sessions.some((s) => s.sessionId === row.sessionId))
+    if (row.sessionId !== routeSessionId || listRows.some((s) => s.sessionId === row.sessionId))
       return;
     addSession(row);
-  }, [sessionsLoading, sessions, routeSessionId, addSession]);
+  }, [sessionsLoading, listRows, routeSessionId, addSession]);
 
   /**
    * What becomes of the routed Session (session-project.ts): shown, still being looked for, or
@@ -547,9 +548,9 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     // An organization's desk or ticket Session is never auto-opened: landing in one by default
     // would put the user inside a conversation the scheduler drives, and company mode's own
     // groups are where it is reached.
-    const last = latestConversation(withoutOrgSessions(sessions));
+    const last = latestConversation(withoutOrgSessions(sessionsStore?.getState().sessions ?? []));
     navigate(last ? `/chat/${last.sessionId}` : `/chat/${DRAFT_SESSION_ID}`, { replace: true });
-  }, [scope.paneFocused, sessionsLoading, draft, routeOutcome, sessions, navigate]);
+  }, [scope.paneFocused, sessionsLoading, draft, routeOutcome, sessionsStore, navigate]);
 
   // Sync task_state to the sidebar list badge.
   //
