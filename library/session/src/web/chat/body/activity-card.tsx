@@ -27,7 +27,7 @@
  * seen under the line are drawn at once, the ones below the window a few at a time after the
  * opening, each in the line it already has (`draw-later.ts`).
  */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Key, ReactNode } from "react";
 import {
   TraceCollapsible,
@@ -192,6 +192,12 @@ function StepRow({
   );
 }
 
+/** Calls `then` as the body around it leaves the page, which is when its closing has run. */
+function WhenGone({ then }: { then: () => void }) {
+  useLayoutEffect(() => then, [then]);
+  return null;
+}
+
 export function ActivityGroup({
   kind,
   state: stateProp,
@@ -315,6 +321,20 @@ export function ActivityGroup({
   // The steps that were below the window as a press opened the body: from this one, up to that one.
   const [below, setBelow] = useState<readonly [number, number]>([0, 0]);
 
+  // A card closed from its pinned line is brought back into view once its body has left the page,
+  // not after a time: while the body still folds, the card may be taller than the view, and
+  // bringing that into view scrolls away from the line the reader pressed.
+  const landing = useRef(false);
+  useLayoutEffect(() => {
+    if (shown) landing.current = false;
+  }, [shown]);
+  const land = useCallback(() => {
+    if (!landing.current) return;
+    landing.current = false;
+    // The commit that takes the body out is still running; its frame is not drawn yet.
+    queueMicrotask(() => rootRef.current?.scrollIntoView({ block: "nearest" }));
+  }, []);
+
   function toggle() {
     const landOnClose = shown && !finding && (compact || !pending);
     if (!shown) {
@@ -328,10 +348,7 @@ export function ActivityGroup({
       writeGroupDisclosure(uiCtx, persistKey, next);
       return next;
     });
-    if (landOnClose) {
-      // Once the fold has run: a card closed from its pinned line is brought back into view.
-      window.setTimeout(() => rootRef.current?.scrollIntoView({ block: "nearest" }), 260);
-    }
+    landing.current = landOnClose;
   }
 
   const caption =
@@ -573,6 +590,7 @@ export function ActivityGroup({
           {line}
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent data-slot="body">
+          <WhenGone then={land} />
           {renderBody && (
             <div ref={rowsRef} data-slot="rows" className="flex min-w-0 flex-col gap-2">
               {rows !== undefined ? stepRows : children}

@@ -51,7 +51,8 @@
   /* AlertAction takes its own trailing column beside the title (at most half the alert), so a long
      title wraps beside it instead of running under it; the description spans the full width below. */
   .pk-alert {
-    @apply @container/alert grid grid-cols-[minmax(0,1fr)] *:min-w-0 gap-0.5 rounded-lg border bg-card text-card-foreground px-2.5 py-2 text-left text-sm data-[has-action]:grid-cols-[minmax(0,1fr)_auto] data-[has-action]:gap-x-2 data-[has-icon]:grid-cols-[auto_minmax(0,1fr)] data-[has-icon]:data-[has-action]:grid-cols-[auto_minmax(0,1fr)_auto] data-[has-icon]:gap-x-2 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-4;
+    --alert-inset: calc(var(--spacing) * 2.5);
+    @apply @container/alert grid grid-cols-[minmax(0,1fr)] *:min-w-0 gap-0.5 rounded-lg border bg-card text-card-foreground px-(--alert-inset) py-2 text-left text-sm data-[has-action]:grid-cols-[minmax(0,1fr)_auto] data-[has-action]:gap-x-2 data-[has-icon]:grid-cols-[auto_minmax(0,1fr)] data-[has-icon]:data-[has-action]:grid-cols-[auto_minmax(0,1fr)_auto] data-[has-icon]:gap-x-2 *:[svg]:row-span-2 *:[svg]:translate-y-0.5 *:[svg]:text-current *:[svg:not([class*='size-'])]:size-4;
   }
 
   /* Every alert keeps the card surface and ink text (.pk-alert); only the icon carries the status
@@ -75,7 +76,8 @@
   /* A banner owns its row: square, a rule under it, the muted surface for every variant, its text
      in ink. Only the icon takes the status hue (DESIGN.md §Color: never a large tinted panel). */
   .pk-alert-banner {
-    @apply bg-muted rounded-none border-x-0 border-t-0 px-4 py-2;
+    --alert-inset: calc(var(--spacing) * 4);
+    @apply bg-muted rounded-none border-x-0 border-t-0 px-(--alert-inset) py-2;
   }
 
   .pk-alert-banner .pk-alert-description {
@@ -163,6 +165,47 @@
 
     .pk-alert[data-has-icon] > .pk-alert-action {
       grid-column: 2 / -1;
+    }
+
+    .pk-alert[data-close="last"] {
+      & > .pk-alert-action:not([data-one-row]) > :last-child {
+        @apply absolute top-[calc(var(--spacing)*2.5+0.5lh)] right-(--alert-inset) -translate-y-1/2;
+      }
+
+      & > .pk-alert-title,
+      & > .pk-alert-description:first-of-type {
+        padding-inline-end: calc(var(--spacing) * 9);
+      }
+    }
+  }
+
+  /* A close button (AlertAction marks the alert) closes the whole alert, so it stays in the corner,
+     level with the first line, at every width: by itself in the trailing column, and after buttons
+     that have moved under the text, out of their row (above for a narrow alert, here for the rest).
+     The half unit over the padding is what the icon lowers the first line by. */
+  .pk-alert[data-close="alone"] {
+    & > .pk-alert-action {
+      grid-area: 1 / -2 / auto / -1;
+      margin-block: calc(var(--spacing) * -0.5);
+    }
+
+    & > .pk-alert-title {
+      grid-column-end: -2;
+    }
+
+    & > .pk-alert-description:first-of-type {
+      grid-area: 1 / -3 / auto / -2;
+    }
+  }
+
+  .pk-alert[data-close="last"][data-stacked] {
+    & > .pk-alert-action:not([data-one-row]) > :last-child {
+      @apply absolute top-[calc(var(--spacing)*2.5+0.5lh)] right-(--alert-inset) -translate-y-1/2;
+    }
+
+    & > .pk-alert-title,
+    & > .pk-alert-description:first-of-type {
+      padding-inline-end: calc(var(--spacing) * 9);
     }
   }
 
@@ -1223,6 +1266,23 @@
     @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-open:bg-accent data-open:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
+  /* A finger needs more room than a pointer, and there are no keys to press. */
+  @media (pointer: coarse) {
+    .pk-context-menu-item,
+    .pk-context-menu-checkbox-item,
+    .pk-context-menu-radio-item,
+    .pk-context-menu-sub-trigger,
+    .pk-dropdown-menu-item,
+    .pk-dropdown-menu-checkbox-item,
+    .pk-dropdown-menu-radio-item,
+    .pk-dropdown-menu-sub-trigger {
+      @apply py-2.5;
+    }
+    [data-slot="menu-hotkey"] {
+      display: none;
+    }
+  }
+
   .pk-dropdown-menu-sub-content {
     @apply min-w-[96px];
   }
@@ -1478,7 +1538,7 @@
   }
 
   .pk-item-size-xs {
-    @apply gap-2 px-2.5 py-2 in-data-[slot=dropdown-menu-content]:p-0 in-data-[slot=menu-content]:p-0;
+    @apply gap-2 px-2.5 py-2 in-data-[slot=dropdown-menu-content]:p-0;
   }
 
   .pk-item-media {
@@ -1649,7 +1709,7 @@
 
   /* MARK: Kbd */
   .pk-kbd {
-    @apply bg-muted text-muted-foreground in-data-[slot=tooltip-content]:bg-background/20 in-data-[slot=tooltip-content]:text-background dark:in-data-[slot=tooltip-content]:bg-background/10 h-5 w-fit min-w-5 gap-1 rounded-sm px-1 font-sans text-xs font-medium [&_svg:not([class*='size-'])]:size-3;
+    @apply bg-muted text-muted-foreground in-data-[slot=tooltip-content]:bg-background/20 in-data-[slot=tooltip-content]:text-background h-5 w-fit min-w-5 gap-1 rounded-sm px-1 font-sans text-xs font-medium [&_svg:not([class*='size-'])]:size-3;
   }
 
   .pk-kbd-group {
@@ -2060,6 +2120,13 @@
 
   .pk-select-content {
     @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground min-w-36 rounded-lg shadow-16 motion-popup;
+
+    /* A list laid over its trigger only fades, on effects.fast both ways: mid-fade the trigger's
+       value shows through it. */
+    &[data-align-trigger="true"]:not([data-ending-style], [data-exiting]) {
+      transition-duration: var(--motion-enter-duration, var(--duration-spring-effects-fast));
+      transition-timing-function: var(--motion-enter-ease, var(--ease-spring-effects-fast));
+    }
   }
 
   /* The list is the scroller (Base UI gives it overflow-y: auto) and the scroll arrows lie over its
@@ -3186,16 +3253,14 @@
     @apply rounded-2xl text-sm in-data-[slot=tool]:rounded-xl in-data-[slot=confirmation]:rounded-xl data-[size=sm]:text-xs;
   }
 
-  /* On a card the dark code fill is the card's own, so the ring steps up to the hairline's 10%
-     and the well still reads as a box. */
   .pk-code-block-variant-default {
-    @apply bg-code text-foreground ring-1 ring-foreground/5 dark:in-data-[slot=card]:ring-foreground/10;
+    @apply bg-code text-foreground ring-1 ring-foreground/5;
   }
 
   .pk-code-block-variant-destructive {
     /* Status on an icon or a word only (DESIGN.md §Color): the output keeps the code surface, ink
        text and the neutral ring. No colored outline, no side stripe (principle 3). */
-    @apply bg-code text-foreground ring-1 ring-foreground/5 dark:in-data-[slot=card]:ring-foreground/10;
+    @apply bg-code text-foreground ring-1 ring-foreground/5;
   }
 
   .pk-code-block-header {
@@ -3213,7 +3278,7 @@
   }
 
   .pk-code-block-actions {
-    @apply -my-1 -me-1.5 gap-1 [[data-slot=code-block]>&]:m-0 [[data-slot=code-block]>&]:top-2 [[data-slot=code-block]>&]:end-2 group-data-[size=sm]/code-block:[[data-slot=code-block]>&]:top-1.5 group-data-[size=sm]/code-block:[[data-slot=code-block]>&]:end-1.5 [[data-slot=code-block]>&]:*:[button]:bg-background [[data-slot=code-block]>&]:*:[button]:ring-1 [[data-slot=code-block]>&]:*:[button]:ring-foreground/10;
+    @apply -my-1 -me-1.5 gap-1 [[data-slot=code-block]>&]:m-0 [[data-slot=code-block]>&]:top-2 [[data-slot=code-block]>&]:end-2 [[data-slot=code-block]>&]:*:[button]:bg-background [[data-slot=code-block]>&]:*:[button]:ring-1 [[data-slot=code-block]>&]:*:[button]:ring-foreground/10;
   }
 
   .pk-code-block-copy-button {
@@ -5270,12 +5335,13 @@
     @apply min-h-8 grow flex-wrap justify-start gap-2 self-start sm:grow-0 group-data-[size=sm]/page-header:min-h-7;
   }
 
-  /* The "…" menu: the controls themselves, each a row of it, an icon button with its name. */
+  /* The "…" menu: the controls themselves, each a row of it from edge to edge, an icon button with
+     its name. A row's width and side are utilities of the control's own, hence the "!". */
   .pk-page-header-menu {
-    @apply w-auto min-w-48 gap-0.5 p-1;
+    @apply w-auto! min-w-48 gap-0.5 p-1;
 
-    > .pk-button, > div > .pk-button:only-child {
-      @apply w-full justify-start border-transparent bg-transparent bg-none px-1.5 font-normal text-popover-foreground shadow-none hover:bg-accent hover:text-accent-foreground;
+    > :is(.pk-button, .pk-select-trigger), > div > .pk-button:only-child {
+      @apply w-full! justify-start! border-transparent bg-transparent bg-none px-1.5 font-normal text-popover-foreground shadow-none hover:bg-accent hover:text-accent-foreground;
 
       &[class*="size-icon"]::after {
         content: attr(aria-label);
@@ -6668,8 +6734,8 @@
     }
   }
 
-  /* The streaming caret: a thin bar after the last text while the reply arrives. */
-  .pk-markdown[data-streaming] {
+  /* The streaming caret: a thin bar after the last text while the reply arrives, unless that fades in. */
+  .pk-markdown[data-streaming]:not([data-reveal="fade"]) {
     & > :where(p, h1, h2, h3, h4, h5, h6, blockquote):last-child::after,
     & > :where(ul, ol):last-child > li:last-child::after {
       /* Hung from the line's top: standing on the baseline, it would make the last line taller, and

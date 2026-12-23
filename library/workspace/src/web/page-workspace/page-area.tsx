@@ -266,7 +266,11 @@ export function PageArea({
           // Leaving, the ball fades where it stands: the page resizing under it does not slide it.
           className={`pointer-events-none absolute inset-0 ${exitFullScreen ? "" : "[&_*]:transition-none!"}`}
         >
-          <WorkbenchExitBall label={S.workbenches.exitFullPageButton} onExit={lastExit.current} />
+          <WorkbenchExitBall
+            label={S.workbenches.exitFullPageButton}
+            showLabel={S.workbenches.exitBallShow}
+            onExit={lastExit.current}
+          />
         </div>
       )}
     </main>

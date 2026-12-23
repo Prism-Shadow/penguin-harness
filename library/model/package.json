@@ -21,6 +21,7 @@
   "exports": {
     "./package.json": "./package.json",
     "./web": "./src/web/index.ts",
+    "./web/connect-link": "./src/web/connect-link.ts",
     "./web/model-picker/model-picker-logic": "./src/web/model-picker/model-picker-logic.ts",
     "./web/model-picker/model-picker-modal": "./src/web/model-picker/model-picker-modal.tsx",
     "./web/model-picker/thinking-level": "./src/web/model-picker/thinking-level.ts",
@@ -29,6 +30,7 @@
     "./web/models/connection": "./src/web/models/connection.ts",
     "./web/models/default-models": "./src/web/models/default-models.tsx",
     "./web/models/default-models-layer": "./src/web/models/default-models-layer.tsx",
+    "./web/models/model-key-layer": "./src/web/models/model-key-layer.tsx",
     "./web/models/group-balance": "./src/web/models/group-balance.tsx",
     "./web/models/group-connection": "./src/web/models/group-connection.tsx",
     "./web/models/group-header": "./src/web/models/group-header.ts",

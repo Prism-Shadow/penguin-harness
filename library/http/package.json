@@ -55,6 +55,10 @@
       "types": "./dist/event-stream.d.ts",
       "import": "./dist/event-stream.js"
     },
+    "./given-up": {
+      "types": "./dist/given-up.d.ts",
+      "import": "./dist/given-up.js"
+    },
     "./heartbeat": {
       "types": "./dist/heartbeat.d.ts",
       "import": "./dist/heartbeat.js"

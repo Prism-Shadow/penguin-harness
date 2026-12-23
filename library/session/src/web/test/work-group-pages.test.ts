@@ -339,6 +339,60 @@ describe("work display modes", () => {
     expect(header().getAttribute("aria-expanded")).toBe("false");
   });
 
+  describe("a card closed by hand", () => {
+    const body = () => document.querySelector("[data-slot=body]");
+    const host: { getAnimations?: unknown } = Element.prototype;
+    let style: HTMLStyleElement;
+    let end = () => {};
+    /** The body as it was at each landing of the view. */
+    let landings: (Element | null)[];
+    // What jsdom lacks: a body with a height, and a closing that ends when the test says so.
+    beforeEach(() => {
+      landings = [];
+      style = document.head.appendChild(document.createElement("style"));
+      style.textContent = "[data-slot=body] { transition-duration: 0.2s }";
+      const finished = new Promise<void>((resolve) => (end = resolve));
+      host.getAnimations = () => [{ finished, pending: false }];
+      vi.spyOn(Element.prototype, "scrollHeight", "get").mockReturnValue(400);
+      vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(
+        () => void landings.push(body()),
+      );
+    });
+    afterEach(() => {
+      style.remove();
+      delete host.getAnimations;
+      vi.restoreAllMocks();
+    });
+
+    it("is brought back into view once its body has gone, however long that takes", async () => {
+      await mount(group([think(1, "First decision"), call(2)]));
+      await click(header());
+      await waitForMotion(() => body()!.hasAttribute("data-ending-style"));
+      // A slow computer: the closing is far from its end when its usual time has passed.
+      await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+      expect(body()).not.toBeNull();
+      expect(landings).toEqual([]);
+      end();
+      await waitForMotion(() => landings.length > 0);
+      expect(landings).toEqual([null]);
+    });
+
+    it("leaves the view alone when a question opens it again and the answer folds it", async () => {
+      const items = [think(1, "First decision"), call(2)];
+      const view = await mount(group(items));
+      await click(header());
+      await waitForMotion(() => body()!.hasAttribute("data-ending-style"));
+      await view.rerender(
+        group(items, { ...context, pendingApprovals: waitingOn([items[1] as ToolCallItem]) }),
+      );
+      expect(header().getAttribute("aria-expanded")).toBe("true");
+      await view.rerender(group(items));
+      end();
+      await waitForMotion(() => body() === null);
+      expect(landings).toEqual([]);
+    });
+  });
+
   it("expands existing work and keeps a manually folded step closed as other output arrives", async () => {
     mode("expanded");
     const first = think(1, "First decision");

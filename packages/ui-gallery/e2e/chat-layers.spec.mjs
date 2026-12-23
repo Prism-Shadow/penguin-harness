@@ -358,3 +358,254 @@ for (const platform of ["win32", "linux", "darwin"]) {
     }
   });
 }
+
+/** A page's query for a two-colour wallpaper, drawn in the browser. */
+async function wallpaperQuery(page) {
+  const image = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 32;
+    canvas.height = 20;
+    const g = canvas.getContext("2d");
+    const fade = g.createLinearGradient(0, 0, 32, 20);
+    fade.addColorStop(0, "#c05020");
+    fade.addColorStop(1, "#2050c0");
+    g.fillStyle = fade;
+    g.fillRect(0, 0, 32, 20);
+    return canvas.toDataURL("image/png");
+  });
+  return {
+    wallpaper: image,
+    wallpaperSettings: JSON.stringify({
+      mode: "cover",
+      position: "center center",
+      transparency: 30,
+    }),
+  };
+}
+
+/** Holds the first glide of the sidebar's list and reads its rows at two hundred parts of the way. */
+function readRisingRow() {
+  const animate = Element.prototype.animate;
+  const held = [];
+  const title = (row) => row.querySelector('[data-row-part="title"]');
+  const shownAt = (el) => {
+    let shown = 1;
+    for (let at = el; at.dataset.sidebar !== "menu"; at = at.parentElement)
+      shown *= Number(getComputedStyle(at).opacity);
+    return shown;
+  };
+  const read = () => {
+    Element.prototype.animate = animate;
+    const li = document.querySelector('li[data-sidebar="menu-item"][style*="z-index"]');
+    const others = [...li.parentElement.children].filter((row) => row !== li && title(row));
+    const run = Math.max(...held.map((a) => a.effect.getTiming().duration));
+    const passed = new Set();
+    const seen = { ground: getComputedStyle(li).backgroundColor, through: [], fills: [] };
+    for (let step = 0; step <= 200; step++) {
+      for (const a of held) a.currentTime = (run * step) / 201;
+      const top = title(li).getBoundingClientRect().top;
+      for (const row of others) {
+        // A line's letters are 14 px high: nearer than that, two titles lie on each other.
+        if (Math.abs(title(row).getBoundingClientRect().top - top) > 14) continue;
+        passed.add(row);
+        const shown = shownAt(title(row));
+        if (shown > 0.05) seen.through.push(`${title(row).textContent} at ${shown.toFixed(2)}`);
+        const open = row.querySelector("[data-session-id][data-active]");
+        if (open) seen.fills.push(shownAt(open));
+      }
+    }
+    for (const a of held) a.finish();
+    seen.passed = passed.size;
+    seen.landed = Math.min(...others.map((row) => shownAt(title(row))));
+    globalThis.seen = seen;
+  };
+  globalThis.holdNextGlide = () => {
+    Element.prototype.animate = function (keyframes, timing) {
+      const animation = animate.call(this, keyframes, timing);
+      if (this.closest('li[data-sidebar="menu-item"]')) {
+        animation.pause();
+        // Once all of them have started, and before anything else in the list moves.
+        if (held.push(animation) === 1) queueMicrotask(read);
+      }
+      return animation;
+    };
+  };
+}
+
+for (const ground of ["its own colour", "a wallpaper", "the window's material"]) {
+  test(`the rows a rising conversation passes make way for it, over ${ground}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.addInitScript(readRisingRow);
+    const query = new URLSearchParams({
+      route: "/chat/s-mcp-setup",
+      mode: "light",
+      lang: "en",
+      ...(ground === "a wallpaper" ? await wallpaperQuery(page) : {}),
+    });
+    await page.goto(`/app.html?${query}`);
+    const composer = page.locator("textarea[data-slot=prompt-input-textarea]");
+    await composer.fill("One more thing");
+    await page.evaluate((material) => {
+      if (material) document.documentElement.setAttribute("data-vibrancy", "");
+      // As if a row on the way were the open one.
+      const rows = [...document.querySelectorAll('[data-testid="session-row"]')];
+      const rising = rows.findIndex((row) => row.dataset.sessionId === "s-mcp-setup");
+      rows[rising - 2].setAttribute("data-active", "");
+      globalThis.holdNextGlide();
+    }, ground === "the window's material");
+    await composer.press("Enter");
+    const seen = await (await page.waitForFunction(() => globalThis.seen)).jsonValue();
+    expect(seen.passed).toBeGreaterThan(3);
+    expect(seen.through).toEqual([]);
+    // The open conversation keeps its fill, and the rising row lays no ground of its own.
+    expect(seen.fills.length).toBeGreaterThan(0);
+    expect(Math.min(...seen.fills)).toBe(1);
+    expect(seen.ground).toBe("rgba(0, 0, 0, 0)");
+    // Landed, the row is one of the list again, and every word is back.
+    expect(seen.landed).toBe(1);
+    await expect(page.locator('li[data-sidebar="menu-item"][style*="z-index"]')).toHaveCount(0);
+  });
+}
+
+/** The rows of pixels in which two pictures differ, each with the largest difference and where. */
+function differentRows(page, ...pictures) {
+  return page.evaluate(
+    async (sources) => {
+      const [a, b] = await Promise.all(
+        sources.map(async (source) => {
+          const picture = new Image();
+          picture.src = `data:image/png;base64,${source}`;
+          await picture.decode();
+          const g = new OffscreenCanvas(picture.width, picture.height).getContext("2d");
+          g.drawImage(picture, 0, 0);
+          return g.getImageData(0, 0, picture.width, picture.height);
+        }),
+      );
+      if (a.width !== b.width || a.height !== b.height)
+        return [`${a.width} x ${a.height} against ${b.width} x ${b.height}`];
+      const rows = [];
+      for (let y = 0; y < a.height; y++) {
+        let most = 0;
+        const columns = [];
+        for (let x = 0; x < a.width; x++) {
+          const at = (y * a.width + x) * 4;
+          const by = Math.max(...[0, 1, 2].map((c) => Math.abs(a.data[at + c] - b.data[at + c])));
+          if (by > 0) columns.push(x);
+          most = Math.max(most, by);
+        }
+        if (most > 0)
+          rows.push(`row ${y} of ${a.height}: by ${most}, columns ${columns[0]}-${columns.at(-1)}`);
+      }
+      return rows;
+    },
+    pictures.map((picture) => picture.toString("base64")),
+  );
+}
+
+test("over a wallpaper the plugins' filter bar is clear, and hides what scrolls under it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const query = new URLSearchParams({
+    route: "/plugins",
+    mode: "light",
+    lang: "en",
+    ...(await wallpaperQuery(page)),
+  });
+  await page.goto(`/app.html?${query}`);
+  const bar = page.getByTestId("plugins-filter-bar");
+  await expect(bar).toBeVisible();
+  // The bar's start edge against the page just outside it: the same picture, so no slab shows.
+  const step = async () => {
+    const box = await bar.boundingBox();
+    const shot = await page.screenshot({
+      clip: { x: Math.round(box.x) - 3, y: Math.round(box.y) + 12, width: 6, height: 1 },
+    });
+    return page.evaluate(
+      async (src) => {
+        const picture = new Image();
+        picture.src = src;
+        await picture.decode();
+        const g = new OffscreenCanvas(6, 1).getContext("2d");
+        g.drawImage(picture, 0, 0, 6, 1);
+        const { data } = g.getImageData(0, 0, 6, 1);
+        return Math.max(...[0, 1, 2].map((c) => Math.abs(data[c] - data[20 + c])));
+      },
+      `data:image/png;base64,${shot.toString("base64")}`,
+    );
+  };
+  expect(await step()).toBeLessThanOrEqual(4);
+  const scroller = page.locator('[data-slot="page-frame"]').first();
+  const scrollTo = async (top) => {
+    await scroller.evaluate((el, top) => el.scrollTo(0, top), top);
+    await expect(bar).toHaveAttribute("data-stuck", "");
+  };
+  // The pixels the bar paints: its edges to the nearest whole one, as the browser draws them. A
+  // picture of the element takes in every pixel it touches, so one row more of what is below it.
+  const painted = async () => {
+    const box = await bar.boundingBox();
+    const [x, y] = [Math.round(box.x), Math.round(box.y)];
+    const width = Math.round(box.x + box.width) - x;
+    const height = Math.round(box.y + box.height) - y;
+    return page.screenshot({ clip: { x, y, width, height }, animations: "disabled" });
+  };
+  await scrollTo(600);
+  expect(await step()).toBeLessThanOrEqual(4);
+  // Whatever is under it, the stuck bar looks the same.
+  const first = await painted();
+  await scrollTo(700);
+  const second = await painted();
+  expect(await differentRows(page, first, second)).toEqual([]);
+});
+
+for (const width of [390, 1440]) {
+  test(`over a wallpaper the plugins' filter bar shows no line of the page's colour at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const query = new URLSearchParams({
+      route: "/plugins",
+      mode: "dark",
+      lang: "en",
+      ...(await wallpaperQuery(page)),
+    });
+    await page.goto(`/app.html?${query}`);
+    const bar = page.getByTestId("plugins-filter-bar");
+    await expect(bar).toBeVisible();
+    // Just past its place at rest: stuck in a wide window, on its way out with the page on a phone.
+    await page
+      .locator('[data-slot="page-frame"]')
+      .first()
+      .evaluate((frame) => {
+        const bar = frame.querySelector('[data-testid="plugins-filter-bar"]');
+        frame.scrollTo(0, bar.getBoundingClientRect().top - frame.getBoundingClientRect().top + 14);
+      });
+    if (width >= 640) await expect(bar).toHaveAttribute("data-stuck", "");
+    // Two frames, for a mark that would come late.
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+    if (width < 640) await expect(bar).not.toHaveAttribute("data-stuck", "");
+    // Down the bar's start edge, clear of its words: the rule at its foot is lighter than the
+    // picture round it, as every rule in dark mode is, or there is none.
+    const box = await bar.boundingBox();
+    const foot = Math.round(box.y + box.height);
+    const shot = await page.screenshot({
+      clip: { x: Math.round(box.x) + 1, y: foot - 4, width: 1, height: 6 },
+    });
+    const light = await page.evaluate(async (source) => {
+      const picture = new Image();
+      picture.src = `data:image/png;base64,${source}`;
+      await picture.decode();
+      const g = new OffscreenCanvas(1, picture.height).getContext("2d");
+      g.drawImage(picture, 0, 0);
+      const { data } = g.getImageData(0, 0, 1, picture.height);
+      return Array.from({ length: picture.height }, (_, y) =>
+        Math.round((data[y * 4] + data[y * 4 + 1] + data[y * 4 + 2]) / 3),
+      );
+    }, shot.toString("base64"));
+    expect(Math.min(...light), `down the bar's foot: ${light}`).toBeGreaterThan(light[0] - 4);
+  });
+}

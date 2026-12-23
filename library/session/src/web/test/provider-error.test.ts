@@ -22,6 +22,7 @@ describe("a provider's error message", () => {
     ["HTTP 429 Too Many Requests", 429],
     ["upstream failed with status code 502", 502],
     ['{"status": 500, "message": "internal"}', 500],
+    ['{"error":{"code":403,"message":"The API is disabled."}}', 403],
     ["2024-10-01 upstream error", null],
     ["terminated: other side closed (UND_ERR_SOCKET)", null],
     [undefined, null],
@@ -54,6 +55,8 @@ describe("a provider's error message", () => {
     [`{"message":"${TOO_LONG}"}`, TOO_LONG],
     [`422 {"detail":"${TOO_LONG}"}`, TOO_LONG],
     [`400 {"error":"${TOO_LONG}"}`, TOO_LONG],
+    // The wait it asks for, after the body.
+    ['429 {"error":{"message":"slow down"}} (Retry-After: 90 s)', "slow down"],
     // Nothing to read: the message as it came.
     [`400 Bad Request: ${TOO_LONG}`, `400 Bad Request: ${TOO_LONG}`],
     ['upstream said {"message":"busy"}', 'upstream said {"message":"busy"}'],

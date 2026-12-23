@@ -38,12 +38,15 @@ function useWrap(root: React.RefObject<HTMLElement | null>) {
     if (!el) return
     el.removeAttribute("data-wrap")
     const room = el.clientWidth
-    if (el.scrollWidth <= room) return
-    const items = [...el.querySelectorAll("[data-slot=segmented-item]")]
+    const items = [...el.querySelectorAll<HTMLElement>("[data-slot=segmented-item]")]
     const { columnGap, paddingLeft } = getComputedStyle(el)
     const gap = parseFloat(columnGap) || 0
+    const inset = parseFloat(paddingLeft) || 0
+    // By the options, not by scrollWidth: the raised chip still has its place and width of before,
+    // and a control that wrapped once would never stand on one line again.
+    if (Math.max(...items.map((item) => item.offsetLeft + item.offsetWidth)) + inset <= room + 1) return
     const widest = Math.max(...items.map((item) => item.getBoundingClientRect().width)) + gap
-    const most = Math.max(1, Math.floor((room - 2 * parseFloat(paddingLeft) + gap) / widest))
+    const most = Math.max(1, Math.floor((room - 2 * inset + gap) / widest))
     el.style.setProperty("--cols", `${Math.ceil(items.length / Math.ceil(items.length / most))}`)
     el.setAttribute("data-wrap", "")
   }, [root])

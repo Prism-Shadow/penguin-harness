@@ -13,6 +13,31 @@ const shorter = parseChord("Alt+Shift+ArrowUp");
  * on-screen keyboard leaves, or, sized by hand, up to three. */
 const AUTO = 0.4;
 const BY_HAND = 0.58;
+/** What stays of the page over the foot, in rem: one row of the quick starts. */
+const PAGE_REM = 2.75;
+
+/** How tall the box is with so many lines in it, its inset over the first one included. */
+function heightOf(box: HTMLElement, lines: number): number {
+  const { lineHeight, borderTopWidth } = getComputedStyle(box);
+  return parseFloat(lineHeight) * lines + parseFloat(borderTopWidth);
+}
+
+/**
+ * The most the text may take now: its share of the window, and no more than the page has left
+ * beside what stands around the text in the foot (notices, chips, the buttons, the row under the
+ * box). A share of the window alone would push Send under its edge on a phone with a notice up.
+ * Where that would leave less than two lines, the page's own strip goes first.
+ */
+export function mostHeight(box: HTMLElement, share: number): number {
+  const ofWindow = (window.visualViewport?.height ?? window.innerHeight) * share;
+  const foot = box.closest<HTMLElement>('[data-slot="prompt-input-dock"]');
+  const page = foot?.closest<HTMLElement>("[data-prompt-input-room]");
+  if (!foot || !page || !page.clientHeight || foot.hasAttribute("data-expanded")) return ofWindow;
+  const strip = PAGE_REM * parseFloat(getComputedStyle(document.documentElement).fontSize);
+  const left = page.clientHeight - (foot.offsetHeight - box.offsetHeight);
+  const roomy = Math.max(left - strip, Math.min(left, heightOf(box, 2)), heightOf(box, 1));
+  return Math.min(ofWindow, roomy);
+}
 
 /**
  * The start page's text, sized from the keyboard: Alt+Shift+Down makes it taller, Alt+Shift+Up
@@ -31,12 +56,19 @@ export function useDraftHeight(
     if (!box || !enabled) return;
     const viewport = window.visualViewport;
     const cap = () => {
-      const room = viewport?.height ?? window.innerHeight;
-      box.style.maxHeight = `${Math.round(room * (height === null ? AUTO : BY_HAND))}px`;
+      box.style.maxHeight = `${Math.round(mostHeight(box, height === null ? AUTO : BY_HAND))}px`;
     };
     cap();
     (viewport ?? window).addEventListener("resize", cap);
-    return () => (viewport ?? window).removeEventListener("resize", cap);
+    // A notice or a row of chips that comes or goes, and the page's own room.
+    const foot = box.closest('[data-slot="prompt-input-dock"]');
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(cap);
+    for (const el of [foot, foot?.closest("[data-prompt-input-room]")])
+      if (el) observer?.observe(el);
+    return () => {
+      (viewport ?? window).removeEventListener("resize", cap);
+      observer?.disconnect();
+    };
   }, [enabled, height, textarea]);
 
   useLayoutEffect(() => {
@@ -57,9 +89,8 @@ export function useDraftHeight(
     if (!chordEquals(chord, down ? taller : shorter)) return false;
     event.preventDefault();
     const box = event.currentTarget;
-    const { lineHeight, borderTopWidth } = getComputedStyle(box);
-    const least = parseFloat(lineHeight) * 2 + parseFloat(borderTopWidth);
-    const most = (window.visualViewport?.height ?? window.innerHeight) * BY_HAND;
+    const least = heightOf(box, 2);
+    const most = mostHeight(box, BY_HAND);
     setHeight(Math.round(Math.max(least, Math.min(most, box.offsetHeight + (down ? 16 : -16)))));
     return true;
   };

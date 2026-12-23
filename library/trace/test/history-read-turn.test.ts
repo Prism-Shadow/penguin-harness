@@ -11,10 +11,12 @@
  * - Given a known file that is gone, the read holds what is left.
  * - Given an earlier file put back that the index does not know, the read holds it.
  * - Given an older file that grew, the window scan kept for it is not used any more.
+ * - Given an index that takes no writes, as on a full disk, a Session whose files grew is read
+ *   with what they hold now, also after a restart.
  * - Given subagents that together outweigh what one turn reads, the loop turns between them.
  */
 import fs from "node:fs/promises";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   assistantText,
   sessionMeta,
@@ -135,6 +137,29 @@ it("scans an older file again once it grew", async () => {
   expect(await prior()).toBe(10);
   await fs.appendFile(first, `${JSON.stringify(usage(30))}\n`);
   expect(await prior()).toBe(30);
+});
+
+it("reads files that grew though the index takes no writes", async () => {
+  const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  const first = await write(S, 1, [meta(S), userText("first"), assistantText("one"), usage(10)]);
+  const second = await write(S, 2, [meta(S), userText("second"), assistantText("two")]);
+  await h.traceIndex.reconcileAgent(P, A);
+  const last = async (service: TraceService) => {
+    const { messages, page } = await service.readHistoryWindow(P, A, S, { kind: "tail", limit: 1 });
+    const text = (messages.at(-1)?.payload as { text?: string }).text;
+    return { text, prior: page?.prior.sessionTokens };
+  };
+  expect(await last(h.service)).toEqual({ text: "two", prior: 10 });
+
+  h.refuseIndexWrites(true);
+  await fs.appendFile(first, `${JSON.stringify(usage(30))}\n`);
+  await fs.appendFile(second, `${JSON.stringify(assistantText("and more"))}\n`);
+  const grown = { text: "and more", prior: 30 };
+  expect(await last(h.service)).toEqual(grown);
+  expect(await last(makeTraceHarness(root, { db: h.db }).service)).toEqual(grown);
+  h.refuseIndexWrites(false);
+  expect(await last(h.service)).toEqual(grown);
+  warned.mockRestore();
 });
 
 it("lets the event loop turn between subagents that are large together", async () => {

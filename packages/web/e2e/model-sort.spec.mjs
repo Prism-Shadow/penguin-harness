@@ -21,12 +21,12 @@ const BASE = process.env.BASE_URL;
 /** The name and the Free tag of every card in a group's section, in the order shown. */
 const cards = (section) =>
   section.evaluate((el) =>
-    [...el.querySelectorAll("[data-layout-motion] button")]
-      .filter((button) => button.children.length >= 2)
-      .map((button) => ({
-        name: button.children[0].children[0]?.textContent?.trim() ?? "",
-        free: /\bFree\b/.test(button.children[1].textContent ?? ""),
-      })),
+    [...el.querySelectorAll("[data-model]")].map((card) => ({
+      name: card.querySelector('[data-slot="entity-card-title"]').textContent.trim(),
+      free: [...card.querySelectorAll('[data-slot="badge"]')].some(
+        (badge) => badge.textContent.trim() === "Free",
+      ),
+    })),
   );
 
 test("models: a group's gear sorts its models and still opens its settings", async ({ page }) => {
@@ -36,7 +36,7 @@ test("models: a group's gear sorts its models and still opens its settings", asy
 
   const openRouter = page.getByRole("button", { name: /^OpenRouter\s*\d+ models/ });
   await openRouter.click();
-  const section = page.locator('[data-slot="group"]', { has: openRouter });
+  const section = page.locator('[data-group="openrouter"]');
   const byPrice = await cards(section);
   expect(byPrice.length, "OpenRouter holds the catalog's rows").toBeGreaterThan(3);
   const firstPaid = byPrice.findIndex((card) => !card.free);
@@ -44,16 +44,20 @@ test("models: a group's gear sorts its models and still opens its settings", asy
   expect(byPrice.slice(firstPaid).some((card) => card.free)).toBe(false);
   const tokenDanceHeader = page.getByRole("button", { name: /^TokenDance\s*\d+ models/ });
   await tokenDanceHeader.click();
-  const tokenDance = page.locator('[data-slot="group"]', { has: tokenDanceHeader });
+  const tokenDance = page.locator('[data-group="tokendance"]');
   const tokenDanceByPrice = await cards(tokenDance);
 
   // Keyboard: open, walk, pick.
-  const gear = page.getByRole("button", { name: "Settings OpenRouter", exact: true });
+  const gear = page.getByRole("button", { name: "More actions OpenRouter", exact: true });
   await expect(gear).toHaveAttribute("aria-haspopup", "menu");
   await gear.focus();
   await page.keyboard.press("Enter");
-  const menu = page.getByRole("menu", { name: "Settings OpenRouter" });
+  const menu = page.getByRole("menu", { name: "More actions OpenRouter" });
   const priceAsc = menu.getByRole("menuitemradio", { name: "Price (low to high)" });
+  await expect(menu.getByRole("menuitem").first()).toBeFocused();
+  // Past what comes before the sorts, to the one in force.
+  for (let i = await menu.getByRole("menuitem").count(); i > 1; i -= 1)
+    await page.keyboard.press("ArrowDown");
   await expect(priceAsc).toBeFocused();
   await expect(priceAsc).toHaveAttribute("aria-checked", "true");
   await expect(menu.getByRole("menuitemradio")).toHaveCount(3);

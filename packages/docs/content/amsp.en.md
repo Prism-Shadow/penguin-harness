@@ -38,6 +38,7 @@ The rules a reader can rely on:
 5. **Usage closes each Request.** `token_usage` comes before its Request's `request_end`: `request` is that Request's count, `session` the Session's running total, both `{cache_read, cache_write, output, total}`, with an optional `modalities` split when something is not text (see [`token_usage`](/amsp-records)).
 6. **The stream is the Trace, plus fragments.** Every record the main Session writes to its Trace streams exactly once, when it is written, in Trace order. The exceptions:
    - two kinds of record are written to the Trace and never streamed: the `request_begin` / `request_end` pair of a compaction's own request, and `subagent` pointers;
+   - a `record_unsaved` event takes the place in the Trace of a record the disk refused, and is never streamed: the record itself was, when it was refused;
    - a subagent's records carry `origin`, stream on the parent's stream only, and are kept in the child's own Trace;
    - when a new context opens, its `mcp_connect_begin` / `mcp_connect_end` pair and `tool_list_ready` stream as the context opens, and are written once its file opens; so does the `[model_switch_from]` hand-off a model switch opens the next context with.
 7. **What falls between `compaction_begin` and `compaction_end` belongs to the compaction.** A text there is the summary, not an answer.
@@ -220,6 +221,7 @@ Inside the stream, a failure is a record's `error_code` and `error_message`: on 
 | --- | --- |
 | `user_abort` | The run was aborted: by `POST …/abort`, the run stream's caller disconnecting, or someone in the Web App |
 | `backoff_interrupted`, `compaction_interrupted` | An abort arrived while the engine waited to retry, or during a compaction |
+| `server_shutdown` | The server shut down (a restart, an update, a stop) while the run was in progress; a reader that does not know a code shows a plain interruption with its `error_message`, never the code |
 | `max_turns` | The Task reached its turn limit; `error_message` names the limit |
 | `timeout` | The model's connection went silent |
 | `network` | A dropped connection, a provider error with no more specific code, or a failure that fits nowhere else |

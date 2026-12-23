@@ -110,7 +110,7 @@ const row = (page, key = KEY) =>
   page.getByRole("navigation", { name: "应用", exact: true }).locator(`[data-app-row="${key}"]`);
 async function launchFromChat(page) {
   await page.getByRole("button", { name: "快捷方式", exact: true }).click();
-  await page.getByRole("button", { name: "打开应用中心", exact: true }).click();
+  await page.getByRole("menuitem", { name: "打开应用中心", exact: true }).click();
   await page
     .getByRole("list", { name: "应用中心", exact: true })
     .locator(`li[data-app="${KEY}"] > button`)
@@ -258,7 +258,7 @@ test("the page is see-through unless it paints its own background, and the bar s
   expect(clear.root).toBe("rgba(0, 0, 0, 0)");
   expect(clear.scheme).toBe(clear.appScheme);
 
-  await appWindow(page).getByRole("button", { name: "Solid", exact: true }).click();
+  await appWindow(page).getByRole("tab", { name: "Solid", exact: true }).click();
   await expect(appWindow(page).locator("iframe[title='Solid']")).toBeVisible();
   await expect.poll(() => frameSurface(page).then((s) => s.body)).toBe("rgb(1, 2, 3)");
   await action(page, "关闭");
@@ -270,15 +270,15 @@ test("the toolbar's details card opens on top of a dock lifted to fullscreen", a
   await dockAt(page, "bottom").getByTestId("dock-fullscreen").click();
   await expect(page.locator('[data-testid="dock"][data-fullscreen="full"]')).toHaveCount(1);
 
-  await page.getByRole("button", { name: "Session 信息" }).click();
-  const card = page.getByRole("button", { name: "复制 Session ID" });
+  await page.getByRole("button", { name: /会话信息$/ }).click();
+  const card = page.getByRole("button", { name: "复制会话 ID" });
   await expect(card).toBeVisible();
   const box = await card.boundingBox();
   const onTop = await page.evaluate(
     ({ x, y }) => document.elementFromPoint(x, y)?.closest("button")?.getAttribute("aria-label"),
     { x: box.x + box.width / 2, y: box.y + box.height / 2 },
   );
-  expect(onTop).toBe("复制 Session ID");
+  expect(onTop).toBe("复制会话 ID");
 });
 
 test("opening a workbench in a second window leaves the first window's Apps list alone", async ({
@@ -289,8 +289,10 @@ test("opening a workbench in a second window leaves the first window's Apps list
   const settings = await context.newPage();
   await settings.goto(`${BASE}/agents/default_agent?tab=workbenches`);
   await settings.getByRole("button", { name: "更多 Clear" }).click();
+  await expect(settings.getByRole("menuitem", { name: "历史版本", exact: true })).toBeVisible();
   await expect(settings.getByRole("menuitemcheckbox", { name: "展示到侧边栏" })).toHaveCount(0);
   await settings.keyboard.press("Escape");
+  await expect(settings.getByRole("menu")).toHaveCount(0);
   await settings.getByRole("button", { name: "打开工作台 Clear", exact: true }).click();
   await expect(row(settings)).toHaveCount(1);
   await expect(row(page)).toHaveCount(0);
@@ -312,6 +314,9 @@ test("opening a workbench in a second window leaves the first window's Apps list
 test("a running workbench's versions, portable download and scoped removal live in its Agent's settings", async ({
   page,
 }) => {
+  // The save dialog is the system's, which a test can't answer; without it the file goes to the
+  // browser's downloads.
+  await page.addInitScript(() => delete window.showSaveFilePicker);
   await openChat(page);
   await launchFromChat(page);
   const window = appWindow(page);
@@ -372,18 +377,18 @@ test("a running workbench's versions, portable download and scoped removal live 
   await manage("历史版本", copyKey);
   await page.getByRole("dialog").getByRole("button", { name: "恢复", exact: true }).last().click();
   await page
-    .getByRole("dialog", { name: "恢复版本" })
+    .getByRole("alertdialog", { name: "恢复版本" })
     .getByRole("button", { name: "恢复", exact: true })
     .click();
   await row(page, copyKey).click();
   await expect(board("Board")).toBeVisible();
   await manage("移除", copyKey);
-  await expect(page.getByRole("dialog")).toContainText(agent);
+  await expect(page.getByRole("alertdialog")).toContainText(agent);
   await page.keyboard.press("Escape");
   await expect(row(page, copyKey)).toHaveCount(1);
   await page.getByRole("button", { name: "更多 Clear" }).click();
   await page.getByRole("menuitem", { name: "移除", exact: true }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "确认移除" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "确认移除" }).click();
   await expect
     .poll(
       async () =>

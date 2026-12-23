@@ -109,9 +109,18 @@ async function openOutput(page, theme, { mode = null, background = false } = {})
   await toolRow.click();
   await expect(toolRow).toHaveAttribute("aria-expanded", "true");
   // Both folds have finished opening: nothing moves between the readings below.
-  await page.waitForFunction(
-    () => document.querySelectorAll('[data-fold]:not([data-fold="settled"])').length === 0,
-  );
+  await expect
+    .poll(() =>
+      page
+        .locator("[data-slot=activity-card]")
+        .evaluateAll(
+          (cards) =>
+            cards
+              .flatMap((card) => card.getAnimations({ subtree: true }))
+              .filter((motion) => motion.playState === "running").length,
+        ),
+    )
+    .toBe(0);
   // The pointer rests away from the transcript, so no row shows its hover state.
   await page.mouse.move(0, 0);
   return toolRow;
@@ -123,7 +132,7 @@ async function openOutput(page, theme, { mode = null, background = false } = {})
  */
 function scrollInto(page, toolRow, into) {
   return toolRow.evaluate(async (button, into) => {
-    const row = button.closest(".ui-activity");
+    const row = button.closest("[data-sticky-head]");
     const head = document.querySelector("[data-group-header]");
     let scroller = head.parentElement;
     while (!/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) {

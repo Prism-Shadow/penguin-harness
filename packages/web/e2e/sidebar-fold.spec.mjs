@@ -7,7 +7,8 @@
  *   navigation, the account, and the page's own actions. They are the same elements throughout.
  * - And the top is one row on every frame: the window's buttons, the page's title and its actions
  *   share one line, and the page's content starts right under it, at the same height in both states.
- * - And every control of the sidebar and of the row can be pressed where it stands, open and folded.
+ * - And every control of the sidebar and of the row can be pressed where it stands, open and folded,
+ *   from the frame in which the card arrives.
  * - And the content card's edges end where they belong: beside the sidebar and up to the window's
  *   top gap when open, beside the icons and under the row when folded; never outside that way.
  * - And a notice of the shell's stands under the row, whose title and actions stay on it.
@@ -18,11 +19,13 @@
  *   says the width one sees.
  * - And help, the archived chats and Settings are at the foot in both states: after the account's
  *   name, and folded over its picture.
+ * - And the organization's row leaves a Project's name out before it is cut to a letter or two.
  * - And the row that has the keyboard's focus keeps it, a folded channel's unread count is at
  *   its icon's corner, and a channel that fails to load says so clear of the card's corners.
  * - Given reduced motion, the fold is there on the next frame.
  */
 import { test, expect } from "@playwright/test";
+import { watchSocket } from "./api-socket.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { allowCompanyMode, standInBridge } from "./shell-pages.mjs";
@@ -72,6 +75,8 @@ function installRecorder() {
     return found;
   };
   window.__fold = {
+    /** The icons a sample measures: none until `icons` has looked for them. */
+    shared: [],
     icons: () => {
       window.__fold.shared = [...icons()];
       return window.__fold.shared.map(([, name]) => name);
@@ -638,6 +643,34 @@ test("the sidebar's handle says and steps the width one sees", async ({ page }) 
   await expect(handle).toHaveAttribute("aria-valuenow", String(width + 16));
 });
 
+test("a press goes to what is seen as soon as the card is there, not to the other state", async ({
+  page,
+}) => {
+  await provisionAndLogin(page.request, "fold_press", P);
+  await prepare(page, {});
+  await page.goto(`${BASE}/agents`);
+  await expect(page.getByRole("button", { name: "新建工作区" })).toBeVisible();
+  for (const state of ["folded", "open"]) {
+    const arrived = await page.evaluate(
+      (end) =>
+        new Promise((resolve) => {
+          window.__fold.icons();
+          window.__fold.toggle();
+          const tick = () => {
+            if (window.__fold.sample().fold !== end) return void requestAnimationFrame(tick);
+            const running = document.querySelector(".ui-shell").hasAttribute("data-folding");
+            resolve({ running, covered: window.__fold.covered() });
+          };
+          requestAnimationFrame(tick);
+        }),
+      state === "open" ? 1 : 0,
+    );
+    // The fold is not yet over, so what the other state shows is still in the page.
+    expect(arrived, state).toEqual({ running: true, covered: [] });
+    await expect(page.locator(".ui-shell[data-folding]")).toHaveCount(0);
+  }
+});
+
 test("the row that has the focus keeps it as the sidebar folds and unfolds", async ({ page }) => {
   await provisionAndLogin(page.request, "fold_focus", P);
   await prepare(page, {});
@@ -652,12 +685,74 @@ test("the row that has the focus keeps it as the sidebar folds and unfolds", asy
     for (const state of ["collapsed", "expanded"]) {
       // As the keyboard shortcut does: the focus stays where it is.
       await page.evaluate(() => document.querySelector('[data-slot="window-nav"] button').click());
-      await expect(page.locator(`.ui-shell[data-sidebar="${state}"]`)).toBeVisible();
+      // At rest: while the fold runs, the rows of the other state are in the page as well.
+      await expect(
+        page.locator(`.ui-shell[data-sidebar="${state}"]:not([data-folding])`),
+      ).toBeVisible();
       const held = await page.evaluate(() => document.activeElement?.dataset.held);
       expect(held, `row ${i}, ${state}`).toBe("");
     }
     await row.evaluate((el) => delete el.dataset.held);
   }
+});
+
+test("the focus on a button of the sidebar's foot is on the same button folded and open", async ({
+  page,
+}) => {
+  await provisionAndLogin(page.request, "fold_focus_foot", P);
+  await prepare(page, {});
+  await page.goto(`${BASE}/agents`);
+  const foot = page.locator('[data-slot="sidebar-container"] [data-slot="sidebar-footer"]');
+  const fold = async (state) => {
+    await page.evaluate(() => document.querySelector('[data-slot="window-nav"] button').click());
+    await expect(
+      page.locator(`.ui-shell[data-sidebar="${state}"]:not([data-folding])`),
+    ).toBeVisible();
+  };
+  for (const name of ["帮助", "已归档对话", "设置"]) {
+    const button = foot.locator(`button[aria-label="${name}"]:visible`);
+    // From the open sidebar, and from the folded one.
+    for (const from of ["expanded", "collapsed"]) {
+      if (from === "collapsed") await fold("collapsed");
+      await button.focus();
+      for (const state of from === "expanded" ? ["collapsed", "expanded"] : ["expanded"]) {
+        await fold(state);
+        await expect(button, `${name}, ${state}`).toBeFocused();
+      }
+    }
+  }
+  // The rail's way back to a conversation has no other half: the focus stays in the sidebar.
+  await fold("collapsed");
+  await page.getByRole("button", { name: "最近一次对话" }).focus();
+  await fold("expanded");
+  await expect(page.locator('[data-slot="sidebar-container"] button:focus')).toBeVisible();
+});
+
+test("the focus on a conversation waits on the rail and comes back", async ({ page }) => {
+  await provisionAndLogin(page.request, "fold_focus_list", P);
+  await prepare(page, {});
+  const id = await project(page);
+  const made = await page.request.post(`${BASE}/api/projects/${id}/agents/default_agent/sessions`, {
+    data: { provider: "custom", modelId: "claude-4-8" },
+  });
+  expect([200, 201], await made.text()).toContain(made.status());
+  const { session } = await made.json();
+  await page.goto(`${BASE}/agents`);
+  const row = page.locator(
+    `[data-slot="sidebar-container"] button[data-session-id="${session.sessionId}"]`,
+  );
+  await row.focus();
+  const fold = async (state) => {
+    // As the keyboard shortcut does: the button is not pressed, so it does not take the focus.
+    await page.evaluate(() => document.querySelector('[data-slot="window-nav"] button').click());
+    await expect(
+      page.locator(`.ui-shell[data-sidebar="${state}"]:not([data-folding])`),
+    ).toBeVisible();
+  };
+  await fold("collapsed");
+  await expect(page.getByRole("button", { name: "最近一次对话" })).toBeFocused();
+  await fold("expanded");
+  await expect(row).toBeFocused();
 });
 
 test("a folded channel shows that messages wait beside its icon, which stays whole", async ({
@@ -671,11 +766,12 @@ test("a folded channel shows that messages wait beside its icon, which stays who
     data: { orgId: "folding", name: "Folding", mission: "Fold" },
   });
   expect([200, 201, 409], await made.text()).toContain(made.status());
-  await page.route(/\/organizations\/folding\/channels(\?.*)?$/, async (route) => {
-    const response = await route.fetch();
-    const body = await response.json();
-    for (const channel of body.channels) channel.unread = 3;
-    await route.fulfill({ response, json: body });
+  const channels = `/api/projects/${id}/organizations/folding/channels`;
+  const { channels: listed } = await (await page.request.get(`${BASE}${channels}`)).json();
+  const socket = await watchSocket(page);
+  socket.answer("GET", channels, {
+    status: 200,
+    body: { channels: listed.map((channel) => ({ ...channel, unread: 3 })) },
   });
   await page.goto(`${BASE}/org`);
   const row = page.getByRole("link", { name: /^全员频道/ }).first();
@@ -691,17 +787,105 @@ test("a folded channel shows that messages wait beside its icon, which stays who
     const drawing = icon.querySelector("svg").getBoundingClientRect();
     const dot = [...icon.querySelectorAll("[data-corner-dot]")].filter(shown).at(-1);
     const box = dot?.getBoundingClientRect();
+    const row = el.getBoundingClientRect();
+    const radius = parseFloat(getComputedStyle(el).borderTopRightRadius);
     return {
       count: shown(el.parentElement.querySelector('[data-sidebar="menu-badge"]')),
       dot: box?.width,
-      // Past the drawing's edge and above it: over neither.
-      aside: box && Math.max(box.left - drawing.right, drawing.top - box.bottom),
+      // How much of it lies over the icon's box, whose drawing starts a little further in.
+      over:
+        box &&
+        (Math.max(0, drawing.right - box.left) * Math.max(0, box.bottom - drawing.top)) /
+          (box.width * box.height),
+      // How far it reaches past the row's rounded corner, which would cut it.
+      cut:
+        box &&
+        Math.hypot(
+          Math.max(0, radius - (row.right - (box.left + box.right) / 2)),
+          Math.max(0, radius - ((box.top + box.bottom) / 2 - row.top)),
+        ) +
+          box.width / 2 -
+          radius,
     };
   });
   expect(seen.count).toBe(false);
   expect(seen.dot).toBeGreaterThan(4);
-  expect(seen.aside).toBeGreaterThan(-0.5);
+  expect(seen.over).toBeLessThan(0.3);
+  expect(seen.cut).toBeLessThan(0);
   await expect(row).toHaveAccessibleName(/3/);
+  // What the dot means is in words, for the eye too.
+  await row.hover();
+  await expect(page.locator('[data-slot="tooltip-content"]:visible')).toHaveText(
+    /全员频道 · 3 条未读/,
+  );
+});
+
+test("the organization's row leaves out a Project's name that would be cut to a letter or two", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await allowCompanyMode();
+  await provisionAndLogin(page.request, "fold_project_name", P);
+  await prepare(page, { prefs: { workMode: "company" } });
+  const id = await project(page);
+  const made = await page.request.post(`${BASE}/api/projects/${id}/organizations`, {
+    data: { orgId: "marketplace", name: "Plugin Marketplace", mission: "Fold" },
+  });
+  expect([200, 201, 409], await made.text()).toContain(made.status());
+  // Messages wait in its channel, so their count stands in the row as well.
+  const path = `/api/projects/${id}/organizations/marketplace/channels`;
+  const { channels } = await (await page.request.get(`${BASE}${path}`)).json();
+  const body = { channels: channels.map((channel) => ({ ...channel, unread: 3 })) };
+  (await watchSocket(page)).answer("GET", path, { status: 200, body });
+  await page.goto(`${BASE}/org`);
+  const row = page.locator('[data-slot="sidebar-container"] .sidebar-row').first();
+  /** What the row shows of a text: its width on screen and the width it would like. */
+  const shown = (text) =>
+    row.evaluate((el, text) => {
+      const find = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      while (find.nextNode() && find.currentNode.data !== text);
+      const cut = find.currentNode.parentElement;
+      const box = cut.getBoundingClientRect();
+      const inRow = box.top < el.getBoundingClientRect().bottom - 1;
+      return { width: inRow ? box.width : 0, whole: cut.scrollWidth, x: box.x, end: box.right };
+    }, text);
+  for (const [lang, state] of [
+    ["zh", "运行中"],
+    ["en", "Running"],
+  ]) {
+    await setAccountPrefs(page.request, { lang });
+    for (const name of ["App", "发布流程与插件市场", "Release pipeline and plugins"]) {
+      const renamed = await page.request.patch(`${BASE}/api/projects/${id}`, { data: { name } });
+      expect(renamed.ok(), await renamed.text()).toBe(true);
+      // The narrowest a reader can drag it, the theme's own, and the widest.
+      const cases = { narrowest: "232", default: null, widest: "480" };
+      for (const [at, width] of Object.entries(cases)) {
+        await page.evaluate((width) => {
+          if (width === null) localStorage.removeItem("penguin.sidebarWidth");
+          else localStorage.setItem("penguin.sidebarWidth", width);
+        }, width);
+        await page.reload();
+        await expect(row).toContainText(name);
+        await expect(row.getByText("3", { exact: true })).toBeVisible();
+        const what = `${lang}, ${name}, ${at}`;
+        const [project, organization, pill, count] = [
+          await shown(name),
+          await shown("Plugin Marketplace"),
+          await shown(state),
+          await shown("3"),
+        ];
+        // Some four letters of it, the whole of a shorter one, or nothing.
+        if (project.width > 0)
+          expect(project.width, what).toBeGreaterThan(Math.min(47, project.whole - 1));
+        // Nothing of it beside a name that is cut: the name has the room.
+        if (organization.width < organization.whole - 1) expect(project.width, what).toBe(0);
+        if (at === "widest") expect(project.width, what).toBeGreaterThan(47 * (name !== "App"));
+        expect(pill.width, what).toBeGreaterThan(pill.whole - 1);
+        expect(count.x - pill.end, what).toBeGreaterThan(4);
+        await expect(row).toHaveAccessibleName(new RegExp(name));
+      }
+    }
+  }
 });
 
 test("a channel that does not load says so clear of the card's corners", async ({ page }) => {
@@ -713,9 +897,13 @@ test("a channel that does not load says so clear of the card's corners", async (
     data: { orgId: "folding", name: "Folding", mission: "Fold" },
   });
   expect([200, 201, 409], await made.text()).toContain(made.status());
-  await page.route(/\/channels\/default_channel(\/|\?|$)/, (route) =>
-    route.fulfill({ status: 500, json: { error: { code: "internal", message: "broken" } } }),
-  );
+  const socket = await watchSocket(page);
+  for (const what of ["", "/messages"])
+    socket.answer(
+      "GET",
+      `/api/projects/${id}/organizations/folding/channels/default_channel${what}`,
+      { status: 500, body: { error: { code: "internal", message: "broken" } } },
+    );
   await page.goto(`${BASE}/org`);
   await page
     .getByRole("link", { name: /^全员频道/ })

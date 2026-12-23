@@ -97,18 +97,33 @@ describe("PageBar", () => {
   })
 })
 
-// jsdom lays nothing out, so the boxes are given: a bar of `bar` px, 100 px for each action's words.
+/** A select on the row: beside its button, a hidden input fixed to the page's corner. */
+const Sort = ({ onClick }: { onClick: () => void }) => (
+  <>
+    <button onClick={onClick}>Sort</button>
+    <input aria-hidden style={{ position: "fixed" }} />
+  </>
+)
+
+// jsdom lays nothing out, so the boxes are given: a bar of `bar` px, `word` px for each action.
 describe("PageHeaderActions on a bar", () => {
   let bar = 1000
+  let word = 100
   const kept: [object, string, PropertyDescriptor | undefined][] = []
   const give = (target: object, name: string, value: PropertyDescriptor) => {
     kept.push([target, name, Object.getOwnPropertyDescriptor(target, name)])
     Object.defineProperty(target, name, { configurable: true, ...value })
   }
   beforeEach(() => {
+    word = 100
     give(HTMLElement.prototype, "clientWidth", { get: () => bar })
     give(HTMLElement.prototype, "scrollWidth", { get: () => 100 })
-    give(Range.prototype, "getBoundingClientRect", { value: () => ({ width: 100 }) })
+    give(Element.prototype, "getBoundingClientRect", {
+      value(this: Element) {
+        const [left, right] = this.matches("input") ? [-900, -899] : [0, word]
+        return { left, right, width: right - left }
+      },
+    })
   })
   afterEach(() => {
     for (const [target, name, was] of kept.splice(0).reverse())
@@ -117,16 +132,17 @@ describe("PageHeaderActions on a bar", () => {
   })
 
   const pressed: string[] = []
-  const at = (width: number, more = false) => {
+  const at = (width: number, more = false, mode: "visible" | "hidden" = "visible") => {
     bar = width
     draw(
-      <PageBar key={`${width}`}>
+      <Activity key={`${width}`} mode={mode}>
+      <PageBar>
         <PageHeader>
           <PageHeaderContent>
             <PageHeaderTitle>Agents</PageHeaderTitle>
           </PageHeaderContent>
           <PageHeaderActions>
-            <button onClick={() => pressed.push("Sort")}>Sort</button>
+            <Sort onClick={() => pressed.push("Sort")} />
             <PageHeaderSecondary>
               <button onClick={() => pressed.push("Import")}>Import</button>
               <button onClick={() => pressed.push("Archive")}>Archive</button>
@@ -140,6 +156,7 @@ describe("PageHeaderActions on a bar", () => {
           </PageHeaderActions>
         </PageHeader>
       </PageBar>
+      </Activity>
     )
   }
   const names = (box: Element | null) =>
@@ -168,6 +185,16 @@ describe("PageHeaderActions on a bar", () => {
     at(250)
     expect(shown()).toEqual(["More actions", "Create"])
     expect(menu()).toEqual(["Sort", "Import", "Archive"])
+  })
+
+  it("has every action back on the row when its words got shorter out of sight", () => {
+    at(450)
+    expect(shown()).toEqual(["Sort", "Import", "More actions", "Create"])
+    at(450, false, "hidden")
+    word = 85
+    at(450)
+    expect(shown()).toEqual(["Sort", "Import", "Archive", "Create"])
+    expect(trigger()).toBeNull()
   })
 
   it("has one menu, with what is always in it last", () => {
