@@ -656,6 +656,7 @@ function sharePutAway(from: ScopeLayout, to: ScopeLayout): void {
     if (away) to[position].open = false;
     to[position].putAway = away;
   }
+  if (!to.right.open) to.bothHeld = false;
 }
 
 /** Writes the live layout back into the scope map and persists it. */

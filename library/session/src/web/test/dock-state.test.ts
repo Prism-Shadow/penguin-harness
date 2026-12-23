@@ -1366,6 +1366,24 @@ describe("a right dock with no room beside the sidebar", () => {
     expect([fresh.isDockVisible("right"), fresh.areBothHeld()]).toEqual([true, false]);
   });
 
+  it("is held open in a second window too, and let go there for both", async () => {
+    const [owner, elsewhere] = [`held-two-${scopeSeq}`, `held-two-away-${scopeSeq}`];
+    dock.setDockScope(owner);
+    dock.openPanel("memory", "right");
+    vi.resetModules();
+    const other = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
+    dock.holdBoth(true);
+    other.setDockScope(elsewhere);
+    other.openPanel("trace", "right"); // writes its own conversation, and nothing of the other
+    other.setDockScope(owner);
+    expect(other.areBothHeld()).toBe(true);
+    other.toggleDock("right");
+    other.toggleDock("right");
+    dock.setDockScope(elsewhere);
+    dock.setDockScope(owner);
+    expect([dock.isDockKeptBack(), dock.areBothHeld()], "as any open panel").toEqual([true, false]);
+  });
+
   it("goes with a draft to the conversation its first message makes, as it stands", () => {
     dock.leaveStart();
     const draft = comeBack(`project:new-${scopeSeq}`);
