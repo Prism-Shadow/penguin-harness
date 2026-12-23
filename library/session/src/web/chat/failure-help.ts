@@ -22,6 +22,7 @@ import {
   missesModel,
   namesOtherCause,
   namesRate,
+  namesSender,
   providerSentenceOf,
 } from "./provider-error";
 
@@ -89,6 +90,8 @@ export function failureKind(failed: FailedRequest): FailureKind {
   const code = failed.errorCode ?? failed.status;
   const refusal = ["auth", "rate_limited", "denied", "rejected"].includes(code ?? "");
   if (refusal && namesOtherCause(failed.message)) return "refused";
+  // Too many requests from an address are still too many requests.
+  if (refusal && code !== "rate_limited" && namesSender(failed.message)) return "refused";
   switch (code) {
     case "auth":
       return "key";
