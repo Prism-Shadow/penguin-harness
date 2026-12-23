@@ -10,7 +10,7 @@
  *
  * nextReturned: given several messages that came back at once, they end up in the draft in the
  * order they were sent, in front of what was typed since; one already asked for is not asked for
- * again.
+ * again. While one is still awaited, none older than it is taken: it would stand below the late one.
  *
  * notInTray: a page that went before the server heard that it has a message finds the message offered
  * again. Of what was attached, what the box has already stays as it is and the rest is put to it.
@@ -71,11 +71,20 @@ describe("nextReturned — several messages at once", () => {
     ];
     const asked = new Set<string>();
     let draft = "typed since";
-    for (let next = nextReturned(returned, asked); next; next = nextReturned(returned, asked)) {
-      asked.add(next.id);
-      draft = merge({ recalledText: next.text, currentText: draft }).text;
+    const next = () => nextReturned(returned, asked, new Set());
+    for (let taken = next(); taken; taken = next()) {
+      asked.add(taken.id);
+      draft = merge({ recalledText: taken.text, currentText: draft }).text;
     }
     expect(draft).toBe("first\nsecond\nthird\ntyped since");
+  });
+
+  it("takes none that is older than one it still waits for", () => {
+    const returned = [{ id: "a" }, { id: "b" }, { id: "c" }];
+    expect(nextReturned(returned, new Set(["c"]), new Set(["c"]))).toBeUndefined();
+    expect(nextReturned(returned, new Set(["b", "c"]), new Set(["b"]))).toBeUndefined();
+    expect(nextReturned(returned, new Set(["b"]), new Set(["b"]))).toEqual({ id: "c" });
+    expect(nextReturned(returned, new Set(["c"]), new Set())).toEqual({ id: "b" });
   });
 });
 

@@ -4,6 +4,8 @@
  * until this browser has it.
  *
  * - Given several of them, they stand in the box in the order they were typed, over what is there.
+ *   That holds as well when the newest cannot be had at first, because its server is ending or another
+ *   page is taking it. One the server has a fault with does not keep the others for long.
  * - Given one, the server is asked to let it go only once the stored draft holds it.
  * - Given a page that goes away while it reads one, nothing is asked to be let go, and the next
  *   page has it.
@@ -170,6 +172,40 @@ it("puts them back in the order they were typed, over what is in the box", async
   await open(...words);
   await waitFor(() => box().split("\n").length === 4);
   expect(box().split("\n")).toEqual([...words, "typed since"]);
+});
+
+it.each([
+  ["its server was ending", () => Promise.reject(new TypeError("the line is dead"))],
+  ["the server was closing", () => apiError(503, "server_draining")],
+  ["another page was taking it", () => apiError(409, "being_taken")],
+])("keeps that order when the newest could not be had at first: %s", async (_, refused) => {
+  const words = ["first thing", "second thing", "third thing"];
+  const working = answer;
+  answer = (request, id) => (id === "third thing" ? refused() : working(request, id));
+  await open(...words);
+  await waitFor(() => asked().length > 0);
+  await settle();
+  expect(asked()).toEqual(["GET third thing"]);
+  expect(box()).toBe("");
+
+  answer = working;
+  await run(() => offer(listOf(words)));
+  await waitFor(() => box().split("\n").length === 3);
+  expect(box().split("\n")).toEqual(words);
+});
+
+it("does not keep the others back for one the server has a fault with again", async () => {
+  const words = ["first thing", "second thing", "third thing"];
+  const working = answer;
+  answer = (request, id) =>
+    id === "third thing" ? apiError(500, "internal") : working(request, id);
+  await open(...words);
+  await waitFor(() => asked().length > 0);
+  await settle();
+  expect(asked()).toEqual(["GET third thing"]);
+  await run(() => offer(listOf(words)));
+  await waitFor(() => box().split("\n").length === 2);
+  expect(box().split("\n")).toEqual(words.slice(0, 2));
 });
 
 it("has the server let go of a message only once the stored draft holds it", async () => {

@@ -23,9 +23,10 @@ import type { useSessionDraft } from "./use-session-draft";
 export interface ReturnedMessages {
   /**
    * What it says, left where it is; null when it is not to be had (gone, or another person's), and
-   * "later" when this time it could not be read, or another page is taking it.
+   * "later" when this time it could not be read, or another page is taking it. "failed" when the
+   * server has a fault with it, and had one before: nothing else should wait for that.
    */
-  read: (id: string) => Promise<RecalledMessageResponse | "later" | null>;
+  read: (id: string) => Promise<RecalledMessageResponse | "later" | "failed" | null>;
   /** Where its words are: in the draft, sent with it since, or neither. */
   whereIs: (id: string) => "here" | "sent" | null;
   /** Writes the draft, with the message in it, at once. */
@@ -102,9 +103,10 @@ export function useReturnedMessages(
         if (has(e, 409) && (e as ApiError).code === "being_taken") return "later";
         if (has(e, 409)) onSettled?.(id);
         if (has(e, 409) || has(e, 404)) return null;
-        if (!told.current.has(id)) toastApiError(e);
+        const again = told.current.has(id);
+        if (!again) toastApiError(e);
         told.current.add(id);
-        return "later";
+        return again && has(e, 500) ? "failed" : "later";
       }
     },
     [sessionId, onSettled],

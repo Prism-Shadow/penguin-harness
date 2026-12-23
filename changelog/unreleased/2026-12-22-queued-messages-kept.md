@@ -13,7 +13,7 @@ A message to a conversation is on disk before the server says it has it. When th
 - Steering, follow-ups and the message a run begins with were kept in memory until the run recorded them. A run that waits for a slow MCP server could take seconds to do so. Each message a person sends to a conversation now has a row in the new `queued_messages` table, until a run has recorded it or it is recalled.
 - After a restart nothing is sent by itself: the run the messages were for is over. All of them come back at once, in the order they were sent and with images and files. A goal's message comes back as plain words.
 - A message that a run was given just before the stop is looked up in the Trace, however many runs were stopped before it. It comes back only when the Trace does not hold it, so it is never sent twice.
-- Several messages that come back at once now keep their order in the composer. They used to be reversed.
+- Several messages that come back at once now keep their order in the composer, also when the server stops while the page is open. They used to be reversed.
 - A message comes back to the person who sent it, and to nobody else of the Project. This includes steering that a stopped run never delivered, which used to go to whoever had the conversation open.
 - The composer reads a returned message first (`GET /api/sessions/:id/steer/:steerId`) and has it deleted once its draft holds it. A page that closes in between used to lose it. A request that did not get through is repeated, and of several devices with the conversation open only one gets the message.
 - `GET /api/sessions/:id/sent/:messageKey` also finds such a message after a restart, so a page that never got the answer doesn't offer it a second time.

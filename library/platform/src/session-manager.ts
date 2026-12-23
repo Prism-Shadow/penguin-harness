@@ -4038,8 +4038,10 @@ export class SessionManager {
       // are shifted out as their `[user_steering]` message appears on the stream, and this
       // runs after that stream is drained — so hand it back to the user rather than dropping
       // it: the composer recalls it into its draft. Interrupting while a tool runs is the
-      // ordinary way to get here, and the typed message must survive it.
-      if (entry.pendingSteering.length > 0) {
+      // ordinary way to get here, and the typed message must survive it. A server that is closing
+      // hands nothing back: it would be some of what waits, to a page that is losing its line. The
+      // next one finds all of it on the disk, in the order it was sent.
+      if (entry.pendingSteering.length > 0 && !this.closed) {
         entry.returnedSteering = [...entry.returnedSteering, ...entry.pendingSteering];
         entry.pendingSteering = [];
       }

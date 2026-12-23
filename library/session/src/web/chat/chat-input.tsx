@@ -2034,9 +2034,13 @@ export function ChatInput({
    * (use-returned-messages.ts): a page that goes away meanwhile leaves it to the next one.
    * Ids are marked BEFORE the request, not after: one that another tab takes first is refused,
    * and a retry on the next render would spin. One that did not get through is asked for again with
-   * the next list the server sends, or in a minute.
+   * the next list the server sends, or in a minute, and the older ones wait for it (nextReturned).
    */
-  const asked = useRef({ of: returnedSteering, ids: new Set<string>() });
+  const asked = useRef({
+    of: returnedSteering,
+    ids: new Set<string>(),
+    awaited: new Set<string>(),
+  });
   /** Of these, the ones this box has been given, and the ones the server is done with. */
   const givenIds = useRef(new Set<string>());
   const doneIds = useRef(new Set<string>());
@@ -2052,8 +2056,14 @@ export function ChatInput({
     window.setTimeout(() => {
       if (!mounted.current || doneIds.current.has(id)) return;
       asked.current.ids.delete(id);
+      asked.current.awaited.delete(id);
       askAgain();
     }, ASK_AGAIN_MS);
+  /** It is not in the box yet, and the older ones go above it. */
+  const awaitIt = (id: string) => {
+    asked.current.awaited.add(id);
+    askLater(id);
+  };
   const takeReturned = async (
     id: string,
     { read, whereIs, putInDraft, letGo }: ReturnedMessages,
@@ -2066,7 +2076,8 @@ export function ChatInput({
     if (!givenIds.current.has(id) && whereIs(id) !== "sent") {
       const message = await read(id);
       if (message === null) return done();
-      if (message === "later") return void askLater(id);
+      if (message === "later") return awaitIt(id);
+      if (message === "failed") return void askLater(id);
       await filesSettled();
       if (!mounted.current) return;
       if (leavingRef.current) {
@@ -2091,14 +2102,18 @@ export function ChatInput({
   useEffect(() => {
     if (!returned || leaving || recallingId !== null) return;
     if (asked.current.of !== returnedSteering)
-      asked.current = { of: returnedSteering, ids: new Set(doneIds.current) };
-    const next = nextReturned(returnedSteering, asked.current.ids);
+      asked.current = {
+        of: returnedSteering,
+        ids: new Set(doneIds.current),
+        awaited: new Set<string>(),
+      };
+    const next = nextReturned(returnedSteering, asked.current.ids, asked.current.awaited);
     if (!next) return;
     asked.current.ids.add(next.id);
     setRecallingId(next.id);
     void returned
       .alone(next.id, () => takeReturnedRef.current(next.id, returned))
-      .then((ours) => void (ours || askLater(next.id)))
+      .then((ours) => ours || awaitIt(next.id))
       .finally(() => setRecallingId((id) => (id === next.id ? null : id)));
   }, [returnedSteering, returned, leaving, recallingId, minutes]);
 
