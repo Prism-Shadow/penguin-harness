@@ -47,6 +47,12 @@ export const families: { id: string; title: L; note?: L; tokens: string[] }[] = 
     tokens: ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"],
   },
   {
+    id: "kind",
+    title: { en: "Kinds", zh: "种类" },
+    note: { en: "One hue per kind, in this order. The ramp above says how much; these say which.", zh: "每个种类一种色相，按此顺序使用。上面的色阶表示多少，这组颜色表示哪一种。" },
+    tokens: ["kind-1", "kind-2", "kind-3", "kind-4", "kind-5", "kind-6", "kind-7"],
+  },
+  {
     id: "code",
     title: { en: "Code", zh: "代码" },
     note: { en: "The code block’s surface and syntax colors, each at least 4.5:1 on the block.", zh: "代码块的底色和语法色，每种在底色上的对比度都不低于 4.5:1。" },

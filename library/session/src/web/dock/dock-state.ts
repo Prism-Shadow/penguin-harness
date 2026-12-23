@@ -296,7 +296,7 @@ function sanitizeScope(key: string, stored: unknown): ScopeLayout {
         borrowed: native.borrowed && findTab(native.id, layout) !== null,
       });
   if (loans.size) contextualPanels.set(layout, loans);
-  broughtBack.set(layout, new Set([...right.tabs, ...bottom.tabs].map(tabKey)));
+  markBroughtBack(layout);
   return layout;
 }
 
@@ -427,8 +427,12 @@ export function frontDockPages(): DockedPage[] {
     .filter((page) => page !== null);
 }
 
-/** Tabs the last load of the window left here, until they are closed or opened by hand. */
+/** Tabs that were here before the conversation came on screen, by its return or the window's load. */
 const broughtBack = new WeakMap<ScopeLayout, Set<string>>();
+
+function markBroughtBack(entry: ScopeLayout): void {
+  broughtBack.set(entry, new Set([...entry.right.tabs, ...entry.bottom.tabs].map(tabKey)));
+}
 
 /** The key of a panel's tab, or of the page standing in for it. */
 function standingFor(panel: string): string {
@@ -436,7 +440,10 @@ function standingFor(panel: string): string {
   return loans.find(([, loan]) => loan.id === panel)?.[0] ?? panel;
 }
 
-/** Whether a panel's tab (or the page standing in for it) came back with the window's load. */
+/**
+ * Whether a panel's tab (or the page standing in for it) came back with its conversation, rather
+ * than being opened in it since.
+ */
 export function panelBroughtBack(panel: string): boolean {
   return broughtBack.get(layout)?.has(standingFor(panel)) ?? false;
 }
@@ -770,6 +777,7 @@ function switchScope(target: string, mayHandOver: boolean): void {
   }
   scope = target;
   layout = scopes[scope] ?? emptyScope();
+  if (!handedOver) markBroughtBack(layout);
   // The incoming arrangement's fullscreen is checked against what it holds now.
   reconcileFullscreen();
   notify();

@@ -4,6 +4,7 @@
  *
  * - Given a saved picture, changing display, alignment and transparency survives a remount.
  * - Given a saved picture, removing it restores the plain background and stays removed on reload.
+ * - Given a saved picture, the transcript's pinned heads show it laid as the window's own layer is.
  * - Given refused storage writes, changing or removing the background preserves the saved state and reports why.
  * - Given damaged settings or unsafe image data, opening Appearance uses safe defaults without writing.
  * - Given blocked storage, Appearance still opens without a custom background.
@@ -20,6 +21,7 @@ import {
   BACKGROUND_SETTINGS_KEY,
   BackgroundProvider,
   backgroundStyle,
+  pinnedHeadsRule,
   useBackground,
 } from "../src/state/background";
 import { S } from "../src/lib/strings";
@@ -85,6 +87,15 @@ describe("background choices", () => {
     expect(wallpaper()?.style.backgroundRepeat).toBe("repeat");
     expect(wallpaper()?.style.backgroundPosition).toBe("right bottom");
     expect(field(S.settings.background.transparency).value).toBe("35");
+  });
+
+  it("lays the picture under the transcript's pinned heads as the window's own layer lies", () => {
+    const settings = { mode: "tile", position: "right bottom", transparency: 35 } as const;
+    const rule = pinnedHeadsRule(picture, settings);
+    const layer = backgroundStyle(picture, settings);
+    expect(rule).toContain(
+      `background: ${layer.backgroundImage} right bottom / auto repeat fixed; opacity: ${layer.opacity};`,
+    );
   });
 
   it("restores the plain background and keeps the picture removed on reload", async () => {

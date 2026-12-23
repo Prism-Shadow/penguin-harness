@@ -22,20 +22,18 @@ export const STORAGE_CATEGORIES: readonly StorageCategory[] = [
 ];
 
 /**
- * Each category's colour. The kit's chart palette has five slots (`--chart-1…5`), one hue in five
- * lightnesses, so the five parts every Project's and Agent's bar holds (Traces to caches) take
- * them in turn, the two admin-only parts (logs, plugins) take the midpoints between two slots that
- * sit apart in the bar, and `other` — the rest, not a kind of its own — the muted ink. The legend
- * names every part and its size beside its swatch, so colour is never read alone.
+ * Each category's colour: the kit's palette for kinds, in the bar's order, and the muted ink for
+ * `other`, which is the rest and not a kind of its own. The legend names every part and its size
+ * beside its swatch, so colour is never read alone.
  */
 const CATEGORY_COLORS: Readonly<Record<StorageCategory, string>> = {
-  traces: "var(--chart-1)",
-  agentState: "var(--chart-2)",
-  workspaces: "var(--chart-3)",
-  scratchpads: "var(--chart-4)",
-  caches: "var(--chart-5)",
-  logs: "color-mix(in oklch, var(--chart-1) 50%, var(--chart-5))",
-  plugins: "color-mix(in oklch, var(--chart-4) 50%, var(--chart-2))",
+  traces: "var(--kind-1)",
+  agentState: "var(--kind-2)",
+  workspaces: "var(--kind-3)",
+  scratchpads: "var(--kind-4)",
+  caches: "var(--kind-5)",
+  logs: "var(--kind-6)",
+  plugins: "var(--kind-7)",
   other: "var(--muted-foreground)",
 };
 
