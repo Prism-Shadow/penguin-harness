@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `web`, `session`
+- **PR:** [#2450](https://github.com/Prism-Shadow/penguin-harness/pull/2450)
 
 [中文版](2026-12-23-queued-row-stays.zh.md)
 
