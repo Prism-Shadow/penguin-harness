@@ -2646,6 +2646,13 @@ export function ChatInput({
 
   const send = async () => {
     if (leaving) return;
+    // A command of the open list and nothing else: the button does what Enter does. Escape closes
+    // the list, and then the words go out as they are.
+    const command = slashMatches.find((item) => item.cmd === text.trim());
+    if (command) {
+      command.run();
+      return;
+    }
     // A message names its attachments once they are uploaded: one still on its way, or one that
     // failed, is said out loud rather than sent without.
     if (tray.busy > 0) {

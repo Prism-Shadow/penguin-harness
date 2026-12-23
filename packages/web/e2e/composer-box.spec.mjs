@@ -30,6 +30,7 @@
  * - A list opened with the mouse gives the keyboard back to the text, however it is closed; one
  *   opened with the keyboard gives it back to its button.
  * - `/agent` entered before the Agents have been read is not sent: it opens their list once they are.
+ *   The Send button runs a command as Enter does.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -240,6 +241,13 @@ test("/agent entered before the Agents are there opens their list and is not sen
   ).toHaveCount(1);
   await expect(text).toHaveValue("/agent");
   release();
+  await expect(page.getByPlaceholder("搜索 Agent")).toBeFocused();
+  await expect(text).toHaveValue("");
+  // The Send button runs it too.
+  await page.keyboard.press("Escape");
+  await text.click();
+  await page.keyboard.type("/agent");
+  await page.locator('[data-pane] [data-slot="prompt-input-submit"]').click();
   await expect(page.getByPlaceholder("搜索 Agent")).toBeFocused();
   await expect(text).toHaveValue("");
   expect(socket.calls.filter((c) => c.method === "POST" && /\/tasks$/.test(c.path))).toEqual([]);
