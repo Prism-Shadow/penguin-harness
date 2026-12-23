@@ -8,6 +8,32 @@ type Case = readonly [rule: string, surface: Surface, path: string, text: string
 const P = "library/x/src/web/a.tsx";
 
 const CASES: readonly Case[] = [
+  [
+    "warning-words",
+    "product",
+    P,
+    `export const A = ({ why }) => <b className="text-warning"><XIcon /><i>{why}</i></b>;`,
+  ],
+  [
+    "",
+    "product",
+    P,
+    `export const A = ({ why }) => <b className="text-warning"><XIcon /><i className="text-foreground">{why}</i></b>;`,
+  ],
+  [
+    "warning-words",
+    "product",
+    P,
+    `export const A = () => <b className="text-warning">Unsaved</b>;`,
+  ],
+  [
+    "warning-words",
+    "product",
+    P,
+    `export const A = ({ n }) => <b className="text-warning">{n}</b>;`,
+  ],
+  ["", "product", P, `export const A = () => <b className="text-warning"><UnplugIcon /></b>;`],
+  ["", "product", P, `export const A = ({ icon }) => <b className="text-warning">{icon}</b>;`],
   // a value that reaches the style by a name
   [
     "px-text",

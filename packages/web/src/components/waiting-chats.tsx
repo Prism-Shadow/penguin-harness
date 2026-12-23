@@ -96,7 +96,9 @@ export function WaitingChats({
           <DropdownMenuItem key={s.sessionId} onClick={() => open(s.sessionId)}>
             {avatar(s)}
             <span className="min-w-0 flex-1 truncate">{title(s)}</span>
-            <span className="text-xs text-warning tabular-nums">{s.pendingApprovalCount}</span>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {s.pendingApprovalCount}
+            </span>
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>

@@ -1078,7 +1078,7 @@ export function PluginBatchInstallModal({
                                   fallbackReason={item.reason}
                                 />
                                 {st.status === "failed" && st.error && (
-                                  <ItemDescription className="line-clamp-none break-words text-warning">
+                                  <ItemDescription className="line-clamp-none break-words">
                                     {st.error}
                                   </ItemDescription>
                                 )}
