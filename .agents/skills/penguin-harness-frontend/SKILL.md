@@ -31,7 +31,7 @@ loads, speaks and is checked. About looks, `packages/kit/DESIGN.md` wins.
 2. Reuse the app's own pieces before a bare kit part: the settings rows in
    `library/setting/src/web/settings-kit.tsx`, `ThingMenu` for a row or a card, `ConfirmDialog` in
    the same settings-kit, `TileIcon` for an app's icon
-   (`library/workbench/src/web/app-center/app-icon-of.tsx`).
+   (`library/workbench/src/web/app-center/app-tile.tsx`).
 3. Import components from `@prismshadow/penguin-kit`, icons from `lucide-react` (the sidebar and the
    Settings pages draw with `kubai-icons-react`: take the set of the part you are in), and compose
    classes with the kit's `cn`. From `@prismshadow/penguin-ui` import only helpers that draw nothing;
