@@ -17,7 +17,7 @@ import { sameModelRef, turnPricing } from "@prismshadow/penguin-web/internal-hub
 import type { StreamRenderContext } from "../message-stream";
 import type { ForkTarget } from "../task-stats-line";
 import type { RequestFailure } from "../request-failure-report";
-import { prepareNewChatDraft } from "../new-chat";
+import { prepareNewChatDraft, prepareNewChatWithText } from "../new-chat";
 import type { StoppedMessage } from "../stopped-turn";
 import { readStoppedMessage } from "../stopped-turn-content";
 import { DRAFT_SESSION_ID } from "../draft-sessions";
@@ -49,6 +49,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     onStop,
     onRetry,
     composerRef,
+    discardSessionDraft,
     a2uiActions,
     onApprove,
     onSendToBackground,
@@ -63,6 +64,18 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     if (user && projectId) prepareNewChatDraft(user.userId, projectId);
     navigate(`/chat/${DRAFT_SESSION_ID}`);
   }, [user, projectId, navigate]);
+
+  // The same from a conversation that has gone: what was typed in it, if anything, waits unsent in
+  // the new chat's box, and the draft of the conversation that has gone goes with it.
+  const newChatWithTyped = useCallback(
+    (text: string) => {
+      if (!text) return newChat();
+      if (user && projectId) prepareNewChatWithText(user.userId, projectId, text);
+      discardSessionDraft();
+      navigate(`/chat/${DRAFT_SESSION_ID}`);
+    },
+    [user, projectId, navigate, newChat, discardSessionDraft],
+  );
 
   // "Edit" on a stopped run's marker: the message that opened the run goes back to the
   // composer, its images and files read back first. The stopped turn stays as it is — still
@@ -201,6 +214,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
   return {
     ...scope,
     newChat,
+    newChatWithTyped,
     onFork,
     pricingOf,
     modelPricing,

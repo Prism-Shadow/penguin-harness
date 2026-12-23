@@ -110,14 +110,20 @@ export interface DraftWorld {
   deletes(): FetchRequest[];
   /** Plugin installs on the Agent (POST …/agents/helper/plugins), on any server, so far. */
   installs(): FetchRequest[];
-  /** The next create, task or plugin install answers this error instead. */
-  refuseNext(what: "create" | "task" | "install", refusal: Refusal): void;
+  /** The next create, task, plugin install or delete answers this error instead. */
+  refuseNext(what: "create" | "task" | "install" | "delete", refusal: Refusal): void;
   /** Creates, or tasks, wait until {@link release}. */
   hold(what: "create" | "task"): void;
   /** Lets every held request go on (and holds no more); the caller settles the page. */
   release(): void;
   /** The next task answers with a new id, the way a Session with no Trace self-heals. */
   healNext(): void;
+  /**
+   * The Session leaves the list and no event says why: `deleted` (the server has it no more),
+   * `unlisted` (it is there, on no page read so far), or `unanswered` (asked for it, the server
+   * fails).
+   */
+  lose(sessionId: string, how: "deleted" | "unlisted" | "unanswered"): void;
 }
 
 /** The model table the current world's Project answers with, and the draft is handed. */
@@ -149,10 +155,11 @@ export function draftWorld(
   /** Every Session by id, with the server that holds it (null = this one). */
   const sessions = new Map<string, { info: SessionInfo; machine: string | null }>();
   let seq = 0;
-  const refusals: Record<"create" | "task" | "install", Refusal | null> = {
+  const refusals: Record<"create" | "task" | "install" | "delete", Refusal | null> = {
     create: null,
     task: null,
     install: null,
+    delete: null,
   };
   /** The hook packages the Agent has (the same on every server). */
   const hooks = [...(options.plugins?.hooks ?? [])];
@@ -165,6 +172,7 @@ export function draftWorld(
   const holding = { create: false, task: false };
   let waiting: Array<() => void> = [];
   let heal = false;
+  const lost = new Map<string, "unlisted" | "unanswered">();
 
   /** A user event, pushed the way the server pushes it: on this server's own stream. */
   const push = (event: ServerEvent) => {
@@ -192,7 +200,7 @@ export function draftWorld(
   const wait = async (what: "create" | "task") => {
     if (holding[what]) await new Promise<void>((resolve) => waiting.push(resolve));
   };
-  const refused = (what: "create" | "task" | "install") => {
+  const refused = (what: "create" | "task" | "install" | "delete") => {
     const refusal = refusals[what];
     refusals[what] = null;
     return refusal === null ? null : apiError(refusal.status, refusal.code);
@@ -252,7 +260,9 @@ export function draftWorld(
     }
     if (path === `${project}/sessions/batch` && method === "POST") {
       const { requests } = request.body as SessionsBatchRequest;
-      const here = [...sessions.values()].filter((s) => s.machine === machine);
+      const here = [...sessions.values()].filter(
+        (s) => s.machine === machine && !lost.has(s.info.sessionId),
+      );
       return json({
         results: requests.map((r) => ({
           agentId: r.agentId,
@@ -299,8 +309,14 @@ export function draftWorld(
       }
       return json({ sessionId }, 202);
     }
-    if (one !== null && held !== undefined && method === "GET") return json({ session: held.info });
+    if (one !== null && held !== undefined && method === "GET") {
+      return lost.get(held.info.sessionId) === "unanswered"
+        ? apiError(503, "unavailable")
+        : json({ session: held.info });
+    }
     if (one !== null && held !== undefined && method === "DELETE") {
+      const refusal = refused("delete");
+      if (refusal !== null) return refusal;
       sessions.delete(held.info.sessionId);
       if (machine === null) {
         push({ type: "session_deleted", sessionId: held.info.sessionId, projectId: PROJECT_ID });
@@ -337,6 +353,10 @@ export function draftWorld(
     },
     healNext: () => {
       heal = true;
+    },
+    lose: (sessionId, how) => {
+      if (how === "deleted") sessions.delete(sessionId);
+      else lost.set(sessionId, how);
     },
   };
 }
@@ -397,15 +417,12 @@ export async function mountDraft() {
   return router;
 }
 
-/**
- * Mounts `element` inside the same frame — the Project, machines and Session-list providers, under
- * the sign-in gate — for a surface that reads the Project's connected machines.
- */
-export async function mountInWorld(element: ReturnType<typeof h>) {
+/** Mounts `element` in the signed-in world, at `/`, or at `at` (any path then matches). */
+export async function mountInWorld(element: ReturnType<typeof h>, at?: string) {
   const router = createMemoryRouter(
     [
       {
-        path: "/",
+        path: at === undefined ? "/" : "*",
         element: h(
           SignedIn,
           null,
@@ -413,7 +430,7 @@ export async function mountInWorld(element: ReturnType<typeof h>) {
         ),
       },
     ],
-    { initialEntries: ["/"] },
+    { initialEntries: [at ?? "/"] },
   );
   vi.stubGlobal("matchMedia", unmatchedQuery);
   await mount(h(LocaleProvider, null, h(AuthProvider, null, h(RouterProvider, { router }))));

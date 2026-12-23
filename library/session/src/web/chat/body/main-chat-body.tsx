@@ -1,6 +1,6 @@
 import { Activity, type ReactNode } from "react";
 import { WallpaperSurface, Button, EmptyState, Skeleton } from "@prismshadow/penguin-ui";
-import { S } from "@prismshadow/penguin-web/internal";
+import { S, apiErrorText } from "@prismshadow/penguin-web/internal";
 import { MessageStream } from "../message-stream";
 import { ChatDropRegion } from "../drop-zone";
 import { ConversationOutline } from "../conversation-outline";
@@ -32,6 +32,8 @@ import {
   PathCapsulesProvider,
 } from "@prismshadow/penguin-web/internal-hub";
 import { ArchivedSessionStub } from "../archived-session-stub";
+import { GoneConversation } from "../gone-conversation";
+import { AFTER_DELETE, pathAfterDelete } from "../../lib/leaving-session";
 import type { MainChatView } from "./main-chat-view";
 
 /** The scroll-up backfill while the conversation's machine is out of reach. */
@@ -81,7 +83,9 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     emptyChat,
     input,
   } = scope;
-  const showDocks = scope.hostsAppPanel || (scope.paneFocused && archivedRow === null);
+  const showDocks =
+    scope.hostsAppPanel ||
+    (scope.paneFocused && archivedRow === null && routeOutcome !== "deleted");
   // A conversation whose machine is out of reach (or was, and is being read afresh): its
   // transcript stays where it is, read-only, and the input box carries the machine's state.
   const offline = offlineHistory && (selected || routeSessionPending) ? offlineHistory : null;
@@ -154,7 +158,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                       }}
                       onDeleted={(row) => {
                         removeSession(row.sessionId);
-                        navigate("/chat");
+                        navigate(pathAfterDelete(scope.sessions, row), { state: AFTER_DELETE });
                       }}
                     />
                   ) : selected ? (
@@ -312,21 +316,24 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                       disconnected={scope.disconnectedMachineIds}
                       labels={machineLabels}
                     />
-                  ) : !sessionsLoading && routeOutcome === "notFound" ? (
-                    // A dead link: said in place, with the one way on that fits the mode —
-                    // a new conversation, or back to the organization in company mode.
-                    <EmptyState
-                      title={S.chat.sessionNotFound}
-                      description={S.chat.sessionNotFoundHint}
-                      action={
-                        company.workMode === "company" ? (
-                          <Button onClick={() => navigate("/org")}>
-                            {S.company.backToOverview}
-                          </Button>
-                        ) : (
-                          <Button onClick={newChat}>{S.nav.newChat}</Button>
-                        )
-                      }
+                  ) : routeOutcome === "deleted" ||
+                    (!sessionsLoading && routeOutcome === "notFound") ? (
+                    // Gone, or a dead link: said in place, with the one way on that fits the mode
+                    // — a new conversation, or back to the organization in company mode.
+                    <GoneConversation
+                      deleted={routeOutcome === "deleted"}
+                      typed={scope.typedText}
+                      keep={scope.keepTyped}
+                      onNewChat={company.workMode === "company" ? null : scope.newChatWithTyped}
+                      onOverview={() => navigate("/org")}
+                    />
+                  ) : !sessionsLoading && scope.unanswered && scope.routeSessionId ? (
+                    <HistoryLoadFailed
+                      projectId={projectId}
+                      sessionId={scope.routeSessionId}
+                      error={apiErrorText(scope.unanswered.cause)}
+                      cause={scope.unanswered.cause}
+                      onRetry={scope.retryRoute}
                     />
                   ) : sessionsLoading || routeSessionPending ? (
                     <div className="space-y-3 p-6">
