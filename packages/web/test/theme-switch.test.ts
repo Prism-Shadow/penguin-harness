@@ -20,6 +20,8 @@
  *   goes, while the stored choice stays: listed again, the pack comes back.
  * - Given the pack on screen is replaced, its new stylesheet loads before the old one leaves, and
  *   the root names the pack throughout.
+ * - Given a browser that cross-fades, where the change lands a frame after the choice, a choice
+ *   taken back inside that frame changes nothing, for the theme and for light and dark.
  * - Given a stored pack this browser has never seen listed, the page shows Frost until the list
  *   arrives, then switches once.
  */
@@ -277,5 +279,53 @@ describe("switching to and from an imported theme pack", () => {
     expect(shown()).toEqual(["modern", "modern"]);
     await fire(packLinks()[0]!, "load");
     expect(shown()).toEqual(["paper", "modern"]);
+  });
+
+  describe("where the change is cross-faded", () => {
+    /** The changes the browser has yet to call for, a frame after each was asked for. */
+    let asked: (() => void)[] = [];
+    const land = () => run(() => asked.splice(0).forEach((update) => update()));
+    beforeEach(() => {
+      asked = [];
+      vi.stubGlobal("CSS", { supports: () => true });
+      Object.assign(document, {
+        startViewTransition: ({ update }: { update: () => void }) => {
+          asked.push(update);
+          return { updateCallbackDone: Promise.resolve(), ready: Promise.resolve() };
+        },
+      });
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      Reflect.deleteProperty(document, "startViewTransition");
+    });
+
+    it("shows the theme picked last, also when it is the one still on screen", async () => {
+      await open();
+      await run(() => theme.setThemeId("github"));
+      expect(shown()).toEqual(["modern", "modern"]);
+      await run(() => theme.setThemeId("modern"));
+      await land();
+      expect(shown()).toEqual(["modern", "modern"]);
+
+      await run(() => theme.setThemeId("github"));
+      await run(() => theme.setThemeId("doodle"));
+      await land();
+      expect(shown()).toEqual(["doodle", "modern"]);
+      expect(theme.appliedTheme.id).toBe("doodle");
+    });
+
+    it("shows the mode picked last, also when it is the one still on screen", async () => {
+      await open();
+      await run(() => theme.setMode("dark"));
+      expect(root().classList.contains("dark")).toBe(false);
+      await run(() => theme.setMode("light"));
+      await land();
+      expect(root().classList.contains("dark")).toBe(false);
+
+      await run(() => theme.setMode("dark"));
+      await land();
+      expect(root().classList.contains("dark")).toBe(true);
+    });
   });
 });

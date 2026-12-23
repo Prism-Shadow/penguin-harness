@@ -25,8 +25,12 @@ export async function openTwice(page, url, socket) {
   if (await drawer.isVisible()) await drawer.click();
   await center.click();
   await expect(page).toHaveURL(/\/apps$/);
-  // Back only once the conversation is off the screen: before that it is still the first visit.
-  await expect(page.locator('[data-slot="composer"]').filter({ visible: true })).toHaveCount(0);
+  // Back only once the conversation is off the screen: before that it is still the first visit. It
+  // stays drawn, and is only covered, until the App Center is ready.
+  const left = page.locator(
+    `[data-workspace-page="chat:${new URL(address).pathname.split("/").at(-1)}"]`,
+  );
+  await expect(left).toHaveCSS("visibility", "hidden");
   await page.goBack();
   await expect(page).toHaveURL(address);
 }

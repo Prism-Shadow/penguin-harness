@@ -99,7 +99,6 @@ import type {
   ApprovalMode,
   ModelInfo,
   ModelRefDto,
-  PendingFollowUpInfo,
   PendingSteeringInfo,
   RecalledMessageResponse,
   SessionSandbox,
@@ -237,7 +236,7 @@ import {
   ModelCatalogSelect,
   ModelPickerModal,
   ModelWords,
-  ProviderMark,
+  ModelMark,
   SELECTABLE_THINKING_LEVELS,
   SkillIcon,
   SkillPickList,
@@ -257,14 +256,15 @@ import type {
   PermissionPick,
   TrayFile,
   TrayImage,
+  WaitingFollowUp,
 } from "@prismshadow/penguin-web/internal";
 
 import { useDictation } from "./voice/dictation";
 import { useDraftHeight } from "./use-draft-height";
 import type { SendingMark } from "./draft-cache";
-import { textAfterSend, type SentDraft } from "./sent-draft";
+import { noteEdit, noteResent, textAfterSend, type SentDraft } from "./sent-draft";
 import { useKeptFiles } from "./use-kept-files";
-import { ASK_AGAIN_MS, type ReturnedMessages } from "./use-returned-messages";
+import { ASK_AGAIN_MS, ASK_SOON_MS, type ReturnedMessages } from "./use-returned-messages";
 
 import { PermissionSelect } from "./permission-select";
 import { DetailTip } from "./body/detail-tip";
@@ -312,6 +312,7 @@ import {
   readSessionUiSnapshot,
   resolveHealedSessionUiId,
   useSessionUiContext,
+  type SessionUiContextValue,
 } from "./session-ui-state";
 
 /** One staged chip above the text body: a mark, a name, an optional control, and its ×. */
@@ -1238,7 +1239,7 @@ export function ChatInput({
    * with a recall button — instead of the bare count; empty on old servers (the count hint
    * stays as the fallback).
    */
-  pendingFollowUps?: PendingFollowUpInfo[];
+  pendingFollowUps?: readonly WaitingFollowUp[];
   /** Recall a queued follow-up (#287): same contract as onRecallSteering, for the follow-up queue. */
   onRecallFollowUp?: (followUpId: string) => Promise<RecalledMessageResponse | null>;
   /**
@@ -1441,7 +1442,7 @@ export function ChatInput({
    * that point the parent has already cleared the draft cache entirely, and calling back would
    * resurrect it.
    */
-  onTextChange?: (text: string) => void;
+  onTextChange?: (text: string, editedAt?: number) => void;
   /**
    * This session's previous composer inputs (oldest → newest) for shell-style ↑/↓ recall
    * (see input-history.ts for what qualifies). Omitted in draft state — a draft has no
@@ -1942,14 +1943,15 @@ export function ChatInput({
   // returns its original content. One recall at a time; the id doubles as the busy flag so
   // every recall button disables while one is in flight.
   const [recallingId, setRecallingId] = useState<string | null>(null);
-  /** Restores recalled content into the draft: its text goes in FRONT of whatever is currently typed (it was composed first), attachments likewise; caret parked at the end, applyHistory-style. */
-  const applyRecalled = (r: RecalledMessageResponse): string => {
+  /** Restores recalled content into the draft: its text goes in FRONT of whatever is currently typed (it was composed first) but below the words `above` that were sent before it, attachments likewise; caret parked at the end, applyHistory-style. */
+  const applyRecalled = (r: RecalledMessageResponse, above?: string): string => {
     // The recall round-trip may have taken keystrokes: read the live value off the controlled
     // textarea rather than this closure's render-time `text`, or anything typed while the
     // DELETE was in flight would be overwritten by the merge.
     const { text: merged, dropGoal } = mergeRecalledDraft({
       recalledText: r.text,
       currentText: textareaRef.current?.value ?? text,
+      above,
       recalledFiles: r.files.length,
       goalOn,
     });
@@ -1980,11 +1982,65 @@ export function ChatInput({
     setRecallingId(id);
     try {
       const r = await recall(id);
-      if (r) applyRecalled(r);
+      if (r && (textareaRef.current !== null || !persistUi)) applyRecalled(r);
+      else if (r) keepRecalled(r, persistUi!);
     } finally {
       setRecallingId(null);
     }
   };
+
+  /**
+   * A recalled message whose conversation was left before it came: for the box that shows it by
+   * now, or the next one to. The server no longer has it, so the stored draft does until then.
+   */
+  const keepRecalled = (
+    r: RecalledMessageResponse,
+    { scopeKey, sessionId }: SessionUiContextValue,
+  ) => {
+    const snap = ensureSessionUiSnapshot(scopeKey, resolveHealedSessionUiId(scopeKey, sessionId));
+    if (!snap) return;
+    const { recalled, composer } = snap;
+    const { text } = mergeRecalledDraft({
+      recalledText: r.text,
+      currentText: recalled?.text ?? composer.text ?? "",
+      recalledFiles: r.files.length,
+      goalOn: false,
+    });
+    const first = recalled?.message;
+    snap.recalled = {
+      message: {
+        ...r,
+        text: [r.text, first?.text].filter(Boolean).join("\n"),
+        images: [...r.images, ...(first?.images ?? [])],
+        files: [...r.files, ...(first?.files ?? [])],
+      },
+      text,
+    };
+    if (snap.takeRecalled) snap.takeRecalled();
+    else onTextChange?.(text);
+  };
+  const applyRecalledRef = useRef(applyRecalled);
+  applyRecalledRef.current = applyRecalled;
+  useLayoutEffect(() => {
+    // One that is leaving goes first: what is put in front of it would stay with it.
+    if (persistUi === null || leaving) return undefined;
+    const snap = ensureSessionUiSnapshot(persistUi.scopeKey, persistUi.sessionId);
+    if (!snap) return undefined;
+    const take = () => {
+      const { recalled } = snap;
+      if (!recalled) return;
+      snap.recalled = undefined;
+      // A box that began with the stored draft has its words already.
+      const { message, text } = recalled;
+      const there = textareaRef.current?.value === text;
+      applyRecalledRef.current(there ? { ...message, text: "" } : message);
+    };
+    snap.takeRecalled = take;
+    take();
+    return () => {
+      if (snap.takeRecalled === take) snap.takeRecalled = undefined;
+    };
+  }, [persistUi, leaving]);
 
   /**
    * A sent message put back for editing (ComposerControl.restoreMessage): the recall's own
@@ -2034,12 +2090,26 @@ export function ChatInput({
    * (use-returned-messages.ts): a page that goes away meanwhile leaves it to the next one.
    * Ids are marked BEFORE the request, not after: one that another tab takes first is refused,
    * and a retry on the next render would spin. One that did not get through is asked for again with
-   * the next list the server sends, or in a minute.
+   * the next list the server sends, or in some seconds and then every minute; the older ones do not
+   * wait for it, and it finds its place below them. They do wait while another page is taking it
+   * (nextReturned).
    */
-  const asked = useRef({ of: returnedSteering, ids: new Set<string>() });
+  const asked = useRef({
+    of: returnedSteering,
+    ids: new Set<string>(),
+    awaited: new Set<string>(),
+  });
   /** Of these, the ones this box has been given, and the ones the server is done with. */
   const givenIds = useRef(new Set<string>());
   const doneIds = useRef(new Set<string>());
+  /** All that were offered here, oldest first, each with its words once the box has them. */
+  const offered = useRef(new Map<string, string>());
+  /** The words in the box of those that were sent before `id`. */
+  const wordsBefore = (id: string) => {
+    const ids = [...offered.current.keys()];
+    const older = ids.slice(0, ids.indexOf(id)).map((one) => offered.current.get(one));
+    return older.filter(Boolean).join("\n");
+  };
   const [minutes, askAgain] = useReducer((n: number) => n + 1, 0);
   const mounted = useRef(false);
   useEffect(() => {
@@ -2048,12 +2118,18 @@ export function ChatInput({
   }, []);
   const leavingRef = useRef(leaving);
   leavingRef.current = leaving;
-  const askLater = (id: string) =>
+  const askLater = (id: string, ms = ASK_AGAIN_MS) =>
     window.setTimeout(() => {
       if (!mounted.current || doneIds.current.has(id)) return;
       asked.current.ids.delete(id);
+      asked.current.awaited.delete(id);
       askAgain();
-    }, ASK_AGAIN_MS);
+    }, ms);
+  /** Another page is taking it, and will take the older ones. */
+  const awaitIt = (id: string) => {
+    asked.current.awaited.add(id);
+    askLater(id);
+  };
   const takeReturned = async (
     id: string,
     { read, whereIs, putInDraft, letGo }: ReturnedMessages,
@@ -2066,6 +2142,8 @@ export function ChatInput({
     if (!givenIds.current.has(id) && whereIs(id) !== "sent") {
       const message = await read(id);
       if (message === null) return done();
+      if (message === "taken") return awaitIt(id);
+      if (message === "soon") return void askLater(id, ASK_SOON_MS);
       if (message === "later") return void askLater(id);
       await filesSettled();
       if (!mounted.current) return;
@@ -2075,10 +2153,12 @@ export function ChatInput({
         return;
       }
       const missing = notInTray(message, tray.getSnapshot());
-      if (whereIs(id) === null) putInDraft(id, applyRecalled({ ...message, ...missing }));
+      if (whereIs(id) === null)
+        putInDraft(id, applyRecalled({ ...message, ...missing }, wordsBefore(id)));
       // Read before, and the page went before the server heard so: its words came back with the draft,
       // and its files did unless they were still being written.
       else tray.restore(missing);
+      offered.current.set(id, message.text);
       givenIds.current.add(id);
     }
     setRecallingId(null);
@@ -2090,15 +2170,21 @@ export function ChatInput({
   takeReturnedRef.current = takeReturned;
   useEffect(() => {
     if (!returned || leaving || recallingId !== null) return;
+    for (const { id } of returnedSteering ?? [])
+      if (!offered.current.has(id)) offered.current.set(id, "");
     if (asked.current.of !== returnedSteering)
-      asked.current = { of: returnedSteering, ids: new Set(doneIds.current) };
-    const next = nextReturned(returnedSteering, asked.current.ids);
+      asked.current = {
+        of: returnedSteering,
+        ids: new Set(doneIds.current),
+        awaited: new Set<string>(),
+      };
+    const next = nextReturned(returnedSteering, asked.current.ids, asked.current.awaited);
     if (!next) return;
     asked.current.ids.add(next.id);
     setRecallingId(next.id);
     void returned
       .alone(next.id, () => takeReturnedRef.current(next.id, returned))
-      .then((ours) => void (ours || askLater(next.id)))
+      .then((ours) => ours || awaitIt(next.id))
       .finally(() => setRecallingId((id) => (id === next.id ? null : id)));
   }, [returnedSteering, returned, leaving, recallingId, minutes]);
 
@@ -2602,6 +2688,28 @@ export function ChatInput({
   }, [models, initialPendingModelRef, modelRef, onSwitchModel, staged]);
 
   const lastSent = useRef<SentDraft | null>(null);
+  // Whoever changes the words of a message on its way writes the next one: seen here, so that it
+  // holds for every box, and from the moment of sending on. A key that changes nothing (Backspace
+  // at the start) is no `input`; words pasted over the same words are.
+  const editedAt = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const editor = editorRef.current;
+    const onEdit = ({ type, target }: Event) => {
+      const box = textareaRef.current;
+      if (box === null || target !== box) return;
+      if (type === "beforeinput") editedAt.current = box.selectionStart;
+      else if (lastSent.current !== null) noteEdit(lastSent.current, box.value, editedAt.current);
+    };
+    editor?.addEventListener("beforeinput", onEdit);
+    editor?.addEventListener("input", onEdit);
+    return () => {
+      editor?.removeEventListener("beforeinput", onEdit);
+      editor?.removeEventListener("input", onEdit);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (lastSent.current !== null) noteEdit(lastSent.current, text);
+  }, [text]);
   /** What a message takes from the composer (sent-draft.ts), `quoted` included. */
   const sentDraft = (
     took: Pick<SentDraft, "text" | "skills" | "goal" | "sentAt" | "attachments">,
@@ -2613,7 +2721,7 @@ export function ChatInput({
       const now = composerUiMirrorRef.current;
       const { text = "", references = [] } = kept ?? now;
       return {
-        text: textAfterSend(text, took.text),
+        text: textAfterSend(text, took),
         references: references.filter((r) => !quoted.includes(r)),
         skills: now.selectedSkills.filter((name) => !took.skills.includes(name)),
       };
@@ -2700,9 +2808,11 @@ export function ChatInput({
   // `post` never gets a goal: those go out through onSend itself, above.
   const sendNormal = async (
     post: (input: TaskInputPart[], goal: null, sent: SentDraft) => Promise<boolean> = onSend,
+    first?: SentDraft,
   ) => {
     const t = text.trim();
     const sent = takeDraft(selectedSkills);
+    if (first !== undefined) noteResent(first, sent);
     // Goal mode: the trimmed text is the objective (no file attachments, no staged switch —
     // both are cleared when the chip goes on). Selected skills prefix the round-1 message as a
     // [use_skills] block, exactly like a normal send — the server strips leading marker blocks
@@ -2863,7 +2973,6 @@ export function ChatInput({
             setSteerPending(true);
           }
           setSteeringSkills([]);
-          if (selectedSkills.length > 0) onSkillsChange?.(sent.left().skills, []);
           clearSent(sent, machineId);
         }
       } finally {
@@ -2876,7 +2985,7 @@ export function ChatInput({
       // seam: it starts immediately when idle, or queues behind the last sliver of the old run.
       // A plain Task POST could race the manager's idle flip and return 409, stranding the draft
       // on a reloaded page (#89).
-      if (res === "not_running") await sendNormal(onQueueFollowUp ?? onSend);
+      if (res === "not_running") await sendNormal(onQueueFollowUp ?? onSend, sent);
       return;
     }
     if (!canSend) return;
@@ -3151,8 +3260,8 @@ export function ChatInput({
   /**
    * The staged chips the chip row lists: the /agent handoff target (the Agent avatar — the
    * identity tile used everywhere Agents are picked — and its id, so the chip reads as "this
-   * goes to that Agent" without spelling the sentence out), the /model switch (provider logo and
-   * model name, matching the composer's own model display; sending forks the conversation onto
+   * goes to that Agent" without spelling the sentence out), the /model switch (the model's mark and
+   * name, matching the composer's own model display; sending forks the conversation onto
    * it), and the selected skills. Their ×: the switch chips hand the caret back to the text, a
    * skill just drops.
    */
@@ -3187,9 +3296,10 @@ export function ChatInput({
             key: "model",
             label: modelLabel(pendingModel),
             icon: (
-              <ProviderMark
-                id={pendingModel.provider}
-                label={pendingModel.provider}
+              <ModelMark
+                provider={pendingModel.provider}
+                modelId={pendingModel.modelId}
+                name={modelLabel(pendingModel)}
                 className="size-3.5 shrink-0"
               />
             ),
@@ -3602,7 +3712,7 @@ export function ChatInput({
                       ? S.chat.interruptQueuedItem(queuedSummary(p))
                       : S.chat.followUpQueuedItem(queuedSummary(p))
                   }
-                  disabled={recallingId !== null || leaving}
+                  disabled={recallingId !== null || leaving || p.starting === true}
                   {...(hasRecallFollowUp
                     ? {
                         onRecall: () => {
@@ -4321,7 +4431,8 @@ export function ChatInput({
                       caretNow = Math.max(0, caretNow - prefix[0].length);
                     }
                     setText(value);
-                    onTextChange?.(value);
+                    onTextChange?.(value, editedAt.current);
+                    editedAt.current = undefined;
                     // Caret state only drives slash matching: skip state updates when no `/` is present.
                     if (value.includes("/")) {
                       setCaret(caretNow);

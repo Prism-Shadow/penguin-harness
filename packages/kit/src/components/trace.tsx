@@ -1,6 +1,7 @@
 import { ChevronRightIcon } from "lucide-react"
 import * as React from "react"
 import { hasChildElement, incrementFlag, useAncestorFlag } from "../lib/dom-flag"
+import { type HeldLine, readPress, useHeldLine } from "../lib/held-line"
 import { ShimmerText, useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -354,12 +355,15 @@ type TraceCollapsibleContextValue = {
   /** False once the collapsible has mounted with no content part: its line is then not a button. */
   disclosing: boolean
   registerContent: () => () => void
+  /** What keeps the line in its place while a press on it closes the row. */
+  line: HeldLine
 }
 
 const TraceCollapsibleContext = React.createContext<TraceCollapsibleContextValue>({
   sticky: false,
   disclosing: true,
   registerContent: () => () => {},
+  line: { open: false, body: { current: null }, press: { current: null } },
 })
 
 /** True inside a row that wraps the trigger (a header with actions): the row is the sticky head. */
@@ -386,6 +390,7 @@ function TraceCollapsible({
   variant = "default",
   sticky = true,
   ref,
+  onOpenChange,
   ...props
 }: Omit<React.ComponentProps<typeof Collapsible>, "open"> & {
   variant?: "default" | "group"
@@ -399,15 +404,31 @@ function TraceCollapsible({
         >
       }
   )) {
-  const [contents, setContents] = React.useState(0)
-  const [settled, setSettled] = React.useState(false)
-  const registerContent = React.useCallback(() => {
-    setContents((n) => n + 1)
-    return () => setContents((n) => n - 1)
+  const [disclosing, setDisclosing] = React.useState(true)
+  // Counted beside the state: a transcript mounts these by the dozen, and one that has its content
+  // must not ask for another render of the page before the paint.
+  const contents = React.useRef({ count: 0, settled: false, disclosing: true })
+  const count = React.useCallback((by: number) => {
+    const now = contents.current
+    now.count += by
+    if (!now.settled || now.disclosing === now.count > 0) return
+    now.disclosing = now.count > 0
+    setDisclosing(now.disclosing)
   }, [])
-  // Children's layout effects run first, so by now every content part has registered.
-  React.useLayoutEffect(() => setSettled(true), [])
-  const disclosing = !settled || contents > 0
+  const registerContent = React.useCallback(() => {
+    count(1)
+    return () => count(-1)
+  }, [count])
+  // Children's layout effects run first, so by now every content part has registered. A page that is
+  // put away takes them all back, this one before its children's: nothing changes for that.
+  React.useLayoutEffect(() => {
+    const now = contents.current
+    now.settled = true
+    count(0)
+    return () => {
+      now.settled = false
+    }
+  }, [count])
   const localRef = React.useRef<HTMLDivElement>(null)
   const composedRef = useComposedRefs(localRef, ref)
   useAncestorFlag(localRef, "parent", "data-has-disclosing-trace", disclosing)
@@ -417,9 +438,20 @@ function TraceCollapsible({
     "data-has-disclosing-trace",
     disclosing,
   )
+  const [ownOpen, setOwnOpen] = React.useState(props.defaultOpen ?? false)
+  const open = props.open ?? ownOpen
+  const body = React.useRef<HTMLDivElement>(null)
+  const press: HeldLine["press"] = React.useRef(null)
+  const change: React.ComponentProps<typeof Collapsible>["onOpenChange"] = (next, details) => {
+    press.current = next ? null : readPress(localRef.current, body.current)
+    // A press that closes nothing (a caller that keeps the row open) leaves nothing behind.
+    if (!next) requestAnimationFrame(() => (press.current = null))
+    setOwnOpen(next)
+    onOpenChange?.(next, details)
+  }
   const context = React.useMemo(
-    () => ({ sticky, disclosing, registerContent }),
-    [sticky, disclosing, registerContent]
+    () => ({ sticky, disclosing, registerContent, line: { open, body, press } }),
+    [sticky, disclosing, registerContent, open]
   )
   return (
     <TraceCollapsibleContext.Provider value={context}>
@@ -433,6 +465,7 @@ function TraceCollapsible({
           className
         )}
         {...props}
+        onOpenChange={change}
       />
     </TraceCollapsibleContext.Provider>
   )
@@ -493,16 +526,26 @@ function TraceCollapsibleContent({
       className="pk-trace-collapsible-content min-w-0"
       {...props}
     >
-      <div
-        data-slot="trace-collapsible-content-inner"
-        className={cn(
-          "pk-trace-collapsible-content-inner min-w-0 wrap-break-word text-muted-foreground",
-          className
-        )}
-      >
-        {children}
-      </div>
+      <TraceCollapsibleBody className={className}>{children}</TraceCollapsibleBody>
     </CollapsibleContent>
+  )
+}
+
+/** The body's own box, below the collapsible's part: its layout effects run before that part measures. */
+function TraceCollapsibleBody({ className, children }: Pick<React.ComponentProps<typeof CollapsibleContent>, "className" | "children">) {
+  const { line } = React.useContext(TraceCollapsibleContext)
+  useHeldLine(line)
+  return (
+    <div
+      ref={line.body}
+      data-slot="trace-collapsible-content-inner"
+      className={cn(
+        "pk-trace-collapsible-content-inner min-w-0 wrap-break-word text-muted-foreground",
+        className
+      )}
+    >
+      {children}
+    </div>
   )
 }
 

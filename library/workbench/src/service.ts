@@ -1274,13 +1274,13 @@ export class WorkbenchService implements Workbenches {
       .catch(() => undefined)
       .then(async () => {
         const read = await readSettledSource(folder.dir, folder.id);
-        if (read === null) throw new WorkbenchNotFound("no such workbench");
-        const current = read.folder;
+        // Gone since it was asked for: a failed load, whose error the caller is told.
+        const current = read?.folder ?? folder;
         // Checked in the queue, after the loads before it: a switch turned off since this was
         // asked for is what wins (setEnabled waits for every load queued before its marker).
         if (!(await this.runs(projectId, agentId, current))) throw new WorkbenchDisabled(folder.id);
         if (this.loading.get(k) === run) this.loadingRevision.set(k, current.revision);
-        return this.loadNow(projectId, agentId, current, read.source, fresh, by);
+        return this.loadNow(projectId, agentId, current, read?.source ?? null, fresh, by);
       });
     this.loading.set(k, run);
     if (fresh) this.loadingFresh.add(run);
@@ -1308,7 +1308,7 @@ export class WorkbenchService implements Workbenches {
     projectId: string,
     agentId: string,
     folder: WorkbenchFolder,
-    source: readonly SourceFile[],
+    source: readonly SourceFile[] | null,
     fresh: boolean,
     by?: VersionAuthor,
   ): Promise<Loaded> {
@@ -1326,6 +1326,8 @@ export class WorkbenchService implements Workbenches {
     const appCenter = await readAppCenterManifest(folder.dir, folder.id);
     try {
       const manifests = await readManifests(folder);
+      // Back again only now: `folder` is an older reading, and nothing may be made of it.
+      if (source === null) throw new Error("package.json could not be read; reload to try again");
       const tabs = contributedTabs(manifests, uiBase(projectId, agentId, folder.id));
       build = await this.builds.build(
         agentDir(this.paths.root, projectId, agentId),
@@ -1455,7 +1457,8 @@ export class WorkbenchService implements Workbenches {
       tabs: next.tabs.map((tab) => tab.key),
       hints: hintsOf(next),
     });
-    this.loaded.set(k, next);
+    // A folder that was away says nothing of its revision: whoever asks next loads it again.
+    if (source !== null) this.loaded.set(k, next);
     this.notify(projectId, agentId, await this.info(projectId, agentId, folder.id, next));
     return next;
   }

@@ -34,8 +34,13 @@
  * every name whatever its `data-theme` says. The pack's index.css serves this file in `ui-base`,
  * under every other pack's `ui-theme`: a pack's declaration wins by layer, its light value over
  * this file's dark one included, and a name a pack leaves out shows Frost's.
+ *
+ * Every built-in pack writes its root as `:is(:root, [data-theme-scope])`: an element with
+ * `data-theme-scope`, `data-theme` and, for dark, `.dark` resolves that theme's values inside a
+ * page that wears another one, which is how Settings draws a small picture of each. Only the
+ * values: recipes and the kit's own names know the page's root alone.
  */
-:root {
+:is(:root, [data-theme-scope]) {
   /* Tailwind bridge: the app's gray classes land on the cool-neutral ramp. white = the card
      surface. */
   --color-white: var(--ui-surface);
@@ -424,7 +429,7 @@
 
 /* Dark: the same cool-neutral ramp inverted — calm greys, fills rather than lines, the body
    ink a light grey and the near-white kept for headings. */
-:root.dark {
+:is(:root, [data-theme-scope]).dark {
   /* Tailwind bridge: 950 canvas, 900 surface, 800 grouped rows / hover, 700 control line, then
      the ink ramp — 500 subtle, 400 muted, 100 body, 50 the near-white for headings. white
      stays literal: `dark:*-white/N` hairlines read it as ink. */

@@ -4,6 +4,7 @@ import * as React from "react"
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import { CircleHelpIcon } from "lucide-react"
 import { fill } from "../lib/duration"
+import { closesWithPage, closingPopupOfPage, portalOfPage } from "../lib/page-overlays"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -14,6 +15,10 @@ import {
   type InfoPopoverEvent,
   type InfoPopoverState,
 } from "../lib/info-popover-state"
+
+const PopoverRoot = closesWithPage(PopoverPrimitive.Root)
+const PagePortal = portalOfPage(PopoverPrimitive.Portal)
+const PagePopup = closingPopupOfPage(PopoverPrimitive.Popup)
 
 /**
  * A circled "?" right after a title, a column header, a field label or a total, which opens a
@@ -125,7 +130,7 @@ function InfoPopover({
     dispatch({ kind: "leave", pointerType: event.pointerType })
 
   return (
-    <PopoverPrimitive.Root
+    <PopoverRoot
       data-slot="info-popover"
       open={open}
       onOpenChange={(_, details) => {
@@ -151,14 +156,14 @@ function InfoPopover({
         <CircleHelpIcon aria-hidden="true" />
       </PopoverPrimitive.Trigger>
       {everOpened && (
-        <PopoverPrimitive.Portal>
+        <PagePortal>
           <PopoverPrimitive.Positioner
             side={side}
             align={align}
             sideOffset={sideOffset}
             className="isolate z-50"
           >
-            <PopoverPrimitive.Popup
+            <PagePopup
               ref={popupRef}
               id={panelId}
               data-slot="info-popover-content"
@@ -180,11 +185,11 @@ function InfoPopover({
               )}
             >
               {children}
-            </PopoverPrimitive.Popup>
+            </PagePopup>
           </PopoverPrimitive.Positioner>
-        </PopoverPrimitive.Portal>
+        </PagePortal>
       )}
-    </PopoverPrimitive.Root>
+    </PopoverRoot>
   )
 }
 

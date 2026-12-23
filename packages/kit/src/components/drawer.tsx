@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
+import { popupOfPage, portalOfPage, staysWithPage } from "../lib/page-overlays"
 import { useReturnFocus } from "../lib/return-focus"
 import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
@@ -26,6 +27,10 @@ function useDrawer() {
   return context
 }
 
+const DrawerRoot = staysWithPage(DrawerPrimitive.Root)
+const DrawerPopup = popupOfPage(DrawerPrimitive.Popup)
+const PagePortal = portalOfPage(DrawerPrimitive.Portal)
+
 function Drawer({
   modal = true,
   showSwipeHandle = false,
@@ -43,7 +48,7 @@ function Drawer({
 
   return (
     <DrawerContext.Provider value={contextValue}>
-      <DrawerPrimitive.Root
+      <DrawerRoot
         data-slot="drawer"
         modal={modal}
         snapPoints={snapPoints}
@@ -59,7 +64,7 @@ function DrawerTrigger({ ...props }: DrawerPrimitive.Trigger.Props) {
 }
 
 function DrawerPortal({ ...props }: DrawerPrimitive.Portal.Props) {
-  return <DrawerPrimitive.Portal data-slot="drawer-portal" {...props} />
+  return <PagePortal data-slot="drawer-portal" {...props} />
 }
 
 function DrawerClose({ ...props }: DrawerPrimitive.Close.Props) {
@@ -110,7 +115,7 @@ function DrawerContent({
     swipeDirection === "down" || swipeDirection === "up" ? "y" : "x"
   const popupRef = React.useRef<HTMLDivElement>(null)
   const composedRef = useComposedRefs(popupRef, ref)
-  const { render, finalFocus } = useReturnFocus(popupRef)
+  const { render, finalFocus } = useReturnFocus(popupRef, props.initialFocus)
 
   return (
     <DrawerPortal data-slot="drawer-portal">
@@ -122,7 +127,7 @@ function DrawerContent({
         data-modal={modal}
         className="pointer-events-none fixed inset-0 z-50 select-none data-[modal=true]:pointer-events-auto"
       >
-        <DrawerPrimitive.Popup
+        <DrawerPopup
           ref={composedRef}
           data-slot="drawer-popup"
           render={render}
@@ -171,7 +176,7 @@ function DrawerContent({
           >
             {children}
           </DrawerPrimitive.Content>
-        </DrawerPrimitive.Popup>
+        </DrawerPopup>
       </DrawerPrimitive.Viewport>
     </DrawerPortal>
   )

@@ -3,6 +3,8 @@
  * - The row's guide installs on Agents; the detail removes one Agent's copy and the server copy.
  * - A bundled Agent skill can coexist with a service awaiting project activation.
  * - In either language, the guide states the service impact before activation.
+ * - A batch download goes on over the next page when the market is left, and its end is still told on
+ *   the way back. The installs are answered here: none reaches the server.
  * - Namesakes expose their IDs. At phone width the action fits, and only the ticked Agent gets it.
  */
 import { test, expect } from "@playwright/test";
@@ -65,7 +67,10 @@ test("a server install and two Agent installs can be managed independently from 
   await guide.getByRole("radio", { name: "Step helper", exact: true }).check();
   await guide.locator("[data-guide-install]").click();
   await guide.getByRole("button", { name: "Done", exact: true }).click();
+  // The guide is gone, so the Escape is the detail's.
+  await expect(guide).toHaveCount(0);
   await page.keyboard.press("Escape");
+  await expect(page.locator("[data-installed-on]")).toHaveCount(0);
   await expect.poll(holders).toEqual(["default_agent", helper]);
   const visitor = await browser.newContext({
     baseURL: BASE,
@@ -164,7 +169,7 @@ test("an administrator activates the bundled Computer Use module from the market
   await flow.locator("[data-guide-install]").click();
   await expect.poll(async () => (await status())?.active, { timeout: 20000 }).toBe(true);
   await flow.getByRole("button", { name: "Done", exact: true }).click();
-  await page.keyboard.press("Escape");
+  await expect(flow).toHaveCount(0);
   const settings = await page.request.put(BASE + "/api/admin/plugin-config", {
     data: { name: "computer-use", values: { enabled: false } },
   });
@@ -189,6 +194,60 @@ test("an administrator activates the bundled Computer Use module from the market
   await expect(
     page.getByRole("button", { name: "Disable server module computer-use", exact: true }),
   ).toHaveCount(0);
+});
+
+test("a batch download goes on when the market is left", async ({ page }) => {
+  await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+  await setAccountPrefs(page.request, { lang: "en" });
+  const installed = await (await page.request.get(api + "/plugins/installed")).json();
+  await page.addInitScript(() => {
+    localStorage.setItem("penguin.lastProjectId", "default_project");
+    const { fetch } = window;
+    window.__installs = [];
+    window.fetch = (input, init) => {
+      const { pathname } = new URL(input.url ?? input, location.href);
+      if (init?.method !== "POST" || !pathname.endsWith("/plugins/installed"))
+        return fetch(input, init);
+      const body = new ReadableStream({
+        start: (stream) =>
+          window.__installs.push((result) => {
+            const event = `event: result\ndata: ${JSON.stringify(result)}\n\n`;
+            stream.enqueue(new TextEncoder().encode(event));
+            stream.close();
+          }),
+      });
+      const headers = { "content-type": "text/event-stream" };
+      return Promise.resolve(new Response(body, { headers }));
+    };
+  });
+  const started = (n) => expect.poll(() => page.evaluate(() => window.__installs.length)).toBe(n);
+  const finish = (i) =>
+    page.evaluate(([i, result]) => window.__installs[i](result), [i, installed]);
+  await page.goto("/apps");
+  await page.locator('li[data-app="system_agent/plugins"] > button').first().click();
+  await page.getByRole("button", { name: /^More/ }).last().click();
+  await page.getByText("Batch download", { exact: true }).click();
+  const pick = page.getByRole("button", { name: /^Batch download ./ });
+  await pick.first().click();
+  await pick.first().click();
+  await page.getByTestId("batch-download-open").click();
+  await page.getByTestId("batch-install-confirm").click();
+  const dock = page.getByTestId("batch-plugin-install-modal");
+  await expect(dock).toHaveAttribute("data-phase", "running");
+  await started(1);
+
+  await page.goBack();
+  await expect(page.locator('[data-workspace-page="catalog"][data-pane]')).toBeVisible();
+  await expect(dock).toBeVisible();
+  await finish(0);
+  await started(2);
+  await finish(1);
+  await expect(dock).toHaveAttribute("data-phase", "done");
+  await page.goForward();
+  await expect(page).toHaveURL(/\/plugins/);
+  await page.waitForTimeout(500);
+  await expect(dock).toBeVisible();
+  await expect(dock).toHaveAttribute("data-phase", "done");
 });
 
 for (const lang of ["en", "zh"]) {
