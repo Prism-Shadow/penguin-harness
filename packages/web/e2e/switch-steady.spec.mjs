@@ -32,6 +32,9 @@
  * - A picture and a diagram in a reply have their full size, on a first visit and on a return. When
  *   they come soon, they are there from the first frame and no text moves. When they are slower than
  *   the conversation waits, the text under them stays, and they are there at once on the return.
+ * - What is typed without a pause after New chat, or after a conversation was chosen in the search,
+ *   is in that one's box, every letter in order, and an Enter after it sends it there, once. A word
+ *   being composed on the way is committed whole. The conversation that was left gets nothing.
  * - Opening the find bar in the middle of a long conversation and closing it again mounts every row
  *   and then the ones on screen: the reader stays at the rows they were reading on every frame.
  */
@@ -462,10 +465,7 @@ test("words typed at once after a conversation was chosen never go to the one th
   const chosen = await conversation(page, projectId, "Middle", 8, 150);
   const left = await conversation(page, projectId, "Aside", 1, 5);
   const words = page.locator('[data-pane] [data-slot="composer"] textarea');
-  const sent = [];
-  page.on("request", (request) => {
-    if (request.method() === "POST" && request.url().includes(left)) sent.push(request.url());
-  });
+  const { calls } = await watchSocket(page);
   await page.goto(`${BASE}/chat/${chosen}`);
   await expect(words).toBeVisible();
   // Slow enough that the words come while the conversation is still being prepared.
@@ -497,12 +497,14 @@ test("words typed at once after a conversation was chosen never go to the one th
     expect(await page.evaluate(() => window.__typed), `typed after ${pause} ms`).not.toContain(
       `chat:${left}`,
     );
-    // The keyboard is the chosen conversation's now.
+    // The keyboard is the chosen conversation's now, and so is every letter.
     await expect(words).toBeFocused();
+    await expect(words).toHaveValue("hello");
     await words.fill("");
     await row(page, left).click();
     await expect(words).toHaveValue("");
   }
+  const sent = calls.filter(({ method, path }) => method === "POST" && path.includes(left));
   expect(sent, "sent to the conversation that was left").toEqual([]);
 
   // Chosen, and given up for the one on screen before it was there: that one goes on as it was.
@@ -520,6 +522,61 @@ test("words typed at once after a conversation was chosen never go to the one th
   await expect(words).toBeFocused();
   await page.keyboard.type("still here");
   await expect(words).toHaveValue("still here");
+});
+
+test("a message typed without a pause after New chat is sent there, whole and once", async ({
+  page,
+}) => {
+  test.setTimeout(600_000);
+  const projectId = await setUp(page);
+  const left = await conversation(page, projectId, "Aside", 2, 50);
+  const { calls } = await watchSocket(page);
+  const words = page.locator('[data-pane] [data-slot="composer"] textarea');
+  const slow = await page.context().newCDPSession(page);
+  const speed = (rate) => slow.send("Emulation.setCPUThrottlingRate", { rate });
+  const turns = async (id) => {
+    const answer = await page.request.get(`${BASE}/api/sessions/${id}/history`);
+    return (await answer.text()).split("another one, whole").length - 1;
+  };
+  for (const rate of [1, 6]) {
+    await page.goto(`${BASE}/chat/${left}`);
+    await words.click();
+    await speed(rate);
+    const from = calls.length;
+    await page.keyboard.press("ControlOrMeta+Alt+n");
+    await page.keyboard.type("another one, whole");
+    await page.keyboard.press("Enter");
+    await page.waitForURL(/\/chat\/session-/);
+    await expect(page).not.toHaveURL(new RegExp(left));
+    await speed(1);
+    await expect(words).toHaveValue("");
+    const made = page.url().split("/").at(-1);
+    const posts = calls.slice(from).filter(({ method }) => method === "POST");
+    const tasks = posts.filter(({ path }) => path.endsWith("/tasks"));
+    expect(tasks.map(({ path }) => path.split("/").at(-2))).toEqual([made]);
+    expect(await turns(left), `in the conversation that was left, slowed ${rate} times`).toBe(0);
+  }
+
+  // Composed on the way, and committed when the page is there.
+  const compose = (text) =>
+    slow.send("Input.imeSetComposition", {
+      text,
+      selectionStart: text.length,
+      selectionEnd: text.length,
+    });
+  await page.goto(`${BASE}/chat/${left}`);
+  await words.click();
+  await speed(6);
+  await page.keyboard.press("ControlOrMeta+Alt+n");
+  await compose("ni");
+  await compose("ni hao");
+  await page.waitForURL(/\/chat\/new/);
+  await speed(1);
+  await expect(page.locator('[data-pane][data-workspace-page="chat:new"]')).toBeVisible();
+  await compose("ni hao ma");
+  await slow.send("Input.insertText", { text: "你好吗" });
+  await expect(words).toHaveValue("你好吗");
+  await expect(words).toBeFocused();
 });
 
 test("quick clicks between two conversations keep the place in each", async ({ page }) => {
