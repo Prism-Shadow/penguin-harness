@@ -8,8 +8,8 @@
  * and when it was read.
  *
  * - **Address.** A key belongs to the endpoint it was issued for, so a vendor is asked only while
- *   the group's requests go to the vendor's own origin (scheme, host and port). A group pointed at
- *   another address holds that address's key, and nobody is asked with it.
+ *   the group's requests go to the vendor's own origin (scheme, host and port), and at that origin.
+ *   A group pointed at another address holds that address's key, and nobody is asked with it.
  * - **Readers.** One per published response shape (`ModelProviderBalance.format`), each strict
  *   about what it accepts: an answer that does not carry a number where the vendor documents
  *   one is a failure, never a zero.
@@ -42,6 +42,9 @@ export const BALANCE_TIMEOUT_MS = 5_000;
 
 /** How long an answer is reused for the same Project, group and key. */
 export const BALANCE_CACHE_MS = 60_000;
+
+/** Penguin Go's second domain: a group that points at it is still on Penguin Go. */
+const PENGUIN_GO_SECOND_ORIGIN = "https://token.penguin.ooo";
 
 /** What a reader takes out of a vendor's reply. */
 export type BalanceFigures = Omit<ModelBalanceReading, "ok" | "provider" | "fetchedAt">;
@@ -168,7 +171,10 @@ export interface ModelBalanceDeps {
    * the group's requests go. One read, so the two always belong together.
    */
   connection(projectId: string, provider: string): Promise<GroupBalanceConnection>;
-  /** The same trusted origin used by Penguin Go authorization, resolved by the route owner. */
+  /**
+   * The trusted origin Penguin Go authorization uses, resolved by the route owner. It is one of
+   * Go's own addresses: a group that points at it is asked there.
+   */
   penguinGoOrigin?: string;
   /** Replaced in tests; defaults to the global fetch at call time, which carries the proxy settings. */
   fetchImpl?: typeof fetch;
@@ -188,13 +194,6 @@ export class ModelBalances {
     if (info === undefined || published === undefined) {
       return this.failure(provider, "unsupported", `The ${provider} group publishes no balance.`);
     }
-    const descriptor =
-      published.format === "penguin-go"
-        ? {
-            ...published,
-            url: new URL("/api/me/by-key", this.deps.penguinGoOrigin ?? published.url).href,
-          }
-        : published;
     const { apiKey: key, baseUrl } = await this.deps.connection(projectId, provider);
     if (key === undefined) {
       return this.failure(
@@ -203,16 +202,15 @@ export class ModelBalances {
         `The ${info.label} group has no API key to ask with.`,
       );
     }
-    // The published origin counts beside a configured Penguin Go one: both are the vendor's.
-    const own = [published.url, descriptor.url];
-    if (!own.some((url) => groupKeyReaches(url, baseUrl))) {
+    const url = this.endpoints(published).find((own) => groupKeyReaches(own, baseUrl));
+    if (url === undefined) {
       return this.failure(
         provider,
         "custom_base_url",
         `The ${info.label} group's requests do not go to ${info.label}, so no balance was asked for.`,
       );
     }
-    const slot = `${projectId}\u0000${provider}\u0000${descriptor.url}`;
+    const slot = `${projectId}\u0000${provider}\u0000${url}`;
     const keyDigest = createHash("sha256").update(key).digest("hex");
     const cached = this.cache.get(slot);
     if (
@@ -226,7 +224,7 @@ export class ModelBalances {
     const flight = `${slot}\u0000${keyDigest}`;
     const pending = this.inflight.get(flight);
     if (pending !== undefined) return pending;
-    const call = this.ask(provider, info.label, descriptor, key)
+    const call = this.ask(provider, info.label, { ...published, url }, key)
       .then((answer) => {
         this.cache.set(slot, { keyDigest, at: this.now(), answer });
         return answer;
@@ -237,6 +235,15 @@ export class ModelBalances {
   }
 
   /** One vendor call, settled into an answer: never throws, never relays the vendor's text. */
+  /** The vendor's balance endpoint at each origin of its own. Only Penguin Go has more than one. */
+  private endpoints(published: ModelProviderBalance): string[] {
+    if (published.format !== "penguin-go") return [published.url];
+    const { origin, pathname } = new URL(published.url);
+    return [origin, PENGUIN_GO_SECOND_ORIGIN, this.deps.penguinGoOrigin]
+      .filter((own) => own !== undefined)
+      .map((own) => new URL(pathname, own).href);
+  }
+
   private async ask(
     provider: string,
     label: string,
