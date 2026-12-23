@@ -3,6 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** fix
 - **Scope:** `session`, `platform`, `db`, `server`, `desktop`
+- **PR:** [#2443](https://github.com/Prism-Shadow/penguin-harness/pull/2443)
 
 [中文版](2026-12-22-queued-messages-kept.zh.md)
 
