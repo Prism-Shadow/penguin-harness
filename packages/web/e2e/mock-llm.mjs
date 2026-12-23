@@ -326,8 +326,8 @@ const server = http.createServer((req, res) => {
         { type: "input_json_delta", partial_json: JSON.stringify({ file_path: "photo.png" }) },
       ]);
       messageStop(res, "tool_use", 12);
-        return;
-      }
+      return;
+    }
 
     // Picture test case: the reply shows a picture, whose name says how soon the spec serves it, and
     // a diagram between two lines of text.
