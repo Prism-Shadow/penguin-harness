@@ -238,7 +238,22 @@ async function survey(widths) {
   }
   // Where it was cut: open and folded are cut at different widths.
   await turn(cut?.folded ?? false);
-  if (cut !== null) await at(cut.width);
+  if (cut !== null) {
+    await at(cut.width);
+    // The title has its place once the panel has answered the width: until then a button comes to
+    // stand where its middle was.
+    let place = "";
+    for (let same = 0; same < 3;) {
+      await new Promise((done) => setTimeout(done, 100));
+      const { left, right } = [
+        ...document.querySelectorAll("[data-session-toolbar] h1, .pk-page-header h1"),
+      ]
+        .find((el) => el.checkVisibility({ visibilityProperty: true }))
+        .getBoundingClientRect();
+      same = header(false).cut !== null && place === `${left} ${right}` ? same + 1 : 0;
+      place = `${left} ${right}`;
+    }
+  }
   return { wrong, cut };
 }
 
