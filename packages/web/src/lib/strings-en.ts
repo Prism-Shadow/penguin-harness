@@ -7001,7 +7001,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       noEmployees: "This organization has no employees yet",
       untitledSession: "Untitled session",
       loadFailed: "The employee list could not be loaded",
-      temporary: (n: number): string => `Temporary (${n})`,
+      temporary: "Temporary",
       temporaryEntry: (title: string): string => `Temporary · ${title}`,
       closeTemporary: "Remove from Temporary",
       closeAllTemporary: "Close all",
