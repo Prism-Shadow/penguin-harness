@@ -8,7 +8,8 @@
  *   cancelled, and the dialog waits for the answer.
  * - Given it waits for the person, when the button is pressed again, then the same address opens and no
  *   second request is made.
- * - Given the server says that a key can't be saved again, then the button starts a new authorization.
+ * - Given the server refuses to save a key again since it is saved, then the dialog reports it as saved.
+ * - Given the authorization is gone by then, then the button starts a new one.
  * - Given any refusal the server names, the dialog says it in our words, in both languages.
  * - Given the dialog is closed while it starts, the flow the server opened is cancelled and its tab
  *   closed.
@@ -103,15 +104,37 @@ describe("the sign-in of a group whose key the server fetches", () => {
     expect(document.body.textContent).toContain(en.models.oauthWaiting);
   });
 
-  it("starts anew once the server says that the key can't be saved again", async () => {
+  it("reports the key as saved when an earlier try got through and its answer was lost", async () => {
     const { endpoints, answer } = await startSlowly();
-    endpoints.status.mockResolvedValueOnce({ status: "apply_failed", error: "apply_failed" } as never);
+    endpoints.status.mockResolvedValueOnce({
+      status: "apply_failed",
+      error: "apply_failed",
+    } as never);
     endpoints.retryApply.mockRejectedValue(new ApiError(409, "platform_auth_not_retryable", "Raw"));
+    await answer();
+    await settle();
+    endpoints.status.mockResolvedValue({ status: "completed", applied: 1 } as never);
+    await click(button(en.models.oauthRetry));
+    await settle();
+    expect(document.body.textContent).toContain("Applied");
+    expect(document.body.textContent).not.toContain("Raw");
+    expect(endpoints.start).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts anew when the authorization is gone as the key is saved again", async () => {
+    const { endpoints, answer } = await startSlowly();
+    endpoints.status.mockResolvedValueOnce({
+      status: "apply_failed",
+      error: "apply_failed",
+    } as never);
+    endpoints.retryApply.mockRejectedValue(
+      new ApiError(404, "platform_auth_flow_not_found", "Raw"),
+    );
     await answer();
     await settle();
     await click(button(en.models.oauthRetry));
     await settle();
-    expect(document.body.textContent).toContain(en.errors.byCode.platform_auth_not_retryable);
+    expect(document.body.textContent).toContain(en.errors.byCode.platform_auth_flow_not_found);
     await click(button(en.models.oauthRetry));
     expect(endpoints.retryApply).toHaveBeenCalledTimes(1);
     expect(endpoints.start).toHaveBeenCalledTimes(2);

@@ -259,13 +259,17 @@ export function KeyAuthDialog({
         onAppliedRef.current(nextApplied, next.defaultOffer);
       }
     } catch (cause) {
+      const code = cause instanceof ApiError ? cause.code : undefined;
+      // It is saved already, or being saved: an earlier try got through and its answer was lost.
+      // Asking for the state tells which.
+      if (code?.endsWith("_auth_not_retryable")) {
+        setPhase("waiting");
+        return;
+      }
       setError(failureNode(cause, { what: "a provider key could not be saved" }));
-      // The server names what no further try can save: then only a new authorization helps.
-      const over =
-        cause instanceof ApiError &&
-        (cause.code === endpoints.flowNotFoundCode || cause.code.endsWith("_auth_not_retryable"));
-      if (over) setFlow(null);
-      setRetryableApply(!over);
+      const gone = code === endpoints.flowNotFoundCode;
+      if (gone) setFlow(null);
+      setRetryableApply(!gone);
       setPhase("failed");
     }
   };
