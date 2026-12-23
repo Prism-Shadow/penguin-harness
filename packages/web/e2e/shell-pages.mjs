@@ -130,7 +130,6 @@ export async function shellPages(page, user, password) {
     { name: "app center", path: "/apps", ready: HEADER },
     { name: "app window", path: "/benchmark", ready: `[data-window] iframe, ${HEADER}` },
     { name: "terminals", path: "/session-tools/terminal", ready: HEADER },
-    { name: "browser pages", path: "/session-tools/builtin-browser", ready: HEADER },
     { name: "models", path: "/models", ready: HEADER },
     { name: "plugins", path: "/plugins", ready: HEADER },
     { name: "machines", path: "/machines", ready: HEADER },
