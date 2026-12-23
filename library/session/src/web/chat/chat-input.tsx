@@ -420,7 +420,8 @@ function AgentMenuList({
       // Inline in the composer's header band, so no popup ring: the kit Command's own look.
       className="h-auto"
       onKeyDown={(e) => {
-        if (e.key === "Escape") {
+        // An input method's own Escape puts back what it was composing, and the list stays.
+        if (e.key === "Escape" && !e.nativeEvent.isComposing) {
           e.preventDefault();
           e.stopPropagation();
           onDismiss();
@@ -1270,7 +1271,7 @@ export function ChatInput({
    * window and the notice cannot be raised at all.
    */
   compactionLimit?: number;
-  /** Writes a new compaction threshold to the Session's Agent and re-reads `compactionLimit` from it: what the context panel's threshold menu commits through. Absent wherever no Agent config is at hand, leaving the cutter a readout. */
+  /** Writes a new compaction threshold to the Session's Agent and re-reads `compactionLimit` from it: what the context panel's threshold menu commits through. Absent wherever no Agent config is at hand, leaving the threshold a readout. */
   onChangeCompactionLimit?: (maxContextLength: number) => Promise<void>;
   /** Opens the Session Agent's settings, where the compaction threshold is edited: the attention notice's action. */
   onOpenAgentSettings?: () => void;

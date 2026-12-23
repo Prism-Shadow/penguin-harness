@@ -140,7 +140,9 @@ function ContextTrigger({
 }: React.ComponentProps<typeof PopoverTrigger>) {
   const t = useKitStrings()
   const { ratio, usedTokens, maxTokens, format, tone } = useContextValue()
-  const percent = usedTokens === undefined ? "–" : `${Math.round(ratio * 100)}%`
+  // The arc ends at full; the figure says how far past it.
+  const share = maxTokens > 0 ? Math.max(ratio, (usedTokens ?? 0) / maxTokens) : 0
+  const percent = usedTokens === undefined ? "–" : `${Math.round(share * 100)}%`
   const label = fill(t.contextUsage, {
     percent,
     used: usedTokens === undefined ? "–" : format(usedTokens),

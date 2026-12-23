@@ -1452,6 +1452,10 @@ export const zh = {
     tabsLabel: "筛选结果",
     /** Group headings in the result list. */
     headings: {
+      underWay: "进行中",
+      underWayElsewhere: "其他项目正在进行",
+      /** A group's heading when it lists only the first of what there is. */
+      ofMany: (heading: string, n: number) => `${heading}（共 ${n} 个）`,
       recentQueries: "最近搜索",
       conversations: "对话",
       agents: "Agent",
@@ -1484,6 +1488,8 @@ export const zh = {
     /** Under a tab's rows, when it lists only the first of what there is. */
     latestListed: (n: number): string => `这里列出最近的 ${n} 个，输入关键词可找到其余的。`,
     firstListed: (n: number): string => `这里列出前 ${n} 个，再输入几个字可缩小范围。`,
+    /** A conversation's state where the panel is narrow. */
+    waitsShort: "等你审批",
     keySelect: "选择",
     keyOpen: "打开",
     keyTabs: "切换",

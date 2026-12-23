@@ -3,6 +3,7 @@
  * Choosing an Agent opens a searchable dialog with its description and workbench count.
  * Selecting an Agent commits once and closes; dismissal changes no selection.
  * A large list can be filtered and selected using the keyboard without scrolling the page.
+ * Escape clears the search, except while an input method is composing in it.
  */
 import { act, createElement as h } from "react";
 import { afterEach, expect, it, vi } from "vitest";
@@ -101,4 +102,33 @@ it("filters a large list and selects from the keyboard", async () => {
   );
   expect(onSelect).toHaveBeenCalledExactlyOnceWith(agents[59]);
   expect(document.querySelector('[role="dialog"]')).toBeNull();
+});
+
+it("leaves the search alone when Escape ends what an input method composes", async () => {
+  await mount(
+    h(AgentSelect, { agents: [general], selected: general, onSelect: vi.fn(), empty: "No agents" }),
+  );
+  await click(button(S.chat.agentPillName("General")));
+  const search = field(S.workbenches.searchAgents) as HTMLInputElement;
+  await type(search, "gene");
+  const escape = (isComposing: boolean) =>
+    run(() =>
+      search.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Escape",
+          bubbles: true,
+          cancelable: true,
+          isComposing,
+        }),
+      ),
+    );
+  await run(() =>
+    search.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true })),
+  );
+  await escape(true);
+  expect(search.value).toBe("gene");
+  await run(() => search.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true })));
+  await escape(false);
+  expect(search.value).toBe("");
+  expect(document.querySelector('[role="dialog"]')).not.toBeNull();
 });
