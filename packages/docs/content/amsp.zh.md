@@ -221,6 +221,7 @@ POST …/sessions/:sessionId/approvals/:toolCallId   {"decision": "allow" | "den
 | --- | --- |
 | `user_abort` | 运行被中止：经 `POST …/abort`、运行流的调用方断开连接，或有人在 Web App 中中止 |
 | `backoff_interrupted`、`compaction_interrupted` | 中止发生在引擎等待重试期间，或压缩期间 |
+| `server_shutdown` | 运行进行中服务端关闭（重启、更新或停止）；不认识该错误码的读取方按普通中断显示，只带 `error_message`、不显示错误码 |
 | `max_turns` | Task 达到轮次上限；`error_message` 写明上限 |
 | `timeout` | 模型连接没有了动静 |
 | `network` | 连接中断、没有更具体错误码的供应商错误，或无法归类的故障 |

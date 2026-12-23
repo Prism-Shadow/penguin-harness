@@ -23,7 +23,7 @@
  *
  * Closing a card whose line has scrolled out of view lands the view back on the card.
  */
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Key, ReactNode } from "react";
 import {
   TraceCollapsible,
@@ -150,6 +150,12 @@ const initialReading = (mode: ActivityDisplayMode): ReadingState => ({
   disclosures: new Map(),
 });
 
+/** Calls `then` as the body around it leaves the page, which is when its closing has run. */
+function WhenGone({ then }: { then: () => void }) {
+  useLayoutEffect(() => then, [then]);
+  return null;
+}
+
 export function ActivityGroup({
   kind,
   state: stateProp,
@@ -270,6 +276,20 @@ export function ActivityGroup({
         ? (view.open ?? pending)
         : pending || (view.open ?? (displayMode === "expanded" || running))));
 
+  // A card closed from its pinned line is brought back into view once its body has left the page,
+  // not after a time: while the body still folds, the card may be taller than the view, and
+  // bringing that into view scrolls away from the line the reader pressed.
+  const landing = useRef(false);
+  useLayoutEffect(() => {
+    if (shown) landing.current = false;
+  }, [shown]);
+  const land = useCallback(() => {
+    if (!landing.current) return;
+    landing.current = false;
+    // The commit that takes the body out is still running; its frame is not drawn yet.
+    queueMicrotask(() => rootRef.current?.scrollIntoView({ block: "nearest" }));
+  }, []);
+
   function toggle() {
     const landOnClose = shown && !finding && (compact || !pending);
     setView((prior) => {
@@ -277,10 +297,7 @@ export function ActivityGroup({
       writeGroupDisclosure(uiCtx, persistKey, next);
       return next;
     });
-    if (landOnClose) {
-      // Once the fold has run: a card closed from its pinned line is brought back into view.
-      window.setTimeout(() => rootRef.current?.scrollIntoView({ block: "nearest" }), 260);
-    }
+    landing.current = landOnClose;
   }
 
   function heldRows(): readonly ActivityGroupRow[] {
@@ -506,6 +523,7 @@ export function ActivityGroup({
           {line}
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent data-slot="body">
+          <WhenGone then={land} />
           {renderBody && (
             <div ref={rowsRef} data-slot="rows" className="flex min-w-0 flex-col gap-2">
               {rows !== undefined

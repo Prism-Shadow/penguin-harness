@@ -2,10 +2,12 @@ import { AttachmentTray } from "./attachment-tray/tray";
 import {
   forgetAllKeptFiles,
   forgetKeptFiles,
+  holdsKeptFiles,
   keepFiles,
   moveKeptFiles,
   sessionFilesDraft,
 } from "./attachment-tray/kept-files";
+import type { ComposerReference } from "./workspace-tree";
 
 /**
  * Each draft keeps its composer's tray, uploads in flight included, while the draft is parked. The
@@ -14,6 +16,8 @@ import {
  */
 export interface DraftUploads {
   tray: AttachmentTray;
+  /** What the message quotes, until the page is loaded again. */
+  references?: readonly ComposerReference[];
 }
 
 const uploads = new Map<string, DraftUploads>();
@@ -36,11 +40,28 @@ export function hasDraftUploads(user: string, project: string): boolean {
   return !!value && !value.tray.isEmpty;
 }
 
+/**
+ * Whether files wait in New chat: in its box, or, on a page that has not opened it since it was
+ * loaded, among those kept in this browser.
+ */
+export async function draftUploadsWait(user: string, project: string): Promise<boolean> {
+  return hasDraftUploads(user, project) || (await holdsKeptFiles(uploadKey(user, project)));
+}
+
 export function forgetDraftUploads(user: string, project: string, id?: string): void {
   const key = uploadKey(user, project, id);
   forgetKeptFiles(key);
   discard(uploads.get(key));
   uploads.delete(key);
+}
+
+/** Makes them the new-chat draft's own: a conversation that cannot go on hands them over. */
+export function adoptDraftUploads(user: string, project: string, given: DraftUploads): void {
+  const key = uploadKey(user, project);
+  forgetDraftUploads(user, project);
+  uploads.set(key, given);
+  // In this browser too: after a reload they are here, and not in the box they came from.
+  keepFiles(given.tray, key);
 }
 
 export function parkDraftUploads(user: string, project: string, id: string): void {
@@ -81,7 +102,7 @@ export function takeUpDraftUploads(user: string, project: string, tray: Attachme
     ]);
     discard(before);
   }
-  uploads.set(key, { tray });
+  uploads.set(key, { ...before, tray });
   keepFiles(tray, key);
 }
 

@@ -1681,10 +1681,10 @@ describe("penguin session input (bare poll form)", () => {
     it.each([
       ["a person stopped", [abortEvent("user_abort"), taskEnd()], "user_abort", "aborted by user"],
       [
-        "was cut off, with no end of its own",
-        [abortEvent("backoff_interrupted")],
-        "backoff_interrupted",
-        "aborted during reconnect backoff",
+        "a restart cut off, with no end of its own",
+        [abortEvent("server_shutdown")],
+        "server_shutdown",
+        "server restarted",
       ],
     ])("says so of one that %s", async (_which, end, code, words) => {
       expect(await poll([...answered, taskBegin(), requestBegin(), ...end], "--json")).toBe(1);
