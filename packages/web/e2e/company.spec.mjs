@@ -234,10 +234,7 @@ test("company mode: create the organization, meet the CEO, see the board and the
     const dialog = page.getByRole("dialog", { name: title });
     await dialog.getByRole("button", { name: /^关联工单会话/ }).click();
     // Each ticket here has one conversation; its row's title opens it.
-    const sessions = dialog.locator('[data-slot="section"]').filter({
-      has: page.getByRole("button", { name: /^关联工单会话/ }),
-    });
-    await sessions.locator('[data-slot="item"] button').click();
+    await dialog.getByRole("button", { name: `${title} #1`, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/chat/${sessionId}$`));
     await expect(page.getByPlaceholder(/输入消息/)).toBeVisible();
     expect(new URL(page.url()).pathname).toBe(`/chat/${sessionId}`);
