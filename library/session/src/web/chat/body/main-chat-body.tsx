@@ -172,6 +172,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     chatDock,
     emptyChat,
     input,
+    folderNotice,
   } = scope;
   const showDocks = scope.hostsAppPanel || archivedRow === null;
   // A conversation whose machine is out of reach (or was, and is being read afresh): its
@@ -383,6 +384,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                               <MachineRestartNotice machineId={pageMachineId} />
                             )}
                             {stream.goal && <GoalStatusBanner goal={stream.goal} />}
+                            {folderNotice}
                             {input}
                           </ComposerFooter>
                         </Arrival>

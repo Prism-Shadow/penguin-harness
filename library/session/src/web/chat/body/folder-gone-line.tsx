@@ -7,8 +7,8 @@
  */
 import { useEffect, useRef } from "react";
 import {
+  Alert,
   AlertAction,
-  AlertBanner,
   AlertDescription,
   Button,
   Tooltip,
@@ -50,7 +50,14 @@ export function FolderGoneLine({
     return () => cancelAnimationFrame(frame);
   }, [refusals]);
   return (
-    <AlertBanner ref={line} variant="warning" data-slot="banner" data-folder-gone="">
+    <Alert
+      ref={line}
+      variant="warning"
+      role="status"
+      data-slot="banner"
+      data-folder-gone=""
+      className="mb-2"
+    >
       <FolderXIcon />
       <AlertDescription>
         {t.before[trouble]}
@@ -88,6 +95,6 @@ export function FolderGoneLine({
           />
         </AlertAction>
       )}
-    </AlertBanner>
+    </Alert>
   );
 }
