@@ -123,6 +123,7 @@ const VirtualScrollContext = createContext<{
   hasPendingAnchorRestore: () => boolean;
   restoreEpoch: number;
   preparePrependAnchor: () => void;
+  evenOutRef: RefObject<(() => void) | null>;
 } | null>(null);
 
 /** Upper bound (≤ 1 s) before an unresolved scroll-anchor restore gives up and falls back to bottom follow. */
@@ -613,6 +614,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
         hasPendingAnchorRestore={virtualCtx.hasPendingAnchorRestore}
         restoreEpoch={virtualCtx.restoreEpoch}
         preparePrependAnchor={virtualCtx.preparePrependAnchor}
+        evenOutRef={virtualCtx.evenOutRef}
       />
     );
   }
@@ -874,6 +876,8 @@ export const MessageStream = memo(function MessageStream({
     if (!el || followRef.current?.snaps) return;
     pendingSliceAnchorRef.current = captureAnchorBlock(el);
   }, []);
+  /** Set by the rows: makes up for the part of a pixel that a scroll position can't have. */
+  const evenOutRef = useRef<(() => void) | null>(null);
   const initialAnchorKey =
     !anchorMissingInLoadedItems && pendingRestoreAnchorRef.current !== null
       ? pendingRestoreAnchorRef.current.anchorBlockKey
@@ -890,6 +894,7 @@ export const MessageStream = memo(function MessageStream({
       hasPendingAnchorRestore,
       restoreEpoch,
       preparePrependAnchor,
+      evenOutRef,
     }),
     [
       revealedForFind,
@@ -1360,6 +1365,7 @@ export const MessageStream = memo(function MessageStream({
     lastRereadsRef.current = older?.rereads;
     if (el && place !== null && !follow.snaps && !returningRef.current) {
       el.scrollTop += movedSince(el, place);
+      evenOutRef.current?.();
       lastTopRef.current = el.scrollTop;
       follow.placed(el);
       lastPrependedRef.current = prepended;

@@ -369,6 +369,7 @@ export function TranscriptRows({
   hasPendingAnchorRestore,
   restoreEpoch,
   preparePrependAnchor,
+  evenOutRef,
 }: {
   blocks: readonly TranscriptRow[];
   /** Every row mounted, whatever is on screen: the find bar searches them. */
@@ -381,6 +382,8 @@ export function TranscriptRows({
   hasPendingAnchorRestore: () => boolean;
   restoreEpoch: number;
   preparePrependAnchor: () => void;
+  /** Takes the function that puts the text back on the pixels it was drawn on. */
+  evenOutRef: RefObject<(() => void) | null>;
 }) {
   const localHeightsRef = useRef<Map<string, number> | null>(null);
   const heightsRef = useRef<Map<string, number>>(
@@ -622,6 +625,9 @@ export function TranscriptRows({
 
   // Before the frame is drawn in which rows above the text came in or went.
   useLayoutEffect(keepOnPixel, [range.start, keepOnPixel]);
+  useLayoutEffect(() => {
+    evenOutRef.current = keepOnPixel;
+  }, [evenOutRef, keepOnPixel]);
 
   useLayoutEffect(() => {
     if (restoreEpoch > 0) computeRange();
