@@ -35,6 +35,8 @@ export interface AppWindowLook {
   platform: NodeJS.Platform;
   /** The app's mode, in which the window is filled until its page paints. */
   dark: boolean;
+  /** Where a page last had the centre of the top row (window-appearance.ts). */
+  rowCenter?: number | undefined;
 }
 
 /**
@@ -49,7 +51,7 @@ export function appWindowOptions(look: AppWindowLook): BrowserWindowConstructorO
     minWidth: APP_MIN_SIZE.width,
     minHeight: APP_MIN_SIZE.height,
     show: false,
-    ...titleBarWindowOptions(look.platform),
+    ...titleBarWindowOptions(look.platform, look.rowCenter),
     ...materialWindowOptions(look.platform, look.dark),
     webPreferences: {
       preload: look.preload,
