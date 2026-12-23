@@ -16,7 +16,7 @@
  * The form is mounted only while the dialog is open, so it always starts afresh, with the app it
  * was opened for already picked when it came from a tile's menu.
  */
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type ComponentProps } from "react";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import {
   Button,
@@ -60,7 +60,7 @@ export function NewFolderDialog({
   titleOf,
   onCreate,
   onClose,
-  focusNext,
+  finalFocus,
 }: {
   /** The apps picked when it opens; null while the dialog is closed. */
   picked: readonly string[] | null;
@@ -69,8 +69,8 @@ export function NewFolderDialog({
   /** Makes the folder: its trimmed name and the picked apps. */
   onCreate: (name: string, apps: string[]) => void;
   onClose: () => void;
-  /** The card the closing dialog hands the focus to; null for what had it before. */
-  focusNext: () => HTMLElement | null;
+  /** Where the focus goes as the closed dialog leaves the page. */
+  finalFocus: ComponentProps<typeof DialogContent>["finalFocus"];
 }) {
   return (
     <DialogPresence when={picked}>
@@ -81,7 +81,7 @@ export function NewFolderDialog({
           titleOf={titleOf}
           onCreate={onCreate}
           onClose={onClose}
-          focusNext={focusNext}
+          finalFocus={finalFocus}
           {...presence}
         />
       )}
@@ -97,14 +97,14 @@ function NewFolderForm({
   titleOf,
   onCreate,
   onClose,
-  focusNext,
+  finalFocus,
 }: {
   picked: readonly string[];
   grid: readonly GridItem[];
   titleOf: (shortcut: AppCenterShortcut) => string;
   onCreate: (name: string, apps: string[]) => void;
   onClose: () => void;
-  focusNext: () => HTMLElement | null;
+  finalFocus: ComponentProps<typeof DialogContent>["finalFocus"];
 } & DialogPresenceProps) {
   const form = useFormDraft<Draft>(
     { name: S.appCenter.newFolder, apps: [...picked] },
@@ -167,10 +167,7 @@ function NewFolderForm({
         if (!open) requestClose();
       }}
     >
-      <DialogContent
-        className="max-h-[min(40rem,100dvh-2rem)] sm:max-w-md"
-        finalFocus={() => focusNext() ?? true}
-      >
+      <DialogContent className="max-h-[min(40rem,100dvh-2rem)] sm:max-w-md" finalFocus={finalFocus}>
         <DialogHeader>
           <DialogTitle>{S.appCenter.newFolderTitle}</DialogTitle>
         </DialogHeader>
