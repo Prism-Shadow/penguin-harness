@@ -85,7 +85,8 @@ function Page({ waits, beside = [] }: { waits: string[]; beside?: string[] }) {
     const [name, args] = CALLS[id]!;
     const call = toolCall({ name, arguments: JSON.stringify(args), toolCallId: id });
     pushMessage(model, call);
-    if (waits.includes(id)) pending.set(approvalKey([], id), { toolCall: call });
+    if (waits.includes(id))
+      pending.set(approvalKey([], id), { id: `question-${id}`, toolCall: call });
   }
   const ctx = { origin: [], pendingApprovals: pending, onApprove, taskRunning: true };
   return h(
@@ -201,7 +202,7 @@ describe("the approval keys", () => {
     for (const code of ["KeyY", "KeyE", "KeyS"]) await press(code, {});
     expect(onApprove).not.toHaveBeenCalled();
     expect(await press("KeyN")).toBe(true);
-    expect(onApprove.mock.calls).toEqual([["a", "deny", []]]);
+    expect(onApprove.mock.calls).toEqual([["a", "deny", [], "question-a"]]);
     expect(document.activeElement).toBe(box());
   });
 
@@ -227,12 +228,12 @@ describe("the approval keys", () => {
     }
     window.removeEventListener("keydown", hear);
     expect(heard).toEqual([false, ...Array<boolean>(40).fill(marked)]);
-    expect(onApprove.mock.calls).toEqual([["a", "allow", []]]);
+    expect(onApprove.mock.calls).toEqual([["a", "allow", [], "question-a"]]);
     expect(keysOf(1).length).toBe(2);
     await key("keyup");
     await key("keydown");
     await key("keyup");
-    expect(onApprove.mock.calls.at(-1)).toEqual(["b", "allow", []]);
+    expect(onApprove.mock.calls.at(-1)).toEqual(["b", "allow", [], "question-b"]);
   });
 
   it("answer nothing in a card's first half second", async () => {
@@ -243,7 +244,7 @@ describe("the approval keys", () => {
     expect(onApprove).not.toHaveBeenCalled();
     await pass(100);
     await press("KeyY");
-    expect(onApprove.mock.calls).toEqual([["a", "allow", []]]);
+    expect(onApprove.mock.calls).toEqual([["a", "allow", [], "question-a"]]);
   });
 
   it("answer the first card, then the next, and never both with a double press", async () => {
@@ -253,11 +254,11 @@ describe("the approval keys", () => {
     await press("KeyY");
     await page.rerender(h(Page, { waits: ["b"] }));
     await press("KeyY");
-    expect(onApprove.mock.calls).toEqual([["a", "allow", []]]);
+    expect(onApprove.mock.calls).toEqual([["a", "allow", [], "question-a"]]);
     await pass(500);
     expect(keysOf(1).length).toBe(2);
     await press("KeyY");
-    expect(onApprove.mock.calls.at(-1)).toEqual(["b", "allow", []]);
+    expect(onApprove.mock.calls.at(-1)).toEqual(["b", "allow", [], "question-b"]);
   });
 
   it("answer the card that holds the focus", async () => {
@@ -266,7 +267,7 @@ describe("the approval keys", () => {
     await pass(500);
     expect([keysOf(0).length, keysOf(1).length]).toEqual([0, 2]);
     await press("KeyY");
-    expect(onApprove.mock.calls).toEqual([["b", "allow", []]]);
+    expect(onApprove.mock.calls).toEqual([["b", "allow", [], "question-b"]]);
   });
 
   it.each([
@@ -287,7 +288,7 @@ describe("the approval keys", () => {
     await pass(500);
     expect(keysOf(0).length).toBe(2);
     await press("KeyY");
-    expect(onApprove.mock.calls).toEqual([["a", "allow", []]]);
+    expect(onApprove.mock.calls).toEqual([["a", "allow", [], "question-a"]]);
   });
 
   it("answer nothing once a lower window has hidden the title they had shown", async () => {
@@ -370,7 +371,7 @@ describe("the approval keys", () => {
     pane.scrolled = 180;
     await mount(h(Page, { waits: ["a"] }));
     await act(async () => allow().click());
-    expect(onApprove.mock.calls).toEqual([["a", "allow", []]]);
+    expect(onApprove.mock.calls).toEqual([["a", "allow", [], "question-a"]]);
   });
 
   it("rest while a dialog lies over the page, and come back after it", async () => {
@@ -414,7 +415,7 @@ describe("the approval keys", () => {
     await mount(h(Page, { waits: ["file"] }));
     await pass(500);
     await press("KeyY");
-    expect(onApprove.mock.calls).toEqual([["file", "allow", []]]);
+    expect(onApprove.mock.calls).toEqual([["file", "allow", [], "question-file"]]);
   });
 
   it("answer a card beside the page in front, after any that page shows", async () => {
@@ -427,14 +428,14 @@ describe("the approval keys", () => {
     expect(onApprove).not.toHaveBeenCalled();
     await pass(500);
     await press("KeyY");
-    expect(onApprove.mock.calls).toEqual([["a", "allow", []]]);
+    expect(onApprove.mock.calls).toEqual([["a", "allow", [], "question-a"]]);
 
     await page.rerender(h(Page, { waits: ["b"], beside: ["b"] }));
     await press("KeyY");
     expect(onApprove).toHaveBeenCalledTimes(1);
     await pass(500);
     await press("KeyY");
-    expect(onApprove.mock.calls.at(-1)).toEqual(["b", "allow", []]);
+    expect(onApprove.mock.calls.at(-1)).toEqual(["b", "allow", [], "question-b"]);
   });
 
   it("answer no letter either while the start of the card is out of view", async () => {
@@ -450,7 +451,7 @@ describe("the approval keys", () => {
     await scrolled();
     await pass(500);
     await press("KeyY", {});
-    expect(onApprove.mock.calls).toEqual([["a", "allow", []]]);
+    expect(onApprove.mock.calls).toEqual([["a", "allow", [], "question-a"]]);
   });
 
   it("are the browser's while nothing waits", async () => {
