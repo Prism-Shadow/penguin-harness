@@ -1653,6 +1653,8 @@ export const MessageStream = memo(function MessageStream({
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       dropPendingAnchorRestore(false);
+      // A slow scroll goes by a pixel at a time, which `onScroll` can't tell from the groups' fold.
+      if (e.deltaY !== 0) heldLineRef.current = null;
       follow.wheel(e.deltaY);
       if (e.deltaY < 0) cancelReturn(); // user takes over: the glide stops within a frame
       syncJump();
@@ -1793,6 +1795,7 @@ export const MessageStream = memo(function MessageStream({
       }}
       onTouchMove={(e) => {
         dropPendingAnchorRestore(false);
+        heldLineRef.current = null;
         const t = e.touches[0];
         if (t) follow.touchMove(t.clientY);
         if (returningRef.current) cancelReturn(); // touching the list mid-return = taking control
