@@ -373,7 +373,7 @@ export function readDocumentTheme(doc: Document, overWallpaper = false): Workben
   const root = doc.documentElement;
   const packHref = packHrefOf(doc);
   // A replaced pack keeps its id and changes its address: its tokens may have changed too.
-  const ownFonts = doc.head?.querySelector(`style[${OWN_FONTS_ATTR}]`)?.textContent ?? "";
+  const ownFonts = doc.head?.querySelectorAll(`style[${OWN_FONTS_ATTR}]`)[0]?.textContent ?? "";
   const key = `${appearanceKey(root)}|${packHref ?? ""}|${overWallpaper}|${ownFonts}`;
   const cached = themeByDocument.get(doc);
   if (cached?.key === key) return cached.theme;
