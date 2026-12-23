@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `ui`
+- **PR:** [#2465](https://github.com/Prism-Shadow/penguin-harness/pull/2465)
 
 [中文版](2026-12-23-files-editor-line-endings.zh.md)
 
