@@ -509,14 +509,13 @@ export async function sendBody(
  * session library, which may hold its own copy of the error class (see isHttpError).
  */
 export async function sendError(out: HistoryOut, err: unknown): Promise<void> {
-  const body: HistoryStreamError =
-    isHttpError(err)
-      ? {
-          code: err.code,
-          message: err.message,
-          ...(err.details !== undefined ? { details: err.details } : {}),
-        }
-      : { code: "internal", message: "The history could not be read." };
+  const body: HistoryStreamError = isHttpError(err)
+    ? {
+        code: err.code,
+        message: err.message,
+        ...(err.details !== undefined ? { details: err.details } : {}),
+      }
+    : { code: "internal", message: "The history could not be read." };
   await out.send("error", null, JSON.stringify(body)).catch(() => undefined);
 }
 
