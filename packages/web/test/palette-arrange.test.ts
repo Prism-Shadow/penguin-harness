@@ -166,6 +166,114 @@ describe("arrangeSections with rows that stand on the page", () => {
     ).toEqual(["conversations: Upload b, Upload c"]);
   });
 
+  describe("a better find that comes late, for a source that has all its rows", () => {
+    const weaker = ["Upload plan", "Fix the upload", "Upload tests", "An upload", "Upload notes"];
+    const stood = weaker.map((title) => at("conversations", title));
+    const rows = weaker.map((title) => item(title));
+
+    it("gets one row more, at the end of its group", () => {
+      expect(drawn([conversations(...rows, item("Upload"))], "upload", 5, stood)).toEqual([
+        `conversations: ${weaker.join(", ")}, Upload`,
+      ]);
+    });
+
+    it("gets it in the last section when other rows stand below its group", () => {
+      expect(
+        drawn([conversations(...rows, item("Upload")), agents(item("Uploader"))], "upload", 5, [
+          ...stood,
+          at("agents", "Uploader"),
+        ]),
+      ).toEqual([`conversations: ${weaker.join(", ")}`, "agents: Uploader", "others: Upload"]);
+    });
+
+    it("gets it beside a row of the same name", () => {
+      const named = ["Upload", ...weaker.slice(1)];
+      const second = item("Upload", { detail: "Coder" });
+      const sections = arrangeSections(
+        [conversations(...named.map((title) => item(title)), second)],
+        "upload",
+        { perSource: 5, others: "others", standing: named.map((t) => at("conversations", t)) },
+      );
+      expect(sections.map((s) => s.items.map((i) => i.id))).toEqual([
+        [...named.map((title) => item(title).id), second.id],
+      ]);
+    });
+
+    it("brings no other with it, now or when the list is drawn again", () => {
+      const found = conversations(...rows, item("Upload b"), item("Upload"), item("Upload a"));
+      const six = [`conversations: ${weaker.join(", ")}, Upload`];
+      expect(drawn([found], "upload", 5, stood)).toEqual(six);
+      expect(drawn([found], "upload", 5, [...stood, at("conversations", "Upload")])).toEqual(six);
+    });
+
+    it("still gets it when a lesser one had it before", () => {
+      const found = conversations(...rows, item("Upload b"), item("Upload"));
+      const seven = [`conversations: ${weaker.join(", ")}, Upload b, Upload`];
+      const six = [...stood, at("conversations", "Upload b")];
+      expect(drawn([found], "upload", 5, six)).toEqual(seven);
+      expect(drawn([found], "upload", 5, [...six, at("conversations", "Upload")])).toEqual(seven);
+    });
+
+    it("brings no other with it into the last section, and a better one still comes there", () => {
+      const further = [...stood, at("agents", "Uploader")];
+      const sources = (...late: string[]) => [
+        conversations(...rows, ...late.map((title) => item(title))),
+        agents(item("Uploader")),
+      ];
+      const above = [`conversations: ${weaker.join(", ")}`, "agents: Uploader"];
+      const one = [...further, at("others", "Upload b")];
+      expect(drawn(sources("Upload b", "Upload c"), "upload", 5, further)).toEqual([
+        ...above,
+        "others: Upload b",
+      ]);
+      expect(drawn(sources("Upload b", "Upload c"), "upload", 5, one)).toEqual([
+        ...above,
+        "others: Upload b",
+      ]);
+      expect(drawn(sources("Upload b", "Upload c", "Upload"), "upload", 5, one)).toEqual([
+        ...above,
+        "others: Upload b, Upload",
+      ]);
+    });
+
+    it("comes in a section of its own when other rows stand below the last one, each time", () => {
+      const sections = arrangeSections(
+        [
+          conversations(...rows, item("Upload b"), item("Upload")),
+          agents(item("Uploader")),
+          commands(item("upload.ts"), item("upload.md")),
+        ],
+        "upload",
+        {
+          perSource: 5,
+          others: "others",
+          standing: [
+            ...stood,
+            at("others", "upload.md"),
+            at("agents", "Uploader"),
+            at("others-later", "Upload b"),
+            at("commands", "upload.ts"),
+          ],
+        },
+      );
+      expect(sections.map((s) => s.items.map((i) => i.title))).toEqual([
+        weaker,
+        ["upload.md"],
+        ["Uploader"],
+        ["Upload b"],
+        ["upload.ts"],
+        ["Upload"],
+      ]);
+      expect(new Set(sections.map((s) => s.id)).size).toBe(sections.length);
+    });
+
+    it("stays out when it is no better than the rows there", () => {
+      expect(drawn([conversations(...rows, item("The upload"))], "upload", 5, stood)).toEqual([
+        `conversations: ${weaker.join(", ")}`,
+      ]);
+    });
+  });
+
   it("lets go of a row its source no longer finds", () => {
     expect(
       drawn([conversations(item("Upload a"))], "upload", 5, [at("conversations", "Upload gone")]),

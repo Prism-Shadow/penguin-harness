@@ -7,7 +7,7 @@
  *
  * Sources answer one after another. The rows on the page for a query stay where they are, whatever
  * is found later: a hand on its way to a row, or to Enter, opens what it saw. What comes after them
- * is in the order above.
+ * is in the order above. A source that has all its rows there gets one more for a better find.
  */
 import { namedBy, queryTokens, rankFound } from "./palette-match";
 import type { PaletteItem } from "./palette-types";
@@ -47,6 +47,8 @@ interface Ranked {
 
 /** Marks the group of what a section gets once it stands above another. */
 const LATER = "-later";
+/** The last section. */
+const OTHERS = "others";
 
 const itemsOf = (rows: readonly Ranked[]): PaletteItem[] => rows.map((r) => r.item);
 
@@ -69,6 +71,26 @@ export function arrangeSections(
   return standing.length === 0 ? best : belowThem(standing, best, sources, text, listing);
 }
 
+/**
+ * What of `rest`, best first, comes after the rows that stand in a section. One that is full takes
+ * the best late find if it beats a row there. Later ones have to beat all that stand of the source,
+ * so nothing more comes when the same finds are arranged again. The name that was typed is thus
+ * never left out for having come last.
+ */
+function lateRows(
+  above: readonly PaletteItem[],
+  ofSource: readonly PaletteItem[],
+  rest: readonly PaletteItem[],
+  tokens: readonly string[],
+  perSource: number,
+): readonly PaletteItem[] {
+  if (above.length < perSource) return rest.slice(0, perSource - above.length);
+  if (rest.length === 0 || tokens.length === 0) return [];
+  const ranks = ofSource.map((item) => rankFound(item, tokens));
+  const bar = ofSource.length > perSource ? Math.min(...ranks) : Math.max(...ranks);
+  return rankFound(rest[0]!, tokens) < bar ? rest.slice(0, 1) : [];
+}
+
 /** `best`, but for the rows that stand: those as they are, and the rest of it after them. */
 function belowThem(
   standing: readonly StandingRow[],
@@ -77,10 +99,15 @@ function belowThem(
   text: string,
   { perSource, others }: Listing,
 ): PaletteSection[] {
+  const tokens = queryTokens(text);
   const stands = new Set(standing.map((row) => row.id));
   const found = new Map<string, PaletteItem>();
-  for (const { items } of sources)
-    for (const item of items) if (stands.has(item.id)) found.set(item.id, item);
+  const ofSource = new Map<string, PaletteItem[]>();
+  for (const { id, items } of sources) {
+    const there = items.filter((item) => stands.has(item.id));
+    ofSource.set(id, there);
+    for (const item of there) found.set(item.id, item);
+  }
   const kept: Array<PaletteSection & { items: PaletteItem[] }> = [];
   for (const { section: id, id: row } of standing) {
     const item = found.get(row);
@@ -97,32 +124,31 @@ function belowThem(
   const open = kept.at(-1)?.id === standing.at(-1)!.section ? kept.at(-1) : undefined;
   const after: PaletteSection[] = [];
   const left: PaletteItem[] = [];
+  /** `id`, or one after it that no section on the page has. */
+  const free = (id: string): string => (kept.some((s) => s.id === id) ? free(id + LATER) : id);
   for (const section of best) {
     const rest = section.items.filter((item) => !stands.has(item.id));
     const above = kept.find((s) => s.id === section.id);
-    const room =
+    const late =
       above === undefined || section.whole === true
-        ? rest.length
-        : Math.max(0, perSource - above.items.length);
-    if (above !== undefined && above === open) open.items.push(...rest.slice(0, room));
+        ? rest
+        : lateRows(above.items, ofSource.get(section.id) ?? above.items, rest, tokens, perSource);
+    if (above !== undefined && above === open) open.items.push(...late);
     else if (above !== undefined && section.whole === true && rest.length > 0) {
-      let id = section.id + LATER;
+      const id = section.id + LATER;
       if (open?.id.startsWith(id)) open.items.push(...rest);
       else {
-        while (kept.some((s) => s.id === id)) id += LATER;
-        after.push({ ...section, id, heading: section.later ?? section.heading, items: rest });
+        const heading = section.later ?? section.heading;
+        after.push({ ...section, id: free(id), heading, items: rest });
       }
-    } else if (above !== undefined || section.source === null) left.push(...rest.slice(0, room));
+    } else if (above !== undefined || section.source === null) left.push(...late);
     else if (rest.length > 0) after.push({ ...section, items: rest });
   }
   // With nothing typed the list is a few of everything: a few more of one are not missed.
-  if (left.length > 0 && queryTokens(text).length > 0)
-    after.push({
-      id: kept.some((s) => s.id === "others") ? `others${LATER}` : "others",
-      source: null,
-      heading: others,
-      items: left,
-    });
+  if (left.length > 0 && tokens.length > 0) {
+    if (open?.id.startsWith(OTHERS)) open.items.push(...left);
+    else after.push({ id: free(OTHERS), source: null, heading: others, items: left });
+  }
   return [...kept, ...after];
 }
 
@@ -164,7 +190,7 @@ function bestFirst(
   });
   if (left.length > 0)
     sections.push({
-      id: "others",
+      id: OTHERS,
       source: null,
       heading: others,
       items: itemsOf(left.sort((a, b) => a.rank - b.rank)),

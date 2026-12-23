@@ -438,6 +438,21 @@ describe("the palette panel", () => {
       );
     });
 
+    it("lists the name that was typed when it comes after as many weaker finds as a group has", async () => {
+      const weaker = ["plan", "tests", "notes", "queue", "helper"].map((w) => `Upload ${w}`);
+      const found = items("conversations", weaker);
+      told.set("conversations", { items: found, pending: true });
+      await open();
+      await type(field(), "upload");
+      await settle();
+      expect(rows()).toEqual(found.map((i) => i.id));
+      const late = items("conversations", ["Upload b", "Upload"]);
+      await joinsBelow(
+        () => answer("conversations", { items: [...found, ...late] }),
+        ["conversations:Upload"],
+      );
+    });
+
     it("keeps the recent searches where they are, under the first group or alone", async () => {
       for (const q of ["one", "two"]) rememberQuery("u", q);
       const [one, two] = items("conversations", ["One", "Two"]);
