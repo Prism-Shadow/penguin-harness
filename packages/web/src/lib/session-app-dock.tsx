@@ -9,9 +9,11 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
+import { matchPath, useLocation } from "react-router";
 import { ChatSessionContext } from "./chat-session";
 import { PageIdentity } from "./page-focus";
-import type { OpenPage, PageLayout } from "./page-layout";
+import { pageSessionId, type OpenPage, type PageLayout } from "./page-layout";
+import { usePageWorkspace } from "./page-workspace-context";
 
 /** Undefined is an ordinary page. A Session workbench with no target opens its Session directory. */
 export function sessionToolTarget(path: string): string | null | undefined {
@@ -33,6 +35,23 @@ export function sessionAppPair(layout: PageLayout) {
         (app.kind === "window" || app.kind === "system" || app.kind === "workbenches")))
     ? { session, app }
     : null;
+}
+
+/** The conversation on screen, whose panels' pages are drawn over them: one in each, if need be. */
+export function panelHost(layout: PageLayout): OpenPage | null {
+  const pair = sessionAppPair(layout);
+  if (pair) return pair.session;
+  const alone = layout.visible.length === 1 && layout.pages.find((p) => p.id === layout.focus);
+  return alone && alone.kind === "session" ? alone : null;
+}
+
+/** The conversation on screen as the address has it: its own page, or a page in one of its panels. */
+export function useConversationId(): string | null {
+  const { pathname, search } = useLocation();
+  const own = matchPath("/chat/:sessionId", pathname)?.params.sessionId;
+  return (
+    own ?? new URLSearchParams(search).get("beside") ?? sessionToolTarget(pathname + search) ?? null
+  );
 }
 
 /** Docked pages live in this browser window. A panel ID can never start with a colon. */
@@ -89,6 +108,8 @@ interface DockBounds {
   height: number;
   /** The app stands on the edge the dock is resized by, and covers the inside of its handle. */
   onEdge: boolean;
+  /** The conversation page whose panel this is. */
+  host: string;
 }
 const bounds = new Map<string, DockBounds>();
 const listeners = new Set<() => void>();
@@ -107,6 +128,13 @@ export function useDockBounds(id: string) {
     () => bounds.get(id) ?? null,
     () => null,
   );
+}
+/** Where a page stands over a panel of the conversation on screen, null while it does not. */
+export function usePanelPlace(id: string) {
+  const place = useDockBounds(id);
+  const workspace = usePageWorkspace();
+  if (!place || !workspace || workspace.exitFullScreen) return null;
+  return panelHost(workspace.layout)?.id === place.host ? place : null;
 }
 export const slotDomId = (id: string) => "workspace-page-" + encodeURIComponent(id);
 
@@ -145,7 +173,7 @@ export function DockAppEdge({ id }: { id: string }) {
   );
 }
 
-function DockAppAnchor({ id, active }: { id: string; active: boolean }) {
+function DockAppAnchor({ id, host: owner, active }: { id: string; host: string; active: boolean }) {
   const anchor = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const element = anchor.current;
@@ -153,16 +181,20 @@ function DockAppAnchor({ id, active }: { id: string; active: boolean }) {
     const content = element?.closest<HTMLElement>("[data-dock-content]");
     const dock = element?.closest<HTMLElement>('[data-slot="dock"]');
     if (!element || !host || !active) return;
+    /** The page may stand in the next conversation's panel by the time this one's goes. */
+    function leave() {
+      if (bounds.get(id)?.host === owner && bounds.delete(id)) changed();
+    }
     function measure() {
       const rect = element!.getBoundingClientRect();
       const frame = content?.getBoundingClientRect();
       if (frame && (frame.width < 1 || frame.height < 1)) {
-        if (bounds.delete(id)) changed();
+        leave();
         return;
       }
       if (
         frame &&
-        !bounds.has(id) &&
+        bounds.get(id)?.host !== owner &&
         (frame.width < rect.width - 2 || frame.height < rect.height - 2)
       )
         return;
@@ -173,6 +205,7 @@ function DockAppAnchor({ id, active }: { id: string; active: boolean }) {
         width: rect.width,
         height: rect.height,
         onEdge: dock?.dataset.side === "right" && !dock.hasAttribute("data-fullscreen"),
+        host: owner,
       };
       const before = bounds.get(id);
       if (
@@ -181,7 +214,8 @@ function DockAppAnchor({ id, active }: { id: string; active: boolean }) {
         next.top === before.top &&
         next.width === before.width &&
         next.height === before.height &&
-        next.onEdge === before.onEdge
+        next.onEdge === before.onEdge &&
+        next.host === before.host
       )
         return;
       bounds.set(id, next);
@@ -202,10 +236,9 @@ function DockAppAnchor({ id, active }: { id: string; active: boolean }) {
       grown.disconnect();
       content?.removeEventListener("transitionend", measure);
       window.removeEventListener("resize", measure);
-      bounds.delete(id);
-      changed();
+      leave();
     };
-  }, [id, active]);
+  }, [id, owner, active]);
   return (
     <div
       ref={anchor}
@@ -217,13 +250,18 @@ function DockAppAnchor({ id, active }: { id: string; active: boolean }) {
 
 export function SessionAppDockBody({
   page,
-  sessionId,
+  host,
   active,
+  covered = false,
 }: {
   page: OpenPage;
-  sessionId: string;
+  /** The conversation page whose panel this is. */
+  host: OpenPage;
   active: boolean;
+  /** Something lies over the whole panel, so nothing may be drawn over its body. */
+  covered?: boolean;
 }) {
+  const sessionId = pageSessionId(host);
   const chat = useContext(ChatSessionContext);
   const resource = page.resourceHost;
   if (resource && chat && contextual?.resolve(page.path)) {
@@ -239,5 +277,5 @@ export function SessionAppDockBody({
     return <contextual.Body page={page} sessionId={sessionId} active={active} />;
   // Reparenting a running iframe reloads its document. Its original shell slot follows
   // the actual dock body, leaving tab navigation, scrolling and resizing to the dock.
-  return <DockAppAnchor id={page.id} active={active} />;
+  return <DockAppAnchor id={page.id} host={host.id} active={active && !covered} />;
 }

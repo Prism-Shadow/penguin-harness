@@ -16,6 +16,7 @@
  */
 import { act, createElement as h, createRef, type ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { existingFiles } from "./existing-files";
 import { MemoryRouter } from "react-router";
 import {
   AttachmentTray,
@@ -887,11 +888,7 @@ describe("expanded/collapsed transcript blocks persist across unmount + remount"
         h(MessageFilesCard, {
           text: "Updated `src/a.ts`, `src/b.ts`, `src/c.ts`, `src/d.ts`, `src/e.ts`, `src/f.ts`",
           workspace: "/ws",
-          files: {
-            known: (paths) => new Set(paths),
-            ask: async (paths) => new Set(paths),
-            ended: () => {},
-          },
+          files: existingFiles(),
           onOpenFile: () => {},
           persistKey: "files-24",
         }),
