@@ -32,9 +32,11 @@ const inView = async (section, locator) => {
 
 /** The card that says how the run ended. The one of the better result comes before it. */
 const card = (section) =>
-  section.locator('[data-floe="Evolution"]', {
-    has: section.page().locator('[data-outcome]:not([data-outcome="running"])'),
-  });
+  section
+    .locator('[data-floe="Evolution"]', {
+      has: section.page().locator('[data-outcome]:not([data-outcome="running"])'),
+    })
+    .last();
 
 test("a run plays to its result by itself, and can be paused and replayed", async ({ page }) => {
   const section = await open(page);
