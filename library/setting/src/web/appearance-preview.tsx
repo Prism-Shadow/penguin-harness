@@ -154,7 +154,7 @@ const Exchange = memo(function Exchange({ wallpaper }: { wallpaper: boolean }) {
       </div>
       <div
         className={cn(
-          "flex min-w-0 flex-1 flex-col gap-2 px-3 pb-2.5 @max-[14rem]:px-1.5 @max-[14rem]:pb-1.5 @lg:my-1.5 @lg:me-1.5",
+          "flex min-w-0 flex-1 flex-col gap-2 px-3 pb-2.5 @max-[15.5rem]:px-1.5 @max-[15.5rem]:pb-1.5 @lg:my-1.5 @lg:me-1.5",
           // Over a wallpaper the page is the picture itself, up to the sidebar's edge.
           !wallpaper && "bg-background @lg:rounded-lg @lg:ring-1 @lg:ring-foreground/10",
         )}
@@ -186,7 +186,10 @@ const Exchange = memo(function Exchange({ wallpaper }: { wallpaper: boolean }) {
         </div>
         <PromptInput variant="raised" inline>
           <PromptInputBody>
-            <PromptInputTextarea placeholder={S.chat.inputPlaceholderShort} />
+            <PromptInputTextarea
+              placeholder={S.chat.inputPlaceholderShort}
+              className="@max-[15.5rem]:text-sm"
+            />
           </PromptInputBody>
           <PromptInputFooter>
             <PromptInputTools>

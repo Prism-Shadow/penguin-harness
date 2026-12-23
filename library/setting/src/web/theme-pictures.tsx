@@ -104,11 +104,10 @@ export const WindowPicture = memo(function WindowPicture({
             small ? "h-2" : "h-3",
           )}
         />
-        {/* One line high: a character without room for it is left out, not cut. */}
         {!small && (
-          <span className="flex h-[1lh] flex-wrap gap-x-1 overflow-hidden text-start text-lg leading-none">
-            <span>Aa</span>
-            <span>永</span>
+          <span className="text-start text-lg leading-none whitespace-nowrap">
+            {/* The second character goes where the narrowest card has no room for it. */}
+            Aa <span className="@max-[15.5rem]:hidden">永</span>
           </span>
         )}
         <span className={cn(small ? "h-0.5" : "h-0.75", "block w-5/6 bg-(--ui-fg)/25")} />
