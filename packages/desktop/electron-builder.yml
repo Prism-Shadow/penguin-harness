@@ -26,10 +26,6 @@ publish:
   provider: github
   owner: Prism-Shadow
   repo: penguin-harness
-# A release candidate's metadata keeps those three names. Left on, a `-rc` version is written as
-# rc.yml / rc-mac.yml / rc-linux.yml, which neither the release nor the updater looks for: an app
-# is always pointed at one tag's assets, whose metadata has one name whatever the version.
-detectUpdateChannel: false
 directories:
   output: out
 # Everything the app runs, and nothing else. The mapped entry is the web build, which the

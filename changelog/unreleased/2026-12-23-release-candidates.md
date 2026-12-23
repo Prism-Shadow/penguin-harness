@@ -25,4 +25,3 @@ A version can be published for testing before its release, under a tag such as `
 ## Comparing versions
 
 - Versions are ordered by SemVer everywhere: `0.3.0-rc.2` comes before `0.3.0-rc.10`, and both before `0.3.0`. The suffix used to be ignored or read as a higher version.
-- Desktop builds of a candidate name their update metadata `latest*.yml`, as a release's do.
