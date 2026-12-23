@@ -2,11 +2,13 @@ import type { ReactNode, ReactPortal } from "react";
 import { createPortal } from "react-dom";
 
 /**
- * React detaches the refs below an `<Activity>` as it hides, and attaches them as it shows again.
+ * Shows the box while its page is shown. React attaches no ref below a hidden `<Activity>` and
+ * detaches the ones it has, so an overlay that opens after its page was left waits for the page too.
  * `visibility` keeps the overlay's scroll place and doesn't play its entrance once more.
  */
-function hideWithPage(box: HTMLElement | null) {
-  if (box === null) return;
+function showWithPage(mark: HTMLElement | null) {
+  const box = mark?.parentElement;
+  if (!box) return;
   box.style.visibility = "";
   return () => {
     box.style.visibility = "hidden";
@@ -21,7 +23,9 @@ function hideWithPage(box: HTMLElement | null) {
  */
 export function bodyPortal(children: ReactNode): ReactPortal {
   return createPortal(
-    <div ref={hideWithPage} style={{ display: "contents" }}>
+    <div style={{ display: "contents", visibility: "hidden" }}>
+      {/* First, so that the box is shown before the overlay puts the focus into it. */}
+      <i hidden ref={showWithPage} />
       {children}
     </div>,
     document.body,

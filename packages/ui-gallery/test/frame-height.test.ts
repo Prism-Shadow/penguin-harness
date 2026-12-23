@@ -3,7 +3,7 @@
  * the panel of a covering one — and back down when they close.
  */
 import { describe, expect, it } from "vitest";
-import { coversViewport, frameHeight } from "../src/library/frame-height";
+import { coversViewport, frameHeight, measureFrameHeight } from "../src/library/frame-height";
 
 const main = { bottom: 400, contentBottom: 380 };
 const opts = { margin: 10, dialogMin: 560 };
@@ -54,5 +54,51 @@ describe("coversViewport", () => {
     expect(coversViewport({ top: 1, bottom: 479 }, 480)).toBe(true);
     expect(coversViewport({ top: 40, bottom: 480 }, 480)).toBe(false);
     expect(coversViewport({ top: 0, bottom: 300 }, 480)).toBe(false);
+  });
+});
+
+/** A box in a stand-in document: its top, its height, how it is displayed and what it holds. */
+interface Box {
+  top?: number;
+  height?: number;
+  display?: string;
+  children?: Box[];
+}
+function documentOf(viewportHeight: number, boxes: Box[]) {
+  const doc = { body: { children: [] as unknown[] }, defaultView: {} as unknown };
+  const element = ({ top = 0, height = 0, display = "block", children = [] }: Box): object => {
+    const inner = children.map(element) as { querySelectorAll: (all: string) => object[] }[];
+    return {
+      tagName: "DIV",
+      ownerDocument: doc,
+      children: inner,
+      style: { display, position: "static" },
+      contains: () => false,
+      getBoundingClientRect: () => ({ top, bottom: top + height, height, width: height && 300 }),
+      querySelectorAll: () => inner.flatMap((el) => [el, ...el.querySelectorAll("*")]),
+    };
+  };
+  doc.defaultView = {
+    innerHeight: viewportHeight,
+    getComputedStyle: (el: { style: object }) => el.style,
+  };
+  doc.body.children = boxes.map(element);
+  return doc as unknown as Document;
+}
+
+describe("measureFrameHeight", () => {
+  it("measures an overlay the same in a wrapper without a box, at every height of the frame", () => {
+    for (const viewport of [400, 576, 900]) {
+      const board: Box = { height: 400 };
+      const backdrop: Box = { height: viewport, children: [{ top: 40, height: 300 }] };
+      const wrapper: Box = { display: "contents", children: [{ display: "none" }, backdrop] };
+      const height = (overlay: Box) => {
+        const doc = documentOf(viewport, [board, overlay]);
+        const root = doc.body.children[0] as HTMLElement;
+        return measureFrameHeight(doc, root, root, opts);
+      };
+      expect(height(backdrop)).toBe(560);
+      expect(height(wrapper)).toBe(560);
+    }
   });
 });
