@@ -4,6 +4,8 @@
  *
  * - Given a panel standing in the messages' column, the column is told, and how tall the panel is,
  *   so that its last message can end above it; once the panel is gone, it is told neither.
+ * - Given a hidden panel that is then shown, with nothing on the page changing its size, the column
+ *   is told as well.
  * - Given something of the page's open over it, the panel has no corner until that is closed.
  * - Given a row marked by its parts, a panel may stand in the row's empty side, not over a part.
  * - Given a panel beside the column, or one that is hidden, the column is told nothing.
@@ -29,6 +31,7 @@ function Panel({ hidden }: { hidden: boolean }) {
   return h("div", {
     id: "panel",
     "data-placed": corner !== null,
+    inert: hidden,
     "data-bottom": corner?.bottom,
     ref: (el: HTMLDivElement | null) => {
       ref.current = el;
@@ -85,6 +88,16 @@ describe("the content a corner panel stands over", () => {
     await rerender(page(null));
     expect(told()).toBe(false);
     expect(room()).toBe("");
+  });
+
+  it("is told when a hidden panel is shown", async () => {
+    const { rerender } = await mount(page({ hidden: true }));
+    await settled();
+    expect(told()).toBe(false);
+    await rerender(page({ hidden: false }));
+    await settled();
+    expect(told()).toBe(true);
+    expect(room()).toBe("36px");
   });
 
   it("has no panel over it while something of the page's is open", async () => {

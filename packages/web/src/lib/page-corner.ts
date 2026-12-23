@@ -274,6 +274,11 @@ export function usePageCorner(
         attributeFilter: ["data-fullscreen", "data-corner-keep"],
       });
     }
+    // Shown or hidden, the panel keeps its size, so only its `inert` tells that it now covers something.
+    const shown = typeof MutationObserver === "undefined" ? null : new MutationObserver(update);
+    if (ref.current !== null) {
+      shown?.observe(ref.current, { attributes: true, attributeFilter: ["inert"] });
+    }
     return () => {
       cancelAnimationFrame(frame);
       markOver(null);
@@ -284,6 +289,7 @@ export function usePageCorner(
       window.removeEventListener("scroll", settle, { capture: true });
       resized?.disconnect();
       changed?.disconnect();
+      shown?.disconnect();
     };
   }, [ref, away, location, minHeight]);
   return corner;
