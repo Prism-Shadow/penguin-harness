@@ -3,6 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** fix
 - **Scope:** `web`
+- **PR:** [#2337](https://github.com/Prism-Shadow/penguin-harness/pull/2337)
 
 [English](2026-12-22-paste-any-file.md)
 
