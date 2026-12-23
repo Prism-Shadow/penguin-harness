@@ -14,6 +14,7 @@
 import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
+import type { ServerEvent } from "../../api/types.js";
 import { Channels, Config } from "../../hmr/capabilities.js";
 import {
   INLINE_IMAGE_MAX_MB,
@@ -31,7 +32,6 @@ import {
 import { validateDraftShortcuts } from "@prismshadow/penguin-library-workspace/draft-shortcuts";
 import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import { draftMark } from "@prismshadow/penguin-library-workspace/drafts";
-import type { ServerEvent } from "@prismshadow/penguin-library-project";
 import { resolvePreviewTarget } from "@prismshadow/penguin-library-platform/preview-token";
 import type {
   Auth,
