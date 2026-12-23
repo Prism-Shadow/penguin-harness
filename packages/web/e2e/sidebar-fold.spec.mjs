@@ -73,6 +73,8 @@ function installRecorder() {
     return found;
   };
   window.__fold = {
+    /** The icons a sample measures: none until `icons` has looked for them. */
+    shared: [],
     icons: () => {
       window.__fold.shared = [...icons()];
       return window.__fold.shared.map(([, name]) => name);
