@@ -245,6 +245,14 @@ test("the market writes a machine's server modules into this server's Project ta
       restartPending: false,
     }),
   );
+  // No Agent there holds it, and the machine takes its own copy away when it is asked to.
+  const gone = { package: "@example/office-only", plugin: null, agents: [] };
+  frame.answer(
+    "GET",
+    /^\/server\/OfficeMachine001\/api\/admin\/plugins\/holders\?/,
+    ok({ ...gone, onServer: true, shipped: false, shared: [] }),
+  );
+  frame.answer("DELETE", /^\/server\/OfficeMachine001\/api\/admin\/plugins\?/, ok(gone));
   frame.answer("GET", remote(agents), ok(agentList));
   for (const agent of agentList.agents)
     frame.answer(
@@ -274,10 +282,11 @@ test("the market writes a machine's server modules into this server's Project ta
   const only = page.locator('[data-plugin="office-only"]');
   await expect(only).toContainText("Office");
   await only.locator("[data-store-open]").click();
-  const remove = page.getByRole("button", { name: "Remove office-only" }).first();
-  await expect(remove).toBeEnabled();
-  await remove.click();
-  await page.getByRole("dialog").getByRole("button", { name: "Remove", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Uninstall from server office-only", exact: true })
+    .click();
+  const confirm = page.getByRole("dialog", { name: "Uninstall office-only", exact: true });
+  await confirm.getByRole("button", { name: "Uninstall from server", exact: true }).click();
   await expect.poll(() => listedFor("@example/office-only")).toBe(null);
   expect(writes()).toEqual(["DELETE " + tables]);
   await page.keyboard.press("Escape");
@@ -413,7 +422,7 @@ test("workbench avatars identify distinct Agents on the same machine", async ({ 
     await expect(tile("office:default_agent/desk")).toBeVisible();
     for (const id of ["default_agent/desk", "writer/desk"]) {
       const owner = tile(id).locator("[data-workbench-owner]");
-      await expect(owner.locator("svg [data-variant]").first()).toBeAttached();
+      await expect(owner.locator('[data-slot="agent-mascot"]')).toBeAttached();
       await expect(owner).toHaveText("");
     }
     const picture = tile("office:default_agent/review").locator("[data-workbench-owner] img");
