@@ -669,7 +669,11 @@ function SubagentComposer({
   // Skills of the CHILD's agent (it may differ from the parent's): candidates for the
   // toolbar dropdown and the slash menu. A child shares its parent's Workspace, so its Agent
   // is the one on the parent Session's machine.
-  const { skills } = useAgentSkills(projectId, meta?.agentId ?? null, machineForSession(sessionId));
+  const { skills, answer: skillsAnswer } = useAgentSkills(
+    projectId,
+    meta?.agentId ?? null,
+    machineForSession(sessionId),
+  );
   // The child runs on its parent's machine: while that machine is out of reach, the box says so
   // over what is typed, as the conversation's own box does.
   const cover = useListedAwayCover(projectId, machineForSession(sessionId));
@@ -777,6 +781,7 @@ function SubagentComposer({
         modeSaving={modeSaving}
         agents={[]}
         skills={skills}
+        skillsAnswer={skillsAnswer}
         cover={cover}
       />
     </ComposerFooter>

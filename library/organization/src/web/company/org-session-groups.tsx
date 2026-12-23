@@ -571,7 +571,8 @@ export function OrgSessionGroups({
       </FoldGroup>
       {tempRows.length > 0 && (
         <FoldGroup
-          label={S.company.sessionList.temporary(tempRows.length)}
+          label={S.company.sessionList.temporary}
+          count={tempRows.length}
           open={tempOpen}
           onOpenChange={setTempOpen}
           // One click, no confirmation: nothing is lost, each session stays one click away in

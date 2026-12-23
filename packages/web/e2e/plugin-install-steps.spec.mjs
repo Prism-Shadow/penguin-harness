@@ -50,11 +50,6 @@ test("a server install and two Agent installs can be managed independently from 
     (await (await page.request.get(endpoint)).json()).agents.map((a) => a.agentId).sort();
   await page.setViewportSize({ width: 375, height: 800 });
   const socket = await watchSocket(page);
-  // Exercise the supported HTTP fallback for this read so we can fail it and then retry the actual server.
-  socket.answer("GET", new URL(endpoint).pathname + new URL(endpoint).search, {
-    status: 421,
-    body: {},
-  });
   await page.goto("/plugins");
   const row = page.locator('[data-plugin="' + name + '"]');
   const guide = page.getByRole("dialog", { name: "Install " + title, exact: true });
@@ -117,20 +112,16 @@ test("a server install and two Agent installs can be managed independently from 
   // The detail's Uninstall from server, an admin's, removes the package for every Agent.
   const remove = page.getByRole("button", { name: "Uninstall from server " + name, exact: true });
   // Interrupt the first read of the affected Agents. No destructive action is available until a successful retry.
-  let failHolders = true;
-  await page.route(
-    (url) => url.pathname === "/api/admin/plugins/holders",
-    (r) =>
-      failHolders
-        ? r.fulfill({ status: 409, json: { error: "busy", message: "Please retry" } })
-        : r.continue(),
-  );
+  const readable = socket.answer("GET", /^\/api\/admin\/plugins\/holders\?/, {
+    status: 409,
+    body: { error: { code: "busy", message: "Please retry" } },
+  });
   await remove.click();
   const confirmServer = page.getByRole("dialog", { name: "Uninstall " + title, exact: true });
   const confirm = confirmServer.getByRole("button", { name: "Uninstall from server" });
   await expect(confirm).toBeDisabled();
   await expect(confirmServer.getByRole("alert")).toBeVisible();
-  failHolders = false;
+  readable();
   await confirmServer.getByRole("button", { name: "Retry" }).click();
   await expect(confirm).toBeEnabled();
   await expect(confirmServer).toContainText("General Agent");
@@ -182,16 +173,14 @@ test("an administrator activates the bundled Computer Use module from the market
     data: { name: "computer-use", action: "install" },
   });
   expect(await retry.json()).toMatchObject({ ok: false, message: "Computer Use is off." });
+  // The detail is the page's address: it is open again after the reload.
   await page.reload();
-  await expect(row.locator('[data-market-action="open"]')).toBeVisible();
   expect((await status())?.active).toBe(true);
-
-  await row.locator("[data-store-open]").click();
   await page
     .getByRole("button", { name: "Disable server module computer-use", exact: true })
     .click();
   await page
-    .getByRole("dialog", { name: "Disable the server module of computer-use", exact: true })
+    .getByRole("alertdialog", { name: "Disable the server module of computer-use", exact: true })
     .getByRole("button", { name: "Disable server module", exact: true })
     .click();
   await expect.poll(status).toBeUndefined();
@@ -229,9 +218,9 @@ for (const lang of ["en", "zh"]) {
       })
       .click();
     const flow = page.getByRole("dialog").last();
-    // Install names the server-wide effect, on hover, before anything runs.
+    // Install names the server-wide effect before anything runs.
     await expect(flow.locator("[data-guide-install]")).toHaveAttribute(
-      "data-tooltip",
+      "aria-description",
       english ? /running agents are not affected/i : /正在运行的 Agent 不受影响/,
     );
   });

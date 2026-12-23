@@ -55,52 +55,51 @@ test("schedule form pickers and details Session-id copy", async ({ page }) => {
   const sessionId = sess.session.sessionId;
   const idTail = sessionId.slice(-6);
 
-  const dlg = () => page.locator(".anim-pop").last();
+  const dlg = () => page.getByRole("dialog").last();
 
   // --- Schedule form pickers ---
   await page.goto(`${BASE}/agents/default_agent?tab=schedules`);
   await page.getByRole("button", { name: "手动创建" }).click();
-  await dlg().getByText("每次新建会话").first().waitFor();
+  await dlg().getByText("每次新建对话").first().waitFor();
   // New-session mode: model + workspace are the form-style dropdowns (not native selects),
   // matching the Project defaults dialog.
   await expect(dlg().getByRole("button", { name: "选择模型" })).toBeVisible();
-  await expect(dlg().getByRole("button", { name: "Workspace" })).toBeVisible();
+  await expect(dlg().getByRole("button", { name: /工作区/ })).toBeVisible();
 
   // Switch to bind-Session mode → the searchable session dropdown replaces the id input.
   // The Target control is a custom Select (accessible name = its label "目标"); its
   // open-on-click is momentarily racy under full-page load, so retry the whole
   // open-then-pick block rather than a single click (Playwright's toPass idiom).
   await expect(async () => {
-    await dlg().getByRole("button", { name: "目标" }).click();
-    await page.getByRole("option", { name: "绑定 Session" }).click({ timeout: 2000 });
+    await dlg().getByRole("combobox", { name: "目标" }).click();
+    await page.getByRole("option", { name: "绑定已有对话" }).click({ timeout: 2000 });
   }).toPass({ timeout: 15_000 });
-  await page.getByRole("button", { name: "选择要绑定的 Session" }).click();
+  await dlg().getByRole("combobox", { name: "请选择要绑定的对话" }).click();
   const search = page.getByPlaceholder(/搜索标题/);
   await search.waitFor();
   // Filter by the session id tail — deterministic regardless of the generated title.
   await search.fill(idTail);
-  const row = page.locator("button").filter({ hasText: idTail });
-  await expect(row.first()).toBeVisible();
-  await row.first().click();
-  // The trigger now shows the bound session (its title), not the placeholder.
-  await expect(page.getByRole("button", { name: "选择要绑定的 Session" })).not.toContainText(
-    "选择要绑定的 Session",
-  );
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await page.getByRole("option").filter({ hasText: idTail }).click();
+  // The trigger now shows the bound session, not the placeholder: a chat without a title of its
+  // own is told apart by the end of its id.
+  const bound = dlg().getByRole("combobox", { name: "请选择要绑定的对话" });
+  await expect(bound).toContainText(idTail);
+  await expect(bound).not.toContainText("请选择要绑定的对话");
 
   // --- Details card Session id + copy ---
   // The id is selectable mono text with the copy button beside it (not inside it); the
   // copied feedback is the button's own icon flipping to the check — NO text changes: no
-  // "已复制" label, the tooltip keeps naming the action (#312), and "Session id" is untouched.
+  // "已复制" label, the tooltip keeps naming the action (#312), and "会话 ID" is untouched.
   await page.goto(`${BASE}/chat/${sessionId}`);
   await page.getByPlaceholder(/输入消息/).waitFor();
-  await page.locator('button[data-tooltip="Session 信息"]').click();
+  await page.getByRole("button", { name: /会话信息$/ }).click();
   await expect(page.getByText(sessionId, { exact: true }).first()).toBeVisible();
-  const copyBtn = page.getByRole("button", { name: "复制 Session ID" });
+  const copyBtn = page.getByRole("button", { name: "复制会话 ID" });
   await copyBtn.click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(sessionId);
-  // Feedback at the button: the tooltip, the accessible name (aria-label) and the icon-only
-  // content all stay — no transient text anywhere.
-  await expect(copyBtn).toHaveAttribute("data-tooltip", "复制 Session ID");
+  // Feedback at the button: its name and its icon-only content stay — no transient text anywhere.
+  await expect(copyBtn).toHaveAttribute("aria-label", "复制会话 ID");
   await expect(copyBtn).toHaveText("");
   // An icon swap is silent, so the confirmation ALSO lands in a visually hidden live
   // region beside the button — present in the DOM (that is what a screen reader reads)
@@ -108,6 +107,29 @@ test("schedule form pickers and details Session-id copy", async ({ page }) => {
   await expect(page.getByText("已复制", { exact: true })).toHaveCount(1);
   // …and the announcement clears once the copied flash ends (1.5s).
   await expect(page.getByText("已复制", { exact: true })).toHaveCount(0, { timeout: 5_000 });
-  // The section label above the id is not the feedback target — it stays "Session id".
-  await expect(page.getByText("Session id", { exact: true })).toBeVisible();
+  // The row's label is not the feedback target — it stays "会话 ID".
+  await expect(page.getByText("会话 ID", { exact: true })).toBeVisible();
+});
+
+test("the thinking level can be changed while the Agent works", async ({ page }) => {
+  await provisionAndLogin(page.request, "levelwhilerunning", P);
+  const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
+  const project = `${BASE}/api/projects/${projects[0].projectId}`;
+  const model = { provider: "custom", modelId: "claude-4-8" };
+  await page.request.put(`${project}/models`, {
+    data: { defaultModel: model, models: [{ ...model, apiKey: "sk-mock", baseUrl: MOCK }] },
+  });
+  const { session } = await (
+    await page.request.post(`${project}/agents/default_agent/sessions`, {
+      data: { ...model, approvalMode: "always-ask" },
+    })
+  ).json();
+  await page.goto(`${BASE}/chat/${session.sessionId}`);
+  await page.getByPlaceholder(/输入消息/).fill("Help me set up @theme");
+  await page.getByRole("button", { name: "发送" }).click();
+  // The Task waits for an approval, so it runs for as long as this takes.
+  await expect(page.getByRole("button", { name: "仅本次允许", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /, 选择模型$/ }).click();
+  const levels = page.getByRole("radiogroup", { name: "思考等级" });
+  await expect(levels.getByRole("radio").last()).toBeEnabled();
 });

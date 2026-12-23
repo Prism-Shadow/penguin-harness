@@ -85,6 +85,7 @@ import type {
   SessionTitleEvent,
   SessionStateEvent,
   SessionBackgroundEvent,
+  SessionUnsavedEvent,
   SessionApprovalsEvent,
   ProjectSummary,
 } from "@prismshadow/penguin-library-session";
@@ -260,9 +261,14 @@ export type ServerEvent =
   | SessionTitleEvent
   | SessionStateEvent
   | SessionBackgroundEvent
+  | SessionUnsavedEvent
   | SessionApprovalsEvent
   /** Last-Event-ID has been evicted from the buffer: the frontend should re-fetch the history endpoint before continuing to consume this connection. */
-  | { type: "resync_required" }
+  | {
+      type: "resync_required";
+      /** Records the disk had refused are in the Trace now, maybe far back: no part of a history read before is whole, and all of it is to be read again. */
+      filled?: true;
+    }
   /**
    * The Project's model credentials changed (PUT /models): cached runtimes have been
    * invalidated server-side, so an auth-dead Session can continue — the frontend clears
@@ -295,6 +301,13 @@ export type ServerEvent =
    * channel of everyone who can see the Project.
    */
   | { type: "tool_bindings_changed"; projectId: string }
+  /**
+   * What an Agent has installed changed through this server: a plugin, a Skill, a hook package or
+   * an MCP server was installed, imported, updated or uninstalled. A tab that shows the Agent's
+   * lists reads `GET …/agents/:agentId/plugins` again. On the user channel of everyone who can
+   * see the Project. A file edited by hand raises no event.
+   */
+  | { type: "agent_installs_changed"; projectId: string; agentId: string }
   /**
    * A library plugin's server module changed on this server, through an Agent install or the
    * administrator's decision (PRFC-0031): it was enabled, asked for, declined or stopped. No

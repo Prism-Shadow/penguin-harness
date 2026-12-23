@@ -14,7 +14,9 @@ import { paintedFrames } from "./painted-frames.mjs";
 
 const BASE = process.env.BASE_URL;
 const FIRST = { provider: "custom", modelId: "claude-4-8" };
-const LAST = { provider: "openai", modelId: "model-12" };
+const LAST = { provider: "lighthouse", modelId: "claude-lab-12" };
+/** Groups of the user's own: a vendor's group takes only the models it comes with. */
+const PROVIDERS = ["custom", "harbour", "lighthouse"];
 
 test.use({ viewport: { width: 1440, height: 900 } });
 
@@ -26,14 +28,13 @@ async function conversation(page, { model = FIRST, ...prefs } = {}) {
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
   const project = `${BASE}/api/projects/${projects[0].projectId}`;
   const own = { apiKey: "sk-mock", baseUrl: process.env.MOCK_URL, contextWindow: 1_000_000 };
-  const names = Array.from({ length: 13 }, (_, i) => `model-${i}`);
   const put = await page.request.put(`${project}/models`, {
     data: {
       defaultModel: FIRST,
       models: [
         { ...FIRST, ...own },
-        ...["custom", "google", "openai"].flatMap((provider) =>
-          names.map((modelId) => ({ provider, modelId, ...own })),
+        ...PROVIDERS.flatMap((provider) =>
+          Array.from({ length: 13 }, (_, i) => ({ provider, modelId: `claude-lab-${i}`, ...own })),
         ),
       ],
     },
@@ -54,27 +55,28 @@ const search = (page) => page.getByRole("combobox", { name: /^Search \d+ models/
 const popup = (page) =>
   page.locator('[data-slot$="-content"]').filter({ has: page.getByRole("listbox") });
 
-/** The popup's four edges on every painted frame from now until the function it returns is called. */
-async function edges(page) {
-  await page.evaluate(() => {
+/** The four edges of the picker in `slot` on every painted frame, until the function it returns is called. */
+async function edges(page, slot) {
+  await page.evaluate((slot) => {
     window.__edges = [];
     window.__stop = window.__painted(() => {
-      const list = document.querySelector('[role="listbox"]');
-      const box = list?.closest('[data-slot$="-content"]')?.getBoundingClientRect();
+      // The slash menu is a list too, but in the page and not in a popup.
+      const list = document.querySelector(`[data-slot="${slot}"] [role="listbox"]`);
+      const box = list?.closest(`[data-slot="${slot}"]`).getBoundingClientRect();
       const now = box && [box.left, box.top, box.right, box.bottom].map(Math.round).join(" ");
       if (now && window.__edges.at(-1) !== now) window.__edges.push(now);
     });
-  });
+  }, slot);
   return () => page.evaluate(() => (window.__stop(), window.__edges));
 }
 
 /** Types a search, empties it, and goes through the providers. */
 async function useIt(page) {
-  await page.keyboard.type("model-7", { delay: 40 });
+  await page.keyboard.type("lab-7", { delay: 40 });
   await expect(page.getByRole("option")).toHaveCount(3);
   await page.keyboard.press("Escape");
   await expect(search(page)).toHaveValue("");
-  for (const provider of [/^Google/, /^All/]) {
+  for (const provider of [/^harbour/i, /^All/]) {
     await page.getByRole("tab", { name: provider }).click();
     await expect(page.getByRole("tab", { name: provider })).toHaveAttribute(
       "aria-selected",
@@ -83,18 +85,18 @@ async function useIt(page) {
   }
 }
 
-/** The way to the Models page ends where the popup does. */
+/** The way to the Models page is in the popup's last row, which two lines of thinking levels make taller. */
 async function managesAtTheFoot(page) {
   const box = await popup(page).boundingBox();
   const button = await page.getByRole("button", { name: "Manage models" }).boundingBox();
-  expect(box.y + box.height - (button.y + button.height)).toBeLessThan(16);
+  expect(box.y + box.height - (button.y + button.height)).toBeLessThan(24);
   expect(button.x - box.x).toBeLessThan(16);
 }
 
 test("the /model dialog has one size from its first frame", async ({ page }) => {
   const text = await conversation(page);
   await text.fill("/model");
-  const stop = await edges(page);
+  const stop = await edges(page, "dialog-content");
   await text.press("Enter");
   await expect(search(page)).toBeFocused();
   await managesAtTheFoot(page);
@@ -106,10 +108,10 @@ test("the message box's picker keeps its size once it is open", async ({ page })
   await conversation(page);
   await page.getByRole("button", { name: /Choose model$/ }).click();
   await expect(search(page)).toBeFocused();
-  await managesAtTheFoot(page);
   // It grows out of its button for a moment.
   await popup(page).evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
-  const stop = await edges(page);
+  await managesAtTheFoot(page);
+  const stop = await edges(page, "popover-content");
   await useIt(page);
   expect(await stop()).toHaveLength(1);
 });
@@ -120,7 +122,7 @@ test("a low window's picker opens on the current model", async ({ page }) => {
   await page.getByRole("button", { name: /Choose model$/ }).click();
   const current = page.getByRole("option", { selected: true });
   await expect(current).toBeInViewport({ ratio: 1 });
-  await expect(current).toHaveAccessibleName(/^model-12, OpenAI/);
+  await expect(current).toHaveAccessibleName(/^claude-lab-12, lighthouse/i);
 });
 
 test("a small phone's sheet is no wider than the window", async ({ page }) => {

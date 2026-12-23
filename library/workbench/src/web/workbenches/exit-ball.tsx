@@ -18,15 +18,18 @@ import { readExitBall, writeExitBall } from "./exit-ball-state";
 export interface WorkbenchExitBallProps {
   /** The exit's name: the ball's accessible name and hover hint. */
   label: string;
+  /** What the edge handle of a tucked ball is called. */
+  showLabel: string;
   onExit: () => void;
 }
 
-export function WorkbenchExitBall({ label, onExit }: WorkbenchExitBallProps) {
+export function WorkbenchExitBall({ label, showLabel, onExit }: WorkbenchExitBallProps) {
   const [placement, setPlacement] = useState(() => readExitBall());
   return (
     <FloatingBall
       className="top-(--window-band-height,0px)"
       data-testid="workbench-exit-ball"
+      showLabel={showLabel}
       value={{ side: placement.side, y: placement.ratio, tucked: placement.tucked }}
       onValueChange={({ side, y, tucked }) => {
         const next = { side, ratio: y, tucked };

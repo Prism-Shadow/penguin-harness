@@ -113,7 +113,16 @@ export interface WebHost {
   requestSettings(request?: { section?: string }): void;
   /** Navigates the Web App's router to `to`. */
   navigate(to: string): void;
+  /**
+   * Puts a panel on screen for a press of the person: within a second of it, in the conversation it
+   * was made in. Called at any other time, it does what `offerPanel` does.
+   */
   openPanel(kind: string, position?: DockPosition, fallback?: DockPosition): void;
+  /**
+   * Opens a panel that the person did not ask for, as when an agent starts to use it. Where the
+   * window has no room for it beside the sidebar, the button of its dock says that it is there.
+   */
+  offerPanel(kind: string, position?: DockPosition, fallback?: DockPosition): void;
   /** Whether that panel's tab is the shown one in an open dock. */
   isTabShown(kind: string): boolean;
   /** The conversation the docks belong to now. */
@@ -229,6 +238,10 @@ export function navigate(to: string): void {
 
 export function openPanel(kind: string, position?: DockPosition, fallback?: DockPosition): void {
   need("openPanel")(kind, position, fallback);
+}
+
+export function offerPanel(kind: string, position?: DockPosition, fallback?: DockPosition): void {
+  need("offerPanel")(kind, position, fallback);
 }
 
 export function isTabShown(kind: string): boolean {

@@ -9,7 +9,7 @@
  * holds open in its folder lets go, the folder is moved aside in one rename (its contents are
  * removed in the background, which the returned deletion reports), and every index row keyed on
  * the Agent is dropped — {@link removeAgents}, which takes several Agents at once so their runs
- * share one wait.
+ * share one wait. Its Sessions are announced as deleted, each one, to the Project's users.
  *
  * The employment guard lives here rather than in the Agent service because the organization
  * runtime already depends on that service; this module consumes both.
@@ -24,6 +24,7 @@ import { settleWithin } from "@prismshadow/penguin-library-http/settle";
 import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import type { ErrorLog } from "@prismshadow/penguin-library-observability";
+import type { ProjectEvents } from "@prismshadow/penguin-library-project";
 import type { Schedules, SessionIndex } from "@prismshadow/penguin-library-session";
 import type { TraceIndex } from "@prismshadow/penguin-library-trace";
 import type { AgentConfig, AgentLifecycle } from "./contract.js";
@@ -55,7 +56,9 @@ export interface AgentDeletionDeps {
   workbenches: AgentDeletionWorkbenches;
   /** Users' unsent drafts, which go with the Agent's Sessions. */
   drafts: Pick<UserDraftsStore, "deleteByAgent">;
-  sessionsRepo: Pick<SessionIndex, "deleteByAgent">;
+  sessionsRepo: Pick<SessionIndex, "listByAgent" | "deleteByAgent">;
+  /** Whoever has one of its conversations open hears that it is gone. */
+  projectEvents: Pick<ProjectEvents, "notifyProjectUsers">;
   traceIndex: Pick<TraceIndex, "removeAgent">;
   schedulesRepo: Pick<Schedules, "deleteByAgent">;
   errorsRepo: Pick<ErrorLog, "deleteByAgent">;
@@ -155,6 +158,7 @@ async function removeOne(
   const deletion = await deps.agentService.deleteAgent(projectId, agentId);
   // Found through the Session index, so before its rows go.
   deps.drafts.deleteByAgent(projectId, agentId);
+  const sessions = deps.sessionsRepo.listByAgent(projectId, agentId);
   deps.sessionsRepo.deleteByAgent(projectId, agentId);
   // Trace-index rows describe files that just left: drop them with the Agent.
   deps.traceIndex.removeAgent(projectId, agentId);
@@ -166,6 +170,12 @@ async function removeOne(
   // The Agent's API exposure goes with it: a later Agent created under the same id starts
   // off, and no key minted for this one opens it.
   deps.agentApi.deleteByAgent(projectId, agentId);
+  for (const { sessionId } of sessions)
+    deps.projectEvents.notifyProjectUsers(projectId, {
+      type: "session_deleted",
+      sessionId,
+      projectId,
+    });
   return deletion;
 }
 

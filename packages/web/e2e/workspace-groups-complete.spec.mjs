@@ -19,6 +19,7 @@ import { test, expect } from "@playwright/test";
 import { mkdir, mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { watchSocket } from "./api-socket.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -82,12 +83,18 @@ test("every Workspace with conversations is a group in one list, by recency", as
     }
   }
 
-  /** The page requests of every batch that asks for groups' own first pages. */
+  /** The page requests of every batch that asks for groups' own first pages, on the socket or over HTTP. */
   const groupAsks = [];
+  const asked = (path, body) => {
+    if (
+      path.endsWith("/sessions/batch") &&
+      body.requests.some((r) => r.workspaceGroup !== undefined)
+    )
+      groupAsks.push(body.requests);
+  };
+  (await watchSocket(page)).onCall((call) => asked(call.path, call.body));
   page.on("request", (request) => {
-    if (!request.url().endsWith("/sessions/batch")) return;
-    const { requests } = request.postDataJSON();
-    if (requests.some((r) => r.workspaceGroup !== undefined)) groupAsks.push(requests);
+    if (request.method() === "POST") asked(request.url(), request.postDataJSON());
   });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto(`${BASE}/chat`);

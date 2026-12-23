@@ -37,9 +37,11 @@ function socketFrame(message) {
  * - `nextAnswer(test)` — a promise for the next answer frame whose call `test(call)` accepts;
  * - `nextGivenUp(test)` — a promise for the page giving up on a call `test(call)` accepts;
  * - `nextBeat()` — a promise for the next heartbeat of the connection;
- * - `answer(method, path, { status, body })` — answer every later call to exactly that method
- *   and path here, the way the server would, without forwarding it. Faked answers are not
- *   recorded in `answers`.
+ * - `answerLate(test, wait)` — hold back the server's answer to each call `test(call)` accepts
+ *   until the promise from `wait(call)` settles; the server has done its work by then;
+ * - `answer(method, path, { status, body })` — answer every later call to that method and path
+ *   (a string, or a pattern for a path with a query) here, the way the server would, without
+ *   forwarding it. Faked answers are not recorded in `answers`. Returns a function that ends it.
  */
 export async function watchSocket(page, { forwardPath } = {}) {
   const silent = new Set();
@@ -52,6 +54,7 @@ export async function watchSocket(page, { forwardPath } = {}) {
   const giveUpWaiters = [];
   const beatWaiters = [];
   const fakes = [];
+  const late = [];
   let slowdown = null;
   let cut = null;
   /** While the server hangs, the promise of its wake. */
@@ -105,7 +108,11 @@ export async function watchSocket(page, { forwardPath } = {}) {
         for (const hook of callHooks) hook(call);
         if (hung !== null) await hung;
         if (ends(call, "call")) return;
-        const fake = fakes.find((f) => f.method === call.method && f.path === call.path);
+        const fake = fakes.find(
+          (f) =>
+            f.method === call.method &&
+            (typeof f.path === "string" ? f.path === call.path : f.path.test(call.path)),
+        );
         if (fake !== undefined) {
           for (let i = callWaiters.length - 1; i >= 0; i -= 1) {
             if (callWaiters[i].test(call)) callWaiters.splice(i, 1)[0].resolve(call);
@@ -140,6 +147,9 @@ export async function watchSocket(page, { forwardPath } = {}) {
         if (frame?.heartbeat === true) {
           for (const heard of beatWaiters.splice(0)) heard();
         }
+        const asked = frame === null ? undefined : callOf.get(frame.id);
+        const hold = asked && late.find((entry) => entry.test(asked));
+        if (hold) await hold.wait(asked);
         if (frame !== null && typeof frame.id === "number") {
           answers.push(frame);
           const call = callOf.get(frame.id);
@@ -176,15 +186,68 @@ export async function watchSocket(page, { forwardPath } = {}) {
     slowDown: (fn) => {
       slowdown = fn;
     },
+    answerLate: (test, wait) => late.push({ test, wait }),
     nextCall: (test) => new Promise((resolve) => callWaiters.push({ test, resolve })),
     nextAnswer: (test) => new Promise((resolve) => answerWaiters.push({ test, resolve })),
     nextGivenUp: (test) => new Promise((resolve) => giveUpWaiters.push({ test, resolve })),
     nextBeat: () => new Promise((resolve) => beatWaiters.push(resolve)),
-    answer: (method, path, response) => fakes.push({ method, path, response }),
+    answer: (method, path, response) => {
+      const fake = { method, path, response };
+      fakes.push(fake);
+      return () => fakes.splice(fakes.indexOf(fake), 1);
+    },
     emit(path, event, data) {
       const stream = streams.get(path);
       if (!stream) throw new Error("The page has not subscribed to " + path);
       stream.ws.send(JSON.stringify({ id: stream.id, event, data: JSON.stringify(data) }));
     },
+  };
+}
+
+/**
+ * Every API call the page makes, whichever way it travels: a frame of the API socket or a plain
+ * HTTP request (uploads, downloads, a page's first load). A check that nothing was sent has to
+ * read this: `page.on("request")` alone sees no call that rides the socket, so such a check
+ * could never fail.
+ *
+ * Installed before `goto`. Returns the socket's handles (`watchSocket`) and:
+ * - `api` — one `{ at, method, path, body, status }` per call, oldest first; `status` is null
+ *   until the answer comes, and `body` is what the page sent (undefined when it is not JSON);
+ * - `sent(method, path)` — those calls with that method and a path the pattern matches; pass
+ *   null for any method.
+ */
+export async function watchApi(page, options) {
+  const socket = await watchSocket(page, options);
+  const api = [];
+  const ofCall = new Map();
+  const record = (key, method, path, body) => {
+    const entry = { at: Date.now(), method, path, body, status: null };
+    ofCall.set(key, entry);
+    api.push(entry);
+  };
+  socket.onCall((call) => record(call, call.method, call.path, call.body));
+  socket.onAnswer((frame, call) => {
+    if (typeof frame.status === "number") ofCall.get(call).status = frame.status;
+  });
+  page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (!url.pathname.startsWith("/api/")) return;
+    let body;
+    try {
+      body = request.postDataJSON() ?? undefined;
+    } catch {
+      body = undefined; // an upload's bytes
+    }
+    record(request, request.method(), url.pathname + url.search, body);
+  });
+  page.on("response", (response) => {
+    const entry = ofCall.get(response.request());
+    if (entry !== undefined) entry.status = response.status();
+  });
+  return {
+    ...socket,
+    api,
+    sent: (method, path) =>
+      api.filter((call) => (method === null || call.method === method) && path.test(call.path)),
   };
 }

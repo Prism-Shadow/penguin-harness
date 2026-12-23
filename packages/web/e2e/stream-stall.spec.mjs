@@ -64,7 +64,7 @@ test("a Session stream that goes silent mid-run catches up on its own, without a
   await ta.waitFor();
   await ta.fill("slow text test");
   await page.getByRole("button", { name: "发送" }).click();
-  const reply = page.locator("[data-slot=markdown][data-reveal]", { hasText: /chunk-1\s/ }).first();
+  const reply = page.locator("[data-slot=markdown]", { hasText: /chunk-1\s/ }).first();
   await expect(reply).toContainText("chunk-3 ");
 
   const active = sessionStreams();
