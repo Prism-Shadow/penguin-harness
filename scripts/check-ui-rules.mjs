@@ -144,6 +144,10 @@ groups.forEach(({ name, surface, files }, i) => {
     console.log(`  ${line}`);
 });
 
+const skipped = results.flatMap((r) => r.skipped);
+if (skipped.length > 0) console.log(`Not read: ${skipped.length}`);
+for (const { path, why } of skipped) console.log(`  ${path}: ${why}`);
+
 const cut = (line) => (line.length > 90 ? `${line.slice(0, 90)}…` : line);
 const allowed = results.flatMap((r) => r.excused);
 console.log(`Exceptions: ${allowed.length}`);

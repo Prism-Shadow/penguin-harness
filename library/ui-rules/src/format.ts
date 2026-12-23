@@ -155,11 +155,10 @@ function todos(findings: readonly Finding[], most: number): string {
     if (same === undefined) distinct.set(todo, new Set([found]));
     else same.add(found);
   }
-  return [...distinct]
-    .slice(0, most)
-    .map(([todo, found]) => {
-      const [first, ...more] = found;
-      return `For \`${first}\`${more.length > 0 ? ` +${more.length}` : ""}, ${todo}`;
-    })
-    .join(". ");
+  const all = [...distinct].map(([todo, found]) => {
+    const [first, ...more] = found;
+    return `For \`${first}\`${more.length > 0 ? ` +${more.length}` : ""}, ${todo}`;
+  });
+  const left = all.length - most;
+  return all.slice(0, most).join(". ") + (left > 0 ? `. ${left} more like this` : "");
 }
