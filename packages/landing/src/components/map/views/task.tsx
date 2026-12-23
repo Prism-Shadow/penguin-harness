@@ -76,7 +76,8 @@ function MessageRow({ message, row, depth }: { message: Message; row: number; de
         {
           "--row": row,
           "--left": middle(left),
-          "--right": middle(right),
+          // The words of a message to oneself run on beyond the next lifeline.
+          "--right": middle(right) + (from === to ? 1 : 0),
           "--span": right - left,
         } as CSSProperties
       }

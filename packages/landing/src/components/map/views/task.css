@@ -3,7 +3,8 @@
  * stand on the line between their two, and one row for each message, frame title and frame end.
  */
 .mv-task {
-  --sq-ground: var(--map-land);
+  /* The page itself: what a word stands on where a lifeline passes under it. */
+  --sq-ground: var(--site-canvas);
   /* Half of an activation bar: where an arrow starts and ends beside its lifeline. */
   --sq-half: 5px;
 }
@@ -64,10 +65,7 @@
   flex-direction: row;
   align-items: flex-end;
   gap: 0 0.3125rem;
-  /* The words stay beside the one who speaks, clear of the lifelines the arrow passes. */
-  --sq-side: calc(var(--sq-half) + 0.25rem);
-  --sq-far: calc(100% - 100% / var(--span) + var(--sq-side));
-  padding: 0.375rem var(--sq-far) 0.8125rem var(--sq-side);
+  padding: 0.375rem calc(var(--sq-half) + 0.25rem) 0.8125rem;
   border-radius: 0;
   background: none;
   color: var(--map-ink);
@@ -86,7 +84,14 @@
   padding: 0 0.125rem;
   text-wrap: balance;
 }
-/* Where the arrow passes a lifeline, so may the words. */
+/* On a long arrow the words stand beside the one who speaks, and may pass a lifeline. */
+.mv [data-room] .sq-message {
+  justify-content: flex-start;
+  padding-inline: 1rem;
+}
+.mv [data-room] .sq-message:has([data-way="left"]) {
+  justify-content: flex-end;
+}
 [data-room] .sq-message > .mv-name {
   white-space: nowrap;
 }
@@ -146,12 +151,7 @@
   left: 0;
   rotate: 180deg;
 }
-.mv .sq-message:has([data-way="left"]) {
-  padding-right: var(--sq-side);
-  padding-left: var(--sq-far);
-}
-.mv .sq-message:has([data-way="self"]) {
-  justify-content: flex-start;
+.mv [data-room] .sq-message:has([data-way="self"]) {
   align-items: center;
   padding: 0.625rem 0 0.625rem 1.875rem;
   text-align: left;
@@ -195,7 +195,15 @@
 }
 
 @media (max-width: 767px) {
-  .sq-heads,
+  .sq-heads {
+    position: static;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.375rem;
+    margin-bottom: 0.5rem;
+  }
+  .sq-heads > li {
+    padding: 0;
+  }
   .sq-line,
   .sq-active,
   .sq-arrow {
@@ -230,7 +238,7 @@
   .sq-frame[data-depth="1"] {
     margin: 0.25rem 0 0 1rem;
   }
-  .mv .sq-message.sq-message {
+  .mv .sq-row .sq-message:has(.sq-arrow) {
     display: grid;
     height: auto;
     grid-template-columns: 1.5rem 1fr;
