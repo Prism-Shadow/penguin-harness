@@ -126,7 +126,7 @@ export function EvolutionCard({
       )}
 
       {(total !== undefined || agent !== undefined || learned !== undefined) && (
-        <div className="floe-stats">
+        <div data-report className="floe-stats">
           {total !== undefined && (
             <div className="floe-stat">
               <div className="floe-stat-label">{e.score}</div>

@@ -138,8 +138,8 @@ ${reportButtons(t, true)}`,
   rejected={[{ version: "V2", reason: ${js(t.measuredReason)} }]}
   trials={{ passed: [9, 12, 14], total: 16 }}
   scores={${js([
-    { name: total, values: [58, 73, 86], max: 100, total: true },
-    { name: t.measuredCriteria[0], values: [25, 35, 40], max: 40, measured: true },
+    { name: total, values: [55.5, 73, 83.5], max: 100, total: true },
+    { name: t.measuredCriteria[0], values: [22.5, 35, 37.5], max: 40, measured: true },
     { name: t.measuredCriteria[1], values: [20, 25, 30], max: 40, measured: true },
     { name: t.measuredCriteria[2], values: [13, 13, 16], max: 20, judged: true },
   ])}}

@@ -138,6 +138,15 @@
 .floe-stat {
   min-width: 0;
 }
+/* A report's two "from → to" figures: each column is at least as wide as its figure, and the
+   notes under it wrap to that. */
+.floe-stats[data-report]:has(> .floe-stat:nth-child(2):not([data-wide])) {
+  grid-template-columns: repeat(2, minmax(max-content, 1fr));
+}
+.floe-stats[data-report] .floe-stat-change {
+  width: 0;
+  min-width: 100%;
+}
 .floe-figure {
   font-size: 1.75rem;
   line-height: 1.25;
@@ -440,8 +449,8 @@
 /* A name is not a figure: beside two of them it has twice their room, and where that is not enough
    it takes a line of its own. */
 @container (min-width: 46rem) {
-  .floe-stats:has(> .floe-stat[data-wide]:nth-child(3)) {
-    grid-template-columns: 1fr 1fr 2fr;
+  .floe-stats[data-report]:has(> .floe-stat[data-wide]:nth-child(3)) {
+    grid-template-columns: repeat(2, minmax(max-content, 1fr)) minmax(0, 2fr);
   }
 }
 @container (max-width: 45.99rem) {
