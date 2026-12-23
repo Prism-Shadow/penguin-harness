@@ -195,6 +195,25 @@ describe("resolveShell — win32 probing", () => {
     expect(shell).toEqual({ command: "pwsh", args: POWERSHELL_ARGS, name: "pwsh" });
   });
 
+  it("skips the bash the Microsoft Store's WSL puts on PATH and uses the bundled bash", () => {
+    const bundled = "C:\\Penguin\\git\\usr\\bin\\sh.exe";
+    const alias = "C:\\Users\\Jane\\AppData\\Local\\Microsoft\\WindowsApps\\bash.exe";
+    const resolve = (bash: string[]) =>
+      resolveShell({
+        platform: "win32",
+        env: { SystemRoot: "C:\\WINDOWS", PENGUIN_BUNDLED_SHELL: bundled },
+        exists: has(bundled),
+        whichAll: which({ bash }),
+      });
+    expect(resolve([alias])).toEqual({ command: bundled, args: ["-lc"], name: "bash" });
+    // A Git for Windows bash ahead of the alias on PATH is still the one that runs.
+    expect(resolve(["C:\\Program Files\\Git\\bin\\bash.exe", alias])).toEqual({
+      command: "bash",
+      args: ["-lc"],
+      name: "bash",
+    });
+  });
+
   it("falls back to pwsh when bash is absent", () => {
     const shell = resolveShell({
       platform: "win32",
