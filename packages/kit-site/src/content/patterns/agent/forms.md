@@ -32,7 +32,7 @@ A form asks for a few facts and checks them once, when the person submits. Befor
 
 ## Behaviour rules
 
-1. Put a field’s rule (format, range, unit, what happens when empty, whether it can change later) in a `FieldDescription` above or under the control, visible before the person types. Never only in a placeholder: it reads like a value and disappears on the first key.
+1. Put a field’s rule (format, range, unit, whether it can change later) in a `FieldDescription` above or under the control, visible before the person types. Never only in a placeholder: it reads like a value and disappears on the first key. Only what an empty field does goes there, because it matters only while the field is empty.
 2. Mark the optional fields with “(optional)” after the label: `<FieldLabel optional>`. Mark nothing as required. If most fields are optional, ask whether they belong in the form at all.
 3. Don’t check a field while the person is still typing in it for the first time, and don’t check on blur. Check the whole form on submit.
 4. After the first submit, recheck a field on every change, so its error goes away as soon as it is fixed.
