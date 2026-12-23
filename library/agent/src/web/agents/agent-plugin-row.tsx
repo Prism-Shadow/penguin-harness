@@ -29,7 +29,7 @@
  */
 import type { ReactNode } from "react";
 import type { PluginModuleStatus } from "@prismshadow/penguin-library-plugin/types";
-import { Button, DropdownMenuItem, Spinner } from "@prismshadow/penguin-kit";
+import { Button, Spinner } from "@prismshadow/penguin-kit";
 import {
   DownloadIcon,
   HandIcon,
@@ -38,7 +38,7 @@ import {
   ServerIcon,
   Trash2Icon,
 } from "lucide-react";
-import { cardBodyClick, S } from "@prismshadow/penguin-web/internal";
+import { cardBodyClick, S, deleteEntry } from "@prismshadow/penguin-web/internal";
 import {
   McpServerMarks,
   ModuleStatusMark,
@@ -298,14 +298,7 @@ function rowActions(
           () => actions.update(entry),
         )}
       <ModuleActionButton entry={entry} title={title} module={module} actions={actions} />
-      {isOwner && entry.status !== "available" && (
-        <RowMenu name={title} disabled={disabled}>
-          <DropdownMenuItem variant="destructive" onClick={() => actions.uninstall(entry)}>
-            <Trash2Icon aria-hidden />
-            <span>{S.skills.uninstall}</span>
-          </DropdownMenuItem>
-        </RowMenu>
-      )}
+      {isOwner && entry.status !== "available" && <RowMenu name={title} disabled={disabled} />}
     </>
   );
 }
@@ -362,6 +355,11 @@ export function AgentPluginRow({
       }
       description={row === undefined ? undefined : rowShortDescription(row, locale)}
       meta={version === undefined ? undefined : `v${version}`}
+      getItems={() =>
+        actions !== undefined && actions.running === null && isOwner && entry.status !== "available"
+          ? [deleteEntry(() => actions.uninstall(entry), S.skills.uninstall)]
+          : []
+      }
       trailing={actions && rowActions(entry, title, isOwner, actions, module)}
       // Installed, outdated and installable rows carry different actions ([Update][…], […],
       // [Install]); a slot as wide as Update + More keeps every version on one right edge.

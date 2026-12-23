@@ -346,6 +346,8 @@ export const zh = {
       use: "使用",
       settings: "设置",
       copyRoot: "复制数据目录",
+      /** Why Sync config and Delete wait: a request about the machines is on its way. */
+      busy: "处理中",
       /** Hands the machine this Project's config now, from the row's More actions. */
       syncConfig: "同步配置",
       delete: "删除",
@@ -718,6 +720,7 @@ export const zh = {
     startPage: "启动页",
     /** A panel tab's × (its content closes; terminal tabs use terminal.killShell instead). */
     closeTab: "关闭面板",
+    closeOtherTabs: "关闭其他面板",
     /** The dock header's ×: the dock hides, its tabs stay for the next open. */
     hideDock: "收起侧边栏",
     moveToRight: "移到右侧",
@@ -3449,6 +3452,7 @@ export const zh = {
     } satisfies Record<ModelGroupSort, string>,
     /** The gear menu's last row, under the sort (owner only): opens the group settings dialog. */
     groupSettingsEntry: "分组设置…",
+    copyModelId: "复制模型 ID",
     groupSettingsTitle: (label: string): string => `${label} 分组设置`,
     /** The clear box under a stored group key. */
     clearGroupKey: "清除分组密钥",
@@ -5974,8 +5978,10 @@ export const zh = {
     contextPartToolRequests: "工具请求",
     contextPartToolResults: "工具结果",
     contextTopTools: "工具用量 Top 5",
-    /** Under the bar: the model window the bar is scaled to. */
-    contextWindowIs: (n: string): string => `最大上下文 ${n}`,
+    contextFree: "剩余空间",
+    contextNoToolTraffic: "本轮上下文没有工具调用",
+    /** On the panel's first line: where the figures come from. */
+    contextEstimateHint: "总量由模型服务回报，各部分按字数估算",
     contextTopToolsHint: "按每个工具的调用与结果所占上下文排序（工具定义计入「工具定义」一项）",
     contextTopFiles: "文件用量 Top 5",
     contextTopFilesHint:
@@ -5988,12 +5994,13 @@ export const zh = {
     contextUnknownHint: "刚压缩过，占用待下次请求回报，届时才能给出构成",
     contextBreakdownEmpty: "当前上下文还没有可统计的内容",
     contextBreakdownFailed: "读取上下文构成失败",
-    /** The dashed cutter on the panel's bar: its accessible name, and its tooltip naming the threshold it stands on. */
-    contextThresholdCutter: "压缩阈值",
-    contextThresholdHover: (n: string): string => `压缩阈值 ${n}（拖动可调整）`,
-    /** Tooltip of the hatched stretch of the bar past the cutter: room the model has, unusable before compaction fires. */
-    contextBeyondThreshold: "压缩阈值之上的空间：压缩会先触发，这部分暂时用不到",
-    /** Confirmation for a dragged (or arrowed) threshold: dialog name, body (agent name + the threshold being replaced), the editable field and its rejection, the note when the model window will cut the typed value down, and the toast on success. */
+    /** The panel's two rows under the bar: where compaction starts (a menu), and the model's window. */
+    contextThreshold: "压缩阈值",
+    contextThresholdOff: "已关闭",
+    contextThresholdMax: "模型上限",
+    contextThresholdOther: "其他值…",
+    contextWindow: "最大上下文",
+    /** Confirmation for a threshold picked in the menu: dialog name, body (agent name + the threshold being replaced), the editable field and its rejection, the note when the model window will cut the typed value down, and the toast on success. */
     contextThresholdTitle: "修改压缩阈值",
     contextThresholdBody: (agentName: string, old: string): string =>
       `把 ${agentName} 的压缩阈值从 ${old} 改为下面的值？立即生效，包括正在进行的对话。`,
@@ -6197,9 +6204,18 @@ export const zh = {
     workGroupSteps: (n: number) => `${n} 步`,
     /** A run whose every step failed, one that was refused aside. */
     workStepsFailed: "失败",
-    /** Beside the step count: how many of the steps failed and were refused; nothing for none. */
-    workGroupUndone: (failed: number, denied: number) =>
-      [failed && `${failed} 步失败`, denied && `${denied} 步被拒绝`].filter(Boolean).join("，"),
+    /**
+     * Beside the step count: how many of the steps failed and were refused, and how the one command
+     * that did not end well did (`exits`, the words of its row), or how many; nothing for none.
+     */
+    workGroupUndone: (failed: number, denied: number, exits: readonly string[] = []) =>
+      [
+        failed && `${failed} 步失败`,
+        denied && `${denied} 步被拒绝`,
+        exits.length > 1 ? `${exits.length} 个命令的退出码不为 0` : exits[0],
+      ]
+        .filter(Boolean)
+        .join("，"),
     approvalWaiting: "待审批",
     copyCode: "复制代码",
     copyPlain: "复制为纯文本",
