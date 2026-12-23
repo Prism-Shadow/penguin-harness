@@ -125,7 +125,9 @@ test("a refused key names the way to another one, and Retry goes on once there i
   await expect(ladder(page)).toHaveCount(0);
   await expect(page.getByPlaceholder(/输入消息/)).toBeEnabled();
   const ends = (await messagesOf(page, sessionId)).filter((m) => m.payload.type === "request_end");
-  expect(ends.map((m) => m.payload.status)).toEqual(["auth"]);
+  expect(ends.map(({ payload }) => [payload.status, payload.error_code])).toEqual([
+    ["fatal", "auth"],
+  ]);
   expect(ends[0].payload.error_message).toContain("invalid x-api-key");
 
   // A reload reads the same from the Trace.
@@ -133,6 +135,10 @@ test("a refused key names the way to another one, and Retry goes on once there i
   await expect(retry).toBeVisible();
   await newKey.click();
   await expect(page).toHaveURL(/\/models$/);
+  const settings = page.getByRole("dialog", { name: "模型配置" });
+  await expect(settings.getByText("claude-4-8").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(settings).toHaveCount(0);
   await page.goBack();
 
   // The same key again: refused again, and only the last line has buttons that help.

@@ -86,6 +86,6 @@ test("a malformed tool_call settles unpaired; the retry line shows and the retry
     [broken, retried, ran].map(async (row) => (await row.boundingBox()).y),
   );
   expect(tops, "one under the other").toEqual(tops.toSorted((a, b) => a - b));
-  // A running spinner has role=status; none should remain after the turn ends.
-  await expect(page.locator('[role="status"]:not([data-retry-phase])')).toHaveCount(0);
+  // Nothing spins on once the turn has ended.
+  await expect(page.locator('[data-slot="spinner"]').filter({ visible: true })).toHaveCount(0);
 });
