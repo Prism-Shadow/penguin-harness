@@ -63,4 +63,31 @@ describe("bringIntoView", () => {
     );
     expect(list.scrollTop).toBeGreaterThan(0);
   });
+
+  it("waits for the first size of a row that is still folded away", () => {
+    const { list, item } = listWithRow();
+    let sized = () => {};
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(told: () => void) {
+          sized = told;
+        }
+        observe() {}
+        disconnect = disconnect;
+      },
+    );
+    item.checkVisibility = () => false;
+    bringIntoView(
+      () => item,
+      () => false,
+      true,
+    );
+    expect(list.scrollTop).toBe(0);
+    sized();
+    vi.unstubAllGlobals();
+    expect(list.scrollTop).toBeGreaterThan(0);
+    expect(disconnect).toHaveBeenCalled();
+  });
 });

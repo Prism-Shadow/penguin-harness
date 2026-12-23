@@ -37,6 +37,8 @@ export function useMainSidebarShowOpen(scope: ReturnType<typeof useMainSidebarOp
   const open = useRef(activeSessionId);
   const movedAt = useRef(-Infinity);
   const arriving = useRef(true);
+  // As this render begins: the list may come back with it.
+  const away = rootRef.current?.closest('[data-sidebar="collapsed"]') != null;
 
   useEffect(() => {
     const root = rootRef.current;
@@ -68,7 +70,7 @@ export function useMainSidebarShowOpen(scope: ReturnType<typeof useMainSidebarOp
 
   // Every render until the list holds it: a page or the conversation's own read brings it.
   useLayoutEffect(() => {
-    const first = arriving.current;
+    const first = arriving.current || away;
     arriving.current = false;
     const want = wanted.current;
     if (want === null || searching) return;

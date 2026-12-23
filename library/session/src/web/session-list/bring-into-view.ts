@@ -24,7 +24,8 @@ export function leastScroll(
  * folder that is opening the list follows as the folder grows. Only the list itself is scrolled:
  * `scrollIntoView` would also move what holds it, such as the phone's drawer on its way in.
  *
- * `arriving`: the list has only now been mounted, and is seen in its place from its first frame.
+ * `arriving`: the list is new, or folded away as this begins: it is seen in its place from its first
+ * frame on the screen, be it this one or a later one.
  */
 export function bringIntoView(
   find: () => HTMLElement | null,
@@ -44,8 +45,16 @@ export function bringIntoView(
   };
   // Otherwise not in this frame: the rows are measuring where they stood before the change, and
   // would take the scroll for a move of their own and glide.
-  if (arriving) step();
-  else requestAnimationFrame(step);
+  const row = arriving ? find() : null;
+  if (!arriving) requestAnimationFrame(step);
+  else if (row?.checkVisibility?.() === false) {
+    // Still folded away it has nowhere to scroll. The row's first size comes with the list's frame.
+    const back = new ResizeObserver(() => {
+      back.disconnect();
+      step();
+    });
+    back.observe(row);
+  } else step();
 }
 
 /** One step of it. Returns whether the row's folder is still opening. */
