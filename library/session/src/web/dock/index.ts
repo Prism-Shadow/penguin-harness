@@ -40,7 +40,7 @@ export { ChatDockArea, DockPanel } from "./dock-panel";
 
 export { DockLauncher } from "./dock-launcher";
 
-export { useDockMount } from "./use-dock-mount";
+export { useDockChanges, useDockMount } from "./use-dock-mount";
 
 export { setDockConversation } from "./dock-terminal";
 
