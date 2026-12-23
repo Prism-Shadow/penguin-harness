@@ -26,7 +26,8 @@
  *  - "slow text test" -> a long text streamed one delta every 200ms for ~8s
  *    (reload-midstream.spec reloads while the TEXT streams)
  *  - "scroll bounce test" -> a three-line paragraph every 50ms for ~4s, for every request of
- *    that conversation (scroll-follow-bounce.spec wheels up while each reply streams)
+ *    that conversation; with "without an end" until it is stopped (scroll-follow-bounce.spec
+ *    wheels up while each reply streams)
  *  - "still at rest test <n>" -> a finished reply whose kind goes round with <n>: prose, a table, a
  *    code block, a file the card under it lists, a picture without a size, a diagram
  *    (still-at-rest.spec parks a reader in a long conversation of them, diagram-rest.spec asks for
@@ -883,7 +884,9 @@ const server = http.createServer((req, res) => {
     // Scroll-bounce test case (scroll-follow-bounce.spec): a reply that grows by a visible step
     // on every commit — one three-line paragraph every 50ms for ~4s — so the reader can wheel up
     // from the bottom while the transcript is still following new text. Every request of that
-    // conversation answers this way, so the spec can stream one reply per gesture.
+    // conversation answers this way, so the spec can stream one reply per gesture. "Without an end"
+    // it goes on until it is stopped, for two minutes at most: on a slow machine a gesture takes
+    // longer than any fixed reply.
     if (flat.includes("scroll bounce test")) {
       sse(res, "content_block_start", {
         type: "content_block_start",
@@ -894,6 +897,7 @@ const server = http.createServer((req, res) => {
         "The transcript keeps following this reply while it grows, and a reader who scrolls " +
         "up from the bottom must stay exactly where the gesture left them, however much text " +
         "arrives below, until they scroll back down or press the button that returns them.";
+      const last = flat.includes("without an end") ? 2400 : 80;
       let n = 0;
       const tick = () => {
         n += 1;
@@ -902,7 +906,8 @@ const server = http.createServer((req, res) => {
           index: 0,
           delta: { type: "text_delta", text: `Paragraph ${n}. ${filler}\n\n` },
         });
-        if (n < 80) {
+        if (res.destroyed) return;
+        if (n < last) {
           setTimeout(tick, 50);
         } else {
           sse(res, "content_block_stop", { type: "content_block_stop", index: 0 });
