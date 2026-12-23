@@ -47,7 +47,11 @@ export function contains(a: Versions, b: Versions): boolean {
 export const shareWrites = (was: Versions = {}, a: Versions = {}, b: Versions = {}): boolean =>
   Object.keys(a).some((page) => Math.min(a[page]!, b[page] ?? 0) > (was[page] ?? 0));
 
-/** One who writes drafts: each box of each page is its own. */
+/** Whether someone who wrote one of these wrote the other as well. */
+export const shareWriters = (a: Versions, b: Versions): boolean =>
+  Object.keys(a).some((page) => Object.hasOwn(b, page));
+
+/** One who writes drafts: each box of each page is its own, and a new one for each draft. */
 export class Writer {
   private readonly name = randomHex(6);
   private writes = 0;

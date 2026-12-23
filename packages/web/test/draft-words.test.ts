@@ -421,16 +421,16 @@ describe("a box and its stored draft", () => {
     if (canTake) box = text;
     return canTake;
   };
-  const open = (text: string) => {
-    stored = text === "" ? null : JSON.stringify({ text });
+  const open = (text: string, v?: Record<string, number>) => {
+    stored = text === "" ? null : JSON.stringify({ text, v });
     box = text;
     canTake = true;
-    return new BoxDraft<{ text?: string }>(
+    return new BoxDraft<{ text?: string; v?: Record<string, number> }>(
       {
         read: () => stored,
         write: (draft) => void (stored = draft.text ? JSON.stringify(draft) : null),
       },
-      { text },
+      { text, ...(v ? { v } : {}) },
     );
   };
   const words = () => (JSON.parse(stored ?? "{}") as { text?: string }).text ?? "";
@@ -470,6 +470,71 @@ describe("a box and its stored draft", () => {
     stored = left;
     other.save({ text: "hello" }, show, true);
     expect([box, stored]).toEqual(["", null]);
+  });
+
+  describe.each([
+    ["that names its versions", { phone: 2, laptop: 2 }],
+    ["from a page that knew of none", undefined],
+  ])("once a draft %s is emptied", (_name, v) => {
+    const old = "mine phone yellow";
+    const fromPhone = (text: string) => void (stored = JSON.stringify({ text, v: { new: 1 } }));
+
+    it.each([
+      ["known", v ?? true],
+      ["not known", true],
+    ] as const)("elsewhere, takes in words the old one had too (versions %s)", (_known, gone) => {
+      const draft = open(old, v);
+      stored = null;
+      draft.save({ text: box }, show, gone);
+      expect(box).toBe("");
+      fromPhone("mine");
+      draft.save({ text: box }, show);
+      expect([box, words()]).toEqual(["mine", "mine"]);
+    });
+
+    it("here, takes them in as well, beside what was typed here since", () => {
+      const draft = open(old, v);
+      draft.save({ text: (box = "") }, show);
+      expect(stored).toBeNull();
+      fromPhone("mine");
+      draft.save({ text: box }, show);
+      expect([box, words()]).toEqual(["mine", "mine"]);
+
+      const other = open(old, v);
+      other.save({ text: (box = "") }, show);
+      other.save({ text: (box = "phone") }, show);
+      fromPhone("mine");
+      other.save({ text: box }, show);
+      expect(box.split(/\s+/).toSorted()).toEqual(["mine", "phone"]);
+      expect(words()).toBe(box);
+    });
+  });
+
+  it("starts versions of its own for what is written after an emptied draft", () => {
+    const v = { phone: 2, laptop: 2 };
+    const versions = () => Object.keys((JSON.parse(stored!) as { v: object }).v);
+    const here = open("mine", v);
+    here.save({ text: (box = "") }, show);
+    here.save({ text: (box = "mine") }, show);
+    expect(versions()).not.toEqual(expect.arrayContaining(["phone"]));
+
+    const there = open("mine", v);
+    stored = null;
+    there.save({ text: "mine x" }, show, v);
+    expect(box).toBe("x");
+    expect(versions()).not.toEqual(expect.arrayContaining(["phone"]));
+  });
+
+  it("brings nothing back when a window that has not heard of the emptying writes the old text", () => {
+    const v = { phone: 2, laptop: 2 };
+    for (const isHere of [true, false]) {
+      const draft = open("sent words", v);
+      if (!isHere) stored = null;
+      draft.save({ text: isHere ? (box = "") : box }, show, isHere ? false : v);
+      stored = JSON.stringify({ text: "sent words x", v: { ...v, window: 1 } });
+      draft.save({ text: box }, show);
+      expect([box.trim(), words()]).toEqual(["x", box]);
+    }
   });
 
   it("keeps its words when the browser stores none, or lost them", () => {

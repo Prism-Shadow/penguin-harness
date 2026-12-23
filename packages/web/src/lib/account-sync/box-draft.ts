@@ -10,11 +10,22 @@
  * Another window can store its text over this box's last one before it has heard of that. The
  * stored draft then says so (versions.ts), and is compared with the box as it was when it last held
  * what the other window had seen: words that one never saw were not taken away.
+ *
+ * An emptied draft has ended, and what is written after it is another one, by new writers. A draft
+ * that none of the old writers has a part in is so never compared with the old text: the same
+ * words, typed again, would pass for words that were taken away.
  */
 import { emptiedOf } from "./cache";
 import { fieldsOf, joinBox, type Fields } from "./join-drafts";
 import { commonWords, type Place } from "./join-text";
-import { Writer, bothVersions, contains, versionsOf, type Versions } from "./versions";
+import {
+  Writer,
+  bothVersions,
+  contains,
+  shareWriters,
+  versionsOf,
+  type Versions,
+} from "./versions";
 
 /** Where a box's draft is stored, as JSON text. Neither throws; a write can fail silently. */
 export interface DraftSlot<T> {
@@ -47,8 +58,10 @@ export class BoxDraft<T extends { id?: string; text?: string; v?: Versions }> {
   private owes = false;
   private landed = true;
   /** The box's own draft whenever it was compared, and what was in it: the last one is now. */
-  private readonly states: Array<{ seen: T; v: Versions }>;
-  private readonly writer = new Writer();
+  private states: Array<{ seen: T; v: Versions }>;
+  /** Where in `states` the draft begins that came after an emptied one; 0 with none before it. */
+  private begins = 0;
+  private writer = new Writer();
 
   /** Whether the last save is stored: a browser can be full, or keep nothing. */
   get isStored(): boolean {
@@ -75,11 +88,28 @@ export class BoxDraft<T extends { id?: string; text?: string; v?: Versions }> {
     return emptiedOf(stored) === false ? stored : null;
   }
 
+  /** Whether `versions` go on with the draft before this one: its writer hasn't heard of the end. */
+  private isOfEnded(versions: Versions | undefined): boolean {
+    const ended = this.states.slice(0, this.begins);
+    return versions !== undefined && ended.some(({ v }) => shareWriters(versions, v));
+  }
+
+  /** The draft has ended; `seen`: what the box still shows of it. */
+  private beginAnew(seen: T): void {
+    const last = this.states.slice(this.begins);
+    if (last.length === 1 && (last[0]!.seen.text ?? "") === "") return;
+    this.states = [...last, { seen, v: {} }];
+    this.begins = last.length;
+  }
+
   /** The box's own draft as the one who wrote `theirs` had seen it. */
   private seenBy(theirs: T, versions: Versions | undefined): T {
     const now = this.states.at(-1)!.seen;
     if (versions !== undefined) {
-      const then = this.states.findLast(({ v }) => contains(versions, v)) ?? this.states[0]!;
+      const states = this.isOfEnded(versions)
+        ? this.states.slice(0, this.begins)
+        : this.states.slice(this.begins);
+      const then = states.findLast(({ v }) => contains(versions, v)) ?? states[0]!;
       return { ...then.seen, v: then.v };
     }
     // A page that knows of no versions may have written over words it never saw: what it lacks was
@@ -110,9 +140,11 @@ export class BoxDraft<T extends { id?: string; text?: string; v?: Versions }> {
     );
     const joined = draft as unknown as T;
     const text = joined.text ?? "";
-    let v = bothVersions(now.v, named);
+    const isOfEnded = this.isOfEnded(named);
+    if (isGone) this.writer = new Writer();
+    let v = isGone ? {} : isOfEnded ? now.v : bothVersions(now.v, named);
     // Another window's text without this box's last words is written again with them.
-    const isWhole = named !== undefined && contains(named, now.v);
+    const isWhole = named !== undefined && !isOfEnded && contains(named, now.v);
     if (stored === null || (isNew && !isWhole) || contentOf(joined) !== contentOf(theirs)) {
       v = this.writer.next(v);
       this.slot.write({ ...joined, v }, isGone);
@@ -127,9 +159,11 @@ export class BoxDraft<T extends { id?: string; text?: string; v?: Versions }> {
     if (isShown) this.owes = false;
     const taken = Object.fromEntries(TAKEN.map((name) => [name, draft[name]]));
     const seen = isShown ? { ...mine, ...taken } : mine;
-    this.states.push({ seen, v });
-    // The first one stays: whatever this box wrote came after it.
-    if (this.states.length > REMEMBERED) this.states.splice(1, 1);
+    if (after === null) this.writer = new Writer();
+    if (isGone || after === null) this.beginAnew(isShown ? ({} as T) : now.seen);
+    if (after !== null) this.states.push({ seen, v });
+    // The first one of a draft stays: whatever this box wrote in it came after that.
+    if (this.states.length - this.begins > REMEMBERED) this.states.splice(this.begins + 1, 1);
     return isShown ? seen : null;
   }
 }
