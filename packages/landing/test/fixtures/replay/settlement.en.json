@@ -1,0 +1,47 @@
+{
+  "sample": true,
+  "case": "settlement",
+  "lang": "en",
+  "model": "sample-model",
+  "recordedAt": "2000-01-01T00:00:00.000Z",
+  "durationMs": 1890000,
+  "outcome": "rolled_back",
+  "checked": null,
+  "messages": [
+    {
+      "from": "user",
+      "at": 0,
+      "text": "A Los Angeles design studio let its office manager go on June 1, 2026. She earned $30 an hour, eight hours a day, Monday to Friday. Her hours were paid that day. Her 10 unused vacation days were not, because the handbook says unused vacation is lost when you leave. The studio has now agreed to pay everything it owes her on July 15. Payroll plans to send $2,400, and $7,500 is set aside. How much does the studio really owe her, and is $7,500 enough?"
+    },
+    {
+      "from": "agent",
+      "at": 9000,
+      "text": "**How it will be scored**\n\n| Criterion | Points | Checked by |\n| --- | --- | --- |\n| Sample criterion one | 50 | facts |\n| Sample criterion two | 30 | facts |\n| Sample criterion three | 20 | the judge's opinion |\n\nThe work goes on in the background. You can keep talking to me."
+    },
+    {
+      "from": "agent",
+      "at": 300000,
+      "text": "The first result is in. Another subagent is checking it."
+    },
+    {
+      "from": "agent",
+      "at": 720000,
+      "text": "The review is done. The causes of the lost points are becoming a lesson."
+    },
+    {
+      "from": "agent",
+      "at": 1140000,
+      "text": "The lesson is ready. New subagents are doing the task again with it, from the start."
+    },
+    {
+      "from": "agent",
+      "at": 1560000,
+      "text": "Two judges are scoring the results without knowing which version wrote them."
+    },
+    {
+      "from": "agent",
+      "at": 1890000,
+      "text": "This is a sample answer for layout only, not the result of a run.\n\n## Sample result\n\nThe file `bot.py` is ready. Run it like this.\n\n```bash\npython3 bot.py\n```\n\n- Sample point one\n- Sample point two\n\n**No real improvement, so the Agent stays at version 1.** Done again with the lesson, the task scored 60, and 60 without it.\n\n<Evolution\n  phase=\"done\"\n  outcome=\"rolled_back\"\n  agent={{\"from\":1,\"to\":1}}\n  versions={[\"V1\",\"V2\"]}\n  scores={[{\"name\":\"Total\",\"values\":[60,60],\"max\":100,\"total\":true},{\"name\":\"Sample criterion one\",\"values\":[20,25],\"max\":50},{\"name\":\"Sample criterion two\",\"values\":[20,15],\"max\":30},{\"name\":\"Sample criterion three\",\"values\":[20,20],\"max\":20,\"judged\":true}]}\n  rejected={[\"V2\"]}\n  check={{\"name\":\"Sample task of the same kind\",\"from\":70,\"to\":70,\"max\":100,\"kind\":\"sibling\"}}\n  causes={[\"Sample cause one\",\"Sample cause two\"]}\n/>\n\n<Button label=\"The standard missed something\" send=\"The standard missed: \" />"
+    }
+  ]
+}

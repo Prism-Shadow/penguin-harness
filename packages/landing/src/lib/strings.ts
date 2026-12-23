@@ -206,6 +206,30 @@ export const zh = {
     toolkit: "RSI 工具包",
   },
 
+  /**
+   * Recorded runs of Self-Evolution Mode (sections/evolution-cases.tsx). The recordings bring their
+   * own words; these are the section's.
+   */
+  evolution: {
+    title: "考得更好，才升级",
+    subtitle: ["在对话里打开自进化模式，交给 Agent 一件真实的工作。", "它先打分，再改进，再重考。"],
+    /** By case id. */
+    cases: {
+      "refund-bot": { title: "退票客服机器人", scene: "写一个离线机器人，算清退票费" },
+      settlement: { title: "离职结算", scene: "竞业限制解除，还该付多少" },
+      fare: { title: "机票燃油费", scene: "该向客人补收还是退还" },
+      "day-trip": { title: "苏州无锡一日游", scene: "排出最省钱的三段车" },
+    },
+    casesLabel: "选择案例",
+    mode: "自进化模式",
+    replayLabel: "运行回放",
+    recorded: "真实运行的回放。只略去等待和工具调用，文字和分数都是原样。",
+    safer: "改进也更安全：没有考得更好的版本会退回，自进化模式也不改动权限。",
+    pause: "暂停",
+    play: "播放",
+    replay: "重播",
+  },
+
   quickstart: {
     title: "一键安装桌面版客户端",
     subtitle:

@@ -1,0 +1,47 @@
+{
+  "sample": true,
+  "case": "refund-bot",
+  "lang": "en",
+  "model": "sample-model",
+  "recordedAt": "2000-01-01T00:00:00.000Z",
+  "durationMs": 1890000,
+  "outcome": "improved",
+  "checked": null,
+  "messages": [
+    {
+      "from": "user",
+      "at": 0,
+      "text": "Write a refund bot for a small regional train line: bot.py, offline, Python standard library only, 100 lines or fewer. Each line the traveler types gets one reply, and the bot remembers what was said before.\n\nThe refund fee depends on the time left before departure: free with 7 days or more; 10% of the fare with 48 hours or more but less than 7 days; 25% with 24 hours or more but less than 48 hours; 50% with less than 24 hours. Round each ticket's fee to the nearest 50 cents. When there is a fee, it is at least $5.\n\nTravelers write casually, change their minds, and ask about two tickets at once. Tell them the total fee and how much they get back. If something is missing, ask for it."
+    },
+    {
+      "from": "agent",
+      "at": 9000,
+      "text": "**How it will be scored**\n\n| Criterion | Points | Checked by |\n| --- | --- | --- |\n| Sample criterion one | 50 | facts |\n| Sample criterion two | 30 | facts |\n| Sample criterion three | 20 | the judge's opinion |\n\nThe work goes on in the background. You can keep talking to me."
+    },
+    {
+      "from": "agent",
+      "at": 300000,
+      "text": "The first result is in. Another subagent is checking it."
+    },
+    {
+      "from": "agent",
+      "at": 720000,
+      "text": "The review is done. The causes of the lost points are becoming a lesson."
+    },
+    {
+      "from": "agent",
+      "at": 1140000,
+      "text": "The lesson is ready. New subagents are doing the task again with it, from the start."
+    },
+    {
+      "from": "agent",
+      "at": 1560000,
+      "text": "Two judges are scoring the results without knowing which version wrote them."
+    },
+    {
+      "from": "agent",
+      "at": 1890000,
+      "text": "This is a sample answer for layout only, not the result of a run.\n\n## Sample result\n\nThe file `bot.py` is ready. Run it like this.\n\n```bash\npython3 bot.py\n```\n\n- Sample point one\n- Sample point two\n\n**The Agent went from version 1 to version 2.** Two judges who did not know which version was which scored the new one 90 out of 100, and the old one 60.\n\n<Evolution\n  phase=\"done\"\n  outcome=\"improved\"\n  agent={{\"from\":1,\"to\":2}}\n  versions={[\"V1\",\"V2\"]}\n  scores={[{\"name\":\"Total\",\"values\":[60,90],\"max\":100,\"total\":true},{\"name\":\"Sample criterion one\",\"values\":[20,45],\"max\":50},{\"name\":\"Sample criterion two\",\"values\":[20,25],\"max\":30},{\"name\":\"Sample criterion three\",\"values\":[20,20],\"max\":20,\"judged\":true}]}\n  check={{\"name\":\"Sample task of the same kind\",\"from\":70,\"to\":80,\"max\":100,\"kind\":\"sibling\"}}\n  causes={[\"Sample cause one\",\"Sample cause two\"]}\n  lesson={{\"kind\":\"skill\",\"name\":\"sample-lesson\",\"summary\":\"Sample lesson: one sentence of summary.\"}}\n/>\n\n<Button label=\"The standard missed something\" send=\"The standard missed: \" />\n\n<Button label=\"Undo this upgrade\" send=\"Undo this upgrade\" />"
+    }
+  ]
+}

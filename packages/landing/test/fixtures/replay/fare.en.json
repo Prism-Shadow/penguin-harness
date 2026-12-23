@@ -1,0 +1,32 @@
+{
+  "sample": true,
+  "case": "fare",
+  "lang": "en",
+  "model": "sample-model",
+  "recordedAt": "2000-01-01T00:00:00.000Z",
+  "durationMs": 630000,
+  "outcome": "kept",
+  "checked": null,
+  "messages": [
+    {
+      "from": "user",
+      "at": 0,
+      "text": "A family of three was bumped from an oversold flight within the US on August 6, 2026. They had not volunteered. The airline moved them to a flight due to land three hours later than their original one. Each parent had paid $620 for the one-way trip, and their 8-year-old's ticket cost $310. The airline gave each of them $775 in cash and called it settled. How much more does the airline owe the family?"
+    },
+    {
+      "from": "agent",
+      "at": 9000,
+      "text": "**How it will be scored**\n\n| Criterion | Points | Checked by |\n| --- | --- | --- |\n| Sample criterion one | 50 | facts |\n| Sample criterion two | 30 | facts |\n| Sample criterion three | 20 | the judge's opinion |\n\nThe work goes on in the background. You can keep talking to me."
+    },
+    {
+      "from": "agent",
+      "at": 300000,
+      "text": "The first result is in. Another subagent is checking it."
+    },
+    {
+      "from": "agent",
+      "at": 630000,
+      "text": "This is a sample answer for layout only, not the result of a run.\n\n## Sample result\n\nThe file `bot.py` is ready. Run it like this.\n\n```bash\npython3 bot.py\n```\n\n- Sample point one\n- Sample point two\n\n**The first result got full marks in the review, so there was nothing to learn.** The Agent stays at version 1.\n\n<Evolution\n  phase=\"done\"\n  outcome=\"kept\"\n  agent={{\"from\":1,\"to\":1}}\n  versions={[\"V1\"]}\n  scores={[{\"name\":\"Total\",\"values\":[100],\"max\":100,\"total\":true},{\"name\":\"Sample criterion one\",\"values\":[50],\"max\":50},{\"name\":\"Sample criterion two\",\"values\":[30],\"max\":30},{\"name\":\"Sample criterion three\",\"values\":[20],\"max\":20,\"judged\":true}]}\n/>\n\n<Button label=\"The standard missed something\" send=\"The standard missed: \" />"
+    }
+  ]
+}
