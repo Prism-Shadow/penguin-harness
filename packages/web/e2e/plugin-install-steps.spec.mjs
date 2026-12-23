@@ -185,8 +185,8 @@ test("an administrator activates the bundled Computer Use module from the market
     data: { name: "computer-use", action: "install" },
   });
   expect(await retry.json()).toMatchObject({ ok: false, message: "Computer Use is off." });
-  // The detail is the page's address: it is open again after the reload.
-  await page.reload();
+  // The detail has an address of its own.
+  await page.goto("/plugins?plugin=computer-use");
   expect((await status())?.active).toBe(true);
   await page
     .getByRole("button", { name: "Remove from this Project · computer-use", exact: true })

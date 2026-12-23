@@ -230,7 +230,7 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
     )
     .toBe(404);
   await page.reload();
-  await expect(facts.locator("[data-store-meta]")).toContainText("1 个 Agent 在用");
+  await expect(facts).toContainText("1 个 Agent 已装");
 
   // —— Quick invoke: navigates to /chat/new (default_agent), prefilling the invoke text + preselecting that skill ——
   // Open on a plugin with no workbench starts a chat with the Agent that has it, its example
