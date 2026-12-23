@@ -12,7 +12,9 @@
  * gives way first, down to its row of tabs; then the strip; the composer never does. On a touch
  * screen the dock keeps its own minimum, a few rows a finger can hit, and the strip gives way: a
  * phone's panel is what the user has just opened. The explicit fullscreen control can cover it.
+ * An open find bar takes its line from the strip, so the dock's edge stays where it is.
  */
+import { LAUNCHER_BODY_MIN_HEIGHT } from "./launcher-geometry";
 
 /** The share of the chat page column the stored height ratio may reach. */
 export const DOCK_RATIO_MAX = 0.85;
@@ -40,11 +42,17 @@ export interface BottomDockSpace {
    * the dock share. It does not change with the dock's height.
    */
   area: number;
+  /** What an open find bar adds to the toolbar's height, and so is missing in the area. */
+  find?: number;
   /** The composer's height: the part of the row the docked dock never covers. */
   composer: number;
   /** Whether a finger is what points here (`pointer: coarse`). */
   touch: boolean;
 }
+
+/** The strip's height (px): shorter by an open find bar's line, as long as the launcher fits in. */
+const stripHeight = (find = 0): number =>
+  Math.max(LAUNCHER_BODY_MIN_HEIGHT, CONVERSATION_MIN_HEIGHT_PX - find);
 
 /**
  * The tallest the bottom dock is drawn while docked (px): what the area leaves once the composer
@@ -52,10 +60,16 @@ export interface BottomDockSpace {
  * a finger) while the composer leaves that much, and never more than the ratio's ceiling. The
  * boundary drag stops here.
  */
-export function bottomDockMaxHeight({ host, area, composer, touch }: BottomDockSpace): number {
+export function bottomDockMaxHeight({
+  host,
+  area,
+  find,
+  composer,
+  touch,
+}: BottomDockSpace): number {
   const room = Math.max(0, area - composer);
   const least = Math.min(touch ? DOCK_MIN_HEIGHT_PX : DOCK_BAR_HEIGHT_PX, room);
-  const ceiling = Math.max(room - CONVERSATION_MIN_HEIGHT_PX, least);
+  const ceiling = Math.max(room - stripHeight(find), least);
   return Math.floor(Math.min(DOCK_RATIO_MAX * host, ceiling));
 }
 
@@ -72,12 +86,12 @@ export function bottomDockHeight(ratio: number, space: BottomDockSpace): number 
  */
 export function bottomDockHeightCss(
   ratio: number,
-  { host, area, composer, touch }: BottomDockSpace,
+  { host, area, find, composer, touch }: BottomDockSpace,
 ) {
   const column = `(100% + ${host - area}px)`;
   const room = `(100% - ${composer}px)`;
   const asked = `max(${DOCK_MIN_HEIGHT_PX}px, ${ratio} * ${column})`;
   const least = `min(${touch ? DOCK_MIN_HEIGHT_PX : DOCK_BAR_HEIGHT_PX}px, max(0px, ${room}))`;
-  const ceiling = `max(${room} - ${CONVERSATION_MIN_HEIGHT_PX}px, ${least})`;
+  const ceiling = `max(${room} - ${stripHeight(find)}px, ${least})`;
   return `min(round(${asked}, 1px), round(down, min(${DOCK_RATIO_MAX} * ${column}, ${ceiling}), 1px))`;
 }

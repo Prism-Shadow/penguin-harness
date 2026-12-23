@@ -176,6 +176,28 @@ test("a channel's name keeps its place beside the header's controls", async ({ p
   expect(over).toBeLessThanOrEqual(0);
 });
 
+test("the bottom panel stands still as the find bar opens at the largest text size", async ({
+  page,
+}) => {
+  await open(page, "/chat/s-hooks-index", 820, "xl");
+  await page.setViewportSize({ width: 820, height: 800 });
+  await page.getByTestId("dock-toggle-bottom").first().click();
+  const panel = page.locator('[data-testid="dock"][data-position="bottom"]');
+  const edge = () => panel.evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  let last;
+  await expect
+    .poll(async () => {
+      const [was, now] = [last, (last = await edge())];
+      return was === now && now < 600;
+    })
+    .toBe(true);
+  await page.locator("textarea").first().focus();
+  await page.keyboard.press("ControlOrMeta+f");
+  await expect(page.locator("[data-session-toolbar]").getByRole("search")).toBeVisible();
+  await page.waitForTimeout(500);
+  expect(await edge()).toBe(last);
+});
+
 test("an employee's card holds its last line at the largest text size", async ({ page }) => {
   await open(page, "/org/demo/docs-team/chart&company=1", 1280, "xl");
   const cards = page.locator("article", { has: page.locator('[data-slot="meta-line"]') });

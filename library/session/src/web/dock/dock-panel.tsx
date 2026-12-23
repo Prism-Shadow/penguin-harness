@@ -443,15 +443,23 @@ export function DockPanel({
       horizontal ? "[data-dock-bottom-area]" : "[data-dock-row]",
     ) ?? null;
 
-  const [column, setColumn] = useState({ host: 0, area: 0 });
+  const [column, setColumn] = useState({ host: 0, area: 0, find: 0 });
+  /** The toolbar's height without a find bar. */
+  const toolbarRest = useRef<number | null>(null);
   useLayoutEffect(() => {
     if (!horizontal) return;
     const host = rootRef.current?.closest<HTMLElement>("[data-dock-host]");
     const area = rootRef.current?.closest<HTMLElement>("[data-dock-bottom-area]");
     if (!host || !area) return;
     const measure = () => {
-      const next = { host: host.clientHeight, area: area.clientHeight };
-      setColumn((last) => (next.host === last.host && next.area === last.area ? last : next));
+      const toolbar = host.clientHeight - area.clientHeight;
+      if (host.querySelector("[data-session-toolbar][data-find-open]") === null)
+        toolbarRest.current = toolbar;
+      const find = Math.max(0, toolbar - (toolbarRest.current ?? toolbar));
+      const next = { host: host.clientHeight, area: area.clientHeight, find };
+      setColumn((last) =>
+        next.host === last.host && next.area === last.area && next.find === last.find ? last : next,
+      );
     };
     measure();
     // In the frame that measured: a plain update would lay the inside out one frame after the box.
