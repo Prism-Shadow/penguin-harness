@@ -408,6 +408,37 @@ test("queued messages come and are taken back while the answer's end stays in vi
   expect(seen.filter(([, shown]) => shown)).toHaveLength(0);
 });
 
+test("a long queue scrolls, and the message box stays in the window", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 640 });
+  const text = await conversation(page);
+  const list = page.locator("[data-pane] .pk-prompt-input-dock ul");
+  await text.fill("slow text test");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "停止" })).toBeVisible();
+  for (let i = 1; i <= 12; i += 1) {
+    await text.fill(`waiting ${i}.`);
+    await page.keyboard.press("Enter");
+    await expect(list.getByText(`waiting ${i}.`)).toBeInViewport();
+    const box = await text.boundingBox();
+    expect(box.y + box.height, `with ${i} rows`).toBeLessThanOrEqual(640);
+  }
+  const view = page.locator("[data-pane] .pk-message-scroller-viewport");
+  expect((await view.boundingBox()).height).toBeGreaterThan(150);
+  // The half of one more row says that there are others, once every row has glided to its place.
+  const shown = () =>
+    list.evaluate((el) => {
+      const top = el.getBoundingClientRect().top;
+      const rows = [...el.children].map((li) => li.getBoundingClientRect());
+      const first = rows.find((row) => row.bottom > top + 1);
+      return Math.round(((first.bottom - top) / first.height) * 10) / 10;
+    });
+  await expect.poll(shown).toBe(0.5);
+  await list.hover();
+  await page.mouse.wheel(0, -2000);
+  await expect(list.getByText("waiting 1.")).toBeInViewport();
+});
+
 test("after a queued message is sent at once the view goes on with its answer", async ({
   page,
 }) => {

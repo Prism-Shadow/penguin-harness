@@ -13,7 +13,7 @@
  * `QueuedMessageLine` is the one row both queues draw: the steers here and the composer's queued
  * follow-ups (chat-input.tsx).
  */
-import { useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Clock3Icon, Undo2Icon } from "lucide-react";
 import {
   Button,
@@ -29,6 +29,7 @@ import {
   TooltipContent,
   TooltipTrigger,
   useSwapAnimation,
+  watchScrollFade,
 } from "@prismshadow/penguin-kit";
 import { S, parseSkillsMessage } from "@prismshadow/penguin-web/internal";
 import type { PendingSteeringInfo } from "@prismshadow/penguin-server/api";
@@ -157,7 +158,18 @@ export function QueuedMessageLine({
   );
 }
 
-/** The rows of one queue. A row more or less, and it glides to its new height with the transcript. */
+/**
+ * The most of a queue that shows: whole rows up to three tenths of the room, four at the most, and
+ * the half of one more, which says that there are others. `--row` is a row and the gap under it.
+ */
+const MOST =
+  "calc(clamp(var(--row), round(down, 30cqh, var(--row)), var(--row) * 4) + var(--row) * 0.45)";
+
+/**
+ * The rows of one queue. A row more or less, and it glides to its new height with the transcript.
+ * Past its greatest height it scrolls: a queue of sixteen would push the message box out of the
+ * window. The row that was just queued is in view.
+ */
 export function QueuedRows({
   items,
   label,
@@ -167,12 +179,51 @@ export function QueuedRows({
   label?: string;
   children: ReactNode;
 }) {
+  const glide = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLUListElement>(null);
-  useSwapAnimation(list, items.map((item) => item.id).join(), { height: true, fade: false });
+  const count = items.length;
+  const last = items.at(-1)?.id;
+  const seen = useRef<string | undefined>(undefined);
+  useSwapAnimation(glide, items.map((item) => item.id).join(), { height: true, fade: false });
+  // Once the glide holds the height there was: a layout read before that, with a row less, would move
+  // the transcript off its end. By the number of rows: what the list says of its content has the rows
+  // in it that are still on their way out or to another place.
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const look = () => {
+      const row = el.firstElementChild?.getBoundingClientRect().height ?? 0;
+      if (row === 0) return;
+      const { rowGap } = getComputedStyle(el);
+      const gap = parseFloat(rowGap) || 0;
+      el.style.setProperty("--row", `${row + gap}px`);
+      const most = parseFloat(getComputedStyle(el).maxHeight) || Infinity;
+      el.toggleAttribute("data-over", count * (row + gap) - gap > most + 1);
+    };
+    look();
+    if (seen.current !== last) el.scrollTop = el.scrollHeight;
+    seen.current = last;
+    const stopFade = watchScrollFade(el, "y");
+    const size = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(look);
+    // The first row too, for another text size: a list that scrolls keeps its height then.
+    for (const box of [el, el.firstElementChild]) if (box) size?.observe(box);
+    return () => {
+      stopFade();
+      size?.disconnect();
+    };
+  }, [count, last]);
   return (
-    <ul ref={list} aria-label={label} className="relative mb-2 flex flex-col gap-1">
-      <MotionList>{children}</MotionList>
-    </ul>
+    <div ref={glide} className="mb-2">
+      {/* Where every row fits it cuts none: a row that glides to its place may be outside it. */}
+      <ul
+        ref={list}
+        aria-label={label}
+        style={{ maxHeight: MOST }}
+        className="relative flex flex-col gap-1 *:shrink-0 data-over:overflow-y-auto data-over:overscroll-contain data-over:scroll-fade-y data-over:[--scroll-fade-size:--spacing(4)]"
+      >
+        <MotionList>{children}</MotionList>
+      </ul>
+    </div>
   );
 }
 

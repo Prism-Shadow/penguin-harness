@@ -1,0 +1,9 @@
+# A long queue no longer pushes the message box out of the window
+
+- **Date:** 2026-12-23
+- **Type:** fix
+- **Scope:** `session`
+
+[中文版](2026-12-23-long-queue-scrolls.zh.md)
+
+Each message you queue during a run gets a row above the message box. With twelve or more waiting in a window of ordinary height, the rows covered the conversation and pushed the message box out of sight. Now at most four and a half rows show, fewer in a low window, and you scroll to the others.
