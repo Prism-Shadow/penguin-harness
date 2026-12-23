@@ -500,7 +500,10 @@ test("a press takes the panel's edge or the scrollbar beside it, never both", as
       const scrolled = async () => (await transcript.evaluate((el) => el.scrollTop)) > 0;
       const held = async () => (await resizing(page).count()) > 0;
       await expect
-        .poll(async () => (await held()) || (await scrolled()), `${across} px: a press takes one (${size})`)
+        .poll(
+          async () => (await held()) || (await scrolled()),
+          `${across} px: a press takes one (${size})`,
+        )
         .toBe(true);
       // Time for the other to answer as well.
       await page.waitForTimeout(120);
