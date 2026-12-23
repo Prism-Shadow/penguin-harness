@@ -178,12 +178,19 @@ const nameOf = (el: Element) => el.getAttribute("aria-label") ?? el.textContent?
 // its place. With the whole page gone there is none.
 function backInPlace(from: Stand | null) {
   const [was] = from?.path ?? []
-  if (taken() || !was) return
-  const place = from!.path.find((el) => el.isConnected)
+  // A window takes the focus itself once what had it has gone, and again a frame later.
+  const onWindow = () => !!from?.popup && document.activeElement === from.popup
+  if (!was || (taken() && !onWindow())) return
+  if (onWindow()) requestAnimationFrame(() => onWindow() && toPlace(from!, was))
+  toPlace(from!, was)
+}
+
+function toPlace(from: Stand, was: HTMLElement) {
+  const place = from.path.find((el) => el.isConnected)
   if (!place || place.contains(document.querySelector("main"))) return
   const buttons = place === was ? [] : [...place.querySelectorAll<HTMLElement>(was.tagName)]
   const again = buttons.find((el) => nameOf(el) === nameOf(was))
-  back(again ? { ...from!, path: [again, ...from!.path] } : from)
+  back(again ? { ...from, path: [again, ...from.path] } : from)
 }
 
 /**

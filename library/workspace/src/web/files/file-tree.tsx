@@ -114,22 +114,26 @@ export function FileTree<Row extends FileTreeRow>({
     [rows],
   );
   const byPath = useMemo(() => new Map(rows.map((r) => [r.path, r])), [rows]);
+  // The listing with the moved entry can be drawn after the wish to go there.
+  const goTo = scrollTo?.focus === undefined || byPath.has(scrollTo.focus) ? scrollTo : null;
+  const gone = useRef<typeof scrollTo>(null);
   // Each open folder's children as last drawn, for its group to show while it folds closed.
   const lastChildren = useRef(new Map<string, ReactNode>());
 
   useEffect(() => {
-    if (scrollTo === null) return;
+    if (goTo === null || gone.current === goTo) return;
     const run = () => {
+      gone.current = goTo;
       const tree = treeRef.current;
-      if (scrollTo.path === "") {
+      if (goTo.path === "") {
         tree?.closest<HTMLElement>("[data-tree-scroll]")?.scrollTo({ top: 0 });
         return;
       }
       const rowOf = (path: string) =>
         tree?.querySelector<HTMLElement>(`[data-tree-path="${CSS.escape(path)}"]`);
-      rowOf(scrollTo.path)?.scrollIntoView({ block: "nearest" });
-      if (scrollTo.focus === undefined) return;
-      const moved = rowOf(scrollTo.focus)?.closest<HTMLElement>('[role="treeitem"]');
+      rowOf(goTo.path)?.scrollIntoView({ block: "nearest" });
+      if (goTo.focus === undefined) return;
+      const moved = rowOf(goTo.focus)?.closest<HTMLElement>('[role="treeitem"]');
       // Until now on the tree, or on the page. A field the reader has gone to since keeps it.
       if (moved && document.activeElement?.contains(moved)) moved.focus({ preventScroll: true });
     };
@@ -139,7 +143,7 @@ export function FileTree<Row extends FileTreeRow>({
     }
     const frame = requestAnimationFrame(run);
     return () => cancelAnimationFrame(frame);
-  }, [scrollTo]);
+  }, [goTo]);
 
   if (rows.length === 0) return <>{children}</>;
 
