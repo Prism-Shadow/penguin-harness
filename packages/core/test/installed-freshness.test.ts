@@ -18,6 +18,8 @@
  * - another Agent's Skill of the same name is its own.
  * - a caller that changes what it was given changes nobody else's list.
  * - a pipe named SKILL.md is no Skill, and nothing waits on it.
+ * - a Skill, a hook package and an icon that would not read once, the server being out of file
+ *   handles, are listed again by the next ask.
  */
 import { execFileSync } from "node:child_process";
 import nodeFs from "node:fs";
@@ -123,6 +125,42 @@ describe("what an Agent has installed, after its files change", () => {
     expect((await skills())[0]!.description).toBe("Go one.");
     expect((await hooks())[0]!.description).toBe("Goal B");
     expect((await workbenches())[0]!.version).toBe("2026.09.02.1");
+  });
+
+  it("lists again what would not read while the server was out of file handles", async () => {
+    const real = nodeFs.readFileSync;
+    /** Fails every read of a file of this name, as a process without a free handle does. */
+    const outOfHandlesFor = (name: string) =>
+      vi.spyOn(nodeFs, "readFileSync").mockImplementation(((file: string, options: "utf8") => {
+        if (path.basename(file) !== name) return real(file, options);
+        throw Object.assign(new Error("EMFILE: too many open files"), {
+          code: "EMFILE",
+          syscall: "open",
+        });
+      }) as typeof real);
+    const all = async () => {
+      const [skill] = await skills();
+      const [hook] = await hooks();
+      return [skill?.name, skill?.icon?.format, hook?.name];
+    };
+    for (const [name, meanwhile] of [
+      ["SKILL.md", [undefined, undefined, "goal"]],
+      ["hooks.json", ["one", "svg", undefined]],
+      ["icon.svg", ["one", undefined, "goal"]],
+    ] as const) {
+      // Written again and at rest: nothing kept from before stands in for it.
+      const file =
+        name === "hooks.json"
+          ? path.join(hooksDir(root, PROJECT, AGENT), "goal", name)
+          : path.join(skillDir("one"), name);
+      await fs.appendFile(file, " ");
+      await settle(root);
+      const failing = outOfHandlesFor(name);
+      expect(await all(), name).toEqual(meanwhile);
+      expect(await all(), name).toEqual(meanwhile);
+      failing.mockRestore();
+      expect(await all(), name).toEqual(["one", "svg", "goal"]);
+    }
   });
 
   it("lists the MCP servers its settings file names now", async () => {

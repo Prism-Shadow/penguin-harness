@@ -10,7 +10,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { TOP_ONLY, keepLastUsed, keptReadSteps } from "../plugin/kept-read.js";
+import { TOP_ONLY, isAbsent, keepLastUsed, keptReadSteps } from "../plugin/kept-read.js";
 import type { KeptRead } from "../plugin/kept-read.js";
 import { SharedRuns, inSlices } from "../plugin/steps.js";
 
@@ -20,12 +20,14 @@ export class InstalledReads<T> {
   private readonly runs = new SharedRuns<T[]>();
 
   /**
-   * `read` reads one package directory with synchronous calls; null when it holds no package.
+   * `read` reads one package directory with synchronous calls; null when it holds no package. It
+   * calls `unsure` when a file is there and would not read: the package is then as good as absent
+   * in this answer, and the next one reads it again.
    * `absent` says which failure to list the directory means that nothing is installed; any other
    * is thrown.
    */
   constructor(
-    private readonly read: (dir: string) => T | null,
+    private readonly read: (dir: string, unsure: () => void) => T | null,
     private readonly absent: (err: NodeJS.ErrnoException) => boolean = () => true,
   ) {}
 
@@ -58,7 +60,9 @@ export class InstalledReads<T> {
     const items: T[] = [];
     for (const name of names) {
       const dir = path.join(base, name);
-      const item = yield* keptReadSteps(kept, name, dir, TOP_ONLY, () => this.read(dir));
+      const item = yield* keptReadSteps(kept, name, dir, TOP_ONLY, (unsure) =>
+        this.read(dir, unsure),
+      );
       if (item !== null) items.push(item);
     }
     return items;
@@ -77,11 +81,12 @@ export function readFileNow(file: string): string {
   return fs.readFileSync(file, "utf8");
 }
 
-/** {@link readFileNow}, null for a file that will not read. */
-export function readTextNow(file: string): string | null {
+/** {@link readFileNow}, null for a file that will not read; `unsure` is called when it is there. */
+export function readTextNow(file: string, unsure: () => void): string | null {
   try {
     return readFileNow(file);
-  } catch {
+  } catch (err) {
+    if (!isAbsent(err)) unsure();
     return null;
   }
 }

@@ -19,6 +19,7 @@ import {
 } from "./icon-format.js";
 import type { IconFormat } from "./icon-format.js";
 import { isSafeIconSvg, isTintableSvg } from "./icon-svg.js";
+import { isAbsent } from "./kept-read.js";
 
 /** An icon that reads clean: its format (from its bytes), its bytes, and whether it takes the text colour. */
 export interface IconImage {
@@ -141,14 +142,16 @@ export function readPluginColorIcon(
  * ICON_FILE_NAMES there that is a plain file (a symlink is not followed) and reads clean. An
  * `icon.svg` written by an install before icons came in other formats is one of them, read the
  * same way. Undefined when there is none: the UI then draws the kind's glyph. Read at once: it is
- * a small file, and a list reads one per package.
+ * a small file, and a list reads one per package. `unsure` is called when one is there and would
+ * not read (./kept-read.ts).
  */
-export function readInstalledIconNow(dir: string): IconImage | undefined {
+export function readInstalledIconNow(dir: string, unsure?: () => void): IconImage | undefined {
   for (const name of ICON_FILE_NAMES) {
     let read: ReturnType<typeof readPlainFile>;
     try {
       read = readPlainFile(path.join(dir, name));
-    } catch {
+    } catch (err) {
+      if (!isAbsent(err)) unsure?.();
       continue;
     }
     if (read === null || "problem" in read) continue;

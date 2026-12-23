@@ -39,7 +39,8 @@ interface Turn<T> {
 /**
  * Lets equal asks made at the same time share a run, without giving anyone an answer older than
  * their ask: who asks while a run is under way waits for it and shares the next one with everyone
- * else who does. However many ask at once, two runs answer them.
+ * else who does. However many ask at once, two runs answer them. A run that fails, or throws before
+ * it returns a promise, fails for those who share it and for nobody after them.
  */
 export class SharedRuns<T> {
   private readonly turns = new Map<string, Turn<T>>();
@@ -54,7 +55,10 @@ export class SharedRuns<T> {
   }
 
   private start(key: string, run: () => Promise<T>): Promise<T> {
-    const turn: Turn<T> = { running: run(), next: null };
+    // Begun at once, like a plain call; what it throws is its answer, never `start`'s own failure:
+    // that would leave the turn before this one in place, with its failed `next` for good.
+    const running = new Promise<T>((resolve) => resolve(run()));
+    const turn: Turn<T> = { running, next: null };
     this.turns.set(key, turn);
     const over = (): void => {
       if (turn.next === null) this.turns.delete(key);

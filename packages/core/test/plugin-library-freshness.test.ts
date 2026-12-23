@@ -23,6 +23,10 @@
  * - An edit is listed at once, and the event loop turns between two steps of a check.
  * - Asks that come while the files are being checked share one further check, which lists an edit
  *   made before they came.
+ * - When a check fails because the host's package.json cannot be read for a moment, those who asked
+ *   meanwhile get the failure and everyone after them the library.
+ * - An installed package that would not read once, the server being out of file handles, is listed
+ *   by the next ask.
  * - For a caller that a recent check will do, the files are not checked again, but a package
  *   put in place of another is listed at once.
  * - A library that would not read is read again on the next ask.
@@ -36,6 +40,7 @@ import {
   currentLibraryPlugins,
   libraryPlugin,
   loadLibraryPlugins,
+  useInstalledPluginPrefix,
   usePushedPluginLibrary,
 } from "../src/index.js";
 import { libraryHost, pluginPackage, skillFile } from "./helpers/plugin-packages.js";
@@ -74,6 +79,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.restoreAllMocks();
+  useInstalledPluginPrefix(null);
   usePushedPluginLibrary(null);
   await fs.rm(root, { recursive: true, force: true });
 });
@@ -223,6 +229,53 @@ describe("the library for a page that opens", () => {
     });
     for (const plugins of await late!) expect(plugins[0]!.skills[0]!.description).toBe("Go one.");
     expect(ran).toBeLessThanOrEqual(4);
+  });
+
+  it("is there again after a check that failed while others waited", async () => {
+    const host = path.join(root, "package.json");
+    const text = nodeFs.readFileSync(host, "utf8");
+    const early = currentLibraryPlugins();
+    const waiting = [currentLibraryPlugins(), currentLibraryPlugins()];
+    nodeFs.writeFileSync(host, text.slice(0, 20));
+    const answers = await Promise.allSettled([early, ...waiting]);
+    expect(answers.slice(1).map(({ status }) => status)).toEqual(["rejected", "rejected"]);
+    await expect(currentLibraryPlugins()).rejects.toThrow();
+    nodeFs.writeFileSync(host, text);
+    for (let i = 0; i < 2; i++) {
+      expect((await currentLibraryPlugins()).map(({ name }) => name)).toEqual(["sample"]);
+    }
+  });
+
+  it("lists an installed package that would not read while the server was out of file handles", async () => {
+    // Installed by the operator, beside what the build ships: left out when it will not read.
+    const prefix = path.join(root, "prefix");
+    await libraryHost(prefix, {
+      "@acme/notes": {
+        ...pluginPackage(
+          { name: "@acme/notes", version: "1.0.0", description: "Notes." },
+          { skills: ["notes"] },
+        ),
+        "skills/notes/SKILL.md": skillFile("notes", "2026.12.01.1"),
+      },
+    });
+    await settle(prefix);
+    useInstalledPluginPrefix(prefix);
+    const names = async () => (await currentLibraryPlugins()).map(({ name }) => name);
+    const real = nodeFs.readFileSync;
+    const failing = vi.spyOn(nodeFs, "readFileSync").mockImplementation(((
+      file: string,
+      options: "utf8",
+    ) => {
+      if (!String(file).endsWith(path.join("notes", "SKILL.md"))) return real(file, options);
+      throw Object.assign(new Error("EMFILE: too many open files"), {
+        code: "EMFILE",
+        syscall: "open",
+      });
+    }) as typeof real);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await names()).toEqual(["sample"]);
+    failing.mockRestore();
+    expect(await names()).toEqual(["notes", "sample"]);
   });
 
   it("lists a package put in place of another at once", async () => {

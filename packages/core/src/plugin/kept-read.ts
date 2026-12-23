@@ -19,8 +19,10 @@ export interface KeptRead<T> {
 /**
  * The reading of `dir` under `key`: the kept one while its stamp matches, else what `read` gives.
  * `enteredDirs` names the top-level directories the read takes files from (`stampSteps`);
- * undefined when that cannot be told, and the reading is then not kept. Nor is one that threw, or
- * one of a directory written to in the last moments (dir-stamp.ts `settled`).
+ * undefined when that cannot be told, and the reading is then not kept. Nor is one that threw, one
+ * of a directory written to in the last moments (dir-stamp.ts `settled`), or one that called
+ * `unsure`: a file is there and would not read, for want of a file handle, say. No stamp shows when
+ * it reads again, so the next ask has to try.
  *
  * Whoever asks gets the kept object itself: it is to be copied, never changed.
  */
@@ -29,7 +31,7 @@ export function* keptReadSteps<T>(
   key: string,
   dir: string,
   enteredDirs: () => ReadonlySet<string> | undefined,
-  read: () => T,
+  read: (unsure: () => void) => T,
 ): Generator<void, T> {
   const last = kept.get(key);
   if (last !== undefined) {
@@ -39,11 +41,18 @@ export function* keptReadSteps<T>(
   const entered = enteredDirs();
   // Before the read, so a file changed between the two leaves a stamp the next check refuses.
   const stamp = yield* stampSteps(dir, entered);
-  const value = read();
+  let sure = true;
+  const value = read(() => (sure = false));
   // A directory written to a moment ago may be written again within the same clock tick.
-  if (stamp === null || !stamp.settled || entered === undefined) kept.delete(key);
+  if (stamp === null || !stamp.settled || entered === undefined || !sure) kept.delete(key);
   else kept.set(key, { stamp: stamp.stamp, entered, value });
   return value;
+}
+
+/** Whether a file call failed because nothing is there: what a stamp tells apart from a file. */
+export function isAbsent(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException | null)?.code;
+  return code === "ENOENT" || code === "ENOTDIR";
 }
 
 /** The top-level directories a read takes files from, when it takes none from any. */
