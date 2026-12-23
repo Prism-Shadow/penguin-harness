@@ -1,125 +1,124 @@
 #!/usr/bin/env node
-// Self-Evolution Mode's stop hook: after every Task, decides whether the run needs the main Agent
-// once more or the turn may end.
+// Self-Evolution Mode's stop hook. After every Task, and before the model whenever subagents it
+// waited for are over, it takes the run one step further and answers in the main Agent's place:
+// it starts the subagents that are due and tells the user what is new, word for word.
 //
-// stdin:  { "hook": "stop", "session_id", "trace_path" }
-// stdout: nothing without a run; while background subagents work,
-//         { "hold_notices", "until" }: which of them the next step needs, so that no turn opens
+// stdin:  { "hook": "stop", "session_id", "trace_path", "notices": true when asked before the model }
+// stdout: nothing without a run; otherwise one JSON object with
+//         "reply": { "calls", "text" }, the step that is due, or {} when notices bring none;
+//         "hold_notices", "until": the subagents the next step needs, so that no turn opens
 //         before there is something to do;
-//         { "decision": "continue", "input" } when the next step is the main Agent's;
-//         { "decision": "stop", "reason", "output": { run, outcome, from, to, … } } once, when a
-//         run is over: the record a host and the Trace keep.
+//         "decision": "continue", "input" once, when a run ends without a result and the main
+//         Agent has to help the user itself;
+//         "decision": "stop", "reason", "output": { run, outcome, from, to, … } once, when a run
+//         is over: the record a host and the Trace keep.
 import path from "node:path";
-import { readInput } from "./files.mjs";
-import { hear, overdue, untold } from "./news.mjs";
-import { finalInstruction, say, strayed } from "./report.mjs";
-import { handOver, holdOf, loadRun, observe, saveRun, stopRun } from "./run.mjs";
-import { endOf, lastTask, readTrace, saidIn, toolCalls } from "./trace.mjs";
+import { holdsAgent, recover } from "./agent-state.mjs";
+import { readInput, visiblePath } from "./files.mjs";
+import { hear, note, noteResult, tell } from "./news.mjs";
+import { endText, resultText } from "./report.mjs";
+import { advance, atWork, holdOf, loadRun, observe, saveRun, stopRun } from "./run.mjs";
+import { endOf, lastTask, readSession, readTrace, toolCalls } from "./trace.mjs";
 
-/** Turns in a row the hook asks for the same step before it lets go. */
-const MAX_STALLS = 3;
-/** How often the last message is asked for again when it is not the text the script printed. */
-const MAX_RESENDS = 2;
+const JOB_TITLES = {
+  work: "Do the task",
+  trials: "Write trials",
+  solve: "Work the trials out",
+  sibling: "Write a check task",
+  review: "Review the first result",
+  lesson: "Write the lesson",
+  judge: "Score the results",
+};
 
 const input = readInput();
 const tracePath = typeof input.trace_path === "string" ? input.trace_path : "";
 if (!input.session_id || !tracePath) process.exit(0);
-const records = readTrace(tracePath);
-const agentState = records.find((r) => r?.type === "session_meta" && !r.origin?.length)?.payload
+const current = readTrace(tracePath);
+const agentState = current.find((r) => r?.type === "session_meta" && !r.origin?.length)?.payload
   ?.agent_state;
 if (typeof agentState !== "string") process.exit(0);
 const scratchpad = path.join(path.dirname(agentState), "scratchpad", String(input.session_id));
 const run = loadRun(scratchpad);
-if (!run || run.status === "offered" || run.reported) process.exit(0);
+if (!run || run.status === "offered" || (run.reported && atWork(run).length === 0)) process.exit(0);
 
-const emit = (result) => {
-  const answer = { ...result, ...(run.status === "running" ? holdOf(run) : {}) };
-  if (Object.keys(answer).length > 0) process.stdout.write(`${JSON.stringify(answer)}\n`);
-};
-const task = lastTask(records);
-const end = endOf(task);
+/** Notices opened this Task, and the model has not been asked yet. */
+const before = input.notices === true;
+const records = readSession(run.agent_dir, run.session);
+const task = lastTask(current);
+
+/** Ends the hook with an answer; before the model, one that has nothing to say says so. */
+function answer(result = {}) {
+  saveRun(run);
+  const silent = before && !result.reply && result.decision !== "continue";
+  const full = { ...result, ...(silent ? { reply: {} } : {}), ...holdOf(run) };
+  if (Object.keys(full).length > 0) process.stdout.write(`${JSON.stringify(full)}\n`);
+  process.exit(0);
+}
 
 /** The one event of a finished run. */
 function conclude() {
   run.reported = true;
-  saveRun(run);
-  const versions =
-    run.agent && run.agent.from !== run.agent.to ? ` · v${run.agent.from} → v${run.agent.to}` : "";
-  emit({
+  const { from, to } = run.agent ?? {};
+  answer({
     decision: "stop",
-    reason: `${run.outcome ?? run.status}${versions}`,
+    reason: `${run.outcome ?? run.status}${from !== to ? ` · v${from} → v${to}` : ""}`,
     output: {
       run: run.run,
       status: run.status,
       ...(run.outcome ? { outcome: run.outcome } : {}),
-      ...(run.agent ? { from: run.agent.from, to: run.agent.to } : {}),
+      ...(run.agent ? { from, to } : {}),
       ...(run.duration_s !== undefined ? { duration_s: run.duration_s } : {}),
       ...(run.subagents !== undefined ? { subagents: run.subagents } : {}),
     },
   });
 }
 
-/** Asks for one more turn, unless that was asked for too often without anything happening. */
-function again(text) {
-  run.stalls = (run.stalls ?? 0) + 1;
-  if (run.stalls > MAX_STALLS) {
-    if (run.status === "running")
-      stopRun(run, `the same step was asked for ${MAX_STALLS} times and nothing happened`);
-    return conclude();
-  }
-  saveRun(run);
-  emit({ decision: "continue", input: text, reason: `step due: ${run.phase ?? run.status}` });
+/** The jobs nobody has started yet, as calls to make. */
+function starts() {
+  const agent = path.basename(run.agent_dir);
+  return run.jobs
+    .filter((j) => j.state === "issued")
+    .map((j) => ({
+      name: "run_subagent",
+      arguments: {
+        description: JOB_TITLES[j.kind],
+        prompt: `Caller agent: ${agent}. Read ${visiblePath(path.join(j.dir, "BRIEF.md"))} and do exactly what it says.`,
+        run_in_background: true,
+      },
+    }));
 }
 
+observe(run, records);
+if (run.reported) answer();
 hear(run, records);
+const end = before ? "completed" : endOf(task);
+if (run.status === "running" && end === "aborted") {
+  // Stopping a turn that worked on the run stops the run. Stopping the answer to something else does not.
+  const onRun = toolCalls(task).some((c) => /[\\/]evolve[\\/]+(evolve|jobs)\b/.test(c.args));
+  if (!onRun) answer();
+  stopRun(run, "the user stopped it");
+  conclude();
+}
+// The model could not be reached, and no reply is played after that: the next turn goes on.
+if (run.status === "running" && end === "failed") answer();
 if (run.status === "running") {
-  observe(run, records);
-  if (end === "aborted") {
-    // Stopping a turn that worked on the run stops the run. Stopping the answer to something else does not.
-    const onRun = toolCalls(task).some((c) => /[\\/]evolve[\\/]+(evolve|jobs)\b/.test(c.args));
-    if (onRun) {
-      stopRun(run, "the user stopped it");
-      conclude();
-    } else {
-      saveRun(run);
-      emit({});
-    }
-  } else if (end === "completed") {
-    // Due: a subagent nobody started, or one that ended and was not taken over yet. The end of
-    // any other one arrives as a notice and opens a turn of its own.
-    const due = run.jobs.some((j) => j.state === "issued" || (j.state === "started" && j.ended));
-    if (due) {
-      again(
-        `Self-evolution run: a step is due. Run \`${run.command} next\` and do exactly what it prints.`,
-      );
-    } else {
-      run.stalls = 0;
-      // The user has to have read the standard and where the run is before the turn may end.
-      const news = overdue(run);
-      saveRun(run);
-      emit(
-        news
-          ? {
-              decision: "continue",
-              input: `Self-evolution run: the user has not been told this yet. Run nothing. ${say(news)}`,
-              reason: "news due",
-            }
-          : {},
-      );
-    }
-  } else {
-    saveRun(run);
-    emit({});
-  }
-} else if (run.status === "done") {
-  const lost = end === "completed" ? strayed(saidIn(task), run) : null;
-  if (lost === null || run.resent >= MAX_RESENDS) conclude();
-  else {
-    run.resent = (run.resent ?? 0) + 1;
-    // A model that cannot copy the text will not learn to: the file has the exact words.
-    if (run.resent === MAX_RESENDS && !run.delivered.file) handOver(run);
-    again(
-      `Self-evolution run: your message is not the text it had to be. It strays at: "…${lost}…". ${finalInstruction(run, untold(run))}`,
-    );
-  }
-} else conclude();
+  if (holdsAgent(run.agent_dir, run.run)) {
+    recover(run.agent_dir);
+    advance(run);
+  } else stopRun(run, "it was idle for so long that another conversation took over the Agent");
+}
+if (run.status === "running") {
+  note(run);
+  const calls = starts();
+  const text = tell(run);
+  answer(calls.length > 0 || text ? { reply: { calls, text } } : {});
+}
+if (run.status === "done") {
+  noteResult(run, resultText(run));
+  const text = tell(run);
+  if (text) answer({ reply: { text } });
+} else if (!run.explained) {
+  run.explained = true;
+  answer({ decision: "continue", input: endText(run), reason: run.status });
+}
+conclude();

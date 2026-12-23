@@ -5,7 +5,7 @@
 // stdout: { "context": "…" }, which follows the user's message.
 //
 // Whether the message is a task is the model's call; everything after that is `evolve.mjs`'s. So
-// this text is short: how to tell, what to write down, and the one command that says what is next.
+// this text is short: how to tell, what to write down, and the one command that begins the run.
 import path from "node:path";
 import { readInput, visiblePath, writeLauncher } from "./files.mjs";
 import { phaseOf, readRequest } from "./report.mjs";
@@ -31,7 +31,6 @@ if (last?.status === "running") {
     `Where it is: ${phaseOf(last).text}`,
     "Answer the user's message above now, directly and yourself. Do not start a second run for it, and do not wait for the first one.",
     `Only if the message is about the run: \`${command} status\` says where it is, \`${command} stop\` ends it when the user wants that.`,
-    `If no subagent of the run is at work any more (after a restart, for example), run \`${command} next\` once you have answered.`,
   ]);
 } else if (undo !== undefined) {
   // `undo.mjs` says how, with the mode on or off.
@@ -63,7 +62,7 @@ if (last?.status === "running") {
     "",
     "First decide: does the user ask for a piece of work whose result can be right or wrong, better or worse? If not (a greeting, a question about this conversation, small talk, or a request you must ask back about first), answer normally and ignore the rest.",
     "",
-    "If it does, do NOT do the work and do not look anything up for it. Background subagents do it, a script decides, and you only pass things on:",
+    "If it does, do NOT do the work and do not look anything up for it. Background subagents do it, and a script decides and tells the user. Your part is two steps:",
     `1. Write ${setup}, before anyone has seen an answer:`,
     "```json",
     "{",
@@ -85,6 +84,6 @@ if (last?.status === "running") {
           `   - This is the last task again, because its standard missed something. Start from the last standard, keep it, and add the user's rule as a criterion with "mandatory": true, taking its points from the others. The last standard: ${JSON.stringify(again.rubric.criteria)}`,
         ]
       : []),
-    `2. Run \`${command} begin ${run.run}\` and do exactly what it prints. Every later step is told to you the same way.`,
+    `2. Run \`${command} begin ${run.run}\` and do what it prints. After that the run needs nothing from you.`,
   ]);
 }

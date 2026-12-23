@@ -15,6 +15,7 @@ import type {
   EnvironmentInterface,
   LLMInterface,
   PreToolUseFn,
+  ScriptedReply,
   UserPromptFn,
 } from "../interfaces/index.js";
 
@@ -99,6 +100,8 @@ export interface RunOptions {
   preToolUse?: PreToolUseFn;
   /** User-prompt hook consult, called once with this call's Prompt after it is written and before the first request — never for a call with no new input, which has no Prompt; its records follow the Prompt on the stream and in the Trace, and the user texts among them join the request input (see {@link UserPromptFn}). */
   userPrompt?: UserPromptFn;
+  /** This Task's reply, when a hook wrote it: the model is not asked. */
+  reply?: ScriptedReply;
 }
 
 /**

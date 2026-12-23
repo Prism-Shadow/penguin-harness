@@ -1300,6 +1300,32 @@ export class GenerativeModel implements LLMInterface {
   }
 
   /**
+   * Adds a turn the model did not write (see `LLMInterface.appendTurn`), grouped as
+   * `setHistory` groups a replayed one, so a resumed Session sends the same history: what has
+   * the role the history ends on joins its last message.
+   */
+  appendTurn(input: AmspRecord[], reply: AmspRecord[]): void {
+    const records = [...input, ...reply];
+    if (records.length === 0) return;
+    for (const { payload } of reply) {
+      const call = payload as { type?: string; tool_call_id?: string };
+      if (call.type === "tool_call" && call.tool_call_id)
+        this.toolCallIds.markUsed(call.tool_call_id);
+    }
+    const history = [...this.client.getHistory()];
+    const added = groupHistoryToUniMessages(records, this.scratchpadDir, this.audioInput);
+    const last = history.at(-1);
+    if (last && last.role === added[0]!.role) {
+      history[history.length - 1] = {
+        ...last,
+        content_items: [...last.content_items, ...added.shift()!.content_items],
+      };
+    }
+    this.client.setHistory([...history, ...added]);
+    this.lastRequestTotal += approximateMessagesTokens(records);
+  }
+
+  /**
    * Opens the underlying MMSP stream (a testing seam): defaults to
    * `streamingResponseStateful`; unit tests can subclass and override this method, feeding in a
    * controlled UniEvent stream to verify the outcome classification for timeout/network

@@ -151,8 +151,8 @@ export function decide(criteria, task, check) {
 /**
  * Which try the user gets, by its step. `tries` maps a step to `{ attempt, total, passed? }`:
  * attempt 0 is the version the Agent was on, `passed` the trials passed. A measured result is the
- * one that passed the most, and on a tie the old version's. A judged one is the old version's,
- * unless `adopted`, the attempt that became the new version, is there.
+ * one that passed the most; on a tie the old version's, then that of `adopted`, the attempt that
+ * became the new version. A judged one is the adopted attempt's, or else the old version's.
  */
 export function pickResult(tries, adopted) {
   const all = Object.entries(tries).map(([step, t]) => ({ step, ...t }));
@@ -161,6 +161,7 @@ export function pickResult(tries, adopted) {
   return open.reduce((a, b) =>
     ((b.passed ?? 0) - (a.passed ?? 0) ||
       Number(b.attempt === 0) - Number(a.attempt === 0) ||
+      Number(b.attempt === adopted) - Number(a.attempt === adopted) ||
       b.total - a.total) > 0
       ? b
       : a,

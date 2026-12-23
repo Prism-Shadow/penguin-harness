@@ -1,97 +1,29 @@
 #!/usr/bin/env node
 // The command of Self-Evolution Mode. The start hook hands the main Agent a launcher with the
-// Session's folder baked in; what each command prints is the next instruction, so a model follows
-// one step at a time.
+// Session's folder baked in. The Agent begins a run with it and leaves the rest to the stop hook.
 //
 //   evolve.mjs run <scratchpad> begin <run>
-//   evolve.mjs run <scratchpad> next|report|status|stop
+//   evolve.mjs run <scratchpad> status|stop
 //   evolve.mjs run <scratchpad> undo <run>
 //   evolve.mjs check <job folder>        a subagent's last step
 //   evolve.mjs undo <agent folder> <run> takes back the upgrade that run made
 import fs from "node:fs";
 import path from "node:path";
-import { holdsAgent, recover, undo, upgradeInUse } from "./agent-state.mjs";
-import { readJson, readText, visiblePath } from "./files.mjs";
+import { undo, upgradeInUse } from "./agent-state.mjs";
+import { readJson } from "./files.mjs";
 import { checkJob } from "./jobs.mjs";
-import { hear, note, untold } from "./news.mjs";
-import { finalInstruction, phaseOf, say } from "./report.mjs";
+import { note } from "./news.mjs";
+import { endText, phaseOf } from "./report.mjs";
 import {
   advance,
+  atWork,
   beginRun,
   loadOffer,
   loadRun,
-  observe,
   RunError,
   saveRun,
   stopRun,
 } from "./run.mjs";
-import { readSession } from "./trace.mjs";
-
-const JOB_TITLES = {
-  work: "Do the task",
-  trials: "Write trials",
-  solve: "Work the trials out",
-  sibling: "Write a check task",
-  review: "Review the first result",
-  lesson: "Write the lesson",
-  judge: "Score the results",
-};
-
-/** The jobs nobody has started yet, as calls to make. */
-function toStart(run) {
-  const jobs = run.jobs.filter((j) => j.state === "issued");
-  if (jobs.length === 0) return null;
-  const agent = path.basename(run.agent_dir);
-  return [
-    `Start ${jobs.length === 1 ? "this subagent" : `these ${jobs.length} subagents, all in this turn`} with run_subagent and run_in_background: true. Copy each prompt exactly; do not add to it, and do not open the folders yourself.`,
-    ...jobs.map(
-      (j, i) =>
-        `${i + 1}. description: "${JOB_TITLES[j.kind]}"\n   prompt: "Caller agent: ${agent}. Read ${visiblePath(path.join(j.dir, "BRIEF.md"))} and do exactly what it says."`,
-    ),
-  ].join("\n");
-}
-
-const atWork = (run) => run.jobs.filter((j) => j.state === "started").length;
-
-function endText(run) {
-  if (run.status === "failed") {
-    return `The run ended without a result: ${run.reason}. The Agent was not changed. Tell the user this in one or two plain sentences, and give them the best answer there is${bestSoFar(run)}. If subagents of the run still work, stop them with input_subagent and abort: true.`;
-  }
-  if (run.status === "stopped") {
-    return `The run was stopped (${run.reason}). The Agent was not changed. Start nothing more for it; if subagents of it still work, stop them with input_subagent and abort: true. Tell the user in one sentence.`;
-  }
-  return run.reason ? `There is no run: ${run.reason}.` : "There is no run.";
-}
-
-function bestSoFar(run) {
-  const base = run.jobs?.find((j) => j.step === "base-1" && j.state === "done");
-  return base ? `: ${visiblePath(path.join(base.dir, "answer.md"))}` : ": do the task yourself";
-}
-
-/** The last instruction of a run. */
-const reportInstruction = (run) =>
-  `The run is over. ${
-    run.outcome === "improved"
-      ? `If the user later asks to take this upgrade back, run \`${run.command} undo ${run.run}\`. `
-      : ""
-  }${finalInstruction(run, untold(run))}`;
-
-/** What to do now: the subagents to start, and what the user has not been told yet. */
-function nextText(run) {
-  if (run.reported) {
-    return "That run is over and the user has its result. Nothing is left to do for it: say nothing about it and end your turn.";
-  }
-  if (run.status === "done") return reportInstruction(run);
-  if (run.status !== "running") return endText(run);
-  const start = toStart(run);
-  const news = untold(run);
-  const then = start ? "Once they are started, end your turn" : "End your turn now";
-  const later = `When the next step is due, a notice opens a new turn, and in that one you run \`${run.command} next\`. Until then nothing is left to do: no \`next\`, no sleep, no look at the subagents.`;
-  const message = news
-    ? `${then} with one message to the user; it takes the place of any an earlier command asked for and you have not written yet. ${later} ${say(news)}`
-    : `There is nothing new to tell the user. ${later} ${then}; if the user has written something in this turn, answer that first.`;
-  return start ? `${start}\n\n${message}` : message;
-}
 
 function undoText(agentDir, run) {
   if (!run) {
@@ -113,7 +45,15 @@ function undoText(agentDir, run) {
   } Tell the user this in one or two sentences.`;
 }
 
-const standOf = (run) => run.phase + run.jobs.map((j) => j.state).join();
+const BEGUN =
+  "The standard is frozen, and from here on the run goes on without you. The user is shown the standard, the progress and the result as they come, word for word, by the script; the subagents are started by it, too. So start nothing, wait for nothing and announce nothing. End your turn now with one short sentence that you are on it, without the standard and without what happens next.";
+
+/** Tells the main Agent how a run ended; the stop hook then need not. */
+function explain(run) {
+  run.explained = true;
+  saveRun(run);
+  return endText(run);
+}
 
 function runCommand(scratchpad, command, id) {
   if (command === "undo") return undoText(path.dirname(path.dirname(scratchpad)), id);
@@ -125,41 +65,22 @@ function runCommand(scratchpad, command, id) {
   if (command === "begin") {
     beginRun(run, readJson(path.join(scratchpad, "evolve", run.run, "setup.json")));
     advance(run);
-    if (run.status !== "running") return endText(run);
+    if (run.status !== "running") return explain(run);
     note(run);
     saveRun(run);
-    return `The standard is frozen.\n\n${nextText(run)}`;
+    return BEGUN;
   }
   if (command === "status") {
-    if (run.status === "running") return `${phaseOf(run).text} ${atWork(run)} subagent(s) at work.`;
+    if (run.status === "running")
+      return `${phaseOf(run).text} ${atWork(run).length} subagent(s) at work.`;
     return run.status === "done" ? `The last run is over: ${run.outcome}.` : endText(run);
   }
   if (command === "stop") {
     if (run.status === "running") stopRun(run, "the user asked for it");
-    return endText(run);
+    return explain(run);
   }
-  if (command === "report") {
-    return nextText(run);
-  }
-  if (command === "next") {
-    if (run.status === "running") {
-      if (!holdsAgent(run.agent_dir, run.run)) {
-        stopRun(run, "it was idle for so long that another conversation took over the Agent");
-        return endText(run);
-      }
-      recover(run.agent_dir);
-      const stood = standOf(run);
-      const records = readSession(run.agent_dir, run.session);
-      hear(run, records);
-      observe(run, records);
-      advance(run);
-      if (run.status === "running") note(run);
-      // Only a step that moved counts as progress; asking for `next` alone does not.
-      if (standOf(run) !== stood) run.stalls = 0;
-      saveRun(run);
-    }
-    return nextText(run);
-  }
+  if (run.status === "running")
+    return "Nothing is left for you to do: the run goes on by itself, and its steps and result are shown to the user without you.";
   throw new RunError(`unknown command "${command}"`);
 }
 
@@ -172,9 +93,10 @@ async function main([mode, target, command, id]) {
   }
   if (mode === "undo" && target && fs.existsSync(target))
     return { text: undoText(target, command), code: 0 };
-  if (mode === "run" && target) return { text: runCommand(target, command ?? "next", id), code: 0 };
+  if (mode === "run" && target)
+    return { text: runCommand(target, command ?? "status", id), code: 0 };
   return {
-    text: "usage: evolve.mjs run <scratchpad> begin <run>|next|report|status|stop|undo <run>",
+    text: "usage: evolve.mjs run <scratchpad> begin <run>|status|stop|undo <run>",
     code: 2,
   };
 }

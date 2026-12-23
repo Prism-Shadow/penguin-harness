@@ -343,6 +343,7 @@ const readers = {
         taskText: job.task_text,
         checks: job.checks,
         taken: (name) => job.taken.includes(name),
+        causes: job.causes,
       },
     );
     return errors ? { errors } : { result: lesson };
