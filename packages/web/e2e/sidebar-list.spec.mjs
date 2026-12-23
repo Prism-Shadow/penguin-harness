@@ -493,7 +493,8 @@ test("the phone's drawer opens without a hint over its rows", async ({ page }) =
   await login(page.request, U, P);
   await setAccountPrefs(page.request, { lang: "zh", textSize: "m" });
   await page.goto(`${BASE}/chat`);
-  // In one step: the conversation that loads puts the caret into its message box.
+  // The conversation that loads puts the caret into its message box, and would take the key.
+  await expect(page.getByRole("textbox", { name: "消息" })).toBeFocused();
   await page.getByRole("button", { name: /^对话/ }).press("Enter");
   // The drawer is a dialog; the pinned column is still in the document, hidden.
   await expect(
