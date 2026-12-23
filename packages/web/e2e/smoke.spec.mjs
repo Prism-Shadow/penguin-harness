@@ -12,6 +12,7 @@
  * - Given a Compact run waiting on an approval, its line opens by itself with Allow and Deny.
  */
 import { test, expect } from "@playwright/test";
+import { answer } from "./approvals.mjs";
 import { provisionAndLogin, provisionUser } from "./auth.mjs";
 
 import { setAccountPrefs } from "./account-prefs.mjs";
@@ -87,7 +88,7 @@ test("a pending tool survives reload and writes only after approval", async ({ p
   await page.reload();
   await expect(allow).toBeVisible();
   expect((await page.request.get(fileUrl)).status()).toBe(404);
-  await allow.click();
+  await answer(allow);
   await expect(page.getByText("The file was rewritten.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0);
   const file = await page.request.get(fileUrl);
@@ -403,6 +404,8 @@ test("reopened ten-step history keeps its compact header together on desktop and
       await expect(elapsed.locator("[data-slot=elapsed-time]")).toHaveText(time);
       for (const width of [1280, 390, 320]) {
         await page.setViewportSize({ width, height: 800 });
+        // Measured at rest: a turning arrow's box is wider than the arrow.
+        await expect.poll(() => arrow.evaluate((el) => el.getAnimations().length)).toBe(0);
         const [box, title, tally, clock, toggle] = await Promise.all(
           [head, head.locator("[data-step-summary]"), count, elapsed, arrow].map((el) =>
             el.boundingBox(),

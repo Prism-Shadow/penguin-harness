@@ -782,14 +782,16 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
     ],
   };
   await expect(await page.request.put(catalog + "/layout", { data: { layout: kept } })).toBeOK();
-  await group.getByRole("button", { name: "Search apps" }).click();
-  const search = group.getByRole("searchbox", { name: "Search apps" });
+  // Search finds an app that a folder holds, and leaves the folder, the page and the list alone.
+  await page.keyboard.press("ControlOrMeta+k");
+  const search = page.getByRole("dialog").getByRole("combobox");
   await search.fill("Notebook-01");
-  await expect(list.getByRole("listitem")).toHaveCount(1);
-  await expect(list.getByRole("button", { name: /Notebook-01/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^Notebook-01/ })).toHaveCount(1);
   expect((await (await page.request.get(catalog)).json()).layout).toEqual(kept);
   await expect(page).toHaveURL(/notebook-30/);
   await search.press("Escape");
+  await search.press("Escape");
+  await expect(search).toHaveCount(0);
   await expect(list.getByRole("listitem")).toHaveCount(count);
 });
 
