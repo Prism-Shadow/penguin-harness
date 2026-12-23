@@ -23,7 +23,10 @@ describe("composer footer on the transcript's column (W1-01)", () => {
   const stream = source("../chat/message-stream.tsx");
   const footer = body.slice(body.indexOf("<PromptInputDock"));
   it("pads like the transcript frame", () => {
-    expect(stream).toMatch(/MessageScrollerFrame[\s\S]{0,800}className="px-4 md:px-6"/);
+    // The same sides whether the transcript hangs from its head or stands at its foot.
+    expect(stream).toMatch(
+      /MessageScrollerFrame[\s\S]{0,800}className=\{fromFoot \? "content-end-safe px-4 md:px-6" : "px-4 md:px-6"\}/,
+    );
     expect(footer).toContain("px-4");
     expect(footer).toContain("md:px-6");
     expect(footer).not.toMatch(/\bpx-3\b/);
