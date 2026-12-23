@@ -378,11 +378,11 @@ test("an approval inside the subagent stays discoverable via the chip badge and 
   await page.getByRole("button", { name: "允许" }).click();
 
   // The child's exec_command approval surfaces on the chip (待审批 joins its accessible name)
-  // and as an amber dot on the right-dock toggle — discoverable with the panel closed.
+  // and as the hourglass on the right-dock toggle — discoverable with the panel closed.
   const pendingChip = page.getByRole("button", { name: /子会话.*待审批/ });
   await expect(pendingChip).toBeVisible();
   const rightToggle = page.getByTestId("dock-toggle-right");
-  await expect(rightToggle.locator("span.bg-tone-attention-emphasis")).toBeVisible();
+  await expect(rightToggle.locator('[data-slot="waiting"]')).toBeVisible();
 
   // Open the panel from the chip and approve the child's tool call from inside it.
   await pendingChip.click();
@@ -397,7 +397,7 @@ test("an approval inside the subagent stays discoverable via the chip badge and 
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
   // The pending badge is gone once the approval is decided (asserted on the always-visible
   // toolbar toggle — the chip itself collapses with its group when the turn ends).
-  await expect(rightToggle.locator("span.bg-tone-attention-emphasis")).toHaveCount(0);
+  await expect(rightToggle.locator('[data-slot="waiting"]')).toHaveCount(0);
 });
 
 test("draft flow: the panel auto-opens on the first live spawn and the child conversation shows its user prompt", async ({

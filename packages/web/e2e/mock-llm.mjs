@@ -42,6 +42,9 @@ const PAIR_LONG_ECHO =
 /** Background-subagent FAILURE prompt: the child session's every request is rejected 400, so its run fails after the retry ladder. */
 const SUBAGENT_FAIL_PROMPT = "Fail the TODO count on purpose";
 
+/** A child that asks for nothing and writes for about half a minute (subagent-waits.spec reads it while its sibling asks). */
+const SUBAGENT_READER_PROMPT = "Read the release notes aloud";
+
 const PORT = Number(process.env.MOCK_PORT || 8931);
 
 /** Count of non-replay requests seen in the "bad stream" conversation: the 1st is cut off (malformed), later ones are retries that get a full tool call. */
@@ -457,6 +460,66 @@ const server = http.createServer((req, res) => {
         { type: "text_delta", text: "Started in the background; the report will follow." },
       ]);
       messageStop(res, "end_turn", 11);
+      return;
+    }
+
+    // One of two subagents asks (subagent-waits.spec): the parent launches both in the background and
+    // ends its turn. The reader writes on for about half a minute and calls no tool; its sibling is
+    // the usual child, whose command asks under always-ask.
+    if (flat.includes("two subagents test")) {
+      if (!hasToolResult) {
+        [SUBAGENT_READER_PROMPT, SUBAGENT_PROMPT].forEach((prompt, i) =>
+          block(
+            res,
+            i,
+            { type: "tool_use", id: `toolu_two_${i}`, name: "run_subagent", input: {} },
+            [
+              {
+                type: "input_json_delta",
+                partial_json: JSON.stringify({
+                  prompt,
+                  description: prompt,
+                  run_in_background: true,
+                }),
+              },
+            ],
+          ),
+        );
+        messageStop(res, "tool_use", 25);
+        return;
+      }
+      block(res, 0, { type: "text", text: "" }, [
+        { type: "text_delta", text: "Both subagents are on their way." },
+      ]);
+      messageStop(res, "end_turn", 11);
+      return;
+    }
+    if (flat.includes(SUBAGENT_READER_PROMPT)) {
+      sse(res, "content_block_start", {
+        type: "content_block_start",
+        index: 0,
+        content_block: { type: "text", text: "" },
+      });
+      let n = 0;
+      const next = () => {
+        n += 1;
+        sse(res, "content_block_delta", {
+          type: "content_block_delta",
+          index: 0,
+          delta: {
+            type: "text_delta",
+            text: `Note ${n}. ${"What changed, and what a person sees of it. ".repeat(6)}\n\n`,
+          },
+        });
+        if (n < 60) {
+          // The first dozen at once, so there is something to read from the start.
+          setTimeout(next, n < 12 ? 10 : 600);
+          return;
+        }
+        sse(res, "content_block_stop", { type: "content_block_stop", index: 0 });
+        messageStop(res, "end_turn", 900);
+      };
+      next();
       return;
     }
 
