@@ -211,7 +211,8 @@ const painted = (style: CSSStyleDeclaration) =>
 /**
  * What puts everything in `roots` back where it stood in `before`: the parts to move, each on top
  * of its parent's move, the boxes to give their old width (those in `resized` have it already),
- * the frames a moved part would be cut by, and the frames one sees by their line or their ground.
+ * the ones that must not cut what they hold meanwhile, the frames a moved part would be cut by, and
+ * the frames one sees by their line or their ground.
  * The cards of a grid in `grids` are in other cells, though it may be as large as it was.
  */
 function compare(
@@ -223,6 +224,7 @@ function compare(
 ) {
   const moves: Move[] = [];
   const resizes: Resize[] = [];
+  const spills: HTMLElement[] = [];
   const cutters: Frame[] = [];
   const drawn: Frame[] = [];
   const above = (el: Element, all: Set<Element>) => {
@@ -300,7 +302,11 @@ function compare(
       } else if (!live && now.height - was.height >= STILL && painted(style)) {
         more = now.height - was.height;
         round = style.borderRadius;
-      } else if (live && clips && !painted(style) && Math.abs(farSide) < 1) {
+      } else if (live && clips && painted(style)) {
+        // A card with too much in it to be laid out on every frame (the list of all plugins) has its
+        // final width: what stood at its far side is still on its way there.
+        spills.push(el);
+      } else if (live && clips && Math.abs(farSide) < 1) {
         // A scroller that ends where it did (a document beside its list) would cut off what stands
         // there: it stays as the page's own does.
         [dx, dy, stays] = [-x, -y, true];
@@ -341,7 +347,7 @@ function compare(
       [startWas, startNow] = [before.get(root)!.x, root.getBoundingClientRect().x];
     visit(root, 0, 0, true);
   }
-  return { moves, resizes, cutters, drawn };
+  return { moves, resizes, spills, cutters, drawn };
 }
 
 /** A part on its way. */
@@ -464,6 +470,7 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       });
       found = look();
     }
+    for (const el of found.spills) go(el, () => ({ overflow: "visible" }));
     // Shown as far as its card, which clips, has closed over it.
     for (const { el, width } of charts)
       if ([...resized].some((box) => box.contains(el)))
