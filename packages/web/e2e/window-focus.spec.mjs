@@ -140,3 +140,18 @@ test("after New group from an app's menu the focus is on the app", async ({ page
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(app).toBeFocused();
 });
+
+test("after an app is put into a new group the focus is on the group", async ({ page }) => {
+  await open(page, "focusgroup");
+  await page.goto(`${BASE}/apps`);
+  await page.locator("main li[data-app] button").first().focus();
+  await page.keyboard.press("Shift+F10");
+  await entry(page, "Move to…").click();
+  await entry(page, "New group…").click();
+  const form = page.getByRole("dialog");
+  await form.getByRole("textbox").fill("Notebooks");
+  await form.getByRole("checkbox", { checked: false }).first().check();
+  await form.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(form).toHaveCount(0);
+  await expect(page.locator("main li[data-folder] button").first()).toBeFocused();
+});
