@@ -2,7 +2,7 @@
  * A Skill's metadata, read from the frontmatter at the head of its SKILL.md — the library's copy
  * and an installed copy alike (files are the runtime truth on both sides).
  */
-import { parseFrontmatter } from "@prismshadow/skills";
+import { parseFrontmatter } from "@prismshadow/penguin-library-toolchain/skills";
 import { readLegacyFrontmatter } from "./legacy-skill-frontmatter.js";
 import { parsePluginVersion } from "./versions.js";
 
@@ -29,7 +29,7 @@ export interface SkillMetadata {
 
 /**
  * Parses the frontmatter at the start of SKILL.md with the repository's one SKILL.md parser,
- * `parseFrontmatter` from @prismshadow/skills (vendored from vercel-labs/skills, YAML), and maps
+ * `parseFrontmatter` from the toolchain library (vendored from vercel-labs/skills, YAML), and maps
  * its data to SkillMetadata. A non-string scalar (a bare number or boolean) is read through
  * String(); a list or mapping value is ignored. An older installed copy whose block is not
  * valid YAML — an unquoted `: ` inside a value, which the earlier line-based writer produced —

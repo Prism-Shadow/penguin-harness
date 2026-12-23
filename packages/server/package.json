@@ -158,7 +158,6 @@
     "@penguinharness/use-firecrawl": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.28/use-firecrawl-0.2.20.tgz",
     "@prismshadow/penguin-hmr": "workspace:*",
     "@prismshadow/penguin-library-agent": "workspace:*",
-    "@prismshadow/penguin-library-agent-api": "workspace:*",
     "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",

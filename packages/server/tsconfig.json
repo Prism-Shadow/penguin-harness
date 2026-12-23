@@ -6,8 +6,6 @@
       "@prismshadow/penguin-hmr/*": ["../../packages/hmr/src/*"],
       "@prismshadow/penguin-library-agent": ["../../library/agent/src/index.ts"],
       "@prismshadow/penguin-library-agent/*": ["../../library/agent/src/*"],
-      "@prismshadow/penguin-library-agent-api": ["../../library/agent-api/src/index.ts"],
-      "@prismshadow/penguin-library-agent-api/*": ["../../library/agent-api/src/*"],
       "@prismshadow/penguin-library-auth": ["../../library/auth/src/index.ts"],
       "@prismshadow/penguin-library-auth/*": ["../../library/auth/src/*"],
       "@prismshadow/penguin-library-cli": ["../../library/cli/src/index.ts"],

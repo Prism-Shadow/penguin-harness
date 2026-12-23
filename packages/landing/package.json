@@ -24,8 +24,7 @@
     "react-dom": "^19.1.0",
     "react-markdown": "^10.1.0",
     "react-router": "^8.5.3",
-    "rehype-raw": "^7.0.0",
-    "remark-gfm": "^4.0.0"
+    "rehype-raw": "^7.0.0"
   },
   "devDependencies": {
     "@penguinharness/a2ui": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.25/a2ui-0.2.19.tgz",

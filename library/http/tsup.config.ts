@@ -2,6 +2,7 @@ import { defineConfig } from "tsup";
 
 export default defineConfig({
   entry: [
+    "src/amsp-prefix.ts",
     "src/app-env.ts",
     "src/attribution.ts",
     "src/avatar-limits.ts",

@@ -23,6 +23,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./amsp-prefix": {
+      "types": "./dist/amsp-prefix.d.ts",
+      "import": "./dist/amsp-prefix.js"
+    },
     "./app-env": {
       "types": "./dist/app-env.d.ts",
       "import": "./dist/app-env.js"

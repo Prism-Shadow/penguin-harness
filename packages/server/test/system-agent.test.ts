@@ -29,7 +29,7 @@ import {
   SYSTEM_AGENT_ID,
   systemConfigPath,
 } from "@prismshadow/penguin-core";
-import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import type { AgentApi } from "@prismshadow/penguin-library-agent/agent-api";
 import type { AgentsResponse } from "../src/api/types.js";
 import { apiClient, createTestApp, provisionUser, type TestApp } from "./helpers.js";
 

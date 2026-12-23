@@ -219,7 +219,7 @@ import type { Machines } from "../../machines/service.js";
 import type { AgentConfig, AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
-import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import type { AgentApi } from "@prismshadow/penguin-library-agent/agent-api";
 import type { Workbenches } from "@prismshadow/penguin-library-workbench";
 import type { OrgService } from "@prismshadow/penguin-library-organization/runtime/service";
 import type { ToolModelBindings } from "../../services/tool-model-bindings.js";

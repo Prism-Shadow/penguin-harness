@@ -14,7 +14,7 @@ import type { Sessions } from "@prismshadow/penguin-library-platform/session-man
 import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
 import type { Schedules, SessionIndex } from "@prismshadow/penguin-library-session";
 import type { ErrorLog } from "@prismshadow/penguin-library-observability";
-import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import type { AgentApi } from "@prismshadow/penguin-library-agent/agent-api";
 import type { OrgService } from "@prismshadow/penguin-library-organization/runtime/service";
 import type { TraceIndex } from "@prismshadow/penguin-library-trace/trace";
 import { organizationRoutes } from "@prismshadow/penguin-library-organization/routes";

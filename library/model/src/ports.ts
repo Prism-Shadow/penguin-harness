@@ -11,7 +11,7 @@
  * about being the server's access decision, without naming a package this one cannot see.
  */
 
-import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
+import type { ModelRefDto } from "./model.js";
 import type {
   EndpointModelListRequest,
   EndpointModelListResponse,

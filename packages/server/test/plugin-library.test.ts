@@ -208,7 +208,7 @@ describe("the shipped library", () => {
     }
   });
 
-  // Plugins' own tests validate complete SKILL.md files through @prismshadow/skills.
+  // Plugins' own tests validate complete SKILL.md files through the toolchain library.
   // This one is the library's: it installs into one flat skills/
   // directory, so a second skill of the same name would silently overwrite the first.
   it("ships no skill name from two plugins", () => {

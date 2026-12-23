@@ -40,7 +40,7 @@ import {
 import { catalogEntryFor } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import { modelEnvironment } from "@prismshadow/penguin-library-model/model-catalog/env-keys";
 import type { ModelEntry, ModelRef, ProviderTable } from "@prismshadow/penguin-core";
-import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
+import type { ModelRefDto } from "@prismshadow/penguin-library-model";
 
 /** This side's half of the merge: a Project's configured models and groups, keys in plaintext. */
 export interface LocalModels {

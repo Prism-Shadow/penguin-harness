@@ -148,7 +148,7 @@ import type {
   ProviderConnectionShape,
   ProviderTable,
 } from "@prismshadow/penguin-core";
-import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
+import type { ModelRefDto } from "@prismshadow/penguin-library-model";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http/errors";
 import { cacheable } from "@prismshadow/penguin-library-session/mtime-gate";
 import { acceptsConnectTool } from "@prismshadow/penguin-library-model/tool-model-bindings";

@@ -1,5 +1,5 @@
 import path from "node:path";
-import { validateSkillDir } from "@prismshadow/skills";
+import { validateSkillDir } from "@prismshadow/penguin-library-toolchain/skills";
 import { describe, expect, it } from "vitest";
 
 describe("the shipped Skills", () => {

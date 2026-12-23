@@ -9,7 +9,7 @@
  * URL-encoding issues), GET /api/projects/:p/models/balance. Any member can read (api_key is
  * masked) and read a group's balance; only the owner can modify, test, or detect.
  */
-import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
+import type { ModelRefDto } from "./model.js";
 import type { BucketRates } from "@prismshadow/penguin-core/usage-cost";
 import type {
   ModelUpdateEntry,

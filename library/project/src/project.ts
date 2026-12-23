@@ -63,7 +63,7 @@ export interface CommandPolicyRuleDto {
 import type { ProjectRole } from "@prismshadow/penguin-library-session/ports";
 export type { ProjectRole };
 
-import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
+import type { ModelRefDto } from "@prismshadow/penguin-library-model";
 import type { TraceFileInfo } from "@prismshadow/penguin-library-trace";
 import type {
   SessionSandbox,

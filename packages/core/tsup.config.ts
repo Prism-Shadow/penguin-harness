@@ -50,7 +50,7 @@ export default defineConfig([
     // from "@prismshadow/penguin-core"` would not link. Bundling the package keeps every name a
     // static export of core; it has no dependency of its own and holds no state, so the copy in
     // core's dist and the one a host imports beside it are the same pure functions.
-    noExternal: ["@prismshadow/amsp", "@prismshadow/skills"],
+    noExternal: ["@prismshadow/amsp", "@prismshadow/penguin-library-toolchain/skills"],
     // Declarations stay on in every build: the packages built after core in a runtime build
     // (hmr, the CLI, the library) bundle against them from its dist, and a fresh checkout has
     // no earlier declarations to fall back on. Members tagged `@internal` are core's own
@@ -61,9 +61,10 @@ export default defineConfig([
     clean: false,
     sourcemap: true,
     define: buildGitDefine(),
-    // @prismshadow/skills (the vendored SKILL.md parser and its writer) is a devDependency bundled
-    // into dist, so the published core carries that code and never imports the package at run
-    // time; its own runtime dependency, yaml, is one of core's dependencies and stays external.
+    // The toolchain library's `skills` half (the vendored SKILL.md parser and its writer) is a
+    // devDependency bundled into dist, so the published core carries that code and never imports
+    // the package at run time; its own runtime dependency, yaml, is one of core's dependencies
+    // and stays external.
   },
   {
     // Standalone Node-only `penguin-kit` CLI (alias: `pek`) bundled from library/toolchain + commander.

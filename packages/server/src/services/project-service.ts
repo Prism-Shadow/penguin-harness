@@ -30,7 +30,7 @@ import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting
 import type { ErrorLog, Errors, UsageStore } from "@prismshadow/penguin-library-observability";
 import type { TraceIndex } from "@prismshadow/penguin-library-trace";
 import type { OrgCache } from "@prismshadow/penguin-library-organization";
-import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import type { AgentApi } from "@prismshadow/penguin-library-agent/agent-api";
 import { ProjectRuns, ProjectService } from "@prismshadow/penguin-library-project/project-service";
 
 export * from "@prismshadow/penguin-library-project/project-service";

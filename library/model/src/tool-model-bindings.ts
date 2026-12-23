@@ -23,7 +23,7 @@ import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { Slot } from "@prismshadow/penguin-core/kernel";
 import type { ProjectModelRequest } from "@prismshadow/penguin-core";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
+import type { ModelRefDto } from "./model.js";
 import type { ModelsResponse, ToolModelBindingView } from "./model.js";
 import { modelModalities } from "./model-modalities.js";
 import { toolBindingKeyFault } from "./tool-binding-key.js";

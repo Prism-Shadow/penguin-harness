@@ -106,7 +106,6 @@
     "@modelcontextprotocol/node": "^2.1.1",
     "@modelcontextprotocol/server": "^2.3.1",
     "@prismshadow/penguin-library-toolchain": "workspace:*",
-    "@prismshadow/skills": "workspace:*",
     "@types/node": "^24.0.0",
     "@types/semver": "^7.8.0",
     "@vitest/coverage-v8": "4.1.12",

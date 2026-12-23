@@ -86,7 +86,7 @@ describe("the plugin library's host package", () => {
     );
     // Compiled with the push's own options (scripts/push-bundle.mjs) rather than a hand-written
     // copy of them: only those carry the banner that declares the `require` a bundled CommonJS
-    // dependency reaches for, and the loader — through @prismshadow/skills — now bundles one
+    // dependency reaches for, and the loader — through the SKILL.md parser — now bundles one
     // (`yaml`), which without the banner dies at import with "Dynamic require of "process" is
     // not supported".
     await compilePushBundle(pushBundleOptions(entry, bundle));

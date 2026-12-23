@@ -24,7 +24,7 @@ export {
   AgentState,
   Scheduling,
 } from "./session.js";
-export type { MessagingChannel, ModelRefDto, SessionInfo } from "./session.js";
+export type { MessagingChannel, SessionInfo } from "./session.js";
 export type {
   ApprovalMode,
   RunStarter,

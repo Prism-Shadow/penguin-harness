@@ -11,8 +11,8 @@
  */
 import type { MiddlewareHandler } from "hono";
 
-/** Where the public group is mounted; the wire version is in the path (the Agent API contract's value, services+routes restack S21). */
-export { AMSP_PREFIX } from "@prismshadow/penguin-library-agent-api";
+/** Where the public group is mounted; the wire version is in the path. */
+export { AMSP_PREFIX } from "@prismshadow/penguin-library-http/amsp-prefix";
 
 const PREFLIGHT_HEADERS = {
   "Access-Control-Allow-Origin": "*",

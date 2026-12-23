@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatFrontmatter, parseFrontmatter } from "../src/index.js";
+import { formatFrontmatter, parseFrontmatter } from "../src/skills/index.js";
 
 describe("parseFrontmatter", () => {
   it("reads the block as YAML and returns the rest as content", () => {

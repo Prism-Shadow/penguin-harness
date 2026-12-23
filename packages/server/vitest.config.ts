@@ -168,10 +168,6 @@ export default defineConfig({
         replacement: fileURLToPath(new URL("../../library/agent/src", import.meta.url)),
       },
       {
-        find: "@prismshadow/penguin-library-agent-api",
-        replacement: fileURLToPath(new URL("../../library/agent-api/src", import.meta.url)),
-      },
-      {
         find: "@prismshadow/penguin-library-auth",
         replacement: fileURLToPath(new URL("../../library/auth/src", import.meta.url)),
       },
