@@ -26,7 +26,7 @@
     {
       "from": "agent",
       "at": 720000,
-      "text": "复核完成，正在把失分原因归纳成一条经验。"
+      "text": "复核完成，正在把失分原因归纳成一条经验。\n\n<Evolution\n  phase=\"optimize\"\n  agent={{\"from\":1,\"to\":1}}\n  causes={[\"样例失分原因\"]}\n/>"
     },
     {
       "from": "agent",

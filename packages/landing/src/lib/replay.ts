@@ -48,8 +48,10 @@ export interface ReplayFrame {
 
 /** The person's message stands alone this long before the Agent starts. */
 const READ_PROMPT_MS = 1800;
-/** A wait between two messages, however long it was, takes this much of the replay. */
+/** A wait between two messages, however long it was, takes this much of the replay... */
 const WAIT_MS = 1100;
+/** ...and all of a run's waits together at most this much: a long run has thirty messages. */
+const WAITS_MAX_MS = 16_000;
 /** Text arrives at this pace, within limits that keep a line visible and a report short. */
 const MS_PER_CHAR = 7;
 const WRITE_MIN_MS = 400;
@@ -67,8 +69,9 @@ function beatsOf(recording: Recording): readonly Beat[] {
   const known = beats.get(recording);
   if (known) return known;
   let at = 0;
+  const wait = Math.min(WAIT_MS, WAITS_MAX_MS / recording.messages.length);
   const made = recording.messages.map((message, i): Beat => {
-    if (i > 0) at += i === 1 ? READ_PROMPT_MS : WAIT_MS;
+    if (i > 0) at += i === 1 ? READ_PROMPT_MS : wait;
     const start = at;
     if (message.from === "agent") {
       at += Math.min(WRITE_MAX_MS, Math.max(WRITE_MIN_MS, message.text.length * MS_PER_CHAR));

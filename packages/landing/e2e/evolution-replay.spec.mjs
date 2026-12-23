@@ -2,8 +2,9 @@
  * Recorded runs of Self-Evolution Mode on the home page, played on the made-up samples.
  *
  * Given the section comes on screen, the conversation plays by itself, can be paused and replayed,
- * and another case starts from its own first message. Given reduced motion, it is finished from the
- * start. The page around it never moves, and nothing is asked of a model or another host.
+ * and ends with the card of the run's outcome in view; another case starts from its own first
+ * message. Given reduced motion, it is finished from the start. The page around it never moves, and
+ * nothing is asked of a model or another host.
  */
 import { expect, test } from "@playwright/test";
 
@@ -21,7 +22,11 @@ const open = async (page, lang = "en") => {
 };
 test.setTimeout(120_000);
 
-const card = (section) => section.locator('[data-floe="Evolution"]');
+/** The card that says how the run ended. A run in progress shows cards too. */
+const card = (section) =>
+  section.locator('[data-floe="Evolution"]', {
+    has: section.page().locator('[data-outcome]:not([data-outcome="running"])'),
+  });
 
 test("a run plays to its result by itself, and can be paused and replayed", async ({ page }) => {
   const section = await open(page);

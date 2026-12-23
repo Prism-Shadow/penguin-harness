@@ -7,8 +7,8 @@
  * The app's blocks read the app's theme tokens. The site has no theme on its root, so Primer's
  * token sheet is served here with its selector pointed at this conversation instead.
  *
- * The newest line stays in view until the evolution card reaches the top; then the card stays put
- * and grows downward. A reader who scrolls takes over.
+ * The newest line stays in view until the card with the run's outcome reaches the top; then that card
+ * stays put and grows downward. A reader who scrolls takes over.
  */
 import { useLayoutEffect, useMemo, useRef } from "react";
 import { SiteMarkdown } from "@prismshadow/penguin-ui/site";
@@ -26,6 +26,8 @@ function Text({ text }: FloeMarkdownProps) {
   return <SiteMarkdown variant="post">{text}</SiteMarkdown>;
 }
 
+/** The card that says how the run ended; the ones on the way there are still "running". */
+const RESULT = '[data-floe="Evolution"]:has([data-outcome]:not([data-outcome="running"]))';
 /** Space kept above the card when it is held at the top, px. */
 const CARD_TOP = 16;
 
@@ -51,7 +53,7 @@ export default function ReplayTranscript({
   useLayoutEffect(() => {
     const box = view.current;
     if (!box || taken.current) return;
-    const card = box.querySelector('[data-floe="Evolution"]');
+    const card = box.querySelector(RESULT);
     const bottom = box.scrollHeight - box.clientHeight;
     const cardTop = card
       ? card.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop
