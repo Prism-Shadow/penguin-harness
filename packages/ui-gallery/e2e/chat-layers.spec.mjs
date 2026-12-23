@@ -422,7 +422,9 @@ function readRisingRow() {
   globalThis.holdNextGlide = () => {
     Element.prototype.animate = function (keyframes, timing) {
       const animation = animate.call(this, keyframes, timing);
-      if (this.closest('li[data-sidebar="menu-item"]')) {
+      // The rows' glides and what makes way for them, not a mark that comes or goes in a row.
+      const moves = this.tagName === "LI" || keyframes?.[0]?.offset !== undefined;
+      if (moves && this.closest('li[data-sidebar="menu-item"]')) {
         animation.pause();
         // Once all of them have started, and before anything else in the list moves.
         if (held.push(animation) === 1) queueMicrotask(read);
@@ -456,7 +458,9 @@ for (const ground of ["its own colour", "a wallpaper", "the window's material"])
       globalThis.holdNextGlide();
     }, ground === "the window's material");
     await composer.press("Enter");
-    const seen = await (await page.waitForFunction(() => globalThis.seen)).jsonValue();
+    // It rises when its answer has ended, which streams for about ten seconds.
+    const risen = page.waitForFunction(() => globalThis.seen, null, { timeout: 40_000 });
+    const seen = await (await risen).jsonValue();
     expect(seen.passed).toBeGreaterThan(3);
     expect(seen.through).toEqual([]);
     // The open conversation keeps its fill, and the rising row lays no ground of its own.
