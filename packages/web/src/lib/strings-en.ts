@@ -3351,6 +3351,8 @@ export const en: Strings = {
     oauthCodeRequired: "Paste the code the authorization page shows.",
     oauthTimedOut: "The authorization never came back. Enter the code by hand, or start again.",
     oauthRetry: "Start again",
+    /** The key has arrived and only its saving failed: this saves it again. */
+    oauthSaveAgain: "Try again",
     oauthErrors: {
       invalid_request: "The authorization request was rejected. Start again.",
       code_rejected:
