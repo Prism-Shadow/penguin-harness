@@ -2400,8 +2400,9 @@
   }
 
   /* MARK: Skeleton */
+  /* In light the ink at 7%, not `muted`: that fill lies too close to a grey page to be seen. */
   .pk-skeleton {
-    @apply bg-muted rounded-md;
+    @apply rounded-md bg-foreground/7 dark:bg-muted;
   }
 
   /* MARK: Slider */
