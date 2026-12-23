@@ -310,6 +310,22 @@ test("a page's search and buttons share one line in a panel with room for them, 
     });
   await expect.poll(async () => new Set(await lines(catalog))).toEqual(new Set([0]));
 
+  // A panel that gets narrower changes its header once: from one line to all of it under the title.
+  const heights = [];
+  for (let width = 1440; width >= 900; width -= 6) {
+    await page.setViewportSize({ width, height: 900 });
+    heights.push(
+      await catalog.locator('[data-slot="page-header"]').evaluate(
+        (header) =>
+          new Promise((done) => {
+            requestAnimationFrame(() => requestAnimationFrame(() => done(header.offsetHeight)));
+          }),
+      ),
+    );
+  }
+  expect(heights.filter((height, i) => i > 0 && height !== heights[i - 1])).toHaveLength(1);
+  await page.setViewportSize({ width: 1440, height: 900 });
+
   // Models has the most buttons of all headers with a search.
   await catalog.locator('li[data-app="system_agent/models"] > button').first().click();
   const models = page.locator('[data-workspace-page="app:system_agent/models"]');

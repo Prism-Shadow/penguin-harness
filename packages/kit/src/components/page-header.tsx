@@ -258,10 +258,12 @@ function listActions(children: React.ReactNode, rank: Rank = "action"): Action[]
   })
 }
 
-/** The least a title is cut to, and the least and the full width of a field, in rem. */
+/** The least a title is cut to, and on a bar the least and the most a field keeps, in rem. */
 const TITLE_ROOM = 10
 const FIELD_ROOM = 9
 const FIELD_WIDTH = 12
+/** The full width of a field in the page (`.pk-page-header-actions`): a line is broken by it. */
+const FIELD_FULL = 14
 /** What a title with a line under it asks for (`.pk-page-header-content`), in rem. */
 const DESCRIBED = 15
 const FIELD =
@@ -356,6 +358,8 @@ function PageHeaderActions({ className, children, ref, ...props }: React.Compone
   const seen = React.useRef(new Map<string, Seen>()).current
   /** The text size, the room between two actions, and what the title and the rest of the line take. */
   const line = React.useRef({ rem: 0, gap: 0, beside: 0 })
+  /** The header's width as its observer gave it, with the parts of a pixel `clientWidth` leaves out. */
+  const given = React.useRef(0)
   const watched = React.useRef(new Set<Element>()).current
   const observer = React.useRef<ResizeObserver>(null)
   const box = React.useRef<HTMLDivElement>(null)
@@ -374,7 +378,7 @@ function PageHeaderActions({ className, children, ref, ...props }: React.Compone
     for (const el of row.querySelectorAll<HTMLElement>(":scope > [data-action]")) {
       const key = el.dataset.action!
       const field = el.querySelector<HTMLElement>(FIELD)
-      const kept = !field ? 0 : inBar ? fieldRoom(field, rem) : FIELD_WIDTH * rem
+      const kept = !field ? 0 : inBar ? fieldRoom(field, rem) : FIELD_FULL * rem
       if (kept && inBar) field!.style.minWidth = `${kept}px`
       const own = field ? [] : boxesIn(el)
       boxes.push(...own)
@@ -452,7 +456,7 @@ function PageHeaderActions({ className, children, ref, ...props }: React.Compone
 
   React.useLayoutEffect(() => {
     read()
-    const width = headerOf()?.clientWidth
+    const width = given.current || headerOf()?.clientWidth
     if (!width) return
     const next = fitTo(width)
     const onRow = (key: string) => box.current!.querySelector(`:scope > [data-action="${CSS.escape(key)}"]`)
@@ -482,15 +486,20 @@ function PageHeaderActions({ className, children, ref, ...props }: React.Compone
       const at = entries.find((entry) => entry.target === header)
       // A button may say less in the same frame, as a switch does that knows the page's width.
       const own = entries.some((entry) => entry !== at)
-      changed(at ? at.contentRect.width : header.clientWidth, own)
+      if (at) given.current = at.contentRect.width
+      changed(given.current || header.clientWidth, own)
     })
     observer.current = resize
     resize.observe(header)
     for (const el of watched) resize.observe(el)
-    fits.set(header, () => changed(header.clientWidth, true))
+    fits.set(header, () => {
+      given.current = header.clientWidth
+      changed(given.current, true)
+    })
     document.fonts?.addEventListener("loadingdone", anew)
     return () => {
       resize.disconnect()
+      given.current = 0
       observer.current = null
       fits.delete(header)
       document.fonts?.removeEventListener("loadingdone", anew)

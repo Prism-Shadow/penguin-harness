@@ -672,7 +672,8 @@ function TasksHeader({
           {/* On a narrow page the figure columns fold into each row, and their sortable heads with
             them: the sort is chosen here instead. */}
           {stacked && (
-            <div className="flex min-w-0 items-center gap-1">
+            // Under the title it gives some of its width before the row takes a second line.
+            <div className="flex min-w-0 items-center gap-1 in-data-wrapped:max-w-fit in-data-wrapped:grow in-data-wrapped:basis-24">
               <Select
                 items={sortKeys}
                 value={sort.key}

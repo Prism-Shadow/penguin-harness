@@ -492,10 +492,10 @@ export function FinancePage() {
           // Where the header is short of room the option shows its month alone; the full wording
           // stays its name.
           <SegmentedItem key={option.value} value={option.value} aria-label={option.label}>
-            <span aria-hidden className="@md/page-frame:hidden">
+            <span aria-hidden className="@lg/page-frame:hidden">
               {option.value}
             </span>
-            <span aria-hidden className="@max-md/page-frame:hidden">
+            <span aria-hidden className="@max-lg/page-frame:hidden">
               {option.label}
             </span>
           </SegmentedItem>

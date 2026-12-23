@@ -318,9 +318,9 @@ describe("PageHeaderActions in the page", () => {
   })
 
   it("gives a search a line of its own before a button leaves the header", () => {
-    at(702, true)
+    at(730, true)
     expect(wrapped()).toBe(false)
-    turned(690)
+    turned(720)
     expect(wrapped()).toBe(true)
     turned(402)
     expect(shown()).toEqual(ALL)
@@ -370,6 +370,15 @@ describe("PageHeaderActions in the page", () => {
     const button = actions().querySelector("button")!
     act(() => Sizes.changed([document.querySelector("header")!, 342], [button, 85]))
     expect(shown()).toEqual(ALL)
+  })
+
+  it("keeps its shape when it is drawn again on the pixel where the shape changes", () => {
+    at(401)
+    // The browser gives the observer parts of a pixel, and `clientWidth` without them.
+    act(() => Sizes.changed([document.querySelector("header")!, 400.6]))
+    expect(shown()).toEqual(["Sort", "Import", "More actions", "Create"])
+    draw(page(false))
+    expect(shown()).toEqual(["Sort", "Import", "More actions", "Create"])
   })
 
   it("measures again when the words of a button in the menu change", () => {

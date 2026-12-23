@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-23
 - **Type:** fix
-- **Scope:** `packages/kit`, `packages/web`, `library/agent`, `library/model`, `plugins/task-manager`
+- **Scope:** `packages/kit`, `packages/web`, `library/agent`, `library/model`, `library/organization`, `plugins/task-manager`
 
 [中文版](2026-12-23-header-keeps-what-fits.zh.md)
 
