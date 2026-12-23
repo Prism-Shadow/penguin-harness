@@ -47,8 +47,8 @@ export function useMainSidebarSettledRows(scope: ReturnType<typeof useMainSideba
   );
 
   const hand = useRef<ListHand | null>(null);
-  /** Lets go of the place the list keeps for a second click (sticky-heads.tsx). */
-  const letGoRef = useRef<HeldPlace["letGo"] | null>(null);
+  /** The place the list keeps while it changes (sticky-heads.tsx). */
+  const heldRef = useRef<HeldPlace | null>(null);
   /** Whether the list is waiting for rows it asked for (main-sidebar-fetch-scope.tsx). */
   const askedRef = useRef(false);
   /** The conversations the reader archived, deleted or brought back here. */
@@ -60,7 +60,7 @@ export function useMainSidebarSettledRows(scope: ReturnType<typeof useMainSideba
   useEffect(() => {
     if (rootRef.current === null) return;
     const watched = watchHand(rootRef.current, () => {
-      letGoRef.current?.(() => !watched.on);
+      heldRef.current?.letGo(() => !watched.on);
       // Nothing to catch up with, nothing to render.
       if (behind.current) catchUp();
     });
@@ -99,5 +99,5 @@ export function useMainSidebarSettledRows(scope: ReturnType<typeof useMainSideba
   });
 
   const placeOf = (s: SessionInfo) => places.get(s.sessionId) ?? s.lastActiveAt;
-  return { ...scope, ...list, ...current, placeOf, askedRef, mineRef, letGoRef };
+  return { ...scope, ...list, ...current, placeOf, askedRef, mineRef, heldRef };
 }

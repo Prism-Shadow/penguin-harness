@@ -31,7 +31,7 @@
  *   has the keyboard. Pressed with a key, the row keeps it.
  * - The box of the page that was left gives the keyboard up. A field outside the pages, a dialog
  *   and a conversation that is on screen already keep it, and so does everything where the primary
- *   pointer is a finger.
+ *   pointer is a finger. A menu keeps it while it is open, and not while it fades out.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Activity, createElement as h, useRef, useState } from "react";
@@ -385,6 +385,20 @@ describe("typing on for a conversation that was asked for", () => {
     inDialog.focus();
     holdWords(SESSION);
     expect(document.activeElement).toBe(inDialog);
+    dialog.remove();
+    const menu = document.body.appendChild(document.createElement("div"));
+    menu.setAttribute("role", "menu");
+    menu.dataset.slot = "dropdown-menu-content";
+    menu.dataset.open = "";
+    const entry = menu.appendChild(document.createElement("button"));
+    entry.focus();
+    holdWords(SESSION);
+    expect(document.activeElement).toBe(entry);
+    delete menu.dataset.open;
+    menu.dataset.closed = "";
+    holdWords(SESSION);
+    expect(document.activeElement).toBe(standIn());
+    standIn()!.remove();
     const here = pagesBox(SESSION, true);
     holdWords(SESSION);
     expect(document.activeElement).toBe(here);

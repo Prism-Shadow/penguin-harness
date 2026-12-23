@@ -9,6 +9,7 @@
  */
 import { useCallback, useContext, useSyncExternalStore } from "react";
 import { holdWords } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
+import { kitMenuOpen } from "./kit-layers";
 import { PageIdentity } from "./page-focus";
 import { pageSessionId, type OpenPage, type PageLayout } from "./page-layout";
 
@@ -57,7 +58,10 @@ export const addressIsAhead = () => ahead !== null;
 /** Has what is typed from now on held for the conversation that is on its way, if one is. */
 export function holdWhatIsTyped(): void {
   const session = sessionOnItsWay();
-  if (session && !afterDelete) holdWords(session);
+  if (!session || afterDelete) return;
+  holdWords(session);
+  // An entry of a menu that leads there closes the menu in the same step, but only after this.
+  if (kitMenuOpen()) setTimeout(() => !kitMenuOpen() && holdWhatIsTyped());
 }
 
 /** The conversation that is on its way to the screen: undefined when nothing is. */

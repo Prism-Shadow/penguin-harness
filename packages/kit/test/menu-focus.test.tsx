@@ -63,7 +63,10 @@ const key = (init: KeyboardEventInit) =>
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 })
-afterEach(() => cleanup())
+afterEach(() => {
+  vi.restoreAllMocks()
+  return cleanup()
+})
 
 describe.each(Object.entries(KINDS))("focus around a %s", (_name, kit) => {
   beforeEach(async () => {
@@ -157,6 +160,8 @@ describe.each(Object.entries(KINDS))("focus around a %s", (_name, kit) => {
     const first = menu()!
     first.getAnimations = () => [{ finished: new Promise(() => {}) } as unknown as Animation]
     await fire(first, key({ key: "c", code: "KeyC" }))
+    // The menu takes the focus in the next frame, which does not come here.
+    vi.spyOn(globalThis, "requestAnimationFrame").mockReturnValue(0)
     await fire(by("second"), mouse(kit.open.type, kit.open.button))
     expect(first.isConnected).toBe(true)
     // It has no focus yet: that is still in the message box, or in the menu that fades out.

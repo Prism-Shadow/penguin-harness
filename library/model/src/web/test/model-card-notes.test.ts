@@ -69,5 +69,7 @@ it("a word with a hover note lies over the card's title, and a press on it opens
     expect(title.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await click(el);
     expect(onOpen, el.textContent!).toHaveBeenCalledTimes(1);
+    expect(document.activeElement, el.textContent!).toBe(title);
+    (title as HTMLElement).blur();
   }
 });

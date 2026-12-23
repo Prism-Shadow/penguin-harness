@@ -11,6 +11,8 @@
  * - Given a session that has not run (no API or tool time yet), Elapsed is the bare time.
  * - The token breakdown names cached input, uncached input and output, each with its Tokens and
  *   its share of the total they make up.
+ * - In the bar the elapsed time has one width up to ten minutes, and one more for each digit its
+ *   minutes gain; in the card it is the bare text.
  */
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -125,6 +127,20 @@ describe("the details card's statistics", () => {
     expect(rowText(elapsed!)).toBe(`${S.chat.statElapsed} 440m56s`);
     expect(hintsIn(elapsed!)).toEqual([]);
   });
+});
+
+it("keeps the elapsed time's place in the bar while it ticks", () => {
+  const width = (minutes: number, seconds: number) => {
+    const source = ranSession({ llmMs: 0, toolMs: 0 });
+    source.stats.sessionElapsedMs = (minutes * 60 + seconds) * 1000;
+    const html = renderToStaticMarkup(createElement(SessionElapsed, { ...source, room: true }));
+    return /min-width:([\d.]+)ch/.exec(html)?.[1];
+  };
+  expect([width(0, 0.4), width(0, 58), width(9, 59)]).toEqual(["5.4", "5.4", "5.4"]);
+  expect([width(10, 9), width(99, 59)]).toEqual(["6.4", "6.4"]);
+  expect(width(440, 56)).toBe("7.4");
+  const inCard = createElement(SessionElapsed, ranSession({ llmMs: 0, toolMs: 0 }));
+  expect(renderToStaticMarkup(inCard)).toBe("440m56s");
 });
 
 describe("the token breakdown", () => {
