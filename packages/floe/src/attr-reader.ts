@@ -47,6 +47,17 @@ function templateOf(text: string): FloeExpr | null {
   return { op: "template", parts: [...parts, text.slice(from)] };
 }
 
+/**
+ * A text may be written once per language, `label={{en: "Undo", zh: "撤销"}}`, by a script that knows
+ * both: the reader's own is taken, or the one there is. Any other value is left as it is.
+ */
+function inLang(value: FloeValue | undefined, lang: FloeLang): FloeValue | undefined {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return value;
+  const texts = value as Readonly<Record<string, FloeValue>>;
+  const text = texts[lang] ?? texts.en ?? texts.zh;
+  return typeof text === "string" ? text : value;
+}
+
 export class AttrReader {
   readonly issues: FloeIssue[] = [];
   private readonly used = new Set<string>();
@@ -93,7 +104,7 @@ export class AttrReader {
 
   /** `{ [key]: text }`, or `{}` when it was not written or is empty. */
   text<Key extends string>(key: Key, ...names: string[]): { [K in Key]?: string } {
-    const value = this.value(...names);
+    const value = inLang(this.value(...names), this.lang);
     if (value === undefined || value === null) return {};
     if (typeof value === "object") {
       this.problem("bad_value", `\`${names[0]}\` takes text`);
