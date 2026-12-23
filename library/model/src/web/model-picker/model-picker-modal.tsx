@@ -149,7 +149,7 @@ function firstFocus(popup: "sheet-content" | "dialog-content"): HTMLElement | tr
   // The empty state has no search box: its button is the first thing there is.
   return (
     document.querySelector<HTMLElement>(
-      touch ? `[data-slot="${popup}"]` : `[data-slot="${popup}"] [role="combobox"]`,
+      touch ? `[data-slot="${popup}"]` : `[data-slot="${popup}"] input`,
     ) ?? true
   );
 }

@@ -54,9 +54,6 @@ import {
 import { MARK_TILE, PickerList, type PickerListHandle } from "./model-picker-list";
 import { ROW, type ModelPicker, type ModelPickerOptions } from "./use-model-picker";
 
-/** The left side's ground, one step darker than the list, and the chosen entry lighter than it. */
-const GROUND = "bg-[color-mix(in_oklab,var(--popover),light-dark(#0000000f,#00000038))]";
-
 export interface ModelPickerPanelProps
   extends Omit<ModelPickerOptions, "projectId" | "purpose" | "models"> {
   picker: ModelPicker;
@@ -277,8 +274,7 @@ export function ModelPickerPanel({
             aria-orientation={sheet ? "horizontal" : "vertical"}
             onKeyDown={onRailKey}
             className={cn(
-              GROUND,
-              "flex p-1.5 [--scroll-fade-size:--spacing(6)]",
+              "flex bg-sidebar p-1.5 [--scroll-fade-size:--spacing(6)]",
               sheet
                 ? "no-scrollbar gap-1 overflow-x-auto overscroll-x-contain border-b scroll-fade-x"
                 : "no-scrollbar min-h-0 flex-col gap-px overflow-y-auto overscroll-contain border-e scroll-fade-y",
@@ -340,13 +336,13 @@ export function ModelPickerPanel({
         ) : null}
         {!solo && !sheet && (manage || foot) ? (
           <Fragment>
-            <div className={cn(GROUND, "flex items-center border-e border-t px-1.5")}>
+            <div className={"flex items-center border-e border-t bg-sidebar px-1.5"}>
               {manage && (
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={() => openModels()}
-                  className="w-full justify-start gap-2.5 px-2.5 text-muted-foreground"
+                  className="w-full justify-start gap-2.5 px-2.5 text-muted-foreground hover:bg-sidebar-accent/30"
                 >
                   {manageWord}
                 </Button>
@@ -398,7 +394,10 @@ function RailEntry({
       className={cn(
         "h-auto min-h-8 shrink-0 justify-start rounded-md px-2.5 text-start font-normal",
         sheet ? "gap-1.5" : "w-full gap-2.5 whitespace-normal",
-        chosen && "bg-popover font-medium shadow-[0_0_0_1px_var(--edge-soft)] hover:bg-popover",
+        // Lit on a darker ground, as the sidebar's current row is.
+        chosen
+          ? "bg-sidebar-accent font-medium shadow-[inset_0_0_0_1px_var(--edge-soft)] hover:bg-sidebar-accent"
+          : "hover:bg-sidebar-accent/30",
         count === 0 && "text-muted-foreground",
       )}
     >
