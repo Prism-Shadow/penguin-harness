@@ -469,7 +469,7 @@ describe("a machine's card", () => {
     const onClick = element.props.onClick as (event: never) => void;
     onClick(clickOn(rootLine, box));
     onClick(clickOn(box, box));
-    expect(main).toBe(buttons.get("settings"));
+    expect(main.props.onClick).toBe(buttons.get("settings")!.props.onClick);
     (main.props.onClick as () => void)();
     expect(props.onOpen).toHaveBeenCalledTimes(3);
   });
@@ -579,7 +579,14 @@ describe("a machine's card", () => {
 
   it("this server's own card starts a conversation here, opens its dialog, and cannot be deleted", () => {
     const { buttons, props } = card(here);
-    expect([...buttons.keys()]).toEqual(["use", "settings"]);
+    expect([...buttons.keys()]).toEqual([
+      "use",
+      "settings",
+      // Its menu, without a Delete.
+      "use-machine",
+      "machine-settings",
+      "copy-root",
+    ]);
     expect(buttons.get("use")!.props.disabled).toBe(false);
     (buttons.get("use")!.props.onClick as () => void)();
     expect(props.onUse).toHaveBeenCalledOnce();
