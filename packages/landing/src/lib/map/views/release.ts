@@ -93,7 +93,7 @@ export const RUNS: Run[] = [
       card(2, 1, "rules/release/desktop"),
       card(3, 1, "rules/release/page"),
       card(3, 2, "rules/release/npm"),
-      card(4, 1, "rules/release/mirror", "rules/release/docker"),
+      card(4, 1, "rules/release/mirror", "rules/release/docker", "release:own-plugins"),
       card(5, 1, "release:update", "engine/update"),
     ],
     needs: [
@@ -104,6 +104,7 @@ export const RUNS: Run[] = [
       ["release:native", "rules/release/npm"],
       ["rules/release/page", "rules/release/mirror"],
       ["rules/release/page", "rules/release/docker"],
+      ["rules/release/page", "release:own-plugins"],
       ["rules/release/mirror", "release:update"],
     ],
   },
@@ -189,6 +190,22 @@ const ITEMS: ViewData["items"] = {
       at(".github/workflows/agent-state-gix.yml", "内置的版本记录", "The built-in version history"),
     ],
     places: ["libraries/terminal", "extensions/plugins/agent-state-gix"],
+  },
+  "own-plugins": {
+    title: t("单独编号的插件", "Plugins with own numbers"),
+    line: t(
+      "自动：把发布页上的同一份插件包发到 npm。",
+      "Automatic: sends npm the very packages on the release page.",
+    ),
+    more: t(
+      "大多数内置插件跟随发行版的版本号，和 CLI 一起发到 npm。自带版本号的插件在这一步单独发出，已发布的版本自动跳过。",
+      "Most built-in plugins carry the release's number and reach npm together with the CLI. Those with a number of their own go out here; a version already published is skipped.",
+    ),
+    code: [
+      at("scripts/pack-own-plugins.mjs", "打包这些插件", "Packs them"),
+      at(".github/workflows/release.yml", "发布流程", "The release workflow"),
+    ],
+    places: ["rules/release/npm", "rules/versions/plugins"],
   },
   update: {
     title: t("应用里更新", "Update in the app"),
