@@ -97,6 +97,12 @@ const DIALOGS = {
   "New workspace": (page) => sidebar(page).getByRole("button", { name: "New workspace" }).click(),
 };
 const DIALOG = '[role="dialog"], [role="alertdialog"]';
+DIALOGS["Delete, by keys,"] = async (page) => {
+  await more(page).press("Enter");
+  await page.getByRole("menuitem", { name: /^Delete/ }).press("Enter");
+};
+DIALOGS["New workspace, by a key,"] = (page) =>
+  sidebar(page).getByRole("button", { name: "New workspace" }).press("Enter");
 for (const [name, open] of Object.entries(DIALOGS))
   test(`${name} opened from the sidebar closes on Back and does nothing`, async ({ page }) => {
     await apps(page);

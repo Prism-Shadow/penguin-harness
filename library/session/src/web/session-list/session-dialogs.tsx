@@ -68,7 +68,7 @@ export function RenameSessionDialog(props: {
   const { open, onClosed, session, busy, error, onRename, onEdit, onClose } = props;
   const form = useFormDraft(session.title ?? "");
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
-  useCloseOutsidePages(open && !busy && !form.dirty, onClose);
+  const finalFocus = useCloseOutsidePages(open && !busy && !form.dirty, onClose);
   const blank = !form.draft.trim();
   return (
     <Dialog
@@ -80,7 +80,7 @@ export function RenameSessionDialog(props: {
         if (!next) onClosed();
       }}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md" finalFocus={finalFocus}>
         <DialogHeader>
           <DialogTitle>{S.chat.renameSession}</DialogTitle>
         </DialogHeader>
@@ -147,7 +147,7 @@ export function ConfirmDelete({
 }) {
   const shown = useRef("");
   if (body !== null) shown.current = body;
-  useCloseOutsidePages(open && !busy, onClose);
+  const finalFocus = useCloseOutsidePages(open && !busy, onClose);
   return (
     <AlertDialog
       open={open}
@@ -158,7 +158,7 @@ export function ConfirmDelete({
         if (!next) onClosed?.();
       }}
     >
-      <AlertDialogContent>
+      <AlertDialogContent finalFocus={finalFocus}>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
           <AlertDialogDescription>{shown.current}</AlertDialogDescription>

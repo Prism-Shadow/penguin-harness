@@ -63,10 +63,26 @@ export function useAskingPage(close: () => void): [PageOverlays | null, (page?: 
  * For a dialog the window itself asks in (one opened from the sidebar): it closes as a page is left,
  * whichever, since it would stand over the next one. `isOpen` says no while it has words that are not
  * saved, or a request out. In a page the dialog stays with that page, and this does nothing.
+ *
+ * Returns the `finalFocus` for the dialog's content: once it closed this way the row it was opened from
+ * doesn't get the focus back, which the next page has.
  */
-export function useCloseOutsidePages(isOpen: boolean, close: () => void): void {
+export function useCloseOutsidePages(isOpen: boolean, close: () => void): false | undefined {
   const inPage = useContext(PageIdentity) !== undefined;
-  useCloseWithPage(() => !inPage && isOpen, close);
+  const [left, setLeft] = useState(false);
+  const [was, setWas] = useState(isOpen);
+  if (was !== isOpen) {
+    setWas(isOpen);
+    if (isOpen) setLeft(false);
+  }
+  useCloseWithPage(
+    () => !inPage && isOpen,
+    () => {
+      setLeft(true);
+      close();
+    },
+  );
+  return left ? false : undefined;
 }
 
 /**

@@ -36,7 +36,7 @@ function RenameWorkspaceDialog(props: {
   const { open, onClosed, path, initialAlias, onRename, onClose } = props;
   const form = useFormDraft(initialAlias);
   const requestClose = useGuardedClose(onClose, form.scope);
-  useCloseOutsidePages(open && !form.dirty, onClose);
+  const finalFocus = useCloseOutsidePages(open && !form.dirty, onClose);
   return (
     <Dialog
       open={open}
@@ -47,7 +47,7 @@ function RenameWorkspaceDialog(props: {
         if (!next) onClosed();
       }}
     >
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md" finalFocus={finalFocus}>
         <DialogHeader>
           <DialogTitle>{S.chat.renameWorkspace}</DialogTitle>
         </DialogHeader>
