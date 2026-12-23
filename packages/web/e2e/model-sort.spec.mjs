@@ -79,15 +79,16 @@ test("models: a group's gear sorts its models and still opens its settings", asy
   await expect(gear).toBeVisible();
   expect((await cards(section)).map((card) => card.name)).toEqual(byName);
   expect(await cards(tokenDance)).toEqual(tokenDanceByPrice);
-  await gear.click();
+  await gear.press("Enter");
   await expect(byNameItem).toHaveAttribute("aria-checked", "true");
   await expect(priceAsc).toHaveAttribute("aria-checked", "false");
 
-  // Escape closes onto the gear; Group settings… opens the dialog as the gear used to.
+  // Opened with a key, the menu closes onto the gear, and so does what it opens (window-focus.spec
+  // has the mouse). Group settings… opens the dialog as the gear used to.
   await page.keyboard.press("Escape");
   await expect(menu).toBeHidden();
   await expect(gear).toBeFocused();
-  await gear.click();
+  await gear.press("Enter");
   await menu.getByRole("menuitem", { name: "Group settings…" }).click();
   const dialog = page.getByRole("dialog", { name: "OpenRouter group settings" });
   await expect(dialog).toBeVisible();
