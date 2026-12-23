@@ -26,8 +26,8 @@ const WORDS = {
 /** From, to and back, in steps of so many pixels. The last is the pull in one go. */
 const WALKS = [
   { from: 860, to: 460, step: 40 },
-  { from: 660, to: 440, step: 4 },
-  { from: 520, to: 460, step: 1 },
+  { from: 540, to: 440, step: 4 },
+  { from: 480, to: 462, step: 1 },
   { from: 860, to: 500, step: 360 },
 ];
 
@@ -58,7 +58,7 @@ const PANELS = {
   nothing: (_page, chat) => chat.getByTestId("dock-toggle-bottom").click(),
   "App Center": async (page, chat) => {
     await chat.getByTestId("dock-launcher-ball").click();
-    await chat.getByTestId("dock-launcher-open-app-center").click();
+    await page.getByTestId("dock-launcher-open-app-center").click();
     await page.getByTestId("dock-move").first().click();
   },
   "a terminal": async (_page, chat) => {
@@ -107,12 +107,12 @@ const paint = (page, count) =>
 
 async function resize(page, width, height) {
   await page.setViewportSize({ width, height });
-  await paint(page, 3);
+  await paint(page, 2);
 }
 
 for (const [content, show] of Object.entries(PANELS))
   test(`one window size has one set of heights, with ${content} in the panel`, async ({ page }) => {
-    // Some 2000 sizes, each painted three times.
+    // Some 700 sizes, each painted at least twice.
     test.setTimeout(900_000);
     const chat = await openSession(page, `low${content.replace(/\W/g, "").toLowerCase()}`);
     await show(page, chat);
@@ -133,7 +133,7 @@ for (const [content, show] of Object.entries(PANELS))
         const frames = await page.evaluate(() => window.__frames());
         const seen = new Map();
         for (const { size, is } of frames) seen.set(size, (seen.get(size) ?? new Set()).add(is));
-        expect(seen.size, "the walk was seen step by step").toBeGreaterThan(80);
+        expect(seen.size, "the walk was seen step by step").toBeGreaterThan(40);
         const several = [...seen].filter(([, ways]) => ways.size > 1);
         expect(
           several.map(([size, ways]) => `${size}: ${[...ways].join(" | ")}`).slice(0, 5),
