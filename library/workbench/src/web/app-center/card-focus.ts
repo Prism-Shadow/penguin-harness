@@ -9,7 +9,11 @@
  * focus by then keeps it: another card a person has gone to, or the dialog that a menu's entry
  * opened. An Undo is an action like the others: when it takes away the card that has the focus, the
  * focus goes to what it brought back (`back`).
+ *
+ * All of it is for the keyboard. With the mouse in hand nothing has the focus after it: a Space
+ * would open the card, and a letter typed then searches.
  */
+import { mouseInHand } from "@prismshadow/penguin-kit";
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 
 /** A card of the page: an app's (in the grid, a group or a copy of it) or a group's. */
@@ -60,6 +64,7 @@ export function useCardFocus() {
     if (waiting.current === null || waiting.current.card?.isConnected) return null;
     const { to } = waiting.current;
     waiting.current = null;
+    if (mouseInHand()) return null;
     for (const card of to) {
       const found = stillThere(card);
       if (found !== null) return found;
@@ -73,7 +78,7 @@ export function useCardFocus() {
     else if (at?.matches(CARD)) waiting.current = null;
   });
   /** For the page's menus and dialogs: where the focus goes as one leaves the page. */
-  const finalFocus = useCallback(() => lost() && (next() ?? true), [next]);
+  const finalFocus = useCallback(() => lost() && (next() ?? !mouseInHand()), [next]);
   const follow = useCallback((card: HTMLElement | null, ...to: CardRef[]) => {
     waiting.current = card && { card, to };
   }, []);
