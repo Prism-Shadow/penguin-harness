@@ -5321,6 +5321,29 @@ Example: Optimize the current app's interface so complete beginners with no tech
     approvalPolicyReason: ["Confirmation required by command-policy rule ", ""] as [string, string],
     approvalPolicyReasonHint:
       "This rule of the Project's command policy asks a person every time, whatever the approval mode. Change it on the security page of the Project settings.",
+    /** Over the buttons of the approval card: a path leads out of the Session's workspace, and where to. */
+    approvalOutside: (path: string) => `Outside the workspace: ${path}`,
+    /** The same for a path that has come to lead there since the person allowed the call. */
+    approvalMoved: (path: string) =>
+      `Asked again: this path now leads outside the workspace, to ${path}`,
+    /** Arguments the call names more than once, `names` separated by commas. */
+    approvalRepeated: (names: string) =>
+      `Unusual: given more than once, only the last counts: ${names}`,
+    /** Before the model's own description of a waiting call: its word, not what runs. */
+    approvalSaid: "The agent says:",
+    /** The line over the buttons when characters of the call are drawn as marks. */
+    approvalHidden: (count: number) =>
+      count === 1
+        ? "1 character here would not be seen. It is shown as a mark."
+        : `${count} characters here would not be seen. They are shown as marks.`,
+    approvalStart: "Starts above",
+    approvalNoArguments: "Called without arguments",
+    /** The name of the arguments when they are no JSON object, shown as they were sent. */
+    approvalRaw: "arguments, as sent",
+    approvalEmpty: "empty",
+    /** Under a text that runs on below its box: how many rows are not in sight. */
+    linesBelow: (rows: number) => `${rows} more ${rows === 1 ? "line" : "lines"} below`,
+    showWhole: "Show all",
     /** What was decided about a tool call, and by whom where that is known. */
     approved: "Approved",
     approvedByYou: "Approved by you",
