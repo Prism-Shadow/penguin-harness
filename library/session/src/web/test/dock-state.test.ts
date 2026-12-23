@@ -1226,6 +1226,42 @@ describe("a right dock with no room beside the sidebar", () => {
     expect(stored(owner)).toBe(true);
   });
 
+  it("waits for the room of both as a window with one dock gets wide enough for two", async () => {
+    let change = (_event: { matches: boolean }) => {};
+    const query = {
+      matches: true,
+      addEventListener: (_type: string, listener: typeof change) => (change = listener),
+    };
+    vi.stubGlobal("window", Object.assign(new EventTarget(), { matchMedia: () => query }));
+    vi.resetModules();
+    const fresh = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
+    const { rightDockCrowdsChat } =
+      await import("@prismshadow/penguin-library-session/web/dock/use-panel-width");
+    // The least that both take beside the sidebar.
+    const least = 480 + 320 + 6;
+    let host = least - 1;
+    const endFresh = fresh.keepDockBack(() => ({
+      folds: rightDockCrowdsChat(host),
+      fits: !rightDockCrowdsChat(host, true),
+    }));
+    fresh.setDockScope("wider");
+    fresh.openPanel("memory", "right");
+    expect(fresh.mergedDockOpen()).toBe(true);
+    // A sidebar that is away already stays away; one that is there does not go.
+    expect([rightDockCrowdsChat(host, true), rightDockCrowdsChat(host)]).toEqual([true, false]);
+
+    change({ matches: false });
+    const seen = () => [fresh.isDockKeptBack(), fresh.isDockVisible("right")];
+    expect(seen()).toEqual([true, false]);
+    host = least;
+    window.dispatchEvent(new Event("resize"));
+    expect(seen(), "not at the very width it would go at").toEqual([true, false]);
+    host = least + 24;
+    window.dispatchEvent(new Event("resize"));
+    expect(seen()).toEqual([false, true]);
+    endFresh();
+  });
+
   it("is kept back when the app opens it by itself, and a dock on screen stays there", () => {
     dock.setDockScope(`kept-back-offer-${scopeSeq}`);
     dock.offerPanel("agents");

@@ -546,7 +546,7 @@ let atStart = true;
 
 function settleKeptBack(): void {
   keptBack.delete(layout);
-  if (!atStart && sidebarRoom().folds) keptBack.add(layout);
+  if (sidebarRoom().folds) keptBack.add(layout);
 }
 
 /** What is kept back comes once the window has room for both, and not as it gets narrower. */
@@ -777,7 +777,7 @@ function switchScope(target: string, mayHandOver: boolean): void {
   layout = scopes[scope] ?? emptyScope();
   // The incoming arrangement's fullscreen is checked against what it holds now.
   reconcileFullscreen();
-  if (!handedOver) settleKeptBack();
+  if (!handedOver && !atStart) settleKeptBack();
   notify();
 }
 
@@ -827,8 +827,9 @@ if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
     // The surfaces are re-cut at the breakpoint (two docks ↔ one merged view), so the surface
     // that was fullscreen no longer exists as such; the user re-enters on the new one if wanted.
     fullscreenByLayout = new WeakMap();
+    // Two docks again: the right one takes its place beside the page only where the sidebar stays.
+    if (!narrow) settleKeptBack();
     notify();
-    bringIfRoom();
   });
 }
 

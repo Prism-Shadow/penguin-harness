@@ -20,6 +20,8 @@
  * - New chat, which has no header, shows the button while its panel is kept back.
  * - What is kept back stays so while the window gets narrower and wide again, and is so too in the
  *   conversation that takes the place of a deleted one, right after a reload.
+ * - A window dragged narrower and wider with the panel open folds the sidebar once on the way down
+ *   and brings it back once on the way up, and not at all for a width that lasts a moment.
  * - The fold button, and opening and closing the panel by hand, still move the sidebar with a motion.
  * - The list is where it was left when the sidebar comes back.
  */
@@ -406,6 +408,54 @@ test("a panel is not brought by a narrower window, nor by deleting the conversat
     expect(frames.at(-1).on).toBe(panel);
     expect([...new Set(frames.map(width))], "the sidebar").toEqual([width(wide)]);
   }
+});
+
+test("a window being dragged changes the sidebar once each way", async ({ page }) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1440, height: HEIGHT });
+  const { panel } = await setUp(page, "stepdrag");
+  await page.goto(chat(panel));
+  const toggle = pane(page, panel).getByTestId("dock-toggle-right");
+  await toggle.click();
+  const dock = pane(page, panel).locator('[data-testid="dock"][data-open="true"]');
+  await expect(dock).toBeVisible();
+  await page.waitForTimeout(900);
+  const drag = (from, to) =>
+    during(page, async () => {
+      const step = Math.sign(to - from) * 20;
+      for (let width = from; width !== to + step; width += step)
+        await page.setViewportSize({ width, height: HEIGHT });
+    });
+  const [open] = await during(page, async () => {});
+
+  // As the window manager tells it while the edge flies past, and back before the next frame.
+  const moment = await during(page, () =>
+    page.evaluate(() => {
+      const own = Object.getOwnPropertyDescriptor(window, "innerWidth");
+      Object.defineProperty(window, "innerWidth", { configurable: true, get: () => 1080 });
+      dispatchEvent(new Event("resize"));
+      Object.defineProperty(window, "innerWidth", own);
+      dispatchEvent(new Event("resize"));
+    }),
+  );
+  expect(moment.at(-1).motions, "a width that lasts a moment").toBe(0);
+
+  // Past the width where the sidebar has no room, and the one where both docks become one.
+  const down = (await drag(1440, 1000)).at(-1);
+  expect([down.motions, width(down) < width(open)], "narrower").toEqual([1, true]);
+  const up = (await drag(1000, 1440)).at(-1);
+  expect([up.motions, width(up)], "wider").toEqual([1, width(open)]);
+  await expect(dock).toBeVisible();
+
+  // Opened where both docks are one and the sidebar has room, the panel waits for the room of both.
+  await toggle.click();
+  await page.setViewportSize({ width: 1000, height: HEIGHT });
+  await pane(page, panel).getByTestId("dock-toggle-bottom").click();
+  await expect(dock).toBeVisible();
+  await page.waitForTimeout(900);
+  const wider = (await drag(1000, 1440)).at(-1);
+  expect([wider.motions, width(wider)], "from the one dock").toEqual([0, width(open)]);
+  await expect(dock).toBeVisible();
 });
 
 test("New chat says that its panel is kept back", async ({ page }) => {

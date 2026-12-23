@@ -19,7 +19,14 @@ import { backgroundStyle, useBackground } from "../state/background";
  * `SidebarTrigger`: in that row in the desktop window, else at the top of the column (and of the
  * rail). The app's keymap owns its shortcut.
  */
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import type { Location } from "react-router";
 import type { CSSProperties, ReactNode } from "react";
 import { PageWorkspace } from "../lib/page-workspace";
@@ -133,13 +140,16 @@ function expandedSidebarPx(dragged: number | null): number {
   return 20 * rootFontPx();
 }
 
-/** Whether the open right dock would crowd the chat beside the expanded column. */
-function dockCrowdsChat(dragged: number | null): boolean {
+/** Whether the open right dock would crowd the chat beside the expanded column (`crowded`: did). */
+function dockCrowdsChat(dragged: number | null, crowded = false): boolean {
   return (
     pinnedSidebarOnScreen() &&
-    dock.rightDockCrowdsChat(window.innerWidth - expandedSidebarPx(dragged))
+    dock.rightDockCrowdsChat(window.innerWidth - expandedSidebarPx(dragged), crowded)
   );
 }
+
+/** How long a width of the window has to last before the column answers it (ms). */
+const WIDTH_LASTS_MS = 150;
 
 /**
  * One object until the answer flips. `held`: the reader has both open in this conversation.
@@ -153,7 +163,8 @@ interface Crowding {
 
 /**
  * {@link dockCrowdsChat}, re-read on every dock change and window resize. The snapshot is the same
- * object until the answer flips, so the shell re-renders only then.
+ * object until the answer flips, so the shell re-renders only then. What the window's width alone
+ * flips has to last: a window being dragged passes through many.
  */
 function useDockCrowdsChat(dragged: number | null): Crowding {
   const last = useRef({
@@ -162,37 +173,49 @@ function useDockCrowdsChat(dragged: number | null): Crowding {
     atOnce: false,
     instant: dock.instantVersion(),
   });
-  return useSyncExternalStore(
-    (onChange) => {
+  /** What the answer was read from, and whether the width that flips it has lasted. */
+  const from = useRef({ version: -1, dragged, lasted: false });
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      let timer = 0;
+      const resized = () => {
+        const { crowds } = last.current;
+        if (dockCrowdsChat(dragged, crowds) === crowds) {
+          window.clearTimeout(timer);
+          timer = 0;
+        } else
+          timer ||= window.setTimeout(() => {
+            timer = 0;
+            from.current.lasted = true;
+            onChange();
+          }, WIDTH_LASTS_MS);
+      };
       const off = dock.subscribeDock(onChange);
-      window.addEventListener("resize", onChange);
+      window.addEventListener("resize", resized);
       return () => {
         off();
-        window.removeEventListener("resize", onChange);
+        window.clearTimeout(timer);
+        window.removeEventListener("resize", resized);
       };
     },
-    () => {
-      const crowds = dockCrowdsChat(dragged);
-      const held = dock.areBothHeld();
-      const instant = dock.instantVersion();
-      if (crowds !== last.current.crowds || held !== last.current.held)
-        last.current = { crowds, held, atOnce: instant !== last.current.instant, instant };
-      else last.current.instant = instant;
-      return last.current;
-    },
+    [dragged],
   );
+  return useSyncExternalStore(subscribe, () => {
+    const version = dock.dockVersion();
+    const { lasted } = from.current;
+    if (!lasted && version === from.current.version && dragged === from.current.dragged)
+      return last.current;
+    from.current = { version, dragged, lasted: false };
+    const crowds = dockCrowdsChat(dragged, last.current.crowds);
+    const held = dock.areBothHeld();
+    const instant = dock.instantVersion();
+    if (crowds !== last.current.crowds || held !== last.current.held)
+      last.current = { crowds, held, atOnce: instant !== last.current.instant, instant };
+    else last.current.instant = instant;
+    return last.current;
+  });
 }
 
-interface LayoutProps {
-  renderRoute: (location: string | Location) => ReactNode;
-}
-export function AppLayout(props: LayoutProps) {
-  return (
-    <PageWorkspace dock={dock}>
-      <ShellLayout {...props} />
-    </PageWorkspace>
-  );
-}
 /** Whether the router's view transition is photographing the change right now. */
 function viewTransitionPlaying(): boolean {
   try {
@@ -327,7 +350,8 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   // first page after loading comes as it was left, since no column was on screen yet.
   const askRoom = () => {
     const crowds = dockCrowdsChat(sidebarWidth.width);
-    const fits = !crowds && pinnedSidebarOnScreen() && !dock.isNarrow();
+    // Brought back with the same margin, or the next pixel would fold the column for it.
+    const fits = pinnedSidebarOnScreen() && !dockCrowdsChat(sidebarWidth.width, true);
     return { folds: crowds && !shownCollapsed && !dock.areBothHeld(), fits };
   };
   const room = useRef(askRoom);
