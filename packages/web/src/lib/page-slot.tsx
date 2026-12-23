@@ -9,6 +9,7 @@ import {
   type ReactNode,
   type SyntheticEvent,
 } from "react";
+import { PageBar, useIsMobile } from "@prismshadow/penguin-kit";
 import { layer } from "@prismshadow/penguin-ui";
 import {
   DockAppEdge,
@@ -92,6 +93,19 @@ const TAKES_NOTHING = {
   onClickCapture: refuse,
   onFocusCapture: ({ target }: FocusEvent<HTMLElement>) => target.blur(),
 };
+
+/**
+ * A page under the window's top row, with its header on that row (the kit's `PageBar`, placed by
+ * window-chrome.css). On a phone, or `off`, the header stays in the page.
+ */
+export function PageUnderRow({ off = false, children }: { off?: boolean; children: ReactNode }) {
+  const phone = useIsMobile();
+  return (
+    <PageBar disabled={off || phone} data-beside-sidebar="">
+      {children}
+    </PageBar>
+  );
+}
 
 /** Positioned siblings keep their React and iframe instances when they change sides. */
 export function PageSlot({
@@ -215,6 +229,8 @@ export function PageSlot({
   // leaves in front, in its own box: the conversation behind it may be staying.
   if (!shown && !box) style.zIndex = layer("behind");
   if (veiled) style.opacity = 0;
+  // In a dock the page is a panel's content.
+  const content = <PageUnderRow off={docked}>{children}</PageUnderRow>;
   const activate = () => {
     if (page && shown && !focused) workspace.focus(page);
   };
@@ -238,9 +254,9 @@ export function PageSlot({
           <PaneFocus.Provider value={focused}>
             <PageArrival.Provider value={arrival}>
               {keepRunning ? (
-                children
+                content
               ) : (
-                <Activity mode={shown || lingering ? "visible" : "hidden"}>{children}</Activity>
+                <Activity mode={shown || lingering ? "visible" : "hidden"}>{content}</Activity>
               )}
             </PageArrival.Provider>
           </PaneFocus.Provider>

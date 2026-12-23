@@ -46,6 +46,8 @@ export interface ToastItem {
   report?: ErrorReport | (() => ErrorReport);
   /** Leaving: plays the exit animation first, and is removed from the list once it has run. */
   leaving?: boolean;
+  /** Taken back before its time (`withdrawToast`), rather than run out or dismissed. */
+  withdrawn?: boolean;
 }
 
 /**
@@ -87,6 +89,18 @@ function dismiss(id: number): void {
   setTimeout(() => {
     toastStore.setState((s) => ({ items: s.items.filter((i) => i.id !== id) }));
   }, LEAVE_MS);
+}
+
+/**
+ * Takes back a toast whose words no longer hold, because what it asked for is being done: it leaves
+ * now instead of at the end of its time.
+ */
+export function withdrawToast(text: string): void {
+  const said = toastStore.getState().items.filter((i) => i.text === text && !i.leaving);
+  toastStore.setState((s) => ({
+    items: s.items.map((i) => (said.includes(i) ? { ...i, withdrawn: true } : i)),
+  }));
+  for (const item of said) dismiss(item.id);
 }
 
 function push(kind: ToastKind, text: string, report?: ErrorReport | (() => ErrorReport)): void {

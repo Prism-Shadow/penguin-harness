@@ -7,6 +7,7 @@ import {
   PageSlot,
   onceLeft,
   slotDomId,
+  PageUnderRow,
   pageSessionId,
   useRunningAppRecords,
   usePageReloads,
@@ -220,10 +221,17 @@ export function PageArea({
       className={`relative isolate min-h-0 min-w-0 flex-1 overflow-clip outline-none ${HOLDING} ${appDrop.draggingId ? "[&_iframe]:pointer-events-none" : ""}`}
     >
       {!current && (
-        <div key={`${mended}:${location.pathname}`} data-page-route="" className="relative h-full">
-          <ErrorBoundary fallback={(error) => <RescuePanel error={error} />}>
-            <Outlet />
-          </ErrorBoundary>
+        <div
+          key={`${mended}:${location.pathname}`}
+          ref={routeBoxRef}
+          data-page-route=""
+          className="relative h-full"
+        >
+          <PageUnderRow>
+            <ErrorBoundary fallback={(error) => <RescuePanel error={error} />}>
+              <Outlet />
+            </ErrorBoundary>
+          </PageUnderRow>
         </div>
       )}
       {pages.map((page) => (

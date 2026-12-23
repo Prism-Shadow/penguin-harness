@@ -70,3 +70,13 @@ export function useComposerAutoFocus(
     // `arrival` is no value read here: it reruns the effect when the page comes back to the front.
   }, [ref, enabled, arrival]);
 }
+
+/**
+ * Puts the keyboard back in `box` once its message has gone. The send can take a while, and by
+ * then the person may type elsewhere: in a dialog, another field, or the stand-in that holds the
+ * next message for the conversation this one began (type-ahead.ts).
+ */
+export function focusAfterSend(box: HTMLTextAreaElement | null): void {
+  if (hasEscLayers() || kitLayerOpen()) return;
+  if (focusHolder(document.activeElement, document) !== "typing") box?.focus();
+}
