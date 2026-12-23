@@ -69,7 +69,7 @@ async function heldAnswer(page, name) {
   /** Lets the answer go on to its end, with all it was given meanwhile. */
   const finish = async () => {
     await expect(async () => {
-      if (await allow.isVisible()) await allow.click();
+      if (await allow.isVisible()) await allow.click({ timeout: 1_000 });
       await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0, { timeout: 500 });
     }).toPass();
   };
@@ -79,6 +79,12 @@ async function heldAnswer(page, name) {
 async function write(page, text) {
   await page.keyboard.type(text);
   await expect(send(page).filter({ visible: true })).toBeEnabled();
+}
+
+/** The Project's conversations; asked again when the server had just ended the idle connection. */
+async function sessionsOf(page, project) {
+  const path = `${project}/agents/default_agent/sessions`;
+  return (await (await page.request.get(path, { maxRetries: 3 })).json()).sessions;
 }
 
 /** Enter, and again every moment until the box is empty: what a person does after "network error". */
@@ -260,8 +266,7 @@ test("a new chat whose Session was made without an answer goes on in it", async 
   await page.keyboard.press("Enter");
   await page.waitForURL(/\/chat\/session-/);
   await expect(sentMessages(page)).toHaveText("alpha once");
-  const list = await page.request.get(`${project}/agents/default_agent/sessions`);
-  expect((await list.json()).sessions).toHaveLength(1);
+  expect(await sessionsOf(page, project)).toHaveLength(1);
 });
 
 /** What stands in the conversation or waits for its answer, in these words. */
@@ -345,8 +350,7 @@ for (const lost of ["answer", "call"]) {
     // The page goes on by itself once it knows.
     await page.waitForURL(/\/chat\/session-/);
     await expect(sentMessages(page)).toHaveText("alpha once");
-    const list = await page.request.get(`${project}/agents/default_agent/sessions`);
-    const begun = (await list.json()).sessions.filter((session) => session.title);
+    const begun = (await sessionsOf(page, project)).filter((session) => session.title);
     expect(begun).toHaveLength(1);
   });
 }
@@ -372,12 +376,7 @@ test("a first message sent from two windows begins one conversation", async ({ p
   await composer(other).press("Enter");
   await other.waitForURL(page.url());
   await expect(sentMessages(other)).toHaveText("alpha once");
-  await expect
-    .poll(async () => {
-      const list = await page.request.get(`${project}/agents/default_agent/sessions`);
-      return (await list.json()).sessions.length;
-    })
-    .toBe(1);
+  await expect.poll(async () => (await sessionsOf(page, project)).length).toBe(1);
 });
 
 test("a first message that was refused goes into a Session of its own", async ({ page }) => {
@@ -406,6 +405,6 @@ test("a first message that was refused goes into a Session of its own", async ({
   await deleted;
   expect(new Set(made).size).toBe(2);
   await expect(sentMessages(page)).toHaveText("alpha once");
-  const list = await page.request.get(`${project}/agents/default_agent/sessions`);
-  expect((await list.json()).sessions.map((session) => session.sessionId)).toEqual([made[1]]);
+  const kept = await sessionsOf(page, project);
+  expect(kept.map((session) => session.sessionId)).toEqual([made[1]]);
 });
