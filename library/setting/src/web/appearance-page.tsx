@@ -19,6 +19,7 @@ import {
   ColorSwatches,
   InsetGroupLabel,
   Slider,
+  useColorMode,
 } from "@prismshadow/penguin-kit";
 import { toastError } from "@prismshadow/penguin-ui";
 import {
@@ -479,7 +480,7 @@ const Background = memo(BackgroundControls);
 
 /** Each row takes only what it shows and is a `memo`: a choice draws its own row, not the page. */
 export function AppearancePage() {
-  const { dark, theme, appliedTheme, themePackFailed, retryThemePack } = useTheme();
+  const { theme: chosen, appliedTheme, themePackFailed, retryThemePack } = useTheme();
   const { look, set, changed, undo } = useLook();
   const { locale } = useLocale();
   const { user } = useAuth();
@@ -494,15 +495,16 @@ export function AppearancePage() {
     () => themeEntries(list ?? NO_PACKS).filter((entry) => entry.loadable),
     [list],
   );
+  // What the page wears, not what was just chosen: the pictures change inside the window's fade
+  // (lib/theme-cross-fade.ts), not a moment before it.
+  const dark = useColorMode() === "dark";
+  const theme = useMemo(() => shownTheme(appliedTheme.id, packs), [appliedTheme.id, packs]);
   const accent = effectiveAccent(theme, look.accent);
   // While the chosen pack's stylesheet is not in, the row says what shows instead.
   const failedHint =
     themePackFailed === null ? undefined : (
       <p role="alert" className="pt-3 text-sm text-destructive">
-        {S.settings.themePackFailed(
-          themeName(theme, locale),
-          themeName(shownTheme(appliedTheme.id, packs), locale),
-        )}{" "}
+        {S.settings.themePackFailed(themeName(chosen, locale), themeName(theme, locale))}{" "}
         <Button
           variant="link"
           size="xs"
@@ -538,7 +540,7 @@ export function AppearancePage() {
       <InsetGroupLabel className="-mb-4">{S.settings.preview.title}</InsetGroupLabel>
       <Preview
         label={S.settings.preview.describe({
-          theme: themeName(shownTheme(appliedTheme.id, packs), locale),
+          theme: themeName(theme, locale),
           dark,
           accent: S.settings.accentNames[accent] ?? accent,
           size: S.settings.textSizeNames[look.textSize],
