@@ -9,6 +9,8 @@
  *
  * Given one page in each panel, both are drawn, whichever was touched last, and one that closes
  * leaves the other as it was.
+ *
+ * Given a panel at full screen, Escape brings it back to its size.
  */
 import { createElement as h, useSyncExternalStore } from "react";
 import { Route, Routes } from "react-router";
@@ -237,4 +239,32 @@ it.each([
   await run(() => dock.setDockFullscreen(full));
   expect(dock.fullscreenDock()).toBe(full);
   expect([drawnIn(BOARD), drawnIn(CENTER)]).toEqual(["right", center]);
+});
+
+it("leaves a panel's full screen with Escape, once no field holds text", async () => {
+  const escape = async () => {
+    const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    await run(() => void (document.activeElement ?? document.body).dispatchEvent(event));
+    return event.defaultPrevented;
+  };
+  await open();
+  // Not at full screen the key is nobody's here.
+  expect(await escape()).toBe(false);
+
+  await run(() => dock.setDockFullscreen("right"));
+  await run(() => slot(CENTER)!.querySelector<HTMLElement>("li[data-app] > button")!.focus());
+  expect(await escape()).toBe(true);
+  expect(dock.fullscreenDock()).toBeNull();
+  expect(drawnIn(CENTER)).toBe("right");
+
+  await run(() => dock.setDockFullscreen("right"));
+  const composer = document.body.appendChild(document.createElement("textarea"));
+  composer.value = "A question not sent yet";
+  await run(() => composer.focus());
+  await escape();
+  expect(dock.fullscreenDock()).toBe("right");
+  await escape();
+  expect(dock.fullscreenDock()).toBeNull();
+  expect(composer.value).toBe("A question not sent yet");
+  composer.remove();
 });

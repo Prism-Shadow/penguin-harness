@@ -155,6 +155,7 @@ export function rateLines({
  */
 export function closeOnEscape(event: KeyboardEvent<HTMLElement>) {
   if (event.key !== "Escape") return;
+  event.preventDefault();
   const target = event.target;
   if (target instanceof SVGElement || target instanceof HTMLElement) target.blur();
 }

@@ -113,7 +113,7 @@ export function ShortcutRecorder({
               }}
               onBlur={() => update(RECORDER_IDLE)}
               // The trigger would keep Escape for its hint, which is not a layer: it leaves Settings
-              // (settings-escape.ts), as from any other control.
+              // (escape-leaves.ts), as from any other control.
               onKeyDown={(event) => {
                 if (event.key === "Escape") event.preventBaseUIHandler();
               }}

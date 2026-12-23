@@ -3,6 +3,7 @@ import {
   existingDockPanel,
   pageSessionId,
   sessionAppPair,
+  useEscapeLeaves,
   useNarrow,
   usePageWorkspace,
   useProject,
@@ -30,6 +31,7 @@ import {
   dockScopeOf,
   dockVersion,
   frontDockPages,
+  fullscreenDock,
   keepDockPage,
   setDockFullscreen,
   setDockScope,
@@ -114,5 +116,6 @@ export function DockScope() {
     setDockFullscreen(narrow ? "bottom" : (tabHome(dockPageKey(appId)) ?? "right"));
     return () => setDockFullscreen(null);
   }, [appId, location.key, narrow]);
+  useEscapeLeaves(() => setDockFullscreen(null), fullscreenDock() !== null);
   return null;
 }
