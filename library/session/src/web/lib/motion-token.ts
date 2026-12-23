@@ -1,77 +1,41 @@
 /**
  * The kit's motion tokens (DESIGN.md §Motion), read from the live theme for Web Animations:
  * what the transcript animates on nodes whose className React owns, so a re-render mid-motion
- * cannot strip a class.
+ * cannot strip a class. The reading is the kit's own (`timingOf`): the tokens are read once and
+ * kept until the theme, the stylesheets or the reduced-motion preference change, so a commit never
+ * forces a style recalc of the whole document to learn a duration.
  */
+import { prefersReducedMotion, timingOf } from "@prismshadow/penguin-kit";
 
-// The tokens are read once and kept: `getComputedStyle` in a commit forces a style recalc of the
-// whole document, which on a send (a new message, a reordered list) held the main thread for
-// most of a frame budget per read and stalled the glides that had just started. The kept values
-// are dropped whenever they could have changed: the root's attributes (theme pack, colour mode),
-// the stylesheets in the head, or the reduced-motion preference.
-const kept = new Map<string, string>();
-let watching = false;
+const SPRING_TOKEN = /^--(duration|ease)-spring-(.+)$/;
 
-function hasStyleSheetMutation(records: MutationRecord[]): boolean {
-  for (const r of records) {
-    for (const node of r.addedNodes) {
-      if (node instanceof HTMLStyleElement || (node instanceof HTMLLinkElement && node.rel === "stylesheet")) {
-        return true;
-      }
-    }
-    for (const node of r.removedNodes) {
-      if (node instanceof HTMLStyleElement || (node instanceof HTMLLinkElement && node.rel === "stylesheet")) {
-        return true;
-      }
-    }
-  }
-  return false;
+function spring(name: string): KeyframeAnimationOptions | null {
+  const match = SPRING_TOKEN.exec(name);
+  if (match === null || typeof document === "undefined") return null;
+  return timingOf(document.documentElement, match[2]!);
 }
 
-function watch(): void {
-  if (watching || typeof MutationObserver === "undefined") return;
-  watching = true;
-  const drop = () => kept.clear();
-  const rootObserver = new MutationObserver(drop);
-  rootObserver.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["data-theme", "class", "style"],
-  });
-  const headObserver = new MutationObserver((records) => {
-    if (hasStyleSheetMutation(records)) drop();
-  });
-  headObserver.observe(document.head, { childList: true });
-  window.matchMedia?.("(prefers-reduced-motion: reduce)").addEventListener?.("change", drop);
-}
-
-/** A token's value on the root, as written (`315ms`, `linear(…)`); "" when unset. */
+/** A spring token's value (`315ms`, `linear(…)`); "" for any other name, or when unset. */
 export function readToken(name: string): string {
-  if (typeof document === "undefined") return "";
-  watch();
-  let value = kept.get(name);
-  if (value === undefined) {
-    value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-    if (watching) kept.set(name, value);
-  }
-  return value;
+  const timing = spring(name);
+  if (timing === null) return "";
+  if (name.startsWith("--duration")) return timing.duration ? `${String(timing.duration)}ms` : "";
+  return typeof timing.easing === "string" ? timing.easing : "";
 }
 
-/** A duration token in ms (`--duration-spring-effects-slow: 328ms`); 0 when unset. */
+/** A spring duration token in ms (`--duration-spring-effects-slow`); 0 when unset. */
 export function tokenMs(name: string): number {
-  const raw = readToken(name);
-  const value = parseFloat(raw);
-  if (!Number.isFinite(value)) return 0;
-  return raw.endsWith("ms") ? value : raw.endsWith("s") ? value * 1000 : value;
+  return Number(spring(name)?.duration) || 0;
 }
 
-/** An easing token (`--ease-spring-spatial-default: linear(…)`); `ease-out` when unset. */
+/** A spring easing token (`--ease-spring-spatial-default: linear(…)`); `ease-out` when unset. */
 export function tokenEase(name: string): string {
-  return readToken(name) || "ease-out";
+  return spring(name)?.easing || "ease-out";
 }
 
 /** Whether the reader asked for less motion. */
 export function reducedMotion(): boolean {
-  return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+  return typeof document !== "undefined" && prefersReducedMotion(document.documentElement);
 }
 
 /**

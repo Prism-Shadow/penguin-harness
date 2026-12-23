@@ -155,23 +155,36 @@ export function pluginPackageOf(host: PluginHost, module: string): string | unde
   return undefined;
 }
 
+/** A plugin's name and what it is, in one line, as its card says them. */
+export interface PluginCardText {
+  title: string;
+  titleZh?: string;
+  /** Its short description, or the whole one of a card without. */
+  description?: string;
+  descriptionZh?: string;
+}
+
 /**
- * A loaded plugin's display name, from its card (`PluginLibraryModule.cards`, which any of its
- * modules may contribute): what a page that names another plugin calls it. Undefined when the
- * package is not loaded or carries no titled card.
+ * What a loaded plugin's card says of it (`PluginLibraryModule.cards`, which any of its modules may
+ * contribute): what a page that names another plugin calls it. Undefined when the package is not
+ * loaded or carries no titled card.
  */
-export function pluginTitleOf(
-  host: PluginHost,
-  specifier: string,
-): { title: string; titleZh?: string } | undefined {
+export function pluginCardTextOf(host: PluginHost, specifier: string): PluginCardText | undefined {
   const plugin = host.entries().get(specifier);
   if (plugin === undefined) return undefined;
-  const walk = (def: ModuleDef): { title: string; titleZh?: string } | undefined => {
+  const text = (...values: unknown[]) =>
+    values.find((value): value is string => typeof value === "string" && value !== "");
+  const walk = (def: ModuleDef): PluginCardText | undefined => {
     for (const card of def.manifest.contributes["PluginLibraryModule.cards"] ?? []) {
       if (typeof card.title === "string") {
+        const titleZh = text(card.titleZh);
+        const description = text(card.shortDescription, card.description);
+        const descriptionZh = text(card.shortDescriptionZh, card.descriptionZh);
         return {
           title: card.title,
-          ...(typeof card.titleZh === "string" ? { titleZh: card.titleZh } : {}),
+          ...(titleZh !== undefined ? { titleZh } : {}),
+          ...(description !== undefined ? { description } : {}),
+          ...(descriptionZh !== undefined ? { descriptionZh } : {}),
         };
       }
     }

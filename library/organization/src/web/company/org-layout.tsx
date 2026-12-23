@@ -176,7 +176,6 @@ function OrgEmptyLanding() {
                     <EntityCardContent>
                       <EntityCardTitle
                         render={
-                          // kit-native: EntityCardTitle renders as the card's own button, the kit's documented composition
                           <button
                             type="button"
                             onClick={() => openCreate({ name: copy.name, mission: copy.mission })}

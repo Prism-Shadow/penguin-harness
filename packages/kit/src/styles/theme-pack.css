@@ -55,6 +55,7 @@
   --success-foreground: var(--ui-canvas);
   --warning: var(--ui-tone-attention-emphasis);
   --warning-foreground: var(--ui-tone-attention-emphasis-fg);
+  --warning-ink: color-mix(in oklab, var(--ui-tone-attention-fg) 70%, var(--foreground));
   --info: var(--ui-tone-info-fg);
   --info-foreground: var(--ui-canvas);
 

@@ -141,6 +141,13 @@ describe("workbench-ui.css", () => {
     expect(read.filter((name) => name.startsWith("--wb-") && !declared.has(name))).toEqual([]);
   });
 
+  it("ends an animation at once for people who turned motion off, instead of dropping it", () => {
+    // `animation: none` would leave a page's fade-in at opacity 0 for good.
+    const still = /@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n\}/.exec(css)![1]!;
+    expect(still).toMatch(/animation-duration: 0\.01ms !important/);
+    expect(still).not.toMatch(/animation(-name)?: none/);
+  });
+
   it("weighs a selector as a browser does", () => {
     const weights: readonly [string, Weight][] = [
       ["button:hover:not(:disabled)", [0, 2, 1]],

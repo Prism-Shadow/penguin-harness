@@ -123,7 +123,6 @@ export function MemoryChangesCard({
           return (
             <ChangesItem
               key={memoryRowKey(row)}
-              // kit-native: ChangesItem's documented render for a row that opens its file
               render={<button type="button" onClick={() => onLocateChange(row)} />}
             >
               {parts}
