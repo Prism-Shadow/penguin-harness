@@ -17,9 +17,10 @@
  * - Given a message a run was given and never recorded, it comes back; given one the Trace holds,
  *   as a Task's input or as delivered steering, it does not.
  * - Given a message that starts a run which does not get to its first request (an MCP server is
- *   slow to connect), and a server that dies, it comes back, for a goal's words as well. Given it
- *   was sent under a key, the next server says under that key that the message arrived, until the
- *   composer has taken it; sent again under the same key instead, it is not handed back as well.
+ *   slow to connect), and a server that dies, it comes back, with what was queued behind it. Given
+ *   it was sent under a key, the next server says under that key that the message arrived, until
+ *   the composer has taken it; sent again under the same key instead, it is not handed back as
+ *   well.
  * - Given a message the harness queued for itself, it is nobody's to take back.
  * - Given a Session that is deleted, its queued messages go with it.
  */
