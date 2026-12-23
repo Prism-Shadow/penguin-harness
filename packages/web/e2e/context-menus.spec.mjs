@@ -569,9 +569,17 @@ test("a letter pressed as soon as a menu is there is the menu's, on a busy machi
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
   const copyFrom = async (row) => {
-    await row.click({ button: "right" });
-    await openMenu(page).waitFor({ state: "attached" });
-    await page.keyboard.press("c");
+    const { x, y, height } = await row.boundingBox();
+    const at = { x: x + 60, y: y + height / 2, button: "right", clickCount: 1 };
+    const c = { key: "c", code: "KeyC", windowsVirtualKeyCode: 67 };
+    await page.mouse.move(at.x, at.y);
+    // Sent in one go: the key waits behind the press that opens the menu.
+    await Promise.all([
+      cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", ...at }),
+      cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", ...at }),
+      cdp.send("Input.dispatchKeyEvent", { type: "keyDown", text: "c", ...c }),
+      cdp.send("Input.dispatchKeyEvent", { type: "keyUp", ...c }),
+    ]);
   };
   for (let round = 0; round < 6; round++) {
     await copyFrom(chat(page, QUIET));
