@@ -1,9 +1,9 @@
 /**
  * The Appearance page's wallpaper setting: a row like its neighbours (the label, what a picture
  * may be under it, Choose at the end edge; the kit's FileUpload, so a picture can also be dropped
- * on it), and once a picture is set, its preview and the three controls that place it, each a
- * row of the same shape. Each gesture applies at once; a write the browser refuses keeps what
- * was there and says so under the label.
+ * on it), and once a picture is set, the three controls that place it, each a row of the same
+ * shape; the page's own preview shows it. Each gesture applies at once; a write the browser
+ * refuses keeps what was there and says so under the label.
  */
 import { useState } from "react";
 import { Button, FileUpload, FileUploadTrigger, Slider, Spinner } from "@prismshadow/penguin-kit";
@@ -11,7 +11,6 @@ import {
   S,
   BACKGROUND_MODES,
   BACKGROUND_POSITIONS,
-  backgroundStyle,
   useBackground,
 } from "@prismshadow/penguin-web/internal";
 import {
@@ -19,17 +18,14 @@ import {
   BACKGROUND_MAX_BYTES,
   backgroundImageFromFile,
 } from "./lib/background-image";
-import {
-  SettingsBlock,
-  SettingsCard,
-  SettingsRow,
-  SettingsSelectRow,
-  sentences,
-} from "./settings-kit";
+import { SettingsCard, SettingsRow, SettingsSelectRow, sentences } from "./settings-kit";
 import { BlendIcon, CrosshairIcon, ExpandIcon, ImageIcon } from "kubai-icons-react/line";
 
-export function BackgroundControls() {
-  const { image, settings, setImage, setSettings } = useBackground();
+export function BackgroundControls({
+  setImage,
+  setSettings,
+}: Pick<ReturnType<typeof useBackground>, "setImage" | "setSettings">) {
+  const { image, settings } = useBackground();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const words = S.settings.background;
@@ -97,17 +93,6 @@ export function BackgroundControls() {
             {busy ? words.loading : image === null ? words.choose : words.replace}
           </FileUploadTrigger>
         </SettingsRow>
-        {image !== null && (
-          <SettingsBlock>
-            <div
-              role="img"
-              aria-label={words.preview}
-              className="relative h-28 overflow-hidden rounded-lg border bg-background"
-            >
-              <div className="absolute inset-0" style={backgroundStyle(image, settings)} />
-            </div>
-          </SettingsBlock>
-        )}
         {image !== null && (
           <SettingsRow
             icon={BlendIcon}

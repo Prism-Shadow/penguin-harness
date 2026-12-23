@@ -14,7 +14,7 @@ import {
   machineLink,
   useAgentAvatarSrc,
   useMachines,
-  useSessions,
+  useSessionsBase,
 } from "@prismshadow/penguin-web/internal";
 import type { AgentSummary, SessionInfo } from "@prismshadow/penguin-server/api";
 
@@ -34,7 +34,7 @@ export function SessionDetails({
   agentsComing: boolean;
   onOpenAgent: () => void;
 }) {
-  const { machineLabels } = useSessions();
+  const { machineLabels } = useSessionsBase();
   const machines = useMachines();
   const avatarSrc = useAgentAvatarSrc();
   const machineId = machineForSession(session.sessionId);

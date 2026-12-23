@@ -6,19 +6,15 @@
  * bottom-left. The bottom band, a short strip, sets them side by side in rows of the kit's ghost
  * `Button`, the same icon small before the name.
  *
- * The icon is the kit's `AppIcon` by the choice's key, a dock panel's kind, which is the tool's
- * app id (main's naming: `terminal`, `workspace`, `builtin-browser`, `app-center`): a tool we
- * ship wears its crafted drawing; one without a drawing (a plugin's panel) wears its own line
- * glyph in white on a palette tile.
+ * The icon is the "+" menu's (`ToolIcon`): a tool we ship wears its crafted drawing; one without a
+ * drawing (a plugin's panel) its own line glyph in white on a palette tile.
  *
  * The arrow keys, Home and End walk the choices as they are laid out. Swapped into a dock already on
  * screen (its last tab just closed), the page fades in with the rest of the surface (dock-frame's
  * `swapKey`).
  */
 import {
-  useMemo,
   useRef,
-  type ComponentProps,
   type ComponentType,
   type CSSProperties,
   type ReactElement,
@@ -26,7 +22,6 @@ import {
   type Ref,
 } from "react";
 import {
-  AppIcon,
   Button,
   DestinationCard,
   DestinationCardIcon,
@@ -39,29 +34,14 @@ import {
   cn,
   moveFocusInGrid,
 } from "@prismshadow/penguin-kit";
-import { markHueOf, useImagesSettled } from "@prismshadow/penguin-web/internal";
-
-/** A choice's icon: its tool's drawing, else its line glyph white on a tile. */
-function ChoiceIcon({ choice, size }: { choice: DockStartChoice; size: number }) {
-  // One glyph component per choice (its icon is fresh JSX on every render, so it is read from a
-  // ref): a re-render redraws the mark but never remounts it.
-  const icon = useRef(choice.icon);
-  icon.current = choice.icon;
-  const mark = useMemo<ComponentType<ComponentProps<"svg">>>(
-    () => () => (
-      <span aria-hidden className="flex [&_svg]:size-full">
-        {icon.current}
-      </span>
-    ),
-    [],
-  );
-  return <AppIcon app={choice.key} mark={mark} hue={markHueOf(choice.key)} size={size} />;
-}
+import { useImagesSettled } from "@prismshadow/penguin-web/internal";
+import { ToolIcon } from "./tool-icon";
 
 export interface DockStartChoice {
   key: string;
   name: string;
-  icon: ReactNode;
+  /** The tool's line glyph, for one with no drawing (`ToolIcon`). */
+  icon: ComponentType;
   /** A tooltip that says more than the name: the shortcut that opens the same thing. */
   hint?: string;
   onLaunch: () => void;
@@ -101,7 +81,7 @@ export function DockStartPage({
       aria-hidden={leaving || undefined}
       style={style}
       className={cn(
-        "flex min-h-0 flex-1 overflow-y-auto",
+        "flex min-h-0 flex-1 overflow-x-hidden overflow-y-auto",
         leaving && "pointer-events-none absolute inset-x-0",
       )}
     >
@@ -130,7 +110,7 @@ export function DockStartPage({
                   onClick={choice.onLaunch}
                   className="h-auto w-full justify-start gap-3 px-2 py-1.5 text-start font-normal whitespace-normal"
                 >
-                  <ChoiceIcon choice={choice} size={24} />
+                  <ToolIcon id={choice.key} icon={choice.icon} size={24} />
                   <span className="min-w-0 flex-1 text-sm wrap-anywhere">{choice.name}</span>
                 </Button>,
               )}
@@ -154,7 +134,7 @@ export function DockStartPage({
                 >
                   <DestinationCardTitle>{choice.name}</DestinationCardTitle>
                   <DestinationCardIcon>
-                    <ChoiceIcon choice={choice} size={40} />
+                    <ToolIcon id={choice.key} icon={choice.icon} size={40} />
                   </DestinationCardIcon>
                 </DestinationCard>,
               )}
