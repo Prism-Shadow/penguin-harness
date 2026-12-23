@@ -478,6 +478,8 @@ test('in a low window the "/" list scrolls, and the text and Send stay in view',
   const row = page.locator('[data-pane] [data-slot="prompt-input-details"]');
   const send = page.locator("[data-pane]").getByRole("button", { name: "发送", exact: true });
   await expect(list).toBeVisible();
+  // The Agent's skills are in it as well, and come after the commands.
+  await expect(list.getByText("/agent-evaluation", { exact: true })).toBeAttached();
   const whole = (await list.boundingBox()).height;
   for (let height = 720; height >= 344; height -= 8) {
     await page.setViewportSize({ width: 844, height });
