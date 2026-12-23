@@ -5,7 +5,8 @@
  *   (Workspace / Model cannot be swapped).
  * - A Trace file a process created and never got a record into is passed over, also when a server
  *   has since closed the open Task there: the Session resumes from the file before it, and one that
- *   has no other file has no Trace.
+ *   has no other file has no Trace. So is a file whose session_meta the disk refused, until one is
+ *   in it.
  * - Pairing-fallback placeholders, once constructed, are written into the original trace file;
  *   session_meta is never written twice.
  * - Errors when the session doesn't exist / the workspace is missing / the model is no longer in the project config
@@ -44,6 +45,7 @@ import {
   userText,
 } from "@prismshadow/amsp/records";
 import type { AmspRecord, TokenCounts } from "@prismshadow/amsp/records";
+import { RECORD_UNSAVED } from "../src/interfaces/record-unsaved.js";
 import { GenerativeModel, groupHistoryToUniMessages } from "../src/llm/index.js";
 import { findLatestTraceFile, readTrace } from "../src/trace/index.js";
 import { agentsMdPath, systemConfigPath, tracesDir } from "../src/state/paths.js";
@@ -250,6 +252,8 @@ describe("agent.resumeSession", () => {
     expect(texts).toEqual(["[context_summary]gist[/context_summary]", "resumed context"]);
   });
 
+  const late = userText("written behind it");
+  const unsaved = `${JSON.stringify({ ...late, type: "event_msg", payload: { type: RECORD_UNSAVED } })}\n`;
   const close = [abortEvent("server_shutdown"), taskEnd()]
     .map((record) => `${JSON.stringify(record)}\n`)
     .join("");
@@ -258,6 +262,7 @@ describe("agent.resumeSession", () => {
     ["cut off in its first line", '{"type":"session_me'],
     ["closed though nothing was in it", close],
     ["cut off in its first line and then closed", `{"type":"session_me\n${close}`],
+    ["without its session_meta, which the disk refused", `${unsaved}${JSON.stringify(late)}\n`],
   ])("passes over a file that is %s", async (_, content) => {
     const agent = await createAgent({});
     const first = await writeTraceFile(tmpRoot, SID, [
@@ -286,6 +291,9 @@ describe("agent.resumeSession", () => {
     const dir = tracesDir(tmpRoot, "default_project", "default_agent");
     await fs.writeFile(first, content);
     expect(await findLatestTraceFile(dir, SID)).toBeNull();
+    // Created again, it goes on in that file.
+    await fs.appendFile(first, `\n${JSON.stringify(metaFor(SID, workspace))}\n`);
+    expect(await findLatestTraceFile(dir, SID)).toMatchObject({ path: first });
   });
 
   it("errors when the session does not exist", async () => {

@@ -51,6 +51,7 @@ import {
   lastCompletedReply,
 } from "../engine/compaction-carry.js";
 import { replaceInputImages } from "../engine/rejected-images.js";
+import { isRecordUnsaved } from "../interfaces/record-unsaved.js";
 import { parseTraceFileName } from "./file-name.js";
 import type {
   CompactionBeginPayload,
@@ -268,31 +269,40 @@ export async function listTraceFiles(
 /**
  * Whether a context has begun in a Trace file. None has when the process that created the file
  * ended before the first record was in: the file is empty or ends within its first line. It may
- * also hold the close of the Task that was open then, which older servers wrote there. A file that
- * cannot be read counts as one that has: its reader says why.
+ * also hold the close of the Task that was open then, which older servers wrote there. Or the disk
+ * refused the `session_meta`, and the file begins with the mark that keeps its place: the records
+ * behind it are shown, but no context can go on from them. A file that cannot be read counts as
+ * one that has: its reader says why.
  */
 export async function holdsContext(path: string): Promise<boolean> {
   let rest = "";
+  let unsaved = false;
+  const begins = (line: string): boolean => {
+    const record = contextRecord(line);
+    if (record === null) return false;
+    if (isRecordUnsaved(record)) unsaved = true;
+    return !unsaved || isSessionMeta(record);
+  };
   try {
     for await (const chunk of createReadStream(path, "utf8")) {
       const lines = (rest + (chunk as string)).split("\n");
       rest = lines.pop()!;
-      if (lines.some(isContextRecord)) return true;
+      if (lines.some(begins)) return true;
     }
-    return isContextRecord(rest);
+    return begins(rest);
   } catch {
     return true;
   }
 }
 
-/** Whether a line is a record, and not one of the two that close a Task. */
-function isContextRecord(line: string): boolean {
+/** The record on a line; null for a line that is none, and for the two records that close a Task. */
+function contextRecord(line: string): AmspRecord | null {
   try {
     const record = JSON.parse(line) as AmspRecord;
     const { type } = record.payload as { type?: string };
-    return !isEventMessage(record) || (type !== "abort" && type !== "task_end");
+    return isEventMessage(record) && (type === "abort" || type === "task_end") ? null : record;
   } catch {
-    return false;
+    return null;
   }
 }
 
