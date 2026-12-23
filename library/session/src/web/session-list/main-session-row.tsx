@@ -29,7 +29,6 @@ import {
   AlarmClockIcon,
   ChevronsDownUpIcon,
   ExternalLinkIcon,
-  HourglassIcon,
   PinIcon,
   SendIcon,
 } from "kubai-icons-react/line";
@@ -71,6 +70,7 @@ import type {
 
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 
+import { WaitingMark, waitingWords } from "../lib/waiting-mark";
 import { CrossFade } from "./list-motion";
 import { ICON_BOX } from "./list-parts";
 import { rowGlyph, type RowGlyph } from "./row-glyph";
@@ -79,7 +79,7 @@ import { rowGlyph, type RowGlyph } from "./row-glyph";
 export function glyphLabel(glyph: RowGlyph): string {
   switch (glyph.kind) {
     case "approvals":
-      return S.chat.pendingApprovals(glyph.count);
+      return waitingWords(glyph.count);
     case "running":
     case "compacting":
       return sessionActivityLabel(glyph.kind);
@@ -98,16 +98,7 @@ export function glyphLabel(glyph: RowGlyph): string {
 function GlyphMark({ glyph }: { glyph: RowGlyph }) {
   switch (glyph.kind) {
     case "approvals":
-      // The warning tone mixed halfway to the ink (the kit's warning badge mixes its text so): a
-      // pack's warning is a fill-grade tone, under 3:1 on a light sidebar alone; half holds
-      // 3.1:1 on the selected fill in every pack.
-      return (
-        <LineIcon
-          icon={HourglassIcon}
-          box={14}
-          className="text-[color-mix(in_oklab,var(--warning)_50%,var(--foreground))]"
-        />
-      );
+      return <WaitingMark />;
     case "running":
       return <Spinner aria-hidden className="size-3.5 text-muted-foreground" />;
     case "compacting":
