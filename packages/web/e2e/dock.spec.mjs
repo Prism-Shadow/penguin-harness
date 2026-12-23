@@ -560,8 +560,21 @@ test("Files moves to the bottom and enters fullscreen after the first chat reply
   await bottom.getByTestId("dock-fullscreen").click();
   await expect(bottom).toHaveAttribute("data-fullscreen", "full");
   await expect(toolTab(bottom, "workspace")).toHaveAttribute("data-active", "true");
+});
 
-  // Beside the folded sidebar the panel fills the card from its top edge, and has all its corners.
+test("a bottom panel at full screen beside the folded sidebar has all of the card's corners", async ({
+  page,
+}) => {
+  await provisionAndLogin(page.request, U, P);
+  const projectId = await configureProjectModel(page.request);
+  await page.goto(`${BASE}/chat/${await createSession(page.request, projectId)}`);
+  await page.getByPlaceholder(/输入消息/).waitFor();
+  await openViaPicker(page, "bottom", "app-center");
+  const bottom = dockAt(page, "bottom");
+  await bottom.getByTestId("dock-fullscreen").click();
+  await expect(bottom).toHaveAttribute("data-fullscreen", "full");
+
+  // There it fills the card from its top edge.
   await page.keyboard.press("ControlOrMeta+b");
   await expect(page.locator('.ui-shell[data-sidebar="collapsed"]')).toBeVisible();
   const corners = (locator) => locator.evaluate((el) => getComputedStyle(el).borderRadius);
