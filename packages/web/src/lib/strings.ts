@@ -1339,7 +1339,7 @@ export const zh = {
       copyName: (name: string, n: number) => (n === 1 ? `${name} 副本` : `${name} 副本 ${n}`),
       remove: "删除",
       removeTitle: (name: string) => `删除“${name}”？`,
-      removeInfo: (base: string) => `删除后换回“${base}”，不能恢复。`,
+      removeInfo: (base: string) => `删除后换回“${base}”。离开“外观”前可以撤销。`,
       exportTheme: "导出",
       importTheme: "导入主题",
       importInfo: "一个小文件，只有颜色、尺寸和字体名，不含代码。",

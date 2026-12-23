@@ -71,6 +71,7 @@ import { Undo2Icon } from "lucide-react";
 import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 import { AppearancePreview } from "./appearance-preview";
 import { FontDialog } from "./font-dialog";
+import { newThemeId } from "./lib/own-theme-names";
 import { IconAction, SettingsCard, SettingsRow, type RowIcon } from "./settings-kit";
 import { SettingsActions } from "./settings-trail";
 import { SETTINGS_SCOPE } from "./lib/unsaved/scopes";
@@ -88,10 +89,6 @@ const FONT_ICONS: Readonly<Record<OwnFontKind, RowIcon>> = {
   cjk: TypeSquareIcon,
   mono: BracesIcon,
 };
-
-/** Eight letters and digits; the server takes another one for each theme. */
-export const newThemeId = (): string =>
-  Array.from(crypto.getRandomValues(new Uint8Array(8)), (n) => (n % 36).toString(36)).join("");
 
 /** `theme` without one of its keys. */
 function without<Key extends "radius" | "spacing" | "fonts">(theme: OwnTheme, key: Key): OwnTheme {

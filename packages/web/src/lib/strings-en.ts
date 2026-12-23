@@ -1202,7 +1202,8 @@ export const en: Strings = {
       copyName: (name: string, n: number) => (n === 1 ? `${name} copy` : `${name} copy ${n}`),
       remove: "Delete",
       removeTitle: (name: string) => `Delete “${name}”?`,
-      removeInfo: (base: string) => `The app goes back to ${base}. This can't be undone.`,
+      removeInfo: (base: string) =>
+        `The app goes back to ${base}. You can undo this until you leave Appearance.`,
       exportTheme: "Export",
       importTheme: "Import theme",
       importInfo: "A small file with colors, sizes and font names. It holds no code.",
