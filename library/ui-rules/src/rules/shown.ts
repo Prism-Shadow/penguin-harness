@@ -159,6 +159,7 @@ export class Showing {
   isLayered = false;
   readonly #surface: Themed;
   readonly #worn = new Set<string>();
+  readonly #parsed = new Map<string, Selector>();
   readonly #made: Made[] = [];
   readonly #page = bare({ tag: "body", parent: bare({ tag: "html" }) });
   readonly #named = new Set<string>();
@@ -266,6 +267,13 @@ export class Showing {
 
   // ── Whether a rule holds ────────────────────────────────────────────────
 
+  /** The same few parts of selectors are asked of every element. */
+  #parse(text: string): Selector {
+    let parsed = this.#parsed.get(text);
+    if (parsed === undefined) this.#parsed.set(text, (parsed = parseSelector(text)));
+    return parsed;
+  }
+
   #mark(node: Node, mark: string): Tri {
     if (mark.startsWith(".")) return node.classes.has(mark.slice(1));
     if (!/^[#[]/.test(mark)) return node.tag.toLowerCase() === mark;
@@ -288,7 +296,7 @@ export class Showing {
     if (inner !== null) {
       let any: Tri = false;
       for (const { text } of splitTop(inner[2]!, ",")) {
-        const { subject, around } = parseSelector(text);
+        const { subject, around } = this.#parse(text);
         // Ever is not always: `:not(:hover)` holds at times, `:not(.off)` as the classes say.
         const open = around.length > 0 || (scene === EVER && subject.states.length > 0);
         const fits = this.#is(node, open ? { ...subject, states: [] } : subject, scene);
@@ -310,7 +318,7 @@ export class Showing {
 
   /** `+ .on`, `~ .on`: whether one like that stands before the element. */
   #beside(node: Node, state: string, scene: Scene): Tri {
-    const { subject, around } = parseSelector(state.slice(1));
+    const { subject, around } = this.#parse(state.slice(1));
     const all = node.parent?.kids ?? [];
     const at = all.indexOf(node.of ?? node);
     if (at === -1 || around.length > 0) return null;
@@ -332,21 +340,32 @@ export class Showing {
   }
 
   /** Whether the element lies where the selector's parts from `i` on ask. */
-  #lies(node: Node, around: readonly Compound[], i: number, scene: Scene): Tri {
+  #lies(
+    node: Node,
+    around: readonly Compound[],
+    i: number,
+    scene: Scene,
+    /** What is known already: `.a .a .a` can be laid out in more ways than there is time for. */
+    known = new Map<Node, Tri[]>(),
+  ): Tri {
     const part = around[i];
     if (part === undefined) return true;
+    const own = known.get(node) ?? [];
+    known.set(node, own);
+    if (own[i] !== undefined) return own[i];
     let any: Tri = false;
     for (let up = node.parent; up !== null; up = up.parent) {
-      if (up.open)
-        return either(
-          any,
-          around.slice(i).every(({ marks }) => marks.every((m) => FRAME.test(m))) || null,
-        );
+      if (up.open) {
+        const isFrame = around.slice(i).every(({ marks }) => marks.every((m) => FRAME.test(m)));
+        any = either(any, isFrame || null);
+        break;
+      }
       const fits = this.#is(up, part, scene);
-      if (fits !== false) any = either(any, both(fits, this.#lies(up, around, i + 1, scene)));
-      if (any === true || part.direct === true) return any;
+      if (fits !== false)
+        any = either(any, both(fits, this.#lies(up, around, i + 1, scene, known)));
+      if (any === true || part.direct === true) break;
     }
-    return any;
+    return (own[i] = any);
   }
 
   holds(node: Node, { subject, around }: Pick<Selector, "subject" | "around">, scene: Scene): Tri {
@@ -490,6 +509,15 @@ export class Showing {
     for (let at: Node | null = node; at !== null; at = at.parent) up.push(at);
     const asked = new Set<string>();
     const unknown = new Set<string>();
+    const settled = new Map<string, boolean>();
+    const isOpen = (state: string): boolean => {
+      let open = settled.get(state);
+      if (open === undefined) {
+        open = !/^:not\(/.test(state) && up.some((n) => this.#state(n, state, REST) === null);
+        settled.set(state, open);
+      }
+      return open;
+    };
     for (const at of up)
       for (const { selector } of this.#rulesFor(at)) {
         const states = [selector.subject, ...selector.around].flatMap((c) => c.states);
@@ -497,9 +525,7 @@ export class Showing {
           for (const [name] of s.matchAll(/:(hover|focus(-visible|-within)?|active|disabled)\b/g))
             asked.add(name);
         // `:checked`, `:has(…)`: nobody here knows, so once with it and once without.
-        const left = states.filter(
-          (s) => !/^:not\(/.test(s) && up.some((n) => this.#state(n, s, REST) === null),
-        );
+        const left = states.filter(isOpen);
         if (left.length > 0) unknown.add(left.join("\n"));
       }
     const all = (states: readonly string[], from = 0) =>

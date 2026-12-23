@@ -111,7 +111,9 @@ export function fullSelectors(rule: CssRule): string[] {
         above === "" ? s : s.includes("&") ? s.replaceAll("&", above) : `${above} ${s}`,
       ),
     );
-    if (outer.length > 24) outer = outer.slice(0, 24);
+    // `& + &` doubles the text with every level: longer than this, nobody means it.
+    if (rule.parents.length > 0) outer = outer.filter((s) => s.length < 400);
+    outer = outer.slice(0, 24);
   }
   return outer;
 }
