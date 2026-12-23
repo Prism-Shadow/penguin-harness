@@ -17,7 +17,8 @@
  *   then their names and conversations are there.
  * - Given a window that is low, and a folder longer than it, then the folder's name is there.
  * - Given a pinned head, then it has no fill, which would lie over the desktop as a band.
- * - Given the user's own picture instead of the material, then both hold too.
+ * - Given the user's own picture instead of the material, then both hold too; also on a touch screen,
+ *   where the heads are taller.
  * - Given a list scrolled to its end, or a pinned folder folded and opened, then the cut has not made
  *   the list longer.
  * - Given a conversation arrives above the ones being read, or a folder above them folds, then they
@@ -499,4 +500,18 @@ test("a conversation that rises does not take the list up with it", async ({ pag
   });
   expect(Math.abs(moved.list)).toBeLessThan(2);
   expect(Math.abs(moved.next)).toBeLessThan(2);
+});
+
+test.describe("on a touch screen", () => {
+  test.use({ hasTouch: true, isMobile: true });
+  test("the taller heads over the user's own picture hide the rows as well", async ({ page }) => {
+    test.setTimeout(120_000);
+    await open(page, { picture: true });
+    expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+    for (const from of ["start", "end"]) {
+      const seen = await leaks(page, { from, speed: 400, busy: 0 });
+      expect.soft(seen.frames).toBeGreaterThan(3);
+      expect.soft(seen.passes, `from the ${from}: ${JSON.stringify(seen)}`).toBe(true);
+    }
+  });
 });
