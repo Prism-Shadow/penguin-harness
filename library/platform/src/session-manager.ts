@@ -541,6 +541,17 @@ function hasBackgroundWork(runtime: RuntimeSession): boolean {
 /** Active-table idle eviction: same convention as the SSE channel (an idle entry with no activity for 30 minutes releases its memory). */
 const ENTRY_IDLE_MS = 30 * 60 * 1000;
 const ENTRY_SWEEP_INTERVAL_MS = 60 * 1000;
+/** How often the rows of subagents that the database's disk refused are written again. */
+const REFUSED_ROWS_RETRY_MS = 3000;
+
+/** SQLite's codes for a disk that takes nothing: read-only, an I/O error, full, not to be opened. */
+const DISK_REFUSALS = new Set([8, 10, 13, 14]);
+
+/** Whether the database refused a write for its disk's sake, so that the same write can go through later. */
+function refusedByDisk(err: unknown): boolean {
+  const code = (err as { errcode?: unknown } | null)?.errcode;
+  return typeof code === "number" && DISK_REFUSALS.has(code & 0xff);
+}
 
 /**
  * Queue depth cap per session. Every queued follow-up is a full model run waiting to
@@ -773,6 +784,12 @@ export class SessionManager {
    */
   private readonly idleQuiescent = new WeakMap<RuntimeEntry, boolean>();
   private readonly sweepTimer: NodeJS.Timeout;
+  /** Subagents whose row the database's disk refused, by Session (see writeChildRow). */
+  private readonly refusedRows = new Map<
+    string,
+    { parentId: string; write: () => void; after?: () => void }
+  >();
+  private refusedRowsTimer: NodeJS.Timeout | undefined;
   /** Clock for persisted timestamps (see SessionManagerDeps.now); wall clock unless injected. */
   private readonly now: () => Date;
 
@@ -2926,10 +2943,12 @@ export class SessionManager {
    * The hand-over's half of a swap: this generation stops working on the state and leaves
    * everything in it as it is — running Tasks keep running, pending approvals keep waiting —
    * for the next generation to take over (PRFC-0015). Only what is this instance's own stops:
-   * the idle sweep. `shutdown` is the other ending, for a state nobody takes over.
+   * the idle sweep, and the rows it still had to write, which the next generation reads from the
+   * Traces. `shutdown` is the other ending, for a state nobody takes over.
    */
   detach(): void {
     clearInterval(this.sweepTimer);
+    clearTimeout(this.refusedRowsTimer);
   }
 
   /** The Sessions with a Task in flight right now — what a swap parks, so that a successor that cannot take the state over knows which ones to start again. */
@@ -2941,6 +2960,7 @@ export class SessionManager {
   async shutdown(timeoutMs = 5000): Promise<void> {
     this.closed = true;
     clearInterval(this.sweepTimer);
+    clearTimeout(this.refusedRowsTimer);
     const pending = this.releasedFor(() => true);
     for (const entry of this.entries.values()) {
       entry.approvals.denyAll();
@@ -3527,15 +3547,20 @@ export class SessionManager {
               // model reference keeps ctx's parent-Session (provider, modelId) pair —
               // a subagent may switch models via run_subagent's model_id.
               if (child.prompt.trim()) {
-                this.deps.titles?.maybeGenerate(
-                  { ...ctx, agentId: child.agentId, sessionId: child.sessionId },
-                  entry.session,
-                  {
-                    fallbackText: child.prompt,
-                    material: { userText: child.prompt, assistantText: "" },
-                    notifyOn: entry.sessionId, // Notify the frontend via the parent Session's SSE channel
-                  },
-                );
+                const title = () =>
+                  this.deps.titles?.maybeGenerate(
+                    { ...ctx, agentId: child.agentId, sessionId: child.sessionId },
+                    entry.session,
+                    {
+                      fallbackText: child.prompt,
+                      material: { userText: child.prompt, assistantText: "" },
+                      notifyOn: entry.sessionId, // Notify the frontend via the parent Session's SSE channel
+                    },
+                  );
+                // The title goes into the row, so it waits for it.
+                const refused = this.refusedRows.get(child.sessionId);
+                if (refused === undefined) title();
+                else refused.after = title;
               }
             }
           } catch (err) {
@@ -3692,7 +3717,7 @@ export class SessionManager {
     // leaves the marker blank (read as web): the child was spawned by this server's run, not
     // opened through the CLI, whatever opened its parent.
     const parentClient = this.deps.sessions.findById(entry.sessionId)?.client;
-    this.deps.sessions.insertOrIgnore({
+    const row: SessionRow = {
       sessionId: childSid,
       projectId: entry.projectId,
       agentId,
@@ -3713,7 +3738,8 @@ export class SessionManager {
       // stamps this row: it stays at its registration time (see SessionRow.lastActiveAt).
       lastActiveAt: createdAt,
       createdAt,
-    });
+    };
+    this.writeChildRow(childSid, entry.sessionId, () => this.deps.sessions.insertOrIgnore(row));
     // Announce the child on the parent Session's channel. No list shows a subagent Session
     // (its parent's Agent panel opens it), so the Web App reads nothing from this; it stays
     // for any other reader of that channel.
@@ -3731,6 +3757,44 @@ export class SessionManager {
     };
     children.set(childSid, child);
     return child;
+  }
+
+  /**
+   * Writes a subagent's row. What the database's disk refuses is written once it takes it: without
+   * the row nobody could open the subagent or go on with it, though its Trace is complete.
+   */
+  private writeChildRow(childId: string, parentId: string, write: () => void): void {
+    try {
+      write();
+    } catch (err) {
+      if (!refusedByDisk(err)) throw err;
+      this.log(`[subagent] ${childId} is registered once the disk takes it: ${String(err)}`);
+      this.refusedRows.set(childId, { parentId, write });
+      this.retryRefusedRows();
+    }
+  }
+
+  private retryRefusedRows(): void {
+    clearTimeout(this.refusedRowsTimer);
+    if (this.closed || this.refusedRows.size === 0) return;
+    this.refusedRowsTimer = setTimeout(() => {
+      for (const [childId, { parentId, write, after }] of this.refusedRows) {
+        // A parent on its way out takes its subagents along; one that stays after all is asked again.
+        if (this.deletingSessions.has(parentId)) continue;
+        try {
+          if (this.deps.sessions.findById(parentId) !== null) {
+            write();
+            after?.();
+          }
+        } catch (err) {
+          if (refusedByDisk(err)) continue;
+          this.log(`[subagent] ${childId} was not registered: ${String(err)}`);
+        }
+        this.refusedRows.delete(childId);
+      }
+      this.retryRefusedRows();
+    }, REFUSED_ROWS_RETRY_MS);
+    this.refusedRowsTimer.unref?.();
   }
 
   /**
