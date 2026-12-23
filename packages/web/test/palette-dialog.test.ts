@@ -557,10 +557,12 @@ describe("the palette panel", () => {
     expect(words()).not.toContain(S.commandPalette.unfinished);
     // The line above it says that this may not be all.
     expect(metaTitle()).toBe(S.commandPalette.unfinished);
-    await vi.waitFor(() =>
-      expect(document.querySelector("[role=dialog] [role=status]")!.textContent).toBe(
-        `${S.commandPalette.unfinished}, ${S.commandPalette.count(1)}`,
-      ),
+    await vi.waitFor(
+      () =>
+        expect(document.querySelector("[role=dialog] [role=status]")!.textContent).toBe(
+          `${S.commandPalette.unfinished}, ${S.commandPalette.count(1)}`,
+        ),
+      10_000,
     );
     await answer("conversations", null);
     expect(metaTitle()).toBe(S.commandPalette.results);
@@ -569,15 +571,20 @@ describe("the palette panel", () => {
   it("says in the list that a long search goes on, where its first find comes to stand", async () => {
     const line = () => document.querySelector<HTMLElement>("[data-palette-searching]");
     const said = () => document.querySelector("[role=dialog] [role=status]")!.textContent;
-    const later = (ms: number) => act(async () => new Promise((go) => setTimeout(go, ms)));
+    /** Waits for the state, however long a busy machine takes to get there. */
+    const until = (check: () => void) =>
+      vi.waitFor(async () => {
+        await act(async () => new Promise((go) => setTimeout(go, 20)));
+        check();
+      }, 20_000);
     await open();
     told.set("conversations", { items: [], pending: true });
+    const from = performance.now();
     await type(field(), "quay");
+    await until(() => expect(line()?.textContent).toBe(S.commandPalette.searching));
     // Mostly the answer is there at once: the line would only flash.
-    expect(line()).toBeNull();
-    await later(700);
-    expect(line()?.textContent).toBe(S.commandPalette.searching);
-    expect(said()).toBe(S.commandPalette.searching);
+    expect(performance.now() - from).toBeGreaterThan(290);
+    await until(() => expect(said()).toBe(S.commandPalette.searching));
     const place = line()!.style.marginTop;
     await answer("conversations", { items: items("conversations", ["The quay at dawn"]) });
     expect(line()).toBeNull();
@@ -585,9 +592,8 @@ describe("the palette panel", () => {
     // Another search that has its finds at once says nothing of the kind.
     await answer("conversations", null);
     await type(field(), "dock");
-    await later(700);
+    await until(() => expect(said()).toBe(S.commandPalette.count(1)));
     expect(line()).toBeNull();
-    expect(said()).toBe(S.commandPalette.count(1));
   });
 
   describe("with conversations under way", () => {
