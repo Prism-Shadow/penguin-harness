@@ -13,6 +13,7 @@ If you went back from a page with a dialog open, the dialog stayed on top of the
 - This holds for dialogs, side sheets, pictures shown large and confirmations, however you leave: Back and Forward, the sidebar, a link, search, or an app that keeps running.
 - The page you go to works at once: the keyboard, clicks, scrolling and Escape are its own.
 - Menus, popovers, lists and tooltips close when you leave, and stay closed when you return.
+- Two of them come back but start over: signing in to a model provider asks for a new code, and the folder picker is at its first folder.
 - A form with unsaved changes still asks before you leave it.
 - The panel of a plugin download stays in its corner, since the download goes on.
 - The dialog for the default models and the one for a provider's key belong to the page you opened them from.
