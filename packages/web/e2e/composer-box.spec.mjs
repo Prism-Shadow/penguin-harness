@@ -9,6 +9,10 @@
  * - What stands over the box goes with its upper edge, in the same frames: the end of a transcript
  *   the whole way, the new chat's greeting half of it (it stands in the middle). A reader who
  *   scrolled up keeps their place.
+ * - A queued message that comes, or is taken back, leaves the end of the answer in view in every
+ *   frame, also when the next change comes while the list still glides.
+ * - In a low window the "/" list scrolls in the room that is left: the text, Send and the row under
+ *   the box stay in view at every height.
  * - A hint of the row under the box stands under the row, or above it where it needs more lines than
  *   there is room for, and never takes a press meant for the box. A name the row cut opens that one
  *   hint and no second one.
@@ -335,6 +339,89 @@ test("each queued message lifts the conversation as softly as the first", async 
     const heights = await steps;
     expect(heights.length, `${words}: ${heights.join(" ")}`).toBeGreaterThan(3);
   }
+});
+
+test("queued messages come and are taken back while the answer's end stays in view", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const text = await conversation(page);
+  const rows = page.locator("[data-pane] .pk-prompt-input-dock ul li");
+  const takeBack = (n) => rows.nth(n).getByRole("button", { name: "撤回" }).click();
+  await text.fill("slow text test");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "停止" })).toBeVisible();
+  for (const words of ["the first one", "the second one", "the third one"]) {
+    await text.fill(words);
+    await page.keyboard.press("Enter");
+    await expect(rows.filter({ hasText: words })).toBeVisible();
+  }
+  await page.waitForTimeout(400);
+  // How far the end is from view on every painted frame, and whether the button that leads to it shows.
+  await page.evaluate(() => {
+    const view = document.querySelector("[data-pane] .pk-message-scroller-viewport");
+    const seen = (window.__end = []);
+    const tick = () => {
+      if (window.__end !== seen) return;
+      const after = new ResizeObserver(() => {
+        after.disconnect();
+        const button = document.querySelector("[data-pane] .pk-message-scroller-button");
+        const shown = button?.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+        seen.push([Math.round(view.scrollHeight - view.clientHeight - view.scrollTop), !!shown]);
+      });
+      after.observe(document.documentElement);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await takeBack(0);
+  await page.waitForTimeout(80);
+  // The next change comes while the list still glides.
+  await text.fill("one more");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(600);
+  await takeBack(1);
+  await page.waitForTimeout(600);
+  const seen = await page.evaluate(() => {
+    const seen = window.__end;
+    window.__end = null;
+    return seen;
+  });
+  expect(seen.length).toBeGreaterThan(10);
+  expect(Math.max(...seen.map(([off]) => off))).toBeLessThanOrEqual(1);
+  expect(seen.filter(([, shown]) => shown)).toHaveLength(0);
+});
+
+test('in a low window the "/" list scrolls, and the text and Send stay in view', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 844, height: 720 });
+  const text = await conversation(page);
+  await page.evaluate(() => document.fonts.ready);
+  await text.focus();
+  await page.keyboard.type("/");
+  const list = page.locator('[data-pane] [data-slot="command-list"]');
+  const row = page.locator('[data-pane] [data-slot="prompt-input-details"]');
+  const send = page.locator('[data-pane] [data-slot="prompt-input-submit"]');
+  await expect(list).toBeVisible();
+  const whole = (await list.boundingBox()).height;
+  for (let height = 720; height >= 344; height -= 8) {
+    await page.setViewportSize({ width: 844, height });
+    const at = await Promise.all([list, text, send, row].map((el) => el.boundingBox()));
+    for (const box of at)
+      expect(box.y + box.height, `${height} px high`).toBeLessThanOrEqual(height + 0.5);
+    expect(at[0].y, `the list, ${height} px high`).toBeGreaterThanOrEqual(0);
+    expect(at[0].height, `the list, ${height} px high`).toBeGreaterThanOrEqual(72);
+  }
+  // Down to the last command by keys, in view inside the list.
+  await page.keyboard.press("ArrowUp");
+  const lit = list.locator('[data-slot="command-item"][data-selected="true"]');
+  await expect(lit).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 844, height: 720 });
+  await expect
+    .poll(async () => Math.round((await list.boundingBox()).height))
+    .toBe(Math.round(whole));
 });
 
 test("a hint of the row stands under it, and a press beside it lands", async ({ page }) => {
