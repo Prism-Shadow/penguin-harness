@@ -1,9 +1,8 @@
 /** What it is made of: a stack of coloured layers, as people know it from Android. */
 import {
-  CORE_PLUGINS,
   ENGINE,
   EXTENSIONS,
-  PLUGINS,
+  EXTENSION_TITLES,
   SYSTEM,
   architecture,
   capabilityGroups,
@@ -76,9 +75,7 @@ export function ArchitectureView(props: ViewProps) {
           </Layer>
         </div>
         <Layer id="extensions" tone="extension" className="mv-side">
-          <Boxes ids={EXTENSIONS}>
-            {(one) => <Box id={one} title={one === CORE_PLUGINS ? PLUGINS : undefined} />}
-          </Boxes>
+          <Boxes ids={EXTENSIONS}>{(one) => <Box id={one} title={EXTENSION_TITLES[one]} />}</Boxes>
         </Layer>
       </div>
     </Diagram>
