@@ -74,6 +74,7 @@ test("an overloaded provider is asked again after a countdown; 'retry now' skips
   await expect.poll(seconds, "it counts down").toBeLessThan(first);
 
   await page.getByRole("button", { name: "立即重试" }).click();
+  const pressed = Date.now();
   await expect(page.getByText("Service is back; the answer is 42.")).toBeVisible();
   await expect(page.getByText(/已中断/)).toHaveCount(0);
   await expect(page.getByPlaceholder(/输入消息/)).toBeEnabled();
@@ -86,12 +87,13 @@ test("an overloaded provider is asked again after a countdown; 'retry now' skips
   expect(failed.map((m) => m.payload.retry_in_ms)).toEqual([2000, 4000]);
   for (const m of failed) expect(m.payload.error_message).toContain("too busy right now");
   expect(messages.some((m) => m.payload.type === "abort")).toBe(false);
-  // And the skip was one: the third request went out before the 4 s were over.
+  // And the skip was one: the third request went out with the press, not when the 4 s were over.
   const times = (type) =>
     messages.filter((m) => m.payload.type === type).map((m) => Date.parse(m.timestamp));
   const [begins, ends] = [times("request_begin"), times("request_end")];
   expect(begins).toHaveLength(3);
   expect(begins[2] - ends[1], "ms until the third request").toBeLessThan(4000);
+  expect(begins[2] - pressed, "ms from the press to it").toBeLessThan(1000);
 });
 
 test("giving up in a wait ends the turn, and the message box is usable again", async ({ page }) => {
