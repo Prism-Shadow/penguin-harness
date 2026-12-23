@@ -388,10 +388,11 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(`${BASE}/chat`);
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
-  // The sidebar's own rows above the lists, and the one entry that stands in the lists' place.
+  // The sidebar's own rows above the lists, and the one entry that stands in the lists' place. An
+  // app that is open has its own icon between them, in the Apps' own nav.
   const rail = page.locator('[data-slot="sidebar-container"]');
   const entries = rail.locator(
-    ':is([data-slot="sidebar-header"], nav, [data-only="rail"]) :is(a, button)',
+    ':is([data-slot="sidebar-header"], nav:not(:has([data-app-row])), [data-only="rail"]) :is(a, button)',
   );
   await expect(entries).toHaveCount(6);
   await expect(rail.getByRole("button", { name: "Last chat" })).toBeDisabled();
