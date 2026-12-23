@@ -570,19 +570,38 @@ for (const width of [1440, 1024, 390]) {
 test("Shortcuts: where large text wraps one row further, its whole card follows", async ({
   page,
 }) => {
-  for (const width of [768, 390, 320]) {
+  for (const width of [1024, 768, 390, 320]) {
     await open(page, "keyboard", { width, textSize: "xl", lang: "en" });
-    const cards = await page
-      .locator(`${PAGE} [data-slot=inset-group]`)
-      .evaluateAll((all) =>
-        all.map((card) =>
-          [...card.querySelectorAll("[data-slot=item]")].map(
-            (row) => row.getBoundingClientRect().height,
-          ),
-        ),
-      );
-    for (const heights of cards) {
-      expect(Math.max(...heights) - Math.min(...heights), `${width}`).toBeLessThan(1);
+    const cards = await page.locator(`${PAGE} [data-slot=inset-group]`).evaluateAll((all) =>
+      all.map((card) =>
+        [...card.querySelectorAll("[data-slot=item]")].map((row) => {
+          const { box } = window.look;
+          const text = box(row.querySelector("[data-slot=item-content]"));
+          const keys = box(row.querySelector("[data-slot=item-actions]"));
+          return {
+            height: box(row).height,
+            beside: keys.top < text.bottom,
+            gap: keys.top - text.bottom,
+            end: box(row).bottom - keys.bottom,
+          };
+        }),
+      ),
+    );
+    const spread = (values) => Math.max(...values) - Math.min(...values);
+    // In a card under 20rem the keys stand under the words, and a row is as tall as what it says:
+    // its keys follow its words, and the next row its keys, alike in every row.
+    expect(new Set(cards.flat().map((row) => row.beside)), `${width}`).toEqual(
+      new Set([width === 1024]),
+    );
+    for (const rows of cards) {
+      if (width === 1024) {
+        expect(spread(rows.map((row) => row.height)), `${width}`).toBeLessThan(1);
+      } else {
+        expect(spread(rows.map((row) => row.gap)), `${width}: keys under their words`).toBeLessThan(
+          1,
+        );
+        expect(spread(rows.map((row) => row.end)), `${width}: the row's end`).toBeLessThan(1);
+      }
     }
   }
 });
