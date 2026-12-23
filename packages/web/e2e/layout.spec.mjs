@@ -276,6 +276,8 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
     dialogFields.filter((f) => !["off", null].includes(f.autocomplete) && f.type !== "password"),
     "no other field declares an autofill role",
   ).toEqual([]);
+  // Emptied again, or closing would ask about the unsaved key.
+  await key.fill("");
   await page.keyboard.press("Escape");
   await expect(modelDialog).toHaveCount(0);
 
