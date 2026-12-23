@@ -5272,13 +5272,12 @@
     @apply min-h-8 grow flex-wrap justify-start gap-2 self-start sm:grow-0 group-data-[size=sm]/page-header:min-h-7;
   }
 
-  /* The "…" menu: the controls themselves, each a row of it, an icon button with its name. Its
-     width and where a row starts are utilities, as the popover's and the button's own are. */
+  /* The "…" menu: the controls themselves, each a row of it, an icon button with its name. */
   .pk-page-header-menu {
-    @apply min-w-48 gap-0.5 p-1;
+    @apply w-auto min-w-48 gap-0.5 p-1;
 
     > .pk-button, > div > .pk-button:only-child {
-      @apply w-full border-transparent bg-transparent bg-none px-1.5 font-normal text-popover-foreground shadow-none hover:bg-accent hover:text-accent-foreground;
+      @apply w-full justify-start border-transparent bg-transparent bg-none px-1.5 font-normal text-popover-foreground shadow-none hover:bg-accent hover:text-accent-foreground;
 
       &[class*="size-icon"]::after {
         content: attr(aria-label);
