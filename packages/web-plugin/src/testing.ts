@@ -113,6 +113,7 @@ export function provideTestHost(overrides: Partial<WebHost> = {}): TestHostRecor
     requestSettings: (request) => record.settings.push(request?.section),
     navigate: () => undefined,
     openPanel: (kind) => record.panels.push(kind),
+    offerPanel: (kind) => record.panels.push(kind),
     isTabShown: () => false,
     currentDockScope: () => "~none",
     isOpenPageDrag: () => false,

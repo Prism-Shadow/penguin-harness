@@ -1,7 +1,7 @@
 /**
  * What a person types after sending the first message from home, without a click, lands in the
- * conversation's composer, in order. The conversation draws that composer only once its history is
- * in, so its read is held back here.
+ * conversation's composer, in order. The conversation shows that composer before its history is in,
+ * so its read is held back here to type in between.
  *
  * - Given the message on its way, when the person goes on typing while the page changes and while
  *   the conversation loads, every key is in its composer, once, and the next keys go there too.
@@ -11,7 +11,8 @@
  * - Given the conversation still loading, when the person opens New chat with its keys, or another
  *   conversation from Search, the next keys go to that one's composer; what was typed for the
  *   first waits in its own.
- * - Given its history cannot be read, nothing out of sight keeps the keyboard.
+ * - Given its history cannot be read, its composer has the words and the keyboard, and nothing out
+ *   of sight does.
  * - Given Search opened while the message is on its way, it keeps the keyboard once that has gone.
  */
 import { test, expect } from "@playwright/test";
@@ -56,11 +57,12 @@ async function sendFromHome(page, user) {
   return { frames, task, history };
 }
 
-/** The conversation's page is up and its history not in yet. */
+/** The conversation's page is up with its message box, and its history not in yet. */
 async function conversationLoading(page, frames) {
   await page.waitForURL(/\/chat\/session-/);
   await expect.poll(() => frames.calls.filter(isHistory).length).toBeGreaterThan(0);
-  await expect(composer(page).filter({ visible: true })).toHaveCount(0);
+  await expect(composer(page).filter({ visible: true })).toBeFocused();
+  await expect(sentMessages(page)).toHaveCount(0);
 }
 
 test("every key typed after Enter is in the conversation's composer, in order", async ({
@@ -129,7 +131,9 @@ for (const [way, leave] of Object.entries(LEAVE)) {
   });
 }
 
-test("a conversation that cannot be read keeps no hidden box in use", async ({ page }) => {
+test("a conversation that cannot be read has the words in its box, and no hidden one", async ({
+  page,
+}) => {
   const { frames, task } = await sendFromHome(page, "homesendgone");
   await page.keyboard.type("for later");
   task.resolve();
@@ -138,7 +142,9 @@ test("a conversation that cannot be read keeps no hidden box in use", async ({ p
   frames.emit(read.path, "error", { code: "internal", message: "no history" });
   await expect(page.getByRole("button", { name: /重试|Retry/ })).toBeVisible();
   await expect(page.locator("textarea[data-next-message]")).toHaveCount(0);
-  await expect(page.locator("body")).toBeFocused();
+  const box = composer(page).filter({ visible: true });
+  await expect(box).toHaveValue("for later");
+  await expect(box).toBeFocused();
 });
 
 test("a search opened meanwhile keeps the keyboard when the message has gone", async ({ page }) => {
@@ -180,7 +186,6 @@ test("a word being composed is never cut off by the change of page", async ({ pa
   const box = composer(page).filter({ visible: true });
   await expect(box).toBeVisible();
   await compose("shi jie shang");
-  await expect(box).not.toBeFocused();
   await commit("世界上");
   await expect(box).toHaveValue("你好吗世界上");
   await expect(box).toBeFocused();

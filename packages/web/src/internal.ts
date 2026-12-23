@@ -68,6 +68,7 @@ export * from "./lib/machine-agent-lists";
 export * from "./lib/machine-link";
 export * from "./lib/model-grouping";
 export * from "./lib/model-group-order";
+export * from "./lib/model-recents";
 export * from "./lib/model-onboarding";
 export * from "./lib/model-tags";
 export * from "./lib/nav-icons";
@@ -242,13 +243,16 @@ export {
   hasDraftUploads,
   parkDraftUploads,
   passOnDraftUploads,
+  takeUpDraftUploads,
 } from "./lib/draft-uploads";
 export type { DraftUploads } from "./lib/draft-uploads";
 export {
   AttachmentTray,
   forgetKeptFiles,
   forgetSentFiles,
+  forgetSessionFiles,
   keepFiles,
+  leftFilesDraft,
   sessionFilesDraft,
 } from "./lib/attachment-tray";
 export type {
@@ -310,6 +314,7 @@ export {
   usePageArrival,
   usePaneFocus,
 } from "./lib/page-focus";
+export { goAhead, useIsPageLeft, usePageSession } from "./lib/page-asked";
 export { PAGE_DRAG_TYPE, pageSessionId } from "./lib/page-layout";
 export type { OpenPage } from "./lib/page-layout";
 export * from "./lib/canvas-view";
@@ -399,7 +404,6 @@ export * from "./lib/textarea-fit";
 export { toolDisplayName } from "./lib/tool-alias";
 export * from "./lib/upload-limits";
 export { COARSE_POINTER_QUERY, useCoarsePointer } from "./lib/use-coarse-pointer";
-export { useFreshRead } from "./lib/use-fresh-read";
 export { openAppInfo, useUpdateFlow } from "./lib/use-update-flow";
 export { AppInfoPanel } from "./components/account/app-info-dialog";
 export { useVersionInfo } from "./lib/use-version-info";
@@ -489,6 +493,7 @@ export * from "@prismshadow/penguin-library-trace/web";
 
 // Leaf bindings consumed by the moved schedules/skills/ai-create/admin web halves:
 export * from "./lib/install-scope";
+export * from "./lib/stood";
 export { ReportEnvironmentSync } from "./lib/report-environment";
 export * from "./lib/strings-en";
 export * from "./lib/unsaved/unsaved-prompt";

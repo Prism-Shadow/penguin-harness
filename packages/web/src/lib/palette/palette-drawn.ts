@@ -63,7 +63,7 @@ export function placedAt({ view, from, to, fresh, before }: Drawn): Map<number, 
     const top = view.tops[i]!;
     const { rows } = view;
     out.set(i, { entry, top, view, place: rows.indexOf(i) + 1, of: rows.length });
-    floor = top + heightOf(entry);
+    floor = top + heightOf(view, entry);
   }
   // A row the new ones already reach over is not left under them, nor is its element given up.
   for (const [i, old] of before ?? [])

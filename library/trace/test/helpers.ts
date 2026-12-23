@@ -80,16 +80,21 @@ export function makeTraceHarness(
     sessions?: TraceSessionIndex;
     sources?: SessionSources;
     lookupPricing?: PricingLookup;
+    /** The database of an earlier harness, as after a restart. */
+    db?: ReturnType<typeof openDatabase>;
   } = {},
 ): {
+  db: ReturnType<typeof openDatabase>;
   traceIndex: TraceIndexService;
   service: TraceService;
   sources: SessionSources;
   /** Paths of every Trace shard the service read from disk (windowed-read IO assertions); reset freely between calls. */
   shardReads: string[];
+  /** Has the database refuse every write, as it does on a full disk; false allows them again. */
+  refuseIndexWrites: (refuse: boolean) => void;
   close: () => void;
 } {
-  const db = openDatabase(":memory:");
+  const db = opts.db ?? openDatabase(":memory:");
   const sources = opts.sources ?? new SessionSources();
   const repo = wire(TraceIndexRepo, { db });
   const traceIndex = wire(TraceIndexService, { paths: { root }, repo, sources });
@@ -103,7 +108,17 @@ export function makeTraceHarness(
     sources,
     observeShardRead: (p: string) => shardReads.push(p),
   });
-  return { traceIndex, service, sources, shardReads, close: () => db.close() };
+  const refuseIndexWrites = (refuse: boolean): void =>
+    db.exec(`PRAGMA query_only = ${refuse ? "ON" : "OFF"}`);
+  return {
+    db,
+    traceIndex,
+    service,
+    sources,
+    shardReads,
+    refuseIndexWrites,
+    close: () => db.close(),
+  };
 }
 
 /** Writes a Trace JSONL file directly (for building historical / discovery scenarios). */

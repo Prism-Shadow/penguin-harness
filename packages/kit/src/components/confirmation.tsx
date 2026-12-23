@@ -82,8 +82,8 @@ function Confirmation({
   approval?: ConfirmationApproval
   /**
    * Whether the keys answer this confirmation now: the actions' `shortcut`s, and the letters and
-   * digits with the focus inside. Where several wait, only the one they answer shows them; the
-   * others keep their place empty, so no button moves under the pointer.
+   * digits with the focus inside. Where several wait, they answer one; the others show their
+   * `shortcut`s dimmed.
    */
   shortcutsLive?: boolean
 }) {

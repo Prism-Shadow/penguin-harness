@@ -183,8 +183,13 @@ export function selectorSpecificity(sel) {
           types++;
         } else if (name === "where") {
           // :where(...) always contributes (0, 0, 0)
-        } else if (name === "is" || name === "not" || name === "has") {
-          const args = splitTopLevel(inner, ",");
+        } else if (/^(?:is|not|has|nth-child|nth-last-child)$/.test(name)) {
+          // `:nth-child(1 of S)` weighs one class and its heaviest S; without S, one class.
+          const nth = name.startsWith("nth-");
+          const of = nth ? /\sof(?![\w-])/i.exec(inner) : null;
+          if (nth) classes++;
+          if (nth && of === null) continue;
+          const args = splitTopLevel(of ? inner.slice(of.index + of[0].length) : inner, ",");
           if (args.length === 0) return null;
           let max = [0, 0, 0];
           for (const arg of args) {
@@ -195,9 +200,6 @@ export function selectorSpecificity(sel) {
           ids += max[0];
           classes += max[1];
           types += max[2];
-        } else if (name === "nth-child" || name === "nth-last-child") {
-          if (/\bof\b/i.test(inner)) return null;
-          classes++;
         } else if (name === "host" || name === "host-context" || name === "slotted") {
           return null;
         } else {

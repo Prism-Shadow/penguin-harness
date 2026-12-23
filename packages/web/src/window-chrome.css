@@ -155,6 +155,11 @@
   .ui-shell[data-sidebar="collapsed"] .pk-dock-header::before {
     --fold: 0;
   }
+  /* The sidebar came back with a page that has no dock beside it: nothing moves (app-layout.tsx). */
+  .ui-shell[data-column-at-once] :is(.shell-card, .pk-dock-header),
+  .ui-shell[data-column-at-once] .pk-dock-header::before {
+    transition: none;
+  }
 
   /* The card. Over a wallpaper it is a window in the chrome: what surrounds it is filled, and the
      image shows through. */
@@ -371,9 +376,14 @@
 
   /* The page takes its final width at once, a frame after the press (`data-page-beside`): the press
      itself is answered by the card and the sidebar. While the fold runs what it shows is carried
-     there from where it stood (fold-carry.ts); what that passes over is cut, not scrolled. */
+     there from where it stood (fold-carry.ts); what that passes over is cut, not scrolled.
+     A conversation laid out unseen, with which the sidebar comes back, has that width already. */
   .ui-shell[data-page-beside="sidebar"]
-    :is(.pk-page-bar:not([data-disabled]), [data-shell-notices]) {
+    :is(.pk-page-bar:not([data-disabled]), [data-shell-notices]),
+  .ui-shell[data-column-next]
+    [data-page-wait]
+    > [data-pane]:not([data-stands])
+    .pk-page-bar:not([data-disabled]) {
     width: auto;
     margin-inline-start: calc(var(--sidebar-width) - var(--sidebar-width-icon));
   }
@@ -434,6 +444,12 @@
   }
   .ui-shell[data-page-beside="rail"] :is(.pk-page-bar-row, [data-top-row]) {
     margin-inline-start: calc(var(--shell-bar-start) - var(--sidebar-width-icon));
+  }
+  .ui-shell[data-column-next]
+    [data-page-wait]
+    > [data-pane]:not([data-stands])
+    :is(.pk-page-bar-row, [data-top-row]) {
+    margin-inline-start: calc(var(--shell-bar-start) - var(--sidebar-width));
   }
   /* A full page has no sidebar and no buttons on its row but the traffic lights. */
   :root[data-window-platform="mac"]
@@ -545,6 +561,10 @@
   .ui-shell[data-sidebar="expanded"] .pk-sidebar-container [data-only="rail"],
   .ui-shell[data-sidebar="collapsed"] .pk-sidebar-container [data-only="open"] {
     opacity: 0;
+  }
+  /* The rail's part lies over the lists until the fold is over: the rows seen there take the press. */
+  .ui-shell[data-sidebar="expanded"] .pk-sidebar-container [data-only="rail"] {
+    pointer-events: none;
   }
   .ui-shell[data-sidebar="expanded"]:not([data-folding]) .pk-sidebar-container [data-only="rail"],
   .ui-shell[data-sidebar="collapsed"]:not([data-folding])
@@ -821,7 +841,7 @@
     [tabindex],
     [data-no-drag]
   ),
-:root[data-window-controls] .ui-shell .pk-dock-header,
+:root[data-window-controls] .ui-shell :is(.pk-dock-header, [data-no-drag]),
 :root[data-window-controls]
   :is(
     [role="dialog"],

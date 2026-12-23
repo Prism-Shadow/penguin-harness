@@ -266,8 +266,8 @@ export function forgetKeptFiles(draft: string): void {
 export function forgetSentFiles(ids: readonly string[]): void {
   browserFiles.forgetSent(ids).catch(ignored);
 }
-export function forgetSessionFiles(sessionId: string): void {
-  browserFiles.forgetSession(sessionId).catch(ignored);
+export function forgetSessionFiles(sessionId: string): Promise<void> {
+  return browserFiles.forgetSession(sessionId).catch(ignored);
 }
 export function forgetAllKeptFiles(): void {
   browserFiles.forgetAll().catch(ignored);
@@ -280,3 +280,7 @@ export function sweepKeptFiles(): void {
 /** The draft of a conversation's composer, as its files are kept under. */
 export const sessionFilesDraft = (userId: string, sessionId: string): string =>
   JSON.stringify([userId, "session", sessionId]);
+
+/** The same files on the page that a deleted conversation leaves, which `forgetSession` spares. */
+export const leftFilesDraft = (userId: string, sessionId: string): string =>
+  JSON.stringify([userId, "left", sessionId]);

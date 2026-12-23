@@ -345,20 +345,6 @@ export function useNearViewport<T extends Element>(initial = false): [React.RefO
   return [ref, near]
 }
 
-export function useScrollOverflow<T extends HTMLElement>() {
-  const ref = React.useRef<T>(null)
-  React.useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const stop = observeOverflow(el, (axes) => el.setAttribute("data-overflow", axes))
-    return () => {
-      stop()
-      el.removeAttribute("data-overflow")
-    }
-  }, [])
-  return ref
-}
-
 export function useScrollFocusable<T extends HTMLElement>(tabIndex?: number, getLabel?: (el: T) => string) {
   const ref = React.useRef<T>(null)
   React.useLayoutEffect(() => {

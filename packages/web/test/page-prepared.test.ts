@@ -3,12 +3,18 @@
  * A conversation that is still being prepared (lib/page-workspace.tsx, lib/page-asked.ts), with the
  * page on screen standing until it is whole.
  *
- * - The page on screen is left from the press on: it holds no keyboard.
+ * - The page on screen is left from the press on, also before the new address is rendered: the
+ *   keyboard is with the box that holds what is typed for the next one (type-ahead.ts in
+ *   library/session), and a key that nobody takes does not reach what listens for it there.
+ * - A letter or an Enter typed into that box leaves the next page to be prepared in its own time.
+ * - A navigation that ends where it began leaves nothing: the page there takes the keyboard again.
  * - Given the next conversation is pressed meanwhile, then the one pressed past never comes on
  *   screen, and the next does not wait for it.
  */
 import { createElement as h, use, useLayoutEffect } from "react";
+import { useLocation } from "react-router";
 import { afterEach, beforeEach, expect, it } from "vitest";
+import { holdWords } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
 import { PageSlot } from "../src/lib/page-slot";
 import { usePageWorkspace } from "../src/lib/page-workspace-context";
 import { setActiveStrings, zh } from "../src/lib/strings";
@@ -22,13 +28,19 @@ let ready: () => void;
 let slow: Promise<void>;
 /** What stood on screen, one entry for each commit that changed it. */
 let shown: string[];
+/** How often the slow conversation was begun to be drawn. */
+let tries: number;
 
 function Words({ id }: { id: string }) {
-  if (id === "chat:slow") use(slow);
+  if (id === "chat:slow") {
+    tries += 1;
+    use(slow);
+  }
   return h("textarea");
 }
 function PageArea() {
   const { layout } = usePageWorkspace()!;
+  if (useLocation().pathname === "/chat/held") use(slow);
   const visible = layout.visible.join(" ");
   useLayoutEffect(() => void shown.push(visible), [visible]);
   return h(
@@ -43,6 +55,7 @@ beforeEach(() => {
   HTMLElement.prototype.getAnimations = () => [];
   setActiveStrings(en);
   shown = [];
+  tries = 0;
   slow = new Promise((resolve) => (ready = resolve));
   agentServer();
 });
@@ -53,22 +66,135 @@ afterEach(async () => {
   localStorage.clear();
 });
 
-it("leaves the page on screen at the press, and never shows one that was pressed past", async () => {
+/** The conversation whose words the box with the keyboard holds, before its own is there. */
+const typedFor = () => (document.activeElement as HTMLElement).dataset.nextMessage;
+
+const mountPages = async () => {
   const router = await mountAgentApp(h("p"), {
     route: "/apps",
     at: "/chat/here",
     layers: [h(ThemeProvider, null, h(WorkspaceWindows, null, h(PageArea)))],
   });
   await waitFor(() => page("chat:here") !== null);
+  return router;
+};
+
+it("leaves the page on screen before the new address is rendered", async () => {
+  const router = await mountPages();
+  const words = page("chat:here")!.querySelector("textarea")!;
+  words.focus();
+  const heard: string[] = [];
+  const hear = (event: KeyboardEvent) => heard.push(event.key);
+  window.addEventListener("keydown", hear);
+  const press = (key: string) =>
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+    );
+
+  await run(() => router.navigate("/chat/held"));
+  expect(page("chat:here")!.dataset.pane).toBe("full");
+  expect(page("chat:held")).toBeNull();
+  expect(typedFor()).toBe("held");
+  await run(() => words.focus());
+  expect(typedFor()).toBe("held");
+  await run(() => (document.activeElement as HTMLElement).blur());
+  press("Escape");
+  press("a");
+  expect(heard).toEqual([]);
+  // A field outside the pages keeps its keys.
+  const field = document.body.appendChild(document.createElement("input"));
+  field.focus();
+  press("b");
+  // So does a button, for the keys that press it: a letter there would be the page's.
+  const button = document.body.appendChild(document.createElement("button"));
+  button.focus();
+  press(" ");
+  press("c");
+  expect(heard).toEqual(["b", " "]);
+  field.remove();
+  button.remove();
+
+  await run(() => ready());
+  expect(page("chat:held")!.dataset.pane).toBe("full");
+  press("Escape");
+  expect(heard).toEqual(["b", " ", "Escape"]);
+  window.removeEventListener("keydown", hear);
+
+  // The same conversation at another of its addresses is not left.
+  const here = page("chat:held")!.querySelector("textarea")!;
+  here.focus();
+  await run(() => router.navigate("/chat/held?at=3"));
+  expect(document.activeElement).toBe(here);
+});
+
+it("gives a page the keyboard back when a navigation ends where it began", async () => {
+  const router = await mountPages();
+  const words = page("chat:here")!.querySelector("textarea")!;
+  const takesWords = async () => {
+    await run(() => words.blur());
+    await run(() => words.focus());
+    return document.activeElement === words;
+  };
+  expect(await takesWords()).toBe(true);
+
+  // Back, before the address was rendered.
+  await run(() => router.navigate("/chat/held"));
+  expect(await takesWords()).toBe(false);
+  await run(() => router.navigate(-1));
+  expect(await takesWords()).toBe(true);
+
+  // Back twice at once, from an address that was never rendered either.
+  await run(() => router.navigate("/chat/here?at=2"));
+  await run(() => router.navigate("/chat/held"));
+  await run(() => {
+    void router.navigate(-1);
+    void router.navigate(-1);
+  });
+  expect(router.state.location.search).toBe("");
+  expect(await takesWords()).toBe(true);
+
+  // The address that is on screen, pressed again.
+  await run(() => router.navigate("/chat/here"));
+  expect(await takesWords()).toBe(true);
+
+  // Held back by a question about unsaved words. The row pressed for it had begun to hold what is
+  // typed; that is over, too.
+  router.getBlocker("unsaved", () => true);
+  await run(() => words.focus());
+  holdWords("held");
+  expect(typedFor()).toBe("held");
+  await run(() => router.navigate("/chat/held"));
+  expect(router.state.location.pathname).toBe("/chat/here");
+  expect(document.activeElement).toBe(document.body);
+  expect(await takesWords()).toBe(true);
+  router.deleteBlocker("unsaved");
+});
+
+it("leaves the page on screen at the press, and never shows one that was pressed past", async () => {
+  const router = await mountPages();
   const words = page("chat:here")!.querySelector("textarea")!;
   words.focus();
 
   await run(() => router.navigate("/chat/slow"));
   expect(page("chat:here")!.dataset.pane).toBe("full");
-  expect(document.activeElement).toBe(document.body);
+  expect(typedFor()).toBe("slow");
+  // Words and an Enter wait in its box. They don't bring it at once: the Enter would come to a box
+  // that has just handed its words over, and be lost.
+  const box = document.activeElement as HTMLTextAreaElement;
+  const before = tries;
+  for (const key of ["a", "Enter"]) {
+    await run(() =>
+      box.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })),
+    );
+    expect(tries, key).toBe(before);
+    expect(document.activeElement).toBe(box);
+    if (key === "a") box.value = "a";
+  }
+  expect(box.value).toBe("");
 
   await run(() => router.navigate("/chat/next"));
   expect(page("chat:next")!.dataset.pane).toBe("full");
+  expect(typedFor()).toBe("next");
   await run(() => ready());
   expect(page("chat:next")!.dataset.pane).toBe("full");
   expect(shown).toEqual(["chat:here", "chat:next"]);

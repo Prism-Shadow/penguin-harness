@@ -26,7 +26,7 @@ function Avatar({
       data-slot="avatar"
       data-size={size}
       className={cn(
-        "pk-avatar group/avatar relative flex shrink-0 select-none after:absolute after:inset-0 after:border after:border-border after:mix-blend-darken dark:after:mix-blend-lighten",
+        "pk-avatar group/avatar relative flex shrink-0 select-none after:absolute after:inset-0 after:border after:border-foreground/10",
         className
       )}
       {...props}

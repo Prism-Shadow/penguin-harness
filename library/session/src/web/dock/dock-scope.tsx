@@ -23,7 +23,7 @@ import {
  * outgoing conversation's docks flash on the incoming one.
  */
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
-import { useLocation, useMatch } from "react-router";
+import { useLocation, useMatch, useNavigationType } from "react-router";
 
 import { announceDockScope } from "./dock-listeners";
 
@@ -36,6 +36,7 @@ import {
   frontDockPages,
   fullscreenDock,
   keepDockPage,
+  leaveStart,
   setDockFullscreen,
   setDockScope,
   subscribeDock,
@@ -71,6 +72,16 @@ export function DockScope() {
   const paired = useRef({ workspace, session: pair ? pair.session : undefined });
   paired.current = { workspace, session: pair ? pair.session : undefined };
   const { currentProject } = useProject();
+  // Coming up, the app may send itself on (`replace`) to the conversation it was left at. Once one
+  // is on screen, another address of the same one is no going anywhere either.
+  const start = useRef({ key: location.key, scope });
+  const sent = useNavigationType() === "REPLACE";
+  useLayoutEffect(() => {
+    const { key, scope: first } = start.current;
+    if (location.key === key || (sent && (first === null || first === scope)))
+      start.current = { key: location.key, scope };
+    else leaveStart();
+  }, [location.key, scope, sent]);
   useLayoutEffect(() => {
     const projectId = currentProject?.projectId ?? null;
     const dockScope = dockScopeOf(scope, projectId);

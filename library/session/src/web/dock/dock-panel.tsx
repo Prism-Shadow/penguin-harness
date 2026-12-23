@@ -135,7 +135,7 @@ import {
   useDockPanels,
   type PanelId,
 } from "./panel-registry";
-import { useComposerHeight } from "./composer-height";
+import { composerChangedByRoom, useComposerHeight } from "./composer-height";
 
 import {
   activateTab,
@@ -564,11 +564,14 @@ export function DockPanel({
   // composer needs now: the dock gives it up in the same commit rather than through the layout
   // motion, under which the composer would sit beneath the dock's edge until the motion ended. A
   // dock growing back, or resized on purpose, still moves. A window that changes its height leaves
-  // the box's text as it is: the dock follows by layout, and an opening under way goes on.
+  // the box's text as it is: the dock follows by layout, and an opening under way goes on. Where the
+  // window changes the composer too (its limit, or how its words wrap), the dock follows that at
+  // once as well.
   const [lastBottom, setLastBottom] = useState({
     max: bottomMax,
     height: bottomHeight,
     box: bottomBox,
+    composer,
   });
   if (
     horizontal &&
@@ -576,11 +579,11 @@ export function DockPanel({
       lastBottom.height !== bottomHeight ||
       lastBottom.box !== bottomBox)
   ) {
-    setLastBottom({ max: bottomMax, height: bottomHeight, box: bottomBox });
+    setLastBottom({ max: bottomMax, height: bottomHeight, box: bottomBox, composer });
     if (
       bottomBox !== lastBottom.box &&
-      bottomMax < lastBottom.max &&
-      bottomHeight < lastBottom.height
+      ((composer !== lastBottom.composer && composerChangedByRoom()) ||
+        (bottomMax < lastBottom.max && bottomHeight < lastBottom.height))
     )
       setSnap(true);
   }

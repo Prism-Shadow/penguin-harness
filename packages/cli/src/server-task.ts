@@ -72,11 +72,18 @@ function parseEventId(id: string): { epoch: string; seq: number } | null {
   return Number.isInteger(seq) ? { epoch: id.slice(0, sep), seq } : null;
 }
 
+/** Hears of an outage that outlasts the first tries: once when it does, once when it is over. */
+export interface OutageListener {
+  lost(detail: string): void;
+  back(): void;
+}
+
 /**
  * A Session's SSE subscription with Last-Event-ID reconnects. `next()` yields frames
  * across reconnects; `close()` ends it. A subscription that drops MID-TASK reconnects
  * up to `MAX_RECONNECTS` times with a short backoff (the counter resets whenever a
- * frame actually arrives); a still-failing stream throws to the consumer.
+ * frame actually arrives); a still-failing stream throws to the consumer, or, after
+ * `persist()`, goes on trying with growing pauses.
  */
 export class SessionStream {
   private lastEventId: string | undefined;
@@ -84,12 +91,25 @@ export class SessionStream {
   private readonly abort = new AbortController();
   private iterator: AsyncGenerator<SseFrame> | null = null;
   private attempts = 0;
+  private outage: OutageListener | null = null;
+  /** The outage under way has been told. */
+  private told = false;
+  /** Ends the pause before the next try. */
+  private wake: (() => void) | null = null;
+  /** The subscription was opened anew, and nobody has read its snapshot yet: see SessionView. */
+  reopened = false;
   /** Frames up to this event id, within its epoch, were read before the history was: see skipThrough. */
   private through: { epoch: string; seq: number } | null = null;
   /** The ids of the follow-ups queued when `waitReady` returned (its snapshot's). */
   queuedAtReady: ReadonlySet<string> = new Set();
 
   private static readonly MAX_RECONNECTS = 5;
+
+  /** How long to wait before a try, in ms: five quick ones, then ever longer up to 10 s. */
+  static pauseBefore(attempt: number): number {
+    const late = attempt - SessionStream.MAX_RECONNECTS;
+    return late <= 0 ? 300 * attempt : Math.min(2000 * 2 ** (late - 1), 10_000);
+  }
 
   constructor(
     private readonly client: ServerClient,
@@ -100,6 +120,20 @@ export class SessionStream {
   close(): void {
     this.closed = true;
     this.abort.abort();
+    this.wake?.();
+  }
+
+  /**
+   * From here on an outage is no end: the stream asks for the server until it is back, however
+   * long that takes. Only a server that answers and refuses (the Session is gone) ends it.
+   */
+  persist(outage: OutageListener): void {
+    this.outage = outage;
+  }
+
+  /** False from the moment the stream drops until a frame arrives again. */
+  get connected(): boolean {
+    return this.attempts === 0;
   }
 
   /**
@@ -145,7 +179,12 @@ export class SessionStream {
           await this.backoff();
           continue;
         }
+        if (this.attempts > 0) this.reopened = true;
         this.attempts = 0;
+        if (this.told) {
+          this.told = false;
+          this.outage?.back();
+        }
         if (value.id !== undefined) this.lastEventId = value.id;
         if (this.covered(value)) continue;
         return value;
@@ -161,9 +200,21 @@ export class SessionStream {
     this.attempts += 1;
     if (this.attempts > SessionStream.MAX_RECONNECTS) {
       const detail = err instanceof Error ? err.message : String(err ?? "connection lost");
-      throw new Error(this.t.client.streamLost(detail));
+      const refused = err instanceof ApiError && err.status < 500;
+      if (this.outage === null || refused) throw new Error(this.t.client.streamLost(detail));
+      if (!this.told) {
+        this.told = true;
+        this.outage.lost(detail);
+      }
     }
-    await new Promise((resolve) => setTimeout(resolve, 300 * this.attempts));
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, SessionStream.pauseBefore(this.attempts));
+      this.wake = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+    });
+    this.wake = null;
   }
 
   /**
@@ -225,8 +276,7 @@ const callKey = (toolCallId: string, origin?: readonly string[]): string =>
   [...(origin ?? []), toolCallId].join(" ");
 
 /** What a call wants to do, to tell a question told twice from another one. */
-const requestOf = ({ payload }: AmspRecord<ToolCallPayload>): string =>
-  `${payload.name} ${payload.arguments}`;
+const requestOf = (call: ToolCallPayload): string => `${call.name} ${call.arguments}`;
 
 export interface WatchTaskOptions {
   client: ServerClient;
@@ -234,6 +284,12 @@ export interface WatchTaskOptions {
   t: Messages;
   /** Renders the stream; omit for `--json` runs (messages are still parsed for text collection). */
   renderer?: StreamRenderer;
+  /**
+   * Prints each question's call before it is asked, and the decision after it: the renderer, when
+   * omitted. A `--json` run renders nothing and still has to show what it asks about, and output
+   * that goes to a file is seen by nobody. The renderer holds still while this one asks.
+   */
+  asker?: StreamRenderer;
   /**
    * Answers an `approval_request` (the [Y/n] prompt); the decision is POSTed back.
    * Absent = the request is left pending untouched — a passive watcher (the poll form,
@@ -315,7 +371,7 @@ export async function watchTask(
   stream: SessionStream,
   opts: WatchTaskOptions,
 ): Promise<WatchTaskResult> {
-  const { t, renderer } = opts;
+  const { t, renderer, asker = renderer } = opts;
   // The Session this run is of: a switch's handoff names it before any session_meta does.
   renderer?.followSession(opts.sessionId);
   let tally = new TaskOutcome();
@@ -344,7 +400,7 @@ export async function watchTask(
 
   /** A line about a question. */
   const say = (line: string): void => {
-    if (renderer !== undefined) renderer.noteQuestion(line);
+    if (asker !== undefined) asker.note(line);
     else process.stderr.write(`${dim(line)}\n`);
   };
 
@@ -355,7 +411,7 @@ export async function watchTask(
     const prompt = opts.approvalPrompt;
     const origin = ev.origin ?? [];
     const key = callKey(tc.payload.tool_call_id, origin);
-    const id = ev.id ?? requestOf(tc);
+    const id = ev.id ?? requestOf(tc.payload);
     const before = questions.get(key);
     if (before !== undefined) {
       // Told again after a reconnect; another call under the id means the one before has ended.
@@ -384,7 +440,8 @@ export async function watchTask(
       let shown = false;
       const show = (): void => {
         shown = true;
-        renderer?.beginUserPrompt(tc, ev.outside);
+        if (asker !== renderer) renderer?.setInputHold(true);
+        asker?.beginUserPrompt(tc, ev.outside);
       };
       try {
         const decision = await prompt(tc, {
@@ -396,12 +453,11 @@ export async function watchTask(
         if (question.closed !== null) {
           swapped = true;
           if (!shown) return;
-          // The cursor stands behind the question; without a renderer (--json) that is on stderr.
-          (renderer === undefined ? process.stderr : process.stdout).write("\n");
+          asker?.leaveQuestion();
           if (question.closed === "stopped") say(t.approveStopped());
           else if (question.closed !== "over") {
             say(t.approveElsewhere());
-            renderer?.noteApprovalDecision(tc, question.closed);
+            asker?.noteApprovalDecision(tc, question.closed);
           }
           return;
         }
@@ -414,10 +470,11 @@ export async function watchTask(
         }
         // The decision shows once it is one, before the screen unlocks: call → prompt → result.
         const refused = await refusal(decision);
-        if (refused === null) renderer?.noteApprovalDecision(tc, decision);
+        if (refused === null) asker?.noteApprovalDecision(tc, decision);
         else say(refused);
       } finally {
-        if (shown) renderer?.endUserPrompt();
+        if (shown) asker?.endUserPrompt();
+        if (shown && asker !== renderer) renderer?.setInputHold(false);
       }
     };
     promptChain = promptChain.then(run, run);
@@ -427,6 +484,17 @@ export async function watchTask(
   const takeBack = (key: string, closed: Closed): void => {
     questions.get(key)?.close(closed);
     questions.delete(key);
+  };
+  /** Takes back the questions that the server, back after it was away, does not ask any more. */
+  const takeBackLost = async (): Promise<void> => {
+    const asked = await opts.client
+      .request<{ approvals: Array<{ id?: string; tool_call: ToolCallPayload }> }>(
+        "GET",
+        `/api/sessions/${opts.sessionId}/approvals`,
+      )
+      .then((res) => new Set(res.approvals.map((a) => a.id ?? requestOf(a.tool_call))))
+      .catch(() => new Set<string>());
+    for (const [key, { id }] of [...questions]) if (!asked.has(id)) takeBack(key, "stopped");
   };
   /** The watch is over, however it ended: no answer given here has a use, and none is waited for. */
   const settleQuestions = async (): Promise<void> => {
@@ -476,7 +544,9 @@ export async function watchTask(
       if (ev.type === "task_state") {
         if (ev.contextWindow !== undefined) renderer?.setContextWindow(ev.contextWindow);
         if (ev.state === "idle") {
-          // The run is over, and what stands open is a subagent's in the background.
+          // The run is over, and what stands open is a subagent's in the background, unless the
+          // server restarted: then its questions went with it.
+          if (stream.reopened && questions.size > 0) await takeBackLost();
           stays = questions.size > 0;
           break;
         }
@@ -491,7 +561,7 @@ export async function watchTask(
         outcome = { outcome: finished.outcome, rounds: finished.rounds, tokensUsed: finished.used };
       }
       if (ev.type === "resync_required") {
-        renderer?.printLine(dim(t.client.streamResynced()));
+        renderer?.note(t.client.streamResynced());
       }
       continue;
     }
