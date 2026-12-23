@@ -29,7 +29,6 @@ export {
   AgentSelect,
   CreateAgentDialog,
   defaultPicks,
-  pluginPickItems,
 } from "@prismshadow/penguin-library-agent/web";
 export type { CreateAgentDraft, PluginPickItem } from "@prismshadow/penguin-library-agent/web";
 export {
@@ -40,9 +39,12 @@ export {
 } from "./lib/agent-employment";
 export {
   ModelCatalogSelect,
+  ModelMark,
   ModelWords,
   ModelPickerModal,
   ProviderMark,
+  modelMarkData,
+  type ModelMarkData,
   SELECTABLE_THINKING_LEVELS,
   ThinkingLevelChoices,
   ThinkingLevelSelect,
