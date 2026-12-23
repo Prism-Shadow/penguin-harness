@@ -843,11 +843,14 @@ export function registerChatCommand(chat: Command, t: Messages): void {
           rli.line = "";
           rli.cursor = 0;
           state = "approving";
-          typesOn = aside.line.length > 0 || composer.hasPending();
+          typesOn = isTTY && (aside.line.length > 0 || composer.hasPending());
           lastKeyAt = Date.now();
           bareEnter = typesOn ? "ask" : bareEnterOn(stdin);
           pendingApproval = (decision) => {
             state = "running";
+            // Ctrl-C answers in the middle of the message: what was typed on is part of it.
+            if (typesOn) typedOn(rli.line);
+            typesOn = false;
             rli.line = aside.line;
             rli.cursor = aside.cursor;
             // A paste still waiting for Enter holds output again before the screen unlocks
