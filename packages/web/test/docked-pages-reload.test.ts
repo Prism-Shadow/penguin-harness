@@ -10,7 +10,8 @@
  * - Given a page in front of each panel, both come back where they were: two apps one after the
  *   other, or an app and the App Center.
  * - Given another conversation is gone to and left again, both panels' pages are back with their own
- *   conversation, and at no moment beside the other one.
+ *   conversation, and at no moment beside the other one. The same between two pages of one
+ *   conversation, each with panels of its own.
  * - Given a dock the person had put away, nothing opens until they open it.
  * - Given an app the App Center no longer lists, its tab stays, under its name, and says so.
  * - Given tabs of another Project, nothing opens.
@@ -38,7 +39,7 @@ import { usePageWorkspace, type Workspace } from "../src/lib/page-workspace-cont
 import { publishUserEvent } from "../src/lib/amsp/user-events";
 import { PageSlot } from "../src/lib/page-slot";
 import { dockPageKey, sessionAppPair } from "../src/lib/session-app-dock";
-import type { OpenPage } from "../src/lib/page-layout";
+import { scopedChatId, type OpenPage } from "../src/lib/page-layout";
 import { setActiveStrings } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { useSessions } from "../src/state/sessions";
@@ -220,6 +221,18 @@ describe("a window that loads again on a conversation with tabs in its panel", (
     await until(() => beside() !== null);
     expect(here()).toEqual(both);
     expect([...pairs].filter((pair) => pair.startsWith("chat:other"))).toEqual([]);
+  });
+
+  it("waits for its own page of the conversation, where that has two", async () => {
+    const own = scopedChatId(PROJECT_ID, null, conversation);
+    dock.setDockScope(conversation, own);
+    leftWith([catalog]);
+    dock.setDockScope(conversation);
+    const router = await load();
+    expect(beside()).toBe(null);
+    await run(() => router.navigate(`/chat/${conversation}?project=${PROJECT_ID}&machine=`));
+    await until(() => beside() === catalog.id);
+    expect([...pairs]).toEqual([`${own} ${catalog.id}`]);
   });
 
   it("opens nothing while the dock is put away", async () => {

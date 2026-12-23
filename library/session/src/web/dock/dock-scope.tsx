@@ -118,7 +118,7 @@ export function DockScope() {
   const starting = app?.kind === "window" && !running.some(({ key }) => app.id === "app:" + key);
   const whole = !!workspace?.exitFullScreen;
   const onScreen = workspace ? panelHost(workspace.layout) : null;
-  const theirs = onScreen !== null && pageSessionId(onScreen) === scope;
+  const theirs = onScreen !== null && onScreen.id === visibleSession?.id;
   useLayoutEffect(() => {
     const { workspace: shell } = paired.current;
     if (!scope || !theirs || starting || whole || !shell) return;
