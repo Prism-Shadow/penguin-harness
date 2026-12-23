@@ -121,7 +121,10 @@ import {
   goalProgressOf,
 } from "@prismshadow/penguin-library-session/runtime/goal-events";
 import { InputEcho } from "@prismshadow/penguin-library-session/runtime/input-echo";
-import type { SessionActivity } from "@prismshadow/penguin-library-session/runtime/session-activity";
+import type {
+  SessionActivity,
+  WorkInProgress,
+} from "@prismshadow/penguin-library-session/runtime/session-activity";
 import {
   goalPluginNotInstalled,
   hasGoalHookPackage,
@@ -2913,6 +2916,18 @@ export class SessionManager {
     clearInterval(this.sweepTimer);
   }
 
+  /** What a stop of this server would cut off right now (SessionActivity.workInProgress). */
+  workInProgress(): WorkInProgress {
+    const work: WorkInProgress = { chats: 0, messages: 0, commands: 0 };
+    for (const entry of this.entries.values()) {
+      const background = backgroundTaskCounts(entry.session);
+      if (entry.status !== "idle" || background.subagents > 0) work.chats += 1;
+      work.messages += entry.followUps.length + entry.pendingSteering.length;
+      work.commands += background.processes;
+    }
+    return work;
+  }
+
   /** The Sessions with a Task in flight right now — what a swap parks, so that a successor that cannot take the state over knows which ones to start again. */
   runningSessionIds(): string[] {
     return [...this.entries.values()].filter((e) => e.status === "running").map((e) => e.sessionId);
@@ -4441,6 +4456,8 @@ export abstract class Sessions {
    * the idle sweep. `shutdown` is the other ending, for a state nobody takes over.
    */
   abstract detach(): void;
+  /** What a stop of this server would cut off right now (SessionActivity.workInProgress). */
+  abstract workInProgress(): WorkInProgress;
   /** The Sessions with a Task in flight right now — what a swap parks, so that a successor that cannot take the state over knows which ones to start again. */
   abstract runningSessionIds(): string[];
   /**
@@ -4937,6 +4954,7 @@ export class SessionsModule {
     this.activity = {
       sessionInUse: (sessionId) => manager.sessionInUse(sessionId),
       agentInUse: (projectId, agentId) => manager.agentInUse(projectId, agentId),
+      workInProgress: () => manager.workInProgress(),
     };
   }
 

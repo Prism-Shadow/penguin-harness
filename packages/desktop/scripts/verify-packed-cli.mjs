@@ -189,6 +189,7 @@ for (const app of dirs) {
     // The main window's preload, a bundle of its own (tsup.config.ts): without it Windows and
     // Linux windows have no minimize, maximize or close button at all.
     "dist/preload.cjs",
+    "dist/second-window-preload.cjs",
     ...FAR_SIDE_SCRIPTS.map(({ name }) => `dist/${name}`),
     "dist/install-image.gz",
     "web-dist/index.html",
