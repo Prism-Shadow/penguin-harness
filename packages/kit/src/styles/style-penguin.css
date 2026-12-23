@@ -2190,6 +2190,23 @@
     @apply bg-sidebar overflow-hidden group-data-[variant=floating]:ring-sidebar-border group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1;
   }
 
+  /* While expanded (and while expanding), the sidebar's parts keep the expanded width and the
+     growing container reveals them, so labels do not re-truncate frame by frame as the width
+     animates. The parts are named: a rule for any child (`> *`) under the state would restyle
+     everything in the sidebar each time it folds. */
+  .group[data-state="expanded"] .pk-sidebar-inner > :is(.pk-sidebar-header, .pk-sidebar-content, .pk-sidebar-group, .pk-sidebar-footer) {
+    min-width: calc(var(--sidebar-width) - 1px);
+  }
+
+  .group[data-state="expanded"]:is([data-variant="floating"], [data-variant="inset"]) .pk-sidebar-inner > :is(.pk-sidebar-header, .pk-sidebar-content, .pk-sidebar-group, .pk-sidebar-footer) {
+    min-width: calc(var(--sidebar-width) - var(--spacing) * 4);
+  }
+
+  /* Secondary text on the sidebar's ground, which is darker than the page's. */
+  :is([data-slot="sidebar"], .bg-sidebar:not([data-slot="sidebar"] *)) {
+    --muted-foreground: var(--sidebar-muted-foreground);
+  }
+
   .pk-sidebar-rail {
     @apply hover:after:bg-sidebar-border;
   }
@@ -2254,43 +2271,34 @@
   }
 
   .pk-sidebar-group-action {
-    @apply text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground absolute top-3.5 right-3 w-5 rounded-md p-0 focus-visible:ring-2 [&>svg]:size-4;
+    @apply text-sidebar-foreground ring-sidebar-ring hover:bg-accent hover:text-sidebar-accent-foreground absolute top-3.5 right-3 w-5 rounded-md p-0 focus-visible:ring-2 [&>svg]:size-4;
   }
 
   .pk-sidebar-menu-button {
-    /* Hover is the sidebar's ink at 4%, the current item the same ink at 14%, pressed the darker
-       wash. Both see-through, so they read on every pack and on the window material; the current
-       item stays at least 1.15:1 from the hover in every pack, and its label keeps its weight; no
-       marker (DESIGN.md §Focus and state). */
-    @apply relative ring-sidebar-ring hover:bg-sidebar-foreground/4 hover:text-sidebar-accent-foreground active:bg-accent-pressed active:text-sidebar-accent-foreground data-active:bg-sidebar-foreground/14 data-active:text-sidebar-accent-foreground data-open:hover:bg-sidebar-foreground/4 data-open:hover:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-data-[has-action]/menu-item:pr-8 group-data-[has-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] sidebar-icon:size-8! sidebar-icon:p-2! focus-visible:ring-2;
+    /* One light, three strengths: the current row is --sidebar-accent, lighter than the ground in
+       both modes, hover 30% of it and pressed 65%. See-through, so they read on every pack and on
+       the window material; the current row is at least 1.12:1 from hover and has the edge below
+       (DESIGN.md §Focus and state). */
+    @apply relative ring-sidebar-ring not-data-active:hover:bg-sidebar-accent/30 hover:text-sidebar-accent-foreground active:bg-sidebar-accent/65 active:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground gap-2 rounded-md p-2 text-left text-sm group-data-[has-action]/menu-item:pr-8 group-data-[has-badge]/menu-item:pr-[max(--spacing(8),calc(var(--sidebar-menu-badge-width,0px)+--spacing(2)))] sidebar-icon:size-8! sidebar-icon:p-2! focus-visible:ring-2;
   }
 
   .pk-sidebar-menu-button-variant-outline {
-    @apply bg-background hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-accent-pressed shadow-[0_0_0_1px_var(--sidebar-border)] hover:shadow-[0_0_0_1px_var(--sidebar-accent)];
+    @apply bg-background hover:bg-accent active:bg-accent-pressed shadow-[0_0_0_1px_var(--sidebar-border)];
   }
 
-  /* The current item of a settings list: a soft grey fill, flat, its label and icon in the
-     sidebar's own ink. The fill is the sidebar's ink at 8% (the reference's soft highlight: about
-     224 on a 241 field in light), a step past the hover wash, in the pack's own ink, never a
-     pack's coloured edge. Rows at rest and under the pointer are as the default variant. */
-  :is(.pk-sidebar-menu-button-variant-filled[data-active], .pk-sidebar-menu-indicator) {
-    @apply rounded-md;
-    background: color-mix(in oklab, var(--sidebar-foreground) 8%, transparent);
-    box-shadow: none;
-    color: var(--sidebar-foreground);
+  /* The current row's edge, a hairline and no lift: around the light fill in light, on it in dark.
+     With `indicator` the fill is one pill that slides to the current row (lib/indicator.ts). */
+  :is(.pk-sidebar-menu-button, .pk-sidebar-menu-sub-button)[data-active], .pk-sidebar-menu-indicator {
+    @apply shadow-[0_0_0_1px_var(--edge-soft)] dark:shadow-[inset_0_0_0_1px_var(--edge-soft)];
   }
 
-  /* With `indicator` the pill is one fill that slides to the current row (lib/indicator.ts): the
-     settings list's soft fill above, or with `indicator="soft"` the app sidebar's deeper soft fill. */
   .pk-sidebar-menu-indicator {
-    @apply motion-indicator data-soft:bg-sidebar-foreground/14;
+    @apply motion-indicator bg-sidebar-accent rounded-md;
   }
 
-  /* Under an indicator the current row draws no fill of its own; under the pointer a settings row
-     lays the hover wash over the pill, so hover still shows. */
-  [data-indicator] > li > [data-active]:not(.pk-sidebar-menu-button-variant-filled),
-  [data-indicator] > li > .pk-sidebar-menu-button-variant-filled[data-active]:not(:hover) {
-    background: transparent;
+  /* Under an indicator the current row draws no fill and no edge of its own. */
+  [data-indicator] > li > .pk-sidebar-menu-button[data-active] {
+    @apply bg-transparent shadow-none;
   }
 
   .pk-sidebar-menu-button-size-default {
@@ -2312,7 +2320,7 @@
   }
 
   .pk-sidebar-menu-action {
-    @apply text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:text-sidebar-accent-foreground absolute top-1.5 right-1 aspect-square w-5 rounded-md p-0 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 peer-data-[size=compact]/menu-button:top-0.75 focus-visible:ring-2 [&>svg]:size-4;
+    @apply text-sidebar-foreground ring-sidebar-ring hover:bg-accent hover:text-sidebar-accent-foreground peer-hover/menu-button:text-sidebar-accent-foreground absolute top-1.5 right-1 aspect-square w-5 rounded-md p-0 peer-data-[size=lg]/menu-button:top-2.5 peer-data-[size=sm]/menu-button:top-1 peer-data-[size=compact]/menu-button:top-0.75 focus-visible:ring-2 [&>svg]:size-4;
   }
 
   /* As wide as its count, never cut. SidebarMenuBadge writes its width to the menu item as
@@ -2341,8 +2349,8 @@
   }
 
   .pk-sidebar-menu-sub-button {
-    /* Selected = the soft fill and medium weight, as .pk-sidebar-menu-button. */
-    @apply relative text-sidebar-foreground ring-sidebar-ring hover:bg-sidebar-foreground/4 hover:text-sidebar-accent-foreground active:bg-accent-pressed active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground data-active:bg-sidebar-foreground/14 data-active:text-sidebar-accent-foreground h-7 gap-2 rounded-md px-2 focus-visible:ring-2 data-[size=md]:text-sm data-[size=sm]:text-xs [&>svg]:size-4;
+    /* The states of .pk-sidebar-menu-button. */
+    @apply relative text-sidebar-foreground ring-sidebar-ring not-data-active:hover:bg-sidebar-accent/30 hover:text-sidebar-accent-foreground active:bg-sidebar-accent/65 active:text-sidebar-accent-foreground [&>svg]:text-sidebar-accent-foreground data-active:bg-sidebar-accent data-active:text-sidebar-accent-foreground h-7 gap-2 rounded-md px-2 focus-visible:ring-2 data-[size=md]:text-sm data-[size=sm]:text-xs [&>svg]:size-4;
   }
 
   /* MARK: Skeleton */
@@ -3281,8 +3289,8 @@
     @apply inset-x-0 mx-auto z-3 rounded-full border-border bg-popover text-popover-foreground shadow-sm hover:bg-muted hover:text-foreground dark:border-border dark:bg-popover dark:hover:bg-muted;
   }
 
-  /* As wide as its label ("2 new messages"), never the column it is centred on. Not by
-     specificity: a build that flattens selectors would then give the round one this width too. */
+  /* As wide as its label ("2 new messages"), never the column it is centred on. The round one has
+     the width of its size. */
   .pk-message-scroller-button:not([data-size^="icon"]) {
     @apply w-fit;
   }
@@ -3842,11 +3850,25 @@
     @apply border-transparent bg-transparent shadow-none font-medium text-muted-foreground dark:bg-transparent hover:bg-muted hover:text-foreground dark:hover:bg-muted aria-expanded:bg-muted aria-expanded:text-foreground data-popup-open:bg-muted data-popup-open:text-foreground;
   }
 
-  /* variant="raised": a filled card lifted off the page, the floating composer's card: the card
-     fill, Fluent shadow-4 and the soft edge at rest, shadow-8 while the text has focus (the focus ring then takes the edge's place), none while disabled. It is a field, not a
-     button, so hovering changes nothing; the lift is instant, as Fluent's Card. The 1px transparent border stays for the drag state. */
+  /* variant="raised": a conversation's box, told from the page by its fill alone at rest: the card
+     on a ground a step darker, with the soft edge. While the text has focus it comes a little
+     nearer: a firmer edge and one wide, faint shadow, mostly downward, faded in by the group's own
+     transition. The 1px transparent border stays for the drag state. */
   .pk-prompt-input[data-variant="raised"] > .pk-prompt-input-group {
-    @apply bg-card shadow-4 ring-1 ring-edge-soft has-[textarea:focus-visible]:shadow-8 data-[control-disabled]:shadow-none;
+    --near: var(--edge);
+    --lift: color-mix(in srgb, var(--shadow-key) 36%, transparent);
+    background: var(--card);
+    box-shadow: 0 0 0 1px var(--edge-soft), 0 4px 20px transparent;
+
+    /* A shadow says little on a dark ground: there the edge says it. */
+    .dark & {
+      --near: color-mix(in srgb, var(--foreground) 18%, transparent);
+      --lift: var(--shadow-key);
+    }
+
+    &:has(textarea:focus-visible) {
+      box-shadow: 0 0 0 1px var(--near), 0 4px 20px var(--lift);
+    }
   }
 
   /* On the card the toolbar's controls are quiet ghost buttons: no edge or fill until hovered or
@@ -4054,12 +4076,12 @@
     }
 
     & > .pk-prompt-input-surface {
-      inset: calc(-1rem - var(--travel)) -1rem calc(var(--spacing) * 5.5 - 1px);
+      inset: calc(-1.5rem - var(--travel)) -1.5rem calc(var(--spacing) * 5.5 - 1px);
       overflow: clip;
       visibility: hidden;
 
       &::before {
-        inset: calc(1rem - 1px + var(--travel)) calc(1rem - 1px) calc(var(--travel) * -1);
+        inset: calc(1.5rem - 1px + var(--travel)) calc(1.5rem - 1px) calc(var(--travel) * -1);
         border-radius: var(--bar-radius) var(--bar-radius) 0 0;
         visibility: visible;
       }
@@ -4825,7 +4847,7 @@
     app-region: drag;
   }
 
-  :is(.pk-title-bar, [data-window-drag]) :is(button, a, input, select, textarea, [role="button"], [role="tab"], [role="separator"], [tabindex], [data-no-drag]) {
+  :is(.pk-title-bar, .pk-title-bar-controls, [data-window-drag]) :is(button, a, input, select, textarea, [role="button"], [role="tab"], [role="separator"], [tabindex], [data-no-drag]) {
     -webkit-app-region: no-drag;
     app-region: no-drag;
   }
@@ -4961,37 +4983,6 @@
 
   .pk-app-shell-header {
     @apply bg-background h-12 gap-2 border-b px-3;
-  }
-
-  /* Without a title bar: a desktop window whose own controls (traffic lights, a sidebar toggle,
-     caption buttons) lie over the top row of its panes. The app sets `data-window-controls` on
-     the root and writes how far the controls reach over the main column's top row from its start
-     and from its end (--window-row-inset-start / -end); the column's top bar (a ChatHeader or a
-     PageHeader) keeps that much clear, and its start moves on the sidebar's own spring as the
-     sidebar folds, so its title travels with the fold. `!` because a bar's
-     padding is otherwise its call site's utility. --window-row-pad is the bar's own start
-     padding past the inset. */
-  :root[data-window-controls] & .pk-app-shell-body > [data-slot="sidebar-inset"] .pk-chat-header:not(.pk-dock *) {
-    padding-inline-start: calc(var(--window-row-inset-start, 0px) + var(--window-row-pad, --spacing(4))) !important;
-    padding-inline-end: calc(var(--window-row-inset-end, 0px) + --spacing(4)) !important;
-    transition: padding-inline-start var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
-  }
-
-  /* A page's header gives way only by what the controls reach past its own edges.
-     --window-row-side is how far those lie from the main column's: PageFrame's side padding and
-     half of what it has beyond its 64rem column; a full-width page without a PageFrame sets it. */
-  .pk-page-frame {
-    --window-row-side: calc(max(0px, (100cqw - 64rem) / 2) + --spacing(4));
-  }
-
-  .pk-page-frame[data-width="full"] {
-    --window-row-side: --spacing(4);
-  }
-
-  :root[data-window-controls] & .pk-app-shell-body > [data-slot="sidebar-inset"] .pk-page-header:not(.pk-dock *) {
-    padding-inline-start: max(0px, var(--window-row-inset-start, 0px) - var(--window-row-side, 100vw));
-    padding-inline-end: max(0px, var(--window-row-inset-end, 0px) - var(--window-row-side, 100vw));
-    transition: padding-inline-start var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
   }
 
   /* variant="sheet" (DESIGN.md §Elevation): the window is the chrome plane, the title bar and the
@@ -5281,12 +5272,17 @@
     @apply min-h-8 grow flex-wrap justify-start gap-2 self-start sm:grow-0 group-data-[size=sm]/page-header:min-h-7;
   }
 
-  .pk-page-header-secondary {
-    @apply contents;
-  }
+  /* The "…" menu: the controls themselves, each a row of it, an icon button with its name. */
+  .pk-page-header-menu {
+    @apply w-auto min-w-48 gap-0.5 p-1;
 
-  .pk-page-header-more {
-    @apply hidden;
+    > .pk-button, > div > .pk-button:only-child {
+      @apply w-full justify-start border-transparent bg-transparent bg-none px-1.5 font-normal text-popover-foreground shadow-none hover:bg-accent hover:text-accent-foreground;
+
+      &[class*="size-icon"]::after {
+        content: attr(aria-label);
+      }
+    }
   }
 
   /* Narrow, inside a PageFrame: the actions are one row under the title from its leading edge (a
@@ -5301,17 +5297,9 @@
         @apply basis-full;
       }
 
-      > .pk-page-header-actions > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
+      > .pk-page-header-actions > * > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
         flex: 1 1 100%;
         order: -1;
-      }
-
-      .pk-page-header-secondary {
-        @apply hidden;
-      }
-
-      .pk-page-header-more {
-        @apply contents;
       }
     }
   }
@@ -5322,17 +5310,9 @@
         @apply basis-full;
       }
 
-      > .pk-page-header-actions > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
+      > .pk-page-header-actions > * > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
         flex: 1 1 100%;
         order: -1;
-      }
-
-      .pk-page-header-secondary {
-        @apply hidden;
-      }
-
-      .pk-page-header-more {
-        @apply contents;
       }
     }
   }
@@ -5343,19 +5323,57 @@
         @apply basis-full;
       }
 
-      > .pk-page-header-actions > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
+      > .pk-page-header-actions > * > :is([data-slot="input"], [data-slot="input-group"], [data-slot="search-input"], [data-grow]) {
         flex: 1 1 100%;
         order: -1;
       }
+    }
+  }
 
-      .pk-page-header-secondary {
-        @apply hidden;
+  /* PageBar: the page's header on one line in a fixed bar over the page, as a ChatHeader is: the
+     pane-header height, the title at the chat title's size, nothing wrapping. The rule under it is
+     there only with a header in it. */
+  .pk-page-bar-row {
+    @apply @container/page-frame flex h-(--pane-header-height) shrink-0 items-center border-b px-4 empty:border-transparent;
+
+    > .pk-page-header {
+      @apply flex-1 justify-end;
+
+      > .pk-page-header-content {
+        @apply basis-0;
+        min-width: var(--page-title-room) !important;
       }
 
-      .pk-page-header-more {
-        @apply contents;
+      /* The mark is as tall as the buttons on the line, whatever it is on a page's own header. */
+      > .pk-page-header-media {
+        @apply -me-1 self-center;
+
+        > * {
+          @apply size-7!;
+        }
+      }
+
+      .pk-page-header-title {
+        @apply min-h-0 flex-nowrap text-sm font-medium whitespace-nowrap;
+      }
+
+      /* What does not fit is in the "…" menu; a field gives a little of its width first. */
+      &[data-collapse-below] > .pk-page-header-actions {
+        @apply max-w-none flex-initial flex-nowrap self-center;
+
+        > * > * {
+          @apply flex-none;
+        }
+
+        > * > [data-slot="search-input"] {
+          @apply w-48 flex-initial;
+        }
       }
     }
+  }
+
+  [data-slot="page-header-intro"] > .pk-page-header-description {
+    @apply mt-0;
   }
 
   /* MARK: Settings Hero */
@@ -5750,7 +5768,7 @@
   }
 
   /* MARK: File Icon */
-  /* Muted by default. The color variant gives each kind a quiet chart hue, never a status hue. */
+  /* Muted by default. The color variant gives each group of kinds a hue of the palette for kinds, never a status hue. */
   .pk-file-icon {
     @apply [&:not([class*='size-'])]:size-4;
     stroke-width: 1.75;
@@ -5760,10 +5778,10 @@
     @apply text-muted-foreground;
   }
 
-  /* Only the chart steps that reach 3:1 on the background in both modes (chart-1, chart-4), plus
-     the foreground; the rest keep the muted default. */
+  /* Two colors for kinds (each 3:1 on the background in both modes) and the foreground; the rest
+     keep the muted default. */
   .pk-file-icon-variant-color {
-    @apply text-muted-foreground data-[kind=code]:text-chart-1 data-[kind=markdown]:text-chart-1 data-[kind=folder]:text-chart-1 data-[kind=data]:text-chart-4 data-[kind=spreadsheet]:text-chart-4 data-[kind=database]:text-chart-4 data-[kind=config]:text-foreground data-[kind=shell]:text-foreground;
+    @apply text-muted-foreground data-[kind=code]:text-kind-1 data-[kind=markdown]:text-kind-1 data-[kind=folder]:text-kind-1 data-[kind=data]:text-kind-3 data-[kind=spreadsheet]:text-kind-3 data-[kind=database]:text-kind-3 data-[kind=config]:text-foreground data-[kind=shell]:text-foreground;
   }
 
   /* MARK: Tree */

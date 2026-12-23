@@ -44,12 +44,6 @@ import {
   AlertTitle,
   Badge,
   Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
   Item,
   ItemActions,
   ItemContent,
@@ -69,7 +63,6 @@ import {
   PageHeader,
   PageHeaderActions,
   PageHeaderContent,
-  PageHeaderMore,
   PageHeaderSecondary,
   PageHeaderTitle,
   SearchInput,
@@ -95,7 +88,6 @@ import {
   Building2Icon,
   ChartColumnIcon,
   DownloadIcon,
-  EllipsisIcon,
   FishingHookIcon,
   HandIcon,
   KeyRoundIcon,
@@ -149,6 +141,10 @@ import {
   followAgentDeletion,
   toastApiError,
   failureNode,
+  MENU_KEY,
+  ThingMenu,
+  ThingMenuButton,
+  type RowActionItem,
 } from "@prismshadow/penguin-web/internal";
 import {
   DRAFT_SESSION_ID,
@@ -216,30 +212,36 @@ export function AgentCard({
   onOpen,
   dimmed = false,
   size = "default",
+  getItems,
   children,
 }: {
   /** Enters the Agent's settings page; null for one that cannot be reached right now. */
   onOpen: (() => void) | null;
+  /** The Agent's menu, for a right-click on the card and the "…" in it. */
+  getItems?: () => readonly RowActionItem[];
   /** Greyed: a machine's Agent as last seen, while that machine cannot be asked or has not answered yet. */
   dimmed?: boolean;
   /** `xs`: a machine's copy of an Agent, nested under it. */
   size?: "default" | "xs";
   children: ReactNode;
 }) {
-  return (
-    <Item
-      size={size}
-      data-agent-card=""
-      data-dimmed={dimmed || undefined}
-      className={cn(
-        "flex-wrap rounded-none border-0",
-        onOpen !== null && "cursor-pointer hover:bg-muted/50",
-        dimmed && "opacity-60",
-      )}
-      {...(onOpen === null ? {} : { onClick: cardBodyClick(onOpen) })}
-    >
+  const item = {
+    size,
+    "data-agent-card": "",
+    "data-dimmed": dimmed || undefined,
+    className: cn(
+      "flex-wrap rounded-none border-0",
+      onOpen !== null && "cursor-pointer hover:bg-muted/50",
+      dimmed && "opacity-60",
+    ),
+    ...(onOpen === null ? {} : { onClick: cardBodyClick(onOpen) }),
+  };
+  return getItems === undefined ? (
+    <Item {...item}>{children}</Item>
+  ) : (
+    <ThingMenu getItems={getItems} render={<Item {...item} />}>
       {children}
-    </Item>
+    </ThingMenu>
   );
 }
 
@@ -669,7 +671,6 @@ export function AgentsPage() {
     const follow = () => {
       if (machineId === null) setCurrentAgentId(a.agentId);
     };
-    const deletable = !builtin && reachable && employedTitle === null;
     /** The lifted plug of a machine out of reach, its reason in the hint and its name. */
     const plug =
       outOfReach && offReason !== null ? (
@@ -680,6 +681,76 @@ export function AgentsPage() {
         </Tip>
       ) : null;
     const updated = `${S.agent.updatedAt} ${a.updatedAt ? formatRelativeDays(a.updatedAt, locale) : "—"}`;
+
+    /** The Agent's one menu: a chat with it, its settings and what it holds, usage, export, delete. */
+    const menu = (): RowActionItem[] => {
+      if (!reachable) return [];
+      const items: (RowActionItem | false)[] = [
+        !system && {
+          id: "new",
+          label: S.chat.newSessionMenu,
+          icon: <PlusIcon aria-hidden />,
+          group: "open",
+          hotkey: MENU_KEY.new,
+          onSelect: () => newChat(a.agentId, machineId),
+        },
+        {
+          id: "settings",
+          label: S.common.settings,
+          icon: <SettingsIcon aria-hidden />,
+          group: "open",
+          hotkey: MENU_KEY.settings,
+          onSelect: () => openSettings(a.agentId, machineId),
+        },
+        // What it holds, by count. No keys: they are the settings' own pages.
+        ...contents.map(([tab, Icon, label]): RowActionItem => ({
+          id: tab,
+          label,
+          icon: <Icon aria-hidden />,
+          group: "change",
+          onSelect: () => openSettingsTab(a.agentId, tab, machineId),
+        })),
+        !system && {
+          id: "usage",
+          label: S.nav.usage,
+          icon: <ChartColumnIcon aria-hidden />,
+          group: "copy",
+          hotkey: MENU_KEY.usage,
+          ...(machineId !== null ? { disabled: S.agent.usageThisServerOnly } : {}),
+          onSelect: () => navigate(`/usage?agentId=${encodeURIComponent(a.agentId)}`),
+        },
+        !system && {
+          id: "export",
+          label: S.agent.exportAgent,
+          icon: <DownloadIcon aria-hidden />,
+          group: "copy",
+          hotkey: MENU_KEY.download,
+          onSelect: () => setExporting({ agent: a, on }),
+        },
+        {
+          id: "delete",
+          label: S.agent.deleteAgent,
+          icon: <Trash2Icon aria-hidden />,
+          group: "remove",
+          hotkey: MENU_KEY.remove,
+          danger: true,
+          // A built-in Agent, or an employee, who must leave first.
+          ...(builtin
+            ? { disabled: S.agent.builtinUndeletable }
+            : employedTitle !== null
+              ? { disabled: employedTitle }
+              : {}),
+          onSelect: () =>
+            setDeleting({
+              agentId: a.agentId,
+              name: agentDisplayName(a),
+              machine:
+                on === null ? null : { machineId: on.machine.machineId, label: on.machine.label },
+            }),
+        },
+      ];
+      return items.filter((item) => item !== false);
+    };
 
     const actions = (compact: boolean) => (
       <ItemActions className="ms-auto">
@@ -714,91 +785,13 @@ export function AgentsPage() {
             )}
           </Tip>
         )}
-        {/* The Agent's other actions in one menu: its settings and what it holds, usage,
-            export and delete. */}
-        <DropdownMenu>
-          <Tip label={offReason ?? S.agent.actionsFor(agentDisplayName(a))} wrap={!reachable}>
-            <DropdownMenuTrigger
-              disabled={!reachable}
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={S.agent.actionsFor(agentDisplayName(a))}
-                  {...offProps}
-                />
-              }
-            >
-              <EllipsisIcon aria-hidden />
-            </DropdownMenuTrigger>
-          </Tip>
-          <DropdownMenuContent align="end" className="min-w-48">
-            <DropdownMenuItem onClick={() => openSettings(a.agentId, machineId)}>
-              <SettingsIcon aria-hidden />
-              {S.common.settings}
-            </DropdownMenuItem>
-            <DropdownMenuGroup>
-              {contents.map(([tab, Icon, label]) => (
-                <DropdownMenuItem
-                  key={tab}
-                  onClick={() => openSettingsTab(a.agentId, tab, machineId)}
-                >
-                  <Icon aria-hidden />
-                  {label}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuGroup>
-            {!system && <DropdownMenuSeparator />}
-            {!system && (
-              <DropdownMenuItem
-                disabled={machineId !== null}
-                onClick={() => navigate(`/usage?agentId=${encodeURIComponent(a.agentId)}`)}
-              >
-                <ChartColumnIcon aria-hidden />
-                <span className="flex flex-col">
-                  {S.nav.usage}
-                  {machineId !== null && (
-                    <span className="text-xs text-muted-foreground">
-                      {S.agent.usageThisServerOnly}
-                    </span>
-                  )}
-                </span>
-              </DropdownMenuItem>
-            )}
-            {!system && (
-              <DropdownMenuItem onClick={() => setExporting({ agent: a, on })}>
-                <DownloadIcon aria-hidden />
-                {S.agent.exportAgent}
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              variant="destructive"
-              disabled={!deletable}
-              onClick={() =>
-                setDeleting({
-                  agentId: a.agentId,
-                  name: agentDisplayName(a),
-                  machine:
-                    on === null
-                      ? null
-                      : { machineId: on.machine.machineId, label: on.machine.label },
-                })
-              }
-            >
-              <Trash2Icon aria-hidden />
-              <span className="flex flex-col">
-                {S.agent.deleteAgent}
-                {/* Why it is off: a built-in Agent, or an employee who must leave first. */}
-                {(builtin || employedTitle !== null) && (
-                  <span className="text-xs text-muted-foreground">
-                    {builtin ? S.agent.builtinUndeletable : employedTitle}
-                  </span>
-                )}
-              </span>
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <Tip label={offReason} wrap>
+          <ThingMenuButton
+            label={S.agent.actionsFor(agentDisplayName(a))}
+            disabled={!reachable}
+            {...offProps}
+          />
+        </Tip>
       </ItemActions>
     );
 
@@ -809,6 +802,7 @@ export function AgentsPage() {
         <AgentCard
           key={agentKey(machineId, a.agentId)}
           onOpen={reachable ? () => openSettings(a.agentId, machineId) : null}
+          getItems={menu}
           dimmed={!reachable}
           size="xs"
         >
@@ -840,13 +834,15 @@ export function AgentsPage() {
       <AgentCard
         key={agentKey(machineId, a.agentId)}
         onOpen={reachable ? () => openSettings(a.agentId, machineId) : null}
+        getItems={menu}
         dimmed={!reachable}
       >
         <ItemMedia>
           <AgentAvatar id={a.agentId} size="sm" src={avatarSrc(a.agentId, machineId)} />
         </ItemMedia>
         <ItemContent className="min-w-[min(100%,16rem)] gap-1">
-          <ItemTitle className="gap-2">
+          {/* The name comes first: what no longer fits beside it goes to a line of its own. */}
+          <ItemTitle className="flex-wrap gap-x-2 gap-y-1">
             <AgentNameLink
               agentId={a.agentId}
               name={agentDisplayName(a)}
@@ -980,7 +976,6 @@ export function AgentsPage() {
           <PageHeaderActions>
             <SearchInput
               size="sm"
-              className="w-48 @max-4xl/page-frame:min-w-24 @max-4xl/page-frame:flex-1 @max-lg/page-frame:basis-full"
               value={query}
               onValueChange={setQuery}
               placeholder={S.agent.searchPlaceholder}
@@ -1018,29 +1013,6 @@ export function AgentsPage() {
                 {S.agent.importAgent}
               </Button>
             </PageHeaderSecondary>
-            <PageHeaderMore>
-              <DropdownMenu>
-                <Tip label={S.agent.moreWaysToAdd}>
-                  <DropdownMenuTrigger
-                    render={
-                      <Button variant="outline" size="icon-sm" aria-label={S.agent.moreWaysToAdd} />
-                    }
-                  >
-                    <EllipsisIcon aria-hidden />
-                  </DropdownMenuTrigger>
-                </Tip>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={openCreate}>
-                    <HandIcon aria-hidden />
-                    {S.aiCreate.manual}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setImportOpen(true)}>
-                    <UploadIcon aria-hidden />
-                    {S.agent.importAgent}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </PageHeaderMore>
             <AiCreateButtons size="sm" onAi={() => setAiOpen(true)} />
           </PageHeaderActions>
         </PageHeader>

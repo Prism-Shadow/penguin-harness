@@ -91,26 +91,24 @@ export const en: Strings = {
     plugins: "Plugins",
     usage: "Cost Center",
     traces: "Trace",
-    /** The work-mode switch above the switcher row, and its default option (the other options are the contributed modes' own). */
+    /** The work-mode choice at the end of the switcher's menu, and its default option (the other options are the contributed modes' own). */
     workMode: "Work mode",
     modeDev: "Development",
     // Collapsed-rail tooltips (product-specified wording; new chat reuses chat.newSessionMenu, the pages use their own titles, PageData.title).
     lastConversation: "Last chat",
-    // The rail avatar's tooltip says what the control does; who is signed in stays in its accessible name.
-    userSettings: "Account and Projects",
     collapseSidebar: "Collapse sidebar",
     expandSidebar: "Expand sidebar",
     /** The pinned sidebar's fixed block and company mode's page rows, as a landmark. */
     mainNav: "Main navigation",
     /** The column's Search row: opens the search palette. */
     search: "Search",
-    /** The column's footer: the help menu and its rows, and the archived chats' button. */
+    /** The account menu's rows (Help opens the documentation), and the role beside the account's name. */
     help: "Help",
-    docs: "Documentation",
+    roleMember: "Member",
     shortcuts: "Keyboard shortcuts",
     releaseNotes: "Release notes",
     archivedChats: "Archived chats",
-    /** The rail avatar's tooltip in a mode whose account menu holds no Projects (company mode). */
+    /** The rail avatar's tooltip: what the control does; who is signed in stays in its accessible name. */
     account: "Account",
     resizeSidebar: "Resize sidebar",
     back: "Back",
@@ -291,6 +289,7 @@ export const en: Strings = {
       use: "Use",
       settings: "Settings",
       copyRoot: "Copy data directory",
+      busy: "Working",
       syncConfig: "Sync config",
       delete: "Delete",
       more: "More actions",
@@ -567,6 +566,10 @@ export const en: Strings = {
     },
     /** Suffix shown after `status.exited`; `code` is the shell's numeric exit code. */
     exitedWithCode: (code: string): string => `exit code ${code}`,
+    linkDown: "Reconnecting, typing is kept",
+    /** The last line of a shell that ended while its conversation was off screen. */
+    endedAway: (how: string): string => `This shell ended while you were away (${how})`,
+    endedBySignal: (signal: string): string => `signal ${signal}`,
     touchKeys: {
       label: "Terminal keys",
       esc: "Escape",
@@ -628,6 +631,7 @@ export const en: Strings = {
     addTab: "Add panel",
     startPage: "Start page",
     closeTab: "Close panel",
+    closeOtherTabs: "Close other panels",
     hideDock: "Hide sidebar",
     moveToRight: "Move to the right",
     moveToBottom: "Move to the bottom",
@@ -1538,9 +1542,7 @@ export const en: Strings = {
     empty: "This Agent has no workbenches to open.",
   },
   sidebarApps: {
-    search: "Search apps",
     sort: "Sort apps",
-    noMatches: "No matching apps",
     order: { default: "Page order", name: "Name", recent: "Recently used" },
     title: "Apps",
     manage: "Manage apps",
@@ -2265,6 +2267,9 @@ export const en: Strings = {
     /** Off unless the Project's config turns it on: what on and off mean, behind the switch's "?". */
     commandPolicyEnableInfo:
       "On: a command that matches a rule below is refused, or waits for a person's go-ahead. Off: only the approval mode applies.",
+    /** Keys of the tab's block in the Project's config file that this version does not know. */
+    configUnknownKeys: (keys: readonly string[]): string =>
+      `The Project's config file has settings this version does not know, so they have no effect: ${keys.join(", ")}. Saving removes them.`,
     /** What the Project's config file states and nobody can read; `setting` is the line as written there. */
     commandPolicySwitchUnread: (setting: string): string =>
       `The Project's config file does not say whether the policy is on (${setting}), so it is on.`,
@@ -2743,7 +2748,6 @@ export const en: Strings = {
         `- Import it with \`penguin agent import <that folder> --project-id ${projectId}\`; if the id is taken, pick another with --agent-id.`,
         "- Finally tell me the new agent's id, what was mapped, what was not and why, and the vault keys to fill in.",
       ].join("\n"),
-    moreWaysToAdd: "More ways to add",
     importWayLabel: "Import from",
     importWayFile: "From a file",
     importWayFramework: "From another framework",
@@ -3200,6 +3204,7 @@ export const en: Strings = {
       name: "Name (A→Z)",
     },
     groupSettingsEntry: "Group settings…",
+    copyModelId: "Copy model ID",
     groupSettingsTitle: (label: string): string => `${label} group settings`,
     clearGroupKey: "Clear the group key",
     baseUrlDefault: "Leave blank to use the default base URL",
@@ -3253,6 +3258,9 @@ export const en: Strings = {
       upstream_failed: "the provider returned no balance",
       unsupported: "this group has no balance to read",
     } as Record<string, string | undefined>,
+    /** In place of balanceFailed: nothing was asked and nothing failed (`custom_base_url`). */
+    balanceOwnAddress: (label: string): string =>
+      `No balance: this group's requests go to another address, not to ${label}`,
     /** Appended when the vendor answered with an HTTP error. */
     balanceStatus: (status: number): string => ` (HTTP ${status})`,
     /** The balance menu's pin: keeps it beside the user name at the sidebar's bottom-left, one at a time. */
@@ -3791,7 +3799,6 @@ export const en: Strings = {
      */
     /** The market's list (2026-12-08): one action per row, the rest behind the header's overflow menu. */
     market: {
-      more: "More",
       showFrom: "Show plugins from",
       showIncompatible: (n: number) => `Show incompatible plugins (${n})`,
       hideIncompatible: "Hide incompatible plugins",
@@ -4189,8 +4196,6 @@ export const en: Strings = {
     waitingFor: (machine: string) => `Waiting for ${machine} to answer`,
     /** The header button (admin only) that opens the Settings dialog on its Plugins page. */
     openSettings: "Settings",
-    /** The header's "⋯" menu: plugin settings and batch download. */
-    moreActions: "More",
     pageDesc:
       "Every plugin, by category. Plugins of skills and/or a hook package ship with this build and are installed on Agents; server-module plugins, such as the Agent Sandbox backends, are installed on the whole server by an admin.",
     /** The grouping select: its accessible name, and its options, each a phrase that says what it does. */
@@ -5324,6 +5329,29 @@ Example: Optimize the current app's interface so complete beginners with no tech
     approvalPolicyReason: ["Confirmation required by command-policy rule ", ""] as [string, string],
     approvalPolicyReasonHint:
       "This rule of the Project's command policy asks a person every time, whatever the approval mode. Change it on the security page of the Project settings.",
+    /** Over the buttons of the approval card: a path leads out of the Session's workspace, and where to. */
+    approvalOutside: (path: string) => `Outside the workspace: ${path}`,
+    /** The same for a path that has come to lead there since the person allowed the call. */
+    approvalMoved: (path: string) =>
+      `Asked again: this path now leads outside the workspace, to ${path}`,
+    /** Arguments the call names more than once, `names` separated by commas. */
+    approvalRepeated: (names: string) =>
+      `Unusual: given more than once, only the last counts: ${names}`,
+    /** Before the model's own description of a waiting call: its word, not what runs. */
+    approvalSaid: "The agent says:",
+    /** The line over the buttons when characters of the call are drawn as marks. */
+    approvalHidden: (count: number) =>
+      count === 1
+        ? "1 character here would not be seen. It is shown as a mark."
+        : `${count} characters here would not be seen. They are shown as marks.`,
+    approvalStart: "Starts above",
+    approvalNoArguments: "Called without arguments",
+    /** The name of the arguments when they are no JSON object, shown as they were sent. */
+    approvalRaw: "arguments, as sent",
+    approvalEmpty: "empty",
+    /** Under a text that runs on below its box: how many rows are not in sight. */
+    linesBelow: (rows: number) => `${rows} more ${rows === 1 ? "line" : "lines"} below`,
+    showWhole: "Show all",
     /** What was decided about a tool call, and by whom where that is known. */
     approved: "Approved",
     approvedByYou: "Approved by you",
@@ -5647,7 +5675,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     contextPartToolRequests: "Tool requests",
     contextPartToolResults: "Tool results",
     contextTopTools: "Top 5 tools",
-    contextWindowIs: (n: string): string => `Max context ${n}`,
+    contextFree: "Free space",
+    contextNoToolTraffic: "No tool calls in this context",
+    contextEstimateHint: "The model service reports the total; the parts are estimated by length",
     contextTopToolsHint:
       "Ranked by the context each tool's calls and results occupy (definitions count under “Tool definitions”)",
     contextTopFiles: "Top 5 files",
@@ -5661,11 +5691,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "Just compacted — the next request reports the usage, and the composition with it",
     contextBreakdownEmpty: "Nothing in the current context to break down yet",
     contextBreakdownFailed: "Could not read the context composition",
-    contextThresholdCutter: "Compaction threshold",
-    contextThresholdHover: (n: string): string => `Compaction threshold ${n} (drag to adjust)`,
-    /** Tooltip of the hatched stretch of the bar past the cutter: room the model has, unusable before compaction fires. */
-    contextBeyondThreshold:
-      "Room past the compaction threshold: compaction fires first, so this part is not usable yet",
+    contextThreshold: "Compaction threshold",
+    contextThresholdOff: "Off",
+    contextThresholdMax: "Model maximum",
+    contextThresholdOther: "Other…",
+    contextWindow: "Max context",
     contextThresholdTitle: "Change the compaction threshold",
     contextThresholdBody: (agentName: string, old: string): string =>
       `Change ${agentName}'s compaction threshold from ${old} to the value below? It takes effect immediately, including the running conversation.`,
@@ -5846,9 +5876,18 @@ Example: Optimize the current app's interface so complete beginners with no tech
     workGroupSteps: (n: number) => `${n} ${n === 1 ? "step" : "steps"}`,
     /** A run whose every step failed, one that was refused aside. */
     workStepsFailed: "Failed",
-    /** Beside the step count: how many of the steps failed and were refused; nothing for none. */
-    workGroupUndone: (failed: number, denied: number) =>
-      [failed && `${failed} failed`, denied && `${denied} denied`].filter(Boolean).join(", "),
+    /**
+     * Beside the step count: how many of the steps failed and were refused, and how the one command
+     * that did not end well did (`exits`, the words of its row), or how many; nothing for none.
+     */
+    workGroupUndone: (failed: number, denied: number, exits: readonly string[] = []) =>
+      [
+        failed && `${failed} failed`,
+        denied && `${denied} denied`,
+        exits.length > 1 ? `${exits.length} nonzero exit codes` : exits[0]?.replace("Exit", "exit"),
+      ]
+        .filter(Boolean)
+        .join(", "),
     approvalWaiting: "awaiting approval",
     copyCode: "Copy code",
     copyPlain: "Copy as plain text",
@@ -6014,6 +6053,22 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Toast: a picked batch went past the per-message file count; the rest were not added. */
     tooManyFiles: (max: number, dropped: number): string =>
       `A message can carry at most ${max} files; ${dropped} more were not attached.`,
+    /** Send's name while a message waits for what a new conversation needs, also said aloud. */
+    sendWaiting: "Waiting to send",
+    /** Toast: a message that waited for the models, which never came. */
+    sendModelsNotReady:
+      "This Project's models haven't loaded; your message is still in the box. Send it again in a moment.",
+    /** Toasts: the page was left while a message waited, so it was not sent; where its text is. */
+    /** Send, and a toast: the connection ended before the server's answer. */
+    sendChecking: "Checking whether your message arrived",
+    answerLost: "Connection lost. Checking whether your message arrived.",
+    /** Toast: what that check found, when the message did not arrive. */
+    notArrived: "Your message did not arrive. It is still in the message box.",
+    /** Toast: the same in a subagent's box, where nothing is checked. */
+    answerLostSubagent:
+      "Connection lost, so your message may have arrived. You can send it again: it will not go twice.",
+    notSentInNewChat: "Your message was not sent. It is still in New chat.",
+    notSentInDrafts: "Your message was not sent. It is in the drafts in the sidebar.",
     /** Toast: a message sent before the new conversation's Agent was known, which never came. */
     sendAgentNotReady:
       "This conversation's Agent hasn't loaded; your message is still in the box. Send it again in a moment.",

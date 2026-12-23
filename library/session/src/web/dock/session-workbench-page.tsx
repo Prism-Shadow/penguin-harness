@@ -574,7 +574,7 @@ function SessionPicker({
             count it had. */}
         {closeShown && (
           <PageHeaderActions ref={closeRef} inert={!closeWanted || undefined}>
-            <Button variant="destructive" onClick={() => setConfirm(chosen)}>
+            <Button size="sm" variant="destructive" onClick={() => setConfirm(chosen)}>
               {S.dock.closeSelected} ({shownCount})
             </Button>
           </PageHeaderActions>

@@ -2,9 +2,10 @@
 /**
  * The desktop window's top row as the Web App draws it: the window's own buttons
  * (web-app/window-chrome.tsx) and the app window's controls in that row (the app layout's use of
- * them). There is no title band: the row is the sidebar's top row beside the content pane's header.
+ * them). There is no title band: the row holds the window's buttons and the page's title and
+ * actions, in the same places whether the sidebar is open or folded.
  * The desktop shell is faked at its one edge, the bridge its preload hands the page. The layout
- * mounts with the real sidebar column and rail and no contributed section or mode, and a chat
+ * mounts with the real sidebar and no contributed section or mode, and a chat
  * module that opens no draft.
  *
  * - Given the bridge on Windows, minimize, maximize and close are drawn and each reaches the
@@ -15,15 +16,22 @@
  *   system's traffic lights are the window's.
  * - Given no bridge (a browser, or an older desktop shell), nothing is drawn and nothing declared.
  * - Given the bridge, the app window has no title band and no window title; its top row holds the
- *   sidebar toggle, which is then the only fold button anywhere, in front of a strip of the
- *   sidebar that drags the window; back and forward are available only while the window's history
- *   has a page that way, follow it as it changes, and go there.
- * - Given the bridge, folding the sidebar to its rail leaves the toggle, back and forward where
- *   they were: the same elements, still in the top row.
- * - Given the bridge on macOS, the shell is told where the top row's centre is, for the traffic
- *   lights; an older shell without that call is not called.
- * - Given no bridge, the app window has no top-row controls, nothing drags the window, and the
- *   sidebar keeps its own fold button.
+ *   sidebar toggle, which is the only fold button anywhere, and drags the window; nothing in the
+ *   sidebar's own column does, so no drag region lies over the buttons; back and forward are
+ *   available only while the window's history has a page that way, follow it as it changes, and go
+ *   there.
+ * - Given the bridge, folding the sidebar to its icons leaves the toggle, back and forward where
+ *   they were: the same elements, still in the top row, the toggle now naming its way back.
+ * - Given the bridge on macOS, the shell is told where the top row's line is, for the traffic
+ *   lights, whatever page is on screen; an older shell without that call is not called.
+ * - Given the bridge on macOS and the page zoomed, the row leaves the traffic lights, which keep
+ *   their size, as many of the window's points as at the page's own size, and zoomed in more, by
+ *   what the first button's focus ring grows with the page; it follows each new zoom; an older
+ *   shell, which says no zoom, gets the room of the page's own size; and the sidebar cannot be
+ *   narrower than its floor plus what the lights take more, so back and forward stay on it.
+ *   Windows, whose controls the page draws, leaves none.
+ * - Given no bridge, the top row holds the toggle alone (the browser has its own back and forward),
+ *   and nothing drags the window.
  * - Given no Navigation API to ask, back and forward stay available.
  */
 import { createElement as h } from "react";
@@ -84,7 +92,30 @@ function fakeHistory(reach: { canGoBack: boolean; canGoForward: boolean }) {
   };
 }
 
+/** The page's zoom as the shell says it, and a step of the View menu. */
+function fakeZoom(zoom: number) {
+  const listeners = new Set<(zoom: number) => void>();
+  return {
+    bridge: {
+      zoomFactor: () => zoom,
+      onZoomChange: (listener: (zoom: number) => void) => {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
+    },
+    zoomTo: (next: number) =>
+      run(() => {
+        zoom = next;
+        for (const listener of listeners) listener(next);
+      }),
+  };
+}
+
 const root = () => document.documentElement;
+/** What the row leaves the traffic lights, in the page's pixels; NaN where it leaves nothing. */
+const lightsRoom = () => Number.parseFloat(root().style.getPropertyValue("--window-lights-room"));
 const band = () => document.querySelector<HTMLElement>('[data-slot="window-nav"]');
 const named = (name: string) => [...document.querySelectorAll(`[aria-label="${name}"]`)];
 const inBand = (name: string) =>
@@ -147,9 +178,10 @@ describe("the app window's top row", () => {
     expect(document.querySelector('[data-slot="title-bar-title"]')).toBeNull();
     expect(inBand(en.nav.collapseSidebar)).not.toBeNull();
     expect(named(en.nav.collapseSidebar)).toHaveLength(1);
-    // The sidebar's own top row drags the window under the controls.
+    // The row itself drags the window, and no drag region of the sidebar's lies over its buttons.
+    expect(band()!.hasAttribute("data-window-drag")).toBe(true);
     const sidebar = document.querySelector('[data-slot="sidebar-container"]');
-    expect(sidebar?.querySelector("[data-window-drag]")).not.toBeNull();
+    expect(sidebar?.querySelector("[data-window-drag]")).toBeNull();
 
     await click(inBand(en.nav.collapseSidebar)!);
     expect(inBand(en.nav.expandSidebar)).not.toBeNull();
@@ -172,23 +204,18 @@ describe("the app window's top row", () => {
     expect(inBand(en.nav.back)).toBe(back);
   });
 
-  it("tells the macOS shell where the row's centre is, for the traffic lights", async () => {
+  it("tells the macOS shell where the row's line is, whatever page is on screen", async () => {
     const placed: number[] = [];
     fakeBridge("darwin", { placeWindowButtons: (y: number) => placed.push(y) });
-    const rect = vi
-      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
-      .mockReturnValue({
-        top: 9,
-        height: 54,
-        left: 0,
-        width: 100,
-        right: 100,
-        bottom: 63,
-      } as DOMRect);
-    await mountAppWindow();
-    await waitFor(() => placed.length > 0);
-    rect.mockRestore();
-    expect(placed.at(-1)).toBe(36);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      return { height: this.dataset.slot === "window-row-line" ? 36 : 0 } as DOMRect;
+    });
+    // The row's owner alone, as beside a page that fills the window: no WindowNav.
+    await mount(h(WindowChrome));
+    vi.restoreAllMocks();
+    expect(placed).toEqual([36]);
   });
 
   it("asks an older macOS shell for nothing it cannot do", async () => {
@@ -196,6 +223,55 @@ describe("the app window's top row", () => {
     await mountAppWindow();
     await waitFor(() => band() !== null);
     expect(inBand(en.nav.back)).not.toBeNull();
+  });
+
+  it("clears the traffic lights and the first button's focus ring at every zoom", async () => {
+    const shell = fakeZoom(1);
+    fakeBridge("darwin", shell.bridge);
+    await mount(h(WindowChrome));
+    expect(lightsRoom()).toBe(80);
+    for (const zoom of [0.25, 0.5, 1 / 1.2, 1.2, 1.728, 5]) {
+      await shell.zoomTo(zoom);
+      // The lights end at 76 of the window's points; the ring takes 4 of the page's pixels.
+      expect(lightsRoom() * zoom).toBeCloseTo(76 + Math.max(4, 4 * zoom), 6);
+    }
+    await unmountAll();
+    expect(lightsRoom()).toBeNaN();
+  });
+
+  it("leaves them the room of the page's own size when the shell says no zoom", async () => {
+    fakeBridge("darwin");
+    await mount(h(WindowChrome));
+    expect(lightsRoom()).toBe(80);
+  });
+
+  it("leaves no room for lights on Windows", async () => {
+    fakeBridge("win32", fakeZoom(0.5).bridge);
+    await mount(h(WindowChrome));
+    expect(lightsRoom()).toBeNaN();
+  });
+
+  it("widens the narrowest sidebar by what the lights take more when zoomed out", async () => {
+    localStorage.setItem("penguin.sidebarWidth", "200");
+    const shell = fakeZoom(1);
+    fakeBridge("darwin", shell.bridge);
+    await mountAppWindow();
+    await waitFor(() => named(en.nav.resizeSidebar).length > 0);
+    const width = () =>
+      Number.parseFloat(
+        document
+          .querySelector<HTMLElement>('[data-slot="sidebar-wrapper"]')!
+          .style.getPropertyValue("--sidebar-width"),
+      );
+    const floor = () => Number(named(en.nav.resizeSidebar)[0]!.getAttribute("aria-valuemin"));
+    const narrowest = width();
+    expect(floor()).toBe(narrowest);
+    await shell.zoomTo(0.5);
+    expect(width()).toBe(narrowest + 80);
+    expect(floor()).toBe(narrowest + 80);
+    await shell.zoomTo(1.5);
+    expect(width()).toBe(narrowest);
+    expect(floor()).toBe(narrowest);
   });
 
   it("offers back and forward only while the history has a page that way, and goes there", async () => {
@@ -221,11 +297,11 @@ describe("the app window's top row", () => {
     expect(inBand(en.nav.forward)!.disabled).toBe(false);
   });
 
-  it("has no controls without a bridge: nothing drags, and the sidebar keeps its fold button", async () => {
+  it("holds the toggle alone without a bridge, and nothing drags", async () => {
     fakeHistory({ canGoBack: true, canGoForward: true });
     await mountAppWindow();
     await waitFor(() => named(en.nav.collapseSidebar).length > 0);
-    expect(band()).toBeNull();
+    expect([...band()!.querySelectorAll("button")]).toEqual(named(en.nav.collapseSidebar));
     expect(document.querySelector("[data-window-drag]")).toBeNull();
     expect(named(en.nav.collapseSidebar)).toHaveLength(1);
     expect(named(en.nav.back)).toEqual([]);

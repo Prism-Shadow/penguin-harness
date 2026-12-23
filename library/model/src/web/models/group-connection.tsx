@@ -42,7 +42,7 @@ import {
 } from "@prismshadow/penguin-kit";
 import { toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import { S, toastApiError } from "@prismshadow/penguin-web/internal";
+import { S, toastApiError, MENU_KEY } from "@prismshadow/penguin-web/internal";
 import { connectedMenuItems } from "./group-header";
 import type { ConnectedMenuItem } from "./group-header";
 import { useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
@@ -77,6 +77,12 @@ function Status({ connected, keepWords = false }: { connected: boolean; keepWord
   );
 }
 
+const KEY: Record<ConnectedMenuItem, string> = {
+  syncModels: MENU_KEY.sync,
+  reconnect: MENU_KEY.reload,
+  disconnect: MENU_KEY.remove,
+};
+
 /** The Connected menu's rows, in connectedMenuItems' order; Disconnect the destructive one. */
 export function ConnectionMenu({
   provider,
@@ -96,6 +102,7 @@ export function ConnectionMenu({
         <DropdownMenuItem
           key={item}
           variant={item === "disconnect" ? "destructive" : "default"}
+          hotkey={KEY[item]}
           onClick={() => onSelect(item)}
         >
           {label[item]}

@@ -16,14 +16,17 @@ import {
   createDeferredAction,
   filesScopeKey,
   machineForSession,
+  scoped,
   sessionAppPair,
   useDocumentTitle,
   useMachineModels,
   usePageWorkspace,
   usePaneFocus,
+  withPick,
   type DeferredActionController,
   type MemoryLocateTarget,
 } from "@prismshadow/penguin-web/internal";
+import * as api from "@prismshadow/penguin-web/internal";
 import {
   discardPrefetchToken,
   prefetchWorkspaceFile,
@@ -56,7 +59,8 @@ import type { useMainChatInputs } from "./main-chat-inputs";
 
 /** Exact consecutive main ChatPage statements 26..61; called once, in original order. */
 export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) {
-  const { location, params, projectId, agentId, sessions, isSessionDeleted } = scope;
+  const { location, params, projectId, agentId, sessions, isSessionDeleted, permissionPick } =
+    scope;
 
   const paneFocused = usePaneFocus();
   const routeSessionId = params.sessionId ?? null;
@@ -66,6 +70,9 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   const hostsAppPanel =
     !!workspace?.current &&
     sessionAppPair(workspace.layout)?.session.id === (slot?.id ?? "chat:" + routeSessionId);
+  // The docks on screen are this page's: it has the focus, or a page in its own dock has it, as
+  // after a reload with that page in front.
+  const ownsDocks = paneFocused || hostsAppPanel;
   // The docks' arrangement lives in the dock store (features/dock) — tabs, active tab,
   // sizes, all global and persisted. This page re-renders on any dock change and owns only
   // the stream-driven JUMP COMMANDS the panel bodies consume: each is a fresh object per
@@ -380,7 +387,16 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
    * the stub reads `archivedRow` instead. Unarchiving swaps the row in and the conversation loads
    * in place.
    */
-  const { conversation: selected, archived: archivedRow } = routedView(routed);
+  const { conversation, archived: archivedRow } = routedView(routed);
+  // The conversation is what its page shows: a permission picked a moment ago is saved in the
+  // background, and all that is sent meanwhile goes by the pick.
+  const selected = useMemo(
+    () =>
+      conversation !== null && conversation.sessionId === permissionPick?.sessionId
+        ? withPick(conversation, permissionPick.pick)
+        : conversation,
+    [conversation, permissionPick],
+  );
   /**
    * The Agent this page renders under: the conversation's own, else the current Agent (a draft
    * has no Session, and an archived Session's stub runs nothing of its conversation). The
@@ -417,8 +433,22 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
    * workspace is on a machine creates its Session over there, and a conversation on a machine
    * runs there — either way the machine's own models are the ones it can take.
    */
-  const machineModels = useMachineModels(projectId, pageMachineId);
+  const { models: machineModels, readAgain: readMachineModels } = useMachineModels(
+    projectId,
+    pageMachineId,
+  );
   const models = pageMachineId === null ? scope.models : machineModels;
+  /** A message waits for the models: asked for once more, wherever they are read from. */
+  const { setModels } = scope;
+  const readModelsAgain = useCallback(() => {
+    if (pageMachineId !== null) return readMachineModels();
+    if (!projectId) return;
+    api.getModels(projectId, null).then(
+      (res) => setModels(scoped(projectId, res)),
+      // Still not read: the message says so once its wait is over.
+      () => undefined,
+    );
+  }, [pageMachineId, projectId, readMachineModels, setModels]);
   // The docks' terminals belong to this conversation: they are created under its Session id,
   // start in its Workspace — its files are what a terminal opened here is for — on the machine
   // it runs on, and only its own are listed. While drafting there is no Session and DraftView
@@ -439,14 +469,14 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
   );
   // Before the paint: what the docks offer depends on it, and the first frame shows it.
   useLayoutEffect(() => {
-    if (draft || !paneFocused) return;
+    if (draft || !ownsDocks) return;
     setDockConversation({
       projectId: dockSession?.projectId,
       sessionId: dockSession?.sessionId ?? null,
       workspace: dockSession?.workspace ?? null,
       machineId: dockSession?.machineId ?? null,
     });
-  }, [draft, dockSession, paneFocused]);
+  }, [draft, dockSession, ownsDocks]);
 
   // Currently effective model (session state, the model reference comes from the Session DTO): model selection in draft state is handled internally by DraftView.
   const activeModelRef = selected
@@ -460,6 +490,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
     ...scope,
     paneFocused,
     hostsAppPanel,
+    ownsDocks,
     dockSession,
     scopedHost,
     routeSessionId,
@@ -500,6 +531,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
     pageAgentId,
     pageMachineId,
     models,
+    readModelsAgain,
     activeModelRef,
   };
 }

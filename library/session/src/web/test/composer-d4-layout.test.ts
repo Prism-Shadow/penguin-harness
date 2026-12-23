@@ -1,10 +1,8 @@
 /**
  * Round d4 composer layout pins (W1), each with the earlier state it must keep:
  *
- * - The context popover's two lists share one grid: the parts legend bleeds into the panel's
- *   padding as the Top 5 ranking does (d3 put the ranking's text on the title's x), in the
- *   panel's 12px face with the ranking's row padding, so swatch x = title x and both lists'
- *   figures end on the header's edge.
+ * - The context popover's two lists share one row, which bleeds into the panel's padding, in the
+ *   panel's 12px face: swatch x = title x, and both lists' figures end on the header's edge.
  * - The permission chip's built-in "workspace-write-ask" preset reads "Write with ask" in
  *   English (whole beside the model's name at 1440).
  * - The call graph's node times use the app's duration notation ("1m5s"), not the kit's
@@ -24,14 +22,13 @@ const classOf = (text: string, marker: string) => {
 
 describe("context popover lists on one grid", () => {
   const gauge = source("../chat/context-gauge.tsx");
-  it("bleeds the legend into the padding as the ranking rows do", () => {
-    expect(gauge).toContain('<ul className="-mx-1.5 mt-1.5 flex flex-col">');
-    // The ranking keeps d3's bleed (its text on the title's x).
-    expect(gauge).toContain('"-mx-1.5 flex items-center gap-2 rounded-sm px-1.5 py-1');
+  it("draws the parts, the ranking and the room it waits in with the same row", () => {
+    expect(gauge).toContain('const ROW = "-mx-1.5 flex items-center gap-2 rounded-sm px-1.5 py-1');
+    expect(gauge.match(/\bROW\b/g)).toHaveLength(4);
   });
-  it("sets legend rows in the ranking's padding and 12px face", () => {
+  it("takes a toggle's own height and face off the parts' rows", () => {
     const legend = classOf(gauge, "<Toggle");
-    for (const token of ["h-auto", "min-h-0", "px-1.5", "py-1", "text-xs", "font-normal"])
+    for (const token of ["h-auto", "min-h-0", "text-xs", "font-normal"])
       expect(legend).toContain(token);
   });
 });

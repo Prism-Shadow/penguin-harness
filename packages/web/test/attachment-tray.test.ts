@@ -23,6 +23,8 @@
  * Given an image the browser cannot decode, then its tile says so and nothing is uploaded; a HEIC
  *   photo says it is one, so the tile can say how to get a JPEG instead.
  * Given a tile removed after its upload, then its staged copy is dropped on the server.
+ * Given a message on its way, when more is staged before it is accepted, then only what the message
+ *   carried leaves the tray, and a copy it sent inline is dropped on the server.
  */
 import { describe, expect, it } from "vitest";
 import { AttachmentTray, StageError } from "../src/lib/attachment-tray";
@@ -410,5 +412,29 @@ describe("attachment tray", () => {
     tray.remove(tray.getSnapshot().images[0]!.id);
     expect(fake.unstaged).toEqual(["up-gone"]);
     expect(tray.isEmpty).toBe(true);
+  });
+
+  it("gives up only what an accepted message carried", async () => {
+    const fake = fakePorts();
+    const tray = new AttachmentTray(fake.ports);
+    const stage = async (name: string, uploadId: string) => {
+      tray.addImages([photo(name)], context().ctx);
+      await decodeAll(fake);
+      await flush();
+      fake.stages.at(-1)!.done.resolve({ uploadId });
+      await flush();
+    };
+    await stage("sent.jpg", "up-sent");
+    const sent = tray.ids;
+    await stage("next.jpg", "up-next");
+
+    tray.clearSent(sent, null);
+    expect(tray.getSnapshot().images.map((i) => i.name)).toEqual(["next.jpg"]);
+    expect(fake.unstaged).toEqual([]);
+
+    // Sent to another server than the one that staged it: it went inline, so its copy is dropped.
+    tray.clearSent(tray.ids, "elsewhere");
+    expect(tray.isEmpty).toBe(true);
+    expect(fake.unstaged).toEqual(["up-next"]);
   });
 });

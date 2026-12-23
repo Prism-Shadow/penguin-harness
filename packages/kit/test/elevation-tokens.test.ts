@@ -71,7 +71,7 @@ describe("Fluent shadow ramp", () => {
 
 describe("planes", () => {
   it("are white on grey chrome in light", () => {
-    expect(lightness(value(root, "--chrome"))).toBe(0.97)
+    expect(lightness(value(root, "--chrome"))).toBe(0.935)
     for (const name of ["--background", "--card", "--popover"]) expect(lightness(value(root, name))).toBe(1)
     expect(value(root, "--sidebar")).toBe("var(--chrome)")
   })

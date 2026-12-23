@@ -40,13 +40,25 @@
 /* The desktop window's top row: inert in a browser. */
 @import "./window-chrome.css";
 
-/* The main column's white sheet is Frost's own. A pack built on Frost that names no main column
+/* The main column's ground is Frost's own. A pack built on Frost that names no main column
    has its page colour there, so an imported theme that sets only `--ui-canvas` still shows it; a
    pack that names one wins by layer. */
 @layer ui-base {
   :root[data-theme-base="modern"]:not([data-theme="modern"]) {
     --ui-shell-main-bg: var(--ui-canvas);
   }
+}
+
+/* The message box is told from the page by a step of colour (the kit's DESIGN.md §Elevation): it is
+   the lighter of the two in every pack. Where a pack's cards are no lighter than its page, the box
+   goes a step up. */
+:root:is([data-theme="geek"], [data-theme="doodle"]):not(.dark)
+  .pk-prompt-input[data-variant="raised"] {
+  --card: white;
+}
+
+:root.dark[data-theme="geek"] .pk-prompt-input[data-variant="raised"] {
+  --card: color-mix(in srgb, var(--ui-canvas) 95%, white);
 }
 
 /* Match @prismshadow/penguin-ui's frame contract when the app itself renders inside a Workbench iframe. */
@@ -132,16 +144,27 @@
   .overflow-y-scroll {
     position: relative;
   }
-  /* Dragging the sidebar's edge writes `--sidebar-width` on the shell on every move, and an
-     inherited property restyles everything that inherits it. What a page, a composer or a dock
+  /* Dragging the sidebar's edge writes `--sidebar-width` on the sidebar, the card and the page on
+     every move, and an inherited property restyles everything that inherits it. What a page, a composer or a dock
      holds is where the elements are, by the thousand, and none of it reads the width: it stops at
-     the container, which is styled once, and nothing under it is. */
+     the container, which is styled once, and nothing under it is. The boxes and rows of the frame
+     that do read it (window-chrome.css) hold the stop on what they hold. */
   .ui-shell
     :is(
       [data-slot="message-scroller-content"],
       [data-slot="page-frame-content"],
-      [data-slot="prompt-input-dock"],
-      [data-slot="dock-inner"]
+      [data-slot="prompt-input-dock"] > *,
+      [data-slot="window-nav"],
+      [data-slot="app-shell-header"],
+      [data-slot="page-header-actions"],
+      [data-slot="page-bar-row"] > * > * > *,
+      [data-top-row] > * > *,
+      [data-dock-content] > :not([data-slot="dock-header"]),
+      [data-slot="dock-header"] > *,
+      [data-slot="sidebar-content"][data-only] > *,
+      [data-fold-rows] > *,
+      [data-only="rail"],
+      .sidebar-row-fill > *
     ) {
     --sidebar-width: initial;
   }
@@ -203,30 +226,6 @@
   html {
     scroll-behavior: auto !important;
   }
-}
-
-/* The stretch of the context panel's bar past the compaction threshold: hatched, so it reads as
-   room the model has but compaction fires before the Session can use — distinct from the plain
-   free run left of the cutter. The stripe is the only carrier of that meaning (its `title` sits
-   inside the bar's aria-hidden track), so each theme weights its own ink to clear 3:1 against
-   the track it is drawn on: gray-200 in light, and in dark this app's own override of gray-800
-   (#1f1f1f, far darker than the stock value), which is why the dark stripe is the lighter ink
-   of the two. */
-.context-hatch {
-  /* The hatch is the meaning. deslop-ignore-next-line 06 */
-  background-image: repeating-linear-gradient(
-    135deg,
-    color-mix(in oklab, var(--color-gray-600) 70%, transparent) 0 2px,
-    transparent 2px 6px
-  );
-}
-.dark .context-hatch {
-  /* deslop-ignore-next-line 06 */
-  background-image: repeating-linear-gradient(
-    135deg,
-    color-mix(in oklab, var(--color-gray-400) 60%, transparent) 0 2px,
-    transparent 2px 6px
-  );
 }
 
 /* ---------- Markdown and code ---------- */

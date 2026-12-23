@@ -106,13 +106,11 @@ export const zh = {
     plugins: "插件市场",
     usage: "成本中心",
     traces: "Trace 观测",
-    /** The work-mode switch above the switcher row, and its default option (the other options are the contributed modes' own). */
+    /** The work-mode choice at the end of the switcher's menu, and its default option (the other options are the contributed modes' own). */
     workMode: "工作模式",
     modeDev: "开发",
     // Collapsed-rail tooltips (product-specified wording; new chat reuses chat.newSessionMenu, the pages use their own titles, PageData.title).
     lastConversation: "最近一次对话",
-    // The rail avatar's tooltip says what the control does; who is signed in stays in its accessible name.
-    userSettings: "账号与项目",
     collapseSidebar: "收起侧栏",
     expandSidebar: "展开侧栏",
     /** The handle on the pinned sidebar's edge: its accessible name and tooltip. */
@@ -120,13 +118,13 @@ export const zh = {
     mainNav: "主导航",
     /** The column's Search row: opens the search palette. */
     search: "搜索",
-    /** The column's footer: the help menu and its rows, and the archived chats' button. */
+    /** The account menu's rows (Help opens the documentation), and the role beside the account's name. */
     help: "帮助",
-    docs: "使用文档",
+    roleMember: "成员",
     shortcuts: "键盘快捷键",
     releaseNotes: "更新日志",
     archivedChats: "已归档对话",
-    /** The rail avatar's tooltip in a mode whose account menu holds no Projects (company mode). */
+    /** The rail avatar's tooltip: what the control does; who is signed in stays in its accessible name. */
     account: "账号",
     resizeSidebar: "调整侧栏宽度",
     /** The desktop window's title band: back and forward through the pages visited. */
@@ -348,6 +346,8 @@ export const zh = {
       use: "使用",
       settings: "设置",
       copyRoot: "复制数据目录",
+      /** Why Sync config and Delete wait: a request about the machines is on its way. */
+      busy: "处理中",
       /** Hands the machine this Project's config now, from the row's More actions. */
       syncConfig: "同步配置",
       delete: "删除",
@@ -645,6 +645,10 @@ export const zh = {
     },
     /** Suffix shown after `status.exited`; `code` is the shell's numeric exit code. */
     exitedWithCode: (code: string): string => `退出码 ${code}`,
+    linkDown: "重连中，输入的内容会保留",
+    /** The last line of a shell that ended while its conversation was off screen. */
+    endedAway: (how: string): string => `此终端在你离开期间已结束（${how}）`,
+    endedBySignal: (signal: string): string => `信号 ${signal}`,
     /**
      * The touch key bar (terminal-keybar.tsx), shown only under `(pointer: coarse)`: the
      * keys a phone's soft keyboard has none of. Cap faces are the key names themselves
@@ -716,6 +720,7 @@ export const zh = {
     startPage: "启动页",
     /** A panel tab's × (its content closes; terminal tabs use terminal.killShell instead). */
     closeTab: "关闭面板",
+    closeOtherTabs: "关闭其他面板",
     /** The dock header's ×: the dock hides, its tabs stay for the next open. */
     hideDock: "收起侧边栏",
     moveToRight: "移到右侧",
@@ -1677,9 +1682,7 @@ export const zh = {
     empty: "此 Agent 没有可打开的工作台。",
   },
   sidebarApps: {
-    search: "搜索应用",
     sort: "应用排序",
-    noMatches: "没有匹配的应用",
     order: { default: "页面顺序", name: "按名称", recent: "最近使用" },
     title: "应用",
     /** The group header's action: the Agent's Workbenches sub-page. */
@@ -1886,7 +1889,7 @@ export const zh = {
   /** The App info dialog, opened from the avatar menu: identity, links, update, release notes, credits. */
   appInfo: {
     /** The avatar-menu row. */
-    menuEntry: "应用信息",
+    menuEntry: "关于",
     /** The muted labels before the two addresses the identity block links to. */
     homepage: "主页",
     repository: "GitHub",
@@ -2431,6 +2434,9 @@ export const zh = {
     /** Off unless the Project's config turns it on: what on and off mean, behind the switch's "?". */
     commandPolicyEnableInfo:
       "开启后，命中下方规则的命令会被拒绝，或等人同意后才运行；关闭时只按审批模式处理。",
+    /** Keys of the tab's block in the Project's config file that this version does not know. */
+    configUnknownKeys: (keys: readonly string[]): string =>
+      `Project 配置文件中有当前版本不认识的设置，不起作用：${keys.join("、")}。保存会去掉它们。`,
     /** What the Project's config file states and nobody can read; `setting` is the line as written there. */
     commandPolicySwitchUnread: (setting: string): string =>
       `Project 配置文件没有写清策略是否启用（${setting}），按启用处理。`,
@@ -2926,8 +2932,6 @@ export const zh = {
         `- 运行 \`penguin agent import <该目录> --project-id ${projectId}\` 导入；id 已被占用时用 --agent-id 换一个。`,
         "- 最后告诉我：新 Agent 的 id，映射了哪些内容，哪些没能映射及原因，以及需要在保险柜里填写的键。",
       ].join("\n"),
-    /** The narrow header's more button: the manual and import paths behind it. */
-    moreWaysToAdd: "更多添加方式",
     /** The import dialog's two ways in: the choice's accessible name and its segments. */
     importWayLabel: "导入方式",
     importWayFile: "从文件",
@@ -3448,6 +3452,7 @@ export const zh = {
     } satisfies Record<ModelGroupSort, string>,
     /** The gear menu's last row, under the sort (owner only): opens the group settings dialog. */
     groupSettingsEntry: "分组设置…",
+    copyModelId: "复制模型 ID",
     groupSettingsTitle: (label: string): string => `${label} 分组设置`,
     /** The clear box under a stored group key. */
     clearGroupKey: "清除分组密钥",
@@ -3526,6 +3531,9 @@ export const zh = {
       upstream_failed: "Provider 没有返回余额",
       unsupported: "该分组不支持查询余额",
     } as Record<string, string | undefined>,
+    /** In place of balanceFailed: nothing was asked and nothing failed (`custom_base_url`). */
+    balanceOwnAddress: (label: string): string =>
+      `不查询余额：该分组的请求发往其他地址，而非 ${label}`,
     /** Appended when the vendor answered with an HTTP error. */
     balanceStatus: (status: number): string => `（HTTP ${status}）`,
     /** The balance menu's pin: keeps it beside the user name at the sidebar's bottom-left, one at a time. */
@@ -4056,7 +4064,6 @@ export const zh = {
      */
     /** The market's list (2026-12-08): one action per row, the rest behind the header's overflow menu. */
     market: {
-      more: "更多",
       showFrom: "显示插件来自",
       showIncompatible: (n: number) => `显示不兼容的插件（${n}）`,
       hideIncompatible: "隐藏不兼容的插件",
@@ -4443,8 +4450,6 @@ export const zh = {
     waitingFor: (machine: string) => cjk`等待 ${machine} 答复`,
     /** The header button (admin only) that opens the Settings dialog on its Plugins page. */
     openSettings: "设置",
-    /** The header's "⋯" menu: plugin settings and batch download. */
-    moreActions: "更多",
     pageDesc:
       "所有插件按分类列出。只含技能和／或钩子包的插件随本次构建自带，装到 Agent 上使用；服务端模块插件（如 Agent 运行沙箱后端）由管理员安装到整个服务端。",
     /** The grouping select: its accessible name, and its options, each a phrase that says what it does. */
@@ -5579,6 +5584,25 @@ export const zh = {
     approvalPolicyReason: ["由命令策略规则 ", " 要求确认"] as [string, string],
     approvalPolicyReasonHint:
       "Project 命令策略中这条规则要求每次都由人确认，不受当前审批模式影响。可在 Project 设置的安全策略页修改。",
+    /** Over the buttons of the approval card: a path leads out of the Session's workspace, and where to. */
+    approvalOutside: (path: string) => `在工作区之外：${path}`,
+    /** The same for a path that has come to lead there since the person allowed the call. */
+    approvalMoved: (path: string) => `再次询问：这个路径现在指向工作区之外：${path}`,
+    /** Arguments the call names more than once, `names` separated by commas. */
+    approvalRepeated: (names: string) => `异常：重复给出，只有最后一个生效：${names}`,
+    /** Before the model's own description of a waiting call: its word, not what runs. */
+    approvalSaid: "Agent 的说明：",
+    /** The line over the buttons when characters of the call are drawn as marks. */
+    approvalHidden: (count: number) => `这里有 ${count} 个看不见的字符，已用标记显示。`,
+    /** Beside the buttons while the start of a tall card is out of sight; a press brings it. */
+    approvalStart: "开头在上方",
+    approvalNoArguments: "调用时没有参数",
+    /** The name of the arguments when they are no JSON object, shown as they were sent. */
+    approvalRaw: "参数原文",
+    approvalEmpty: "空",
+    /** Under a text that runs on below its box: how many rows are not in sight. */
+    linesBelow: (rows: number) => `下面还有 ${rows} 行`,
+    showWhole: "全部显示",
     /** What was decided about a tool call, and by whom where that is known. */
     approved: "已批准",
     approvedByYou: "你已批准",
@@ -5954,8 +5978,10 @@ export const zh = {
     contextPartToolRequests: "工具请求",
     contextPartToolResults: "工具结果",
     contextTopTools: "工具用量 Top 5",
-    /** Under the bar: the model window the bar is scaled to. */
-    contextWindowIs: (n: string): string => `最大上下文 ${n}`,
+    contextFree: "剩余空间",
+    contextNoToolTraffic: "本轮上下文没有工具调用",
+    /** On the panel's first line: where the figures come from. */
+    contextEstimateHint: "总量由模型服务回报，各部分按字数估算",
     contextTopToolsHint: "按每个工具的调用与结果所占上下文排序（工具定义计入「工具定义」一项）",
     contextTopFiles: "文件用量 Top 5",
     contextTopFilesHint:
@@ -5968,12 +5994,13 @@ export const zh = {
     contextUnknownHint: "刚压缩过，占用待下次请求回报，届时才能给出构成",
     contextBreakdownEmpty: "当前上下文还没有可统计的内容",
     contextBreakdownFailed: "读取上下文构成失败",
-    /** The dashed cutter on the panel's bar: its accessible name, and its tooltip naming the threshold it stands on. */
-    contextThresholdCutter: "压缩阈值",
-    contextThresholdHover: (n: string): string => `压缩阈值 ${n}（拖动可调整）`,
-    /** Tooltip of the hatched stretch of the bar past the cutter: room the model has, unusable before compaction fires. */
-    contextBeyondThreshold: "压缩阈值之上的空间：压缩会先触发，这部分暂时用不到",
-    /** Confirmation for a dragged (or arrowed) threshold: dialog name, body (agent name + the threshold being replaced), the editable field and its rejection, the note when the model window will cut the typed value down, and the toast on success. */
+    /** The panel's two rows under the bar: where compaction starts (a menu), and the model's window. */
+    contextThreshold: "压缩阈值",
+    contextThresholdOff: "已关闭",
+    contextThresholdMax: "模型上限",
+    contextThresholdOther: "其他值…",
+    contextWindow: "最大上下文",
+    /** Confirmation for a threshold picked in the menu: dialog name, body (agent name + the threshold being replaced), the editable field and its rejection, the note when the model window will cut the typed value down, and the toast on success. */
     contextThresholdTitle: "修改压缩阈值",
     contextThresholdBody: (agentName: string, old: string): string =>
       `把 ${agentName} 的压缩阈值从 ${old} 改为下面的值？立即生效，包括正在进行的对话。`,
@@ -6177,9 +6204,18 @@ export const zh = {
     workGroupSteps: (n: number) => `${n} 步`,
     /** A run whose every step failed, one that was refused aside. */
     workStepsFailed: "失败",
-    /** Beside the step count: how many of the steps failed and were refused; nothing for none. */
-    workGroupUndone: (failed: number, denied: number) =>
-      [failed && `${failed} 步失败`, denied && `${denied} 步被拒绝`].filter(Boolean).join("，"),
+    /**
+     * Beside the step count: how many of the steps failed and were refused, and how the one command
+     * that did not end well did (`exits`, the words of its row), or how many; nothing for none.
+     */
+    workGroupUndone: (failed: number, denied: number, exits: readonly string[] = []) =>
+      [
+        failed && `${failed} 步失败`,
+        denied && `${denied} 步被拒绝`,
+        exits.length > 1 ? `${exits.length} 个命令的退出码不为 0` : exits[0],
+      ]
+        .filter(Boolean)
+        .join("，"),
     approvalWaiting: "待审批",
     copyCode: "复制代码",
     copyPlain: "复制为纯文本",
@@ -6387,6 +6423,20 @@ export const zh = {
     /** Toast: a picked batch went past the per-message file count; the rest were not added. */
     tooManyFiles: (max: number, dropped: number): string =>
       `一条消息最多附 ${max} 个文件，另外 ${dropped} 个未添加。`,
+    /** Send's name while a message waits for what a new conversation needs, also said aloud. */
+    sendWaiting: "等待发送",
+    /** Toast: a message that waited for the models, which never came. */
+    sendModelsNotReady: "还没取到这个 Project 的模型，消息还在输入框里，稍后再发送。",
+    /** Toasts: the page was left while a message waited, so it was not sent; where its text is. */
+    /** Send, and a toast: the connection ended before the server's answer. */
+    sendChecking: "正在确认消息是否送达",
+    answerLost: "连接中断，正在确认消息是否送达。",
+    /** Toast: what that check found, when the message did not arrive. */
+    notArrived: "消息没有送达，还在输入框里。",
+    /** Toast: the same in a subagent's box, where nothing is checked. */
+    answerLostSubagent: "连接中断，消息可能已经送达。可以再发一次，不会重复。",
+    notSentInNewChat: "消息没有发出，还在「新建对话」里。",
+    notSentInDrafts: "消息没有发出，已存为侧栏里的草稿。",
     /** Toast: a message sent before the new conversation's Agent was known, which never came. */
     sendAgentNotReady: "还没取到这个对话的 Agent，消息还在输入框里，稍后再发送。",
     /** Toast: a message that waited for the Project's new-chat defaults, which could not be read. */

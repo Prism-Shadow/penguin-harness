@@ -258,10 +258,20 @@ export function moveSessionUiSnapshot(
   map.set(toSessionId, existing);
 }
 
-export function clearComposerUiSnapshot(scopeKey: string | null, sessionId: string | null): void {
+/** The stored composer once its message has gone: empty, but for what the message left behind. */
+export function clearComposerUiSnapshot(
+  scopeKey: string | null,
+  sessionId: string | null,
+  left: { text: string; references: readonly ComposerReference[] } = { text: "", references: [] },
+): void {
   const snap = readSessionUiSnapshot(scopeKey, sessionId);
   if (!snap) return;
-  snap.composer = {};
+  const { tray } = snap.composer;
+  snap.composer = {
+    ...(left.text !== "" ? { text: left.text } : {}),
+    ...(left.references.length > 0 ? { references: [...left.references] } : {}),
+    ...(tray && !tray.isEmpty ? { tray } : {}),
+  };
 }
 
 export function resetAllSessionUiSnapshots(): void {
@@ -315,7 +325,11 @@ export function readGroupDisclosure(
 export function writeGroupDisclosure(
   ctx: SessionUiContextValue | null,
   key: string | undefined,
-  value: { mode: ActivityDisplayMode; open: boolean | null; disclosures: ReadonlyMap<Key, boolean> },
+  value: {
+    mode: ActivityDisplayMode;
+    open: boolean | null;
+    disclosures: ReadonlyMap<Key, boolean>;
+  },
 ): void {
   if (!ctx || !key) return;
   const snap = ensureSessionUiSnapshot(ctx.scopeKey, ctx.sessionId);

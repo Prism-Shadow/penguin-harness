@@ -40,6 +40,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -109,25 +110,17 @@ import {
   Truncate,
   cn,
   toast,
+  writeClipboard,
 } from "@prismshadow/penguin-kit";
 import {
   AppWindowIcon,
-  ArchiveIcon,
   ArrowDownIcon,
   ArrowRightIcon,
   ArrowUpIcon,
   ChevronRightIcon,
-  CircleStopIcon,
-  CopyIcon,
-  ExternalLinkIcon,
-  HashIcon,
   MessagesSquareIcon,
-  OctagonXIcon,
   RefreshCwIcon,
-  TerminalIcon,
-  Trash2Icon,
   UserIcon,
-  ZapIcon,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -579,12 +572,10 @@ function useTaskTree(): Loaded & {
   return { ...state, idleLimit, loadingMore, retry: read, refresh, expandIdle, collapseIdle };
 }
 
-/** Copies `text` and confirms it with `done`. */
-function copyText(text: string, done: string) {
-  if (typeof navigator !== "undefined" && navigator.clipboard !== undefined) {
-    void navigator.clipboard.writeText(text);
-  }
-  toast.success(done);
+/** Copies `text` and says `done`, or `failed` when it did not reach the clipboard. */
+async function copyText(text: string, done: string, failed: string) {
+  if (await writeClipboard(text)) toast.success(done);
+  else toast.error(failed);
 }
 
 /**
@@ -653,70 +644,89 @@ function TasksHeader({
   ];
   const desc = sort.dir === "desc";
   const Arrow = desc ? ArrowDownIcon : ArrowUpIcon;
+  // Whether the table is stacked, read off a mark that stands in the page: the header itself may
+  // stand outside it, in the window's top row.
+  const mark = useRef<HTMLSpanElement>(null);
+  const [stacked, setStacked] = useState(false);
+  useLayoutEffect(() => {
+    const el = mark.current;
+    if (el === null) return;
+    const read = () => setStacked(getComputedStyle(el).display !== "none");
+    read();
+    if (typeof ResizeObserver === "undefined" || el.parentElement === null) return;
+    const observer = new ResizeObserver(read);
+    observer.observe(el.parentElement);
+    return () => observer.disconnect();
+  }, []);
   return (
-    <PageHeader>
-      <PageHeaderContent>
-        <PageHeaderTitle className="flex items-center gap-1">
-          {words.title}
-          <InfoPopover subject={words.title}>{words.info}</InfoPopover>
-        </PageHeaderTitle>
-      </PageHeaderContent>
-      <PageHeaderActions>
-        {/* On a narrow page the figure columns fold into each row, and their sortable heads with
+    <>
+      <span ref={mark} aria-hidden className={cn("absolute", STACKED)} />
+      <PageHeader>
+        <PageHeaderContent>
+          <PageHeaderTitle className="flex items-center gap-1">
+            {words.title}
+            <InfoPopover subject={words.title}>{words.info}</InfoPopover>
+          </PageHeaderTitle>
+        </PageHeaderContent>
+        <PageHeaderActions>
+          {/* On a narrow page the figure columns fold into each row, and their sortable heads with
             them: the sort is chosen here instead. */}
-        <div className={cn("flex min-w-0 flex-1 items-center gap-1", STACKED)}>
-          <Select
-            items={sortKeys}
-            value={sort.key}
-            onValueChange={(key) => {
-              if (key !== null) onSort({ key: key as SortKey, dir: "desc" });
-            }}
+          {stacked && (
+            <div className="flex min-w-0 flex-1 items-center gap-1">
+              <Select
+                items={sortKeys}
+                value={sort.key}
+                onValueChange={(key) => {
+                  if (key !== null) onSort({ key: key as SortKey, dir: "desc" });
+                }}
+              >
+                <SelectTrigger
+                  size="sm"
+                  aria-label={words.sortBy}
+                  data-testid="sort-select"
+                  className="min-w-0 flex-1"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {sortKeys.map((k) => (
+                    <SelectItem key={k.value} value={k.value}>
+                      {k.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      variant="outline"
+                      size="icon-sm"
+                      data-testid="sort-direction"
+                      aria-label={words.sortDirection(desc)}
+                      onClick={() => onSort({ key: sort.key, dir: desc ? "asc" : "desc" })}
+                    />
+                  }
+                >
+                  <Arrow />
+                </TooltipTrigger>
+                <TooltipContent>{words.sortDirection(desc)}</TooltipContent>
+              </Tooltip>
+            </div>
+          )}
+          <Segmented
+            size="sm"
+            value={viewMode}
+            onValueChange={(v) => onViewMode(v as ViewMode)}
+            aria-label={words.viewLabel}
           >
-            <SelectTrigger
-              size="sm"
-              aria-label={words.sortBy}
-              data-testid="sort-select"
-              className="min-w-0 flex-1"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {sortKeys.map((k) => (
-                <SelectItem key={k.value} value={k.value}>
-                  {k.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <Button
-                  variant="outline"
-                  size="icon-sm"
-                  data-testid="sort-direction"
-                  aria-label={words.sortDirection(desc)}
-                  onClick={() => onSort({ key: sort.key, dir: desc ? "asc" : "desc" })}
-                />
-              }
-            >
-              <Arrow />
-            </TooltipTrigger>
-            <TooltipContent>{words.sortDirection(desc)}</TooltipContent>
-          </Tooltip>
-        </div>
-        <Segmented
-          size="sm"
-          value={viewMode}
-          onValueChange={(v) => onViewMode(v as ViewMode)}
-          aria-label={words.viewLabel}
-        >
-          <SegmentedItem value="flat">{words.viewFlat}</SegmentedItem>
-          <SegmentedItem value="tree">{words.viewTree}</SegmentedItem>
-        </Segmented>
-        <RefreshButton busy={refreshing} onRefresh={onRefresh} />
-      </PageHeaderActions>
-    </PageHeader>
+            <SegmentedItem value="flat">{words.viewFlat}</SegmentedItem>
+            <SegmentedItem value="tree">{words.viewTree}</SegmentedItem>
+          </Segmented>
+          <RefreshButton busy={refreshing} onRefresh={onRefresh} />
+        </PageHeaderActions>
+      </PageHeader>
+    </>
   );
 }
 
@@ -758,7 +768,7 @@ export function TaskManagerPage() {
   );
   // The dashboard block's frame: the page scrolls, and its rows answer the width it is given.
   const frame =
-    "@container/main flex h-full flex-col gap-4 overflow-y-auto p-4 [--window-row-side:--spacing(4)] *:shrink-0 md:gap-6 lg:p-6";
+    "@container/main flex h-full flex-col gap-4 overflow-y-auto p-4 *:shrink-0 md:gap-6 lg:p-6";
 
   if (tree === null) {
     return (
@@ -1420,34 +1430,39 @@ function SessionRows({
           <UsageCells cpu={session.cpu} memory={session.memory} />
         </ContextMenuTrigger>
         <ContextMenuContent>
-          <ContextMenuItem onClick={openSession}>
-            <MessagesSquareIcon />
+          <ContextMenuItem hotkey="o" onClick={openSession}>
             {words.openSession}
           </ContextMenuItem>
           <ContextMenuItem
+            hotkey="w"
             onClick={() => {
               if (typeof window !== "undefined") {
                 window.open(sessionPath, "_blank", "noopener,noreferrer");
               }
             }}
           >
-            <ExternalLinkIcon />
             {words.openInNewTab}
           </ContextMenuItem>
           {hasProcesses && (
-            <ContextMenuItem onClick={toggleProcesses}>
-              <TerminalIcon />
+            <ContextMenuItem hotkey="p" onClick={toggleProcesses}>
               {open ? words.collapseProcesses : words.expandProcesses}
             </ContextMenuItem>
           )}
           <ContextMenuSeparator />
-          <ContextMenuItem onClick={() => copyText(session.sessionId, words.copiedSessionId)}>
-            <CopyIcon />
+          <ContextMenuItem
+            hotkey="c"
+            onClick={() =>
+              void copyText(session.sessionId, words.copiedSessionId, words.copyFailed)
+            }
+          >
             {words.copySessionId}
           </ContextMenuItem>
           <ContextMenuSeparator />
-          <ContextMenuItem variant="destructive" onClick={() => setConfirmKill(true)}>
-            <ArchiveIcon />
+          <ContextMenuItem
+            hotkey="backspace"
+            variant="destructive"
+            onClick={() => setConfirmKill(true)}
+          >
             {words.killSession}
           </ContextMenuItem>
         </ContextMenuContent>
@@ -1664,57 +1679,64 @@ function ProcessRow({
         <ContextMenuContent>
           {subagentSessionPath !== null && (
             <>
-              <ContextMenuItem onClick={() => openSubagentSession?.()}>
-                <MessagesSquareIcon />
+              <ContextMenuItem hotkey="o" onClick={() => openSubagentSession?.()}>
                 {words.openSession}
               </ContextMenuItem>
               <ContextMenuItem
+                hotkey="w"
                 onClick={() => {
                   if (typeof window !== "undefined") {
                     window.open(subagentSessionPath, "_blank", "noopener,noreferrer");
                   }
                 }}
               >
-                <ExternalLinkIcon />
                 {words.openInNewTab}
               </ContextMenuItem>
               <ContextMenuSeparator />
             </>
           )}
+          <ContextMenuItem
+            hotkey="c"
+            onClick={() =>
+              void copyText(display.code, words.copiedProcessCommand, words.copyFailed)
+            }
+          >
+            {words.copyProcessCommand}
+          </ContextMenuItem>
+          {process.pid !== null && (
+            <ContextMenuItem
+              hotkey="p"
+              onClick={() =>
+                void copyText(String(process.pid), words.copiedProcessPid, words.copyFailed)
+              }
+            >
+              {words.copyProcessPid}
+            </ContextMenuItem>
+          )}
+          <ContextMenuSeparator />
           {process.status !== "exited" ? (
             <>
-              <ContextMenuItem onClick={() => sendSignal("SIGTERM")}>
-                <CircleStopIcon />
-                {words.signalSigterm}
-              </ContextMenuItem>
-              <ContextMenuItem onClick={() => sendSignal("SIGINT")}>
-                <ZapIcon />
+              <ContextMenuItem hotkey="i" onClick={() => sendSignal("SIGINT")}>
                 {words.signalSigint}
               </ContextMenuItem>
-              <ContextMenuItem onClick={() => sendSignal("SIGHUP")}>
-                <RefreshCwIcon />
+              <ContextMenuItem hotkey="h" onClick={() => sendSignal("SIGHUP")}>
                 {words.signalSighup}
               </ContextMenuItem>
-              <ContextMenuItem variant="destructive" onClick={() => setConfirmKill(true)}>
-                <OctagonXIcon />
+              <ContextMenuItem hotkey="x" onClick={() => sendSignal("SIGTERM")}>
+                {words.signalSigterm}
+              </ContextMenuItem>
+              {/* The one that asks first. */}
+              <ContextMenuItem
+                hotkey="backspace"
+                variant="destructive"
+                onClick={() => setConfirmKill(true)}
+              >
                 {words.signalSigkill}
               </ContextMenuItem>
             </>
           ) : (
-            <ContextMenuItem variant="destructive" onClick={() => sendSignal("SIGTERM", true)}>
-              <Trash2Icon />
+            <ContextMenuItem hotkey="x" onClick={() => sendSignal("SIGTERM", true)}>
               {words.removeExitedProcess}
-            </ContextMenuItem>
-          )}
-          <ContextMenuSeparator />
-          <ContextMenuItem onClick={() => copyText(display.code, words.copiedProcessCommand)}>
-            <CopyIcon />
-            {words.copyProcessCommand}
-          </ContextMenuItem>
-          {process.pid !== null && (
-            <ContextMenuItem onClick={() => copyText(String(process.pid), words.copiedProcessPid)}>
-              <HashIcon />
-              {words.copyProcessPid}
             </ContextMenuItem>
           )}
         </ContextMenuContent>

@@ -72,6 +72,7 @@ import {
   scrolledPlace,
   stickToBottom,
 } from "./stream-follow";
+import { useFarText } from "./use-far-text";
 import { useOwnSend } from "./own-send";
 import type { Place, StreamFollow } from "./stream-follow";
 import type { ForkTarget } from "./task-stats-line";
@@ -238,7 +239,13 @@ const NO_ACTIONS: ReadonlyMap<number, A2uiActions> = new Map();
 export interface StreamRenderContext {
   /** approvalKey(origin, toolCallId) → pending approval (disambiguates by origin when parent/child session tool_call_ids collide). */
   pendingApprovals: ReadonlyMap<string, PendingApproval>;
-  onApprove: (toolCallId: string, decision: "allow" | "deny", origin: string[]) => Promise<void>;
+  /** `id` is that of the question the card showed: another one may have taken its place since. */
+  onApprove: (
+    toolCallId: string,
+    decision: "allow" | "deny",
+    origin: string[],
+    id?: string,
+  ) => Promise<void>;
   /**
    * "Move to background" on an executing tool call: the call hands its work back as a
    * background task and the turn carries on. Only honored on main-session items — a
@@ -1460,6 +1467,10 @@ export const MessageStream = memo(function MessageStream({
     // syncJump is recreated per render; the observer only needs the stable follow object.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [follow]);
+
+  // After the observer above: it puts the view where it belongs at each width, and this then sees
+  // what is far from there.
+  useFarText(scrollRef);
 
   // The wheel is heard natively, by a listener that is not passive and never prevents the
   // default. React registers its wheel handlers as passive, and the browser then scrolls on the

@@ -6,10 +6,11 @@
  *   forward goes back into Settings.
  * - Given Settings open, "Back to app" returns to that page, and so does Esc.
  * - Given the desktop window's top row (the shell's bridge, stood in for here), every button of
- *   WindowNav is a no-drag hole once the page's app regions are folded the way Electron folds
- *   them: in document order, a later region over an earlier one, whatever paints on top. A drag
- *   region laid out after WindowNav over its buttons (the sidebar's top row, a Settings page's bar)
- *   swallows a real click, which a synthetic click never shows; that is the bug this pins. Then
+ *   WindowNav is no-drag once the page's app regions are folded the way Electron folds them: in
+ *   document order, a later region over an earlier one, whatever paints on top. A drag region laid
+ *   out after WindowNav over its buttons (a pane's header, a Settings page's bar) swallows a real
+ *   click, which a synthetic click never shows; that is the bug this pins. No pane shares a point
+ *   with WindowNav, open or folded, and its buttons keep their place in the window. Then
  *   WindowNav's back and forward walk Settings and leave it, with the sidebar open and folded, on
  *   macOS and on Windows.
  * - Given a link to a card under a card whose rows load late (the limits under the proxy probe),
@@ -113,10 +114,9 @@ async function foldedRegions(page) {
   });
 }
 
-// macOS places WindowNav after the traffic lights, Windows and Linux at the window's edge: the
-// hole follows `--window-nav-start` on each.
+// macOS places WindowNav's buttons after the traffic lights, Windows and Linux at the window's edge.
 for (const platform of ["darwin", "win32"]) {
-  test(`WindowNav's buttons are no-drag holes, and its back and forward walk Settings (${platform})`, async ({
+  test(`WindowNav's buttons take real clicks and keep their place, and its back and forward walk Settings (${platform})`, async ({
     page,
   }) => {
     await page.addInitScript(standInBridge, platform);
@@ -147,9 +147,21 @@ for (const platform of ["darwin", "win32"]) {
     await forward.click();
     await expect(page).toHaveURL(/\/settings\/general$/);
 
-    // Folded, WindowNav lies over the content pane's top row, a Settings page's bar included.
+    // Folded, WindowNav is where it was, on the chrome, and the content card starts below it.
+    const pane = page.locator(".shell-card");
+    const open = await nav
+      .getByRole("button")
+      .evaluateAll((all) => all.map((button) => button.getBoundingClientRect().toJSON()));
+    const last = open.at(-1);
+    expect((await pane.boundingBox()).x).toBeGreaterThan(last.right);
     await fold.click();
-    await expect(page.locator('[data-slot="sidebar"][data-state="collapsed"]')).toHaveCount(1);
+    await expect(page.locator('[data-slot="app-shell"][data-sidebar="collapsed"]')).toHaveCount(1);
+    await expect.poll(async () => (await pane.boundingBox()).y).toBeGreaterThan(last.bottom);
+    expect(
+      await nav
+        .getByRole("button")
+        .evaluateAll((all) => all.map((button) => button.getBoundingClientRect().toJSON())),
+    ).toEqual(open);
     await allHoles();
     await back.click();
     await expect(page).toHaveURL(/\/settings\/account$/);

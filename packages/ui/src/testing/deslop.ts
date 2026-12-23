@@ -1190,6 +1190,14 @@ const declarations = (analysis: FileAnalysis) =>
  */
 const VEIL_TRANSITION = { property: "--_stream-veil", selector: /\.ui-stream\b/ } as const;
 
+/**
+ * Rule 1's other custom property: `--fold`, how far the app window's sidebar is open. The card,
+ * the sidebar and the page's columns are all placed from it, so one transition drives the whole
+ * fold and turning back continues from where it is. Only in a layout-motion home; `visibility`
+ * passes beside it, as it does beside `opacity`, for the parts that are gone at one end.
+ */
+const FOLD_PROPERTY = "--fold";
+
 /** Rule 1: `transition` / `transition-property` naming `all` (or nothing) or a property off the set. */
 const cssTransitionCheck: Check = (analysis, policy) =>
   declarations(analysis).flatMap(({ rule, decl }) => {
@@ -1209,11 +1217,13 @@ const cssTransitionCheck: Check = (analysis, policy) =>
     const layout = inPolicy(analysis.file, policy.layoutMotion ?? []);
     const sharedBounds = layout && rule.selector === '[data-layout-motion="shared-bounds"]';
     const sharedArtwork = layout && rule.selector === '[data-layout-motion="shared-artwork"]';
+    const folds = layout && properties.includes(FOLD_PROPERTY);
     const refused = refusedTransitionProperties(
       properties.filter(
         (property) =>
           !(sharedBounds && property === "clip-path") &&
-          !(sharedArtwork && property === "transform"),
+          !(sharedArtwork && property === "transform") &&
+          !(folds && (property === FOLD_PROPERTY || property === "visibility")),
       ),
       inPolicy(analysis.file, policy.transformMotion),
       layout,
@@ -1360,9 +1370,8 @@ const cssHookMonoCheck: Check = (analysis) =>
  * never declares one.
  * `.ui-shell` is not among them: the app window's field is one flat colour, so a wash on it is the
  * tell, as is a gradient on any other hook, as a background or as a mask. A gradient in app CSS
- * that is not a hook is review: the context bar's hatch, which carries meaning, and the sweep
- * across the TokenDance banner's brand name, the banner's one deliberate emphasis. The three are
- * GRADIENT_RECIPES (gradient-recipes.ts).
+ * that is not a hook is review: the sweep across the TokenDance banner's brand name is the
+ * banner's one deliberate emphasis. The three are GRADIENT_RECIPES (gradient-recipes.ts).
  */
 
 const cssDecorationCheck: Check = (analysis) =>

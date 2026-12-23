@@ -56,7 +56,10 @@ it("puts pending decisions inside the status and leaves a failed turn's retry be
   messages.push({ role: "user", text: "Check the next page", at: "10:00:00.150" });
   render({
     approvals: [
-      { tool_call: { tool_call_id: "file", name: "read_file", arguments: { path: "notes" } } },
+      {
+        id: "question-1",
+        tool_call: { tool_call_id: "file", name: "read_file", arguments: { path: "notes" } },
+      },
     ],
   });
   const group = list.querySelector("details")!;
@@ -66,7 +69,7 @@ it("puts pending decisions inside the status and leaves a failed turn's retry be
   group.open = true;
   expect(group.querySelector("pre")?.textContent).toContain("notes");
   group.querySelector("button")!.click();
-  expect(options.decide).toHaveBeenCalledWith("file", "allow");
+  expect(options.decide).toHaveBeenCalledWith("file", "allow", "question-1");
   emit({ type: "request_end", status: "failed", error_message: "Disconnected" });
   emit({ type: "task_end" });
   render({ running: false });
