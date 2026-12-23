@@ -537,6 +537,9 @@ function hasBackgroundWork(runtime: RuntimeSession): boolean {
 const ENTRY_IDLE_MS = 30 * 60 * 1000;
 const ENTRY_SWEEP_INTERVAL_MS = 60 * 1000;
 
+/** How often a stopping subagent is looked at again, should no event tell that it has stopped. */
+const STOP_RECHECK_MS = 200;
+
 /**
  * Queue depth cap per session. Every queued follow-up is a full model run waiting to
  * happen, and the queue has no other brake: org triggers always ask to queue
@@ -1395,16 +1398,22 @@ export class SessionManager {
   ) {
     const id = target.sessionId;
     this.assertSessionNotDeleting(id);
-    let ownerId: string | undefined;
-    let managed: RuntimeSession | undefined;
-    for (const entry of this.entries.values()) {
-      if (entry.projectId !== target.projectId) continue;
-      managed = this.childOwner(entry, id);
-      if (managed) {
-        ownerId = entry.sessionId;
-        break;
+    const findOwner = (): { ownerId?: string; managed?: RuntimeSession } => {
+      for (const entry of this.entries.values()) {
+        if (entry.projectId !== target.projectId) continue;
+        const managed = this.childOwner(entry, id);
+        if (managed) return { ownerId: entry.sessionId, managed };
       }
-    }
+      return {};
+    };
+    let { ownerId, managed } = findOwner();
+    const assertAvailable = () => {
+      if (
+        !this.deps.access?.canAccess(driver, target.projectId) ||
+        !this.deps.sessions.findById(id)
+      )
+        throw new Error("The subagent Session is unavailable.");
+    };
     const running = () =>
       this.entryStatusOf(id) !== "idle" ||
       managed
@@ -1413,8 +1422,9 @@ export class SessionManager {
     const channel = this.deps.channels.get(
       this.entryStatusOf(id) !== "idle" ? id : (ownerId ?? id),
     );
+    /** Waits for the run in progress, `timeout` at most; answers whether it ended. */
     const wait = (timeout: number) =>
-      new Promise<void>((resolve) => {
+      new Promise<boolean>((resolve) => {
         const done = () => {
           if (!running() || options.signal?.aborted) finish();
         };
@@ -1424,7 +1434,7 @@ export class SessionManager {
           clearTimeout(timer);
           unsubscribe();
           options.signal?.removeEventListener("abort", finish);
-          resolve();
+          resolve(!running());
         }
         options.signal?.addEventListener("abort", finish, { once: true });
         done();
@@ -1437,11 +1447,18 @@ export class SessionManager {
       action = stopped
         ? "[subagent current run aborted]"
         : "[subagent was already idle; nothing to abort]";
-      if (stopped && options.prompt.trim()) await wait(options.yieldMs);
+      if (stopped && options.prompt.trim()) {
+        // The prompt starts the next run, so the stopped one ends first, however long it takes:
+        // only an interrupted call gives up, as when a parent redirects its own subagent.
+        let ended = false;
+        while (!ended && !options.signal?.aborted) ended = await wait(STOP_RECHECK_MS);
+      }
     }
     if (options.prompt.trim() && !options.signal?.aborted) {
-      if (options.abort && running())
-        throw new Error("The original run is still stopping. Send the follow-up after it settles.");
+      // While the run stopped, the child may have been deleted or its runtime replaced.
+      this.assertSessionNotDeleting(id);
+      assertAvailable();
+      ({ ownerId, managed } = findOwner());
       const input = [userText(options.prompt, "parent_agent")];
       if (managed && this.entryStatusOf(id) === "idle") {
         const sent = await managed.sendToBackgroundSubagent?.(id, input);
@@ -1454,11 +1471,7 @@ export class SessionManager {
     let text: string | undefined;
     do {
       if (options.signal?.aborted) break;
-      if (
-        !this.deps.access?.canAccess(driver, target.projectId) ||
-        !this.deps.sessions.findById(id)
-      )
-        throw new Error("The subagent Session is unavailable.");
+      assertAvailable();
       const page: MessagesPageResult | undefined = await this.deps.traces?.readMessagesPage?.(
         target.projectId,
         target.agentId,

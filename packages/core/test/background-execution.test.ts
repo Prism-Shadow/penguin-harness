@@ -1641,4 +1641,34 @@ describe("moving an input_subagent wait to the background", () => {
     expect(res.note).not.toContain(DETACHED_TOOL_NOTE_PREFIX);
     expect(res.note).toContain(`subagent idle with subagent_id ${id}`);
   });
+
+  it("does not drop the message of a redirect that waits for another Session's subagent to stop", async () => {
+    const { manager, input } = subagentToolsSetup();
+    let stopped!: () => void;
+    const stopping = new Promise<void>((resolve) => (stopped = resolve));
+    const delivered: string[] = [];
+    manager.resolveHistorical = async () => ({
+      sessionId: "session-elsewhere",
+      agentId: "a1",
+      alias: "elsewhere",
+      hosted: {
+        // A host sends the prompt once the run has stopped, unless the call's signal fired.
+        access: async ({ prompt, signal }) => {
+          await stopping;
+          if (!signal?.aborted) delivered.push(prompt);
+          return { running: true };
+        },
+      },
+    });
+    const detach = new AbortController();
+    detach.signal.addEventListener("abort", () => stopped());
+    const call = drive(
+      input,
+      { subagent_id: "elsewhere", abort: true, prompt: "Look at the tests instead" },
+      { ...CTX, detachSignal: detach.signal },
+    );
+    detach.abort();
+    expect((await call).note).toContain("message delivered");
+    expect(delivered).toEqual(["Look at the tests instead"]);
+  });
 });

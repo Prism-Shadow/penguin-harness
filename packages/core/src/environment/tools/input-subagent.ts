@@ -98,11 +98,13 @@ export function createInputSubagentTool(
       try {
         const resolved = await manager.resolveHistorical?.(subagentId);
         if (resolved?.hosted) {
+          // A detach ends a poll's wait; a message is delivered before the call returns.
+          const until = empty ? waitSignal : signal;
           const result = await resolved.hosted.access({
             prompt,
             abort,
             yieldMs,
-            ...(waitSignal ? { signal: waitSignal } : {}),
+            ...(until ? { signal: until } : {}),
           });
           if (signal?.aborted) return { status: "aborted" };
           if (result.action) yield delta(result.action + "\n");
