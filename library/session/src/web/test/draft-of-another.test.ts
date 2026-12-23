@@ -79,7 +79,7 @@ function Page() {
     contextNow: 0,
     onSend: async () => true,
     onStop: async () => {},
-    onSteer: async (text, _images, _files, sent) => {
+    onSteer: async (...[text, , , sent]: Parameters<NonNullable<Props["onSteer"]>>) => {
       steered.push(text);
       draft.markSending(sendingMark(sent, { to: id }));
       const came = await new Promise<Answer>((resolve) => (answer = resolve));
@@ -148,7 +148,7 @@ it.each(["typed", "pasted"])("a subagent's box keeps what is %s over the message
       contextNow: 0,
       onSend: async () => true,
       onStop: async () => {},
-      onSteer: (text) => {
+      onSteer: (text: string) => {
         steered.push(text);
         return new Promise<Answer>((resolve) => (answer = resolve));
       },
