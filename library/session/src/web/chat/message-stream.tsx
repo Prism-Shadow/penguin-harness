@@ -1581,7 +1581,6 @@ export const MessageStream = memo(function MessageStream({
         if (line.until === Infinity) line.until = now + GROUPS_SETTLE_MS;
         if (Math.abs(drift) >= 0.5) {
           el.scrollTop = Math.max(0, el.scrollTop + drift);
-          lastTopRef.current = el.scrollTop;
           follow.placed({
             scrollTop: el.scrollTop,
             scrollHeight: el.scrollHeight,
@@ -1589,6 +1588,8 @@ export const MessageStream = memo(function MessageStream({
             clientWidth: el.clientWidth,
           });
         }
+        // Also where the browser itself has taken the view along with the text.
+        lastTopRef.current = el.scrollTop;
         if (now > line.until) heldLineRef.current = null;
       } else if (pendingRestoreTopRef.current !== null && !follow.snaps) {
         const { top, edges: left } = pendingRestoreTopRef.current;
