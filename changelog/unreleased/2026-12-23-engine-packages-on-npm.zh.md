@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `plugins`, `skills`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2408](https://github.com/Prism-Shadow/penguin-harness/pull/2408)
 
 [English](2026-12-23-engine-packages-on-npm.md)
 
