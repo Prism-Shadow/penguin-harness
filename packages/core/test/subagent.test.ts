@@ -18,6 +18,7 @@ import {
 import {
   abortEvent,
   assistantText,
+  imageUrlMessage,
   partialText,
   sessionMeta,
   toolCall,
@@ -756,7 +757,8 @@ describe("run_subagent backgrounding + input_subagent", () => {
       const input = createInputSubagentTool(INPUT_DEF, services);
       const subagent_id = extractSubagentId(started);
       await collectWithReturn(input.execute({ subagent_id, prompt: "go left" }, CTX));
-      expect(manager.bySessionId(HOP)!.steer([userText("a person's line")])).toBe(true);
+      expect(manager.bySessionId(HOP)!.steer([userText("\n\na person's line")])).toBe(true);
+      expect(manager.bySessionId(HOP)!.steer([imageUrlMessage("file:///tmp/shot.png")])).toBe(true);
 
       child.fail();
       await until(() => reports.length === 1);
@@ -766,6 +768,7 @@ describe("run_subagent backgrounding + input_subagent", () => {
         expect(told).toContain("the toolset is gone");
         expect(told).toContain("go left");
         expect(told).toContain("a person's line");
+        expect(told).toContain("a message without text");
       }
       expect(child.rounds).toEqual([["work"]]);
     });

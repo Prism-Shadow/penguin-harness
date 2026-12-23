@@ -577,10 +577,13 @@ export class ManagedSubagentSession {
       return;
     }
     if (lost.length > 0) {
-      const named = lost.map((input) => `"${reportLabel(roundInputText(input))}"`).join(", ");
+      const named = lost.map((input) => {
+        const line = firstLine(input);
+        return line === "" ? "a message without text" : `"${reportLabel(line)}"`;
+      });
       this.exitInfo = {
         status: "failed",
-        note: `${failure?.note} [not delivered to the subagent: ${named}]`,
+        note: `${failure?.note} [not delivered to the subagent: ${named.join(", ")}]`,
       };
     }
     this.wakeSignal.notify();
@@ -682,9 +685,13 @@ function roundInputText(messages: readonly AmspRecord[]): string {
   return parts.join("\n");
 }
 
-/** What a message is recognized by in the child's input, whichever way that wraps and joins it. */
+/**
+ * The first line of a message that has text: what it is recognized by in the child's input,
+ * whichever way that wraps and joins it, and what a report quotes of it.
+ */
 function firstLine(messages: readonly AmspRecord[]): string {
-  return roundInputText(messages).split("\n", 1)[0]!;
+  const lines = roundInputText(messages).split("\n");
+  return lines.find((line) => line.trim() !== "")?.trim() ?? "";
 }
 
 /** The arguments a sink is consulted with: the call, plus its context when the child's wrapper attached one. */
