@@ -26,7 +26,7 @@
  * - Given a message whose run recorded it while the disk refused the Trace, its row stays until the
  *   Trace has the record.
  * - Given a message that nobody takes back, the Trace is asked about it once, not each time somebody
- *   opens the conversation.
+ *   opens the conversation; and with a long conversation since, in few steps.
  * - Given a message that starts a run which does not get to its first request (an MCP server is
  *   slow to connect), and a server that dies, it comes back, with what was queued behind it. Given
  *   it was sent under a key, the next server says under that key that the message arrived, until
@@ -50,6 +50,7 @@ import type {
   SentMessageResponse,
   SessionCreateResponse,
 } from "../src/api/types.js";
+import { encodeCursor, initialScanState } from "@prismshadow/penguin-library-trace/message-window";
 import { TraceService } from "../src/services/trace-service.js";
 import {
   apiClient,
@@ -479,6 +480,23 @@ describe("messages no run has recorded, across the end of the server", () => {
     for (let i = 0; i < 3; i += 1)
       expect((await snapshot()).returnedSteering).toMatchObject([{ text: "still waiting" }]);
     expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("a long conversation since the message was sent is looked through in few steps", async () => {
+    await send("still waiting", { queueIfBusy: true });
+    await restart();
+    const later = { ...userText("later"), timestamp: "2999-01-01T00:00:00.000Z" };
+    let turns = 1500;
+    const read = vi
+      .spyOn(TraceService.prototype, "readMessagesPage")
+      .mockImplementation(async (_project, _agent, _session, { limit }) => {
+        turns -= limit;
+        const before = turns > 0 ? { before: encodeCursor({ fileIndex: 1, ordinal: 1 }) } : {};
+        return { messages: [later], prior: initialScanState().totals, units: limit, ...before };
+      });
+    expect((await snapshot()).returnedSteering).toMatchObject([{ text: "still waiting" }]);
+    expect(turns).toBeLessThanOrEqual(0);
+    expect(read.mock.calls.length).toBeLessThan(8);
   });
 
   /** A Session of an Agent whose MCP server never answers: its run waits before the first request. */

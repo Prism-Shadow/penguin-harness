@@ -672,6 +672,10 @@ function recordsMessage(records: readonly AmspRecord[], message: QueuedMessage):
   });
 }
 
+function isUserMessage(msg: AmspRecord): boolean {
+  return msg.type === "model_msg" && (msg.payload as { role?: string }).role === "user";
+}
+
 function runSubagentCall(msg: AmspRecord): { toolCallId: string; prompt: string } | null {
   const p = msg.payload as {
     type?: string;
@@ -1036,16 +1040,21 @@ export class SessionManager {
     let open = kept;
     try {
       let cursor: MessageCursor | null = null;
+      // Each step reads its whole file again, so it goes back four times as far as the one before.
+      let limit = 2;
       do {
         const page: MessagesPageResult | undefined = await this.deps.traces?.readMessagesPage?.(
           row.projectId,
           row.agentId,
           sessionId,
-          cursor ? { kind: "before", cursor, limit: 4 } : { kind: "tail", limit: 2 },
+          cursor ? { kind: "before", cursor, limit } : { kind: "tail", limit },
         );
+        limit *= 4;
         const records: AmspRecord[] = (page?.messages ?? []).filter((m) => !m.origin?.length);
         open = open.filter((message) => !recordsMessage(records, message));
-        const older: boolean = records.length > 0 && records.every((m) => m.timestamp < since);
+        // What the run wrote itself has the time it was written; an input has the time it was sent,
+        // which says nothing about its place.
+        const older = records.some((m) => m.timestamp < since && !isUserMessage(m));
         cursor = open.length > 0 && !older && page?.before ? decodeCursor(page.before) : null;
       } while (cursor);
     } catch (err) {
