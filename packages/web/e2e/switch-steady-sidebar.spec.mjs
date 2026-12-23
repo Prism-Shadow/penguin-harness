@@ -168,6 +168,12 @@ const width = ({ sidebar }) => JSON.parse(sidebar).width;
 const pane = (page, id) => page.locator(`[data-workspace-page="chat:${id}"][data-pane]`);
 const row = (page, id) => page.locator(`[data-slot=sidebar] [data-session-id="${id}"]`).first();
 const move = (page, by) => page.evaluate((by) => history.go(by), by);
+/** To an address, as a link in the app goes. */
+const goTo = (page, path) =>
+  page.evaluate((to) => {
+    history.pushState({ ...history.state, key: to }, "", to);
+    dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
+  }, path);
 const chat = (id) => `${BASE}/chat/${id}`;
 
 for (const [where, size] of [
@@ -286,10 +292,7 @@ test("a docked app leaves from where it stood, and is kept back on the way back"
   const list = page.locator('[data-sidebar-layout="expanded"] [data-slot="sidebar-content"]');
   await list.evaluate((el) => (el.scrollTop = 1000));
 
-  await page.evaluate((to) => {
-    history.pushState({ ...history.state, key: "beside" }, "", to);
-    dispatchEvent(new PopStateEvent("popstate", { state: history.state }));
-  }, `/models?beside=${panel}`);
+  await goTo(page, `/models?beside=${panel}`);
   const app = page.locator('[data-workspace-page="app:system_agent/models"]');
   const toggle = pane(page, panel).getByTestId("dock-toggle-right");
   await expect(toggle, "nothing folds the sidebar").toHaveAccessibleName(/此对话已打开/);
@@ -317,11 +320,7 @@ test("a docked app leaves from where it stood, and is kept back on the way back"
   expect(place, "the list, from its first frame").toBeGreaterThan(0);
   expect(moved, "the list, after it").toEqual([]);
 
-  await page
-    .locator('[data-sidebar-layout="expanded"] [data-slot="sidebar-footer"] button')
-    .last()
-    .click();
-  await page.getByRole("menuitem", { name: "设置", exact: true }).click();
+  await goTo(page, "/settings");
   await expect(page).toHaveURL(/\/settings/);
   await expect(row(page, plain)).toHaveCount(0);
   await page.waitForTimeout(900);
