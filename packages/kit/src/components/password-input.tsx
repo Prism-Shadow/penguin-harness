@@ -57,7 +57,10 @@ function PasswordInput({
   React.useLayoutEffect(() => {
     const at = caret.current
     caret.current = null
-    if (at) at.input.setSelectionRange(at.start, at.end)
+    if (!at) return
+    // Chromium drops a selection set before the changed field has been laid out.
+    at.input.getBoundingClientRect()
+    at.input.setSelectionRange(at.start, at.end)
   }, [shown])
   const toggle = (event: React.MouseEvent<HTMLElement>) => {
     const next = !shown
