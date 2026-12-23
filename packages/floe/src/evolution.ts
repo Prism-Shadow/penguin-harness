@@ -241,6 +241,29 @@ export function evolutionVersions(
 export const betterOnly = ({ phase, outcome, best = 0, rejected }: FloeEvolutionProps): boolean =>
   phase === "done" && outcome === "rolled_back" && best > 0 && !rejected.includes(best);
 
+/**
+ * Which part of a run a report tells, by what it holds. `result`: the better result is there, and
+ * what becomes of the version is still to be decided. `version`: only that, the scores stand in an
+ * earlier report. `whole`: everything, or a run that is still under way.
+ */
+export function evolutionPart(props: FloeEvolutionProps): "whole" | "result" | "version" {
+  const { phase, outcome, best = 0, rejected, scores } = props;
+  if (best === 0 || rejected.includes(best)) return "whole";
+  if (phase === "verify" && scores.length > 0) return "result";
+  return scores.length === 0 && (outcome === "improved" || outcome === "rolled_back")
+    ? "version"
+    : "whole";
+}
+
+/**
+ * Why the lesson of a better result was not kept, as far as the report shows it: the check got
+ * worse, or there is none, because the run ended before it was over.
+ */
+export function whyNotSaved(props: FloeEvolutionProps): "worse" | "unfinished" | undefined {
+  if (!betterOnly(props)) return undefined;
+  return props.check === undefined ? "unfinished" : worseOnCheck(props) ? "worse" : undefined;
+}
+
 /** The first and the deciding total: that of the result in use, or in an older report the last. */
 export function evolutionTotal(
   props: FloeEvolutionProps,
@@ -276,8 +299,10 @@ export function evolutionCheckResult(props: FloeEvolutionProps): FloeCheckResult
  * held against the old one, on every criterion that no trial measured. A run that lost no points
  * has reviewers of one answer and nothing to compare.
  */
-export function judgedBlind({ phase, outcome, scores }: FloeEvolutionProps): boolean {
-  if (phase !== "done" || (outcome !== "improved" && outcome !== "rolled_back")) return false;
+export function judgedBlind(props: FloeEvolutionProps): boolean {
+  const { phase, outcome, scores } = props;
+  const compared = phase === "done" && (outcome === "improved" || outcome === "rolled_back");
+  if (!compared && evolutionPart(props) !== "result") return false;
   const criteria = scores.filter(({ total }) => !total);
   return criteria.length === 0
     ? scores.length > 0
@@ -288,9 +313,9 @@ export function judgedBlind({ phase, outcome, scores }: FloeEvolutionProps): boo
 export const worseOnCheck = (props: FloeEvolutionProps): boolean => {
   const total = evolutionTotal(props);
   const { from, to } = props.check ?? {};
-  return (
-    total !== null && total.to > total.from && from !== undefined && to !== undefined && to < from
-  );
+  // Without scores the result is known to be better all the same: it was handed over.
+  const rose = total === null ? betterOnly(props) : total.to > total.from;
+  return rose && from !== undefined && to !== undefined && to < from;
 };
 
 const RUNNING: Record<FloeLang, Record<Exclude<FloeEvolutionPhase, "done">, string>> = {
@@ -310,8 +335,9 @@ const RUNNING: Record<FloeLang, Record<Exclude<FloeEvolutionPhase, "done">, stri
 
 /** What happened, in one sentence. */
 export function evolutionSentence(props: FloeEvolutionProps, lang: FloeLang): string {
-  if (props.phase !== "done") return RUNNING[lang][props.phase];
   const zh = lang === "zh";
+  const part = evolutionPart(props);
+  if (props.phase !== "done" && part !== "result") return RUNNING[lang][props.phase];
   const total = evolutionTotal(props);
   const points = (value: number): string => formatFigure(value, {}, lang);
   // Where the first result is still the one in use, there is one score and no way it went.
@@ -323,6 +349,12 @@ export function evolutionSentence(props: FloeEvolutionProps, lang: FloeLang): st
   const { from, to } = props.agent ?? {};
   const stays =
     from === undefined ? "" : zh ? `Agent 保持 v${from}。` : ` The Agent stays on v${from}.`;
+  if (part === "result") {
+    // True while the next step runs, once it is over, and if the run never got there.
+    return zh
+      ? `提高已得到确认${inside}。下一步是检验这次的做法对其他任务是否也有帮助，之后才决定 Agent 要不要升级。`
+      : `The gain is confirmed${inside}. The next step is to check whether this also helps on other tasks; whether the Agent is upgraded is decided after that.`;
+  }
   switch (props.outcome) {
     case "improved": {
       const rise =
@@ -337,17 +369,25 @@ export function evolutionSentence(props: FloeEvolutionProps, lang: FloeLang): st
           : zh
             ? `Agent 从 v${from} 升级到 v${to}。`
             : ` The Agent moved up from v${from} to v${to}.`;
+      if (part === "version" && version !== "") return version.trim();
       return zh
         ? `这次考得更好${rise}。${version}`
         : `It scored higher this time${rise}.${version}`;
     }
     case "rolled_back": {
       if (betterOnly(props)) {
-        const lost = worseOnCheck(props)
-          ? zh
-            ? "这次有效的做法放到另一道题上没有帮助，没有保存。"
-            : " What worked here did not help on another task, so it was not saved."
-          : "";
+        const why = whyNotSaved(props);
+        const lost =
+          why === undefined
+            ? ""
+            : why === "worse"
+              ? zh
+                ? "这次有效的做法放到另一道题上没有帮助，没有保存。"
+                : " What worked here did not help on another task, so it was not saved."
+              : zh
+                ? "对这次做法的检验没有做完，没有保存。"
+                : " The check of what worked here was not finished, so it was not saved.";
+        if (part === "version" && stays !== "") return `${stays}${lost}`.trim();
         const better =
           props.task === undefined
             ? zh
