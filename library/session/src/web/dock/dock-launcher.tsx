@@ -61,7 +61,7 @@ import {
 import { launcherColumnClearance } from "./launcher-geometry";
 import { useFadePresence } from "./dock-motion";
 import { dockTransitionMs } from "./use-dock-mount";
-import { ToolIcon } from "./tool-icon";
+import { ToolIcon, useMenuIconsRead } from "./tool-icon";
 
 export interface DockLauncherProps {
   /** A subagent waits for the person: the ball and the agents entry say so. */
@@ -230,6 +230,7 @@ function FloatingLauncher({
   }
 
   const opens = shortcuts.filter((entry) => entry.key !== "hide");
+  useMenuIconsRead(opens.map((entry) => entry.key));
   const hide = shortcuts.find((entry) => entry.key === "hide");
   const HideIcon = hide?.icon;
   const label = agents ? `${S.dock.launcher} · ${S.dock.launcherPending}` : S.dock.launcher;

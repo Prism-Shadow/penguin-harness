@@ -3,8 +3,9 @@
  * wears the tool's icon (`ToolIcon`), a docked Session tool's page its tool's, and the App Center,
  * whole or at one Agent's workbenches, the App Center's. A docked app's tab
  * wears the app's own, as its sidebar row and the App Center do (`TileIcon`), read from the app's
- * running window or, for a system app, from the installed ones; an app that is neither, as before
- * its record arrives, wears the default app icon.
+ * running window, for a system app from the installed ones, and for a tab a reload brought back,
+ * whose app runs again once it is in front, from what the tab kept (`DockedPage.icon`). An app that
+ * is none of these wears the default app icon.
  */
 import type { ComponentType } from "react";
 import {
@@ -14,7 +15,11 @@ import {
   useSystemApps,
   type OpenPage,
 } from "@prismshadow/penguin-web/internal";
-import { TileIcon, systemShortcutsOf } from "@prismshadow/penguin-web/internal-hub";
+import {
+  TileIcon,
+  systemShortcutsOf,
+  type TileIconSource,
+} from "@prismshadow/penguin-web/internal-hub";
 import { ToolIcon } from "./tool-icon";
 
 /** A tab's icon edge, in px: the tab's text line. */
@@ -29,19 +34,21 @@ export interface DockTabIconProps {
   appKey: string | null;
   /** The kind of the page the tab holds, when it holds one. */
   page?: OpenPage["kind"] | undefined;
+  /** What the app's icon was drawn from when the tab was last in front. */
+  kept?: TileIconSource | undefined;
 }
 
-export function DockTabIcon({ tool, glyph, appKey, page }: DockTabIconProps) {
+export function DockTabIcon({ tool, glyph, appKey, page, kept }: DockTabIconProps) {
   if (page === "catalog" || page === "workbenches")
     return <ToolIcon id="app-center" size={TAB_ICON_PX} />;
   return appKey === null || glyph !== undefined ? (
     <ToolIcon id={tool} icon={glyph} size={TAB_ICON_PX} />
   ) : (
-    <DockedAppIcon appKey={appKey} />
+    <DockedAppIcon appKey={appKey} kept={kept} />
   );
 }
 
-function DockedAppIcon({ appKey }: { appKey: string }) {
+function DockedAppIcon({ appKey, kept }: { appKey: string; kept: TileIconSource | undefined }) {
   const projectId = useProjectIfAny()?.currentProject?.projectId;
   const systems = useSystemApps();
   const running = useRunningAppRecords().find((record) => record.key === appKey);
@@ -51,7 +58,8 @@ function DockedAppIcon({ appKey }: { appKey: string }) {
       ? undefined
       : systemShortcutsOf(systems, projectId).find(
           (candidate) => systemAppKey(candidate.workbenchId) === appKey,
-        ));
+        )) ??
+    kept;
   return shortcut === undefined ? (
     <ToolIcon id={appKey} size={TAB_ICON_PX} />
   ) : (

@@ -5,6 +5,7 @@
  * - A tool's tab, and the tab of a docked page of that tool, wear the tool's drawing.
  * - The docked App Center, and its directory of one Agent's workbenches, wear the App Center's.
  * - A docked app's tab wears the icon its App Center tile has, read from its running window.
+ * - After a reload, until the app runs again, that is the icon the tab kept.
  * - A tab nothing is known of yet wears the default app icon, never a puzzle piece.
  */
 import { createElement as h } from "react";
@@ -66,6 +67,16 @@ it("is the app's own icon for a docked app that runs", async () => {
     } as never,
   });
   const icon = await tab({ tool: ":app:agent/slides", glyph: undefined, appKey: "agent/slides" });
+  expect(src(icon)).toMatch(/use-bento-slides--slides\.\w+\.flat\.svg/);
+});
+
+it("is the icon a docked app's tab kept, while the app is not running yet", async () => {
+  const icon = await tab({
+    tool: ":app:agent/slides",
+    glyph: undefined,
+    appKey: "agent/slides",
+    kept: { workbenchId: "slides", plugin: "use-bento-slides" },
+  });
   expect(src(icon)).toMatch(/use-bento-slides--slides\.\w+\.flat\.svg/);
 });
 

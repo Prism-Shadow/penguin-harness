@@ -317,7 +317,7 @@ export function DockPanel({
   const shown = useOwnDocks(
     new Map(tabs.map((tab) => [tabKey(tab), pageShown(workspace, tabKey(tab))])),
   );
-  const kept = useOwnDocks(new Set(tabs.map(tabKey).filter((key) => keptDockPage(key) !== null)));
+  const kept = useOwnDocks(new Map(tabs.map((tab) => [tabKey(tab), keptDockPage(tabKey(tab))])));
   const pageOf = (key: string) => shown.get(key);
   const projectId = useProjectIfAny()?.currentProject?.projectId ?? null;
   const audioOf = useAppAudioOf(
@@ -623,7 +623,13 @@ export function DockPanel({
     return {
       key: tabKey(tab),
       label: page?.title ?? panelLabel(tab.panel),
-      icon: { tool: panel, glyph: panelIcon(panel), appKey, page: page?.kind },
+      icon: {
+        tool: panel,
+        glyph: panelIcon(panel),
+        appKey,
+        page: page?.kind,
+        kept: kept.get(tabKey(tab))?.icon,
+      },
       badge: badgeOf(tabKey(tab)),
       ...(appKey !== null &&
         audio !== null &&
@@ -799,7 +805,7 @@ export function DockPanel({
                   collapsed dock should cost nothing while it is away. */}
                 {hasSlot(native) ? (
                   <NativePanelSlot id={native} />
-                ) : kept.has(key) && !seen.has(key) ? null : (
+                ) : kept.get(key) && !seen.has(key) ? null : (
                   <PanelBody
                     id={tab.panel}
                     position={position}

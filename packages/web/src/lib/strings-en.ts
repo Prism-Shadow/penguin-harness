@@ -3049,7 +3049,7 @@ export const en: Strings = {
       {
         key: "deepseek",
         label: "DeepSeek's official model",
-        description: "Into deepseek, set as the default",
+        description: "Added and made the default model",
         prompt:
           "Add DeepSeek's official deepseek-v4-pro to the deepseek group and make it the default model.",
       },

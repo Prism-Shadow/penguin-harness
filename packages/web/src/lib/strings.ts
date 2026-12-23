@@ -2665,7 +2665,7 @@ export const zh = {
       {
         key: "finance",
         label: "金融 Copilot",
-        description: "财报与新闻的基本面与估值分析",
+        description: "分析财报、行情、新闻与估值",
         prompt:
           "创建一个金融 Copilot Agent：能读取我提供的财报、行情数据与新闻链接，做基本面与估值分析，用表格与要点输出结论，标注不确定性与数据来源，不给出直接的买卖建议。",
       },
@@ -2686,7 +2686,7 @@ export const zh = {
       {
         key: "report-writer",
         label: "报告写作 Agent",
-        description: "整理成结构化报告；id 为 report-writer",
+        description: "零散材料成报告；id 为 report-writer",
         prompt:
           "创建一个报告写作 Agent，agent id 用 report-writer：擅长把零散材料整理成结构化的商业或技术报告（摘要、背景、分析、结论与建议），产出 Markdown 文件，并附一份写作检查清单。",
       },
