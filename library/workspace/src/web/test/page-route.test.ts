@@ -16,7 +16,6 @@ const at = (pathname: string): Location => ({
   hash: "",
   state: null,
   key: pathname,
-  unstable_mask: undefined,
 });
 
 it("renders a page again only when the address of that page changes", async () => {

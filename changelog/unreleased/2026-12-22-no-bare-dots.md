@@ -10,7 +10,7 @@ An unread reply and an available update used to be the same blue dot. An unread 
 
 ## Details
 
-- **App Center** and **Agents** in the sidebar end with a count and its word, such as "3 updates", or "3 waiting" when errors or requests are among them. The folded sidebar and the phone's menu button show the count alone. In a narrow sidebar the name comes first, and the count goes when there is no room.
+- **App Center** and **Agents** in the sidebar end with a count and its word, such as "3 updates", or "3 waiting" when errors or requests are among them. The phone's menu button shows the count alone. A folded row has no room for a number, so it shows a dot, and its hint gives the count. In a narrow sidebar the name comes first, and the count goes when there is no room.
 - New models count as one, because one button adds them all. Their number is in the hint and on the page.
 - The App Center's cards show how many things wait on each page.
 - An approval that a subagent waits for is an hourglass on the panel buttons, the panel's tab and the floating button.
