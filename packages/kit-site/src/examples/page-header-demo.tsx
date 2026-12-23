@@ -1,11 +1,7 @@
-import { DownloadIcon, EllipsisIcon, PlusIcon, RefreshCwIcon, SearchIcon } from "lucide-react"
+import { ArchiveIcon, DownloadIcon, PlusIcon, RefreshCwIcon, SearchIcon } from "lucide-react"
 
 import {
   Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
@@ -47,21 +43,10 @@ export default function PageHeaderDemo() {
             </Button>
           </PageHeaderSecondary>
           <PageHeaderMore>
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="More actions" />}>
-                <EllipsisIcon />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                <DropdownMenuItem>
-                  <RefreshCwIcon />
-                  Refresh
-                </DropdownMenuItem>
-                <DropdownMenuItem>
-                  <DownloadIcon />
-                  Export
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <Button variant="outline">
+              <ArchiveIcon />
+              Archived agents
+            </Button>
           </PageHeaderMore>
           <Button>
             <PlusIcon />

@@ -65,54 +65,60 @@ test("names keep their own line and plugin counts lead to the right Agent invent
   for (const width of [1280, 390, 320]) {
     await page.setViewportSize({ width, height: 820 });
     const layout = await card.evaluate((el, id) => {
-      const title = el.querySelector("a").getBoundingClientRect();
-      const row = el.querySelector("a").parentElement.getBoundingClientRect();
-      const meta = el
-        .querySelector(`span[data-tooltip="${CSS.escape(id)}"]`)
-        .getBoundingClientRect();
+      const name = el.querySelector("[data-agent-name]");
+      const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      while (words.nextNode() && words.currentNode.data !== id);
       return {
-        nameBottom: title.bottom,
-        secondaryTop: meta.top,
-        nameWidth: title.width,
-        rowWidth: row.width,
+        name: name.getBoundingClientRect(),
+        nameNeeds: name.scrollWidth,
+        line: name.parentElement.parentElement.getBoundingClientRect(),
+        idTop: words.currentNode.parentElement.getBoundingClientRect().top,
         right: el.getBoundingClientRect().right,
-        viewport: innerWidth,
         overflow: document.documentElement.scrollWidth > innerWidth,
       };
     }, agentId);
-    expect(layout.secondaryTop).toBeGreaterThanOrEqual(layout.nameBottom);
-    expect(layout.nameWidth).toBeGreaterThan(Math.min(layout.rowWidth - 32, 190));
-    expect(layout.right).toBeLessThanOrEqual(layout.viewport);
-    expect(layout.overflow).toBe(false);
+    // The name is whole, or it has the whole line; the machine beside it is what gives way.
+    expect(layout.name.width, `the name @${width}`).toBeGreaterThanOrEqual(
+      Math.min(layout.nameNeeds, layout.line.width) - 1,
+    );
+    expect(layout.idTop, `the id is under the name @${width}`).toBeGreaterThanOrEqual(
+      layout.name.bottom,
+    );
+    expect(layout.right, `the card is on the page @${width}`).toBeLessThanOrEqual(width);
+    expect(layout.overflow, `no sideways scroll @${width}`).toBe(false);
   }
+  // What an Agent holds is in its menu, each count the way to it.
+  const menuOf = async (of) => {
+    await page.getByRole("button", { name: `More actions for ${of}`, exact: true }).click();
+    return page.getByRole("menu");
+  };
+  let menu = await menuOf(name);
   await expect(
-    card.getByRole("button", { name: "Plugin count unavailable from this server" }),
+    menu.getByRole("menuitem", { name: "Plugin count unavailable from this server" }),
   ).toBeVisible();
-  await expect(card.getByRole("button", { name: "3 skills" })).toBeVisible();
-  const owner = page
-    .locator("[data-agent-card]")
-    .filter({ has: page.getByRole("link", { name: "System", exact: true }) });
+  await expect(menu.getByRole("menuitem", { name: "3 skills", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+
   const count = system.pluginCount;
   expect(Number.isInteger(count)).toBe(true);
-  await owner
-    .getByRole("button", { name: count === 1 ? "1 plugin" : count + " plugins", exact: true })
+  menu = await menuOf("System");
+  await menu
+    .getByRole("menuitem", { name: count === 1 ? "1 plugin" : count + " plugins", exact: true })
     .click();
   await expect(page).toHaveURL(/\/agents\/system_agent\?tab=plugins$/);
   await expect(
     page.getByRole("button", { name: /uninstall|install plugin|update plugin/i }),
   ).toHaveCount(0);
   await page.goBack();
-  const local = page
-    .locator("[data-agent-card]")
-    .filter({ has: page.getByRole("link", { name: "Inventory reviewer", exact: true }) });
+
   expect(counted.pluginCount).toBe(2);
   expect(counted.skillCount).toBeGreaterThan(2);
-  const plugins = local.getByRole("button", { name: "2 plugins", exact: true });
-  await expect(plugins.locator("xpath=following-sibling::*[1]")).toHaveAttribute(
-    "aria-label",
-    counted.skillCount + " skills",
-  );
-  await plugins.click();
+  menu = await menuOf("Inventory reviewer");
+  await expect(
+    menu.getByRole("menuitem", { name: counted.skillCount + " skills", exact: true }),
+  ).toBeVisible();
+  await menu.getByRole("menuitem", { name: "2 plugins", exact: true }).click();
   await expect(page).toHaveURL(/\/agents\/card_inventory\?tab=plugins$/);
   await expect(page.getByRole("list", { name: /Installed/i }).getByRole("listitem")).toHaveCount(2);
 });

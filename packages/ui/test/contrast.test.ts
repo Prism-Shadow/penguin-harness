@@ -219,9 +219,6 @@ const pairsFor = (mode: ThemeModeName): readonly Pair[] => [
     min: 4.5,
   })),
   // The knob on the off track is measured by `knobReads` below: the knob, or its hairline edge.
-  // A frosted layer's ink on the glass over the worst backdrop it can float over (black in
-  // light, white in dark): a menu stays legible whatever scrolls behind it.
-  { fg: "--ui-fg", bg: "--ui-glass-bg", min: 4.5 },
   ...(["--ui-canvas", "--ui-surface"] as const).map((bg) => ({
     fg: "--ui-fg-link" as const,
     bg,
@@ -251,9 +248,11 @@ const pairsFor = (mode: ThemeModeName): readonly Pair[] => [
     },
   ]),
   ...ACCENT_PAIRS,
-  ...(["--ui-shell-nav-bg", "--ui-shell-main-bg"] as const).flatMap((bg) =>
-    (["--ui-fg", "--ui-fg-muted"] as const).map((fg) => ({ fg, bg, min: 4.5 as const })),
-  ),
+  // The navigation column has a muted ink of its own (the kit's `--sidebar-muted-foreground`).
+  { fg: "--ui-fg", bg: "--ui-shell-nav-bg", min: 4.5 },
+  { fg: "--ui-shell-fg-muted-vibrant", bg: "--ui-shell-nav-bg", min: 4.5 },
+  { fg: "--ui-fg", bg: "--ui-shell-main-bg", min: 4.5 },
+  { fg: "--ui-fg-muted", bg: "--ui-shell-main-bg", min: 4.5 },
 ];
 
 /**
@@ -261,9 +260,8 @@ const pairsFor = (mode: ThemeModeName): readonly Pair[] => [
  * fills (an accent, a tint, the switch's track) over a surface, the shell's field over the UA
  * canvas and its columns over the field.
  */
-function layerBelow(bg: TokenName): TokenName | "base" | "worst" {
+function layerBelow(bg: TokenName): TokenName | "base" {
   if (bg === "--ui-canvas" || bg === "--ui-shell-field") return "base";
-  if (bg === "--ui-glass-bg") return "worst";
   if ((PAGE_SURFACES as readonly string[]).includes(bg) || bg === "--ui-overlay")
     return "--ui-canvas";
   if (bg === "--ui-shell-nav-bg" || bg === "--ui-shell-main-bg") return "--ui-shell-field";
@@ -277,18 +275,9 @@ function opaqueBackground(bg: TokenName, mode: ThemeModeName, resolve: Resolve):
   const color = resolve(bg);
   if (typeof color === "string") return color;
   const below = layerBelow(bg);
-  // The page sits on the UA canvas; a frosted layer is measured over the worst content it can
-  // float over — the opposite extreme.
+  // The page sits on the UA canvas.
   const under =
-    below === "base"
-      ? mode === "light"
-        ? WHITE
-        : BLACK
-      : below === "worst"
-        ? mode === "light"
-          ? BLACK
-          : WHITE
-        : opaqueBackground(below, mode, resolve);
+    below === "base" ? (mode === "light" ? WHITE : BLACK) : opaqueBackground(below, mode, resolve);
   if (typeof under === "string") return under;
   return composite(color, under);
 }
@@ -425,6 +414,77 @@ describe("theme contrast", () => {
   }
 });
 
+const kitStyle = (file: string) =>
+  readFileSync(new URL(`../../kit/src/styles/${file}`, import.meta.url), "utf8");
+
+/** The light the kit lays on a sidebar row: white, how much of it for each state (0 to 1). */
+const ROW_LIGHT = (() => {
+  const tokens = kitStyle("tokens.css");
+  const row = /\.pk-sidebar-menu-button \{[^}]*?@apply ([^;]+);/.exec(
+    kitStyle("style-penguin.css"),
+  )![1]!;
+  const part = (state: string) => {
+    const [, percent] = new RegExp(`(?:^|\\s)${state}:bg-sidebar-accent(?:/(\\d+))?(?=\\s)`).exec(
+      row,
+    )!;
+    return Number(percent ?? 100) / 100;
+  };
+  const strength = (css: string) =>
+    Number(/--sidebar-accent: oklch\(1 0 0 \/ ([\d.]+)\);/.exec(css)![1]);
+  const inMode = (current: number) => ({
+    hover: current * part("hover"),
+    pressed: current * part("active"),
+    current: current * part("data-active"),
+  });
+  const dark = tokens.indexOf("\n.dark {");
+  return {
+    light: inMode(strength(tokens.slice(0, dark))),
+    dark: inMode(strength(tokens.slice(dark))),
+  };
+})();
+const rowsOn = (ground: Rgba, mode: ThemeModeName) => {
+  const lit = (a: number) => composite({ ...WHITE, a }, ground);
+  const { hover, pressed, current } = ROW_LIGHT[mode];
+  return { hover: lit(hover), pressed: lit(pressed), current: lit(current) };
+};
+/**
+ * The owner's rule (2026-12-23): the ground is the dark one and the current row lights up on it,
+ * in light and in dark; hover is a weaker step the same way and pressed lies between the two.
+ */
+function expectCurrentRowLit(ground: Rgba, mode: ThemeModeName, seen: string) {
+  const { hover, pressed, current } = rowsOn(ground, mode);
+  const steps = [ground, hover, pressed, current].map((color) => contrastRatio(color, BLACK));
+  expect(steps, `ground < hover < pressed < current, ${seen}`).toEqual(
+    [...steps].sort((a, b) => a - b),
+  );
+  expect(contrastRatio(hover, ground), `hover off the ground, ${seen}`).toBeGreaterThanOrEqual(
+    1.04,
+  );
+  expect(contrastRatio(current, hover), `current off hover, ${seen}`).toBeGreaterThanOrEqual(1.12);
+  expect(contrastRatio(current, ground), `current off the ground, ${seen}`).toBeGreaterThanOrEqual(
+    1.18,
+  );
+}
+
+describe("the sidebar's current row is lighter than the ground, hover between them", () => {
+  for (const id of THEME_IDS) {
+    const theme = themeAnalysis(id);
+    if (theme === null) continue;
+    for (const mode of THEME_MODES) {
+      it(`${id} ${mode}: in light and in dark, and every ink reads on all four`, () => {
+        const read = (name: TokenName) =>
+          parseColor(resolveThemeValue(name, mode, theme, baseTheme) ?? "")!;
+        const ground = opaqueBackground("--ui-shell-nav-bg", mode, read) as Rgba;
+        expectCurrentRowLit(ground, mode, formatColor(ground));
+        for (const [state, fill] of Object.entries({ ground, ...rowsOn(ground, mode) })) {
+          for (const ink of ["--ui-fg", "--ui-shell-fg-muted-vibrant"] as const)
+            expect(contrastRatio(read(ink), fill), `${ink}, ${state}`).toBeGreaterThanOrEqual(4.5);
+        }
+      });
+    }
+  }
+});
+
 /**
  * What macOS paints behind a window with Electron's `sidebar` vibrancy, per appearance, over a
  * plain backdrop of each colour: measured on macOS 27 in the active window, the only one whose
@@ -487,10 +547,9 @@ describe("the navigation column over the macOS material", () => {
         const seen = `${formatColor(column)} over ${backdrop}`;
 
         it(`${id} ${mode} over ${backdrop}: inks and icon hues read, at rest and on the current row`, () => {
-          // The kit's rows: the ink at 4% under the pointer, at 14% when current. Its group
-          // labels are the ink at 70%.
-          const hover = composite({ ...ink, a: 0.04 }, column);
-          const current = composite({ ...ink, a: 0.14 }, column);
+          expectCurrentRowLit(column, mode, seen);
+          const { hover, current } = rowsOn(column, mode);
+          // The kit's group labels are the ink at 70%.
           const label = composite({ ...ink, a: 0.7 }, column);
           expect(contrastRatio(ink, current), seen).toBeGreaterThanOrEqual(4.5);
           expect(contrastRatio(label, column), seen).toBeGreaterThanOrEqual(4.5);
@@ -501,7 +560,6 @@ describe("the navigation column over the macOS material", () => {
           const small = composite({ ...muted, a: CURRENT_ROW_MUTED }, ink);
           expect(contrastRatio(small, current), seen).toBeGreaterThanOrEqual(4.5);
           expect(contrastRatio(ink, small), seen).toBeGreaterThanOrEqual(1.4);
-          expect(contrastRatio(current, hover), seen).toBeGreaterThanOrEqual(1.15);
           for (const tint of ICON_TINT_NAMES) {
             const hue = read(`--ui-icon-tint-${tint}` as TokenName)!;
             expect(contrastRatio(hue, column), `${tint} on ${seen}`).toBeGreaterThanOrEqual(3);
@@ -541,6 +599,7 @@ const OVER_PICTURE = (() => {
   return {
     fills: ["--sidebar", "--card", "--muted"].map((name) => mix(name)),
     muted: mix("--muted-foreground"),
+    warning: mix("--warning"),
     mutedOnCurrent: mix("--muted-foreground", block.slice(block.indexOf("[data-active]"))),
   };
 })();
@@ -568,11 +627,17 @@ describe("the surfaces over the user's own picture", () => {
             const seen = formatColor(plane);
             expect(contrastRatio(ink, plane), `ink on ${seen}`).toBeGreaterThanOrEqual(4.5);
             expect(contrastRatio(muted, plane), `muted on ${seen}`).toBeGreaterThanOrEqual(4.5);
-            const mark = read("--ui-tone-attention-fg");
+            // A waiting conversation's mark in the sidebar is its tone halfway to the ink (web's
+            // WorkMark); elsewhere the tone's own text grade.
+            const mark =
+              token === "--ui-shell-field"
+                ? composite({ ...secondary(OVER_PICTURE.warning), a: 0.5 }, ink)
+                : read("--ui-tone-attention-fg");
             expect(contrastRatio(mark, plane), `warning on ${seen}`).toBeGreaterThanOrEqual(3);
             if (token !== "--ui-shell-field") continue;
+            expectCurrentRowLit(plane, mode, seen);
             // The sidebar's current row lays its own fill on the column's.
-            const current = composite({ ...ink, a: 0.14 }, plane);
+            const { current } = rowsOn(plane, mode);
             expect(contrastRatio(ink, current), `current row, ${seen}`).toBeGreaterThanOrEqual(4.5);
             expect(contrastRatio(mutedOnCurrent, current), `small, ${seen}`).toBeGreaterThanOrEqual(
               4.5,

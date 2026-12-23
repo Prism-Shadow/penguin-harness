@@ -3,11 +3,11 @@
  *
  * The shell's own windows (the main one, and each one New Window opens) carry a preload that hands
  * the page `window.penguinWindow`: minimize, maximize or restore and close, whether the window is
- * maximized and when that changes, the platform, where the traffic lights go, and the macOS
- * material behind the sidebar. Nothing else crosses it. The last two are newer than the rest, so
- * an older shell may lack them. A browser has no such object, and neither has a window of an older
- * desktop shell, so every reader here answers "no bridge" and the page lays out exactly as it does
- * without one.
+ * maximized and when that changes, the platform, where the traffic lights go, the page's zoom, and
+ * the macOS material behind the sidebar. Nothing else crosses it. The last three are newer than
+ * the rest, so an older shell may lack them. A browser has no such object, and neither has a
+ * window of an older desktop shell, so every reader here answers "no bridge" and the page lays out
+ * exactly as it does without one.
  */
 import { useCallback, useSyncExternalStore } from "react";
 
@@ -25,6 +25,10 @@ export interface WindowBridge {
   close(): void;
   /** macOS: centres the traffic lights on a top row centred `centerY` px from the window's top. */
   placeWindowButtons?(centerY: number): void;
+  /** The page's zoom (the View menu's): how many of the window's points one CSS pixel takes. */
+  zoomFactor?(): number;
+  /** Calls `listener` with each new zoom, before the frame that shows it. */
+  onZoomChange?(listener: (zoom: number) => void): () => void;
   /** Asks for the macOS material behind the page's clear parts, or for none. */
   setVibrancy?(on: boolean): void;
   /** Whether the material is behind the window now (granted, and not reduced by the system). */
@@ -36,10 +40,6 @@ export interface WindowBridge {
    * in it, and the page's `prefers-color-scheme` follows it too ("system" follows the system's).
    */
   setAppearance?(mode: "light" | "dark" | "system"): void;
-  /** Whether Chromium composites on the GPU (`app.getGPUFeatureStatus().gpu_compositing`). */
-  gpuCompositing?(): Promise<boolean>;
-  /** Calls `listener` when that changes (a GPU process that falls back to software). */
-  onGpuCompositingChange?(listener: (on: boolean) => void): () => void;
 }
 
 /** The bridge, when the page runs in one of the desktop shell's own windows; null anywhere else. */
@@ -58,6 +58,18 @@ export function useWindowMaximized(bridge: WindowBridge): boolean {
     [bridge],
   );
   return useSyncExternalStore(subscribe, () => bridge.isMaximized());
+}
+
+/**
+ * The page's zoom, following every change: 1 in a browser, whose own window is not the page's to
+ * lay out, and in an older shell, which does not say.
+ */
+export function useWindowZoom(bridge: WindowBridge | null): number {
+  const subscribe = useCallback(
+    (onChange: () => void) => bridge?.onZoomChange?.(onChange) ?? (() => undefined),
+    [bridge],
+  );
+  return useSyncExternalStore(subscribe, () => bridge?.zoomFactor?.() ?? 1);
 }
 
 /** Whether the shell has the macOS material behind the window, following every change. */

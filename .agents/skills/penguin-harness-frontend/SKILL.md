@@ -671,7 +671,7 @@ between a badge and a toggle, nested radii, an edge painted over by a neighbour)
 A gradient carries the data's shape, a state transition, or — deliberately, and once — the one
 emphasis a surface carries; it is never atmosphere, a glow or a wash behind content (owner,
 2026-10-11: "UI 里面使用渐变一定要保持克制"). A surface that must stand apart does it with a flat
-token fill and its rule — Frost's navigation column is frosted glass over one flat field, with no
+token fill and its rule — Frost's navigation column is a light fill over one flat field, with no
 wash. The five that stay, each with its job:
 
 - the running step's label sweep (`ui-activity`, Frost): the one signal that a step is in progress;

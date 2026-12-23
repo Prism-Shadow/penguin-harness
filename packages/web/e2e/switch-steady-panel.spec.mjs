@@ -2,9 +2,9 @@
  * A conversation's side and bottom panels belong to it: they are there when it comes on screen and
  * go when it goes. Only a person's own press opens or closes one with a motion.
  *
- * Every painted frame is read between its layout and its paint (an observer made in the frame's
- * own callback runs behind the app's). For each conversation drawn in it, the one leaving
- * included, the reading holds the size of its panel and the width its header has beside it.
+ * Every frame is read as it is painted (painted-frames.mjs). For each conversation drawn in it, the
+ * one leaving included, the reading holds the size of its panel and the width its header has beside
+ * it.
  *
  * Scenarios, for the right and the bottom panel, on the first visit and again:
  * - A conversation whose panel is open comes on screen with it, at its full size.
@@ -20,12 +20,14 @@
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
+import { paintedFrames } from "./painted-frames.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
 const MODEL = { provider: "custom", modelId: "claude-4-8" };
 
 test.use({ viewport: { width: 1440, height: 860 } });
+test.beforeEach(({ page }) => page.addInitScript(paintedFrames));
 
 /** Three empty conversations of a new account; answers their ids by name. */
 async function setUp(page, name) {
@@ -62,7 +64,6 @@ const row = (page, id) => page.locator(`[data-slot=sidebar] [data-session-id="${
 const watch = (page) =>
   page.evaluate(() => {
     const frames = [];
-    let on = true;
     const read = () => {
       const frame = {};
       for (const slot of document.querySelectorAll('[data-workspace-page^="chat:"]')) {
@@ -82,18 +83,9 @@ const watch = (page) =>
       }
       if (Object.keys(frame).length > 0) frames.push(frame);
     };
-    const tick = () => {
-      if (!on) return;
-      const observer = new ResizeObserver(() => {
-        observer.disconnect();
-        read();
-      });
-      observer.observe(document.documentElement);
-      requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
+    const stop = window.__painted(read);
     window.__frames = () => {
-      on = false;
+      stop();
       return frames;
     };
   });
@@ -223,6 +215,18 @@ test("a conversation being left keeps its own terminal and asks for nothing", as
   await expect(rows).toContainText(/\S/, { timeout: 60_000 });
   await page.keyboard.type("echo left-behind");
   await expect(rows).toContainText("left-behind", { timeout: 60_000 });
+  // The shell draws its prompt when it is ready, also behind what was typed before.
+  let text = "";
+  await expect
+    .poll(
+      async () => {
+        const before = text;
+        text = await rows.innerText();
+        return text === before;
+      },
+      { intervals: [2000], timeout: 60_000 },
+    )
+    .toBe(true);
 
   // The list as this computer's own server gives it: within a few milliseconds.
   const list = await (await page.request.get(`${BASE}/api/terminals`)).text();

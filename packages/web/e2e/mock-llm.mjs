@@ -27,6 +27,9 @@
  *    (reload-midstream.spec reloads while the TEXT streams)
  *  - "scroll bounce test" -> a three-line paragraph every 50ms for ~4s, for every request of
  *    that conversation (scroll-follow-bounce.spec wheels up while each reply streams)
+ *  - "still at rest test <n>" -> a finished reply whose kind goes round with <n>: prose, a table, a
+ *    code block, a file the card under it lists, a picture without a size, a diagram
+ *    (still-at-rest.spec parks a reader in a long conversation of them)
  *  - "sticky rows test" -> thinking + three tool_use(exec_command) printing long runs of numbers
  *    (sticky-rows.spec scrolls an open output under the pinned group head and tool row)
  *  - last message has tool_result -> final text (turn 2)
@@ -776,6 +779,36 @@ const server = http.createServer((req, res) => {
         }
       };
       tick();
+      return;
+    }
+
+    // Still-at-rest test case (still-at-rest.spec): replies of many heights, and in them what gets
+    // its height late: a table, a code block coloured after it is drawn, a card of files the server
+    // is asked about, a picture that says no size, a diagram.
+    const rest = isTitle ? null : /still at rest test (\d+)/.exec(lastFlat);
+    if (rest) {
+      const n = Number(rest[1]);
+      const prose = (lines) =>
+        `Reply ${n}. ${"Some words to read in this reply. ".repeat(3 * lines)}`;
+      const parts = [
+        prose(2 + (n % 5)),
+        [
+          prose(1 + (n % 3)),
+          "| Package | Role | Lines |\n| --- | --- | ---: |\n" +
+            Array.from(
+              { length: 3 + (n % 4) },
+              (_, i) => `| \`part-${i}\` | row ${i} of table ${n} | ${(i + n) * 137} |`,
+            ).join("\n"),
+          "- first point\n- second point\n- third point",
+          `\`\`\`js\n${`const step${n} = await measure("a long conversation", ${n});\n`.repeat(3 + (n % 7))}\`\`\``,
+          `The notes are in \`notes.md\`; \`missing-${n}.md\` is not there yet.`,
+          `![A picture](/penguin-logo.svg?${n})`,
+          `\`\`\`mermaid\nflowchart LR\n  A[Ask ${n}] --> B[Read] --> C[Answer]\n\`\`\``,
+        ][n % 7],
+        prose(1 + (n % 2)),
+      ];
+      block(res, 0, { type: "text", text: "" }, [{ type: "text_delta", text: parts.join("\n\n") }]);
+      messageStop(res, "end_turn", 200);
       return;
     }
 

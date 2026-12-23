@@ -11,6 +11,7 @@ Opening a conversation read its whole newest Trace file, although the page shows
 ## Details
 
 - Reading the last rounds of a 12 MB file takes 3 ms of work instead of 67. The older rounds are read the same way, a piece at a time, as the reader scrolls up.
+- One task of thousands of steps no longer costs more with every step: the first read of a file with 30,000 steps takes 1 second of work instead of 16.
 - The places lie 256 KiB apart and are kept in the new column `marks` of the table `trace_files`, which an existing `web.db` gets on the next start. They are derived from the Trace files.
 - A Trace file that was edited, replaced or put back from a backup is noticed by its size and times. The kept places are then checked against its content, and those that no longer fit are made again. The totals kept for a conversation's earlier files follow the same rule; before, an edit that left the size as it was went unnoticed there.
 - The first time a long conversation is opened after the update, its file is read whole once more.

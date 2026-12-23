@@ -7,7 +7,7 @@ import {
   loadSessionOrder,
 } from "@prismshadow/penguin-web/internal";
 import { loadGroupOrder } from "./group-order";
-import { useDraftSessions, type DraftSessionEntry } from "../chat";
+import { useArrivedDrafts, useDraftSessions, type DraftSessionEntry } from "../chat";
 
 import type { useMainSidebarSearch } from "./main-sidebar-search";
 
@@ -79,6 +79,7 @@ export function useMainSidebarCanDrag(scope: ReturnType<typeof useMainSidebarSea
   const [deletingDraft, setDeletingDraft] = useState<DraftSessionEntry | null>(null);
   /** Parked draft conversations of this user × Project, newest first (reactive module store). */
   const draftEntries = useDraftSessions(user?.userId ?? null, currentProjectId);
+  useArrivedDrafts(user?.userId ?? null, currentProjectId, draftEntries, activeSessionId);
   return {
     ...scope,
     canDrag,

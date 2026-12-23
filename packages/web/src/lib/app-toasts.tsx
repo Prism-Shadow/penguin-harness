@@ -6,8 +6,9 @@
  * `toastError` (with a problem report), `toastApiError` — and they still land in the UI package's
  * `toastStore`, which suites read and which times each one out. `AppToasts` forwards every new
  * entry to the kit's `toast()` with the same kind and lifetime; an error that carries a report
- * gets the kit toast's action, which opens the report and closes the toast. Mount it once, beside
- * the kit `Toaster`.
+ * gets the kit toast's action, which opens the report and closes the toast. One the app takes back
+ * (`withdrawToast`) closes there too; otherwise the kit's own timer closes it, which waits while
+ * the pointer is on it. Mount it once, beside the kit `Toaster`.
  */
 import { useEffect, useRef } from "react";
 import { toast } from "@prismshadow/penguin-kit";
@@ -37,11 +38,13 @@ export function AppToasts() {
   const reportLabel = useRef("");
   reportLabel.current = useUiStrings().report.action;
   useEffect(() => {
-    const forwarded = new Set<number>();
+    /** The kit's toast for each of the store's, by the store's id. */
+    const forwarded = new Map<number, string>();
     const forward = (items: readonly ToastItem[]) => {
       for (const item of items) {
-        if (forwarded.has(item.id) || item.leaving) continue;
-        forwarded.add(item.id);
+        const shown = forwarded.get(item.id);
+        if (shown !== undefined && item.withdrawn) toast.close(shown);
+        if (shown !== undefined || item.leaving) continue;
         const { report } = item;
         const id = toast.add({
           title: item.text,
@@ -57,10 +60,11 @@ export function AppToasts() {
             },
           }),
         });
+        forwarded.set(item.id, id);
       }
       // Ids leave the set once the store has dropped them, so it stays as small as the stack.
       const live = new Set(items.map((i) => i.id));
-      for (const id of forwarded) if (!live.has(id)) forwarded.delete(id);
+      for (const id of forwarded.keys()) if (!live.has(id)) forwarded.delete(id);
     };
     forward(toastStore.getState().items);
     return toastStore.subscribe((state) => forward(state.items));

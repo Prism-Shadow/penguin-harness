@@ -912,6 +912,9 @@ describe("skills api", () => {
    *   behind at the same time makes it an update instead, never both. Reinstalling clears it.
    * - A plugin is installed on and uninstalled from an Agent by the npm package name `penguin
    *   plugin list` prints as well as by its plugin name; a package the library lacks is 404.
+   * - On two Agents whose files lay still, a Skill edited, put in and replaced by hand, a plugin
+   *   updated and uninstalled, and a Skill uninstalled each show with the next question, in the
+   *   Skills and in the plugins answer, and only on their own Agent.
    * - The org runtime's per-plugin answer pairs the part that is behind with its library side.
    * - The listing shows the npm version beside each part's dated version.
    * - A library plugin's README.md is served from its package root; none, or no such plugin, is 404.
@@ -1023,6 +1026,62 @@ describe("skills api", () => {
       expect((await owner.post(plugins("parts_ahead"), { names: ["sample"] })).status).toBe(201);
       expect(await fs.readFile(installed, "utf8")).toContain("version: 2026.10.01.1");
       expect(await listed("parts_ahead")).toMatchObject({ pluginUpdates: [], pluginsAhead: [] });
+    });
+
+    it("shows a change made by hand or by a request with the next question, on its own Agent alone", async () => {
+      const url = (agentId: string, list: string) =>
+        `/api/projects/${projectId}/agents/${agentId}/${list}`;
+      const at = (agentId: string, name: string) =>
+        path.join(skillsDir(t.root, projectId, agentId), name);
+      /** Dates an Agent's Skills into the past: files at rest are what an answer may be kept from. */
+      const settle = async (agentId: string) => {
+        for (const name of await fs.readdir(at(agentId, ""))) {
+          for (const file of [...(await fs.readdir(at(agentId, name))), "."])
+            await fs.utimes(path.join(at(agentId, name), file), 1_700_000_000, 1_700_000_000);
+        }
+      };
+      /** What both answers say of the Agent's Skills, which must be the same. */
+      const shown = async (agentId: string) => {
+        const [skills, all] = await Promise.all(
+          ["skills", "plugins"].map(
+            async (list) =>
+              (await (await owner.get(url(agentId, list))).json()) as AgentSkillsResponse,
+          ),
+        );
+        expect(all!.skills).toEqual(skills!.skills);
+        return Object.fromEntries(skills!.skills.map((s) => [s.name, [s.description, s.version]]));
+      };
+      const one = ["Do one.", "2026.10.04.1"];
+      const two = ["Do two.", "2026.10.04.1"];
+      for (const agentId of ["fresh_a", "fresh_b"]) {
+        await createPlainAgent(agentId);
+        await owner.post(plugins(agentId), { names: ["sample"] });
+        await settle(agentId);
+        expect(await shown(agentId)).toEqual({ one, two });
+      }
+
+      const file = path.join(at("fresh_a", "one"), "SKILL.md");
+      await fs.writeFile(file, (await fs.readFile(file, "utf8")).replace("Do one.", "Go one."));
+      expect(await shown("fresh_a")).toEqual({ one: ["Go one.", one[1]], two });
+
+      await fs.cp(at("fresh_a", "two"), at("fresh_a", "three"), { recursive: true });
+      expect(await shown("fresh_a")).toEqual({ one: ["Go one.", one[1]], two, three: two });
+
+      await settle("fresh_a");
+      await shown("fresh_a");
+      await fs.rm(at("fresh_a", "one"), { recursive: true });
+      await fs.rename(at("fresh_a", "three"), at("fresh_a", "one"));
+      expect(await shown("fresh_a")).toEqual({ one: two, two });
+
+      await write("skills/two/SKILL.md", skillMd("two", "2026.10.09.1"));
+      await owner.post(plugins("fresh_a"), { names: ["sample"] });
+      expect(await shown("fresh_a")).toEqual({ one, two: ["Do two.", "2026.10.09.1"] });
+
+      expect((await owner.delete(url("fresh_a", "skills/one"))).status).toBe(204);
+      expect(Object.keys(await shown("fresh_a"))).toEqual(["two"]);
+      expect((await owner.delete(url("fresh_a", "plugins/sample"))).status).toBe(200);
+      expect(await shown("fresh_a")).toEqual({});
+      expect(await shown("fresh_b")).toEqual({ one, two });
     });
 
     it("installs and uninstalls a plugin by the npm package name as well as by its name", async () => {
