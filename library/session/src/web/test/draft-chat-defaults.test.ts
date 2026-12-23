@@ -15,6 +15,8 @@
  *   opened.
  * - Given the page left before they arrived, the next visit still starts in the Project's
  *   Workspace.
+ * - Given defaults that arrived once, the next visit's chips name the same Agent and Workspace from
+ *   the first frame, before they are read again; nothing is sent until they are.
  * - Given a machine whose copy of the Project holds an older approval mode, the create names the
  *   Project's own.
  */
@@ -207,6 +209,34 @@ describe("a new conversation and its Project's defaults", () => {
     await click(button(S.chat.send));
     await waitFor(() => whereIs(router) === "/chat/session-1", 40);
     expect(creates(world)).toEqual([[null, "always-ask", "/srv/default"]]);
+  });
+
+  it("draws the next visit's chips from the last ones, and still sends nothing before its own", async () => {
+    let answers = true;
+    const world = draftWorld({
+      chatDefaults: () => (answers ? DEFAULTS : new Promise<ChatDefaultsDto>(() => {})),
+    });
+    /** The Agent's, the Workspace's and the machine's words, not the permission's behind them. */
+    const chips = () =>
+      Array.from(
+        document.querySelectorAll("[data-leave], [data-shorten]"),
+        (chip) => chip.textContent,
+      ).slice(0, 4);
+    await mountDraft();
+    await waitFor(() => chips().some((chip) => chip === "default"));
+    const known = chips();
+    await unmountAll();
+    localStorage.clear();
+
+    answers = false;
+    await mountDraft();
+    await waitFor(() => composer() !== null);
+    expect(chips()).toEqual(known);
+    await type(composer(), "Look at the build");
+    await waitFor(() => hasButton(S.chat.send) && !button(S.chat.send).disabled, 40);
+    await click(button(S.chat.send));
+    await settle();
+    expect(creates(world)).toEqual([]);
   });
 
   it("names the Project's own mode over an older one in a machine's copy", async () => {
