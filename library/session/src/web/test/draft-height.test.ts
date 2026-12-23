@@ -10,7 +10,7 @@ afterEach(() => document.body.replaceChildren());
 
 function foot({ page, foot, text }: { page: number; foot: number; text: number }) {
   document.body.innerHTML =
-    '<div data-prompt-input-room><div data-slot="prompt-input-dock"><textarea></textarea></div></div>';
+    '<div data-prompt-input-room><div data-slot="prompt-input-dock"><textarea style="line-height: 26px; border-top: 12px solid"></textarea></div></div>';
   document.documentElement.style.fontSize = "16px";
   const tall = (selector: string, name: "clientHeight" | "offsetHeight", height: number) =>
     Object.defineProperty(document.querySelector(selector)!, name, { value: height });
@@ -30,5 +30,11 @@ it("stops where the foot would leave the page, whatever height it has now", () =
   // 300 px stand around the text, and one row of the page (44 px) stays over the foot.
   expect(mostHeight(foot({ page: 540, foot: 620, text: 320 }), 0.4)).toBe(196);
   expect(mostHeight(foot({ page: 540, foot: 496, text: 196 }), 0.4)).toBe(196);
-  expect(mostHeight(foot({ page: 200, foot: 356, text: 56 }), 0.4)).toBe(0);
+});
+
+it("keeps two lines before the page keeps its row, and one line at the least", () => {
+  Object.defineProperty(window, "innerHeight", { value: 800, configurable: true });
+  expect(mostHeight(foot({ page: 380, foot: 400, text: 100 }), 0.4)).toBe(64);
+  expect(mostHeight(foot({ page: 350, foot: 400, text: 100 }), 0.4)).toBe(50);
+  expect(mostHeight(foot({ page: 200, foot: 356, text: 56 }), 0.4)).toBe(38);
 });

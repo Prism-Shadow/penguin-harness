@@ -16,10 +16,17 @@ const BY_HAND = 0.58;
 /** What stays of the page over the foot, in rem: one row of the quick starts. */
 const PAGE_REM = 2.75;
 
+/** How tall the box is with so many lines in it, its inset over the first one included. */
+function heightOf(box: HTMLElement, lines: number): number {
+  const { lineHeight, borderTopWidth } = getComputedStyle(box);
+  return parseFloat(lineHeight) * lines + parseFloat(borderTopWidth);
+}
+
 /**
  * The most the text may take now: its share of the window, and no more than the page has left
  * beside what stands around the text in the foot (notices, chips, the buttons, the row under the
  * box). A share of the window alone would push Send under its edge on a phone with a notice up.
+ * Where that would leave less than two lines, the page's own strip goes first.
  */
 export function mostHeight(box: HTMLElement, share: number): number {
   const ofWindow = (window.visualViewport?.height ?? window.innerHeight) * share;
@@ -27,8 +34,9 @@ export function mostHeight(box: HTMLElement, share: number): number {
   const page = foot?.closest<HTMLElement>("[data-prompt-input-room]");
   if (!foot || !page || !page.clientHeight || foot.hasAttribute("data-expanded")) return ofWindow;
   const strip = PAGE_REM * parseFloat(getComputedStyle(document.documentElement).fontSize);
-  const left = page.clientHeight - (foot.offsetHeight - box.offsetHeight) - strip;
-  return Math.max(0, Math.min(ofWindow, left));
+  const left = page.clientHeight - (foot.offsetHeight - box.offsetHeight);
+  const roomy = Math.max(left - strip, Math.min(left, heightOf(box, 2)), heightOf(box, 1));
+  return Math.min(ofWindow, roomy);
 }
 
 /**
@@ -81,8 +89,7 @@ export function useDraftHeight(
     if (!chordEquals(chord, down ? taller : shorter)) return false;
     event.preventDefault();
     const box = event.currentTarget;
-    const { lineHeight, borderTopWidth } = getComputedStyle(box);
-    const least = parseFloat(lineHeight) * 2 + parseFloat(borderTopWidth);
+    const least = heightOf(box, 2);
     const most = mostHeight(box, BY_HAND);
     setHeight(Math.round(Math.max(least, Math.min(most, box.offsetHeight + (down ? 16 : -16)))));
     return true;
