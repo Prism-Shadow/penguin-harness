@@ -151,9 +151,9 @@ beforeEach(() => {
   vi.stubGlobal(
     "IntersectionObserver",
     class {
-      constructor(private seen: () => void) {}
+      constructor(private seen: (entries: unknown[]) => void) {}
       observe() {
-        this.seen();
+        this.seen([]);
       }
       disconnect() {}
     },

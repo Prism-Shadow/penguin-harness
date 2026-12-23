@@ -124,8 +124,11 @@ export function RequestStart({ card }: { card: RefObject<HTMLElement | null> }) 
     const title = el?.querySelector("[data-slot=confirmation-title]");
     if (!el || !title || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        const { isIntersecting, boundingClientRect: at, rootBounds } = entry!;
+      (entries) => {
+        // The newest: a quick scroll reports a title twice at once.
+        const entry = entries.at(-1);
+        if (!entry) return;
+        const { isIntersecting, boundingClientRect: at, rootBounds } = entry;
         setAbove(!isIntersecting && at.top < (rootBounds?.top ?? 0));
       },
       { root: scrollerOf(el), rootMargin: `-${HEAD}px 0px 0px` },
