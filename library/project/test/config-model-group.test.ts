@@ -179,7 +179,14 @@ describe("penguin config model add without --model-id: the group's connection", 
     vi.stubEnv("DEEPSEEK_API_KEY", "sk-env-invented-0001");
     try {
       const keyed = ["--api-key", "sk-ds-invented-0002"];
-      const one = await run(["add", "--provider", "deepseek", "--model-id", "mine", ...keyed]);
+      const one = await run([
+        "add",
+        "--provider",
+        "deepseek",
+        "--model-id",
+        "deepseek-flash",
+        ...keyed,
+      ]);
       expect(one.out).toMatch(/\d+ models that used DEEPSEEK_API_KEY from the environment now/);
       expect(one.out).not.toContain("sk-env-invented");
       // The group has the key now: no model is left for a second one to switch.
