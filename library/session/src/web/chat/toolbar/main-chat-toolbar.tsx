@@ -79,9 +79,11 @@ const FIND_TITLE =
   "group-data-find-open/session-toolbar:min-h-[calc(var(--pane-header-height)-1px)] group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:in-[.ui-shell:not([data-page-beside=rail])]:contents group-data-find-open/session-toolbar:@min-[48rem]/session-toolbar:@max-[56rem]/session-toolbar:in-[.ui-shell:not([data-page-beside=rail])]:[&>h1]:sr-only";
 // That second line starts at the page's own edge, not after what stands on the first alone
 // (`--trigger-room`): on a phone the sidebar's trigger with its count, beside the folded sidebar
-// the window's buttons. There it is the first line on the card (`--find-room`).
+// the window's buttons. There it is the first line on the card (`--find-room`). The find asks for
+// three lines' width and gets one: so no line has room for it beside the title, which a fold draws
+// back out of its place.
 const FIND_SLOT =
-  "hidden min-w-0 group-data-find-open/session-toolbar:flex order-1 ms-[calc(-1*var(--trigger-room,0px))] w-[calc(100%+var(--trigger-room,0px))] pt-(--find-room,0px) pb-2 @min-[48rem]/session-toolbar:order-none @min-[48rem]/session-toolbar:ms-0 @min-[48rem]/session-toolbar:w-auto @min-[48rem]/session-toolbar:flex-1 @min-[48rem]/session-toolbar:py-0 @min-[56rem]/session-toolbar:max-w-[34rem] @min-[56rem]/session-toolbar:flex-[1.5]";
+  "hidden min-w-0 group-data-find-open/session-toolbar:flex order-1 ms-[calc(-1*var(--trigger-room,0px))] flex-[0_1_300%] pt-(--find-room,0px) pb-2 @min-[48rem]/session-toolbar:order-none @min-[48rem]/session-toolbar:ms-0 @min-[48rem]/session-toolbar:flex-1 @min-[48rem]/session-toolbar:py-0 @min-[56rem]/session-toolbar:min-w-80 @min-[56rem]/session-toolbar:max-w-[34rem] @min-[56rem]/session-toolbar:flex-[1.5]";
 
 export function renderMainChatToolbar(scope: MainChatView) {
   const {

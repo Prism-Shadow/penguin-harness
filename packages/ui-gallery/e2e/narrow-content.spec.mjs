@@ -181,6 +181,52 @@ test("an open find bar has a line of its own beside the folded sidebar too", asy
   expect(await rule()).toBe("0");
 });
 
+// One line in both states, or one of its own in both: a window has the same in either.
+for (const width of [1000, 1200]) {
+  test(`a fold under an open find bar moves only what goes with the card at ${width}px`, async ({
+    page,
+  }) => {
+    await open(page, "/chat/s-hooks-index", width, "m");
+    await page.locator("textarea").first().focus();
+    await page.keyboard.press("ControlOrMeta+f");
+    await expect(page.locator("[data-session-toolbar]").getByRole("search")).toBeVisible();
+    // Slowed down, so every machine draws the way there in many frames.
+    const devtools = await page.context().newCDPSession(page);
+    await devtools.send("Animation.enable");
+    await devtools.send("Animation.setPlaybackRate", { playbackRate: 0.1 });
+    for (const folded of [true, false]) {
+      await page.evaluate(() => {
+        const row = document.querySelector("[data-session-toolbar]");
+        const box = (selector) => row.querySelector(selector).getBoundingClientRect();
+        const card = document.querySelector('[data-slot="shell-card"]');
+        window.drawn = [];
+        const read = () => {
+          window.drawn.push({
+            buttons: box('[data-slot="chat-header-actions"]').left,
+            low: row.getBoundingClientRect().bottom,
+            find: box('[role="search"]').left - card.getBoundingClientRect().left,
+          });
+          window.reading = requestAnimationFrame(read);
+        };
+        read();
+      });
+      await page.keyboard.press("ControlOrMeta+b");
+      await expect(page.locator(".ui-shell[data-folding]")).toBeVisible();
+      await expect(page.locator(".ui-shell:not([data-folding])")).toBeVisible({ timeout: 20_000 });
+      const drawn = await page.evaluate(() => {
+        cancelAnimationFrame(window.reading);
+        return window.drawn;
+      });
+      const far = (part) =>
+        Math.max(...drawn.map((d) => d[part])) - Math.min(...drawn.map((d) => d[part]));
+      expect(drawn.length).toBeGreaterThan(5);
+      expect(far("buttons"), `folded: ${folded}`).toBeLessThanOrEqual(0.5);
+      expect(far("low"), `folded: ${folded}`).toBeLessThanOrEqual(0.5);
+      if (width === 1000) expect(far("find"), `folded: ${folded}`).toBeLessThanOrEqual(1);
+    }
+  });
+}
+
 test("a channel's name keeps its place beside the header's controls", async ({ page }) => {
   await open(page, "/org/demo/docs-team/channels/ch_releases&company=1", 780, "xl");
   const header = page.locator("[data-top-row]");

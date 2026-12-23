@@ -451,10 +451,8 @@
   .ui-shell[data-page-beside="rail"] [data-session-toolbar] {
     --title-start: max(var(--sidebar-width-icon), var(--shell-nav-end));
     --title-room: calc(var(--shell-bar-start) - var(--title-start));
-    /* An open find bar's own line is on the card: it goes back to the card's inset, and stands as
-       far under its edge as over the rule below. */
+    /* An open find bar's own line is on the card: it goes back to the card's inset. */
     --trigger-room: calc(var(--title-start) - var(--sidebar-width-icon));
-    --find-room: calc(var(--spacing) * 2 + 1px);
     margin-inline-start: calc(var(--title-start) - var(--sidebar-width-icon));
     &::before {
       margin-inline-start: var(--title-room);
@@ -465,24 +463,49 @@
       margin-inline-end: var(--title-room);
     }
   }
-  /* An open find bar has that line for as long as it, the title and the figures have no room in one.
-     Then the title has a fixed room, and grows again once the bar has its greatest length. */
-  @container session-toolbar (width < 60rem) {
-    .ui-shell[data-page-beside="rail"] [data-find-open] > [data-find-slot] {
-      order: 1;
-      flex: none;
-      width: calc(100% + var(--trigger-room));
-      max-width: none;
-      margin-inline-start: calc(var(--trigger-room) * -1);
-      padding-block: var(--find-room) calc(var(--spacing) * 2);
+  /* That line stands under the folded card's edge as far as over the rule below, and in the same
+     place beside the open sidebar: a fold leaves the row's height. */
+  .ui-shell[data-page-beside] [data-session-toolbar] {
+    --find-room: calc(var(--spacing) * 2 + 1px);
+  }
+  /* Beside the rail an open find bar has it (`--find-line: 1`) up to the same window as beside the
+     open sidebar, where this bar ends it at 48rem. Here the bar is wider by the title's room, of
+     which the window's buttons take a part. */
+  .ui-shell[data-page-beside="rail"] [data-find-open] {
+    &::before {
+      --row-rule: var(--find-line);
     }
-    .ui-shell[data-page-beside="rail"] [data-find-open]::before {
-      --row-rule: 1;
+    > [data-find-slot] {
+      order: var(--find-line, 0);
+      flex: calc(1.5 * (1 - var(--find-line, 0))) 1 calc(300% * var(--find-line, 0));
+      max-width: calc(34rem + 100vw * var(--find-line, 0));
+      margin-inline-start: calc(var(--trigger-room) * -1 * var(--find-line, 0));
+      padding-block: calc(var(--find-room) * var(--find-line, 0))
+        calc(var(--spacing) * 2 * var(--find-line, 0));
     }
   }
-  @container session-toolbar (60rem <= width < 72rem) {
-    .ui-shell[data-page-beside="rail"] [data-find-open] > [data-fold-title] {
-      flex: 0 1 17rem;
+  @container session-toolbar (width < 65.06rem) {
+    :root:not([data-window-controls]) .ui-shell [data-find-open] {
+      &::before,
+      > * {
+        --find-line: 1;
+      }
+    }
+  }
+  @container session-toolbar (width < 61.06rem) {
+    :root[data-window-controls]:not([data-window-platform="mac"]) .ui-shell [data-find-open] {
+      &::before,
+      > * {
+        --find-line: 1;
+      }
+    }
+  }
+  @container session-toolbar (width < 56.56rem) {
+    :root[data-window-platform="mac"] .ui-shell [data-find-open] {
+      &::before,
+      > * {
+        --find-line: 1;
+      }
     }
   }
   .ui-shell[data-column-next]
@@ -535,8 +558,8 @@
     inset-inline-start: calc(var(--sidebar-width-icon) - var(--shell-bar-start));
     opacity: var(--row-rule, 0);
   }
-  /* Under an open find bar with a line of its own, the rule is on the card in both states (folded
-     that line lasts longer, see above). */
+  /* Under an open find bar with a line of its own, the rule is on the card in both states (beside the
+     rail, see `--find-line`). */
   @container session-toolbar (width < 48rem) {
     .ui-shell [data-top-row][data-find-open]::before {
       --row-rule: 1;
