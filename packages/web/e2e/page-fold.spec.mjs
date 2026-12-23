@@ -448,7 +448,9 @@ test("a card turns into the next one where the grid has another column, and none
           for (const b of now.slice(i + 1)) {
             const wide = Math.min(a.at.right, b.at.right) - Math.max(a.at.left, b.at.left);
             const high = Math.min(a.at.bottom, b.at.bottom) - Math.max(a.at.top, b.at.top);
-            const cell = Math.abs(a.at.left - b.at.left) < 3 && Math.abs(a.at.top - b.at.top) < 3;
+            const cell = ["left", "top", "right", "bottom"].every(
+              (side) => Math.abs(a.at[side] - b.at[side]) < 3,
+            );
             if (wide > 1.5 && high > 1.5 && !cell) wrong.add(`${a.name} lies over ${b.name}`);
           }
         const names = new Set(now.map(({ name }) => name));

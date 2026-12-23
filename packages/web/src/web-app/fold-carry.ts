@@ -483,8 +483,17 @@ export function carry(before: Snapshot, edge: Edge): Carried {
     for (const { el, lost, own } of titles)
       go(el, (fold) => ({ marginInlineEnd: `calc(${own} - ${aside(lost, fold)}px)` }));
   };
+  /** The boxes that place themselves, as long as they have not. */
+  let late = [...before.keys()].filter((el) => el.matches(PLACED));
   const start = () => {
     keepTitles();
+    // One that has its width with the page is carried with it: a turn of its own would do it twice.
+    late = late.filter((el) => {
+      const [was, now] = [before.get(el)!, placeOf(el)];
+      return (["x", "y", "width", "height"] as const).every(
+        (side) => Math.abs(was[side] - now[side]) < STILL,
+      );
+    });
     apply(roots);
   };
   // Where something measures the page: after every other observer's turn in this frame, when it has
@@ -506,7 +515,6 @@ export function carry(before: Snapshot, edge: Edge): Carried {
   if (last !== undefined || holds(MEASURES) !== undefined) settled.observe(roots[0]!);
   else start();
 
-  let late = [...before.keys()].filter((el) => el.matches(PLACED));
   let frames = LATE_FRAMES;
   let waiting = 0;
   const wait = () => {
