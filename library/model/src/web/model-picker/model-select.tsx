@@ -115,7 +115,7 @@ export function ModelCatalogSelect({
   onClear?: () => void;
   /** The clear action's words (the picker's own when absent). */
   clearLabel?: string;
-  /** Opens the Models page, where it is not the app's navigation that does. */
+  /** Opens the Models page from the empty state, where it is not the app's navigation that does. */
   onOpenModels?: () => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -186,7 +186,7 @@ export function ModelCatalogSelect({
       // The plain label sits at the toolbar's end: its popup opens over it, from that edge.
       align={plain ? "end" : "start"}
       foot={plain ? foot?.(close) : undefined}
-      stay={form && onOpenModels === undefined}
+      stay={form}
       onPick={(m) => {
         close();
         onChange({ provider: m.provider, modelId: m.modelId });

@@ -83,6 +83,7 @@ export function PickerList({
   held,
   onChoose,
   onSetKey,
+  className,
 }: {
   ref: Ref<PickerListHandle>;
   id: string;
@@ -97,6 +98,7 @@ export function PickerList({
   onChoose: (index: number) => void;
   /** Leads to where a provider's key is set; absent where leaving would lose something. */
   onSetKey?: (provider: string) => void;
+  className?: string;
 }) {
   const { items, active, reveal, query, searching } = picker;
   const scroller = useScrollFade<HTMLDivElement>("y");
@@ -276,7 +278,10 @@ export function PickerList({
       }}
       onPointerMove={onPointerMove}
       onPointerLeave={quiet}
-      className="@container/list min-h-0 overflow-y-auto overscroll-contain p-1.5 [--scroll-fade-size:--spacing(6)] scroll-fade-y"
+      className={cn(
+        "@container/list min-h-0 overflow-y-auto overscroll-contain p-1.5 [--scroll-fade-size:--spacing(6)] scroll-fade-y",
+        className,
+      )}
     >
       {!items.some((i) => i.kind === "model") && (
         <p className="px-2.5 py-4 text-center text-sm text-muted-foreground">

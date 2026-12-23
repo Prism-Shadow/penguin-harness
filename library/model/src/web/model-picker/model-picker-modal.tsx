@@ -161,6 +161,8 @@ function PickerFrame({
           aria-label={title}
           side={side}
           align={align}
+          // Over or under its control with fewer lines, never beside it over what it belongs to.
+          collisionAvoidance={{ side: "flip", fallbackAxisSide: "none" }}
           className={cn(
             "max-h-(--available-height) max-w-[calc(100vw-2rem)] gap-0 overflow-hidden rounded-xl p-0",
             widthOf(frame),

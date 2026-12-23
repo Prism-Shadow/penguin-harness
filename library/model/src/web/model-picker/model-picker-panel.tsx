@@ -317,6 +317,8 @@ export function ModelPickerPanel({
           held={held !== undefined}
           onChoose={choose}
           {...(stay || onOpenModels !== undefined ? {} : { onSetKey: openModels })}
+          // With nothing at the foot beside the way to the Models page, the list goes down to the end.
+          {...(!solo && !sheet && manage && !foot ? { className: "row-span-2" } : {})}
         />
         {(solo || sheet) && foot ? (
           <div
@@ -330,7 +332,7 @@ export function ModelPickerPanel({
         ) : null}
         {!solo && !sheet && (manage || foot) ? (
           <Fragment>
-            <div className={cn(GROUND, "flex items-center border-e border-t px-1.5")}>
+            <div className={cn(GROUND, "flex min-h-11 items-center border-e border-t px-1.5")}>
               {manage && (
                 <Button
                   variant="ghost"
@@ -345,9 +347,11 @@ export function ModelPickerPanel({
                 </Button>
               )}
             </div>
-            <div className="flex min-h-11 flex-wrap items-center border-t px-1.5 py-1.5">
-              {foot}
-            </div>
+            {foot && (
+              <div className="flex min-h-11 flex-wrap items-center border-t px-1.5 py-1.5">
+                {foot}
+              </div>
+            )}
           </Fragment>
         ) : null}
       </div>
