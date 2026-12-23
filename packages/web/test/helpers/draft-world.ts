@@ -102,6 +102,8 @@ export interface DraftWorld {
   fetch: FakeFetch;
   /** The Sessions each server holds now, by id: this server's under null. */
   sessionsOn(machine: string | null): string[];
+  /** The page has read the model table (a world made with `modelsLate`). */
+  modelsRead(): void;
   /** Creates (POST …/sessions), on any server, so far. */
   creates(): FetchRequest[];
   /** Tasks (POST /api/sessions/:id/tasks), on any server, so far. */
@@ -118,8 +120,6 @@ export interface DraftWorld {
   release(): void;
   /** The next task answers with a new id, the way a Session with no Trace self-heals. */
   healNext(): void;
-  /** The page has read the model table (a world made with `modelsLate`). */
-  modelsRead(): void;
 }
 
 /** The model table the current world's Project answers with, and the draft is handed. */
@@ -326,6 +326,10 @@ export function draftWorld(
     fetch,
     sessionsOn: (machine) =>
       [...sessions].filter(([, s]) => s.machine === machine).map(([id]) => id),
+    modelsRead: () => {
+      modelsKnown = true;
+      for (const tell of [...modelReaders]) tell();
+    },
     creates: ofKind((r) => r.method === "POST" && r.path.endsWith(`/agents/${AGENT_ID}/sessions`)),
     tasks: ofKind((r) => r.method === "POST" && /^\/api\/sessions\/[^/]+\/tasks$/.test(r.path)),
     deletes: ofKind((r) => r.method === "DELETE" && r.path.startsWith("/api/sessions/")),
@@ -345,10 +349,6 @@ export function draftWorld(
     },
     healNext: () => {
       heal = true;
-    },
-    modelsRead: () => {
-      modelsKnown = true;
-      for (const tell of [...modelReaders]) tell();
     },
   };
 }

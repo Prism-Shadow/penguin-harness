@@ -1,25 +1,42 @@
 // @vitest-environment jsdom
 /**
- * A message goes once, and never vanishes without a word: from New chat (draft-view.tsx, against
- * the draft world's server) and from a conversation's composer (chat-input.tsx, sent-elsewhere.ts).
+ * A message goes once, never vanishes without a word, and takes no other words with it: from New
+ * chat (draft-view.tsx, against the draft world's server) and from a conversation's composer
+ * (chat-input.tsx, use-session-draft.ts), over on-its-way.ts.
  *
- * - Given the first message is on its way, New chat left and opened again shows its text and does
- *   not send it a second time; when it has gone, the box is empty.
- * - Given that message is refused after New chat was opened again, its text stays and can be sent.
- * - Given another text is written in the New chat opened meanwhile, that one can be sent at once.
- * - Given Enter before the new chat's models are in, the message goes once they are, also when the
- *   Project's defaults, which it waits for first (draft-chat-defaults.test.ts), come before them.
- * - Given the page is left while the message waits for them, nothing is sent; a toast says so, and
- *   the text is still in New chat.
- * - Given a conversation is opened again while its message is on its way, its composer waits, and
- *   gives up what was sent when it has gone, keeping what was typed after it.
+ * - Given a message is on its way, the page opened again shows its text and does not send it a
+ *   second time; when it has gone, the box and the stored draft are empty, also when the page was
+ *   hidden at that moment. Refused, its text stays and can be sent.
+ * - Given other words are written there meanwhile, they can be sent at once and stay, in the box
+ *   and in the stored draft, also when they begin like the message or are the same.
+ * - Given New chat is pressed meanwhile, the message's draft in the sidebar goes with it, and the
+ *   same words sent from the new New chat go too. Another draft that begins alike is left alone.
+ * - Given words are typed after Enter, they go along to the conversation the message opens; with
+ *   the page gone, they stay in the draft.
+ * - Given Enter before the new chat's models are in, the page says that the message waits and
+ *   sends it once they are, also when the Project's defaults (draft-chat-defaults.test.ts) come
+ *   before them. Editing it takes that back, and so does leaving, which a toast says.
  */
-import { createElement as h } from "react";
+import { Activity, createElement as h, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toastStore } from "@prismshadow/penguin-ui";
 import type { ChatDefaultsDto } from "@prismshadow/penguin-server/api";
 import { S } from "@prismshadow/penguin-web/internal";
 import { ChatInput } from "@prismshadow/penguin-library-session/web/chat/chat-input";
+import { DraftView } from "@prismshadow/penguin-library-session/web/chat/body/draft-view";
+import {
+  draftKey,
+  loadDraft,
+  saveDraft,
+  sessionDraftKey,
+} from "@prismshadow/penguin-library-session/web/chat/draft-cache";
+import {
+  draftSessionsKey,
+  removeDraftSession,
+} from "@prismshadow/penguin-library-session/web/chat/draft-sessions";
+import { prepareNewChatDraft } from "@prismshadow/penguin-library-session/web/chat/new-chat";
+import { useSessionDraft } from "@prismshadow/penguin-library-session/web/chat/use-session-draft";
+import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import {
   button,
   hasButton,
@@ -29,6 +46,8 @@ import {
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
 import {
+  MODELS,
+  PROJECT_ID,
   draftWorld,
   mountDraft,
   mountInWorld,
@@ -44,6 +63,7 @@ vi.mock("@prismshadow/penguin-web/test/socket-stand-in", async (importActual) =>
 });
 
 const SENT = "Plan the migration";
+const USER = ADMIN_ME.user.userId;
 
 beforeEach(() => toastStore.setState({ items: [] }));
 afterEach(async () => {
@@ -55,6 +75,7 @@ afterEach(async () => {
 const composer = () => document.querySelector("textarea")!;
 const canSend = () => hasButton(S.chat.send) && !button(S.chat.send).disabled;
 const toasts = () => toastStore.getState().items.map((item) => item.text);
+const page = () => document.body.textContent ?? "";
 const enter = () =>
   run(() =>
     composer().dispatchEvent(
@@ -70,23 +91,48 @@ async function newChat(text: string) {
   return router;
 }
 type Router = Awaited<ReturnType<typeof mountDraft>>;
-/** The conversation of another chat, then New chat again. */
-async function leaveAndReturn(router: Router) {
+const storedNewChat = () => loadDraft(draftKey(USER, PROJECT_ID)).text ?? "";
+/** The texts of the drafts in the sidebar. */
+const inSidebar = () =>
+  (
+    JSON.parse(localStorage.getItem(draftSessionsKey(USER, PROJECT_ID)) ?? "[]") as {
+      draft: { text?: string };
+    }[]
+  ).map((entry) => entry.draft.text);
+
+async function leave(router: Router) {
   await run(() => router.navigate("/chat/another"));
   await waitFor(() => composer() === null, 40);
+}
+async function openNewChat(router: Router) {
   await run(() => router.navigate("/chat/new"));
   await waitFor(() => composer() !== null && hasButton(S.chat.send), 40);
+}
+/** The conversation of another chat, then New chat again. */
+async function leaveAndReturn(router: Router) {
+  await leave(router);
+  await openNewChat(router);
+}
+/** New chat pressed on New chat: what is typed there moves to the sidebar. */
+async function pressNewChat(router: Router) {
+  await run(() => prepareNewChatDraft(USER, PROJECT_ID));
+  await leaveAndReturn(router);
+}
+
+/** New chat with {@link SENT} on its way to a server that has not answered. */
+async function onItsWay() {
+  const world = draftWorld();
+  const router = await newChat(SENT);
+  await waitFor(canSend, 40);
+  world.hold("task");
+  await enter();
+  await waitFor(() => world.tasks().length === 1, 40);
+  return { world, router };
 }
 
 describe("the first message of a new chat", () => {
   it("is not sent twice from New chat opened again, whose box is empty once it has gone", async () => {
-    const world = draftWorld();
-    const router = await newChat(SENT);
-    await waitFor(canSend, 40);
-    world.hold("task");
-    await enter();
-    await waitFor(() => world.tasks().length === 1, 40);
-
+    const { world, router } = await onItsWay();
     await leaveAndReturn(router);
     expect(composer().value).toBe(SENT);
     expect(canSend()).toBe(false);
@@ -117,19 +163,69 @@ describe("the first message of a new chat", () => {
     await waitFor(() => router.state.location.pathname !== "/chat/new", 40);
   });
 
-  it("does not hold up another one written meanwhile", async () => {
-    const world = draftWorld();
-    const router = await newChat(SENT);
-    await waitFor(canSend, 40);
-    world.hold("task");
-    await enter();
-    await waitFor(() => world.tasks().length === 1, 40);
+  it("does not hold up another one written meanwhile, which stays when it has gone", async () => {
+    const { world, router } = await onItsWay();
     await leaveAndReturn(router);
     await type(composer(), "Something else");
     expect(canSend()).toBe(true);
     world.release();
     await waitFor(() => world.sessionsOn(null).length === 1, 40);
     expect(composer().value).toBe("Something else");
+    await leaveAndReturn(router);
+    expect(composer().value).toBe("Something else");
+  });
+
+  it("goes with its draft when New chat is pressed, and the same words sent again go too", async () => {
+    const { world, router } = await onItsWay();
+    await pressNewChat(router);
+    expect(inSidebar()).toEqual([SENT]);
+    expect(composer().value).toBe("");
+    await type(composer(), SENT);
+    expect(canSend()).toBe(true);
+    await enter();
+    world.release();
+    await waitFor(() => world.tasks().length === 2, 40);
+    expect(world.creates()).toHaveLength(2);
+    await waitFor(() => router.state.location.pathname !== "/chat/new", 40);
+    expect(inSidebar()).toEqual([]);
+    expect(storedNewChat()).toBe("");
+  });
+
+  it("leaves its draft in the sidebar when it is refused after New chat was pressed", async () => {
+    const world = draftWorld();
+    const router = await newChat(SENT);
+    await waitFor(canSend, 40);
+    world.hold("task");
+    world.refuseNext("task", { status: 500, code: "internal" });
+    await enter();
+    await waitFor(() => world.tasks().length === 1, 40);
+    await pressNewChat(router);
+    world.release();
+    await waitFor(() => toasts().length === 1, 40);
+    expect(inSidebar()).toEqual([SENT]);
+  });
+
+  it("takes what is typed after it along to its conversation", async () => {
+    const { world, router } = await onItsWay();
+    await type(composer(), `${SENT} and test it`);
+    world.release();
+    await waitFor(() => router.state.location.pathname !== "/chat/new", 40);
+    const sessionId = router.state.location.pathname.split("/").at(-1)!;
+    expect(loadDraft(sessionDraftKey(USER, sessionId)).text).toBe("and test it");
+    await openNewChat(router);
+    expect(composer().value).toBe("");
+  });
+
+  it("leaves what is typed after it in New chat when the page is left", async () => {
+    const { world, router } = await onItsWay();
+    await type(composer(), `${SENT} and test it`);
+    await leave(router);
+    world.release();
+    await waitFor(() => storedNewChat() !== `${SENT} and test it`, 40);
+    expect(storedNewChat()).toBe("and test it");
+    await openNewChat(router);
+    expect(composer().value).toBe("and test it");
+    expect(canSend()).toBe(true);
   });
 
   it("waits for the models once it has waited for the Project's defaults", async () => {
@@ -139,8 +235,9 @@ describe("the first message of a new chat", () => {
     await waitFor(canSend, 40);
     await enter();
     await enter();
+    expect(page()).toContain(S.chat.newChatDefaultsWaiting);
     known.resolve({});
-    await waitFor(() => !canSend(), 40);
+    await waitFor(() => page().includes(S.chat.newChatModelsWaiting), 40);
     expect(composer().value).toBe(SENT);
     expect(world.creates()).toHaveLength(0);
     await run(() => world.modelsRead());
@@ -154,10 +251,38 @@ describe("the first message of a new chat", () => {
     await newChat(SENT);
     await waitFor(canSend, 40);
     await enter();
+    await waitFor(() => page().includes(S.chat.newChatModelsWaiting), 40);
     expect(world.creates()).toHaveLength(0);
     await run(() => world.modelsRead());
     await waitFor(() => world.tasks().length === 1, 40);
     expect(world.creates()[0]!.body).toMatchObject({ provider: "custom", modelId: "m-1" });
+  });
+
+  it("stays, with what is typed after it, when it is edited while it waits", async () => {
+    const world = draftWorld({ modelsLate: true });
+    await newChat(SENT);
+    await waitFor(canSend, 40);
+    await enter();
+    await type(composer(), `${SENT} and test it`);
+    expect(page()).not.toContain(S.chat.newChatModelsWaiting);
+    await run(() => world.modelsRead());
+    expect(world.creates()).toHaveLength(0);
+    expect(composer().value).toBe(`${SENT} and test it`);
+    expect(canSend()).toBe(true);
+  });
+
+  it("says that a default model is missing when the models it waited for hold none", async () => {
+    const world = draftWorld({
+      modelsLate: true,
+      models: { ...MODELS, defaultModel: { provider: "custom", modelId: "a-tool" } },
+    });
+    await newChat(SENT);
+    await waitFor(canSend, 40);
+    await enter();
+    await run(() => world.modelsRead());
+    expect(page()).toContain(S.defaultModels.composerNone);
+    expect(composer().value).toBe(SENT);
+    expect(world.creates()).toHaveLength(0);
   });
 
   it("is a draft, and says so, when the page is left while it waits", async () => {
@@ -165,7 +290,7 @@ describe("the first message of a new chat", () => {
     const router = await newChat(SENT);
     await waitFor(canSend, 40);
     await enter();
-    await waitFor(() => !canSend(), 40);
+    await waitFor(() => page().includes(S.chat.newChatModelsWaiting), 40);
     await leaveAndReturn(router);
     expect(toasts()).toEqual([S.chat.notSentIsDraft]);
     await run(() => world.modelsRead());
@@ -175,12 +300,54 @@ describe("the first message of a new chat", () => {
   });
 });
 
-describe("a message in a conversation opened again", () => {
-  /** The composer of conversation "a", with its stored draft `initialText`. */
-  const conversation = (props: object) =>
-    h(ChatInput, {
+describe("a draft in the sidebar", () => {
+  const ids = ["draft-0000000a", "draft-0000000b"] as const;
+  const draft = (draftId: string) =>
+    h(DraftView, { key: draftId, projectId: PROJECT_ID, models: MODELS, draftId });
+  // The list is also kept in memory, for longer than one test.
+  afterEach(() => ids.forEach((id) => removeDraftSession(USER, PROJECT_ID, id)));
+
+  it("keeps its words when another one that begins it is sent", async () => {
+    const world = draftWorld();
+    localStorage.setItem(
+      draftSessionsKey(USER, PROJECT_ID),
+      JSON.stringify(
+        ["Fix the tests", "Fix the tests in the parser first"].map((text, i) => ({
+          id: ids[i],
+          savedAt: "2026-12-23T00:00:00Z",
+          draft: { text, workspace: "", modelRef: MODELS.defaultModel },
+        })),
+      ),
+    );
+    world.hold("task");
+    await mountInWorld(draft(ids[0]));
+    await waitFor(() => composer() !== null && canSend(), 40);
+    await enter();
+    await waitFor(() => world.tasks().length === 1, 40);
+    await unmountAll();
+    await mountInWorld(draft(ids[1]));
+    await waitFor(() => composer() !== null && canSend(), 40);
+    world.release();
+    await waitFor(() => inSidebar().length === 1, 40);
+    expect(composer().value).toBe("Fix the tests in the parser first");
+    expect(inSidebar()).toEqual(["Fix the tests in the parser first"]);
+  });
+});
+
+describe("a message in a conversation", () => {
+  const KEY = sessionDraftKey(USER, "a");
+  const stored = () => loadDraft(KEY).text ?? "";
+
+  /** The composer of conversation "a" over its stored draft; `post` is the server's answer. */
+  function Conversation({ post }: { post: () => Promise<boolean> }) {
+    const draft = useSessionDraft("a");
+    return h(ChatInput, {
       status: "idle",
-      onSend: async () => true,
+      onSend: async () => {
+        const went = await post();
+        if (went) draft.discard();
+        return went;
+      },
       onStop: async () => undefined,
       modelRef: null,
       contextNow: 0,
@@ -193,32 +360,79 @@ describe("a message in a conversation opened again", () => {
       agents: [],
       machineId: null,
       skills: [],
-      sentFrom: "a",
-      initialText: SENT,
-      ...props,
+      box: draft.box,
+      initialText: draft.initial.text ?? "",
+      onTextChange: draft.onTextChange,
     } as Parameters<typeof ChatInput>[0]);
+  }
+  let show: (on: boolean) => void;
+  /** The conversation's page, which can be hidden the way the page area hides one. */
+  function Page({ post }: { post: () => Promise<boolean> }) {
+    const [on, setOn] = useState(true);
+    show = setOn;
+    return h(Activity, {
+      mode: on ? "visible" : "hidden",
+      children: h(Conversation, { post }),
+    });
+  }
 
-  it("is waited for, and leaves the box with what was typed after it kept", async () => {
+  /** `text` sent and on its way, then the page taken down and opened again. */
+  async function openedAgain(text: string) {
     draftWorld();
+    saveDraft(KEY, { text });
     const gone = Promise.withResolvers<boolean>();
     const first = vi.fn(() => gone.promise);
-    await mountInWorld(conversation({ onSend: first }));
+    await mountInWorld(h(Page, { post: first }));
     await waitFor(() => composer() !== null && canSend(), 40);
     await enter();
     expect(first).toHaveBeenCalledTimes(1);
     await unmountAll();
-
-    const second = vi.fn(async () => true);
-    const kept = vi.fn();
-    await mountInWorld(conversation({ onSend: second, onTextChange: kept }));
+    const again = vi.fn(async () => true);
+    await mountInWorld(h(Page, { post: again }));
     await waitFor(() => composer() !== null && hasButton(S.chat.send), 40);
+    return { again, answer: (went: boolean) => run(() => gone.resolve(went)) };
+  }
+
+  it("is waited for, and leaves the box with what was typed after it kept", async () => {
+    const { again, answer } = await openedAgain(SENT);
     expect(canSend()).toBe(false);
     await enter();
     await type(composer(), `${SENT} and test it`);
-    await run(() => gone.resolve(true));
+    expect(canSend()).toBe(false);
+    await answer(true);
     await waitFor(canSend, 40);
     expect(composer().value).toBe("and test it");
-    expect(kept).toHaveBeenLastCalledWith("and test it");
-    expect(second).not.toHaveBeenCalled();
+    expect(again).not.toHaveBeenCalled();
+    await unmountAll();
+    expect(stored()).toBe("and test it");
+  });
+
+  it("has left the box when it went while the page was hidden", async () => {
+    const { again, answer } = await openedAgain(SENT);
+    await run(() => show(false));
+    await answer(true);
+    expect(stored()).toBe("");
+    await run(() => show(true));
+    expect(composer().value).toBe("");
+    await enter();
+    expect(again).not.toHaveBeenCalled();
+  });
+
+  it("leaves other words alone that begin like it, typed or pasted over it", async () => {
+    for (const pasted of [false, true]) {
+      const { answer } = await openedAgain("go");
+      if (pasted) {
+        await run(() => {
+          composer().setSelectionRange(0, 2);
+          composer().dispatchEvent(new InputEvent("beforeinput", { bubbles: true }));
+        });
+      } else await type(composer(), "");
+      await type(composer(), "google the error first");
+      expect(canSend()).toBe(true);
+      await answer(true);
+      expect(composer().value).toBe("google the error first");
+      await unmountAll();
+      expect(stored()).toBe("google the error first");
+    }
   });
 });

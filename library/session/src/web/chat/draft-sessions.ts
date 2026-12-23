@@ -7,7 +7,7 @@
  * that text invisibly parked in the cache: parkActiveDraft moves it into this list, the
  * sidebar shows it as a draft conversation row (route `/chat/<draft-id>`), and opening
  * the row resumes the full draft — selections included — ready to send anytime. Sending
- * or deleting removes the entry; the ACTIVE draft slot (draftKey) keeps only the model
+ * or deleting removes the entry, also when its message was already on its way as it was parked; the ACTIVE draft slot (draftKey) keeps only the model
  * carry-over, so the next new chat starts empty on the same model
  * (switch-becomes-default, exactly like a successful send).
  *
@@ -40,6 +40,7 @@ import {
   type DraftCache,
   type DraftStorage,
 } from "./draft-cache";
+import { moveSentWords } from "./on-its-way";
 
 export interface DraftSessionEntry {
   /** Route id (`draft-<8 hex>`). */
@@ -198,6 +199,7 @@ export function parkActiveDraft(
   for (const dropped of entries.slice(MAX_DRAFTS))
     forgetDraftUploads(userId, projectId, dropped.id);
   writeEntries(key, entries.slice(0, MAX_DRAFTS), storage);
+  moveSentWords(activeKey, entry.id);
   if (draft.modelRef) saveDraft(activeKey, { modelRef: draft.modelRef }, storage);
   else clearDraft(activeKey, storage);
   return entry.id;

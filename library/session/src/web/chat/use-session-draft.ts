@@ -22,25 +22,29 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
 import { useAuth } from "@prismshadow/penguin-web/internal";
 import { clearDraft, loadDraft, saveDraft, sessionDraftKey, type DraftCache } from "./draft-cache";
+import { sentWords, type ComposerBox } from "./on-its-way";
 
 const SAVE_DEBOUNCE_MS = 300;
 
 export function useSessionDraft(sessionId: string | null): {
   /** Initial draft value for the current session (recomputed with sessionId; consumed by ChatInput after it remounts on sessionId). */
   initial: DraftCache;
+  /** The composer that shows this draft (ChatInput's `box`); null while nothing is stored. */
+  box: ComposerBox | null;
   onTextChange: (text: string) => void;
   onHandoffTargetChange: (agentId: string | null) => void;
   /** Staged `/model` switch target change (picked/removed); like the handoff target, a discrete action writes immediately. */
   onPendingModelChange: (ref: ModelRefDto | null) => void;
   /** Selected-skills change (wired directly to ChatInput's onSkillsChange; a discrete action writes immediately). */
   onSkillsChange: (names: string[], steering?: string[]) => void;
-  /** Discard the current session's draft after a successful send. */
+  /** Takes the message `box` has sent out of the draft; what was typed since stays. */
   discard: () => void;
 } {
   // No user (shouldn't happen under RequireAuth) disables caching entirely: must not read/write account-agnostic keys (#68).
   const userId = useAuth().user?.userId ?? null;
   const key = userId && sessionId ? sessionDraftKey(userId, sessionId) : null;
   const initial = useMemo<DraftCache>(() => (key ? loadDraft(key) : {}), [key]);
+  const box = useMemo<ComposerBox | null>(() => (key ? { draft: key } : null), [key]);
 
   const seededKey = useRef(key);
   const textRef = useRef(initial.text ?? "");
@@ -138,21 +142,27 @@ export function useSessionDraft(sessionId: string | null): {
   );
 
   const discard = useCallback(() => {
-    cancelPending();
+    if (timer.current !== null) persistNow();
     // Also clear the text, the selected skills and both staged switch chips: ChatInput's
     // clear after a successful send doesn't fire a callback (same convention as
     // onTextChange); without this, a later flush triggered by any discrete action (a skill
     // toggle, a staged chip) would resurrect the already-sent text or selection.
-    textRef.current = "";
     skillsRef.current = [];
     steeringSkillsRef.current = [];
     handoffRef.current = null;
     switchModelRef.current = null;
-    if (key) clearDraft(key);
-  }, [cancelPending, key]);
+    const sent = sentWords(box);
+    if (sent === null || !key) return;
+    textRef.current = sent.left(textRef.current);
+    // From what is stored, not from this page: it may be gone, and the draft open in a new one.
+    const text = sent.left(loadDraft(key).text ?? "");
+    if (text) saveDraft(key, { text });
+    else clearDraft(key);
+  }, [persistNow, box, key]);
 
   return {
     initial,
+    box,
     onTextChange,
     onHandoffTargetChange,
     onPendingModelChange,
