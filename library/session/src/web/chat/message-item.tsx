@@ -29,6 +29,7 @@ import { ReplyMarkdown } from "./reply-markdown";
 import { LinkedText, findPlainWebUrls } from "./linked-text";
 import {
   S,
+  attachedFileUrl,
   attachmentFileName,
   formatMessageTime,
   parseSkillsMessage,
@@ -38,6 +39,8 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import type { ChatItem, ReconnectItem } from "@prismshadow/penguin-web/internal";
 
+import { isAudioFileName } from "./audio-clips";
+import { AudioTile } from "./audio-tile";
 import { MessageFilesCard } from "./message-files-card";
 import { MemoryChangesCard } from "./memory-changes-card";
 import {
@@ -122,9 +125,15 @@ function SentAttachments({
   const imageTiles = images.map((src, i) => (
     <ImageTile key={`image-${i}`} src={src} alt={S.chat.imageAlt} size="md" />
   ));
-  const fileTiles = files.map((path, i) => (
-    <FileTile key={`file-${i}`} name={attachmentFileName(path)} />
-  ));
+  const fileTiles = files.map((path, i) => {
+    const name = attachmentFileName(path);
+    const src = isAudioFileName(name) ? attachedFileUrl(path) : null;
+    return src === null ? (
+      <FileTile key={`file-${i}`} name={name} />
+    ) : (
+      <AudioTile key={`file-${i}`} name={name} src={src} />
+    );
+  });
   return (
     <div className="flex max-w-full flex-col items-end gap-2">
       {imageTiles.length > 0 && (

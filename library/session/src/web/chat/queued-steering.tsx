@@ -57,8 +57,10 @@ function attachmentCounts(p: { images: number; audio?: number; files: number }):
   return parts.join(" · ");
 }
 
-/** One-line summary of a queued follow-up: its text, then image/file counts for what the text cannot show. */
-export function queuedSummary(p: { text: string; images: number; files: number }): string {
+/** One-line summary of a queued follow-up: its text, then what the text cannot show. */
+export function queuedSummary(
+  p: { text: string } & Parameters<typeof attachmentCounts>[0],
+): string {
   return [oneLine(p.text), attachmentCounts(p)].filter((part) => part !== "").join(" · ");
 }
 

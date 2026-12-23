@@ -5897,12 +5897,13 @@ export const zh = {
       "当前模型不支持直接查看图片：发送时图片将保存到会话临时目录，以文件路径转交（模型经 read_file 查看）",
     /** Shown while an audio file is attached on a model without audio input (PRFC-0041). */
     audioAsFileHint: "当前模型不支持音频输入。音频将作为文件交给 Agent。",
-    /** The "+" menu's record entry (PRFC-0041): its label, its description, and the description that replaces it (entry disabled) when the model cannot hear audio. */
-    uploadRecording: "上传录音",
+    /** The "+" menu's record entry (PRFC-0041), and why it is off when the model cannot hear audio. */
     recordAudio: "录音",
-    uploadFileAudioDesc: "可附加文件和 WAV、MP3 音频",
-    recordAudioDesc: "录制一段语音，发送前可以试听",
-    recordAudioUnsupported: "当前模型不支持音频输入",
+    recordAudioUnsupported: "当前模型不支持音频",
+    /** Under "Upload file" in the "+" menu, on a model that hears audio. */
+    uploadFileAudioDesc: "WAV 和 MP3 会由模型直接听取",
+    recordingFull: "录音满十分钟，已停止并附加到消息。",
+    recordingSilent: "麦克风没有收到声音。",
     /** The cancel control of a running clip recording. */
     cancelRecording: "取消录音",
     /** Toast when the browser refuses the microphone for a clip recording. */
@@ -5910,6 +5911,8 @@ export const zh = {
     /** Play / pause on an audio tile. */
     playAudio: "播放",
     pauseAudio: "暂停",
+    /** On an attached recording that cannot be played: its file was removed, or its machine is out of reach. */
+    audioUnplayable: "无法在此播放",
     infoPanel: "会话信息",
     sessionStats: "统计",
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */

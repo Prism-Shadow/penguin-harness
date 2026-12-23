@@ -70,9 +70,10 @@ export function nextReturned<M extends { id: string }>(
 export function notInTray(
   message: RecalledMessageResponse,
   tray: TraySnapshot,
-): Pick<RecalledMessageResponse, "images" | "files"> {
+): Pick<RecalledMessageResponse, "images" | "audio" | "files"> {
   return {
     images: message.images.filter((url) => !tray.images.some((image) => image.url === url)),
+    audio: (message.audio ?? []).filter((url) => !tray.audio.some((clip) => clip.url === url)),
     files: message.files.filter(
       ({ fileName, dataUrl }) =>
         !tray.files.some((file) => file.name === fileName && file.url === dataUrl),

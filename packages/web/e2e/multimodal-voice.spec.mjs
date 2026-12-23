@@ -195,12 +195,11 @@ test("Recording and file hints explain when the model cannot take audio", async 
   await seed(page);
   await page.goto(`${BASE}/chat/new`);
   await page.getByRole("button", { name: "More input options" }).click();
-  const upload = page.locator("button").filter({ hasText: /^Upload file/ });
-  const record = page.locator("button").filter({ hasText: /^Upload recording/ });
-  await expect(upload).toBeEnabled();
-  await expect(record).toBeDisabled();
-  await expect(record).toContainText("Audio not supported");
-  await expect(upload.locator("+ button")).toHaveText(await record.innerText());
+  const upload = page.getByRole("menuitem", { name: /^Upload file/ });
+  const record = page.getByRole("menuitem", { name: /^Record audio/ });
+  await expect(upload).not.toHaveAttribute("aria-disabled", "true");
+  await expect(record).toHaveAttribute("aria-disabled", "true");
+  await expect(record).toContainText("The current model does not support audio");
 
   const [picker] = await Promise.all([page.waitForEvent("filechooser"), upload.click()]);
   await picker.setFiles({ name: "sample.wav", mimeType: "audio/wav", buffer: toneWav() });
@@ -210,7 +209,7 @@ test("Recording and file hints explain when the model cannot take audio", async 
   await expect(hint).not.toBeVisible();
 });
 
-test("Upload recording previews a WAV, cancels cleanly and sends only the chosen clips", async ({
+test("A recording can be heard, cancelled and kept, and only the chosen clips are sent", async ({
   page,
 }) => {
   await microphoneSignal(page, 0.2);
@@ -229,7 +228,7 @@ test("Upload recording previews a WAV, cancels cleanly and sends only the chosen
   });
   await page.goto(`${BASE}/chat/new`);
   const more = page.getByRole("button", { name: "More input options" });
-  const record = page.locator("button").filter({ hasText: /^Upload recording/ });
+  const record = page.getByRole("menuitem", { name: /^Record audio/ });
   const send = page.getByRole("button", { name: "Send", exact: true });
   const composer = page.locator('[data-slot="composer"]');
   await composer.locator("textarea").fill("Compare these clips");
@@ -249,7 +248,7 @@ test("Upload recording previews a WAV, cancels cleanly and sends only the chosen
   await page.getByRole("button", { name: "Finish recording" }).click();
   await expect(composer.getByText(/^recording-\d{6}\.wav$/)).toBeVisible();
   await expect(composer.locator("audio")).toHaveCount(1);
-  const play = composer.getByRole("button", { name: "Play", exact: true });
+  const play = composer.getByRole("button", { name: /^Play recording-/ });
   await play.click();
   await expect
     .poll(() => composer.locator("audio").evaluate((audio) => audio.currentTime))
@@ -258,16 +257,29 @@ test("Upload recording previews a WAV, cancels cleanly and sends only the chosen
     await more.click();
     const [picker] = await Promise.all([
       page.waitForEvent("filechooser"),
-      page
-        .locator("button")
-        .filter({ hasText: /^Upload file/ })
-        .click(),
+      page.getByRole("menuitem", { name: /^Upload file/ }).click(),
     ]);
     await picker.setFiles({ name, mimeType: "audio/x-wav", buffer: toneWav() });
   };
   await upload("discard.wav");
   await composer.getByRole("button", { name: "Remove file discard.wav" }).click();
   await upload("reference.wav");
+  await expect(composer.locator("audio")).toHaveCount(2);
+  // What was said when the page is left, and when it is loaded again, stays in the box.
+  await more.click();
+  await record.click();
+  await page.getByRole("meter").first().waitFor();
+  await page.waitForTimeout(300);
+  await page.getByRole("link", { name: "Models", exact: true }).first().click();
+  await expect(composer).toHaveCount(0);
+  await page.goBack();
+  await expect(composer.locator("audio")).toHaveCount(3);
+  await page.reload();
+  await expect(composer.locator("audio")).toHaveCount(3);
+  await composer
+    .getByRole("button", { name: /^Remove file recording-/ })
+    .last()
+    .click();
   await expect(composer.locator("audio")).toHaveCount(2);
   expect(tasks).toHaveLength(0);
   await send.click();

@@ -122,6 +122,7 @@ function fakePorts() {
     unstage(uploadId) {
       unstaged.push(uploadId);
     },
+    objectUrl: (blob) => URL.createObjectURL(blob),
     revoke() {},
     async readDataUrl() {
       return "data:image/jpeg;base64,bm9ybWFsaXplZA==";

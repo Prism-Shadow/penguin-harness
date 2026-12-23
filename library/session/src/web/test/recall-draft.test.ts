@@ -84,25 +84,26 @@ describe("notInTray — what the box does not have yet", () => {
   const message = {
     text: "two files",
     images: ["data:one", "data:two"],
+    audio: ["data:audio/wav;base64,1", "data:audio/wav;base64,2"],
     files: [file(1), file(2)],
   };
-  const tray = (images: string[], files: (typeof message)["files"] = []) =>
+  const tray = (images: string[], files: (typeof message)["files"] = [], audio: string[] = []) =>
     ({
       images: images.map((url) => ({ url })),
+      audio: audio.map((url) => ({ url })),
       files: files.map(({ fileName, dataUrl }) => ({ name: fileName, url: dataUrl })),
-      audio: [],
     }) as unknown as TraySnapshot;
 
   it("is all of it for an empty tray", () => {
-    expect(notInTray(message, tray([]))).toMatchObject({
-      images: message.images,
-      files: message.files,
-    });
+    const { images, audio, files } = message;
+    expect(notInTray(message, tray([]))).toEqual({ images, audio, files });
   });
 
   it("is the rest when another message's file is there, or a part of this one's", () => {
-    expect(notInTray(message, tray(["data:other", "data:two"], [file(1)]))).toMatchObject({
+    const there = tray(["data:other", "data:two"], [file(1)], ["data:audio/wav;base64,2"]);
+    expect(notInTray(message, there)).toEqual({
       images: ["data:one"],
+      audio: ["data:audio/wav;base64,1"],
       files: [file(2)],
     });
   });
@@ -110,8 +111,11 @@ describe("notInTray — what the box does not have yet", () => {
   it("has a file that only says the same as one that is there", () => {
     const copy = { ...file(1), fileName: "copy of 1.txt" };
     expect(
-      notInTray({ ...message, files: [file(1), copy] }, tray(message.images, [file(1)])),
-    ).toEqual({ images: [], files: [copy] });
+      notInTray(
+        { ...message, audio: undefined, files: [file(1), copy] },
+        tray(message.images, [file(1)]),
+      ),
+    ).toEqual({ images: [], audio: [], files: [copy] });
   });
 });
 

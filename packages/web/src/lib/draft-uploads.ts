@@ -95,9 +95,10 @@ export function takeUpDraftUploads(user: string, project: string, tray: Attachme
   const before = uploads.get(key);
   if (before) {
     // Files alone make no draft to be parked, so those waiting there stay, beside these.
-    const { images, files } = before.tray.getSnapshot();
+    const { images, audio, files } = before.tray.getSnapshot();
     tray.bringBack([
       ...images.map((image) => ({ ...image, size: 0, type: "", upload: null })),
+      ...audio.map((clip) => ({ ...clip, kind: "file" as const, clip: true })),
       ...files.map((file) => ({ ...file, upload: null })),
     ]);
     discard(before);

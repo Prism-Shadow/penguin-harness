@@ -17,17 +17,8 @@
  * runs on the Project's text-generation model.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { XIcon } from "lucide-react";
-import {
-  PromptInputButton,
-  PromptInputMicrophoneMeter,
-  PromptInputSpeechButton,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@prismshadow/penguin-kit";
 // Non-visual helpers: the app's toasts, the shared Escape stack and the level sampler.
-import { toastError, toastInfo, useEscLayer, useMicrophoneLevels } from "@prismshadow/penguin-ui";
+import { toastError, toastInfo, useEscLayer } from "@prismshadow/penguin-ui";
 import {
   S,
   apiErrorText,
@@ -38,22 +29,10 @@ import {
 } from "@prismshadow/penguin-web/internal";
 
 import { canRecordSpeech, captureSpeech, recordingData } from "./recording";
+import { RecordButton, RecordingStrip, type Microphone } from "./recording-parts";
 import { useVoice } from "./voice-scope";
 
 type Phase = "idle" | "permission" | "recording" | "transcribing" | "polishing";
-
-/** The meter of one recording: the kit's readout fed by this stream's levels. */
-function DictationMeter({ stream, context }: { stream: MediaStream; context?: AudioContext }) {
-  const { levels, seconds, available } = useMicrophoneLevels(stream, context);
-  return (
-    <PromptInputMicrophoneMeter
-      levels={[...levels]}
-      seconds={seconds}
-      available={available}
-      className="min-w-0 px-1"
-    />
-  );
-}
 
 export function useDictation({
   insert,
@@ -65,10 +44,7 @@ export function useDictation({
   const scope = useVoice();
   const canDictate = boundToolModel(scope?.bindings, "s2t") !== undefined;
   const [phase, setPhase] = useState<Phase>("idle");
-  const [microphone, setMicrophone] = useState<{
-    stream: MediaStream;
-    context?: AudioContext;
-  } | null>(null);
+  const [microphone, setMicrophone] = useState<Microphone | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const returnFocus = useRef(false);
   const job = useRef<AbortController | null>(null);
@@ -202,49 +178,29 @@ export function useDictation({
   const recording = phase === "recording";
   const label = phase === "idle" ? S.voice.record : recording ? S.voice.finish : S.voice[phase];
   const trigger = (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <PromptInputSpeechButton
-            ref={button}
-            status={phase === "idle" ? "idle" : recording ? "recording" : "waiting"}
-            aria-label={label}
-            disabled={disabled}
-            onClick={() => {
-              if (phase === "idle") void record();
-              else finish.current?.();
-            }}
-          />
-        }
-      />
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
+    <RecordButton
+      ref={button}
+      status={phase === "idle" ? "idle" : recording ? "recording" : "waiting"}
+      label={label}
+      disabled={disabled}
+      onClick={() => {
+        if (phase === "idle") void record();
+        else finish.current?.();
+      }}
+    />
   );
   if (phase === "idle") return { trigger, strip: null, active: false };
   return {
     trigger,
     active: true,
     strip: (
-      <div role="group" aria-label={S.voice.record} className="flex min-w-0 items-center gap-1">
-        <Tooltip>
-          <TooltipTrigger
-            render={<PromptInputButton aria-label={S.voice.cancel} onClick={dismiss} />}
-          >
-            <XIcon />
-          </TooltipTrigger>
-          <TooltipContent>{S.voice.cancel}</TooltipContent>
-        </Tooltip>
-        {recording && microphone ? (
-          <DictationMeter {...microphone} />
-        ) : (
-          <span
-            role="status"
-            className="truncate whitespace-nowrap px-1 text-xs text-muted-foreground"
-          >
-            {S.voice[phase]}
-          </span>
-        )}
-      </div>
+      <RecordingStrip
+        label={S.voice.record}
+        cancelLabel={S.voice.cancel}
+        onCancel={dismiss}
+        microphone={recording ? microphone : null}
+        step={S.voice[phase]}
+      />
     ),
   };
 }

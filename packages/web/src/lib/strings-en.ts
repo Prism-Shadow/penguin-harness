@@ -5602,15 +5602,17 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "This model cannot view images directly: on send, images are saved to the session scratchpad and passed as file paths (viewed via read_file)",
     audioAsFileHint:
       "This model does not support audio input. The Agent will receive the audio as a file.",
-    uploadRecording: "Upload recording",
     recordAudio: "Record audio",
-    uploadFileAudioDesc: "Includes WAV and MP3",
-    recordAudioDesc: "Record and preview",
-    recordAudioUnsupported: "Audio not supported",
+    uploadFileAudioDesc: "The model hears WAV and MP3",
+    recordAudioUnsupported: "The current model does not support audio",
+    recordingFull: "The recording stopped at ten minutes and is attached.",
+    recordingSilent: "The microphone picked up no sound.",
     cancelRecording: "Cancel recording",
     recordDenied: "Allow microphone access in your browser or system settings to record.",
     playAudio: "Play",
     pauseAudio: "Pause",
+    /** On an attached recording that cannot be played: its file was removed, or its machine is out of reach. */
+    audioUnplayable: "Cannot be played here",
     infoPanel: "Session info",
     sessionStats: "Stats",
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */
