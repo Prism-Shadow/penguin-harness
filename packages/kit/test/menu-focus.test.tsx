@@ -4,12 +4,15 @@
  *
  * - Given a person writing in a field, when they right-click a thing, then its menu opens and the
  *   press took the focus from nobody; a press in a field of the thing itself is the field's.
+ * - A key pressed before the open menu has the focus is the menu's, and no letter in the field; a
+ *   shortcut and a word being composed are left alone.
  * - When the menu closes (an entry's key, Escape), then the field has the focus with that press,
  *   before the menu has faded out.
  * - An entry that puts the focus somewhere itself keeps it there.
  * - The rest of a held key is not typed into the field.
  * - A second menu that opens while the first still fades out keeps the focus, and its keys work.
- * - An entry of a submenu gives the focus back to the field too.
+ * - An entry of a submenu gives the focus back to the field too, and an open submenu leaves the
+ *   keys to its menu while the focus is there.
  * - A right-click on the open menu brings up no other.
  * - A menu opened through `open` stands on its first entry when a key opened it (`fromKey`), and
  *   only then.
@@ -149,6 +152,16 @@ describe.each(Object.entries(KINDS))("focus around a %s", (_name, kit) => {
     expect(by("second").dataset.done).toBe("")
   })
 
+  it("leaves the keys to the menu while its submenu is open beside it", async () => {
+    const trigger = document.querySelector<HTMLElement>('[role="menuitem"][aria-haspopup="menu"]')!
+    await React.act(async () => trigger.focus())
+    await fire(trigger, key({ key: "ArrowRight", code: "ArrowRight" }))
+    expect(document.querySelectorAll('[role="menu"][data-open]')).toHaveLength(2)
+    await React.act(async () => trigger.focus())
+    await fire(trigger, key({ key: "r", code: "KeyR" }))
+    expect(document.activeElement).toBe(by("other"))
+  })
+
   it("gives the focus back from an entry of a submenu", async () => {
     const trigger = document.querySelector<HTMLElement>('[role="menuitem"][aria-haspopup="menu"]')!
     await React.act(async () => trigger.focus())
@@ -173,6 +186,64 @@ describe.each(Object.entries(KINDS))("focus around a %s", (_name, kit) => {
     const event = mouse("contextmenu", 2)
     await fire(menu()!, event)
     expect(event.defaultPrevented).toBe(true)
+  })
+})
+
+describe.each(Object.entries(KINDS))("a %s that has no focus yet", (_name, kit) => {
+  const copy = vi.fn()
+  beforeEach(async () => {
+    copy.mockClear()
+    // The focus comes with a frame, and that frame is late.
+    vi.stubGlobal("requestAnimationFrame", () => 0)
+    const root = createRoot(document.body.appendChild(document.createElement("div")))
+    cleanup = async () => {
+      vi.unstubAllGlobals()
+      await React.act(async () => root.unmount())
+    }
+    await React.act(async () =>
+      root.render(
+        <>
+          <textarea id="message" />
+          <kit.Root>
+            <kit.Trigger render={<div id="thing" />}>Tides</kit.Trigger>
+            <kit.Content>
+              <kit.Item hotkey="c" onClick={copy}>
+                Copy
+              </kit.Item>
+            </kit.Content>
+          </kit.Root>
+        </>
+      )
+    )
+    by("message").focus()
+    await fire(by("thing"), mouse(kit.open.type, kit.open.button))
+    expect(menu()).not.toBeNull()
+    expect(document.activeElement).toBe(by("message"))
+  })
+
+  it("takes the key of its entry", async () => {
+    const press = key({ key: "c", code: "KeyC" })
+    await fire(by("message"), press)
+    expect(press.defaultPrevented).toBe(true)
+    expect(copy).toHaveBeenCalledOnce()
+    expect(document.activeElement).toBe(by("message"))
+  })
+
+  it("runs nothing for the rest of a held key", async () => {
+    const press = key({ key: "c", code: "KeyC", repeat: true })
+    await fire(by("message"), press)
+    expect(press.defaultPrevented).toBe(true)
+    expect(copy).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["a shortcut", { key: "c", code: "KeyC", metaKey: true }],
+    ["a word being composed", { key: "c", code: "KeyC", isComposing: true }],
+  ])("leaves %s to the field", async (_what, init) => {
+    const press = key(init)
+    await fire(by("message"), press)
+    expect(press.defaultPrevented).toBe(false)
+    expect(copy).not.toHaveBeenCalled()
   })
 })
 
