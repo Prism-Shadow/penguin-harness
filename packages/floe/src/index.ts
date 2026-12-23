@@ -8,6 +8,7 @@ export { FLOE_NAMES, isFloeName } from "./catalog.js";
 export { checkFloe, formatIssues, type FloeReport } from "./check.js";
 export { evaluate, type Evaluated } from "./evaluate.js";
 export {
+  betterOnly,
   evolutionCheckResult,
   evolutionSentence,
   evolutionTotal,
