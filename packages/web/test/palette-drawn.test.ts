@@ -78,7 +78,7 @@ describe("a view that takes another's place", () => {
     expect(names(next).slice(3)).toEqual(["a3", "a4", "a5", "a6", "a7", "a8"]);
     const seen = [...placedAt(next).values()].filter((p) => p.top !== ASIDE);
     seen.slice(1).forEach((p, i) => {
-      expect(p.top).toBeGreaterThanOrEqual(seen[i]!.top + heightOf(seen[i]!.entry));
+      expect(p.top).toBeGreaterThanOrEqual(seen[i]!.top + heightOf(seen[i]!.view, seen[i]!.entry));
     });
     const away = followed(start(rows("a", 9)), view("b", rows("b", 9)), "there", 0, ROOM);
     expect(names(away)).toEqual([]);

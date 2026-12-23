@@ -215,6 +215,8 @@ export function WorkbenchModelPicker({
       value={request.current ?? catalog.defaultModel ?? null}
       models={catalog.models}
       {...(catalog.defaultModel ? { defaultModel: catalog.defaultModel } : {})}
+      // A workbench waits for the answer with its own work open.
+      stay
       onClose={() => finish(null)}
       onPick={(model) => finish(choiceOf(model))}
     />

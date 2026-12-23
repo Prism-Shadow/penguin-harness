@@ -140,6 +140,8 @@ export interface PluginsRouteDeps {
   refuseSystemAgentInstall: (projectId: string, agentId: string) => Promise<void>;
   /** Hot-updates `$PENGUIN_HOME/docs` when agent plugins change; absent in standalone route tests. */
   docsSync?: { sync(): Promise<unknown> };
+  /** Tells the open tabs that what the Agent has installed changed; absent in standalone route tests. */
+  installsChanged?: (projectId: string, agentId: string) => void;
 }
 import { errorBody, HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
@@ -331,6 +333,7 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
         ? await deps.modules.ensure(projectId, names, actor, "install", agentId)
         : [];
     void deps.docsSync?.sync().catch(() => {});
+    deps.installsChanged?.(projectId, agentId);
     const [skills, hooks, servers, workbenches] = await Promise.all([
       listInstalledSkills(root, projectId, agentId),
       listInstalledHooks(root, projectId, agentId),
@@ -415,6 +418,7 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     // without the plugin's hooks, servers and Skills.
     deps.manager.invalidateAgentRuntimes(projectId, agentId);
     void deps.docsSync?.sync().catch(() => {});
+    deps.installsChanged?.(projectId, agentId);
     return c.json(result satisfies PluginUninstallResponse);
   });
 
@@ -446,6 +450,7 @@ export function agentMcpServersRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     // Like an install: a conversation that is running is rebuilt on its next idle access.
     deps.manager.invalidateAgentRuntimes(projectId, agentId);
     void deps.docsSync?.sync().catch(() => {});
+    deps.installsChanged?.(projectId, agentId);
     return c.body(null, 204);
   });
 

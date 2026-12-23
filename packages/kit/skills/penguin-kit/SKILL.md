@@ -171,7 +171,7 @@ These are deliberate. A prop you pass always wins over the kit's default.
 
 The full design language is [references/design.md](references/design.md). The rules an agent breaks most:
 
-- **Semantic color tokens only**: `bg-primary`, `text-muted-foreground`, `border-border`, `bg-chart-1`. Never palette utilities (`bg-blue-500`), hex or `rgb()`. Chart series take `var(--chart-1)` … `var(--chart-5)`.
+- **Semantic color tokens only**: `bg-primary`, `text-muted-foreground`, `border-border`, `bg-chart-1`. Never palette utilities (`bg-blue-500`), hex or `rgb()`. A chart of one measure takes `var(--chart-1)`; named series and the parts of a whole take `var(--kind-1)` … `var(--kind-7)`, never steps of the ramp.
 - **One primary action per view.** Primary is ink (`variant="default"`); the rest are `outline`, `secondary` or `ghost`.
 - **Gold (`brand`) is a mark, never a fill**: the brand mark, the active marker and "live" state. Never gold text on white, never a large gold area.
 - **Status colors** (`success`, `warning`, `destructive`, `info`) sit on an icon, a small badge or a thin bar, never a large tinted panel (an `Alert` keeps the card surface; only its icon takes the hue).

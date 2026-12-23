@@ -253,7 +253,6 @@ export function draftWorld(
         ],
       });
     }
-    if (path === `${project}/agents/${AGENT_ID}/skills`) return json({ skills: [] });
     if (options.plugins !== undefined && path === "/api/plugins") {
       return json({ groups: [{ id: "other", title: "Other", plugins: options.plugins.library }] });
     }

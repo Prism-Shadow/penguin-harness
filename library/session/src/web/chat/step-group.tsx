@@ -33,7 +33,7 @@ import {
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
 
 import { toolRowDetails } from "./tool-call-card";
-import { toolActivity } from "./tool-activity";
+import { toolActivity, toolAwaitsReader } from "./tool-activity";
 import type { StreamRenderContext } from "./message-stream";
 import { summarizeWork, undoneWork } from "./work-summary";
 
@@ -70,7 +70,11 @@ function stepSummary(
     };
   }
   if (item.kind === "tool_call") {
-    const { state, stateLabel } = toolActivity(item, stepNeedsAction(item, ctx));
+    const { state, stateLabel } = toolActivity(
+      item,
+      stepNeedsAction(item, ctx),
+      toolAwaitsReader(item, ctx),
+    );
     const { description, target } = toolRowDetails(
       item.name,
       item.argumentsText,
@@ -150,7 +154,8 @@ export function SessionStepGroup({
       key: item.id,
       summary: () => stepSummary(item, ctx, toolAliases),
       active: stepActive(item, ctx) || stepNeedsAction(item, ctx),
-      needsAction: stepNeedsAction(item, ctx),
+      needsAction:
+        stepNeedsAction(item, ctx) || (item.kind === "tool_call" && toolAwaitsReader(item, ctx)),
       oneLine: item.kind === "thinking" || item.kind === "tool_call",
       content: () => renderStep(item),
     })),

@@ -86,7 +86,10 @@ export interface ActivityStepNavigation {
 
 export interface ActivityGroupProps {
   kind: ActivityKind;
-  /** Running while it may still change (the caller decides), then done, failed, stopped or denied. */
+  /**
+   * Running while it may still change (the caller decides), waiting while it stands still for the
+   * person's answer, then done, failed, stopped or denied.
+   */
   state: RunState;
   /** A step is in flight right now: the clock ticks. Defaults to `state === "running"`. */
   stepRunning?: boolean;
@@ -124,10 +127,10 @@ export interface ActivityGroupProps {
   actions?: ReactNode;
 }
 
-/** The run state as the head's `data-state` hook reads it: running, done or error. */
-function hookState(state: RunState): "running" | "done" | "error" {
+/** The run state as the head's `data-state` hook reads it: running, waiting, done or error. */
+function hookState(state: RunState): "running" | "waiting" | "done" | "error" {
   if (state === "failed") return "error";
-  return state === "running" || state === "waiting" ? "running" : "done";
+  return state === "running" || state === "waiting" ? state : "done";
 }
 
 /**
@@ -217,23 +220,29 @@ export function ActivityGroup({
   // before it painted (the body would seem to vanish). Until then the line keeps its running
   // look and the body stays open; then the line settles and the body folds, together. The hold
   // also lets a body that was still opening finish first.
-  const propRunning = stateProp === "running";
+  const propRunning = stateProp === "running" || stateProp === "waiting";
   const propInFlight = stepRunningProp ?? propRunning;
   const [settling, setSettling] = useState({
     running: propRunning,
     hold: false,
     title: titleProp,
+    state: stateProp,
     inFlight: propInFlight,
   });
   if (settling.running !== propRunning)
     setSettling({ ...settling, running: propRunning, hold: settling.running && !propRunning });
-  else if (!settling.hold && (settling.title !== titleProp || settling.inFlight !== propInFlight))
-    setSettling({ ...settling, title: titleProp, inFlight: propInFlight });
+  else if (
+    !settling.hold &&
+    (settling.title !== titleProp ||
+      settling.state !== stateProp ||
+      settling.inFlight !== propInFlight)
+  )
+    setSettling({ ...settling, title: titleProp, state: stateProp, inFlight: propInFlight });
   const holdOpen = settling.hold;
-  const state: RunState = holdOpen ? "running" : stateProp;
+  const state: RunState = holdOpen ? settling.state : stateProp;
   const title = holdOpen ? settling.title : titleProp;
   const terminal = holdOpen ? undefined : terminalProp;
-  const running = state === "running";
+  const running = state === "running" || state === "waiting";
   const inFlight = holdOpen ? settling.inFlight : propInFlight;
   const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -282,12 +291,19 @@ export function ActivityGroup({
 
   const compact = displayMode === "compact";
   const finding = !!stepNavigation?.revealAll;
+  const asking = rows?.findLast((row) => row.needsAction);
   const currentRow =
     compact && running && !terminal && !finding
-      ? (rows?.findLast((row) => row.active) ?? rows?.at(-1))
+      ? (asking ?? rows?.findLast((row) => row.active) ?? rows?.at(-1))
       : undefined;
   const rawSummary = currentRow?.summary;
-  const stepSummary = typeof rawSummary === "function" ? rawSummary() : rawSummary;
+  let stepSummary = typeof rawSummary === "function" ? rawSummary() : rawSummary;
+  // While the run waits the line keeps the step that asked last, also from an answer to the next
+  // question: the step that runs in between would flash by.
+  const asked = useRef<ActivityStepSummary>(undefined);
+  if (state !== "waiting" || currentRow === undefined) asked.current = undefined;
+  else if (asking) asked.current = stepSummary;
+  else stepSummary = asked.current ?? stepSummary;
   const summary: ActivityStepSummary = terminal ?? stepSummary ?? { label: title, state };
   const shown =
     expandable &&
@@ -343,7 +359,7 @@ export function ActivityGroup({
   // as a short dip of the words instead, since a gradient cannot transition and the same words
   // should not blink. The shimmer starting is its own motion.
   const titleRef = useRef<HTMLSpanElement>(null);
-  const lineRunning = inFlight && !terminal;
+  const lineRunning = inFlight && !terminal && state !== "waiting";
   const [titleSwap, setTitleSwap] = useState({
     label: summary.label,
     running: lineRunning,

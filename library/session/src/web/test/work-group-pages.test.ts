@@ -1,18 +1,33 @@
 // @vitest-environment jsdom
 /** The public Session stream drives all three display modes, including live updates and history. */
 import { act, createElement as h } from "react";
-import { toolCall } from "@prismshadow/amsp";
+import { MemoryRouter } from "react-router";
+import {
+  abortEvent,
+  requestBegin,
+  requestEnd,
+  toolCall,
+  userText,
+  type AmspRecord,
+} from "@prismshadow/amsp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ThemeProvider,
   FindRevealContext,
+  LocaleProvider,
   approvalKey,
+  createStreamModel,
+  finalizeHistory,
+  pushMessages,
   type ChatItem,
   type ToolCallItem,
   S,
 } from "@prismshadow/penguin-web/internal";
 import { SessionWorkGroup } from "@prismshadow/penguin-library-session/web/chat/work-group";
-import type { StreamRenderContext } from "@prismshadow/penguin-library-session/web/chat/message-stream";
+import {
+  MessageStream,
+  type StreamRenderContext,
+} from "@prismshadow/penguin-library-session/web/chat/message-stream";
 import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 import {
   button,
@@ -108,6 +123,181 @@ describe("work display modes", () => {
       group([previous, active], { ...context, pendingApprovals: waitingOn([active]) }),
     );
     expect(elapsed()).toBe("400ms");
+  });
+
+  it("says that it waits, and holds still, while a step or its subagent asks for an approval", async () => {
+    const asked = { ...call(2), callStartedAtMs: Date.now(), output: "", outputComplete: false };
+    const line = () => header().querySelector("[data-slot=trace-line]")!;
+    const title = () => header().querySelector("[data-slot=trace-title]")!.textContent;
+    const view = await mount(group([call(1), asked]));
+    expect(title()).toBe(S.chat.workRunning);
+    expect(line().getAttribute("data-status")).toBe("running");
+
+    await view.rerender(
+      group([call(1), asked], { ...context, pendingApprovals: waitingOn([asked]) }),
+    );
+    expect(title()).toBe(S.chat.runWaiting);
+    expect(header().getAttribute("data-state")).toBe("waiting");
+    expect(line().hasAttribute("data-status")).toBe(false);
+    expect(document.querySelector(".animate-spin")).toBeNull();
+    expect(header().getAttribute("aria-expanded")).toBe("true");
+
+    const spawned = { ...asked, name: "run_subagent", subagentSessionId: "child" };
+    const below = new Map([
+      [approvalKey(["child", "grandchild"], "deep"), waitingOn([asked]).values().next().value!],
+    ]);
+    await view.rerender(group([call(1), spawned], { ...context, pendingApprovals: below }));
+    expect(title()).toBe(S.chat.runWaiting);
+    expect(document.querySelector(".animate-spin")).toBeNull();
+    // Another conversation's approval, or none, leaves it running.
+    await view.rerender(group([call(1), spawned]));
+    await waitForMotion(() => title() !== S.chat.runWaiting);
+    expect(title()).toBe(S.chat.workRunning);
+    expect(document.querySelector(".animate-spin")).not.toBeNull();
+  });
+
+  /** What the line says from here on, each change once: its title, and "turns" while its mark does. */
+  function sayings() {
+    const said: string[] = [];
+    const read = () => {
+      if (!header()) return;
+      const title = header().querySelector("[data-slot=trace-title]")?.textContent;
+      const now = `${title}${header().querySelector(".animate-spin") ? ", turns" : ""}`;
+      if (said.at(-1) !== now) said.push(now);
+    };
+    read();
+    const all = { attributes: true, childList: true, characterData: true, subtree: true };
+    new MutationObserver(read).observe(document.body, all);
+    return said;
+  }
+
+  it("goes on saying that it waits when one answer is followed by the next question", async () => {
+    const asked = [call(1), call(2)].map((item) => ({
+      ...item,
+      output: "",
+      outputComplete: false,
+    }));
+    const [first, second] = asked as [ToolCallItem, ToolCallItem];
+    const asks = (calls: ToolCallItem[]) => ({ ...context, pendingApprovals: waitingOn(calls) });
+    const view = await mount(group([first], asks([first])));
+    const said = sayings();
+    // Answered, and the next step asks a moment later.
+    await view.rerender(group([first, second], asks([])));
+    await view.rerender(group([first, second], asks([second])));
+    expect(said).toEqual([S.chat.runWaiting]);
+    // Answered, and nothing asks: it runs.
+    await view.rerender(group([first, second], asks([])));
+    await waitForMotion(() => said.length > 1);
+    expect(said).toEqual([S.chat.runWaiting, `${S.chat.workRunning}, turns`]);
+  });
+
+  it("keeps the step that asked in the compact line until the next one asks or the run goes on", async () => {
+    mode("compact");
+    const spawned = (id: number): ToolCallItem => ({
+      ...call(id),
+      name: "run_subagent",
+      argumentsText: JSON.stringify({ description: `Subagent ${id}` }),
+      subagentSessionId: `child-${id}`,
+      output: "",
+      outputComplete: false,
+    });
+    const steps = [spawned(1), spawned(2)];
+    const approval = waitingOn([call(1)])
+      .values()
+      .next().value!;
+    const asks = (...ids: number[]) => ({
+      ...context,
+      pendingApprovals: new Map(ids.map((id) => [approvalKey([`child-${id}`], "deep"), approval])),
+    });
+    /** What the line says and whether its mark turns, each change once. */
+    const said: string[] = [];
+    const read = () => {
+      if (!header()) return;
+      const who = /Subagent \d/.exec(header().textContent ?? "")?.[0];
+      const now = `${who}${header().querySelector(".animate-spin") ? ", turns" : ""}`;
+      if (said.at(-1) !== now) said.push(now);
+    };
+    const view = await mount(group(steps, asks(1)));
+    read();
+    const all = { attributes: true, childList: true, characterData: true, subtree: true };
+    new MutationObserver(read).observe(document.body, all);
+    // Answered, and the first asks again a moment later.
+    await view.rerender(group(steps, asks()));
+    await view.rerender(group(steps, asks(1)));
+    expect(said).toEqual(["Subagent 1"]);
+    // Answered, and the second asks.
+    await view.rerender(group(steps, asks()));
+    await view.rerender(group(steps, asks(2)));
+    expect(said).toEqual(["Subagent 1", "Subagent 2"]);
+    // Answered, and nothing asks: it runs.
+    await view.rerender(group(steps, asks()));
+    await waitForMotion(() => said.length > 2);
+    expect(said).toEqual(["Subagent 1", "Subagent 2", "Subagent 2, turns"]);
+  });
+
+  it("goes from waiting to stopped without running in between", async () => {
+    const asked = { ...call(2), output: "", outputComplete: false };
+    const view = await mount(
+      group([call(1), asked], { ...context, pendingApprovals: waitingOn([asked]) }),
+    );
+    const said = sayings();
+    await view.rerender(
+      group([call(1), { ...asked, workOutcome: { state: "stopped" } }], {
+        ...context,
+        taskRunning: false,
+      }),
+    );
+    await waitForMotion(() => said.length > 1);
+    expect(said).toEqual([S.chat.runWaiting, S.chat.workStopped]);
+  });
+
+  it.each([
+    [abortEvent("user_abort"), "workStopped"],
+    [requestEnd("fatal"), "workFailed"],
+  ] as const)(
+    "names how a run was cut short with the line that ends it, not when it is idle",
+    async (end, how) => {
+      const model = createStreamModel();
+      let version = 0;
+      const stream = (ctx: StreamRenderContext, ...records: AmspRecord[]) => {
+        pushMessages(model, records);
+        version += 1;
+        const page = h(MessageStream, { items: model.items, version, ctx });
+        return h(LocaleProvider, null, h(ThemeProvider, null, h(MemoryRouter, null, page)));
+      };
+      const { name, argumentsText, toolCallId } = call(1);
+      const asked = toolCall({ name, arguments: argumentsText, toolCallId });
+      const waits = { ...context, pendingApprovals: waitingOn([call(1)]) };
+      const begun = [userText("go"), requestBegin(), asked, requestEnd("completed")];
+      const view = await mount(stream(waits, ...begun));
+      const said = sayings();
+      await view.rerender(stream(context, end));
+      await waitForMotion(() => said.length > 1);
+      expect(said).toEqual([S.chat.runWaiting, S.chat[how]]);
+      // Closes the Task, as the idle does.
+      finalizeHistory(model);
+      await view.rerender(stream({ ...context, taskRunning: false }));
+      expect(said).toEqual([S.chat.runWaiting, S.chat[how]]);
+    },
+  );
+
+  it("shows the subagent that asks in the compact line, not the one that runs after it", async () => {
+    mode("compact");
+    const spawned = (id: number): ToolCallItem => ({
+      ...call(id),
+      name: "run_subagent",
+      argumentsText: JSON.stringify({ description: `Subagent ${id}` }),
+      subagentSessionId: `child-${id}`,
+      output: "",
+      outputComplete: false,
+    });
+    const approval = waitingOn([call(1)])
+      .values()
+      .next().value!;
+    const pendingApprovals = new Map([[approvalKey(["child-1"], "deep"), approval]]);
+    await mount(group([spawned(1), spawned(2)], { ...context, pendingApprovals }));
+    expect(header().textContent).toContain("Subagent 1");
+    expect(header().querySelector(".animate-spin")).toBeNull();
   });
 
   it("keeps an incomplete history record from restarting the group clock on a new turn", async () => {
