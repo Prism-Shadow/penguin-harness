@@ -115,6 +115,7 @@ export * from "./lib/workbench-tabs";
 export * from "./state/auth";
 export * from "./state/locale";
 export * from "./state/machines";
+export { useReadAgainOnReturn } from "./state/machines-return";
 export * from "./state/project";
 export * from "./state/theme";
 export * from "./state/use-tool-bindings";
@@ -239,11 +240,13 @@ export {
   forgetDraftUploads,
   hasDraftUploads,
   parkDraftUploads,
+  passOnDraftUploads,
 } from "./lib/draft-uploads";
 export type { DraftUploads } from "./lib/draft-uploads";
 export {
   AttachmentTray,
   forgetKeptFiles,
+  forgetSentFiles,
   keepFiles,
   sessionFilesDraft,
 } from "./lib/attachment-tray";
@@ -327,6 +330,8 @@ export {
   presetsOf,
   readOnlyApprovalGuidance,
   sandboxSwitchOff,
+  shownPermission,
+  withPick,
 } from "./lib/permission-level";
 export type {
   PermissionLevel,

@@ -40,7 +40,7 @@ import { collectVaultRefs, resolveMCPServer } from "../environment/mcp/config.js
 import type { HookCommand, QuickStart } from "./library.js";
 import { libraryContributions } from "./contributions.js";
 import { dirKey, fileStamp } from "./dir-stamp.js";
-import { isAbsent, keptReadSteps } from "./kept-read.js";
+import { keptReadSteps, noteUnread } from "./kept-read.js";
 import type { KeptRead } from "./kept-read.js";
 import { SharedRuns, atOnce, inSlices } from "./steps.js";
 import { isLibraryPackage, shipsServerModules } from "./kinds.js";
@@ -229,20 +229,19 @@ const readRootSteps = (name: string, root: LibraryRoot): Generator<void, Library
     keyOf(name, root),
     root.dir,
     () => enteredDirs(root.dir),
-    (unsure) => readRootFresh(name, root, unsure),
+    () => readRootFresh(name, root),
   );
 
 const readRoot = (name: string, root: LibraryRoot): LibraryPlugin | null =>
   atOnce(readRootSteps(name, root));
 
-function readRootFresh(name: string, root: LibraryRoot, unsure: () => void): LibraryPlugin | null {
+function readRootFresh(name: string, root: LibraryRoot): LibraryPlugin | null {
   let plugin: LibraryPlugin;
   try {
     plugin = readPluginDir(name, root);
   } catch (err) {
     if (!root.installed) throw err;
-    // A file call that failed, not what the package's files say: it may go through the next time.
-    if ((err as NodeJS.ErrnoException).syscall !== undefined && !isAbsent(err)) unsure();
+    noteUnread(err);
     warnOnce(
       `[plugins] ${root.packageName} is installed but not listed: ${err instanceof Error ? err.message : String(err)}`,
     );
@@ -308,7 +307,8 @@ function readDirFiles(
 function isDirectory(dir: string): boolean {
   try {
     return fs.lstatSync(dir).isDirectory();
-  } catch {
+  } catch (err) {
+    noteUnread(err);
     return false;
   }
 }
@@ -446,6 +446,7 @@ function readWorkbenches(
         throw new Error("package.json must declare penguin.modules");
       workbenches.push({ name, version, files, ...(Object.keys(assets).length ? { assets } : {}) });
     } catch (error) {
+      noteUnread(error);
       warnings.push(`${rel}: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
@@ -608,7 +609,8 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
         )
           return {};
         return { docsDir: realCandidate };
-      } catch {
+      } catch (err) {
+        noteUnread(err);
         return {};
       }
     })(),
