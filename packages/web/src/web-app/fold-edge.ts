@@ -59,6 +59,17 @@ export interface Path {
   pseudoElement?: string;
 }
 
+/** How long an edge takes, and its curve. Kept, because asking works out the page's style anew. */
+const timings = new WeakMap<Animation, Pick<EffectTiming, "duration" | "easing">>();
+function timingOf(animation: Animation) {
+  let timing = timings.get(animation);
+  if (timing === undefined) {
+    const { duration, easing } = animation.effect!.getTiming();
+    timings.set(animation, (timing = { duration, easing }));
+  }
+  return timing;
+}
+
 /** Runs a part along with the edge, on the edge's own curve and clock. */
 export function run(
   el: Element,
@@ -66,7 +77,7 @@ export function run(
   edge: Edge,
 ): Animation {
   const { from, to, animation } = edge;
-  const { duration, easing } = animation.effect!.getTiming();
+  const { duration, easing } = timingOf(animation);
   const way = (fold: number) => (fold - from) / (to - from);
   // Two keyframes in one place, as it is drawn just before and just after: no frame falls between.
   const after = Math.sign(to - from) * 1e-6;
