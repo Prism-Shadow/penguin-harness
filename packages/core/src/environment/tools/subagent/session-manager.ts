@@ -206,7 +206,21 @@ export class SubagentSessionManager {
    * object nobody holds any more.
    */
   hasRunning(): boolean {
-    return this.resuming.size > 0 || this.registry.list().some(({ task }) => task.running);
+    return (
+      this.resuming.size > 0 ||
+      this.hostedRounds.size > 0 ||
+      this.registry.list().some(({ task }) => task.running)
+    );
+  }
+
+  /**
+   * Counts a round on another runtime as running until `reported`, which settles once its end
+   * has been handed on: this runtime has to be there to take the report.
+   */
+  awaitHostedRound(reported: Promise<void>): void {
+    this.hostedRounds.add(reported);
+    const done = (): void => void this.hostedRounds.delete(reported);
+    reported.then(done, done);
   }
 
   /**
@@ -272,6 +286,8 @@ export class SubagentSessionManager {
   }
 
   resolveHistorical?: SubagentResolver;
+  /** Rounds this Session started on another runtime and has not been told the end of (awaitHostedRound). */
+  private readonly hostedRounds = new Set<Promise<void>>();
   private readonly resuming = new Map<
     string,
     { job: Promise<ManagedSubagentSession | null>; callers: Set<AbortSignal | undefined> }

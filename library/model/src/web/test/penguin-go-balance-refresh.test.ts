@@ -25,7 +25,13 @@ import {
   noteLocalShown,
 } from "@prismshadow/penguin-web/internal";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
-import { click, mount, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
+import {
+  click,
+  entryWords,
+  mount,
+  unmountAll,
+  waitFor,
+} from "@prismshadow/penguin-web/test-helpers/dom";
 
 describe("Penguin Go balance refresh", () => {
   beforeEach(() => {
@@ -101,7 +107,7 @@ describe("Penguin Go balance refresh", () => {
     /** The open balance menu's row that reads `label`. */
     const row = (label: string) =>
       [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-        (item) => item.textContent?.trim() === label,
+        (item) => entryWords(item) === label,
       )!;
     await openMenu();
     await click(row(en.models.balanceRefresh));

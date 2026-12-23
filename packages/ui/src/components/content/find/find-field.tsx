@@ -117,7 +117,7 @@ export function FindField({
         aria-label={labels.placeholder}
         autoComplete="off"
         spellCheck={false}
-        className="min-w-0 flex-1 bg-transparent px-1 text-sm text-fg outline-none placeholder:text-fg-subtle"
+        className="min-w-0 flex-1 rounded-sm bg-transparent px-1 text-sm text-fg outline-none placeholder:text-fg-subtle focus-visible:[outline:var(--ui-focus-ring)] focus-visible:[outline-offset:-2px]"
       />
       <span aria-live="polite" className="shrink-0 px-1 text-xs tabular-nums text-fg-muted">
         {counter}

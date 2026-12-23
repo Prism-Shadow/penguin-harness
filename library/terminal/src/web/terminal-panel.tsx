@@ -28,6 +28,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { PlusIcon, SquareTerminalIcon } from "lucide-react";
 import {
   Button,
+  ContextMenuTrigger,
   DockActions,
   DockSubBar,
   DockTab,
@@ -46,7 +47,14 @@ import {
   TooltipTrigger,
   Truncate,
 } from "@prismshadow/penguin-kit";
-import { S, machineForTerminal, usePageArrival } from "@prismshadow/penguin-web/internal";
+import {
+  RowContextMenu,
+  S,
+  TAB_MENU_MARK,
+  copyAndSay,
+  machineForTerminal,
+  usePageArrival,
+} from "@prismshadow/penguin-web/internal";
 import {
   createShell,
   dockVersion,
@@ -66,6 +74,7 @@ import {
 import type { SessionWorkbenchScope } from "@prismshadow/penguin-web-plugin";
 import { useTerminalChrome } from "./terminal-appearance";
 import { KillShellDialog } from "./terminal-kill-dialog";
+import { terminalTabMenu } from "./terminal-menu";
 import {
   displayTitle,
   killTerminal,
@@ -247,6 +256,7 @@ export function TerminalPanel({
       ? `${shellLabel(info, index + 1)} (${S.terminal.status.exited})`
       : shellLabel(info, index + 1),
     title: `${info.name} — ${info.cwd}`,
+    cwd: info.cwd,
   }));
   const askKill = (id: string): void => {
     if (ended.some((shell) => shell.id === id)) return dismissEndedTerminal(id);
@@ -293,6 +303,7 @@ export function TerminalPanel({
       data-testid="terminal-panel"
       value={shown}
       onValueChange={(id: string) => selectTerminal(id, scope)}
+      // ui-allow page-background: a terminal is read on its own light or dark, not on a picture
       className={`h-full min-h-0 bg-background text-foreground ${chrome.root.className}`}
       style={chrome.root.style}
     >
@@ -300,27 +311,44 @@ export function TerminalPanel({
         <DockSubBar size="sm">
           <DockTabList aria-label={S.terminal.tabsLabel}>
             {items.map((item) => (
-              <Tooltip key={item.key}>
-                {/* The tooltip says what the tab's name cannot: the shell and its folder. */}
-                <TooltipTrigger
-                  render={
-                    <DockTab
-                      value={item.key}
-                      data-testid="terminal-tab"
-                      data-tab-id={item.key}
-                      data-active={item.key === shown}
-                      onClose={() => askKill(item.key)}
-                      // Named for its shell, as upstream's strip names it ("Close this
-                      // terminal: 1: zsh"); the kit shows the same words as its title.
-                      closeLabel={`${S.terminal.killShell}: ${item.label}`}
-                    />
-                  }
-                >
-                  <SquareTerminalIcon />
-                  <span className="min-w-0 truncate">{item.label}</span>
-                </TooltipTrigger>
-                <TooltipContent>{item.title}</TooltipContent>
-              </Tooltip>
+              <RowContextMenu
+                key={item.key}
+                getItems={() =>
+                  terminalTabMenu({
+                    onNew: () => void createShell(scope),
+                    onCopyPath: () => void copyAndSay(item.cwd),
+                    onClose: () => askKill(item.key),
+                  })
+                }
+              >
+                <Tooltip>
+                  {/* The tooltip says what the tab's name cannot: the shell and its folder. */}
+                  <TooltipTrigger
+                    render={
+                      <ContextMenuTrigger
+                        render={
+                          <DockTab
+                            value={item.key}
+                            data-slot="dock-tab-trigger"
+                            data-testid="terminal-tab"
+                            data-tab-id={item.key}
+                            data-active={item.key === shown}
+                            onClose={() => askKill(item.key)}
+                            // Named for its shell, as upstream's strip names it ("Close this
+                            // terminal: 1: zsh"); the kit shows the same words as its title.
+                            closeLabel={`${S.terminal.killShell}: ${item.label}`}
+                            className={TAB_MENU_MARK}
+                          />
+                        }
+                      />
+                    }
+                  >
+                    <SquareTerminalIcon />
+                    <span className="min-w-0 truncate">{item.label}</span>
+                  </TooltipTrigger>
+                  <TooltipContent>{item.title}</TooltipContent>
+                </Tooltip>
+              </RowContextMenu>
             ))}
           </DockTabList>
           <LinkDown key={shown} id={shown} />

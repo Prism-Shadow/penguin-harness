@@ -208,13 +208,17 @@ describe("one conversation for another", () => {
     const inert = (id: string) => slot(id).hasAttribute("inert");
     await mount("/chat/a");
     slot("chat:a").querySelector("textarea")!.focus();
+    getSelection()!.selectAllChildren(slot("chat:a"));
     loaded = false;
     await visit("/chat/b");
     expect(document.activeElement).toBe(document.body);
     expect([inert("chat:a"), inert("chat:b")]).toEqual([false, false]);
+    expect(getSelection()!.rangeCount).toBe(1);
     load();
     await frame();
     expect([inert("chat:a"), inert("chat:b")]).toEqual([true, false]);
+    // A caret left in it would have the browser lay the hidden page out to find it.
+    expect(getSelection()!.rangeCount).toBe(0);
     // Gone back to while it stands, it is a page like any other.
     loaded = false;
     await visit("/chat/c");
