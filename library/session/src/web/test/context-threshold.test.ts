@@ -5,6 +5,8 @@
  * - Given the threshold's row, when the arrow keys open its menu and pick another size, the
  *   confirmation opens on that size, and nothing is written before Save.
  * - Given "Other…", the confirmation opens on the size in force, to be edited.
+ * - Given the size already in force, a pick asks nothing.
+ * - Given an answer that fails, the bar above the row stays, so the row does not move.
  * - Given an Agent that never compacts, or a box with no Agent to write to, the row is text.
  */
 import { act, createElement as h, type ComponentProps } from "react";
@@ -18,9 +20,9 @@ import {
   field,
   mount,
   unmountAll,
-  waitFor,
+  waitForMotion,
 } from "@prismshadow/penguin-web/test-helpers/dom";
-import { json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 const IN_FORCE = 256_000;
@@ -53,11 +55,18 @@ beforeEach(() => {
 });
 afterEach(async () => {
   await unmountAll();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
+/** By the clock and not by rounds: the first open of a cold page is slow on a busy machine. */
+const reached = (ready: () => boolean) => waitForMotion(ready, 10_000);
+
 /** The gauge with its panel open and the figures in it. */
-async function openPanel(over: Partial<ComponentProps<typeof ContextGauge>> = {}) {
+async function openPanel(
+  over: Partial<ComponentProps<typeof ContextGauge>> = {},
+  shows = S.chat.contextFree,
+) {
   const change = vi.fn(async (_tokens: number) => {});
   const props: ComponentProps<typeof ContextGauge> = {
     now: 39_000,
@@ -70,7 +79,7 @@ async function openPanel(over: Partial<ComponentProps<typeof ContextGauge>> = {}
   };
   await mount(h(LocaleProvider, null, h(ContextGauge, props)));
   await click(document.querySelector("[data-slot=context-ring]")!.closest("button")!);
-  await waitFor(() => document.body.textContent!.includes(S.chat.contextFree));
+  await reached(() => document.body.textContent!.includes(shows));
   return change;
 }
 
@@ -87,7 +96,7 @@ const limit = () => button(`${S.chat.contextThreshold} ${humanizeTokens(IN_FORCE
 async function openMenu() {
   await act(async () => limit().focus());
   await press("ArrowDown");
-  await waitFor(() => rows().includes(document.activeElement as HTMLElement));
+  await reached(() => rows().includes(document.activeElement as HTMLElement));
 }
 
 describe("the threshold's row", () => {
@@ -99,7 +108,7 @@ describe("the threshold's row", () => {
       await press("ArrowDown");
     const picked = rows()[other]!.textContent!;
     await press("Enter");
-    await waitFor(() =>
+    await reached(() =>
       dialogs().some((d) => d.textContent!.includes(S.chat.contextThresholdTitle)),
     );
     const proposed = Number(field(S.chat.contextThresholdField).value);
@@ -116,10 +125,31 @@ describe("the threshold's row", () => {
     await press("End");
     expect(document.activeElement!.textContent).toBe(S.chat.contextThresholdOther);
     await press("Enter");
-    await waitFor(() =>
+    await reached(() =>
       dialogs().some((d) => d.textContent!.includes(S.chat.contextThresholdTitle)),
     );
     expect(field(S.chat.contextThresholdField).value).toBe(String(IN_FORCE));
+  });
+
+  it("asks nothing when the size in force is picked again", async () => {
+    await openPanel();
+    await openMenu();
+    const same = rows().find((r) => r.getAttribute("aria-checked") === "true")!;
+    await click(same);
+    await reached(() => rows().length === 0);
+    expect(dialogs().some((d) => d.textContent!.includes(S.chat.contextThresholdTitle))).toBe(
+      false,
+    );
+  });
+
+  it("stays under the bar when the figures cannot be read", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    stubFetch(() => apiError(500, "internal"));
+    await openPanel({}, S.chat.contextBreakdownFailed);
+    const bar = limit().closest("dl")!.previousElementSibling!;
+    expect(bar.getAttribute("aria-hidden")).toBe("true");
+    expect(bar.children).toHaveLength(2);
   });
 
   it("is text where there is nothing to change", async () => {
