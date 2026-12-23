@@ -26,7 +26,6 @@ export const OWNER_SEES = [
   {
     spec: "page-switch",
     breaks: "Going to another page makes the message box or the sidebar jump",
-    comesWith: "kit/steady-switch-2",
   },
   {
     spec: "terminal-returns",
