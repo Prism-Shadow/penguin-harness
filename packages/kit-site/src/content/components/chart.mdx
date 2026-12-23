@@ -100,11 +100,11 @@ import { type ChartConfig } from "@prismshadow/penguin-kit"
 const chartConfig = {
   desktop: {
     label: "Desktop",
-    color: "var(--chart-1)",
+    color: "var(--kind-1)",
   },
   web: {
     label: "Web",
-    color: "var(--chart-2)",
+    color: "var(--kind-2)",
   },
 } satisfies ChartConfig
 ```
@@ -289,11 +289,11 @@ const chartConfig = {
   desktop: {
     label: "Desktop",
     icon: MonitorIcon,
-    color: "var(--chart-1)",
+    color: "var(--kind-1)",
   },
   web: {
     label: "Web",
-    color: "var(--chart-2)",
+    color: "var(--kind-2)",
   },
 } satisfies ChartConfig
 ```
@@ -304,8 +304,8 @@ A series can take a `theme` object with `light` and `dark` colors in place of `c
 
 Color says how much or which kind, never both. Dark mode swaps the colors for you.
 
-- **How much**: the blue ramp. `--chart-1` for one measure, `--chart-2` for a second series of it.
-- **Which kind**: the palette, `--kind-1` to `--kind-7`, in order. Never the ramp.
+- **How much**: the blue ramp, and `--chart-1` for a single measure.
+- **Which kind**: the palette, `--kind-1` to `--kind-7`, in order. Two series with names are two kinds.
 
 ### CSS Variables
 
@@ -322,6 +322,14 @@ You don't add these; they come with the kit's styles. Override them only for a t
   --chart-3: oklch(0.68 0.12 248);
   --chart-4: oklch(0.45 0.12 248);
   --chart-5: oklch(0.9 0.04 248);
+
+  --kind-1: oklch(0.62 0.19 261);
+  --kind-2: oklch(0.66 0.176 41);
+  --kind-3: oklch(0.59 0.102 189);
+  --kind-4: oklch(0.515 0.2 303);
+  --kind-5: oklch(0.505 0.104 101);
+  --kind-6: oklch(0.66 0.21 340);
+  --kind-7: oklch(0.6 0.17 141);
 }
 
 .dark {
@@ -330,6 +338,14 @@ You don't add these; they come with the kit's styles. Override them only for a t
   --chart-3: oklch(0.62 0.14 248);
   --chart-4: oklch(0.86 0.07 248);
   --chart-5: oklch(0.4 0.1 248);
+
+  --kind-1: oklch(0.699 0.16 249);
+  --kind-2: oklch(0.62 0.15 40);
+  --kind-3: oklch(0.62 0.107 181);
+  --kind-4: oklch(0.625 0.2 294);
+  --kind-5: oklch(0.697 0.14 97);
+  --kind-6: oklch(0.69 0.2 350);
+  --kind-7: oklch(0.695 0.17 147);
 }
 ```
 
@@ -339,11 +355,11 @@ You don't add these; they come with the kit's styles. Override them only for a t
 const chartConfig = {
   desktop: {
     label: "Desktop",
-    color: "var(--chart-1)",
+    color: "var(--kind-1)",
   },
   web: {
     label: "Web",
-    color: "var(--chart-2)",
+    color: "var(--kind-2)",
   },
 } satisfies ChartConfig
 ```
@@ -439,11 +455,11 @@ const chartConfig = {
   },
   laptop: {
     label: "This machine",
-    color: "var(--chart-1)",
+    color: "var(--kind-1)",
   },
   build: {
     label: "build-box-02",
-    color: "var(--chart-2)",
+    color: "var(--kind-2)",
   },
 } satisfies ChartConfig
 ```
@@ -489,11 +505,11 @@ const chartData = [
 const chartConfig = {
   laptop: {
     label: "This machine",
-    color: "var(--chart-1)",
+    color: "var(--kind-1)",
   },
   build: {
     label: "build-box-02",
-    color: "var(--chart-2)",
+    color: "var(--kind-2)",
   },
 } satisfies ChartConfig
 ```

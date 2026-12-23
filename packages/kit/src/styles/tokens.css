@@ -558,7 +558,7 @@
      given to a kind once and kept. Checked with the dataviz validator on the panels of all four
      theme packs: 3:1 at least, any two of the first six ΔE 8 apart for the red- and green-blind
      and 16 for everyone else, so they may stand next to each other in any order; the seventh
-     only beside the sixth. No red, which is destructive; grey is for the rest and for free room.
+     only beside blue, violet and pink. No red, which is destructive; grey is for the rest and for free room.
      A theme pack cannot change it. */
   --kind-1: oklch(0.62 0.19 261);
   --kind-2: oklch(0.66 0.176 41);

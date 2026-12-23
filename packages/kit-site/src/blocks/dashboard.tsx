@@ -358,8 +358,8 @@ export default function DashboardBlock() {
     ...[allModels.opus, allModels.sonnet, allModels.haiku, allModels.gpt].map((m) => ({ label: m.short, value: m.id })),
   ]
   const dailyConfig = {
-    input: { label: t.input, color: "var(--chart-1)" },
-    output: { label: t.output, color: "var(--chart-3)" },
+    input: { label: t.input, color: "var(--kind-1)" },
+    output: { label: t.output, color: "var(--kind-2)" },
   } satisfies ChartConfig
   const byModelConfig = {
     tokens: { label: t.tokensM, color: "var(--chart-1)" },
