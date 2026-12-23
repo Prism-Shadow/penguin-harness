@@ -57,11 +57,6 @@ function attachmentCounts(p: { images: number; files: number }): string {
   return parts.join(" · ");
 }
 
-/** One-line summary of a queued follow-up: its text, then image/file counts for what the text cannot show. */
-export function queuedSummary(p: { text: string; images: number; files: number }): string {
-  return [oneLine(p.text), attachmentCounts(p)].filter((part) => part !== "").join(" · ");
-}
-
 /** A steer's words: the Skills it picked as their slash commands, then what was written. */
 function steerText(text: string): { line: string; written: string } {
   const skills = parseSkillsMessage(text);
@@ -71,6 +66,11 @@ function steerText(text: string): { line: string; written: string } {
     line: oneLine(skills.rest ? `${commands} ${skills.rest}` : commands),
     written: skills.rest,
   };
+}
+
+/** What a queued message's row says of it: its text on one line, and what that cannot show. */
+export function queuedWords(p: { text: string; images: number; files: number }) {
+  return { text: steerText(p.text).line, meta: attachmentCounts(p) };
 }
 
 /**
@@ -93,7 +93,7 @@ export function QueuedMessageLine({
   copyText,
   disabled,
 }: {
-  /** A word ahead of the line (a steer's 「排队中」). */
+  /** A word or two ahead of the line (a steer's 「排队中」). */
   status?: string;
   text: string;
   /** What the text cannot show (image and file counts). */

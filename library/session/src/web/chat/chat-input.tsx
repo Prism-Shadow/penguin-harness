@@ -300,7 +300,7 @@ import { Presence, FadeSwap } from "./presence";
 import { ContextGauge } from "./context-gauge";
 
 import { ReferenceChip } from "./reference-chip";
-import { QueuedMessageLine, QueuedRows, QueuedSteering, queuedSummary } from "./queued-steering";
+import { QueuedMessageLine, QueuedRows, QueuedSteering, queuedWords } from "./queued-steering";
 import { readSteerMode, writeSteerMode } from "./steer-mode";
 import type { SteerMode } from "./steer-mode";
 import { imageQualityOf, useUploadOriginal } from "./upload-original";
@@ -3597,11 +3597,8 @@ export function ChatInput({
             {pendingFollowUps.map((p) => (
               <MotionItem key={p.id} render={<li />}>
                 <QueuedMessageLine
-                  text={
-                    p.interrupt
-                      ? S.chat.interruptQueuedItem(queuedSummary(p))
-                      : S.chat.followUpQueuedItem(queuedSummary(p))
-                  }
+                  status={p.interrupt ? S.chat.interruptQueuedStatus : S.chat.followUpQueuedStatus}
+                  {...queuedWords(p)}
                   disabled={recallingId !== null || leaving}
                   {...(hasRecallFollowUp
                     ? {
