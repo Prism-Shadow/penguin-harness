@@ -115,7 +115,7 @@ import {
 import {
   api,
   agentSettingsPath,
-  sessionAppPair,
+  panelHost,
   usePageWorkspace,
   APP_CENTER_PATH,
   appWindowPath,
@@ -308,7 +308,7 @@ export function AppCenterPage() {
   const { locale } = useLocale();
   const navigate = useNavigate();
   const workspace = usePageWorkspace();
-  const docked = workspace != null && sessionAppPair(workspace.layout)?.app.kind === "catalog";
+  const docked = workspace != null && panelHost(workspace.layout) !== null;
   const coarse = useCoarsePointer();
   const gridRoot = useRef<HTMLDivElement>(null);
   const [params, setParams] = useSearchParams();

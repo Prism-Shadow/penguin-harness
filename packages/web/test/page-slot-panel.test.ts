@@ -68,7 +68,7 @@ const area = (docked: OpenPage | null, full: OpenPage = chat) => {
           h(SessionAppDockBody, {
             key: docked.id,
             page: docked,
-            sessionId: "1",
+            host: chat,
             active: true,
           }),
         ),
@@ -88,11 +88,9 @@ const px = ({ left, top, width, height }: typeof panel) => ({
   height: `${height}px`,
 });
 const FILLS = { left: "", top: "", width: "", height: "" };
-const fadeEnds = (page: OpenPage) =>
-  act(async () => {
-    const end = new Event("transitionend", { bubbles: true });
-    slot(page).dispatchEvent(Object.assign(end, { propertyName: "opacity" }));
-  });
+/** What leaves is drawn for one beat of the spring that brings the next one in. */
+const BEAT = 232;
+const fadeEnds = () => act(async () => void vi.advanceTimersByTime(BEAT));
 
 beforeEach(() => {
   panel = { left: 600, top: 40, width: 400, height: 700 };
@@ -102,18 +100,14 @@ beforeEach(() => {
     const box = this.closest("[data-dock-content]") ? panel : { ...panel, left: 0, top: 0 };
     return box as DOMRect;
   });
-  // jsdom runs no transition: here the slot's fade is under way until `fadeEnds`.
-  class Fade {
-    transitionProperty = "opacity";
-  }
-  vi.stubGlobal("CSSTransition", Fade);
-  HTMLElement.prototype.getAnimations = () => [new Fade() as unknown as Animation];
+  document.documentElement.style.setProperty("--duration-spring-effects-default", `${BEAT}ms`);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 });
 afterEach(async () => {
   await unmountAll();
+  vi.useRealTimers();
   vi.restoreAllMocks();
-  vi.unstubAllGlobals();
-  delete (HTMLElement.prototype as Partial<HTMLElement>).getAnimations;
+  document.documentElement.style.cssText = "";
 });
 
 it("leaves the panel where it stood when an app takes its place there", async () => {
@@ -127,7 +121,7 @@ it("leaves the panel where it stood when an app takes its place there", async ()
   expect(slot(apps).style.zIndex).toBe(zIndex);
   expect(place(board)).toEqual(px(panel));
 
-  await fadeEnds(apps);
+  await fadeEnds();
   expect(place(apps)).toEqual(FILLS);
 });
 

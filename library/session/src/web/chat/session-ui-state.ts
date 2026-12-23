@@ -80,6 +80,8 @@ export interface SessionUiSnapshot {
   blockHeights: Map<string, number>;
   /** By Workspace-relative path: whether the file existed when last asked (named-files.ts). */
   files: Map<string, boolean>;
+  /** The server's clock at the last answer that came with the messages. */
+  filesAsOf?: number;
   /** When the newest reply they answer for ended. */
   filesUntil?: number;
   composer: SessionComposerUiState;

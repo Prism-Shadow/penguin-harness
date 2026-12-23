@@ -11,6 +11,7 @@ import { layer } from "@prismshadow/penguin-ui";
 import {
   DockAppEdge,
   useDockBounds,
+  usePanelPlace,
   sessionAppPair,
   slotDomId,
   contextualDockPage,
@@ -85,19 +86,26 @@ export function PageSlot({
 }) {
   const workspace = usePageWorkspace();
   const bounds = useDockBounds(id);
+  const place = usePanelPlace(id);
   if (!workspace) return children;
   const { layout, current } = workspace;
   const page = layout.pages.find((item) => item.id === id);
   const side = layout.visible.indexOf(id);
   const fullScreen = !!workspace.exitFullScreen;
   const pair = fullScreen ? null : sessionAppPair(layout);
-  const docked = pair?.app.id === id;
+  // Each panel's page is drawn: the one paired with the conversation (the address names it), and
+  // the one standing in its other panel.
+  const docked = pair?.app.id === id || place !== null;
   const shown =
     !!current &&
     (fullScreen
       ? id === current.id
       : docked
-        ? !!bounds && bounds.width > 0 && bounds.height > 0 && !contextualDockPage(pair.app.path)
+        ? !!bounds &&
+          bounds.width > 0 &&
+          bounds.height > 0 &&
+          !!page &&
+          !contextualDockPage(page.path)
         : side >= 0 && (!!pair || id === layout.focus));
   const focused = shown && layout.focus === id;
   const slotRef = useRef<HTMLDivElement>(null);
@@ -183,7 +191,7 @@ export function PageSlot({
     <div
       id={slotDomId(id)}
       data-workspace-page={id}
-      data-pane={shown ? (pair ? (docked ? "right" : "left") : "full") : undefined}
+      data-pane={shown ? (docked ? "right" : pair ? "left" : "full") : undefined}
       ref={slotRef}
       className={`absolute inset-0 min-w-0 ${shown ? SLOT_ENTER : SLOT_LEAVE} ${SLOT_AT_ONCE} ${hidden ? "invisible" : ""}`}
       inert={!shown}

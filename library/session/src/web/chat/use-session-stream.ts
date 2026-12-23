@@ -40,6 +40,7 @@ import {
 import type {
   ChatItem,
   HistoryTransfer,
+  NamedFilesReading,
   OlderHistoryState,
   PendingApproval,
   StreamController,
@@ -49,6 +50,8 @@ import type {
 } from "@prismshadow/penguin-web/internal";
 
 import type { GoalBannerState } from "./goal-use";
+import { createHistoryTurns } from "./history-turns";
+import type { HistoryTurns } from "./history-turns";
 import {
   getSessionReleaseGen,
   onSessionCacheRelease,
@@ -93,6 +96,8 @@ export interface SessionStreamState {
   outlineOffset: number;
   /** Scroll-up backfill state (top affordance: spinner / retry / beginning-of-history). */
   older: OlderHistoryState;
+  /** Which of the files the window read last names exist, as the server said beside it. */
+  namedFiles: NamedFilesReading | null;
   /** Prepend the previous history window (triggered near the top of the loaded transcript). */
   loadOlder: () => void;
   version: number;
@@ -181,11 +186,23 @@ export const MAX_PARKED_CONTROLLERS = 8;
  */
 export const MAX_RETAINED_OLDER_PAGES_CONTROLLERS = 8;
 /**
+ * Conversations left before their history was there go on loading behind the one in front, each in
+ * its turn (history-turns.ts), the last ones left.
+ */
+export const MAX_LOADING_BEHIND = MAX_PARKED_CONTROLLERS;
+/**
  * Maximum time a parked controller without a channel `lastEventId` cursor may be reused without
  * refetching history. Controllers that have seen a `lastEventId` resume with `Last-Event-ID`, so
  * the server replays missed events or emits `resync_required` regardless of park age.
  */
 const MAX_UNVERIFIED_PARK_MS = 30_000;
+
+/**
+ * A history still loading after this is said out loud, with where the call went and what the
+ * socket is doing: a conversation that never draws has otherwise nothing to show for itself —
+ * no error, no failed request, an open socket — and "black until F5" was the whole report.
+ */
+const SLOW_HISTORY_MS = 15_000;
 
 interface HistoryOwner {
   sessionId: string;
@@ -243,10 +260,13 @@ interface ParkedEntry {
   sessionId: string;
   source: string;
   controller: StreamController;
+  turns: HistoryTurns;
   sink: StreamSink;
   /** Kept open for running/loading sessions so live events keep updating `controller` & `snapshot` while evicted. */
   liveConn: SessionStreamConn | null;
   connHooks: SessionStreamHandlers | null;
+  /** The live stream opened while away: what the page does then is still to be done on return. */
+  openedAway: boolean;
   historyOwner: HistoryOwner | null;
   snapshot: ParkedSnapshot;
   lastEventId: string | null;
@@ -330,6 +350,11 @@ function isParkedEntryActive(entry: ParkedEntry): boolean {
 }
 
 function enforceParkedCaps(protectedKey?: string): void {
+  const loading = [...parkedControllers].filter(([, entry]) => entry.snapshot.loading);
+  for (const [key, entry] of loading.slice(0, -MAX_LOADING_BEHIND)) {
+    parkedControllers.delete(key);
+    disposeParkedEntry(entry);
+  }
   let idleFirstPage = 0;
   let idleOlderPages = 0;
   for (const candidate of parkedControllers.values()) {
@@ -409,6 +434,8 @@ function isParkedEntryFresh(
   initialStatus: SessionStatus,
   lastActiveAt: string | number | null,
 ): boolean {
+  // A load that should have ended by now is asked for anew: coming back is how a person retries.
+  if (hit.snapshot.loading && Date.now() - hit.parkedAt > SLOW_HISTORY_MS) return false;
   // A live parked stream continuously received every server event and record while away.
   if (hit.liveConn !== null) return true;
   // Entries with a channel Last-Event-ID cursor verify against the server on reconnect
@@ -595,6 +622,8 @@ export function useSessionStream(
   if (hookOwnerRef.current === null) hookOwnerRef.current = Symbol("useSessionStream");
   /** The Session, source and connection generation the reads were last opened for. */
   const openedRef = useRef<string | null>(null);
+  const generationRef = useRef(connectionGeneration);
+  generationRef.current = connectionGeneration;
   const openKey = JSON.stringify([sessionId, source, connectionGeneration]);
   const held = !!sessionId && hold && openedRef.current !== openKey;
   const parkKey = sessionId ? JSON.stringify([sessionId, source]) : null;
@@ -650,13 +679,6 @@ export function useSessionStream(
   const lastEventIdRef = useRef<string | null>(null);
   const lastActiveAtRef = useRef<string | number | null>(lastActiveAt);
   lastActiveAtRef.current = lastActiveAt;
-
-  /**
-   * A history still loading after this is said out loud, with where the call went and what the
-   * socket is doing: a conversation that never draws has otherwise nothing to show for itself —
-   * no error, no failed request, an open socket — and "black until F5" was the whole report.
-   */
-  const SLOW_HISTORY_MS = 15_000;
 
   /** Fold one goal_* event into the banner state (a mid-goal join without goal_started keeps prior fields where known). */
   const onGoalEvent = useCallback((ev: GoalServerEvent) => {
@@ -790,23 +812,22 @@ export function useSessionStream(
 
     const parkOnCleanup = (
       ctrl: StreamController,
+      turns: HistoryTurns,
       ctrlSink: StreamSink,
       conn: SessionStreamConn,
       connHooks: SessionStreamHandlers,
     ) => {
-      const released = tearingDownApp || getSessionReleaseGen(sessionId) !== mountReleaseGen;
-      // Keep the live SSE stream open ONLY while a run or older-page load is actually in flight;
-      // idle sessions (even with older pages loaded) close their stream immediately and rely on
+      // A reconnect opens the same conversation anew: what closes here is given up, not left.
+      const released =
+        tearingDownApp ||
+        getSessionReleaseGen(sessionId) !== mountReleaseGen ||
+        generationRef.current !== connectionGeneration;
+      const canPark = !released && parkKey !== null && errorRef.current === null;
+      // Keep the live SSE stream open ONLY while a run or a load is actually in flight; idle
+      // sessions (even with older pages loaded) close their stream immediately and rely on
       // bounded LRU + Last-Event-ID replay on return.
       const keepLive =
-        !released &&
-        errorRef.current === null &&
-        (taskStateRef.current !== "idle" || ctrl.older.loading);
-      const canPark =
-        !released &&
-        parkKey !== null &&
-        errorRef.current === null &&
-        (keepLive || !loadingRef.current);
+        canPark && (loadingRef.current || taskStateRef.current !== "idle" || ctrl.older.loading);
       if (!canPark) {
         conn.close();
         Object.assign(ctrlSink, NOOP_SINK);
@@ -817,9 +838,11 @@ export function useSessionStream(
         sessionId,
         source,
         controller: ctrl,
+        turns,
         sink: ctrlSink,
         liveConn: keepLive ? conn : null,
         connHooks: keepLive ? connHooks : null,
+        openedAway: false,
         historyOwner: historyOwnerRef.current,
         snapshot: snapshotState(),
         lastEventId: lastEventIdRef.current,
@@ -851,7 +874,9 @@ export function useSessionStream(
           }
           maybeSettleParkedEntry(parkKey, entry);
         };
-        connHooks.onOpen = () => {};
+        connHooks.onOpen = () => {
+          entry.openedAway = true;
+        };
         connHooks.onError = (closed) => {
           if (closed && parkedControllers.get(parkKey) === entry) {
             evictParkedController(parkKey);
@@ -861,6 +886,7 @@ export function useSessionStream(
         conn.close();
         Object.assign(ctrlSink, NOOP_SINK);
       }
+      turns.setFront(false);
       parkController(parkKey, entry);
     };
 
@@ -880,6 +906,7 @@ export function useSessionStream(
       }
       Object.assign(parked.sink, liveSink);
       controllerRef.current = parked.controller;
+      parked.turns.setFront(true);
       openedRef.current = openKey;
       const restored = parked.snapshot;
       loadingRef.current = restored.loading;
@@ -943,6 +970,7 @@ export function useSessionStream(
           }
           hydrateGoal();
         };
+        if (parked.openedAway) connHooks.onOpen();
         connHooks.onError = (closed) => {
           if (closed) void probeSession();
         };
@@ -1004,7 +1032,7 @@ export function useSessionStream(
         }
         const ctrl = parked.controller;
         controllerRef.current = null;
-        parkOnCleanup(ctrl, parked.sink, conn, connHooks);
+        parkOnCleanup(ctrl, parked.turns, parked.sink, conn, connHooks);
       };
     }
 
@@ -1045,12 +1073,15 @@ export function useSessionStream(
     };
 
     const sink: StreamSink = { ...liveSink };
+    const turns = createHistoryTurns((query, handlers) =>
+      openHistoryStream(sessionId, query, handlers),
+    );
     const controller = createStreamController({
       sessionId,
       // The whole window rides through: `live` (in-progress stream tail) lets the controller
       // seed the currently streaming message after a reload, and `page` (the windowed-history
       // envelope) drives tail-first loading (see stream-controller).
-      openHistory: (query, handlers) => openHistoryStream(sessionId, query, handlers),
+      openHistory: turns.open,
       openBody: (ref, handlers) => openTraceBodyStream(sessionId, ref, handlers),
       onTransfer: (reading) => sink.onTransfer(reading),
       onTaskState: (state) => sink.onTaskState(state),
@@ -1122,7 +1153,7 @@ export function useSessionStream(
         throttleRef.current = null;
       }
       controllerRef.current = null;
-      parkOnCleanup(controller, sink, conn, connHooks);
+      parkOnCleanup(controller, turns, sink, conn, connHooks);
     };
     // initialStatus only serves as the first-frame placeholder; it doesn't rebuild the connection
     // on parent re-renders. `held` lifting is what opens a held Session's reads.
@@ -1187,6 +1218,7 @@ export function useSessionStream(
     prefixSubagents: activeController?.prefixSubagents ?? EMPTY_SUBAGENTS,
     outlineOffset: activeController?.outlineOffset ?? 0,
     older: activeController?.older ?? IDLE_OLDER,
+    namedFiles: activeController?.namedFiles ?? null,
     loadOlder,
     version,
     loading:

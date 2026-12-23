@@ -66,13 +66,17 @@ describe("advanceCostStat (chat header cost chip)", () => {
     const known = { cost: 0.5, hasUncosted: true };
     const hold = createCostStatHold();
     const first = advanceCostStat(hold, obs({ loading: true, known }));
-    expect(first).toEqual({ costText: "$0.500", costUncosted: true });
+    expect(first).toEqual({ costText: "$0.500", costUsd: 0.5, costUncosted: true });
     // A Task that ran on meanwhile is in neither figure yet: the next read brings it, not a sum
     // that counts the recorded part of it twice.
     const run = { taskOpen: true, liveUsd: 0.2, known };
     expect(advanceCostStat(hold, obs(run)).costText).toBe("$0.500");
     applyUsageFetch(hold, "s1", { cost: 0.7, hasUncosted: false });
-    expect(advanceCostStat(hold, obs(run))).toEqual({ costText: "$0.700", costUncosted: false });
+    expect(advanceCostStat(hold, obs(run))).toEqual({
+      costText: "$0.700",
+      costUsd: 0.7,
+      costUncosted: false,
+    });
     // Another session on the same page starts from its own row, or from nothing.
     expect(advanceCostStat(hold, obs({ sessionId: "s2" })).costText).toBeNull();
   });
