@@ -56,7 +56,8 @@ function MenuPopup({
       const at = event.target as Element
       // The focus has gone somewhere since: into this menu, or where something has put it.
       if (at.closest(OPEN_MENU) || !(at === from || at === document.body || at.closest(IN_MENU))) return
-      if (!menu || event.isComposing) return
+      // 229 is the first letter of a word that is about to be composed: the input method has it.
+      if (!menu || event.isComposing || event.keyCode === 229) return
       if (event.metaKey || event.ctrlKey || event.altKey || key === "Shift") return
       event.preventDefault()
       event.stopPropagation()
