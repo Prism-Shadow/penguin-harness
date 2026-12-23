@@ -2622,8 +2622,10 @@
     @apply [&_th]:shadow-[inset_0_-1px_0_var(--border)];
   }
 
+  /* The cells are named: with `*` here, whatever element anywhere became the last child of its parent
+     had everything inside it styled again. */
   .pk-table-body {
-    @apply [&_tr:last-child>*]:shadow-[inset_0_-1px_0_transparent];
+    @apply [&_tr:last-child>:where(td,th)]:shadow-[inset_0_-1px_0_transparent];
   }
 
   /* A footer row carries its rule on top: the last body row has none. */
