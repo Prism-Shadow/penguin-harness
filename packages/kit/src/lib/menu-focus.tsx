@@ -1,6 +1,9 @@
 import * as React from "react"
+import type { Menu } from "@base-ui/react/menu"
 import { isApplePlatform } from "./hotkey"
-import { dropHeldKey, origins, standOf, type Stand } from "./return-focus"
+import { dropHeldKey, giveFocus, mouseInHand, origins, standOf, type Stand } from "./return-focus"
+
+type Place = Menu.Popup.Props["finalFocus"]
 
 const IN_MENU = '[role="menu"]'
 const OPEN_MENU = `${IN_MENU}[data-open]`
@@ -27,7 +30,7 @@ function MenuPopup({
   ...props
 }: React.ComponentProps<"div"> & {
   open: boolean
-  back: React.RefObject<HTMLElement | null>
+  back: React.RefObject<Stand | null>
   fromKey: () => boolean
 }) {
   const stepped = React.useRef(false)
@@ -41,8 +44,7 @@ function MenuPopup({
       let closing = true
       // After the commit: in it, Base UI's list puts the focus on the entry that was pressed.
       queueMicrotask(() => {
-        if (closing && document.activeElement?.closest(IN_MENU))
-          back.current?.focus({ preventScroll: true })
+        if (closing && back.current && document.activeElement?.closest(IN_MENU)) giveFocus(back.current)
       })
       return () => {
         closing = false
@@ -51,8 +53,7 @@ function MenuPopup({
     const note = (at: Element | null) => {
       if (!(at instanceof HTMLElement) || at === document.body) return
       if (at.closest(`${IN_MENU}, [data-base-ui-focus-guard]`)) return
-      back.current = at
-      stand.current = standOf(at)
+      back.current = stand.current = standOf(document.activeElement)
     }
     // A second menu's is the entry it opened from.
     stand.current = standOf(document.activeElement)
@@ -122,29 +123,37 @@ function MenuPopup({
 }
 
 // What a menu's Base UI popup takes for it. `toTrigger`: with nothing to go back to, the focus goes
-// to the menu's button. A right-click menu has none, nor has a menu with an anchor of its own.
-function useMenuFocus(toTrigger: boolean, fromKey: () => boolean) {
-  const back = React.useRef<HTMLElement | null>(null)
+// to the menu's button, unless the mouse opened it. A right-click menu has none, nor has a menu with
+// an anchor of its own. `own`: the menu's own `finalFocus`; where it names no place, this rule holds.
+function useMenuFocus(
+  toTrigger: boolean,
+  fromKey: () => boolean,
+  own: Place
+): Pick<Menu.Popup.Props, "render" | "finalFocus" | "onContextMenu"> {
+  const back = React.useRef<Stand | null>(null)
+  // As the popup leaves the page, for what `MenuPopup` did not reach: a menu that closes without a
+  // motion takes the focus with it, onto the page itself. Another menu that opened while this one
+  // faded keeps the focus it has.
+  const finalFocus: Place = (by) => {
+    const named = typeof own === "function" ? own(by) : typeof own === "object" ? own?.current : own
+    if (named === false || named instanceof HTMLElement) return named
+    const lost = () => {
+      const at = document.activeElement
+      return !at?.isConnected || at === document.body || !!(at.closest(IN_MENU) && !at.closest(OPEN_MENU))
+    }
+    const to = back.current
+    if (to === null) return toTrigger && !mouseInHand() && lost()
+    // After the commit: in it, the field of a window that an entry opens may get the focus.
+    queueMicrotask(() => {
+      if (lost()) giveFocus(to)
+    })
+    return false
+  }
   return {
     render: (props: React.ComponentProps<"div">, state: { open: boolean }) => (
       <MenuPopup {...props} open={state.open} back={back} fromKey={fromKey} />
     ),
-    // As the popup leaves the page, for what the above did not reach: a menu that closes without a
-    // motion takes the focus with it, onto the page itself. Another menu that opened while this one
-    // faded keeps the focus it has.
-    finalFocus: () => {
-      const lost = () => {
-        const at = document.activeElement
-        return !at?.isConnected || at === document.body || (at.closest(IN_MENU) && !at.closest(OPEN_MENU))
-      }
-      const to = back.current
-      if (to === null) return lost() ? toTrigger : false
-      // After the commit: in it, the field of a window that an entry opens may get the focus.
-      queueMicrotask(() => {
-        if (lost()) to.focus({ preventScroll: true })
-      })
-      return false
-    },
+    finalFocus,
     // A right-click on an open menu brings up no other.
     onContextMenu: (event: React.MouseEvent) => event.preventDefault(),
   }
