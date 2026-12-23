@@ -390,15 +390,31 @@ function TraceCollapsible({
         >
       }
   )) {
-  const [contents, setContents] = React.useState(0)
-  const [settled, setSettled] = React.useState(false)
-  const registerContent = React.useCallback(() => {
-    setContents((n) => n + 1)
-    return () => setContents((n) => n - 1)
+  const [disclosing, setDisclosing] = React.useState(true)
+  // Counted beside the state: a transcript mounts these by the dozen, and one that has its content
+  // must not ask for another render of the page before the paint.
+  const contents = React.useRef({ count: 0, settled: false, disclosing: true })
+  const count = React.useCallback((by: number) => {
+    const now = contents.current
+    now.count += by
+    if (!now.settled || now.disclosing === now.count > 0) return
+    now.disclosing = now.count > 0
+    setDisclosing(now.disclosing)
   }, [])
-  // Children's layout effects run first, so by now every content part has registered.
-  React.useLayoutEffect(() => setSettled(true), [])
-  const disclosing = !settled || contents > 0
+  const registerContent = React.useCallback(() => {
+    count(1)
+    return () => count(-1)
+  }, [count])
+  // Children's layout effects run first, so by now every content part has registered. A page that is
+  // put away takes them all back, this one before its children's: nothing changes for that.
+  React.useLayoutEffect(() => {
+    const now = contents.current
+    now.settled = true
+    count(0)
+    return () => {
+      now.settled = false
+    }
+  }, [count])
   const localRef = React.useRef<HTMLDivElement>(null)
   const composedRef = useComposedRefs(localRef, ref)
   useAncestorFlag(localRef, "parent", "data-has-disclosing-trace", disclosing)
