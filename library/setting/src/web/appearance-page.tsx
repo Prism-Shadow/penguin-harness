@@ -239,7 +239,7 @@ function FaceRow<T extends string>({
           variant="ghost"
           aria-haspopup="dialog"
           onClick={() => onBring(kind)}
-          className="group/bring flex h-auto min-w-0 flex-col items-center gap-2 self-start p-0 font-normal whitespace-normal text-muted-foreground outline-none hover:bg-transparent"
+          className="group/bring flex h-auto min-w-0 flex-col items-center gap-2 self-start border-0 p-0 font-normal whitespace-normal text-muted-foreground outline-none hover:bg-transparent"
         >
           <span className="flex h-14 w-full items-center justify-center rounded-lg border border-dashed border-foreground/25 outline-ring group-hover/bring:border-foreground/40 group-focus-visible/bring:outline-2 group-focus-visible/bring:outline-offset-2">
             <PlusIcon aria-hidden className="size-5" />

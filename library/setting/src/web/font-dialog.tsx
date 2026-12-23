@@ -34,7 +34,7 @@ import { ApiError, S, api, apiErrorText, formatBytes } from "@prismshadow/pengui
 import type { StoredFont } from "@prismshadow/penguin-server/api";
 import type { OwnFont, OwnFontKind, OwnFonts } from "@prismshadow/penguin-ui/boot";
 import { PlusIcon } from "lucide-react";
-import { COMMON_HAN, checkFont, localSource, type FontCheck } from "./lib/font-check";
+import { COMMON_HAN, checkFont, isInstalled, localSource, type FontCheck } from "./lib/font-check";
 import {
   FONT_FILE_TYPES,
   canListInstalled,
@@ -164,7 +164,7 @@ export function FontDialog({
   const pickedKey = picked === null ? null : keyOf(picked);
   const at = rows.findIndex((row) => row.key === pickedKey);
 
-  const { check, slow } = useCheck(kind, picked, themeFont);
+  const { check, slow, bold } = useCheck(kind, picked, themeFont);
   const size = families.find(({ source }) => source.file === picked?.file)?.size;
 
   async function readInstalled() {
@@ -291,7 +291,10 @@ export function FontDialog({
             <SearchInput
               className="min-w-0 flex-1"
               value={query}
-              onValueChange={setQuery}
+              onValueChange={(next) => {
+                setQuery(next);
+                setError(null);
+              }}
               onKeyDown={move}
               placeholder={byName ? words.searchOrName : words.search}
               aria-label={byName ? words.searchOrName : words.search}
@@ -372,6 +375,7 @@ export function FontDialog({
           check={check}
           slow={slow}
           size={size}
+          bold={bold}
         />
         <DialogFooter>
           {picked?.file !== undefined && size !== undefined && (
@@ -393,7 +397,7 @@ export function FontDialog({
             onClick={() => {
               if (!usable) return;
               const { label: _label, ...font } = picked;
-              onUse({ ...font, scale: check.scale });
+              onUse({ ...font, ...(bold !== undefined ? { bold } : {}), scale: check.scale });
             }}
           >
             {words.use}
@@ -457,9 +461,9 @@ const FontRow = memo(function FontRow({
       onClick={() => onPick(row.font)}
       className={cn(
         // A row out of sight is not drawn, so its font is not read either.
-        "flex h-10 cursor-default items-center justify-between gap-3 rounded-md px-2.5 text-sm select-none [contain-intrinsic-size:auto_2.5rem] [content-visibility:auto] hover:bg-accent",
+        "flex h-10 cursor-default items-center justify-between gap-3 rounded-md px-2.5 text-sm select-none [contain-intrinsic-size:auto_2.5rem] [content-visibility:auto] hover:bg-muted/50",
         selected &&
-          "bg-accent font-medium group-focus-visible/list:outline-2 group-focus-visible/list:-outline-offset-2 group-focus-visible/list:outline-ring",
+          "bg-highlight font-medium hover:bg-highlight group-focus-visible/list:outline-2 group-focus-visible/list:-outline-offset-2 group-focus-visible/list:outline-ring",
       )}
     >
       <span className="min-w-0 truncate">
@@ -495,6 +499,7 @@ function Outcome({
   check,
   slow,
   size,
+  bold,
 }: {
   kind: OwnFontKind;
   font: FontSource | null;
@@ -502,6 +507,8 @@ function Outcome({
   check: FontCheck | null | undefined;
   slow: boolean;
   size: number | undefined;
+  /** The bold cut found beside a font known by its name. */
+  bold: string | undefined;
 }) {
   const words = S.settings.ownFont;
   const family = font === null ? themeFont : SAMPLE_FACE;
@@ -527,11 +534,13 @@ function Outcome({
             {font.file === undefined ? words.notInstalled(font.label) : words.notAFont(font.label)}
           </p>
         ) : (
-          fontNotes(kind, font, check, size).map((note) => (
-            <p key={note.text} className={cn(note.warn && "text-foreground")}>
-              {note.text}
-            </p>
-          ))
+          fontNotes(kind, bold === undefined ? font : { ...font, bold }, check, size).map(
+            (note) => (
+              <p key={note.text} className={cn(note.warn && "text-foreground")}>
+                {note.text}
+              </p>
+            ),
+          )
         )}
       </div>
     </div>
@@ -567,36 +576,46 @@ export function fontNotes(
 
 const SAMPLE_FACE = "Penguin Sample";
 
-/** Measures the chosen font and holds it for the sample line; `undefined` until it is known. */
+/**
+ * Measures the chosen font and holds it for the sample line; `undefined` until it is known. A font
+ * known by its name only is asked for its bold cut too.
+ */
 function useCheck(kind: OwnFontKind, font: FontSource | null, themeFont: string) {
   const key = font === null ? null : keyOf(font);
+  const named = font?.file === undefined && font?.bold === undefined ? font?.name : undefined;
   const source =
     font === null
       ? null
       : font.file === undefined
         ? localSource(font.name)
         : `url("${fileUrl(font.file)}")`;
-  const [state, setState] = useState<{ key: string | null; check?: FontCheck | null; slow?: true }>(
-    { key },
-  );
+  const [state, setState] = useState<{
+    key: string | null;
+    check?: FontCheck | null;
+    bold?: string;
+    slow?: true;
+  }>({ key });
   useEffect(() => {
     if (source === null) return;
     let gone = false;
     const face = new FontFace(SAMPLE_FACE, source);
     document.fonts.add(face);
     const wait = setTimeout(() => setState({ key, slow: true }), 300);
-    void checkFont(kind, source, themeFont).then((check) => {
+    void Promise.all([
+      checkFont(kind, source, themeFont),
+      named !== undefined && isInstalled(`${named} Bold`),
+    ]).then(([check, bold]) => {
       clearTimeout(wait);
-      if (!gone) setState({ key, check });
+      if (!gone) setState({ key, check, ...(bold ? { bold: `${named} Bold` } : {}) });
     });
     return () => {
       gone = true;
       clearTimeout(wait);
       document.fonts.delete(face);
     };
-  }, [kind, key, source, themeFont]);
+  }, [kind, key, source, named, themeFont]);
   const current = state.key === key ? state : undefined;
-  return { check: current?.check, slow: current?.slow === true };
+  return { check: current?.check, slow: current?.slow === true, bold: current?.bold };
 }
 
 /** Declares the kept files for the rows; each is fetched when its row is first drawn. */
