@@ -124,7 +124,6 @@ import {
   GitBranchIcon,
   GlobeIcon,
   PlugIcon,
-  PuzzleIcon,
   SearchIcon,
   SendIcon,
   TableOfContentsIcon,
@@ -149,9 +148,8 @@ import {
   failureOf,
   failureWords,
 } from "@prismshadow/penguin-web/internal";
-import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
 import { linkSegments } from "./lib/link-segments";
-import { PluginCover, coverSource } from "./plugin-cover";
+import { PluginCover, PluginTile, coverSource } from "./plugin-cover";
 import { PluginMcpSection } from "./plugin-mcp";
 import { formatCompatibility } from "@prismshadow/penguin-core/plugin-index";
 import { rowCompatible, type ModulePart, type PluginRow } from "./plugin-groups";
@@ -167,7 +165,7 @@ import {
   rowTitle,
   rowVersion,
 } from "./plugin-marks";
-import { marketIcons, rowPackage } from "./plugin-market";
+import { rowPackage } from "./plugin-market";
 import { type DialogPresenceProps } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /** One collapsible group of installable files. */
@@ -480,13 +478,7 @@ export function PluginDetailSections({
               : "items-center",
           )}
         >
-          <SkillTile
-            {...marketIcons(row, art)}
-            name={packageName ?? row.name}
-            fallback={PuzzleIcon}
-            size={40}
-            glyph={22}
-          />
+          <PluginTile row={row} art={art ?? null} size={40} />
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             {selected && (
               <span className="text-xs text-muted-foreground">{S.plugins.selected}</span>

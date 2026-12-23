@@ -382,11 +382,12 @@ test("an approval inside the subagent stays discoverable via the chip badge and 
   await page.getByRole("button", { name: "允许" }).click();
 
   // The child's exec_command approval surfaces on the chip (待审批 joins its accessible name)
-  // and as an amber dot on the right-dock toggle — discoverable with the panel closed.
+  // and as a mark on the right-dock toggle, which its name says — discoverable with the panel closed.
   const pendingChip = page.getByRole("button", { name: /子会话.*待审批/ });
   await expect(pendingChip).toBeVisible();
   const rightToggle = page.getByTestId("dock-toggle-right");
-  await expect(rightToggle.getByText("子 Agent 有待审批")).toBeVisible();
+  await expect(rightToggle).toHaveAccessibleName(/子 Agent 有待审批/);
+  await expect(rightToggle.locator("[data-corner-status=pending]")).toBeVisible();
 
   // Open the panel from the chip and approve the child's tool call from inside it.
   await pendingChip.click();
@@ -401,7 +402,8 @@ test("an approval inside the subagent stays discoverable via the chip badge and 
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
   // The pending badge is gone once the approval is decided (asserted on the always-visible
   // toolbar toggle — the chip itself collapses with its group when the turn ends).
-  await expect(rightToggle.getByText("子 Agent 有待审批")).toHaveCount(0);
+  await expect(rightToggle).not.toHaveAccessibleName(/子 Agent 有待审批/);
+  await expect(rightToggle.locator("[data-corner-status=pending]")).toHaveCount(0);
 });
 
 test("draft flow: the panel auto-opens on the first live spawn and the child conversation shows its user prompt", async ({
@@ -486,7 +488,10 @@ test("previous and next turns retain the original child through another send and
   const previous = dock.getByRole("button", { name: "上一轮", exact: true });
   const next = dock.getByRole("button", { name: "下一轮", exact: true });
   await expect(previous).toBeEnabled();
-  const readout = dock.locator('[aria-live="polite"]').filter({ hasText: /^第 \d+ 轮$/ });
+  // A narrow panel shows the pager in a bar of its own; either way one of them is on screen.
+  const readout = dock
+    .locator('[aria-live="polite"]')
+    .filter({ hasText: /^第 \d+ 轮$/, visible: true });
   await expect(readout).toHaveText("第 2 轮");
   await expect(next).toBeDisabled();
   const title = await dock.getByText("调用关系", { exact: true }).boundingBox();
@@ -570,7 +575,7 @@ test("previous and next turns retain the original child through another send and
   await expect(previousEn.or(englishPick)).toBeVisible();
   if (await englishPick.isVisible()) await englishPick.click();
   await expect(previousEn).toBeVisible();
-  await expect(narrow.getByText("Page 3", { exact: true })).toBeVisible();
+  await expect(narrow.getByText("Page 3", { exact: true }).filter({ visible: true })).toBeVisible();
   await expect(previousEn).toBeEnabled();
   await previousEn.click();
   const englishPage = narrow.getByText("Page 2", { exact: true });

@@ -224,6 +224,8 @@ import {
   TEXT_ONLY_BOX,
   useAgentAvatarSrc,
   useAuth,
+  useIsPageLeft,
+  usePageSession,
   useKeepCornerClear,
   useLocale,
   rememberRecentModel,
@@ -1604,12 +1606,20 @@ export function ChatInput({
   // composer-autofocus.ts for why the textarea's own `autoFocus` never fired for a Session.
   useComposerAutoFocus(textareaRef, autoFocus === true);
   // What was typed for this conversation before its composer was on screen.
-  useTypeAhead(textareaRef, rootRef, sessionId ?? null, (typed) => {
-    if (typed === textRef.current) return;
-    setText(typed);
-    onTextChange?.(typed);
-    setCaret(typed.length);
-  });
+  const pageSession = usePageSession();
+  const draftRef = useRef({ isEmpty: true, send: async () => {} });
+  useTypeAhead(
+    textareaRef,
+    rootRef,
+    sessionId ?? (autoFocus === true ? pageSession : null),
+    (typed) => {
+      if (typed === textRef.current) return;
+      setText(typed);
+      onTextChange?.(typed);
+      setCaret(typed.length);
+    },
+    draftRef,
+  );
   // Shell-style ↑/↓ history recall state (null = not navigating); ended by the text-mismatch effect below.
   const historyNavRef = useRef<HistoryStep["nav"]>(null);
   const running = status === "running";
@@ -2675,8 +2685,11 @@ export function ChatInput({
     }
   };
 
+  const isPageLeft = useIsPageLeft();
   const send = async () => {
-    if (leaving) return;
+    // Another conversation was asked for and this one is only still drawn: the message was meant
+    // for that one, and stays here unsent.
+    if (leaving || isPageLeft()) return;
     // A command of the open list and nothing else: the button does what Enter does. Escape closes
     // the list, and then the words go out as they are.
     const command = slashMatches.find((item) => item.cmd === text.trim());
@@ -2768,6 +2781,7 @@ export function ChatInput({
     }
     await sendNormal();
   };
+  draftRef.current = { isEmpty: !draftHasContent, send };
 
   /**
    * Applies a history step: the recalled text goes through the normal draft path

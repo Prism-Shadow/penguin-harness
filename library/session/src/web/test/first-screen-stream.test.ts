@@ -22,6 +22,7 @@ import {
 } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 import {
   carryRange,
+  rangeIn,
   initialScreenRange,
 } from "@prismshadow/penguin-library-session/web/chat/transcript-rows";
 import { ConversationOutline } from "@prismshadow/penguin-library-session/web/chat/conversation-outline";
@@ -154,17 +155,21 @@ describe("carryRange", () => {
   const list = (...keys: string[]) => keys.map((key) => ({ key }));
 
   it("moves the mounted rows down by as many as joined above them", () => {
-    const held = { start: 1, end: 3, first: "a", length: 4 };
-    expect(carryRange(held, list("x", "y", "a", "b", "c", "d"), false)).toEqual({
-      start: 3,
-      end: 5,
-      first: "x",
-      length: 6,
-    });
+    const held = rangeIn(list("a", "b", "c", "d"), { start: 1, end: 3 });
+    const now = list("x", "y", "a", "b", "c", "d");
+    expect(carryRange(held, now, false)).toEqual(rangeIn(now, { start: 3, end: 5 }));
+  });
+
+  it("keeps the same rows where others came in above them or among them", () => {
+    const held = rangeIn(list("a", "b", "c", "d", "e"), { start: 2, end: 4 });
+    const above = carryRange(held, list("a", "new", "b", "c", "d", "e"), false);
+    expect(above).toMatchObject({ start: 3, end: 5 });
+    const among = carryRange(held, list("a", "b", "c", "new", "d", "e"), false);
+    expect(among).toMatchObject({ start: 2, end: 5 });
   });
 
   it("keeps a range that reached the end at the end", () => {
-    const held = { start: 2, end: 4, first: "a", length: 4 };
+    const held = rangeIn(list("a", "b", "c", "d"), { start: 2, end: 4 });
     expect(carryRange(held, list("x", "a", "b", "c", "d", "new"), false)).toMatchObject({
       start: 3,
       end: 6,
@@ -172,9 +177,9 @@ describe("carryRange", () => {
   });
 
   it("keeps a short transcript whole, and one read afresh opens anew at its end", () => {
-    const whole = { start: 0, end: 2, first: "a", length: 2 };
+    const whole = rangeIn(list("a", "b"), { start: 0, end: 2 });
     expect(carryRange(whole, list("x", "a", "b"), true)).toMatchObject({ start: 0, end: 3 });
-    const tail = { start: 1, end: 2, first: "a", length: 2 };
+    const tail = rangeIn(list("a", "b"), { start: 1, end: 2 });
     expect(carryRange(tail, list("p", "q", "r"), false)).toBeNull();
   });
 });

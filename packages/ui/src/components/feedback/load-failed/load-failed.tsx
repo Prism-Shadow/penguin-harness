@@ -64,8 +64,8 @@ export function LoadFailed({
   report = null,
 }: LoadFailedProps) {
   return (
-    <div className="flex h-full items-center justify-center overflow-y-auto px-4 py-10">
-      <div className="flex w-full max-w-md flex-col items-center gap-3 text-center">
+    <div className="flex h-full overflow-y-auto px-4">
+      <div className="m-auto flex w-full max-w-md flex-col items-center gap-3 py-4 text-center">
         <GlyphIcon
           d={glyph ?? ICONS.xCircle}
           size={ICON_SIZE.sectionMark}

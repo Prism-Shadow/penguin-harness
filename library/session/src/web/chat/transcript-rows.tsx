@@ -299,33 +299,44 @@ function readingIn(row: StandingRow, screen: number): Reading {
 interface RowRange {
   start: number;
   end: number;
+  /** Keys of the first row mounted and of the last. */
+  from: string | undefined;
+  to: string | undefined;
   /** Key of the list's first row, and how many rows it has. */
   first: string | undefined;
   length: number;
 }
 
+export function rangeIn(
+  list: readonly { key: string }[],
+  { start, end }: { start: number; end: number },
+): RowRange {
+  const [from, to] = [list[start]?.key, list[end - 1]?.key];
+  return { start, end, from, to, first: list[0]?.key, length: list.length };
+}
+
 /**
  * The same rows in the list as it is now: older history joined above moves them down by as many
- * rows, and a range that reached the end still does. A short transcript that was mounted whole
- * stays whole. In a list read afresh, whose first row is another, a range at the end opens anew
- * (null) and one in the middle keeps its place.
+ * rows, a row that came in among them is mounted with them, and a range that reached the end still
+ * does. A short transcript that was mounted whole stays whole. In a list read afresh, with none of
+ * the rows, a range at the end opens anew (null) and one in the middle keeps its place.
  */
 export function carryRange(
   held: RowRange,
   blocks: readonly { key: string }[],
   short: boolean,
 ): RowRange | null {
-  const list = { first: blocks[0]?.key, length: blocks.length };
+  const at = (key: string | undefined) => blocks.findIndex((b) => b.key === key);
   const toEnd = held.end >= held.length;
-  if (short && toEnd && held.start === 0) return { start: 0, end: blocks.length, ...list };
-  const shift = blocks.findIndex((b) => b.key === held.first);
-  if (shift < 0 && toEnd) return null;
-  const by = Math.max(0, shift);
-  return {
-    start: Math.min(held.start + by, blocks.length),
-    end: toEnd ? blocks.length : Math.min(held.end + by, blocks.length),
-    ...list,
-  };
+  if (short && toEnd && held.start === 0) return rangeIn(blocks, { start: 0, end: blocks.length });
+  const [from, to, first] = [at(held.from), at(held.to), at(held.first)];
+  if (from < 0 && first < 0 && toEnd) return null;
+  const by = Math.max(0, first);
+  const end = to < 0 ? held.end + by : to + 1;
+  return rangeIn(blocks, {
+    start: Math.min(from < 0 ? held.start + by : from, blocks.length),
+    end: toEnd ? blocks.length : Math.min(end, blocks.length),
+  });
 }
 
 /**
@@ -358,6 +369,7 @@ export function TranscriptRows({
   hasPendingAnchorRestore,
   restoreEpoch,
   preparePrependAnchor,
+  evenOutRef,
 }: {
   blocks: readonly TranscriptRow[];
   /** Every row mounted, whatever is on screen: the find bar searches them. */
@@ -370,6 +382,8 @@ export function TranscriptRows({
   hasPendingAnchorRestore: () => boolean;
   restoreEpoch: number;
   preparePrependAnchor: () => void;
+  /** Takes the function that puts the text back on the pixels it was drawn on. */
+  evenOutRef: RefObject<(() => void) | null>;
 }) {
   const localHeightsRef = useRef<Map<string, number> | null>(null);
   const heightsRef = useRef<Map<string, number>>(
@@ -382,19 +396,19 @@ export function TranscriptRows({
   blocksRef.current = blocks;
   const windowed = blocks.length > VIRTUALIZE_MIN_BLOCKS;
 
-  const opening = (): RowRange => ({
-    ...(windowed
-      ? rangeForAnchor(blocks, initialAnchorKey)
-      : initialScreenRange(
-          blocks,
-          heightsRef.current,
-          initialAnchorKey,
-          lastViewportPx,
-          initialAnchorOffsetPx,
-        )),
-    first: blocks[0]?.key,
-    length: blocks.length,
-  });
+  const opening = (): RowRange =>
+    rangeIn(
+      blocks,
+      windowed
+        ? rangeForAnchor(blocks, initialAnchorKey)
+        : initialScreenRange(
+            blocks,
+            heightsRef.current,
+            initialAnchorKey,
+            lastViewportPx,
+            initialAnchorOffsetPx,
+          ),
+    );
   const [held, setHeld] = useState<RowRange>(opening);
   let range = held;
   if (range.length !== blocks.length || range.first !== blocks[0]?.key) {
@@ -412,7 +426,7 @@ export function TranscriptRows({
   // Find reads every row. The window stays whole for the commit that ends it too: the rows on
   // screen are never taken out, and the layout effect below then closes it around them.
   if (showAll && (range.start > 0 || range.end < blocks.length)) {
-    range = { start: 0, end: blocks.length, first: blocks[0]?.key, length: blocks.length };
+    range = rangeIn(blocks, { start: 0, end: blocks.length });
     setHeld(range);
   }
   const showAllRef = useRef(showAll);
@@ -423,7 +437,7 @@ export function TranscriptRows({
 
   const setRange = useCallback((start: number, end: number) => {
     const list = blocksRef.current;
-    const next = { start, end, first: list[0]?.key, length: list.length };
+    const next = rangeIn(list, { start, end });
     // What is decided again before this one is drawn goes on from it.
     rangeRef.current = next;
     setHeld((prev) =>
@@ -467,7 +481,7 @@ export function TranscriptRows({
             if (prev.first !== listFirst || prev.length !== listLength) return prev;
             const s = Math.min(prev.start, next.start);
             const e = Math.max(prev.end, next.end);
-            return prev.start === s && prev.end === e ? prev : { ...prev, start: s, end: e };
+            return prev.start === s && prev.end === e ? prev : rangeIn(list, { start: s, end: e });
           });
         });
         await nextAnimationFrame();
@@ -611,6 +625,9 @@ export function TranscriptRows({
 
   // Before the frame is drawn in which rows above the text came in or went.
   useLayoutEffect(keepOnPixel, [range.start, keepOnPixel]);
+  useLayoutEffect(() => {
+    evenOutRef.current = keepOnPixel;
+  }, [evenOutRef, keepOnPixel]);
 
   useLayoutEffect(() => {
     if (restoreEpoch > 0) computeRange();
