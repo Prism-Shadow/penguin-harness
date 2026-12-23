@@ -289,6 +289,20 @@ const server = http.createServer((req, res) => {
       return;
     }
 
+    // Message-menu test case (context-menus.spec): one reply with everything a right-click tells
+    // apart: words, a web link, a file of the Workspace the spec wrote there, and a code block.
+    if (flat.includes("message menu test")) {
+      const reply = [
+        "The tables are in order.",
+        "They come from [the harbour office](https://example.com/tides), and [the plan](plan.md) follows them.",
+        "```sh\npnpm run harbour\n```",
+        "Written to `plan.md`.",
+      ].join("\n\n");
+      block(res, 0, { type: "text", text: "" }, [{ type: "text_delta", text: reply }]);
+      messageStop(res, "end_turn", 40);
+      return;
+    }
+
     // Files-card test case: the reply carries two backtick paths — demo.html was actually
     // written into the Workspace beforehand by the spec via files/content, while
     // missing-report.pdf doesn't exist; the card should only list the former. This branch
@@ -732,6 +746,24 @@ const server = http.createServer((req, res) => {
         }
       };
       tick();
+      return;
+    }
+
+    // Follow-resize test case (follow-resize.spec): prose between code blocks of many heights. A
+    // code block off screen is not laid out and stands at the height it last had, so a change of
+    // the transcript's width gives the blocks near its edge another height a step later.
+    if (lastFlat.includes("follow resize test") && !isTitle) {
+      const text = Array.from({ length: 12 }, (_, i) => {
+        const line = `const step${i} = await measure("the transcript follows its end", ${i});`;
+        return (
+          `Step ${i + 1}. ${"The text above and below a block of code wraps at the reply's width. ".repeat(4)}\n\n` +
+          `\`\`\`js\n${Array.from({ length: 3 + ((i * 7) % 17) }, () => line).join("\n")}\n\`\`\``
+        );
+      }).join("\n\n");
+      block(res, 0, { type: "text", text: "" }, [
+        { type: "text_delta", text: `${text}\n\nEnd of the steps.` },
+      ]);
+      messageStop(res, "end_turn", 4000);
       return;
     }
 

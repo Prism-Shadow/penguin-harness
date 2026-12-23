@@ -1,5 +1,6 @@
 import { useOrgPages } from "./use-org-pages";
 import {
+  useConversationId,
   useLocale,
   S,
   COMPANY_NAV_KEYS,
@@ -24,7 +25,7 @@ import type {
  * there; and the organization's 工位 group, one row per employee's desk, with its Temporary
  * entries.
  */
-import { useLocation, useMatch } from "react-router";
+import { useLocation } from "react-router";
 
 import { useCompany } from "./company-state";
 import { CompanyBetaBadge } from "./company-beta";
@@ -112,7 +113,7 @@ export const companyChannels: SidebarSection = { Full: Channels, foldsInPlace: t
 
 function Desks({ onNavigate }: { onNavigate?: () => void }) {
   const navOrg = useNavOrg();
-  const activeSessionId = useMatch("/chat/:sessionId")?.params.sessionId ?? null;
+  const activeSessionId = useConversationId();
   if (navOrg === null) return null;
   return (
     <OrgSessionGroups

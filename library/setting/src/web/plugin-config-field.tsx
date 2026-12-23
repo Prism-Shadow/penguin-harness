@@ -1,6 +1,6 @@
 /**
  * One field of a settings group, drawn from its declared type as a row of the group's card: an
- * icon tile by kind, its name, what it means and the shape its value takes under the name (the
+ * icon tile (the host's own fields by what they are, a plugin's by kind), its name, what it means and the shape its value takes under the name (the
  * owner's ruling of 2026-12-22 for the Settings route: a row's explanation is on screen, a
  * switch's too), and its control at the end — a text box, a password box with the stored value's
  * mask and a clear box under the name, a switch (held where one position is not supported here),
@@ -16,9 +16,13 @@ import type {
 import { useId, type ReactNode } from "react";
 import { Checkbox, Input, PasswordInput, useKitStrings } from "@prismshadow/penguin-kit";
 import {
+  CloudDownloadIcon,
   HashIcon,
   KeyRoundIcon,
+  LibraryIcon,
+  ListChecksIcon,
   ListIcon,
+  PackageIcon,
   TableIcon,
   TextCursorInputIcon,
   ToggleLeftIcon,
@@ -27,14 +31,22 @@ import { S, localizedText, type Locale } from "@prismshadow/penguin-web/internal
 import { ConfigTable } from "./plugin-config-table";
 import { ConfigListEditor } from "./plugin-config-list-editor";
 import { OptionSelect } from "./plugin-config-parts";
-import type { TableDraft } from "./plugin-config-draft";
+import { fieldAnchor, type TableDraft } from "./plugin-config-draft";
 import {
+  type RowIcon,
   SettingsBlock,
   SettingsRow,
   SettingsSwitchRow,
   rowDescribedBy,
   sentences,
 } from "./settings-kit";
+
+/** What a field of the host's own groups is about: `<group>.<field>`, as the server names them. */
+const FIELD_ICONS: Readonly<Record<string, RowIcon>> = {
+  "plugin-sources.npmRegistry": PackageIcon,
+  "plugin-index.sources": LibraryIcon,
+  "plugin-mirrors.mirrors": CloudDownloadIcon,
+};
 
 /** A field's name, with the kit's muted "(optional)" after it when it may be left blank. */
 function Named({ label, optional }: { label: string; optional: boolean }) {
@@ -106,25 +118,29 @@ export function ConfigField({
   // The server falls back to a default before enforcing required. Toggles, closed choices
   // and table rows always hold a value, so only mark the controls that can be left blank.
   const optional = field.required !== true || field.default !== undefined;
+  const anchor = fieldAnchor(entry.name, name);
+  const own = FIELD_ICONS[`${entry.name}.${name}`];
   /** A typed field's row: its name, its line, the control at the end, an error under the name. */
-  const row = (icon: typeof ListIcon, control: ReactNode, markOptional = false, field = true) => (
+  const row = (kind: RowIcon, control: ReactNode, markOptional = false, field = true) => (
     <SettingsRow
       key={name}
       rowId={rowId}
-      icon={icon}
+      anchor={anchor}
+      icon={own ?? kind}
       label={<Named label={label} optional={markOptional} />}
       labelFor={id}
       description={description}
       error={error}
     >
-      {field ? <div className="w-64 max-w-full">{control}</div> : control}
+      {field ? <div className="w-64 max-w-full @max-md:w-full">{control}</div> : control}
     </SettingsRow>
   );
   /** A list's or a table's row naming it, with its editor across the card under it. */
-  const block = (icon: typeof ListIcon, editor: ReactNode, markOptional = false) => (
+  const block = (kind: RowIcon, editor: ReactNode, markOptional = false) => (
     <div key={name} data-plugin-field={name}>
       <SettingsRow
-        icon={icon}
+        anchor={anchor}
+        icon={own ?? kind}
         label={<Named label={label} optional={markOptional} />}
         description={description}
         error={error}
@@ -141,7 +157,12 @@ export function ConfigField({
       };
       return (
         <div key={name} data-plugin-field={name}>
-          <SettingsRow icon={TableIcon} label={label} description={description} />
+          <SettingsRow
+            anchor={anchor}
+            icon={own ?? TableIcon}
+            label={label}
+            description={description}
+          />
           <SettingsBlock className="overflow-x-auto pt-0">
             <ConfigTable
               bare
@@ -162,7 +183,7 @@ export function ConfigField({
     }
     case "enum":
       return row(
-        ListIcon,
+        ListChecksIcon,
         <OptionSelect
           id={id}
           variant="plain"
@@ -227,7 +248,8 @@ export function ConfigField({
       return (
         <SettingsSwitchRow
           key={name}
-          icon={ToggleLeftIcon}
+          anchor={anchor}
+          icon={own ?? ToggleLeftIcon}
           label={label}
           description={description}
           status={locked}
@@ -254,7 +276,8 @@ export function ConfigField({
         <SettingsRow
           key={name}
           rowId={rowId}
-          icon={KeyRoundIcon}
+          anchor={anchor}
+          icon={own ?? KeyRoundIcon}
           label={<Named label={label} optional={optional} />}
           labelFor={id}
           description={description}
@@ -279,7 +302,7 @@ export function ConfigField({
           }
           error={error}
         >
-          <div className="w-64 max-w-full">
+          <div className="w-64 max-w-full @max-md:w-full">
             <PasswordInput
               id={id}
               aria-invalid={invalid}

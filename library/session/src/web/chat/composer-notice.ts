@@ -2,15 +2,20 @@
  * Which attention notice the composer's one slot raises: `refused` — the Session's latest
  * compaction was a refusal hand-off (`refusalHandoff`), the model's window set larger than the
  * real one or the threshold too close to it, carrying the provider's own words — else `window` —
- * the model's window is below the Agent's compaction threshold. A dismissal is keyed by Session
+ * the model's window is below the compaction threshold the user set, with the size compaction
+ * starts at instead. A dismissal is keyed by Session
  * and by the refusal's occurrence or the model, so the next refusal, or another model, asks
  * afresh; no Session id, no notice.
  */
-import { modelWindowBelowCompactionLimit } from "@prismshadow/penguin-web/internal";
+import {
+  contextFillBasis,
+  modelWindowBelowCompactionLimit,
+  THRESHOLD_STEP,
+} from "@prismshadow/penguin-web/internal";
 
 export type ComposerNotice =
   | { kind: "refused"; key: string; message: string | undefined }
-  | { kind: "window"; key: string; window: number; threshold: number };
+  | { kind: "window"; key: string; window: number; threshold: number; startsAt: number };
 
 export function composerNotice(state: {
   sessionId: string | undefined;
@@ -39,7 +44,9 @@ export function composerNotice(state: {
   ) {
     const key = `${sessionId}\u0000${model.provider}\u0000${model.modelId}`;
     if (!dismissed.has(key)) {
-      return { kind: "window", key, window: contextWindow, threshold: compactionLimit };
+      const inForce = contextFillBasis(compactionLimit, contextWindow);
+      const startsAt = Math.floor(inForce / THRESHOLD_STEP) * THRESHOLD_STEP;
+      return { kind: "window", key, window: contextWindow, threshold: compactionLimit, startsAt };
     }
   }
   return null;

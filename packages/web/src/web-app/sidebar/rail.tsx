@@ -4,13 +4,23 @@
  * lists that fold in place (company mode's) leave no room for this.
  */
 import { useMemo } from "react";
-import { useMatch, useNavigate } from "react-router";
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@prismshadow/penguin-kit";
+import { useNavigate } from "react-router";
+import {
+  ContextMenuTrigger,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  cn,
+} from "@prismshadow/penguin-kit";
 import { HistoryIcon } from "kubai-icons-react/line";
 import { DRAFT_SESSION_ID } from "@prismshadow/penguin-library-session/web";
 
+import { ROW_MENU_MARK, RowContextMenu, pageMenu } from "../../components/ui/session-row-menu";
+import { opensInOwnWindow } from "../../lib/account-menu";
+import { useConversationId } from "../../lib/session-app-dock";
 import { S } from "../../lib/strings";
 import { latestConversation, withoutOrgSessions } from "../../lib/session-grouping";
+import { useAuth } from "../../state/auth";
 import { useProject } from "../../state/project";
 import { useSessions } from "../../state/sessions";
 import { sidebarDeps } from "./deps";
@@ -23,22 +33,24 @@ function LastConversation() {
   const navigate = useNavigate();
   const { setCurrentAgentId } = useProject();
   const { sessions, loading } = useSessions();
-  const activeSessionId = useMatch("/chat/:sessionId")?.params.sessionId ?? null;
+  const { sessionVia } = useAuth();
+  const activeSessionId = useConversationId();
   /** The newest loaded conversation of the current Project (an organization's are not of this list). */
   const last = useMemo(() => latestConversation(withoutOrgSessions(sessions)), [sessions]);
-  return (
+  const page = last ? `/chat/${last.sessionId}` : null;
+  const button = (
     <SidebarMenuButton
       size="compact"
       aria-label={S.nav.lastConversation}
       tooltip={S.nav.lastConversation}
       isActive={activeSessionId !== null && activeSessionId !== DRAFT_SESSION_ID}
       aria-disabled={!last && !loading ? true : undefined}
-      className={`${SIDEBAR_ROW} aria-disabled:opacity-50`}
+      className={cn(SIDEBAR_ROW, ROW_MENU_MARK, "aria-disabled:opacity-50")}
       onClick={() => {
-        if (!last) return;
+        if (page === null) return;
         // The current Agent follows the opened conversation's.
         setCurrentAgentId(last.agentId);
-        navigate(`/chat/${last.sessionId}`);
+        navigate(page);
       }}
     >
       <RowIcon>
@@ -46,18 +58,28 @@ function LastConversation() {
       </RowIcon>
     </SidebarMenuButton>
   );
+  if (page === null || !opensInOwnWindow(page, { sessionVia }))
+    return <SidebarMenuItem>{button}</SidebarMenuItem>;
+  return (
+    <RowContextMenu getItems={() => pageMenu(page)}>
+      <SidebarMenuItem>
+        <ContextMenuTrigger render={button} />
+      </SidebarMenuItem>
+    </RowContextMenu>
+  );
 }
 
 export function SidebarRail() {
   const { modes, sections, useModes } = sidebarDeps.useDeps();
   const current = currentModeIndex(useModes());
-  const Top = current < 0 ? LastConversation : modes[current]!.mode.RailTop;
+  const ModeTop = current < 0 ? undefined : modes[current]!.mode.RailTop;
   return (
     <RailOnly className="no-scrollbar absolute inset-0 overflow-y-auto px-2">
       <SidebarMenu compact>
-        {Top && (
+        {current < 0 && <LastConversation />}
+        {ModeTop && (
           <SidebarMenuItem>
-            <Top />
+            <ModeTop />
           </SidebarMenuItem>
         )}
       </SidebarMenu>

@@ -48,12 +48,14 @@ import { ChevronDownIcon, HashIcon, LogInIcon, PlusIcon, UsersIcon } from "kubai
 import { CircleAlertIcon } from "lucide-react";
 import type { KubaiIconComponent } from "kubai-icons-react";
 import {
+  CornerCount,
   OpenOnly,
   RowFill,
   S,
   SIDEBAR_ROW,
   api,
   orgChannelPath,
+  shownCount,
   toastApiError,
   useAuth,
 } from "@prismshadow/penguin-web/internal";
@@ -163,7 +165,7 @@ function UnreadBadge({ show, count }: { show: boolean; count: number }) {
   if (!usePresence(ref, show)) return null;
   return (
     <SidebarMenuBadge ref={ref} aria-hidden>
-      {shown > 99 ? "99+" : shown}
+      {shownCount(shown)}
     </SidebarMenuBadge>
   );
 }
@@ -209,7 +211,7 @@ function ChannelRow({
             <>
               <SidebarGlyph icon={sidebarChannelGlyph(channel.channelId)} />
               <span data-only="rail" className="absolute inset-0">
-                <RailUnreadDot show={unread} mention={channel.mentionsMe > 0} />
+                <RailCount count={channel.unread} mention={channel.mentionsMe > 0} />
               </span>
             </>
           }
@@ -403,18 +405,13 @@ export function ChannelSidebar({
 }
 
 /**
- * Unread messages on a folded row: a dot on the icon's corner, in the warning hue for a mention.
- * How many is in the row's name and its hint; a number there would cover the icon.
+ * The count on a folded row's corner, where the open one's stands at its end. A mention takes the
+ * warning hue; the row's name says it in words.
  */
-function RailUnreadDot({ show, mention }: { show: boolean; mention: boolean }) {
+function RailCount({ count, mention }: { count: number; mention: boolean }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const warn = useLastWhile(mention, show);
+  const show = count > 0;
+  const last = useLastWhile({ count, mention }, show);
   if (!usePresence(ref, show)) return null;
-  return (
-    <span
-      ref={ref}
-      aria-hidden
-      className={`pointer-events-none absolute end-0 top-0 size-1.5 rounded-full transition-colors duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast) ${warn ? "bg-warning" : "bg-info"}`}
-    />
-  );
+  return <CornerCount ref={ref} count={last.count} tone={last.mention ? "attention" : "neutral"} />;
 }

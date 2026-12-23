@@ -65,7 +65,6 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  toast,
 } from "@prismshadow/penguin-kit";
 import {
   ChevronDownIcon,
@@ -81,13 +80,14 @@ import {
   RowFill,
   S,
   SIDEBAR_ROW,
+  copyAndSay,
   sessionActivityLabel,
   useAuth,
   useProject,
   useLiveSessionStatuses,
-  writeClipboard,
   orgKey,
   toastApiError,
+  CornerStatus,
 } from "@prismshadow/penguin-web/internal";
 
 import { MessagingBindingModal } from "@prismshadow/penguin-library-messaging/web";
@@ -238,9 +238,7 @@ function DeskRow({
       onMessaging(sessionId);
       return;
     }
-    // The menu closes under the click, so the confirmation is a toast, shown once the write
-    // has landed.
-    void writeClipboard(sessionId).then((ok) => ok && toast.success(S.common.copied));
+    void copyAndSay(sessionId);
   };
 
   const hint = row.jobTitle !== "" ? `${row.name} · ${row.jobTitle}` : row.name;
@@ -264,7 +262,7 @@ function DeskRow({
       icon={
         <>
           <EmployeeAvatar id={row.agentId} size={FACE_PX.row} className="shrink-0 rounded-md" />
-          <RailRunDot running={activity !== null} />
+          <RailRunMark running={activity !== null} />
         </>
       }
     >
@@ -427,7 +425,7 @@ function TempRow({
             icon={
               <>
                 <EmployeeAvatar id={row.agentId} size={16} className="shrink-0 rounded" />
-                <RailRunDot running={row.activity !== null} />
+                <RailRunMark running={row.activity !== null} />
               </>
             }
           >
@@ -500,14 +498,13 @@ function FoldGroup({
 }
 
 /**
- * The running mark on a folded row's corner, still (running is quiet); the row's name says it in
- * words.
+ * The open row's running mark, on a folded row's corner; the row's name says it in words.
  */
-function RailRunDot({ running }: { running: boolean }) {
+function RailRunMark({ running }: { running: boolean }) {
   if (!running) return null;
   return (
     <span data-only="rail" aria-hidden className="pointer-events-none absolute inset-0">
-      <span className="absolute end-0 top-0 size-1.5 rounded-full bg-muted-foreground" />
+      <CornerStatus status="running" className="-end-0.5 -top-0.5 bg-sidebar" />
     </span>
   );
 }

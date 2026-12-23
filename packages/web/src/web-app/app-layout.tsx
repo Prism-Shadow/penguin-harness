@@ -64,12 +64,14 @@ import { useAiBridge } from "@prismshadow/penguin-library-agent/web/ai-create";
 import { useWebAppLayers } from "./index";
 import { webAppDeps } from "./deps";
 import { useAuth } from "../state/auth";
+import { useProject } from "../state/project";
 import { useCompletionNotifications } from "../state/use-completion-notifications";
 import { useTrayLocale } from "../state/use-tray-locale";
 import { ChangePasswordDialog } from "../components/account/change-password-dialog";
 import { UpdateFlowOwner } from "../lib/use-update-flow";
 import { UpdateNotice } from "../components/account/update-notice";
 import { HostCommandNotice } from "./host-command-notice";
+import { ProjectConfigNotice, useConfigMended, useConfigNotice } from "./project-config-notice";
 
 import { FindBar } from "../components/find/find-bar";
 import { ShellPalette } from "./palette/shell-palette";
@@ -79,7 +81,8 @@ import { fadeIn, leaveInPlace, usePresence } from "../lib/swap-fade";
 import { ShellCard } from "./shell-fold";
 import { WindowNav } from "./window-chrome";
 import { useWindowMaterial } from "./window-material";
-import { UpdateDot } from "./sidebar/account-avatar";
+import { CornerCount } from "../components/ui/corner-mark";
+import { useDesktopMenu } from "./desktop-menu";
 import { ControlIcon } from "./sidebar/nav-icon";
 
 /** The pinned sidebar's width until the reader drags its edge. */
@@ -216,6 +219,8 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   useCompletionNotifications();
   // Desktop shell only: keeps the tray menu in the language this window is in.
   useTrayLocale();
+  // Desktop shell only: the menu bar's entries run this window's commands, with its keys.
+  useDesktopMenu();
   const layers = useWebAppLayers();
   // The phone's sheet holds the sidebar, so its button is named after what the sidebar lists:
   // conversations in development mode, the current mode's own list in another; its badge
@@ -296,14 +301,18 @@ function ShellLayout({ renderRoute }: LayoutProps) {
     observer.observe(notices);
     return () => observer.disconnect();
   }, []);
+  const { currentProject } = useProject();
+  const configMended = useConfigMended(currentProject);
+  const configNotice = useConfigNotice(currentProject);
+  const bannerMounted = passwordBannerMounted || configNotice.mounted;
   // Mirror banner presence onto <html> so view-transition rules do not need :root:has(...).
   useLayoutEffect(() => {
-    if (!passwordBannerMounted) return;
+    if (!bannerMounted) return;
     document.documentElement.setAttribute("data-has-shell-banner", "");
     return () => {
       document.documentElement.removeAttribute("data-has-shell-banner");
     };
-  }, [passwordBannerMounted]);
+  }, [bannerMounted]);
   return (
     <FoldingShell
       shellRef={shellRef}
@@ -344,20 +353,21 @@ function ShellLayout({ renderRoute }: LayoutProps) {
               wallpaper rules, keyed on `.ui-shell[data-wallpaper]`, clear the surfaces inside). */}
         <SidebarInset
           render={<div />}
-          data-has-banner={passwordBannerMounted ? "" : undefined}
+          data-has-banner={bannerMounted ? "" : undefined}
+          data-phone-count={column.menuNote?.count ? "" : undefined}
           className={cn(
             "min-h-0 overflow-hidden",
             background.image === null ? "bg-background" : "bg-transparent",
           )}
         >
-          {/* The outermost menu on a phone: it carries a dot for EITHER trail, so its wording
+          {/* The outermost menu on a phone: it carries a count for EITHER trail, so its wording
                 is the combined one — naming one of two updates would point at the wrong trail.
                 Both trails continue inside the sheet's sidebar (the Agents entry, the user row's
                 App info entry). */}
           {!fullScreen && (
             <PhoneTopBar
-              label={column.menuNote !== null ? `${menuName} · ${column.menuNote}` : menuName}
-              dot={column.menuNote !== null}
+              label={column.menuNote !== null ? `${menuName} · ${column.menuNote.text}` : menuName}
+              waiting={column.menuNote?.count ?? 0}
             />
           )}
 
@@ -399,11 +409,16 @@ function ShellLayout({ renderRoute }: LayoutProps) {
               </AlertBanner>
             )}
 
+            {configNotice.mounted && (
+              <ProjectConfigNotice ref={configNotice.ref} pageId={PAGE_MAIN_ID} />
+            )}
+
             {/* The host's suggestion (the desktop shell's penguin install waiting for permission). */}
             <HostCommandNotice />
           </div>
 
           <PageArea
+            mended={configMended}
             renderRoute={renderRoute}
             layers={layers.map(
               ({ id, Component, area }) => area === "page" && <Component key={id} />,
@@ -569,18 +584,21 @@ function SidebarColumn() {
  * and its dot says (in that name) that something inside waits.
  *
  * A page that draws its own header at the top of the page marks it `data-phone-bar` and leaves
- * room at its start (`max-md:ps-11`, keyed on the same condition): the bar then draws no bar of
- * its own, only the trigger, laid over that header's leading edge, so the phone shows one bar
- * (a chat's title and actions after the trigger) instead of two stacked. With the
- * initial-password banner between them the bar stays a bar, since the page's header is no
- * longer at the top. The trigger stays first in the reading and tab order either way.
+ * room at its start (`max-md:ps-11`, or `ps-19` while the trigger has a count, keyed on the same
+ * condition): the bar then draws no bar of its own, only the trigger, laid over that header's
+ * leading edge, so the phone shows one bar (a chat's title and actions after the trigger) instead
+ * of two stacked. With the initial-password banner between them the bar stays a bar, since the
+ * page's header is no longer at the top. The trigger stays first in the reading and tab order
+ * either way.
  */
-function PhoneTopBar({ label, dot }: { label: string; dot: boolean }) {
+function PhoneTopBar({ label, waiting }: { label: string; waiting: number }) {
   return (
     <AppShellHeader className="h-12 gap-2 border-b bg-background px-2 md:hidden in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:absolute in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:start-0 in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:top-0 in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:w-auto in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:border-transparent in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:bg-transparent in-[[data-slot=sidebar-inset][data-has-phone-bar]:not([data-has-banner])]:pe-0">
-      <SidebarTrigger aria-label={label} className="relative">
+      <SidebarTrigger aria-label={label} className={cn(waiting > 0 && "w-auto gap-1 px-1.5")}>
         <ControlIcon icon={PanelLeftOpenIcon} />
-        {dot && <UpdateDot className="absolute end-1 top-1" />}
+        {/* Beside the icon: over this small button it would cover it. As wide as "99+" for any
+            number, so the title after it keeps its place while the number changes. */}
+        {waiting > 0 && <CornerCount count={waiting} className="static min-w-7 anim-fade" />}
       </SidebarTrigger>
       {/* The name fades out as a page's own header takes the bar's place, and back in when it
           goes (`display` waits for the fade: allow-discrete). */}

@@ -35,16 +35,17 @@ import {
   DropdownMenuTrigger,
   FloatingBall,
   FloatingBallTrigger,
-  StatusDot,
+  StatusIcon,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
   type FloatingBallValue,
 } from "@prismshadow/penguin-kit";
 
-import { S } from "@prismshadow/penguin-web/internal";
+import { CornerStatus, S } from "@prismshadow/penguin-web/internal";
 import { useSessionPanelOpener } from "./session-panel-opener";
 import { ShortcutKeys, useSessionShortcuts } from "./session-shortcuts";
+import { useDockOwner, useOwnDocks } from "./dock-owner";
 import { useDockPanels } from "./panel-registry";
 import { dockVersion, isDockVisible, isNarrow, subscribeDock } from "./dock-state";
 import {
@@ -63,8 +64,8 @@ export interface DockLauncherProps {
   /** A pending approval inside a subagent: the warning dot rides the ball and the agents entry. */
   agentsPending: boolean;
   /**
-   * The pane holding it has the focus (default true). An unfocused pane's ball fades out instead
-   * of being cut, and its Session's panels are not opened from here.
+   * The pane holding it has the focus (default true): only then its Session's panels are opened
+   * from here.
    */
   active?: boolean;
 }
@@ -80,22 +81,29 @@ export function DockLauncher({ agentsPending, active = true }: DockLauncherProps
   useSyncExternalStore(subscribeDock, dockVersion);
   useSyncExternalStore(subscribeLauncherHidden, launcherHiddenVersion);
   const narrow = isNarrow();
-  const visible =
-    active &&
+  // By the docks of its own conversation: the ball leaves the screen and comes back with its page,
+  // standing where it stood, not by the docks of the one opened in between. Null until those of a
+  // conversation just opened are known, which is before its first frame.
+  const own = useOwnDocks(
     shouldShowLauncher({
       rightDockVisible: isDockVisible("right"),
       bottomDockVisible: isDockVisible("bottom"),
       narrow,
       hidden: readLauncherHidden(),
-    });
+    }),
+  );
+  const live = useDockOwner()?.live !== false;
+  const [known, setKnown] = useState(live);
+  if (live && !known) setKnown(true);
+  const visible = known ? own : null;
   // The ball comes and goes with a fade (a dock opening over its room, the user putting it away),
   // kept mounted while it leaves. It comes back once a closing dock has given its room up: while
   // the dock still slides away the column is narrow, and the ball would arrive tucked only to
   // spring out a moment later.
   const [shown, setShown] = useState(visible);
-  if (!visible && shown) setShown(false);
+  if (shown === null ? visible !== null : shown && !visible) setShown(visible);
   useEffect(() => {
-    if (!visible || shown) return;
+    if (!visible || shown !== false) return;
     const timer = window.setTimeout(() => setShown(true), dockTransitionMs());
     return () => window.clearTimeout(timer);
   }, [visible, shown]);
@@ -138,13 +146,13 @@ function FloatingLauncher({
   });
 
   // Where the ball rests: its height is the stored preference, its side and whether it is tucked
-  // last for this mount. On a phone it starts tucked into its edge handle: the transcript runs
+  // hold in every conversation until the app is loaded again. On a phone it starts tucked into its edge handle: the transcript runs
   // edge to edge there, and a resting ball would cover a line of it (an approval's command, a
   // reply). The handle brings it out.
   const [ball, setBall] = useState<FloatingBallValue>(() => ({
-    side: "right",
+    side: chosen.side,
     y: readLauncherRatio(),
-    tucked: narrow,
+    tucked: narrow || lastCrowded || chosen.tucked,
   }));
   // Between the phone and a wide window the transcript's column can reach the pane's edge (about
   // 900-1200px, or a wide sidebar): a resting ball would cover its end. Wherever the margin beside
@@ -188,11 +196,15 @@ function FloatingLauncher({
   }, [leaving, wrapRef]);
   const forced = narrow || crowded;
   const [prevForced, setPrevForced] = useState(forced);
-  const [desktopTucked, setDesktopTucked] = useState(false);
-  const onBallChange = useCallback((next: FloatingBallValue) => {
-    setBall(next);
-    writeLauncherRatio(next.y);
-  }, []);
+  const [desktopTucked, setDesktopTucked] = useState(chosen.tucked);
+  const onBallChange = useCallback(
+    (next: FloatingBallValue) => {
+      setBall(next);
+      writeLauncherRatio(next.y);
+      chosen = { side: next.side, tucked: forced ? chosen.tucked : next.tucked };
+    },
+    [forced],
+  );
 
   // The menu opens from the ball's own click, which the kit's ball drops after a drag; the menu's
   // press-to-open on the trigger would open it under every drag.
@@ -256,13 +268,7 @@ function FloatingLauncher({
               }
             >
               <LayoutGridIcon />
-              {agentsPending && (
-                <StatusDot
-                  status="warning"
-                  aria-hidden
-                  className="absolute top-1 right-1 size-2.5 ring-2 ring-background"
-                />
-              )}
+              {agentsPending && <CornerStatus status="pending" />}
             </TooltipTrigger>
             <TooltipContent side={ball.side === "right" ? "left" : "right"}>{label}</TooltipContent>
           </Tooltip>
@@ -283,7 +289,7 @@ function FloatingLauncher({
                 {entry.icon}
                 {entry.label}
                 {entry.key === "agents" && agentsPending && (
-                  <StatusDot status="warning" aria-label={S.dock.launcherPending} />
+                  <StatusIcon status="pending" aria-label={S.dock.launcherPending} />
                 )}
                 {entry.shortcut !== undefined && <ShortcutKeys id={entry.shortcut} />}
               </DropdownMenuItem>
@@ -304,6 +310,12 @@ function FloatingLauncher({
   );
 }
 
+/** What the last ball measured, for the next one to start from: it does not tuck in as it comes. */
+let lastCrowded = false;
+
+/** The side the reader left the ball on, and whether they tucked it away: the next page's too. */
+let chosen: Pick<FloatingBallValue, "side" | "tucked"> = { side: "right", tucked: false };
+
 /**
  * Whether the transcript's column leaves the ball too little room on its side: the free margin
  * between the column's edge (the message list's content box) and the pane's edge is under
@@ -315,7 +327,7 @@ function useColumnCrowding(
   wrapRef: RefObject<HTMLDivElement | null>,
   side: "left" | "right",
 ): boolean {
-  const [crowded, setCrowded] = useState(false);
+  const [crowded, setCrowded] = useState(() => lastCrowded);
   useLayoutEffect(() => {
     const host = wrapRef.current?.parentElement;
     if (!host || typeof ResizeObserver === "undefined") return;
@@ -329,7 +341,8 @@ function useColumnCrowding(
       const box = host.getBoundingClientRect();
       const col = content.getBoundingClientRect();
       const free = side === "right" ? box.right - col.right : col.left - box.left;
-      setCrowded(free < LAUNCHER_COLUMN_CLEARANCE);
+      lastCrowded = free < LAUNCHER_COLUMN_CLEARANCE;
+      setCrowded(lastCrowded);
     };
     const resize = new ResizeObserver(measure);
     resize.observe(host);

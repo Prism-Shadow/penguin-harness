@@ -399,7 +399,9 @@ function KeyRow({
             <MetaLineItem>
               {S.agent.apiKeyLastUsed}&nbsp;
               <span className="tabular-nums">
-                {record.lastUsedAt === null ? S.agent.apiKeyNever : formatDateTime(record.lastUsedAt)}
+                {record.lastUsedAt === null
+                  ? S.agent.apiKeyNever
+                  : formatDateTime(record.lastUsedAt)}
               </span>
             </MetaLineItem>
           </MetaLine>

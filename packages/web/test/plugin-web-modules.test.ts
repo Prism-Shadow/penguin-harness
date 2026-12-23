@@ -38,6 +38,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createElement, type ComponentType, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import type { NavNote } from "../src/lib/nav-note";
 import {
   bootModules,
   type ClassCtx,
@@ -317,6 +318,7 @@ describe("a plugin's web half in the booted tree", () => {
 
 describe("every drawn slot of a gated module", () => {
   const GATED = "FixtureWebModule";
+  const NEW: NavNote = { text: "new", count: 1, updates: true };
   const PLAIN = "PlainModule";
   const Part = () => createElement("p", null, "part");
   const contributed = (from: string, id: string, data: Record<string, unknown>, code: unknown) =>
@@ -357,7 +359,7 @@ describe("every drawn slot of a gated module", () => {
       contributed(PLAIN, "plain.section", {}, { Full: Part }),
     ]);
     const [badge] = gatedBadges([
-      contributed(GATED, "board.badge", {}, { Mark: Part, useNote: () => "new" }),
+      contributed(GATED, "board.badge", {}, { Mark: Part, useNote: () => NEW }),
     ]);
     const full = (section!.code as { Full: ComponentType<object> }).Full;
     const plainFull = (plainSection!.code as { Full: ComponentType<object> }).Full;
@@ -387,7 +389,7 @@ describe("every drawn slot of a gated module", () => {
     const [mode] = gatedModes([
       contributed(GATED, "board.mode", {}, { useMode: () => state, listName: () => "Board" }),
     ]);
-    const [badge] = gatedBadges([contributed(GATED, "board.badge", {}, { useNote: () => "new" })]);
+    const [badge] = gatedBadges([contributed(GATED, "board.badge", {}, { useNote: () => NEW })]);
     const rows = rowExtensionsOf(
       gatedRowActions([
         contributed(
@@ -416,7 +418,7 @@ describe("every drawn slot of a gated module", () => {
       const Probe = () => {
         out = [
           (mode!.code as { useMode(): { available: boolean } }).useMode().available,
-          (badge!.code as { useNote(): string | null }).useNote(),
+          (badge!.code as { useNote(): NavNote | null }).useNote(),
           rows.marks[0]!.useLabel()({} as never),
         ];
         return null;
@@ -429,7 +431,7 @@ describe("every drawn slot of a gated module", () => {
     expect(shownRows(rows).sessionEntries.map((e) => e.id)).toEqual(["plain"]);
     expect(shownRows(rows).workspaceEntries).toEqual([]);
     setRunningServerModules(["FixtureServerModule"]);
-    expect(read()).toEqual([true, "new", "on the board"]);
+    expect(read()).toEqual([true, NEW, "on the board"]);
     expect(shownRows(rows).sessionEntries.map((e) => e.id)).toEqual(["pin", "plain"]);
   });
 });

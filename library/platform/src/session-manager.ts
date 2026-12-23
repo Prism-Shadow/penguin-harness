@@ -111,6 +111,7 @@ import {
   modelCredentialMissing,
 } from "@prismshadow/penguin-library-http/errors";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
+import { stricterMode } from "@prismshadow/penguin-library-session/approval-order";
 import {
   ApprovalRegistry,
   makeApprove,
@@ -120,7 +121,10 @@ import {
   goalProgressOf,
 } from "@prismshadow/penguin-library-session/runtime/goal-events";
 import { InputEcho } from "@prismshadow/penguin-library-session/runtime/input-echo";
-import type { SessionActivity } from "@prismshadow/penguin-library-session/runtime/session-activity";
+import type {
+  SessionActivity,
+  WorkInProgress,
+} from "@prismshadow/penguin-library-session/runtime/session-activity";
 import {
   goalPluginNotInstalled,
   hasGoalHookPackage,
@@ -451,7 +455,7 @@ export interface UsageRecorderLike {
 }
 
 export interface SessionManagerDeps {
-  traces?: Pick<Traces, "ownedSubagents"> & Partial<Pick<Traces, "readMessagesPage">>;
+  traces?: Pick<Traces, "ownedSubagents"> & Partial<Pick<Traces, "readMessagesPage" | "spawnerOf">>;
   access?: Pick<Access, "canAccess">;
   /** Read a child origin from its actual registered Trace when this process has not seen it. */
   recordedChild?: (row: SessionRow) => Promise<boolean>;
@@ -744,6 +748,8 @@ export class SessionManager {
   private readonly modelConfigSeen = new Map<string, { table: unknown; models: string }>();
   /** Hosted subagent children tracked while their parent entry is loaded. */
   private readonly hostedChildren = new Map<string, HostedChildState>();
+  /** The last lookup of a subagent's parent; the next one waits for it (withParent). */
+  private parentLookup: Promise<void> = Promise.resolve();
   /** Runtimes the table let go of without a deletion, still being disposed (see release). */
   private readonly releasing = new Set<ReleasingRuntime>();
   /** Open streaming fragments and the current run's records (fed by drive, served to GET /messages; see live-tail.ts). */
@@ -1220,6 +1226,36 @@ export class SessionManager {
     }
   }
 
+  /**
+   * `row`, once it is known whose subagent it is. compat(1.0): a subagent's row from before
+   * `parentSessionId` stores `allow-all`, which nobody chose, and no parent. The parent is the
+   * Session whose Trace records the spawn, looked up once, when something opens, copies or changes
+   * this one Session, and written down; the stored mode is left as it is. With no such Session left
+   * it stores an empty parent, and the Session asks, as it is listed until then
+   * (SessionService.toInfo). Remove it, and the callers' use of it, once no supported data root can
+   * hold a subagent's row without a parent.
+   *
+   * One lookup at a time: many Sessions opened at once still read one Trace at a time, and the
+   * second to ask about a Session finds the answer written.
+   */
+  async withParent(row: SessionRow): Promise<SessionRow> {
+    const { sessions, sources, traces } = this.deps;
+    if ((row.parentSessionId ?? null) !== null) return row;
+    const source = sources.get(row.sessionId);
+    if (source !== "subagent" && (source !== undefined || !(await this.deps.recordedChild?.(row))))
+      return row;
+    const unknown = () => (sessions.findById(row.sessionId)?.parentSessionId ?? null) === null;
+    const lookup = this.parentLookup.then(async () => {
+      if (!unknown()) return;
+      const parent = await traces?.spawnerOf?.(row, sessions.possibleParents(row));
+      // Its parent may have run it meanwhile, and said so.
+      if (unknown()) sessions.updateParent(row.sessionId, parent ?? "");
+    });
+    this.parentLookup = lookup.catch(() => {});
+    await lookup;
+    return sessions.findById(row.sessionId) ?? row;
+  }
+
   private async resolveSubagent(callerId: string, address: string) {
     const caller = this.deps.sessions.findById(callerId);
     if (!caller) throw new Error("The calling Session is no longer available.");
@@ -1306,7 +1342,11 @@ export class SessionManager {
     return { ...result, hosted };
   }
 
-  /** Operate through the current owner. A cold child runs under its own indexed Agent and Trace. */
+  /**
+   * Operate through the current owner. A cold child runs under its own indexed Agent and Trace, so
+   * its calls ask on its own Session (or its owner's), never on the caller's: the wait ends there,
+   * and the caller is told, since the answer is not the caller's to wait for.
+   */
   private async accessHostedSubagent(
     target: SessionRow,
     options: Parameters<HostedSubagentAccess["access"]>[0],
@@ -1332,10 +1372,11 @@ export class SessionManager {
     const channel = this.deps.channels.get(
       this.entryStatusOf(id) !== "idle" ? id : (ownerId ?? id),
     );
-    const wait = (timeout: number) =>
+    const asking = () => running() && this.pendingApprovalCount(id) > 0;
+    const wait = (timeout: number, until: () => boolean = () => !running()) =>
       new Promise<void>((resolve) => {
         const done = () => {
-          if (!running() || options.signal?.aborted) finish();
+          if (until() || options.signal?.aborted) finish();
         };
         const unsubscribe = channel.subscribe(done);
         const timer = setTimeout(finish, timeout);
@@ -1368,7 +1409,12 @@ export class SessionManager {
           throw new Error("The subagent cannot accept input right now.");
       } else await this.startTask(id, input, { steerIfBusy: true, driver });
     }
-    if (running() && !options.signal?.aborted) await wait(options.yieldMs);
+    if (running() && !options.signal?.aborted)
+      await wait(options.yieldMs, () => !running() || asking());
+    if (asking()) {
+      const held = `[subagent held: a tool call of Session ${id} waits for a person to approve it in the Web App; it goes no further until then]`;
+      action = action === undefined ? held : `${action}\n${held}`;
+    }
     let cursor: MessageCursor | null = null;
     let text: string | undefined;
     do {
@@ -1416,7 +1462,12 @@ export class SessionManager {
   private entryApprove(entry: RuntimeEntry): ApproveFn {
     return makeApprove({
       // Re-reads approval_mode from the DB on every decision (a PATCH takes effect immediately).
-      getMode: () => this.deps.sessions.findById(entry.sessionId)?.approvalMode ?? "always-ask",
+      getMode: ({ origin }) => {
+        const mode = this.deps.sessions.findById(entry.sessionId)?.approvalMode ?? "always-ask";
+        // A subagent made stricter than the Session it works for is that inside its run too.
+        const child = origin?.length ? this.deps.sessions.findById(origin.at(-1)!) : null;
+        return child === null ? mode : stricterMode(mode, child.approvalMode);
+      },
       toolPermission: (name) => entry.session.toolPermission(name),
       registry: entry.approvals,
       unattended: () => this.deps.sessions.findById(entry.sessionId)?.client === "org",
@@ -2828,6 +2879,18 @@ export class SessionManager {
     clearInterval(this.sweepTimer);
   }
 
+  /** What a stop of this server would cut off right now (SessionActivity.workInProgress). */
+  workInProgress(): WorkInProgress {
+    const work: WorkInProgress = { chats: 0, messages: 0, commands: 0 };
+    for (const entry of this.entries.values()) {
+      const background = backgroundTaskCounts(entry.session);
+      if (entry.status !== "idle" || background.subagents > 0) work.chats += 1;
+      work.messages += entry.followUps.length + entry.pendingSteering.length;
+      work.commands += background.processes;
+    }
+    return work;
+  }
+
   /** The Sessions with a Task in flight right now — what a swap parks, so that a successor that cannot take the state over knows which ones to start again. */
   runningSessionIds(): string[] {
     return [...this.entries.values()].filter((e) => e.status === "running").map((e) => e.sessionId);
@@ -3072,6 +3135,7 @@ export class SessionManager {
       new HttpError(404, "session_not_found", "Session does not exist or you do not have access.");
     const row = this.deps.sessions.findById(sessionId);
     if (!row) throw notFound();
+    await this.withParent(row);
     await this.refreshProviderCredentialIfNeeded(row);
     // Captured before the (awaited) load: an invalidation racing with the load leaves
     // this entry stale, so the access after next rebuilds it with the new values.
@@ -3519,6 +3583,10 @@ export class SessionManager {
     // leaves the marker blank (read as web): the child was spawned by this server's run, not
     // opened through the CLI, whatever opened its parent.
     const parentClient = this.deps.sessions.findById(entry.sessionId)?.client;
+    const parentSessionId = msg.origin!.at(-2) ?? entry.sessionId;
+    // One its parent resumed, from before rows named the parent: known without a search.
+    const known = this.deps.sessions.findById(childSid);
+    if (known && !known.parentSessionId) this.deps.sessions.updateParent(childSid, parentSessionId);
     this.deps.sessions.insertOrIgnore({
       sessionId: childSid,
       projectId: entry.projectId,
@@ -3526,9 +3594,10 @@ export class SessionManager {
       provider: p.provider,
       modelId: p.model_id,
       workspace: p.workspace,
-      // A subagent's approvals are inherited from the parent Session; the index row is
-      // inserted with defaults (matches the convention for Sessions discovered by the CLI).
+      // No mode of its own: it runs under its parent's (SessionRow.approvalMode), also when it
+      // is resumed directly, copied, or asked what a Session it starts should run under.
       approvalMode: "allow-all",
+      parentSessionId,
       // The root's policy at registration, so the child row stands on its own if it is ever
       // resumed directly; while registered it follows the root (see rootSessionOf).
       sandbox: this.deps.sessions.findById(root)?.sandbox ?? null,
@@ -3892,6 +3961,8 @@ export class SessionManager {
 @Interface()
 export abstract class Sessions {
   // —— Query surface (used by Session listing / Agent active-count / SSE subscription replay) ——
+  /** The row, with the parent of a subagent's row from before rows named it looked up. */
+  abstract withParent(row: SessionRow): Promise<SessionRow>;
   abstract statusOf(sessionId: string): SessionStatus;
   abstract pendingApprovalCount(sessionId: string): number;
   abstract pendingApprovals(sessionId: string): PendingApproval[];
@@ -4275,6 +4346,8 @@ export abstract class Sessions {
    * the idle sweep. `shutdown` is the other ending, for a state nobody takes over.
    */
   abstract detach(): void;
+  /** What a stop of this server would cut off right now (SessionActivity.workInProgress). */
+  abstract workInProgress(): WorkInProgress;
   /** The Sessions with a Task in flight right now — what a swap parks, so that a successor that cannot take the state over knows which ones to start again. */
   abstract runningSessionIds(): string[];
   /**
@@ -4764,12 +4837,14 @@ export class SessionsModule {
           resolveTable,
         ).approvalMode,
     });
+    this.traces.importedApproval = (projectId) => sessionService.tracedApproval(projectId);
     this.manager = manager;
     this.sessionService = sessionService;
     this.env = env;
     this.activity = {
       sessionInUse: (sessionId) => manager.sessionInUse(sessionId),
       agentInUse: (projectId, agentId) => manager.agentInUse(projectId, agentId),
+      workInProgress: () => manager.workInProgress(),
     };
   }
 

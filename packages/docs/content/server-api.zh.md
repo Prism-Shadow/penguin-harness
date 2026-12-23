@@ -458,6 +458,7 @@ Project、Project 成员，以及保存在 `.project_config.toml` 中的 Project
 | GET / PUT | `/api/projects/:projectId/command-policy` | 读取 / 替换沙箱命令策略 |
 | POST | `/api/projects/:projectId/suggest-id` | 为正在创建的对象的显示名提议一个语义化 id |
 
+- 如果 Project 的 `.project_config.toml` 不是合法的 TOML，列表中这一项没有 `name`，而带有 `configFault: {file, line, column, reason}`：文件从哪里开始不是 TOML，以及原因。改好之前，凡是需要其中设置的请求都返回 `500` `project_config_unreadable`，`details` 中是同样的字段。两者都不引用文件内容，因为其中有 API key。
 - `PATCH /api/projects/:projectId` 仅限所有者，且只能修改显示名称（1–100 个字符）。Project id 就是它的目录名，永不改变。
 - `DELETE /api/projects/:projectId` 仅限所有者。`default_project` 与 CLI 共享，无法删除：返回 `409` `cannot_delete_default_project`。
 - 成员的写操作仅限所有者。
@@ -939,7 +940,7 @@ Benchmark 接口属于[自进化工作台](/self-evolution-workbench)，由它�
 | GET | `/agents/:agentId/traces/:sessionId/:index` | 读取 Trace 事件（`offset` / `limit` 分页，由按文件维护的行索引提供） |
 | GET | `/agents/:agentId/traces/:sessionId/:index/analysis` | Trace 性能分析 |
 | GET | `/agents/:agentId/traces/:sessionId/:index/download` | 下载原始 Trace 文件（JSONL 附件） |
-| POST | `/agents/:agentId/traces/import` | 导入 Trace 文件：`{dataBase64}` → `{sessionId, index, date}` |
+| POST | `/agents/:agentId/traces/import` | 导入 Trace 文件，生成的 Session 采用 Project 的审批模式：`{dataBase64}` → `{sessionId, index, date}` |
 
 `GET /usage` 接受以下查询参数：
 
@@ -983,7 +984,7 @@ Benchmark 接口属于[自进化工作台](/self-evolution-workbench)，由它�
 | GET | `/goal` | 当前 Session 最近一次目标运行 |
 
 - `GET /` 返回 Session 的信息。与列表行不同，单个 Session 的响应还带 `tracePath`，即最新 Trace 文件的绝对路径。`orgId` 标记公司模式缓存持有的会话（工位会话，或这个组织某个工单的贡献会话）；普通 Session 一律不带这个字段，列表路由同样会设置它。
-- `PATCH /` 先校验全部字段再写入任何一个，`sandbox` 选择（`{mode?, network?}`）也在其中：非管理员选的档位比服务端的沙盒设置更宽时为 `403` `sandbox_forbidden`，本机没有后端能实施的档位为 `400` `sandbox_unsupported`；被拒的请求什么都不落盘，`approvalMode` 与 `title` 也不例外。Session 的 `sandbox` 视图里，`presets` 中比服务端设置更宽的行带 `aboveCeiling: true`（只出现在响应里），与这条拒绝用同一次比较：非管理员选这样的行会被拒绝。
+- `PATCH /` 先校验全部字段再写入任何一个，`sandbox` 选择（`{mode?, network?}`）也在其中：非管理员选的档位比服务端的沙盒设置更宽时为 `403` `sandbox_forbidden`，本机没有后端能实施的档位为 `400` `sandbox_unsupported`；被拒的请求什么都不落盘，`approvalMode` 与 `title` 也不例外。Session 的 `sandbox` 视图里，`presets` 中比服务端设置更宽的行带 `aboveCeiling: true`（只出现在响应里），与这条拒绝用同一次比较：非管理员选这样的行会被拒绝。子 Agent 的 Session 返回的是它实际运行的模式，不会比父 Session 的更宽松：传入更宽松的 `approvalMode` 为 `409` `approval_follows_parent`，应改在父 Session 上修改。
 - `PATCH /` 带 `title` 设置手动标题，自动生成的标题不会取代它。连续空白（含换行与制表符）存为一个空格，结果须为 1–120 个字符；含控制字符，或双向嵌入、覆盖、隔离字符（U+202A–U+202E、U+2066–U+2069）时为 `400` `invalid_title`。
 - `PATCH /` 带 `thinkingLevel` 会把这个思考等级持久地固定到这个 Session，从下一次 LLM 请求开始生效。思考等级是软性限制：可以在上下文中途更改，代价是损失供应商已缓存的上下文，因此等级选择器会建议先压缩。固定后的等级以 `SessionInfo.thinkingLevel` 返回；没有这个字段说明从未固定等级，此时采用 Agent 配置。
 - `PATCH /` 带 `archived: true` 归档 Session；带 `archived: false` 取消归档，并让它留在侧边栏：由程序打开的 Session 此后再运行也保持 `active`，直到再次被归档。两者都以 `session_archived` 宣告。`subagent` 与 `company` 会话不在任何列表中，对它们设置 `archived` 返回 `409` `session_not_listed`。运行、恢复、定时任务投递或消息接入都照常作用于已归档的 Session，且不会取消归档。
@@ -1452,6 +1453,7 @@ Agent 在一轮中的第一条浏览器命令会为它的 Session 开始一份�
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | GET | `/api/desktop/link` | 桌面链路：桌面应用向其数据根上的服务器打开的 WebSocket |
+| GET | `/api/desktop/work` | 现在关闭服务器会中断什么：仍在运行的对话 `chats`、等待发送的消息 `messages`、后台运行的命令 `commands` |
 | POST | `/api/desktop/shutdown` | 应桌面应用的请求优雅关闭服务器；202 |
 | GET | `/api/desktop/update` | 桌面应用更新器的状态：`{status}` |
 | POST | `/api/desktop/update/check`、`/api/desktop/update/download`、`/api/desktop/update/install` | 把命令转发给桌面 shell；202 |
@@ -1465,7 +1467,7 @@ Agent 在一轮中的第一条浏览器命令会为它的 Session 开始一份�
 
 - 每台服务器都提供这组路由，与服务器由谁启动无关。它们检查的是调用方：桌面应用写入数据根的会话（`sessionVia: "desktop"`），任何登录表单都签发不了这种会话。
 - `GET /api/desktop/link` 是只接受这种会话的 WebSocket 升级（无会话返回 `401`，其他会话返回 `403`）。应用经它推送更新器与托盘状态，并接收下列路由中继的命令，每帧一条 JSON 消息。同一时间只连接一个应用：新的链路会替换旧的，旧链路以关闭码 `4001` 断开。
-- `POST /api/desktop/shutdown` 需要管理员的 `desktop` 会话（否则返回 `403` `desktop_shell_only`）。它先应答，再立即开始优雅关闭。应用退出时用它停掉自己启动的服务器，更新前用它停掉本安装的服务器。
+- `POST /api/desktop/shutdown` 需要管理员的 `desktop` 会话（否则返回 `403` `desktop_shell_only`）。它先应答，再立即开始优雅关闭。应用退出时用它停掉自己启动的服务器，更新前用它停掉本安装的服务器。`GET /api/desktop/work` 需要同样的会话；应用会先读取它，任何一项不为零时先询问用户。
 - update、tray、privacy-settings 和 window 路由只响应桌面应用自己的窗口：其他任何会话都会得到 `403` `desktop_shell_only`。没有应用连接时，返回 `503` `shell_unreachable`。`showTrayIcon` 不是布尔值时，`PUT /api/desktop/tray` 返回 `400` `invalid_show_tray_icon`；`locale` 不是 `zh` 或 `en` 时返回 `400` `invalid_locale`；两个字段都未提供时返回 `400` `empty_tray_patch`。PUT 只确认收到更改；请用 GET 读回实际结果。
 - `pane` 不是 `files`（文件与文件夹）或 `fullDisk`（完全磁盘访问权限）时，`POST /api/desktop/privacy-settings` 返回 `400` `invalid_privacy_pane`。shell 只在 macOS 上打开面板。
 - `/api/hmr` 路由仅限管理员（`403` `forbidden`）。绑定在非环回地址上时还要求 HTTPS，否则返回 `403` `hmr_disabled`。只有 `PENGUIN_TRUST_PROXY=1` 时 `X-Forwarded-Proto` 才生效，而且只认单个值 `https`。升级完成后，每个已连接的客户端都会收到 `web_updated` 并重新加载。

@@ -23,6 +23,7 @@
  * installed it for the server, with the `ifaces.json` its own build wrote before it was published.
  */
 import { releaseDependencies } from "./lib/external-plugins.mjs";
+import { pluginTablesCurrent } from "./lib/table-runs.mjs";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
@@ -41,17 +42,17 @@ const SKIP = new Set(["node_modules", "test", "tests", "src", "tsconfig.json", "
 
 /**
  * Writes each plugin's `ifaces.json` the way its own `build` does, a few at a time: the table is
- * generated, never committed, and a push must carry the one of the revision being pushed. Needs
- * core's dist (the decorators' declarations), as the server's own table does. A plugin that
- * carries content alone builds it with gen-ifaces over its tsconfig; one with a code entry
- * (`main` / `exports`) runs its own `build`, which says how its table is made (browser-automation
- * reads its host's face from source and projects its own `src` alone).
+ * generated, never committed, and a push must carry the one of the revision being pushed. One that
+ * would be written the same is left as it is (scripts/lib/table-runs.mjs knows). A
+ * plugin that carries content alone builds it with gen-ifaces over its tsconfig; one with a code
+ * entry (`main` / `exports`) runs its own `build`, which says how its table is made
+ * (browser-automation reads its host's face from source and projects its own `src` alone).
  */
 async function buildTables(repoRoot, dirs) {
   const run = promisify(execFile);
   const penguinKit = path.join(repoRoot, "scripts", "penguin-kit.mjs");
   const windows = process.platform === "win32";
-  const queue = [...dirs];
+  const queue = dirs.filter((dir) => !pluginTablesCurrent(dir, repoRoot));
   const worker = async () => {
     for (let dir = queue.shift(); dir !== undefined; dir = queue.shift()) {
       const pkg = JSON.parse(await fsp.readFile(path.join(dir, "package.json"), "utf8"));

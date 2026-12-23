@@ -12,11 +12,17 @@
  * - Opened for a Session from its tool entry (a scoped panel), the panel with no shell left shows
  *   the same centred New terminal button, with no empty strip above it, and the button starts a
  *   shell for that Session.
+ * - Brought back by the window's load after its shell ended, the panel says that it ended and
+ *   starts none until the button is pressed; closed and opened again, it starts one as usual.
+ * - Given a conversation with a terminal open is left for one without a shell, its panel keeps its
+ *   own shell's tab and screen while it is still drawn, and sends nothing: no list is read, and no
+ *   shell is started for the other conversation, also when the answer it waited for comes late.
  */
-import { createElement as h } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { createElement as h, useSyncExternalStore } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as dock from "@prismshadow/penguin-library-session/web/dock/dock-state";
 import * as terminal from "@prismshadow/penguin-library-session/web/dock/dock-terminal";
+import { DockOwnerProvider } from "@prismshadow/penguin-library-session/web/dock";
 import { DockPanelProvider } from "@prismshadow/penguin-library-session/web/dock/panel-context";
 import type { DockPanelHandle } from "@prismshadow/penguin-library-session/web/dock/panel-context";
 import type { SessionWorkbenchScope } from "@prismshadow/penguin-web-plugin";
@@ -27,6 +33,18 @@ import { S } from "../src/lib/strings";
 import { ThemeProvider } from "../src/state/theme";
 import { button, click, mount, run, settle, unmountAll, waitFor } from "./helpers/dom";
 import { apiError, json, stubFetch, type FetchRequest } from "./helpers/fetch";
+
+/** What the window's last run left: a conversation with the terminal open on a shell. */
+const RESTARTED = vi.hoisted(() => {
+  const sessionId = "session-before-restart";
+  const scope = { projectId: "p", machineId: null, sessionId, agentId: "a", workspace: "/work" };
+  const terminal = { tabs: ["terminal"], active: "terminal", open: true };
+  localStorage.setItem(
+    "penguin.dock.layout",
+    JSON.stringify({ scopes: { [sessionId]: { bottom: terminal } } }),
+  );
+  return { sessionId, scope };
+});
 
 interface Shell {
   id: string;
@@ -138,8 +156,12 @@ const screenId = () =>
 const writes = (fake: { requests: FetchRequest[] }) =>
   fake.requests.filter((request) => request.method !== "GET").map((r) => r.method);
 
+beforeEach(() => void vi.spyOn(globalThis, "setTimeout"));
+
 afterEach(async () => {
   await unmountAll();
+  // A closed shell has the list read again 300 ms and 1.5 s later, which is another test's time.
+  for (const timer of vi.mocked(setTimeout).mock.results) clearTimeout(timer.value);
   silent.clear();
   spawnFails = false;
   vi.restoreAllMocks();
@@ -294,6 +316,29 @@ describe("the terminal panel opened for a Session from its tool entry", () => {
     expect(writes(fake)).toEqual(["DELETE"]);
   });
 
+  it("says that its shell ended when the window comes back after a restart", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const fake = stubFetch(answer);
+    held.clear();
+    const { sessionId, scope } = RESTARTED;
+    dock.setDockScope(sessionId);
+    // Until the page knows its Session the panel only waits: the shell may well be there.
+    await renderPanel();
+    expect(document.body.textContent).toContain(S.terminal.status.connecting);
+    await unmountAll();
+    terminal.setDockConversation({ sessionId, workspace: "/work", machineId: null });
+    const panel = await renderPanel(scope);
+    await waitFor(() => document.body.textContent!.includes(S.terminal.shellEnded));
+    expect(writes(fake)).toEqual([]);
+
+    await panel.close();
+    terminal.openTerminalPanel();
+    await panel.show(false);
+    await panel.show(true);
+    await waitFor(() => writes(fake).length > 0);
+    expect(document.body.textContent).not.toContain(S.terminal.shellEnded);
+  });
+
   it("starts a shell for its Session from that button", async () => {
     const fake = stubFetch(answer);
     const sessionId = await conversationWith([{ id: "a", seq: 1 }]);
@@ -308,5 +353,86 @@ describe("the terminal panel opened for a Session from its tool entry", () => {
 
     expect(fake.requests.find((r) => r.method === "POST")?.body).toMatchObject({ sessionId });
     expect(tabs().map((tab) => tab.getAttribute("data-tab-id"))).toEqual(["created-1"]);
+  });
+});
+
+describe("the terminal panel of a conversation being left", () => {
+  /** The panel as its conversation's page draws it: at rest once another one is on screen. */
+  function Page({ session }: { session: SessionWorkbenchScope }) {
+    useSyncExternalStore(dock.subscribeDock, dock.dockVersion);
+    const live = dock.currentDockScope() === session.sessionId;
+    const handle: DockPanelHandle = {
+      id: terminal.TERMINAL_PANEL,
+      position: "bottom",
+      merged: false,
+      active: live,
+      fullscreen: false,
+      setFullscreen: () => {},
+      close: () => {},
+    };
+    return h(DockOwnerProvider, {
+      value: { live, session },
+      children: h(DockPanelProvider, { handle, children: h(TerminalPanel, { active: live }) }),
+    });
+  }
+  const sessionOf = (sessionId: string): SessionWorkbenchScope => ({
+    projectId: "project-panel",
+    machineId: null,
+    agentId: "agent-panel",
+    sessionId,
+    workspace: "/work",
+  });
+  /** Another conversation, without a shell of its own, comes on screen. */
+  const leave = () =>
+    run(() => {
+      dock.setDockScope("session-next");
+      terminal.setDockConversation({
+        projectId: "project-panel",
+        sessionId: "session-next",
+        workspace: "/work",
+        machineId: null,
+      });
+    });
+  const draw = async (session: SessionWorkbenchScope) => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    await mount(h(ThemeProvider, null, h(Page, { session })));
+  };
+
+  it("keeps its own shell and sends nothing", async () => {
+    const fake = stubFetch(answer);
+    const sessionId = await conversationWith([{ id: "a", seq: 1 }]);
+    await draw(sessionOf(sessionId));
+    await waitFor(() => screenId() === "a");
+    await settle();
+    const sent = fake.requests.length;
+
+    await leave();
+    await settle();
+
+    expect(tabs().map((tab) => tab.getAttribute("data-tab-id"))).toEqual(["a"]);
+    expect(screenId()).toBe("a");
+    expect(fake.requests).toHaveLength(sent);
+  });
+
+  it("starts no shell when the list it asked for arrives after it was left", async () => {
+    let release = () => {};
+    const late = new Promise<void>((resolve) => (release = resolve));
+    stubFetch(answer);
+    const sessionId = await conversationWith([]);
+    const fake = stubFetch(async (request) => {
+      await late;
+      return answer(request);
+    });
+    await draw(sessionOf(sessionId));
+
+    await leave();
+    await run(() => release());
+    await settle();
+
+    expect(writes(fake)).toEqual([]);
   });
 });

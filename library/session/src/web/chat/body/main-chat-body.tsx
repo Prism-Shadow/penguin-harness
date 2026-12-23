@@ -36,6 +36,7 @@ import { ArchivedSessionStub } from "../archived-session-stub";
 import { releaseSessionCache } from "../../lib/session-cache-release";
 import type { MainChatView } from "./main-chat-view";
 import { PaneState } from "./transcript-parts";
+import { Arrival } from "../arrival";
 import { ComposerFooter } from "./composer-footer";
 
 /** The scroll-up backfill while the conversation's machine is out of reach. */
@@ -144,6 +145,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     archivedRow,
     stream,
     allItems,
+    filesSettled,
     failureShown,
     setFailureShown,
     activeModelRef,
@@ -166,11 +168,11 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     emptyChat,
     input,
   } = scope;
-  const showDocks = scope.hostsAppPanel || (scope.paneFocused && archivedRow === null);
+  const showDocks = scope.hostsAppPanel || archivedRow === null;
   // A conversation whose machine is out of reach (or was, and is being read afresh): its
   // transcript stays where it is, read-only, and the input box carries the machine's state.
   const offline = offlineHistory && (selected || routeSessionPending) ? offlineHistory : null;
-  const liveReady = !stream.loading && !stream.error;
+  const liveReady = !stream.loading && !stream.error && filesSettled;
   const copy = offline !== null ? offlineItems(offline) : null;
   // While the live read cannot show (held for the machine, reading again now that it is back,
   // given up), the copy stands in — in the same stream, so the reader stays where they were.
@@ -184,7 +186,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
       <ChatDockProvider value={chatDock}>
         <ChatDockArea
           mounts={showDocks ? [rightMount, bottomMount] : null}
-          sessionId={scope.draft ? null : scope.routeSessionId}
+          owner={scope.dockOwner}
           toolbar={toolbar}
           right={
             showDocks &&
@@ -225,7 +227,11 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
               ) : (
                 // Keyed by Session: a switch starts the block fresh, painted settled (switching
                 // is frequent; a fade on each would flash the transcript).
-                <div key={routed?.sessionId ?? "empty"} className="flex min-h-0 flex-1 flex-col">
+                <div
+                  key={routed?.sessionId ?? "empty"}
+                  data-prompt-input-room=""
+                  className="relative flex min-h-0 flex-1 flex-col"
+                >
                   {archivedRow ? (
                     <ArchivedSessionStub
                       session={archivedRow}
@@ -256,7 +262,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           cause={stream.errorCause}
                           onRetry={stream.retry}
                         />
-                      ) : stream.loading ? (
+                      ) : !liveReady ? (
                         stream.parkedReady ? (
                           // Parked controller is already in memory and hydrates on the very next
                           // frame: skip mounting/unmounting the skeleton DOM on Frame 1.
@@ -280,8 +286,10 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                         {/* `relative`: the floating dock launcher below anchors to this body —
                             the region between the toolbar and the composer — so clamping to
                             it keeps the launcher off both. On a phone it is tucked to a
-                            tab in the transcript's own side padding, clear of every row. */}
-                        <div className="relative min-h-0 flex-1">
+                            tab in the transcript's own side padding, clear of every row.
+                            `isolate` keeps its layers under the composer, which an expanded
+                            message box lays over it. */}
+                        <Arrival className="relative isolate min-h-0 flex-1">
                           {showCopy && copy.length === 0 ? (
                             <OfflineHistoryNote copy={{ items: copy }} />
                           ) : emptyChat ? (
@@ -326,22 +334,21 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                             workspace={selected?.workspace ?? null}
                             onClose={() => setFailureShown(null)}
                           />
-                        </div>
+                        </Arrival>
                       </Activity>
                       {/* Its own Activity: the input box stands while the machine is out of
                           reach, its cover saying where things stand, over the copy or a note. */}
                       <Activity mode={liveReady || offline !== null ? "visible" : "hidden"}>
-                        <div
-                          ref={
-                            bottomMount.open && bottomMount.view?.merged
-                              ? measureMergedComposer
-                              : measureComposer
-                          }
-                          className="shrink-0"
-                        >
-                          {/* The page's foot, the home's too (ComposerFooter): the goal bar,
-                              notices and composer on the transcript's centred column. */}
-                          <ComposerFooter>
+                        {/* The page's foot, the home's too (ComposerFooter): the goal bar,
+                            notices and composer on the transcript's centred column. */}
+                        <Arrival className="shrink-0">
+                          <ComposerFooter
+                            ref={
+                              bottomMount.open && bottomMount.view?.merged
+                                ? measureMergedComposer
+                                : measureComposer
+                            }
+                          >
                             {/* Goal banner docked above the composer: an in-flight goal's progress
                                 (restored on load while still active), or the terminal state reached
                                 during this page's lifetime. The stop button is the composer's
@@ -355,7 +362,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                             {stream.goal && <GoalStatusBanner goal={stream.goal} />}
                             {input}
                           </ComposerFooter>
-                        </div>
+                        </Arrival>
                       </Activity>
                     </>
                   ) : offline !== null ? (

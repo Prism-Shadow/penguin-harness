@@ -782,7 +782,7 @@ export function TaskManagerPage() {
 
   if (tree === null) {
     return (
-      <div className={frame}>
+      <div data-pane-scroller className={frame}>
         {header}
         {error !== null ? (
           <Empty>
@@ -841,7 +841,7 @@ export function TaskManagerPage() {
   return (
     <Selection.Provider value={{ selected, select: setSelected }}>
       <UsageShown.Provider value={usageShown}>
-        <div className={frame} data-task-rows="">
+        <div data-pane-scroller className={frame} data-task-rows="">
           {header}
           {/* The machine's readings, as the dashboard block's row of stats. */}
           <StatGroup columns={4} style={STAT_GROUP}>
@@ -893,6 +893,11 @@ export function TaskManagerPage() {
                 <EmptyTitle>{words.empty}</EmptyTitle>
                 <EmptyDescription>{words.emptyHint}</EmptyDescription>
               </EmptyHeader>
+              <EmptyContent>
+                <Button size="sm" onClick={() => navigate("/chat/new")}>
+                  {words.newChat}
+                </Button>
+              </EmptyContent>
             </Empty>
           ) : viewMode === "flat" ? (
             // The Sessions stat above already counts them, so the table's card has no header.

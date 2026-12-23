@@ -133,8 +133,6 @@ export const zh = {
     /** A fold's toggle: the UI package's words for every fold it draws (lib/ui-strings.ts). */
     collapseGroup: "折叠",
     expandGroup: "展开",
-    pinGroup: "置顶分组",
-    unpinGroup: "取消置顶",
     /** Company mode's page entries (S.nav.org.<key>, the COMPANY_NAV_KEYS manifest). */
     org: {
       overview: "概览",
@@ -571,9 +569,13 @@ export const zh = {
       "chat.new": "新建对话",
       "find.open": "页内查找",
       "find.all": "在所有区域查找",
+      "approval.allow": "允许等待批准的步骤",
+      "approval.deny": "拒绝等待批准的步骤",
+      undo: "撤销上一步",
       "sidebar.toggle": "显示或隐藏侧栏",
       "dock.toggleRight": "显示或隐藏右侧栏",
       "dock.toggleBottom": "显示或隐藏下侧栏",
+      "dock.closeTab": "关闭面板的当前标签页",
       "terminal.toggle": "显示或隐藏终端",
       "terminal.new": "新建终端",
       "terminal.close": "关闭当前终端",
@@ -619,6 +621,8 @@ export const zh = {
     newShell: "新建终端",
     /** The terminal panel with no shell open yet, above its New terminal button. */
     noShells: "还没有打开的终端",
+    /** The same place when the shell it showed ended while the app was closed or restarted. */
+    shellEnded: "之前打开的终端已经结束",
     /** The terminal panel's name: its dock tab, its "+" menu row, picker row and launcher entry. */
     shellEntry: "命令行终端",
     /** The terminal panel's strip of shells, for assistive technology. */
@@ -674,10 +678,23 @@ export const zh = {
     searchSessions: "搜索全部会话",
     searchActiveSessions: "搜索有运行中终端的会话",
     searchBrowserSessions: "搜索打开了浏览器页面的会话",
-    noOpenBrowserPages: "没有打开的浏览器页面",
-    startSessionBrowser: "要打开页面，请从会话的快捷方式中选择「浏览器」。",
-    noOpenTerminals: "没有运行中的终端",
-    startSessionTerminal: "要新建终端，请打开一个会话，从快捷方式中选择「终端」。",
+    nothingOpen: {
+      terminal: {
+        title: "没有运行中的终端",
+        beside: (folder: string | null) =>
+          folder === null
+            ? "新终端会在上次的对话旁打开。"
+            : `新终端会在上次的对话旁打开，位于 ${folder}。`,
+        noConversation: "终端在对话旁打开，请先开始一个对话。",
+        open: "新建终端",
+      },
+      "builtin-browser": {
+        title: "没有打开的浏览器页面",
+        beside: () => "浏览器会在上次的对话旁打开。",
+        noConversation: "浏览器在对话旁打开，请先开始一个对话。",
+        open: "打开浏览器",
+      },
+    },
     emptySessions: "未找到匹配的会话。",
     openTerminals: (count: number) => `${count} 个已打开的终端`,
     openBrowserPages: (count: number) => `${count} 个已打开的页面`,
@@ -730,7 +747,7 @@ export const zh = {
     openAppCenter: "打开应用中心",
     launcherShow: "显示快捷方式",
     launcherHide: "隐藏悬浮球",
-    launcherHiddenToast: "悬浮球已隐藏，可在 设置 › 外观 中重新开启",
+    launcherHiddenToast: "悬浮球已隐藏，可在 设置 › 通用 中重新开启",
     /** The dock header's fullscreen toggle while the dock is at its usual size. */
     fullscreen: "全屏",
     /** The same toggle while the dock is fullscreen: it leaves in place. */
@@ -764,8 +781,6 @@ export const zh = {
     moreGroups: (n: number): string => `更多分组（${n}）`,
     empty: "没有已归档的对话。",
     noMatches: "没有匹配的已归档对话。",
-    /** The busy glyph's tooltip on a row whose Session is running. */
-    running: "运行中",
     loadFailed: (reason: string): string => `无法读取已归档对话：${reason}`,
     actionFailed: (reason: string): string => `操作没有完成：${reason}`,
     /** The confirm before a batch or group delete (a single row uses the chat's own confirm). */
@@ -816,7 +831,6 @@ export const zh = {
     /** A mixed card's caption: who its settings apply to. */
     scopeYou: "只对你",
     scopeServer: "对本服务端的所有用户",
-    scopeDevice: "只对这台设备",
     /** This device: the `penguin` command. */
     cli: "命令行工具",
     /** About: the update flow's card. */
@@ -835,6 +849,7 @@ export const zh = {
     /** Section headings the pages share. */
     sections: {
       interface: "界面",
+      taskAlerts: "任务提醒",
       costs: "费用",
       conversations: "对话",
       text: "文字",
@@ -854,6 +869,7 @@ export const zh = {
       language: "界面文字的语言；跟随系统时用浏览器或系统的语言。",
       colorMode: "跟随系统时随系统的浅色或深色外观切换。",
       textSize: "整个界面的文字一起放大或缩小。",
+      resetShortcuts: "你改过的快捷键都回到默认的按键。",
       fontLatin: "英文字母和数字使用的字体。",
       fontCjk: "中文使用的字体。",
       terminalTheme: "跟随主题时随应用的明暗变化；也可以固定为浅色或深色。",
@@ -873,6 +889,9 @@ export const zh = {
       "sessions.search": "在你所有的对话里查找。",
       "find.open": "在你正在使用的区域里查找文字。",
       "find.all": "同时在页面的每个区域里查找文字。",
+      "approval.allow": "回答按钮上显示快捷键的那个审批，正在输入时也可以。",
+      "approval.deny": "回答按钮上显示快捷键的那个审批，正在输入时也可以。",
+      undo: "出现带“撤销”的提示时可用。",
     } as Partial<Record<string, string>>,
     /** A row's button to a screen outside Settings. */
     open: "打开",
@@ -1250,7 +1269,6 @@ export const zh = {
     themePacks: {
       title: "主题包",
       versionLabel: (version: string) => `v${version}`,
-      idHint: (id: string) => `id：${id}`,
       /** What a pack builds on: Frost itself, a pack on Frost, a pack on the foundation alone. */
       base: { root: "基准", modern: "基于白领", foundation: "独立" },
       baseHint: {
@@ -1385,6 +1403,16 @@ export const zh = {
       commands: "输入要执行的命令…",
       settings: "搜索设置项…",
     },
+    /** The same on a phone: whole at 320 px and the largest text, where some 145 px of 14 px type fit. */
+    placeholderShort: {
+      all: "搜索或执行命令…",
+      conversations: "搜索对话…",
+      agents: "搜索 Agent…",
+      workspaces: "搜索文件夹或文件…",
+      apps: "搜索应用…",
+      commands: "输入命令…",
+      settings: "搜索设置…",
+    },
     tabs: {
       all: "全部",
       conversations: "对话",
@@ -1407,17 +1435,42 @@ export const zh = {
       commands: "命令",
       navigation: "前往",
       settings: "设置",
+      /** The last group: rows found by their detail, when names come before them. */
+      others: "其他匹配",
     },
-    /** The meta row's title: recents while the field is empty, results once something is typed. */
-    recent: "最近",
+    /** The meta row's title while the field is empty: what each filter tab lists. */
+    listed: {
+      all: "建议",
+      conversations: "最近对话",
+      agents: "Agent",
+      workspaces: "最近工作区",
+      apps: "应用",
+      commands: "命令",
+      settings: "设置",
+    },
+    /** The meta row's title once something is typed. */
     results: "搜索结果",
     searching: "正在搜索…",
-    count: (n: number): string => `${n} 个`,
+    /** `more`: there are at least so many; how many is not known. */
+    count: (n: number, more = false): string => `${n}${more ? "+" : ""} 个`,
+    /** At a group's heading: goes to the group's own tab, which lists all of its finds. */
+    showAll: (n: string): string => `查看全部 ${n} 个`,
+    /** Under a tab's rows, when it lists only the first of what there is. */
+    latestListed: (n: number): string => `这里列出最近的 ${n} 个，输入关键词可找到其余的。`,
+    firstListed: (n: number): string => `这里列出前 ${n} 个，再输入几个字可缩小范围。`,
     keySelect: "选择",
     keyOpen: "打开",
     keyTabs: "切换",
     noResults: "没有找到搜索结果",
     noResultsHint: "换个关键词试试，比如对话标题、Agent 名称、文件名或命令。",
+    /** A filter tab with no finds: only it was searched. */
+    noResultsInTab: (tab: string): string => `「${tab}」中没有匹配项`,
+    noResultsInTabHint: "其他分类里可能有。",
+    searchAll: "在全部中搜索",
+    /** Nothing found, and a server did not answer: there may be something. */
+    unfinished: "搜索没有完成",
+    unfinishedHint: "服务器没有回应，可能有结果没找到。",
+    searchAgain: "再搜一次",
     noRecents: "还没有最近记录",
     noRecentsHint: "输入关键词开始搜索。",
     /** The place picker beside the count. */
@@ -1429,10 +1482,13 @@ export const zh = {
     allMachines: "所有机器",
     thisComputer: "这台电脑",
     placeShortcut: (chord: string): string => `${chord} 打开`,
-    clearRecentQueries: "清除最近搜索",
+    /** Forgets every recent search: the word at their heading, and its full name. */
+    clear: "清除",
+    /** Forgets one recent search. */
+    forgetQuery: "移除",
     /** What Enter does on a row whose meaning is not its title. */
-    newChatHere: "在此文件夹中新建对话",
-    showConversations: "显示其中的对话",
+    newChatHere: "在此新建对话",
+    showConversations: "显示对话",
     openAgentPage: "打开 Agent 页面",
     /** Commands the palette offers on its own. */
     newChat: "新建对话",
@@ -1614,6 +1670,8 @@ export const zh = {
     restore: "恢复",
     workbenches: "工作台",
     separate: "在新窗口打开",
+    /** The same in a browser, which opens a tab for it. */
+    separateTab: "在新标签页中打开",
     empty: "此 Agent 没有可打开的工作台。",
   },
   sidebarApps: {
@@ -1644,6 +1702,8 @@ export const zh = {
     title: "应用中心",
     loading: "加载中…",
     emptyTitle: "应用中心还是空的",
+    /** An app's tab in a conversation's panel, when the App Center no longer lists the app. */
+    appGone: "应用中心里现在没有这个应用，它可能已被删除或隐藏。",
     empty: "工作台是 Agent 托管、嵌在对话旁的页面。Agent 创建的工作台会出现在这里。",
     /** A tile whose current files failed to load: it still opens, and its menu shows the error. */
     broken: "加载失败",
@@ -1949,14 +2009,18 @@ export const zh = {
   /**
    * The four DISMISSIBLE badge trails (Agents / Skill library / model library / cost center),
    * the controls that clear them and the control that acts on all of one at once. The tooltip
-   * sentences below are what each dot says; the page notice restates the same count in its own
+   * sentences below are what each count stands for; the page notice restates the same count in its own
    * `changes*` wording, since a block that can act needs to say what it would act on.
    */
   todo: {
     pluginUpdates: (n: number) => `${n} 个插件有更新`,
     presetUpdates: (n: number) => `${n} 个新预置模型可同步`,
     unexpectedErrors: (n: number) => `${n} 条未预期错误`,
-    /** Several trails' sentences under one dot (the App Center's entry, a folder), or a tile's name with its trail's. */
+    /** A count with its word, on an entry with room for one: every one of them an update… */
+    countUpdates: (n: number) => `${n} 个更新`,
+    /** …or some of them only waiting to be looked at (errors, requests). */
+    countWaiting: (n: number) => `${n} 项待处理`,
+    /** Several trails' sentences behind one entry (the App Center's, a folder's), or a tile's name with its trail's. */
     joined: (parts: readonly string[]) => parts.join("；"),
     /** Combined anchor whose trails are not all updates — an unexpected error is not one. */
     pending: "有待处理事项",
@@ -2112,11 +2176,15 @@ export const zh = {
 
   common: {
     save: "保存",
+    open: "打开",
     cancel: "取消",
+    undo: "撤销",
     close: "关闭",
     create: "创建",
     delete: "删除",
     edit: "编辑",
+    /** Gives a thing another name: the same word in every menu. */
+    rename: "重命名",
     settings: "设置",
     confirm: "确认",
     /** Sole button of a dialog that only informs: it has nothing to confirm or cancel, so the label acknowledges rather than agrees (and does not repeat the header X's "close"). */
@@ -2147,6 +2215,7 @@ export const zh = {
     /** A menu row that copies what it acts on (the conversation's selection menu); the confirmation is `copied`. */
     copy: "复制",
     copied: "已复制",
+    copyFailed: "没能复制。",
     /** Accessible name of the circled "?" that discloses a section or field explanation. */
     moreInfo: "说明",
     /** The same, named for what it explains — so the trigger never repeats the heading it sits in. */
@@ -2164,6 +2233,8 @@ export const zh = {
     actions: "操作",
     created: "创建时间",
     cost: "成本",
+    /** A cost figure's label, with the currency it is in. */
+    costIn: (currency: string) => `成本（${currency}）`,
     time: "时间",
   },
 
@@ -2902,7 +2973,7 @@ export const zh = {
     /** The API tab: this server's switch for the Agent's public API, its approval mode, keys and examples. */
     apiEnable: "开启 API 访问",
     apiEnableHint:
-      "外部程序可通过 URL、密钥与 Agent ID 与此 Agent 对话；对话默认归档，列在设置的「已归档对话」中。",
+      "外部程序可通过 URL、密钥与 Agent ID 与此 Agent 对话；对话默认归档，列在「设置 › 对话与存储 › 已归档对话」中。",
     apiOwnerOnly: "只有 Project 所有者可以更改这些设置。",
     apiAdminOff:
       "管理员已在服务器设置中关闭 Agent API：所有 API 请求都会被拒绝，这里的设置与密钥保留。",
@@ -5193,8 +5264,14 @@ export const zh = {
     searchSessions: "搜索对话",
     searchSessionsPlaceholder: "搜索对话…",
     searchClear: "清除搜索",
-    /** Zero hits: the filter only sees already-loaded conversations, so the copy says so rather than claiming none exist. */
-    searchNoMatches: "已加载的对话中无匹配",
+    /** Zero hits, said only once every server has answered. */
+    searchNoMatches: "没有匹配的对话",
+    /** Under the matches found so far, while the servers are asked for the conversations no page has loaded. */
+    searchAsking: "正在搜索全部对话…",
+    /** A button: this server did not answer the search. */
+    searchFailed: "没能搜索全部对话，重试",
+    /** names = the machines that gave the search no answer. */
+    searchMachinesAway: (names: string) => `${names} 没有回应，只搜索了那里已加载的对话`,
     listSettings: "列表选项",
     groupModeSection: "分组方式",
     sortModeSection: "排序方式",
@@ -5208,11 +5285,20 @@ export const zh = {
     renameWorkspaceHint: "留空则使用目录名",
     deleteWorkspace: "删除工作区",
     /** A Workspace group's "more" menu: the dock's Files panel on that directory. */
-    browseWorkspaceFiles: "打开文件浏览",
-    deleteWorkspaceConfirm: (name: string, count: number) =>
-      count > 0
-        ? `删除工作区「${name}」？其中的 ${count} 个对话将被归档，磁盘上的文件不受影响。在「已归档对话」中取消归档任一对话，这个工作区会重新出现。`
-        : `删除工作区「${name}」？它将从侧边栏移除，磁盘上的文件不受影响。`,
+    browseWorkspaceFiles: "浏览文件",
+    /** A Workspace group's menu: its directory's full path. */
+    copyWorkspacePath: "复制路径",
+    /** `running` and `waiting`: how many of the `count` are at work, or need an approval, now. */
+    deleteWorkspaceConfirm: (name: string, count: number, running: number, waiting: number) => {
+      const now = [
+        running > 0 && `${running} 个还在运行`,
+        waiting > 0 && `${waiting} 个在等你确认`,
+      ].filter(Boolean);
+      const going = now.length > 0 ? `现在有 ${now.join("，")}，归档不会中断。` : "";
+      return count > 0
+        ? `删除工作区「${name}」？其中的 ${count} 个对话将被归档，磁盘上的文件不受影响。${going}在「已归档对话」中取消归档任一对话，这个工作区会重新出现。`
+        : `删除工作区「${name}」？它将从侧边栏移除，磁盘上的文件不受影响。`;
+    },
     /** The toast once a delete archived the group's conversations (the server's count). */
     deleteWorkspaceArchived: (count: number) =>
       `已归档 ${count} 个对话，可在「已归档对话」中取消归档。`,
@@ -5224,7 +5310,6 @@ export const zh = {
     onMachine: (name: string, machine: string) => `${name}（${machine}）`,
     /** The same mark on its own, for a row that is attributed to a machine rather than named after one. */
     machineTag: (machine: string) => `在 ${machine} 上`,
-    newSessionInWorkspace: "在此工作区新建对话",
     /** The start page's dashboard (features/chat/start-dashboard.tsx): three counts beside the brand, and the examples block under the composer. */
     start: {
       examplesTitle: "示例与快捷指令",
@@ -5233,7 +5318,7 @@ export const zh = {
       appsNoMatch: "没有匹配的应用",
       /** The start page's heading under the mark. */
       greeting: "今天要做什么？",
-      /** The composer tray's machine picker: this server, and the picker's name. */
+      /** The machine picker under the message box: this server, and the picker's name. */
       thisMachine: "本机",
       machine: "机器",
       machinePill: (machine: string) => `${machine}，选择机器`,
@@ -5392,6 +5477,8 @@ export const zh = {
     sessionScheduled: "有待触发的定时任务",
     /** The tool row's marker for the ONE call whose work went to the background — launched with `run_in_background`, or moved there by the user — rather than for a count. Plain words in the row's muted face: no brackets. */
     backgroundCall: "后台任务",
+    /** On a command's row, when it did not end with 0. */
+    exitCode: (code: string) => `退出码 ${code}`,
     /** The tool row's inline text action, shown while the call is executing (also its accessible name). */
     sendToBackground: "转入后台执行",
     /** Its tooltip: what the click does to the call and to the conversation. */
@@ -5424,7 +5511,10 @@ export const zh = {
     /** Answer-preview placeholder while the latest turn is still running with no reply text yet. */
     outlineAnswering: "回答生成中…",
     resizeDraft: "按 Alt+Shift+上方向键调低输入框，按 Alt+Shift+下方向键调高。",
-    inputPlaceholderShort: "输入消息，/ 使用命令",
+    /** The folder in the row under the message box: a press opens its files. */
+    openFolderFiles: "打开这个文件夹的文件",
+    inputPlaceholder: "输入消息，/ 使用命令",
+    inputPlaceholderShort: "输入消息",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
     steerPlaceholder: "给运行中的 Agent 留言，随下一轮对话送达",
     steerPlaceholderShort: "给运行中的 Agent 留言…",
@@ -5480,11 +5570,12 @@ export const zh = {
     approvalPolicyReason: ["由命令策略规则 ", " 要求确认"] as [string, string],
     approvalPolicyReasonHint:
       "Project 命令策略中这条规则要求每次都由人确认，不受当前审批模式影响。可在 Project 设置的安全策略页修改。",
-    decisionAllow: "已批准",
-    decisionDeny: "已拒绝",
-    decisionManual: "手动",
-    decisionAuto: "自动",
-    decisionPolicy: "策略",
+    /** What was decided about a tool call, and by whom where that is known. */
+    approved: "已批准",
+    approvedByYou: "你已批准",
+    denied: "已拒绝",
+    deniedByYou: "你已拒绝",
+    deniedByRule: "被规则拒绝",
     thinking: "思考",
     subagent: "子会话",
     subagentRunning: "运行中",
@@ -5610,6 +5701,8 @@ export const zh = {
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */
     sessionIdLabel: "会话 ID",
     copySessionId: "复制会话 ID",
+    /** In a conversation's own menu, which has said what the ID is of. */
+    copyId: "复制 ID",
     /** Info-dropdown list of background processes the conversation started, and its per-row actions (Stop on running rows, Remove on exited ones). */
     processList: "会话进程",
     processStop: "停止",
@@ -5630,7 +5723,8 @@ export const zh = {
     clearTypedTitle: "清空输入框内容",
     clearTyped: "清空",
     clearTypedBody: "清空输入框里已输入的文字，另写自己的回答？",
-    statTokens: "Token 累计",
+    /** With its unit, as the cost beside it names its currency. */
+    statTokens: "Token 累计（Token）",
     /** Info-dropdown stats list: the tokens bullet's label and its cache-hit-rate parenthetical (rate = cacheRead ÷ all input, e.g. "68%"). */
     statTotalTokens: "总 Token",
     statCacheHit: (pct: string) => `缓存命中率 ${pct}`,
@@ -5838,9 +5932,7 @@ export const zh = {
     /** Visible label on the Memory panel's header link (not a tooltip-only glyph): says what the click does and where it lands. */
     openAgentMemory: "在 Agent 设置中管理",
     memoryShowMore: (n: number) => `显示其余 ${n} 条`,
-    /** Sidebar group pagination (#139): the pager's step buttons and the "2/5" readout's accessible name. */
-    prevGroupPage: "上一页分组",
-    nextGroupPage: "下一页分组",
+    /** A pager's "2/5" readout, as its accessible name. */
     groupPagePosition: (page: number, total: number) => `第 ${page} 页，共 ${total} 页`,
     contextUsage: "上下文占用",
     contextUnknown: "上下文占用：压缩后待下次请求回报",
@@ -5879,12 +5971,17 @@ export const zh = {
     contextThresholdField: "压缩阈值（Token）",
     contextThresholdInvalid: "请输入大于 0 的整数，例如 120000。",
     contextThresholdCapped: (n: string): string => `超出模型窗口，实际生效的阈值是 ${n}`,
-    contextThresholdSaved: (n: string): string => `压缩阈值已改为 ${n}，立即生效`,
-    /** Composer notice: the model's window is below the Agent's configured compaction threshold; n = window, m = threshold. */
-    contextWindowUnderThreshold: (n: string, m: string): string =>
-      `当前模型的上下文窗口（${n}）小于压缩阈值（${m}），压缩会在窗口边缘触发。拖动上下文面板里的虚线，或在 Agent 设置中调低阈值，立即生效。`,
+    /** Toast after a change of the threshold, with Undo (`common.undo`) beside it. */
+    contextThresholdChanged: (from: string, to: string): string =>
+      `已将这个 Agent 的压缩阈值从 ${from} 改为 ${to}，对它的所有对话生效。`,
+    contextThresholdRestored: (n: string): string => `已将这个 Agent 的压缩阈值恢复为 ${n}。`,
+    /** Composer notice: the model's window is below the compaction threshold the user set (`set`); `startsAt` is the size in force. */
+    contextWindowUnderThreshold: (window: string, set: string, startsAt: string): string =>
+      `对话变长时，压缩会精简较早的消息。你为该 Agent 设置在 ${set} Token 时开始压缩，但当前模型最多容纳 ${window}，因此会在 ${startsAt} 时开始。`,
     /** The notice's title: the cause, ahead of the sentence that says what to change. */
-    contextWindowUnderThresholdTitle: "压缩要等到窗口边缘才触发",
+    contextWindowUnderThresholdTitle: "压缩会比你设置的更早开始",
+    /** The button that writes the size in force into the Agent's settings. */
+    contextWindowUnderThresholdFix: (startsAt: string): string => `改为 ${startsAt}`,
     contextWindowUnderThresholdAction: "打开 Agent 设置",
     contextWindowUnderThresholdDismiss: "忽略",
     /**
@@ -6067,9 +6164,19 @@ export const zh = {
     workRetryStep: (n: number) => `第 ${n} 次重试`,
     workElapsed: "活动用时",
     workGroupSteps: (n: number) => `${n} 步`,
+    /** A run whose every step failed, one that was refused aside. */
+    workStepsFailed: "失败",
+    /** Beside the step count: how many of the steps failed and were refused; nothing for none. */
+    workGroupUndone: (failed: number, denied: number) =>
+      [failed && `${failed} 步失败`, denied && `${denied} 步被拒绝`].filter(Boolean).join("，"),
     approvalWaiting: "待审批",
     copyCode: "复制代码",
+    copyPlain: "复制为纯文本",
     copyReply: "复制回复",
+    /** The conversation's own menu, on a picture and on a message or the text selected in it. */
+    copyImage: "复制图片",
+    copyImageFailed: "没能复制这张图片。",
+    quote: "引用",
     /**
      * The words around a reply's A2UI blocks (a choice, a form, steps, a callout, a diagram, a
      * chart, and the weather, clock, countdown, metrics and resources widgets), handed to the UI
@@ -6181,6 +6288,14 @@ export const zh = {
     forkSessionConfirmBody: "将把这段对话（截至这条回复）复制为一个新对话，原对话保持不变。",
     forkSessionConfirmAction: "分叉",
     forkSessionFailed: "无法定位这条回复，请刷新后重试。",
+    /** Fork from the list, on a conversation with no finished reply to fork at. */
+    forkSessionNothing: "这个对话还没有完成的回复，无法分叉。",
+    /** Why Fork is grey on a conversation that has not run: stands where the entry's key would. */
+    forkNoReply: "还没有回复",
+    /** The toast once a conversation left the list for the archive; its button brings it back. */
+    sessionArchived: "已归档",
+    sessionArchivedRunning: "已归档，仍在运行",
+    sessionArchivedWaiting: "已归档，还在等你确认",
     copyMessage: "复制消息",
     deleteSession: "删除对话",
     renameSession: "重命名对话",
@@ -6202,8 +6317,10 @@ export const zh = {
     moreActions: "更多操作",
     /** The bare "More" of a row that counts nothing (the UI package's MoreRow default). */
     loadMore: "更多",
-    /** A list's one reveal row (a sidebar group, time mode's whole list, an archive group): n = conversations that list still hides; a click shows ten more, fetching when the loaded ones run out. */
+    /** A list's one reveal row (a sidebar group, time mode's whole list): n = conversations that list still hides; a click shows all of them. */
     expandRestSessions: (n: number) => `展开其余 ${n} 个对话`,
+    /** The same row when a server did not answer for the rest; a click asks again. */
+    expandRestFailed: (n: number) => `其余 ${n} 个对话没能加载，重试`,
     /**
      * Who opened a Session: a person (`user`), or the program behind it — the mark a row of one
      * a program opened carries, as its tooltip and hidden text, and the archive page's source
@@ -6219,6 +6336,8 @@ export const zh = {
     /** An archived conversation opened by its URL: what the stub in place of the transcript says. */
     archivedStub: {
       note: "这个对话已归档。取消归档后可以查看内容，它会回到左侧列表。",
+      running: "它仍在运行。",
+      waiting: "它在等你确认。",
     },
     /** The skills note's fixed phrase (the count picks the en plural); the skill names follow it as `nameList`. */
     skillsLabel: (_count: number): string => "使用技能",
@@ -6240,6 +6359,15 @@ export const zh = {
     dropFilesDesc: "图片与文件将添加到输入框",
     /** Toast when non-image files are dropped in goal mode (the objective carries images only). */
     dropFilesGoalHint: "目标模式仅支持附加图片，文件未添加。",
+    /** Toast: folders in a paste, by name; "" stands for a file that cannot be read. */
+    pasteRefused: (names: string[]): string => {
+      const named = names.filter((name) => name !== "");
+      return named.length === 0
+        ? "复制的内容无法作为文件读取，未添加。"
+        : `不能添加文件夹：${named.join("、")}。请复制里面的文件。`;
+    },
+    /** Toast: a file pasted into or dropped on a box that takes text only (a subagent's, a channel's). */
+    textOnlyBox: "此处仅支持文本，文件未添加。",
     /** A paste too long for the text box, attached as a text file instead. */
     longPasteAttached: (name: string): string => `粘贴的文本较长，已作为附件 ${name} 添加。`,
     /** Toast: a picked batch went past the per-message image count; the rest were not added. */
@@ -6263,6 +6391,7 @@ export const zh = {
     attachmentHeic:
       "此浏览器无法读取 HEIC 照片。请把相机格式设为 JPEG（兼容性优先），或将照片以 JPEG 分享后再添加。",
     attachmentUploadFailed: "上传失败，点击重试",
+    attachmentLost: "文件已不在，请重新添加",
     attachmentRefused: (reason: string): string => `上传被拒绝：${reason}`,
     retryUpload: "重试上传",
     goalMode: "目标模式",
@@ -6730,6 +6859,8 @@ export const zh = {
     root: "工作区",
     empty: "空目录",
     previewUnsupported: "该类型不支持预览，请下载查看",
+    /** A file that was there when its row was drawn, and is not when it is opened. */
+    previewGone: "这个文件已经不在了，可能已被移动或删除。",
     /** A video or audio file whose encoding the browser cannot decode. */
     previewUnplayable: "浏览器无法播放该文件，请下载查看",
     uploadedCount: (n: number): string => `已上传 ${n} 个文件`,
@@ -7865,6 +7996,8 @@ export const zh = {
      * An answer that is not the server's: no JSON came back. Something between the page and the
      * server answered in its place, and the generic failure would blame the server.
      */
+    projectConfigUnreadable: (file: string, line: string) =>
+      `这个 Project 的配置文件第 ${line} 行有语法错误，读不出来：${file}。改好后请重试。`,
     notTheServer: {
       /** A web page came back: a dev server or reverse proxy in front did not forward the request. */
       page: (status: number) =>
@@ -8001,6 +8134,8 @@ export const zh = {
       wechat_send_failed: "微信消息发送失败。",
       wechat_needs_recent_message:
         "微信暂时不接受机器人发消息：先在微信里给机器人发一条消息，再发送测试消息。",
+      approval_follows_parent:
+        "子 Agent 的会话不能比派生它的会话更宽松：请在派生它的会话里修改审批模式。",
       another_channel_enabled: "该会话已启用另一渠道的连接：先停用它，再启用当前渠道。",
       // Deliberately names nothing about the other conversation: it may live in a Project
       // this user cannot see, and the remedy does not depend on knowing which one it is.

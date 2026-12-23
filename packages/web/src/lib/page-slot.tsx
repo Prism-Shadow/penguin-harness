@@ -9,7 +9,14 @@ import {
 } from "react";
 import { PageBar, useIsMobile } from "@prismshadow/penguin-kit";
 import { layer } from "@prismshadow/penguin-ui";
-import { useDockBounds, sessionAppPair, slotDomId, contextualDockPage } from "./session-app-dock";
+import {
+  DockAppEdge,
+  useDockBounds,
+  usePanelPlace,
+  sessionAppPair,
+  slotDomId,
+  contextualDockPage,
+} from "./session-app-dock";
 import { PaneFocus, PageArrival, PageIdentity } from "./page-focus";
 import { usePageWorkspace } from "./page-workspace-context";
 import { leaveInPlace, springMs } from "./swap-fade";
@@ -80,19 +87,26 @@ export function PageSlot({
 }) {
   const workspace = usePageWorkspace();
   const bounds = useDockBounds(id);
+  const place = usePanelPlace(id);
   if (!workspace) return children;
   const { layout, current } = workspace;
   const page = layout.pages.find((item) => item.id === id);
   const side = layout.visible.indexOf(id);
   const fullScreen = !!workspace.exitFullScreen;
   const pair = fullScreen ? null : sessionAppPair(layout);
-  const docked = pair?.app.id === id;
+  // Each panel's page is drawn: the one paired with the conversation (the address names it), and
+  // the one standing in its other panel.
+  const docked = pair?.app.id === id || place !== null;
   const shown =
     !!current &&
     (fullScreen
       ? id === current.id
       : docked
-        ? !!bounds && bounds.width > 0 && bounds.height > 0 && !contextualDockPage(pair.app.path)
+        ? !!bounds &&
+          bounds.width > 0 &&
+          bounds.height > 0 &&
+          !!page &&
+          !contextualDockPage(page.path)
         : side >= 0 && (!!pair || id === layout.focus));
   const focused = shown && layout.focus === id;
   // A page leaving stays drawn (its Activity visible) until its fade has run.
@@ -148,18 +162,23 @@ export function PageSlot({
     return () => clearTimeout(timer);
   }, [standIn]);
   const veiled = standIn && !standInDue;
-  const style: CSSProperties =
-    docked && bounds
-      ? {
-          left: bounds.left,
-          top: bounds.top,
-          right: "auto",
-          bottom: "auto",
-          width: bounds.width,
-          height: bounds.height,
-          zIndex: layer("raised"),
-        }
-      : {};
+  // A docked page stands over the panel's body. Leaving, it keeps the place it had there until its
+  // fade has run: the body is another page's by then, or gone.
+  const body = docked ? bounds : null;
+  const stood = useRef(body);
+  if (shown) stood.current = body;
+  const box = !shown && lingering ? stood.current : body;
+  const style: CSSProperties = box
+    ? {
+        left: box.left,
+        top: box.top,
+        right: "auto",
+        bottom: "auto",
+        width: box.width,
+        height: box.height,
+        zIndex: layer("raised"),
+      }
+    : {};
   const hidden = !shown && !lingering;
   if (veiled) style.opacity = 0;
   // In a dock the page is a panel's content.
@@ -171,7 +190,7 @@ export function PageSlot({
     <div
       id={slotDomId(id)}
       data-workspace-page={id}
-      data-pane={shown ? (pair ? (docked ? "right" : "left") : "full") : undefined}
+      data-pane={shown ? (docked ? "right" : pair ? "left" : "full") : undefined}
       ref={slotRef}
       className={`absolute inset-0 min-w-0 ${SLOT_FADE} ${shown ? "" : hidden ? "pointer-events-none invisible opacity-0" : "pointer-events-none opacity-0"}`}
       inert={!shown}
@@ -184,7 +203,9 @@ export function PageSlot({
         if (event.target === event.currentTarget && event.propertyName === "opacity")
           setLingering(false);
       }}
-      onPointerDownCapture={activate}
+      onPointerDownCapture={({ target }) => {
+        if (!(target instanceof Element && target.hasAttribute("data-dock-edge"))) activate();
+      }}
       onFocusCapture={activate}
     >
       <PageIdentity.Provider value={page}>
@@ -198,6 +219,7 @@ export function PageSlot({
           </PageArrival.Provider>
         </PaneFocus.Provider>
       </PageIdentity.Provider>
+      {docked && bounds?.onEdge && <DockAppEdge id={id} />}
     </div>
   );
 }

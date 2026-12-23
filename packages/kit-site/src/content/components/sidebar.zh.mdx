@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:4f320ca67f1b */}
+{/* en: sha256:5c3213925ea7 */}
 
 
 import { ExternalLinkIcon } from "lucide-react"
@@ -475,7 +475,7 @@ export function CustomTrigger() {
 
 ## SidebarResizeHandle
 
-`SidebarResizeHandle` 让人拖动边缘来调整展开的侧边栏宽度。用它代替 `SidebarRail`。获得焦点后，方向键移动边缘，Home 和 End 跳到 `min` 和 `max`，双击恢复为 `defaultWidth`（没有传时，恢复为页面加载时的宽度）。
+`SidebarResizeHandle` 让人拖动边缘来调整展开的侧边栏宽度，拖动时按 Esc 可以撤回。用它代替 `SidebarRail`。获得焦点后，方向键移动边缘，Home 和 End 跳到 `min` 和 `max`，双击恢复为 `defaultWidth`（没有传时，恢复为页面加载时的宽度）。
 
 每次拖动、按键或双击之后，`onValueCommitted` 报告新的宽度（px）。把它存下来，再通过 provider 的 `style` 传回去。侧边栏收起时和在手机上，手柄会隐藏。
 

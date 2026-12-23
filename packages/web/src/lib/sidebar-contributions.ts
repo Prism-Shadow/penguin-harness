@@ -5,6 +5,7 @@
  * same split as state/user-events.ts for the sessions module's handlers.
  */
 import type { ComponentType, ReactNode, RefObject } from "react";
+import type { NavNote } from "./nav-note";
 
 /** What the frame hands a section's scope. */
 export interface SidebarScopeProps {
@@ -88,8 +89,8 @@ export interface SidebarMode {
 }
 
 export interface NavBadge {
-  /** A React hook: what the anchor's dot says; null = no dot. */
-  useNote?(): string | null;
+  /** A React hook: what waits behind the anchor, which shows its count; null = nothing. */
+  useNote?(): NavNote | null;
   /** Drawn at the anchor's trailing edge in the pinned column (the rail has no room for it). */
   Mark?: ComponentType;
 }

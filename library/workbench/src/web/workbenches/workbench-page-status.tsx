@@ -77,13 +77,11 @@ export function WorkbenchPageStatus({
   const describe = loading
     ? S.workbenches.loadingPage
     : (failure ??
-      (off ? (
-        S.workbenches.offPage
-      ) : loadFailure !== null ? (
-        failureWords(loadFailure)
-      ) : (
-        S.workbenches.noSuchPage
-      )));
+      (off
+        ? S.workbenches.offPage
+        : loadFailure !== null
+          ? failureWords(loadFailure)
+          : S.workbenches.noSuchPage));
   const reloadable = !loading && !off && workbench !== null;
   return (
     <Empty className="h-full">

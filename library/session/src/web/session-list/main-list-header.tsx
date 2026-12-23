@@ -136,9 +136,11 @@ export function renderMainListHeader(scope: MainSidebarState, label: string) {
   return (
     // h-8 pt-1: the controls sit in the lower row (h-7, a compact row) and the 1 unit above holds the search
     // field's focus ring, which the sidebar's scroller would otherwise clip at its top edge.
+    // The half unit past the scroller's own padding puts the two controls on the centre lines of
+    // the rows' marks and "more" buttons.
     <div
       data-session-list-head
-      className={cn("flex h-8 min-w-0 items-center gap-1 pt-1", LIST_HEAD_STICKY)}
+      className={cn("flex h-8 min-w-0 items-center gap-1 pt-1", LIST_HEAD_STICKY, "pe-2.5")}
     >
       {/* The label and the search field trade places in one spot, cross-fading. */}
       <CrossFade

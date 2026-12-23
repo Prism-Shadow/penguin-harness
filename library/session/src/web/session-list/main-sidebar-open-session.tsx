@@ -16,13 +16,17 @@ import type { useMainSidebarApplyRegistryChange } from "./main-sidebar-apply-reg
 export function useMainSidebarOpenSession(
   scope: ReturnType<typeof useMainSidebarApplyRegistryChange>,
 ) {
-  const { setCurrentAgentId, modes, modeStates, currentMode, modeKey, currentProjectId, go } =
-    scope;
   const {
-    schedule: scheduleNav,
-    cancel: cancelNav,
-    isPending: navIsPending,
-  } = useDeferredAction();
+    setCurrentAgentId,
+    modes,
+    modeStates,
+    currentMode,
+    modeKey,
+    currentProjectId,
+    go,
+    searching,
+  } = scope;
+  const { schedule: scheduleNav, cancel: cancelNav, isPending: navIsPending } = useDeferredAction();
   const [pendingNavPath, setPendingNavPath] = useState<string | null>(null);
   const pendingNavPathRef = useRef(pendingNavPath);
   pendingNavPathRef.current = pendingNavPath;
@@ -69,8 +73,13 @@ export function useMainSidebarOpenSession(
   const displayedActiveSessionId = activeSessionStore.getActiveId();
   const displayedPendingNavPath = navIsPending ? pendingNavPath : null;
 
-  const latestRef = useRef({ currentProjectId, setCurrentAgentId, go });
-  latestRef.current = { currentProjectId, setCurrentAgentId, go };
+  const latestRef = useRef({ currentProjectId, setCurrentAgentId, go, searching });
+  latestRef.current = { currentProjectId, setCurrentAgentId, go, searching };
+  /**
+   * The conversation a click on its row is opening, which the reader has in view. Not for a
+   * search's match: its place is another one once the search is over.
+   */
+  const clickedRowRef = useRef<string | null>(null);
 
   const openSession = useCallback(
     (s: SessionInfo) => {
@@ -78,14 +87,11 @@ export function useMainSidebarOpenSession(
         cancelNav();
         setPendingNavPath(null);
       }
+      clickedRowRef.current = latestRef.current.searching ? null : s.sessionId;
       const token = activeSessionStore.setPending(s.sessionId);
       pendingTokenRef.current = token;
       sessionDeferredRef.current!.schedule(() => {
-        const {
-          currentProjectId: pid,
-          setCurrentAgentId: setAgent,
-          go: goTo,
-        } = latestRef.current;
+        const { currentProjectId: pid, setCurrentAgentId: setAgent, go: goTo } = latestRef.current;
         // Opening is what "read" means here: stamp the marker before navigating.
         noteSessionSeen(pid, s.sessionId, s.lastActiveAt);
         // Cross-group click: the current Agent follows this Session's own Agent.
@@ -149,6 +155,7 @@ export function useMainSidebarOpenSession(
     pendingNavPath: displayedPendingNavPath,
     openNavPath,
     openSession,
+    clickedRowRef,
     switchMode,
   };
 }

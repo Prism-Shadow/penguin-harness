@@ -1,7 +1,7 @@
 /**
  * The chat page's top bar over an open conversation, on the kit's ChatHeader: the Session title
- * (the page's h1) and its run state on the start side; the dock toggles, the outline's menu
- * fallback and the live statistics that open the details card on the end. An archived row shows
+ * (the page's h1) and its run state on the start side; the live statistics that open the
+ * details card, the outline's menu fallback and the dock toggles on the end. An archived row shows
  * its title alone.
  *
  * The bar is a size container (`@container/session-toolbar`): the run state's word and the stat
@@ -13,6 +13,7 @@ import { S, Truncated } from "@prismshadow/penguin-web/internal";
 
 import { renderMainSessionDetails } from "./main-session-details";
 import { OutlineMenuButton } from "../conversation-outline";
+import { useArrival } from "../arrival";
 import { DockToggles } from "../dock-toggles";
 import { RunStatus } from "../run-status";
 import type { MainChatView } from "../body/main-chat-view";
@@ -35,6 +36,7 @@ const phoneBarPendingFlush = new WeakSet<HTMLElement>();
 /** Mirrors this header's phone-bar presence onto the enclosing SidebarInset so CSS avoids :has(). */
 function PhoneBarHeader(props: ComponentProps<typeof ChatHeader>) {
   const ref = useRef<HTMLDivElement>(null);
+  useArrival(ref);
   useLayoutEffect(() => {
     const inset = ref.current?.closest<HTMLElement>('[data-slot="sidebar-inset"]');
     if (!inset) return;
@@ -65,7 +67,7 @@ function PhoneBarHeader(props: ComponentProps<typeof ChatHeader>) {
       }
     };
   }, []);
-  return <ChatHeader ref={ref} data-phone-bar {...props} />;
+  return <ChatHeader ref={ref} data-phone-bar data-arriving="" {...props} />;
 }
 
 // The kit's bar as it is: the pane-header height and the canvas fill, so its rule is one line
@@ -73,9 +75,9 @@ function PhoneBarHeader(props: ComponentProps<typeof ChatHeader>) {
 // Marked as the canvas surface, so the shell's wallpaper rules clear it with the page under it.
 // On a phone it is the one top bar: `data-phone-bar` lets the shell lay its sidebar trigger over
 // the bar's leading edge instead of drawing a bar of its own above (app-layout.tsx PhoneTopBar),
-// and the start padding is the trigger's room, under the same condition.
+// and the start padding is the trigger's room, under the same condition, wider beside a count.
 const BAR =
-  "@container/session-toolbar shrink-0 max-md:in-[[data-slot=sidebar-inset]:not([data-has-banner])]:ps-11";
+  "@container/session-toolbar shrink-0 max-md:in-[[data-slot=sidebar-inset]:not([data-has-banner],[data-phone-count])]:ps-11 max-md:in-[[data-slot=sidebar-inset][data-phone-count]:not([data-has-banner])]:ps-19";
 
 export function renderMainChatToolbar(scope: MainChatView) {
   const {
@@ -127,11 +129,12 @@ export function renderMainChatToolbar(scope: MainChatView) {
                 running={stream.taskState !== "idle"}
               />
             )}
+            {/* Details entry: the stats are the trigger (main-session-details). Before the toggles, so
+                that a figure that arrives or gains a digit moves no button. */}
+            {renderMainSessionDetails(scope)}
             {/* Panel switcher: the two dock toggles, bound to the dock store; this page only
                 feeds the pending-approval dot. */}
             <DockToggles agentsPending={anySubagentPending} />
-            {/* Details entry, at the far end: the stats are the trigger (main-session-details). */}
-            {renderMainSessionDetails(scope)}
           </ChatHeaderActions>
         </PhoneBarHeader>
       )}

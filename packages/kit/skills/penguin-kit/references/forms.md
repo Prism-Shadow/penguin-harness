@@ -583,7 +583,7 @@ import { Switch } from "@prismshadow/penguin-kit"
 <Switch />
 ```
 
-The knob is light whether the switch is on or off, in light and dark mode; the track shows the state. Off is the input fill inside the control edge, and on is a solid track. Two CSS variables on the switch adjust it: `--switch-thumb` is the knob’s size, which the track follows, and `--switch-on` is the fill of the on track.
+On is the stronger of the two at a glance: a solid track far from the surface it sits on, dark in light mode and light in dark mode, with the knob in the opposite tone. Off is quiet: the input fill inside the control edge, and in dark mode only an outline and a knob at half strength. Three CSS variables on the switch adjust it: `--switch-thumb` is the knob’s size, which the track follows, `--switch-on` is the fill of the on track, and `--switch-off` is the edge of the off track.
 
 ## Slider
 

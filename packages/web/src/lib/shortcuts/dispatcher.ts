@@ -49,17 +49,49 @@ export function runCommand(id: CommandId): boolean {
   return false;
 }
 
-let blocker: (() => boolean) | null = null;
+type Blocks = boolean | "menu";
+let blocker: (() => Blocks) | null = null;
 
 /**
  * Installs the predicate that suspends global commands: while a dialog or a menu is open (the
  * UI package's Esc-layer stack, `hasEscLayers`), a command must not run behind it — ⌥⌘S would
  * open the sidebar search under the overlay and pull focus out of the dialog. The store stays free
  * of React and the package cannot import the app, so the entry (main.tsx) installs the predicate
- * at module scope, before the mount.
+ * at module scope, before the mount. `"menu"` holds back every command, the ones that open over a
+ * dialog too: an open menu has the keyboard to itself, as a menu of the system does.
  */
-export function setShortcutBlocker(fn: (() => boolean) | null): void {
+export function setShortcutBlocker(fn: (() => Blocks) | null): void {
   blocker = fn;
+}
+
+/**
+ * Whether the element is one where ⌘B or Ctrl+B is Bold: rich text. Plain text (including the chat
+ * composer) has no Bold command.
+ */
+function takesBold(target: unknown): boolean {
+  if (typeof Element === "undefined" || !(target instanceof Element)) return false;
+  const editable = target
+    .closest("[contenteditable]")
+    ?.getAttribute("contenteditable")
+    ?.toLowerCase();
+  return editable === "" || editable === "true";
+}
+
+/** Whether an open dialog or menu keeps the command from running behind it. */
+function heldBack(id: CommandId): boolean {
+  const blocked = blocker?.() ?? false;
+  return blocked === "menu" || (blocked && commandById(id).overDialogs !== true);
+}
+
+/**
+ * Runs a command the desktop app's menu bar was asked for, under the rules its key has: nothing
+ * runs behind an open dialog. `byKey`: the entry was reached by its key, which the page was offered
+ * first and left alone, so where the page leaves the key to rich text the entry does as well.
+ */
+export function runMenuCommand(id: CommandId, byKey: boolean): boolean {
+  if (heldBack(id)) return false;
+  if (byKey && id === "sidebar.toggle" && takesBold(document.activeElement)) return false;
+  return runCommand(id);
 }
 
 /**
@@ -77,19 +109,17 @@ export function handleShortcutKeydown(event: KeyboardEvent): void {
     id === "sidebar.toggle" &&
     (event.key === "b" || event.key === "B") &&
     !event.shiftKey &&
-    !event.altKey &&
-    typeof Element !== "undefined" &&
-    event.target instanceof Element
+    !event.altKey
   ) {
-    // Plain text (including the chat composer) has no Bold command. Rich text and a shell do.
-    const editable = event.target
-      .closest("[contenteditable]")
-      ?.getAttribute("contenteditable")
-      ?.toLowerCase();
-    if (editable === "" || editable === "true" || (event.ctrlKey && event.target.closest(".xterm")))
-      return;
+    // Rich text and a shell have a use of their own for the key.
+    const inShell =
+      event.ctrlKey &&
+      typeof Element !== "undefined" &&
+      event.target instanceof Element &&
+      event.target.closest(".xterm") !== null;
+    if (inShell || takesBold(event.target)) return;
   }
-  if (blocker?.() === true && commandById(id).overDialogs !== true) return;
+  if (heldBack(id)) return;
   if (event.repeat) {
     if (hasCommandHandler(id)) event.preventDefault();
     return;

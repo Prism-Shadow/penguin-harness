@@ -18,8 +18,9 @@
  * region (components/find/). The column paints no fill of its own: the window's chrome (or, on a
  * phone, the kit's sheet) does.
  */
-import type { ComponentProps, ReactNode, RefObject } from "react";
+import { cloneElement, type ComponentProps, type ReactNode, type RefObject } from "react";
 import {
+  ContextMenuTrigger,
   DropdownMenuGroup,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
@@ -30,6 +31,7 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  cn,
 } from "@prismshadow/penguin-kit";
 import { SearchIcon, SquarePenIcon } from "kubai-icons-react/line";
 import {
@@ -44,10 +46,15 @@ import { openPalette } from "../../lib/palette/palette-store";
 import type { MainSidebarView } from "./main-navigation";
 import { ControlIcon } from "./nav-icon";
 import { CommandKbd } from "../../components/ui/chord-kbd";
+import { ROW_MENU_MARK, RowContextMenu, pageMenu } from "../../components/ui/session-row-menu";
+import { opensInOwnWindow } from "../../lib/account-menu";
 import { useSwapFade } from "../../lib/swap-fade";
 import { SidebarAccountFooter } from "./account-footer";
 import { OpenOnly, SIDEBAR_ROW, RowFill } from "./fold-row";
 import { SidebarRail } from "./rail";
+
+/** The New chat page. */
+const DRAFT_PATH = `/chat/${DRAFT_SESSION_ID}`;
 
 /**
  * The column's root. Switching the work mode swaps its sections, header and nav in one commit;
@@ -90,6 +97,7 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
     modeKey,
     offeredModes,
     inCompany,
+    sessionVia,
     rootRef,
     canDrag,
     newChat,
@@ -104,7 +112,8 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
 
   /**
    * A control row of the nav (New chat, Search): a Kubai line icon and its name, the shortcut in
-   * its hint, which is all the hint says beyond the visible name.
+   * its hint, which is all the hint says beyond the visible name. `page` is the page it opens, for
+   * its right-click menu; Search opens none, and has no menu.
    */
   const controlRow = (
     key: string,
@@ -112,12 +121,12 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
     label: string,
     shortcut: ReactNode,
     onClick: () => void,
-    active = false,
-  ) => (
-    <SidebarMenuItem key={key}>
+    { active = false, page }: { active?: boolean; page?: string } = {},
+  ) => {
+    const button = (
       <SidebarMenuButton
         size="compact"
-        className={SIDEBAR_ROW}
+        className={cn(SIDEBAR_ROW, ROW_MENU_MARK)}
         isActive={active}
         aria-current={active ? "page" : undefined}
         tooltip={{
@@ -129,13 +138,23 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
           ),
         }}
         onClick={onClick}
-      >
-        <RowFill icon={<ControlIcon icon={icon} />}>
-          <span>{label}</span>
-        </RowFill>
-      </SidebarMenuButton>
-    </SidebarMenuItem>
-  );
+      />
+    );
+    const content = (
+      <RowFill icon={<ControlIcon icon={icon} />}>
+        <span>{label}</span>
+      </RowFill>
+    );
+    return page === undefined ? (
+      <SidebarMenuItem key={key}>{cloneElement(button, undefined, content)}</SidebarMenuItem>
+    ) : (
+      <RowContextMenu key={key} getItems={() => pageMenu(page)}>
+        <SidebarMenuItem>
+          <ContextMenuTrigger render={button}>{content}</ContextMenuTrigger>
+        </SidebarMenuItem>
+      </RowContextMenu>
+    );
+  };
 
   /**
    * The fixed block, one `nav` that never scrolls: New chat (lit while the draft is the page on
@@ -153,7 +172,10 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
               S.chat.newSessionMenu,
               <CommandKbd id="chat.new" />,
               () => newChat(),
-              activeSessionId === DRAFT_SESSION_ID,
+              {
+                active: activeSessionId === DRAFT_SESSION_ID,
+                ...(opensInOwnWindow(DRAFT_PATH, { sessionVia }) ? { page: DRAFT_PATH } : {}),
+              },
             )}
           {navEntries.map(renderNavEntry)}
           {!inCompany &&

@@ -140,7 +140,8 @@ describe("switching Agent settings tabs", () => {
 
     reread.release();
     await waitFor(
-      () => switchNamed(en.agent.scheduleSwitch(NIGHTLY.name)).getAttribute("aria-checked") === "false",
+      () =>
+        switchNamed(en.agent.scheduleSwitch(NIGHTLY.name)).getAttribute("aria-checked") === "false",
     );
     expect(document.body.textContent).toContain(NIGHTLY.name);
     expect(entered()).toBe(0);

@@ -1,11 +1,19 @@
-import type { ComponentProps, MouseEvent as ReactMouseEvent } from "react";
+import {
+  cloneElement,
+  type ComponentProps,
+  type MouseEvent as ReactMouseEvent,
+  type ReactElement,
+} from "react";
 import { Link } from "react-router";
 import {
+  ContextMenuTrigger,
+  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSub,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
+  cn,
 } from "@prismshadow/penguin-kit";
 import { marksFor } from "../../lib/sidebar-modes";
 import { navChildKeysFor, navKeysFor } from "../../lib/nav-pages";
@@ -14,9 +22,12 @@ import { APP_CENTER_PATH } from "../../lib/app-center-path";
 import { isPlainClick } from "../../lib/shortcuts/plain-click";
 import { pageTitle } from "../index";
 import { isCurrentPath } from "./router-link";
-import { UpdateDot } from "./account-avatar";
 import { SIDEBAR_ROW, RowFill, useSidebarFolded } from "./fold-row";
+import { CornerCount } from "../../components/ui/corner-mark";
+import { noteLabel } from "../../lib/nav-note";
 import { DestinationIcon } from "./nav-icon";
+import { isDesktopShellWindow, opensInOwnWindow } from "../../lib/account-menu";
+import { ROW_MENU_MARK, RowContextMenu, pageMenu } from "../../components/ui/session-row-menu";
 import type { MainSidebarState } from "@prismshadow/penguin-library-session/web";
 
 /** One page entry as the nav draws it, in either mode. */
@@ -43,6 +54,7 @@ function NavRow({
   active,
   activeFolded,
   hint,
+  className,
   ...props
 }: Omit<ComponentProps<typeof SidebarMenuButton>, "isActive" | "tooltip" | "render"> & {
   to: string;
@@ -55,7 +67,7 @@ function NavRow({
   return (
     <SidebarMenuButton
       size="compact"
-      className={SIDEBAR_ROW}
+      className={cn(SIDEBAR_ROW, ROW_MENU_MARK, className)}
       isActive={lit}
       render={<Link to={to} aria-current={lit ? "page" : undefined} />}
       tooltip={hint(folded)}
@@ -81,6 +93,7 @@ export function createMainSidebarNavigation(
     location,
     locale,
     user,
+    sessionVia,
     slotBadges,
     modeStates,
     currentMode,
@@ -130,13 +143,30 @@ export function createMainSidebarNavigation(
         );
 
   /**
+   * A page's row and its right-click menu. In a browser the row is a link and keeps the browser's
+   * own menu for one; the desktop window has none, and gets the app's where it can open the page.
+   */
+  const ownMenu = (to: string) =>
+    isDesktopShellWindow({ sessionVia }) && opensInOwnWindow(to, { sessionVia });
+  const pageTrigger = (to: string, button: ReactElement) =>
+    ownMenu(to) ? <ContextMenuTrigger render={button} /> : button;
+  const withPageMenu = (key: string, to: string, row: ReactElement) =>
+    ownMenu(to) ? (
+      <RowContextMenu key={key} getItems={() => pageMenu(to)}>
+        {row}
+      </RowContextMenu>
+    ) : (
+      cloneElement(row, { key })
+    );
+
+  /**
    * One page entry: the column's nav row, bound to its route and its badge trail. In development
    * mode two entries sit on badge trails — Agents (an outdated kernel, fixed on the Agent settings
-   * page two clicks down) and the App Center, whose one dot covers the system apps' trails
+   * page two clicks down) and the App Center, whose one count covers the system apps' trails
    * (Plugins, Models and the Cost Center, each cleared on its page; lib/system-app-notes.ts) and
-   * whose hint joins their sentences. The dot is on the icon's corner, so it is in one place
-   * whether the sidebar is open or folded. Open, the hint only adds what the dot means; folded, it
-   * names the row too. The accessible name keeps the label as its prefix.
+   * whose hint joins their sentences. Open, the row ends with the count and its word, and the hint
+   * says what they are; folded, the count is on the icon's corner and the hint names the row too.
+   * The accessible name keeps the label as its prefix.
    *
    * A row with nowhere to go (company mode before there is an organization) keeps its place and
    * its glyph, muted, with nothing to click or tab to.
@@ -172,58 +202,84 @@ export function createMainSidebarNavigation(
       // Closes the mobile drawer; the deferred navigation must not skip it.
       onNavigate?.();
     };
-    const name = note !== null ? `${label} · ${note}` : label;
-    return (
-      <SidebarMenuItem key={key}>
-        <NavRow
-          to={to}
-          active={current && !ownRowLit}
-          activeFolded={current || childOpen}
-          onClick={handleNavClick}
-          {...(note !== null ? { "aria-label": name } : {})}
-          hint={(folded) =>
-            note !== null ? { hidden: false, children: folded ? name : note } : label
-          }
-        >
+    const name = note !== null ? `${label} · ${note.text}` : label;
+    return withPageMenu(
+      key,
+      to,
+      <SidebarMenuItem>
+        {cloneElement(
+          pageTrigger(
+            to,
+            <NavRow
+              to={to}
+              active={current && !ownRowLit}
+              activeFolded={current || childOpen}
+              onClick={handleNavClick}
+              {...(note !== null ? { "aria-label": name } : {})}
+              // The sentence is not on screen beside the label: the hint shows it.
+              hint={(folded) =>
+                note !== null ? { hidden: false, children: folded ? name : note.text } : label
+              }
+            />,
+          ),
+          undefined,
           <RowFill
             icon={
               <>
                 <DestinationIcon name={icon} />
-                {note !== null && <UpdateDot className="absolute end-0 top-0" />}
+                {note !== null && (
+                  <span data-only="rail" className="absolute inset-0">
+                    <CornerCount count={note.count} />
+                  </span>
+                )}
               </>
             }
           >
-            <span>{label}</span>
-          </RowFill>
-        </NavRow>
+            <span className="min-w-0 flex-1 truncate">{label}</span>
+            {note !== null && (
+              <SidebarMenuBadge aria-hidden data-nav-count className="static shrink-0">
+                {noteLabel(note)}
+              </SidebarMenuBadge>
+            )}
+          </RowFill>,
+        )}
         {children !== undefined && children.length > 0 && (
           /* A child is a plain indented row under its parent, the open sidebar's alone. */
           <SidebarMenuSub data-only="open">
             {children.map((child) => {
-              const childActive = child.to !== null && isCurrentPath(child.to, location.pathname);
-              return (
-                <SidebarMenuSubItem key={child.key}>
-                  {child.to === null ? (
+              if (child.to === null)
+                return (
+                  <SidebarMenuSubItem key={child.key}>
                     <SidebarMenuSubButton aria-disabled>
                       <span>{child.label}</span>
                     </SidebarMenuSubButton>
-                  ) : (
-                    <SidebarMenuSubButton
-                      isActive={childActive}
-                      render={
-                        <Link to={child.to} aria-current={childActive ? "page" : undefined} />
-                      }
-                      onClick={() => onNavigate?.()}
-                    >
-                      <span>{child.label}</span>
-                    </SidebarMenuSubButton>
+                  </SidebarMenuSubItem>
+                );
+              const childActive = isCurrentPath(child.to, location.pathname);
+              return withPageMenu(
+                child.key,
+                child.to,
+                <SidebarMenuSubItem>
+                  {cloneElement(
+                    pageTrigger(
+                      child.to,
+                      <SidebarMenuSubButton
+                        isActive={childActive}
+                        render={
+                          <Link to={child.to} aria-current={childActive ? "page" : undefined} />
+                        }
+                        onClick={() => onNavigate?.()}
+                      />,
+                    ),
+                    undefined,
+                    <span>{child.label}</span>,
                   )}
-                </SidebarMenuSubItem>
+                </SidebarMenuSubItem>,
               );
             })}
           </SidebarMenuSub>
         )}
-      </SidebarMenuItem>
+      </SidebarMenuItem>,
     );
   };
 
@@ -233,7 +289,7 @@ export function createMainSidebarNavigation(
    */
   const accountMarks = marksFor(slotBadges, "account").map(({ id, Mark }) => <Mark key={id} />);
   const footer = {
-    note: notes.get("account") ?? null,
+    note: notes.get("account")?.text ?? null,
     marks: accountMarks.length > 0 ? accountMarks : undefined,
   };
   return {

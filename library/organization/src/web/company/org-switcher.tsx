@@ -55,7 +55,7 @@ import {
   OrganizationSettingsDialog,
   useOrganizationCreated,
 } from "./org-dialogs";
-import { OrgStatusDot, OrgStatusPill, orgStatusText } from "./shared";
+import { OrgStatusPill, orgStatusText } from "./shared";
 import { SidebarGlyph } from "./sidebar-glyph";
 
 /** The organization's glyph on its mark: Kubai's building, the sidebar's one icon set. */
@@ -207,7 +207,6 @@ export function OrgSwitcher({
                       }}
                       className="gap-2"
                     >
-                      <OrgStatusDot org={o} />
                       <span className="min-w-0 flex-1">
                         {o.name}
                         {active && <span className="sr-only">{S.company.switcherCurrent}</span>}

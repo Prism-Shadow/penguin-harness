@@ -1,0 +1,562 @@
+/**
+ * Opening another conversation from the sidebar draws it where it stays: what the reader sees in
+ * its first frame is where it is in the last one.
+ *
+ * Every painted frame after the press is read between its layout and its paint (an observer made
+ * in the frame's own callback runs behind the app's), so a place held for a single frame counts.
+ * Two lengths of conversation, each opened for the first time and again: `short` is filled in
+ * after its first screen (all of its rows end up mounted), `long` reads its older turns behind
+ * its first screen and then mounts only the rows around it.
+ *
+ * - The message box has its height and its place from the first frame, at the conversation's end
+ *   and where the reader left it in the middle, empty and with a message half written.
+ * - The rows on screen keep their place; none is mounted a second time, none fades or slides in,
+ *   nor does the text in them or anything in the message box.
+ * - Conversations clicked one after another, faster than each settles, keep the reader's place.
+ * - The buttons and figures of the bar above stand where they stay: on a return all of them from the
+ *   first frame, on a first visit the cost joins at the start of the row and moves nothing.
+ * - With a panel open beside it (the files, the start page) the same holds, and the transcript is
+ *   as wide as it stays.
+ * - The round button at the transcript's edge, or the handle it is tucked into, is there from the
+ *   first frame.
+ * - While a reply is written the figures grow, and no button of the bar moves, wide or narrow.
+ * - A message sent there still rises in.
+ * - Given a compaction threshold above the model's window, the notice about it stands over the
+ *   message box from the first frame of the next conversation opened, and does not unfold there.
+ * - The card that lists the files a reply names is there from the first frame, on a first visit, on
+ *   a return and on a return to the middle. The server says beside the messages which of them exist;
+ *   on a return it is asked again, and however late it answers, nothing moves.
+ * - Opening the find bar in the middle of a long conversation and closing it again mounts every row
+ *   and then the ones on screen: the reader stays at the rows they were reading on every frame.
+ */
+import { test, expect } from "@playwright/test";
+import { watchSocket } from "./api-socket.mjs";
+import { provisionAndLogin } from "./auth.mjs";
+
+const BASE = process.env.BASE_URL;
+const MOCK = process.env.MOCK_URL;
+const MODEL = { provider: "custom", modelId: "claude-4-8" };
+
+test.use({ viewport: { width: 1080, height: 720 } });
+
+/** Signs in and points the Project at the mock model, with that context window; answers its id. */
+async function setUp(page, contextWindow = 1_000_000) {
+  await provisionAndLogin(page.request, "steadyuser", "password123");
+  const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
+  const put = await page.request.put(`${BASE}/api/projects/${projects[0].projectId}/models`, {
+    data: {
+      defaultModel: MODEL,
+      models: [
+        {
+          ...MODEL,
+          apiKey: "sk-mock",
+          baseUrl: MOCK,
+          contextWindow,
+          // So dear that one short reply costs a few dollars and two cost over ten: a digit more.
+          pricing: { cacheRead: 5000, cacheWrite: 25_000, output: 50_000 },
+        },
+      ],
+    },
+  });
+  expect(put.ok(), "put models").toBeTruthy();
+  return projects[0].projectId;
+}
+
+/** A finished conversation of `turns`, each opened by a message of `words` words. */
+async function conversation(page, projectId, title, turns, words) {
+  const made = await page.request.post(
+    `${BASE}/api/projects/${projectId}/agents/default_agent/sessions`,
+    {
+      data: { ...MODEL, approvalMode: "allow-all" },
+    },
+  );
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const id = (await made.json()).session.sessionId;
+  const idle = async () =>
+    (await (await page.request.get(`${BASE}/api/sessions/${id}`)).json()).session.status === "idle";
+  for (let n = 1; n <= turns; n += 1) {
+    const text = `${title} ${n}. ${"Some words to read here. ".repeat(words / 5)}`;
+    const sent = await page.request.post(`${BASE}/api/sessions/${id}/tasks`, {
+      data: { input: [{ type: "text", text }] },
+    });
+    expect(sent.ok(), await sent.text()).toBeTruthy();
+    await expect.poll(idle, { timeout: 30_000, intervals: [60] }).toBe(true);
+  }
+  await page.request.patch(`${BASE}/api/sessions/${id}`, { data: { title } });
+  return id;
+}
+
+/**
+ * Reads every frame from here on: the shown conversation's rows, its message box, its scroller, the
+ * icons of the bar above it and the round button at its edge with its handle.
+ */
+const watch = (page, id) =>
+  page.evaluate((sessionId) => {
+    const ids = new WeakMap();
+    let made = 0;
+    const idOf = (el) => ids.get(el) ?? (ids.set(el, (made += 1)), made);
+    const frames = [];
+    /** What veils a part of the page: every opacity and filter on it, in it and above it. */
+    const veils = (part, pane) => {
+      const above = [];
+      for (let el = part.parentElement; el !== pane; el = el.parentElement) above.push(el);
+      return [...above, part, ...part.querySelectorAll("*")]
+        .map((el) => [el, getComputedStyle(el)])
+        .filter(([, style]) => style.opacity !== "1" || style.filter !== "none")
+        .map(([el, style]) => `${el.dataset.slot ?? el.localName} ${style.opacity} ${style.filter}`)
+        .join(", ");
+    };
+    const read = () => {
+      const pane = document.querySelector(`[data-workspace-page="chat:${sessionId}"][data-pane]`);
+      const scroller = pane?.querySelector("[data-find-region=conversation]");
+      const composer = pane?.querySelector('[data-slot="composer"]');
+      const box = composer?.getBoundingClientRect();
+      const at = scroller?.getBoundingClientRect();
+      if (!at?.height) return;
+      const rows = {};
+      for (const el of scroller.querySelectorAll("[data-stream-block]")) {
+        const r = el.getBoundingClientRect();
+        if (r.bottom <= at.top || r.top >= at.bottom) continue;
+        rows[el.dataset.streamBlock] = {
+          element: idOf(el),
+          bottom: Math.round(r.bottom),
+          veils: veils(el, pane),
+        };
+      }
+      const bar = {};
+      for (const el of pane.querySelectorAll("[data-session-toolbar] svg")) {
+        if (!el.checkVisibility({ visibilityProperty: true })) continue;
+        const { width, right } = el.getBoundingClientRect();
+        if (width > 0) bar[el.classList[1]] = { right: Math.round(right), veils: veils(el, pane) };
+      }
+      const launcher = [
+        ["ball", '[data-testid="dock-launcher-ball"]'],
+        ["handle", '[data-slot="floating-ball-handle"]'],
+      ].map(([part, selector]) => {
+        const el = pane.querySelector(selector);
+        if (!el) return `no ${part}`;
+        const { x, y, height } = el.getBoundingClientRect();
+        const area = el.closest('[data-slot="floating-ball"]').getBoundingClientRect();
+        // The kit places it for a 48 px button; a larger text size makes it a few pixels larger.
+        const middle = Math.abs(y + height / 2 - (area.top + area.height / 2)) < 6;
+        return `${part} at ${Math.round(x)}, ${Math.round(y)}${middle ? ", half way down" : ""}, veiled by "${veils(el, pane)}"`;
+      });
+      frames.push({
+        t: Math.round(performance.now()),
+        box: Math.round(box?.height ?? 0),
+        boxVeils: composer ? veils(composer, pane) : "",
+        foot: Math.round(at.bottom),
+        column: `${Math.round(at.left)} to ${Math.round(at.right)}`,
+        bar,
+        launcher: launcher.join("; "),
+        rows,
+      });
+    };
+    window.__stopWatching = false;
+    window.__frames = frames;
+    // What is painted is what stands after the last of the page's own resize observers, which may
+    // take several rounds in a frame. Each round goes only to elements deeper than those of the
+    // one before, so the probes lie deeper than anything of the page and take no round from it.
+    const probes = [];
+    let nest = document.body.appendChild(document.createElement("div"));
+    nest.style.cssText = "position: fixed; top: 0; left: 0; visibility: hidden; contain: strict";
+    for (let depth = 0; depth < 200; depth += 1) {
+      nest = nest.appendChild(document.createElement("div"));
+      nest.style.cssText = "width: 9px; height: 9px";
+      if (depth >= 192) probes.push(nest);
+    }
+    const tick = () => {
+      if (window.__stopWatching) return probes[0].closest("body > div").remove();
+      let round = 0;
+      const observer = new ResizeObserver(() => {
+        round += 1;
+        if (round < probes.length) return observer.observe(probes[round]);
+        observer.disconnect();
+        read();
+      });
+      observer.observe(probes[0]);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, id);
+
+/** The frames, once the conversation has stood still for a second. */
+async function frames(page) {
+  await page.waitForFunction(() => {
+    const f = window.__frames;
+    if (f.length < 2) return false;
+    const { t, ...last } = f.at(-1);
+    const same = JSON.stringify(last);
+    const since = f.findLast(({ t: _, ...frame }) => JSON.stringify(frame) !== same)?.t ?? f[0].t;
+    return t - since > 1000;
+  });
+  return page.evaluate(() => {
+    window.__stopWatching = true;
+    return window.__frames;
+  });
+}
+
+const row = (page, id) => page.locator(`[data-slot=sidebar] [data-session-id="${id}"]`).first();
+
+/**
+ * Opens the conversation from its sidebar row and says what moved in the frames that followed. On a
+ * first visit (`again` false) an icon may join the bar after its first frame, and fade in there.
+ */
+async function open(page, id, again = true) {
+  await row(page, id).hover();
+  await watch(page, id);
+  await row(page, id).click();
+  const seen = await frames(page);
+  const last = seen.at(-1);
+  const moved = [];
+  for (const [i, frame] of seen.entries()) {
+    if (frame.box !== last.box)
+      moved.push(`frame ${i}: message box ${frame.box} px, then ${last.box}`);
+    if (frame.boxVeils !== last.boxVeils)
+      moved.push(`frame ${i}: message box "${frame.boxVeils}", then "${last.boxVeils}"`);
+    if (frame.foot !== last.foot)
+      moved.push(`frame ${i}: transcript ends at ${frame.foot}, then ${last.foot}`);
+    if (frame.column !== last.column)
+      moved.push(`frame ${i}: transcript from ${frame.column}, then ${last.column}`);
+    if (frame.launcher !== last.launcher)
+      moved.push(`frame ${i}: ${frame.launcher}, then ${last.launcher}`);
+    for (const [icon, is] of Object.entries(last.bar)) {
+      const was = frame.bar[icon];
+      if (was === undefined && !again) continue;
+      if (was?.right !== is.right)
+        moved.push(`frame ${i}: ${icon} in the bar ends at ${was?.right}, then ${is.right}`);
+      else if (again && was.veils !== is.veils)
+        moved.push(`frame ${i}: ${icon} in the bar is veiled by "${was.veils}"`);
+    }
+    for (const icon of Object.keys(frame.bar))
+      if (!(icon in last.bar)) moved.push(`frame ${i}: ${icon} is in the bar, later gone`);
+    for (const [key, is] of Object.entries(last.rows)) {
+      const was = frame.rows[key];
+      if (was === undefined) moved.push(`frame ${i}: ${key} is not there`);
+      else if (was.element !== is.element) moved.push(`frame ${i}: ${key} is mounted again later`);
+      else if (Math.abs(was.bottom - is.bottom) > 1) {
+        moved.push(`frame ${i}: ${key} ends at ${was.bottom}, then ${is.bottom}`);
+      } else if (was.veils !== is.veils) {
+        moved.push(`frame ${i}: ${key} is veiled by "${was.veils}", then "${is.veils}"`);
+      }
+    }
+  }
+  return { moved, last };
+}
+
+// The narrower window has the round button tucked into the edge, the wider one has it at rest.
+for (const [width, height, panels] of [
+  [1080, 720, false],
+  [1440, 900, false],
+  [1440, 900, true],
+]) {
+  const beside = panels ? ", beside its panel" : "";
+  test(`a conversation opened from the sidebar stands still, ${width} px wide${beside}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    test.setTimeout(600_000);
+    const projectId = await setUp(page);
+    const sessions = {
+      other: await conversation(page, projectId, "Other", 1, 5),
+      short: await conversation(page, projectId, "Short", 8, 150),
+      // 12 KB a turn: the first read (64 KiB) holds five of them, the rest come behind it.
+      long: await conversation(page, projectId, "Long", 14, 2400),
+    };
+    if (panels) {
+      // The files beside the short one, the start page beside the long one, nothing beside the
+      // other. The page is loaded again after it, so the first visits are first ones.
+      await page.goto(`${BASE}/chat/${sessions.short}`);
+      const pane = page.locator("[data-pane]");
+      await pane.getByTestId("dock-toggle-bottom").click();
+      await pane.getByTestId("dock-pick-workspace").click();
+      await pane.getByTestId("dock-move").click();
+      await expect(pane.locator('[data-dock-panel="workspace"]')).toBeVisible();
+      await page.goto(`${BASE}/chat/${sessions.long}`);
+      await pane.getByTestId("dock-toggle-right").click();
+      await expect(pane.getByTestId("dock-picker")).toBeVisible();
+      await page.waitForTimeout(1000);
+    }
+
+    await page.goto(`${BASE}/chat/${sessions.other}`);
+    await expect(row(page, sessions.long)).toBeVisible();
+    for (const visit of ["first", "second"]) {
+      for (const name of ["short", "long"]) {
+        const { moved, last } = await open(page, sessions[name], visit === "second");
+        expect.soft(moved, `${visit} visit to ${name}`).toEqual([]);
+        if (!panels) expect.soft(last.launcher).toContain("half way down");
+        await open(page, sessions.other);
+      }
+    }
+
+    // Left in the middle: the place is there from the first frame, and the box is as high as at the end.
+    const atEnd = (await open(page, sessions.short)).last.box;
+    await page.locator("[data-pane] [data-find-region=conversation]").hover();
+    await page.mouse.wheel(0, -700);
+    await page.waitForTimeout(600);
+    await watch(page, sessions.short);
+    const left = (await frames(page)).at(-1).rows;
+    await open(page, sessions.other);
+    const middle = await open(page, sessions.short);
+    for (const [key, { bottom }] of Object.entries(left)) {
+      const back = middle.last.rows[key]?.bottom;
+      const now = `${back} among ${Object.keys(middle.last.rows)}`;
+      expect(Math.abs(back - bottom), `${key} was at ${bottom}, now ${now}`).toBeLessThanOrEqual(1);
+    }
+    expect(middle.moved, "back where the reader left it").toEqual([]);
+    expect(middle.last.box, "the box does not depend on where the reader is").toBe(atEnd);
+
+    // Left with a message half written: the box is as high as its lines from the first frame.
+    await page.locator('[data-pane] [data-slot="composer"] textarea').fill("One\ntwo\nthree");
+    await page.waitForTimeout(600);
+    await open(page, sessions.other);
+    const drafted = await open(page, sessions.short);
+    expect(drafted.moved, "back to the message half written").toEqual([]);
+    expect(drafted.last.box).toBeGreaterThan(atEnd);
+  });
+}
+
+test("quick clicks between two conversations keep the place in each", async ({ page }) => {
+  test.setTimeout(600_000);
+  const projectId = await setUp(page);
+  const middle = await conversation(page, projectId, "Middle", 8, 150);
+  const other = await conversation(page, projectId, "Aside", 1, 5);
+  await page.goto(`${BASE}/chat/${middle}`);
+  await page.locator("[data-pane] [data-find-region=conversation]").hover();
+  await page.mouse.wheel(0, -1500);
+  await page.waitForTimeout(500);
+  await watch(page, middle);
+  const left = (await frames(page)).at(-1).rows;
+  for (const pause of [0, 20, 60, 120, 250]) {
+    // Shown and left again before its place is restored, then opened to stay.
+    for (const id of [other, middle, other]) {
+      await row(page, id).click();
+      await page.waitForTimeout(pause);
+    }
+    await watch(page, middle);
+    await row(page, middle).click();
+    const back = (await frames(page)).at(-1).rows;
+    for (const [key, { bottom }] of Object.entries(left)) {
+      const now = `${back[key]?.bottom} among ${Object.keys(back)}`;
+      expect(
+        Math.abs(back[key]?.bottom - bottom),
+        `${pause} ms between clicks: ${key} was at ${bottom}, now ${now}`,
+      ).toBeLessThanOrEqual(1);
+    }
+  }
+});
+
+test("the round button stays where the reader put it, in every conversation", async ({ page }) => {
+  test.setTimeout(600_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const projectId = await setUp(page);
+  const one = await conversation(page, projectId, "One", 1, 5);
+  const two = await conversation(page, projectId, "Two", 8, 150);
+  await page.goto(`${BASE}/chat/${one}`);
+  await expect(row(page, two)).toBeVisible();
+  const ball = page.locator('[data-pane] [data-testid="dock-launcher-ball"]');
+  const from = await ball.boundingBox();
+  await page.mouse.move(from.x + 24, from.y + 24);
+  await page.mouse.down();
+  await page.mouse.move(from.x - 700, from.y - 120, { steps: 8 });
+  await page.mouse.up();
+  await watch(page, one);
+  const { launcher } = (await frames(page)).at(-1);
+  const there = await ball.boundingBox();
+  expect(there.x, "it settled against the left side").toBeLessThan(from.x - 700);
+  for (const id of [two, one]) {
+    const { moved, last } = await open(page, id);
+    expect(last.launcher).toBe(launcher);
+    expect(moved.filter((line) => line.includes("ball"))).toEqual([]);
+  }
+  await ball.hover();
+  await page.locator('[data-pane] [data-slot="floating-ball-tuck"]').click();
+  await open(page, two);
+  await expect(page.locator('[data-pane] [data-slot="floating-ball-handle"]')).toBeVisible();
+  await expect(page.locator('[data-pane] [data-slot="floating-ball-wrapper"]')).toHaveAttribute(
+    "data-tucked",
+  );
+});
+
+// The wide bar draws the figures, the narrow one only the icon that opens them.
+for (const width of [1080, 480]) {
+  test(`the bar's buttons stand while a reply is written, ${width} px wide`, async ({ page }) => {
+    test.setTimeout(600_000);
+    await page.setViewportSize({ width, height: 720 });
+    const id = await conversation(page, await setUp(page), "Counted", 1, 5);
+    await page.goto(`${BASE}/chat/${id}`);
+    const text = page.locator('[data-pane] [data-slot="composer"] textarea');
+    await text.click();
+    await text.fill("slow text test");
+    await page.waitForTimeout(1500);
+    // Both edges of every button of the bar on each frame; the figures are the button that grows.
+    await page.evaluate(() => {
+      window.__bar = [];
+      const tick = () => {
+        const bar = {};
+        for (const el of document.querySelectorAll("[data-pane] [data-session-toolbar] button")) {
+          const { left, right, width: wide } = el.getBoundingClientRect();
+          const name = el.getAttribute("aria-label") ?? "figures";
+          if (wide > 0) bar[name] = { left: Math.round(left), right: Math.round(right) };
+        }
+        window.__bar.push(bar);
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await page.keyboard.press("Enter");
+    await expect(page.locator("[data-pane]")).toContainText("chunk-39", { timeout: 60_000 });
+    await page.waitForTimeout(2500);
+    const bars = await page.evaluate(() => window.__bar);
+    const first = bars[0];
+    expect(Object.keys(first).length).toBeGreaterThan(1);
+    const moved = new Set();
+    for (const bar of bars)
+      for (const [name, at] of Object.entries(first)) {
+        const now = bar[name];
+        if (now?.right !== at.right || (name !== "figures" && now.left !== at.left))
+          moved.add(`${name} at ${at.left} to ${at.right}, then ${now?.left} to ${now?.right}`);
+      }
+    expect([...moved]).toEqual([]);
+    const grown = new Set(bars.map((bar) => bar.figures.left));
+    if (width === 1080) expect(grown.size, "the figures grew").toBeGreaterThan(1);
+    else expect(grown.size).toBe(1);
+  });
+}
+
+test("a message sent into an open conversation still rises in", async ({ page }) => {
+  const id = await conversation(page, await setUp(page), "Sent", 2, 150);
+  await page.goto(`${BASE}/chat/${id}`);
+  await expect(page.locator("[data-pane] [data-stream-block]").last()).toBeVisible();
+  await page.waitForTimeout(500);
+  await page.evaluate(() => {
+    window.__rose = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args) {
+      if (this.dataset?.streamBlock) window.__rose.push(this.dataset.streamBlock);
+      return animate.apply(this, args);
+    };
+  });
+  const text = page.locator('[data-pane] [data-slot="composer"] textarea');
+  await text.click();
+  await text.fill("One more");
+  await page.keyboard.press("Enter");
+  await expect
+    .poll(() =>
+      page.evaluate(() => window.__rose.filter((key) => key.startsWith("anchor-")).length),
+    )
+    .toBe(1);
+});
+
+test("a notice about the model's window stands there when a conversation is opened", async ({
+  page,
+}) => {
+  test.setTimeout(600_000);
+  const projectId = await setUp(page, 200_000);
+  const agent = `${BASE}/api/projects/${projectId}/agents/default_agent/config`;
+  const before = (await (await page.request.get(agent)).json()).config.compaction;
+  const put = await page.request.put(agent, {
+    data: { config: { compaction: { maxContextLength: 300_000 } } },
+  });
+  expect(put.ok(), await put.text()).toBeTruthy();
+  try {
+    const first = await conversation(page, projectId, "First", 1, 5);
+    const next = await conversation(page, projectId, "Next", 4, 150);
+    await page.goto(`${BASE}/chat/${first}`);
+    await expect(row(page, next)).toBeVisible();
+    // The first conversation of a visit reads the threshold; the ones after it know it.
+    await page.waitForTimeout(1500);
+    for (const visit of ["first", "second"]) {
+      const { moved } = await open(page, next, visit === "second");
+      expect.soft(moved, `${visit} visit`).toEqual([]);
+      await expect(page.locator('[data-pane] [data-slot="alert"]')).toBeVisible();
+      await open(page, first);
+    }
+  } finally {
+    await page.request.put(agent, { data: { config: { compaction: before } } });
+  }
+});
+
+test("the find bar comes and goes without moving what the reader is reading", async ({ page }) => {
+  test.setTimeout(600_000);
+  // Past the 20 rows from which only the ones around the screen are mounted.
+  const id = await conversation(page, await setUp(page), "Find", 36, 300);
+  await page.goto(`${BASE}/chat/${id}`);
+  await expect(page.locator("[data-pane] [data-stream-block]").last()).toBeVisible();
+  const left = page.locator("[data-pane] [data-stream-spacer]");
+  await page.locator("[data-pane] [data-find-region=conversation]").hover();
+  const scroll = async (by) => {
+    await page.mouse.wheel(0, by);
+    await page.waitForTimeout(1500);
+  };
+  await scroll(-1500);
+  await expect(left.first(), "rows are left out").toBeAttached();
+  /** Presses the key and says which of the rows on screen before it moved in any frame after. */
+  const press = async (key) => {
+    await watch(page, id);
+    await page.waitForFunction(() => window.__frames.length > 0);
+    await page.keyboard.press(key);
+    const [before, ...after] = await frames(page);
+    return after.flatMap(({ rows }, i) =>
+      Object.entries(before.rows)
+        .filter(([row, was]) => !(Math.abs(rows[row]?.bottom - was.bottom) <= 2))
+        .map(([row, was]) => `frame ${i + 1}: ${row} ${was.bottom}, then ${rows[row]?.bottom}`),
+    );
+  };
+  expect.soft(await press("ControlOrMeta+f"), "the find bar opens").toEqual([]);
+  await page.getByRole("search").locator("input").fill("words");
+  await expect(left, "find reads every row").toHaveCount(0);
+  await page.locator("[data-pane] [data-find-region=conversation]").hover();
+  await scroll(-4000);
+  expect.soft(await press("Escape"), "the find bar closes").toEqual([]);
+  await expect(page.getByRole("search")).toBeHidden();
+  await expect(left.first(), "rows are left out again").toBeAttached();
+});
+
+test("the files a reply names are listed from the first frame", async ({ page }) => {
+  test.setTimeout(600_000);
+  const projectId = await setUp(page);
+  const other = await conversation(page, projectId, "Aside", 1, 5);
+  // The mock answers these words with a reply that names two files; only the one put here exists.
+  const report = await conversation(page, projectId, "files card test", 6, 150);
+  const put = await page.request.put(
+    `${BASE}/api/sessions/${report}/files/content?path=demo.html`,
+    { data: { dataBase64: Buffer.from("<p>Report</p>").toString("base64") } },
+  );
+  expect(put.ok(), await put.text()).toBeTruthy();
+  // Later than the messages would wait: a card that hangs on this question is seen to arrive.
+  const socket = await watchSocket(page);
+  const asks = (call) => call.path.endsWith("/files/stat");
+  socket.slowDown((call) => (asks(call) ? 1500 : 0));
+
+  await page.goto(`${BASE}/chat/${other}`);
+  await expect(row(page, report)).toBeVisible();
+  const card = page.locator("[data-pane] [data-slot=changes]").last();
+  for (const visit of ["first", "second"]) {
+    const { moved } = await open(page, report, visit === "second");
+    await expect(card).toContainText("demo.html");
+    expect.soft(moved, `${visit} visit`).toEqual([]);
+    if (visit === "first")
+      expect(socket.calls.filter(asks), "asked on the first visit").toEqual([]);
+    await open(page, other);
+  }
+
+  await open(page, report);
+  await page.locator("[data-pane] [data-find-region=conversation]").hover();
+  await page.mouse.wheel(0, -700);
+  await page.waitForTimeout(500);
+  await watch(page, report);
+  const left = (await frames(page)).at(-1).rows;
+  for (const visit of ["first", "second"]) {
+    await open(page, other);
+    const back = await open(page, report);
+    expect.soft(back.moved, `${visit} return to the middle`).toEqual([]);
+    for (const [key, { bottom }] of Object.entries(left)) {
+      const now = `${back.last.rows[key]?.bottom} among ${Object.keys(back.last.rows)}`;
+      expect(
+        Math.abs(back.last.rows[key]?.bottom - bottom),
+        `${visit} return: ${key} was at ${bottom}, now ${now}`,
+      ).toBeLessThanOrEqual(1);
+    }
+  }
+});

@@ -1,5 +1,5 @@
 import { createElement as h, type ReactNode } from "react";
-import * as dock from "@prismshadow/penguin-library-session/web/dock";
+import * as dock from "@prismshadow/penguin-library-session/web";
 import { PageWorkspace } from "../../src/lib/page-workspace";
 import { MainSidebarApps } from "@prismshadow/penguin-library-session/web/session-list/main-sidebar-apps";
 import { AppCenterWindows } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-windows";
@@ -15,6 +15,13 @@ export function WorkspaceWindows({ children }: { children?: ReactNode }): ReactN
     h(AppCenterWindows),
     children,
   );
+}
+
+/** A menu entry's words, without the key that stands at its end. */
+export function entryWords(entry: Element) {
+  const words = entry.cloneNode(true) as Element;
+  words.querySelector('[data-slot="menu-hotkey"]')?.remove();
+  return words.textContent?.trim();
 }
 
 /**
@@ -35,7 +42,7 @@ export async function pageAction(title: string, action: string) {
   if (!trigger) throw new Error("No menu on the row of " + title);
   await click(trigger);
   const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
-    (el) => el.textContent?.trim() === action,
+    (el) => entryWords(el) === action,
   );
   if (!item) throw new Error("No page action named " + action);
   await click(item);

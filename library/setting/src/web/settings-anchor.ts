@@ -39,7 +39,7 @@ function holdInView(target: HTMLElement, scroller: HTMLElement): () => void {
   const until = performance.now() + SETTLE_MS;
   const stop = () => {
     cancelAnimationFrame(frame);
-    for (const type of INTENT) window.removeEventListener(type, stop, true);
+    for (const type of READER_INTENT) window.removeEventListener(type, stop, true);
   };
   const tick = () => {
     if (!target.isConnected) return stop();
@@ -52,20 +52,24 @@ function holdInView(target: HTMLElement, scroller: HTMLElement): () => void {
     if (performance.now() > until) return stop();
     frame = requestAnimationFrame(tick);
   };
-  for (const type of INTENT) window.addEventListener(type, stop, { capture: true, passive: true });
+  for (const type of READER_INTENT)
+    window.addEventListener(type, stop, { capture: true, passive: true });
   frame = requestAnimationFrame(tick);
   return stop;
 }
 
 /** What says the reader has taken over the scroll. */
-const INTENT = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+export const READER_INTENT = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
 
+/** A row's controls; the marks that explain it (a "?", a hint's icon) are not among them. */
 const FOCUSABLE =
-  'input:not([disabled]):not([type="hidden"]), button:not([disabled]), [role=switch], [tabindex]:not([tabindex="-1"]), a[href]';
+  'input:not([disabled]):not([type="hidden"]), button:not([disabled]):not([data-slot="info-popover-trigger"]), [role=switch], [tabindex]:not([tabindex="-1"]):not([data-slot="info-popover-trigger"], [data-slot="tooltip-trigger"]), a[href]';
 
 /**
- * Moves focus to the row, when it is itself a link or a button, or to its first control. False
- * when it has none yet. Focus that is somewhere else by now (a field, a dialog) is left alone;
+ * Moves focus to the row, when it is itself a link or a button, or to its first control the
+ * keyboard can reach: not one in an inert part (a card's closed Save row is there before its
+ * fields), nor one out of the tab order (a number's step buttons). False when none has taken it
+ * yet. Focus that is somewhere else by now (a field, a dialog) is left alone;
  * focus still on the page this one replaces, inert from this commit on, is not anywhere else: the
  * browser is about to drop it.
  */
@@ -75,13 +79,18 @@ function focusControl(target: HTMLElement, scroller: HTMLElement): boolean {
   if (active !== null && active !== document.body && !leaving && !scroller.contains(active)) {
     return true;
   }
-  const control = target.matches(FOCUSABLE) ? target : target.querySelector<HTMLElement>(FOCUSABLE);
-  control?.focus({ preventScroll: true });
-  return control !== null;
+  const controls = target.querySelectorAll<HTMLElement>(FOCUSABLE);
+  for (const control of target.matches(FOCUSABLE) ? [target, ...controls] : controls) {
+    if (control.tabIndex < 0 || control.closest("[inert]") !== null) continue;
+    control.focus({ preventScroll: true });
+    // One that is not on screen (hidden) takes none.
+    if (document.activeElement === control) return true;
+  }
+  return false;
 }
 
 /**
- * Waits for `target`'s first control, drawn or enabled, to focus it: for `WAIT_MS`, or until the
+ * Waits for `target`'s first control, drawn, shown or enabled, to focus it: for `WAIT_MS`, or until the
  * reader takes over.
  */
 function focusWhenDrawn(target: HTMLElement, scroller: HTMLElement): () => void {
@@ -92,16 +101,25 @@ function focusWhenDrawn(target: HTMLElement, scroller: HTMLElement): () => void 
   const stop = () => {
     observer.disconnect();
     clearTimeout(giveUp);
-    for (const type of INTENT) window.removeEventListener(type, stop, true);
+    for (const type of READER_INTENT) window.removeEventListener(type, stop, true);
   };
-  for (const type of INTENT) window.addEventListener(type, stop, { capture: true, passive: true });
+  for (const type of READER_INTENT)
+    window.addEventListener(type, stop, { capture: true, passive: true });
   observer.observe(target, {
     childList: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ["disabled"],
+    attributeFilter: ["disabled", "inert", "hidden"],
   });
   return stop;
+}
+
+/** Opens the fold a row is in: folded (Advanced), it is in the page but not on screen. */
+function openFold(target: HTMLElement): void {
+  target
+    .closest('[data-slot="fold"]')
+    ?.querySelector<HTMLElement>('[data-slot="fold-trigger"][aria-expanded="false"]')
+    ?.click();
 }
 
 export function useSettingsAnchor(anchor: string, key: string) {
@@ -118,6 +136,7 @@ export function useSettingsAnchor(anchor: string, key: string) {
         `[data-settings-anchor="${CSS.escape(anchor)}"]`,
       );
       if (target === null) return false;
+      openFold(target);
       place(target, scroller);
       release = holdInView(target, scroller);
       target.setAttribute("data-highlight", "");

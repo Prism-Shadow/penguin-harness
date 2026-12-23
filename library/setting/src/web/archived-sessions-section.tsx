@@ -9,11 +9,12 @@
  *   chosen far down the list is still in reach. The list holds the groups, one per Workspace of
  *   a Project, newest first, each with its count and Select all, which chooses every Session of
  *   the group, loaded or not (Deselect all once all of it is chosen). A group's head stays at the
- *   top of the list while its rows scroll under it, and the list fades out at the dialog's bottom
+ *   top of the list while its rows scroll under it, and the list fades out at the page's bottom
  *   edge. A group shows ten rows a page, with a pager under them once it has more than one page;
  *   while the next page loads, the page shown stays and the pager waits.
  * - A row: a box to choose it, the title and the time, the source as a word in a pill (on every
- *   row, a person's conversation included), a busy glyph while it runs, then a delete icon and
+ *   row, a person's conversation included), what goes on in it (the sidebar's mark: archiving
+ *   stops nothing, and an approval may wait), then a delete icon and
  *   Unarchive; at phone width the two actions are one menu at the row's end, so a row stays one
  *   line. Whatever is chosen, the one bar acts on it.
  * - An admin also sees the archived chats of the machines their Projects use: a machine's group
@@ -56,7 +57,6 @@ import {
   PaginationPrevious,
   SearchInput,
   Skeleton,
-  Spinner,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -73,6 +73,8 @@ import { useStore } from "zustand/react";
 import {
   failureWords,
   formatDateTime,
+  sessionWork,
+  sessionWorkLabel,
   subscribeUserEvents,
   workspaceLabel,
   programSource,
@@ -81,6 +83,7 @@ import {
   projectDisplayName,
   useProject,
   toastApiError,
+  WorkMark,
 } from "@prismshadow/penguin-web/internal";
 import { pageCountOf } from "./archived-sessions-paging";
 import {
@@ -198,7 +201,8 @@ export function ArchivedSessionsSection() {
     <section className="flex h-full min-h-0 flex-col gap-4">
       <div className="flex shrink-0 flex-col gap-3">
         {/* One toolbar size. The search takes the room the filters leave; when the row is too
-            narrow for all three, the two filters move to the next line together. */}
+            narrow for all three, the two filters move to the next line together, and each takes a
+            line of its own once they do not fit side by side. */}
         <div className="flex flex-wrap items-center gap-2">
           <SearchInput
             size="sm"
@@ -209,7 +213,7 @@ export function ArchivedSessionsSection() {
             autoFocus={autoFocus}
             className="min-w-0 flex-[4_1_13rem]"
           />
-          <div className="flex min-w-0 flex-[1_0_calc(var(--spacing)*78)] items-center gap-2 max-sm:flex-[1_1_100%]">
+          <div className="flex min-w-0 flex-[1_0_min(100%,calc(var(--spacing)*78))] flex-wrap items-center gap-2 max-sm:flex-[1_1_100%]">
             {/* ALL stands for "every source" / "every Project" inside the pickers; the filters hold null. */}
             <ChoiceSelect<typeof ALL | Source>
               aria-label={S.archivedSessions.sourceFilter}
@@ -220,7 +224,7 @@ export function ArchivedSessionsSection() {
               ]}
               onChange={(next) => setSource(next === ALL ? null : next)}
               size="sm"
-              className="flex-1 basis-32"
+              className="flex-1 basis-32 max-sm:min-w-fit max-sm:basis-0"
             />
             <ChoiceSelect
               aria-label={S.archivedSessions.projectFilter}
@@ -231,7 +235,7 @@ export function ArchivedSessionsSection() {
               ]}
               onChange={(next) => setProjectId(next === ALL ? null : next)}
               size="sm"
-              className="flex-1 basis-44"
+              className="flex-1 basis-44 max-sm:min-w-fit max-sm:basis-0"
             />
           </div>
         </div>
@@ -278,7 +282,8 @@ export function ArchivedSessionsSection() {
       <div
         ref={listRef}
         data-slot="archived-list"
-        className="scroll-fade-b -mx-1 -mb-5 min-h-0 flex-1 overflow-y-auto px-1 pb-5 [--scroll-fade-size:--spacing(8)] sm:-mb-6 sm:pb-6"
+        data-settings-scroller=""
+        className="scroll-fade-b -mx-1 -mb-4 min-h-0 flex-1 overflow-y-auto px-1 pb-4 [--scroll-fade-size:--spacing(8)]"
       >
         {state.groups === null ? (
           <WaitingRows rows={4} />
@@ -420,11 +425,13 @@ function ArchiveGroup({
   );
   return (
     <section>
-      {/* The head stays at the top of the list while its rows scroll: on the dialog's surface,
-          over the list's side insets, with the rule the rows pass under. */}
+      {/* The head stays at the top of the list while its rows scroll: the Settings page's own colour
+          (settings-route.tsx paints it as 40% surface over the background) made solid, over the
+          list's side insets, with the rule the rows pass under. Over a wallpaper it
+          is clear like the page, so it goes with its rows rather than over them. */}
       <div
         data-slot="archived-group-head"
-        className="sticky top-0 z-sticky -mx-1 flex items-center gap-2 border-b bg-popover px-1 py-1.5"
+        className="sticky top-0 z-sticky -mx-1 flex items-center gap-2 border-b in-data-wallpaper:static in-data-wallpaper:bg-transparent bg-[color-mix(in_srgb,var(--surface)_40%,var(--background))] px-1 py-1.5"
       >
         <span className="flex w-4 shrink-0 justify-center">
           <FolderIcon aria-hidden className="size-4 text-muted-foreground" />
@@ -539,6 +546,7 @@ function ArchiveRow({
   const title = s.title ?? S.chat.defaultSessionTitle;
   // Every row names where it came from: a program's source, or a person's conversation.
   const source = programSource(s) ?? "user";
+  const work = sessionWork(s);
   return (
     <Item size="xs" className="flex-nowrap border-x-0 px-0">
       <ItemMedia>
@@ -552,15 +560,21 @@ function ArchiveRow({
         <ItemTitle className="w-full min-w-0">
           <Truncate className="min-w-0">{title}</Truncate>
           <Badge variant="secondary">{S.chat.sessionSource[source]}</Badge>
-          {(s.status === "running" || s.status === "compacting") && (
+          {work !== null && (
             <Tooltip>
-              <TooltipTrigger render={<span className="inline-flex shrink-0" />}>
-                <Spinner
-                  aria-label={S.archivedSessions.running}
-                  className="size-3.5 text-success"
-                />
+              <TooltipTrigger
+                render={
+                  <span
+                    role="img"
+                    aria-label={sessionWorkLabel(work)}
+                    data-work={work.kind}
+                    className="inline-flex shrink-0"
+                  />
+                }
+              >
+                <WorkMark kind={work.kind} />
               </TooltipTrigger>
-              <TooltipContent>{S.archivedSessions.running}</TooltipContent>
+              <TooltipContent>{sessionWorkLabel(work)}</TooltipContent>
             </Tooltip>
           )}
         </ItemTitle>

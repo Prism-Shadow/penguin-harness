@@ -11,14 +11,14 @@
    `::highlight()`), they are styled again with each one on every change in the page, searching or
    not. find-dom.ts gives them to every element where an engine does not inherit highlights. */
 :root {
-  --ui-find-hit: color-mix(in srgb, var(--ui-tone-info-emphasis) 32%, transparent);
-  --ui-find-current: color-mix(in srgb, var(--ui-tone-info-emphasis) 70%, transparent);
+  --penguin-find-hit: color-mix(in srgb, var(--ui-tone-info-emphasis) 32%, transparent);
+  --penguin-find-current: color-mix(in srgb, var(--ui-tone-info-emphasis) 70%, transparent);
 }
 :root::highlight(penguin-find) {
-  background-color: var(--ui-find-hit);
+  background-color: var(--penguin-find-hit);
   color: inherit;
 }
 :root::highlight(penguin-find-current) {
-  background-color: var(--ui-find-current);
+  background-color: var(--penguin-find-current);
   color: inherit;
 }

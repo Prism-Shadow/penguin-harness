@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:de046a0c8513 */}
+{/* en: sha256:3985117f358d */}
 
 <ComponentPreview
   name="message-scroller-demo"
@@ -112,7 +112,7 @@ export function Transcript({ messages }: { messages: ChatMessage[] }) {
 | `MessageScrollerViewport` | 滚动的元素。 |
 | `MessageScrollerContent` | 容纳各行。 |
 | `MessageScrollerItem` | 一行：一条消息、一个标记、一个输入中提示，或一行「加载更早的消息」。内容里的每个子元素都要用它包住。 |
-| `MessageScrollerButton` | 滚动到开头或末尾。无处可滚时不可用。它居中浮在滚动器底部上方，底色不透明。它显示时，对话底部在它身后淡出遮住，所以它不会压在复制按钮、行的箭头或气泡末端上，也不会有文字从它后面透出来。 |
+| `MessageScrollerButton` | 滚动到开头或末尾。无处可滚时不可用。它小而不透明，居中浮在滚动器底部的文字之上。两侧的文字保持完整墨色，一直排到底部：不要为它给对话加淡出、遮罩或留白。 |
 
 ## 核心概念 \{#core-concepts\}
 
@@ -442,4 +442,4 @@ function VirtualizedTranscript({
 
 如果应用已经负责跟随流式输出和在补载历史消息时保持位置，可以用 `MessageScrollerFrame`。滚动位置由应用控制。
 
-`ref`、`className`、标签和原生事件都传给视口。用 `contentClassName` 设置消息列表的样式，把跳转按钮或大纲传给 `overlay`，让它们留在滚动内容之外。跳转按钮用 `MessageScrollerFloatingButton`：外观和位置与 `MessageScrollerButton` 相同，挂载时底部同样被遮住，但不带滚动行为，`onClick` 接到你自己的滚动上。
+`ref`、`className`、标签和原生事件都传给视口。用 `contentClassName` 设置消息列表的样式，把跳转按钮或大纲传给 `overlay`，让它们留在滚动内容之外。跳转按钮用 `MessageScrollerFloatingButton`：外观和位置与 `MessageScrollerButton` 相同，但不带滚动行为，`onClick` 接到你自己的滚动上。
