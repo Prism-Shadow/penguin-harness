@@ -16,11 +16,11 @@ const chartData = [
 const chartConfig = {
   desktop: {
     label: "Desktop",
-    color: "var(--chart-1)",
+    color: "var(--kind-1)",
   },
   web: {
     label: "Web",
-    color: "var(--chart-2)",
+    color: "var(--kind-2)",
   },
 } satisfies ChartConfig
 

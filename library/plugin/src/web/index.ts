@@ -10,7 +10,7 @@ export {
 } from "./plugin-status";
 export type { AgentInstalls, AgentModuleMark } from "./plugin-status";
 
-export { agentInstalls, installsKey, installsOf } from "./agent-installs";
+export { agentInstalls, installsKey, installsOf, useInstalledOn } from "./agent-installs";
 
 export {
   askModuleOnAgent,
@@ -27,6 +27,7 @@ export {
   pluginLibrary,
   pluginMarket,
   useLocalPluginIndex,
+  usePluginLibrary,
 } from "./plugin-reads";
 
 export { artOf, isSelected } from "./plugin-market";

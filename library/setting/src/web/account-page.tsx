@@ -10,8 +10,8 @@
  * Choosing an image applies it at once: a picture is direct manipulation with nothing to review.
  * The nickname is typed, so it saves explicitly: the card's footer (Reset, Save) unfolds while the
  * trimmed text differs from the stored nickname; a blank box saved clears it (the placeholder says
- * so). Leaving the page with an unsaved nickname asks first (the app's NavigationGuard). The
- * avatar's Restore default asks first: it deletes the uploaded picture. Nothing is applied
+ * what is shown then). Leaving the page with an unsaved nickname asks first (the app's
+ * NavigationGuard). The avatar's Restore default asks first: it deletes the uploaded picture. Nothing is applied
  * optimistically: a write that fails leaves the screen agreeing with the server and says so.
  */
 import { useState, type ReactNode } from "react";

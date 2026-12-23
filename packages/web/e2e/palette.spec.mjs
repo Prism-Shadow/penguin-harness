@@ -6,6 +6,7 @@
  * - Tab walks every filter tab, and each tab finds its own source's rows: a conversation by its
  *   title, an Agent by its description, a workspace folder and a file in it, a system app, a
  *   command, a settings row.
+ * - With nothing typed Enter opens the last conversation, or the one before it when that is open.
  * - The prefixes `>`, `@` and `#` narrow to Commands, Agents and Conversations.
  * - Enter on an Agent opens a new chat with it; ⌘Enter opens its page instead.
  * - An answer that lands late joins below the lit row, and Enter opens that row.
@@ -115,6 +116,24 @@ test.describe("search palette", () => {
     await openPalette(page, "ControlOrMeta+Shift+P");
     await expect(pressedTab(page)).toHaveText("命令");
     await expect(row(page, "新建对话")).toBeVisible();
+  });
+
+  test("⌘K, Enter goes to the last conversation that is not open already, and back", async ({
+    page,
+  }) => {
+    const go = async () => {
+      const from = page.url();
+      await openPalette(page);
+      await expect(panel(page).locator("[role=option][aria-selected=true]")).toBeVisible();
+      await page.keyboard.press("Enter");
+      await expect(panel(page)).toHaveCount(0);
+      await expect(page).not.toHaveURL(from);
+      await expect(page).toHaveURL(/\/chat\/session-/);
+      return page.url();
+    };
+    const last = await go();
+    expect(await go()).not.toBe(last);
+    expect(await go()).toBe(last);
   });
 
   test("walks every filter tab with Tab, each finding its own rows", async ({ page }) => {
@@ -467,15 +486,24 @@ test.describe("search palette", () => {
             `${lang}, tab ${i}: each end that goes on is faded, and no other`,
           )
           .toBe(true);
+        const was = await pressedTab(page).textContent();
         await page.keyboard.press("Tab");
-        await page.waitForTimeout(600);
-        // The tab switched to is in sight, whole.
-        const inSight = await pressedTab(page).evaluate((button) => {
-          const box = button.parentElement.parentElement.getBoundingClientRect();
-          const own = button.getBoundingClientRect();
-          return own.left >= box.left - 1 && own.right <= box.right + 1;
-        });
-        expect(inSight, `${lang}, after ${i + 1} switches`).toBe(true);
+        await expect(pressedTab(page)).not.toHaveText(was);
+        // The tab switched to comes into sight, whole, and the strip to rest.
+        const place = () =>
+          pressedTab(page).evaluate((button) => {
+            const box = button.parentElement.parentElement.getBoundingClientRect();
+            const own = button.getBoundingClientRect();
+            const inSight = own.left >= box.left - 1 && own.right <= box.right + 1;
+            return `${inSight ? "in" : "out of"} sight at ${Math.round(own.left)}`;
+          });
+        let last = "";
+        await expect(async () => {
+          const before = last;
+          last = await place();
+          expect(last, `${lang}, after ${i + 1} switches`).toMatch(/^in sight/);
+          expect(last).toBe(before);
+        }).toPass({ intervals: [250] });
       }
       await page.keyboard.press("Escape");
       await expect(panel(page)).toHaveCount(0);

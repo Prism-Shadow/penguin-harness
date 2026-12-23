@@ -358,7 +358,7 @@
   --ui-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ui-ease-overlay-in: ease-out;
   --ui-ease-overlay-out: ease-in;
-  --ui-live-timing: linear;
+  --ui-live-timing: steps(20);
   /* Presence, reveal and layout: the app's own feel — a layer fades in over 150ms with a 4px
      slide from its edge and leaves faster, streamed text fades in, the sidebar's width eases. */
   --ui-dur-enter: 150ms;

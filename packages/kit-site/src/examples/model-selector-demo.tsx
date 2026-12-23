@@ -16,7 +16,7 @@ import {
   ModelSelectorTrigger,
 } from "@prismshadow/penguin-kit"
 
-// Provider marks come from Simple Icons; with no mark (OpenAI) the logo shows the initial.
+// Provider marks come from Simple Icons; with no mark the logo shows the box glyph.
 import { brandMark } from "../site/brand-mark"
 
 import { contextLabel, modelContextK, models as demoModels } from "../blocks/demo-data"

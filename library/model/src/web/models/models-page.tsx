@@ -329,7 +329,7 @@ import {
   type ModalityPrices,
 } from "./model-modality-prices";
 import { cardPriceNote, cardPriceText } from "./card-price";
-import { CONNECT_PARAM } from "./connect-link";
+import { CONNECT_PARAM, GROUP_PARAM } from "../connect-link";
 import { ProviderSettingsDialog } from "./provider-settings-dialog";
 import { GroupSettingsControl } from "./group-settings-menu";
 import {
@@ -1342,6 +1342,26 @@ export function ModelsPage() {
     setSearchParams(next, { replace: true });
     if (isOwner && providerInfo(connectAsked)?.bridgeAuth !== undefined) setOauthFor(connectAsked);
   }, [connectAsked, rows, isOwner, searchParams, setSearchParams]);
+
+  // The model picker's 「配置密钥」: open on the provider's group, unfolded and in view, once.
+  const groupAsked = searchParams.get(GROUP_PARAM);
+  const [groupShown, setGroupShown] = useState<string | null>(null);
+  useEffect(() => {
+    if (groupAsked === null || rows === null) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete(GROUP_PARAM);
+    setSearchParams(next, { replace: true });
+    setExpanded((now) => new Set(now).add(groupAsked));
+    if (!isModelGroupPinned(groupAsked, groupPins)) setGroupsFolded(false);
+    setGroupShown(groupAsked);
+  }, [groupAsked, rows, searchParams, setSearchParams, groupPins]);
+  useEffect(() => {
+    if (groupShown === null) return;
+    document
+      .querySelector(`[data-group="${CSS.escape(groupShown)}"]`)
+      ?.scrollIntoView({ block: "start" });
+    setGroupShown(null);
+  }, [groupShown]);
 
   /**
    * What the two catalog actions (preset-sync.tsx) run against: this Project's saved table, the
