@@ -452,7 +452,8 @@ describe("the palette panel", () => {
       const late = items("conversations", ["Upload b", "Upload"]);
       await joinsBelow(
         () => answer("conversations", { items: [...found, ...late] }),
-        ["conversations:Upload"],
+        // Then the other, as the group is alone and there is room.
+        ["conversations:Upload", "conversations:Upload b"],
       );
     });
 
@@ -1089,8 +1090,8 @@ describe("the palette panel", () => {
 
   it("counts what there is, not what is listed, and goes to the rest from its heading", async () => {
     await open({ query: "zeta" });
-    // Five rows are listed of the 38 there are.
-    expect(rows()).toHaveLength(5);
+    // Alone in the list, the group has the ten rows there is room for, of the 38 there are.
+    expect(rows()).toHaveLength(10);
     expect(count()).toBe(S.commandPalette.count(38, false));
     const all = [...document.querySelectorAll("[data-palette-heading] button:not([hidden])")];
     expect(all.map((b) => b.textContent)).toEqual([S.commandPalette.showAll("38")]);
@@ -1099,6 +1100,27 @@ describe("the palette panel", () => {
     expect(pressedTab()).toEqual([S.commandPalette.tabs.commands]);
     expect(field().value).toBe("zeta");
     expect(count()).toBe(S.commandPalette.count(38, false));
+  });
+
+  it("fills the room under a lone group once all have answered, and leads nowhere for no more", async () => {
+    const rest = () => document.querySelector("[data-palette-heading] button:not([hidden])");
+    const plans = ["Plan a", "Plan b", "Plan c", "Plan d", "Plan e"];
+    told.set("conversations", { items: items("conversations", plans) });
+    told.set("agents", { items: [], pending: true });
+    await open();
+    await type(field(), "plan");
+    await settle();
+    const stood = plans.map((title) => `conversations:${title}`);
+    expect(rows()).toEqual(stood);
+    // Two of the name that was typed come late: both are listed though another source still looks.
+    const named = ["one", "two"].map((id) => ({ id, title: "Plan", run: () => undefined }));
+    const late = [...items("conversations", [...plans, "Plan f"]), ...named];
+    await answer("conversations", { items: late });
+    expect(rows()).toEqual([...stood, "one", "two"]);
+    expect(rest()?.textContent).toBe(S.commandPalette.showAll("8"));
+    await answer("agents", { items: [] });
+    expect(rows()).toEqual([...stood, "one", "two", "conversations:Plan f"]);
+    expect(rest()).toBeNull();
   });
 
   it("says the count is at least so many while a source cannot tell how many there are", async () => {

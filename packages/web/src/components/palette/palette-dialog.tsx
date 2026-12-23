@@ -71,6 +71,7 @@ import {
   LIST_PAD_REM,
   layOut,
   rowHeight,
+  rowsIn,
   type PaletteEntry,
   type PaletteMove,
 } from "../../lib/palette/palette-view";
@@ -86,7 +87,7 @@ import {
 } from "../../lib/palette/palette-types";
 import { useCoarsePointer } from "../../lib/use-coarse-pointer";
 import { ChordKbd } from "../ui/chord-kbd";
-import { PaletteRows, type PaletteListHandle } from "./palette-rows";
+import { FULL_ROOM_REM, PaletteRows, type PaletteListHandle } from "./palette-rows";
 
 /** Rows per group: a few of each source in All, the whole answer (to a bound) on a source's own tab. */
 const ALL_RECENT_ROWS = 3;
@@ -761,6 +762,8 @@ const PaletteResults = memo(function PaletteResults({
   };
   // Until then none is listed: a group that came before those on the page would push them down.
   const held = recent && query.ready && stood.length === 0 && !leads();
+  const pending = active.some((s) => answers.get(s.id)!.pending === true);
+  const rowRem = rowHeight(finger, pixelsPerRem());
   const arranged = arrangeSections(
     listedOnce(
       active.map((s) => {
@@ -782,6 +785,8 @@ const PaletteResults = memo(function PaletteResults({
     {
       perSource,
       others: S.commandPalette.headings.others,
+      // What it leaves free belongs to the sources that have yet to answer.
+      ...(pending ? {} : { room: rowsIn(list.current?.height() ?? FULL_ROOM_REM, rowRem) }),
       standing: stood.flatMap((e) =>
         e.kind === "row" ? [{ section: e.section, id: e.item.id }] : [],
       ),
@@ -789,7 +794,6 @@ const PaletteResults = memo(function PaletteResults({
   );
   const sections = held ? [] : arranged;
   const listed = sections.reduce((n, s) => n + s.items.length, 0);
-  const pending = active.some((s) => answers.get(s.id)!.pending === true);
   // What the count says. A few of everything while nothing is typed on All: those listed.
   // Anywhere else, what there is, and that there may be more while a source cannot tell.
   let total = listed;
@@ -852,7 +856,11 @@ const PaletteResults = memo(function PaletteResults({
     const answer = own && answers.get(own.id);
     const there = answer?.total ?? answer?.items.length ?? 0;
     // On All a group lists the best few of its finds: its heading leads to the others.
-    const rest = !recent && tab === "all" && own !== undefined && there > perSource;
+    const rest =
+      !recent &&
+      tab === "all" &&
+      own !== undefined &&
+      there > Math.max(perSource, section.items.length);
     const first = entries.length === 0 ? stood[0] : undefined;
     if (first === undefined ? headed || rest : first.kind === "heading")
       entries.push({
@@ -876,7 +884,6 @@ const PaletteResults = memo(function PaletteResults({
       kind: "note",
       text: recent ? S.commandPalette.latestListed(listed) : S.commandPalette.firstListed(listed),
     });
-  const rowRem = rowHeight(finger, pixelsPerRem());
   const from = starting && answers.get(starting.id)!;
   const startId = from?.start ?? from?.items[0]?.id;
   const view = layOut(key, text, entries, startId, rowRem);

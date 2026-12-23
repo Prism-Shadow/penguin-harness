@@ -40,6 +40,10 @@ export const LIST_PAD_REM = 0.25;
 /** Rows drawn beyond each edge of the list, so a scroll lands on drawn ones. */
 const BEYOND = 2;
 
+/** The rows of height `row` that a list `height` high shows under a heading. */
+export const rowsIn = (height: number, row: number): number =>
+  Math.floor((height - 2 * LIST_PAD_REM - HEADING_REM) / row);
+
 /** What a finger needs, in CSS pixels. */
 const FINGER_PX = 44;
 

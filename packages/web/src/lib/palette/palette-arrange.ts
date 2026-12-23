@@ -7,9 +7,10 @@
  *
  * Sources answer one after another. The rows on the page for a query stay where they are, whatever
  * is found later: a hand on its way to a row, or to Enter, opens what it saw. What comes after them
- * is in the order above. A source that has all its rows there gets one more for a better find.
+ * is in the order above. A source that has all its rows there gets one more for a better find, and
+ * every one that is named exactly as was typed. With nothing else found, it fills the list.
  */
-import { namedBy, queryTokens, rankFound } from "./palette-match";
+import { isExact, namedBy, queryTokens, rankFound } from "./palette-match";
 import type { PaletteItem } from "./palette-types";
 
 /** What one source found, as it is listed. */
@@ -59,23 +60,28 @@ interface Listing {
   others: string;
   /** The rows on the page for this very query, from the first down to the last drawn. */
   standing?: readonly StandingRow[];
+  /** The rows there is room for, once every source has answered: a group that is alone has them. */
+  room?: number;
 }
 
 /** `sources` come in the panel's order. */
 export function arrangeSections(
   sources: readonly SourceRows[],
   text: string,
-  { standing = [], ...listing }: Listing,
+  { standing = [], room = 0, perSource, others }: Listing,
 ): PaletteSection[] {
+  const alone =
+    queryTokens(text).length > 0 && sources.filter((s) => s.items.length > 0).length === 1;
+  const listing = { perSource: alone ? Math.max(perSource, room) : perSource, others };
   const best = bestFirst(sources, text, listing);
   return standing.length === 0 ? best : belowThem(standing, best, sources, text, listing);
 }
 
 /**
  * What of `rest`, best first, comes after the rows that stand in a section. One that is full takes
- * the best late find if it beats a row there. Later ones have to beat all that stand of the source,
- * so nothing more comes when the same finds are arranged again. The name that was typed is thus
- * never left out for having come last.
+ * those that are named exactly as was typed, up to a section's rows of them; without any, the best
+ * late find if it beats a row there. Later ones have to beat all that stand of the source, so
+ * nothing more comes when the same finds are arranged again.
  */
 function lateRows(
   above: readonly PaletteItem[],
@@ -87,6 +93,9 @@ function lateRows(
   if (above.length < perSource) return rest.slice(0, perSource - above.length);
   if (rest.length === 0 || tokens.length === 0) return [];
   const ranks = ofSource.map((item) => rankFound(item, tokens));
+  const exact = rest.filter((item) => isExact(rankFound(item, tokens)));
+  if (exact.length > 0)
+    return exact.slice(0, Math.max(0, perSource - ranks.filter(isExact).length));
   const bar = ofSource.length > perSource ? Math.min(...ranks) : Math.max(...ranks);
   return rankFound(rest[0]!, tokens) < bar ? rest.slice(0, 1) : [];
 }

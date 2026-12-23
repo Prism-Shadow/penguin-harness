@@ -47,7 +47,7 @@ import {
 import type { PaletteItem } from "../../lib/palette/palette-types";
 
 /** The list's height before it is measured, in rem: what its box is given on a tall window. */
-const FULL_ROOM_REM = 26;
+export const FULL_ROOM_REM = 26;
 
 export interface PaletteListHandle {
   move: (move: PaletteMove) => void;
@@ -65,6 +65,8 @@ export interface PaletteListHandle {
   first: () => PaletteItem | null | undefined;
   /** The entries on the page of the view with this key, from its first down to the last drawn. */
   standing: (key: string) => readonly PaletteEntry[];
+  /** The list's height in rem. */
+  height: () => number;
 }
 
 /** The lit row as it was last written on the page. */
@@ -261,6 +263,7 @@ export function PaletteRows({
       if (row !== null && row.view.key === view.key && row.item.id === first.id) return first;
       return waits || unfinished ? undefined : null;
     },
+    height: () => room.current.height,
     standing: (key) => {
       let last = -1;
       let from = view;
