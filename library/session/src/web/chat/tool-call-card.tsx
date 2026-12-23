@@ -3,10 +3,10 @@
  * name as a word, what the call acts on — its description, its path, its command — and its
  * duration at the row's end; opening to the parameters the row does not already say and the
  * output) with the kit's Confirmation under it while the call waits on the reader: this binds
- * the stream item,
- * the pending-approval map and the session's callbacks to them, and
- * holds the tool-specific reading of the call's arguments (the previews below), which is the
- * app's knowledge of its tools, not the card's.
+ * the stream item, the pending-approval map and the session's callbacks to them, and holds the
+ * tool-specific reading of the call's arguments for the row (its description, its target), which
+ * is the app's knowledge of its tools, not the card's. What a person approves is never such a
+ * label: `shownRequest` gives the Confirmation every argument whole.
  *
  * Duration accounting = **argument-generation segment + execution segment** (excludes time
  * spent waiting on human approval): the model streaming out arguments token by token is often
@@ -21,7 +21,7 @@
  * then shows that instead. An approval never shows a folded value: its block reads the call the
  * pending approval carries, which the server always sends whole.
  */
-import { useEffect, useMemo, useRef, type ReactElement } from "react";
+import { useEffect, useMemo, useRef, type ReactElement, type ReactNode } from "react";
 import { Link } from "react-router";
 import {
   Button,
@@ -30,9 +30,7 @@ import {
   Confirmation,
   ConfirmationAction,
   ConfirmationActions,
-  ConfirmationCaption,
   ConfirmationDescription,
-  ConfirmationRequest,
   ConfirmationTitle,
   Diff,
   DiffContent,
@@ -56,6 +54,7 @@ import {
   type ToolState,
 } from "@prismshadow/penguin-kit";
 import { ArrowUpRightIcon, SendToBackIcon, ShieldAlertIcon } from "lucide-react";
+import { ApprovalRequest, RequestStart } from "./approval-request";
 import { LinkedText, findPlainWebUrls } from "./linked-text";
 import { DETACHED_TOOL_NOTE_PREFIX } from "@prismshadow/penguin-core/interfaces";
 
@@ -73,9 +72,10 @@ import {
 import type { ToolCallItem } from "@prismshadow/penguin-web/internal";
 
 import { agentIdFromRunSubagentArgs } from "./agent-topology";
+import { refreshApprovalKeys, useApprovalKey, useApprovalKeys } from "./approval-keys";
 import { ElidedBodyNote, hasElidedNote } from "./elided-body";
 import { Presence, usePresence } from "./presence";
-import { toolActivity } from "./tool-activity";
+import { exitText, toolActivity } from "./tool-activity";
 import {
   DurationText,
   RequestedScope,
@@ -93,6 +93,9 @@ const DESCRIBED_TOOLS = new Set([
   "run_subagent",
   "input_subagent",
 ]);
+
+/** The tools whose output ends with the code their command ended with. */
+const COMMAND_TOOLS = new Set(["exec_command", "input_command"]);
 
 /** The three file tools: previewed by their `file_path` argument. */
 const FILE_TOOLS = new Set(["read_file", "edit_file", "write_file"]);
@@ -128,30 +131,6 @@ export function shortenPath(p: string): string {
   const separator = p.includes("/") ? "/" : "\\";
   const segments = p.split(separator).filter(Boolean);
   return segments.length <= 2 ? p : ["…", ...segments.slice(-2)].join(separator);
-}
-
-/**
- * Argument preview (same approach as the CLI's tool-render): exec_command shows `$ <cmd>`,
- * the file tools show their shortened file path, other tools show a single-line
- * `name(args)` prefix. Arguments may be incomplete JSON (mid-stream), so extraction is done
- * leniently. The preview deliberately keeps the real arguments (not the model-written
- * description): it heads the approval row, and the user must approve the actual command,
- * not the model's summary of it.
- */
-export function previewArguments(name: string, argsJson: string): string {
-  if (name === "exec_command") {
-    // The schema names `cmd`; core also runs a call carrying the text as `command` (its alias,
-    // see core's exec-command.ts), and a call that runs must preview — and be approved — as
-    // the command it is.
-    const cmd = extractStringField(argsJson, "cmd") ?? extractStringField(argsJson, "command");
-    if (cmd !== null) return `$ ${cmd.value.replace(/\s+/g, " ").trim()}`;
-  }
-  const pathArg = pathArgument(name);
-  if (pathArg !== null) {
-    const filePath = extractStringField(argsJson, pathArg);
-    if (filePath !== null) return shortenPath(filePath.value.replace(/\s+/g, " ").trim());
-  }
-  return argsJson.replace(/\s+/g, " ").trim();
 }
 
 /**
@@ -330,58 +309,29 @@ export function showsBackgroundAction(
   );
 }
 
-/**
- * Decoded file-tool payload for the pending-approval block: the user is approving a
- * concrete rewrite (old_string/new_string/content), so the bare path is not enough — the
- * actual arguments are rendered in the scrollable expanded style while the call is PENDING.
- * Null for other tools or unparseable arguments (arguments are complete by approval time).
- */
-export function pendingFilePayload(name: string, argsJson: string): string | null {
-  if (!FILE_TOOLS.has(name)) return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(argsJson);
-  } catch {
-    return null;
-  }
-  if (parsed === null || typeof parsed !== "object") return null;
-  const args = parsed as Record<string, unknown>;
-  const sections: string[] = [];
-  const push = (label: string, value: unknown): void => {
-    if (value === undefined) return;
-    if (typeof value === "string" && value.includes("\n")) {
-      sections.push(`${label}:\n${value}`);
-    } else {
-      sections.push(`${label}: ${typeof value === "string" ? value : JSON.stringify(value)}`);
-    }
-  };
-  push("file_path", args["file_path"]);
-  if (name === "read_file") {
-    push("offset", args["offset"]);
-    push("limit", args["limit"]);
-    // The image branch's question is sent to the vision model, so it is part of what is approved.
-    push("prompt", args["prompt"]);
-  } else if (name === "edit_file") {
-    push("old_string", args["old_string"]);
-    push("new_string", args["new_string"]);
-    if (args["replace_all"] === true) push("replace_all", true);
-  } else if (name === "write_file") {
-    push("content", args["content"]);
-  }
-  return sections.join("\n");
-}
-
 /** A string field read from possibly-incomplete JSON: the value seen so far, and whether its closing quote has arrived (mirrors the CLI's PartialField). */
 interface PartialField {
   value: string;
   complete: boolean;
 }
 
-/** Extracts the current value of a string field from a possibly-incomplete JSON object string (a simplified version, good enough for preview purposes). */
+/**
+ * Extracts the current value of a string field from a possibly-incomplete JSON object string (a
+ * simplified version, good enough for a label). Of a name sent twice the tool gets the last one, so
+ * once the arguments are whole the label names that one too.
+ */
 function extractStringField(argsJson: string, field: string): PartialField | null {
   const key = `"${field}"`;
   const keyIndex = argsJson.indexOf(key);
   if (keyIndex === -1) return null;
+  if (argsJson.lastIndexOf(key) !== keyIndex) {
+    try {
+      const value = (JSON.parse(argsJson) as Record<string, unknown>)[field];
+      return typeof value === "string" ? { value, complete: true } : null;
+    } catch {
+      // Still arriving: read as far as it is there.
+    }
+  }
   let i = keyIndex + key.length;
   while (/\s/.test(argsJson[i] ?? "")) i += 1;
   if (argsJson[i] !== ":") return null;
@@ -446,9 +396,8 @@ export function sessionBadgeIds(item: ToolCallItem): string[] {
 function toolState(item: ToolCallItem, state: RunState): ToolState {
   if (state === "waiting") return "approval-requested";
   if (state === "running") return item.callStreaming ? "input-streaming" : "input-available";
+  if (state === "denied") return "output-denied";
   if (state === "failed") {
-    if ((item.decision === "deny" || item.decision === "forbidden") && item.outputStatus === "aborted")
-      return "output-denied";
     if (item.outputStatus === "aborted") return "output-cancelled";
     return "output-error";
   }
@@ -559,10 +508,52 @@ function ToolArguments({ name, text, said }: { name: string; text: string; said:
   );
 }
 
+/** The block that asks, with the two answers and the keys that give them (approval-keys.ts). */
+function WaitingApproval({
+  onDecide,
+  children,
+}: {
+  onDecide: (decision: "allow" | "deny") => Promise<void>;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const live = useApprovalKeys(ref);
+  const keys = { allow: useApprovalKey("allow", live), deny: useApprovalKey("deny", live) };
+  return (
+    <Confirmation ref={ref} state="approval-requested" shortcutsLive={live} className="ms-6">
+      {children}
+      <ConfirmationActions>
+        <RequestStart card={ref} />
+        <ConfirmationAction
+          decision="deny"
+          aria-label={S.chat.deny}
+          {...keys.deny}
+          onClick={() => onDecide("deny")}
+        >
+          {S.chat.deny}
+        </ConfirmationAction>
+        <ConfirmationAction
+          decision="allow"
+          aria-label={S.chat.approve}
+          {...keys.allow}
+          onClick={() => onDecide("allow")}
+        >
+          {S.chat.approve}
+        </ConfirmationAction>
+      </ConfirmationActions>
+    </Confirmation>
+  );
+}
+
 export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: StreamRenderContext }) {
   const { toolAliases } = useTheme();
   // Matched by the current origin chain + toolCallId: prevents parent/child session tool_call_id collisions from lighting each other up.
   const pending = ctx.pendingApprovals.get(approvalKey(ctx.origin, item.toolCallId));
+  // Answered: the block is on its way out, and the keys go on to the next one.
+  const waits = pending !== undefined;
+  useEffect(() => {
+    if (!waits) refreshApprovalKeys();
+  }, [waits]);
 
   // Display-only, and confined to the name props below: every name-keyed decision on this card
   // (DESCRIBED_TOOLS, FILE_TOOLS, the argument previews, the subagent chip) and everywhere else in
@@ -614,21 +605,25 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
     sendToBackground !== undefined &&
     showsBackgroundAction(item.name, item.argumentsText, executing, ctx.origin, executedPastDelay);
   const argumentsShown = elidedArgumentsPreview(item.argumentsText, item.elidedCall, "\n…\n");
-  const preview = pending ? previewArguments(item.name, approvalArguments) : "";
-  // What is being approved, in the model's words when it gave them: the card's title. The
-  // tool's name is then the caption over it, and the real arguments are in the request below.
-  const approvalTitle = pending ? toolRowDetails(item.name, approvalArguments).description : undefined;
   // The arguments the row already says are not repeated under it; a command stays, since the
   // row may cut it and its description is the model's summary, not the command.
   const said = new Set<string>();
   if (shown.description !== undefined) said.add("description");
   if (shown.target !== undefined && shown.target.key !== "cmd" && shown.target.key !== "command")
     said.add(shown.target.key);
-  const payload = pending ? pendingFilePayload(item.name, approvalArguments) : null;
   // The row's figures arrive once the call has run (its duration): they fade in where they sit,
   // and a row that loads already settled shows them at once.
   const metaRef = useRef<HTMLSpanElement>(null);
-  const metaMounted = usePresence(metaRef, duration !== undefined || background, false);
+  const denied = state === "denied" ? stateLabel : undefined;
+  const note =
+    denied ??
+    (COMMAND_TOOLS.has(item.name) && item.outputComplete ? exitText(output) : undefined) ??
+    (background ? S.chat.backgroundCall : undefined);
+  const metaMounted = usePresence(
+    metaRef,
+    duration !== undefined || note !== undefined,
+    false,
+  );
 
   return (
     <div data-slot="tool-call" className="flex min-w-0 flex-col gap-2">
@@ -640,7 +635,9 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
           <Hinted text={shownName} full={displayName === item.name ? undefined : item.name}>
             <ToolTitle>{shownName}</ToolTitle>
           </Hinted>
-          {stateLabel !== undefined && <span className="sr-only">{stateLabel}</span>}
+          {stateLabel !== undefined && denied === undefined && (
+            <span className="sr-only">{stateLabel}</span>
+          )}
           {/* What the call acts on, the part of the row that gives way: the model's line about
               it, then the path (cut in the middle, so the file name stays), whole on hover. */}
           {shown.description !== undefined && (
@@ -659,10 +656,12 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
           )}
           {metaMounted && (
             // The row's figures, in the list's column: a call made with run_in_background (or
-            // moved there) says where its work went, then how long it ran.
+            // moved there) says where its work went, then how long it ran; a command that ended
+            // with a code of its own says that. A refused one says who refused it, in place of a
+            // time: it never ran.
             <ToolMeta ref={metaRef}>
-              {background && S.chat.backgroundCall}
-              {background && duration !== undefined && " · "}
+              {note}
+              {note !== undefined && duration !== undefined && " · "}
               {duration !== undefined && <DurationText duration={duration} />}
             </ToolMeta>
           )}
@@ -737,25 +736,16 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
       <Presence show={pending !== undefined} className="-mt-2" inert={pending === undefined}>
         <div className="pt-2">
           {pending && (
-            // What is approved is what the approval itself carries: the whole call. Y and N
-            // answer it while the focus is in the block.
-            <Confirmation state="approval-requested" className="ms-6">
-              {approvalTitle !== undefined && <ConfirmationCaption>{shownName}</ConfirmationCaption>}
-              <ConfirmationTitle>{approvalTitle ?? shownName}</ConfirmationTitle>
-              <ConfirmationRequest className="flex flex-col gap-2">
-                <CodeBlock size="sm">
-                  <CodeBlockContent wrap className="max-h-24">
-                    {preview}
-                  </CodeBlockContent>
-                </CodeBlock>
-                {payload !== null && (
-                  <CodeBlock size="sm">
-                    <CodeBlockContent wrap className="max-h-72">
-                      {payload}
-                    </CodeBlockContent>
-                  </CodeBlock>
-                )}
-              </ConfirmationRequest>
+            // What is approved is what the approval itself carries: the whole call.
+            <WaitingApproval
+              onDecide={(d) => ctx.onApprove(item.toolCallId, d, ctx.origin, pending.id)}
+            >
+              <ConfirmationTitle>{shownName}</ConfirmationTitle>
+              <ApprovalRequest
+                tool={item.name}
+                argsJson={approvalArguments}
+                outside={pending.outside}
+              />
               {/* A command-policy rule asked, not the approval mode: the block says which one,
                   or a person who allowed everything would not know why this call stopped. */}
               {pending.reason?.kind === "policy" && (
@@ -775,27 +765,7 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
                   <TooltipContent className="max-w-xs">{S.chat.approvalPolicyReasonHint}</TooltipContent>
                 </Tooltip>
               )}
-              <ConfirmationActions>
-                <ConfirmationAction
-                  decision="deny"
-                  aria-label={S.chat.deny}
-                  onClick={() =>
-                    ctx.onApprove(item.toolCallId, "deny", ctx.origin, pending.id)
-                  }
-                >
-                  {S.chat.deny}
-                </ConfirmationAction>
-                <ConfirmationAction
-                  decision="allow"
-                  aria-label={S.chat.approve}
-                  onClick={() =>
-                    ctx.onApprove(item.toolCallId, "allow", ctx.origin, pending.id)
-                  }
-                >
-                  {S.chat.approve}
-                </ConfirmationAction>
-              </ConfirmationActions>
-            </Confirmation>
+            </WaitingApproval>
           )}
         </div>
       </Presence>

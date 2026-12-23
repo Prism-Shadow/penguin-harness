@@ -790,16 +790,13 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   expect(await textOverlapCount(page), "running @390 no overlapping text").toBe(0);
 
   // While PENDING the one-line rule yields on purpose: the user must read the whole command
-  // before deciding, so below sm the preview wraps in full (pre-wrap, no truncation, the block
-  // may grow) instead of clipping.
-  const pendingPreview = page.getByText("$ ls -la").first();
-  await expect(pendingPreview, "full command shown while pending @390").toBeVisible();
-  const pv = await pendingPreview.evaluate((el) => ({
-    whiteSpace: getComputedStyle(el).whiteSpace,
-    clipped: el.scrollWidth > el.clientWidth + 1,
-  }));
-  expect(pv.whiteSpace, "pending preview wraps below sm").toBe("pre-wrap");
-  expect(pv.clipped, "pending preview not clipped @390").toBe(false);
+  // before deciding, so it stands in a box of its own that wraps and never clips sideways.
+  const command = page.getByRole("region", { name: "cmd", exact: true });
+  await expect(command, "full command shown while pending @390").toHaveText("ls -la");
+  expect(
+    await command.evaluate((el) => el.scrollWidth > el.clientWidth + 1),
+    "pending command not clipped @390",
+  ).toBe(false);
 
   // Approve and let the turn finish: the per-reply stats footer must keep to its one fixed
   // line at 390 (it used to wrap its chips onto a clipped second row that painted over the
@@ -853,27 +850,23 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     dDone.clientWidth,
   );
 
-  // The decision lives ONLY in the tool card's left status icon: "Approved · manual" on the
-  // icon's title/aria-label, zero visible decision text on the row (the right-side indicator
-  // was removed per review), and the header stays one line.
+  // An approval is said to a screen reader only, and the header stays one line.
   await page.locator("button[aria-expanded]").filter({ hasText: "Done" }).last().click();
-  const decided = page.locator('[aria-label="Approved · manual"]').first();
-  await expect(decided, "status icon carries the decision @390").toBeVisible();
-  const toolHeader = page.locator("button[aria-expanded]", { has: decided }).first();
-  await expect(
-    toolHeader.getByText(/Approved|Denied/).filter({ visible: true }),
-    "no visible decision text on the card",
-  ).toHaveCount(0);
+  const toolHeader = page
+    .locator("button[aria-expanded]", { has: page.locator("[data-slot=tool-title]") })
+    .filter({ hasText: "Approved by you" })
+    .first();
+  await expect(toolHeader, "the row says who approved it @390").toBeVisible();
+  await expect(toolHeader.locator(".sr-only", { hasText: "Approved by you" })).toHaveCount(1);
   expect(
     await toolHeader.evaluate((el) => el.clientHeight),
     "tool-card header stays single-line @390",
   ).toBeLessThanOrEqual(40);
   expect(await textOverlapCount(page), "finished @390 no overlapping text").toBe(0);
 
-  // A DENIED call must state its outcome once, not twice: the deny path itself reports
-  // status "aborted", so the left status icon alone carries "Denied · manual"
-  // (title/aria-label) and the redundant "aborted" badge is dropped. Fresh session: the mock
-  // answers with plain text once any tool_result exists in the history.
+  // A DENIED call says so once, in words, on the folded group and on its row, and never "Done"
+  // or "aborted" (the status the denial feeds back). Fresh session: the mock answers with plain
+  // text once any tool_result exists in the history.
   const sess2 = await (
     await page.request.post(`${BASE}/api/projects/${projectId}/agents/default_agent/sessions`, {
       data: { provider: "custom", modelId: "claude-4-8", approvalMode: "always-ask" },
@@ -884,10 +877,11 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   await page.locator('button[aria-label="Send"]').click();
   await page.getByRole("button", { name: /^Deny$/ }).click();
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
-  await page.locator("button[aria-expanded]").filter({ hasText: "Done" }).last().click();
-  const denied = page.locator('[aria-label="Denied · manual"]').first();
-  await expect(denied, "status icon carries the denial @390").toBeVisible();
-  const deniedHeader = page.locator("button[aria-expanded]", { has: denied }).first();
+  const deniedGroup = page.locator("button[aria-expanded]").filter({ hasText: "Denied by you" });
+  await expect(page.locator("button[aria-expanded]").filter({ hasText: "Done" })).toHaveCount(0);
+  await deniedGroup.last().click();
+  const deniedHeader = deniedGroup.filter({ has: page.locator("[data-slot=tool-title]") }).first();
+  await expect(deniedHeader, "the row says who denied it @390").toBeVisible();
   await expect(
     deniedHeader.getByText("aborted"),
     "no duplicate aborted badge on a denied call",

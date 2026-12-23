@@ -62,6 +62,22 @@ export const SHORTCUT_COMMANDS: readonly ShortcutCommand[] = [
     // On macOS ⇧⌘F is Firefox's full screen.
     defaults: { default: "Mod+Shift+KeyF" },
   },
+  // The answers to a waiting approval, from wherever the focus is; a modifier keeps typed words
+  // from answering. On macOS ⌘Y is the browser's history, ⇧⌘N its private window, ⌥⌘N the new
+  // chat, ⌃⇧N extends a selection by a line and ⌃⌥ is VoiceOver's: ⌃⌘ is what is left. Elsewhere
+  // Alt alone types nothing, and Ctrl+Y and Ctrl+N are redo and a new window.
+  {
+    id: "approval.allow",
+    scope: "global",
+    group: "general",
+    defaults: { default: "Alt+KeyY", mac: "Mod+Ctrl+KeyY" },
+  },
+  {
+    id: "approval.deny",
+    scope: "global",
+    group: "general",
+    defaults: { default: "Alt+KeyN", mac: "Mod+Ctrl+KeyN" },
+  },
   {
     id: "sidebar.toggle",
     scope: "global",
@@ -84,6 +100,16 @@ export const SHORTCUT_COMMANDS: readonly ShortcutCommand[] = [
     // Mod+J opens the browser's downloads.
     defaults: { default: "Mod+Alt+Digit3" },
     desktopDefault: "Mod+KeyJ",
+  },
+  {
+    id: "dock.closeTab",
+    scope: "global",
+    group: "panels",
+    // A browser closes its own tab on Mod+W. In the Mac app the key closes the tab in front of
+    // the panel that has the keyboard, and the window from anywhere else (dock-tab-in-front.ts); on
+    // Windows and Linux Ctrl+W stays the window's.
+    defaults: { default: null },
+    desktopDefault: { mac: "Mod+KeyW" },
   },
   {
     id: "terminal.toggle",
@@ -148,7 +174,9 @@ export function defaultChord(
 ): Chord | null {
   const platformDefault =
     cmd.defaults[platform] === undefined ? cmd.defaults.default : cmd.defaults[platform];
-  const text = host === "desktop" ? (cmd.desktopDefault ?? platformDefault) : platformDefault;
+  const desktopDefault =
+    typeof cmd.desktopDefault === "object" ? cmd.desktopDefault[platform] : cmd.desktopDefault;
+  const text = host === "desktop" ? (desktopDefault ?? platformDefault) : platformDefault;
   if (text === null || text === undefined) return null;
   const chord = parseChord(text);
   return chord === null ? null : normalizeChord(chord, platform);

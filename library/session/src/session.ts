@@ -24,7 +24,10 @@ import type {
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { ScheduleStateRow } from "./repos/schedules.js";
 import type { ScheduleDefinition } from "./schedule-file.js";
-import type { ApprovalReason as CoreApprovalReason } from "@prismshadow/penguin-core/interfaces";
+import type {
+  ApprovalReason as CoreApprovalReason,
+  OutsidePath,
+} from "@prismshadow/penguin-core/interfaces";
 
 /** From packages/server: ApprovalMode (was api/types.ts). The contract names it, so the type lives with the contract. */
 export type ApprovalMode = "allow-all" | "deny-all" | "read-only" | "always-ask";
@@ -608,11 +611,15 @@ export interface RuntimeSession {
 export interface Approvals {
   readonly size: number;
   list(): PendingApproval[];
-  /** `signal` withdraws the question: it is answered `deny` and leaves the list. */
+  /**
+   * `signal` withdraws the question: it is answered `deny` and leaves the list. `outside` names the
+   * paths that lead out of the workspace, for the person to see.
+   */
   wait(
     toolCall: AmspRecord<ToolCallPayload>,
     reason?: ApprovalReason,
     signal?: AbortSignal,
+    outside?: OutsidePath[],
   ): Promise<ApprovalDecision>;
   /** The questions asked under this `tool_call_id`, answered or not, each as its call's origin (`[]`: the Session's own). */
   askedUnder(toolCallId: string): readonly (readonly string[])[];
@@ -633,6 +640,8 @@ export interface PendingApproval {
   origin?: string[];
   /** Why the call asks, when the mode did not send it here (a command-policy `ask` rule). */
   reason?: ApprovalReason;
+  /** The path arguments that lead outside the Session's workspace; absent when none does. */
+  outside?: OutsidePath[];
 }
 
 /** A numbered channel event; `id` is `<epoch>-<seq>`, `data` is serialized single-line JSON. */

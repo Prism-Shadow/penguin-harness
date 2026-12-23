@@ -608,21 +608,6 @@ describe("approval re-delivery (origin composite key + missing-card backfill)", 
     expect([...h.controller.pendingApprovals.keys()]).toEqual([approvalKey(["c2"], "t1")]);
   });
 
-  it("an answer to the first question about a call leaves a second one standing", async () => {
-    const h = createHarness();
-    const p = h.controller.load();
-    const tc = toolCall({ name: "exec_command", arguments: "{}", toolCallId: "t1" });
-    h.resolveLoad([at(tc, "2026-07-05T00:00:00.000Z")]);
-    await p;
-    const key = approvalKey(undefined, "t1");
-    h.controller.handleServer({ type: "approval_request", id: "first", toolCall: tc });
-    h.controller.handleServer({ type: "approval_request", id: "second", toolCall: tc });
-    h.controller.resolveApproval(key, "first");
-    expect(h.controller.pendingApprovals.get(key)?.id).toBe("second");
-    h.controller.resolveApproval(key, "second");
-    expect(h.controller.pendingApprovals.size).toBe(0);
-  });
-
   it("an optimistic resolveApproval stamps this end's answer time, and the later approval_decision fills approvalAtMs without moving it", async () => {
     const h = createHarness();
     const p = h.controller.load();
@@ -648,6 +633,26 @@ describe("approval re-delivery (origin composite key + missing-card backfill)", 
     h.controller.handleRecord(at(approvalDecision("allow", "t1"), "2026-07-05T00:00:05.000Z"));
     expect(card.approvalAtMs).toBe(Date.parse("2026-07-05T00:00:05.000Z"));
     expect(card.localApprovalAtMs).toBe(1_000_000);
+  });
+
+  it("keeps a call that is asked again when the answer to its first question returns after it", async () => {
+    const h = createHarness();
+    const p = h.controller.load();
+    h.resolveLoad([]);
+    await p;
+    const tc = toolCall({ name: "write_file", arguments: "{}", toolCallId: "t1" });
+    const key = approvalKey(undefined, "t1");
+    h.controller.handleServer({ type: "approval_request", id: "first", toolCall: tc });
+    h.controller.markLocalDecision("t1");
+    // The path leads elsewhere by now: the server asks again before it answers the press.
+    const outside = [{ argument: "file_path", path: "/srv/notes.md", moved: true as const }];
+    h.controller.handleServer({ type: "approval_request", id: "second", toolCall: tc, outside });
+    h.controller.resolveApproval(key, "first");
+    expect(h.controller.pendingApprovals.get(key)?.outside).toEqual(outside);
+    // Whoever answers the second question, the first answer here no longer speaks for it.
+    h.controller.handleRecord(approvalDecision("deny", "t1"));
+    const card = findToolCard(h.controller.model, undefined, "t1") as ToolCallItem;
+    expect(card.decisionSource).toBe("remote");
   });
 });
 
@@ -689,6 +694,29 @@ describe("resync rebuild", () => {
     const card = h.controller.model.items.find((i) => i.kind === "tool_call") as ToolCallItem;
     expect(card.decision).toBe("allow");
     expect(card.decisionSource).toBe("manual");
+  });
+
+  it("an answer that came too late is not kept as this person's", async () => {
+    const h = createHarness();
+    const p = h.controller.load();
+    const tc = at(
+      toolCall({ name: "x", arguments: "{}", toolCallId: "t1" }),
+      "2026-07-05T00:00:00.000Z",
+    );
+    h.resolveLoad([tc]);
+    await p;
+    h.controller.markLocalDecision("t1");
+    // Somebody else's refusal lands first, and the server turns this end's answer away.
+    h.controller.handleRecord(at(approvalDecision("deny", "t1"), "2026-07-05T00:00:01.000Z"));
+    const card = () => h.controller.model.items.find((i) => i.kind === "tool_call") as ToolCallItem;
+    expect(card().decisionSource).toBe("manual");
+    h.controller.forgetLocalDecision([], "t1");
+    expect(card().decisionSource).toBe("remote");
+
+    h.controller.handleServer({ type: "resync_required" });
+    h.resolveLoad([tc, at(approvalDecision("deny", "t1"), "2026-07-05T00:00:01.000Z")]);
+    await flush();
+    expect(card().decisionSource).toBe("remote");
   });
 
   it("resync during replay: the current round is voided and the remaining buffer moves to the new round, with no reordering or duplication (#21/#26)", async () => {

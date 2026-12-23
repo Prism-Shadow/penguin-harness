@@ -14,7 +14,12 @@
  * with it on a dropped connection; `resync_required` (buffer evicted) prints a dim
  * notice — the messages endpoint still holds the full history for `penguin session log`.
  */
-import type { AmspRecord, ApprovalDecision, ToolCallPayload } from "@prismshadow/penguin-core";
+import type {
+  AmspRecord,
+  ApprovalDecision,
+  OutsidePath,
+  ToolCallPayload,
+} from "@prismshadow/penguin-core";
 import {
   isEventMessage,
   isHookContinue,
@@ -42,6 +47,8 @@ interface ServerEventFrame {
   origin?: string[];
   /** A command-policy rule asked (`approval_request`), not the Session's approval mode. */
   reason?: { kind: "policy"; rule: string };
+  /** On an `approval_request`: the call's paths that lead outside the workspace. */
+  outside?: OutsidePath[];
   /** The follow-ups queued behind the run, oldest first (`task_state`). */
   pendingFollowUps?: Array<{ id: string; text: string }>;
 }
@@ -330,8 +337,16 @@ export async function watchTask(
   let promptChain: Promise<unknown> = Promise.resolve();
   /** The questions nobody has answered here yet, by the call they are about. */
   const questions = new Map<string, Question>();
+  /** The run ended with a question open that waits on without it. */
+  let stays = false;
   /** A question was taken back while it stood here: the next one says so to its prompt. */
   let swapped = false;
+
+  /** A line about a question. */
+  const say = (line: string): void => {
+    if (renderer !== undefined) renderer.noteQuestion(line);
+    else process.stderr.write(`${dim(line)}\n`);
+  };
 
   const answerApproval = (ev: ServerEventFrame): void => {
     const tc = ev.toolCall;
@@ -349,10 +364,6 @@ export async function watchTask(
     }
     const question = new Question(id);
     questions.set(key, question);
-    const say = (line: string): void => {
-      if (renderer !== undefined) renderer.noteQuestion(line);
-      else process.stderr.write(`${dim(line)}\n`);
-    };
     /** Sends the answer; null once the server took it, else what to say instead of the decision. */
     const refusal = async (decision: ApprovalDecision): Promise<string | null> => {
       try {
@@ -373,7 +384,7 @@ export async function watchTask(
       let shown = false;
       const show = (): void => {
         shown = true;
-        renderer?.beginUserPrompt(tc);
+        renderer?.beginUserPrompt(tc, ev.outside);
       };
       try {
         const decision = await prompt(tc, {
@@ -465,6 +476,8 @@ export async function watchTask(
       if (ev.type === "task_state") {
         if (ev.contextWindow !== undefined) renderer?.setContextWindow(ev.contextWindow);
         if (ev.state === "idle") {
+          // The run is over, and what stands open is a subagent's in the background.
+          stays = questions.size > 0;
           break;
         }
       }
@@ -523,6 +536,7 @@ export async function watchTask(
   // A question still open here has no use for an answer once the run is over, and at the deadline
   // the command leaves it to others: the input, which may never answer, is not waited for.
   await settleQuestions();
+  if (stays) say(t.approveStays());
   renderer?.endTask(Date.now() - segmentStartedAt);
   if (opts.goal && outcome) {
     opts.goal.out.write(

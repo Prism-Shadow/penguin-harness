@@ -20,6 +20,11 @@
  * route under every mode but deny-all (still a denial) — with the reason on the pending
  * entry, so the card can say why it asks.
  *
+ * The request also names the paths that lead outside the Session's workspace
+ * (outside-workspace.ts): a path alone does not show where its links end. An allowed call starts
+ * at once, so they are looked at again right before: when one of them leads somewhere outside that
+ * the person was not told of (a link made while the question stood), the call is asked again.
+ *
  * Every new call re-reads the current approval_mode (`getMode` reads the DB), so a mode change
  * takes effect with the next one. A question that is open waits for its person whatever the mode
  * has become since.
@@ -27,6 +32,7 @@
  */
 import { randomUUID } from "node:crypto";
 import type { ApprovalMode, ApprovalReason, Approvals, PendingApproval } from "../session.js";
+import { outsideWorkspace } from "./outside-workspace.js";
 import type {
   ApprovalContext,
   ApprovalDecision,
@@ -34,6 +40,7 @@ import type {
   AmspRecord,
   ToolCallPayload,
 } from "@prismshadow/penguin-core";
+import type { OutsidePath } from "@prismshadow/penguin-core/interfaces";
 
 // The Approvals contract and PendingApproval moved to @prismshadow/penguin-library-session
 // (the AgentState closed shape reaches them); re-exported here for the existing import paths.
@@ -62,12 +69,16 @@ const isSameCall = (a: AmspRecord<ToolCallPayload>, b: AmspRecord<ToolCallPayloa
   a.payload.name === b.payload.name &&
   a.payload.arguments === b.payload.arguments;
 
-const asPending = ({ id, toolCall, origin, reason }: PendingApproval): PendingApproval => ({
-  id,
-  toolCall,
-  ...(origin !== undefined ? { origin } : {}),
-  ...(reason !== undefined ? { reason } : {}),
-});
+const asPending = (entry: PendingApproval): PendingApproval => {
+  const { id, toolCall, origin, reason, outside } = entry;
+  return {
+    id,
+    toolCall,
+    ...(origin !== undefined ? { origin } : {}),
+    ...(reason !== undefined ? { reason } : {}),
+    ...(outside !== undefined ? { outside } : {}),
+  };
+};
 
 /** Pending approval registry (see `callKey`), one per Session runtime. */
 export class ApprovalRegistry implements Approvals {
@@ -116,6 +127,7 @@ export class ApprovalRegistry implements Approvals {
     toolCall: AmspRecord<ToolCallPayload>,
     reason?: ApprovalReason,
     signal?: AbortSignal,
+    outside?: OutsidePath[],
   ): Promise<ApprovalDecision> {
     if (signal?.aborted) return Promise.resolve("deny");
     const key = callKey(toolCall.origin, toolCall.payload.tool_call_id);
@@ -139,6 +151,7 @@ export class ApprovalRegistry implements Approvals {
         toolCall,
         ...(toolCall.origin !== undefined ? { origin: toolCall.origin } : {}),
         ...(reason !== undefined ? { reason } : {}),
+        ...(outside !== undefined ? { outside } : {}),
         answer,
         resolve: settle,
         close: () => {
@@ -226,26 +239,55 @@ export function makeApprove(args: {
    * Absent (development mode) keeps the suspending behaviour.
    */
   unattended?: () => boolean;
+  /**
+   * The Session's workspace, which its subagents share: the request names the paths that lead
+   * out of it. Absent = the request says nothing about where a path leads.
+   */
+  workspace?: () => string | undefined;
 }): ApproveFn {
-  const { getMode, toolPermission, registry, publishRequest, unattended } = args;
+  const { getMode, toolPermission, registry, publishRequest, unattended, workspace } = args;
   const openQuestion = (toolCall: AmspRecord<ToolCallPayload>): PendingApproval | undefined =>
     registry.list().find((pending) => isSameCall(pending.toolCall, toolCall));
-  const manual = (
+  /** Asks, or waits with whoever asked about this call already: a question is published once. */
+  const ask = (
     toolCall: AmspRecord<ToolCallPayload>,
-    { reason, signal }: ApprovalContext = {},
+    { reason, signal }: ApprovalContext,
+    paths: OutsidePath[],
   ): Promise<ApprovalDecision> => {
-    if (unattended?.() === true) return Promise.resolve<ApprovalDecision>("deny");
-    const answer = registry.wait(toolCall, reason, signal);
-    const question = openQuestion(toolCall);
+    const isOpen = openQuestion(toolCall) !== undefined;
+    const answer = registry.wait(toolCall, reason, signal, paths.length > 0 ? paths : undefined);
+    const question = isOpen ? undefined : openQuestion(toolCall);
     if (question !== undefined) publishRequest(question);
     return answer;
+  };
+  const manual = async (
+    toolCall: AmspRecord<ToolCallPayload>,
+    context: ApprovalContext = {},
+  ): Promise<ApprovalDecision> => {
+    if (unattended?.() === true) return "deny";
+    const look = (): OutsidePath[] => {
+      const root = workspace?.();
+      const { name, arguments: argsJson } = toolCall.payload;
+      return root === undefined ? [] : outsideWorkspace(name, argsJson, root);
+    };
+    // What the person was told: by the question that is open, when this call has one.
+    const open = openQuestion(toolCall);
+    let told = open === undefined ? look() : (open.outside ?? []);
+    for (;;) {
+      const decision = await ask(toolCall, context, told);
+      if (decision !== "allow") return decision;
+      const known = told;
+      const isKnown = (now: OutsidePath): boolean =>
+        known.some((then) => then.argument === now.argument && then.path === now.path);
+      const now = look();
+      if (now.every(isKnown)) return decision;
+      told = now.map((place) => (isKnown(place) ? place : { ...place, moved: true }));
+    }
   };
   return async (toolCall, context) => {
     // Asked already, and still open: the pages, the terminal and the messaging bridge show it. Its
     // answer is the person's, and is asked for once.
-    if (openQuestion(toolCall) !== undefined) {
-      return registry.wait(toolCall, context?.reason, context?.signal);
-    }
+    if (openQuestion(toolCall) !== undefined) return manual(toolCall, context);
     const mode = getMode(toolCall);
     // The Project's security policy wants a person: the mode's automatic yes does not apply.
     if (context?.reason !== undefined) {

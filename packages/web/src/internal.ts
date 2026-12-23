@@ -43,6 +43,7 @@ export * from "./lib/agent-employment";
 export * from "./lib/agent-location";
 export * from "./lib/agent-plugin-install";
 export * from "./lib/api-error";
+export * from "./lib/approval-request";
 export * from "./lib/app-center-path";
 export * from "./lib/archive-download";
 export { downloadsStore, startDownload } from "./lib/downloads";
@@ -114,6 +115,7 @@ export { probeSession } from "./api/session-probe";
 export * from "./api/socket";
 export { VersionStamp } from "./components/account/version-stamp";
 export * from "./components/ui/chord-kbd";
+export * from "./components/ui/exact-text";
 export * from "./components/ui/group-list";
 export * from "./components/ui/session-row-menu";
 export { restoreSelection } from "./components/ui/text-selection";
@@ -148,6 +150,7 @@ export {
 } from "./lib/amsp/stream-controller";
 export type {
   HistoryTransfer,
+  NamedFilesReading,
   OlderHistoryState,
   PendingApproval,
   StreamController,
@@ -280,7 +283,7 @@ export {
   useModuleGates,
 } from "./lib/module-gate";
 export * from "./lib/page-agent";
-export { PageIdentity, usePageArrival, usePaneFocus } from "./lib/page-focus";
+export { PageIdentity, PaneFocus, usePageArrival, usePaneFocus } from "./lib/page-focus";
 export { PAGE_DRAG_TYPE, pageSessionId } from "./lib/page-layout";
 export type { OpenPage } from "./lib/page-layout";
 export * from "./lib/canvas-view";

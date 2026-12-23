@@ -1456,6 +1456,7 @@ Routes that serve the desktop shell, hot updates and the Web App's own module sy
 | Method | Path | Description |
 | --- | --- | --- |
 | GET | `/api/desktop/link` | The desktop link: the WebSocket the desktop app opens to the server on its data root |
+| GET | `/api/desktop/work` | What shutting the server down would cut off right now: `chats` still working, `messages` waiting to be sent and `commands` running in the background |
 | POST | `/api/desktop/shutdown` | Shuts the server down gracefully, at the desktop app's request; 202 |
 | GET | `/api/desktop/update` | The desktop app updater's status: `{status}` |
 | POST | `/api/desktop/update/check`, `/api/desktop/update/download`, `/api/desktop/update/install` | Relays the command to the desktop shell; 202 |
@@ -1469,7 +1470,7 @@ Routes that serve the desktop shell, hot updates and the Web App's own module sy
 
 - Every server serves these routes, whoever started it. What they check is the caller: a session the desktop app minted into the data root (`sessionVia: "desktop"`), which no sign-in form issues.
 - `GET /api/desktop/link` is a WebSocket upgrade for that session only (`401` without a session, `403` for any other). The app pushes its updater and tray state over it and receives the commands the routes below relay, one JSON message per frame. One app is linked at a time: a new link replaces the previous one, which is closed with code `4001`.
-- `POST /api/desktop/shutdown` needs an admin `desktop` session (`403` `desktop_shell_only` otherwise). It answers first and starts the graceful shutdown right after. The app uses it to stop the server it started when it quits, and to stop a server of its own installation before an update.
+- `POST /api/desktop/shutdown` needs an admin `desktop` session (`403` `desktop_shell_only` otherwise). It answers first and starts the graceful shutdown right after. The app uses it to stop the server it started when it quits, and to stop a server of its own installation before an update. `GET /api/desktop/work` needs the same session; the app reads it first and asks the user when any count is not zero.
 - The update, tray, privacy-settings and window routes answer only the desktop app's own window: any other session gets `403` `desktop_shell_only`. While no app is linked, they return `503` `shell_unreachable`. `PUT /api/desktop/tray` returns `400` `invalid_show_tray_icon` for a non-boolean `showTrayIcon`, `400` `invalid_locale` for a `locale` other than `zh` or `en`, and `400` `empty_tray_patch` when neither field is given. The PUT only acknowledges the change; read the result back with GET.
 - `POST /api/desktop/privacy-settings` returns `400` `invalid_privacy_pane` for a `pane` other than `files` (Files and Folders) or `fullDisk` (Full Disk Access). The shell opens the pane on macOS only.
 - The `/api/hmr` routes are admin only (`403` `forbidden`). On a non-loopback bind they also require HTTPS and otherwise return `403` `hmr_disabled`. `X-Forwarded-Proto` counts only when `PENGUIN_TRUST_PROXY=1`, and only as the single value `https`. A completed upgrade sends `web_updated` to every connected client, so they reload.

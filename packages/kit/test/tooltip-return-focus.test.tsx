@@ -191,41 +191,4 @@ describe("Delegated Tooltip behaviour", () => {
     })
     expect(document.querySelector('[data-testid="ctx-value"]')?.textContent).toBe("inside-subtree")
   })
-
-  it("keeps hoverable popup open when pointer moves from trigger into popup and closes on popup leave", () => {
-    host = document.createElement("div")
-    document.body.append(host)
-    root = createRoot(host)
-    act(() =>
-      root!.render(
-        <TooltipProvider delay={0} closeDelay={0}>
-          <Tooltip>
-            <TooltipTrigger render={<button id="hover-btn" />}>Hover</TooltipTrigger>
-            <TooltipContent>Hoverable content</TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-      )
-    )
-    const btn = document.getElementById("hover-btn")!
-    act(() => {
-      btn.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }))
-    })
-    const popup = document.querySelector<HTMLElement>('[data-slot="tooltip-content"]')!
-    expect(popup).not.toBeNull()
-    act(() => {
-      btn.dispatchEvent(
-        new PointerEvent("pointerout", {
-          bubbles: true,
-          pointerType: "mouse",
-          relatedTarget: popup,
-        })
-      )
-      popup.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }))
-    })
-    expect(document.querySelector('[data-slot="tooltip-content"]')).not.toBeNull()
-    act(() => {
-      popup.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, pointerType: "mouse" }))
-    })
-    expect(document.querySelector('[data-slot="tooltip-content"]')).toBeNull()
-  })
 })

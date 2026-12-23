@@ -369,9 +369,7 @@
 }
 /* In a tree that starts a level in, its first level has no parent column to draw on. */
 :root[data-theme-base="modern"] .ui-tree[data-no-root] [data-depth="1"]::before,
-:root[data-theme-base="modern"]
-  .ui-tree[data-no-root]
-  [data-branch][data-depth="2"]::before {
+:root[data-theme-base="modern"] .ui-tree[data-no-root] [data-branch][data-depth="2"]::before {
   content: none;
 }
 

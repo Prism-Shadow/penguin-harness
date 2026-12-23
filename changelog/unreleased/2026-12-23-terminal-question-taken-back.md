@@ -12,4 +12,6 @@ In `penguin run`, `penguin session input` and `penguin chat`, a question stayed 
 
 - The same applies to a question whose run is stopped. `penguin chat` also gives its prompt back then; before, it kept the question until the next line was typed.
 - In the chat, a message that was set aside for a question comes back afterwards. An Enter meant for the question does not send it.
+- A bare Enter in the first 0.7 seconds of a question answers nothing, and the question comes again. The second Enter of a double press used to approve the next call.
+- When a run ends while a subagent in the background waits for an answer, the terminal says that the question stays open and is answered in the Web App.
 - The terminal shows "[approved]" or "[denied]" only once the server has taken the answer. If the question was already closed, or the server refuses the answer, it says so.

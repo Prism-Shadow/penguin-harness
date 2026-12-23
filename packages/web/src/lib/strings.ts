@@ -573,9 +573,12 @@ export const zh = {
       "chat.new": "新建对话",
       "find.open": "页内查找",
       "find.all": "在所有区域查找",
+      "approval.allow": "允许等待批准的步骤",
+      "approval.deny": "拒绝等待批准的步骤",
       "sidebar.toggle": "显示或隐藏侧栏",
       "dock.toggleRight": "显示或隐藏右侧栏",
       "dock.toggleBottom": "显示或隐藏下侧栏",
+      "dock.closeTab": "关闭面板的当前标签页",
       "terminal.toggle": "显示或隐藏终端",
       "terminal.new": "新建终端",
       "terminal.close": "关闭当前终端",
@@ -621,6 +624,8 @@ export const zh = {
     newShell: "新建终端",
     /** The terminal panel with no shell open yet, above its New terminal button. */
     noShells: "还没有打开的终端",
+    /** The same place when the shell it showed ended while the app was closed or restarted. */
+    shellEnded: "之前打开的终端已经结束",
     /** The terminal panel's name: its dock tab, its "+" menu row, picker row and launcher entry. */
     shellEntry: "命令行终端",
     /** The terminal panel's strip of shells, for assistive technology. */
@@ -889,6 +894,8 @@ export const zh = {
       "sessions.search": "在你所有的对话里查找。",
       "find.open": "在你正在使用的区域里查找文字。",
       "find.all": "同时在页面的每个区域里查找文字。",
+      "approval.allow": "回答按钮上显示快捷键的那个审批，正在输入时也可以。",
+      "approval.deny": "回答按钮上显示快捷键的那个审批，正在输入时也可以。",
     } as Partial<Record<string, string>>,
     /** A row's button to a screen outside Settings. */
     open: "打开",
@@ -1697,6 +1704,8 @@ export const zh = {
     title: "应用中心",
     loading: "加载中…",
     emptyTitle: "应用中心还是空的",
+    /** An app's tab in a conversation's panel, when the App Center no longer lists the app. */
+    appGone: "应用中心里现在没有这个应用，它可能已被删除或隐藏。",
     empty: "工作台是 Agent 托管、嵌在对话旁的页面。Agent 创建的工作台会出现在这里。",
     /** A tile whose current files failed to load: it still opens, and its menu shows the error. */
     broken: "加载失败",
@@ -2169,6 +2178,7 @@ export const zh = {
     close: "关闭",
     create: "创建",
     delete: "删除",
+    undo: "撤销",
     edit: "编辑",
     settings: "设置",
     confirm: "确认",
@@ -2217,6 +2227,8 @@ export const zh = {
     actions: "操作",
     created: "创建时间",
     cost: "成本",
+    /** A cost figure's label, with the currency it is in. */
+    costIn: (currency: string) => `成本（${currency}）`,
     time: "时间",
   },
 
@@ -5291,7 +5303,7 @@ export const zh = {
       appsNoMatch: "没有匹配的应用",
       /** The start page's heading under the mark. */
       greeting: "今天要做什么？",
-      /** The composer tray's machine picker: this server, and the picker's name. */
+      /** The machine picker under the message box: this server, and the picker's name. */
       thisMachine: "本机",
       machine: "机器",
       machinePill: (machine: string) => `${machine}，选择机器`,
@@ -5450,6 +5462,8 @@ export const zh = {
     sessionScheduled: "有待触发的定时任务",
     /** The tool row's marker for the ONE call whose work went to the background — launched with `run_in_background`, or moved there by the user — rather than for a count. Plain words in the row's muted face: no brackets. */
     backgroundCall: "后台任务",
+    /** On a command's row, when it did not end with 0. */
+    exitCode: (code: string) => `退出码 ${code}`,
     /** The tool row's inline text action, shown while the call is executing (also its accessible name). */
     sendToBackground: "转入后台执行",
     /** Its tooltip: what the click does to the call and to the conversation. */
@@ -5482,7 +5496,10 @@ export const zh = {
     /** Answer-preview placeholder while the latest turn is still running with no reply text yet. */
     outlineAnswering: "回答生成中…",
     resizeDraft: "按 Alt+Shift+上方向键调低输入框，按 Alt+Shift+下方向键调高。",
-    inputPlaceholderShort: "输入消息，/ 使用命令",
+    /** The folder in the row under the message box: a press opens its files. */
+    openFolderFiles: "打开这个文件夹的文件",
+    inputPlaceholder: "输入消息，/ 使用命令",
+    inputPlaceholderShort: "输入消息",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
     steerPlaceholder: "给运行中的 Agent 留言，随下一轮对话送达",
     steerPlaceholderShort: "给运行中的 Agent 留言…",
@@ -5538,11 +5555,31 @@ export const zh = {
     approvalPolicyReason: ["由命令策略规则 ", " 要求确认"] as [string, string],
     approvalPolicyReasonHint:
       "Project 命令策略中这条规则要求每次都由人确认，不受当前审批模式影响。可在 Project 设置的安全策略页修改。",
-    decisionAllow: "已批准",
-    decisionDeny: "已拒绝",
-    decisionManual: "手动",
-    decisionAuto: "自动",
-    decisionPolicy: "策略",
+    /** Over the buttons of the approval card: a path leads out of the Session's workspace, and where to. */
+    approvalOutside: (path: string) => `在工作区之外：${path}`,
+    /** The same for a path that has come to lead there since the person allowed the call. */
+    approvalMoved: (path: string) => `再次询问：这个路径现在指向工作区之外：${path}`,
+    /** Arguments the call names more than once, `names` separated by commas. */
+    approvalRepeated: (names: string) => `异常：重复给出，只有最后一个生效：${names}`,
+    /** Before the model's own description of a waiting call: its word, not what runs. */
+    approvalSaid: "Agent 的说明：",
+    /** The line over the buttons when characters of the call are drawn as marks. */
+    approvalHidden: (count: number) => `这里有 ${count} 个看不见的字符，已用标记显示。`,
+    /** Beside the buttons while the start of a tall card is out of sight; a press brings it. */
+    approvalStart: "开头在上方",
+    approvalNoArguments: "调用时没有参数",
+    /** The name of the arguments when they are no JSON object, shown as they were sent. */
+    approvalRaw: "参数原文",
+    approvalEmpty: "空",
+    /** Under a text that runs on below its box: how many rows are not in sight. */
+    linesBelow: (rows: number) => `下面还有 ${rows} 行`,
+    showWhole: "全部显示",
+    /** What was decided about a tool call, and by whom where that is known. */
+    approved: "已批准",
+    approvedByYou: "你已批准",
+    denied: "已拒绝",
+    deniedByYou: "你已拒绝",
+    deniedByRule: "被规则拒绝",
     thinking: "思考",
     subagent: "子会话",
     subagentRunning: "运行中",
@@ -5688,7 +5725,8 @@ export const zh = {
     clearTypedTitle: "清空输入框内容",
     clearTyped: "清空",
     clearTypedBody: "清空输入框里已输入的文字，另写自己的回答？",
-    statTokens: "Token 累计",
+    /** With its unit, as the cost beside it names its currency. */
+    statTokens: "Token 累计（Token）",
     /** Info-dropdown stats list: the tokens bullet's label and its cache-hit-rate parenthetical (rate = cacheRead ÷ all input, e.g. "68%"). */
     statTotalTokens: "总 Token",
     statCacheHit: (pct: string) => `缓存命中率 ${pct}`,
@@ -5937,7 +5975,10 @@ export const zh = {
     contextThresholdField: "压缩阈值（Token）",
     contextThresholdInvalid: "请输入大于 0 的整数，例如 120000。",
     contextThresholdCapped: (n: string): string => `超出模型窗口，实际生效的阈值是 ${n}`,
-    contextThresholdSaved: (n: string): string => `压缩阈值已改为 ${n}，立即生效`,
+    /** Toast after a change of the threshold, with Undo (`common.undo`) beside it. */
+    contextThresholdChanged: (from: string, to: string): string =>
+      `已将这个 Agent 的压缩阈值从 ${from} 改为 ${to}，对它的所有对话生效。`,
+    contextThresholdRestored: (n: string): string => `已将这个 Agent 的压缩阈值恢复为 ${n}。`,
     /** Composer notice: the model's window is below the compaction threshold the user set (`set`); `startsAt` is the size in force. */
     contextWindowUnderThreshold: (window: string, set: string, startsAt: string): string =>
       `对话变长时，压缩会精简较早的消息。你为该 Agent 设置在 ${set} Token 时开始压缩，但当前模型最多容纳 ${window}，因此会在 ${startsAt} 时开始。`,
@@ -6127,6 +6168,11 @@ export const zh = {
     workRetryStep: (n: number) => `第 ${n} 次重试`,
     workElapsed: "活动用时",
     workGroupSteps: (n: number) => `${n} 步`,
+    /** A run whose every step failed, one that was refused aside. */
+    workStepsFailed: "失败",
+    /** Beside the step count: how many of the steps failed and were refused; nothing for none. */
+    workGroupUndone: (failed: number, denied: number) =>
+      [failed && `${failed} 步失败`, denied && `${denied} 步被拒绝`].filter(Boolean).join("，"),
     approvalWaiting: "待审批",
     copyCode: "复制代码",
     copyReply: "复制回复",
@@ -6800,6 +6846,8 @@ export const zh = {
     root: "工作区",
     empty: "空目录",
     previewUnsupported: "该类型不支持预览，请下载查看",
+    /** A file that was there when its row was drawn, and is not when it is opened. */
+    previewGone: "这个文件已经不在了，可能已被移动或删除。",
     /** A video or audio file whose encoding the browser cannot decode. */
     previewUnplayable: "浏览器无法播放该文件，请下载查看",
     uploadedCount: (n: number): string => `已上传 ${n} 个文件`,

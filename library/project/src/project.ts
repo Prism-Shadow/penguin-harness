@@ -12,6 +12,7 @@ import type {
   ToolCallPayload,
   ThinkingLevelName,
 } from "@prismshadow/penguin-core";
+import type { OutsidePath } from "@prismshadow/penguin-core/interfaces";
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
 import type { AccessibleProjectRow, ProjectRow } from "./repos/projects.js";
@@ -214,6 +215,8 @@ export type ServerEvent =
       toolCall: AmspRecord<ToolCallPayload>;
       origin?: string[];
       reason?: ApprovalReason;
+      /** The path arguments that lead outside the Session's workspace; absent when none does. */
+      outside?: OutsidePath[];
     }
   /**
    * An `approval_request` that ended without an answer: the run that asked was stopped. No

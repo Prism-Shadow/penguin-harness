@@ -489,9 +489,12 @@ export const en: Strings = {
       "chat.new": "New chat",
       "find.open": "Find in page",
       "find.all": "Find in all areas",
+      "approval.allow": "Allow the waiting step",
+      "approval.deny": "Deny the waiting step",
       "sidebar.toggle": "Show or hide the sidebar",
       "dock.toggleRight": "Show or hide the right sidebar",
       "dock.toggleBottom": "Show or hide the bottom panel",
+      "dock.closeTab": "Close the current panel tab",
       "terminal.toggle": "Show or hide the terminal",
       "terminal.new": "New terminal",
       "terminal.close": "Close the focused terminal",
@@ -541,6 +544,7 @@ export const en: Strings = {
     newShell: "New terminal",
     /** The terminal panel with no shell open yet, above its New terminal button. */
     noShells: "No terminal open yet",
+    shellEnded: "The terminal that was open here has ended",
     /** The terminal panel's name: its dock tab, its "+" menu row, picker row and launcher entry. */
     shellEntry: "Terminal",
     /** The terminal panel's strip of shells, for assistive technology. */
@@ -763,6 +767,8 @@ export const en: Strings = {
       "sessions.search": "Find a conversation among all of yours.",
       "find.open": "Find text in the area you are working in.",
       "find.all": "Find text in every area of the page at once.",
+      "approval.allow": "Answers the approval whose buttons show the keys, even while you type.",
+      "approval.deny": "Answers the approval whose buttons show the keys, even while you type.",
     } as Partial<Record<string, string>>,
     open: "Open",
     chatCard: "Chats",
@@ -1552,6 +1558,7 @@ export const en: Strings = {
     title: "App Center",
     loading: "Loading…",
     emptyTitle: "The App Center is empty",
+    appGone: "This app is not in the App Center now. It may have been removed or hidden.",
     empty:
       "A workbench is a page an Agent hosts beside the chat. The ones your Agents create appear here.",
     /** A tile whose current files failed to load: it still opens, and its menu shows the error. */
@@ -2006,6 +2013,7 @@ export const en: Strings = {
     close: "Close",
     create: "Create",
     delete: "Delete",
+    undo: "Undo",
     edit: "Edit",
     settings: "Settings",
     confirm: "Confirm",
@@ -2055,6 +2063,7 @@ export const en: Strings = {
     actions: "Actions",
     created: "Created",
     cost: "Cost",
+    costIn: (currency: string) => `Cost (${currency})`,
     time: "Time",
   },
 
@@ -5200,6 +5209,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     sessionScheduled: "Has a scheduled task still to fire",
     /** The tool row's marker for the ONE call whose work went to the background — launched with `run_in_background`, or moved there by the user — rather than for a count. Plain words in the row's muted face: no brackets. */
     backgroundCall: "Background",
+    /** On a command's row, when it did not end with 0. */
+    exitCode: (code: string) => `Exit code ${code}`,
     /** The tool row's inline text action, shown while the call is executing (also its accessible name). */
     sendToBackground: "Send to background",
     /** Its tooltip: what the click does to the call and to the conversation. */
@@ -5234,7 +5245,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Answer-preview placeholder while the latest turn is still running with no reply text yet. */
     outlineAnswering: "Answering…",
     resizeDraft: "Alt+Shift+Up shortens the input. Alt+Shift+Down makes it taller.",
-    inputPlaceholderShort: "Type a message, / for commands",
+    openFolderFiles: "Open this folder's files",
+    inputPlaceholder: "Type a message, / for commands",
+    inputPlaceholderShort: "Type a message",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
     steerPlaceholder: "Message the running agent — delivered with the next turn",
     steerPlaceholderShort: "Message the running agent…",
@@ -5292,11 +5305,35 @@ Example: Optimize the current app's interface so complete beginners with no tech
     approvalPolicyReason: ["Confirmation required by command-policy rule ", ""] as [string, string],
     approvalPolicyReasonHint:
       "This rule of the Project's command policy asks a person every time, whatever the approval mode. Change it on the security page of the Project settings.",
-    decisionAllow: "Approved",
-    decisionDeny: "Denied",
-    decisionManual: "manual",
-    decisionAuto: "auto",
-    decisionPolicy: "policy",
+    /** Over the buttons of the approval card: a path leads out of the Session's workspace, and where to. */
+    approvalOutside: (path: string) => `Outside the workspace: ${path}`,
+    /** The same for a path that has come to lead there since the person allowed the call. */
+    approvalMoved: (path: string) =>
+      `Asked again: this path now leads outside the workspace, to ${path}`,
+    /** Arguments the call names more than once, `names` separated by commas. */
+    approvalRepeated: (names: string) =>
+      `Unusual: given more than once, only the last counts: ${names}`,
+    /** Before the model's own description of a waiting call: its word, not what runs. */
+    approvalSaid: "The agent says:",
+    /** The line over the buttons when characters of the call are drawn as marks. */
+    approvalHidden: (count: number) =>
+      count === 1
+        ? "1 character here would not be seen. It is shown as a mark."
+        : `${count} characters here would not be seen. They are shown as marks.`,
+    approvalStart: "Starts above",
+    approvalNoArguments: "Called without arguments",
+    /** The name of the arguments when they are no JSON object, shown as they were sent. */
+    approvalRaw: "arguments, as sent",
+    approvalEmpty: "empty",
+    /** Under a text that runs on below its box: how many rows are not in sight. */
+    linesBelow: (rows: number) => `${rows} more ${rows === 1 ? "line" : "lines"} below`,
+    showWhole: "Show all",
+    /** What was decided about a tool call, and by whom where that is known. */
+    approved: "Approved",
+    approvedByYou: "Approved by you",
+    denied: "Denied",
+    deniedByYou: "Denied by you",
+    deniedByRule: "Denied by a rule",
     thinking: "Thinking",
     subagent: "Subagent",
     subagentRunning: "Running",
@@ -5416,7 +5453,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     clearTypedTitle: "Clear composer text",
     clearTyped: "Clear",
     clearTypedBody: "Clear what you typed to write your own answer?",
-    statTokens: "Total Tokens",
+    statTokens: "Total Tokens (Token)",
     /** Info-dropdown stats list: the tokens bullet's label and its cache-hit-rate parenthetical (rate = cacheRead ÷ all input, e.g. "68%"). */
     statTotalTokens: "Total Tokens",
     statCacheHit: (pct: string) => `cache hit rate ${pct}`,
@@ -5641,8 +5678,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
     contextThresholdInvalid: "Enter a whole number above 0, such as 120000.",
     contextThresholdCapped: (n: string): string =>
       `Above the model window — the threshold in force will be ${n}`,
-    contextThresholdSaved: (n: string): string =>
-      `Compaction threshold changed to ${n}; it applies immediately`,
+    contextThresholdChanged: (from: string, to: string): string =>
+      `This Agent's compaction threshold is now ${to} instead of ${from}, in all its conversations.`,
+    contextThresholdRestored: (n: string): string =>
+      `This Agent's compaction threshold is back to ${n}.`,
     contextWindowUnderThreshold: (window: string, set: string, startsAt: string): string =>
       `Compaction shortens older messages when a conversation gets long. You set this Agent to start it at ${set} tokens, but this model can hold only ${window}, so it starts at ${startsAt}.`,
     /** The notice's title: the cause, ahead of the sentence that says what to change. */
@@ -5809,6 +5848,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
     workRetryStep: (n: number) => `Retry #${n}`,
     workElapsed: "Activity time",
     workGroupSteps: (n: number) => `${n} ${n === 1 ? "step" : "steps"}`,
+    /** A run whose every step failed, one that was refused aside. */
+    workStepsFailed: "Failed",
+    /** Beside the step count: how many of the steps failed and were refused; nothing for none. */
+    workGroupUndone: (failed: number, denied: number) =>
+      [failed && `${failed} failed`, denied && `${denied} denied`].filter(Boolean).join(", "),
     approvalWaiting: "awaiting approval",
     copyCode: "Copy code",
     copyReply: "Copy reply",
@@ -6462,6 +6506,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     root: "Workspace",
     empty: "Empty directory",
     previewUnsupported: "Preview not supported for this type; download instead",
+    /** A file that was there when its row was drawn, and is not when it is opened. */
+    previewGone: "This file is no longer here. It may have been moved or deleted.",
     previewUnplayable: "The browser can't play this file; download instead",
     uploadedCount: (n: number): string => (n === 1 ? "1 file uploaded" : `${n} files uploaded`),
     uploading: (done: number, total: number): string => `Uploading ${done}/${total}…`,

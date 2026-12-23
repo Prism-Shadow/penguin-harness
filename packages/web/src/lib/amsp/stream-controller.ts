@@ -47,10 +47,12 @@ import {
   type ToolCallPayload,
 } from "@prismshadow/amsp";
 import { parseUserSteeringText } from "@prismshadow/amsp/markers";
+import type { OutsidePath } from "@prismshadow/penguin-core/interfaces";
 
 import type {
   ApprovalReason,
   GoalServerEvent,
+  HistoryNamedFiles,
   HistoryProgress,
   MessagesLiveTail,
   MessagesPageInfo,
@@ -79,6 +81,7 @@ import {
   pushMessage,
   pushMessages,
   seedHistoryWindow,
+  forgetLocalDecision,
   registerLocalDecision,
   type BodyLoad,
   type ChatItem,
@@ -95,6 +98,8 @@ export interface PendingApproval {
   origin?: string[];
   /** Why it asks when the approval mode did not send it (a command-policy `ask` rule). */
   reason?: ApprovalReason;
+  /** The path arguments that lead outside the Session's workspace. */
+  outside?: OutsidePath[];
 }
 
 /** Buffered stream event; `id` is the SSE event id (`<epoch>-<seq>`, null when unknown); `seeded` marks a live-tail fragment injected at replay time (never carried over into a later round's buffer — the new round refetches fresh fragments). */
@@ -208,6 +213,10 @@ export interface StreamControllerDeps {
   now?: () => number;
 }
 
+export interface NamedFilesReading extends HistoryNamedFiles {
+  asOf: number;
+}
+
 /** Scroll-up backfill state (drives the stream's top affordance). */
 export interface OlderHistoryState {
   /** Older windows exist beyond the loaded prefix. */
@@ -259,6 +268,11 @@ export interface StreamController {
   /** Outline entries that exist before the OLDEST loaded window: the outline's global numbering offset. */
   readonly outlineOffset: number;
   readonly older: OlderHistoryState;
+  /**
+   * Which of the files the window read last names exist, and the server's clock before it looked;
+   * null when that window did not say (an older server).
+   */
+  readonly namedFiles: NamedFilesReading | null;
   readonly transfer: HistoryTransfer;
   readonly pendingApprovals: ReadonlyMap<string, PendingApproval>;
   /**
@@ -285,7 +299,13 @@ export interface StreamController {
   handleServer: (ev: ServerEvent, eventId?: string | null) => void;
   /** Register that this end clicked an approval ("manual" label, persists across resync rebuilds). */
   markLocalDecision: (toolCallId: string) => void;
-  /** Remove a pending approval by its composite key (optimistic update; also removed as a fallback when the event arrives). */
+  /** The answer marked by `markLocalDecision` did not count. */
+  forgetLocalDecision: (origin: readonly string[], toolCallId: string) => void;
+  /**
+   * Remove the pending approval a person has answered (optimistic update; also removed as a fallback
+   * when the event arrives). `id` is the question they saw: the same call may have been asked again
+   * before the answer to this one returned, and that question stays.
+   */
   resolveApproval: (key: string, id: string | undefined) => void;
   dispose: () => void;
 }
@@ -349,6 +369,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
   };
   /** Outline entries before the OLDEST loaded window (the outline's numbering offset). */
   let outlineOffset = 0;
+  let namedFiles: NamedFilesReading | null = null;
   /** Units (the server's Tasks) of the tail window as read, and of every frozen window. */
   let tailUnits = 0;
   let prefixUnits = 0;
@@ -411,6 +432,8 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         if (waitingRead === self.read) waitingRead = null;
         if (fills) fillRead = self.read;
         else end();
+        if (window.namedFiles !== undefined && window.serverNowMs !== null)
+          namedFiles = { ...window.namedFiles, asOf: window.serverNowMs };
         // The first paint's backfill keeps its row's last reading between its windows.
         if (track === "window" || (track === "older" && owned() && !backfilling)) {
           setTransfer(track, null);
@@ -744,9 +767,15 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         if (ev.id !== undefined) entry.id = ev.id;
         if (ev.origin) entry.origin = ev.origin;
         if (ev.reason) entry.reason = ev.reason;
+        if (ev.outside) entry.outside = ev.outside;
         pending.set(approvalKey(ev.origin, toolCallId), entry);
         adoptEarlierChild(ev.origin);
         const card = findToolCard(model, ev.origin, toolCallId);
+        if (ev.outside?.some((place) => place.moved)) {
+          // Asked again after an answer that may have been given here: it let nothing run.
+          forgetLocalDecision(model, ev.origin, toolCallId);
+          if (card) delete card.localApprovalAtMs;
+        }
         // Resend scenario (reload / mid-stream join): sub-session messages
         // aren't in the parent Trace, so the tool card can be missing —
         // feed the event's toolCall (with origin) to the reducer to rebuild the nested card, so the approval button is visible.
@@ -1290,6 +1319,9 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     get older(): OlderHistoryState {
       return older;
     },
+    get namedFiles() {
+      return namedFiles;
+    },
     get transfer(): HistoryTransfer {
       return transfer;
     },
@@ -1379,9 +1411,12 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     markLocalDecision: (toolCallId) => {
       registerLocalDecision(model, toolCallId);
     },
+    forgetLocalDecision: (origin, toolCallId) => {
+      forgetLocalDecision(model, origin, toolCallId);
+      deps.onModelChange();
+    },
     resolveApproval: (key, id) => {
       const entry = pending.get(key);
-      // Another question under the same call may have come since: that one still waits.
       if (entry === undefined || entry.id !== id) return;
       pending.delete(key);
       // The local answer time, stamped as the pending entry goes: the approval_decision event

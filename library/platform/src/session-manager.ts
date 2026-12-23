@@ -121,7 +121,10 @@ import {
   goalProgressOf,
 } from "@prismshadow/penguin-library-session/runtime/goal-events";
 import { InputEcho } from "@prismshadow/penguin-library-session/runtime/input-echo";
-import type { SessionActivity } from "@prismshadow/penguin-library-session/runtime/session-activity";
+import type {
+  SessionActivity,
+  WorkInProgress,
+} from "@prismshadow/penguin-library-session/runtime/session-activity";
 import {
   goalPluginNotInstalled,
   hasGoalHookPackage,
@@ -704,6 +707,7 @@ function stripApprovalOrigin(
       toolCall,
       ...(restOrigin.length > 0 ? { origin: restOrigin } : {}),
       ...(pending.reason !== undefined ? { reason: pending.reason } : {}),
+      ...(pending.outside !== undefined ? { outside: pending.outside } : {}),
     },
   };
 }
@@ -1454,6 +1458,7 @@ export class SessionManager {
       toolPermission: (name) => entry.session.toolPermission(name),
       registry: entry.approvals,
       unattended: () => this.deps.sessions.findById(entry.sessionId)?.client === "org",
+      workspace: () => this.deps.sessions.findById(entry.sessionId)?.workspace,
       publishRequest: (pending) => this.publishQuestion(entry, "approval_request", pending),
     });
   }
@@ -1467,7 +1472,7 @@ export class SessionManager {
     type: "approval_request" | "approval_closed",
     question: PendingApproval,
   ): void {
-    const event = ({ id, toolCall, origin, reason }: PendingApproval): ServerEvent =>
+    const event = ({ id, toolCall, origin, reason, outside }: PendingApproval): ServerEvent =>
       type === "approval_request"
         ? {
             type,
@@ -1475,6 +1480,7 @@ export class SessionManager {
             toolCall,
             ...(origin !== undefined ? { origin } : {}),
             ...(reason !== undefined ? { reason } : {}),
+            ...(outside !== undefined ? { outside } : {}),
           }
         : {
             type,
@@ -2911,6 +2917,18 @@ export class SessionManager {
    */
   detach(): void {
     clearInterval(this.sweepTimer);
+  }
+
+  /** What a stop of this server would cut off right now (SessionActivity.workInProgress). */
+  workInProgress(): WorkInProgress {
+    const work: WorkInProgress = { chats: 0, messages: 0, commands: 0 };
+    for (const entry of this.entries.values()) {
+      const background = backgroundTaskCounts(entry.session);
+      if (entry.status !== "idle" || background.subagents > 0) work.chats += 1;
+      work.messages += entry.followUps.length + entry.pendingSteering.length;
+      work.commands += background.processes;
+    }
+    return work;
   }
 
   /** The Sessions with a Task in flight right now — what a swap parks, so that a successor that cannot take the state over knows which ones to start again. */
@@ -4376,6 +4394,8 @@ export abstract class Sessions {
    * the idle sweep. `shutdown` is the other ending, for a state nobody takes over.
    */
   abstract detach(): void;
+  /** What a stop of this server would cut off right now (SessionActivity.workInProgress). */
+  abstract workInProgress(): WorkInProgress;
   /** The Sessions with a Task in flight right now — what a swap parks, so that a successor that cannot take the state over knows which ones to start again. */
   abstract runningSessionIds(): string[];
   /**
@@ -4872,6 +4892,7 @@ export class SessionsModule {
     this.activity = {
       sessionInUse: (sessionId) => manager.sessionInUse(sessionId),
       agentInUse: (projectId, agentId) => manager.agentInUse(projectId, agentId),
+      workInProgress: () => manager.workInProgress(),
     };
   }
 

@@ -138,7 +138,16 @@ Before the Recall button sits an **Interrupt** text link. It works like sending 
 
 ### Approve tool calls
 
-When a tool call needs your approval, it shows allow and deny buttons in the conversation, and its step group opens. A subagent's pending approval shows as an amber dot on its row. You can change the approval mode during a Session. See [Tools and Approvals](/tools).
+When a tool call needs your approval, it shows allow and deny buttons in the conversation, and its step group opens. Above the buttons stands the call itself, with every argument whole:
+
+- A command keeps its lines and blanks. A long one scrolls inside its box, which says how many more lines there are, and **Show all** opens it to its full length.
+- Characters you would not see, or that change the reading direction, appear as marks such as `U+202E`, and the card says how many there are.
+- A path that leads outside the Workspace is pointed out next to the buttons, with where it leads. It is checked again when you allow the call: if it has come to lead outside since, you are asked again. For a command, only its working directory is checked.
+- An argument the call gives more than once is pointed out there, too: only the last value counts, and the card shows that one.
+- When the start of a tall card is out of sight, **Starts above** next to the buttons brings it into view.
+- The agent's own description of the call stands under it, marked as the agent's.
+
+A subagent's pending approval shows as an amber dot on its row. You can change the approval mode during a Session. See [Tools and Approvals](/tools).
 
 ### Send a tool call to the background
 
@@ -345,7 +354,7 @@ The dashed marker on the bar is the compaction threshold. The hatched stretch pa
 
 1. Drag the dashed marker, or focus it and press the left and right arrow keys: each press moves 1,000 Tokens, or 10,000 with Shift.
 2. Release, or press Enter. The **Change the compaction threshold** dialog opens, and you can still edit the number. Esc cancels.
-3. Confirm. The threshold is saved to the agent and applies to this conversation at once, even mid-run.
+3. Confirm. The threshold is saved to the agent and holds in all its conversations; it applies to this one at once, even mid-run. The message that follows offers **Undo** for ten seconds.
 
 A value above the model's window is accepted, with a note that the window's size is what takes effect. When the model's window is smaller than a threshold you set, a notice above the composer says at what size compaction starts instead, with a button that changes the setting to that size and **Dismiss**. An agent on the threshold it was created with shows no notice. The same place tells you when the provider refused a request and the conversation went on from a Trace hand-off note: the model's context window is probably set larger than the provider serves, so correct it or lower the threshold (see [When the provider refuses a request](/configuration#when-the-provider-refuses-a-request)). Only one of the two notices shows at a time.
 
@@ -431,7 +440,7 @@ Archived conversations are listed under [Settings › Archived chats](/settings#
 | Ctrl+Alt+` | Close the focused terminal, after confirmation |
 | Ctrl+S | Save in the Files panel's editor or the handbook |
 
-On a Mac, ⌘ takes the place of Ctrl in Ctrl+S, Ctrl+F, Ctrl+Shift+F and in the Ctrl+Alt rows other than the terminal's (⌘S, ⌘F, ⌥⌘S); the three terminal keys use the Control key there too. Every row from Ctrl+Alt+S down is a default: change it under [System settings › Keyboard shortcuts](/settings#keyboard-shortcuts).
+On a Mac, ⌘ takes the place of Ctrl in Ctrl+S, Ctrl+F, Ctrl+Shift+F and in the Ctrl+Alt rows other than the terminal's (⌘S, ⌘F, ⌥⌘S); the three terminal keys use the Control key there too. Every row from Ctrl+Alt+S down is a default: change it under [System settings › Keyboard shortcuts](/settings#keyboard-shortcuts). In the macOS desktop app, the menu bar offers the same commands and shows the combinations you have set.
 
 ## Limits
 
