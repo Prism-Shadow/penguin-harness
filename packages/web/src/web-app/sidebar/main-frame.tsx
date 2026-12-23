@@ -6,10 +6,11 @@
  *                   organization), its menu ending with the work mode
  *   SidebarGroup    the nav: plain rows of one SidebarMenu — New chat, the main nav's pages
  *                   (Agents, the App Center, and whatever a module contributes), Search — whose
- *                   current row is one soft fill sliding between them (`indicator="soft"`)
+ *                   current row is one light fill sliding between them (`indicator`)
  *   SidebarContent  the Session list, and folded the way back to the last conversation in its
  *                   place (rail.tsx); or company mode's lists, whose rows stay as their icons
- *   SidebarFooter   the account's row (account-footer.tsx), which opens the account menu
+ *   SidebarFooter   the account's row (account-footer.tsx), which opens the account menu, then help,
+ *                   the archived chats and Settings; folded, these three stand above the picture
  *
  * The header, the nav and the account's row are in both states, and their icons never move: what
  * only the open sidebar shows comes after them. That fixed block never scrolls and no entry in it
@@ -164,7 +165,7 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
   const fixedNav: ReactNode = (!inCompany || navEntries.length > 0) && (
     <SidebarGroup className="pt-0.5 pb-0">
       <nav aria-label={S.nav.mainNav}>
-        <SidebarMenu indicator="soft" compact>
+        <SidebarMenu indicator compact>
           {!inCompany &&
             controlRow(
               "new-chat",
@@ -250,7 +251,7 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
         <Lists
           rows={foldsInPlace}
           data-find-region="sessions"
-          className="relative overflow-x-clip px-2 pb-2"
+          className="main-lists relative overflow-x-clip px-2 pb-2"
         >
           {inCompany ? (
             lists

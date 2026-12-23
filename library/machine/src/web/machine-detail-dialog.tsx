@@ -105,6 +105,7 @@ import {
   useNoticeDismissed,
   formatDateTime,
   formatRelativeShort,
+  MENU_KEY,
   S,
   toldNode,
   type Tone,
@@ -159,11 +160,11 @@ const VERB_OF: Record<ToolbarVerb, MachineVerb> = {
   uninstall: "uninstall",
 };
 
-/** The verbs that live in "More actions": rarer, or the one that removes the program. */
-const MENU_VERBS: ReadonlySet<ToolbarVerb> = new Set<ToolbarVerb>([
-  "configure",
-  "reinstall",
-  "uninstall",
+/** The verbs that live in "More actions", with their keys: rarer, or the one that removes the program. */
+const MENU_VERBS: ReadonlyMap<ToolbarVerb, string> = new Map([
+  ["configure", MENU_KEY.settings],
+  ["reinstall", MENU_KEY.reload],
+  ["uninstall", MENU_KEY.remove],
 ]);
 
 /** A tone's ink on the kit's tokens, for a mark beside words that say the same. */
@@ -490,11 +491,11 @@ function MenuVerb({
       {destructive && <DropdownMenuSeparator />}
       <DropdownMenuItem
         data-verb={item.verb}
+        hotkey={MENU_VERBS.get(item.verb)}
         variant={destructive ? "destructive" : "default"}
         disabled={disabled}
         onClick={() => onAct(VERB_OF[item.verb])}
       >
-        <item.icon />
         {item.label}
       </DropdownMenuItem>
     </>

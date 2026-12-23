@@ -3,7 +3,7 @@
  * pointer opens the kit's menus, and the reason an off control points to.
  */
 import { en } from "@prismshadow/penguin-web/internal";
-import { run, settle } from "./dom";
+import { entryWords, run, settle } from "./dom";
 
 /** A press as the pointer delivers it, pointer events included (what the kit's menus listen to). */
 export async function pressAll(element: Element): Promise<void> {
@@ -44,7 +44,7 @@ export function openMenuItem(label: string): HTMLElement | undefined {
 /** Opens the card's menu, and returns its items' texts. */
 export async function cardMenu(card: HTMLElement): Promise<string[]> {
   await pressAll(cardMenuButton(card));
-  return openMenuItems().map((item) => item.textContent ?? "");
+  return openMenuItems().map(entryWords);
 }
 
 /** Opens the card's menu and presses `label`. */

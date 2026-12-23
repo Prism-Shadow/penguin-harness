@@ -18,6 +18,7 @@
  * - another Agent's Skill of the same name is its own.
  * - a caller that changes what it was given changes nobody else's list.
  * - a pipe named SKILL.md is no Skill, and nothing waits on it.
+ * - an edit shows also in a directory that may be entered but not listed.
  * - a Skill, a hook package and an icon that would not read once, the server being out of file
  *   handles, are listed again by the next ask; so is an icon that could not even be looked at.
  */
@@ -162,6 +163,23 @@ describe("what an Agent has installed, after its files change", () => {
       expect(await all(), name).toEqual(["one", "svg", "goal"]);
     }
   });
+
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "lists an edit in a directory that may be entered but not listed",
+    async () => {
+      await fs.chmod(skillDir("one"), 0o311);
+      try {
+        const [before] = await skills();
+        expect(await skills()).toEqual([before]);
+        const file = path.join(skillDir("one"), "SKILL.md");
+        const text = await fs.readFile(file, "utf8");
+        await fs.writeFile(file, text.replace(before!.description, "Changed by hand."));
+        expect((await skills())[0]?.description).toBe("Changed by hand.");
+      } finally {
+        await fs.chmod(skillDir("one"), 0o755);
+      }
+    },
+  );
 
   it("shows an icon again whose file could not be looked at once", async () => {
     await fs.appendFile(path.join(skillDir("one"), "icon.svg"), " ");
