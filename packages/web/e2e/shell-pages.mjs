@@ -105,10 +105,11 @@ export async function shellPages(page, user, password) {
     if ((await messages.count()) > 0) return;
     await page.getByPlaceholder(/输入消息|Message/).fill("scroll bounce test");
     await page.getByRole("button", { name: /^(发送|Send)$/ }).click();
-    await expect(page.getByText(/^Paragraph 40\./)).toBeVisible({ timeout: 60_000 });
     await expect(page.getByRole("button", { name: /^(停止|Stop)$/ })).toHaveCount(0, {
       timeout: 60_000,
     });
+    // Its last lines are still being written then.
+    await expect(page.getByText(/^Paragraph 80\./)).toBeVisible({ timeout: 60_000 });
   };
   /** SHELL_PAGES="models,usage" looks at these alone, while one of them is worked on. */
   const only = process.env.SHELL_PAGES?.split(",");
