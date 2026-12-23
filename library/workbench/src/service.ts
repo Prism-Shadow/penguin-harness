@@ -1501,6 +1501,10 @@ export class WorkbenchService implements Workbenches {
         if (this.disposed) throw new Error("workbench service disposed");
         if (this.removing.has(k)) throw new WorkbenchNotFound("no such workbench");
         const read = await readSettledSource(folder.dir, folder.id);
+        // Removed since it was asked for, folder and all; one that lost its package.json only is below.
+        if (read === null && !fs.existsSync(folder.dir)) {
+          throw new WorkbenchNotFound("no such workbench");
+        }
         // Gone since it was asked for: a failed load, whose error the caller is told.
         const current = read?.folder ?? folder;
         // Checked in the queue, after the loads before it: a switch turned off since this was

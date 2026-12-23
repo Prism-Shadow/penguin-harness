@@ -9,7 +9,7 @@ import { Changes, ChangesItem, ChangesList, ChangesPath } from "../src/component
 import { ClampedText, ClampedTextContent } from "../src/components/clamped-text"
 import { ColorPicker, ColorPickerTrigger } from "../src/components/color-picker"
 import { Dock, DockTab, DockTabList } from "../src/components/dock"
-import { FindBar, FindBarInput } from "../src/components/find-bar"
+import { FindBar, FindBarCount, FindBarInput } from "../src/components/find-bar"
 import { HotkeyInput } from "../src/components/hotkey-input"
 import { Diff, DiffContent } from "../src/components/diff"
 import { HtmlPreview, HtmlPreviewContent } from "../src/components/html-preview"
@@ -121,6 +121,21 @@ describe("HotkeyInput (F1-a11y-015)", () => {
 })
 
 describe("FindBar (F1-a11y-015, F1-a11y-024)", () => {
+  it("says that nothing was found only once the search is over", async () => {
+    const said = async (count: number, searching: boolean) => {
+      const el = await render(
+        <FindBar query="word" index={count - 1} count={count} searching={searching}>
+          <FindBarCount />
+        </FindBar>
+      )
+      const box = el.querySelector("[data-slot=find-bar-count]")!
+      return [box.textContent, box.hasAttribute("data-empty"), box.hasAttribute("data-idle")]
+    }
+    expect(await said(0, true)).toEqual(["", false, false])
+    expect(await said(1, true)).toEqual(["1/11 of 1", false, false])
+    expect(await said(0, false)).toEqual(["No resultsNo results", true, false])
+  })
+
   it("is a named search region and returns focus to finalFocus on Escape", async () => {
     function Demo() {
       const [open, setOpen] = React.useState(true)
