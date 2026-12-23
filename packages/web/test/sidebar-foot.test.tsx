@@ -63,6 +63,12 @@ describe("the sidebar's foot", () => {
     expect(names(markup, "rail")).toContain(says);
     expect(markup.match(/data-corner-count/g)).toHaveLength(1);
     expect(markup.match(/data-corner-dot/g)).toHaveLength(1);
+    // A longer number would cover the small icon: the name has it.
+    waiting.count = 12;
+    expect(render(true)).toMatch(/data-corner-count[^>]*>9\+</);
+    expect(names(render(true), "open")).toContain(
+      `${S.nav.archivedChats}: ${S.chat.start.waitingCount(12)}`,
+    );
     // Not on the account's own row any more.
     expect(markup).toContain(`aria-label="Harbour Master · ${S.admin.roleAdmin}"`);
   });

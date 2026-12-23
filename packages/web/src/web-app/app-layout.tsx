@@ -13,6 +13,7 @@ import { backgroundStyle, pinnedHeadsRule, useBackground } from "../state/backgr
  *           └── SidebarInset
  *               ├── AppShellHeader md:hidden   (the phone's way to the sheet)
  *               ├── the notices                (the initial password, the host's suggestion)
+ *               ├── ServerAwayNotice           (over the page: PenguinHarness out of reach)
  *               └── the page, its title and actions on the top row
  *
  * One row runs across the top. While the sidebar is open the content card holds the title's part of
@@ -76,6 +77,7 @@ import { ChangePasswordDialog } from "../components/account/change-password-dial
 import { UpdateFlowOwner } from "../lib/use-update-flow";
 import { UpdateNotice } from "../components/account/update-notice";
 import { HostCommandNotice } from "./host-command-notice";
+import { ServerAwayNotice } from "./server-away-notice";
 import { ProjectConfigNotice, useConfigMended, useConfigNotice } from "./project-config-notice";
 
 import { FindBar } from "../components/find/find-bar";
@@ -500,6 +502,9 @@ function ShellLayout({ renderRoute }: LayoutProps) {
             {/* The host's suggestion (the desktop shell's penguin install waiting for permission). */}
             <HostCommandNotice />
           </div>
+
+          {/* PenguinHarness itself out of reach: it lies over the page and moves nothing. */}
+          <ServerAwayNotice />
 
           <PageArea
             mended={configMended}

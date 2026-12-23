@@ -143,7 +143,8 @@ export const SessionWorkGroup = memo(
         head={runHead(items, ctx, isLast, { ...standing, waiting })}
         steps={items}
         ctx={ctx}
-        renderStep={(item) => <MessageItem item={item} ctx={ctx} />}
+        live={isLast && ctx.taskRunning}
+        renderStep={(item, last) => <MessageItem item={item} ctx={ctx} last={last} />}
         persistKey={items[0] ? `${originPrefix}wg-${items[0].id}` : undefined}
       />
     );

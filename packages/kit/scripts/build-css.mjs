@@ -11,12 +11,13 @@ import { endlessPaints, missingKeyframes } from "./check-keyframes.mjs";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { __unstable__loadDesignSystem, compile, optimize, Polyfills } from "@tailwindcss/node";
+import { __unstable__loadDesignSystem, compile, Polyfills } from "@tailwindcss/node";
 import { Scanner } from "@tailwindcss/oxide";
-import { dropDeadDeclarations } from "./dedupe-declarations.mjs";
+import { dropDeadDeclarations, dropUnreadTailwindVariables } from "./dedupe-declarations.mjs";
 import { classWordsUsed, NOT_CLASSES } from "./not-classes.mjs";
 import { withoutComments } from "./without-comments.mjs";
 import { optimizeBlinkSelectors } from "./optimize-selectors.mjs";
+import { optimizeSurely } from "../../../scripts/tailwind-optimize.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -153,13 +154,14 @@ async function compilePrebuiltCss() {
     throw new Error("Compiled dist/prebuilt.css is missing `@layer utilities`.");
   }
 
-  const { code: minified } = optimize(rawCss, {
-    file: "prebuilt.css",
-    minify: true,
-  });
+  const { code: minified } = await optimizeSurely(
+    rawCss,
+    { file: "prebuilt.css", minify: true },
+    import.meta.url,
+  );
   const { code: selected } = optimizeBlinkSelectors(minified);
   // A declaration the same block repeats or always overrides later does nothing.
-  const { code } = dropDeadDeclarations(selected);
+  const { code } = dropUnreadTailwindVariables(dropDeadDeclarations(selected).code);
 
   const missing = missingKeyframes(code);
   if (missing.length > 0) {

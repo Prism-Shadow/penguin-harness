@@ -265,7 +265,9 @@ function springTiming(
  * opening) and redraws it once, when the width has settled (DESIGN.md §Motion: charts render
  * settled). Recharts would otherwise rebuild every axis tick on every frame of that motion. The
  * width counts as settled once it has not changed for one effects.fast; while it lags, the
- * overflow is clipped.
+ * overflow is clipped. As the sidebar folds, the box is given its final width at once
+ * (packages/web/src/web-app/fold-carry.ts, by `data-settled-width`) while the card around it grows
+ * or shrinks with the edge.
  *
  * The redraw is a cross-fade, never a fade through empty: a snapshot of the drawn chart (a clone of
  * its DOM) covers it while the chart redraws underneath at opacity 0, and once the new chart is
@@ -410,7 +412,7 @@ export function SettledWidth({ children }: { children: ReactNode }) {
   }, [width]);
 
   return (
-    <div ref={outer} className="relative w-full min-w-0">
+    <div ref={outer} data-settled-width className="relative w-full min-w-0">
       <div ref={inner} style={width === null ? undefined : { width }}>
         {children}
       </div>
@@ -452,6 +454,8 @@ export function SettledHeight({
       last = next;
       tween?.cancel();
       tween = undefined;
+      // The sidebar's fold carries the page from where it stood: a second motion would add to that.
+      if (el.closest("[data-page-folding]")) return;
       const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
       const t = springTiming("spatial-default");
       if (reduce || !t.duration || typeof el.animate !== "function") return;

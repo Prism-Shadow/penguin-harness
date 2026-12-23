@@ -33,6 +33,9 @@ class Fold {
   private before: Snapshot | null = null;
   private frame = 0;
   private task = 0;
+  /** What had the focus before the sidebar folded, and what has it since. */
+  private left: HTMLElement | null = null;
+  private kept: HTMLElement | null = null;
   /** Counts the turns, so what an earlier one still waits for is known to be over. */
   private turns = 0;
 
@@ -123,8 +126,43 @@ class Fold {
     this.before = null;
   }
 
+  /**
+   * The keyboard's focus is in a part that is about to be hidden. It goes on to the same control
+   * where the other state has it too (the foot's buttons). From the list, which only the open
+   * sidebar has, it waits on the row itself, if the rail keeps that, or on the rail's way back to a
+   * conversation, and returns once the sidebar is open.
+   */
+  private passFocus(): void {
+    const at = document.activeElement as HTMLElement | null;
+    const back = this.folded ? null : this.left;
+    const waited = at !== null && at === this.kept;
+    if (!this.folded) this.left = this.kept = null;
+    if (back !== null && waited) return back.focus({ preventScroll: true });
+    const [hides, shows] = this.folded ? ["open", "rail"] : ["rail", "open"];
+    const going = at?.closest(`.pk-sidebar-container [data-only="${hides}"]`);
+    if (!at || !going || !this.shell.contains(going)) return;
+    const others = [
+      ...this.shell.querySelectorAll<HTMLElement>(
+        `.pk-sidebar-container [data-only="${shows}"] button`,
+      ),
+    ];
+    const name = at.getAttribute("aria-label");
+    const row = at
+      .closest('[data-sidebar="menu-item"]')
+      ?.querySelector<HTMLElement>(".sidebar-row");
+    const next =
+      (row && !going.contains(row) ? row : undefined) ??
+      others.find((other) => name !== null && other.getAttribute("aria-label") === name) ??
+      others.find((other) => other.hasAttribute("data-active")) ??
+      others[0];
+    if (next === undefined) return;
+    if (this.folded) [this.left, this.kept] = [at, next];
+    next.focus({ preventScroll: true });
+  }
+
   /** Everything is where it belongs. */
   private rest(): void {
+    this.passFocus();
     this.shell.removeAttribute("data-folding");
     this.shell.removeAttribute("data-page-folding");
     for (const part of this.parts) part.cancel();

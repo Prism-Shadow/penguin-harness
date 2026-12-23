@@ -193,21 +193,29 @@ describe("the toolbar's dock toggles and the picker", () => {
 });
 
 describe("the terminal panel", () => {
-  it("lands where it is asked, else at its own default edge, and stays one tab", () => {
-    dock.openPanel("terminal", undefined, "bottom");
-    expect(dock.panelDock("terminal")).toBe("bottom");
-    dock.openPanel("workspace", "bottom");
-    dock.openPanel("terminal", undefined, "bottom"); // reopening shows it where it lives
-    expect(dock.dockTabs("bottom").map(dock.tabKey)).toEqual(["terminal", "workspace"]);
-    expect(dock.dockActiveKey("bottom")).toBe("terminal");
-    dock.openPanel("terminal", "right"); // a dock asking for it moves it there
+  it("lands where it is asked, else on the right, and stays one tab", () => {
+    dock.openPanel("terminal");
     expect(dock.panelDock("terminal")).toBe("right");
+    dock.openPanel("workspace", "right");
+    dock.openPanel("terminal"); // reopening shows it where it lives
+    expect(dock.dockTabs("right").map(dock.tabKey)).toEqual(["terminal", "workspace"]);
+    expect(dock.dockActiveKey("right")).toBe("terminal");
+    dock.openPanel("terminal", "bottom"); // a dock asking for it moves it there
+    expect(dock.panelDock("terminal")).toBe("bottom");
+  });
+
+  it("gives way to the edge a plugin names for its panel, until that has a tab", () => {
+    dock.openPanel("notes", undefined, "bottom");
+    expect(dock.panelDock("notes")).toBe("bottom");
+    dock.openPanel("notes", "right");
+    dock.openPanel("notes", undefined, "bottom");
+    expect(dock.panelDock("notes")).toBe("right");
   });
 
   it("keeps the shell it shows per conversation", () => {
     const a = `scope-shell-a-${scopeSeq}`;
     dock.setDockScope(a);
-    dock.openPanel("terminal", undefined, "bottom");
+    dock.openPanel("terminal");
     dock.setShownShell("t2");
     dock.setDockScope(`scope-shell-b-${scopeSeq}`);
     expect(dock.shownShell()).toBeNull();
@@ -349,7 +357,7 @@ describe("moving", () => {
 describe("the panel toggle (Ctrl+`)", () => {
   it("reports a missing tab so the caller opens the panel, then hides and restores", () => {
     expect(dock.togglePanelShown("terminal")).toBe(false);
-    dock.openPanel("terminal", undefined, "bottom");
+    dock.openPanel("terminal", "bottom");
     expect(dock.togglePanelShown("terminal")).toBe(true); // shown → hidden
     expect(dock.isDockVisible("bottom")).toBe(false);
     expect(dock.togglePanelShown("terminal")).toBe(true); // hidden → shown again

@@ -11,6 +11,13 @@ import type { PeakWindows } from "./peak-windows";
 import type { ProtocolClientType } from "./protocol-client-types";
 import type { Strings } from "./strings";
 
+/**
+ * A wait as its sentence says it: seconds up to two minutes, then minutes, then hours. What isn't a
+ * number reads as seconds: a countdown asks with `NaN` for the place of its seconds.
+ */
+const waitOf = (s: number): string =>
+  s >= 7200 ? `${Math.ceil(s / 3600)} h` : s >= 120 ? `${Math.ceil(s / 60)} min` : `${s} s`;
+
 export const en: Strings = {
   appName: "PenguinHarness",
 
@@ -5296,6 +5303,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     replyTable: "Table",
     /** Spoken (politely) when a reply finishes, and when a tool call waits for the person. */
     announceReplyDone: "Reply finished",
+    announceReplyCut: "Reply interrupted",
     announceApproval: (tool: string): string => `${tool} is waiting for approval`,
     /** Top-of-stream affordance while the previous history window is being fetched (scroll-up backfill). */
     loadingEarlier: "Loading earlier messages…",
@@ -5410,8 +5418,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /**
      * Abort banner (user interruptions, and the turn cap). The cause localizes from
      * `errorCode`; `errorMessage` (raw, untranslatable) rides verbatim. The turn cap's line is
-     * localized whole (its message only restates the cap in English). A legacy Trace without a
-     * code renders its English `reason` prose as-is.
+     * localized whole (its message only restates the cap in English). A code this build does not
+     * know (a newer writer's) is never shown raw: the marker keeps only `errorMessage`, bare when
+     * there is none. A legacy Trace without a code renders its English `reason` prose as-is.
      */
     aborted: (item?: { errorCode?: string; errorMessage?: string; reason?: string }) => {
       if (item?.errorCode === "max_turns") return "Stopped: reached the maximum turns per task";
@@ -5422,25 +5431,24 @@ Example: Optimize the current app's interface so complete beginners with no tech
             ? "stopped while waiting to retry"
             : item?.errorCode === "compaction_interrupted"
               ? "stopped during compaction"
-              : (item?.errorCode ?? item?.reason ?? "");
-      const text = cause ? `${cause}${item?.errorMessage ? `: ${item.errorMessage}` : ""}` : "";
+              : item?.errorCode === "server_shutdown"
+                ? "PenguinHarness was closed or restarted"
+                : item?.errorCode === undefined
+                  ? (item?.reason ?? "")
+                  : "";
+      // A code this build does not know drops out; its free-text detail still shows.
+      const text = cause
+        ? `${cause}${item?.errorMessage ? `: ${item.errorMessage}` : ""}`
+        : (item?.errorMessage ?? "");
       return `Interrupted${text ? `: ${text}` : ""}`;
     },
     requestRetry: {
-      waiting: (seconds: number, n: number, m: number) => `Attempt ${n}/${m} in ${seconds} s`,
-      sending: (n: number, m: number) => `Sending attempt ${n}/${m}`,
-      sent: (n: number, m: number) => `Attempt ${n}/${m} sent`,
-      retrying: (sentence: string, why: string) => `${sentence}. Last failure: ${why}`,
-      retried: (sentence: string, why: string) => `${sentence}. Last failure: ${why}`,
+      waiting: (what, seconds, n, asks) =>
+        `${what}. ${asks}Attempt ${n} starts in ${waitOf(seconds)}.`,
+      trying: (what, n) => `${what}. Attempt ${n} is running.`,
+      retried: (what, n) => `${what}. It was sent again, as attempt ${n}.`,
       titleRetrying: "Retrying",
       titleRetried: "Retried",
-      titleFailed: "Request failed",
-      failed: (attempts: number, why: string) =>
-        attempts > 2
-          ? `All ${attempts} requests failed: ${why}`
-          : attempts === 2
-            ? `Both requests failed: ${why}`
-            : `${why.charAt(0).toUpperCase()}${why.slice(1)}`,
       why: (cause: string, status: number | null) =>
         status === null ? cause : `${cause} (HTTP ${status})`,
       cause: (kind: string | undefined): string | null =>
@@ -5469,19 +5477,105 @@ Example: Optimize the current app's interface so complete beginners with no tech
                               : kind === "denied"
                                 ? "the provider will not serve this account or model: no balance, no permission, or no such model"
                                 : null,
-      unknownCause: "cause unknown",
       retryNow: "Retry now",
       stop: "Stop retrying",
     },
-    /** Run-ending LLM failure line (request_end status fatal): why in short when it is known; the provider's own words are in the failure details. */
-    llmErrorTitle: "Model request failed",
-    llmErrorUnknown: "The provider gave no reason. The full record is in Details.",
+    /** What a failed model request means to the person (see the zh dictionary). */
+    failure: {
+      provider: "the model provider",
+      model: "this model",
+      what: {
+        key: (p) => `${p} doesn’t accept this API key`,
+        credit: (p) => `The account at ${p} is out of credit`,
+        quota: (p) => `The account at ${p} has used up its quota`,
+        model: (p, m) => `${p} has no model called ${m}`,
+        permission: (_p, m) => `This API key isn’t allowed to use ${m}`,
+        turnedAway: (p) => `${p} doesn’t accept requests from here`,
+        busy: (p) => `Too many requests to ${p} right now`,
+        slow: (p) => `${p} took too long to answer`,
+        down: (p) => `${p} is having a problem`,
+        offline: (p) => `Can’t connect to ${p}`,
+        notRunning: (p) => `The connection to ${p} was refused`,
+        certificate: (p) => `The connection to ${p} can’t be trusted`,
+        webPage: (p) => `A web page answered instead of ${p}`,
+        proxy: (p) => `The proxy on the way to ${p} asks for a password`,
+        tooLong: (_p, m) => `This is more than ${m} can read at once`,
+        fastMode: (_p, m) => `${m} has no fast mode`,
+        image: (_p, m) => `${m} couldn’t read an image you sent`,
+        cutOff: () => "The answer was too long and got cut off",
+        garbled: (p) => `The answer from ${p} arrived incomplete`,
+        refused: (p) => `${p} refused this request`,
+        ours: () => "PenguinHarness couldn’t send this request",
+        unknown: () => "The request failed",
+      },
+      noSuchModel: (p) => `${p} doesn’t have this model`,
+      withStatus: (what, status) => `${what} (HTTP ${status})`,
+      todo: {
+        key: "Enter a key that works, then retry.",
+        credit: "Top up the account, or choose another model.",
+        quota: "Check its plan and payments there, or choose another model.",
+        model: "Choose another model to go on.",
+        permission: "Choose another model, or a key that is allowed to use it.",
+        turnedAway:
+          "It says that it doesn’t serve this country or region. Choose a model from another provider.",
+        busy: "Wait a moment, then retry.",
+        slow: "Retry, and if that doesn’t help, choose another model.",
+        down: "This usually passes. Retry in a few minutes, or choose another model.",
+        offline: "Check your internet connection, then retry.",
+        notRunning: "Make sure that the model’s server, or your proxy, is running, then retry.",
+        certificate:
+          "Its certificate wasn’t accepted. Check this computer’s date, and any proxy or security software, then retry.",
+        webPage: "Check your network and your proxy, then retry.",
+        proxy: "Put the user name and password into the proxy’s address, then retry.",
+        tooLong: "Choose a model that can read more, or start a new chat with a shorter message.",
+        fastMode: "Turn fast mode off in the model’s settings, then retry.",
+        image: "Choose a model that can read images.",
+        cutOff: "Retry, or ask for a shorter answer.",
+        garbled: "Retrying usually helps.",
+        refused: "Another model may accept it.",
+        ours: "This is a fault in PenguinHarness. Please report it.",
+        unknown: "Retry, and if that doesn’t help, choose another model.",
+      },
+      ownTodo: {
+        webPage: "Check the address in the model’s settings, then retry.",
+        refused: "Check the address in the model’s settings, or choose another model.",
+        garbled: "Retry. If it happens again, check the address in the model’s settings.",
+        offline: "Check your connection and the address in the model’s settings, then retry.",
+        notRunning: "Make sure that the model’s server is running and its address is right.",
+        certificate:
+          "Its certificate wasn’t accepted. Check the address in the model’s settings, and this computer’s date.",
+      },
+      lockedTodo: {
+        key: "Only the project’s owner can change the key. Choose another model to go on.",
+        account: "Choose another model to go on, or tell the project’s owner.",
+        settings:
+          "Only the project’s owner can change the model’s settings. Choose another model to go on.",
+        network: "Check your network, or ask an admin to check the proxy, then retry.",
+        proxy:
+          "Ask an admin to put the user name and password into the proxy’s address, then retry.",
+      },
+      itSays: (words) => `It says: “${words}”`,
+      switched: (m: string) => `${m} is chosen now. Retry to go on.`,
+      fix: {
+        key: "Change key",
+        model: "Choose another model",
+        settings: "Model settings",
+        network: "Proxy settings",
+        again: "Retry",
+        report: "Report issue",
+      },
+      fixAccount: (p: string) => `Open ${p}`,
+      said: (what: string, todo: string) => `${what}.${todo && ` ${todo}`}`,
+      asksToWait: (s) => `It asks to wait ${waitOf(s)}. `,
+      thenRetry: "Retry after that.",
+      tried: (n: number) => (n > 1 ? `Tried ${n} times. ` : ""),
+      sentAgain: "It was sent again.",
+    },
     failureReport: {
       open: "Details",
       title: "Request failure details",
-      lead: "Most of these failures come from the model provider or the network. If PenguinHarness is at fault, please file an issue on GitHub.",
       check:
-        "Key-shaped strings are taken out of the report; still check it for anything private before you send it.",
+        "The full record is below. Keys are taken out of it; still check it for anything private before you pass it on.",
     },
     /** "Retry" on the line a run ended on (the error banner, a reconnect line that gave up, or the stop marker): sends the unfinished turn's input again, with no new message. */
     retryRun: "Retry",
@@ -5805,6 +5899,19 @@ Example: Optimize the current app's interface so complete beginners with no tech
     modelSwitchTargetTitle: (model: string) =>
       `Sending opens a new conversation on ${model} that continues this one; this conversation stays as it is`,
     modelSwitchRemove: "Remove the model for the new conversation",
+    folderGone: {
+      before: {
+        missing: "The folder this chat works in, “",
+        locked: "There’s no permission to read the folder this chat works in, “",
+        unplugged: "The folder this chat works in, “",
+      },
+      after: {
+        missing: "”, no longer exists.",
+        locked: "”.",
+        unplugged: "”, is on a drive that isn’t connected.",
+      },
+      move: "New chat in another folder",
+    },
     modelSwitchBusyHint:
       "The new conversation waits for this turn to finish: it continues from this session's record",
     modelSwitchFrom: (prevModel?: string) =>
@@ -5923,6 +6030,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     toolParamContent: "Content",
     toolParamChange: "Change",
     workRunning: "Running",
+    awaitingAnswer: "Waiting for the answer",
     workThinking: "Thinking",
     workThought: "Thought",
     workDone: "Done",
@@ -6603,6 +6711,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
     nodeRunning: "running",
     nodeDone: "done",
     openAsSession: "Open as a full chat",
+    /** The sign that a subagent waits, where a press goes to its question. */
+    showWaiting: "Show the subagent's request",
+    /** The menu that names the subagents where the panel is too low for the call graph. */
+    chooseAgent: "Subagents",
     subagentGone: "This subagent's chat no longer exists and could not be revived",
   },
 
@@ -7770,8 +7882,22 @@ Example: Optimize the current app's interface so complete beginners with no tech
     copyFailed: "Could not copy; select the paths and copy them by hand",
     close: "OK",
   },
+  /** The banner while the page cannot reach the server it came from. */
+  serverAway: {
+    title: "Can’t reach PenguinHarness",
+    /** While the page itself asked for the restart (an update being installed). */
+    restarting: "PenguinHarness is restarting",
+    /** Behind the title's "?": the notice lies over the page, so it is one line high. */
+    trying: "It was closed, or the connection was lost. This page keeps trying.",
+    /** Once it has lasted: what the person can do. */
+    long: "If it doesn’t come back, start it again on the computer it runs on.",
+    longDesktop: "If it doesn’t come back, quit it and open it again.",
+    tryNow: "Try now",
+    tryingNow: "Trying…",
+  },
   errors: {
-    networkError: "Network error, please check your connection",
+    networkError: "Couldn’t reach PenguinHarness. Please try again",
+    noAnswer: "No answer came. Please try again in a moment",
     projectConfigUnreadable: (file: string, line: string) =>
       `This project's config file can't be read because of a syntax error on line ${line}: ${file}. Correct it, then try again.`,
     notTheServer: {
@@ -7786,6 +7912,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
       `Model ${modelId} has no API key yet — configure it on the Models page first`,
     noDefaultModel:
       "This project has no default model yet — set one under Default model settings on the Models page",
+    enterModelKey: { text: (modelId) => `Model ${modelId} has no API key yet`, label: "Enter key" },
+    modelsOwnerOnly:
+      "Only the project’s owner can change keys and model settings. Choose another model to go on.",
+    chooseDefaultModel: { text: "This project has no default model yet", label: "Choose a model" },
     /** Localized text for the common server error codes (server error messages are English-only); looked up by ApiError.code in apiErrorText, falling back to the raw message for unmapped codes. */
     byCode: {
       invalid_credentials: "Incorrect username or password.",
@@ -7875,7 +8005,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       not_a_dir: "That path is not a directory.",
       path_not_found: "That path does not exist.",
       reveal_failed: "Could not open the folder.",
-      workspace_missing: "This Session's Workspace no longer exists.",
+      workspace_missing: "The folder this chat works in no longer exists.",
+      workspace_locked: "There’s no permission to read the folder this chat works in.",
+      workspace_unplugged: "The folder this chat works in is on a drive that isn’t connected.",
       workspace_not_found: "That Workspace does not exist, or is not a directory.",
       session_not_found: "This Session no longer exists, or you do not have access.",
       session_forbidden: "You do not have access to this Session.",
