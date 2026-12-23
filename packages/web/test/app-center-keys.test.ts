@@ -31,7 +31,7 @@
  * Then every entry shows a key, but the submenu, and the key runs it.
  */
 import { act, createElement as h } from "react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import { Toaster } from "@prismshadow/penguin-kit";
 import type { AppCenterLayout, WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
@@ -203,6 +203,36 @@ it("puts an app hidden out of a group of two back into it", async () => {
   expect(focused()).toBe("f1");
 });
 
+it("puts an app back into its group of two when the server refuses to hide it", async () => {
+  await open(GROUPED);
+  await click(group());
+  server.refuseNext(500, "internal", "disk full");
+  await pressOn(card("beta"), "Delete");
+  await waitFor(() => shown().includes("Work"));
+  expect(shown()).toEqual(["alpha", "Work", "delta"]);
+  expect(says(en.appCenter.done.hidden("beta"))).toBe(false);
+  expect(focused()).toBe("f1");
+
+  // What is moved next is stored with the group.
+  await fromMenu(card("delta"), en.appCenter.menu.moveForward);
+  expect(shown()).toEqual(["alpha", "delta", "Work"]);
+  const [alpha, work, delta] = GROUPED.items;
+  expect(server.appCenterLayout()?.items.slice(0, 3)).toEqual([alpha, delta, work]);
+});
+
+it("keeps the group when a card is moved before the server refuses the hiding", async () => {
+  await open(GROUPED);
+  await click(group());
+  const slow = server.holdNext(null, /\/beta\/app-center$/);
+  await pressOn(card("beta"), "Delete");
+  await waitFor(() => !shown().includes("Work"));
+  await fromMenu(card("delta"), en.appCenter.menu.moveForward);
+  server.refuseNext(500, "internal", "disk full");
+  slow.release();
+  await waitFor(() => shown().includes("Work"));
+  expect(server.appCenterLayout()).toEqual(GROUPED);
+});
+
 it("brings back two apps hidden in a row, the last one first", async () => {
   await open();
   await pressOn(card("beta"), "Delete");
@@ -283,6 +313,30 @@ it("goes to the group's first app when it is ungrouped from its menu", async () 
   await fromMenu(group(), en.appCenter.menu.dissolve);
   expect(shown()).toEqual(["alpha", "beta", "gamma", "delta"]);
   expect(focused()).toBe("beta");
+});
+
+it("types the new name into the dialog that the group's menu opened, not into the page", async () => {
+  await open(GROUPED);
+  // jsdom moves nothing: here the menu fades out, and the dialog is there before it has.
+  let faded = () => {};
+  const fade = { finished: new Promise<void>((resolve) => (faded = resolve)) };
+  Element.prototype.getAnimations = function () {
+    return this.matches('[role="menu"][data-closed]') ? [fade as unknown as Animation] : [];
+  };
+  onTestFinished(() => void Reflect.deleteProperty(Element.prototype, "getAnimations"));
+  await openMenu(group());
+  await press("r");
+  const field = () => document.querySelector<HTMLInputElement>('[role="dialog"] input')!;
+  await waitForMotion(() => document.activeElement === field());
+  expect(document.querySelector('[role="menu"]')).not.toBeNull();
+  faded();
+  await waitForMotion(() => document.querySelector('[role="menu"]') === null);
+  await settle();
+  expect(document.activeElement).toBe(field());
+
+  await type(field(), "Desk");
+  await click(button(en.common.save));
+  expect(server.appCenterLayout()?.items[1]).toMatchObject({ name: "Desk" });
 });
 
 it("asks for the focused group's new name on F2", async () => {

@@ -669,10 +669,13 @@ export function AppCenterPage() {
               });
             // A machine's app is there until its machine has answered.
             const later = app.shortcut.machineId !== undefined;
-            if (!later) offer();
+            const withdraw = later ? null : offer();
             void stored.then(later ? offer : undefined, (err: unknown) => {
+              withdraw?.();
               toastApiError(err);
-              regroup();
+              if (!later) back(...cards);
+              // Only a move made meanwhile has stored an arrangement without its group.
+              if (latest.current.layout !== layout) regroup();
             });
           },
           openFolder: (folder) => setOpenFolderId(folder.id),
@@ -712,8 +715,8 @@ export function AppCenterPage() {
   }, [duplicateOwners, avatarSrc]);
 
   /** The tiles call the newest of these, and are not drawn again for a new one. */
-  const latest = useRef({ launch, setOpenFolderId, openFolderId });
-  latest.current = { launch, setOpenFolderId, openFolderId };
+  const latest = useRef({ launch, setOpenFolderId, openFolderId, layout });
+  latest.current = { launch, setOpenFolderId, openFolderId, layout };
   const openTile = useCallback((app: GridApp) => latest.current.launch(app), []);
   const expandFolder = useCallback((id: string, open: boolean) => {
     if (open) latest.current.setOpenFolderId(id);

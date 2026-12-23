@@ -181,7 +181,7 @@ export interface AppCenterData {
   saveLayout: (layout: AppCenterLayout | null) => void;
   /**
    * Hides an app, this server's at once and a machine's when it has answered. `stored` rejects when
-   * that is refused; `undo` shows the app again in its place.
+   * that is refused, with the app back in its place; `undo` shows it there again.
    */
   hide: (shortcut: LocatedShortcut) => { stored: Promise<void>; undo: () => Promise<void> };
 }
@@ -383,19 +383,26 @@ export function useAppCenter(
       const isIt = (other: AppCenterShortcut) =>
         other.agentId === agentId && other.workbenchId === workbenchId;
       const place = shown.current?.shortcuts.findIndex(isIt) ?? -1;
+      const put = (on: boolean) => {
+        if (machineId !== undefined || shown.current === null) return;
+        const shortcuts = shown.current.shortcuts.filter((other) => !isIt(other));
+        if (on) shortcuts.splice(place, 0, shortcut);
+        // As for an arrangement: a read already under way answers with the list from before.
+        asked.current++;
+        take({ ...shown.current, shortcuts });
+      };
       const show = async (on: boolean) => {
         if (projectId === null) return;
-        if (machineId === undefined && shown.current !== null) {
-          const shortcuts = shown.current.shortcuts.filter((other) => !isIt(other));
-          if (on) shortcuts.splice(place, 0, shortcut);
-          // As for an arrangement: a read already under way answers with the list from before.
-          asked.current++;
-          take({ ...shown.current, shortcuts });
-        }
+        put(on);
         try {
           await sent(
             api.setWorkbenchAppCenter(projectId, agentId, workbenchId, on, machineId ?? null),
           );
+        } catch (err) {
+          // At once, not with the next read: a move made before it would store the page's
+          // arrangement, in which the app's group is gone.
+          if (!on) put(true);
+          throw err;
         } finally {
           refreshMachine(machineId);
         }

@@ -78,6 +78,24 @@ describe("offerUndo", () => {
     expect((await press()).defaultPrevented).toBe(false);
   });
 
+  it("withdraws what did not happen, and leaves the one before it", async () => {
+    const [first, second] = [vi.fn(), vi.fn()];
+    await say("First.", first);
+    let withdraw = () => {};
+    await act(async () => void (withdraw = offerUndo("Second.", second)));
+    await act(async () => withdraw());
+    await settle();
+    expect(document.body.textContent).toContain("First.");
+    expect(document.body.textContent).not.toContain("Second.");
+    await press();
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).not.toHaveBeenCalled();
+    // Withdrawn once more, it takes nothing of a later offer away.
+    await say("Third.", vi.fn());
+    await act(async () => withdraw());
+    expect(document.body.textContent).toContain("Third.");
+  });
+
   it("ends them all with the line", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     const [first, second] = [vi.fn(), vi.fn()];

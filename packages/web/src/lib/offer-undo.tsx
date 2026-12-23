@@ -45,8 +45,13 @@ let offers: readonly Offer[] = [];
 /** Withdraws them all; null while there is none. */
 let withdraw: (() => void) | null = null;
 
-export function offerUndo(text: string, undo: () => void | Promise<unknown>): void {
-  show([...offers, { text, undo }]);
+/** Returns what withdraws the offer, for something that did not happen after all. */
+export function offerUndo(text: string, undo: () => void | Promise<unknown>): () => void {
+  const offer = { text, undo };
+  show([...offers, offer]);
+  return () => {
+    if (offers.includes(offer)) show(offers.filter((other) => other !== offer));
+  };
 }
 
 /** Puts up the line of the newest of `next`, or takes the line away with the last one. */
