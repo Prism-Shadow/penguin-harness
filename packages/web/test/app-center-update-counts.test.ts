@@ -157,6 +157,7 @@ it("carries the system apps' trails on the App Center's entry and their tiles, a
   );
   expect(words()).toBe(en.todo.countWaiting(2));
   expect(dotted(appCenterEntry("Folded"))).toBe(true);
+  expect(await hint(appCenterEntry("Folded"))).toBe(`${en.appCenter.title} · ${both}`);
   expect(document.querySelector("aside [data-update-dot]")).toBeNull();
   expect(appCenterEntry("Folded").getAttribute("aria-label")).toBe(
     `${en.appCenter.title} · ${both}`,
