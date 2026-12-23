@@ -48,7 +48,7 @@ import {
   backgroundSourceMark,
   sessionActivityLabel,
   sessionWorkLabel,
-  useLastingWait,
+  useLastingMark,
 } from "@prismshadow/penguin-web/internal";
 import type { RowActionItem, SessionActivity } from "@prismshadow/penguin-web/internal";
 
@@ -56,7 +56,7 @@ import type { SessionInfo } from "@prismshadow/penguin-server/api";
 
 import { CrossFade } from "./list-motion";
 import { ICON_BOX } from "./list-parts";
-import { rowGlyph, type RowGlyph } from "./row-glyph";
+import { glyphUrgency, rowGlyph, type RowGlyph } from "./row-glyph";
 
 /** What a mark says, for its tooltip and a screen reader. */
 export function glyphLabel(glyph: RowGlyph): string {
@@ -229,17 +229,18 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
     [pinned, rows.sessionEntries, s, acts],
   );
   const title = s.title ?? S.chat.defaultSessionTitle;
-  const goingOn = activity === "running" || activity === "compacting" || background > 0;
-  const waits = useLastingWait(s.pendingApprovalCount > 0, goingOn);
-  const glyph = rowGlyph({
-    approvals: waits ? Math.max(1, s.pendingApprovalCount) : 0,
-    activity,
-    scheduled: contributedMarks.scheduled,
-    relay: contributedMarks.relay,
-    background,
-    pinned,
-    source: backgroundSourceMark(s),
-  });
+  const glyph = useLastingMark(
+    rowGlyph({
+      approvals: s.pendingApprovalCount,
+      activity,
+      scheduled: contributedMarks.scheduled,
+      relay: contributedMarks.relay,
+      background,
+      pinned,
+      source: backgroundSourceMark(s),
+    }),
+    glyphUrgency,
+  );
   // The visible title first, then what the eye gets elsewhere: the Agent, and the mark's words.
   const name = [title, agentHint, glyph === null ? undefined : glyphLabel(glyph)]
     .filter(Boolean)

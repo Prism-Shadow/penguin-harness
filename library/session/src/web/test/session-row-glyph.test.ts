@@ -141,9 +141,19 @@ describe("the session row", () => {
       expect(box.getAttribute("data-glyph")).toBe("approvals");
       await show({ s: session(), background: 1 });
       expect(box.getAttribute("data-glyph")).toBe("approvals");
-      // Over with the answer: what came of it shows at once.
+      // Over with the answer: from the wait to what came of it.
       await show({ activity: "completedUnread" });
+      expect(box.getAttribute("data-glyph")).toBe("approvals");
+      await pass(500);
       expect(box.getAttribute("data-glyph")).toBe("unread");
+      // The message that waited starts as a run ends.
+      await show({ activity: "running" });
+      await show({ activity: "completedUnread" });
+      await pass(85);
+      expect(box.getAttribute("data-glyph")).toBe("running");
+      await show({ activity: "running" });
+      await pass(500);
+      expect(box.getAttribute("data-glyph")).toBe("running");
     } finally {
       vi.useRealTimers();
     }

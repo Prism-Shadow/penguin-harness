@@ -12,13 +12,15 @@
  * own way. The label is the mark's own accessible name in words, so a theme never makes the
  * mark the only carrier.
  */
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { HourglassIcon } from "lucide-react";
 import { Spinner } from "@prismshadow/penguin-kit";
-import { S, sessionActivityLabel, useLastingWait } from "@prismshadow/penguin-web/internal";
+import { S, sessionActivityLabel, useLastingMark } from "@prismshadow/penguin-web/internal";
 import type { SessionActivity } from "@prismshadow/penguin-web/internal";
 
 import { Presence, useSwapFade } from "./presence";
+
+const URGENCY = { over: 0, running: 1, waiting: 2 };
 
 export function RunStatus({
   activity,
@@ -30,17 +32,24 @@ export function RunStatus({
 }) {
   // It fades in when a run starts and out when it ends (DESIGN.md §Motion, presence), holding
   // its last state while it leaves.
-  const running = activity === "running";
-  const waits = useLastingWait(waiting, running);
+  const state = useLastingMark(
+    activity !== "running" ? "over" : waiting ? "waiting" : "running",
+    (s) => URGENCY[s],
+  );
+  const last = useRef(state);
+  useLayoutEffect(() => {
+    if (state !== "over") last.current = state;
+  });
+  const shown = state === "over" ? last.current : state;
   return (
     <Presence
-      show={running}
+      show={state !== "over"}
       height={false}
       inline
-      data-state={waits ? "waiting" : "running"}
+      data-state={shown}
       className="ui-run flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"
     >
-      {running && <RunParts waiting={waits} />}
+      {state !== "over" && <RunParts waiting={state === "waiting"} />}
     </Presence>
   );
 }
