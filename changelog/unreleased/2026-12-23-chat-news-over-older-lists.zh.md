@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `web`
+- **PR:** [#2391](https://github.com/Prism-Shadow/penguin-harness/pull/2391)
 
 [English](2026-12-23-chat-news-over-older-lists.md)
 
