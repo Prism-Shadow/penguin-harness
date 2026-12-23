@@ -10,11 +10,13 @@
  * - The mark stays on screen on hover (its tooltip says what it means); the "more" button stands
  *   in a box of its own before it, kept empty from `md` up, so the title never moves. On a phone a
  *   row with no mark keeps no box for one.
+ * - A mark stays while what it says goes on: several approvals answered one after the other are one
+ *   wait, drawn once, and a count that changes redraws nothing.
  * - The row's accessible name starts with its title, then the Agent and the mark's words.
  */
-import { createElement as h } from "react";
+import { act, createElement as h } from "react";
 import { TerminalIcon } from "kubai-icons-react/line";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import { SidebarProvider, SidebarMenu } from "@prismshadow/penguin-kit";
 import { MainRowExtensions } from "@prismshadow/penguin-library-session/web/session-list/main-sidebar-fragments";
@@ -35,14 +37,17 @@ const session = (over: Partial<SessionInfo> = {}): SessionInfo =>
 
 const noop = () => {};
 
-async function renderRow(props: {
+interface RowState {
   active?: boolean;
   agentHint?: string;
   activity?: "running" | "completedUnread" | null;
+  background?: number;
   pinned?: boolean;
   s?: SessionInfo;
-}) {
-  await mount(
+}
+
+async function rowWith(first: RowState) {
+  const list = (props: RowState) =>
     h(
       SidebarProvider,
       null,
@@ -56,7 +61,7 @@ async function renderRow(props: {
             s: props.s ?? session(),
             active: props.active ?? false,
             activity: props.activity ?? null,
-            background: 0,
+            background: props.background ?? 0,
             pinned: props.pinned ?? false,
             ...(props.agentHint !== undefined ? { agentHint: props.agentHint } : {}),
             onOpen: noop,
@@ -64,10 +69,14 @@ async function renderRow(props: {
           }),
         ),
       ),
-    ),
-  );
-  return document.querySelector<HTMLElement>('[data-testid="session-row"]')!;
+    );
+  const view = await mount(list(first));
+  return {
+    row: document.querySelector<HTMLElement>('[data-testid="session-row"]')!,
+    show: (next: RowState) => view.rerender(list(next)),
+  };
 }
+const renderRow = async (props: RowState) => (await rowWith(props)).row;
 
 const classesOf = (el: Element | null) => (el?.getAttribute("class") ?? "").split(/\s+/);
 
@@ -101,6 +110,55 @@ describe("the session row", () => {
     expect(row.querySelector('[data-row-part="glyph"]')!.getAttribute("data-glyph")).toBe(
       "approvals",
     );
+  });
+
+  it("keeps the hourglass while one question after another is answered", async () => {
+    vi.useFakeTimers();
+    try {
+      const pass = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
+      const asked = { activity: "running", s: session({ pendingApprovalCount: 1 }) } as const;
+      const answered = { activity: "running", s: session() } as const;
+      const { row, show } = await rowWith(asked);
+      const box = row.querySelector('[data-row-part="glyph"]')!;
+      const drawn = box.querySelector("svg");
+      for (let i = 0; i < 3; i++) {
+        await show(answered);
+        expect(box.getAttribute("data-glyph")).toBe("approvals");
+        // An allowed command runs before the next question.
+        await pass(600);
+        expect(box.getAttribute("data-glyph")).toBe("approvals");
+        await show(asked);
+        await pass(500);
+      }
+      // Several at once: the count goes down, and the drawing stays.
+      await show({ ...asked, s: session({ pendingApprovalCount: 2 }) });
+      expect(box.querySelectorAll("svg")).toHaveLength(1);
+      expect(box.querySelector("svg")).toBe(drawn);
+
+      await show(answered);
+      await pass(1000);
+      expect(box.getAttribute("data-glyph")).toBe("running");
+      // Asked while a command goes on in the background, the run itself over.
+      await show({ s: session({ pendingApprovalCount: 1 }), background: 1 });
+      expect(box.getAttribute("data-glyph")).toBe("approvals");
+      await show({ s: session(), background: 1 });
+      expect(box.getAttribute("data-glyph")).toBe("approvals");
+      // Over with the answer: from the wait to what came of it.
+      await show({ activity: "completedUnread" });
+      expect(box.getAttribute("data-glyph")).toBe("approvals");
+      await pass(500);
+      expect(box.getAttribute("data-glyph")).toBe("unread");
+      // The message that waited starts as a run ends.
+      await show({ activity: "running" });
+      await show({ activity: "completedUnread" });
+      await pass(85);
+      expect(box.getAttribute("data-glyph")).toBe("running");
+      await show({ activity: "running" });
+      await pass(500);
+      expect(box.getAttribute("data-glyph")).toBe("running");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps a mark on screen on hover, with the more button in a box of its own before it", async () => {

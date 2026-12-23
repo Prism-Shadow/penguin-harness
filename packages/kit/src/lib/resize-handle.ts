@@ -9,8 +9,8 @@ interface Options {
   // The element around the handle that carries the size in `property`, and `data-resizing` during a
   // drag; and the one in it laid out at that size, also while the box itself is still opening.
   root: string
-  // The part of it that carries the size instead while it is dragged. The property is inherited, so
-  // each move restyles all there is under the element that has it.
+  // The parts of it that carry the size instead while it is dragged. The property is inherited, so
+  // each move restyles all there is under an element that has it.
   moving?: string
   property: string
   settled: string
@@ -55,8 +55,8 @@ export function useResizeHandle(options: Options) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [shown, axis])
 
-  const show = (px: number, on = root()) => {
-    on?.style.setProperty(property, `${px}px`)
+  const show = (px: number, on = [root()]) => {
+    for (const el of on) el?.style.setProperty(property, `${px}px`)
     ref.current?.setAttribute("aria-valuenow", String(px))
     change(px)
   }
@@ -74,8 +74,8 @@ export function useResizeHandle(options: Options) {
   const drag = (event: React.PointerEvent, drawn: number, at: (e: PointerEvent) => number) => {
     const handle = ref.current
     const box = root()
-    const moving = options.moving ? handle?.closest<HTMLElement>(options.moving) : box
-    if (!handle || !box || !moving) return
+    if (!handle || !box) return
+    const moving = options.moving ? [...box.querySelectorAll<HTMLElement>(options.moving)] : [box]
     end.current?.()
     event.preventDefault()
     // The handle reaches over the scrollbar beside it. The browser gives it a point up to a px before
@@ -89,7 +89,10 @@ export function useResizeHandle(options: Options) {
     // At rest a box may be drawn a pixel off its size (a part of a pixel, a margin around it).
     const start = size !== null && Math.abs(size - drawn) <= 1 ? size : drawn
     const grab = start - at(event.nativeEvent)
-    const before = { size: moving.style.getPropertyValue(property), value: handle.getAttribute("aria-valuenow") }
+    const before = {
+      sizes: moving.map((el) => el.style.getPropertyValue(property)),
+      value: handle.getAttribute("aria-valuenow"),
+    }
     // A web page in a frame may run in a process of its own. Once the pointer is over it the page
     // hears it, whoever holds the capture, and the drag neither moves nor ends. So this sheet lies
     // over everything until the drag is over.
@@ -126,7 +129,8 @@ export function useResizeHandle(options: Options) {
       handle.removeEventListener("lostpointercapture", stop)
       window.removeEventListener("keydown", escape, true)
       if (last !== start) box.style.setProperty(property, `${last}px`)
-      if (last === start || moving !== box) moving.style.setProperty(property, before.size)
+      if (last === start || options.moving)
+        moving.forEach((el, i) => el.style.setProperty(property, before.sizes[i]!))
       if (last !== start) {
         setSize(last)
         change(last, true)
@@ -157,7 +161,7 @@ export function useResizeHandle(options: Options) {
     handle.setPointerCapture(event.pointerId)
     document.body.append(sheet)
     // From here the property is what is drawn, also where a box that is opening has got to.
-    moving.style.setProperty(property, `${start}px`)
+    for (const el of moving) el.style.setProperty(property, `${start}px`)
     box.setAttribute("data-resizing", "")
     handle.addEventListener("pointermove", move)
     handle.addEventListener("pointerup", stop)

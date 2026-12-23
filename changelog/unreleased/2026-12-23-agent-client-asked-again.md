@@ -1,0 +1,9 @@
+# The AMSP client answers a call that is asked about again
+
+- **Date:** 2026-12-23
+- **Type:** fix
+- **Scope:** `amsp`, `docs`
+
+[中文版](2026-12-23-agent-client-asked-again.zh.md)
+
+The server asks about an allowed call again when one of its paths has come to lead outside the workspace. `AgentClient` answered each call once and left the second question alone, so the run waited until somebody answered it elsewhere. The client now hands every question to `onApproval`.
