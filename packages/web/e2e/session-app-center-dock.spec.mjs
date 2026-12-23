@@ -239,10 +239,16 @@ for (const lang of ["en", "zh"]) {
     });
     await actions.focus();
     await page.keyboard.press("Enter");
+    const more = page.getByRole("dialog", { name: lang === "en" ? "More actions" : "更多操作" });
     await expect(
-      page.getByRole("menuitem", { name: lang === "en" ? "New group" : "新建分组", exact: true }),
+      more.getByRole("button", { name: lang === "en" ? "New group" : "新建分组", exact: true }),
     ).toBeVisible();
+    const starts = await more
+      .getByRole("button")
+      .evaluateAll((rows) => rows.map((row) => row.firstElementChild.getBoundingClientRect().left));
+    expect(new Set(starts.map(Math.round)).size, "the menu's rows start at one line").toBe(1);
     await page.keyboard.press("Escape");
+    await expect(more).toHaveCount(0);
     const add = chat.getByTestId("dock-add").filter({ visible: true }).first();
     await add.click();
     const rows = page.getByRole("menu").locator('[data-testid^="dock-add-"]');
