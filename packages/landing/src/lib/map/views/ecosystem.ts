@@ -230,7 +230,7 @@ export const ecosystem: ViewData = {
     ...ANATOMY,
     ...landscape(nodes).flatMap(({ place, categories }) => [
       place,
-      ...categories.flatMap(({ holds }) => holds),
+      ...categories.flatMap(({ holds }) => holds).filter((id) => nodes.has(id)),
     ]),
     "extensions/more-plugins",
     "repositories/others",

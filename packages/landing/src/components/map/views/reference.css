@@ -24,7 +24,7 @@
   vertical-align: top;
 }
 .mv-table thead th {
-  background: var(--map-land-keep);
+  background: var(--map-tile);
   color: var(--map-muted);
   font-size: 0.8125rem;
   font-weight: 600;
@@ -36,7 +36,7 @@
   width: 31%;
 }
 .mv-table-group th {
-  background: var(--map-land-carry);
+  background: var(--map-tile);
   font-weight: 600;
 }
 .mv-table tbody th button {
@@ -49,7 +49,7 @@
   text-decoration: underline;
 }
 .mv-table tr[data-state="on"] {
-  background: var(--map-lit-land);
+  background: color-mix(in srgb, var(--map-lit) 12%, var(--map-land));
 }
 .mv-values li {
   display: flex;
@@ -82,11 +82,13 @@
   flex-wrap: wrap;
   gap: 0 0.75rem;
 }
+/* The rows beside it do not fade, so it does not either. */
 .mv-ref .mv-box.mv-rule {
+  opacity: 1;
   justify-content: flex-start;
   margin-bottom: 0.625rem;
   border: 1px solid var(--map-line);
-  background: var(--map-land-keep);
+  background: var(--map-tile);
   color: var(--map-ink);
   text-align: left;
 }

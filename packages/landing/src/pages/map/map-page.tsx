@@ -144,7 +144,9 @@ export function MapPage() {
   useEffect(() => {
     shown.planned = planned;
   }, [planned]);
-  const later = [...drawn].some((id) => nodes.get(id)?.status === "planned");
+  const later =
+    [...drawn].some((id) => nodes.get(id)?.status === "planned") ||
+    Object.values(open?.data.items ?? {}).some((one) => one.planned);
 
   // ---- where a place opens -----------------------------------------------------------------
   const goTo = useCallback((to: Partial<Address>) => void navigate(writeAddress(to)), [navigate]);
@@ -294,7 +296,7 @@ export function MapPage() {
                 selected={selected}
                 onSelect={onSelect}
                 // A planned place that is chosen shows, whatever the box says.
-                planned={planned || node?.status === "planned"}
+                planned={planned || node?.status === "planned" || item?.planned === true}
                 marks={marks}
               />
             )}

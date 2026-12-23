@@ -30,6 +30,7 @@ export interface Run {
   files: string[];
   on: string;
   columns: number;
+  /** In the order they are read: down a phone, and with the Tab key. */
   cards: JobCard[];
   needs: [from: string, to: string][];
   planned?: boolean;
@@ -66,10 +67,10 @@ export const RUNS: Run[] = [
       card(1, 1, "release:change"),
       card(2, 1, "release:ci"),
       card(3, 1, "release:merge"),
+      card(4, 2, "rules/release/site", "rules/release/nightly"),
       card(4, 1, "rules/release/prepare"),
       card(5, 1, "rules/release/rehearse"),
       card(6, 1, "rules/release/tag"),
-      card(4, 2, "rules/release/site", "rules/release/nightly"),
     ],
     needs: [
       ["release:change", "release:ci"],
@@ -88,12 +89,12 @@ export const RUNS: Run[] = [
     columns: 5,
     cards: [
       card(1, 1, "rules/release/validate"),
+      card(1, 2, "release:native"),
       card(2, 1, "rules/release/desktop"),
       card(3, 1, "rules/release/page"),
+      card(3, 2, "rules/release/npm"),
       card(4, 1, "rules/release/mirror", "rules/release/docker"),
       card(5, 1, "release:update", "engine/update"),
-      card(1, 2, "release:native"),
-      card(3, 2, "rules/release/npm"),
     ],
     needs: [
       ["rules/release/validate", "rules/release/desktop"],
@@ -207,6 +208,7 @@ const ITEMS: ViewData["items"] = {
     places: ["rules/defaults/updates", "engine/update", "entrances/cli/update"],
   },
   "rc-tag": {
+    planned: true,
     title: t("候选标签", "Candidate tag"),
     line: t(
       "人：在发布分支上打 -rc.1、-rc.2 这样的标签。",
@@ -219,12 +221,14 @@ const ITEMS: ViewData["items"] = {
     places: ["rules/release/prepare", "rules/release/tag"],
   },
   "rc-builds": {
+    planned: true,
     title: t("同样的测试与构建", "The same tests and builds"),
     line: t("自动：和正式发布走同一条流水线。", "Automatic: the pipeline a release goes through."),
     code: [at(RELEASE_YML, "同一个文件", "The same file")],
     places: ["rules/release/validate", "rules/release/desktop"],
   },
   "rc-page": {
+    planned: true,
     title: t("预发布页", "Pre-release page"),
     line: t("安装包放在 GitHub，标明是预发布。", "Installers on GitHub, marked as a pre-release."),
     more: t(
@@ -234,11 +238,13 @@ const ITEMS: ViewData["items"] = {
     places: ["rules/release/page"],
   },
   "rc-npm": {
+    planned: true,
     title: t("npm 的 rc 标签", "npm, under rc"),
     line: t("要指明 rc 才会装到它。", "Installed only by someone who asks for rc."),
     places: ["rules/release/npm"],
   },
   "rc-test": {
+    planned: true,
     title: t("试用", "Testers try it"),
     line: t(
       "人：装上候选版，确认没问题再正式发布。",
