@@ -15,6 +15,6 @@ While a model request is being retried, its card says "Retrying" from the first 
 - One layer retries. The provider's SDK sent each failed attempt up to twice more on its own (Gemini's four times), so six attempts could be 18 requests or 30; the count is now the number of requests.
 - A provider that says when to come back (`Retry-After`) is not asked sooner, and the sentence says that it asks to wait and for how long. If it asks for more than ten minutes, the run ends at once and says so. A page opened during the wait counts what is left of it.
 - "Retried" stays only as the record of a request that went through again, without a spinner.
-- The card keeps its height from one attempt to the next.
+- The card keeps the height of its longest sentence so far, so the next attempt doesn't move the text around it. A long wait is counted in minutes.
 - The countdown no longer replaces the attempt's number when both read the same.
 - The most attempts a request may get is no longer given as "of 10": when nothing at all comes back, the app gives up after six.
