@@ -33,8 +33,9 @@
  *   they come soon, they are there from the first frame and no text moves. When they are slower than
  *   the conversation waits, the text under them stays, and they are there at once on the return.
  * - What is typed without a pause after New chat, or after a conversation was chosen in the search or
- *   clicked in the list, is in that one's box, every letter in order, and an Enter after it sends it there, once. A word
- *   being composed on the way is committed whole. The conversation that was left gets nothing.
+ *   clicked in the list, is in that one's box, every letter in order, and an Enter after it sends it
+ *   there, once. A word being composed on the way is committed whole. The conversation that was left
+ *   gets nothing.
  * - Opening the find bar in the middle of a long conversation and closing it again mounts every row
  *   and then the ones on screen: the reader stays at the rows they were reading on every frame.
  */

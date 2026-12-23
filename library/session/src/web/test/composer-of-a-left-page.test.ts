@@ -57,7 +57,7 @@ it("sends nothing from a page that was left, and keeps the words", async () => {
     initialText: "for the other one",
     onSend,
     onStop: async () => {},
-  } as ComponentProps<typeof ChatInput>;
+  } as unknown as ComponentProps<typeof ChatInput>;
   const page: OpenPage = { id: "chat:here", kind: "session", title: "Here", path: "/chat/here" };
   const input = h(PageIdentity.Provider, { value: page }, h(ChatInput, props));
   const app = h(SignedIn, null, h(LocaleProvider, null, input));
