@@ -55,7 +55,7 @@ export function AudioTile({
   const [broken, setBroken] = useState(false);
   const underWay = playing || at > 0;
   const line = broken
-    ? [size, S.chat.audioUnplayable]
+    ? [S.chat.audioUnplayable]
     : underWay && length !== null
       ? [`${clock(at)} / ${clock(length)}`]
       : [length === null ? undefined : clock(length), size];
