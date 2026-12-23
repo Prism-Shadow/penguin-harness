@@ -205,10 +205,9 @@
  * `ui-scrim` (2026-09-30) is the backdrop a dialog, drawer or sheet dims the page with: the host
  * paints its dim from `--ui-overlay-backdrop` and carries the hook, whether the scrim is a
  * sibling behind the panel or the full-viewport overlay the panel sits in. All three themes leave
- * the dim as it is — the page behind a dialog is dimmed, never blurred: Frost keeps its frost for
- * the chrome (the navigation column, the plugin tiles) and the layers floating over content, and
- * its dialogs are opaque. The hook stays the door a theme would take to treat the backdrop. It
- * moves only with the host's fade, so reduced motion needs nothing from it.
+ * the dim as it is — the page behind a dialog is dimmed, never blurred. The hook stays the door a
+ * theme would take to colour the backdrop. It moves only with the host's fade, so reduced motion
+ * needs nothing from it.
  *
  * `ui-stream` (2026-09-30) is how a theme shows text arriving. The host is `StreamText`, the one
  * body every streaming text renders through (2026-10-03): the assistant reply (`AssistantText`

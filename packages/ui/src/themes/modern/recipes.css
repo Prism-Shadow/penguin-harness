@@ -17,8 +17,9 @@
  */
 
 /* A layer over the page: menus, popovers, tooltips and the floating composer. Solid, for nothing
-   blurs what is behind it: a pack's translucent `--ui-glass-bg` is not read, or the words under a
-   menu would stand among its rows. Not on cards or the login card; the navigation column's fill is
+   blurs what is behind it, and the words under a menu would stand among its rows; the server makes
+   an installed pack's overlay solid as it serves it (theme-pack's solid.ts). Not on cards or the
+   login card; the navigation column's fill is
    the shell's (below), a plugin tile's its own anatomy (`data-glass="tile"`, below). Elevation
    stays the host's own shadow token; the edge is a hairline, barely there. */
 :root[data-theme-base="modern"] .ui-glass {
@@ -99,9 +100,7 @@
 }
 
 /* The scrim — the dimmed layer behind a dialog, drawer or sheet — is the host's dim
-   (--ui-overlay-backdrop) alone: the page behind a dialog is dimmed, never frosted. Frost's
-   frost is for the chrome a reader works in (the navigation column, the plugin tiles) and the
-   small layers floating over content, and the dialog itself is opaque. No recipe. */
+   (--ui-overlay-backdrop) alone: the page behind a dialog is dimmed, never blurred. No recipe. */
 
 /* Group label, in sentence case on the h6 rung (theme.css), in the muted ink. */
 :root[data-theme-base="modern"] .ui-eyebrow {
@@ -447,10 +446,9 @@
    the dot is its `::before`, which a button draws too). The dot sits out of the flow,
    absolutely at the row's inset with the host padded to make room, because a host lays its
    body and actions out as a flex row — a dot in the flow would be a third item and push the
-   body to the middle. A toast that also carries `ui-glass` frosts like every other floating
-   layer. On a custom background a notice in the page is a card like any other there: the
-   panel's light glass (wallpaper.css), shadow and dot kept, never a tinted slab; a toast, or
-   a notice in a dialog, keeps the overlay. */
+   body to the middle. On a custom background a notice in the page is a card like any other
+   there: the panel's light wash (wallpaper.css), shadow and dot kept, never a tinted slab; a
+   toast, or a notice in a dialog, keeps the overlay. */
 :root[data-theme-base="modern"] .ui-notice {
   position: relative;
   padding-inline-start: calc(var(--ui-row-px) + 1.125em);
