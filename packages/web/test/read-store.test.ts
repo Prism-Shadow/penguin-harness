@@ -27,7 +27,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Activity, createElement as h } from "react";
 import { ApiError } from "../src/api/client";
-import { createReadStore, readKey, useRead, type ReadState } from "../src/lib/read-store";
+import { createReadStore, readKey, useRead } from "../src/lib/read-store";
 import type { ReadState, ReadStorage, ReadStore } from "../src/lib/read-store";
 import { mount, run, settle, unmountAll } from "./helpers/dom";
 import { blockedStorage, memoryStorage } from "./helpers/storage";
