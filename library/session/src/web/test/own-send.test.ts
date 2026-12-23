@@ -119,7 +119,7 @@ beforeEach(async () => {
       if (el === this) break;
       at += heightOf(el);
     }
-    return { top: at, bottom: at + heightOf(this) } as DOMRect;
+    return { top: at, bottom: at + heightOf(this), height: heightOf(this) } as DOMRect;
   });
   view = await mount(stream(HISTORY));
   Object.defineProperties(scroller.current!, {
