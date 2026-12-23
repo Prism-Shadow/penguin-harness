@@ -21,9 +21,10 @@
  *   A page that never reports (an older server's) is not held to a choice another page saved:
  *   shortly after it loads the shell goes back to the system's appearance, and starts in it the
  *   next time.
- * - The traffic lights: the page's top row is as tall as its theme pack and text size make it, so
- *   the page says where the row's centre is (`placeButtons`) and the lights are moved there. The
- *   shell keeps the place, and the next window is built with it (window-appearance.ts).
+ * - The traffic lights: the page's top row is as tall as its theme pack, text size and zoom make
+ *   it, so the page says where the row's centre is (`placeButtons`, in the window's points:
+ *   window-zoom.ts) and the lights are moved there. The shell keeps the place, and the next window
+ *   is built with it (window-appearance.ts).
  *
  * Only a page of the app's own windows may drive it, each its own window, as with the window
  * controls (window-controls.ts). The appearance is the app's: any of them may report it, so it
@@ -124,8 +125,11 @@ export interface WindowMaterialPage {
   loaded(): void;
 }
 
-/** The tallest top row the lights follow; a centre past it is a page's mistake, not a row. */
-const MAX_ROW_CENTER = 200;
+/**
+ * The tallest top row the lights follow; a centre past it is a page's mistake, not a row: 200 of
+ * the page's pixels, at five times their size, the most the View menu zooms to.
+ */
+const MAX_ROW_CENTER = 1000;
 
 /** The top row's centre as reported or stored, or null when it is not one. */
 export function rowCenterValue(value: unknown): number | null {

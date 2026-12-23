@@ -196,12 +196,12 @@
   --ui-glass-line: var(--ui-line);
 
   /* ---- Shell: the window chrome (title bar and sidebar, one plane) a grey step under the white
-     canvas, as dark as the muted ink allows on it (4.5:1); the sidebar clear over it, one rule
+     canvas, dark enough for the sidebar's current row to light up on it; the sidebar clear over it, one rule
      between the columns, no inset, no corner, no shadow. Dark sets its own field. ---- */
-  --ui-shell-field: #f7f8f9;
+  --ui-shell-field: #dfe2e6;
   --ui-shell-nav-bg: transparent;
   --ui-shell-nav-vibrant: none;
-  --ui-shell-fg-muted-vibrant: var(--ui-fg-muted);
+  --ui-shell-fg-muted-vibrant: color-mix(in srgb, var(--ui-fg-muted) 80%, var(--ui-fg));
   --ui-shell-main-bg: var(--ui-canvas);
   --ui-shell-line: var(--ui-line);
   --ui-shell-gap: 0px;
@@ -391,10 +391,10 @@
   --ui-icon-tint-violet: oklch(54.1% 0.281 293.009); /* violet-600 */
   --ui-icon-tint-pink: oklch(59.2% 0.249 0.584); /* pink-600 */
   --ui-icon-tint-red: oklch(57.7% 0.245 27.325); /* red-600 */
-  --ui-icon-tint-orange: oklch(64.6% 0.222 41.116); /* orange-600 */
+  --ui-icon-tint-orange: oklch(55.3% 0.195 38.402); /* orange-700 */
   --ui-icon-tint-amber: oklch(55.5% 0.163 48.998); /* amber-700 */
   --ui-icon-tint-green: oklch(52.7% 0.154 150.069); /* green-700 */
-  --ui-icon-tint-teal: oklch(60% 0.118 184.704); /* teal-600 */
+  --ui-icon-tint-teal: oklch(51.1% 0.096 186.391); /* teal-700 */
   --ui-icon-tint-slate: oklch(55.4% 0.046 257.417); /* slate-500 */
 
   /* App tiles: the shadow an app icon casts (its colours are its own): on a hairline. */

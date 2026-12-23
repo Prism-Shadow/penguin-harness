@@ -475,9 +475,10 @@
   --radius: 0.625rem;
 
   /* Planes, light (Fluent 2 layering): the window chrome (title bar and sidebar, the base layer)
-     is grey96; the main pane sheet (the content layer), cards and every floating surface are
-     white, told apart by shadow. A recessed area (a code well) is grey96 again. */
-  --chrome: oklch(0.97 0 0);
+     is a step darker than any fill on the page, so that the sidebar's current row can light up on
+     it; the main pane sheet (the content layer), cards and every floating surface are white, told
+     apart by shadow. A recessed area (a code well) is grey96. */
+  --chrome: oklch(0.935 0 0);
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -557,8 +558,12 @@
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: var(--accent);
+  /* The current row's light: white in some strength, so it is lighter than any ground (a pack's,
+     the window's material, a picture). Hover and pressed are parts of it (style-penguin.css). */
+  --sidebar-accent: oklch(1 0 0 / 0.9);
   --sidebar-accent-foreground: var(--accent-foreground);
+  /* Secondary text on the sidebar's ground, 4.5:1 there. */
+  --sidebar-muted-foreground: color-mix(in oklab, var(--muted-foreground) 85%, var(--foreground));
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
 
@@ -654,7 +659,8 @@
   --chart-5: oklch(0.4 0.1 248);
 
   --sidebar: var(--chrome);
-  --sidebar-accent: var(--accent);
+  --sidebar-accent: oklch(1 0 0 / 0.14);
+  --sidebar-muted-foreground: color-mix(in oklab, var(--muted-foreground) 85%, var(--foreground));
   --sidebar-accent-foreground: var(--accent-foreground);
 
   --surface: oklch(0.191 0 0);

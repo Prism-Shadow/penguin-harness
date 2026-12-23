@@ -1673,9 +1673,7 @@ export const zh = {
     empty: "此 Agent 没有可打开的工作台。",
   },
   sidebarApps: {
-    search: "搜索应用",
     sort: "应用排序",
-    noMatches: "没有匹配的应用",
     order: { default: "页面顺序", name: "按名称", recent: "最近使用" },
     title: "应用",
     /** The group header's action: the Agent's Workbenches sub-page. */
