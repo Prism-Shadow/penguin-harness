@@ -643,6 +643,10 @@ export const zh = {
     },
     /** Suffix shown after `status.exited`; `code` is the shell's numeric exit code. */
     exitedWithCode: (code: string): string => `退出码 ${code}`,
+    linkDown: "重连中，输入的内容会保留",
+    /** The last line of a shell that ended while its conversation was off screen. */
+    endedAway: (how: string): string => `此终端在你离开期间已结束（${how}）`,
+    endedBySignal: (signal: string): string => `信号 ${signal}`,
     /**
      * The touch key bar (terminal-keybar.tsx), shown only under `(pointer: coarse)`: the
      * keys a phone's soft keyboard has none of. Cap faces are the key names themselves
@@ -1674,9 +1678,7 @@ export const zh = {
     empty: "此 Agent 没有可打开的工作台。",
   },
   sidebarApps: {
-    search: "搜索应用",
     sort: "应用排序",
-    noMatches: "没有匹配的应用",
     order: { default: "页面顺序", name: "按名称", recent: "最近使用" },
     title: "应用",
     /** The group header's action: the Agent's Workbenches sub-page. */
