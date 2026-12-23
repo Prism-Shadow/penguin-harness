@@ -374,14 +374,26 @@ export interface Arrow {
   label?: Text;
   tone?: Tone;
   dashed?: boolean;
-  /** Where it leaves and arrives; without them, on the sides that face each other. */
+  /** Another pattern than the usual dashes, as in SVG. */
+  dash?: string;
+  /** A head at each end. */
+  both?: boolean;
+  /** Straight across, or straight down: both ends at the middle of this one of its boxes. */
+  level?: "from" | "to";
+  /** Where it leaves and arrives; without them, on the sides that face each other. On one and the
+   * same side, the line goes around, `around` px outside both boxes. */
   leave?: Side;
   arrive?: Side;
+  around?: number;
   /** How far along that side, 0 to 1; the middle by default. */
   leaveAt?: number;
   arriveAt?: number;
-  /** Groups lines, for a view that picks out one flow; `data-flow` on the line. */
+  /**
+   * The item of the view the line belongs to. With that one chosen its lines are strong and carry
+   * their `step`, and all others fade.
+   */
   flow?: string;
+  step?: string;
 }
 
 interface Point {
@@ -391,11 +403,18 @@ interface Point {
 interface Drawn extends Arrow {
   key: string;
   path: string;
-  head: string;
+  heads: string;
   middle: Point;
 }
 
 const HEAD = 7;
+/** Which way a line runs that arrives on this side. */
+const INTO: Record<Side, readonly [number, number]> = {
+  left: [1, 0],
+  right: [-1, 0],
+  top: [0, 1],
+  bottom: [0, -1],
+};
 const ROUND = 6;
 const isAcross = (side: Side) => side === "left" || side === "right";
 
@@ -441,35 +460,54 @@ function drawArrow(arrow: Arrow, key: string, root: HTMLElement): Drawn | null {
   const arrive = arrow.arrive ?? sides[1];
   const start = pointOn(a, leave, arrow.leaveAt ?? 0.5, origin);
   const tip = pointOn(b, arrive, arrow.arriveAt ?? 0.5, origin);
-  const into = { left: [1, 0], right: [-1, 0], top: [0, 1], bottom: [0, -1] }[arrive] as [
-    number,
-    number,
-  ];
-  const end = { x: tip.x - into[0] * HEAD, y: tip.y - into[1] * HEAD };
+  if (arrow.level) {
+    const [own, other] = arrow.level === "from" ? [start, tip] : [tip, start];
+    if (isAcross(leave)) other.y = own.y;
+    else other.x = own.x;
+  }
+  // The line itself ends behind its head.
+  const behind = ({ x, y }: Point, side: Side): Point => ({
+    x: x - INTO[side][0] * HEAD,
+    y: y - INTO[side][1] * HEAD,
+  });
+  const begin = arrow.both ? behind(start, leave) : start;
+  const end = behind(tip, arrive);
   let points: Point[];
-  if (isAcross(leave) && isAcross(arrive)) {
+  if (leave === arrive) {
+    const [dx, dy] = INTO[leave];
+    const around = arrow.around ?? 14;
+    const x = Math[dx > 0 ? "min" : "max"](start.x, tip.x) - dx * around;
+    const y = Math[dy > 0 ? "min" : "max"](start.y, tip.y) - dy * around;
+    points = isAcross(leave)
+      ? [begin, { x, y: start.y }, { x, y: tip.y }, end]
+      : [begin, { x: start.x, y }, { x: tip.x, y }, end];
+  } else if (isAcross(leave) && isAcross(arrive)) {
     const x = (start.x + end.x) / 2;
-    points = [start, { x, y: start.y }, { x, y: end.y }, end];
+    points = [begin, { x, y: start.y }, { x, y: end.y }, end];
   } else if (!isAcross(leave) && !isAcross(arrive)) {
     const y = (start.y + end.y) / 2;
-    points = [start, { x: start.x, y }, { x: end.x, y }, end];
+    points = [begin, { x: start.x, y }, { x: end.x, y }, end];
   } else {
     const corner = isAcross(leave) ? { x: end.x, y: start.y } : { x: start.x, y: end.y };
-    points = [start, corner, end];
+    points = [begin, corner, end];
   }
   // Two ends at one height make one straight line.
   if (
     points.every((p) => Math.abs(p.y - start.y) < 1) ||
     points.every((p) => Math.abs(p.x - start.x) < 1)
   )
-    points = [start, end];
+    points = [begin, end];
   const [i, j] = points.length === 2 ? [0, 1] : points.length === 3 ? [0, 1] : [1, 2];
-  const wing = { x: into[1] * (HEAD / 2), y: into[0] * (HEAD / 2) };
+  const headAt = (point: Point, side: Side) => {
+    const base = behind(point, side);
+    const [x, y] = [INTO[side][1] * (HEAD / 2), INTO[side][0] * (HEAD / 2)];
+    return `M${point.x} ${point.y}L${base.x + x} ${base.y + y}L${base.x - x} ${base.y - y}Z`;
+  };
   return {
     ...arrow,
     key,
     path: through(points),
-    head: `M${tip.x} ${tip.y}L${end.x + wing.x} ${end.y + wing.y}L${end.x - wing.x} ${end.y - wing.y}Z`,
+    heads: headAt(tip, arrive) + (arrow.both ? headAt(start, leave) : ""),
     middle: { x: (points[i]!.x + points[j]!.x) / 2, y: (points[i]!.y + points[j]!.y) / 2 },
   };
 }
@@ -493,7 +531,9 @@ export function Arrows({ links }: { links: readonly Arrow[] }) {
     <svg ref={svg} className="mv-arrows" aria-hidden="true">
       {drawn.map((arrow) => {
         const states = [stateOf(arrow.from), stateOf(arrow.to)];
-        const away = states.some(Boolean) && !(states.includes("on") && !states.includes("away"));
+        const picked = arrow.flow !== undefined && stateOf(arrow.flow) === "on";
+        const away =
+          !picked && states.some(Boolean) && !(states.includes("on") && !states.includes("away"));
         return (
           <g
             key={arrow.key}
@@ -501,8 +541,19 @@ export function Arrows({ links }: { links: readonly Arrow[] }) {
             data-flow={arrow.flow}
             data-state={away ? "away" : undefined}
           >
-            <path d={arrow.path} strokeDasharray={arrow.dashed ? "5 4" : undefined} />
-            <path className="mv-arrow-head" d={arrow.head} />
+            <path
+              d={arrow.path}
+              strokeDasharray={arrow.dash ?? (arrow.dashed ? "5 4" : undefined)}
+            />
+            <path className="mv-arrow-head" d={arrow.heads} />
+            {picked && arrow.step !== undefined && (
+              <g className="mv-arrow-step">
+                <circle cx={arrow.middle.x} cy={arrow.middle.y} r="10" />
+                <text x={arrow.middle.x} y={arrow.middle.y} dy="0.35em">
+                  {arrow.step}
+                </text>
+              </g>
+            )}
             {arrow.label && (
               <text x={arrow.middle.x} y={arrow.middle.y} dy="-0.4em">
                 {arrow.label[locale]}

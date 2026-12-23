@@ -246,6 +246,15 @@
 .mv-arrows [data-state="away"] {
   opacity: 0.15;
 }
+/* The number of a step, on the line of the flow that was chosen. */
+.mv-arrow-step circle {
+  fill: currentColor;
+}
+.mv-arrows .mv-arrow-step text {
+  fill: var(--map-land);
+  font-weight: 600;
+  stroke: none;
+}
 .mv-legend {
   display: flex;
   flex-wrap: wrap;
