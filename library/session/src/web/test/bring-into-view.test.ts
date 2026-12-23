@@ -64,9 +64,13 @@ describe("bringIntoView", () => {
     expect(list.scrollTop).toBeGreaterThan(0);
   });
 
-  it("waits for the first size of a row that is still folded away", () => {
+  it("waits for the first size of the rows' box while the list is folded away", () => {
     const { list, item } = listWithRow();
+    const rows = list.appendChild(document.createElement("div"));
+    rows.dataset.sessionRows = "";
+    rows.append(item);
     let sized = () => {};
+    const observe = vi.fn();
     const disconnect = vi.fn();
     vi.stubGlobal(
       "ResizeObserver",
@@ -74,7 +78,7 @@ describe("bringIntoView", () => {
         constructor(told: () => void) {
           sized = told;
         }
-        observe() {}
+        observe = observe;
         disconnect = disconnect;
       },
     );
@@ -85,6 +89,7 @@ describe("bringIntoView", () => {
       true,
     );
     expect(list.scrollTop).toBe(0);
+    expect(observe, "not the row, which is skipped a frame longer").toHaveBeenCalledWith(rows);
     sized();
     vi.unstubAllGlobals();
     expect(list.scrollTop).toBeGreaterThan(0);

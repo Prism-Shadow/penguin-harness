@@ -48,12 +48,13 @@ export function bringIntoView(
   const row = arriving ? find() : null;
   if (!arriving) requestAnimationFrame(step);
   else if (row?.checkVisibility?.() === false) {
-    // Still folded away it has nowhere to scroll. The row's first size comes with the list's frame.
+    // Still folded away it has nowhere to scroll. The box its rows stand in has its size in the
+    // list's first frame; the row itself is skipped for one more (`content-visibility`).
     const back = new ResizeObserver(() => {
       back.disconnect();
       step();
     });
-    back.observe(row);
+    back.observe(row.closest("[data-session-rows]") ?? row);
   } else step();
 }
 
