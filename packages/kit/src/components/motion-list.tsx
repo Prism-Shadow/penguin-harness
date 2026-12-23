@@ -121,11 +121,12 @@ type MotionListProps = {
   initial?: boolean
 }
 
+// A leaving row fades out (`spring.effects.fast`) while the rows around it close the gap
+// (`spring.spatial.default`), and a new row fades in where it lands.
 /**
- * Animates the keyed `MotionItem`s inside it as they leave, insert and reorder: a leaving row
- * fades out (`spring.effects.fast`) while the rows around it close the gap (`spring.spatial.default`),
- * a new row fades in where it lands. It renders no element of its own: put it inside the list
- * element, which must be positioned (`relative`), since a leaving row is lifted out of the flow.
+ * Animates the keyed `MotionItem`s inside it as they leave, insert and reorder. It renders no
+ * element of its own: put it inside the list element, which must be positioned (`relative`), since
+ * a leaving row is lifted out of the flow.
  */
 function MotionList({ children, initial = false, animate = true }: MotionListProps) {
   const t = useListTransitions(animate)
