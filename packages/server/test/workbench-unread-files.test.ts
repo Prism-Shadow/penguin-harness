@@ -5,6 +5,8 @@
  * - Given a file that can't be read for a moment, then it is read again, and the version holds it.
  * - Given a package.json that stays away, then the load fails and no version is written.
  * - Given another file that can't be read, then the Workbench loads and no version deletes it.
+ * - Given one of several Workbenches that goes away while the list loads, then the list, the
+ *   switch for all of them and a look at that one still answer.
  */
 import nodeFs from "node:fs";
 import fs from "node:fs/promises";
@@ -146,5 +148,25 @@ describe("a Workbench with a file that cannot be read", { timeout: 60_000 }, () 
     // Readable again, the folder is recorded whole.
     expect((await reload()).status).toBe(200);
     expect((await last()).files).toEqual(all("no-notes"));
+  });
+
+  it("lists the other Workbenches when one goes away during its load", async () => {
+    const client = await start("bbb", { "index.ts": index('"bbb"') });
+    for (const id of ["aaa", "ccc"]) await fs.cp(dirOf("bbb"), dirOf(id), { recursive: true });
+    const file = path.join(dirOf("bbb"), "package.json");
+    const ids = async (res: Response) => {
+      expect(res.status).toBe(200);
+      const { workbenches } = (await res.json()) as { workbenches: WorkbenchInfo[] };
+      return workbenches.map((w) => w.id).filter((id) => /^(.)\1\1$/.test(id));
+    };
+    const during = <T>(act: () => Promise<T>) => away(file, (n) => n >= 3, act);
+
+    expect(await during(async () => ids(await client.get(BASE)))).toEqual(["aaa", "ccc"]);
+    expect(await during(async () => ids(await client.get(`${BASE}?id=bbb`)))).toEqual([]);
+    await client.put(`${BASE}/enabled`, { enabled: false });
+    const on = () => client.put(`${BASE}/enabled`, { enabled: true });
+    expect(await during(async () => ids(await on()))).toEqual(["aaa", "ccc"]);
+    expect(await ids(await client.get(BASE))).toEqual(["aaa", "bbb", "ccc"]);
+    expect(await answer(client, "bbb")).toBe("bbb");
   });
 });

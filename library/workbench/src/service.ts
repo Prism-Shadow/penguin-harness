@@ -490,7 +490,9 @@ export class WorkbenchService implements Workbenches {
     const all = !(await isSwitchedOff(base));
     const out: WorkbenchInfo[] = [];
     for (const folder of folders) {
-      const { info, unloaded } = await this.settle(projectId, agentId, folder, all);
+      const settled = await this.settleIfThere(projectId, agentId, folder, all);
+      if (settled === null) continue;
+      const { info, unloaded } = settled;
       // A marker written by hand is only seen here: what it unloaded is news to open pages.
       if (unloaded) this.notify(projectId, agentId, info);
       out.push(info);
@@ -520,12 +522,14 @@ export class WorkbenchService implements Workbenches {
     if (id === null) return null;
     const folder = await readFolder(path.join(base, id), id);
     if (folder === null) return null;
-    const { info, unloaded } = await this.settle(
+    const settled = await this.settleIfThere(
       projectId,
       agentId,
       folder,
       !(await isSwitchedOff(base)),
     );
+    if (settled === null) return null;
+    const { info, unloaded } = settled;
     if (unloaded) this.notify(projectId, agentId, info);
     return info;
   }
@@ -646,7 +650,9 @@ export class WorkbenchService implements Workbenches {
       await writeSwitch(base, enabled);
       const workbenches: WorkbenchInfo[] = [];
       for (const folder of await listFolders(base)) {
-        const { info, loaded } = await this.settle(projectId, agentId, folder, enabled);
+        const settled = await this.settleIfThere(projectId, agentId, folder, enabled);
+        if (settled === null) continue;
+        const { info, loaded } = settled;
         if (!loaded) this.notify(projectId, agentId, info);
         workbenches.push(info);
       }
@@ -1357,6 +1363,18 @@ export class WorkbenchService implements Workbenches {
     const base = workbenchesDir(this.paths.root, projectId, agentId);
     if ((await isSwitchedOff(base)) || (await isSwitchedOff(dir))) {
       throw new WorkbenchDisabled(workbenchId);
+    }
+  }
+
+  /** {@link settle}, or null for a workbench that went away since its folder was read. */
+  private async settleIfThere(
+    ...args: Parameters<WorkbenchService["settle"]>
+  ): Promise<Awaited<ReturnType<WorkbenchService["settle"]>> | null> {
+    try {
+      return await this.settle(...args);
+    } catch (err) {
+      if (err instanceof WorkbenchNotFound) return null;
+      throw err;
     }
   }
 

@@ -12,3 +12,4 @@ If a file of an app couldn't be read at the moment the app was loaded, the app's
 
 - A file that is away for a moment, because an editor is saving it, is read again up to three times within 350 ms.
 - If it still can't be read, the app loads as before, no version is recorded, and the server's log names the file. The next load that can read everything records the version.
+- If an app goes away while the list of apps is loading, the list shows the others. Before, the whole list failed.
