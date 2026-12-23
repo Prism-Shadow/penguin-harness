@@ -77,7 +77,9 @@ import type { Place, StreamFollow } from "./stream-follow";
 import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
 import { riseIn } from "../lib/motion-token";
+import { olderComing, useFirstPart, type Opening } from "./first-part";
 import { createFlag, useFlag, type Flag } from "./flag-store";
+import { useOlderArriving } from "./arrival";
 import { TranscriptRows, noteTranscriptViewport, type TranscriptRow } from "./transcript-rows";
 import { usePresence } from "./presence";
 import { ReplyTableRule } from "./reply-table-box";
@@ -736,6 +738,7 @@ export const MessageStream = memo(function MessageStream({
   scrollElRef,
   outline,
   older,
+  opening,
   onAddExcerpt,
   findRegion = "conversation",
 }: {
@@ -753,6 +756,8 @@ export const MessageStream = memo(function MessageStream({
   outline?: ReactNode;
   /** Scroll-up backfill of older history windows; omitted = the whole transcript is loaded (no top affordance). */
   older?: OlderHistoryControls;
+  /** The page's opening, whose skeleton stays over a first part shorter than the window (first-part.tsx). */
+  opening?: Opening;
   /** Stages a selection in the composer. Read-only transcripts offer Copy alone. */
   onAddExcerpt?: (reference: ComposerReference) => void;
   /**
@@ -966,6 +971,10 @@ export const MessageStream = memo(function MessageStream({
         el.scrollHeight - el.scrollTop - el.clientHeight > 1,
     );
   };
+
+  const coming = older !== undefined && olderComing(older);
+  const placeFirstPart = useFirstPart(scrollRef, opening, coming);
+  useOlderArriving(scrollRef, coming);
 
   /** Held refs for prepend scroll anchoring (see the layout effect below). */
   const olderRef = useRef(older);
@@ -1417,6 +1426,7 @@ export const MessageStream = memo(function MessageStream({
       if (olderRef.current?.hasMore) {
         lastHeightRef.current = contentHeight ?? el.scrollHeight;
       }
+      placeFirstPart();
       const edges = el.getBoundingClientRect();
       let held: Place | null = null;
       if (pendingRestoreAnchorRef.current !== null && !follow.snaps) {

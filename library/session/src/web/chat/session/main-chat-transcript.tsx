@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   aggregateMemoryChanges,
   machineForSession,
@@ -7,6 +7,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import type { StreamModel } from "@prismshadow/penguin-web/internal";
 
+import { createOpening } from "../first-part";
 import { buildInputHistory } from "../input-history";
 import { buildOutline } from "../outline-model";
 import { useMemoryListing } from "../use-memory-listing";
@@ -185,6 +186,8 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
   // The message stream's scroll container, exposed by MessageStream for the outline's
   // jump/scrollspy (anchors are queried inside it, never document-wide).
   const streamScrollRef = useRef<HTMLDivElement | null>(null);
+  // When the page began to load, and whether what stands in for its messages stays.
+  const [opening] = useState(createOpening);
   return {
     ...scope,
     offlineHistory,
@@ -205,5 +208,6 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     memoryListing,
     deletedMemoryKeys,
     streamScrollRef,
+    opening,
   };
 }
