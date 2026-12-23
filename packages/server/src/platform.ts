@@ -113,7 +113,6 @@ import { PlatformAuth, PlatformAuthProvider } from "./services/platform-auth-ser
 import { ModelScopeAuth, ModelScopeAuthProvider } from "./services/modelscope-auth-service.js";
 import { TraceIndexServiceProvider } from "./services/trace-index.js";
 import { TraceServiceProvider } from "./services/trace-service.js";
-import { WorkspaceFilesService } from "@prismshadow/penguin-library-workspace/workspace-files-service";
 import { RevealService } from "./services/reveal-path.js";
 import { ProjectAccess } from "@prismshadow/penguin-library-project/access";
 import { ProjectNotifierProvider } from "./services/project-events.js";
@@ -243,7 +242,7 @@ import {
   Memory,
   Snapshots,
 } from "@prismshadow/penguin-library-agent/contract";
-import { FileReveal, WorkspaceFiles } from "./mechanisms/workspace.js";
+import { FileReveal } from "./mechanisms/workspace.js";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import {
   Admin,
@@ -584,10 +583,10 @@ export class TracesModule {}
 })
 export class AgentsModule {}
 
-/** Workspace file access, desktop file reveal, and preview token issuance. */
+/** Desktop file reveal and preview token issuance. */
 @Module({
-  children: [WorkspaceFilesService, RevealService, PreviewModule],
-  exports: [WorkspaceFiles, FileReveal, PreviewTokens],
+  children: [RevealService, PreviewModule],
+  exports: [FileReveal, PreviewTokens],
 })
 export class WorkspaceModule {}
 
