@@ -173,7 +173,8 @@ function getSharedMetaWrapRO(): ResizeObserver | null {
 }
 
 function useMetaWrap(ref: React.RefObject<HTMLSpanElement | null>, hasTarget: boolean, hasMeta: boolean) {
-  React.useEffect(() => {
+  // A layout effect, as in Truncate: the observer then answers before the line is first painted.
+  React.useLayoutEffect(() => {
     const line = ref.current
     if (!line || typeof ResizeObserver === "undefined") return
     const hasNativeRO = String(ResizeObserver).includes("[native code]")

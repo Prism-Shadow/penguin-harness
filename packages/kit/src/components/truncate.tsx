@@ -407,7 +407,7 @@ function Truncate({
   const [isCut, setCut] = React.useState(false)
   const [collapsed, setCollapsed] = React.useState(false)
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
     const partOf = (name: string) =>
