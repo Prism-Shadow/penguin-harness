@@ -56,6 +56,7 @@ import {
   attachedFileLine,
   attachedImageLine,
   formatTraceFileName,
+  holdsContext,
   imageFileReference,
   isSessionMeta,
   isSteeredBackgroundNotice,
@@ -726,8 +727,9 @@ export class TraceService implements Traces {
    * Closes the Task a process exit left open in this Session's Trace: when its last Task began
    * before this service started, no runtime of this process runs it, and nothing else ever
    * will. The close is what a shutdown writes (`abort` with `server_shutdown`, then `task_end`),
-   * appended to the Session's newest file, so every reader of the Trace — the running state,
-   * the transcript, a recovered report — sees the Task end where it stopped. Checked once per
+   * appended to the newest file a context has begun in, so every reader of the Trace — the running
+   * state, the transcript, a recovered report — sees the Task end where it stopped. (The exit may
+   * have left a later file without a record: the next context begins there.) Checked once per
    * Session per process; true when this call wrote the close.
    */
   async sealInterruptedTask(
@@ -740,7 +742,8 @@ export class TraceService implements Traces {
     const state = await this.taskRunState(projectId, agentId, sessionId);
     if (!state.running || !(Date.parse(state.taskBeganAt ?? "") < this.startedAtMs)) return false;
     const files = await this.locateAll(projectId, agentId, sessionId);
-    const last = files.at(-1);
+    let last = files.pop();
+    while (last && !(await holdsContext(last.path))) last = files.pop();
     if (!last) return false;
     // A crash can leave the last line torn (no newline): the close starts on a line of its own.
     const handle = await fs.open(last.path, "r");

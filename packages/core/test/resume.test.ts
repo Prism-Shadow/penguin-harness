@@ -3,8 +3,9 @@
  *
  * - Resume source is the Trace file with the latest index; config carries over from session_meta
  *   (Workspace / Model cannot be swapped).
- * - A Trace file a process created and never got a whole line into is passed over: the Session
- *   resumes from the file before it, and one that has no other file has no Trace.
+ * - A Trace file a process created and never got a record into is passed over, also when a server
+ *   has since closed the open Task there: the Session resumes from the file before it, and one that
+ *   has no other file has no Trace.
  * - Pairing-fallback placeholders, once constructed, are written into the original trace file;
  *   session_meta is never written twice.
  * - Errors when the session doesn't exist / the workspace is missing / the model is no longer in the project config
@@ -249,9 +250,14 @@ describe("agent.resumeSession", () => {
     expect(texts).toEqual(["[context_summary]gist[/context_summary]", "resumed context"]);
   });
 
+  const close = [abortEvent("server_shutdown"), taskEnd()]
+    .map((record) => `${JSON.stringify(record)}\n`)
+    .join("");
   it.each([
     ["empty", ""],
     ["cut off in its first line", '{"type":"session_me'],
+    ["closed though nothing was in it", close],
+    ["cut off in its first line and then closed", `{"type":"session_me\n${close}`],
   ])("passes over a file that is %s", async (_, content) => {
     const agent = await createAgent({});
     const first = await writeTraceFile(tmpRoot, SID, [

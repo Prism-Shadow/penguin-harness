@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-23
 - **Type:** fix
-- **Scope:** `core`
+- **Scope:** `core`, `trace`
 
 [中文版](2026-12-23-empty-trace-file.zh.md)
 
@@ -12,4 +12,5 @@ A server that ended between creating a Trace file and writing its first record l
 
 - The conversation goes on from the Trace file before it. Without one, it starts afresh under the same id.
 - The same holds for a file whose first line was cut off, for example by a full disk.
-- Conversations that are already in this state work again.
+- The Task that was open is now closed in the Trace file it began in. The server used to write its end into the empty file, which then looked as if the conversation went on there.
+- Conversations that are already in this state work again, also those with such an end in the empty file.
