@@ -6,9 +6,10 @@
  * built-in theme's tokens (packages/ui/src/themes), whatever the page wears, so nothing here
  * repeats a theme's colours. An imported pack's stylesheet is loaded only while the pack is worn;
  * its picture is drawn in Frost's shape from the three colours its manifest gives for each mode.
- * No component is drawn in a scope: what a theme does to one is the page root's alone.
+ * No component is drawn in a scope: what a theme does to one is the page root's alone. Each is
+ * drawn again only when something it shows has changed, not with every choice on the page.
  */
-import type { CSSProperties } from "react";
+import { memo, type CSSProperties } from "react";
 import { cn } from "@prismshadow/penguin-kit";
 import { INITIAL_THEME_ID } from "@prismshadow/penguin-ui";
 import {
@@ -59,7 +60,10 @@ function scope(look: Look) {
 }
 
 /** The window: the sidebar with a chosen row, a message, two lines of text, the message box. */
-export function WindowPicture({ small = false, ...look }: Look & { small?: boolean }) {
+export const WindowPicture = memo(function WindowPicture({
+  small = false,
+  ...look
+}: Look & { small?: boolean }) {
   const { className, ...scoped } = scope(look);
   const bar = "block rounded-(--ui-radius-pill) bg-(--ui-fg-muted) opacity-40";
   return (
@@ -100,7 +104,13 @@ export function WindowPicture({ small = false, ...look }: Look & { small?: boole
             small ? "h-2" : "h-3",
           )}
         />
-        {!small && <span className="text-start text-lg leading-none whitespace-nowrap">Aa 永</span>}
+        {/* One line high: a character without room for it is left out, not cut. */}
+        {!small && (
+          <span className="flex h-[1lh] flex-wrap gap-x-1 overflow-hidden text-start text-lg leading-none">
+            <span>Aa</span>
+            <span>永</span>
+          </span>
+        )}
         <span className={cn(small ? "h-0.5" : "h-0.75", "block w-5/6 bg-(--ui-fg)/25")} />
         <span className={cn(small ? "h-0.5" : "h-0.75", "block w-3/5 bg-(--ui-fg)/25")} />
         <span
@@ -120,10 +130,10 @@ export function WindowPicture({ small = false, ...look }: Look & { small?: boole
       </span>
     </span>
   );
-}
+});
 
 /** Light, dark, or both halves of one window for the mode the system decides. */
-export function ModePicture({
+export const ModePicture = memo(function ModePicture({
   mode,
   ...look
 }: Omit<Look, "dark"> & { mode: "light" | "dark" | "system" }) {
@@ -139,10 +149,16 @@ export function ModePicture({
       </span>
     </>
   );
-}
+});
 
 /** A terminal in the page's theme, in its light or dark colours as the terminal itself takes them. */
-export function TerminalPicture({ appDark, dark }: { appDark: boolean; dark: boolean }) {
+export const TerminalPicture = memo(function TerminalPicture({
+  appDark,
+  dark,
+}: {
+  appDark: boolean;
+  dark: boolean;
+}) {
   const { root } = terminalChrome(appDark, dark);
   return (
     <span
@@ -156,7 +172,7 @@ export function TerminalPicture({ appDark, dark }: { appDark: boolean; dark: boo
       </span>
     </span>
   );
-}
+});
 
 function TerminalLine({ words }: { words: readonly string[] }) {
   return (

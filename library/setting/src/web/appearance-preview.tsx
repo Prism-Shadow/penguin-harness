@@ -15,7 +15,7 @@
  * being dragged the picture alone is drawn at the new size (`zoom`). What it holds goes by the
  * room it has at that size, so letting go, when the page takes the size over, changes nothing in it.
  */
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState, type RefObject } from "react";
 import {
   Bubble,
   BubbleContent,
@@ -70,7 +70,14 @@ function useStuck() {
   return { held, stuck };
 }
 
-export function AppearancePreview({ label, zoom }: { label: string; zoom: number }) {
+export function AppearancePreview({
+  label,
+  stage,
+}: {
+  label: string;
+  /** What the window is drawn on. While the text size is dragged, the page sets its `zoom`. */
+  stage: RefObject<HTMLDivElement | null>;
+}) {
   const { image, settings } = useBackground();
   const { held, stuck } = useStuck();
   return (
@@ -98,7 +105,7 @@ export function AppearancePreview({ label, zoom }: { label: string; zoom: number
             <div className="absolute inset-0" style={backgroundStyle(image, settings)} />
           </div>
         )}
-        <div className="@container relative flex h-full" style={{ zoom }}>
+        <div ref={stage} className="@container relative flex h-full">
           <Exchange wallpaper={image !== null} />
         </div>
       </div>
@@ -147,7 +154,7 @@ const Exchange = memo(function Exchange({ wallpaper }: { wallpaper: boolean }) {
       </div>
       <div
         className={cn(
-          "flex min-w-0 flex-1 flex-col gap-2 px-3 pb-2.5 @lg:my-1.5 @lg:me-1.5",
+          "flex min-w-0 flex-1 flex-col gap-2 px-3 pb-2.5 @max-[14rem]:px-1.5 @max-[14rem]:pb-1.5 @lg:my-1.5 @lg:me-1.5",
           // Over a wallpaper the page is the picture itself, up to the sidebar's edge.
           !wallpaper && "bg-background @lg:rounded-lg @lg:ring-1 @lg:ring-foreground/10",
         )}

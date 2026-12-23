@@ -12,7 +12,7 @@
  * The terminal keeps its own row because plenty of people pin a dark terminal inside a light app;
  * it follows the app unless pinned.
  */
-import { useId, useRef, useState } from "react";
+import { memo, useId, useMemo, useRef, useState } from "react";
 import {
   Button,
   ColorSwatch,
@@ -77,7 +77,7 @@ import { ModePicture, TerminalPicture, WindowPicture } from "./theme-pictures";
 export const THEME_PACKS_PAGE = "theme-packs";
 
 /** Three small pictures beside a row's name, or across the card under it. */
-const SMALL_PICTURES = "grid-cols-[repeat(3,minmax(0,6rem))]";
+const SMALL_PICTURES = "grid-cols-[repeat(3,minmax(0,6rem))] @max-[14rem]:gap-x-2";
 
 /**
  * A font select's choices: the theme's own face first — it is the default, and the named faces
@@ -116,7 +116,7 @@ function faceName(family: string): string {
 }
 
 /** A row of the page whose choices are pictures under its name, across the card. */
-function FaceChoices<T extends string>({
+function FaceRow<T extends string>({
   icon,
   label,
   description,
@@ -151,7 +151,7 @@ function FaceChoices<T extends string>({
         onChange={onChange}
         labelledBy={id}
         describedBy={rowDescribedBy(id, { description })}
-        className="grid-cols-3 px-4 pt-1 pb-4 @[34rem]:grid-cols-5"
+        className="grid-cols-3 px-4 pt-1 pb-4 @max-[14rem]:grid-cols-2 @[34rem]:grid-cols-5"
       >
         {options.map((option) => (
           <PictureChoice
@@ -173,6 +173,8 @@ function FaceChoices<T extends string>({
     </div>
   );
 }
+
+const FaceChoices = memo(FaceRow) as typeof FaceRow;
 
 /**
  * The text size as a slider with a step for each size. While it is dragged only the preview is
@@ -207,7 +209,7 @@ function TextSizeRow({
         ref={box}
         className="flex max-w-full min-w-0 items-center justify-end gap-[12px] @max-md:w-full"
       >
-        <span aria-hidden className="text-xs">
+        <span aria-hidden className="text-xs @max-[14rem]:hidden">
           A
         </span>
         <div className="w-[234px] min-w-0">
@@ -231,7 +233,7 @@ function TextSizeRow({
             }}
           />
         </div>
-        <span aria-hidden className="text-xl leading-none">
+        <span aria-hidden className="text-xl leading-none @max-[14rem]:hidden">
           A
         </span>
         <span
@@ -251,8 +253,10 @@ export function AppearancePage() {
   const { locale } = useLocale();
   const { user } = useAuth();
   const packs = useThemePackList().value ?? [];
-  /** The size the hand is on while the slider is dragged. */
-  const [dragged, setDragged] = useState<TextSize | null>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  // Another language draws the whole app anew (state/locale.tsx).
+  const latinFaces = useMemo(() => fontChoices(FONT_LATIN_OPTIONS), []);
+  const cjkFaces = useMemo(() => fontChoices(FONT_CJK_OPTIONS), []);
   const px = (size: TextSize) => Number.parseInt(TEXT_SIZE_PX[size], 10);
 
   const offered = themeEntries(packs).filter((entry) => entry.loadable);
@@ -313,9 +317,9 @@ export function AppearancePage() {
           theme: themeName(shownTheme(appliedTheme.id, packs), locale),
           dark,
           accent: S.settings.accentNames[accent] ?? accent,
-          size: S.settings.textSizeNames[dragged ?? look.textSize],
+          size: S.settings.textSizeNames[look.textSize],
         })}
-        zoom={dragged === null ? 1 : px(dragged) / px(look.textSize)}
+        stage={stage}
       />
       <SettingsCard title={<span id="appearance-theme">{S.settings.theme}</span>}>
         <SettingsBlock anchor="theme" className="py-4">
@@ -332,7 +336,11 @@ export function AppearancePage() {
                 name={themeName(entry, locale)}
                 className="h-28"
               >
-                <WindowPicture theme={entry} dark={dark} accent={look.accent} />
+                <WindowPicture
+                  theme={entry}
+                  dark={dark}
+                  accent={effectiveAccent(entry, look.accent)}
+                />
               </PictureChoice>
             ))}
           </PictureChoices>
@@ -357,7 +365,7 @@ export function AppearancePage() {
                 name={option.label}
                 className="h-15"
               >
-                <ModePicture mode={option.value} theme={theme} accent={look.accent} />
+                <ModePicture mode={option.value} theme={theme} accent={accent} />
               </PictureChoice>
             ))}
           </PictureChoices>
@@ -396,9 +404,12 @@ export function AppearancePage() {
       <SettingsCard title={S.settingsPage.sections.text}>
         <TextSizeRow
           value={look.textSize}
-          onDrag={setDragged}
+          // Straight to the preview: nothing else on the page is drawn while the knob is held.
+          onDrag={(next) =>
+            stage.current?.style.setProperty("zoom", `${px(next) / px(look.textSize)}`)
+          }
           onChange={(next) => {
-            setDragged(null);
+            stage.current?.style.removeProperty("zoom");
             set.textSize(next);
           }}
         />
@@ -407,7 +418,7 @@ export function AppearancePage() {
           icon={TypeIcon}
           label={S.settings.fontLatin}
           description={S.settings.fontLatinInfo}
-          options={fontChoices(FONT_LATIN_OPTIONS)}
+          options={latinFaces}
           own={theme.fonts.sans}
           sample="Ag12"
           value={look.fontLatin}
@@ -416,7 +427,7 @@ export function AppearancePage() {
         <FaceChoices<FontCjk>
           icon={TypeSquareIcon}
           label={S.settings.fontCjk}
-          options={fontChoices(FONT_CJK_OPTIONS)}
+          options={cjkFaces}
           own={theme.fonts.cjk}
           sample="永远"
           value={look.fontCjk}
