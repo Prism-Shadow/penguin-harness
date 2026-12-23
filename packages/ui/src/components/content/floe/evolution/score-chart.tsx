@@ -168,6 +168,16 @@ export function ScoreChart({
   });
   const geom = { ...cells, x: (i: number) => (end > 0 ? first + column * i : cells.x(i)) };
 
+  // In the narrowest card even a number may stand too close to the first name, which has room on
+  // its other side.
+  const firstNameX =
+    end > 0
+      ? Math.min(
+          geom.x(0),
+          geom.x(1) - (nameWidth(axisNames[0]!) + nameWidth(axisNames[1]!)) / 2 - 6,
+        )
+      : geom.x(0);
+
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <div className="floe-note">{title}</div>
@@ -187,7 +197,13 @@ export function ScoreChart({
             axisFont={AXIS_FONT}
           >
             {axisNames.map((name, i) => (
-              <ChartAxis key={i} x={geom.x(i)} y={HEIGHT - 6} anchor="middle" size={AXIS_FONT}>
+              <ChartAxis
+                key={i}
+                x={i === 0 ? firstNameX : geom.x(i)}
+                y={HEIGHT - 6}
+                anchor="middle"
+                size={AXIS_FONT}
+              >
                 {name}
               </ChartAxis>
             ))}
