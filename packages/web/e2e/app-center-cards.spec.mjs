@@ -338,12 +338,12 @@ test("a card let go of after a drag is at rest", async ({ page }) => {
 
 test("the More tooltip is gone while its menu is open", async ({ page }) => {
   await open(page);
-  const more = page.locator('[data-slot="page-header-actions"] [aria-haspopup="menu"]').first();
+  const more = page.locator('[data-slot="page-header-actions"] [aria-haspopup="dialog"]').first();
   await more.hover();
   const tip = page.locator('[data-slot="tooltip-content"]');
   await expect(tip).toBeVisible();
   await more.click();
-  await expect(page.getByRole("menu")).toBeVisible();
+  await expect(page.locator('[data-slot="popover-content"]')).toBeVisible();
   // The hand rests where it pressed.
   await page.waitForTimeout(900);
   await expect(tip).toHaveCount(0);
