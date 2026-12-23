@@ -188,8 +188,7 @@ before any request. The helpers decide, so a call site never does:
 - A change renders only what shows it. Setting a value to what it already is, or a refetch that returns
   the same, renders nothing.
 - What is closed or unchanged asks for no render from a layout effect, its cleanup or a ref: React then
-  runs all late effects of the arriving page and that render in the commit's own frame, not in the next.
-  In a CPU profile it is `performSyncWorkOnRoot` under `commitRoot`, and
+  runs that render and the arriving page's late effects in the same frame.
   `packages/web/e2e/switch-quiet-commit.spec.mjs` names who asked.
 - A long list draws what is in view: `content-visibility` with the height its rows will have
   (`library/session/src/web/session-list/gradual-rows.tsx`), or the kit's `MessageScroller` and `LogView`.

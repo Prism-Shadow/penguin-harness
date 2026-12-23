@@ -1,11 +1,20 @@
 /**
  * While React puts a conversation on screen, nothing asks for another render at once. If something
  * does, from a layout effect, its cleanup or a ref, React runs the late effects and that render in
- * the same frame, and the switch has one long frame instead of two short ones.
+ * the same frame, and the switch has one long frame instead of two short ones. A CPU profile shows
+ * it as `performSyncWorkOnRoot` under `commitRoot`.
  *
  * React calls a hook for its developer tools at the end of each commit, in the shipped build too.
  * By then the layout effects have run, and the root knows whether a synchronous render is asked
  * for. The commit that is read is the one that changes which page is on screen.
+ *
+ * The build has no component names left. A failure gives the words that are left of the component
+ * that asked, its properties and texts, and the element it stands in: search the source for the
+ * rarest of them. With nobody named, the profile says who it was.
+ *
+ * A new part that measures itself on purpose fails here too. It costs a frame at every switch, so
+ * write the size to the element in the layout effect or a ResizeObserver, without a state, or
+ * measure in CSS. If it really needs the second render, name it here and leave it out.
  *
  * - From one conversation to another by a click in the list: the first visit, back, and there again.
  */
@@ -48,10 +57,21 @@ async function setUp(page) {
 /** Writes down each commit that changes the page on screen, and who asked for a render in it. */
 const watchCommits = () => {
   const SYNC = 2;
-  const typeOf = ({ type }) => type?.render ?? type?.type ?? type;
+  /** What a search of the source finds: the names and texts the build keeps. */
+  const wordsOf = ({ type }) => {
+    const code = String(type?.render ?? type?.type ?? type);
+    const words = code.matchAll(/\.([A-Za-z]{5,})|["'`]([\w.: -]{5,40})["'`]/g);
+    return [...new Set([...words].map(([, name, text]) => name ?? text))].slice(0, 30).join(", ");
+  };
+  const placeOf = (fiber) => {
+    let up = fiber.return;
+    while (up && !(up.stateNode instanceof Element)) up = up.return;
+    const el = up?.stateNode;
+    return el ? (el.dataset.slot ?? `${el.localName}.${el.classList[0] ?? ""}`) : "the root";
+  };
   const askers = (first, found = []) => {
     for (let fiber = first; fiber; fiber = fiber.sibling) {
-      if (fiber.lanes & SYNC) found.push(String(typeOf(fiber)).slice(0, 160));
+      if (fiber.lanes & SYNC) found.push(`in ${placeOf(fiber)}: ${wordsOf(fiber)}`);
       if (fiber.childLanes & SYNC) askers(fiber.child, found);
     }
     return found;
@@ -86,6 +106,10 @@ test("nothing asks for a render while a conversation is put on screen", async ({
     await page.locator(`[data-slot=sidebar] [data-session-id="${id}"]`).first().click();
     await expect(shown(id).getByText("some words to read here").first()).toBeVisible();
     const arrivals = await page.evaluate(() => window.__arrivals);
-    expect(arrivals).toEqual([{ page: `chat:${id}`, asked: false, by: [] }]);
+    expect(
+      arrivals,
+      "a layout effect, its cleanup or a ref of the component in `by` asked for a render while " +
+        "the conversation was put on screen (the frontend skill, under Fast)",
+    ).toEqual([{ page: `chat:${id}`, asked: false, by: [] }]);
   }
 });
