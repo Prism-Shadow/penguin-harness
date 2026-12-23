@@ -434,6 +434,27 @@ describe("a page's overlays", () => {
     })
   })
 
+  describe.each(Object.entries(CLOSES))("a %s of the window itself", (_name, [slot, node, open]) => {
+    it("closes as a page is left, gives the focus to nothing, and opens again", async () => {
+      await draw(<>{node}<button id="other">Other</button></>, false)
+      await act(async () => open())
+      await settle()
+      expect(popup(slot)!.closest("[data-overlays]")).toBeNull()
+      expect(popup(slot)!.hasAttribute("data-open")).toBe(true)
+      await move("left")
+      expect(popup(slot)?.hasAttribute("data-open") ?? false).toBe(false)
+      expect(document.activeElement).toBe(document.body)
+      await move("away")
+      await move("here")
+      expect(popup(slot)?.hasAttribute("data-open") ?? false).toBe(false)
+      // Those that a press opens.
+      if (/^\(\) => \{\s*\}$/.test(open.toString())) return
+      await act(async () => open())
+      await settle()
+      expect(popup(slot)!.hasAttribute("data-open")).toBe(true)
+    })
+  })
+
   it("close a menu that is open in a dialog, and keep the dialog", async () => {
     await draw(
       <Dialog open>

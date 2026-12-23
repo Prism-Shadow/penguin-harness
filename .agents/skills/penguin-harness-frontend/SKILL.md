@@ -155,7 +155,8 @@ before any request. The helpers decide, so a call site never does:
   does the rest: a dialog or a sheet is hidden with its page and is there again when the page comes back,
   with its words and its caret; a menu, a popover, a list or a hint closes. Don't close one by hand
   because the address changed. A dialog the shell draws because a page asked for it takes that page with
-  `useAskingPage` (`packages/web/src/lib/page-overlays.ts`). A form that looks for "the dialog" uses
+  `useAskingPage` (`packages/web/src/lib/page-overlays.ts`). The sidebar's own menus close whenever a
+  page is left; its dialogs stay. A form that looks for "the dialog" uses
   `focusFirstInvalid` or `inOpenDialog`, never `document.querySelector`: a waiting dialog is in the
   document too.
 - **Nothing blurs what is behind it** (owner, 2026-12-22): a menu or a bar is solid, and the page behind a
