@@ -118,7 +118,7 @@ export function statePairs(painter: Painter, surface: Themed): StateHit[] {
         );
       const texts = rules
         .filter((p) => p.d.property === "color")
-        .map((p) => ({ ...p, weight: p.selector.weight, states: p.selector.subject.states }));
+        .map((p) => ({ ...p, states: p.selector.subject.states }));
       const calm = {
         ground: strongest(grounds.filter((g) => g.states.length === 0)),
         text: strongest(texts.filter((t) => t.states.length === 0)),
@@ -169,7 +169,10 @@ export function statePairs(painter: Painter, surface: Themed): StateHit[] {
     }
   }
   // `.tab.on { background: accent }` over `.tab { color: … }`, or over the page's own text.
-  for (const { d, selector } of painter.grounds()) {
+  for (const paint of painter.grounds()) {
+    const { d, selector } = paint;
+    // Another rule for the same thing covers it: nobody sees this one.
+    if (!painter.wins(paint)) continue;
     if (selector.subject.states.some((s) => NAMED.test(s)) || selector.subject.pseudo !== "")
       continue;
     if (painter.block(d).some((x) => x.property === "color")) continue;
@@ -183,7 +186,10 @@ export function statePairs(painter: Painter, surface: Themed): StateHit[] {
     )
       continue;
     add(d, {
-      found: `background: ${brief(d.value)}; color: ${ink === null ? "the page's" : brief(ink.value)}`,
+      found:
+        ink === null
+          ? `background: ${brief(d.value)} without a text colour`
+          : `background: ${brief(d.value)}; color: ${brief(ink.value)}`,
       write: `background: ${brief(d.value)}; color: ${textOn(fill, null, surface)}`,
     });
   }
@@ -193,12 +199,11 @@ export function statePairs(painter: Painter, surface: Themed): StateHit[] {
 const reads = (token: string | null, fill: Fill, surface: Themed) =>
   token === null || belongs(token, fill, surface);
 
-const ground = ({ d, selector, order }: Paint, painter: Painter): Ground => ({
-  weight: selector.weight,
+const ground = ({ d, selector, order, weight }: Paint, painter: Painter): Ground => ({
+  weight,
   order,
   states: selector.subject.states,
-  // Cleared, it shows what is behind it: mostly the page.
-  fill: /^(transparent|none)\b/.test(d.value) ? "page" : painter.fill(d),
+  fill: /^(transparent|none|0)\b/.test(d.value) ? painter.through(d) : painter.fill(d),
   value: d.value,
   d,
 });

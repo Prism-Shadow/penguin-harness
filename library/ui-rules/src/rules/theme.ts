@@ -250,6 +250,13 @@ export function belongs(text: string, fill: Fill, surface: Themed): boolean {
     fillOfToken(text, surface) !== null;
   if (!known) return true;
   if (fill === "accent" || fill === "accent-hover") return text === names.accentText;
-  if (isStrong(fill)) return text === names.page || /-emphasis-fg$/.test(text);
+  if (isStrong(fill))
+    return (
+      text === names.page ||
+      // The page's colour under its other name.
+      text === "--wb-bg" ||
+      (fill === "inverse" && text === names.surface) ||
+      /-emphasis-fg$/.test(text)
+    );
   return text !== names.accentText && text !== names.page;
 }

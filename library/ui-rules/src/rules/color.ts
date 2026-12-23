@@ -4,7 +4,7 @@ import type { ClassToken } from "../read/classes.js";
 import { ancestors, type Element } from "../read/markup.js";
 import { componentAt, type ClassGroup, type Declaration, type Source } from "../read/source.js";
 import type { Hit, Rule, ScanContext } from "../types.js";
-import { isDark, Painter } from "./paint.js";
+import { isDark, Painter, sometimes } from "./paint.js";
 import { colorClass, TEXT_COLOUR, type ColorClass } from "./palette.js";
 import {
   background,
@@ -21,7 +21,7 @@ import {
 } from "./theme.js";
 import { statePair, statePairs, type StateHit } from "./states.js";
 import { fullHeight, pagePaint, wholePage } from "./page.js";
-import { brief, colorsIn, type Color, type Ink } from "./values.js";
+import { brief, colorsIn, type Color, type Ink, closed } from "./values.js";
 
 /** Every `--wb-*` variable `/workbench-ui.css` sets; a test holds the list to that file. */
 export const WB_VARIABLES: ReadonlySet<string> = new Set(
@@ -56,11 +56,13 @@ const COLOURED =
   /^--|color$|^background(-image)?$|^border(-(top|right|bottom|left|block|inline)(-(start|end))?)?$|^outline$|^column-rule$|^text-decoration$|^fill$|^stroke$|shadow$|filter$|^font$|^canvas-paint$/;
 const LINE = /^(border|outline|column-rule|stroke)/;
 
-const painters = new WeakMap<ScanContext, Painter>();
-function painterOf(context: ScanContext, surface: Themed): Painter {
-  let painter = painters.get(context);
+const painters = [new WeakMap<ScanContext, Painter>(), new WeakMap<ScanContext, Painter>()];
+/** `strict`: for a rule that says something is wrong; see the painter. */
+function painterOf(context: ScanContext, surface: Themed, strict = false): Painter {
+  const known = painters[strict ? 1 : 0]!;
+  let painter = known.get(context);
   if (painter === undefined) {
-    painters.set(context, (painter = new Painter(context, surface)));
+    known.set(context, (painter = new Painter(context, surface, strict)));
     painter.classFill = (classes) => fillOfClasses(classes, surface);
   }
   return painter;
@@ -649,7 +651,7 @@ const states = new WeakMap<ScanContext, StateHit[]>();
 function stateHits(context: ScanContext, surface: Themed): StateHit[] {
   let found = states.get(context);
   if (found === undefined)
-    states.set(context, (found = statePairs(painterOf(context, surface), surface)));
+    states.set(context, (found = statePairs(painterOf(context, surface, true), surface)));
   return found;
 }
 
@@ -681,22 +683,31 @@ export const colorPair: Rule = {
   *find(source, context) {
     const { surface } = context;
     if (surface === "standalone") return;
-    const blocks = new Map<string, { back?: Declaration; text?: Declaration }>();
+    const blocks = new Map<string, { backs: Declaration[]; texts: Declaration[] }>();
     for (const d of source.declarations) {
-      const key = /^background(-color)?$/.test(d.property)
-        ? "back"
+      const key = /^background(-color|-image)?$/.test(d.property)
+        ? "backs"
         : d.property === "color"
-          ? "text"
+          ? "texts"
           : null;
-      if (key === null || tokenIn(d.value) === null) continue;
-      const block = blocks.get(d.block);
-      if (block === undefined) blocks.set(d.block, { [key]: d });
-      else block[key] = d;
+      if (key === null) continue;
+      const block = blocks.get(d.block) ?? { backs: [], texts: [] };
+      blocks.set(d.block, block);
+      block[key].push(d);
     }
-    for (const { back, text } of blocks.values()) {
-      if (text === undefined) continue;
-      const painter = painterOf(context, surface);
+    for (const { backs, texts } of blocks.values()) {
+      const text = texts.at(-1);
+      const last = backs.at(-1);
+      if (text === undefined || tokenIn(text.value) === null) continue;
+      // `background: on ? … : …` beside `color: on ? … : …`: which goes with which, code decides.
+      if (text.rule === null && (texts.length > 1 || backs.length > 1)) continue;
+      if ([text, last].some((d) => d !== undefined && !closed(d.value))) continue;
+      const cleared = last !== undefined && /^(none|transparent|0)\b/.test(last.value);
+      const back = last === undefined || cleared ? undefined : last;
+      if (back !== undefined && tokenIn(back.value) === null) continue;
+      const painter = painterOf(context, surface, true);
       if (back === undefined) {
+        if (sometimes(text)) continue;
         // The background is written elsewhere: speak up when it is the same kind everywhere.
         const token = painter.tokenOf(text.value);
         const kinds = token === null || isDark(text) ? [] : (painter.behind(text, false) ?? []);

@@ -3,6 +3,7 @@
  * same rule, the rules for the same thing, what the selector says it lies in, and the page itself.
  */
 import type { ClassToken } from "../read/classes.js";
+import { splitTop } from "../read/css.js";
 import type { Element } from "../read/markup.js";
 import {
   classesOf,
@@ -30,7 +31,7 @@ import {
 } from "./theme.js";
 import { TEXT_COLOUR } from "./palette.js";
 import { wholePage } from "./page.js";
-import { colorsIn, type Ink } from "./values.js";
+import { closed, colorsIn, type Ink } from "./values.js";
 
 const FILL = /^background(-color|-image)?$/;
 /** A selector or at-rule that holds only in dark mode; a theme's variables make its rules needless. */
@@ -41,6 +42,8 @@ export interface Paint {
   readonly selector: Selector;
   readonly d: Declaration;
   readonly order: number;
+  /** The selector's, and far above every other when the rule insists (`!important`). */
+  readonly weight: number;
 }
 
 /** A background: what it is for, and the colour it had, when the source says. */
@@ -70,9 +73,34 @@ const isRoot = (d: Declaration) =>
 
 /** `color-mix(in srgb, var(--wb-canvas) 93%, …)`: mostly the variable it starts with. */
 const MIX = /^color-mix\([^,]*,\s*var\(\s*(--[\w-]+)[^)]*\)\s*(\d+)?%?/;
+/** The variable a mix mostly consists of: the first in `var(--a), black 12%`, the last in `red 12%, var(--a)`. */
+function mostly(value: string): string | null {
+  const mix = /^color-mix\(([\s\S]*)\)$/.exec(value.trim());
+  const [, first, second] = mix === null ? [] : splitTop(mix[1]!, ",").map((part) => part.text);
+  if (first === undefined || second === undefined) return null;
+  const share = (part: string) => /\s(\d+(?:\.\d+)?)%\s*$/.exec(part)?.[1];
+  const part = Number(share(first) ?? 100 - Number(share(second) ?? 50));
+  const main = part >= 60 ? first : part <= 40 ? second : null;
+  return main === null ? null : (/^\s*var\(\s*(--[\w-]+)/.exec(main)?.[1] ?? null);
+}
 
 /** Nothing painted here: what is behind shows through. */
 const CLEAR = /^(transparent|none|inherit|initial|unset|revert|currentcolor|0)\b/i;
+/** A picture lies over the colour, and nothing here knows what it shows. */
+const PICTURE = /\b(url|image|image-set|cross-fade|element|paint|[\w-]*gradient)\(/i;
+
+/** An at-rule that holds for everyone at the screen, mostly or always. */
+const COMMON =
+  /^@(layer|supports|scope|starting-style)\b|^@media\s+(only\s+)?(screen|all|\((any-)?(hover:\s*hover|pointer:\s*fine)\)|\(prefers-reduced-motion:\s*no-preference\)|\s+and\s+)+$/i;
+/** `@media print`, `@container (min-width: 40rem)`: the rule is there for some widths or some people. */
+export const sometimes = (d: Declaration): boolean =>
+  d.rule !== null && d.rule.atRules.some((rule) => !COMMON.test(rule.trim()));
+
+/** `:hover` and the like say when; `:not(.off)`, `:has(…)`, `+ .on` say of which ones. */
+const TIMED = /^:(hover|focus|focus-visible|focus-within|active|disabled|target)$/;
+const calmAround = ({ around }: Selector) => around.every((c) => c.states.length === 0);
+/** A dot, a swatch or a bar: words inside its element mostly stand beside it. */
+const SMALL = /^(\d|1\d|20)(\.\d+)?px$|^(0?\.\d+|1(\.[01]\d*|\.2|\.25)?)r?em$/;
 
 export const isDark = (d: Declaration): boolean =>
   d.rule !== null &&
@@ -99,9 +127,18 @@ export class Painter {
   readonly #roles = new Map<string, Role>();
   /** Every place of the page is dark because the page itself is. */
   readonly pageIsDark: boolean;
+  /** Rules that take their element off the ground of what it is written in. */
+  readonly #placed: Paint[] = [];
+  readonly #strict: boolean;
 
-  constructor({ sources }: ScanContext, surface: Themed) {
+  /**
+   * `strict`: only what the source settles. A background nobody can read, one that comes and goes
+   * with the window, and a text that need not lie on its parent count as not known, where an
+   * answer for a colour written out may still take the likely one.
+   */
+  constructor({ sources }: ScanContext, surface: Themed, strict = false) {
     this.#surface = surface;
+    this.#strict = strict;
     let order = 0;
     for (const source of sources) {
       const key = (block: string) => `${source.path} ${block}`;
@@ -126,16 +163,21 @@ export class Painter {
           if (own === undefined) this.#styles.set(d.element, [d]);
           else own.push(d);
         }
-        if (d.rule === null || isDark(d)) continue;
+        if (d.rule === null || isDark(d) || (strict && sometimes(d))) continue;
         const into = FILL.test(d.property)
           ? this.#fills
           : d.property === "color"
             ? this.#texts
-            : null;
+            : d.property === "position" && /^(absolute|fixed)\b/.test(d.value)
+              ? this.#placed
+              : null;
         if (into === null) continue;
         for (const text of fullSelectors(d.rule)) {
-          const paint = { selector: parseSelector(text), d, order: order++ };
+          const selector = parseSelector(text);
+          const weight = selector.weight + (/!\s*important$/i.test(d.value) ? 1e9 : 0);
+          const paint = { selector, d, order: order++, weight };
           into.push(paint);
+          if (into === this.#placed) continue;
           for (const mark of paint.selector.subject.marks.length > 0
             ? paint.selector.subject.marks
             : ["*"]) {
@@ -210,7 +252,7 @@ export class Painter {
           if (
             paint.d.property === "color" &&
             covers(paint.selector, { subject, around }) &&
-            (best === null || paint.selector.weight >= best.selector.weight)
+            (best === null || paint.weight >= best.weight)
           )
             best = paint;
     }
@@ -222,6 +264,7 @@ export class Painter {
     const known = this.#kinds.get(d);
     if (known !== undefined) return known;
     this.#kinds.set(d, null);
+    if (!closed(d.value)) return null;
     if (d.rule !== null && wholePage(d.rule) !== null) {
       this.#kinds.set(d, "page");
       return "page";
@@ -245,10 +288,10 @@ export class Painter {
       }
       return this.#fillOfValue(set.value, d, text, hops - 1);
     }
-    const mix = MIX.exec(value.trim());
-    if (mix !== null && Number(mix[2] ?? 50) >= 60 && hops > 0)
-      return this.#fillOfValue(`var(${mix[1]!})`, d, text, hops - 1);
-    if (mix !== null) return "surface";
+    const main = mostly(value);
+    if (main !== null && hops > 0) return this.#fillOfValue(`var(${main})`, d, text, hops - 1);
+    if (/^color-mix\(/.test(value.trim()) && (this.#strict || MIX.test(value.trim())))
+      return this.#strict ? null : "surface";
     const ink = colorsIn(value)[0]?.ink;
     if (ink === undefined) return null;
     return fillOf(ink, {
@@ -269,7 +312,7 @@ export class Painter {
       const calm = { ...selector, subject: { ...selector.subject, states: [] } };
       const base = this.#strongest(this.#marked(calm.subject), (p) => covers(p.selector, calm));
       // Hovering says there is something to press, whatever it rests on.
-      return base === null ? "page" : this.fill(base.d);
+      return base === null || CLEAR.test(base.d.value) ? "page" : this.fill(base.d);
     }
     return null;
   }
@@ -278,18 +321,24 @@ export class Painter {
     return (marks.length > 0 ? marks : ["*"]).flatMap((m) => this.#byMark.get(m) ?? []);
   }
 
+  /** The rule whose background shows, a cleared one too: that one lets through what is behind. */
   #strongest(paints: readonly Paint[], fits: (paint: Paint) => boolean): Paint | null {
-    let best: Paint | null = null;
+    let colour: Paint | null = null;
+    let picture: Paint | null = null;
+    const over = (one: Paint, other: Paint | null) =>
+      other === null ||
+      one.weight > other.weight ||
+      (one.weight === other.weight && one.order > other.order);
     for (const paint of paints) {
-      if (!FILL.test(paint.d.property) || CLEAR.test(paint.d.value) || !fits(paint)) continue;
-      if (
-        best === null ||
-        paint.selector.weight > best.selector.weight ||
-        (paint.selector.weight === best.selector.weight && paint.order > best.order)
-      )
-        best = paint;
+      const { property, value } = paint.d;
+      if (!FILL.test(property) || !fits(paint)) continue;
+      if (property !== "background-image" && over(paint, colour)) colour = paint;
+      if (property !== "background-color" && over(paint, picture)) picture = paint;
+      else if (property === "background-image" && !this.#strict && !CLEAR.test(value))
+        colour ??= paint;
     }
-    return best;
+    if (picture === null || !PICTURE.test(picture.d.value)) return colour;
+    return this.#strict || colour === null || CLEAR.test(colour.d.value) ? picture : colour;
   }
 
   /** What a page's own colour variable stands for, decided once from everything that reads it. */
@@ -319,9 +368,8 @@ export class Painter {
       .map((use) => this.block(use).findLast((x) => x.property === "color"))
       .map((text) => (text === undefined ? null : this.inkOf(text.value)))
       .find((x) => x !== null);
-    const mixed = MIX.exec(this.#variables.get(name)?.value.trim() ?? "");
-    const kind =
-      mixed !== null && Number(mixed[2] ?? 50) >= 60 ? fillOfToken(mixed[1]!, surface) : null;
+    const mixed = mostly(this.#variables.get(name)?.value ?? "");
+    const kind = mixed === null ? null : fillOfToken(mixed, surface);
     const sheet = written.some((use) => use.rule !== null && wholePage(use.rule) !== null);
     const fill = sheet
       ? "page"
@@ -368,36 +416,77 @@ export class Painter {
     if (known !== undefined) return known;
     const page: Seen = { fill: "page", ink: null };
     this.#behind.set(element, page);
-    const seen = this.on(element) ?? (element.parent === null ? page : this.under(element.parent));
+    const own = this.on(element);
+    const seen =
+      own ??
+      (element.parent === null ? page : this.#off(element) ? UNSURE : this.under(element.parent));
     this.#behind.set(element, seen);
     return seen;
   }
 
   #seen(d: Declaration): Seen | null {
-    const fill = this.fill(d);
-    return fill === null ? null : { fill, ink: this.inkOf(d.value) };
+    const fill = this.#strict && PICTURE.test(d.value) ? null : this.fill(d);
+    return fill === null ? (this.#strict ? UNSURE : null) : { fill, ink: this.inkOf(d.value) };
+  }
+
+  /** Whether the element, as far as the source says, need not lie on what it is written in. */
+  #off(element: Element): boolean {
+    if (!this.#strict) return false;
+    const parent = element.parent;
+    return (
+      this.#styles.get(element)?.some((d) => OFF.test(`${d.property}:${d.value}`)) === true ||
+      this.#placed.some((p) => matches(element, p.selector)) ||
+      (parent !== null &&
+        [...this.#rulesFor(parent), ...(this.#styles.get(parent) ?? [])].some(
+          (d) =>
+            /^((max-)?(width|height)|inline-size|block-size)$/.test(d.property) &&
+            SMALL.test(d.value),
+        ))
+    );
+  }
+
+  /** Everything written beside a background in the rules that style the element. */
+  #rulesFor(element: Element): Declaration[] {
+    return this.#fills
+      .filter((p) => matches(element, p.selector) && !CLEAR.test(p.d.value))
+      .flatMap((p) => this.block(p.d));
   }
 
   /** The element's own background, or null when it has none. */
   on(element: Element, wanted: "all" | "sure" | "plain" = "all"): Seen | null {
-    const inline = this.#styles
-      .get(element)
-      ?.findLast((d) => FILL.test(d.property) && !CLEAR.test(d.value));
-    if (inline !== undefined) return this.#seen(inline);
+    const inline = this.#styles.get(element)?.filter((d) => FILL.test(d.property)) ?? [];
+    // Several in one `style` are the branches of a choice.
+    if (this.#strict && inline.length > 1) return UNSURE;
+    const own = inline.findLast((d) => !CLEAR.test(d.value));
+    if (own !== undefined) return this.#seen(own);
+    if (this.#strict && inline.length > 0) return null;
     const id = element.attributes.find((a) => a.name === "id")?.value;
     const marks = [
       element.tag.toLowerCase(),
       ...classesOf(element).map((c) => `.${c}`),
       ...(typeof id === "string" ? [`#${id}`] : []),
     ];
-    const paint = this.#strongest(
-      marks.flatMap((m) => this.#byMark.get(m) ?? []),
-      (p) =>
-        p.selector.subject.pseudo === "" &&
-        p.selector.subject.states.length === 0 &&
-        matches(element, p.selector),
-    );
-    if (paint !== null) return this.#seen(paint.d);
+    const about = marks
+      .flatMap((m) => this.#byMark.get(m) ?? [])
+      .filter((p) => p.selector.subject.pseudo === "" && matches(element, p.selector));
+    const calm = (p: Paint) => p.selector.subject.states.length === 0 && calmAround(p.selector);
+    const paint = this.#strongest(about, calm);
+    // `:not(.off)`, `:has(…)`, `+ .on`: nobody here knows whether it is one of them.
+    if (
+      this.#strict &&
+      about.some(
+        (p) =>
+          FILL.test(p.d.property) &&
+          !calm(p) &&
+          ![p.selector.subject, ...p.selector.around].some((c) =>
+            c.states.some((s) => TIMED.test(s)),
+          ) &&
+          (paint === null || p.weight >= paint.weight),
+      )
+    )
+      return UNSURE;
+    if (paint !== null && !CLEAR.test(paint.d.value)) return this.#seen(paint.d);
+    if (paint !== null && this.#strict) return null;
     const classes = this.#classes.get(element) ?? [];
     const sure = this.classFill?.(classes.filter((c) => c.sometimes !== true)) ?? null;
     const chosen = classes.filter((c) => c.sometimes === true);
@@ -429,8 +518,31 @@ export class Painter {
   /** Every text colour a rule sets on something at rest. */
   resting(): readonly Paint[] {
     return this.#texts.filter(
-      ({ selector: { subject } }) => subject.states.length === 0 && subject.pseudo === "",
+      ({ selector }) =>
+        selector.subject.states.length === 0 &&
+        selector.subject.pseudo === "" &&
+        calmAround(selector),
     );
+  }
+
+  /** Whether this background is the one that shows on what its rule names. */
+  wins(paint: Paint): boolean {
+    return (
+      this.#strongest(this.#marked(paint.selector.subject), (p) =>
+        covers(p.selector, paint.selector),
+      )?.d === paint.d
+    );
+  }
+
+  /** What shows through where a rule clears the background, when it is the same everywhere. */
+  through(d: Declaration): Fill | null {
+    const fills = new Set(
+      this.styled(d).map((e) =>
+        e.parent === null ? "page" : this.#off(e) ? null : (this.under(e.parent)?.fill ?? null),
+      ),
+    );
+    const [fill] = fills;
+    return fills.size === 1 ? fill! : null;
   }
 
   /** Every background a rule sets, on anything. */
@@ -469,10 +581,36 @@ export class Painter {
     return [...tags];
   }
 
-  /** Whether an element a rule styles has words of its own. */
+  /**
+   * Whether a rule's elements have words of their own, all in the ink the page starts with: no
+   * rule, class or style gives them another, nor anything they lie in, nor the shared sheet.
+   */
   written(d: Declaration): boolean {
-    return this.styled(d).some((e) =>
+    const wordy = this.styled(d).filter((e) =>
       e.children.some((c) => c.kind === "text" && /\p{L}{2,}/u.test(c.text)),
+    );
+    return wordy.length > 0 && wordy.every((e) => !this.#inked(e));
+  }
+
+  #inked(element: Element): boolean {
+    const other = (d: Declaration) =>
+      !/^inherit\b/.test(d.value) && this.tokenOf(d.value) !== NAMES[this.#surface].text;
+    for (let at: Element | null = element; at !== null; at = at.parent) {
+      const up = at;
+      if (
+        this.#styles.get(up)?.some((d) => d.property === "color" && other(d)) === true ||
+        this.#texts.some(
+          (p) => p.selector.subject.pseudo === "" && matches(up, p.selector) && other(p.d),
+        ) ||
+        this.#classes.get(up)?.some((c) => TEXT_COLOUR.test(c.utility)) === true ||
+        classesOf(up).some((c) => /^wb-(primary|badge|muted)$/.test(c)) ||
+        (up === element && /^(a|small|th)$/i.test(up.tag))
+      )
+        return true;
+    }
+    // A fragment does not show the page around it.
+    return this.#texts.some(
+      (p) => p.selector.subject.marks.some((m) => m === "body" || m === "html") && other(p.d),
     );
   }
 
@@ -497,10 +635,17 @@ export class Painter {
       if (seen.fill === null) unsure = true;
       else fills.add(seen.fill);
     };
-    const own = this.block(d).findLast((x) => FILL.test(x.property) && !CLEAR.test(x.value));
-    if (own !== undefined) {
-      const kind = this.fill(own);
+    const written = this.block(d).filter((x) => FILL.test(x.property));
+    const own = written.findLast((x) => !CLEAR.test(x.value));
+    const last = written.findLast((x) => x.property !== "background-image");
+    if (own !== undefined && !(this.#strict && last !== undefined && CLEAR.test(last.value))) {
+      const kind = this.#strict ? (this.#seen(own)?.fill ?? null) : this.fill(own);
       return kind === null ? null : [kind];
+    }
+    // The rule clears the background it would have: what its element lies on shows through.
+    if (this.#strict && last !== undefined) {
+      const fill = this.through(d);
+      return fill === null ? null : [fill];
     }
     for (const element of this.styled(d)) add(this.under(element));
     if (unsure) return null;
@@ -511,14 +656,18 @@ export class Painter {
       if (subject.marks.length === 0) continue;
       if (fills.size === 0) {
         // The rule for the same thing, then for what the selector says it lies in.
-        const at = [subject, ...around]
-          .map((c, i) =>
-            this.#strongest(this.#marked(c), (p) =>
-              covers(p.selector, { subject: c, around: around.slice(i) }),
-            ),
-          )
-          .find((p) => p !== null);
-        if (at !== undefined && at !== null) add(this.#seen(at.d));
+        for (const [i, c] of [subject, ...around].entries()) {
+          const whole = { subject: c, around: around.slice(i) };
+          const at = this.#strongest(this.#marked(c), (p) => covers(p.selector, whole));
+          if (at !== null && !CLEAR.test(at.d.value)) {
+            add(this.#seen(at.d));
+            break;
+          }
+          if (this.#strict && this.#placed.some((p) => covers(p.selector, whole))) {
+            unsure = true;
+            break;
+          }
+        }
       }
       // `.badge.ok { background: … }` fills what `.badge { color: … }` writes on.
       if (subject.states.length > 0 || !sorts) continue;
@@ -536,9 +685,14 @@ export class Painter {
           add(this.#seen(paint.d));
       }
     }
-    return fills.size > 0 ? [...fills] : null;
+    return fills.size > 0 && !(this.#strict && unsure) ? [...fills] : null;
   }
 }
+
+/** A style that takes an element off the ground of what it is written in. */
+const OFF = /^position:\s*(absolute|fixed)\b/;
+/** A background is there, or may be, and what it is cannot be told. */
+const UNSURE: Seen = { fill: null, ink: null };
 
 /** An element a script makes: `const go = document.createElement("button"); go.className = "primary"`. */
 interface Made {

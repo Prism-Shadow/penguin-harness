@@ -211,3 +211,7 @@ export function brief(value: string): string {
   const text = value.replace(/\s+/g, " ").trim();
   return text.length <= 44 ? text : `${text.slice(0, 40).replace(/[^,)]*$/, "")}…`;
 }
+
+/** Whether every bracket is closed: where one is not, a browser reads something else. */
+export const closed = (value: string): boolean =>
+  value.split("(").length === value.split(")").length;

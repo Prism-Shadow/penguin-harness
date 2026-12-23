@@ -6,7 +6,7 @@ import { ancestors, attribute, HOLE, type Element } from "./markup.js";
 export interface Compound {
   /** Tag, classes, ids and attributes: `button`, `.primary`, `[disabled]`. */
   readonly marks: readonly string[];
-  /** `:hover`, `:not(.off)`: true only at times, or of some of them. */
+  /** `:hover`, `:not(.off)`, `+ .on`, beside which it stands: true only at times, or of some. */
   readonly states: readonly string[];
   readonly pseudo: string;
 }
@@ -14,7 +14,7 @@ export interface Compound {
 export interface Selector {
   /** The element the rule styles. */
   readonly subject: Compound;
-  /** What it lies in, nearest first; siblings are left out. */
+  /** What it lies in, nearest first; what stands beside a part is one of that part's states. */
   readonly around: readonly Compound[];
   readonly weight: number;
 }
@@ -25,7 +25,7 @@ const WHERE = new RegExp(String.raw`:where\(${INSIDE}\)`, "g");
 /** `:where(:hover:not(.off))`, `:is(.a)`: one thing asked of the same element, only put otherwise. */
 const SAME = new RegExp(String.raw`:(?:where|is)\(((?:[^()\s,>+~]|\([^()]*\))*)\)`, "g");
 
-function compound(text: string): Compound {
+function compound(text: string): Compound & { readonly states: string[] } {
   const marks: string[] = [];
   const states: string[] = [];
   let pseudo = "";
@@ -42,19 +42,25 @@ function compound(text: string): Compound {
 }
 
 export function parseSelector(text: string): Selector {
-  const parts: Compound[] = [];
+  const parts: ReturnType<typeof compound>[] = [];
   let depth = 0;
   let from = 0;
-  let sibling = false;
+  let sibling = "";
+  let last = "";
   const push = (end: number, next: string) => {
     const piece = text.slice(from, end).trim();
     if (piece !== "") {
+      const part = compound(piece);
       // `.a + .b`: what stood before the sign is beside the element, not around it.
-      if (sibling) parts.pop();
-      parts.push(compound(piece));
-      sibling = false;
+      if (sibling !== "") {
+        const beside = parts.pop()!;
+        part.states.push(...beside.states.filter((s) => /^[+~]/.test(s)), `${sibling}${last}`);
+      }
+      parts.push(part);
+      last = piece;
+      sibling = "";
     }
-    if (/[+~]/.test(next)) sibling = true;
+    if (/[+~]/.test(next)) sibling = next;
   };
   for (let i = 0; i < text.length; i++) {
     const c = text[i]!;
