@@ -94,7 +94,7 @@ async function open(sessionId: string) {
       null,
       h(
         CompanyContext.Provider,
-        { value: { workMode: "development" } as CompanyContextValue },
+        { value: { workMode: "development" } as unknown as CompanyContextValue },
         h(Here),
         h(Routes, null, h(Route, { path: "/chat/:sessionId", element: h(ChatPage) })),
       ),
