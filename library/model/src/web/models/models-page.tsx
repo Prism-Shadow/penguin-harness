@@ -4116,6 +4116,9 @@ function ModelDialog({
   const otherOwnKeys = ownKeyRefs.filter(
     (ref) => ref.provider === form.provider && !sameModelRef(ref, form.original),
   ).length;
+  // The line under the key field: a stored key of the model's own, or the choice once one is typed
+  // over it. As tall as the choice's control in both, so typing moves nothing below.
+  const keyLineClass = `mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400${keyShared ? " min-h-[2.1rem]" : ""}`;
   const groupKeyNotes =
     keyScope === "group" && form.apiKeyInput.trim() !== ""
       ? [
@@ -4284,7 +4287,7 @@ function ModelDialog({
         {/* Whose key a typed one becomes, on screen before anything is typed; a stored key of the
             model's own holds the same line until a new one is typed over it. */}
         {canEdit && (!form.credential?.apiKeyMasked || form.apiKeyInput !== "") && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+          <div className={keyLineClass}>
             {keyShared ? (
               <>
                 <span>{S.models.keyScope}</span>
@@ -4300,9 +4303,7 @@ function ModelDialog({
                     { value: "model", label: S.models.keyScopeModel },
                   ]}
                 />
-                {groupKeyNotes.map((note) => (
-                  <span key={note}>{note}</span>
-                ))}
+                {groupKeyNotes.length > 0 && <span>{groupKeyNotes.join(" · ")}</span>}
               </>
             ) : (
               <span>{S.models.keyThisModelOnly}</span>
@@ -4311,7 +4312,7 @@ function ModelDialog({
         )}
         {envNote && <p className="text-xs text-gray-400 dark:text-gray-500">{envNote}</p>}
         {form.credential?.apiKeyMasked && !form.apiKeyInput && (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+          <div className={keyLineClass}>
             <span className="font-mono">{form.credential.apiKeyMasked}</span>
             {form.credential.createdAt && (
               <span className="text-gray-400">

@@ -2817,9 +2817,9 @@ export const en: Strings = {
     keyScopeGroup: (group: string): string => `All ${group} models`,
     keyScopeModel: "This model only",
     keyThisModelOnly: "Used for this model only",
-    keyReplacesGroup: (mask: string): string => `Replaces the current ${mask}`,
+    keyReplacesGroup: (mask: string): string => `Replaces ${mask}`,
     keyOthersKeepOwn: (n: number): string =>
-      n === 1 ? "1 other model keeps its own key" : `${n} other models keep their own keys`,
+      n === 1 ? "1 model keeps its own" : `${n} models keep their own`,
     keyConfigured: "Key configured",
     clearApiKey: "Clear stored API key",
     baseUrl: "Custom base URL",
