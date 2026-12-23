@@ -27,14 +27,19 @@ function roomIn(scroller: HTMLElement): number {
   return covered.reduce((room, edge) => room - edge, scroller.clientHeight);
 }
 
-/** Centres `target` in the page; one taller than its room is shown from its group's title. */
+/**
+ * Centres `target` in the page. One taller than its room is shown from its top, or from its card's
+ * title when it is the first row of the card.
+ */
 function place(target: HTMLElement, scroller: HTMLElement): void {
   if (target.offsetHeight <= roomIn(scroller)) {
     target.scrollIntoView({ block: "center" });
     return;
   }
   const group = target.closest<HTMLElement>('[data-slot="inset-group"]');
-  (group ?? target).scrollIntoView({ block: "start" });
+  const first = group?.querySelector("[data-settings-anchor]") ?? null;
+  const later = first !== null && first !== target && !first.contains(target);
+  (later ? target : (group ?? target)).scrollIntoView({ block: "start" });
 }
 
 /**
