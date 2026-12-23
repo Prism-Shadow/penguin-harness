@@ -477,7 +477,9 @@ describe("a box and its stored draft", () => {
     ["from a page that knew of none", undefined],
   ])("once a draft %s is emptied", (_name, v) => {
     const old = "mine phone yellow";
-    const fromPhone = (text: string) => void (stored = JSON.stringify({ text, v: { new: 1 } }));
+    const ended = Object.fromEntries(Object.entries(v ?? {}).map(([page, n]) => [page, -n]));
+    const fromPhone = (text: string) =>
+      void (stored = JSON.stringify({ text, v: { ...ended, new: 1 } }));
 
     it.each([
       ["known", v ?? true],
@@ -510,19 +512,28 @@ describe("a box and its stored draft", () => {
     });
   });
 
-  it("starts versions of its own for what is written after an emptied draft", () => {
+  it("loses what went when a draft was emptied and typed on elsewhere before it heard of that", () => {
+    const draft = open("phone mine", { phone: 2, laptop: 2 });
+    stored = JSON.stringify({ text: "phone", v: { phone: -2, laptop: -2, new: 1 } });
+    draft.save({ text: "phone mine too" }, show);
+    expect([box, words()]).toEqual(["phone too", "phone too"]);
+  });
+
+  it("says in what is written after an emptied draft which writes ended with that", () => {
     const v = { phone: 2, laptop: 2 };
-    const versions = () => Object.keys((JSON.parse(stored!) as { v: object }).v);
+    const versions = () => (JSON.parse(stored!) as { v: object }).v;
     const here = open("mine", v);
     here.save({ text: (box = "") }, show);
     here.save({ text: (box = "mine") }, show);
-    expect(versions()).not.toEqual(expect.arrayContaining(["phone"]));
+    expect(Object.values(versions())).toEqual([-2, -2, expect.any(Number)]);
+    expect(Object.values(versions()).at(-1)).toBeGreaterThan(0);
 
     const there = open("mine", v);
     stored = null;
     there.save({ text: "mine x" }, show, v);
     expect(box).toBe("x");
-    expect(versions()).not.toEqual(expect.arrayContaining(["phone"]));
+    expect(Object.values(versions())).toEqual([-2, -2, expect.any(Number)]);
+    expect(Object.values(versions()).at(-1)).toBeGreaterThan(0);
   });
 
   it("brings nothing back when a window that has not heard of the emptying writes the old text", () => {
@@ -578,6 +589,58 @@ describe("a box and its stored draft", () => {
     draft.save({ text: "", workspace: "/mine" }, show);
     expect(kept).toMatchObject({ workspace: "/mine" });
     expect(kept).not.toHaveProperty("machineId");
+  });
+});
+
+describe("two devices by turns", () => {
+  /** One types, empties and types again from a few words; the other hears of the last state alone. */
+  const byTurns = (seed: number, v?: Record<string, number>) => {
+    const next = numbers(seed + 1);
+    const pick = <T>(from: readonly T[]) => from[Math.floor(next() * from.length)]!;
+    const devices = [0, 1].map(() => {
+      const own = {
+        box: "mine phone",
+        stored: JSON.stringify({ text: "mine phone", v }) as string | null,
+      };
+      const draft = new BoxDraft<{ text?: string; v?: Record<string, number> }>(
+        {
+          read: () => own.stored,
+          write: (left) => void (own.stored = left.text ? JSON.stringify(left) : null),
+        },
+        { text: own.box, ...(v ? { v } : {}) },
+      );
+      const save = (gone: Record<string, number> | boolean = false) =>
+        void draft.save({ text: own.box }, (text) => ((own.box = text), true), gone);
+      return { own, save };
+    });
+    const said: string[] = [];
+    for (let turn = 0; turn < 12; turn += 1) {
+      const me = next() < 0.5 ? 0 : 1;
+      const [{ own, save }, other] = [devices[me]!, devices[1 - me]!];
+      for (let n = 1 + Math.floor(next() * 3); n > 0; n -= 1) {
+        const words = own.box.split(" ").filter(Boolean);
+        const kind = next();
+        if (kind < 0.35) words.length = 0;
+        else if (kind < 0.5) words.splice(Math.floor(next() * words.length), 1);
+        else words.push(pick(["mine", "phone", "yes"]));
+        own.box = words.join(" ");
+        save();
+      }
+      said.push(`${me}: ${own.box}`);
+      const before = other.own.stored;
+      if (before === own.stored) continue;
+      other.own.stored = own.stored;
+      const known = (JSON.parse(before ?? "{}") as { v?: Record<string, number> }).v;
+      other.save(own.stored === null && (known ?? true));
+      expect(other.own.box, said.join(" | ")).toBe(own.box);
+      expect(other.own.stored === null, said.join(" | ")).toBe(own.box === "");
+    }
+  };
+  it.each([
+    ["that names versions", { laptop: 2, phone: 1 }],
+    ["of an old page", undefined],
+  ])("hold the same text after every turn, from a draft %s", (_name, v) => {
+    for (let seed = 0; seed < 3_000; seed += 1) byTurns(seed, v);
   });
 });
 
