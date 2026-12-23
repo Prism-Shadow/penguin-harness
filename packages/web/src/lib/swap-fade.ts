@@ -155,12 +155,14 @@ export function useSwapFade(
 
 /**
  * The box closing to nothing. Its padding and border close with its height, which stops at their
- * sum otherwise: the box would stand there until it is taken out, and then jump.
+ * sum otherwise: the box would stand there until it is taken out, and then jump. So does the space
+ * over it, for a box that leaves together with a row above it.
  */
 function closing(el: HTMLElement): PropertyIndexedKeyframes {
   const style = getComputedStyle(el);
   return {
     height: [`${el.getBoundingClientRect().height}px`, "0px"],
+    marginTop: [style.marginTop, "0px"],
     paddingTop: [style.paddingTop, "0px"],
     paddingBottom: [style.paddingBottom, "0px"],
     borderTopWidth: [style.borderTopWidth, "0px"],
