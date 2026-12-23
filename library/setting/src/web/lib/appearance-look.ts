@@ -6,6 +6,7 @@
  */
 import { useMemo, useRef, useState } from "react";
 import { useBackground, useTheme } from "@prismshadow/penguin-web/internal";
+import type { OwnFonts } from "@prismshadow/penguin-ui/boot";
 import { remember, toRestore, type Before } from "./look-undo";
 
 type Theme = ReturnType<typeof useTheme>;
@@ -13,7 +14,15 @@ type Background = ReturnType<typeof useBackground>;
 
 export type Look = Pick<
   Theme,
-  "mode" | "themeId" | "accent" | "textSize" | "fontLatin" | "fontCjk" | "terminalMode"
+  | "mode"
+  | "themeId"
+  | "accent"
+  | "textSize"
+  | "fontLatin"
+  | "fontCjk"
+  | "fontMono"
+  | "ownFonts"
+  | "terminalMode"
 > & {
   /** The reader's own picture; which one shows is the background's `picture`. */
   image: Background["own"];
@@ -22,6 +31,26 @@ export type Look = Pick<
 
 export type LookSetters = { [Key in keyof Look]: (next: Look[Key]) => void };
 
+type FontLook = Pick<Look, "fontLatin" | "fontCjk" | "fontMono" | "ownFonts">;
+
+/** The same look with these files of the account gone: what used one shows the theme's font. */
+export function withoutFonts(look: FontLook, files: readonly string[]): FontLook {
+  const kept = Object.fromEntries(
+    Object.entries(look.ownFonts)
+      .filter(([, font]) => font.file === undefined || !files.includes(font.file))
+      .map(([kind, font]) => {
+        const { bold, ...plain } = font;
+        return [kind, bold !== undefined && files.includes(bold) ? plain : font];
+      }),
+  ) as OwnFonts;
+  return {
+    fontLatin: look.fontLatin === "own" && !kept.latin ? "theme" : look.fontLatin,
+    fontCjk: look.fontCjk === "own" && !kept.cjk ? "theme" : look.fontCjk,
+    fontMono: look.fontMono === "own" && !kept.mono ? "theme" : look.fontMono,
+    ownFonts: kept,
+  };
+}
+
 export function useLook(): {
   look: Look;
   set: LookSetters;
@@ -29,10 +58,13 @@ export function useLook(): {
   changed: boolean;
   /** Puts it all back. Throws, as the background's setters do, when the browser cannot store it. */
   undo: () => void;
+  /** The account no longer keeps these font files: nothing uses them, and no undo brings them back. */
+  dropFonts: (files: readonly string[]) => void;
 } {
   const theme = useTheme();
   const { own, settings, setImage, setSettings } = useBackground();
-  const { mode, themeId, accent, textSize, fontLatin, fontCjk, terminalMode } = theme;
+  const { mode, themeId, accent, textSize, fontLatin, fontCjk, fontMono, ownFonts, terminalMode } =
+    theme;
   const look: Look = {
     mode,
     themeId,
@@ -40,6 +72,8 @@ export function useLook(): {
     textSize,
     fontLatin,
     fontCjk,
+    fontMono,
+    ownFonts,
     terminalMode,
     image: own,
     background: settings,
@@ -48,8 +82,17 @@ export function useLook(): {
   const now = useRef(look);
   now.current = look;
 
-  const { setMode, setThemeId, setAccent, setTextSize, setFontLatin, setFontCjk, setTerminalMode } =
-    theme;
+  const {
+    setMode,
+    setThemeId,
+    setAccent,
+    setTextSize,
+    setFontLatin,
+    setFontCjk,
+    setFontMono,
+    setOwnFonts,
+    setTerminalMode,
+  } = theme;
   const plain: LookSetters = {
     mode: setMode,
     themeId: setThemeId,
@@ -57,6 +100,8 @@ export function useLook(): {
     textSize: setTextSize,
     fontLatin: setFontLatin,
     fontCjk: setFontCjk,
+    fontMono: setFontMono,
+    ownFonts: setOwnFonts,
     terminalMode: setTerminalMode,
     image: setImage,
     background: setSettings,
@@ -86,6 +131,13 @@ export function useLook(): {
     undo: () => {
       const put = <Key extends keyof Look>(key: Key) => latest.current[key](back[key] as Look[Key]);
       for (const key of Object.keys(back) as (keyof Look)[]) put(key);
+    },
+    dropFonts: (files) => {
+      const next = withoutFonts(now.current, files);
+      for (const key of Object.keys(next) as (keyof FontLook)[]) {
+        latest.current[key](next[key] as never);
+      }
+      setBefore((kept) => ({ ...kept, ...withoutFonts({ ...now.current, ...kept }, files) }));
     },
   };
 }

@@ -5,7 +5,8 @@
  * MiSans Regular as weight 400 and MiSans Medium as weight 500, 99 slices each: one per
  * slice of the unicode-range partition of @fontsource-variable/noto-sans-sc 5.3.0 that
  * MiSans has characters for, plus `extra` for its other non-ideograph characters. Ideographs
- * outside the partition are not shipped and fall back to the system CJK face.
+ * outside the partition are not shipped and fall back to the system CJK face. "MiSans Latin" is
+ * the same files again, for their characters before U+2E80 alone.
  *
  * Licence: the MiSans Font Intellectual Property License Agreement (fonts/LICENSES/misans.txt).
  * The software must state that it uses MiSans, and the font is never offered on its own.
@@ -633,7 +634,25 @@
 }
 
 @font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("./misans-400-87.woff2") format("woff2");
+  unicode-range: U+2713, U+2715, U+275B, U+275D-275E, U+2780-2782, U+278A-278C, U+278E;
+}
+
+@font-face {
   font-family: "MiSans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("./misans-400-88.woff2") format("woff2");
+  unicode-range: U+2550-2551, U+2554, U+2557, U+255A-255B, U+255D, U+255F-2560, U+2562-2563, U+2565-2567, U+2569-256A, U+256C-2572, U+2581-258F, U+2593-2595, U+25A1, U+25B3, U+25BD, U+25CA-25CB, U+25E2-25E5, U+2609, U+2640, U+2642;
+}
+
+@font-face {
+  font-family: "MiSans Latin";
   font-style: normal;
   font-display: swap;
   font-weight: 400;
@@ -651,7 +670,25 @@
 }
 
 @font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("./misans-400-89.woff2") format("woff2");
+  unicode-range: U+2465-2469, U+2474-249B, U+2500-2509, U+250B-2526, U+2528-2534, U+2536-2537, U+253B-2548, U+254A-254B;
+}
+
+@font-face {
   font-family: "MiSans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("./misans-400-90.woff2") format("woff2");
+  unicode-range: U+207F-2083, U+208D-208E, U+2105, U+2109, U+2117, U+2120-2121, U+2126, U+2196-2199, U+21C4, U+2202, U+2206, U+2208, U+220F, U+2211, U+221D-2220, U+2223, U+2225, U+2227-222B, U+222E, U+2234-2237, U+223C-223D, U+2248, U+224C, U+2252, U+2260-2261, U+2266-2267, U+226E-226F, U+2295, U+2299, U+22A5, U+22BF, U+2312;
+}
+
+@font-face {
+  font-family: "MiSans Latin";
   font-style: normal;
   font-display: swap;
   font-weight: 400;
@@ -669,7 +706,25 @@
 }
 
 @font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("./misans-400-91.woff2") format("woff2");
+  unicode-range: U+1DC4-1DC5, U+2070, U+2074-2078, U+207A-207B;
+}
+
+@font-face {
   font-family: "MiSans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("./misans-400-97.woff2") format("woff2");
+  unicode-range: U+02D8-02D9, U+0302, U+0305-0307, U+030A-030C, U+0324-0325, U+0327-0328, U+032C, U+0332, U+0334, U+0339, U+033C-033D, U+0348, U+035C, U+0361;
+}
+
+@font-face {
+  font-family: "MiSans Latin";
   font-style: normal;
   font-display: swap;
   font-weight: 400;
@@ -687,12 +742,30 @@
 }
 
 @font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("./misans-400-100.woff2") format("woff2");
+  unicode-range: U+221A, U+2264-2265, U+2464, U+25A0;
+}
+
+@font-face {
   font-family: "MiSans";
   font-style: normal;
   font-display: swap;
   font-weight: 400;
   src: url("./misans-400-101.woff2") format("woff2");
   unicode-range: U+25C7, U+25CE, U+3008-3009, U+3016-3017, U+4E4D, U+4E53, U+4F5A, U+4F70, U+4FAE, U+4FD8, U+4FFA, U+5011, U+501A, U+51C4, U+5225, U+547B, U+5495, U+54E8, U+54EE, U+5594, U+55D3, U+55DC, U+55FD, U+560E, U+565C, U+5662, U+5669, U+566C, U+56BC, U+5742, U+5824, U+5834, U+598A, U+5992, U+59A9, U+5A04, U+5AC9, U+5B75, U+5B7D, U+5BC5, U+5C49, U+5C90, U+5E1C, U+5E27, U+5E2B, U+5E37, U+5E90, U+618B, U+61F5, U+620A, U+620C, U+6273, U+62C7, U+62F7, U+6320, U+6342, U+6401-6402, U+6413, U+6512, U+655B, U+65A7, U+65F1, U+65F7, U+665F, U+6687, U+66A7, U+673D, U+67B8, U+6854, U+68D8, U+68FA, U+696D, U+6A02, U+6A0A, U+6A80, U+6B7C, U+6BD9, U+6C2E, U+6C76, U+6CF8, U+6D4A, U+6D85, U+6E24, U+6E32, U+6EC7, U+6F88, U+700F, U+701A, U+7078, U+707C, U+70AC, U+70C1, U+72E9, U+7409, U+7422, U+745A, U+7480, U+74A8, U+752B, U+7574, U+7656, U+7699, U+7737, U+785D, U+78BE, U+79B9, U+7A3D, U+7A91, U+7A9F, U+7AE3, U+7B77, U+7C3F, U+7D1A, U+7D50, U+7D93, U+8042, U+808B, U+8236, U+82B8-82B9, U+82EF, U+8309, U+836B, U+83EF, U+8431, U+85C9, U+865E, U+868C, U+8759, U+8760, U+8845, U+89BA, U+8A2A, U+8AAA, U+8C41, U+8D2C, U+8D4E, U+8E66, U+8E6D, U+8EAF, U+902E, U+914B, U+916E, U+919B, U+949B, U+94A0, U+94B0, U+9541-9542, U+9556, U+95EB, U+95F5, U+964B, U+968B, U+96CC-96CD, U+96CF, U+9713, U+9890, U+98A8, U+9985, U+9992, U+9A6D, U+9A81, U+9A86, U+9AB8, U+9CA4, U+FF02, U+FF1C, U+FF1E;
+}
+
+@font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("./misans-400-101.woff2") format("woff2");
+  unicode-range: U+25C7, U+25CE;
 }
 
 @font-face {
@@ -705,12 +778,30 @@
 }
 
 @font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("./misans-400-102.woff2") format("woff2");
+  unicode-range: U+2264-2265, U+2463, U+2573, U+25B2;
+}
+
+@font-face {
   font-family: "MiSans";
   font-style: normal;
   font-display: swap;
   font-weight: 400;
   src: url("./misans-400-103.woff2") format("woff2");
   unicode-range: U+2606, U+3014-3015, U+309C, U+33A1, U+4E52, U+4EC6, U+4F86, U+4F8D, U+4FDE, U+4FEF, U+500B, U+502A, U+515C, U+518A, U+51A5, U+51F3, U+5243, U+52C9, U+52D5, U+53A2, U+53EE, U+54CE, U+54FA, U+54FC, U+5580, U+5587, U+563F, U+56DA, U+5792, U+5815, U+5960, U+59D7, U+5B78, U+5B9B, U+5BE1, U+5C4E, U+5C51, U+5C6F, U+5C9A, U+5CFB, U+5D16, U+5ED6, U+5F27, U+5F6A, U+609A, U+60DF, U+6168, U+61C8, U+6236, U+62F1, U+62FD, U+631A, U+6328, U+632B, U+6346, U+638F, U+63A0, U+63C9, U+655E, U+6590, U+6615, U+6627, U+66AE, U+66E6, U+66F0, U+67DA, U+67EC, U+6813, U+6816, U+6869, U+6893, U+68AD, U+68F5, U+6977, U+6984, U+69DB, U+6B72, U+6BB7, U+6CE3, U+6CFB, U+6D47, U+6DA1, U+6DC4, U+6E43, U+6EAF, U+6EFF, U+6F8E, U+7011, U+7063, U+7076, U+7096, U+70BA, U+70DB, U+70EF, U+7119-711A, U+7172, U+718F, U+7194, U+727A, U+72D9, U+72ED, U+7325, U+73AE, U+73BA, U+73C0, U+73FE, U+7410, U+7426, U+7455, U+7554, U+7576, U+75AE, U+75B9, U+762B, U+766B, U+7682, U+7750, U+7779, U+7784, U+77EB, U+77EE, U+78F7, U+79E9, U+7A79, U+7B1B, U+7B28, U+7BF7, U+7DB2, U+7EC5, U+7EEE, U+7F14, U+7F1A, U+7FE1, U+8087, U+809B, U+81B3, U+8231, U+830E, U+835F, U+83E9, U+849C, U+851A, U+868A, U+8718, U+874E, U+8822, U+8910, U+8944, U+8A3B, U+8BB6, U+8BBC, U+8E72, U+8F9C, U+900D, U+904B, U+904E, U+9063, U+90A2, U+90B9, U+9119, U+94F2, U+952F, U+9576-9577, U+9593, U+95F8, U+961C, U+969B, U+96A7, U+96C1, U+9716, U+9761, U+97AD, U+97E7, U+98A4, U+997A, U+9A73, U+9B44, U+9E3D, U+9ECF, U+9ED4, U+FF11-FF12;
+}
+
+@font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("./misans-400-103.woff2") format("woff2");
+  unicode-range: U+2606;
 }
 
 @font-face {
@@ -723,12 +814,30 @@
 }
 
 @font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("./misans-400-104.woff2") format("woff2");
+  unicode-range: U+2462;
+}
+
+@font-face {
   font-family: "MiSans";
   font-style: normal;
   font-display: swap;
   font-weight: 400;
   src: url("./misans-400-105.woff2") format("woff2");
   unicode-range: U+2190, U+250A, U+25BC, U+25CF, U+4E56, U+4EA9, U+4F3D, U+4F6C, U+4F88, U+4FA8, U+4FCF, U+5029, U+5188, U+51F9, U+5203, U+524A, U+5256, U+529D, U+5375, U+53DB, U+541F, U+5435, U+5457, U+548B, U+54C7, U+54D4, U+54E9, U+556A, U+5589, U+55BB, U+55E8, U+55EF, U+563B, U+566A, U+576A, U+58F9, U+598D, U+599E, U+59A8, U+5A9B, U+5AE3, U+5BB0, U+5BDE, U+5C4C, U+5C60, U+5D1B, U+5DEB, U+5DF7, U+5E18, U+5F26, U+5F64, U+601C, U+6084, U+60E9, U+614C, U+6208, U+621A, U+6233, U+6254, U+62D8, U+62E6, U+62EF, U+6323, U+632A, U+633D, U+6361, U+6405, U+640F, U+6614, U+6642, U+6657, U+67A3, U+6808, U+683D, U+6850, U+6897, U+68B3, U+68B5, U+68D5, U+6A58, U+6B47, U+6B6A, U+6C28, U+6C90, U+6CA7, U+6CF5, U+6D51, U+6DA9, U+6DC7, U+6DD1, U+6E0A, U+6E5B, U+6E9C, U+6F47, U+6F6D, U+70AD, U+70F9, U+710A, U+7130, U+71AC, U+745F, U+7476, U+7490, U+7529, U+7538, U+75D2, U+7696, U+76B1, U+76FC, U+777F, U+77DC, U+789F, U+795B, U+79BD, U+79C9, U+7A3B, U+7A46, U+7AA5, U+7AD6, U+7CA5, U+7CB9, U+7CDF, U+7D6E, U+7F06, U+7F38, U+7FA1, U+7FC1, U+8015, U+803B, U+80A2, U+80AA, U+8116, U+813E, U+82BD, U+8305, U+8328, U+8346, U+846C, U+8549, U+859B, U+8611, U+8680, U+87F9, U+884D, U+8877, U+888D, U+88D4, U+898B, U+8A79, U+8A93, U+8C05, U+8C0D, U+8C26, U+8D1E, U+8D31, U+8D81, U+8E22, U+8E81, U+8F90, U+8F96, U+90CA, U+916C, U+917F, U+9187, U+918B, U+9499, U+94A9, U+9524, U+9540, U+958B, U+9600, U+9640, U+96B6, U+96C7, U+96EF, U+98D9, U+9976, U+997F, U+9A74, U+9A84, U+9C8D, U+9E26, U+9E9F, U+FF0F;
+}
+
+@font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("./misans-400-105.woff2") format("woff2");
+  unicode-range: U+2190, U+250A, U+25BC, U+25CF;
 }
 
 @font-face {
@@ -741,12 +850,30 @@
 }
 
 @font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("./misans-400-106.woff2") format("woff2");
+  unicode-range: U+2460-2461, U+25C6;
+}
+
+@font-face {
   font-family: "MiSans";
   font-style: normal;
   font-display: swap;
   font-weight: 400;
   src: url("./misans-400-107.woff2") format("woff2");
   unicode-range: U+2103, U+4E18, U+4E27-4E28, U+4E38, U+4E59, U+4E8F, U+4EAD, U+4EC7, U+4FE9, U+503A, U+5085, U+5146, U+51AF, U+51F8, U+52AB, U+5339, U+535C, U+5378, U+538C, U+5398, U+53F9, U+5415, U+5475, U+54AA, U+54AC, U+54B8, U+5582, U+5760, U+5764, U+57CB, U+5835, U+5885, U+5951, U+5983, U+59DA, U+5A77, U+5B5D, U+5B5F, U+5BB5, U+5BC2, U+5BE8, U+5BFA, U+5C2C, U+5C34, U+5C41, U+5C48, U+5C65, U+5CAD, U+5E06, U+5E42, U+5EF7, U+5F17, U+5F25, U+5F6D, U+5F79, U+6028, U+6064, U+6068, U+606D, U+607C, U+6094, U+6109, U+6124, U+6247, U+626D, U+6291, U+629A, U+62AC, U+62B9, U+62FE, U+6324, U+6349, U+6367, U+6398, U+6495, U+64A4, U+64B0, U+64BC, U+64CE, U+658C, U+65ED, U+6602, U+6674, U+6691, U+66A8, U+674F, U+679A, U+67EF, U+67F4, U+680B, U+6876, U+68A8, U+6A59, U+6A61, U+6B20, U+6BC5, U+6D12, U+6D46, U+6D8C, U+6DC0, U+6E14, U+6E23, U+6F06, U+7164, U+716E, U+7199, U+71E5, U+72AC, U+742A, U+755C, U+75AB, U+75B2, U+75F4, U+7897, U+78B3, U+78C5, U+7978, U+79FD, U+7A74, U+7B4B, U+7B5B, U+7ECE, U+7ED2, U+7EE3, U+7EF3, U+7F50, U+7F55, U+7F9E, U+7FE0, U+809D, U+8106, U+814A, U+8154, U+817B, U+818F, U+81C2, U+81ED, U+821F, U+82A6, U+82D1, U+8302, U+83C7, U+83CA, U+845B, U+848B, U+84C9, U+85E4, U+86EE, U+8700, U+8774, U+8881, U+8C1C, U+8C79, U+8D2A, U+8D3C, U+8EBA, U+8F70, U+8FA9, U+8FB1, U+900A, U+9017, U+901D, U+9022, U+906E, U+946B, U+94DD, U+94ED, U+953B, U+95EF, U+95FA, U+95FD, U+96C0, U+971E, U+9753, U+9756, U+97E6, U+9881, U+9887, U+9B4F, U+9E2D, U+9F0E, U+FF5C;
+}
+
+@font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("./misans-400-107.woff2") format("woff2");
+  unicode-range: U+2103;
 }
 
 @font-face {
@@ -765,6 +892,15 @@
   font-weight: 400;
   src: url("./misans-400-109.woff2") format("woff2");
   unicode-range: U+2192, U+2605, U+4E11, U+4E22, U+4E32, U+4F0D, U+4F0F, U+4F69, U+4FF1, U+50B2, U+5154, U+51DD, U+51F0, U+5211, U+5269, U+533F, U+5366-5367, U+5389, U+5413, U+5440, U+5446, U+5561, U+574A, U+5751, U+57AB, U+5806, U+5821, U+582A, U+58F3, U+5938, U+5948, U+5978, U+59D1, U+5A03, U+5A07, U+5AC1, U+5ACC, U+5AE9, U+5BB4, U+5BC4, U+5C3F, U+5E3D, U+5E7D, U+5F92, U+5FAA, U+5FE0, U+5FFD, U+6016, U+60A0, U+60DC, U+60E8, U+614E, U+6212, U+6284, U+62C6, U+62D3-62D4, U+63F4, U+642C, U+6478, U+6491-6492, U+64E6, U+6591, U+65A4, U+664B, U+6735, U+6746, U+67F1, U+67F3, U+6842, U+68AF, U+68C9, U+68CB, U+6A31, U+6B3A, U+6BC1, U+6C0F, U+6C27, U+6C57, U+6CC4, U+6CE5, U+6D2A, U+6D66, U+6D69, U+6DAF, U+6E58, U+6ECB, U+6EF4, U+707E, U+7092, U+70AB, U+71D5, U+7275, U+7384, U+73B2, U+7434, U+74E6, U+74F7, U+75BC, U+76C8, U+76D0, U+7709, U+77AC, U+7855, U+78A7, U+78C1, U+7A77, U+7B79, U+7C92, U+7CAE, U+7CD5, U+7EA4, U+7EB5, U+7EBD, U+7F5A, U+7FD4, U+7FFC, U+8083, U+8096, U+80A0, U+80D6, U+80DE, U+8102, U+8109, U+810F, U+8179, U+8292, U+82B3, U+8352, U+8361, U+83CC, U+841D, U+8461, U+8482, U+8521, U+857E, U+85AA, U+866B, U+8776, U+8896, U+889C, U+88F8, U+8A9E, U+8BC8, U+8BF8, U+8C0B, U+8C28, U+8D2B, U+8D2F, U+8D37, U+8D3A, U+8D54, U+8DC3, U+8DCC, U+8DF5, U+8E0F, U+8E48, U+8F86, U+8F88, U+8F9E, U+8FC1, U+8FC8, U+8FEB, U+9065, U+90A6, U+90AA, U+90BB, U+90C1, U+94DC, U+9521, U+9676, U+96D5, U+970D, U+9897, U+997C, U+9A70, U+9A76, U+9A9A, U+9AD4, U+9E23, U+9E7F, U+9F3B, U+FFE5;
+}
+
+@font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("./misans-400-109.woff2") format("woff2");
+  unicode-range: U+2192, U+2605;
 }
 
 @font-face {
@@ -867,7 +1003,25 @@
 }
 
 @font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("./misans-400-cyrillic.woff2") format("woff2");
+  unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+@font-face {
   font-family: "MiSans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("./misans-400-vietnamese.woff2") format("woff2");
+  unicode-range: U+0300-0301, U+0303, U+0309, U+0323, U+1EA0-1EF1;
+}
+
+@font-face {
+  font-family: "MiSans Latin";
   font-style: normal;
   font-display: swap;
   font-weight: 400;
@@ -885,7 +1039,25 @@
 }
 
 @font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("./misans-400-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-0130, U+0132-0151, U+0154-017F, U+0181, U+0188, U+018A, U+018F, U+0192, U+0198-0199, U+01A0-01A1, U+01A5, U+01AD, U+01AF-01B0, U+01B3-01B4, U+01B7, U+01C0-01C3, U+01CD-01DC, U+01E4-01E9, U+01EE-01F0, U+01F9-01FF, U+0218-021B, U+021E-021F, U+0237, U+0250-0268, U+026A-0276, U+0278-027B, U+027D-027E, U+0280-0284, U+0288-0292, U+0294-0295, U+0298-0299, U+029B-02AD, U+02B0, U+02B2-02B3, U+02B7-02B8, U+02C1, U+02C7-02CC, U+02D0-02D1, U+02DD-02DE, U+02E0-02E3, U+02E5-02E9, U+02EC-02ED, U+02F3, U+1D43, U+1D47-1D49, U+1D4D, U+1D4F-1D50, U+1D52, U+1D56-1D58, U+1D5B, U+1D6C-1D76, U+1D9C, U+1DA0, U+1DBB, U+1E00-1E01, U+1E3E-1E3F, U+1E80-1E85, U+1E9E, U+1EF2-1EF9, U+20A3-20A4, U+20A8-20A9, U+20AB, U+20AE, U+20B1, U+20B8-20BA, U+20BD, U+20BF, U+2113;
+}
+
+@font-face {
   font-family: "MiSans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("./misans-400-latin.woff2") format("woff2");
+  unicode-range: U+0001, U+000A, U+000D, U+0020-007F, U+00A0-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2004-2006, U+2009-200A, U+2010, U+2013-2016, U+2018-201A, U+201C-201E, U+2020-2022, U+2025-2026, U+2028-2029, U+2030-2037, U+2039-203C, U+203E-203F, U+2042-2044, U+2047-2049, U+204E, U+2051, U+2055, U+2060-2064, U+2066-2069, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215;
+}
+
+@font-face {
+  font-family: "MiSans Latin";
   font-style: normal;
   font-display: swap;
   font-weight: 400;
@@ -900,6 +1072,15 @@
   font-weight: 400;
   src: url("./misans-400-extra.woff2") format("woff2");
   unicode-range: U+02DB, U+030F, U+0312, U+0318-031A, U+031C-0320, U+0326, U+032A, U+0330, U+033A-033B, U+0346-0347, U+0349-034E, U+0362, U+0374-0375, U+037E, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03CE, U+03D1-03D4, U+03D6, U+0462-0463, U+046A-046B, U+0472-0475, U+0492-0493, U+0497, U+049A-049D, U+04A2-04A3, U+04AE-04AF, U+04B2-04B3, U+04B6-04BB, U+04CA, U+04D8-04D9, U+04E2-04E3, U+04E8-04E9, U+04EE-04EF, U+0E3F, U+1DC6-1DC9, U+1F45, U+2071, U+2079, U+2084-2089, U+2114, U+211E, U+212E, U+2153-2154, U+215B-215E, U+2160-2179, U+2180-2182, U+2527, U+2535, U+2538-253A, U+2549, U+2552-2553, U+2555-2556, U+2558-2559, U+255C, U+255E, U+2561, U+2564, U+2568, U+256B, U+275C, U+2783-2789, U+278D, U+278F-2793, U+2E81, U+2E84, U+2E88, U+2E8B-2E8C, U+2E97, U+2EA7, U+2EAA, U+2EAE, U+2EB3, U+2EB6-2EB7, U+2ECA, U+2FF0-2FFB, U+3022, U+3025-3029, U+303E, U+3094, U+30F7-30FA, U+33CE, U+A71B-A71C, U+AB53, U+FE10-FE19;
+}
+
+@font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("./misans-400-extra.woff2") format("woff2");
+  unicode-range: U+02DB, U+030F, U+0312, U+0318-031A, U+031C-0320, U+0326, U+032A, U+0330, U+033A-033B, U+0346-0347, U+0349-034E, U+0362, U+0374-0375, U+037E, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03CE, U+03D1-03D4, U+03D6, U+0462-0463, U+046A-046B, U+0472-0475, U+0492-0493, U+0497, U+049A-049D, U+04A2-04A3, U+04AE-04AF, U+04B2-04B3, U+04B6-04BB, U+04CA, U+04D8-04D9, U+04E2-04E3, U+04E8-04E9, U+04EE-04EF, U+0E3F, U+1DC6-1DC9, U+1F45, U+2071, U+2079, U+2084-2089, U+2114, U+211E, U+212E, U+2153-2154, U+215B-215E, U+2160-2179, U+2180-2182, U+2527, U+2535, U+2538-253A, U+2549, U+2552-2553, U+2555-2556, U+2558-2559, U+255C, U+255E, U+2561, U+2564, U+2568, U+256B, U+275C, U+2783-2789, U+278D, U+278F-2793;
 }
 
 @font-face {
@@ -1524,7 +1705,25 @@
 }
 
 @font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("./misans-500-87.woff2") format("woff2");
+  unicode-range: U+2713, U+2715, U+275B, U+275D-275E, U+2780-2782, U+278A-278C, U+278E;
+}
+
+@font-face {
   font-family: "MiSans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("./misans-500-88.woff2") format("woff2");
+  unicode-range: U+2550-2551, U+2554, U+2557, U+255A-255B, U+255D, U+255F-2560, U+2562-2563, U+2565-2567, U+2569-256A, U+256C-2572, U+2581-258F, U+2593-2595, U+25A1, U+25B3, U+25BD, U+25CA-25CB, U+25E2-25E5, U+2609, U+2640, U+2642;
+}
+
+@font-face {
+  font-family: "MiSans Latin";
   font-style: normal;
   font-display: swap;
   font-weight: 500;
@@ -1542,7 +1741,25 @@
 }
 
 @font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("./misans-500-89.woff2") format("woff2");
+  unicode-range: U+2465-2469, U+2474-249B, U+2500-2509, U+250B-2526, U+2528-2534, U+2536-2537, U+253B-2548, U+254A-254B;
+}
+
+@font-face {
   font-family: "MiSans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("./misans-500-90.woff2") format("woff2");
+  unicode-range: U+207F-2083, U+208D-208E, U+2105, U+2109, U+2117, U+2120-2121, U+2126, U+2196-2199, U+21C4, U+2202, U+2206, U+2208, U+220F, U+2211, U+221D-2220, U+2223, U+2225, U+2227-222B, U+222E, U+2234-2237, U+223C-223D, U+2248, U+224C, U+2252, U+2260-2261, U+2266-2267, U+226E-226F, U+2295, U+2299, U+22A5, U+22BF, U+2312;
+}
+
+@font-face {
+  font-family: "MiSans Latin";
   font-style: normal;
   font-display: swap;
   font-weight: 500;
@@ -1560,7 +1777,25 @@
 }
 
 @font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("./misans-500-91.woff2") format("woff2");
+  unicode-range: U+1DC4-1DC5, U+2070, U+2074-2078, U+207A-207B;
+}
+
+@font-face {
   font-family: "MiSans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("./misans-500-97.woff2") format("woff2");
+  unicode-range: U+02D8-02D9, U+0302, U+0305-0307, U+030A-030C, U+0324-0325, U+0327-0328, U+032C, U+0332, U+0334, U+0339, U+033C-033D, U+0348, U+035C, U+0361;
+}
+
+@font-face {
+  font-family: "MiSans Latin";
   font-style: normal;
   font-display: swap;
   font-weight: 500;
@@ -1578,12 +1813,30 @@
 }
 
 @font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("./misans-500-100.woff2") format("woff2");
+  unicode-range: U+221A, U+2264-2265, U+2464, U+25A0;
+}
+
+@font-face {
   font-family: "MiSans";
   font-style: normal;
   font-display: swap;
   font-weight: 500;
   src: url("./misans-500-101.woff2") format("woff2");
   unicode-range: U+25C7, U+25CE, U+3008-3009, U+3016-3017, U+4E4D, U+4E53, U+4F5A, U+4F70, U+4FAE, U+4FD8, U+4FFA, U+5011, U+501A, U+51C4, U+5225, U+547B, U+5495, U+54E8, U+54EE, U+5594, U+55D3, U+55DC, U+55FD, U+560E, U+565C, U+5662, U+5669, U+566C, U+56BC, U+5742, U+5824, U+5834, U+598A, U+5992, U+59A9, U+5A04, U+5AC9, U+5B75, U+5B7D, U+5BC5, U+5C49, U+5C90, U+5E1C, U+5E27, U+5E2B, U+5E37, U+5E90, U+618B, U+61F5, U+620A, U+620C, U+6273, U+62C7, U+62F7, U+6320, U+6342, U+6401-6402, U+6413, U+6512, U+655B, U+65A7, U+65F1, U+65F7, U+665F, U+6687, U+66A7, U+673D, U+67B8, U+6854, U+68D8, U+68FA, U+696D, U+6A02, U+6A0A, U+6A80, U+6B7C, U+6BD9, U+6C2E, U+6C76, U+6CF8, U+6D4A, U+6D85, U+6E24, U+6E32, U+6EC7, U+6F88, U+700F, U+701A, U+7078, U+707C, U+70AC, U+70C1, U+72E9, U+7409, U+7422, U+745A, U+7480, U+74A8, U+752B, U+7574, U+7656, U+7699, U+7737, U+785D, U+78BE, U+79B9, U+7A3D, U+7A91, U+7A9F, U+7AE3, U+7B77, U+7C3F, U+7D1A, U+7D50, U+7D93, U+8042, U+808B, U+8236, U+82B8-82B9, U+82EF, U+8309, U+836B, U+83EF, U+8431, U+85C9, U+865E, U+868C, U+8759, U+8760, U+8845, U+89BA, U+8A2A, U+8AAA, U+8C41, U+8D2C, U+8D4E, U+8E66, U+8E6D, U+8EAF, U+902E, U+914B, U+916E, U+919B, U+949B, U+94A0, U+94B0, U+9541-9542, U+9556, U+95EB, U+95F5, U+964B, U+968B, U+96CC-96CD, U+96CF, U+9713, U+9890, U+98A8, U+9985, U+9992, U+9A6D, U+9A81, U+9A86, U+9AB8, U+9CA4, U+FF02, U+FF1C, U+FF1E;
+}
+
+@font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("./misans-500-101.woff2") format("woff2");
+  unicode-range: U+25C7, U+25CE;
 }
 
 @font-face {
@@ -1596,12 +1849,30 @@
 }
 
 @font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("./misans-500-102.woff2") format("woff2");
+  unicode-range: U+2264-2265, U+2463, U+2573, U+25B2;
+}
+
+@font-face {
   font-family: "MiSans";
   font-style: normal;
   font-display: swap;
   font-weight: 500;
   src: url("./misans-500-103.woff2") format("woff2");
   unicode-range: U+2606, U+3014-3015, U+309C, U+33A1, U+4E52, U+4EC6, U+4F86, U+4F8D, U+4FDE, U+4FEF, U+500B, U+502A, U+515C, U+518A, U+51A5, U+51F3, U+5243, U+52C9, U+52D5, U+53A2, U+53EE, U+54CE, U+54FA, U+54FC, U+5580, U+5587, U+563F, U+56DA, U+5792, U+5815, U+5960, U+59D7, U+5B78, U+5B9B, U+5BE1, U+5C4E, U+5C51, U+5C6F, U+5C9A, U+5CFB, U+5D16, U+5ED6, U+5F27, U+5F6A, U+609A, U+60DF, U+6168, U+61C8, U+6236, U+62F1, U+62FD, U+631A, U+6328, U+632B, U+6346, U+638F, U+63A0, U+63C9, U+655E, U+6590, U+6615, U+6627, U+66AE, U+66E6, U+66F0, U+67DA, U+67EC, U+6813, U+6816, U+6869, U+6893, U+68AD, U+68F5, U+6977, U+6984, U+69DB, U+6B72, U+6BB7, U+6CE3, U+6CFB, U+6D47, U+6DA1, U+6DC4, U+6E43, U+6EAF, U+6EFF, U+6F8E, U+7011, U+7063, U+7076, U+7096, U+70BA, U+70DB, U+70EF, U+7119-711A, U+7172, U+718F, U+7194, U+727A, U+72D9, U+72ED, U+7325, U+73AE, U+73BA, U+73C0, U+73FE, U+7410, U+7426, U+7455, U+7554, U+7576, U+75AE, U+75B9, U+762B, U+766B, U+7682, U+7750, U+7779, U+7784, U+77EB, U+77EE, U+78F7, U+79E9, U+7A79, U+7B1B, U+7B28, U+7BF7, U+7DB2, U+7EC5, U+7EEE, U+7F14, U+7F1A, U+7FE1, U+8087, U+809B, U+81B3, U+8231, U+830E, U+835F, U+83E9, U+849C, U+851A, U+868A, U+8718, U+874E, U+8822, U+8910, U+8944, U+8A3B, U+8BB6, U+8BBC, U+8E72, U+8F9C, U+900D, U+904B, U+904E, U+9063, U+90A2, U+90B9, U+9119, U+94F2, U+952F, U+9576-9577, U+9593, U+95F8, U+961C, U+969B, U+96A7, U+96C1, U+9716, U+9761, U+97AD, U+97E7, U+98A4, U+997A, U+9A73, U+9B44, U+9E3D, U+9ECF, U+9ED4, U+FF11-FF12;
+}
+
+@font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("./misans-500-103.woff2") format("woff2");
+  unicode-range: U+2606;
 }
 
 @font-face {
@@ -1614,12 +1885,30 @@
 }
 
 @font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("./misans-500-104.woff2") format("woff2");
+  unicode-range: U+2462;
+}
+
+@font-face {
   font-family: "MiSans";
   font-style: normal;
   font-display: swap;
   font-weight: 500;
   src: url("./misans-500-105.woff2") format("woff2");
   unicode-range: U+2190, U+250A, U+25BC, U+25CF, U+4E56, U+4EA9, U+4F3D, U+4F6C, U+4F88, U+4FA8, U+4FCF, U+5029, U+5188, U+51F9, U+5203, U+524A, U+5256, U+529D, U+5375, U+53DB, U+541F, U+5435, U+5457, U+548B, U+54C7, U+54D4, U+54E9, U+556A, U+5589, U+55BB, U+55E8, U+55EF, U+563B, U+566A, U+576A, U+58F9, U+598D, U+599E, U+59A8, U+5A9B, U+5AE3, U+5BB0, U+5BDE, U+5C4C, U+5C60, U+5D1B, U+5DEB, U+5DF7, U+5E18, U+5F26, U+5F64, U+601C, U+6084, U+60E9, U+614C, U+6208, U+621A, U+6233, U+6254, U+62D8, U+62E6, U+62EF, U+6323, U+632A, U+633D, U+6361, U+6405, U+640F, U+6614, U+6642, U+6657, U+67A3, U+6808, U+683D, U+6850, U+6897, U+68B3, U+68B5, U+68D5, U+6A58, U+6B47, U+6B6A, U+6C28, U+6C90, U+6CA7, U+6CF5, U+6D51, U+6DA9, U+6DC7, U+6DD1, U+6E0A, U+6E5B, U+6E9C, U+6F47, U+6F6D, U+70AD, U+70F9, U+710A, U+7130, U+71AC, U+745F, U+7476, U+7490, U+7529, U+7538, U+75D2, U+7696, U+76B1, U+76FC, U+777F, U+77DC, U+789F, U+795B, U+79BD, U+79C9, U+7A3B, U+7A46, U+7AA5, U+7AD6, U+7CA5, U+7CB9, U+7CDF, U+7D6E, U+7F06, U+7F38, U+7FA1, U+7FC1, U+8015, U+803B, U+80A2, U+80AA, U+8116, U+813E, U+82BD, U+8305, U+8328, U+8346, U+846C, U+8549, U+859B, U+8611, U+8680, U+87F9, U+884D, U+8877, U+888D, U+88D4, U+898B, U+8A79, U+8A93, U+8C05, U+8C0D, U+8C26, U+8D1E, U+8D31, U+8D81, U+8E22, U+8E81, U+8F90, U+8F96, U+90CA, U+916C, U+917F, U+9187, U+918B, U+9499, U+94A9, U+9524, U+9540, U+958B, U+9600, U+9640, U+96B6, U+96C7, U+96EF, U+98D9, U+9976, U+997F, U+9A74, U+9A84, U+9C8D, U+9E26, U+9E9F, U+FF0F;
+}
+
+@font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("./misans-500-105.woff2") format("woff2");
+  unicode-range: U+2190, U+250A, U+25BC, U+25CF;
 }
 
 @font-face {
@@ -1632,12 +1921,30 @@
 }
 
 @font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("./misans-500-106.woff2") format("woff2");
+  unicode-range: U+2460-2461, U+25C6;
+}
+
+@font-face {
   font-family: "MiSans";
   font-style: normal;
   font-display: swap;
   font-weight: 500;
   src: url("./misans-500-107.woff2") format("woff2");
   unicode-range: U+2103, U+4E18, U+4E27-4E28, U+4E38, U+4E59, U+4E8F, U+4EAD, U+4EC7, U+4FE9, U+503A, U+5085, U+5146, U+51AF, U+51F8, U+52AB, U+5339, U+535C, U+5378, U+538C, U+5398, U+53F9, U+5415, U+5475, U+54AA, U+54AC, U+54B8, U+5582, U+5760, U+5764, U+57CB, U+5835, U+5885, U+5951, U+5983, U+59DA, U+5A77, U+5B5D, U+5B5F, U+5BB5, U+5BC2, U+5BE8, U+5BFA, U+5C2C, U+5C34, U+5C41, U+5C48, U+5C65, U+5CAD, U+5E06, U+5E42, U+5EF7, U+5F17, U+5F25, U+5F6D, U+5F79, U+6028, U+6064, U+6068, U+606D, U+607C, U+6094, U+6109, U+6124, U+6247, U+626D, U+6291, U+629A, U+62AC, U+62B9, U+62FE, U+6324, U+6349, U+6367, U+6398, U+6495, U+64A4, U+64B0, U+64BC, U+64CE, U+658C, U+65ED, U+6602, U+6674, U+6691, U+66A8, U+674F, U+679A, U+67EF, U+67F4, U+680B, U+6876, U+68A8, U+6A59, U+6A61, U+6B20, U+6BC5, U+6D12, U+6D46, U+6D8C, U+6DC0, U+6E14, U+6E23, U+6F06, U+7164, U+716E, U+7199, U+71E5, U+72AC, U+742A, U+755C, U+75AB, U+75B2, U+75F4, U+7897, U+78B3, U+78C5, U+7978, U+79FD, U+7A74, U+7B4B, U+7B5B, U+7ECE, U+7ED2, U+7EE3, U+7EF3, U+7F50, U+7F55, U+7F9E, U+7FE0, U+809D, U+8106, U+814A, U+8154, U+817B, U+818F, U+81C2, U+81ED, U+821F, U+82A6, U+82D1, U+8302, U+83C7, U+83CA, U+845B, U+848B, U+84C9, U+85E4, U+86EE, U+8700, U+8774, U+8881, U+8C1C, U+8C79, U+8D2A, U+8D3C, U+8EBA, U+8F70, U+8FA9, U+8FB1, U+900A, U+9017, U+901D, U+9022, U+906E, U+946B, U+94DD, U+94ED, U+953B, U+95EF, U+95FA, U+95FD, U+96C0, U+971E, U+9753, U+9756, U+97E6, U+9881, U+9887, U+9B4F, U+9E2D, U+9F0E, U+FF5C;
+}
+
+@font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("./misans-500-107.woff2") format("woff2");
+  unicode-range: U+2103;
 }
 
 @font-face {
@@ -1656,6 +1963,15 @@
   font-weight: 500;
   src: url("./misans-500-109.woff2") format("woff2");
   unicode-range: U+2192, U+2605, U+4E11, U+4E22, U+4E32, U+4F0D, U+4F0F, U+4F69, U+4FF1, U+50B2, U+5154, U+51DD, U+51F0, U+5211, U+5269, U+533F, U+5366-5367, U+5389, U+5413, U+5440, U+5446, U+5561, U+574A, U+5751, U+57AB, U+5806, U+5821, U+582A, U+58F3, U+5938, U+5948, U+5978, U+59D1, U+5A03, U+5A07, U+5AC1, U+5ACC, U+5AE9, U+5BB4, U+5BC4, U+5C3F, U+5E3D, U+5E7D, U+5F92, U+5FAA, U+5FE0, U+5FFD, U+6016, U+60A0, U+60DC, U+60E8, U+614E, U+6212, U+6284, U+62C6, U+62D3-62D4, U+63F4, U+642C, U+6478, U+6491-6492, U+64E6, U+6591, U+65A4, U+664B, U+6735, U+6746, U+67F1, U+67F3, U+6842, U+68AF, U+68C9, U+68CB, U+6A31, U+6B3A, U+6BC1, U+6C0F, U+6C27, U+6C57, U+6CC4, U+6CE5, U+6D2A, U+6D66, U+6D69, U+6DAF, U+6E58, U+6ECB, U+6EF4, U+707E, U+7092, U+70AB, U+71D5, U+7275, U+7384, U+73B2, U+7434, U+74E6, U+74F7, U+75BC, U+76C8, U+76D0, U+7709, U+77AC, U+7855, U+78A7, U+78C1, U+7A77, U+7B79, U+7C92, U+7CAE, U+7CD5, U+7EA4, U+7EB5, U+7EBD, U+7F5A, U+7FD4, U+7FFC, U+8083, U+8096, U+80A0, U+80D6, U+80DE, U+8102, U+8109, U+810F, U+8179, U+8292, U+82B3, U+8352, U+8361, U+83CC, U+841D, U+8461, U+8482, U+8521, U+857E, U+85AA, U+866B, U+8776, U+8896, U+889C, U+88F8, U+8A9E, U+8BC8, U+8BF8, U+8C0B, U+8C28, U+8D2B, U+8D2F, U+8D37, U+8D3A, U+8D54, U+8DC3, U+8DCC, U+8DF5, U+8E0F, U+8E48, U+8F86, U+8F88, U+8F9E, U+8FC1, U+8FC8, U+8FEB, U+9065, U+90A6, U+90AA, U+90BB, U+90C1, U+94DC, U+9521, U+9676, U+96D5, U+970D, U+9897, U+997C, U+9A70, U+9A76, U+9A9A, U+9AD4, U+9E23, U+9E7F, U+9F3B, U+FFE5;
+}
+
+@font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("./misans-500-109.woff2") format("woff2");
+  unicode-range: U+2192, U+2605;
 }
 
 @font-face {
@@ -1758,7 +2074,25 @@
 }
 
 @font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("./misans-500-cyrillic.woff2") format("woff2");
+  unicode-range: U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+@font-face {
   font-family: "MiSans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("./misans-500-vietnamese.woff2") format("woff2");
+  unicode-range: U+0300-0301, U+0303, U+0309, U+0323, U+1EA0-1EF1;
+}
+
+@font-face {
+  font-family: "MiSans Latin";
   font-style: normal;
   font-display: swap;
   font-weight: 500;
@@ -1776,7 +2110,25 @@
 }
 
 @font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("./misans-500-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-0130, U+0132-0151, U+0154-017F, U+0181, U+0188, U+018A, U+018F, U+0192, U+0198-0199, U+01A0-01A1, U+01A5, U+01AD, U+01AF-01B0, U+01B3-01B4, U+01B7, U+01C0-01C3, U+01CD-01DC, U+01E4-01E9, U+01EE-01F0, U+01F9-01FF, U+0218-021B, U+021E-021F, U+0237, U+0250-0268, U+026A-0276, U+0278-027B, U+027D-027E, U+0280-0284, U+0288-0292, U+0294-0295, U+0298-0299, U+029B-02AD, U+02B0, U+02B2-02B3, U+02B7-02B8, U+02C1, U+02C7-02CC, U+02D0-02D1, U+02DD-02DE, U+02E0-02E3, U+02E5-02E9, U+02EC-02ED, U+02F3, U+1D43, U+1D47-1D49, U+1D4D, U+1D4F-1D50, U+1D52, U+1D56-1D58, U+1D5B, U+1D6C-1D76, U+1D9C, U+1DA0, U+1DBB, U+1E00-1E01, U+1E3E-1E3F, U+1E80-1E85, U+1E9E, U+1EF2-1EF9, U+20A3-20A4, U+20A8-20A9, U+20AB, U+20AE, U+20B1, U+20B8-20BA, U+20BD, U+20BF, U+2113;
+}
+
+@font-face {
   font-family: "MiSans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("./misans-500-latin.woff2") format("woff2");
+  unicode-range: U+0001, U+000A, U+000D, U+0020-007F, U+00A0-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2004-2006, U+2009-200A, U+2010, U+2013-2016, U+2018-201A, U+201C-201E, U+2020-2022, U+2025-2026, U+2028-2029, U+2030-2037, U+2039-203C, U+203E-203F, U+2042-2044, U+2047-2049, U+204E, U+2051, U+2055, U+2060-2064, U+2066-2069, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215;
+}
+
+@font-face {
+  font-family: "MiSans Latin";
   font-style: normal;
   font-display: swap;
   font-weight: 500;
@@ -1791,4 +2143,13 @@
   font-weight: 500;
   src: url("./misans-500-extra.woff2") format("woff2");
   unicode-range: U+02DB, U+030F, U+0312, U+0318-031A, U+031C-0320, U+0326, U+032A, U+0330, U+033A-033B, U+0346-0347, U+0349-034E, U+0362, U+0374-0375, U+037E, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03CE, U+03D1-03D4, U+03D6, U+0462-0463, U+046A-046B, U+0472-0475, U+0492-0493, U+0497, U+049A-049D, U+04A2-04A3, U+04AE-04AF, U+04B2-04B3, U+04B6-04BB, U+04CA, U+04D8-04D9, U+04E2-04E3, U+04E8-04E9, U+04EE-04EF, U+0E3F, U+1DC6-1DC9, U+1F45, U+2071, U+2079, U+2084-2089, U+2114, U+211E, U+212E, U+2153-2154, U+215B-215E, U+2160-2179, U+2180-2182, U+2527, U+2535, U+2538-253A, U+2549, U+2552-2553, U+2555-2556, U+2558-2559, U+255C, U+255E, U+2561, U+2564, U+2568, U+256B, U+275C, U+2783-2789, U+278D, U+278F-2793, U+2E81, U+2E84, U+2E88, U+2E8B-2E8C, U+2E97, U+2EA7, U+2EAA, U+2EAE, U+2EB3, U+2EB6-2EB7, U+2ECA, U+2FF0-2FFB, U+3022, U+3025-3029, U+303E, U+3094, U+30F7-30FA, U+33CE, U+A71B-A71C, U+AB53, U+FE10-FE19;
+}
+
+@font-face {
+  font-family: "MiSans Latin";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 500;
+  src: url("./misans-500-extra.woff2") format("woff2");
+  unicode-range: U+02DB, U+030F, U+0312, U+0318-031A, U+031C-0320, U+0326, U+032A, U+0330, U+033A-033B, U+0346-0347, U+0349-034E, U+0362, U+0374-0375, U+037E, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03CE, U+03D1-03D4, U+03D6, U+0462-0463, U+046A-046B, U+0472-0475, U+0492-0493, U+0497, U+049A-049D, U+04A2-04A3, U+04AE-04AF, U+04B2-04B3, U+04B6-04BB, U+04CA, U+04D8-04D9, U+04E2-04E3, U+04E8-04E9, U+04EE-04EF, U+0E3F, U+1DC6-1DC9, U+1F45, U+2071, U+2079, U+2084-2089, U+2114, U+211E, U+212E, U+2153-2154, U+215B-215E, U+2160-2179, U+2180-2182, U+2527, U+2535, U+2538-253A, U+2549, U+2552-2553, U+2555-2556, U+2558-2559, U+255C, U+255E, U+2561, U+2564, U+2568, U+256B, U+275C, U+2783-2789, U+278D, U+278F-2793;
 }
