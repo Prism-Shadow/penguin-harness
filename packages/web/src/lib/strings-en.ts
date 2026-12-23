@@ -1133,7 +1133,6 @@ export const en: Strings = {
       replace: "Replace image",
       remove: "Remove",
       loading: "Loading…",
-      preview: "Background preview",
       transparency: "Transparency",
       mode: "Display",
       modes: { cover: "Cover", contain: "Fit", tile: "Tile", original: "No scaling" },

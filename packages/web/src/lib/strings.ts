@@ -1269,7 +1269,6 @@ export const zh = {
       replace: "更换图片",
       remove: "移除",
       loading: "正在读取…",
-      preview: "背景预览",
       transparency: "图片透明度",
       mode: "显示方式",
       modes: { cover: "铺满", contain: "适应", tile: "平铺", original: "不缩放" },

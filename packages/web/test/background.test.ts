@@ -183,7 +183,6 @@ describe("background choices", () => {
     await pickFile(photoInput(), new File(["picture"], "photo.png", { type: "image/png" }));
     await waitFor(() => wallpaper() !== null);
     expect(store.getItem(BACKGROUND_IMAGE_KEY)).toBe(nextPicture);
-    expect(document.querySelector('[role="img"]')).not.toBeNull();
     expect(field(S.settings.background.transparency).value).toBe("80");
   });
 });
