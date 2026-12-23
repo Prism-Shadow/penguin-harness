@@ -10,9 +10,8 @@
  *   keeps the open file's element with its scroll, the tree's width, and the keyboard where it was:
  *   in the composer, in the file being edited at its caret, in the document's find field.
  * - What is being read in the open file stays at its top edge while the window gets narrower, past
- *   the width where the panel moves to the bottom, and wide again. On the way back the panel is kept
- *   behind its button until the window has room for the sidebar as well
- *   (switch-steady-sidebar.spec.mjs), and then has the same place.
+ *   the width where the panel moves to the bottom, and wide again. (In between, the panel can be
+ *   kept behind its button while the sidebar needs the room: switch-steady-sidebar.spec.mjs.)
  * - The same holds when the window crosses that width eight times in a row, however fast.
  * - While the panel's edge is dragged, all of a long file can be copied, dragged out, found and
  *   printed, though most of it is not laid out then.
@@ -243,8 +242,6 @@ test("the open file stays at what is being read as the window gets narrow and wi
       .poll(async () => Math.abs((await read()) - start), `${width} px`)
       .toBeLessThan(110);
   }
-  await page.setViewportSize({ width: 1100, height: 900 });
-  await expect(text).toHaveCount(0);
   await page.setViewportSize({ width: 1600, height: 900 });
   await expect.poll(async () => Math.abs((await read()) - start), "wide again").toBeLessThan(3);
 });
