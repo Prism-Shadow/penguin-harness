@@ -396,6 +396,7 @@ export * from "./lib/session-row-contributions";
 export { forgetSession, noteSessionSeen, useSessionSeen } from "./lib/session-seen";
 export * from "./lib/session-source-mark";
 export * from "./lib/session-workbenches";
+export { useEscapeLeaves } from "./lib/escape-leaves";
 export { kitLayerOpen } from "./lib/kit-layers";
 export * from "./lib/shortcuts/platform";
 export * from "./lib/shortcuts/use-keymap";

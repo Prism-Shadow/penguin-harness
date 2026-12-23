@@ -75,11 +75,15 @@
  *   JSON object, nothing is written and the answer says which.
  * - Given a workbench switched off, by its own switch or the Agent's, it has no tile; its row
  *   still names its declaration and icon, and the App Center switch writes it without loading it.
+ * - Given a workbench is hidden and shown again before the first answer, it ends as asked last, and
+ *   the list asked for after them has it.
+ * - Given a switch whose write does not end, the list answers all the same, with the workbench as
+ *   the switch asked last leaves it.
  *
  * Only the switch, the held load, the bad icons' hints, the bad colour icons' hints and the icon
  * row load workbenches, each on an Agent of its own, so listing the others never compiles them.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { agentStateDir } from "@prismshadow/penguin-core";
@@ -702,6 +706,15 @@ describe("the App Center", { timeout: 30_000 }, () => {
     },
   );
 
+  /** A shown workbench of its own for a test that switches it, and the switch's route. */
+  const flippable = async (id: string) => ({
+    dir: await writeWorkbench(t.root, DEFAULTED, id, packageJson({}), {
+      "index.ts": HANDLER,
+      "ui/index.html": `<h1>${id}</h1>`,
+    }),
+    flip: `/api/projects/${PROJECT}/agents/${DEFAULTED}/workbenches/${id}/app-center`,
+  });
+
   it("reads an undeclared workbench as shown on its own row, and its switch takes the tile off", async () => {
     const dir = await writeWorkbench(t.root, DEFAULTED, "quiet", packageJson({}), {
       "index.ts": HANDLER,
@@ -724,6 +737,51 @@ describe("the App Center", { timeout: 30_000 }, () => {
     const written = JSON.parse(await fs.readFile(path.join(dir, "package.json"), "utf8"));
     expect(written.penguin.appCenter).toEqual({ show: false });
     expect(await ids()).not.toContain(`${DEFAULTED}/quiet`);
+  });
+
+  it("ends as asked last when a hidden workbench is shown again before the answer", async () => {
+    const { dir, flip } = await flippable("flip");
+    for (let round = 0; round < 2; round++) {
+      const hidden = owner.patch(flip, { show: false });
+      const shown = owner.patch(flip, { show: true });
+      expect([(await hidden).status, (await shown).status]).toEqual([200, 200]);
+      const written = JSON.parse(await fs.readFile(path.join(dir, "package.json"), "utf8"));
+      expect(written.penguin.appCenter).toEqual({ show: true });
+      expect(await ids()).toContain(`${DEFAULTED}/flip`);
+    }
+  });
+
+  it("answers the list while a switch is still being written, as the switch will leave it", async () => {
+    const { dir, flip } = await flippable("held-switch");
+    const id = `${DEFAULTED}/held-switch`;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const reached = new Promise<void>((resolve) => {
+      const rename = fs.rename;
+      vi.spyOn(fs, "rename").mockImplementation(async (from, to) => {
+        if (to === path.join(dir, "package.json")) {
+          resolve();
+          await held;
+        }
+        await rename(from, to);
+      });
+    });
+    try {
+      const hide = owner.patch(flip, { show: false });
+      await reached;
+      // The file still says shown, and stays so: a list that waited for it would never answer.
+      expect(await ids()).not.toContain(id);
+      const show = owner.patch(flip, { show: true });
+      await vi.waitFor(async () => expect(await ids()).toContain(id), { timeout: 60_000 });
+      release();
+      expect([(await hide).status, (await show).status]).toEqual([200, 200]);
+      const written = JSON.parse(await fs.readFile(path.join(dir, "package.json"), "utf8"));
+      expect(written.penguin.appCenter).toEqual({ show: true });
+      expect(await ids()).toContain(id);
+    } finally {
+      release();
+      vi.restoreAllMocks();
+    }
   });
 
   it("lists explicitly hidden workbenches separately, including disabled ones, without showing or enabling them", async () => {

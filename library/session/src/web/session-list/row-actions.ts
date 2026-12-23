@@ -28,6 +28,8 @@ export interface RowExtensions {
   marks: readonly SessionRowMark[];
 }
 
+const noLabel = () => null;
+
 /**
  * The contributions with each entry carrying its module and each mark falling silent while that
  * module waits for its server module (lib/module-gate.ts); `shownRows` then leaves the entries
@@ -51,7 +53,7 @@ export function gatedRowActions(contributions: readonly Contributed[]): Contribu
               kind: mark.kind,
               useLabel: () => {
                 const label = mark.useLabel();
-                return useContributionShown(from) ? label : () => null;
+                return useContributionShown(from) ? label : noLabel;
               },
             },
           }
@@ -89,18 +91,26 @@ export function rowExtensionsOf(contributions: readonly Contributed[]): RowExten
 /**
  * One hook over every mark's `useLabel`: what each row's marks say. The list of marks is fixed
  * at boot, so every render calls the same hooks in the same order; the first mark of a kind wins.
+ * While every mark says it with the same function, so does this: the rows are drawn again for new
+ * words alone, not for every drawing of the list.
  */
 export function composeMarks(marks: readonly SessionRowMark[]): () => (s: SessionInfo) => RowMarks {
+  let last: ((s: SessionInfo) => string | null)[] = [];
+  let marksOf: ((s: SessionInfo) => RowMarks) | undefined;
   return () => {
-    const labels = marks.map((m) => ({ kind: m.kind, label: m.useLabel() }));
-    return (s) => {
+    const labels = marks.map((m) => m.useLabel());
+    if (marksOf !== undefined && labels.every((label, i) => label === last[i])) return marksOf;
+    last = labels;
+    marksOf = (s) => {
       const out: RowMarks = {};
-      for (const { kind, label } of labels) {
-        if (out[kind] !== undefined) continue;
+      labels.forEach((label, i) => {
+        const { kind } = marks[i]!;
+        if (out[kind] !== undefined) return;
         const text = label(s);
         if (text !== null) out[kind] = text;
-      }
+      });
       return out;
     };
+    return marksOf;
   };
 }
