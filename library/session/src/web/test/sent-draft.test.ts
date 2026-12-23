@@ -37,11 +37,13 @@ import {
   isUnderWay,
   latestMark,
   newestSent,
+  noteEdit,
   notePosted,
   reachesBack,
   sendUnderWay,
   sendingMark,
   takeSentFromDraft,
+  textAfterSend,
   whereArrived,
   whereUnsent,
 } from "@prismshadow/penguin-library-session/web/chat/sent-draft";
@@ -116,6 +118,16 @@ describe("the draft a message is leaving", () => {
     saveDraftSession(USER, PROJECT, id, { ...draft, text: "fix by the other window" }, storage);
     expect(take("fix")).toBe(true);
     expect(parked()?.draft.text).toBe("by the other window");
+  });
+
+  it("goes out of words that came in before it, also when more is typed behind", () => {
+    const own = { ...sent, sentAt: "2026-12-22T12:00:00.000Z" };
+    noteEdit(own, "from the phone\nfix");
+    noteEdit(own, "from the phone\nfix and more", "from the phone\nfix".length);
+    expect(textAfterSend("from the phone\nfix and more", own)).toBe("from the phone\nand more");
+    // Written over, it is another message.
+    noteEdit(own, "from the phone\nfixed", "from the phone\n".length);
+    expect(textAfterSend("from the phone\nfixed", own)).toBe("from the phone\nfixed");
   });
 
   it("is listed again for words that another box holds beyond it", () => {

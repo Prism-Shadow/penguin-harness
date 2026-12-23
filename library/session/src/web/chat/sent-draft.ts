@@ -84,6 +84,13 @@ export interface DraftRest {
  */
 const rewritten = new Set<string>();
 
+/** Where `sent` stands in `text`: words from another device can have come in on lines before it. */
+const placeOf = (text: string, sent: string): number | null => {
+  if (text.startsWith(sent)) return 0;
+  const line = text.indexOf(`\n${sent}`);
+  return line < 0 ? null : line + 1;
+};
+
 /**
  * A draft that `sent` is leaving reads `text` now. `editedAt` is where an edit by hand began: words
  * pasted over the message can begin like it, and only the place tells.
@@ -93,7 +100,8 @@ export function noteEdit(
   text: string,
   editedAt = Infinity,
 ): void {
-  if (editedAt < sent.text.length || !text.startsWith(sent.text)) rewritten.add(sent.sentAt);
+  const at = placeOf(text, sent.text);
+  if (at === null || editedAt < at + sent.text.length) rewritten.add(sent.sentAt);
 }
 
 /** The mark of a message after such an edit: it names no words once they were changed. */
@@ -117,8 +125,10 @@ export function textAfterSend(
   { sentAt, text: sent }: Pick<SendingMark, "sentAt" | "text">,
 ): string {
   if (rewritten.has(sentAt) || sent.trim() === "") return text;
-  if (text.startsWith(sent)) return text.slice(sent.length).trimStart();
-  return joinText(sent, text, "").text.trim();
+  const at = placeOf(text, sent);
+  if (at === null) return joinText(sent, text, "").text.trim();
+  const since = text.slice(at + sent.length).trimStart();
+  return since === "" ? text.slice(0, at).trimEnd() : text.slice(0, at) + since;
 }
 
 /** What a message took from its draft, as it was sent or as its mark names it. */

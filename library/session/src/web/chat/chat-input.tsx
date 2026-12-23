@@ -2648,8 +2648,9 @@ export function ChatInput({
   useEffect(() => {
     const editor = editorRef.current;
     const onEdit = ({ target }: Event) => {
-      if (target !== textareaRef.current) return;
-      const { value, selectionStart } = textareaRef.current;
+      const box = textareaRef.current;
+      if (box === null || target !== box) return;
+      const { value, selectionStart } = box;
       editedAt.current = selectionStart;
       if (lastSent.current !== null) noteEdit(lastSent.current, value, selectionStart);
     };
