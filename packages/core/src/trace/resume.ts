@@ -30,6 +30,7 @@
  * turn by turn first, and its result is then turned into a closed one.
  * Docs: /docs/sessions-and-traces § "Session recovery".
  */
+import { createReadStream } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -234,22 +235,38 @@ export interface LocatedTraceFile {
  * complete model context). Scans `<tracesDir>/<yyyy-mm-dd>/<sessionId>_<index>.jsonl` (where
  * `<index>` is zero-padded to at least 3 digits: `001`..`999`, `1000`, …); returns null if no
  * match is found.
+ *
+ * A file without one complete line is passed over: the process that created it ended before its
+ * first record was in. No context has begun there, so the Session goes on from the file before
+ * it, or as one that has no Trace yet.
  */
 export async function findLatestTraceFile(
   tracesDir: string,
   sessionId: string,
 ): Promise<LocatedTraceFile | null> {
-  let best: LocatedTraceFile | null = null;
+  const found: LocatedTraceFile[] = [];
   for (const dateDir of await listDirs(tracesDir)) {
     for (const file of await listFiles(join(tracesDir, dateDir))) {
       const parsed = parseTraceFileName(file);
       if (!parsed || parsed.sessionId !== sessionId) continue;
-      if (!best || parsed.index > best.index) {
-        best = { path: join(tracesDir, dateDir, file), dateDir, index: parsed.index };
-      }
+      found.push({ path: join(tracesDir, dateDir, file), dateDir, index: parsed.index });
     }
   }
-  return best;
+  found.sort((a, b) => b.index - a.index);
+  for (const file of found) if (await holdsLine(file.path)) return file;
+  return null;
+}
+
+/** Whether a file has one complete line. One that cannot be read counts: its reader says why. */
+async function holdsLine(path: string): Promise<boolean> {
+  try {
+    for await (const chunk of createReadStream(path)) {
+      if ((chunk as Buffer).includes(0x0a)) return true;
+    }
+    return false;
+  } catch {
+    return true;
+  }
 }
 
 /**
