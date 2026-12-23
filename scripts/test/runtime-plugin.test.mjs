@@ -170,6 +170,8 @@ it("installs a pinned release", { skip }, async (t) => {
     assert.equal(stdout.trim(), version);
     assert.equal(hits, packages.length);
     assert.equal((await stage(release, "warm")).main, host);
+    const prefix = JSON.parse(await fs.readFile(p("warm/penguin/lib/plugins/package.json")));
+    assert.deepEqual(prefix.dependencies, { [app]: version });
     assert.equal(hits, packages.length);
     await missing("cli/penguin/package-manifest.json");
     await assert.rejects(stage(release, "warm"), /must be an empty/);
@@ -252,8 +254,38 @@ it("installs a pinned release", { skip }, async (t) => {
       const id = JSON.parse(await fs.readFile(p("lib/penguin/lib/.install-identity.json")));
       assert.equal(id.main, lib);
       assert.equal(id.mainIntegrity, library.integrity);
+      const appDir = p("lib", serverDist, "app-plugins");
+      const proof = JSON.parse(await fs.readFile(path.join(appDir, "package.json")));
+      assert.equal(proof.penguinLibraryIntegrity[lib].integrity, library.integrity);
+      assert.match(proof.penguinLibraryIntegrity[lib].filesSha256, /^[0-9a-f]{64}$/);
+
+      const duplicate = await archive("host", host, {
+        ...carried,
+        [`${serverDist}/app-plugins/package.json`]: JSON.stringify({
+          dependencies: { [lib]: version },
+        }),
+        [`${serverDist}/app-plugins/${lib}/package.json`]: pkgJson(lib),
+      });
+      await assert.rejects(
+        stage(await manifest("duplicate", [node, duplicate, ui, library]), "duplicate"),
+        /tarball collision/,
+      );
     },
   );
+
+  await t.test("an ordinary plugin still needs its declared dependencies", async () => {
+    const pkg = await archive("plugin", app, {
+      "package/package.json": JSON.stringify({
+        ...JSON.parse(pkgJson(app)),
+        dependencies: { hono: "^4" },
+      }),
+      "package/index.js": entry,
+    });
+    await assert.rejects(
+      stage(await manifest("needs-npm", [node, serverPkg, ui, pkg]), "needs-npm"),
+      /needs npm to install: it depends on hono/,
+    );
+  });
 
   await t.test("a program with no carried store cannot replace a working Home", async () => {
     await fs.mkdir(p("busy-home"));

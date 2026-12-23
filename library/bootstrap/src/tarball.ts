@@ -1,16 +1,12 @@
 /**
- * Package tarball inspection, streaming extraction, and package admission backed by npm's
- * authoritative `tar` (`node-tar` v8) reader.
+ * Package tarball inspection, streaming extraction, and package admission backed by `node-tar` v8.
  *
  * - `extractTarballToDirectory`: streams a tarball from disk in O(1) memory with path safety and
- *   incremental O(N) case/Unicode collision checks. Default `symlinks: "ignore"` skips non-regular
- *   entries; `symlinks: "preserve"` keeps directories and realpath-verified relative symlinks and
- *   refuses unsupported entry types and duplicate paths.
- * - `installPackageTarballToDirectory`: the single owner of package tarball admission (extract,
- *   verify `package.json` name/version, enforce `os`/`cpu`/`libc` and npm-requirement rules, and
- *   chmod `bin` targets) without mutable-prefix side effects (`node_modules/`, `archives/`, or
- *   prefix `package.json` writes). Shared by `library/plugin/src/direct-install.ts` and
- *   `library/bootstrap/src/stage.ts`.
+ *   incremental O(N) case/Unicode collision checks (`symlinks: "ignore"` default, `"preserve"` for
+ *   strict realpath-verified relative symlinks).
+ * - `installPackageTarballToDirectory`: single owner of package tarball admission (extract, verify
+ *   `package.json` name/version, enforce `os`/`cpu`/`libc` and npm-requirement rules, chmod `bin`
+ *   targets) shared by `library/plugin/src/direct-install.ts` and `library/bootstrap/src/stage.ts`.
  */
 import { createReadStream, createWriteStream, type WriteStream } from "node:fs";
 import fs from "node:fs/promises";
@@ -45,21 +41,13 @@ export interface PathCollisionTracker {
 
 /** Streaming extraction options extending {@link TarballLimits}. */
 export interface ExtractTarballOptions extends TarballLimits {
-  /** Require every entry's top path segment to match this exact name (e.g. `"package"`). */
   expectedTop?: string | undefined;
-  /** `"ignore"` (default) skips non-regular entries; `"preserve"` keeps verified relative symlinks. */
   symlinks?: "ignore" | "preserve" | undefined;
-  /** Confine all extracted entries and symlink targets within these relative subtrees. */
   allowedRoots?: readonly string[] | undefined;
-  /** Optional shared collision tracker across multiple tarballs extracted into one root. */
   collisions?: PathCollisionTracker | undefined;
-  /** Owner label recorded in `collisions`. */
   owner?: string | undefined;
-  /** Require gzip magic bytes (`0x1f 0x8b`) before reading. */
   requireGzip?: boolean | undefined;
-  /** Folded relative paths that must be regular files (no symlink or directory shadowing). */
   regularOnly?: ReadonlySet<string> | undefined;
-  /** Optional hook under `symlinks: "preserve"`; returning `true` consumes and skips writing. */
   skipEntry?:
     | ((
         relPath: string,
@@ -88,11 +76,8 @@ export interface InstallPackageTarballOptions extends TarballLimits {
   requireGzip?: boolean | undefined;
   /**
    * `"package"` (default) enforces whole-package `npmNeededBecause` rules.
-   * `"entry-closure"` admits a package whose standard root ESM entry (`exports["."]`, `main`,
-   * or `./index.js`) has a static ESM import graph resolving solely to Node built-ins or contained
-   * local files inside `destDir`, without requiring npm to install top-level `dependencies` used
-   * only by other subpaths or dev tooling. Runtime dynamic lookups (`require`, `createRequire`,
-   * dynamic `import()`) are left to host/runtime contracts (e.g., native assets in `hmr.assetsDir`).
+   * `"entry-closure"` admits a package whose standard root ESM entry has a static ESM import graph
+   * resolving solely to Node built-ins or contained local files inside `destDir`.
    */
   admissionMode?: "package" | "entry-closure" | undefined;
 }
@@ -123,7 +108,12 @@ export class PackageAdmissionError extends Error {
 
 const READ_OPTIONS = { strict: true, maxDecompressionRatio: Infinity } as const;
 const UNSAFE_PATH_RE = /[\0\\]|^\/|^[A-Za-z]:/;
-const foldPath = (p: string): string => p.normalize("NFC").toLowerCase();
+export const foldPath = (p: string): string => p.normalize("NFC").toLowerCase();
+export function isSameOrInside(child: string, parent: string): boolean {
+  const rel = path.relative(parent, child);
+  return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+}
+
 const isWithinRoot = (rel: string, root: string): boolean =>
   rel === root || rel.startsWith(`${root}/`);
 const isRegularTarEntry = (entry: tar.EntryData): boolean =>
@@ -134,8 +124,10 @@ function isAllowedInRoots(
   kind: "dir" | "file" | "symlink",
   roots: readonly string[],
 ): boolean {
-  if (roots.some((r) => rel.startsWith(`${r}/`))) return true;
-  return kind === "dir" && roots.some((r) => r === rel || r.startsWith(`${rel}/`));
+  return (
+    roots.some((r) => rel.startsWith(`${r}/`)) ||
+    (kind === "dir" && roots.some((r) => r === rel || r.startsWith(`${rel}/`)))
+  );
 }
 
 /** `path.join('.', path.join('/', p))` over `\` and `:` unified (npm's secureAndUnixifyPath). */
@@ -254,11 +246,6 @@ function validateSymlinkTarget(
   }
 }
 
-function isSameOrInside(child: string, parent: string): boolean {
-  const rel = path.relative(parent, child);
-  return rel === "" || (rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
-}
-
 async function verifyExtractedSymlinks(
   symlinks: readonly { relPath: string; target: string }[],
   destDir: string,
@@ -272,8 +259,9 @@ async function verifyExtractedSymlinks(
     try {
       resolved = await fs.realpath(targetPath);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      throw new TarballError(`staged symlink ${label} has invalid target: ${msg}`);
+      throw new TarballError(
+        `staged symlink ${label} has invalid target: ${err instanceof Error ? err.message : String(err)}`,
+      );
     }
     if ((!allowRoot && resolved === realRoot) || !isSameOrInside(resolved, realRoot)) {
       throw new TarballError(`staged symlink ${label} escapes ${rootLabel}/`);
@@ -302,18 +290,14 @@ async function verifyExtractedSymlinks(
 
 const checksumError = () =>
   new TarballError("the tarball header checksum does not match; it is not installed");
-
-function unpackedCapError(maxUnpackedBytes: number): TarballError {
-  return new TarballError(
+const unpackedCapError = (maxUnpackedBytes: number) =>
+  new TarballError(
     `the tarball unpacks to more than ${Math.round(maxUnpackedBytes / 1024 / 1024)} MB; it is not installed`,
   );
-}
-
-function collisionError([a, b]: [string, string]): TarballError {
-  return new TarballError(
+const collisionError = ([a, b]: [string, string]) =>
+  new TarballError(
     `the tarball's entries ${JSON.stringify(a)} and ${JSON.stringify(b)} would land on one path on some file systems; it is not installed`,
   );
-}
 
 function isNoEntries(err: unknown): boolean {
   const e = err as { tarCode?: unknown; message?: unknown } | null;
@@ -357,9 +341,7 @@ export function createCollisionTracker(strictUnique = false): PathCollisionTrack
     const existingFile = files.get(folded);
     if (existingFile !== undefined) return [existingFile.relPath, ownerRaw];
     const existingDir = dirs.get(folded);
-    if (strictUnique && existingDir !== undefined && existingDir !== raw) {
-      return [existingDir, raw];
-    }
+    if (strictUnique && existingDir !== undefined && existingDir !== raw) return [existingDir, raw];
     if (existingDir === undefined) dirs.set(folded, strictUnique ? raw : ownerRaw);
     return null;
   };
@@ -407,9 +389,7 @@ export function readPackageTarball(
   archive: Uint8Array,
   { maxUnpackedBytes, maxFiles }: TarballLimits = {},
 ): Map<string, TarballFile> {
-  if (archive.byteLength === 0) {
-    throw new TarballError("the tarball is empty; it is not installed");
-  }
+  if (archive.byteLength === 0) throw new TarballError("the tarball is empty; it is not installed");
   const gzipped = archive.byteLength >= 2 && archive[0] === 0x1f && archive[1] === 0x8b;
   let plain: Uint8Array = archive;
   if (gzipped) {
@@ -491,8 +471,9 @@ async function probeTarballFile(filePath: string): Promise<{ gzipped: boolean; s
 }
 
 function closedOf(stream: NodeJS.EventEmitter & { readonly closed: boolean }): Promise<void> {
-  if (stream.closed) return Promise.resolve();
-  return new Promise<void>((done) => stream.once("close", () => done()));
+  return stream.closed
+    ? Promise.resolve()
+    : new Promise<void>((done) => stream.once("close", () => done()));
 }
 
 function writeChunk(ws: WriteStream, chunk: Uint8Array, failed: () => Error | null): Promise<void> {
@@ -678,18 +659,18 @@ export async function extractTarballToDirectory(
 
 const PLUGIN_CODE_EXTS = new Set([".js", ".mjs", ".cjs"]);
 const ESM_LOCAL_EXTS = new Set([".js", ".mjs", ".json"]);
-
 const ROOT_EXPORT_CONDITIONS = new Set(["node", "node-addons", "import", "module-sync", "default"]);
 
-// Matches Node ESM PACKAGE_TARGET_RESOLVE for root imports:
-// - unmatched condition branches return undefined and fall through;
-// - null or invalid targets return null and block subsequent condition keys;
-// - arrays try elements in order (skipping unmatched and null/invalid fallbacks, empty -> null).
+// Matches Node ESM PACKAGE_TARGET_RESOLVE for root imports.
 function selectExportCondition(value: unknown): string | null | undefined {
   if (typeof value === "string") {
     if (!value.startsWith("./")) return null;
-    const segments = value.slice(2).split("/");
-    return segments.some((s) => s === "." || s === ".." || s === "node_modules") ? null : value;
+    return value
+      .slice(2)
+      .split("/")
+      .some((s) => s === "." || s === ".." || s === "node_modules")
+      ? null
+      : value;
   }
   if (Array.isArray(value)) {
     if (value.length === 0) return null;
@@ -711,41 +692,22 @@ function selectExportCondition(value: unknown): string | null | undefined {
 }
 
 function normalizeRootEntryTarget(target: string, allowBareRelative: boolean): string | null {
-  if (
-    target.length === 0 ||
-    target.includes("\\") ||
-    target.includes("\0") ||
-    target.includes("*") ||
-    target.startsWith("/")
-  ) {
-    return null;
-  }
-  let stripped: string;
-  if (target.startsWith("./")) {
-    stripped = target.slice(2);
-  } else if (allowBareRelative) {
-    stripped = target;
-  } else {
-    return null;
-  }
+  if (!target || /[\0\\*]/.test(target) || target.startsWith("/")) return null;
+  const stripped = target.startsWith("./") ? target.slice(2) : allowBareRelative ? target : null;
+  if (stripped === null) return null;
   const segments = stripped.split("/");
   const leaf = segments[segments.length - 1];
   if (
     leaf === undefined ||
-    segments.some((s) => s === "" || s === "." || s === ".." || s === "node_modules")
+    segments.some((s) => s === "" || s === "." || s === ".." || s === "node_modules") ||
+    !PLUGIN_CODE_EXTS.has(path.extname(leaf).toLowerCase())
   ) {
     return null;
   }
-  if (!PLUGIN_CODE_EXTS.has(path.extname(leaf).toLowerCase())) return null;
   return segments.join("/");
 }
 
-/**
- * Resolves the package's standard Node root entry (`exports["."]` -> `main` -> `./index.js`).
- * Returns `null` when declared but syntactically invalid/uncontained (or when `exports` is a
- * subpath-only map with no `"."` root entry), or the normalized relative POSIX path inside the
- * package (e.g. `"dist/index.js"`).
- */
+/** Resolves the package's standard Node root entry (`exports["."]` -> `main` -> `./index.js`). */
 export function resolveRootEntryPath(manifest: PackageManifest): string | null {
   const exp = manifest.exports;
   if (exp !== undefined && exp !== null) {
@@ -763,10 +725,9 @@ export function resolveRootEntryPath(manifest: PackageManifest): string | null {
     }
     return typeof target === "string" ? normalizeRootEntryTarget(target, false) : null;
   }
-  if (typeof manifest.main === "string") {
-    return normalizeRootEntryTarget(manifest.main, true);
-  }
-  return "index.js";
+  return typeof manifest.main === "string"
+    ? normalizeRootEntryTarget(manifest.main, true)
+    : "index.js";
 }
 
 async function hasNestedPackageJson(startDir: string, stopDir: string): Promise<boolean> {
@@ -777,7 +738,7 @@ async function hasNestedPackageJson(startDir: string, stopDir: string): Promise<
       await fs.lstat(path.join(cursor, "package.json"));
       return true;
     } catch {
-      // keep walking toward stopDir
+      // walk toward stopDir
     }
     const parent = path.dirname(cursor);
     if (parent === cursor) return true;
@@ -800,12 +761,10 @@ async function resolveContainedLocalFile(
   }
   if (realFile === realRoot || !isSameOrInside(realFile, realRoot)) return null;
   const rel = path.relative(realRoot, realFile).split(path.sep).join("/");
-  if (rel.split("/").includes("node_modules")) return null;
   const ext = path.extname(realFile).toLowerCase();
-  if (!allowedExts.has(ext)) return null;
+  if (rel.split("/").includes("node_modules") || !allowedExts.has(ext)) return null;
   try {
-    const st = await fs.stat(realFile);
-    if (!st.isFile()) return null;
+    if (!(await fs.stat(realFile)).isFile()) return null;
   } catch {
     return null;
   }
@@ -818,71 +777,32 @@ async function resolveContainedLocalFile(
   return { abs: realFile, rel, ext };
 }
 
-function isEsmCodeExtension(ext: string, packageIsEsm: boolean): boolean {
-  return ext === ".mjs" || (ext === ".js" && packageIsEsm);
-}
+const isEsmCodeExtension = (ext: string, packageIsEsm: boolean): boolean =>
+  ext === ".mjs" || (ext === ".js" && packageIsEsm);
 
-/**
- * Statically verifies that `code` is a self-contained single-file ESM platform bundle
- * matching `HmrHost`'s contract (`export { ... as hotPlatform }` / `export const hotPlatform`,
- * static imports strictly limited to Node built-ins) without executing any package code.
- */
-export async function verifyStandalonePlatformBundleSource(
-  code: string,
-  label: string,
-): Promise<void> {
-  await initEsmLexer;
-  let imports: ReturnType<typeof parseEsm>[0];
-  let exports: ReturnType<typeof parseEsm>[1];
-  try {
-    [imports, exports] = parseEsm(code);
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    throw new Error(`${label} is not a valid ES module (${msg})`);
-  }
-  if (!exports.some((exp) => exp.n === "hotPlatform")) {
-    throw new Error(
-      `${label} does not export 'hotPlatform' ` +
-        `(a carried main application must ship a standalone ESM platform bundle)`,
-    );
-  }
-  for (const imp of imports) {
-    // Static ESM module requests only (`d === -1`); dynamic `import()` (`d > -1`) and
-    // `import.meta` (`d === -2`) are runtime expressions, not link-time imports.
-    if (imp.d !== -1) continue;
-    const spec = imp.n;
-    if (spec === undefined) {
-      throw new Error(`${label} contains an unparseable static import`);
-    }
-    if (!isBuiltin(spec)) {
-      throw new Error(
-        `${label} has non-builtin static import ${JSON.stringify(spec)}; ` +
-          `a carried main application must be a self-contained single-file ESM bundle`,
-      );
-    }
-  }
-}
-
-/**
- * Resolves a package's standard root entry and statically verifies it is a self-contained
- * single-file ESM platform bundle whose raw bytes can be carried directly into `hmr/store`.
- */
-export async function verifyStandalonePlatformBundle(
+async function resolveRootEsmEntry(
   destDir: string,
+  entryRel: string,
   manifest: PackageManifest,
-  ownerLabel: string,
-): Promise<{ entryRel: string; bytes: Buffer }> {
-  const entryRel = resolveRootEntryPath(manifest);
-  if (entryRel === null) {
-    throw new Error(`${ownerLabel} has no resolvable root entry`);
-  }
+): Promise<
+  | {
+      ok: true;
+      resolvedDest: string;
+      realRoot: string;
+      entryFile: { abs: string; rel: string; ext: string };
+    }
+  | { ok: false; entry: string; reason: string }
+> {
   const resolvedDest = path.resolve(destDir);
   let realRoot: string;
   try {
     realRoot = await fs.realpath(resolvedDest);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    throw new Error(`${ownerLabel} directory could not be resolved (${msg})`);
+    return {
+      ok: false,
+      entry: entryRel,
+      reason: `package directory ${resolvedDest} could not be resolved (${err instanceof Error ? err.message : String(err)})`,
+    };
   }
   const entryFile = await resolveContainedLocalFile(
     path.resolve(resolvedDest, ...entryRel.split("/")),
@@ -891,109 +811,104 @@ export async function verifyStandalonePlatformBundle(
     PLUGIN_CODE_EXTS,
   );
   if (entryFile === null) {
-    throw new Error(
-      `${ownerLabel} root entry ${JSON.stringify(`./${entryRel}`)} is missing or outside the package`,
-    );
+    return {
+      ok: false,
+      entry: entryRel,
+      reason: `root entry ${JSON.stringify(`./${entryRel}`)} is missing or outside the package`,
+    };
   }
   if (!isEsmCodeExtension(entryFile.ext, manifest.type === "module")) {
-    throw new Error(
-      `${ownerLabel} root entry ${JSON.stringify(`./${entryFile.rel}`)} must be an ES module (.mjs, or .js with "type": "module")`,
-    );
+    return {
+      ok: false,
+      entry: entryFile.rel,
+      reason: `root entry ${JSON.stringify(`./${entryFile.rel}`)} must be an ES module (.mjs, or .js with "type": "module")`,
+    };
   }
-  const bytes = await fs.readFile(entryFile.abs);
-  await verifyStandalonePlatformBundleSource(
-    bytes.toString("utf8"),
-    `${ownerLabel} (${entryFile.rel})`,
-  );
-  return { entryRel: entryFile.rel, bytes };
+  return { ok: true, resolvedDest, realRoot, entryFile };
 }
 
 /**
- * Verifies that a package's root ESM entry and its transitive static ESM imports (`import` /
- * `export ... from`) resolve solely to Node built-ins or contained local ESM/JSON files inside
- * `destDir`, without executing package code or attempting whole-program CJS/dynamic resolution.
+ * Resolves a package's standard root entry and statically verifies it is a self-contained
+ * single-file ESM platform bundle exporting `hotPlatform` whose raw bytes can be carried into `hmr/store`.
+ */
+export async function verifyStandalonePlatformBundle(
+  destDir: string,
+  manifest: PackageManifest,
+  ownerLabel: string,
+): Promise<{ entryRel: string; bytes: Buffer }> {
+  const entryRel = resolveRootEntryPath(manifest);
+  if (entryRel === null) throw new Error(`${ownerLabel} has no resolvable root entry`);
+  const resolved = await resolveRootEsmEntry(destDir, entryRel, manifest);
+  if (!resolved.ok) throw new Error(`${ownerLabel} ${resolved.reason}`);
+  const bytes = await fs.readFile(resolved.entryFile.abs);
+  const label = `${ownerLabel} (${resolved.entryFile.rel})`;
+  await initEsmLexer;
+  let imports: ReturnType<typeof parseEsm>[0];
+  let exports: ReturnType<typeof parseEsm>[1];
+  try {
+    [imports, exports] = parseEsm(bytes.toString("utf8"));
+  } catch (err) {
+    throw new Error(
+      `${label} is not a valid ES module (${err instanceof Error ? err.message : String(err)})`,
+    );
+  }
+  if (!exports.some((exp) => exp.n === "hotPlatform")) {
+    throw new Error(
+      `${label} does not export 'hotPlatform' (a carried main application must ship a standalone ESM platform bundle)`,
+    );
+  }
+  for (const imp of imports) {
+    if (imp.d !== -1) continue;
+    if (imp.n === undefined) throw new Error(`${label} contains an unparseable static import`);
+    if (!isBuiltin(imp.n)) {
+      throw new Error(
+        `${label} has non-builtin static import ${JSON.stringify(imp.n)}; a carried main application must be a self-contained single-file ESM bundle`,
+      );
+    }
+  }
+  return { entryRel: resolved.entryFile.rel, bytes };
+}
+
+/**
+ * Verifies that a package's root ESM entry and its transitive static ESM imports resolve solely to
+ * Node built-ins or contained local ESM/JSON files inside `destDir`, without executing package code.
  */
 async function verifyEntryStaticImports(
   destDir: string,
   entryRel: string,
   manifest: PackageManifest,
 ): Promise<{ entry: string; unresolved: string[] }> {
-  const resolvedDest = path.resolve(destDir);
-  let realRoot: string;
-  try {
-    realRoot = await fs.realpath(resolvedDest);
-  } catch {
-    return {
-      entry: entryRel,
-      unresolved: [`package directory ${resolvedDest} could not be resolved`],
-    };
-  }
-  const entryCandidate = path.resolve(resolvedDest, ...entryRel.split("/"));
-  const entryFile = await resolveContainedLocalFile(
-    entryCandidate,
-    resolvedDest,
-    realRoot,
-    PLUGIN_CODE_EXTS,
-  );
-  if (entryFile === null) {
-    return {
-      entry: entryRel,
-      unresolved: [
-        `root entry ${JSON.stringify(`./${entryRel}`)} is missing or outside the package`,
-      ],
-    };
-  }
+  const resolved = await resolveRootEsmEntry(destDir, entryRel, manifest);
+  if (!resolved.ok) return { entry: resolved.entry, unresolved: [resolved.reason] };
+  const { resolvedDest, realRoot, entryFile } = resolved;
   const packageIsEsm = manifest.type === "module";
-  if (!isEsmCodeExtension(entryFile.ext, packageIsEsm)) {
-    return {
-      entry: entryFile.rel,
-      unresolved: [
-        `root entry ${JSON.stringify(`./${entryFile.rel}`)} must be an ES module (.mjs, or .js with "type": "module")`,
-      ],
-    };
-  }
 
   await initEsmLexer;
   const visited = new Set<string>([entryFile.rel]);
   const unresolved: string[] = [];
-  const queue: Array<{ abs: string; rel: string; ext: string }> = [entryFile];
+  const queue = [entryFile];
 
   while (queue.length > 0) {
     const current = queue.shift()!;
     if (current.ext === ".json") continue;
-    let code: string;
-    try {
-      code = await fs.readFile(current.abs, "utf8");
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      unresolved.push(`${current.rel} could not be read (${msg})`);
-      continue;
-    }
     let imports: ReturnType<typeof parseEsm>[0];
     try {
-      [imports] = parseEsm(code);
+      [imports] = parseEsm(await fs.readFile(current.abs, "utf8"));
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      unresolved.push(`${current.rel} could not be parsed (${msg})`);
+      unresolved.push(
+        `${current.rel} could not be parsed (${err instanceof Error ? err.message : String(err)})`,
+      );
       continue;
     }
     for (const imp of imports) {
-      // Static ESM module requests only (`d === -1`); dynamic `import()` (`d > -1`) and
-      // `import.meta` (`d === -2`) are runtime expressions, not static link-time imports.
       if (imp.d !== -1) continue;
       const spec = imp.n;
       if (spec === undefined) {
         unresolved.push(`unparseable static import in ${current.rel}`);
+      } else if (isBuiltin(spec)) {
         continue;
-      }
-      if (isBuiltin(spec)) continue;
-      if (spec.startsWith("./") || spec.startsWith("../")) {
-        if (
-          spec.includes("\0") ||
-          spec.includes("\\") ||
-          spec.includes("?") ||
-          spec.includes("#")
-        ) {
+      } else if (spec.startsWith("./") || spec.startsWith("../")) {
+        if (/[\0\\?#]/.test(spec)) {
           unresolved.push(`disallowed local import ${JSON.stringify(spec)} (from ${current.rel})`);
           continue;
         }
@@ -1010,29 +925,24 @@ async function verifyEntryStaticImports(
           unresolved.push(
             `missing or uncontained local import ${JSON.stringify(spec)} (from ${current.rel})`,
           );
-          continue;
-        }
-        if (!visited.has(resolvedLocal.rel)) {
+        } else if (!visited.has(resolvedLocal.rel)) {
           visited.add(resolvedLocal.rel);
           queue.push(resolvedLocal);
         }
-        continue;
+      } else {
+        unresolved.push(
+          `unresolved external dependency ${JSON.stringify(spec)} (from ${current.rel})`,
+        );
       }
-      unresolved.push(
-        `unresolved external dependency ${JSON.stringify(spec)} (from ${current.rel})`,
-      );
     }
   }
-
   return { entry: entryFile.rel, unresolved };
 }
 
 /**
  * Single owner of package tarball extraction and admission without npm: extracts `tarballPath`
  * into `destDir`, verifies `package.json` `name`/`version`, checks `os`/`cpu`/`libc` and
- * npm-requirement rules (`dependencies`, install scripts, `binding.gyp`), and marks `bin`
- * targets executable. Performs no mutable-prefix side effects (`node_modules/`, `archives/`,
- * or prefix `package.json` writes).
+ * npm-requirement rules, and marks `bin` targets executable.
  */
 export async function installPackageTarballToDirectory(
   tarballPath: string,
@@ -1064,9 +974,8 @@ export async function installPackageTarballToDirectory(
       maxFiles,
     });
   } catch (err) {
-    if (err instanceof TarballError) {
+    if (err instanceof TarballError)
       throw new PackageAdmissionError(`${label}: ${err.message}`, label);
-    }
     throw err;
   }
   let manifest: PackageManifest | null = null;
@@ -1131,8 +1040,7 @@ export async function installPackageTarballToDirectory(
     verifiedEntry = closure.entry;
   }
   for (const target of Object.values(normalizedBins(manifest, { files: extracted.files }))) {
-    const file = path.join(destDir, ...target.split("/"));
-    await fs.chmod(file, 0o755).catch(() => undefined);
+    await fs.chmod(path.join(destDir, ...target.split("/")), 0o755).catch(() => undefined);
   }
   return {
     manifest,
@@ -1149,8 +1057,7 @@ export async function readTarballPackageJson(filePath: string): Promise<string |
   const fileStream = createReadStream(filePath);
   try {
     for await (const entry of tar.entries(fileStream, READ_OPTIONS)) {
-      const inside = parseArchivePath(entry.path, undefined);
-      if (inside === "package.json" && isRegularTarEntry(entry)) {
+      if (parseArchivePath(entry.path, undefined) === "package.json" && isRegularTarEntry(entry)) {
         return Buffer.from(await entry.bytes()).toString("utf8");
       }
     }

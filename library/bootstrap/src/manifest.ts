@@ -1,4 +1,4 @@
-/** Pinned-release manifest parser, separate from the installer's archive extraction code. */
+/** Pinned-release manifest parser, separate from archive extraction. */
 import validSemver from "semver/functions/valid.js";
 
 const ROLES = ["runtime", "host", "web", "library", "plugin", "asset"] as const;
@@ -36,7 +36,7 @@ export interface ResidentStamp {
   readonly runtime: string;
   readonly host: string;
   readonly main?: string;
-  /** Recorded when `main` selects a `role: "library"` package so downstream hot-update guards can detect a same-name pin change. */
+  /** Recorded when `main` selects a `role: "library"` package so downstream hot-update guards detect same-name pin changes. */
   readonly mainIntegrity?: string;
   readonly web?: string;
   readonly assets?: Readonly<Record<string, string>>;
@@ -53,20 +53,15 @@ const INTEGRITY_RE = /^sha512-([A-Za-z0-9+/]{86}==)$/;
 const PKG_RE = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
 const TARGET_RE = /^[a-z][a-z0-9]*-[a-z][a-z0-9]*$/;
 
-function isObj(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
-function isExactSemver(version: string): boolean {
-  // valid() accepts a leading v and whitespace, and its return value drops +build.
-  return validSemver(version) !== null && !version.startsWith("v") && version === version.trim();
-}
-
-function isValidPkgName(name: unknown): name is string {
-  return (
-    typeof name === "string" && name.length <= 214 && !name.includes("..") && PKG_RE.test(name)
-  );
-}
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+// valid() accepts a leading v and whitespace, and its return value drops +build.
+const isExactSemver = (v: string): boolean =>
+  validSemver(v) !== null && !v.startsWith("v") && v === v.trim();
+const isValidPkgName = (n: unknown): n is string =>
+  typeof n === "string" && n.length <= 214 && !n.includes("..") && PKG_RE.test(n);
+const isValidTarget = (t: unknown): t is string =>
+  typeof t === "string" && TARGET_RE.test(t) && !t.split("-").includes("universal");
 
 function sha512Digest(value: unknown): Buffer | null {
   const b64 = typeof value === "string" && INTEGRITY_RE.exec(value)?.[1];
@@ -75,22 +70,8 @@ function sha512Digest(value: unknown): Buffer | null {
   return digest.length === 64 && digest.toString("base64") === b64 ? digest : null;
 }
 
-export function isCanonicalSha512(value: unknown): value is string {
-  return sha512Digest(value) !== null;
-}
-
-function isValidTarget(target: unknown): target is string {
-  return (
-    typeof target === "string" && TARGET_RE.test(target) && !target.split("-").includes("universal")
-  );
-}
-
 export function isSupportedTarget(target: unknown): target is ManifestTarget {
   return typeof target === "string" && TARGET_SET.has(target);
-}
-
-export function runtimePackageForTarget(target: string): string {
-  return `${RUNTIME_NODE_PREFIX}${target}`;
 }
 
 export function parseManifest(bytes: Uint8Array, options?: ParseManifestOptions): Manifest {
@@ -113,13 +94,10 @@ export function parseManifest(bytes: Uint8Array, options?: ParseManifestOptions)
   } catch {
     throw new Error("manifest is not valid JSON");
   }
-  if (!isObj(parsed)) {
-    throw new Error("manifest must be a JSON object");
-  }
+  if (!isObj(parsed)) throw new Error("manifest must be a JSON object");
   const { schemaVersion, version, target, main, packages } = parsed;
-  if (schemaVersion !== 1) {
+  if (schemaVersion !== 1)
     throw new Error(`invalid manifest schemaVersion: ${String(schemaVersion)}`);
-  }
   if (typeof version !== "string" || !isExactSemver(version)) {
     throw new Error(`invalid manifest version: ${String(version)}`);
   }
@@ -127,17 +105,13 @@ export function parseManifest(bytes: Uint8Array, options?: ParseManifestOptions)
     const expected = expectedTarget === undefined ? "" : `expected ${expectedTarget}, got `;
     throw new Error(`invalid manifest target: ${expected}${String(target)}`);
   }
-  if (!isValidPkgName(main)) {
-    throw new Error("manifest main must be a valid bare package name");
-  }
-  if (main === HMR_PKG) {
-    throw new Error(`manifest main must not select ${HMR_PKG}`);
-  }
+  if (!isValidPkgName(main)) throw new Error("manifest main must be a valid bare package name");
+  if (main === HMR_PKG) throw new Error(`manifest main must not select ${HMR_PKG}`);
   if (!Array.isArray(packages) || packages.length < 3) {
     throw new Error("manifest packages must contain runtime, host, and web entries");
   }
 
-  const expectedRuntimePkg = runtimePackageForTarget(target);
+  const expectedRuntimePkg = `${RUNTIME_NODE_PREFIX}${target}`;
   const byName = new Map<string, ManifestEntry>();
   const libraries = new Map<string, string>();
   const required: Partial<Record<"host" | "web", ManifestEntry>> = {};
@@ -145,16 +119,16 @@ export function parseManifest(bytes: Uint8Array, options?: ParseManifestOptions)
   for (const [i, raw] of packages.entries()) {
     const where = `manifest packages[${i}]`;
     if (!isObj(raw)) throw new Error(`${where}: expected object`);
-    const { name, version, integrity } = raw;
+    const { name, version: pkgVer, integrity } = raw;
     if (
       typeof raw.role !== "string" ||
       typeof name !== "string" ||
-      typeof version !== "string" ||
+      typeof pkgVer !== "string" ||
       typeof integrity !== "string"
     ) {
       throw new Error(`${where}: role, name, version, and integrity must be strings`);
     }
-    const role = ROLES.find((candidate) => candidate === raw.role);
+    const role = ROLES.find((c) => c === raw.role);
     if (!role) throw new Error(`${where}: unsupported role ${raw.role}`);
     if (i === 0 && (role !== "runtime" || name !== expectedRuntimePkg)) {
       throw new Error(`${where}: first entry must be runtime ${expectedRuntimePkg}`);
@@ -173,19 +147,26 @@ export function parseManifest(bytes: Uint8Array, options?: ParseManifestOptions)
       );
     }
     if (byName.has(name)) throw new Error(`${where}: duplicate package ${name}`);
-    if (!isExactSemver(version)) throw new Error(`${where}: invalid semver ${version}`);
+    if (!isExactSemver(pkgVer)) throw new Error(`${where}: invalid semver ${pkgVer}`);
     const digest = sha512Digest(integrity);
     if (!digest) {
-      const reason = INTEGRITY_RE.test(integrity) ? "non-canonical" : "invalid";
-      throw new Error(`${reason} sha512 integrity: ${integrity}`);
+      throw new Error(
+        `${INTEGRITY_RE.test(integrity) ? "non-canonical" : "invalid"} sha512 integrity: ${integrity}`,
+      );
     }
-    const entry = { role, name, version, integrity, blobKey: digest.toString("base64url") };
+    const entry: ManifestEntry = {
+      role,
+      name,
+      version: pkgVer,
+      integrity,
+      blobKey: digest.toString("base64url"),
+    };
     byName.set(name, entry);
     if (role === "host" || role === "web") {
       if (required[role]) throw new Error(`${where}: duplicate ${role} entry`);
       required[role] = entry;
     } else if (role === "library") {
-      libraries.set(name, version);
+      libraries.set(name, pkgVer);
     }
   }
   const [runtime, ...nonRuntime] = byName.values();
@@ -203,29 +184,25 @@ export function parseManifest(bytes: Uint8Array, options?: ParseManifestOptions)
   return { version, target, main, runtime, host, web, nonRuntime, libraries };
 }
 
-/** Sorted name -> integrity map for `asset` or `plugin` entries in `manifest`. */
-export function manifestRolePins(
-  manifest: Manifest,
-  role: "asset" | "plugin",
-): Record<string, string> {
-  const pins: Record<string, string> = {};
-  const entries = manifest.nonRuntime
-    .filter((entry) => entry.role === role)
-    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  for (const entry of entries) pins[entry.name] = entry.integrity;
-  return pins;
+function rolePins(manifest: Manifest, role: "asset" | "plugin"): Record<string, string> {
+  return Object.fromEntries(
+    manifest.nonRuntime
+      .filter((e) => e.role === role)
+      .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+      .map((e) => [e.name, e.integrity]),
+  );
 }
 
 /** Complete non-library resident identity stamped by cold install (`bootstrap`). */
 export function residentStampForManifest(manifest: Manifest): ResidentStamp {
-  const mainPkg = manifest.nonRuntime.find((entry) => entry.name === manifest.main);
+  const mainPkg = manifest.nonRuntime.find((e) => e.name === manifest.main);
   return {
     runtime: manifest.runtime.integrity,
     host: manifest.host.integrity,
     main: manifest.main,
     ...(mainPkg?.role === "library" ? { mainIntegrity: mainPkg.integrity } : {}),
     web: manifest.web.integrity,
-    assets: manifestRolePins(manifest, "asset"),
-    plugins: manifestRolePins(manifest, "plugin"),
+    assets: rolePins(manifest, "asset"),
+    plugins: rolePins(manifest, "plugin"),
   };
 }

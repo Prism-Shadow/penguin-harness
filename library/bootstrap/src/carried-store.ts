@@ -24,12 +24,6 @@ export type ActiveCarriedSelection =
   | { kind: "incomplete"; manifest?: Manifest }
   | { kind: "broken"; reason: string };
 
-export interface AppPluginFileEntry {
-  rel: string;
-  bytes: Buffer;
-  exec: boolean;
-}
-
 /** Thrown when a carried store or target storage path fails structural or symlink validation. */
 export class CarriedStoreInvalidError extends Error {
   constructor(message: string) {
@@ -42,17 +36,17 @@ const APP_PLUGINS_ARCHIVE = "app-plugins.tgz";
 const APP_PLUGINS_PREFIX = "plugins/app-plugins";
 const SYNTH_ASSETS_DIR = "store/assets/app-plugins";
 
-function errMsg(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+const errMsg = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 /** The store carried by npm, release tarballs and container program layouts. */
 export function carriedStore(argv1: string | undefined = process.argv[1]): string | null {
   if (!argv1 || path.basename(path.dirname(argv1)) !== "dist") return null;
   const beside = path.join(path.dirname(argv1), "hmr");
   if (existsSync(path.join(beside, "harness.json"))) return beside;
-  // The server publishes import-only exports. Resolve the dependency's search roots
-  // rather than asking CommonJS resolution to select an entry it cannot import.
+  // The server publishes import-only exports. Resolve search roots rather than CJS-resolving it.
   const search =
     createRequire(path.resolve(argv1)).resolve.paths("@prismshadow/penguin-server") ?? [];
   for (const modules of search) {
@@ -90,16 +84,14 @@ export async function assertNoSymlinkChain(
   leafKind?: "file" | "dir",
   options?: { requireExist?: boolean },
 ): Promise<ValidationResult> {
-  const root = path.resolve(baseDir);
-  let cur = root;
+  let cur = path.resolve(baseDir);
   const walked: string[] = [];
   for (let i = -1; i < segments.length; i += 1) {
     if (i >= 0) {
-      const seg = segments[i]!;
-      cur = path.join(cur, seg);
-      walked.push(seg);
+      cur = path.join(cur, segments[i]!);
+      walked.push(segments[i]!);
     }
-    const label = walked.length > 0 ? walked.join("/") : root;
+    const label = walked.length > 0 ? walked.join("/") : cur;
     let st: Stats;
     try {
       st = await fs.lstat(cur);
@@ -114,17 +106,18 @@ export async function assertNoSymlinkChain(
     if (st.isSymbolicLink()) {
       return { ok: false, reason: `linked Home storage path is not allowed: ${label}` };
     }
-    const isLast = i === segments.length - 1;
-    if (isLast && segments.length > 0 && leafKind === "file") {
-      if (!st.isFile()) return { ok: false, reason: `${label} is not a regular file` };
-    } else if (!isLast || leafKind !== "file") {
-      if (!st.isDirectory()) return { ok: false, reason: `${label} is not a directory` };
+    const expectFile = i === segments.length - 1 && segments.length > 0 && leafKind === "file";
+    if (expectFile ? !st.isFile() : !st.isDirectory()) {
+      return {
+        ok: false,
+        reason: `${label} is not a ${expectFile ? "regular file" : "directory"}`,
+      };
     }
   }
   return { ok: true };
 }
 
-export async function assertNoSymlinkTree(
+async function assertNoSymlinkTree(
   dir: string,
   label: string,
   options?: { skipUnpackedAssets?: boolean },
@@ -138,12 +131,9 @@ export async function assertNoSymlinkTree(
     } catch (err) {
       return { ok: false, reason: `${rel} could not be inspected: ${errMsg(err)}` };
     }
-    if (st.isSymbolicLink()) {
-      return { ok: false, reason: `linked path is not allowed: ${rel}` };
-    }
+    if (st.isSymbolicLink()) return { ok: false, reason: `linked path is not allowed: ${rel}` };
     if (st.isDirectory()) {
-      // Unpacked asset archives (`.unpacked/`) are created at runtime from verified `.tgz`
-      // archives and may contain package `.bin` symlinks; `.unpacked` itself was checked above.
+      // Unpacked asset archives (`.unpacked/`) may contain package `.bin` symlinks; `.unpacked` itself was checked above.
       if (options?.skipUnpackedAssets && path.basename(abs) === ".unpacked") continue;
       let entries: string[];
       try {
@@ -151,9 +141,7 @@ export async function assertNoSymlinkTree(
       } catch (err) {
         return { ok: false, reason: `${rel} could not be listed: ${errMsg(err)}` };
       }
-      for (const name of entries) {
-        stack.push({ abs: path.join(abs, name), rel: `${rel}/${name}` });
-      }
+      for (const name of entries) stack.push({ abs: path.join(abs, name), rel: `${rel}/${name}` });
     } else if (!st.isFile()) {
       return { ok: false, reason: `unsupported file type in carried store: ${rel}` };
     }
@@ -163,23 +151,14 @@ export async function assertNoSymlinkTree(
 
 async function validateWebArchive(file: string, pointer: string): Promise<ValidationResult> {
   try {
-    const raw = zlib.gunzipSync(await fs.readFile(file)).toString("utf8");
-    const parsed = JSON.parse(raw) as { files?: unknown };
-    if (
-      typeof parsed !== "object" ||
-      parsed === null ||
-      Array.isArray(parsed) ||
-      typeof parsed.files !== "object" ||
-      parsed.files === null ||
-      Array.isArray(parsed.files)
-    ) {
+    const parsed = JSON.parse(zlib.gunzipSync(await fs.readFile(file)).toString("utf8")) as unknown;
+    if (!isObj(parsed) || !isObj(parsed.files)) {
       return { ok: false, reason: `web.manifest has invalid structure: ${pointer}` };
     }
-    const files = parsed.files as Record<string, unknown>;
-    if (typeof files["index.html"] !== "string") {
+    if (typeof parsed.files["index.html"] !== "string") {
       return { ok: false, reason: `web.manifest has no index.html: ${pointer}` };
     }
-    for (const [rel, content] of Object.entries(files)) {
+    for (const [rel, content] of Object.entries(parsed.files)) {
       if (!isSafeWebRelPath(rel) || typeof content !== "string") {
         return { ok: false, reason: `web.manifest has invalid entry (${rel}): ${pointer}` };
       }
@@ -190,18 +169,13 @@ async function validateWebArchive(file: string, pointer: string): Promise<Valida
   }
 }
 
-/**
- * Canonical selection validator for active Homes (`<root>/hmr`) and staged carried-store
- * directories before committing `harness.json`.
- */
+/** Canonical selection validator for active Homes (`<root>/hmr`) and staged carried-store directories. */
 export async function validateCarriedSelection(
   hmrDir: string,
   manifest: unknown,
   options?: { checkWebArchive?: boolean },
 ): Promise<ValidationResult> {
-  if (typeof manifest !== "object" || manifest === null || Array.isArray(manifest)) {
-    return { ok: false, reason: "harness.json must be a JSON object" };
-  }
+  if (!isObj(manifest)) return { ok: false, reason: "harness.json must be a JSON object" };
   const m = manifest as Manifest;
   const checks: Array<[string, unknown, "file" | "dir"]> = [
     ["platform.bundle", m.platform?.bundle, "file"],
@@ -209,8 +183,7 @@ export async function validateCarriedSelection(
     ["web.manifest", m.web?.manifest, "file"],
   ];
   if (m.assets !== undefined) {
-    const dir = typeof m.assets === "object" && m.assets !== null ? m.assets.dir : undefined;
-    checks.push(["assets.dir", dir, "dir"]);
+    checks.push(["assets.dir", isObj(m.assets) ? m.assets.dir : undefined, "dir"]);
   }
   let result: ValidationResult = { ok: true };
   for (const [field, value, kind] of checks) {
@@ -243,29 +216,24 @@ export async function inspectCarriedSelection(
   options?: { checkCarriedDir?: boolean; checkWebArchive?: boolean },
 ): Promise<ActiveCarriedSelection> {
   const normalizedRoot = path.resolve(dataRoot);
-  const harnessSafe = await assertNoSymlinkChain(normalizedRoot, ["hmr", "harness.json"], "file");
-  if (!harnessSafe.ok) return { kind: "broken", reason: harnessSafe.reason };
-  if (options?.checkCarriedDir) {
-    const carriedSafe = await assertNoSymlinkChain(
-      normalizedRoot,
-      ["hmr", "store", "carried"],
-      "dir",
-    );
-    if (!carriedSafe.ok) return { kind: "broken", reason: carriedSafe.reason };
+  const chains: Array<readonly [readonly string[], "file" | "dir"]> = [
+    [["hmr", "harness.json"], "file"],
+    ...(options?.checkCarriedDir ? ([[["hmr", "store", "carried"], "dir"]] as const) : []),
+  ];
+  for (const [chain, leafKind] of chains) {
+    const check = await assertNoSymlinkChain(normalizedRoot, chain, leafKind);
+    if (!check.ok) return { kind: "broken", reason: check.reason };
   }
   const hmrDir = path.join(normalizedRoot, "hmr");
-  const file = path.join(hmrDir, "harness.json");
   let parsed: unknown;
   try {
-    parsed = JSON.parse(await fs.readFile(file, "utf8"));
+    parsed = JSON.parse(await fs.readFile(path.join(hmrDir, "harness.json"), "utf8"));
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return { kind: "none" };
     // HMR reports read/parse failures. An unreadable record is not permission to replace it.
     return { kind: "incomplete" };
   }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return { kind: "incomplete" };
-  }
+  if (!isObj(parsed)) return { kind: "incomplete" };
   // A damaged record may still hold the only installation receipt.
   if (Object.keys(parsed).length === 0) return { kind: "none" };
   const valid = await validateCarriedSelection(
@@ -285,86 +253,64 @@ interface PairedAppPlugins {
   mode: "archive" | "loose";
 }
 
-function checkAppPluginsDir(dir: string): string | null {
-  const st = lstatSync(dir, { throwIfNoEntry: false });
+function lstatNonSymlink(target: string, kind: "dir" | "file", scope: string): Stats | null {
+  const st = lstatSync(target, { throwIfNoEntry: false });
   if (st === undefined) return null;
   if (st.isSymbolicLink()) {
-    throw new CarriedStoreInvalidError(`linked path is not allowed in app-plugins: ${dir}`);
+    throw new CarriedStoreInvalidError(`linked path is not allowed in ${scope}: ${target}`);
   }
-  if (!st.isDirectory()) return null;
-  const pkgPath = path.join(dir, "package.json");
-  const pkgStat = lstatSync(pkgPath, { throwIfNoEntry: false });
-  if (pkgStat === undefined) return null;
-  if (pkgStat.isSymbolicLink()) {
-    throw new CarriedStoreInvalidError("linked path is not allowed in app-plugins: package.json");
-  }
-  return pkgStat.isFile() ? dir : null;
+  return (kind === "dir" ? st.isDirectory() : st.isFile()) ? st : null;
+}
+
+function checkAppPluginsDir(dir: string): string | null {
+  if (!lstatNonSymlink(dir, "dir", "app-plugins")) return null;
+  return lstatNonSymlink(path.join(dir, "package.json"), "file", "app-plugins") ? dir : null;
+}
+
+function isDistHmrDir(storeDir: string): boolean {
+  return path.basename(storeDir) === "hmr" && path.basename(path.dirname(storeDir)) === "dist";
 }
 
 function appPluginsBesideStore(storeDir: string): string | null {
-  if (path.basename(storeDir) !== "hmr" || path.basename(path.dirname(storeDir)) !== "dist") {
-    return null;
-  }
-  // Prefer the manifest-verified server package path over a flat sibling under `lib/dist/`.
-  const installed = checkAppPluginsDir(
-    path.resolve(
-      storeDir,
-      "..",
-      "..",
-      "node_modules",
-      "@prismshadow",
-      "penguin-server",
-      "dist",
-      "app-plugins",
-    ),
+  if (!isDistHmrDir(storeDir)) return null;
+  return (
+    checkAppPluginsDir(
+      path.resolve(
+        storeDir,
+        "..",
+        "..",
+        "node_modules",
+        "@prismshadow",
+        "penguin-server",
+        "dist",
+        "app-plugins",
+      ),
+    ) ?? checkAppPluginsDir(path.resolve(storeDir, "..", "app-plugins"))
   );
-  if (installed !== null) return installed;
-  return checkAppPluginsDir(path.resolve(storeDir, "..", "app-plugins"));
 }
 
-/** Deterministic HMR archive filename for a builtin plugin package (`@scope/name` -> `plugins.scope__name.tgz`). */
-function pluginArchiveFilename(pkgName: string): string {
-  return `plugins.${pkgName.replace(/^@/, "").replace(/\//g, "__")}.tgz`;
-}
+const pluginArchiveFilename = (pkgName: string): string =>
+  `plugins.${pkgName.replace(/^@/, "").replace(/\//g, "__")}.tgz`;
 
-/**
- * Sorted package names installed in `<installDir>/lib/plugins/` beside `<installDir>/lib/dist/hmr`
- * (verified via non-symlink `plugins/package.json` + `plugins/node_modules/<pkg>/package.json`).
- * These ordinary `role: "plugin"` packages are authoritative over any stale per-plugin copy inside
- * carried HMR archives, avoiding double installation or silently loading a stale HMR slice.
- */
+/** Sorted package names installed in `<installDir>/lib/plugins/` beside `<installDir>/lib/dist/hmr`. */
 function installedPluginsBesideStore(storeDir: string): string[] {
-  if (path.basename(storeDir) !== "hmr" || path.basename(path.dirname(storeDir)) !== "dist") {
-    return [];
-  }
+  if (!isDistHmrDir(storeDir)) return [];
   const pluginsDir = path.resolve(storeDir, "..", "..", "plugins");
-  const dirStat = lstatSync(pluginsDir, { throwIfNoEntry: false });
-  if (dirStat === undefined) return [];
-  if (dirStat.isSymbolicLink()) {
-    throw new CarriedStoreInvalidError(`linked path is not allowed in plugins: ${pluginsDir}`);
-  }
-  if (!dirStat.isDirectory()) return [];
+  if (!lstatNonSymlink(pluginsDir, "dir", "plugins")) return [];
   const pkgPath = path.join(pluginsDir, "package.json");
-  const pkgStat = lstatSync(pkgPath, { throwIfNoEntry: false });
-  if (pkgStat === undefined) return [];
-  if (pkgStat.isSymbolicLink()) {
-    throw new CarriedStoreInvalidError("linked path is not allowed in plugins: package.json");
-  }
-  if (!pkgStat.isFile()) return [];
+  if (!lstatNonSymlink(pkgPath, "file", "plugins")) return [];
   let parsed: unknown;
   try {
     parsed = JSON.parse(readFileSync(pkgPath, "utf8"));
   } catch {
     return [];
   }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return [];
-  const deps = (parsed as { dependencies?: unknown }).dependencies;
-  if (typeof deps !== "object" || deps === null || Array.isArray(deps)) return [];
+  if (!isObj(parsed) || !isObj(parsed.dependencies)) return [];
   const nmDir = path.join(pluginsDir, "node_modules");
   const nmStat = lstatSync(nmDir, { throwIfNoEntry: false });
-  if (nmStat === undefined || !nmStat.isDirectory() || nmStat.isSymbolicLink()) return [];
+  if (!nmStat?.isDirectory() || nmStat.isSymbolicLink()) return [];
   const installed: string[] = [];
-  for (const name of Object.keys(deps).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
+  for (const name of Object.keys(parsed.dependencies).sort(cmp)) {
     const segs = name.split("/");
     if (
       segs.length === 0 ||
@@ -373,45 +319,10 @@ function installedPluginsBesideStore(storeDir: string): string[] {
     ) {
       continue;
     }
-    const pkgDir = path.join(nmDir, ...segs);
-    const st = lstatSync(path.join(pkgDir, "package.json"), { throwIfNoEntry: false });
+    const st = lstatSync(path.join(nmDir, ...segs, "package.json"), { throwIfNoEntry: false });
     if (st?.isFile() && !st.isSymbolicLink()) installed.push(name);
   }
   return installed;
-}
-
-/** Package names and HMR archive filenames owned by `<installDir>/lib/plugins/` beside `storeDir`. */
-export function shadowedCarriedPluginAssets(storeDir: string): {
-  packages: Set<string>;
-  archives: Set<string>;
-} {
-  const names = installedPluginsBesideStore(path.resolve(storeDir));
-  return {
-    packages: new Set(names),
-    archives: new Set(names.map(pluginArchiveFilename)),
-  };
-}
-
-/** Whether a carried HMR asset path (`archives/plugins.<pkg>.tgz` or loose `plugins/node_modules/<pkg>/...`) is shadowed by an installed plugin. */
-export function isShadowedCarriedPluginAsset(
-  relPath: string,
-  shadowed: { packages: ReadonlySet<string>; archives: ReadonlySet<string> },
-): boolean {
-  if (shadowed.packages.size === 0) return false;
-  if (relPath.startsWith("archives/")) {
-    const base = relPath.slice("archives/".length);
-    return !base.includes("/") && shadowed.archives.has(base);
-  }
-  if (relPath.startsWith("plugins/node_modules/")) {
-    const parts = relPath.slice("plugins/node_modules/".length).split("/");
-    const pkg = parts[0]?.startsWith("@")
-      ? parts[1]
-        ? `${parts[0]}/${parts[1]}`
-        : ""
-      : (parts[0] ?? "");
-    return pkg !== "" && shadowed.packages.has(pkg);
-  }
-  return false;
 }
 
 function listArchiveFiles(assetsDir: string): string[] {
@@ -424,40 +335,10 @@ function listArchiveFiles(assetsDir: string): string[] {
   }
 }
 
-function assetsHasAppPlugins(assetsDir: string, archives: readonly string[]): boolean {
-  if (archives.length === 0) {
-    return (
-      lstatSync(path.join(assetsDir, "plugins", "app-plugins", "package.json"), {
-        throwIfNoEntry: false,
-      })?.isFile() === true
-    );
-  }
-  if (archives.includes(APP_PLUGINS_ARCHIVE)) return true;
-  const archivesDir = path.join(assetsDir, "archives");
-  for (const name of archives) {
-    let found = false;
-    try {
-      tar.listSync({
-        file: path.join(archivesDir, name),
-        onReadEntry: (entry) => {
-          if (found) return;
-          const norm = entry.path.replaceAll("\\", "/").replace(/^(?:\.\/)+/, "");
-          if (norm.startsWith(`${APP_PLUGINS_PREFIX}/`)) found = true;
-        },
-      });
-    } catch {
-      // Ignore non-tar/unreadable entries; archive integrity is validated elsewhere.
-    }
-    if (found) return true;
-  }
-  return false;
-}
-
 function collectAppPluginFiles(rootDir: string): string[] {
   const rels: string[] = [];
   const walk = (absDir: string, relPrefix: string): void => {
-    const names = readdirSync(absDir).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-    for (const name of names) {
+    for (const name of readdirSync(absDir).sort(cmp)) {
       if (name === "node_modules" || name.endsWith(".tmp")) continue;
       const abs = path.join(absDir, name);
       const rel = relPrefix ? `${relPrefix}/${name}` : name;
@@ -476,30 +357,23 @@ function collectAppPluginFiles(rootDir: string): string[] {
 
 /**
  * Resolves the installed/sibling `app-plugins/` paired with a carried store under `.../dist/hmr`.
- * When present on disk, paired `app-plugins/` always takes precedence over any embedded or loose
- * `app-plugins` inside the host carried store so verified library updates cannot be shadowed.
+ * Paired `app-plugins/` always takes precedence over embedded or loose copies inside the host store.
  */
 function pairedAppPlugins(resolvedDir: string, manifest: Manifest): PairedAppPlugins | null {
-  const appPluginsDir = appPluginsBesideStore(resolvedDir);
-  if (appPluginsDir === null) return null;
-  const rels = collectAppPluginFiles(appPluginsDir);
+  const dir = appPluginsBesideStore(resolvedDir);
+  if (dir === null) return null;
+  const rels = collectAppPluginFiles(dir);
   if (rels.length === 0) return null;
-  const rawAssetsDir =
-    typeof manifest.assets === "object" &&
-    manifest.assets !== null &&
-    !Array.isArray(manifest.assets)
-      ? manifest.assets.dir
-      : undefined;
+  const rawAssetsDir = isObj(manifest.assets) ? manifest.assets.dir : undefined;
   const assetsDir = isSafeStorePointer(rawAssetsDir)
     ? path.join(resolvedDir, ...rawAssetsDir.split("/"))
     : null;
-  const archives = assetsDir !== null ? listArchiveFiles(assetsDir) : [];
-  const mode = assetsDir !== null && archives.length === 0 ? "loose" : "archive";
-  return { dir: appPluginsDir, rels, mode };
+  const mode = assetsDir !== null && listArchiveFiles(assetsDir).length === 0 ? "loose" : "archive";
+  return { dir, rels, mode };
 }
 
-function readAppPluginEntries(rootDir: string, rels: readonly string[]): AppPluginFileEntry[] {
-  return rels.map((rel) => {
+function hashAppPluginDir(hash: Hash, rootDir: string, rels: readonly string[]): void {
+  for (const rel of rels) {
     const abs = path.join(rootDir, ...rel.split("/"));
     const st = lstatSync(abs);
     if (st.isSymbolicLink()) {
@@ -508,82 +382,39 @@ function readAppPluginEntries(rootDir: string, rels: readonly string[]): AppPlug
     if (!st.isFile()) {
       throw new CarriedStoreInvalidError(`unsupported file type in app-plugins: ${rel}`);
     }
-    return { rel, bytes: readFileSync(abs), exec: (st.mode & 0o111) !== 0 };
-  });
-}
-
-function updateAppPluginHash(hash: Hash, entries: readonly AppPluginFileEntry[]): void {
-  for (const { rel, bytes, exec } of entries) {
-    const fileDigest = createHash("sha256").update(bytes).digest("hex");
+    const fileDigest = createHash("sha256").update(readFileSync(abs)).digest("hex");
     hash
       .update(rel)
       .update("\0")
-      .update(exec ? "1" : "0")
+      .update((st.mode & 0o111) !== 0 ? "1" : "0")
       .update("\0")
       .update(fileDigest)
       .update("\0");
   }
 }
 
-/**
- * Reads the canonical deployed file list (`collectAppPluginFiles`) for a library or `app-plugins/`
- * directory into memory once, so hashing and staging/packing always operate on identical bytes.
- */
-export function readAppPluginFiles(rootDir: string): AppPluginFileEntry[] {
-  const resolved = path.resolve(rootDir);
-  return readAppPluginEntries(resolved, collectAppPluginFiles(resolved));
-}
-
-/** Deterministic SHA-256 over canonical deployed app-plugin entries (`rel`, exec bit, file bytes). */
-export function hashAppPluginFiles(entries: readonly AppPluginFileEntry[]): string {
+/** Fingerprint the installed files, not the compressed npm archive. */
+export function appPluginFilesDigest(dir: string): string {
   const hash = createHash("sha256");
-  updateAppPluginHash(hash, entries);
+  hashAppPluginDir(hash, dir, collectAppPluginFiles(dir));
   return hash.digest("hex");
-}
-
-/** Validates an `app-plugins/` root directory and returns its canonical deployed file entries. */
-export function readAppPluginsDir(dir: string): AppPluginFileEntry[] {
-  const checked = checkAppPluginsDir(path.resolve(dir));
-  if (checked === null) {
-    throw new CarriedStoreInvalidError(`app-plugins directory is missing or invalid: ${dir}`);
-  }
-  const rels = collectAppPluginFiles(checked);
-  if (rels.length === 0) {
-    throw new CarriedStoreInvalidError(`app-plugins directory is empty: ${dir}`);
-  }
-  return readAppPluginEntries(checked, rels);
 }
 
 function computeCarriedImageId(
   text: string,
   paired: PairedAppPlugins | null,
-  installedPlugins: readonly string[] = [],
+  installedPlugins: readonly string[],
 ): string {
   const hash = createHash("sha256").update(text);
   if (paired !== null) {
     hash.update("\0app-plugins\0").update(paired.mode).update("\0");
-    updateAppPluginHash(hash, readAppPluginEntries(paired.dir, paired.rels));
+    hashAppPluginDir(hash, paired.dir, paired.rels);
   }
   if (installedPlugins.length > 0) {
     hash.update("\0installed-plugins\0");
     for (const name of installedPlugins) hash.update(name).update("\0");
   }
   return hash.digest("hex").slice(0, 16);
-}
-
-function parseCarriedManifest(text: string): Manifest {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch (err) {
-    throw new CarriedStoreInvalidError(
-      `carried store harness.json is not readable JSON: ${errMsg(err)}`,
-    );
-  }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    throw new CarriedStoreInvalidError("carried store harness.json must be a JSON object");
-  }
-  return parsed as Manifest;
 }
 
 async function readCarriedStoreWithPaired(resolvedDir: string): Promise<{
@@ -594,7 +425,18 @@ async function readCarriedStoreWithPaired(resolvedDir: string): Promise<{
   installedPlugins: string[];
 }> {
   const text = await fs.readFile(path.join(resolvedDir, "harness.json"), "utf8");
-  const manifest = parseCarriedManifest(text);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (err) {
+    throw new CarriedStoreInvalidError(
+      `carried store harness.json is not readable JSON: ${errMsg(err)}`,
+    );
+  }
+  if (!isObj(parsed)) {
+    throw new CarriedStoreInvalidError("carried store harness.json must be a JSON object");
+  }
+  const manifest = parsed as Manifest;
   const paired = pairedAppPlugins(resolvedDir, manifest);
   const installedPlugins = installedPluginsBesideStore(resolvedDir);
   const image = computeCarriedImageId(text, paired, installedPlugins);
@@ -612,47 +454,6 @@ async function readCarriedStoreWithPaired(resolvedDir: string): Promise<{
   };
 }
 
-/**
- * Whether a `channel: "shipped-image"` store carries archive/plugin assets but omitted required
- * `app-plugins` (e.g. a pre-M5 warm Home laid before `app-plugins` were baked into carried
- * stores). Export/relay paths refuse such a store instead of reporting success or mutating the
- * warm Home; an explicit re-lay or reinstall is required.
- */
-export function isStrippedCarriedImage(manifest: unknown, assetsDir: string | null): boolean {
-  if (
-    assetsDir === null ||
-    typeof manifest !== "object" ||
-    manifest === null ||
-    Array.isArray(manifest)
-  ) {
-    return false;
-  }
-  if ((manifest as { source?: { channel?: unknown } }).source?.channel !== "shipped-image") {
-    return false;
-  }
-  const archives = listArchiveFiles(assetsDir);
-  if (archives.length === 0 && !existsSync(path.join(assetsDir, "plugins", "package.json"))) {
-    return false;
-  }
-  return !assetsHasAppPlugins(assetsDir, archives);
-}
-
-/** Synchronous carried-store image id matching `readCarriedStore`, including paired `app-plugins/`. */
-export function carriedStoreImageId(dir: string): string | null {
-  try {
-    const resolvedDir = path.resolve(dir);
-    const text = readFileSync(path.join(resolvedDir, "harness.json"), "utf8");
-    const manifest = parseCarriedManifest(text);
-    return computeCarriedImageId(
-      text,
-      pairedAppPlugins(resolvedDir, manifest),
-      installedPluginsBesideStore(resolvedDir),
-    );
-  } catch {
-    return null;
-  }
-}
-
 export async function readCarriedStore(dir: string): Promise<{
   text: string;
   manifest: Manifest;
@@ -663,10 +464,10 @@ export async function readCarriedStore(dir: string): Promise<{
 }
 
 /**
- * Copy into staging, materialize any paired `app-plugins/` omitted by `--skip-app-plugins`,
- * validate the actual staged contents (no symlinks, valid pointers and readable web archive),
- * move the immutable content into place (repairing non-symlink damage on `EEXIST`, failing
- * closed on symlinks), then atomically commit `harness.json` unless repairing the same selection.
+ * Copy into staging, materialize any paired `app-plugins/`, validate staged contents (no symlinks,
+ * valid pointers, readable web archive), move immutable content into place (repairing non-symlink
+ * damage on `EEXIST`, failing closed on symlinks), then atomically commit `harness.json` unless
+ * repairing the same selection.
  */
 export async function layCarriedStore(
   dir: string,
@@ -676,14 +477,13 @@ export async function layCarriedStore(
   const resolvedDir = path.resolve(dir);
   const resolvedTarget = path.resolve(target);
 
-  const harnessSrc = await assertNoSymlinkChain(resolvedDir, ["harness.json"], "file", {
-    requireExist: true,
-  });
-  if (!harnessSrc.ok) throw new CarriedStoreInvalidError(harnessSrc.reason);
-  const storeSrc = await assertNoSymlinkChain(resolvedDir, ["store"], "dir", {
-    requireExist: true,
-  });
-  if (!storeSrc.ok) throw new CarriedStoreInvalidError(storeSrc.reason);
+  for (const [seg, kind] of [
+    ["harness.json", "file"],
+    ["store", "dir"],
+  ] as const) {
+    const check = await assertNoSymlinkChain(resolvedDir, [seg], kind, { requireExist: true });
+    if (!check.ok) throw new CarriedStoreInvalidError(check.reason);
+  }
 
   const { manifest, source, paired, installedPlugins } =
     await readCarriedStoreWithPaired(resolvedDir);
@@ -696,12 +496,7 @@ export async function layCarriedStore(
     }
     return `${content}/${value.slice("store/".length)}`;
   };
-  if (
-    manifest.assets !== undefined &&
-    (typeof manifest.assets !== "object" ||
-      manifest.assets === null ||
-      Array.isArray(manifest.assets))
-  ) {
+  if (manifest.assets !== undefined && !isObj(manifest.assets)) {
     throw new CarriedStoreInvalidError("invalid assets.dir pointer in harness.json");
   }
   const stagedManifest: Manifest =
@@ -769,19 +564,18 @@ export async function layCarriedStore(
       recursive: true,
       verbatimSymlinks: true,
     });
-
-    // Validate the copied store tree BEFORE writing paired app-plugins into staging so a
-    // symlinked assets.dir in the source store can never redirect writes outside staging.
     const copiedTree = await assertNoSymlinkTree(path.join(staging, "store"), "store");
     if (!copiedTree.ok) throw new CarriedStoreInvalidError(copiedTree.reason);
 
     if (installedPlugins.length > 0 && manifest.assets !== undefined) {
-      const assetsRel = manifest.assets.dir;
-      const assetsChain = await assertNoSymlinkChain(staging, assetsRel.split("/"), "dir", {
-        requireExist: true,
-      });
+      const assetsChain = await assertNoSymlinkChain(
+        staging,
+        manifest.assets.dir.split("/"),
+        "dir",
+        { requireExist: true },
+      );
       if (!assetsChain.ok) throw new CarriedStoreInvalidError(assetsChain.reason);
-      const stagedAssetsDir = path.join(staging, ...assetsRel.split("/"));
+      const stagedAssetsDir = path.join(staging, ...manifest.assets.dir.split("/"));
       for (const pkgName of installedPlugins) {
         await fs.rm(path.join(stagedAssetsDir, "archives", pluginArchiveFilename(pkgName)), {
           force: true,
@@ -804,7 +598,6 @@ export async function layCarriedStore(
       } else {
         await fs.mkdir(stagedAssetsDir, { recursive: true });
       }
-      // Clear any pre-existing loose `plugins/app-plugins/` before materializing paired plugins.
       await fs.rm(path.join(stagedAssetsDir, ...APP_PLUGINS_PREFIX.split("/")), {
         recursive: true,
         force: true,
@@ -837,7 +630,6 @@ export async function layCarriedStore(
       }
     }
 
-    // Validate the staged pointers and web archive before touching `<target>`.
     const stagedValid = await validateCarriedSelection(staging, stagedManifest, {
       checkWebArchive: true,
     });
@@ -860,7 +652,6 @@ export async function layCarriedStore(
       if (destStat.isSymbolicLink() || !destStat.isDirectory()) {
         throw new CarriedStoreInvalidError(`target carried store path is invalid: ${destination}`);
       }
-      // Symlinks inside an existing target namespace fail closed; non-symlink damage is repaired.
       const destTree = await assertNoSymlinkTree(destination, content, {
         skipUnpackedAssets: true,
       });
@@ -877,7 +668,12 @@ export async function layCarriedStore(
         (destAssetsDir !== null &&
           (paired.mode === "archive"
             ? listArchiveFiles(destAssetsDir).includes(APP_PLUGINS_ARCHIVE)
-            : assetsHasAppPlugins(destAssetsDir, [])));
+            : lstatSync(
+                path.join(destAssetsDir, ...APP_PLUGINS_PREFIX.split("/"), "package.json"),
+                {
+                  throwIfNoEntry: false,
+                },
+              )?.isFile() === true));
       if (!destValid.ok || !destHasPlugins) {
         const replaced = path.join(staging, "replaced");
         await fs.rename(destination, replaced);
@@ -895,36 +691,11 @@ export async function layCarriedStore(
     const harnessChain = await assertNoSymlinkChain(resolvedTarget, ["harness.json"], "file");
     if (!harnessChain.ok) throw new CarriedStoreInvalidError(harnessChain.reason);
 
-    // Single atomic selection commit: return immediately with no post-commit revalidator.
     await fs.rename(path.join(staging, "harness.json"), path.join(resolvedTarget, "harness.json"));
     return source;
   } finally {
     await fs.rm(staging, { recursive: true, force: true }).catch(() => {});
   }
-}
-
-/**
- * Whether a carried store holds everything its record names: every pointer resolves
- * beneath the store, to an existing file or directory. `complete.ok` is the answer; when
- * it is false, `reason` says which pointer failed — the caller repairs by laying the
- * carried body again.
- */
-export async function carriedStoreComplete(
-  storeDir: string,
-  pointers: string[],
-): Promise<ValidationResult> {
-  for (const rel of pointers) {
-    if (rel.includes("\\") || rel.split("/").some((part) => part === "..")) {
-      return { ok: false, reason: `invalid carried store pointer: store/${rel}` };
-    }
-    const at = path.join(storeDir, ...rel.split("/"));
-    try {
-      await fs.access(at);
-    } catch {
-      return { ok: false, reason: `the carried store lost ${rel}` };
-    }
-  }
-  return { ok: true };
 }
 
 /** The pointers this manifest names, store-relative (the `store/` prefix kept). */
@@ -948,21 +719,7 @@ function packAppPluginsTar(dir: string, rels: readonly string[], outFile: string
       prefix: APP_PLUGINS_PREFIX,
       noDirRecurse: true,
     },
-    // Prefix `./` for tar only so node-tar treats scoped `@pkg/...` paths literally
-    // instead of parsing leading `@` as archive concatenation.
+    // Prefix `./` for tar only so node-tar treats scoped `@pkg/...` paths literally.
     rels.map((rel) => `./${rel}`),
   );
-}
-
-/** Validates and packs an `app-plugins/` directory into a deterministic `app-plugins.tgz`. */
-export function packAppPluginsArchive(dir: string, outFile: string): void {
-  const checked = checkAppPluginsDir(path.resolve(dir));
-  if (checked === null) {
-    throw new CarriedStoreInvalidError(`app-plugins directory is missing or invalid: ${dir}`);
-  }
-  const rels = collectAppPluginFiles(checked);
-  if (rels.length === 0) {
-    throw new CarriedStoreInvalidError(`app-plugins directory is empty: ${dir}`);
-  }
-  packAppPluginsTar(checked, rels, outFile);
 }

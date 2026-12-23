@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Bundle scripts/runtime/installer.ts into installer.mjs and emit a SHA-512-pinned install.sh pair. */
+/** Bundle library/bootstrap/src/cli.ts into installer.mjs and emit a SHA-512-pinned install.sh pair. */
 import { createHash } from "node:crypto";
 import fsp from "node:fs/promises";
 import path from "node:path";
@@ -53,12 +53,13 @@ function validateHttpsUrl(url) {
 function stampOnce(src, name, value) {
   const token = `PINNED_${name}="__PENGUIN_${name}__"`;
   const i = src.indexOf(token);
-  if (i === -1 || src.indexOf(token, i + token.length) !== -1)
+  if (i === -1 || src.indexOf(token, i + token.length) !== -1) {
     throw new Error(`Missing or duplicate placeholder: ${token}`);
+  }
   return src.slice(0, i) + `PINNED_${name}="${value}"` + src.slice(i + token.length);
 }
 
-/** Bundles scripts/runtime/installer.ts into installer.mjs and stamps installer + runtime pins into install.sh. */
+/** Bundles library/bootstrap/src/cli.ts into installer.mjs and stamps installer + runtime pins into install.sh. */
 export async function packInstaller({ outDir, manifestPath, installerUrl } = {}) {
   if (typeof outDir !== "string" || !outDir) throw new Error("outDir must be a non-empty path");
   if (typeof manifestPath !== "string" || !manifestPath) {
@@ -71,11 +72,12 @@ export async function packInstaller({ outDir, manifestPath, installerUrl } = {})
   const pinnedUrl = validateHttpsUrl(installerUrl);
   const absOut = path.resolve(outDir);
   const installShAbs = path.join(REPO_ROOT, "install.sh");
-  if (path.resolve(absOut, "install.sh") === installShAbs)
+  if (path.resolve(absOut, "install.sh") === installShAbs) {
     throw new Error("outDir must not overwrite install.sh template");
+  }
 
   const built = esbuild.buildSync({
-    entryPoints: ["scripts/runtime/installer.ts"],
+    entryPoints: ["library/bootstrap/src/cli.ts"],
     outfile: "installer.mjs",
     bundle: true,
     format: "esm",

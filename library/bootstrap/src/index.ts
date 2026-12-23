@@ -2,14 +2,12 @@
  * Shared pinned-release bootstrap staging and manifest validation.
  *
  * Node-only library with no Harness DI; consumed by the standalone installer
- * (`scripts/runtime/installer.ts`).
+ * (`library/bootstrap/src/cli.ts`).
  */
 export {
   isSupportedTarget,
-  manifestRolePins,
   parseManifest,
   residentStampForManifest,
-  runtimePackageForTarget,
   SUPPORTED_TARGETS,
   type Manifest,
   type ManifestEntry,

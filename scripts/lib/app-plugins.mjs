@@ -13,7 +13,6 @@ import path from "node:path";
 
 export const APP_PLUGINS_DIR = "app-plugins";
 export const APP_PLUGINS_MANIFEST = path.join("packages", "server", "package.json");
-export const APP_PLUGINS_HOST_REL = "lib/node_modules/@prismshadow/penguin-server/dist/app-plugins";
 export const REQUIRED_APP_PLUGINS_DEFINE = "__PENGUIN_REQUIRED_APP_PLUGINS__";
 
 const LIBRARY_PREFIX = "@prismshadow/penguin-library-";

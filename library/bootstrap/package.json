@@ -16,7 +16,6 @@
     "dist"
   ],
   "type": "module",
-  "sideEffects": false,
   "main": "./dist/index.js",
   "exports": {
     "./package.json": "./package.json",
@@ -44,7 +43,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsc src/index.ts src/manifest.ts src/stage.ts src/carried-store.ts src/tarball.ts src/npm-requirement.ts --target ES2022 --module ESNext --moduleResolution Bundler --lib ES2023 --types node --strict --noUncheckedIndexedAccess --esModuleInterop --isolatedModules --skipLibCheck --declaration --sourceMap --rootDir src --outDir dist"
+    "build": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "es-module-lexer": "^2.3.2",
