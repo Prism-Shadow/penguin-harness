@@ -18,33 +18,19 @@ import {
   type RefObject,
 } from "react";
 import { flushSync } from "react-dom";
-import { SidebarMenu, cn } from "@prismshadow/penguin-kit";
+import {
+  SidebarMenu,
+  cn,
+  fadeIn,
+  fadeOut,
+  prefersReducedMotion,
+  timingOf,
+} from "@prismshadow/penguin-kit";
 import { layer } from "@prismshadow/penguin-ui";
-
-import { reducedMotion, tokenEase, tokenMs } from "../lib/motion-token";
-
-/** A kit spring (`effects-default`, `effects-fast`) as Web Animations timing, from its tokens. */
-function timing(spring: string): KeyframeAnimationOptions {
-  return {
-    duration: tokenMs(`--duration-spring-${spring}`),
-    easing: tokenEase(`--ease-spring-${spring}`),
-  };
-}
-
-function reduced(el: Element): boolean {
-  return (
-    el.ownerDocument.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches ?? false
-  );
-}
 
 function fade(el: HTMLElement, out: boolean): Animation | undefined {
   if (typeof el.animate !== "function") return undefined;
-  const t = timing(out || reduced(el) ? "effects-fast" : "effects-default");
-  if (!t.duration) return undefined;
-  return el.animate(
-    { opacity: out ? ["1", "0"] : ["0", "1"] },
-    out ? { ...t, fill: "forwards" } : t,
-  );
+  return out ? fadeOut(el) : fadeIn(el);
 }
 
 /**
@@ -252,12 +238,9 @@ export class GlidingRows extends Component<{ order: readonly string[]; children:
     tops: Map<string, number> | null,
   ): void {
     if (!tops) return;
-    const reduce = reducedMotion();
-    const spring = reduce ? "effects-fast" : "spatial-default";
-    const timing = {
-      duration: tokenMs(`--duration-spring-${spring}`),
-      easing: tokenEase(`--ease-spring-${spring}`),
-    };
+    const root = document.documentElement;
+    const reduce = prefersReducedMotion(root);
+    const timing = timingOf(root, reduce ? "effects-fast" : "spatial-default");
     if (!timing.duration) return;
     const moves: [HTMLElement, number][] = [];
     for (const [id, li] of this.rows()) {
