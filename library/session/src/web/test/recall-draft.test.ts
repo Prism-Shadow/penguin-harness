@@ -79,15 +79,19 @@ describe("nextReturned — several messages at once", () => {
   });
 });
 
-describe("notInTray — what a reload did not bring back", () => {
+describe("notInTray — what the box does not have yet", () => {
   const file = (n: number) => ({ fileName: `${n}.txt`, dataUrl: `data:text/plain;base64,${n}` });
   const message = {
     text: "two files",
     images: ["data:one", "data:two"],
     files: [file(1), file(2)],
   };
-  const tray = (urls: string[]) =>
-    ({ images: urls.map((url) => ({ url })), files: [], audio: [] }) as unknown as TraySnapshot;
+  const tray = (images: string[], files: (typeof message)["files"] = []) =>
+    ({
+      images: images.map((url) => ({ url })),
+      files: files.map(({ fileName, dataUrl }) => ({ name: fileName, url: dataUrl })),
+      audio: [],
+    }) as unknown as TraySnapshot;
 
   it("is all of it for an empty tray", () => {
     expect(notInTray(message, tray([]))).toMatchObject({
@@ -97,10 +101,17 @@ describe("notInTray — what a reload did not bring back", () => {
   });
 
   it("is the rest when another message's file is there, or a part of this one's", () => {
-    expect(notInTray(message, tray(["data:other", "data:two", file(1).dataUrl]))).toMatchObject({
+    expect(notInTray(message, tray(["data:other", "data:two"], [file(1)]))).toMatchObject({
       images: ["data:one"],
       files: [file(2)],
     });
+  });
+
+  it("has a file that only says the same as one that is there", () => {
+    const copy = { ...file(1), fileName: "copy of 1.txt" };
+    expect(
+      notInTray({ ...message, files: [file(1), copy] }, tray(message.images, [file(1)])),
+    ).toEqual({ images: [], audio: [], files: [copy] });
   });
 });
 
