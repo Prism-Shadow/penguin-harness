@@ -1,0 +1,211 @@
+// @vitest-environment jsdom
+/**
+ * The chat page when its conversation goes while it is open (body/main-chat-body.tsx,
+ * gone-conversation.tsx). Whoever is typing in it must never find the words in another one.
+ *
+ * - Deleted in another window: the page stays at its address and says that the conversation was
+ *   deleted; what was typed is there to read, also after a reload, and nothing is sent.
+ * - What was typed starts a new chat, unsent, and leaves the deleted conversation's draft.
+ * - With nothing typed, the page offers a new chat alone.
+ * - Gone from the list and nobody said why: the page asks the server. Not there any more: the same
+ *   page. Still there, or no answer: the conversation stays open.
+ * - Deleted in this window: the next conversation opens with its own draft, its box without the
+ *   keyboard, and not a frame says that the conversation was deleted.
+ * - A deletion the server refuses leaves the conversation as it was.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createElement as h } from "react";
+import { Route, Routes, useLocation, useNavigate } from "react-router";
+import { ChatPage } from "@prismshadow/penguin-library-session/web/chat/chat-page";
+import { deleteConversation } from "@prismshadow/penguin-library-session/web/session-list/conversation-acts";
+import type { ActPlace } from "@prismshadow/penguin-library-session/web/session-list/conversation-acts";
+import {
+  CompanyContext,
+  S,
+  ThemeProvider,
+  useSessionsStore,
+} from "@prismshadow/penguin-web/internal";
+import type { CompanyContextValue } from "@prismshadow/penguin-web/internal";
+import {
+  click,
+  run,
+  type,
+  unmountAll,
+  waitFor,
+  waitForMotion,
+} from "@prismshadow/penguin-web/test-helpers/dom";
+import {
+  AGENT_ID,
+  PROJECT_ID,
+  draftWorld,
+  mountInWorld,
+} from "@prismshadow/penguin-web/test-helpers/draft-world";
+import type { DraftWorld } from "@prismshadow/penguin-web/test-helpers/draft-world";
+import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
+import {
+  loadDraft,
+  saveDraft,
+  sessionDraftKey,
+} from "@prismshadow/penguin-library-session/web/chat/draft-cache";
+
+// The page's own stream handlers receive what the server announces (api-socket-world.ts).
+vi.mock("@prismshadow/penguin-web/test/socket-stand-in", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@prismshadow/penguin-web/test/socket-stand-in")>();
+  const { socketWorld } = await import("@prismshadow/penguin-web/test-helpers/api-socket-world");
+  return { ...actual, apiSocket: socketWorld.apiSocket };
+});
+
+const TYPED = "half a sentence about the harbour";
+const USER = ADMIN_ME.user.userId;
+
+let world: DraftWorld;
+let place: ActPlace;
+
+/** What this window's deletion runs with, and the address on screen. */
+function Here() {
+  const store = useSessionsStore();
+  const navigate = useNavigate();
+  const path = useLocation().pathname;
+  place = {
+    navigate,
+    user: ADMIN_ME.user,
+    projectId: PROJECT_ID,
+    setCurrentAgentId: () => {},
+    store,
+    activeSessionId: path.split("/")[2] ?? null,
+  };
+  return h("output", null, path);
+}
+
+const address = () => document.querySelector("output")!.textContent;
+const box = () => document.querySelector<HTMLTextAreaElement>("textarea:not([readonly])");
+const kept = () => document.querySelector<HTMLTextAreaElement>("textarea[readonly]")?.value;
+const button = (name: string) =>
+  [...document.querySelectorAll("button")].find((b) => b.textContent === name);
+const says = (words: string) => document.body.textContent!.includes(words);
+const inOtherWindow = (sessionId: string) =>
+  fetch(`/api/sessions/${sessionId}`, { method: "DELETE" });
+
+async function open(sessionId: string) {
+  await mountInWorld(
+    h(
+      ThemeProvider,
+      null,
+      h(
+        CompanyContext.Provider,
+        { value: { workMode: "development" } as CompanyContextValue },
+        h(Here),
+        h(Routes, null, h(Route, { path: "/chat/:sessionId", element: h(ChatPage) })),
+      ),
+    ),
+    `/chat/${sessionId}`,
+  );
+}
+
+/** Two conversations of one Agent. The first was opened from the list. */
+beforeEach(async () => {
+  localStorage.clear();
+  world = draftWorld();
+  for (let i = 0; i < 2; i++) {
+    await fetch(`/api/projects/${PROJECT_ID}/agents/${AGENT_ID}/sessions`, {
+      method: "POST",
+      body: "{}",
+    });
+  }
+  saveDraft(sessionDraftKey(USER, "session-2"), { text: "the other draft" });
+  await open("session-2");
+  await waitFor(() => box() !== null && place.store!.getState().sessions.length === 2);
+  await run(() => place.navigate("/chat/session-1"));
+  await waitFor(() => box()?.value === "");
+});
+afterEach(unmountAll);
+
+describe("a conversation that goes while it is open", () => {
+  it("stays and says so when another window deletes it, with what was typed", async () => {
+    await type(box()!, TYPED);
+    await run(() => inOtherWindow("session-1"));
+    await waitForMotion(() => says(S.chat.sessionDeleted));
+    expect(address()).toBe("/chat/session-1");
+    expect(kept()).toBe(TYPED);
+    expect(box()).toBeNull();
+    expect(world.tasks()).toHaveLength(0);
+
+    // The window that deleted it cleared the stored draft; a reload still has the words.
+    await unmountAll();
+    await open("session-1");
+    await waitForMotion(() => kept() !== undefined);
+    expect(kept()).toBe(TYPED);
+    expect(address()).toBe("/chat/session-1");
+  });
+
+  it("starts a new chat with what was typed, unsent", async () => {
+    await type(box()!, TYPED);
+    await run(() => inOtherWindow("session-1"));
+    await waitForMotion(() => says(S.chat.sessionDeleted));
+    await click(button(S.chat.newChatWithTyped)!);
+    await waitForMotion(() => address() === "/chat/new" && box() !== null);
+    expect(box()!.value).toBe(TYPED);
+    expect(loadDraft(sessionDraftKey(USER, "session-1")).text ?? "").toBe("");
+    expect(world.tasks()).toHaveLength(0);
+  });
+
+  it("offers a new chat alone when nothing was typed", async () => {
+    await run(() => inOtherWindow("session-1"));
+    await waitForMotion(() => says(S.chat.sessionDeleted));
+    expect(kept()).toBeUndefined();
+    await click(button(S.nav.newChat)!);
+    expect(address()).toBe("/chat/new");
+  });
+
+  it("asks the server when the list lets go of it, and says so when it is not there", async () => {
+    await type(box()!, TYPED);
+    world.lose("session-1", "deleted");
+    await run(() => place.store!.getState().reload());
+    await waitForMotion(() => says(S.chat.sessionDeleted));
+    expect(address()).toBe("/chat/session-1");
+    expect(kept()).toBe(TYPED);
+  });
+
+  it.each(["unlisted", "unanswered"] as const)("stays open while it is only %s", async (how) => {
+    await type(box()!, TYPED);
+    world.lose("session-1", how);
+    const asked = world.fetch.requests.length;
+    await run(() => place.store!.getState().reload());
+    const looked = () =>
+      world.fetch.requests.slice(asked).some((r) => r.path === "/api/sessions/session-1");
+    await waitForMotion(looked);
+    await run(() => {});
+    expect(address()).toBe("/chat/session-1");
+    expect(box()!.value).toBe(TYPED);
+    expect(says(S.chat.sessionDeleted)).toBe(false);
+  });
+
+  it("goes on to the next conversation when this window deletes it, without the keyboard", async () => {
+    await type(box()!, TYPED);
+    let said = false;
+    const watch = new MutationObserver(() => {
+      said ||= says(S.chat.sessionDeleted);
+    });
+    watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+    const row = place.store!.getState().sessions.find((s) => s.sessionId === "session-1")!;
+    await run(() => deleteConversation(place, row));
+    await waitForMotion(() => box()?.value === "the other draft");
+    watch.disconnect();
+    expect(address()).toBe("/chat/session-2");
+    expect(said).toBe(false);
+    expect(document.activeElement).not.toBe(box());
+  });
+
+  it("stays as it was when the server refuses the deletion", async () => {
+    await type(box()!, TYPED);
+    const row = place.store!.getState().sessions.find((s) => s.sessionId === "session-1")!;
+    world.refuseNext("delete", { status: 500, code: "internal" });
+    await run(() => deleteConversation(place, row).catch(() => {}));
+    expect(address()).toBe("/chat/session-1");
+    expect(box()!.value).toBe(TYPED);
+    // A deletion elsewhere, later, is still said: the mark of this one is gone.
+    await run(() => inOtherWindow("session-1"));
+    await waitForMotion(() => says(S.chat.sessionDeleted));
+  });
+});

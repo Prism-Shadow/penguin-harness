@@ -34,6 +34,7 @@ import {
   type ActPlace,
   type ConversationActs,
 } from "@prismshadow/penguin-library-session/web/session-list/conversation-acts";
+import { AFTER_DELETE } from "@prismshadow/penguin-library-session/web/lib/leaving-session";
 import {
   loadPinnedSessions,
   savePinnedSessions,
@@ -339,10 +340,12 @@ describe("the list it keeps in step", () => {
 
     const open = place({ store: holding(session(), next), activeSessionId: "session-1" });
     await deleteConversation(open, session());
-    expect(open.navigate).toHaveBeenCalledExactlyOnceWith("/chat/session-2");
+    expect(open.navigate).toHaveBeenCalledExactlyOnceWith("/chat/session-2", {
+      state: AFTER_DELETE,
+    });
     const last = place({ store: holding(session()), activeSessionId: "session-1" });
     await deleteConversation(last, session());
-    expect(last.navigate).toHaveBeenCalledExactlyOnceWith("/chat");
+    expect(last.navigate).toHaveBeenCalledExactlyOnceWith("/chat/new", { state: AFTER_DELETE });
   });
 
   it("leaves the conversation it archives when a tool stands beside it", async () => {

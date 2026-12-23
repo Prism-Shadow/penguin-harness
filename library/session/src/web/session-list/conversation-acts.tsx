@@ -21,7 +21,6 @@ import {
   forgetKeptFiles,
   forgetSession,
   getLatestPageWorkspace,
-  latestConversation,
   loadSessionOrder,
   offerUndo,
   removeFromSessionOrder,
@@ -41,6 +40,7 @@ import type { OpenPage, SessionRowAction } from "@prismshadow/penguin-web/intern
 import { MessagingBindingModal } from "@prismshadow/penguin-web/internal-hub";
 
 import { DRAFT_SESSION_ID, clearDraft, findForkPosition, sessionDraftKey } from "../chat";
+import { AFTER_DELETE, leaveSession, pathAfterDelete } from "../lib/leaving-session";
 import { releaseSessionCache } from "../lib/session-cache-release";
 import { ConfirmDelete, Linger, RenameSessionDialog } from "./session-dialogs";
 import { startNewChat, type NewChatPlace } from "./start-new-chat";
@@ -146,14 +146,20 @@ export async function deleteConversation(
   target: SessionInfo,
   { onStart, onChanged }: ConversationActOptions = {},
 ): Promise<void> {
-  const answer = await api.deleteSession(target.sessionId);
+  const wasOpen = place.activeSessionId === target.sessionId;
+  const stay = wasOpen ? leaveSession(target.sessionId) : undefined;
+  const answer = await api.deleteSession(target.sessionId).catch((e: unknown) => {
+    stay?.();
+    throw e;
+  });
   onStart?.();
   releaseSessionCache(target.sessionId);
   // remove() also tombstones the id (see the store's isDeleted), which is what keeps the
   // chat page from re-fetching the Session it is still routed at during the frames before
-  // the navigate() below lands. Ordering the two is deliberately NOT the mechanism: the
-  // list lives in a zustand store whose updates are not subject to React's transition
-  // lanes, so scheduling tricks here cannot be relied on to sequence them.
+  // the navigate() below lands; leaveSession() keeps it as it is for those frames. Ordering the
+  // two is deliberately NOT the mechanism: the list lives in a zustand store whose updates are
+  // not subject to React's transition lanes, so scheduling tricks here cannot be relied on to
+  // sequence them, and the server's announcement can come before its answer.
   const list = place.store?.getState();
   const held = list?.sessions.some((s) => s.sessionId === target.sessionId) ?? false;
   list?.remove(target.sessionId);
@@ -178,13 +184,10 @@ export async function deleteConversation(
   onChanged?.(null);
   // Deleted, and what it left on disk (if anything) is named for a person to remove.
   showDeletionLeftovers("session", answer);
-  // The deleted session was the one open: jump to this Agent's next conversation, otherwise
-  // fall back to the chat home page.
-  if (place.activeSessionId === target.sessionId) {
-    const next = latestConversation(
-      (place.store?.getState().sessions ?? []).filter((s) => s.agentId === target.agentId),
-    );
-    place.navigate(next ? `/chat/${next.sessionId}` : "/chat");
+  // The deleted conversation was the one open: on to the next one.
+  if (wasOpen) {
+    const path = pathAfterDelete(place.store?.getState().sessions ?? [], target);
+    place.navigate(path, { state: AFTER_DELETE });
   }
 }
 
