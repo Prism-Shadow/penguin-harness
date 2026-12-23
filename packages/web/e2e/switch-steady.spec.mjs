@@ -586,7 +586,8 @@ test("words typed after going back at once are in the conversation gone back to"
       await expect(page).toHaveURL(new RegExp(back));
       await expect(words(back)).toHaveValue(text);
       await expect(words(back)).toBeFocused();
-      if ((await words(passed).count()) > 0) await expect(words(passed)).toHaveValue("");
+      const others = await words(passed).evaluateAll((boxes) => boxes.map(({ value }) => value));
+      expect(others.join(""), "the box of the one passed, while it is there").toBe("");
       // With words in the box already, the next ones follow them, and an Enter sends them all.
       const [there, here] = at;
       await speed(rate);
@@ -616,7 +617,9 @@ test("an Enter that opens a conversation from its row does not send the draft th
   const history = async () =>
     (await page.request.get(`${BASE}/api/sessions/${drafted}/history`)).text();
   await page.goto(`${BASE}/chat/${drafted}`);
-  await words(drafted).fill("not yet");
+  // Words that are nowhere in what a conversation starts with.
+  const draft = "a draft for the harbour";
+  await words(drafted).fill(draft);
   await row(page, other).click();
   await expect(words(other)).toBeFocused();
   // Held down on the row until the conversation is there, and for a while then.
@@ -633,8 +636,8 @@ test("an Enter that opens a conversation from its row does not send the draft th
   await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
   await page.waitForTimeout(1000);
-  await expect(words(drafted)).toHaveValue("not yet");
-  expect(await history()).not.toContain("not yet");
+  await expect(words(drafted)).toHaveValue(draft);
+  expect(await history()).not.toContain(draft);
 });
 
 test("a message typed without a pause after New chat is sent there, whole and once", async ({
