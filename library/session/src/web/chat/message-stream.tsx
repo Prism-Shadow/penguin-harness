@@ -965,7 +965,7 @@ export const MessageStream = memo(function MessageStream({
   /** A finger or the mouse is down and may hold the scrollbar, which does not say when it is let go. */
   const pressed = useRef(false);
   const landedAt = useRef(-Infinity);
-  /** A glide has just landed and nobody has acted since: see stream-follow.ts. */
+  /** A glide has just landed, or a message or its answer come in, and nobody has acted since: see stream-follow.ts. */
   const settling = () =>
     untouched.current && performance.now() - landedAt.current < LANDING_SETTLE_MS;
   if (followRef.current === null) {
@@ -1487,6 +1487,11 @@ export const MessageStream = memo(function MessageStream({
 
   // Where the answer will be, until the model sends the first of it (waiting-row.tsx).
   const awaited = awaitedAnswer(items, ctx.taskRunning);
+  // A message comes in, or its answer: the page is laid out anew around the end, and the browser may
+  // pull the view up in the middle of that, with no height changed afterwards. As after a glide.
+  useLayoutEffect(() => {
+    landedAt.current = performance.now();
+  }, [awaited?.id]);
 
   // Prepend scroll anchoring runs synchronously before paint when older history lands above the
   // viewport while scrolled up. Ordinary mount, session switch, and streaming growth defer layout

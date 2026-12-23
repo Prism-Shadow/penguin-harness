@@ -39,9 +39,10 @@
  *   own scrolling still exits or resumes follow during a hold, and releasing it lets a view that
  *   was following catch up with whatever arrived meanwhile.
  * - Layout, not the reader: with no input since the view was put at its end (`beforeInput`), a
- *   move up that comes with a change of height is the browser's. Just after a glide has landed
- *   (`settling`) so is one without: rows are measured around the end then, and the browser clamps
- *   the view against a height that is gone again by the time it reports the move.
+ *   move up that comes with a change of height is the browser's. Just after a glide has landed, or
+ *   a message or its answer has come in (`settling`), so is one without: rows are measured around
+ *   the end then, and the browser clamps the view against a height that is gone again by the time it
+ *   reports the move.
  */
 export interface ScrollMetrics {
   scrollTop: number;
