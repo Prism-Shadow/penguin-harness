@@ -3,7 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** fix
 - **Scope:** `library/session`
-- **PR:** PRLINK
+- **PR:** [#2430](https://github.com/Prism-Shadow/penguin-harness/pull/2430)
 
 [中文版](2026-12-22-agents-panel-opens.zh.md)
 
