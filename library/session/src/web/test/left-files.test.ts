@@ -22,8 +22,10 @@ import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 
 const USER = ADMIN_ME.user.userId;
 const names = (tray: AttachmentTray) => tray.getSnapshot().files.map((f) => f.name);
+const made: AttachmentTray[] = [];
 const trayWith = (name: string) => {
   const tray = new AttachmentTray();
+  made.push(tray);
   tray.addFiles([new File(["a,b"], name)], {
     server: null,
     limits: { imageMaxMb: 1, imageMaxCount: 1, attachmentMaxMb: 1, attachmentMaxCount: 9 },
@@ -46,7 +48,11 @@ beforeEach(async () => {
   await mountInWorld(h(Page));
   await waitFor(() => left !== undefined);
 });
-afterEach(unmountAll);
+afterEach(async () => {
+  await unmountAll();
+  // Ends their uploads, which would try again after the test.
+  for (const tray of made.splice(0)) tray.dispose();
+});
 
 describe("the files of a conversation that has gone", () => {
   it("are taken over from its own composer alone", async () => {
