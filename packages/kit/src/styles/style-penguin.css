@@ -3233,14 +3233,27 @@
   }
 
   /* MARK: Message Scroller */
+  /* The column is drawn relative to itself: dragging the panel or the sidebar beside it, which moves
+     it a little on every step, then moves what is drawn and draws none of it again. The clip that
+     comes with it lies a window's width out, past what rows draw beyond the column (a stuck head's
+     band, focus rings, marks in the margin). */
   .pk-message-scroller-content {
     @apply gap-6;
+
+    @supports (overflow-clip-margin: 1px) {
+      contain: layout paint;
+      overflow-clip-margin: 100vw;
+    }
   }
 
-  /* The transcript scrolls by keyboard too, so it takes focus: its ring is the kit's inset outline
-     (as MessageScrollerFrame's), never the browser's own. */
+  /* The transcript scrolls by keyboard too, so it takes focus. Its ring is the kit's inset outline,
+     drawn over the frame: the viewport's own would lie under the column and what fills it. */
   .pk-message-scroller-viewport {
-    @apply outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
+    @apply outline-none;
+  }
+
+  .pk-message-scroller:has(> .pk-message-scroller-viewport:focus-visible)::after {
+    @apply pointer-events-none absolute inset-0 z-2 outline-2 outline-solid -outline-offset-2 outline-ring content-[''];
   }
 
   /* While a row's head is stuck at the top (MARK: Trace), the top edge does not fade: the head
