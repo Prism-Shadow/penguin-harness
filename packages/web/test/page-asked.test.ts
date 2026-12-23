@@ -11,6 +11,7 @@ import { createElement as h } from "react";
 import { afterEach, expect, it } from "vitest";
 import {
   askForPages,
+  isSessionLeft,
   pagesArrived,
   pagesAsked,
   useIsPageLeft,
@@ -45,10 +46,12 @@ it("tells the page it is left, and nobody that the next one has come", async () 
   const next = layout("b");
   await run(() => askForPages(next));
   expect([left, mayNotSend(), pagesAsked()]).toEqual([true, true, next]);
+  expect(["a", "b"].map(isSessionLeft)).toEqual([true, false]);
 
   renders = 0;
   await run(() => pagesArrived(next));
   expect([renders, mayNotSend(), pagesAsked()]).toEqual([0, false, null]);
+  expect(isSessionLeft("a")).toBe(false);
 
   await run(() => askForPages(layout("a")));
   expect([left, mayNotSend()]).toEqual([false, false]);
