@@ -98,6 +98,6 @@ A page under `/settings/…` is the shape `packages/kit/DESIGN.md` gives a setti
 spacing): a `SettingsHero`, then `InsetGroup` cards of rows. The rows are
 `library/setting/src/web/settings-kit.tsx`'s: `SettingsSwitchRow`, `SettingsSelectRow`,
 `SettingsLinkRow` for a sub-page or a dialog, and `SettingsRow` for any other control. Each takes an
-`icon`, a `label`, a `description` (what the setting means, one line under its name) and a `status`
+`icon` (from `kubai-icons-react/line`), a `label`, a `description` (what the setting means, one line under its name) and a `status`
 (its current condition). Pick the group the setting belongs to by its purpose, and look at the rows
 beside it before you write yours.

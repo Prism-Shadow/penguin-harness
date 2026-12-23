@@ -143,9 +143,9 @@ rules win; about looks that is `packages/kit/DESIGN.md`.
 - **Themes.** Every colour, radius and shadow comes from tokens, so the change looks native in each
   pack you shot. Watch Frost's cool grounds, Console's monospace widths and Doodle's wider
   glyphs.
-- **Icons.** Actions are Lucide, one size for one role; destinations, files and system things are the
-  kit's own set in colour; an app is its own coloured tile, the same drawing everywhere
-  (`packages/kit/DESIGN.md`, "Iconography").
+- **Icons.** One set inside one component, one size for one role: Lucide, and Kubai in the sidebar and
+  on the Settings pages. An app or a plugin is its own full-colour icon, the same drawing everywhere, and nothing
+  without an image is a letter from its name (`packages/kit/DESIGN.md`, "Iconography").
 - **Gradients and decoration.** If a gradient, glow, blur, shadow or badge is in the shot, name its
   job (data shape, state, the one emphasis). Otherwise remove it. Try removing one more element before
   you finish.

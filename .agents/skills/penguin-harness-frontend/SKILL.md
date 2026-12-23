@@ -32,8 +32,9 @@ loads, speaks and is checked. About looks, `packages/kit/DESIGN.md` wins.
    `library/setting/src/web/settings-kit.tsx`, `ThingMenu` for a row or a card, `ConfirmDialog` in
    the same settings-kit, `TileIcon` for an app's icon
    (`library/workbench/src/web/app-center/app-icon-of.tsx`).
-3. Import components from `@prismshadow/penguin-kit`, icons from `lucide-react`, and compose classes
-   with the kit's `cn`. From `@prismshadow/penguin-ui` import only helpers that draw nothing;
+3. Import components from `@prismshadow/penguin-kit`, icons from `lucide-react` (the sidebar and the
+   Settings pages draw with `kubai-icons-react`: take the set of the part you are in), and compose
+   classes with the kit's `cn`. From `@prismshadow/penguin-ui` import only helpers that draw nothing;
    `docs/ui-rewrite/p4.md` lists them.
 4. A part the kit lacks is added to the kit with its page and test, not drawn by hand in a feature.
 
