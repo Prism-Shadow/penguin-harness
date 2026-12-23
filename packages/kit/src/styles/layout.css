@@ -558,7 +558,6 @@
 @source inline("hover:bg-muted");
 @source inline("hover:group-data-[collapsible=offcanvas]:bg-sidebar");
 @source inline("hover:text-foreground");
-@source inline("in-[a:hover,button:hover]:text-foreground");
 @source inline("in-[a]:cursor-pointer");
 @source inline("in-data-[placement$=left]:right-0");
 @source inline("in-data-[placement$=right]:left-0");
@@ -577,6 +576,7 @@
 @source inline("in-data-numbered:grid-cols-subgrid");
 @source inline("in-data-numbered:supports-[content:counter(line)_/_'']:before:content-[counter(line)_/_'']");
 @source inline("in-data-wrap:min-w-0");
+@source inline("in-pointed:text-foreground");
 @source inline("inline");
 @source inline("inline-block");
 @source inline("inline-flex");
@@ -713,6 +713,7 @@
 @source inline("place-items-center");
 @source inline("placeholder-shown:text-ellipsis");
 @source inline("placeholder:text-muted-foreground");
+@source inline("pointed:text-foreground");
 @source inline("pointer-coarse:opacity-100");
 @source inline("pointer-events-auto");
 @source inline("pointer-events-none");
@@ -788,6 +789,10 @@
 @source inline("size-auto");
 @source inline("size-full");
 @source inline("sm:block");
+@source inline("sm:data-stacked:*:mx-0!");
+@source inline("sm:data-stacked:flex-col-reverse");
+@source inline("sm:data-stacked:flex-nowrap");
+@source inline("sm:data-stacked:items-stretch!");
 @source inline("sm:flex");
 @source inline("sm:flex-row");
 @source inline("sm:flex-wrap");

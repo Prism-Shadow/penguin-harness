@@ -372,14 +372,40 @@ function ReasonLink({
   return <span className={mono ? "font-mono" : undefined}>{label}</span>;
 }
 
-/** A package's specifier, with the plugin's name on hover and focus. */
-function SpecifierHint({ title, children }: { title: string | undefined; children: ReactNode }) {
-  if (!title) return <>{children}</>;
+/** On hover and focus: the plugin's name, and its package whole. */
+function SpecifierHint({
+  title,
+  specifier,
+  children,
+}: {
+  title: string | undefined;
+  specifier: string;
+  children: ReactNode;
+}) {
   return (
     <Tooltip>
       <TooltipTrigger render={children as ReactElement} />
-      <TooltipContent>{title}</TooltipContent>
+      <TooltipContent className="flex-col items-start gap-0">
+        {title && <span>{title}</span>}
+        <span className="font-mono wrap-anywhere">{specifier}</span>
+      </TooltipContent>
     </Tooltip>
+  );
+}
+
+/**
+ * A package on one line: its own name, then its scope in quiet ink, so what is cut in a narrow
+ * panel is the part the packages share.
+ */
+function SpecifierText({ specifier }: { specifier: string }) {
+  const slash = specifier.startsWith("@") ? specifier.indexOf("/") : -1;
+  return (
+    <span className="block min-w-0 truncate text-start">
+      {specifier.slice(slash + 1)}
+      {slash > 0 && (
+        <span className="font-normal text-muted-foreground"> {specifier.slice(0, slash)}</span>
+      )}
+    </span>
   );
 }
 
@@ -969,7 +995,7 @@ export function PluginBatchInstallModal({
 
         {expanded && (
           <>
-            <FloatingPanelBody className="flex flex-col gap-3 p-3" data-testid="batch-install-body">
+            <FloatingPanelBody className="flex flex-col gap-3" data-testid="batch-install-body">
               {summaryReason && items.every((i) => !i.reasons?.length && !i.reason) && (
                 <p className="text-xs text-muted-foreground" data-testid="batch-install-reason">
                   {summaryReason}
@@ -999,7 +1025,7 @@ export function PluginBatchInstallModal({
                       data-testid={`batch-machine-${group.machineId}`}
                     >
                       {multiMachine && (
-                        <div className="flex items-center justify-between gap-2 px-1 text-xs">
+                        <div className="flex items-center justify-between gap-2 text-xs">
                           <span className="truncate font-medium">{group.machineLabel}</span>
                           <Badge variant={groupFailed > 0 ? "warning" : "secondary"}>
                             {groupBadge}
@@ -1007,7 +1033,7 @@ export function PluginBatchInstallModal({
                         </div>
                       )}
 
-                      <ItemGroup className="gap-1.5">
+                      <ItemGroup className="gap-0">
                         {group.items.map((item) => {
                           const key = batchItemKey(item);
                           const st = states[key] ?? {
@@ -1027,33 +1053,35 @@ export function PluginBatchInstallModal({
                             <Item
                               key={key}
                               size="sm"
-                              variant="outline"
+                              className="px-0 py-1.5"
                               data-testid={`batch-item-${item.specifier}`}
                               data-machine-id={item.machineId ?? DEFAULT_MACHINE_ID}
                               data-status={st.status}
                             >
                               <ItemContent className="min-w-0">
                                 <ItemTitle className="w-full min-w-0">
-                                  <SpecifierHint title={item.title}>
+                                  <SpecifierHint title={item.title} specifier={item.specifier}>
                                     {item.onOpenPlugin !== undefined ? (
                                       <Button
                                         variant="link"
                                         size="xs"
-                                        className="h-auto min-w-0 truncate px-0 font-mono"
+                                        aria-label={item.specifier}
+                                        className="h-auto min-w-0 shrink justify-start px-0 font-mono"
                                         onClick={item.onOpenPlugin}
                                       >
-                                        {item.specifier}
+                                        <SpecifierText specifier={item.specifier} />
                                       </Button>
                                     ) : item.pluginHref !== undefined ? (
                                       <Link
                                         href={item.pluginHref}
-                                        className="min-w-0 truncate font-mono"
+                                        aria-label={item.specifier}
+                                        className="min-w-0 font-mono"
                                       >
-                                        {item.specifier}
+                                        <SpecifierText specifier={item.specifier} />
                                       </Link>
                                     ) : (
-                                      <span tabIndex={0} className="min-w-0 truncate font-mono">
-                                        {item.specifier}
+                                      <span tabIndex={0} className="min-w-0 font-mono">
+                                        <SpecifierText specifier={item.specifier} />
                                       </span>
                                     )}
                                   </SpecifierHint>
@@ -1063,7 +1091,7 @@ export function PluginBatchInstallModal({
                                   fallbackReason={item.reason}
                                 />
                                 {st.status === "failed" && st.error && (
-                                  <ItemDescription className="line-clamp-none break-words text-warning">
+                                  <ItemDescription className="line-clamp-none break-words">
                                     {st.error}
                                   </ItemDescription>
                                 )}
@@ -1103,7 +1131,11 @@ export function PluginBatchInstallModal({
               {phase === "failed" &&
                 hasDownloadFailure &&
                 (onOpenSources || onConfigureWithAi || onImportFile) && (
-                  <Alert variant="warning" data-testid="batch-install-failure-recovery">
+                  <Alert
+                    variant="warning"
+                    className="border-0 bg-transparent p-0"
+                    data-testid="batch-install-failure-recovery"
+                  >
                     <TriangleAlertIcon />
                     <AlertTitle>{B.failedRecommendTitle}</AlertTitle>
                     <AlertDescription className="flex flex-col gap-2">
@@ -1163,7 +1195,7 @@ export function PluginBatchInstallModal({
             </FloatingPanelBody>
 
             {phase === "review" && (
-              <FloatingPanelFooter className="px-3 py-2">
+              <FloatingPanelFooter>
                 {dontAskLabel && (
                   <Label className="me-auto text-xs font-normal text-muted-foreground">
                     <Checkbox checked={dontAsk} onCheckedChange={setDontAsk} />
@@ -1173,7 +1205,7 @@ export function PluginBatchInstallModal({
                 <div className="ms-auto flex items-center gap-2">
                   <Button
                     size="sm"
-                    variant="ghost"
+                    variant="outline"
                     onClick={() => onClose({ dontAskAgain: dontAsk })}
                   >
                     {S.common.cancel}
@@ -1194,10 +1226,10 @@ export function PluginBatchInstallModal({
             )}
 
             {phase === "running" && (
-              <FloatingPanelFooter className="justify-end px-3 py-2">
+              <FloatingPanelFooter className="justify-end">
                 <Button
                   size="sm"
-                  variant="ghost"
+                  variant="outline"
                   data-testid="batch-install-cancel-all"
                   onClick={cancelAll}
                 >
@@ -1207,13 +1239,16 @@ export function PluginBatchInstallModal({
             )}
 
             {phase === "failed" && (
-              <FloatingPanelFooter className="justify-end px-3 py-2">
-                <Button size="sm" variant="ghost" onClick={() => onClose({ dontAskAgain: false })}>
+              <FloatingPanelFooter className="justify-end">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onClose({ dontAskAgain: false })}
+                >
                   {S.common.close}
                 </Button>
                 <Button
                   size="sm"
-                  variant="outline"
                   data-testid="batch-install-retry"
                   onClick={() =>
                     void runQueue(
@@ -1228,7 +1263,7 @@ export function PluginBatchInstallModal({
             )}
 
             {phase === "done" && (
-              <FloatingPanelFooter className="justify-end px-3 py-2">
+              <FloatingPanelFooter className="justify-end">
                 <Button size="sm" onClick={() => onClose({ dontAskAgain: false })}>
                   {words.finish}
                 </Button>

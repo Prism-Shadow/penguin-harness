@@ -10,7 +10,7 @@
  *
  * Selection only. The Detect action sits beside the field's label, where the reason it cannot
  * run yet can be said; this menu reflects a run in progress (the chevron turns into a spinner)
- * and one that found nothing (the trigger turns to the warning ink), since the value being
+ * and one that found nothing (the warning mark before the path), since the value being
  * determined is the one it shows. The words for either outcome go in a toast.
  *
  * It is drawn as an `InputGroupButton`, so it goes inside an `InputGroupAddon` at the field's
@@ -26,7 +26,7 @@ import {
   Spinner,
   cn,
 } from "@prismshadow/penguin-kit";
-import { ChevronDownIcon } from "lucide-react";
+import { ChevronDownIcon, TriangleAlertIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 import { protocolPathForModel } from "./protocol-path";
 import { PROTOCOL_CLIENT_TYPES, type ProtocolClientType } from "./protocol-types";
@@ -78,7 +78,7 @@ export function ProtocolSuffixMenu({
   path: string;
   /** A detection run is in flight (started from the field's Detect). */
   detecting: boolean;
-  /** `warn` turns the trigger to the warning ink (nothing matched / detection failed). */
+  /** `warn` puts the warning mark before the path (nothing matched / detection failed). */
   tone: ProtocolDetectTone;
   follow?: ProtocolFollowOption | undefined;
   /** Closed to picks: a request that speaks the current protocol is running (the add-group import's fetch or save). */
@@ -108,10 +108,11 @@ export function ProtocolSuffixMenu({
         render={
           <InputGroupButton
             aria-label={`${S.models.protocol}: ${name}`}
-            className={cn("font-mono", tone === "warn" ? "text-warning" : "text-muted-foreground")}
+            className="font-mono text-muted-foreground"
           />
         }
       >
+        {tone === "warn" && <TriangleAlertIcon aria-hidden className="text-warning" />}
         <span className="truncate">{path}</span>
         {detecting ? <Spinner aria-label={S.models.detecting} /> : <ChevronDownIcon />}
       </DropdownMenuTrigger>

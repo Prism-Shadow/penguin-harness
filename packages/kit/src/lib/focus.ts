@@ -3,8 +3,10 @@ const TABBABLE =
 
 // Where a dialog or sheet puts focus when it opens: its first control outside the footer and
 // outside the dialog's own navigation (a `nav`, such as a settings dialog's section list), else
-// its first tabbable element outside the footer, else its close button (the corner X first), else
-// Base UI's default. A footer holds the actions, often a destructive one, and focus on it means
+// its first tabbable element outside the footer, else a close button of its content,
+// else the window itself: a ring round the corner X is the loudest thing in a window that has just
+// opened, and says nothing (owner 2026-12-24). It returns the window, not `true`, so the focus is
+// there in the step that opens it (lib/return-focus.tsx). A footer holds the actions, often a destructive one, and focus on it means
 // Enter right after opening confirms (DESIGN.md principle 1: step in quickly, and safely). A
 // section list is where the dialog already is, so focus on it says nothing and draws a ring on
 // the selected row; a scroll region made tabbable for the keyboard is passed over for the first
@@ -51,14 +53,9 @@ export function initialFocusOutsideFooter(popup: HTMLElement | null): HTMLElemen
   }
   const nav = navs.find(isVisible)
   if (nav) return nav
-  let fallbackClose: HTMLElement | null = null
-  for (let i = 0; i < closes.length; i++) {
-    const el = closes[i]!
-    if (!isVisible(el)) continue
-    if (el.parentElement === popup) return el
-    if (!fallbackClose) fallbackClose = el
-  }
-  return fallbackClose ?? true
+  // The corner X is a child of the window itself.
+  const close = closes.filter(isVisible)
+  return close.find((el) => el.parentElement !== popup) ?? (popup.hasAttribute("tabindex") && isVisible(popup) ? popup : (close[0] ?? true))
 }
 
 // Where a popover puts focus when it opens: on a calendar's focusable day (the selected day,

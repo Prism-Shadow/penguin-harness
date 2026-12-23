@@ -130,8 +130,15 @@ export function StickyHeads({ heldRef }: { heldRef: RefObject<HeldPlace | null> 
     };
     schedule();
     scroller.addEventListener("scroll", schedule, { passive: true });
-    // Rows arriving, a group folding or the column resizing moves heads without a scroll.
-    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(schedule);
+    // Rows arriving, a group folding or the column resizing moves heads without a scroll. The page is
+    // laid out by then, so it is read here: in the next frame that would have it laid out once more.
+    const resize =
+      typeof ResizeObserver === "undefined"
+        ? null
+        : new ResizeObserver(() => {
+            cancelAnimationFrame(frame);
+            update();
+          });
     resize?.observe(scroller);
     resize?.observe(list);
     // Under the lowest place a head sticks at, whichever is pinned now: a group's row, at its line.

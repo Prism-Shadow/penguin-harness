@@ -1,6 +1,6 @@
 export default {
   en: {
-    title: "PenguinHarness Support",
+    title: "Support",
     newTicket: "New question",
     search: "Search questions",
     all: "All",
@@ -50,7 +50,7 @@ export default {
     language: "Language",
   },
   zh: {
-    title: "PenguinHarness 客服",
+    title: "客服工作台",
     newTicket: "新建问题",
     search: "搜索问题",
     all: "全部",
