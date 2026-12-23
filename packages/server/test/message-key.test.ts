@@ -162,6 +162,9 @@ describe("a message sent under a key", () => {
   });
 
   it("begins one Session, however often that is asked for", async () => {
+    const defaultModel = { provider: "anthropic", modelId: "claude-sonnet-4-6" };
+    const models = { defaultModel, models: [defaultModel] };
+    expect((await member.put("/api/projects/key_member-p/models", models)).status).toBe(200);
     const make = async (messageKey?: string, more: object = {}) => {
       const body = { ...(messageKey === undefined ? {} : { messageKey }), ...more };
       const res = await member.post(
