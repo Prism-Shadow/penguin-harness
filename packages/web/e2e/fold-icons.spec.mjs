@@ -221,6 +221,17 @@ test("a group's folder turns in one step, at full strength", async ({ page }) =>
   await conversation(page, await prepare(page, "icons_folder"));
   const row = page.locator("[data-session-group-head] button[aria-expanded]").first();
   await expect(row).toBeVisible();
+  // The list itself fades in as it loads.
+  await expect
+    .poll(() =>
+      row.evaluate((el) =>
+        el
+          .closest('[data-sidebar="content"]')
+          .getAnimations({ subtree: true })
+          .every((a) => a.playState !== "running" || a.effect.getTiming().iterations === Infinity),
+      ),
+    )
+    .toBe(true);
   for (const expanded of ["false", "true"]) {
     const frames = await row.evaluate((row) => window.__icons.watch(row));
     await expect(row).toHaveAttribute("aria-expanded", expanded);
