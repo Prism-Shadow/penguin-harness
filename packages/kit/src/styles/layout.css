@@ -690,6 +690,7 @@
 @source inline("overflow-hidden");
 @source inline("overflow-visible");
 @source inline("overflow-x-auto");
+@source inline("overflow-x-clip");
 @source inline("overflow-x-hidden");
 @source inline("overflow-y-auto");
 @source inline("overflow-y-hidden");
