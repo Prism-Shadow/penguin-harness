@@ -6,23 +6,55 @@
  * at the width the padding itself had just changed: the page then laid itself out 360 times a
  * second, for as long as the diagram was on screen.
  *
- * The component library's content board (`lib.html?topic=content`) holds a diagram in a reply.
+ * The diagram is one in a reply, in a conversation.
  *
  * - Given the smallest, the normal and the largest text size, in every column from narrower than
  *   the drawing to wider than the drawing with its padding, the page does no layout at rest, and
  *   the drawing scrolls sideways only where it is wider than the column.
  */
 import { expect, test } from "@playwright/test";
+import { setAccountPrefs } from "./account-prefs.mjs";
+import { provisionAndLogin } from "./auth.mjs";
 
+const BASE = process.env.BASE_URL;
+const MOCK = process.env.MOCK_URL;
+const MODEL = { provider: "custom", modelId: "claude-4-8" };
 const REST_MS = 200;
+
+// No trace: it takes pictures of the page, which is work the page is to be free of here.
+test.use({ viewport: { width: 1180, height: 760 }, trace: "off" });
+
+/** A conversation whose one reply holds a diagram; its reader has this text size. */
+async function conversation(page, size) {
+  await provisionAndLogin(page.request, `diagram_${size}`, "password123");
+  await setAccountPrefs(page.request, { textSize: size });
+  const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
+  const project = `${BASE}/api/projects/${projects[0].projectId}`;
+  const model = { ...MODEL, apiKey: "sk-mock", baseUrl: MOCK, contextWindow: 1_000_000 };
+  const put = await page.request.put(`${project}/models`, {
+    data: { defaultModel: MODEL, models: [model] },
+  });
+  expect(put.ok(), "put models").toBeTruthy();
+  const made = await page.request.post(`${project}/agents/default_agent/sessions`, {
+    data: { ...MODEL, approvalMode: "allow-all" },
+  });
+  expect(made.ok(), await made.text()).toBeTruthy();
+  const id = (await made.json()).session.sessionId;
+  // The mock's sixth reply of this kind holds the diagram.
+  const sent = await page.request.post(`${BASE}/api/sessions/${id}/tasks`, {
+    data: { input: [{ type: "text", text: "still at rest test 6" }] },
+  });
+  expect(sent.ok(), "send the question").toBeTruthy();
+  return id;
+}
 
 for (const size of ["xs", "m", "xl"]) {
   test(`a diagram rests in a column of any width at text size ${size}`, async ({ page }) => {
-    await page.goto(`/lib.html?topic=content&theme=modern&mode=light&lang=en&size=${size}`);
-    const well = page.locator('[data-slot="mermaid-scroller"]').first();
-    // It is drawn when it comes near the screen.
-    await page.locator('[data-slot="mermaid"]').first().scrollIntoViewIfNeeded();
-    await expect(well.locator("svg")).toBeVisible();
+    const id = await conversation(page, size);
+    await page.goto(`${BASE}/chat/${id}`);
+    const well = page.locator('[data-slot="mermaid-scroller"]');
+    // Drawn once the reply is whole, by a part of the app that is loaded for it.
+    await expect(well.locator("svg")).toBeVisible({ timeout: 60_000 });
     await page.evaluate(() => document.fonts.ready);
 
     const cdp = await page.context().newCDPSession(page);
