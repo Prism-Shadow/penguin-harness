@@ -382,6 +382,8 @@ test("reopened ten-step history keeps its compact header together on desktop and
     count = head.locator("[data-step-count]"),
     elapsed = head.locator("[data-step-elapsed]"),
     arrow = head.locator('[data-slot="trace-chevron"]'),
+    // What is drawn: the box around it is higher than wide, and lies on its side once it has turned.
+    drawn = arrow.locator("svg"),
     rows = activityRows(group);
   for (const [lang, n] of [
     ["zh", "10 步"],
@@ -407,7 +409,7 @@ test("reopened ten-step history keeps its compact header together on desktop and
         // Measured at rest: a turning arrow's box is wider than the arrow.
         await expect.poll(() => arrow.evaluate((el) => el.getAnimations().length)).toBe(0);
         const [box, title, tally, clock, toggle] = await Promise.all(
-          [head, head.locator("[data-step-summary]"), count, elapsed, arrow].map((el) =>
+          [head, head.locator("[data-step-summary]"), count, elapsed, drawn].map((el) =>
             el.boundingBox(),
           ),
         );
