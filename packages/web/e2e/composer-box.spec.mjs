@@ -196,6 +196,25 @@ test("after a list opened with the mouse, what is typed goes into the message", 
   await expect(name).toBeFocused();
 });
 
+test("the + menu opened with the mouse has no entry lit, and with a key its first", async ({
+  page,
+}) => {
+  await conversation(page);
+  const plus = page.locator('[data-pane] .pk-prompt-input [aria-haspopup="menu"]').first();
+  const menu = page.getByRole("menu");
+  const lit = menu.locator("[data-highlighted]");
+  await plus.click();
+  await expect(menu).toBeVisible();
+  await page.waitForTimeout(400);
+  await expect(lit).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await plus.focus();
+  await page.keyboard.press("Enter");
+  await expect(menu).toBeVisible();
+  await expect(lit).toHaveText("上传图片");
+});
+
 test("/agent entered before the Agents are there opens their list and is not sent", async ({
   page,
 }) => {

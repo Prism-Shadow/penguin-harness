@@ -587,6 +587,7 @@ function UploadOriginalRow({ on, onChange }: { on: boolean; onChange: (on: boole
       checked={on}
       onCheckedChange={(checked) => onChange(checked)}
       closeOnClick={false}
+      aria-description={S.chat.uploadOriginalInfo}
     >
       <ImageIcon className="text-muted-foreground" />
       {/* The name, then its "?" right after it (a "?" sits after its title). */}
@@ -594,6 +595,9 @@ function UploadOriginalRow({ on, onChange }: { on: boolean; onChange: (on: boole
         {S.chat.uploadOriginal}
         <InfoPopover
           subject={S.chat.uploadOriginal}
+          // A menu opened with the mouse gives the focus to the first control in it that Tab reaches:
+          // this one lit its row, and Enter then flipped the setting.
+          tabIndex={-1}
           side="right"
           contentClassName="max-w-72"
           onClick={keep}
