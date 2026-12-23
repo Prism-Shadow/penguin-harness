@@ -292,8 +292,8 @@ export function OwnThemePage() {
             }}
           >
             <Undo2Icon />
-            {/* On a phone the way back up needs the room. */}
-            <span className="max-md:hidden">
+            {/* In a narrow bar the way back up needs the room. */}
+            <span className="@max-[28rem]/bar:hidden">
               {before === null ? words.resetAll : words.bringBack}
             </span>
           </Button>

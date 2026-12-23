@@ -20,6 +20,12 @@ import {
 import { S, settingsPath } from "@prismshadow/penguin-web/internal";
 import { useSettingsNavigation } from "./settings-navigation";
 
+/**
+ * On a phone the page's actions take the room of its name, which its top says anyway; the mark
+ * before the name goes with it.
+ */
+const UNDER_ACTIONS = "group-has-[[data-page-actions]:not(:empty)]/bar:@max-[28rem]/bar:hidden";
+
 /** The trail of the sub-page named `title`; nothing outside the Settings route. */
 export function SettingsTrail({ title }: { title: ReactNode }) {
   const at = useSettingsNavigation()?.trail;
@@ -33,9 +39,8 @@ export function SettingsTrail({ title }: { title: ReactNode }) {
             {S.settingsPage.categories[at.category].title}
           </BreadcrumbLink>
         </BreadcrumbItem>
-        <BreadcrumbSeparator />
-        {/* On a phone the page's actions take the room of its name, which its top says anyway. */}
-        <BreadcrumbItem className="group-has-[[data-page-actions]:not(:empty)]/bar:@max-[28rem]/bar:hidden">
+        <BreadcrumbSeparator className={UNDER_ACTIONS} />
+        <BreadcrumbItem className={UNDER_ACTIONS}>
           <BreadcrumbPage>{title}</BreadcrumbPage>
         </BreadcrumbItem>
       </BreadcrumbList>
