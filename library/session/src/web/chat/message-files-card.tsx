@@ -24,12 +24,12 @@ import {
   ChangesList,
   ChangesPath,
   ChangesTitle,
-  whenOffScreen,
 } from "@prismshadow/penguin-kit";
 import { FileIcon, FilesIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 import { filesNamedIn, type NamedFiles } from "./named-files";
 import { readRowDisclosure, useSessionUiContext, writeRowDisclosure } from "./session-ui-state";
+import { whenOffScreen } from "./when-off-screen";
 
 export function MessageFilesCard({
   text,

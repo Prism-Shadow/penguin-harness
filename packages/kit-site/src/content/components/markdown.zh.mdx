@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:4b43c9902a3c */}
+{/* en: sha256:33437afdc164 */}
 
 <ComponentPreview
   name="markdown-demo"
@@ -128,12 +128,11 @@ import { Markdown } from "@prismshadow/penguin-kit"
 | `rehypePlugins` | `PluggableList`                              | -           | Rehype 插件。 |
 | `citations`     | `{ url: string; title?: string; summary?: string }[]` | -  | `[1]`、`[2]` 等标记所指的来源。 |
 | `blockTrailer`  | `(hrefs: string[]) => React.ReactNode`       | -           | 根据段落或列表项中的链接，显示在其下方的内容。 |
-| `steady`        | `boolean`                                    | `false`     | 晚到的图片或图表在屏幕上时只占预留的位置，周围的文字不会移动。 |
 | `className`     | `string`                                     | -           | 附加的类名。 |
 
 ### MarkdownProvider
 
-接受 `components`、`remarkPlugins`、`rehypePlugins`、`citations`、`blockTrailer` 和 `steady`。其中的 `Markdown` 可以在此基础上再加自己的设置。
+接受 `components`、`remarkPlugins`、`rehypePlugins`、`citations` 和 `blockTrailer`。其中的 `Markdown` 可以在此基础上再加自己的设置。
 
 ### MarkdownPipeline
 

@@ -4,9 +4,9 @@
  *
  * Later come: which of the files a reply names exist (its files card), which of the memories it
  * changed do (the memory card), its pictures and its diagrams. They are waited for together, for
- * `READY_WAIT_MS` at most. What is slower takes its place where nobody sees it: a card joins off
- * the screen, a picture and a diagram have a room (Markdown's `steady`). A conversation shown before
- * has them all at hand and waits for nothing.
+ * `READY_WAIT_MS` at most. Of what is slower, a card joins off the screen; a picture and a diagram
+ * take their full size as they come, for they are there to be looked at. A conversation shown
+ * before has them all at hand and waits for nothing.
  */
 import { useEffect, useMemo, useState } from "react";
 import { markdownAhead } from "@prismshadow/penguin-kit";

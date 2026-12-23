@@ -25,7 +25,6 @@ import {
   ChangesList,
   ChangesPath,
   ChangesTitle,
-  whenOffScreen,
 } from "@prismshadow/penguin-kit";
 import { BrainIcon, FilePlusIcon, FolderIcon, PenLineIcon, UserIcon } from "lucide-react";
 import { S, memoryRowKey, orderUnderTopics } from "@prismshadow/penguin-web/internal";
@@ -37,6 +36,7 @@ import {
   useSessionUiContext,
   writeRowDisclosure,
 } from "./session-ui-state";
+import { whenOffScreen } from "./when-off-screen";
 
 /** A memory's scope as its mark, named (the person's own, or a Workspace's). */
 function ScopeMark({ scope, scopeKey }: { scope: "user" | "workspace"; scopeKey?: string }) {

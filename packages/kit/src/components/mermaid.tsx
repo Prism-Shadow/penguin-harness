@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { useNearViewport, useScrollFocusable, whenOffScreen } from "../lib/scroll"
+import { useNearViewport, useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -181,18 +181,12 @@ type DrawState = { source: string } & Drawing
  */
 function Mermaid({
   className,
-  steady = false,
   children,
   ref,
   ...props
 }: Omit<React.ComponentProps<"figure">, "children"> & {
   /** The diagram's source. */
   children?: React.ReactNode
-  /**
-   * Someone reads the text around it by the time it is drawn: it stays in the skeleton's room, and
-   * scrolls there, until it is off the screen.
-   */
-  steady?: boolean
 }) {
   const t = useKitStrings()
   const source = sourceOf(children).trim()
@@ -202,6 +196,12 @@ function Mermaid({
   const [drawn, setDrawn] = React.useState<DrawState | undefined>(() =>
     cached !== undefined ? { source, ...cached } : undefined
   )
+
+  // Again each time a page that was drawn hidden is shown: it may have been drawn ahead meanwhile.
+  React.useLayoutEffect(() => {
+    const ahead = getCachedMermaid(source)
+    if (ahead !== undefined) setDrawn((prev) => (prev?.source === source ? prev : { source, ...ahead }))
+  }, [source])
 
   React.useEffect(() => {
     if (cached !== undefined) {
@@ -238,26 +238,18 @@ function Mermaid({
   )
   const error = current && "error" in current ? current.error : undefined
 
-  const [held, setHeld] = React.useState(steady && cached === undefined)
-  const late = held && current !== undefined
-  React.useEffect(
-    () => (late ? whenOffScreen(nearRef.current, () => setHeld(false)) : undefined),
-    [late, nearRef]
-  )
-
   return (
     <figure
       ref={figureRef}
       data-slot="mermaid"
       data-state={html ? "ready" : error ? "error" : "loading"}
       aria-label={t.diagram}
-      data-room={late || undefined}
       aria-busy={!current || undefined}
       className={cn("pk-mermaid relative min-w-0", className)}
       {...props}
     >
       {html ? (
-        <MermaidDiagram html={html} label={t.diagram} cut={late} />
+        <MermaidDiagram html={html} label={t.diagram} />
       ) : error !== undefined ? (
         <CodeBlock variant="destructive" size="sm" data-slot="mermaid-error">
           <CodeBlockHeader>
@@ -290,9 +282,9 @@ const MIN_SCALE = 12 / LABEL_SIZE
  * upscaled). It shrinks to fit a narrow column, but never below MIN_SCALE, so its labels stay
  * 12–14px: past that it scrolls sideways, and is a tab stop while it does. The well (border, fill,
  * corners) is the outer box and stays whole; only the drawing inside scrolls and fades at its
- * edges: at the sides, or above and below while it is `cut` to a room.
+ * edges.
  */
-function MermaidDiagram({ html, label, cut }: { html: { __html: string }; label: string; cut: boolean }) {
+function MermaidDiagram({ html, label }: { html: { __html: string }; label: string }) {
   const ref = useScrollFocusable<HTMLDivElement>()
   React.useLayoutEffect(() => {
     const scroller = ref.current
@@ -343,10 +335,7 @@ function MermaidDiagram({ html, label, cut }: { html: { __html: string }; label:
         data-slot="mermaid-scroller"
         role="img"
         aria-label={label}
-        className={cn(
-          "pk-mermaid-scroller min-w-0 scrollbar-thin overflow-x-auto [&>svg]:mx-auto [&>svg]:h-auto [&>svg]:max-w-full",
-          cut ? "scroll-fade-y" : "scroll-fade-x"
-        )}
+        className="pk-mermaid-scroller min-w-0 scroll-fade-x scrollbar-thin overflow-x-auto [&>svg]:mx-auto [&>svg]:h-auto [&>svg]:max-w-full"
         dangerouslySetInnerHTML={html}
       />
     </div>
