@@ -178,6 +178,8 @@ export function BackgroundControls({
               <Button
                 size="sm"
                 variant="ghost"
+                // Under the text, its words start where the text does.
+                className="-ms-2.5"
                 disabled={busy}
                 onClick={() => commit(() => setImage(null))}
               >
