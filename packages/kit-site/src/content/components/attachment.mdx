@@ -106,6 +106,8 @@ Use `size` to switch between `default`, `sm`, and `xs`.
 
 Wrap attachments in `AttachmentGroup` to lay them out in a horizontally scrollable, snapping row with an edge fade. Give each attachment a stable `key` so adding and removing animate.
 
+In a row the reader is filling, such as the files staged in a composer, set `showNewest`: the file added last comes into view.
+
 <ComponentPreview
   name="attachment-group"
   previewClassName="h-auto"
@@ -229,10 +231,11 @@ A container for one or more actions, aligned to the end of the attachment.
 
 An action button. Renders a [`Button`](/docs/components/button) and accepts all of its props.
 
-| Prop       | Type                                  | Default     | Description                              |
-| ---------- | ------------------------------------- | ----------- | ---------------------------------------- |
-| `size`     | `Button["size"]`                      | `"icon-xs"` | The button size.                         |
-| `...props` | `React.ComponentProps<typeof Button>` | -           | Props spread to the underlying `Button`. |
+| Prop       | Type                                  | Default     | Description                                                                                       |
+| ---------- | ------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------- |
+| `corner`   | `boolean`                             | `false`     | Makes it a small round button on the card's top end corner, clear of the picture and of the name. |
+| `size`     | `Button["size"]`                      | `"icon-xs"` | The button size.                                                                                  |
+| `...props` | `React.ComponentProps<typeof Button>` | -           | Props spread to the underlying `Button`.                                                          |
 
 ### AttachmentTrigger
 
@@ -250,3 +253,4 @@ Lays out attachments in a horizontally scrollable, snapping row, and animates th
 | Prop        | Type     | Default | Description                               |
 | ----------- | -------- | ------- | ----------------------------------------- |
 | `className` | `string` | -       | Additional classes to apply to the group. |
+| `showNewest` | `boolean` | `false` | Scrolls what is added at the end into view. |

@@ -3,10 +3,11 @@
  * the signed-in admin, one Project the admin owns, and the Project's settings the dialog reads
  * — its name, its members, its chat defaults and models, and its command policy, which a PUT
  * replaces and echoes the way the real route does. A test can start the policy from rules of
- * its own, refuse the next policy PUT (with an answer of its own), or keep writes in flight with
+ * its own, say what a file of its own could not be read for (`stored`), refuse the next policy PUT (with an answer of its own), or keep writes in flight with
  * {@link ProjectSettingsServer.hold}.
  */
 import type {
+  ChatDefaultsDto,
   CommandPolicyDto,
   CommandPolicyRuleDto,
   ProjectSummary,
@@ -34,6 +35,8 @@ export interface ProjectSettingsServer {
   policy(): CommandPolicyDto;
   /** The bodies of every policy PUT, oldest first. */
   policyPuts(): unknown[];
+  /** The bodies of every new-chat defaults PUT, oldest first. */
+  defaultsPuts(): unknown[];
   /** The next policy PUT answers this error (a converged 500 unless given) instead of storing. */
   refuseNextPolicy(answer?: () => Response): void;
   /** Writes wait until {@link ProjectSettingsServer.release} is called (a save in flight). */
@@ -43,12 +46,21 @@ export interface ProjectSettingsServer {
 
 export function projectSettingsServer(
   rules: CommandPolicyRuleDto[] = [FACTORY_RULE],
+  stored: {
+    unreadPolicy?: CommandPolicyDto["unread"];
+    unknownPolicyKeys?: string[];
+    chatDefaults?: ChatDefaultsDto;
+  } = {},
 ): ProjectSettingsServer {
   let policy: CommandPolicyDto = {
     enabled: true,
     rules,
     defaultRules: [FACTORY_RULE],
+    ...(stored.unreadPolicy !== undefined ? { unread: stored.unreadPolicy } : {}),
+    ...(stored.unknownPolicyKeys !== undefined ? { unknownKeys: stored.unknownPolicyKeys } : {}),
   };
+  let chatDefaults = stored.chatDefaults ?? {};
+  const defaultsPuts: unknown[] = [];
   const converged = () => apiError(500, "internal", "refused by the test");
   let refusal: (() => Response) | null = null;
   let held: Array<() => void> | null = null;
@@ -63,7 +75,13 @@ export function projectSettingsServer(
     if (req.path === "/api/projects/p1/members") {
       return json({ members: [{ userId: "admin", role: "owner" }] });
     }
-    if (req.path === "/api/projects/p1/chat-defaults") return json({});
+    if (req.path === "/api/projects/p1/chat-defaults") {
+      if (req.method === "PUT") {
+        defaultsPuts.push(req.body);
+        chatDefaults = req.body as ChatDefaultsDto;
+      }
+      return json(chatDefaults);
+    }
     if (req.path === "/api/projects/p1/models") return json({ providers: {}, models: [] });
     if (req.path === "/api/projects/p1/command-policy" && req.method === "GET") {
       return json(policy);
@@ -76,7 +94,8 @@ export function projectSettingsServer(
         return answer();
       }
       const body = req.body as { enabled: boolean; rules: CommandPolicyRuleDto[] };
-      policy = { ...policy, enabled: body.enabled, rules: body.rules };
+      const { unread: _replaced, unknownKeys: _dropped, ...kept } = policy;
+      policy = { ...kept, enabled: body.enabled, rules: body.rules };
       return json(policy);
     }
     return apiError(404, "not_found");
@@ -85,6 +104,7 @@ export function projectSettingsServer(
     fetch,
     policy: () => policy,
     policyPuts: () => puts,
+    defaultsPuts: () => defaultsPuts,
     refuseNextPolicy: (answer = converged) => {
       refusal = answer;
     },

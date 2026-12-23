@@ -277,16 +277,16 @@ export function ApiSessionSettings({
         <Field>
           <FieldTitle>{S.chat.workspace}</FieldTitle>
           <div className="min-w-0 sm:max-w-sm">
-          <WorkspaceSelect
-            projectId={projectId}
-            agentId={agentId}
-            workspace={value.workspace ?? ""}
-            onChange={(workspace) => void write.set({ workspace: workspace || null })}
-            // A machine's Agent runs its API sessions there: the Workspace is browsed on it alone.
-            {...(machineId !== null ? { machineId, chooseMachine: false } : {})}
-            variant="form"
-            disabled={locked}
-          />
+            <WorkspaceSelect
+              projectId={projectId}
+              agentId={agentId}
+              workspace={value.workspace ?? ""}
+              onChange={(workspace) => void write.set({ workspace: workspace || null })}
+              // A machine's Agent runs its API sessions there: the Workspace is browsed on it alone.
+              {...(machineId !== null ? { machineId, chooseMachine: false } : {})}
+              variant="form"
+              disabled={locked}
+            />
           </div>
         </Field>
       </FieldGroup>

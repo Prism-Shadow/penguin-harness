@@ -192,6 +192,7 @@ The panel itself: which side it sits on, how it looks and how it collapses.
 | `side`        | `left` or `right`                 | The side of the sidebar.          |
 | `variant`     | `sidebar`, `floating`, or `inset` | The variant of the sidebar.       |
 | `collapsible` | `offcanvas`, `icon`, or `none`    | Collapsible state of the sidebar. |
+| `layout`      | `state` or `expanded`             | Which layout it has collapsed.    |
 
 | Value       | Description                                                  |
 | ----------- | ------------------------------------------------------------ |
@@ -363,7 +364,7 @@ The list of items inside a group.
 
 The clickable row of a menu item. It renders a button; pass a `Link` or an `a` through `render` to navigate, and set `isActive` on the current page's item.
 
-The current item takes the soft fill, the sidebar's ink at 14%; hover is the same ink at 4%. Give its `SidebarMenu` `indicator="soft"` and the fill slides between rows. For a dense list, `size="compact"` keeps the body text on 26px rows.
+The current item lights up: it is lighter than the sidebar in light and in dark, and hover is a weaker step the same way. Give its `SidebarMenu` `indicator` and the fill slides between rows. For a dense list, `size="compact"` keeps the body text on 26px rows.
 
 ```tsx showLineNumbers
 <SidebarMenuButton render={<a href="#" />} isActive>
@@ -381,7 +382,7 @@ The current item takes the soft fill, the sidebar's ink at 14%; hover is the sam
 
 ### Filled
 
-A settings sidebar takes `variant="filled"`: the current item is a soft grey pill, its label and icon in the sidebar's own ink. Give its `SidebarMenu` the `indicator` prop and the pill slides between rows.
+A settings sidebar takes `variant="filled"`: its current item is the same light fill. Give its `SidebarMenu` the `indicator` prop and the fill slides between rows.
 
 <ComponentPreview name="sidebar-filled" />
 
@@ -472,9 +473,11 @@ A thin edge strip that toggles the sidebar.
 
 ## SidebarResizeHandle
 
-`SidebarResizeHandle` lets people resize the open sidebar by dragging its edge. Use it instead of `SidebarRail`. With focus, the arrow keys move the edge, Home and End jump to `min` and `max`, and a double click returns it to `defaultWidth` (without one, to its width when the page loaded).
+`SidebarResizeHandle` lets people resize the open sidebar by dragging its edge; Escape takes a drag back. Use it instead of `SidebarRail`. With focus, the arrow keys move the edge, Home and End jump to `min` and `max`, and a double click returns it to `defaultWidth` (without one, to its width when the page loaded).
 
 `onValueCommitted` reports the new width in px after each drag, key press or double click. Store it and pass it back through the provider's `style`. The handle hides while the sidebar is collapsed, and on phones.
+
+During a drag the new width is only on the sidebar, so that the page beside it is not restyled with each move. An element outside it that reads `--sidebar-width` gets the new width when the edge is let go; give it `data-beside-sidebar` if it has to move with the edge.
 
 An app that keeps the width only once someone changes it passes `onReset` instead: a double click calls it, and the app forgets the width and renders its default.
 
@@ -532,15 +535,15 @@ export function AppSidebar() {
 
 ## Theming
 
-The sidebar reads these variables, and all but `--sidebar` default to a base token. Override one to change the sidebar alone.
+The sidebar reads these variables, and most default to a base token. Override one to change the sidebar alone. `--sidebar-accent` is the light of the current row: keep it lighter than `--sidebar`.
 
 ```css
 :root {
-  --sidebar: oklch(0.985 0 0);
+  --sidebar: oklch(0.935 0 0);
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: var(--accent);
+  --sidebar-accent: oklch(1 0 0 / 0.9);
   --sidebar-accent-foreground: var(--accent-foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
@@ -548,6 +551,7 @@ The sidebar reads these variables, and all but `--sidebar` default to a base tok
 
 .dark {
   --sidebar: oklch(0.205 0 0);
+  --sidebar-accent: oklch(1 0 0 / 0.14);
 }
 ```
 
@@ -574,11 +578,16 @@ Style by state with these selectors. The first hides a group when the sidebar co
 
 ### Folding without reflow
 
-The kit's own parts take their icon layout from the `sidebar-icon` variant: inside a sidebar collapsed to icons, or inside a box marked `data-sidebar-layout="icon"`. A box marked `data-sidebar-layout="expanded"` keeps the expanded layout inside a collapsed sidebar. An app that shows its full column and its icon rail at once while the width moves marks each one, so neither changes size as the state flips.
+The kit's own parts take their icon layout from the `sidebar-icon` variant: inside a sidebar collapsed to icons, or inside a box marked `data-sidebar-layout="icon"`. A box marked `data-sidebar-layout="expanded"` keeps the expanded layout inside a collapsed sidebar.
+
+Keep one column in both states, with its icons on the icon width's middle, and let the page's edge pass over the labels. Every icon then stays where it is while the sidebar folds. Do not lay out a second column of icons that fades in: its icons land beside the first ones.
+
+Give each row a tooltip for the folded state, and hide from the keyboard what the edge covers.
+
+With `layout="expanded"` on the `Sidebar`, the sidebar's own marks (`data-state`, `data-collapsible`) keep saying expanded as well, so folding restyles nothing inside it and starts on the next frame, however much it holds. Draw the fold from `useSidebar().state`, on elements of your own.
 
 ```tsx
-<Sidebar collapsible="icon">
-  <div data-sidebar-layout="expanded">{/* the column, clipped as the width closes */}</div>
-  <div data-sidebar-layout="icon">{/* the rail */}</div>
+<Sidebar collapsible="icon" layout="expanded">
+  <div data-sidebar-layout="expanded">{/* one column, in both states */}</div>
 </Sidebar>
 ```

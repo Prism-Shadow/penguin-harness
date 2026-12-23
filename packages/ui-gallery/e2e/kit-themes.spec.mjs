@@ -7,7 +7,7 @@ for (const pack of ["modern", "github", "geek", "doodle"]) {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(`/app.html?route=/plugins&theme=${pack}&mode=${mode}&lang=en`);
       await page.locator("html[data-gallery-ready]").waitFor();
-      const filter = page.getByRole("combobox", { name: "Group by", exact: true });
+      const filter = page.getByRole("combobox", { name: "Machine", exact: true });
       await expect(filter).toBeVisible();
       await expect(page.locator("html")).toHaveAttribute("data-theme", pack);
       expect(await page.locator("html").evaluate((el) => el.classList.contains("dark"))).toBe(
@@ -17,7 +17,7 @@ for (const pack of ["modern", "github", "geek", "doodle"]) {
         const css = getComputedStyle(el);
         const mismatches = [];
         for (const [kit, theme] of [
-          ["--background", "--ui-canvas"],
+          ["--background", "--ui-shell-main-bg"],
           ["--foreground", "--ui-fg"],
           ["--primary", "--ui-accent"],
           ["--primary-foreground", "--ui-accent-fg"],
@@ -32,7 +32,7 @@ for (const pack of ["modern", "github", "geek", "doodle"]) {
       });
       expect(mismatches).toEqual([]);
       await filter.click();
-      await expect(page.getByRole("option", { name: "Group by content" })).toBeVisible();
+      await expect(page.getByRole("option", { name: "This machine" })).toBeVisible();
       const menu = page.getByRole("listbox");
       await expect(menu).toBeInViewport();
       expect(await menu.evaluate((node) => node.getBoundingClientRect().right)).toBeLessThanOrEqual(
@@ -66,7 +66,7 @@ test("Appearance loads the imported theme, its accent and a font override", asyn
     .last()
     .click();
   await expect.poll(() => token("--primary")).toBe("#2c4f9e");
-  await page.locator("#appearance-font-latin").click();
+  await page.getByRole("combobox", { name: "Fonts · Latin", exact: true }).click();
   await page.getByRole("option", { name: "Mona Sans", exact: true }).click();
   await expect.poll(() => token("--font-sans")).toContain("Mona Sans");
   await expect(trigger).toHaveCSS("font-family", /Mona Sans/);
@@ -91,40 +91,50 @@ test("Appearance keeps pack names and choices readable at 320 px and XL text", a
 
 for (const width of [390, 1440]) {
   test(
-    "An invalid theme file shows the error above the open dialog at " + width + "px",
+    "An invalid theme file is explained in its row, and the button beside it stays free, at " +
+      width +
+      "px",
     async ({ page }) => {
       await openAppearance(page, width);
+      const button = page.getByRole("button", { name: /choose file/i });
       const choose = page.waitForEvent("filechooser");
-      await page.getByRole("button", { name: /choose file/i }).click();
+      await button.click();
       await (
         await choose
       ).setFiles({ name: "wrong.txt", mimeType: "text/plain", buffer: Buffer.from("invalid") });
-      const toast = page.locator('[data-slot="toast"]').last();
-      await expect(toast).toHaveCSS("opacity", "1");
-      await expect(toast).toBeInViewport();
-      await expect
-        .poll(() =>
-          toast.evaluate((node) => {
-            const rect = node.getBoundingClientRect();
-            return node.contains(
-              document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2),
-            );
-          }),
-        )
-        .toBe(true);
-      await expect(page.getByRole("dialog").first()).toBeVisible();
+      const row = page.locator('[data-slot="item"]').filter({ has: button });
+      const said = row.getByRole("alert");
+      await expect(said).toBeInViewport();
+      for (const el of [said, button]) {
+        // The words push the button down a line, which can take it past a phone's edge.
+        await el.evaluate((node) => node.scrollIntoView({ block: "center" }));
+        await expect
+          .poll(() =>
+            el.evaluate((node) => {
+              const rect = node.getBoundingClientRect();
+              return node.contains(
+                document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2),
+              );
+            }),
+          )
+          .toBe(true);
+      }
+      await expect(page.locator('[data-slot="toast"]')).toHaveCount(0);
     },
   );
 }
 
 test("Host breakpoints override the Kit's default width", async ({ page }) => {
-  await openAppearance(page, 1440);
-  const trigger = page.locator("#appearance-theme-select");
+  // An Agent's author: the select fills its field on a phone (`w-full`) and is held to `sm:w-64`
+  // from there up.
+  await page.setViewportSize({ width: 1440, height: 844 });
+  await page.goto("/app.html?route=/agents/docs-expert&mode=light&lang=en");
+  await page.locator("html[data-gallery-ready]").waitFor();
+  const trigger = page.locator("#docs-expert-author");
+  await expect(trigger).toBeVisible();
   await expect
     .poll(() =>
       trigger.evaluate((el) => {
-        // The field, not the trigger's parent: a responsive Field wraps its control (and any
-        // control beside it) in a row of their own, as wide as what it holds.
         const host = el.closest('[data-slot="field"]').getBoundingClientRect();
         const width = el.getBoundingClientRect().width;
         return width > 190 && width < host.width - 30;
@@ -137,26 +147,23 @@ test("Collapsing the sidebar releases space for the conversation", async ({ page
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/app.html?route=/chat/s-hooks-index&mode=light&lang=en");
   await page.locator("html[data-gallery-ready]").waitFor();
-  const drawer = page.locator('[data-slot="sidebar-container"]');
-  const gap = page.locator('[data-slot="sidebar-gap"]');
-  const expanded = await drawer.evaluate((node) => node.offsetWidth);
-  expect(expanded).toBeGreaterThan(200);
+  // The content card starts where the sidebar ends: the conversation's room is the card's.
+  const card = page.locator(".shell-card");
+  const width = () => card.evaluate((node) => node.getBoundingClientRect().left);
+  const open = await width();
+  expect(open).toBeGreaterThan(200);
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
-  // The rail is 12 spacing units (its button between the group's padding), so it follows the
-  // theme pack's spacing unit rather than the root font size.
+  // Folded, the sidebar is its icon column, 10.5 spacing units, so it follows the theme pack's
+  // spacing unit rather than the root font size.
   const rail = await page.locator("html").evaluate((el) => {
     const probe = document.createElement("div");
-    probe.style.width = "calc(var(--spacing) * 12)";
+    probe.style.width = "calc(var(--spacing) * 10.5)";
     el.querySelector("body").append(probe);
-    const width = getComputedStyle(probe).width;
+    const width = probe.getBoundingClientRect().width;
     probe.remove();
     return width;
   });
-  for (const el of [drawer, gap]) await expect(el).toHaveCSS("width", rail);
-  // The rail's own toggle: the column's pane may still be fading out beside it, inert.
-  await page
-    .locator('[data-sidebar-layout="icon"]')
-    .getByRole("button", { name: "Expand sidebar" })
-    .click();
-  for (const el of [drawer, gap]) await expect(el).toHaveCSS("width", expanded + "px");
+  await expect.poll(width).toBeCloseTo(rail, 0);
+  await page.getByRole("button", { name: "Expand sidebar" }).click();
+  await expect.poll(width).toBeCloseTo(open, 0);
 });

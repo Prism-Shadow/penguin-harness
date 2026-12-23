@@ -46,6 +46,8 @@ const WEB = SCAN.files.filter(isAppFile);
  */
 const POLICY: DeslopPolicy = {
   transformMotion: [],
+  // The app window's fold: one value the sidebar, the card and the page's columns all follow.
+  layoutMotion: ["window-chrome.css"],
   entranceMotion: [],
   pulseHomes: ["dot.tsx"],
   spinnerHomes: [],

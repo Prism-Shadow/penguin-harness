@@ -3,13 +3,13 @@ import {
   S,
   api,
   configuredCompactionLimit,
-  humanizeTokens,
   latestConversation,
   machineForSession,
   noteSessionSeen,
+  onModelsChanged,
+  scopeKey,
   scoped,
   toastApiError,
-  usePageWorkspace,
   withoutOrgSessions,
 } from "@prismshadow/penguin-web/internal";
 import {
@@ -23,10 +23,10 @@ import { moveSessionUiSnapshot } from "../session-ui-state";
 import { readSessionUsage } from "./session-usage-read";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SessionInfo, SessionStatus } from "@prismshadow/penguin-server/api";
-import { toastSuccess } from "@prismshadow/penguin-ui";
 
 import { latestTaskHasSubagent, taskStartCount } from "../agent-topology";
 import { DRAFT_SESSION_ID } from "../draft-sessions";
+import type { ListRead } from "../chat-input";
 import { routeSessionOutcome, sessionForProject } from "../session-project";
 import { RouteProbe } from "../route-probe";
 
@@ -46,7 +46,11 @@ import {
 import { advancePanelTaskScope, createPanelTaskScope } from "../panel-task-scope";
 import { type AgentConfigRefresher, createAgentConfigRefresher } from "../agent-config-refresh";
 import { exitedProcessIds, reportableProcessFailure } from "../process-list";
-import { PROCESS_POLL_MS, STAT_PATHS_PER_REQUEST } from "./main-chat-helpers";
+import { changeCompactionLimit } from "./change-compaction-limit";
+import { PROCESS_POLL_MS } from "./main-chat-helpers";
+import { useNamedFiles } from "../named-files";
+import { useReplyReady } from "../reply-ready";
+import { lastAgentSettings, lastModels, lastUsage } from "./last-read";
 import type { useMainChatTranscript } from "./main-chat-transcript";
 
 /** Exact consecutive main ChatPage statements 76..128; called once, in original order. */
@@ -73,6 +77,9 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     setCredentialGuide,
     infoOpen,
     setModels,
+    models,
+    modelsFailed,
+    setModelsFailed,
     processes,
     setProcesses,
     procBusy,
@@ -93,6 +100,9 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     routed,
     selected,
     stream,
+    allItems,
+    uiScopeKey,
+    memoryUnknown,
     user,
   } = scope;
 
@@ -228,10 +238,17 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // level until touched, see turnThinkingLevel). The configured compaction threshold is the
   // basis the composer's context ring fills against, and the number its small-window notice is
   // judged against. A failed fetch leaves both unset (the picker shows an em dash until picked;
-  // the ring falls back to the model window and the notice stays down).
-  const [agentThinkingLevel, setAgentThinkingLevel] = useState("");
-  const [compactionLimit, setCompactionLimit] = useState<number | undefined>(undefined);
-  // Cleared on an Agent switch only. A plain refresh must not blank values that are about to
+  // the ring falls back to the model window and the notice stays down). Until the read answers,
+  // both stand as the last page read them for this Agent (last-read.ts).
+  const userId = user?.userId;
+  const settingsScope = scopeKey(projectId, selectedAgentId);
+  const [agentThinkingLevel, setAgentThinkingLevel] = useState(
+    () => lastAgentSettings.get(userId, settingsScope)?.thinkingLevel ?? "",
+  );
+  const [compactionLimit, setCompactionLimit] = useState(
+    () => lastAgentSettings.get(userId, settingsScope)?.compactionLimit,
+  );
+  // Exchanged on an Agent switch only. A plain refresh must not blank values that are about to
   // come back unchanged: doing that inside the fetch effect would flash the thinking picker's
   // em dash and drop the ring to the window basis on every refetch.
   const prevAgentConfigKeyRef = useRef(`${projectId ?? ""}\0${selectedAgentId ?? ""}`);
@@ -239,9 +256,10 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     const key = `${projectId ?? ""}\0${selectedAgentId ?? ""}`;
     if (prevAgentConfigKeyRef.current === key) return;
     prevAgentConfigKeyRef.current = key;
-    setAgentThinkingLevel("");
-    setCompactionLimit(undefined);
-  }, [projectId, selectedAgentId]);
+    const last = lastAgentSettings.get(userId, settingsScope);
+    setAgentThinkingLevel(last?.thinkingLevel ?? "");
+    setCompactionLimit(last?.compactionLimit);
+  }, [projectId, selectedAgentId, userId, settingsScope]);
   // Re-read on focus as well as on an Agent switch: the threshold is edited on another page, so
   // the value this composer holds can go stale under it. Routing to the settings page and back
   // remounts this page and refetches anyway; the focus listener covers the other tab editing the
@@ -254,8 +272,13 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     const refresher = createAgentConfigRefresher(
       () => api.getAgentConfig(projectId, selectedAgentId, null),
       (res) => {
-        setAgentThinkingLevel(res.config.model?.thinkingLevel ?? "");
-        setCompactionLimit(configuredCompactionLimit(res.config.compaction?.maxContextLength));
+        const read = {
+          thinkingLevel: res.config.model?.thinkingLevel ?? "",
+          compactionLimit: configuredCompactionLimit(res.config.compaction?.maxContextLength),
+        };
+        if (settingsScope !== null) lastAgentSettings.set(userId, settingsScope, read);
+        setAgentThinkingLevel(read.thinkingLevel);
+        setCompactionLimit(read.compactionLimit);
       },
     );
     agentConfigRefresher.current = refresher;
@@ -267,35 +290,34 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
       refresher.dispose();
       if (agentConfigRefresher.current === refresher) agentConfigRefresher.current = null;
     };
-  }, [projectId, selectedAgentId]);
+  }, [projectId, selectedAgentId, userId, settingsScope]);
   /**
    * Commits the threshold the context panel's cutter proposed, then re-reads the Agent config
    * this page holds so the ring, the cutter and the small-window notice all move together.
    *
    * Compaction settings are re-read by the engine at every compaction checkpoint, so this
-   * applies to the conversation on screen without waiting for a rotation — which is what the
-   * toast says. Rejecting rather than swallowing the failure is what keeps the dialog open on
-   * the value the user typed.
+   * applies to the conversation on screen without waiting for a rotation. Rejecting rather than
+   * swallowing the failure is what keeps the dialog open on the value the user typed.
    */
   const onChangeCompactionLimit = useCallback(
-    async (maxContextLength: number): Promise<void> => {
-      if (!projectId || !selectedAgentId) return;
-      try {
-        await api.putAgentConfig(
-          projectId,
-          selectedAgentId,
-          { config: { compaction: { maxContextLength } } },
-          null,
-        );
-      } catch (e) {
-        toastApiError(e);
-        throw e;
-      }
-      setCompactionLimit(configuredCompactionLimit(maxContextLength));
-      agentConfigRefresher.current?.refresh(true);
-      toastSuccess(S.chat.contextThresholdSaved(humanizeTokens(maxContextLength)));
+    async (to: number): Promise<void> => {
+      // Both ways to change it show only once the threshold is known.
+      if (!projectId || !selectedAgentId || compactionLimit === undefined) return;
+      const refresher = agentConfigRefresher.current;
+      await changeCompactionLimit({
+        projectId,
+        agentId: selectedAgentId,
+        machineId: null,
+        from: compactionLimit,
+        to,
+        onSaved: (tokens) => {
+          // Undo can come after the page went on to a conversation of another Agent.
+          if (agentConfigRefresher.current === refresher) setCompactionLimit(tokens);
+          agentConfigRefresher.current?.refresh(true);
+        },
+      });
     },
-    [projectId, selectedAgentId],
+    [projectId, selectedAgentId, compactionLimit],
   );
 
   // The Session list is paged: a deep-linked Session (old bookmark, cross-page jump) may sit
@@ -572,19 +594,34 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     noteSessionSeen(projectId, selectedSessionId, selectedLastActiveAt);
   }, [projectId, selectedSessionId, selectedLastActiveAt, stream.taskState]);
 
-  // Positive-only existence cache for file summary cards (session-level): normalized relative
-  // path -> true, or the shared in-flight lookup. Missing files aren't retained — a later Task may
-  // create the same path, so its summary must re-check instead of inheriting stale false state.
-  const statCacheRef = useRef(new Map<string, true | Promise<boolean>>());
+  const workspace = selected?.workspace ?? null;
+  // Which of the files the replies name exist: kept with the Session, asked again behind it.
+  const arrived = selected !== null && !stream.loading && stream.error === null;
+  const files = useNamedFiles({
+    scopeKey: uiScopeKey,
+    sessionId: selectedSessionId,
+    workspace,
+    arrived,
+    items: allItems,
+    older: stream.prefixItems,
+    said: stream.namedFiles,
+  });
+  const repliesReady = useReplyReady({
+    files,
+    workspace,
+    arrived,
+    items: allItems,
+    memoryUnknown,
+  });
 
-  // Session switch: resets the usage-fetch marker, the file-card existence cache, any
-  // thinking-level switch staged behind its dialog (per-session UI state — a compaction
-  // that self-heals to a new session id routes through here too and drops the held pick),
-  // a model switch waiting behind its own dialog (it was asked of the conversation left),
-  // and the popover's per-session data (process list / token buckets / cost parts),
-  // avoiding stale data from the previous Session (the panel jump commands reset in their
-  // own effect above, and the cost hold re-keys itself inside advanceCostStat). The thinking level itself needs no reset — it is read off the
-  // selected Session row, so it changes with the session by construction.
+  // Session switch: resets the usage-fetch marker, any thinking-level switch staged behind its
+  // dialog (per-session UI state — a compaction that self-heals to a new session id routes
+  // through here too and drops the held pick), a model switch waiting behind its own dialog (it
+  // was asked of the conversation left), and the popover's per-session data (process list / token
+  // buckets / cost parts), avoiding stale data from the previous Session (the panel jump commands
+  // reset in their own effect above, and the cost hold re-keys itself inside advanceCostStat).
+  // The thinking level itself needs no reset — it is read off the selected Session row, so it
+  // changes with the session by construction.
   const prevResetSessionRef = useRef(routeSessionId);
   useEffect(() => {
     if (prevResetSessionRef.current === routeSessionId) return;
@@ -592,49 +629,10 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     usageAppliedRef.current = null;
     setThinkingSwitch(null);
     setModelSwitchAsk(null);
-    statCacheRef.current = new Map();
     setProcesses([]);
     setUsageBuckets(null);
     setUsageCostParts(null);
   }, [routeSessionId]);
-
-  // Batched existence check for file summaries: cache stable positive results and share in-flight
-  // requests, but never retain a negative result. Each pending lookup mutates the cache only while
-  // it is still the current entry, so an old request can't delete or overwrite a newer one.
-  const statFiles = useCallback(
-    async (paths: string[]): Promise<ReadonlySet<string>> => {
-      const sessionId = selected?.sessionId ?? null;
-      const cache = statCacheRef.current;
-      const misses = sessionId === null ? [] : paths.filter((p) => !cache.has(p));
-      if (sessionId !== null && misses.length > 0) {
-        for (let i = 0; i < misses.length; i += STAT_PATHS_PER_REQUEST) {
-          const chunk = misses.slice(i, i + STAT_PATHS_PER_REQUEST);
-          const batch = api
-            .statSessionFiles(sessionId, chunk)
-            .then((res) => new Set(res.existing))
-            .catch(() => null);
-          for (const p of chunk) {
-            const pending = batch.then((existing) => existing?.has(p) ?? false);
-            cache.set(p, pending);
-            void pending.then((exists) => {
-              if (cache.get(p) !== pending) return;
-              if (exists) cache.set(p, true);
-              else cache.delete(p);
-            });
-          }
-        }
-      }
-      const result = new Set<string>();
-      await Promise.all(
-        paths.map(async (p) => {
-          const hit = cache.get(p);
-          if (hit === true || (hit instanceof Promise && (await hit))) result.add(p);
-        }),
-      );
-      return result;
-    },
-    [selected?.sessionId],
-  );
 
   // Session's cumulative cost (priced by the server in real time from its usage rows): fetched
   // once when the session becomes selected — even mid-run, so a page load during an active run
@@ -665,6 +663,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         const alreadyApplied = usageAppliedRef.current === usageSessionId;
         usageAppliedRef.current = usageSessionId;
         applyUsageFetch(costHoldRef.current, usageSessionId, row);
+        if (row) lastUsage.set(user?.userId, usageSessionId, row);
         const nextBuckets = row
           ? { cacheRead: row.cacheRead, cacheWrite: row.cacheWrite, output: row.output }
           : null;
@@ -825,10 +824,12 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
       prevModelsProjectRef.current = projectId;
       setModels(null);
     }
+    setModelsFailed(false);
     void (async () => {
       try {
         const res = await api.getModels(projectId, null);
         if (cancelled) return;
+        lastModels.set(userId, projectId, res);
         setModels(scoped(projectId, res));
         const { prefs } = await api.getPrefs();
         if (cancelled || prefs.credentialGuideSeen) return;
@@ -840,12 +841,36 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         void api.putPrefs({ credentialGuideSeen: true }).catch(() => undefined);
       } catch {
         // A failed fetch doesn't affect the rest of the page.
+        if (!cancelled) setModelsFailed(true);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [projectId]);
+  }, [projectId, userId]);
+
+  /** While there are no models to list: they are being read, or that failed and can be repeated. */
+  const modelsRead = useMemo<ListRead | undefined>(() => {
+    if (models !== null) return undefined;
+    const current = () => prevModelsProjectRef.current === projectId;
+    return {
+      state: modelsFailed ? "failed" : "loading",
+      again: () => {
+        if (!projectId) return;
+        setModelsFailed(false);
+        api.getModels(projectId, null).then(
+          (res) => {
+            if (!current()) return;
+            lastModels.set(userId, projectId, res);
+            setModels(scoped(projectId, res));
+          },
+          () => {
+            if (current()) setModelsFailed(true);
+          },
+        );
+      },
+    };
+  }, [models, modelsFailed, projectId, userId]);
 
   // Project new-chat defaults saved in this tab (project-settings dialog) with a CHANGED
   // default model: refetch the model config so the "project default" marker and a later
@@ -860,23 +885,49 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     const onEvent = (e: Event) => {
       const detail = chatDefaultsChangedDetail(e, projectId);
       if (!detail || detail.defaultModel === undefined) return;
+      lastModels.forget(userId, projectId);
       setModels(null);
+      setModelsFailed(false);
       api
         .getModels(projectId, null)
         .then((res) => {
-          if (!cancelled) setModels(scoped(projectId, res));
+          if (cancelled) return;
+          lastModels.set(userId, projectId, res);
+          setModels(scoped(projectId, res));
         })
-        .catch(() => undefined);
+        .catch(() => {
+          if (!cancelled) setModelsFailed(true);
+        });
     };
     window.addEventListener(CHAT_DEFAULTS_CHANGED_EVENT, onEvent);
     return () => {
       cancelled = true;
       window.removeEventListener(CHAT_DEFAULTS_CHANGED_EVENT, onEvent);
     };
-  }, [projectId]);
+  }, [projectId, userId]);
 
-  const pageWorkspace = usePageWorkspace();
-  const uiScopeKey = pageWorkspace ? `${pageWorkspace.accountScope}:${pageWorkspace.scope}` : null;
+  // An open conversation reads the models again when they changed, or when a config file that could
+  // not be read has been mended. A draft is mounted afresh then.
+  useEffect(() => {
+    if (!projectId || !selectedSessionId) return;
+    let cancelled = false;
+    const stop = onModelsChanged((changed) => {
+      if (changed !== projectId) return;
+      api
+        .getModels(projectId, null)
+        .then((res) => {
+          if (cancelled) return;
+          lastModels.set(userId, projectId, res);
+          setModels(scoped(projectId, res));
+        })
+        .catch(() => undefined);
+    });
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, [projectId, selectedSessionId, userId]);
+
   // Self-heal: the server returned a new session_id, update the route and list (shared by tasks and compact).
   const syncHealedSessionId = useCallback(
     async (currentId: string, respondedId: string) => {
@@ -895,6 +946,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   );
   return {
     ...scope,
+    modelsRead,
     selectedSessionId,
     selectedAgentId,
     goalPlugin,
@@ -922,8 +974,8 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     settledTurnSignal,
     setSettledTurnSignal,
     selectedLastActiveAt,
-    statCacheRef,
-    statFiles,
+    files,
+    repliesReady,
     selectedSessionIdRef,
     runningProcessCount,
     processesCanChange,
@@ -933,6 +985,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     onRemoveProcess,
     exitedIds,
     onClearExitedProcesses,
+    uiScopeKey,
     syncHealedSessionId,
   };
 }

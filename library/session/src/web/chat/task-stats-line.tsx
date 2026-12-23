@@ -82,9 +82,10 @@ import { ReadReply } from "./voice/voice-scope";
  */
 // A reading that loses its room closes its width (and the row's gap after it) as it fades out,
 // so the readings after it glide over instead of jumping when it leaves; it fades back in where
-// it lands as the footer widens (DESIGN.md §Motion, `motion-fit` with the width on a spatial spring).
+// it lands as the footer widens, not when its conversation is opened (DESIGN.md §Motion,
+// `motion-fit` with the width on a spatial spring).
 const FIT =
-  "min-w-0 overflow-clip [interpolate-size:allow-keywords] starting:opacity-0 [transition:opacity_var(--duration-spring-effects-fast)_var(--ease-spring-effects-fast),width_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),margin_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),display_var(--duration-spring-spatial-default)_allow-discrete]";
+  "min-w-0 overflow-clip [interpolate-size:allow-keywords] [&:not([data-arriving]_*)]:starting:opacity-0 [transition:opacity_var(--duration-spring-effects-fast)_var(--ease-spring-effects-fast),width_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),margin_var(--duration-spring-spatial-default)_var(--ease-spring-spatial-default),display_var(--duration-spring-spatial-default)_allow-discrete]";
 const FROM = {
   always: "inline-flex",
   sm: `inline-flex ${FIT} @max-sm/reply-footer:hidden @max-sm/reply-footer:w-0 @max-sm/reply-footer:-me-2 @max-sm/reply-footer:opacity-0 sm:@max-sm/reply-footer:-me-3`,
@@ -197,7 +198,7 @@ export function TaskStatsLine({
           [S.chat.statOutput, humanizeTokens(b.output)],
           [S.chat.statTps, formatTps(stats.outputTps)],
           ...(cost != null
-            ? [[`${S.common.cost}（${currency}）`, formatMoney(cost, currency)] as [string, string]]
+            ? [[S.common.costIn(currency), formatMoney(cost, currency)] as [string, string]]
             : []),
           [S.chat.statElapsed, humanizeDuration(stats.elapsedDeltaMs)],
         ]
@@ -303,7 +304,7 @@ export function TaskStatsLine({
               <Stat
                 icon={<CircleDollarSignIcon aria-hidden />}
                 value={formatMoney(cost, currency)}
-                label={`${S.common.cost}（${currency}）`}
+                label={S.common.costIn(currency)}
                 from="lg"
               />
             )}

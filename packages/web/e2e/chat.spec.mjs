@@ -107,10 +107,13 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   await toolCard.click();
   await expect(toolCard).toHaveAttribute("aria-expanded", "true");
 
-  // Approval presents the command in the Kit's wrapping code block on every screen.
-  const command = page.getByRole("group", { name: "执行命令" }).getByRole("code");
-  await expect(command).toHaveText("$ ls -la");
-  await expect(command).toHaveCSS("white-space", "pre-wrap");
+  // The waiting call shows its command whole, in the Kit's wrapping code block, under the
+  // argument's own name (at 390 in layout.spec).
+  const command = page
+    .getByRole("group", { name: "执行命令" })
+    .getByRole("region", { name: "cmd" });
+  await expect(command).toHaveText("ls -la");
+  await expect(command).toHaveCSS("white-space", "break-spaces");
   await page.getByRole("button", { name: "仅本次允许", exact: true }).click();
 
   // Final assistant answer (turn 2 from mock).
@@ -328,7 +331,7 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   const renameTarget = sidebar.locator("li", { hasText: "Configure Tailwind theme" }).first();
   await renameTarget.hover();
   await renameTarget.getByRole("button", { name: "更多操作" }).click();
-  await page.getByRole("menuitem", { name: "重命名对话" }).click();
+  await page.getByRole("menuitem", { name: "重命名" }).click();
   await page.getByLabel("标题").fill("My renamed title");
   await page.getByRole("button", { name: "保存" }).click();
   await expect(sidebar.getByText("My renamed title")).toBeVisible();

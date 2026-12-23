@@ -18,7 +18,7 @@ CLI 和服务器启动时会从工作目录加载 `.env` 文件。
 | `PENGUIN_WEB_DB` | 服务器 SQLite 数据库路径 | `<root>/web.db` |
 | `PENGUIN_WEB_DIST` | 前端静态资源目录 | 服务器包自带的 `web-dist`（源码检出中为 `packages/web/dist`） |
 | `PENGUIN_PREVIEW_ORIGIN` | 提供 Workspace HTML 预览的源，例如 `https://preview.example.com` | 未设置：每次请求推导对应的回环地址 |
-| `PENGUIN_GO_ORIGIN` | 服务端发起 Penguin Go Key 授权和余额查询时调用的可信源 | `https://go.penguin.ooo` |
+| `PENGUIN_GO_ORIGIN` | 服务端发起 Penguin Go Key 授权时调用的可信源；分组的 base URL 位于该源时，也在此查询余额 | `https://go.penguin.ooo` |
 | `MODELSCOPE_BRIDGE_URL` | 服务端发起 ModelScope Key 授权时调用的授权中转层地址 | `https://go.penguin.ooo/modelscope` |
 | `PENGUIN_TRUST_PROXY` | 设为 `1` 时信任 `x-forwarded-proto` 与 `x-forwarded-host` 请求头 | 未设置：两者都忽略。桌面应用的服务端会设置它 |
 | `PENGUIN_SEED_ADMIN_PASSWORD` | 预置内置管理员的固定初始密码（自动化测试 / e2e） | 未设置：生成随机密码 |
@@ -191,6 +191,8 @@ output = 30
 > [!WARNING]
 > 服务运行期间不要手动编辑 `.project_config.toml`。模型无权读写这个文件。
 
+文件不是合法的 TOML 时，其中的内容都不生效：新建 Session、模型列表和 Project 设置都会被拒绝，错误中写明文件和行号。Web App 在页面顶部显示同样的内容。改好那一行，再点 **重试** 即可。如果服务器是在文件损坏期间启动的，它跳过了这个 Project 的插件，需要重启才会加载。
+
 ### 分组连接信息
 
 `[providers.<id>]` 存一个分组的连接信息，以 provider id 为键：内置分组或你创建的分组。新建 Project 的文件为目录给出端点或协议的每个内置分组写好这张表：网关的 base URL 与协议、Penguin Go 的中转 base URL、vLLM 的协议与本地 base URL `http://127.0.0.1:8000/v1`。一方厂商分组与 custom 没有。模型库页面的分组设置与连接分组时都会写入它，不带 `--model-id` 的 `penguin config model add --provider <分组>` 同样写入。自建分组的这张表随该分组最后一个模型一并删除。
@@ -214,13 +216,13 @@ output = 30
 
 ### 新对话默认值
 
-`[default_chat]` 块为 Web App 的新对话预填默认值，在 **Project 设置** 的 **默认值** 标签页管理。每个键都可选且相互独立；加载时发现无效的值会直接丢弃，不影响其他键。
+`[default_chat]` 块为 Web App 的新对话预填默认值，在 **Project 设置** 的 **默认值** 标签页管理。每个键都可选且相互独立；加载时发现无效的值会直接丢弃，不影响其他键。`approval_mode` 例外：不是任何一种模式的值（例如拼错的值）按 `always-ask` 处理，不会当作未设置。此时**默认值**标签页会引用文件里的原文，服务器日志也会记一次文件与该值。
 
 | 键 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `agent_id` | 字符串 | — | 新对话预选的 Agent；必须是已存在的 Agent |
 | `workspace` | 字符串 | 临时 Workspace | 预填的 Workspace 目录 |
-| `approval_mode` | 字符串 | `allow-all` | 预填的审批模式：`allow-all`、`deny-all`、`read-only` 或 `always-ask` |
+| `approval_mode` | 字符串 | `allow-all` | 预填的审批模式：`allow-all`、`deny-all`、`read-only` 或 `always-ask`。创建时未指定模式的新 Session（包括 `penguin run` 与 `penguin chat`）也以它开始 |
 | `thinking_level` | 字符串 | 默认模型自身的默认等级 | 新对话思考等级（`none` / `low` / `medium` / `high` / `xhigh` / `max`）：新建 Agent 写入的等级，也是配置里没有 `model.thinking_level` 的 Agent 的回退值 |
 
 默认模型不在这个块里：它仍然是顶层的 `default_model`。
@@ -248,7 +250,7 @@ output = 30
 
 `[command_policy]` 块是 Project 为 shell 命令设下的护栏：一组在审批边界直接生效的规则。每条规则对命中的命令要么直接拒绝（`deny`），要么等人允许后才放行（`ask`）。
 
-只有块里写着 `enabled = true` 时策略才生效。块里没有这个键，或者根本没有这个块，都算关闭。新建的 Project 带着出厂规则，策略处于关闭状态。
+只有块里写着 `enabled = true` 时策略才生效。块里没有这个键，或者根本没有这个块，都算关闭。文件里无法识别的值不会让策略变松，见[无法识别的值](#无法识别的值)。新建的 Project 带着出厂规则，策略处于关闭状态。
 
 | 键 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -288,6 +290,21 @@ enabled = false
 ```
 
 打开 Web App 的 **Project 设置**，在 **安全策略** 标签页管理这套策略，打开那里的 **启用策略**，规则才会生效。只有 Project 所有者能编辑；成员看到的是当前生效的策略。
+
+### 无法识别的值
+
+拼错或类型不对的值按更严格的一侧处理。**安全策略**标签页会指出是哪一个、实际按什么处理，服务器日志记一次文件与该值；下次保存时，写入的就是标签页上显示的策略。
+
+| 文件里的内容 | 实际生效 |
+| --- | --- |
+| `enabled` 既不是 `true` 也不是 `false`，或 `command_policy` 不是表 | 策略打开 |
+| `rules` 不是列表 | 出厂规则集 |
+| 规则没有 `name` | 规则照常生效，以它在列表中的位置命名（`rule 2`） |
+| 规则的 `enabled` 不是布尔值 | 规则启用 |
+| 规则的 `action` 不是 `"deny"` 或 `"ask"` | `deny` |
+| 规则没有 `pattern` | 不生效：没有可匹配的正则表达式，不拦截任何命令 |
+
+键名拼错（例如 `enabeld`）时不起作用，因为它可能是更新的版本才认识的键。标签页和服务器日志会列出它，下次保存会去掉它。`[default_chat]` 里的键也一样，由**默认值**标签页列出。
 
 ### 生效方式
 

@@ -217,8 +217,7 @@ function NewChannelForm({
   const problem = channelIdProblem(id, taken);
   // Checked on Create (the kit's Forms pattern); after the first press, as the id changes.
   const [submitted, setSubmitted] = useState(false);
-  const idError =
-    refusedId ?? (submitted && problem !== null ? idProblemText(problem) : undefined);
+  const idError = refusedId ?? (submitted && problem !== null ? idProblemText(problem) : undefined);
 
   const submit = async () => {
     if (busy) return;

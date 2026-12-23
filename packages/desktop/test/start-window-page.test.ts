@@ -1,6 +1,7 @@
 /**
  * The start window's views (src/start-window-page.ts): what a start in progress shows, what a
- * failed start tells, and which navigations of the page are commands.
+ * failed start tells, and which navigations of the page are commands. And the page a window of the
+ * app shows when its own did not load: what happened, and a way to load it again.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -8,6 +9,7 @@ import {
   parseStartWindowCommand,
   startingView,
   startWindowHtml,
+  windowFailedHtml,
 } from "../src/start-window-page.js";
 
 const appName = "PenguinHarness";
@@ -87,5 +89,25 @@ describe("the start window's page", () => {
     expect(
       startWindowHtml({ locale: "en", iconDataUrl: 'data:image/png;base64,x"><script>' }),
     ).not.toContain("<img");
+  });
+});
+
+describe("the page of a window that did not load", () => {
+  it("says so in the app's language, and loads the app again", () => {
+    const at = "http://127.0.0.1:4100/";
+    const en = windowFailedHtml({ locale: "en", retryUrl: at });
+    expect(en).toContain('<html lang="en"');
+    expect(en).toContain("This window couldn't load");
+    expect(en).toContain(`href="${at}">Retry</a>`);
+    const zh = windowFailedHtml({ locale: "zh", retryUrl: at });
+    expect(zh).toContain('<html lang="zh-CN"');
+    expect(zh).toContain("此窗口未能加载");
+    expect(zh).toContain(`href="${at}">重试</a>`);
+  });
+
+  it("runs no script, and its address cannot add markup", () => {
+    const html = windowFailedHtml({ locale: "en", retryUrl: 'http://x/"><script>1</script>' });
+    expect(html).not.toContain("<script");
+    expect(html).toContain("default-src 'none'");
   });
 });

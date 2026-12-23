@@ -91,32 +91,49 @@ import {
   TooltipContent,
   TooltipTrigger,
   buttonVariants,
+  Skeleton,
   cn,
 } from "@prismshadow/penguin-kit";
 import type { KubaiIconComponent } from "kubai-icons-react";
 import {
+  ActivityIcon,
   AppWindowIcon,
   ArchiveIcon,
   BellIcon,
+  BotIcon,
+  BroomIcon,
   BuildingIcon,
+  ChartBarIcon,
   CloudUploadIcon,
   CodeIcon,
   CpuIcon,
   DatabaseIcon,
+  FlaskIcon,
   GaugeIcon,
+  GitBranchIcon,
   GlobeIcon,
   HandIcon,
   HardDriveIcon,
+  HistoryIcon,
+  ImageIcon,
   InfoIcon,
   KeyboardIcon,
   LaptopIcon,
+  LifebuoyIcon,
+  ListChecksIcon,
+  MessagesSquareIcon,
+  MousePointerClickIcon,
+  PackageIcon,
   PaletteIcon,
   PlugIcon,
+  PresentationIcon,
   PuzzleIcon,
+  RouteIcon,
   SettingsIcon,
   ShieldCheckIcon,
   ShieldIcon,
   SlidersIcon,
+  TargetIcon,
   TerminalIcon,
   UserIcon,
   UserRoundIcon,
@@ -148,7 +165,7 @@ const page = (icon: KubaiIconComponent, line: KubaiIconComponent, color: string)
  * page by the registry name its data carries (`hardDrive`, `globe`…), and the Project settings
  * tabs by theirs. A name this map lacks gets the plain app window.
  */
-const PAGE_ICONS: Readonly<Record<string, PageIcon>> = {
+export const PAGE_ICONS: Readonly<Record<string, PageIcon>> = {
   // Settings: personal
   profile: page(UserRoundIcon, Line.UserRoundIcon, "#3B82F6"),
   general: page(SettingsIcon, Line.SettingsIcon, "#64748B"),
@@ -163,6 +180,7 @@ const PAGE_ICONS: Readonly<Record<string, PageIcon>> = {
   company: page(BuildingIcon, Line.BuildingIcon, "#0EA5E9"),
   agentApi: page(CodeIcon, Line.CodeIcon, "#8B5CF6"),
   plugins: page(PuzzleIcon, Line.PuzzleIcon, "#F59E0B"),
+  pluginSources: page(PackageIcon, Line.PackageIcon, "#F59E0B"),
   moduleRequests: page(HandIcon, Line.HandIcon, "#F97316"),
   sandbox: page(ShieldIcon, Line.ShieldIcon, "#22C55E"),
   users: page(UsersIcon, Line.UsersIcon, "#8B5CF6"),
@@ -183,6 +201,22 @@ const PAGE_ICONS: Readonly<Record<string, PageIcon>> = {
   plug: page(PlugIcon, Line.PlugIcon, "#22C55E"),
   gear: page(SettingsIcon, Line.SettingsIcon, "#64748B"),
   puzzle: page(PuzzleIcon, Line.PuzzleIcon, "#F59E0B"),
+  broom: page(BroomIcon, Line.BroomSparklesIcon, "#14B8A6"),
+  history: page(HistoryIcon, Line.HistoryIcon, "#6366F1"),
+  messages: page(MessagesSquareIcon, Line.MessagesSquareIcon, "#0EA5E9"),
+  // Plugins (lib/plugin-drawings.ts)
+  activity: page(ActivityIcon, Line.ActivityIcon, "#EF4444"),
+  bot: page(BotIcon, Line.BotIcon, "#8B5CF6"),
+  chart: page(ChartBarIcon, Line.ChartBarIcon, "#3B82F6"),
+  checklist: page(ListChecksIcon, Line.ListChecksIcon, "#22C55E"),
+  flask: page(FlaskIcon, Line.FlaskIcon, "#14B8A6"),
+  gitBranch: page(GitBranchIcon, Line.GitBranchIcon, "#F97316"),
+  image: page(ImageIcon, Line.ImageIcon, "#EC4899"),
+  lifebuoy: page(LifebuoyIcon, Line.LifebuoyIcon, "#EF4444"),
+  pointer: page(MousePointerClickIcon, Line.MousePointerClickIcon, "#3B82F6"),
+  route: page(RouteIcon, Line.RouteIcon, "#6366F1"),
+  slides: page(PresentationIcon, Line.PresentationIcon, "#F97316"),
+  target: page(TargetIcon, Line.TargetIcon, "#EF4444"),
   // Project settings
   members: page(UsersIcon, Line.UsersIcon, "#8B5CF6"),
   defaults: page(SlidersIcon, Line.SlidersIcon, "#6366F1"),
@@ -228,11 +262,13 @@ export function PageIconMark({
   );
 }
 
-/**
- * How long Kubai's motion runs one way (its tween is 460ms) plus the pause at its far end before
- * it plays back, as the package's own tap does.
- */
+/** Kubai's own tween, one way: its length and its curve (kubai-icons' motion.js). */
+const ENTRY_TWEEN = { duration: 460, easing: "cubic-bezier(0.22, 1, 0.36, 1)" };
+/** That length plus the pause at its far end before it plays back, as the package's own tap does. */
 const ENTRY_MOTION_MS = 700;
+
+const reducedMotion = () =>
+  window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
 /** The entry (a history entry's key) whose page icon last played, so a remount does not replay it. */
 let playedFor: string | null = null;
@@ -257,7 +293,7 @@ export function PageIconHero({
   const [hover, setHover] = useState(false);
   useEffect(() => {
     if (playedFor === entry) return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true) {
+    if (reducedMotion()) {
       playedFor = entry;
       return;
     }
@@ -284,6 +320,35 @@ export function PageIconHero({
       style={{ width: box, height: box, flexShrink: 0 }}
       trigger="none"
     />
+  );
+}
+
+/**
+ * A page's large icon that has no parts to play (a plugin's own picture): it comes in as a whole,
+ * growing and fading in at the length and on the curve of the drawings above, by their rules: once
+ * for an entry, and still under reduced motion.
+ */
+export function PageIconEntrance({ entry, children }: { entry: string; children: ReactNode }) {
+  const box = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el === null || playedFor === entry) return;
+    playedFor = entry;
+    if (reducedMotion() || typeof el.animate !== "function") return;
+    const motion = el.animate(
+      { opacity: [0, 1], transform: ["scale(0.8)", "scale(1)"] },
+      ENTRY_TWEEN,
+    );
+    return () => {
+      // Taken away before it was seen (React's strict mount): the next mount plays it.
+      if (motion.playState === "running") playedFor = null;
+      motion.cancel();
+    };
+  }, [entry]);
+  return (
+    <span ref={box} className="flex shrink-0">
+      {children}
+    </span>
   );
 }
 
@@ -923,7 +988,7 @@ export function PagedDialog<K extends string>({
             fades at both of its own edges; from `md` up it is the column beside the page. */}
         <div
           data-slot="paged-dialog-rail"
-          className="flex min-h-0 shrink-0 border-b bg-surface max-md:pe-11 md:w-56 md:border-e md:border-b-0"
+          className="flex min-h-0 shrink-0 border-b bg-sidebar max-md:pe-11 md:w-56 md:border-e md:border-b-0"
         >
           <nav
             ref={setRail}
@@ -1063,7 +1128,7 @@ function resolvePageFocus(
   return pane;
 }
 
-/** One page on the rail: its drawing, its name and its count; the active page takes the accent fill. */
+/** One page on the rail: its drawing, its name and its count; the active page lights up. */
 const RailEntry = memo(function RailEntry<K extends string>({
   item,
   active,
@@ -1088,11 +1153,11 @@ const RailEntry = memo(function RailEntry<K extends string>({
       onClick={() => onSelectKey(item.key)}
       className={cn(
         "shrink-0 justify-start gap-2 px-2 font-normal",
-        // Selected is the accent fill in ink at 500; hover is a half-step fill and leaves the
-        // text muted, so a hovered row never reads as a second selected one.
+        // The sidebar's rule: the selected row is lighter than its ground, with an edge; hover is a
+        // weak step the same way and leaves the text muted, so it never reads as a second one.
         active
-          ? "bg-sidebar-accent font-medium text-foreground hover:bg-sidebar-accent"
-          : "text-muted-foreground hover:bg-sidebar-accent/50 hover:text-muted-foreground",
+          ? "bg-sidebar-accent font-medium text-foreground ring-1 ring-edge-soft hover:bg-sidebar-accent active:bg-sidebar-accent"
+          : "text-muted-foreground hover:bg-sidebar-accent/30 hover:text-muted-foreground active:bg-sidebar-accent/65",
       )}
     >
       {icon}
@@ -1243,6 +1308,10 @@ export function IconAction({
 /** What a landed-on row or card draws while it is lit: the focus ring's colour, inset. */
 const LIT = "data-highlight:ring-2 data-highlight:ring-ring data-highlight:ring-inset";
 
+/** The same for the rows of a contributed page, which knows its anchors but not this mark. */
+export const LIT_ROWS =
+  "[&_.pk-item[data-highlight]]:ring-2 [&_.pk-item[data-highlight]]:ring-ring [&_.pk-item[data-highlight]]:ring-inset";
+
 const shown = (node: ReactNode) => node !== undefined && node !== null && node !== false;
 
 /**
@@ -1283,11 +1352,24 @@ export function SettingsCard({
 /** A row's icon: a Kubai line drawing (`kubai-icons-react/line`), drawn in the row's soft tile. */
 export type RowIcon = KubaiIconComponent;
 
-/** The row's tile: its line icon, or the caller's own mark (an avatar, a plugin's icon). */
-function RowMedia({ icon, media }: { icon: RowIcon | undefined; media: ReactNode }) {
+/**
+ * The row's tile: its line icon, or the caller's own mark (a plugin's icon). `tile={false}` stands
+ * a mark that is a whole shape of its own, an avatar, on the card itself.
+ */
+function RowMedia({
+  icon,
+  media,
+  tile = true,
+}: {
+  icon: RowIcon | undefined;
+  media: ReactNode;
+  tile?: boolean | undefined;
+}) {
   if (!shown(media) && icon === undefined) return null;
   return (
-    <ItemMedia variant="icon">{shown(media) ? media : <ControlIcon icon={icon!} />}</ItemMedia>
+    <ItemMedia variant={tile ? "icon" : "default"}>
+      {shown(media) ? media : <ControlIcon icon={icon!} />}
+    </ItemMedia>
   );
 }
 
@@ -1312,6 +1394,20 @@ export function rowDescribedBy(
   return on.length === 0 ? undefined : on.map((k) => ids[k]).join(" ");
 }
 
+/**
+ * Beside its text (a card of 28rem or more; under that it stands below), a control leaves the text
+ * 11rem of what the card's padding, the icon's tile and the gaps leave (22 units): a field gets
+ * narrower, a long value or a second button takes another line. A Segmented moves under the text
+ * by itself. A typed field (`data-field`) stays under it to 32rem: with less beside the text, its
+ * placeholder would be cut.
+ */
+const BESIDE_TEXT = [
+  "@md:not-has-[>:is([data-slot=segmented],[data-field])]:max-w-[calc(100cqi-11rem-var(--spacing)*22)]",
+  "@lg:has-[>[data-field]]:max-w-[calc(100cqi-11rem-var(--spacing)*22)]",
+  "@max-lg:has-[>[data-field]]:ms-[calc(var(--spacing)*11)]",
+  "@max-lg:has-[>[data-field]]:max-w-[calc(100%-var(--spacing)*11)] @max-lg:has-[>[data-field]]:basis-full",
+].join(" ");
+
 export function SettingsRow({
   rowId: givenRowId,
   icon,
@@ -1324,6 +1420,7 @@ export function SettingsRow({
   anchor,
   disabled,
   media,
+  tile,
   className,
   children,
 }: {
@@ -1343,8 +1440,10 @@ export function SettingsRow({
   error?: ReactNode;
   anchor?: string;
   disabled?: boolean | undefined;
-  /** A mark of the row's own in place of the icon tile (an avatar, a plugin's icon). */
+  /** A mark of the row's own in place of the line icon (an avatar, a plugin's icon). */
   media?: ReactNode;
+  /** `false`: the mark stands on the card, with no tile behind it. */
+  tile?: boolean;
   className?: string;
   /** The control; a function receives the `aria-describedby` that names the row's lines. */
   children?: ReactNode | ((describedBy: string | undefined) => ReactNode);
@@ -1378,7 +1477,7 @@ export function SettingsRow({
         className,
       )}
     >
-      <RowMedia icon={icon} media={media} />
+      <RowMedia icon={icon} media={media} tile={tile} />
       <ItemContent>
         <ItemTitle className="font-normal">{name}</ItemTitle>
         {shown(description) && (
@@ -1391,7 +1490,24 @@ export function SettingsRow({
           </p>
         )}
       </ItemContent>
-      {control !== undefined && control !== null && <ItemActions>{control}</ItemActions>}
+      {control !== undefined && control !== null && (
+        <ItemActions className={BESIDE_TEXT}>{control}</ItemActions>
+      )}
+    </Item>
+  );
+}
+
+/** A row that is on its way: its mark, its name and the line under it, as tall as the row will be. */
+export function SettingsRowSkeleton() {
+  return (
+    <Item aria-hidden size="sm">
+      <ItemMedia>
+        <Skeleton className="size-8 rounded-lg" />
+      </ItemMedia>
+      <ItemContent className="gap-1.5">
+        <Skeleton className="h-4 w-40 max-w-full" />
+        <Skeleton className="h-3 w-56 max-w-full" />
+      </ItemContent>
     </Item>
   );
 }
@@ -1496,6 +1612,8 @@ export function SettingsSelectRow<T extends string>({
           onChange={onChange}
           {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
           {...(disabled !== undefined ? { disabled } : {})}
+          // Choices still on their way: the row keeps the room, and the picker is drawn with its value.
+          {...(options.length === 0 ? { className: "invisible" } : {})}
         />
       )}
     </SettingsRow>

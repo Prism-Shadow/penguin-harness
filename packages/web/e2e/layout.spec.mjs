@@ -23,6 +23,8 @@
  *   ~34px off-screen left, the skills menu ~92px off-screen right — with its autofocused
  *   search box then horizontally scrolling the whole draft page — and the workspace menu
  *   ~143px off-screen right when the ownership pills share one row);
+ * - the phone's menu button shows its icon, its count and the page's title beside each other (the
+ *   count used to lie over the upper half of the icon);
  * - no page grows the **document**: the app shell is height-constrained and each page scrolls
  *   inside its own container, so a second scrollbar means either an absolutely positioned
  *   descendant escaped its scroller (the Traces tree and the Agent settings page both had one,
@@ -30,12 +32,12 @@
  *   longer fits — checked at 420/320/240px tall in both sidebar states, since the sidebar's
  *   chrome used to stop fitting below ~412px;
  * - the sidebar's "New chat" button has no background fill (same gray-scale style as nav items);
- * - the collapsed rail shows, in product-specified order, last conversation / new chat /
+ * - the folded sidebar shows the open one's rows as icons, in the same order: Project / new chat /
  *   Agents / App Center (the system apps open from the App Center, which stays lit on their
- *   pages), each labeled by a localized (en + zh) styled tooltip on hover and by no native
- *   `title` (two tooltips would stack); "last conversation" targets the most recently active
- *   non-archived session and is disabled while none exists; expanding from the rail restores
- *   the pinned sidebar;
+ *   pages) / Search, then its own way back to the last conversation; each labeled by a localized
+ *   (en + zh) styled tooltip on hover and by no native `title` (two tooltips would stack); "last
+ *   conversation" targets the most recently active non-archived session and is disabled while none
+ *   exists; unfolding brings the lists back;
  * - login page: a single brand penguin logo above the form (part of the form area; the
  *   background still only has the trace animation), the trace animation grows in after a
  *   delayed blank first paint, no two trace segments cross or touch (except where a fork shares
@@ -252,6 +254,17 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
     dialogFields.filter((f) => f.type === "password"),
     "the API-key box opts out as new-password",
   ).toEqual([{ type: "password", autocomplete: "new-password", ignored: true }]);
+
+  // Showing the key and hiding it again leaves the caret where it was, so the reader types on.
+  const key = page.locator('[data-slot="password-input"] input');
+  await key.fill("sk-abc");
+  await key.press("ArrowLeft");
+  for (const shown of ["text", "password"]) {
+    await page.locator('[data-slot="password-input-toggle"]').click();
+    await expect(key).toHaveAttribute("type", shown);
+    expect(await key.evaluate((i) => [i.selectionStart, i.selectionEnd]), shown).toEqual([5, 5]);
+    await expect(key).toBeFocused();
+  }
   expect(
     dialogFields.filter((f) => f.autocomplete !== "off" && f.type !== "password"),
     "no other field declares an autofill role",
@@ -496,25 +509,32 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   });
   expect(put.ok(), "put models").toBeTruthy();
 
-  // --- No sessions yet: the rail renders all 4 entries, "last conversation" disabled ---
+  // --- No sessions yet: the rail shows all 6 entries, "last conversation" disabled ---
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(`${BASE}/chat`);
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
-  // The rail's own pane: the column's pane stays in the document only while it fades out.
-  const rail = page.locator('[data-sidebar-layout="icon"] nav');
-  const entries = rail.locator("a, button");
-  await expect(entries).toHaveCount(4);
+  // The sidebar's own rows above the lists, and the one entry that stands in the lists' place.
+  const rail = page.locator('[data-slot="sidebar-container"]');
+  const entries = rail.locator(
+    ':is([data-slot="sidebar-header"], nav, [data-only="rail"]) :is(a, button)',
+  );
+  await expect(entries).toHaveCount(6);
   await expect(rail.getByRole("button", { name: "Last chat" })).toBeDisabled();
 
-  // --- Order and tooltips (en): aria-label defines the order, and the styled tooltip shows the
-  // same copy on hover. Traces has no rail entry — the Trace panel lives in the chat toolbar's
+  // --- Order and tooltips (en): the accessible name defines the order, and the styled tooltip shows
+  // the same copy on hover. Traces has no rail entry — the Trace panel lives in the chat toolbar's
   // panel switcher. ---
-  const EN = ["Last chat", "New chat", "Agents", "App Center"];
+  const EN = ["Project", "New chat", "Agents", "App Center", "Search", "Last chat"];
   const attrs = (name) =>
-    entries.evaluateAll((els, n) => els.map((el) => el.getAttribute(n)), name);
-  // An entry on a badge trail appends what is waiting (" · …") to its name. The order is about
-  // the names.
-  const names = async () => (await attrs("aria-label")).map((label) => label.split(" · ")[0]);
+    entries.evaluateAll((els, n) => els.map((el) => el.getAttribute(n) || null), name);
+  // The switcher appends the current Project (" · …") to its name, and an entry on a badge trail
+  // what is waiting. The order is about the names.
+  const names = async () =>
+    (
+      await entries.evaluateAll((els) =>
+        els.map((el) => el.getAttribute("aria-label") ?? el.textContent.trim()),
+      )
+    ).map((name) => name.split(" · ")[0]);
   expect(await names(), "rail order (en)").toEqual(EN);
   // No native title anywhere on the rail: it would open a second, slower tooltip under the
   // styled one, which is the whole reason the styled one exists.
@@ -582,17 +602,50 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   // --- zh: tooltips follow the product-specified wording ---
   await setAccountPrefs(page.request, { lang: "zh" });
   await page.reload();
-  await expect(entries).toHaveCount(4);
-  const ZH = ["最近一次对话", "新建对话", "Agent", "应用中心"];
+  await expect(entries).toHaveCount(6);
+  const ZH = ["Project", "新建对话", "Agent", "应用中心", "搜索", "最近一次对话"];
   expect(await names(), "rail order (zh)").toEqual(ZH);
   expect(await attrs("title"), "rail carries no native tooltips (zh)").toEqual(ZH.map(() => null));
   await rail.getByRole("link", { name: "应用中心" }).hover();
   await expect(tooltip, "rail tooltip (zh)").toHaveText(/^应用中心/);
 
-  // --- Expand: the rail's top button (localized) restores the pinned sidebar ---
+  // --- Unfold: the row's button (localized) brings the lists back ---
   await page.getByRole("button", { name: "展开侧栏" }).first().click();
-  await expect(page.locator('[data-sidebar-layout="expanded"]')).toBeVisible();
+  await expect(page.locator('[data-find-region="sessions"]').first()).toBeVisible();
   await expect(page.getByRole("button", { name: "收起侧栏" }).first()).toBeVisible();
+});
+
+test("layout: the phone's menu button keeps its icon clear of its count", async ({ page }) => {
+  await provisionAndLogin(page.request, "layoutcount", P);
+  await setAccountPrefs(page.request, { lang: "en" });
+  const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
+  // One model of its own: every preset it lacks is then an update to count.
+  await page.request.put(`${BASE}/api/projects/${projects[0].projectId}/models`, {
+    data: {
+      defaultModel: { provider: "custom", modelId: "claude-4-8" },
+      models: [{ provider: "custom", modelId: "claude-4-8", apiKey: "sk-mock", baseUrl: MOCK }],
+    },
+  });
+  await page.setViewportSize({ width: 640, height: 844 });
+  // A page with a bar of its own, and one under the shell's bar.
+  for (const path of ["/chat", "/agents"]) {
+    await page.goto(`${BASE}${path}`);
+    const count = page.locator("[data-sidebar='trigger'] [data-corner-count]");
+    await expect(count).toBeVisible({ timeout: 60_000 });
+    const gaps = await count.evaluate((el) => {
+      const button = el.closest("button");
+      const bar = document.querySelector("[data-phone-bar]") ?? button.closest("header");
+      const title = [...bar.querySelectorAll("*")].find(
+        (e) => !button.contains(e) && !e.childElementCount && e.textContent.trim() && e.offsetWidth,
+      );
+      const at = el.getBoundingClientRect();
+      return [
+        at.left - button.querySelector("svg").getBoundingClientRect().right,
+        title.getBoundingClientRect().left - at.right,
+      ];
+    });
+    for (const gap of gaps) expect(gap, path).toBeGreaterThan(0);
+  }
 });
 
 test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) => {
@@ -790,16 +843,13 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   expect(await textOverlapCount(page), "running @390 no overlapping text").toBe(0);
 
   // While PENDING the one-line rule yields on purpose: the user must read the whole command
-  // before deciding, so below sm the preview wraps in full (pre-wrap, no truncation, the block
-  // may grow) instead of clipping.
-  const pendingPreview = page.getByText("$ ls -la").first();
-  await expect(pendingPreview, "full command shown while pending @390").toBeVisible();
-  const pv = await pendingPreview.evaluate((el) => ({
-    whiteSpace: getComputedStyle(el).whiteSpace,
-    clipped: el.scrollWidth > el.clientWidth + 1,
-  }));
-  expect(pv.whiteSpace, "pending preview wraps below sm").toBe("pre-wrap");
-  expect(pv.clipped, "pending preview not clipped @390").toBe(false);
+  // before deciding, so it stands in a box of its own that wraps and never clips sideways.
+  const command = page.getByRole("region", { name: "cmd", exact: true });
+  await expect(command, "full command shown while pending @390").toHaveText("ls -la");
+  expect(
+    await command.evaluate((el) => el.scrollWidth > el.clientWidth + 1),
+    "pending command not clipped @390",
+  ).toBe(false);
 
   // Approve and let the turn finish: the per-reply stats footer must keep to its one fixed
   // line at 390 (it used to wrap its chips onto a clipped second row that painted over the
@@ -853,27 +903,23 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     dDone.clientWidth,
   );
 
-  // The decision lives ONLY in the tool card's left status icon: "Approved · manual" on the
-  // icon's title/aria-label, zero visible decision text on the row (the right-side indicator
-  // was removed per review), and the header stays one line.
+  // An approval is said to a screen reader only, and the header stays one line.
   await page.locator("button[aria-expanded]").filter({ hasText: "Done" }).last().click();
-  const decided = page.locator('[aria-label="Approved · manual"]').first();
-  await expect(decided, "status icon carries the decision @390").toBeVisible();
-  const toolHeader = page.locator("button[aria-expanded]", { has: decided }).first();
-  await expect(
-    toolHeader.getByText(/Approved|Denied/).filter({ visible: true }),
-    "no visible decision text on the card",
-  ).toHaveCount(0);
+  const toolHeader = page
+    .locator("button[aria-expanded]", { has: page.locator("[data-slot=tool-title]") })
+    .filter({ hasText: "Approved by you" })
+    .first();
+  await expect(toolHeader, "the row says who approved it @390").toBeVisible();
+  await expect(toolHeader.locator(".sr-only", { hasText: "Approved by you" })).toHaveCount(1);
   expect(
     await toolHeader.evaluate((el) => el.clientHeight),
     "tool-card header stays single-line @390",
   ).toBeLessThanOrEqual(40);
   expect(await textOverlapCount(page), "finished @390 no overlapping text").toBe(0);
 
-  // A DENIED call must state its outcome once, not twice: the deny path itself reports
-  // status "aborted", so the left status icon alone carries "Denied · manual"
-  // (title/aria-label) and the redundant "aborted" badge is dropped. Fresh session: the mock
-  // answers with plain text once any tool_result exists in the history.
+  // A DENIED call says so once, in words, on the folded group and on its row, and never "Done"
+  // or "aborted" (the status the denial feeds back). Fresh session: the mock answers with plain
+  // text once any tool_result exists in the history.
   const sess2 = await (
     await page.request.post(`${BASE}/api/projects/${projectId}/agents/default_agent/sessions`, {
       data: { provider: "custom", modelId: "claude-4-8", approvalMode: "always-ask" },
@@ -884,10 +930,11 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
   await page.locator('button[aria-label="Send"]').click();
   await page.getByRole("button", { name: /^Deny$/ }).click();
   await expect(page.getByText("Command finished; the result looks as expected.")).toBeVisible();
-  await page.locator("button[aria-expanded]").filter({ hasText: "Done" }).last().click();
-  const denied = page.locator('[aria-label="Denied · manual"]').first();
-  await expect(denied, "status icon carries the denial @390").toBeVisible();
-  const deniedHeader = page.locator("button[aria-expanded]", { has: denied }).first();
+  const deniedGroup = page.locator("button[aria-expanded]").filter({ hasText: "Denied by you" });
+  await expect(page.locator("button[aria-expanded]").filter({ hasText: "Done" })).toHaveCount(0);
+  await deniedGroup.last().click();
+  const deniedHeader = deniedGroup.filter({ has: page.locator("[data-slot=tool-title]") }).first();
+  await expect(deniedHeader, "the row says who denied it @390").toBeVisible();
   await expect(
     deniedHeader.getByText("aborted"),
     "no duplicate aborted badge on a denied call",

@@ -1,7 +1,8 @@
 /**
- * The composer's permission button: an icon-only kit button like the + button, wearing Lucide's
- * shield icon for the level (see lib/permission-level.ts) — a different icon per level, coloured
- * by it, so the level never depends on colour alone. The menu lists the server's sandbox presets
+ * The permission in the row under the message box (the kit's `PromptInputDetails`): Lucide's shield
+ * icon for the level (see lib/permission-level.ts) — a different icon per level, coloured by it, so
+ * the level never depends on colour alone — and the level's name, which a narrow row leaves to the
+ * hint. The menu lists the server's sandbox presets
  * that are in the menu — each a named mode, network level and approval mode, its name led by the
  * shield of the level it sets, so a row shows beforehand the mark the button takes once it is
  * picked — and, for an administrator, More…, which opens Settings on the Agent sandbox page, where
@@ -24,17 +25,21 @@
  * (see approval-mode.ts): an organization's Session is not offered an `always-ask` preset unless
  * it is the current one.
  *
+ * A level that is still being read, or could not be, is said as that: a plain shield, dimmed while
+ * it is on its way, with a question mark once reading it failed, when pressing it reads it again.
+ *
  * Popup direction depends on context: the draft card has room below and opens downward; the
  * chat input docked at the bottom of the screen opens upward.
  */
 import { useId, useState, type ComponentType } from "react";
 import {
-  EllipsisIcon,
   SettingsIcon,
   ShieldAlertIcon,
   ShieldCheckIcon,
   ShieldHalfIcon,
+  ShieldIcon,
   ShieldOffIcon,
+  ShieldQuestionIcon,
 } from "lucide-react";
 import type {
   ApprovalMode,
@@ -42,6 +47,7 @@ import type {
   SessionSandboxPreset,
 } from "@prismshadow/penguin-server/api";
 import {
+  Button,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -50,7 +56,7 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-  PromptInputButton,
+  PromptInputDetailsHint,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -93,9 +99,12 @@ const LEVEL_ICON: Record<PermissionLevel, ComponentType<{ className?: string }>>
   "read-only": ShieldCheckIcon,
   off: ShieldOffIcon,
 };
+// The warning hue alone is a yellow a light theme's card swallows (1.7:1 in Frost); towards the ink
+// until it is 3:1 in every pack, as a mark has to be.
+const WARNING_INK = "text-[color-mix(in_oklab,var(--warning)_60%,var(--foreground))]";
 const LEVEL_INK: Record<PermissionLevel, string> = {
-  all: "text-warning",
-  partial: "text-warning",
+  all: WARNING_INK,
+  partial: WARNING_INK,
   "read-only": "text-success",
   off: "text-muted-foreground",
 };
@@ -170,6 +179,7 @@ export function PermissionSelect({
   disabled,
   direction = "up",
   machineId,
+  onReadAgain,
 }: {
   /**
    * Null while it is not known yet — a draft whose server has not answered: the button draws no
@@ -189,6 +199,8 @@ export function PermissionSelect({
   direction?: "up" | "down";
   /** The machine whose Sandbox settings More… opens (null = this server). */
   machineId: string | null;
+  /** Reads the level again: given once reading it failed, while `approvalMode` is null. */
+  onReadAgain?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [tipOpen, setTipOpen] = useState(false);
@@ -265,7 +277,9 @@ export function PermissionSelect({
   const switchOff = sandboxSwitchOff(sandbox);
   const levelName =
     approvalMode === null
-      ? "…"
+      ? onReadAgain !== undefined
+        ? P.unread
+        : P.reading
       : switchOff
         ? (S.chat.approvalModeNames[approvalMode] ?? approvalMode)
         : current !== null
@@ -301,6 +315,7 @@ export function PermissionSelect({
     if (saved instanceof Promise) void saved.finally(() => setPending(null));
     else setPending(null);
   };
+  const reading = level === null && onReadAgain === undefined;
   const inert = disabled || level === null;
   const trigger = `${P.label}: ${levelName}`;
   return (
@@ -310,6 +325,7 @@ export function PermissionSelect({
         onOpenChange={(next) => {
           // Blocks a second pick while one saves, and stays shut while the level is unknown —
           // without dimming the button, which read as a flicker.
+          if (next && level === null) onReadAgain?.();
           if (next && inert) return;
           setOpen(next);
         }}
@@ -319,15 +335,15 @@ export function PermissionSelect({
             render={
               <DropdownMenuTrigger
                 render={
-                  <PromptInputButton
+                  <Button
+                    type="button"
+                    variant="ghost"
                     aria-label={trigger}
-                    // A quiet icon button, as skills beside it: the level is its shield (shape
-                    // and tone), its name the tooltip and the accessible name.
-                    size="icon-sm"
                     // What the level holds, for a screen reader without the hover tip.
                     {...(summary !== null ? { "aria-description": summary } : {})}
                     {...(readOnlyHint !== null ? { "aria-describedby": triggerHintId } : {})}
-                    aria-disabled={inert || undefined}
+                    aria-disabled={disabled || reading || undefined}
+                    aria-busy={reading || undefined}
                     {...(level !== null ? { "data-level": level } : {})}
                   />
                 }
@@ -335,19 +351,23 @@ export function PermissionSelect({
             }
           >
             {/* A new level swaps the icon at once: a pick is frequent and often from the
-                keyboard, and the name beside it already says what changed. Unknown, the button
-                holds the thinking picker's "…", in no level's tone. */}
-            {level === null ? (
-              <EllipsisIcon className="text-muted-foreground" />
+                keyboard, and the name beside it already says what changed. Unknown, the shield is
+                in no level's tone. */}
+            {reading ? (
+              <ShieldIcon className="text-muted-foreground opacity-50" />
+            ) : level === null ? (
+              <ShieldQuestionIcon className="text-foreground" />
             ) : (
               <LevelIcon level={level} />
             )}
+            <span data-leave="3" className="max-w-40 truncate">
+              {levelName}
+            </span>
           </TooltipTrigger>
-          <TooltipContent className="whitespace-pre-line">
-            {[`${P.label}${locale === "en" ? ": " : "："}${levelName}`, summary, readOnlyHint]
-              .filter((line) => line !== null)
-              .join("\n")}
-          </TooltipContent>
+          <PromptInputDetailsHint>
+            <span className="shrink-0">{`${P.label}${locale === "en" ? ": " : "："}${levelName}`}</span>
+            {readOnlyHint !== null && <span className="text-background/70">{readOnlyHint}</span>}
+          </PromptInputDetailsHint>
         </Tooltip>
         {/* A row's name does not widen the panel past its widest row; the floor keeps the
             longest built-in row whole in Chinese: its shield, the Workspace Write name, an

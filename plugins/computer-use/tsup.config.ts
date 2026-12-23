@@ -1,10 +1,12 @@
 import { defineConfig } from "tsup";
+import { declarations } from "../../scripts/declarations.mjs";
 
 export default defineConfig({
   entry: ["src/index.ts"],
   format: ["esm"],
   target: "node24",
-  dts: true,
-  clean: true,
+  ...declarations({ ships: true }),
   sourcemap: true,
+  // Which files the bundle read, for the packs kept of it (scripts/lib/plugin-packs.mjs).
+  metafile: true,
 });

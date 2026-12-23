@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 /**
  * Unit tests for file-preview click prefetch (`files-prefetch.ts`) and dock initial width
- * estimation (`estimateDockFilesWidth` + `useMeasuredWidth`).
+ * estimation (`estimateDockFilesWidth` + `useElementWidth`).
  */
-import { act, createElement as h, useRef } from "react";
+import { Profiler, act, createElement as h, useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearFilesPrefetchForTest,
@@ -11,7 +11,8 @@ import {
   takePrefetchedDir,
   takePrefetchedTextPreview,
 } from "@prismshadow/penguin-library-workspace/web/files/files-prefetch";
-import { useMeasuredWidth } from "@prismshadow/penguin-library-workspace/web/files/frame";
+import { useElementWidth } from "@prismshadow/penguin-library-workspace/web/files/frame";
+import { useLiveSize } from "@prismshadow/penguin-ui";
 import {
   dockBodyWidthFor,
   dockWidthFor,
@@ -190,7 +191,7 @@ describe("files-prefetch", () => {
   });
 });
 
-describe("S8: dockBodyWidthFor & useMeasuredWidth", () => {
+describe("S8: dockBodyWidthFor & useElementWidth", () => {
   it("computes right, bottom, fullscreen, dragged-width, and sidebar-rail widths from the same dockWidthFor logic", () => {
     Object.defineProperty(window, "innerWidth", { value: 1280, configurable: true });
     resetPanelWidth();
@@ -298,7 +299,7 @@ describe("S8: dockBodyWidthFor & useMeasuredWidth", () => {
     let latestWidth = -1;
     function Probe({ initial }: { initial: number }) {
       const ref = useRef<HTMLDivElement>(null);
-      latestWidth = useMeasuredWidth(ref, initial);
+      latestWidth = useLiveSize(useElementWidth(ref, initial), (px) => px ?? 0);
       renders += 1;
       return h("div", { ref });
     }
@@ -332,7 +333,7 @@ describe("S8: dockBodyWidthFor & useMeasuredWidth", () => {
     let latestWidth = -1;
     function Probe({ initial }: { initial: number }) {
       const ref = useRef<HTMLDivElement>(null);
-      latestWidth = useMeasuredWidth(ref, initial);
+      latestWidth = useLiveSize(useElementWidth(ref, initial), (px) => px ?? 0);
       return h("div", { ref, "data-w": String(latestWidth) });
     }
 
@@ -348,6 +349,99 @@ describe("S8: dockBodyWidthFor & useMeasuredWidth", () => {
       );
     }
     expect(document.querySelector("[data-w]")?.getAttribute("data-w")).toBe("680");
+  });
+});
+
+describe("a drag of the panel's edge", () => {
+  it("renders nothing in the file browser until the panel goes to one column", async () => {
+    setNativeBrowserForTest(true);
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    const observed = new Map<Element, Set<ResizeObserverCallback>>();
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private readonly cb: ResizeObserverCallback) {}
+        observe(el: Element) {
+          observed.set(el, (observed.get(el) ?? new Set()).add(this.cb));
+        }
+        unobserve(el: Element) {
+          observed.get(el)?.delete(this.cb);
+        }
+        disconnect() {
+          for (const callbacks of observed.values()) callbacks.delete(this.cb);
+        }
+      },
+    );
+    const SESSION = "s-drag";
+    stubFetch(async ({ method, path, query }) => {
+      if (path === "/api/me") return json(ADMIN_ME);
+      if (path === "/api/me/prefs") return json({ prefs: {} });
+      if (path === `/api/sessions/${SESSION}/files` && method === "GET") {
+        const dir = query.get("path") ?? "";
+        return json({
+          path: dir,
+          entries:
+            dir === ""
+              ? [{ name: "guide.md", kind: "file", sizeBytes: 9, mtime: "2026-12-22T00:00:00Z" }]
+              : [],
+        });
+      }
+      if (path === `/api/sessions/${SESSION}/files/content` && method === "GET") {
+        return new Response("# Guide\n\n## Install\n\nOne paragraph.\n", {
+          headers: { "content-type": "text/plain", etag: '"1"' },
+        });
+      }
+      return apiError(404, "not_found");
+    });
+
+    let commits = 0;
+    await mount(
+      h(
+        AuthProvider,
+        null,
+        h(
+          SignedIn,
+          null,
+          h(
+            Profiler,
+            { id: "files", onRender: () => (commits += 1) },
+            h(WorkspaceBrowser, { scope: { kind: "session", sessionId: SESSION }, active: true }),
+          ),
+        ),
+      ),
+    );
+    await waitFor(() => document.querySelector('[data-tree-path="guide.md"]') !== null);
+    await act(async () => {
+      document.querySelector<HTMLElement>('[data-tree-path="guide.md"]')!.click();
+    });
+    const reader = '[data-slot="document-reader-body"]';
+    await waitFor(() => document.querySelector(reader)?.textContent?.includes("Install") === true);
+
+    /** One frame of the drag: the browser and everything it holds is told its new width. */
+    const drag = (px: number) =>
+      act(async () => {
+        for (const [el, callbacks] of observed) {
+          if (!el.isConnected) continue;
+          const wide = el.querySelector(reader) !== null && el.querySelector("[data-tree-path]") !== null;
+          const entry = {
+            target: el,
+            borderBoxSize: [{ inlineSize: wide ? px : px - 250, blockSize: 800 }],
+            contentRect: { width: wide ? px : px - 250, height: 800 },
+          } as unknown as ResizeObserverEntry;
+          for (const cb of [...callbacks]) cb([entry], {} as ResizeObserver);
+        }
+      });
+    await drag(700);
+    commits = 0;
+    for (let px = 699; px >= 640; px -= 1) await drag(px);
+    expect(commits).toBe(0);
+    // The same call does reach the browser: under 480 px it has one column.
+    await drag(470);
+    expect(commits).toBeGreaterThan(0);
   });
 });
 
@@ -466,7 +560,7 @@ describe("N6: DockFrame drops @starting-style entrance class after first transit
         h(DockFrame, {
           position: "right",
           open: true,
-          size: 400,
+          size: "400px",
           contentSize: 400,
           animate: true,
           animateEntrance: true,

@@ -2,11 +2,11 @@
 
 import { XIcon } from "lucide-react"
 import * as React from "react"
-import { hasNativeRO } from "../lib/env"
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
 import { useAncestorFlag } from "../lib/dom-flag"
 import { useIndicator } from "../lib/indicator"
 import { holdClip, panelFadeThrough, timingOf, useLeavePlace } from "../lib/presence"
+import { useResizeHandle } from "../lib/resize-handle"
 import { useScrollFade } from "../lib/scroll"
 import { textOf, useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -21,7 +21,14 @@ import { useKitStrings } from "./kit-provider"
  * Closed, the dock stays mounted at size 0 and inert, so a terminal's scrollback or an editor's
  * draft survives a close. Its tab panels stay mounted too. While it opens and closes, the inside is
  * laid out at the dock's full size and uncovered, so nothing in it reflows mid-motion. The reader
- * sizes it with a `DockResizeHandle`; the size lives in `--dock-size` on the root.
+ * sizes it with a `DockResizeHandle`; the size lives in `--dock-size` on the root. What the dock
+ * holds does not inherit it, so a drag restyles the dock's box and not its content.
+ *
+ * A dock that gives way as its parent shrinks also takes `--dock-box`: the size of its box as a
+ * share of the parent, such as `min(640px, calc(100% - 486px))`. The box then follows the window in
+ * the same layout, and its motion is left to opening, closing and a size chosen on purpose.
+ * `--dock-size` stays the size in px the inside is laid out at; writing a size that follows the
+ * window there alone would start the motion again on every step.
  *
  * In a window narrower than 38rem a right dock lies over the main column instead of beside it, the
  * way the sidebar becomes a sheet on a phone: beside it, the main column would have no room. It
@@ -383,8 +390,9 @@ function DockContent({ className, keepMounted = true, style, ref, ...props }: Ta
       ref={composedRef}
       data-slot="dock-content"
       keepMounted={keepMounted}
+      // A layer of its own: a page's sticky bar must not lie over the edge one drags.
       className={cn(
-        "pk-dock-content min-h-0 flex-1 overflow-auto outline-none data-hidden:hidden",
+        "pk-dock-content isolate min-h-0 flex-1 overflow-auto outline-none data-hidden:hidden",
         panelFadeThrough,
         className
       )}
@@ -454,43 +462,21 @@ function DockResizeHandle({
   const t = useKitStrings()
   const { side, open } = useDock()
   const ref = React.useRef<HTMLDivElement>(null)
-  const [size, setSize] = React.useState<number | null>(null)
   const dock = () => ref.current?.closest<HTMLElement>('[data-slot="dock"]') ?? null
-  // The inner part is laid out at the open size from the first frame; the dock's own box may still
-  // be growing (just reopened), and reading it then would size the dock to the box in flight.
-  const measure = () => {
-    const box = dock()?.querySelector('[data-slot="dock-inner"]')?.getBoundingClientRect()
-    return box ? Math.round(side === "bottom" ? box.height : box.width) : min
-  }
-  const bound = (px: number) => {
-    const limit = (side === "bottom" ? window.innerHeight : window.innerWidth) * 0.7
-    return Math.round(Math.min(Math.min(max, limit), Math.max(min, px)))
-  }
-  const apply = (px: number) => {
-    dock()?.style.setProperty("--dock-size", `${px}px`)
-    setSize(px)
-    onValueChange?.(px)
-    return px
-  }
-  React.useLayoutEffect(() => {
-    if (!open) return
-    const root = dock()
-    const raw = root?.style.getPropertyValue("--dock-size").trim()
-    if (raw && raw.endsWith("px")) {
-      const parsed = Math.round(parseFloat(raw))
-      if (Number.isFinite(parsed) && parsed > 0) {
-        setSize(parsed)
-        return
-      }
-    }
-    if (!hasNativeRO()) {
-      setSize(measure())
-      return
-    }
-    const raf = requestAnimationFrame(() => setSize(measure()))
-    return () => cancelAnimationFrame(raf)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
+  const { size, apply, drag } = useResizeHandle({
+    ref,
+    shown: open,
+    root: '[data-slot="dock"]',
+    property: "--dock-size",
+    // Laid out at the open size from the first frame; the dock's own box may still be growing.
+    settled: '[data-slot="dock-inner"]',
+    axis: side === "bottom" ? "height" : "width",
+    bound: (px) => {
+      const limit = (side === "bottom" ? window.innerHeight : window.innerWidth) * 0.7
+      return Math.round(Math.min(Math.min(max, limit), Math.max(min, px)))
+    },
+    change: (px, done) => (done ? onValueCommitted : onValueChange)?.(px),
+  })
 
   if (!open) return null
   return (
@@ -510,33 +496,15 @@ function DockResizeHandle({
       )}
       onPointerDown={(event) => {
         onPointerDown?.(event)
-        const root = dock()
-        if (event.defaultPrevented || event.button !== 0 || !root) return
-        event.preventDefault()
-        const handle = event.currentTarget
-        handle.setPointerCapture(event.pointerId)
-        root.setAttribute("data-resizing", "")
-        const box = root.getBoundingClientRect()
-        const start = side === "bottom" ? box.height : box.width
-        let last = start
-        const move = (e: PointerEvent) => {
-          last = apply(bound(side === "bottom" ? box.bottom - e.clientY : box.right - e.clientX))
-        }
-        const up = () => {
-          root.removeAttribute("data-resizing")
-          handle.removeEventListener("pointermove", move)
-          handle.removeEventListener("pointerup", up)
-          handle.removeEventListener("pointercancel", up)
-          if (last !== start) onValueCommitted?.(last)
-        }
-        handle.addEventListener("pointermove", move)
-        handle.addEventListener("pointerup", up)
-        handle.addEventListener("pointercancel", up)
+        const box = dock()?.getBoundingClientRect()
+        if (event.defaultPrevented || event.button !== 0 || !box) return
+        if (side === "bottom") drag(event, box.height, (pointer) => box.bottom - pointer.clientY)
+        else drag(event, box.width, (pointer) => box.right - pointer.clientX)
       }}
       onKeyDown={(event) => {
         onKeyDown?.(event)
         if (event.defaultPrevented) return
-        const current = size ?? measure()
+        const current = size ?? min
         const grow = side === "bottom" ? "ArrowUp" : "ArrowLeft"
         const shrink = side === "bottom" ? "ArrowDown" : "ArrowRight"
         const next =
@@ -551,7 +519,7 @@ function DockResizeHandle({
                   : null
         if (next === null) return
         event.preventDefault()
-        const committed = apply(bound(next))
+        const committed = apply(next)
         onValueCommitted?.(committed)
       }}
       {...props}

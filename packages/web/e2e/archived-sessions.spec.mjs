@@ -1,6 +1,6 @@
 /**
- * Archived chats: the sidebar lists the user's active conversations only, and the Settings
- * dialog's archive page lists the rest — the conversations archived by hand, and the Sessions a
+ * Archived chats: the sidebar lists the user's active conversations only, and Settings' Archived
+ * chats page lists the rest — the conversations archived by hand, and the Sessions a
  * program opened (`penguin run`, here) that nobody kept.
  *
  * Seeded through the API: eleven older `penguin run` Sessions ("Backfill 01" to "Backfill 11"),
@@ -12,13 +12,13 @@
  * - The archive page lists the archived conversations and the program's Sessions, each program's
  *   with a CLI pill and each conversation with a User pill; the search and the source filter
  *   narrow the list.
- * - A row's box shows while the row is hovered, and only then: one ticked and unticked again does
- *   not stay painted beside the hovered row's.
- * - Unarchiving a program's Session from its row puts it in the sidebar, wearing its CLI glyph.
+ * - Every row's box shows at all times, and a group's head stands on the page's own colour, with
+ *   no band of another shade, light and dark.
+ * - Unarchiving a program's Session from its row puts it in the sidebar.
  * - Select all chooses the whole group, its second page included; unticking one row keeps the
  *   rest; Deselect all clears it.
  * - Choosing two rows and deleting them asks first, then removes them for good.
- * - A group of more than ten shows ten a page with a pager, in reach on a phone's bottom sheet
+ * - A group of more than ten shows ten a page with a pager, in reach on a phone
  *   too: rows chosen on either page stay chosen across pages, and once the last page's rows are
  *   gone the group steps back to the page before, its pager gone with the second page.
  * - An archived Session's URL shows its stub — title, time, source — and unarchiving there loads
@@ -108,8 +108,9 @@ test("archived chats live on the Settings page, and an archived URL shows its st
     page.getByText("这个对话已归档。取消归档后可以查看内容，它会回到左侧列表。"),
   ).toHaveCount(0);
 
-  // Settings › 已归档对话, from the sidebar foot's archive button.
-  await sidebar.getByRole("button", { name: "已归档对话", exact: true }).click();
+  // Settings › 已归档对话, from the account menu at the sidebar's foot.
+  await sidebar.locator('[data-sidebar="footer"] button[aria-haspopup="menu"]').click();
+  await page.getByRole("menuitem", { name: "已归档对话", exact: true }).click();
   await expect(page).toHaveURL(/\/settings\/conversations\/archived/);
   const dialog = page.locator('[data-slot="sidebar-inset"]');
   for (const title of [
@@ -134,26 +135,52 @@ test("archived chats live on the Settings page, and an archived URL shows its st
       .getByText("用户", { exact: true }),
   ).toBeVisible();
 
-  // A row's box shows while its row is hovered, and only then — not after it was ticked and
-  // unticked, beside the next hovered row's.
-  const paintedBoxes = () =>
+  // Every row's box shows, hovered or not.
+  const hiddenBoxes = () =>
     dialog.evaluate(
       (root) =>
         [...root.querySelectorAll('input[type="checkbox"]')].filter((box) => {
           for (let el = box; el && el !== root; el = el.parentElement) {
-            if (Number(getComputedStyle(el).opacity) < 0.5) return false;
+            if (Number(getComputedStyle(el).opacity) < 0.5) return true;
           }
-          return true;
+          return false;
         }).length,
     );
-  const nightlyBox = dialog.getByRole("checkbox", { name: "选择「Nightly batch」" });
-  await dialog.locator('[data-slot="item"]', { hasText: "Nightly batch" }).hover();
-  await nightlyBox.check();
-  await nightlyBox.uncheck();
-  await dialog.locator('[data-slot="item"]', { hasText: "Weekly digest" }).hover();
-  await expect.poll(paintedBoxes).toBe(1);
   await page.mouse.move(0, 0);
-  await expect.poll(paintedBoxes).toBe(0);
+  await expect.poll(hiddenBoxes).toBe(0);
+
+  // A group's head, solid so the rows pass under it, is the colour of the page beside it (a
+  // channel may round one step apart).
+  const head = dialog.locator('[data-slot="archived-group-head"]').first();
+  const colourAt = async (x, y) => {
+    const shot = await page.screenshot({ clip: { x, y, width: 1, height: 1 } });
+    return page.evaluate(async (data) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      const context = document.createElement("canvas").getContext("2d");
+      context.drawImage(image, 0, 0);
+      return [...context.getImageData(0, 0, 1, 1).data];
+    }, shot.toString("base64"));
+  };
+  for (const colorScheme of ["light", "dark"]) {
+    await page.emulateMedia({ colorScheme });
+    const box = await head.boundingBox();
+    const y = Math.round(box.y + box.height / 2);
+    await expect
+      .poll(
+        async () => {
+          const [on, beside] = [
+            await colourAt(Math.ceil(box.x) + 1, y),
+            await colourAt(Math.floor(box.x) - 8, y),
+          ];
+          return Math.max(...on.map((channel, i) => Math.abs(channel - beside[i])));
+        },
+        { message: `how far the head's colour is from the page's, ${colorScheme}` },
+      )
+      .toBeLessThanOrEqual(1);
+  }
+  await page.emulateMedia({ colorScheme: "light" });
 
   // The search narrows by title; the source filter by who opened it.
   const search = dialog.getByPlaceholder("搜索已归档对话");
@@ -161,19 +188,18 @@ test("archived chats live on the Settings page, and an archived URL shows its st
   await expect(dialog.getByText("Nightly batch", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Index rebuild", { exact: true })).toHaveCount(0);
   await search.fill("");
-  await dialog.getByRole("button", { name: "来源" }).click();
+  await dialog.getByRole("combobox", { name: "来源" }).click();
   await page.getByRole("option", { name: "用户" }).click();
   await expect(dialog.getByText("Quarterly report", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Nightly batch", { exact: true })).toHaveCount(0);
-  await dialog.getByRole("button", { name: "来源" }).click();
+  await dialog.getByRole("combobox", { name: "来源" }).click();
   await page.getByRole("option", { name: "全部来源" }).click();
   await expect(dialog.getByText("Nightly batch", { exact: true })).toBeVisible();
 
-  // Unarchive one of the program's Sessions: it joins the sidebar, with its CLI mark.
+  // Unarchive one of the program's Sessions: it joins the app's sidebar (seen at the end).
   const rebuild = dialog.locator('[data-slot="item"]', { hasText: "Index rebuild" });
   await rebuild.getByRole("button", { name: "取消归档" }).click();
   await expect(dialog.getByText("Index rebuild", { exact: true })).toHaveCount(0);
-  await expect(sidebar.getByText("Index rebuild")).toBeVisible();
 
   // Select all chooses the whole group, the page not shown included; unticking one keeps the
   // rest; Deselect all clears it.
@@ -192,7 +218,7 @@ test("archived chats live on the Settings page, and an archived URL shows its st
   await dialog.getByRole("checkbox", { name: "选择「Nightly batch」" }).check({ force: true });
   await expect(dialog.getByText("已选 2 项")).toBeVisible();
   await dialog.getByRole("button", { name: "删除", exact: true }).click();
-  const confirm = page.getByRole("dialog").filter({ hasText: "确定删除这 2 个对话" });
+  const confirm = page.getByRole("alertdialog").filter({ hasText: "确定删除这 2 个对话" });
   await expect(confirm).toBeVisible();
   await confirm.getByRole("button", { name: "删除", exact: true }).click();
   await expect(dialog.getByText("Quarterly report", { exact: true })).toHaveCount(0);
@@ -204,22 +230,23 @@ test("archived chats live on the Settings page, and an archived URL shows its st
   await expect(rowBoxes).toHaveCount(10);
   const next = dialog.getByRole("button", { name: "下一页", exact: true });
   const back = dialog.getByRole("button", { name: "上一页", exact: true });
-  await expect(dialog.getByText("1/2", { exact: true })).toBeVisible();
+  const pageField = dialog.locator('[data-slot="pagination"]').getByRole("textbox");
+  await expect(pageField).toHaveValue("1");
   await expect(back).toBeDisabled();
   await expect(dialog.getByText("Backfill 03", { exact: true })).toHaveCount(0);
   await next.click();
-  await expect(dialog.getByText("2/2", { exact: true })).toBeVisible();
+  await expect(pageField).toHaveValue("2");
   for (const title of ["Backfill 03", "Backfill 02", "Backfill 01"]) {
     await expect(dialog.getByText(title, { exact: true })).toBeVisible();
   }
   await expect(dialog.getByText("Weekly digest", { exact: true })).toHaveCount(0);
   await expect(next).toBeDisabled();
-  // On a phone the dialog is a bottom sheet: the pager under ten rows is still in reach.
+  // On a phone the pager under ten rows is still in reach.
   await page.setViewportSize({ width: 390, height: 844 });
   await back.click();
-  await expect(dialog.getByText("1/2", { exact: true })).toBeVisible();
+  await expect(pageField).toHaveValue("1");
   await next.click();
-  await expect(dialog.getByText("2/2", { exact: true })).toBeVisible();
+  await expect(pageField).toHaveValue("2");
   await page.setViewportSize({ width: 1280, height: 720 });
 
   // A row chosen on each page: both stay chosen whichever page shows.
@@ -233,7 +260,7 @@ test("archived chats live on the Settings page, and an archived URL shows its st
   await dialog.getByRole("button", { name: "取消归档", exact: true }).first().click();
   await expect(dialog.getByText(/^已选 \d+ 项$/)).toHaveCount(0);
   await expect(dialog.getByText("Backfill 02", { exact: true })).toHaveCount(0);
-  await expect(dialog.getByText("2/2", { exact: true })).toBeVisible();
+  await expect(pageField).toHaveValue("2");
   await expect(rowBoxes).toHaveCount(1);
 
   // Its last row deleted, the second page is gone: back on the first, with no pager.
@@ -241,7 +268,7 @@ test("archived chats live on the Settings page, and an archived URL shows its st
     .locator('[data-slot="item"]', { hasText: "Backfill 01" })
     .getByRole("button", { name: /^删除/ })
     .click();
-  const confirmOne = page.getByRole("dialog").filter({ hasText: "确定删除「Backfill 01」" });
+  const confirmOne = page.getByRole("alertdialog").filter({ hasText: "确定删除「Backfill 01」" });
   await confirmOne.getByRole("button", { name: "删除", exact: true }).click();
   await expect(dialog.getByText("Weekly digest", { exact: true })).toBeVisible();
   await expect(rowBoxes).toHaveCount(10);
@@ -250,7 +277,7 @@ test("archived chats live on the Settings page, and an archived URL shows its st
 
   // An archived Session's URL: the stub, then the conversation once unarchived.
   await page.goto(`${BASE}/chat/${digest}`);
-  await expect(page.getByRole("heading", { name: "Weekly digest", level: 2 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Weekly digest", level: 1 })).toBeVisible();
   await expect(
     page.getByText("这个对话已归档。取消归档后可以查看内容，它会回到左侧列表。"),
   ).toBeVisible();
@@ -258,4 +285,5 @@ test("archived chats live on the Settings page, and an archived URL shows its st
   await page.getByRole("button", { name: "取消归档" }).click();
   await expect(page.getByPlaceholder(/输入消息/)).toBeVisible();
   await expect(sidebar.getByText("Weekly digest")).toBeVisible();
+  await expect(sidebar.getByText("Index rebuild")).toBeVisible();
 });

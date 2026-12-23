@@ -18,7 +18,7 @@ The CLI and the server load a `.env` file from the working directory on startup.
 | `PENGUIN_WEB_DB` | Server SQLite database path | `<root>/web.db` |
 | `PENGUIN_WEB_DIST` | Front-end static assets directory | The server package's bundled `web-dist` (in a source checkout, `packages/web/dist`) |
 | `PENGUIN_PREVIEW_ORIGIN` | Origin that serves Workspace HTML previews, e.g. `https://preview.example.com` | Unset: the loopback counterpart is derived per request |
-| `PENGUIN_GO_ORIGIN` | Trusted origin for Penguin Go key authorization and account balance queries | `https://go.penguin.ooo` |
+| `PENGUIN_GO_ORIGIN` | Trusted origin for Penguin Go key authorization, and for the account balance of a group whose base URL is on it | `https://go.penguin.ooo` |
 | `MODELSCOPE_BRIDGE_URL` | Address of the authorization bridge the server-side ModelScope key authorization calls | `https://go.penguin.ooo/modelscope` |
 | `PENGUIN_TRUST_PROXY` | `1` trusts the `x-forwarded-proto` and `x-forwarded-host` headers | Unset: both are ignored. The desktop app's server sets it |
 | `PENGUIN_SEED_ADMIN_PASSWORD` | Fixed initial password for the seeded built-in admin (automated tests / e2e) | Unset: a random password is generated |
@@ -190,6 +190,8 @@ Edit this file with the CLI (`penguin config model …`) or on the Web App's Mod
 > [!WARNING]
 > Do not edit `.project_config.toml` by hand while the service is running. The model has no right to read or write it.
 
+When the file is not valid TOML, nothing in it applies: new Sessions, the model table and the Project's settings are refused with an error that names the file and the line. The Web App shows the same across the top of the page. Correct the line and choose **Retry**. A server that was started while the file was broken has skipped the Project's plugins; restart it to load them.
+
 ### Group connections
 
 `[providers.<id>]` holds one group's connection, keyed by provider id: a built-in group or one you created. A new Project's file holds one for every built-in group the catalog gives an endpoint or protocol: the gateways' base URL and protocol, Penguin Go's relay base URL, vLLM's protocol and its local base URL `http://127.0.0.1:8000/v1`. The first-party groups and custom get none. The Models page's group settings and connecting a group write it, and so does `penguin config model add --provider <group>` without `--model-id`. A user-created group's table is removed together with the group's last model.
@@ -213,13 +215,13 @@ The file is the only source of these values. The built-in catalog is a reference
 
 ### New chat defaults
 
-The `[default_chat]` block prefills new chats in the Web App. It is managed on the **Defaults** tab of **Project settings**. Every key is optional and independent, and an invalid value is dropped on load without affecting the other keys.
+The `[default_chat]` block prefills new chats in the Web App. It is managed on the **Defaults** tab of **Project settings**. Every key is optional and independent, and an invalid value is dropped on load without affecting the other keys. `approval_mode` is the exception: a value that is no mode, such as a misspelled one, reads as `always-ask`, never as no default. The **Defaults** tab then quotes the line as written, and the server log names the file and the value once.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `agent_id` | string | — | The agent preselected for a new chat; must name an existing agent |
 | `workspace` | string | A temporary Workspace | The prefilled Workspace directory |
-| `approval_mode` | string | `allow-all` | The prefilled approval mode: `allow-all`, `deny-all`, `read-only` or `always-ask` |
+| `approval_mode` | string | `allow-all` | The prefilled approval mode: `allow-all`, `deny-all`, `read-only` or `always-ask`. A new Session whose creator names no mode, `penguin run` and `penguin chat` included, starts with it too |
 | `thinking_level` | string | the default model's own default | New-chat thinking level (`none` / `low` / `medium` / `high` / `xhigh` / `max`): what a new agent is written with, and the fallback for an agent whose config sets no `model.thinking_level` |
 
 The default model is not part of this block: it stays the top-level `default_model`.
@@ -247,7 +249,7 @@ The Plugins page does not offer package-global Delete plugin, which would remove
 
 The `[command_policy]` block is the Project's guardrail for shell commands: a list of rules applied at the approval boundary itself. A rule either refuses a matching command (`deny`) or holds it until a person allows it (`ask`).
 
-The policy applies only while the block says `enabled = true`. A block without the key, or no block at all, is off. A new Project starts with the factory rules in place and the policy off.
+The policy applies only while the block says `enabled = true`. A block without the key, or no block at all, is off. What the file states in a way that cannot be read never loosens the policy: see [Values that cannot be read](#values-that-cannot-be-read). A new Project starts with the factory rules in place and the policy off.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -287,6 +289,21 @@ enabled = false
 ```
 
 Manage the policy on the **Security policy** tab of **Project settings** in the Web App, and turn on **Enable policy** there to put the rules into effect. Only the Project owner can edit it; members see the effective policy.
+
+### Values that cannot be read
+
+A value that is misspelled or of the wrong type takes the stricter reading. The **Security policy** tab says which one it is and what applies instead, the server log names the file and the value once, and the next save writes the policy shown on the tab.
+
+| In the file | What applies |
+| --- | --- |
+| An `enabled` that is neither `true` nor `false`, or a `command_policy` that is not a table | The policy is on |
+| A `rules` that is not a list | The factory set |
+| A rule without a `name` | The rule, named by its place in the list (`rule 2`) |
+| A rule's `enabled` that is not a boolean | The rule is on |
+| A rule's `action` other than `"deny"` or `"ask"` | `deny` |
+| A rule without a `pattern` | Nothing: there is no pattern to match, so the rule guards nothing |
+
+A misspelled key, such as `enabeld`, has no effect, because a newer version may know it. The tab and the server log name it, and the next save removes it. The same goes for a key of `[default_chat]`, which the **Defaults** tab names.
 
 ### Enforcement
 

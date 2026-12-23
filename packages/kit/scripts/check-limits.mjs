@@ -35,19 +35,28 @@ if (!declarations.includes("index.d.ts")) throw new Error("Missing public declar
 
 function budget(label, actual, limit) {
   console.log(`${label} = ${actual} bytes (limit ${limit})`);
-  if (actual > limit) process.exitCode = 1;
+  if (actual <= limit) return;
+  console.error(
+    `FAILED: ${label} is ${actual - limit} bytes over its limit. First look for what nobody uses any ` +
+      "more or what stands there twice; raise the limit only in a commit of its own that says where " +
+      "the bytes went.",
+  );
+  process.exitCode = 1;
 }
 budget(
   "Kit JS (gzip)",
   js.reduce((sum, f) => sum + size(f.contents), 0),
   256 * 1024,
 );
-// 73 KiB since the owner's December shell requests (settings v2, sidebar v2, the floating composer,
-// the destination grid): each landed under the old 72 KiB after its own measured trims, together
-// they need about 0.7 KiB more. Raise it again only with the same kind of accounting.
-budget("Kit CSS (gzip)", size(css), 73 * 1024);
+// 71 KiB: 71,694 bytes are in use, the new message box included, since the fallbacks no supported
+// browser reads, the second copies and the unused utilities went (75,331 before); about 1 KiB is
+// room.
+budget("Kit CSS (gzip)", size(css), 71 * 1024);
+// 328 KiB since the App Center's grid (+2.3 KB) and Settings (+0.4 KB) reached 328,005 bytes; the
+// message box (+1.9 KB), the context menus and the overlays (+2.0 KB each) are measured to follow.
+// No page loads the declarations: the type check does, and an agent that writes an app.
 budget(
   "Kit declarations",
   declarations.reduce((sum, f) => sum + readFileSync(join(declRoot, f)).length, 0),
-  320 * 1024,
+  328 * 1024,
 );

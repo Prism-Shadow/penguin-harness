@@ -37,11 +37,13 @@ import {
 } from "kubai-icons-react/line";
 import type { KubaiIconComponent } from "kubai-icons-react";
 import { DRAFT_SESSION_ID, prepareNewChatDraft } from "@prismshadow/penguin-library-session/web";
+import { ApiError } from "../../api/client";
 import * as api from "../../api/endpoints";
 import { PaletteDialog, type PalettePlacePicker } from "../../components/palette/palette-dialog";
 import { LineIcon } from "../../components/ui/group-list";
 import { agentSettingsPath } from "../../lib/agent-location";
 import { isConversationAgent } from "../../lib/builtin-agents";
+import { SEARCH_PAGE, conversationTotal, searchWord } from "../../lib/palette/conversation-search";
 import { BATCH_MAX, chunks, matchItems } from "../../lib/palette/palette-match";
 import {
   openPalette,
@@ -54,12 +56,20 @@ import {
   type PalettePlace,
   type PaletteQuery,
   type PaletteSource,
+  type PaletteSourceResult,
 } from "../../lib/palette/palette-types";
 import { usePaletteFetch } from "../../lib/palette/use-palette-fetch";
-import { markSoftwareCompositing } from "../../lib/palette/software-compositing";
+import { useOtherProjects } from "./other-projects";
 import { navKeysFor } from "../../lib/nav-pages";
 import { requestSettings } from "../../lib/settings-request";
-import { isSidebarRow, isTempWorkspace, workspaceLabel } from "../../lib/session-grouping";
+import {
+  compareActivityDesc,
+  isSidebarRow,
+  isTempWorkspace,
+  workspaceGroupKey,
+  workspaceGroupMachine,
+  workspaceLabel,
+} from "../../lib/session-grouping";
 import { machineForSession } from "../../lib/session-machines";
 import { hasCommandHandler, runCommand } from "../../lib/shortcuts/dispatcher";
 import { formatChord } from "../../lib/shortcuts/format";
@@ -84,6 +94,10 @@ import { useWebAppPages } from "../contributions";
 import { DestinationIcon } from "../sidebar/nav-icon";
 
 const glyph = (icon: KubaiIconComponent) => <LineIcon icon={icon} />;
+
+/** Whether a read failed by the server's fault. A refusal (a folder that is gone) is an answer. */
+const broke = (read: PromiseSettledResult<unknown>): boolean =>
+  read.status === "rejected" && !(read.reason instanceof ApiError && read.reason.status < 500);
 
 /** A row's chord, as the platform writes it; null while unbound or unreachable on this host. */
 function chordOf(id: CommandId): string | null {
@@ -161,109 +175,69 @@ function useShellActions(): ShellActions {
   }, [navigate, userId, projectId, setCurrentAgentId, setCurrentProjectId]);
 }
 
-// ---------------------------------------------------------------------------------------------
-// The other Projects
-
-interface OtherProject {
-  projectId: string;
-  name: string;
-  agents: AgentSummary[];
-}
-
-/** Each other Project's Agent list, read once a minute at most: the palette opens many times a day. */
-const otherAgents = new Map<string, { at: number; read: Promise<AgentSummary[]> }>();
-const OTHER_AGENTS_TTL_MS = 60_000;
-
-function readOtherAgents(projectId: string): Promise<AgentSummary[]> {
-  const held = otherAgents.get(projectId);
-  if (held !== undefined && Date.now() - held.at < OTHER_AGENTS_TTL_MS) return held.read;
-  const read = api
-    .listAgents(projectId, null)
-    .then((res) => res.agents.filter(isConversationAgent))
-    .catch(() => []);
-  otherAgents.set(projectId, { at: Date.now(), read });
-  return read;
-}
-
-/**
- * The Projects other than the current one that the place takes in, with their Agents on this
- * server; none while the place is the current Project or one machine (a machine is asked about
- * the current Project only). Read after the panel opens, beside the current Project's local rows.
- */
-function useOtherProjects(place: PalettePlace): readonly OtherProject[] {
-  const { projects, currentProject } = useProject();
-  const currentId = currentProject?.projectId ?? null;
-  const wanted = useMemo(
-    () =>
-      place.machine !== null && place.machine !== "all"
-        ? []
-        : projects.filter((p) => p.projectId !== currentId && inPlaceProject(place, p.projectId)),
-    [projects, currentId, place],
-  );
-  const key = wanted.map((p) => p.projectId).join("\n");
-  const [held, setHeld] = useState<{ key: string; list: OtherProject[] }>({ key: "", list: [] });
-  useEffect(() => {
-    if (key === "") return;
-    let live = true;
-    void Promise.all(
-      wanted.map(async (p) => ({
-        projectId: p.projectId,
-        name: projectDisplayName(p),
-        agents: await readOtherAgents(p.projectId),
-      })),
-    ).then((list) => {
-      if (live) setHeld({ key, list });
-    });
-    return () => {
-      live = false;
-    };
-  }, [key]);
-  return held.key === key ? held.list : NO_OTHERS;
-}
-const NO_OTHERS: readonly OtherProject[] = [];
-
 /** How many recent conversations each other Project's Agent offers while the field is empty. */
 const OTHER_RECENT_PER_AGENT = 3;
 
 // ---------------------------------------------------------------------------------------------
 // Conversations
 
-/** How many of the loaded conversations become rows: more than any tab draws. */
+/** How many of the loaded conversations become rows: more than any tab lists. */
 const LOCAL_ROWS = 60;
 
-/** What a conversation's detail is matched on: its Agent and its folder, as its row shows them. */
-function rowDetail(s: SessionInfo, agentName: (id: string) => string): string {
-  const agent = agentName(s.agentId);
-  return isTempWorkspace(s.workspace) ? agent : `${agent} ${workspaceLabel(s.workspace)}`;
+/** The one mark of each kind of row, drawn once: a row that keeps its mark skips drawing it. */
+const CONVERSATION_MARK = glyph(MessageSquareIcon);
+const FOLDER_MARK = glyph(FolderIcon);
+const FILE_MARK = glyph(FileTextIcon);
+
+/** A conversation as it is matched: the words its row will show. */
+interface NamedSession {
+  s: SessionInfo;
+  title: string;
+  detail: string;
 }
 
-/** How many conversations a server search asks each Agent for. */
-const SEARCH_PER_AGENT = 8;
-
-function sessionItem(
+function named(
   s: SessionInfo,
   agentName: (id: string) => string,
-  actions: ShellActions,
   projectName?: string,
-): PaletteItem {
+): NamedSession {
   const folder = isTempWorkspace(s.workspace) ? null : workspaceLabel(s.workspace);
   const where = [projectName, agentName(s.agentId), folder].filter((x): x is string => !!x);
-  return {
-    id: `session:${s.sessionId}`,
-    title: s.title ?? S.chat.defaultSessionTitle,
-    detail: where.join(" / "),
-    icon: glyph(MessageSquareIcon),
-    run: () => actions.openSession(s),
-  };
+  return { s, title: s.title ?? S.chat.defaultSessionTitle, detail: where.join(" / ") };
 }
 
-function useConversations(query: PaletteQuery, actions: ShellActions) {
-  const { sessions } = useSessions();
+const sessionItem = ({ s, title, detail }: NamedSession, actions: ShellActions): PaletteItem => ({
+  id: `session:${s.sessionId}`,
+  title,
+  detail,
+  icon: CONVERSATION_MARK,
+  run: () => actions.openSession(s),
+});
+
+/** What the server answered about conversations: rows, how many there are, and whether that is all. */
+interface FoundSessions {
+  sessions: SessionInfo[];
+  /** The totals of the lists asked for whole, by Project. */
+  totals: ReadonlyMap<string, number>;
+  /** A server's failure left some out. */
+  failed: boolean;
+  /** A page came back full, or did not come: there may be more. */
+  more: boolean;
+}
+
+/**
+ * The conversations. The loaded pages answer at once. The server joins with the rest: every
+ * Agent's finds once something is typed, and on the source's own tab the latest ones past the
+ * loaded pages; the other Projects in the place answer with their recent or matching ones.
+ */
+export function useConversations(query: PaletteQuery, actions: ShellActions): PaletteSourceResult {
+  const { sessions, loading, machineIds, workspaceCountsByAgent, activityWatermarkFor } =
+    useSessions();
   const { currentProject, agents } = useProject();
   const projectId = currentProject?.projectId ?? null;
-  const place = query.place;
+  const { place, text, ready } = query;
   const here = inPlaceProject(place, projectId);
-  const others = useOtherProjects(place);
+  const { others, pending: othersPending } = useOtherProjects(place, ready);
   const names = useMemo(() => {
     const map = new Map(agents.map((a) => [a.agentId, agentDisplayName(a)]));
     for (const p of others)
@@ -271,35 +245,66 @@ function useConversations(query: PaletteQuery, actions: ShellActions) {
     return map;
   }, [agents, others]);
   const agentName = useCallback((id: string) => names.get(id) ?? id.split("/").pop()!, [names]);
-  const rows = useMemo(
-    () =>
-      here
-        ? sessions.filter((s) => isSidebarRow(s) && inPlace(place, machineForSession(s.sessionId)))
-        : [],
-    [sessions, place, here],
-  );
-  const text = query.text;
   const conversationAgents = useMemo(
     () => agents.filter(isConversationAgent).map((a) => a.agentId),
     [agents],
   );
-  // The loaded pages answer at once; the server's title search finds the rest of this server's,
-  // and the other Projects in the place answer with their recent or matching conversations.
-  const asks: Array<{ projectId: string; agentIds: string[] }> = [
-    ...(here && projectId !== null && inPlace(place, null) && text !== ""
-      ? [{ projectId, agentIds: conversationAgents }]
-      : []),
-    // One typed letter asks this Project alone: every other Project waits for a second one.
-    ...(text.length === 1
-      ? []
-      : others.map((p) => ({ projectId: p.projectId, agentIds: p.agents.map((a) => a.agentId) }))),
-  ];
-  // One request a Project: every Agent's page in one batch, searched by title when there is text.
-  const fetched = usePaletteFetch(
+  const rows = useMemo(
+    () =>
+      here
+        ? sessions
+            .filter((s) => isSidebarRow(s) && inPlace(place, machineForSession(s.sessionId)))
+            .sort(compareActivityDesc)
+            .map((s) => named(s, agentName))
+        : [],
+    [sessions, place, here, agentName],
+  );
+  // The latest conversations of the loaded pages, as far as none can be missing between them.
+  const latest = useMemo(() => {
+    const mark = activityWatermarkFor(conversationAgents);
+    return rows.filter(({ s }) => mark === null || compareActivityDesc(s, mark) <= 0);
+  }, [rows, activityWatermarkFor, conversationAgents]);
+  /** Every conversation of this Project in the place, and whether each of the machines' is loaded. */
+  const { total, machinesWhole } = useMemo(() => {
+    const on = (m: string) => rows.filter(({ s }) => machineForSession(s.sessionId) === m).length;
+    const asked = machineIds.filter((m) => inPlace(place, m));
+    return {
+      total: here ? conversationTotal(workspaceCountsByAgent, place.machine) : 0,
+      machinesWhole:
+        !here || asked.every((m) => on(m) >= conversationTotal(workspaceCountsByAgent, m)),
+    };
+  }, [rows, workspaceCountsByAgent, place, here, machineIds]);
+
+  const recent = text === "";
+  const ownTab = query.tab === "conversations";
+  /** Rows asked for an Agent: with one over what is listed, a full page says there are more. */
+  const limit = recent && !ownTab ? OTHER_RECENT_PER_AGENT : SEARCH_PAGE + 1;
+  const asks: Array<{ projectId: string; name?: string; agentIds: string[] }> = !ready
+    ? []
+    : [
+        ...(here &&
+        projectId !== null &&
+        inPlace(place, null) &&
+        (!recent || (ownTab && latest.length < Math.min(SEARCH_PAGE, total)))
+          ? [{ projectId, agentIds: conversationAgents }]
+          : []),
+        // One typed letter asks this Project alone: every other Project waits for a second one.
+        ...(text.length === 1
+          ? []
+          : others.map((p) => ({
+              projectId: p.projectId,
+              name: p.name,
+              agentIds: p.agents.map((a) => a.agentId),
+            }))),
+      ];
+  // One request a Project: every Agent's page in one batch, searched by a word when there is text.
+  const fetched = usePaletteFetch<FoundSessions>(
     asks.length > 0
-      ? `${asks.map((a) => `${a.projectId}:${a.agentIds.join(",")}`).join("\n")}\n${text}`
+      ? `${asks.map((a) => `${a.projectId}:${a.agentIds.join(",")}`).join("\n")}\n${limit}\n${text}`
       : null,
     async (signal) => {
+      const totals = new Map<string, number>();
+      let more = false;
       const answers = await Promise.allSettled(
         // One request a Project, or one per BATCH_MAX Agents for a Project with more: the
         // server refuses a longer batch whole.
@@ -307,65 +312,133 @@ function useConversations(query: PaletteQuery, actions: ShellActions) {
           chunks(ask.agentIds, BATCH_MAX).map(async (agentIds) => {
             const res = await api.batchSessions(
               ask.projectId,
-              agentIds.map((agentId) => ({
-                agentId,
-                limit: text === "" ? OTHER_RECENT_PER_AGENT : SEARCH_PER_AGENT,
-                order: "activity",
-                category: "active",
-                ...(text !== "" ? { search: text } : {}),
-              })),
+              agentIds.map((agentId) => {
+                const own = agentName(
+                  ask.name === undefined ? agentId : `${ask.projectId}/${agentId}`,
+                );
+                const word = searchWord(text, `${ask.name ?? ""} ${own}`);
+                return {
+                  agentId,
+                  limit,
+                  order: "activity" as const,
+                  category: "active" as const,
+                  ...(recent ? { withCounts: true } : {}),
+                  ...(word !== undefined ? { search: word } : {}),
+                };
+              }),
               null,
               signal,
             );
+            for (const r of res.results) {
+              if (!r.ok) {
+                // An Agent another machine holds: its conversations are the loaded pages'.
+                if (r.reason === "error") more = true;
+                continue;
+              }
+              if (recent)
+                totals.set(
+                  ask.projectId,
+                  (totals.get(ask.projectId) ?? 0) + (r.counts?.active ?? r.sessions.length),
+                );
+              else if (r.sessions.length >= limit) more = true;
+            }
             return res.results.flatMap((r) => (r.ok ? r.sessions : []));
           }),
         ),
       );
-      return answers.flatMap((a) => (a.status === "fulfilled" ? a.value : []));
+      return {
+        sessions: answers.flatMap((a) => (a.status === "fulfilled" ? a.value : [])),
+        totals,
+        more: more || answers.some((a) => a.status === "rejected"),
+        failed: answers.some(broke),
+      };
     },
   );
   /** The Projects this answer may speak for: a row of any other (an older answer's) is dropped. */
   const askedKey = asks.map((a) => a.projectId).join("\n");
+  const allAsked = text.length !== 1 || others.length === 0;
+  const { retry } = fetched;
+  const failed = fetched.failed || (fetched.current && fetched.data?.failed === true);
   return useMemo(() => {
     const asked = new Set(askedKey.split("\n"));
-    // Only the rows the panel can show become items: matched on their bare title and detail
-    // first, so a Project of hundreds of conversations builds a few dozen rows, not all of them.
-    const local = matchItems(
-      rows.map((s) => ({
-        s,
-        title: s.title ?? S.chat.defaultSessionTitle,
-        detail: rowDetail(s, agentName),
-      })),
-      text,
-    )
-      .slice(0, LOCAL_ROWS)
-      .map(({ s }) => sessionItem(s, agentName, actions));
-    const seen = new Set(local.map((item) => item.id));
+    const local = recent ? latest : matchItems(rows, text);
+    const seen = new Set(local.map(({ s }) => s.sessionId));
     const projectNames = new Map(others.map((p) => [p.projectId, p.name]));
     // Server rows join after the loaded ones, so the rows on screen keep their places.
-    const more = (fetched.data ?? [])
+    const joined = (fetched.data?.sessions ?? [])
       .filter(
         (s) =>
           isSidebarRow(s) &&
           asked.has(s.projectId) &&
           inPlaceProject(place, s.projectId) &&
-          !seen.has(`session:${s.sessionId}`),
+          !seen.has(s.sessionId),
       )
-      .sort((a, b) => (b.lastActiveAt ?? "").localeCompare(a.lastActiveAt ?? ""))
+      .sort(compareActivityDesc)
       .map((s) => {
         const other = projectNames.get(s.projectId);
-        return sessionItem(
+        return named(
           s,
           other === undefined ? agentName : (id) => agentName(`${s.projectId}/${id}`),
-          actions,
           other,
         );
       });
+    const more = matchItems(joined, text);
+    // Right after the app starts its own list is still on its way: an empty one says nothing yet.
+    // Another Project is asked once its Agents are known, and not for one letter.
+    const ownWaits = here && loading;
+    const waiting = fetched.pending || ownWaits || (othersPending && text.length !== 1);
+    // Only the rows the panel can list become items: a Project of hundreds builds a few dozen.
+    // With nothing typed this Project's come first, and what is lit keeps its place: none of
+    // another Project's before them, though its answer may be the earlier one.
+    const items =
+      recent && ownWaits
+        ? []
+        : [...local.slice(0, LOCAL_ROWS), ...more].map((n) => sessionItem(n, actions));
+    const again = failed ? { retry } : {};
+    if (recent) {
+      // This Project's total is known without asking; another's is once any answer told it.
+      const elsewhere = others.map((p) => fetched.data?.totals.get(p.projectId));
+      return {
+        ...again,
+        items,
+        pending: waiting,
+        total: Math.max(
+          items.length,
+          elsewhere.reduce<number>((sum, n) => sum + (n ?? 0), total),
+        ),
+        more: !ready || fetched.data?.more === true || elsewhere.includes(undefined),
+      };
+    }
     return {
-      items: [...local, ...(text === "" ? more : matchItems(more, text))],
-      pending: fetched.pending,
+      ...again,
+      items,
+      pending: waiting,
+      total: local.length + more.length,
+      more: !fetched.current || fetched.data?.more === true || !machinesWhole || !allAsked,
     };
-  }, [rows, text, fetched.data, fetched.pending, agentName, actions, others, place, askedKey]);
+  }, [
+    rows,
+    latest,
+    recent,
+    ready,
+    text,
+    fetched.data,
+    fetched.pending,
+    fetched.current,
+    agentName,
+    actions,
+    others,
+    place,
+    here,
+    loading,
+    othersPending,
+    failed,
+    retry,
+    askedKey,
+    total,
+    machinesWhole,
+    allAsked,
+  ]);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -400,13 +473,13 @@ function agentItem(
 }
 
 function useAgents(query: PaletteQuery, actions: ShellActions) {
-  const { currentProject, agents } = useProject();
+  const { currentProject, agents, agentsLoading } = useProject();
   const { sessions } = useSessions();
   const projectId = currentProject?.projectId ?? null;
   const place = query.place;
   const text = query.text;
-  const others = useOtherProjects(place);
   const ready = query.ready;
+  const { others, pending: othersPending } = useOtherProjects(place, ready);
   return useMemo(() => {
     if (!inPlace(place, null)) return { items: [] };
     const mine = inPlaceProject(place, projectId) ? agents.filter(isConversationAgent) : [];
@@ -432,8 +505,20 @@ function useAgents(query: PaletteQuery, actions: ShellActions) {
         [...ordered.map((a) => agentItem(a, null, projectId, actions)), ...theirs],
         text,
       ),
+      pending: othersPending || (agentsLoading && inPlaceProject(place, projectId)),
     };
-  }, [agents, sessions, projectId, place, text, actions, others, ready]);
+  }, [
+    agents,
+    agentsLoading,
+    sessions,
+    projectId,
+    place,
+    text,
+    actions,
+    others,
+    othersPending,
+    ready,
+  ]);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -444,33 +529,47 @@ interface Folder {
   machineId: string | null;
 }
 
-/** The folders of the loaded conversations, most recently used first; the temporary one is not a folder. */
+/**
+ * The folders conversations worked in, most recently used first: the loaded conversations' and
+ * then, by the lists' own totals, those of conversations no page has reached. The temporary one
+ * is not a folder.
+ */
 function useFolders(place: PalettePlace): Folder[] {
-  const { sessions } = useSessions();
+  const { sessions, workspaceLatestActiveByAgent } = useSessions();
   const { currentProject } = useProject();
   const here = inPlaceProject(place, currentProject?.projectId ?? null);
   return useMemo(() => {
-    const seen = new Set<string>();
-    const out: Folder[] = [];
     // The loaded conversations are the current Project's: another Project's folders are not known.
-    if (!here) return out;
+    if (!here) return [];
+    const out = new Map<string, Folder>();
     for (const s of sessions) {
       if (s.source === "subagent" || s.source === "company" || isTempWorkspace(s.workspace))
         continue;
       const machineId = machineForSession(s.sessionId);
-      if (!inPlace(place, machineId)) continue;
-      const key = `${machineId ?? ""}\n${s.workspace}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push({ path: s.workspace, machineId });
+      const key = workspaceGroupKey(s.workspace, machineId);
+      if (inPlace(place, machineId) && !out.has(key))
+        out.set(key, { path: s.workspace, machineId });
     }
-    return out;
-  }, [sessions, place, here]);
+    const unread = new Map<string, string>();
+    for (const latest of workspaceLatestActiveByAgent.values())
+      for (const [key, at] of Object.entries(latest))
+        if (!out.has(key) && at > (unread.get(key) ?? "")) unread.set(key, at);
+    for (const [key] of [...unread].sort((a, b) => (a[1] < b[1] ? 1 : -1))) {
+      const machineId = workspaceGroupMachine(key);
+      const path = machineId === null ? key : key.slice(machineId.length + 1);
+      if (inPlace(place, machineId) && !path.startsWith("\0") && !isTempWorkspace(path))
+        out.set(key, { path, machineId });
+    }
+    return [...out.values()];
+  }, [sessions, workspaceLatestActiveByAgent, place, here]);
 }
 
 function useWorkspaces(query: PaletteQuery, actions: ShellActions) {
   const folders = useFolders(query.place);
-  const { machineLabels } = useSessions();
+  const { machineLabels, loading } = useSessions();
+  const { currentProject } = useProject();
+  // The folders are those of the loaded conversations.
+  const pending = loading && inPlaceProject(query.place, currentProject?.projectId ?? null);
   const text = query.text;
   return useMemo(
     () => ({
@@ -483,7 +582,7 @@ function useWorkspaces(query: PaletteQuery, actions: ShellActions) {
               ? f.path
               : `${machineLabels.get(f.machineId) ?? f.machineId}: ${f.path}`,
           detailFinds: false,
-          icon: glyph(FolderIcon),
+          icon: FOLDER_MARK,
           run: () => actions.chatInFolder(f.path, f.machineId),
           secondary: {
             label: S.commandPalette.showConversations,
@@ -492,43 +591,53 @@ function useWorkspaces(query: PaletteQuery, actions: ShellActions) {
         })),
         text,
       ),
+      pending,
     }),
-    [folders, machineLabels, text, actions],
+    [folders, machineLabels, text, actions, pending],
   );
 }
 
 /** How many of the most recent folders a file search walks, and the rows it keeps from each. */
 const FILE_FOLDERS = 3;
-const FILES_PER_FOLDER = 20;
+const FILES_KEPT = 20;
 
-function useFiles(query: PaletteQuery, actions: ShellActions) {
+function useFiles(query: PaletteQuery, actions: ShellActions): PaletteSourceResult {
   const folders = useFolders(query.place);
   const { currentProject } = useProject();
   const { sessionVia } = useAuth();
   const projectId = currentProject?.projectId ?? null;
   const text = query.text;
   const searched = folders.slice(0, FILE_FOLDERS);
+  // On All the count is of what was found; on the files' own tab it says there may be more.
+  const unsearched = query.tab === "workspaces" && folders.length > FILE_FOLDERS;
   // A name search walks a folder on disk: it waits for two characters, so one letter walks nothing.
   const key =
     query.ready && projectId !== null && text.length >= 2 && searched.length > 0
       ? `${projectId}\n${searched.map((f) => `${f.machineId ?? ""}:${f.path}`).join("\n")}\n${text}`
       : null;
   const fetched = usePaletteFetch(key, async (signal) => {
+    let whole = true;
     const answers = await Promise.allSettled(
       searched.map(async (f) => {
         const dir = { projectId: projectId!, workspace: f.path, machineId: f.machineId };
         const res = await api.searchWorkspaceDirFiles(dir, text, signal);
-        return res.hits
-          .filter((hit) => hit.kind === "file")
-          .slice(0, FILES_PER_FOLDER)
-          .map((hit) => ({ dir, path: hit.path }));
+        const files = res.hits.filter((hit) => hit.kind === "file");
+        if (res.truncated) whole = false;
+        return files.map((hit) => ({ dir, path: hit.path }));
       }),
     );
-    return answers.flatMap((a) => (a.status === "fulfilled" ? a.value : []));
+    return {
+      files: answers.flatMap((a) => (a.status === "fulfilled" ? a.value.slice(0, FILES_KEPT) : [])),
+      total: answers.reduce((n, a) => n + (a.status === "fulfilled" ? a.value.length : 0), 0),
+      whole: whole && answers.every((a) => a.status === "fulfilled"),
+      failed: answers.some(broke),
+    };
   });
+  const { retry } = fetched;
+  const failed = fetched.failed || (fetched.current && fetched.data?.failed === true);
   return useMemo(() => {
     if (key === null) return { items: [] };
-    const items = (fetched.data ?? []).map(({ dir, path }): PaletteItem => {
+    const items = (fetched.data?.files ?? []).map(({ dir, path }): PaletteItem => {
       const name = path.split("/").pop() ?? path;
       // The desktop window can show the file in its folder on this computer; a browser tab opens it.
       const reveal = sessionVia === "desktop" && dir.machineId === null;
@@ -537,7 +646,7 @@ function useFiles(query: PaletteQuery, actions: ShellActions) {
         title: name,
         detail: `${workspaceLabel(dir.workspace)}/${path}`,
         detailFinds: false,
-        icon: glyph(FileTextIcon),
+        icon: FILE_MARK,
         run: () => {
           if (reveal) void api.revealWorkspaceDirFile(dir, path).catch(() => undefined);
           else window.open(api.workspaceDirFileUrl(dir, path), "_blank", "noopener");
@@ -548,8 +657,28 @@ function useFiles(query: PaletteQuery, actions: ShellActions) {
         },
       };
     });
-    return { items: matchItems(items, text), pending: fetched.pending };
-  }, [key, fetched.data, fetched.pending, sessionVia, text, actions]);
+    const kept = matchItems(items, text);
+    const { current, data } = fetched;
+    return {
+      ...(failed ? { retry } : {}),
+      items: kept,
+      pending: fetched.pending,
+      ...(current && data !== null ? { total: Math.max(kept.length, data.total) } : {}),
+      // The folders further back are not walked, nor is a large one to its end.
+      more: !current || data?.whole !== true || unsearched,
+    };
+  }, [
+    key,
+    fetched.data,
+    fetched.pending,
+    fetched.current,
+    failed,
+    retry,
+    sessionVia,
+    text,
+    actions,
+    unsearched,
+  ]);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -692,6 +821,19 @@ function PlaceMenu({
   );
 }
 
+/** The place chosen, as far as it still stands: a Project deleted since, or a machine gone, is any. */
+function useStandingPlace({ projectId, machine }: PalettePlace): PalettePlace {
+  const { projects } = useProject();
+  const { machineIds } = useSessions();
+  const project = projects.some((p) => p.projectId === projectId) ? projectId : null;
+  const on = machine === null || machineIds.includes(machine) ? machine : "all";
+  const alone = projects.length < 2 && machineIds.length === 0;
+  return useMemo(
+    () => ({ projectId: alone ? null : project, machine: alone ? "all" : on }),
+    [project, on, alone],
+  );
+}
+
 /** The radio value standing for "this computer" (a machine id is never empty). */
 const HERE = "";
 /** The radio value standing for every Project (a Project id is never empty). */
@@ -701,7 +843,10 @@ const EVERY = "";
  * Where the search looks: every Project or one, every machine, this computer or one machine. It
  * narrows the search and nothing else; the app's current Project stays as it is.
  */
-function usePlacePicker(place: PalettePlace, setPlace: (place: PalettePlace) => void) {
+function usePlacePicker(
+  place: PalettePlace,
+  setPlace: (place: PalettePlace) => void,
+): PalettePlacePicker | undefined {
   const { projects } = useProject();
   const { machineIds, machineLabels } = useSessions();
   const machineName = (id: string) => machineLabels.get(id) ?? id;
@@ -740,68 +885,62 @@ function usePlacePicker(place: PalettePlace, setPlace: (place: PalettePlace) => 
       <LineIcon icon={ChevronDownIcon} box={12} />
     </>
   );
-  const picker: PalettePlacePicker = {
-    render: ({ open, onOpenChange }) =>
-      // With one Project and no machine there is nothing to choose: the place is a label.
-      !choices ? (
-        <span className="flex min-w-0 items-center gap-1 px-1.5 text-foreground">
-          <LineIcon icon={FolderIcon} box={14} />
-          <span className="truncate">{label}</span>
-        </span>
-      ) : (
-        <PlaceMenu open={open} onOpenChange={onOpenChange} triggerProps={triggerProps} face={face}>
-          {(anchor) => (
-            <DropdownMenuContent anchor={anchor} align="end" className="min-w-52">
-              {projects.length > 1 && (
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel>{S.commandPalette.placeProjects}</DropdownMenuLabel>
-                  <DropdownMenuRadioGroup
-                    value={place.projectId ?? EVERY}
-                    onValueChange={(id: string) =>
-                      setPlace({ ...place, projectId: id === EVERY ? null : id })
-                    }
-                  >
-                    <DropdownMenuRadioItem closeOnClick value={EVERY}>
-                      {S.commandPalette.allProjects}
+  // With one Project and no machine there is one place, and no word about it.
+  if (!choices) return undefined;
+  return {
+    render: ({ open, onOpenChange }) => (
+      <PlaceMenu open={open} onOpenChange={onOpenChange} triggerProps={triggerProps} face={face}>
+        {(anchor) => (
+          <DropdownMenuContent anchor={anchor} align="end" className="min-w-52">
+            {projects.length > 1 && (
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>{S.commandPalette.placeProjects}</DropdownMenuLabel>
+                <DropdownMenuRadioGroup
+                  value={place.projectId ?? EVERY}
+                  onValueChange={(id: string) =>
+                    setPlace({ ...place, projectId: id === EVERY ? null : id })
+                  }
+                >
+                  <DropdownMenuRadioItem closeOnClick value={EVERY}>
+                    {S.commandPalette.allProjects}
+                  </DropdownMenuRadioItem>
+                  {projects.map((p) => (
+                    <DropdownMenuRadioItem closeOnClick key={p.projectId} value={p.projectId}>
+                      {projectDisplayName(p)}
                     </DropdownMenuRadioItem>
-                    {projects.map((p) => (
-                      <DropdownMenuRadioItem closeOnClick key={p.projectId} value={p.projectId}>
-                        {projectDisplayName(p)}
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuGroup>
-              )}
-              {projects.length > 1 && machineIds.length > 0 && <DropdownMenuSeparator />}
-              {machineIds.length > 0 && (
-                <DropdownMenuGroup>
-                  <DropdownMenuLabel>{S.commandPalette.placeMachines}</DropdownMenuLabel>
-                  <DropdownMenuRadioGroup
-                    value={place.machine === null ? HERE : place.machine}
-                    onValueChange={(value: string) =>
-                      setPlace({ ...place, machine: value === HERE ? null : value })
-                    }
-                  >
-                    <DropdownMenuRadioItem closeOnClick value="all">
-                      {S.commandPalette.allMachines}
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuGroup>
+            )}
+            {projects.length > 1 && machineIds.length > 0 && <DropdownMenuSeparator />}
+            {machineIds.length > 0 && (
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>{S.commandPalette.placeMachines}</DropdownMenuLabel>
+                <DropdownMenuRadioGroup
+                  value={place.machine === null ? HERE : place.machine}
+                  onValueChange={(value: string) =>
+                    setPlace({ ...place, machine: value === HERE ? null : value })
+                  }
+                >
+                  <DropdownMenuRadioItem closeOnClick value="all">
+                    {S.commandPalette.allMachines}
+                  </DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem closeOnClick value={HERE}>
+                    {S.commandPalette.thisComputer}
+                  </DropdownMenuRadioItem>
+                  {machineIds.map((id) => (
+                    <DropdownMenuRadioItem closeOnClick key={id} value={id}>
+                      {machineName(id)}
                     </DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem closeOnClick value={HERE}>
-                      {S.commandPalette.thisComputer}
-                    </DropdownMenuRadioItem>
-                    {machineIds.map((id) => (
-                      <DropdownMenuRadioItem closeOnClick key={id} value={id}>
-                        {machineName(id)}
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuGroup>
-              )}
-            </DropdownMenuContent>
-          )}
-        </PlaceMenu>
-      ),
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuGroup>
+            )}
+          </DropdownMenuContent>
+        )}
+      </PlaceMenu>
+    ),
   };
-  return picker;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -810,10 +949,10 @@ function usePlacePicker(place: PalettePlace, setPlace: (place: PalettePlace) => 
 /** Mounted once in the app layout. */
 export function ShellPalette() {
   useHostShellPalette();
-  useEffect(markSoftwareCompositing, []);
   const { user } = useAuth();
   const added = useAddedPaletteSources();
-  const [place, setPlace] = useState<PalettePlace>({ projectId: null, machine: "all" });
+  const [chosen, setPlace] = useState<PalettePlace>({ projectId: null, machine: "all" });
+  const place = useStandingPlace(chosen);
   const sources = useMemo<PaletteSource[]>(
     () => [
       {

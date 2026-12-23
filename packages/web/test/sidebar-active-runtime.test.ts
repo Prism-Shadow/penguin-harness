@@ -3,6 +3,7 @@ import { createElement as h } from "react";
 import { MemoryRouter } from "react-router";
 import { beforeAll, afterEach, describe, expect, it, vi } from "vitest";
 import { SidebarProvider } from "@prismshadow/penguin-kit";
+import { runCommand } from "../src/lib/shortcuts/dispatcher";
 import { Sidebar } from "../src/web-app/sidebar/sidebar";
 import { sidebarDeps } from "../src/web-app/sidebar/deps";
 import { sessionListDeps } from "@prismshadow/penguin-library-session/web/session-list/deps";
@@ -47,11 +48,19 @@ vi.mock("../src/state/sessions", () => ({
     isLoadedFor: () => true,
     hasMoreFor: () => false,
     activityWatermarkFor: () => null,
-    loadMoreFor: vi.fn(),
+    loadGroups: vi.fn(async () => {}),
+    loadRestFor: vi.fn(async () => true),
+    releaseRest: vi.fn(),
+    searchFor: vi.fn(async () => ({ missing: [] })),
+    endSearch: vi.fn(),
+    isDeleted: () => false,
+    machineIds: fixture.empty,
+    askingMachineIds: fixture.empty,
     loading: false,
     remove: vi.fn(),
     replace: vi.fn(),
   }),
+  useSessionsStore: () => ({ getState: vi.fn(), setState: vi.fn() }),
 }));
 vi.mock("../src/lib/company-context", () => ({ useCompany: () => fixture.company }));
 vi.mock("../src/lib/use-update-badges", () => ({
@@ -107,7 +116,7 @@ function view() {
     h(
       PagesContext.Provider,
       { value: { pages: [], pending: false, quickStarts: [], refresh: async () => null } },
-      h(SidebarProvider, null, h(Column, { initialSearchOpen: true })),
+      h(SidebarProvider, null, h(Column)),
     ),
   );
 }
@@ -125,6 +134,12 @@ afterEach(async () => {
 describe("the actual decomposed sidebar", () => {
   it("mounts the one live controller and list contribution and keeps search state across mode changes", async () => {
     const root = await mount(view());
+    // The command opens the field of a list that is on screen; jsdom lays nothing out.
+    const boxes = vi
+      .spyOn(HTMLElement.prototype, "getClientRects")
+      .mockReturnValue([{}] as unknown as DOMRectList);
+    await run(() => void runCommand("sessions.search"));
+    boxes.mockRestore();
     // The session search field: the first text field (the work-mode switch's radios come first).
     const search = () =>
       document.querySelector(

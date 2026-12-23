@@ -43,6 +43,7 @@ export * from "./lib/agent-employment";
 export * from "./lib/agent-location";
 export * from "./lib/agent-plugin-install";
 export * from "./lib/api-error";
+export * from "./lib/approval-request";
 export * from "./lib/app-center-path";
 export * from "./lib/archive-download";
 export { downloadsStore, startDownload } from "./lib/downloads";
@@ -59,7 +60,9 @@ export * from "./lib/dock-panel-empty";
 export * from "./lib/failure";
 export * from "./lib/format";
 export * from "./lib/history/history-read";
+export * from "./lib/arrived";
 export * from "./lib/instant-setting";
+export { leavingClip } from "./lib/leaving-clip";
 export * from "./lib/local-first";
 export * from "./lib/machine-agent-lists";
 export * from "./lib/machine-link";
@@ -69,6 +72,13 @@ export * from "./lib/model-onboarding";
 export * from "./lib/model-tags";
 export * from "./lib/nav-icons";
 export { ControlIcon, DestinationIcon } from "./web-app/sidebar/nav-icon";
+export {
+  OpenOnly,
+  SIDEBAR_ROW,
+  RowFill,
+  RowIcon,
+  useSidebarFolded,
+} from "./web-app/sidebar/fold-row";
 export * from "./lib/plugin-modules";
 export * from "./lib/project-change-events";
 export * from "./lib/project-scope";
@@ -85,11 +95,14 @@ export * from "./lib/stat-icons";
 export * from "./lib/status-tone";
 export * from "./lib/strings";
 export * from "./lib/system-app-notes";
+export * from "./lib/nav-note";
+export * from "./components/ui/corner-mark";
 export * from "./lib/system-apps";
 export { LucideByName } from "./lib/lucide-mark";
 export { markHueOf } from "./lib/app-mark-hue";
 export { useImagesSettled } from "./lib/use-images-settled";
 export * from "./lib/todo-dismissals";
+export * from "./lib/offer-undo";
 export * from "./lib/toast-api-error";
 export * from "./lib/deletion-leftovers";
 export * from "./lib/tone";
@@ -102,6 +115,7 @@ export * from "./lib/workbench-tabs";
 export * from "./state/auth";
 export * from "./state/locale";
 export * from "./state/machines";
+export { useReadAgainOnReturn } from "./state/machines-return";
 export * from "./state/project";
 export * from "./state/theme";
 export * from "./state/use-tool-bindings";
@@ -112,10 +126,14 @@ export { probeSession } from "./api/session-probe";
 export * from "./api/socket";
 export { VersionStamp } from "./components/account/version-stamp";
 export * from "./components/ui/chord-kbd";
+export * from "./components/ui/exact-text";
 export * from "./components/ui/group-list";
 export * from "./components/ui/session-row-menu";
-export { restoreSelection } from "./components/ui/text-selection";
+export * from "./components/ui/work-mark";
+export { onSelection, restoreSelection } from "./components/ui/text-selection";
 export * from "./components/ui/truncated";
+export { KUBAI_STROKE, kubaiSize } from "./lib/kubai-size";
+export { MENU_KEY, menuGroups, type MenuGroup } from "./lib/menu-keys";
 export { a2uiDrafts } from "./lib/a2ui-drafts";
 export * from "./lib/account-menu";
 export {
@@ -141,11 +159,13 @@ export type {
 } from "./lib/amsp/memory-changes";
 export {
   FIRST_PAINT_BYTES,
+  FIRST_READ,
   TAIL_UNITS,
   createStreamController,
 } from "./lib/amsp/stream-controller";
 export type {
   HistoryTransfer,
+  NamedFilesReading,
   OlderHistoryState,
   PendingApproval,
   StreamController,
@@ -178,6 +198,7 @@ export type {
   ReconnectItem,
   StreamModel,
   SubagentItem,
+  TaskStatsItem,
   ThinkingItem,
   ToolCallItem,
 } from "./lib/amsp/stream-model";
@@ -199,6 +220,7 @@ export {
 export * from "./lib/brand-logo";
 export * from "./lib/category-colors";
 export * from "./lib/clipboard";
+export { copyAndSay } from "./lib/copy-and-say";
 export { useCompany as useCompanyContext } from "./lib/company-context";
 export { confirmClose, setCloseGuard } from "./lib/dock-close-guard";
 export {
@@ -218,9 +240,16 @@ export {
   forgetDraftUploads,
   hasDraftUploads,
   parkDraftUploads,
+  passOnDraftUploads,
 } from "./lib/draft-uploads";
 export type { DraftUploads } from "./lib/draft-uploads";
-export { AttachmentTray } from "./lib/attachment-tray";
+export {
+  AttachmentTray,
+  forgetKeptFiles,
+  forgetSentFiles,
+  keepFiles,
+  sessionFilesDraft,
+} from "./lib/attachment-tray";
 export type {
   ImageQuality,
   IntakeRefusal,
@@ -236,6 +265,8 @@ export {
   splitDroppedFiles,
 } from "./lib/file-drop";
 export type { DragSignal, DropRegionAction } from "./lib/file-drop";
+export { readPaste } from "./lib/paste-files";
+export { TEXT_ONLY_BOX, refusePastedFiles } from "./lib/text-only-box";
 export * from "./lib/file-path";
 export { FIND_LOAD_OLDER_EVENT, FIND_MORE_ATTR } from "./lib/find-dom";
 export { FindRevealContext, useRegionRevealed } from "./lib/find-expand";
@@ -271,7 +302,13 @@ export {
   useModuleGates,
 } from "./lib/module-gate";
 export * from "./lib/page-agent";
-export { PageIdentity, usePageArrival, usePaneFocus } from "./lib/page-focus";
+export {
+  PageArrival,
+  PageIdentity,
+  PaneFocus,
+  usePageArrival,
+  usePaneFocus,
+} from "./lib/page-focus";
 export { PAGE_DRAG_TYPE, pageSessionId } from "./lib/page-layout";
 export type { OpenPage } from "./lib/page-layout";
 export * from "./lib/canvas-view";
@@ -299,6 +336,8 @@ export {
   presetsOf,
   readOnlyApprovalGuidance,
   sandboxSwitchOff,
+  shownPermission,
+  withPick,
 } from "./lib/permission-level";
 export type {
   PermissionLevel,
@@ -311,10 +350,8 @@ export * from "./lib/plugin-config-event";
 export { randomHex } from "./lib/random-id";
 export * from "./lib/reply-link";
 export * from "./lib/app-route";
-export { inEditable, writeSelectionCopy } from "./lib/selection-copy";
+export { inEditable } from "./lib/selection-copy";
 export {
-  LINK_MENU_ITEMS,
-  SELECTION_MENU_ITEMS,
   excerptLabel,
   excerptReference,
   linkAnchor,
@@ -324,6 +361,8 @@ export {
 } from "./lib/selection-menu";
 export * from "./lib/server-context";
 export * from "./lib/session-activity";
+export * from "./lib/lasting-mark";
+export * from "./lib/lasting-wait";
 export * from "./lib/session-app-dock";
 export * from "./lib/session-grouping";
 export * from "./lib/session-machines";
@@ -411,6 +450,7 @@ export * from "./lib/settings-request";
 export * from "./lib/settings-categories";
 export * from "./lib/route-sidebar";
 export * from "./lib/shortcuts/format";
+export * from "./lib/shortcuts/plain-key";
 export * from "./lib/shortcuts/registry";
 export * from "./lib/shortcuts/reserved";
 export * from "./lib/shortcuts/store";

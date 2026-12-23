@@ -1920,7 +1920,7 @@ How a call is decided:
 
 1. Check the saved rules in this order: deny, then ask, then allow. The first match decides, and a narrower allow rule never overrides a matching deny rule. Only when nothing matches, and the mode does not decide, ask the person.
 2. If an ask rule matches, ask every time and offer only “Only this time”: an ask rule exists so the call is never approved for longer.
-3. Show the exact operation: the full command, path or URL, verbatim, in a code block. Never only the agent’s summary of it. If the arguments change after the question appears, withdraw it and ask again.
+3. Show the exact operation: the full command, path or URL, verbatim, in a code block. Never only the agent’s summary of it; where that shows at all, it stands under the operation, small, and says it is the agent’s. Keep line breaks and blanks, show a mark such as `U+202E` for a character nobody would see, and when the block scrolls, say under it how many lines are below. Next to the buttons, in view however long the call is, say what the person has to know: that a path leads outside the workspace, or that some characters are marks. If the arguments, or the place a path leads to, change after the question appears, withdraw it and ask again.
 4. Start the scope at “Only this time”. The person widens it; never preselect a wider scope.
 5. Offer only the scopes the runtime keeps: this call, this session (kept in memory, gone when the session ends), this project (saved to the project’s rules) and every project (saved to the person’s rules).
 6. For any scope wider than this session, name the rule it saves, in mono, and show commands it would and would not match. Save the narrowest rule that covers the request: the program and its subcommand, then `*` after a space, so `Bash(pnpm test *)` matches `pnpm test src/auth` and not `pnpm testing`.
@@ -1929,7 +1929,7 @@ How a call is decided:
 
 Keyboard and focus:
 
-9. While the focus is in a question: Y allows, N denies, 1 to 4 pick the scope. J moves to the next question that waits and K to the previous one. Show each key in its button.
+9. Once the keyboard has moved the focus into a question: Y allows, N denies, 1 to 4 pick the scope. J moves to the next question that waits and K to the previous one. Show each key in its button, and only while it works. Keys that answer from anywhere carry a modifier; they answer one question, in view, that has been on screen for half a second, and only that question shows them.
 10. A question never takes the focus from the composer or another field when it arrives. The queue’s count shows it waits; J or the count’s button goes to it.
 11. Esc never decides. A question is not dismissed: it waits for a decision or for the run to stop.
 

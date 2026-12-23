@@ -166,6 +166,7 @@ export * from "./components/content/prose/site-markdown-plugins";
 export * from "./components/content/code-block/code-block";
 export * from "./components/content/code-block/code-languages";
 export * from "./components/content/code-block/code-place";
+export * from "./components/content/code-block/reading-place";
 export * from "./components/content/typography/typography";
 export * from "./components/content/clamped-text/clamped-text";
 export * from "./components/content/linked-text/linked-text";
@@ -376,6 +377,7 @@ export * from "./components/content/find/find-dom";
 export * from "./components/content/find/find-field";
 export * from "./components/content/markdown-reader/outline";
 export * from "./components/content/markdown-reader/markdown-reader";
+export * from "./components/layout/measure/live-size";
 export * from "./components/layout/measure/use-measured-width";
 
 // The files browser's frame: its layout at the measured width, the toolbar row and the two panes,

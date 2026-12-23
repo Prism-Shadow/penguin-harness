@@ -80,10 +80,14 @@ export function subscribeLinkActions(listener: () => void): () => void {
 const rowsKey = (rows: readonly LinkRow[]): string =>
   rows.map((row) => `${row.glyph}\n${row.label}`).join("\n\n");
 
-/** The contributed rows for `href`, re-read whenever a contributor's offer or a gate changes. */
-export function useLinkActionRows(href: string): readonly LinkRow[] {
-  const snapshot = () => rowsKey(linkActionRows(href));
+/**
+ * The contributed rows for `href`, re-read whenever a contributor's offer or a gate changes; none
+ * where the menu is not on a link.
+ */
+export function useLinkActionRows(href: string | null): readonly LinkRow[] {
+  const read = () => (href === null ? [] : linkActionRows(href));
+  const snapshot = () => rowsKey(read());
   const key = useSyncExternalStore(subscribeLinkActions, snapshot, snapshot);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` is what says the rows changed
-  return useMemo(() => linkActionRows(href), [href, key]);
+  return useMemo(read, [href, key]);
 }

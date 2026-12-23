@@ -4,9 +4,21 @@ import { CheckIcon, ChevronRightIcon } from "lucide-react"
 import * as React from "react"
 import { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu"
 import { cn } from "../lib/utils"
+import { holdFocus, useMenuFocus } from "../lib/menu-focus"
+import { MenuHotkey, hotkeyProps, runMenuHotkey } from "../lib/menu-hotkey"
 import { selectToClick, type MenuSelectHandler } from "../lib/menu-select"
 import { POPUP_COLLISION_PADDING } from "./popover"
 
+/**
+ * A right-click ends within this time of its press (Base UI's own bound between a click and a
+ * press that is held to choose). On a Mac the press opens the menu and a release over an entry
+ * runs it, so a click whose release slips a few pixels would run whatever stands there.
+ */
+const CLICK_MS = 500
+let pressedAt = -CLICK_MS
+/** The event the keyboard's way in sends, and whether it asked for the menu that opens. */
+let asked: Event | null = null
+let byKey = false
 
 function ContextMenu({ ...props }: ContextMenuPrimitive.Root.Props) {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />
@@ -27,13 +39,30 @@ function ContextMenuPortal({ ...props }: ContextMenuPrimitive.Portal.Props) {
  */
 function ContextMenuTrigger({
   className,
+  popups = false,
+  onContextMenu,
   onKeyDown,
+  onMouseDown,
   ...props
-}: ContextMenuPrimitive.Trigger.Props) {
+}: ContextMenuPrimitive.Trigger.Props & {
+  /** The menu is also for what lies in the area's popups, such as the apps in an open folder. */
+  popups?: boolean
+}) {
   return (
     <ContextMenuPrimitive.Trigger
       data-slot="context-menu-trigger"
       className={cn("pk-context-menu-trigger select-none", className)}
+      onMouseDown={(event) => {
+        holdFocus(event)
+        onMouseDown?.(event)
+      }}
+      onContextMenu={(event) => {
+        // A right-click in a popup opened from the area reaches it through React, not on the page.
+        if (!popups && !event.currentTarget.contains(event.target as Node)) event.preventBaseUIHandler()
+        pressedAt = event.timeStamp
+        byKey = event.nativeEvent === asked
+        onContextMenu?.(event)
+      }}
       onKeyDown={(event) => {
         onKeyDown?.(event as never)
         if (event.defaultPrevented) return
@@ -41,14 +70,13 @@ function ContextMenuTrigger({
         event.preventDefault()
         const target = event.target as HTMLElement
         const box = target.getBoundingClientRect()
-        target.dispatchEvent(
-          new MouseEvent("contextmenu", {
-            bubbles: true,
-            cancelable: true,
-            clientX: box.left + Math.min(box.width / 2, 16),
-            clientY: box.top + Math.min(box.height / 2, 16),
-          })
-        )
+        asked = new MouseEvent("contextmenu", {
+          bubbles: true,
+          cancelable: true,
+          clientX: box.left + Math.min(box.width / 2, 16),
+          clientY: box.top + Math.min(box.height / 2, 16),
+        })
+        target.dispatchEvent(asked)
       }}
       {...props}
     />
@@ -68,6 +96,7 @@ function ContextMenuContent({
     ContextMenuPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset" | "collisionPadding"
   >) {
+  const focus = useMenuFocus(false, () => byKey)
   return (
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.Positioner
@@ -80,6 +109,8 @@ function ContextMenuContent({
       >
         <ContextMenuPrimitive.Popup
           data-slot="context-menu-content"
+          {...focus}
+          onKeyDownCapture={runMenuHotkey}
           className={cn(
             "pk-context-menu-content pk-menu-target z-50 max-h-(--available-height) origin-(--transform-origin) overflow-x-hidden overflow-y-auto outline-none",
             className
@@ -120,11 +151,20 @@ function ContextMenuItem({
   className,
   inset,
   variant = "default",
+  hotkey,
+  onMouseUp,
+  children,
   ...props
 }: Omit<ContextMenuPrimitive.Item.Props, "onSelect"> & {
   onSelect?: MenuSelectHandler
   inset?: boolean
   variant?: "default" | "destructive"
+  /**
+   * The key that runs this entry while the menu is open, shown at its end: a letter (`"r"`), or
+   * `"backspace"` for removing. The same letter stands for the same verb in every menu. An app-wide
+   * shortcut (⌘N) is not one of these: show it with `ContextMenuShortcut`.
+   */
+  hotkey?: string
 }) {
   return (
     <ContextMenuPrimitive.Item
@@ -136,8 +176,16 @@ function ContextMenuItem({
         className
       )}
       onClick={selectToClick(onSelect, onClick)}
+      onMouseUp={(event) => {
+        if (event.button === 2 && event.timeStamp - pressedAt < CLICK_MS) event.preventBaseUIHandler()
+        onMouseUp?.(event)
+      }}
+      {...hotkeyProps(hotkey)}
       {...props}
-    />
+    >
+      {children}
+      {hotkey && <MenuHotkey hotkey={hotkey} className="pk-context-menu-shortcut" />}
+    </ContextMenuPrimitive.Item>
   )
 }
 

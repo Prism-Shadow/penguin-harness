@@ -17,7 +17,11 @@
  *     the fenced block a preview selection becomes, and where each of them may be spliced
  *     into a draft that is already half typed.
  */
-import type { FileBrowserPreviewKind, FileTreeRow } from "@prismshadow/penguin-ui";
+import {
+  defaultTreeWidth,
+  type FileBrowserPreviewKind,
+  type FileTreeRow,
+} from "@prismshadow/penguin-ui";
 import type { WorkspaceFileEntry, WorkspaceSearchHit } from "@prismshadow/penguin-server/api";
 import { joinWorkspacePath } from "./file-path";
 
@@ -33,6 +37,7 @@ export {
   defaultTreeWidth,
   isNarrowLayout,
   maxTreeWidth,
+  treeWidthCss,
 } from "@prismshadow/penguin-ui";
 
 // -------------------------------------------------------------------------------- paths
@@ -443,7 +448,9 @@ export interface TreePreferenceStorage {
 
 /** Global preferences, not per Session: whether the tree pane is shown, how wide it is, and whether the editor soft-wraps. */
 export const TREE_VISIBLE_KEY = "penguin.files.treeVisible";
-export const TREE_WIDTH_KEY = "penguin.files.treeWidth";
+export const TREE_WIDTH_KEY = "penguin.files.treeWidth.v2";
+/** Its earlier name, which can also hold a default width that a layout stored: see readTreeWidth. */
+const OLD_TREE_WIDTH_KEY = "penguin.files.treeWidth";
 /** Soft wrap, shared by the source view and the editor (see parseWrapLines on why one value, and on the key's name). */
 export const EDITOR_WRAP_KEY = "penguin.files.editorWrap";
 
@@ -483,9 +490,14 @@ export function parseTreeWidth(raw: string | null): number | null {
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 
+/** The width the tree was dragged to. Under the old key, one no default reaches is surely such a width. */
 export function readTreeWidth(storage?: TreePreferenceStorage): number | null {
   try {
-    return parseTreeWidth((storage ?? localStorage).getItem(TREE_WIDTH_KEY));
+    const store = storage ?? localStorage;
+    const width = parseTreeWidth(store.getItem(TREE_WIDTH_KEY));
+    if (width !== null) return width;
+    const old = parseTreeWidth(store.getItem(OLD_TREE_WIDTH_KEY));
+    return old !== null && old > defaultTreeWidth(Infinity) ? old : null;
   } catch {
     return null;
   }

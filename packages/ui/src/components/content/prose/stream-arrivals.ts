@@ -310,7 +310,9 @@ function handleHostRecords(
   }
   if (
     !host.isConnected ||
-    (sawRemoval && host.getAttribute("data-state") !== "streaming" && host.querySelector(`[${ARRIVE}]`) === null)
+    (sawRemoval &&
+      host.getAttribute("data-state") !== "streaming" &&
+      host.querySelector(`[${ARRIVE}]`) === null)
   ) {
     disconnectTracker(host);
   }
@@ -324,12 +326,17 @@ function pinAllUnder(host: Element): void {
 export function pinArrivals(host: Element): void {
   if (typeof host.getAnimations !== "function") return;
   if (typeof host.querySelectorAll === "function" && isNativeFn(host.getAnimations)) {
-    if (typeof MutationObserver === "function" && typeof Node === "function" && host instanceof Node) {
+    if (
+      typeof MutationObserver === "function" &&
+      typeof Node === "function" &&
+      host instanceof Node
+    ) {
       if (!host.isConnected) {
         disconnectTracker(host);
         return;
       }
-      const reveal = typeof host.getAttribute === "function" ? host.getAttribute("data-reveal") : null;
+      const reveal =
+        typeof host.getAttribute === "function" ? host.getAttribute("data-reveal") : null;
       const existing = hostTrackers.get(host);
       if (existing !== undefined) {
         const extRecords = existing.externalObserver?.takeRecords() ?? [];
@@ -349,7 +356,10 @@ export function pinArrivals(host: Element): void {
           handleHostRecords(host, existing, hostRecords);
           return;
         }
-        if (host.getAttribute("data-state") !== "streaming" && host.querySelector(`[${ARRIVE}]`) === null) {
+        if (
+          host.getAttribute("data-state") !== "streaming" &&
+          host.querySelector(`[${ARRIVE}]`) === null
+        ) {
           disconnectTracker(host);
         }
         return;
@@ -394,19 +404,15 @@ export function pinArrivals(host: Element): void {
       });
       const ancestorOpts: MutationObserverInit = {
         attributes: true,
-        attributeFilter: [
-          "style",
-          "class",
-          "hidden",
-          "data-reveal",
-          "data-theme",
-          "data-theme-base",
-          "data-motion",
-        ],
+        attributeFilter: ["style", "class", "hidden", "data-reveal"],
         attributeOldValue: true,
       };
+      // The root says how the whole app looks (its mode, motion, accent and more), and any of that
+      // may restart a fade. It changes seldom, so every attribute of it counts, none by name.
+      const rootOpts: MutationObserverInit = { attributes: true, attributeOldValue: true };
+      const root = host.ownerDocument?.documentElement ?? null;
       for (let p: Element | null = host; p !== null; p = p.parentElement) {
-        ext.observe(p, ancestorOpts);
+        ext.observe(p, p === root ? rootOpts : ancestorOpts);
       }
       const head = host.ownerDocument?.head ?? null;
       if (head !== null) {

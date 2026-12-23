@@ -1,20 +1,25 @@
 /**
- * Chat input area: a unified input card —
- * a multi-line textarea occupies the card's top area (auto-grows; Enter sends, Shift+Enter
- * inserts a newline, image paste supported), with all controls collected onto a **single bottom
- * row** that never shares a line with the text body: attachments + approval mode (saved
- * immediately on change) + help text (to the right of approval mode) | context usage (ring
- * indicator) + Model + send (up arrow);
+ * Chat input area: the message box and the quiet row under it.
+ *
+ * The box (the kit's PromptInput, `inline`) is one line while the text fits one and nothing is
+ * staged: the "+" menu, the text, the expand button, the microphone and the action button (the up
+ * arrow, or Stop) in a row. Text that no longer fits, a line break, an attachment or a chip gives
+ * the text the box's whole width and the controls a row under it; the content decides, never the
+ * scroll position. Enter sends, Shift+Enter inserts a newline, pasted images are staged. The expand
+ * button at the top right gives long writing the conversation's whole room; it, Escape and sending
+ * put the box back.
+ *
+ * The row under it says where the message goes and what answers it: the parent's `details` (the
+ * Agent, the folder, the machine), the permission (saved immediately on change), then the model
+ * with its thinking level and the context gauge.
+ *
  * In draft state (Session not yet created), when models/onChangeModel are supplied, the model
- * selector sits to the left of the send button (provider logo + name; it opens the model-picker
- * dialog — search, provider-group rail, configured-key-first listing — see ModelCatalogSelect). Once
- * the Session exists the same selector switches the conversation's model in place (the parent
- * confirms and compacts on the current model first); the subagent composer shows a read-only
- * logo + name there instead;
- * Draft state also renders a thinking-level picker left of the model selector (backed by the
- * Agent settings: picking a level writes through to the Agent config and applies to the session
- * created on first send); in session state the level is fixed (llmConfig is assembled once per
- * session), shown as a read-only tag from session_meta;
+ * opens the picker's dialog (search, provider-group rail, configured-key-first listing; see
+ * ModelCatalogSelect). Once the Session exists the same selector switches the conversation's model
+ * in place (the parent confirms and compacts on the current model first); the subagent composer
+ * shows a read-only name there instead. The draft's thinking level is the Agent's (picking a level
+ * writes through to the Agent config and applies to the session created on first send); in session
+ * state it is pinned on the Session;
  * `/` opens the slash command menu (`/compact` compresses context, replacing the button; each
  * installed skill gets its own entry; pressing Enter on `/<skill_name>` toggles that skill's
  * selection without sending). Matching is positional: a slash opens the menu from any caret
@@ -43,10 +48,9 @@
  * sendable with no text at all. Dragging files onto the chat area feeds the same two intakes
  * (images → paste pipeline, other files → attachments; see FileDropZone/addDroppedFiles),
  * with an overlay bounded to that region while the drag is over it.
- * The bottom toolbar provides a searchable multi-select skills dropdown (styled like the model
- * selector: a top search box filtering by name and localized description, plus a checklist;
- * clicking a row toggles its selection without closing the menu; the button = book icon + label +
- * selected-count badge, disabled while running/compacting). With skills selected, sending with an
+ * Its Skills entry opens a searchable checklist from the "+" (SkillPicker; a row toggles and the
+ * list stays open; disabled while running/compacting), and the chosen ones stand as chips above
+ * the text. With skills selected, sending with an
  * empty text body is allowed — the sent text automatically falls back to S.chat.skillsAutoMessage.
  * When sent, the text body wraps in a `[use_skills]` block (the handoff's rest-of-message body is
  * wrapped the same way); the selection clears once sending succeeds. Quick-invoke pre-selects via
@@ -54,17 +58,14 @@
  * pruned); the slash menu also lists installed skills, and pressing Enter on `/<skill_name>`
  * selects it. The draft screen's example cards and the scheduled-tasks panel's AI dialog reach
  * in through `controlRef` to fill the text body — a fill, never a send: the user presses Send.
- * While a Task is running the input stays enabled and the toolbar keeps ONE action button:
+ * While a Task is running the input stays enabled and the box keeps ONE action button:
  * an empty composer shows Stop (abort), and typing turns that same button into Send, which
  * follows the remembered mid-run send mode — steer (delivered between turns as a
  * [user_steering] user message) or queue-as-follow-up — chosen from the "+" menu's settings
  * rows (available in draft state too, a preference of the account); sending is disabled with a
  * reason shown while compacting. The same rows hold "Upload original images", which decides how
  * the images picked next are sent (upload-original.ts).
- * The toolbar is a single left/right row: settings controls left (scrolling horizontally when
- * the card is too narrow), status + model + the action button right (never shrinking), so a
- * phone viewport never pushes the action button off-screen.
- * Renders only the card body itself: outer positioning such as bottom-docking or vertical
+ * Renders only the box and its row: outer positioning such as bottom-docking or vertical
  * centering is decided by the page.
  *
  * This module is the composer's container: the draft, sending, attachments, slash matching, IME,
@@ -84,11 +85,13 @@ import {
   useSyncExternalStore,
   type ChangeEvent,
   type ClipboardEvent,
+  type ComponentProps,
   type KeyboardEvent,
   type ReactElement,
   type ReactNode,
   type RefObject,
 } from "react";
+import { flushSync } from "react-dom";
 
 import type {
   AgentSummary,
@@ -156,6 +159,7 @@ import {
   CommandItem,
   CommandList,
   DropdownMenuCheckboxItem,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -168,6 +172,9 @@ import {
   FieldLabel,
   InfoPopover,
   Input,
+  Item,
+  ItemContent,
+  ItemDescription,
   Kbd,
   MotionItem,
   MotionList,
@@ -180,11 +187,10 @@ import {
   PromptInputActionMenuTrigger,
   PromptInputBody,
   PromptInputButton,
-  PromptInputExtras,
+  PromptInputDetails,
+  PromptInputExpand,
   PromptInputFooter,
   PromptInputHeader,
-  PromptInputPills,
-  PromptInputStack,
   PromptInputSubmit,
   PromptInputTextarea,
   PromptInputTools,
@@ -194,16 +200,17 @@ import {
   TooltipTrigger,
   Truncate,
   cn,
+  useKitStrings,
 } from "@prismshadow/penguin-kit";
 // Non-visual helpers (the app's toasts, focus across the machine cover).
 import { toastError, toastInfo, useCoverFocus } from "@prismshadow/penguin-ui";
 
 import {
   AttachmentTray,
+  COARSE_POINTER_QUERY,
   S,
   agentDisplayName,
   buildSkillsMessage,
-  fitTextarea,
   formatBytes,
   humanizeTokens,
   isImageFile,
@@ -211,8 +218,11 @@ import {
   isPhotoFile,
   localizedShortText,
   longPasteFileName,
+  onCommand,
+  readPaste,
   skillSlashItems,
   splitDroppedFiles,
+  TEXT_ONLY_BOX,
   useAgentAvatarSrc,
   useAuth,
   useKeepCornerClear,
@@ -221,6 +231,7 @@ import {
 import {
   ModelCatalogSelect,
   ModelPickerModal,
+  ModelWords,
   ProviderMark,
   SELECTABLE_THINKING_LEVELS,
   SkillIcon,
@@ -245,9 +256,12 @@ import type {
 
 import { useDictation } from "./voice/dictation";
 import { useDraftHeight } from "./use-draft-height";
-import { hearReaderInput, readerJustTabbed, useTranscriptAway } from "./transcript-away";
+import type { SendingMark } from "./draft-cache";
+import { textAfterSend, type SentDraft } from "./sent-draft";
+import { useKeptFiles } from "./use-kept-files";
 
 import { PermissionSelect } from "./permission-select";
+import { DetailTip } from "./body/detail-tip";
 
 import { filterAgents, stagedSendRoute } from "./agent-handoff";
 
@@ -271,7 +285,8 @@ import {
 
 import { isStopAction, midRunAction } from "./composer-send";
 import { composerNotice } from "./composer-notice";
-import { useComposerAutoFocus } from "./composer-autofocus";
+import { focusAfterSend, useComposerAutoFocus } from "./composer-autofocus";
+import { useTypeAhead } from "./type-ahead";
 import { RefusedHandoffDetails, RefusedHandoffNotice } from "./refused-handoff-notice";
 import { FileDropZone } from "./drop-zone";
 import { Presence, FadeSwap } from "./presence";
@@ -442,7 +457,7 @@ function SlashList({
   onActiveChange,
   onRun,
 }: {
-  items: readonly { command: string; description: string }[];
+  items: readonly { command: string; description: string; busy?: boolean; failed?: boolean }[];
   active: number;
   onActiveChange: (index: number) => void;
   onRun: (index: number) => void;
@@ -466,12 +481,22 @@ function SlashList({
             // Keep focus in the text body.
             onMouseDown={(e) => e.preventDefault()}
             onSelect={() => onRun(i)}
+            aria-busy={item.busy || undefined}
+            // An entry acts and is never checked: the words take the check mark's room.
+            className="[&>.pk-command-item-indicator]:hidden"
             ref={i === active ? (el) => el?.scrollIntoView?.({ block: "nearest" }) : undefined}
           >
             <span className="shrink-0 font-mono text-xs">{item.command}</span>
+            {item.failed && <TriangleAlertIcon aria-hidden="true" />}
             <Truncate className="min-w-0 flex-1 text-xs text-muted-foreground">
-              {item.description}
+              {item.failed ? S.chat.commandListFailed : item.description}
             </Truncate>
+            {item.busy && (
+              <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+                <Spinner aria-hidden="true" />
+                {S.common.loading}
+              </span>
+            )}
           </CommandItem>
         ))}
       </CommandList>
@@ -567,6 +592,7 @@ function UploadOriginalRow({ on, onChange }: { on: boolean; onChange: (on: boole
       checked={on}
       onCheckedChange={(checked) => onChange(checked)}
       closeOnClick={false}
+      aria-description={S.chat.uploadOriginalInfo}
     >
       <ImageIcon className="text-muted-foreground" />
       {/* The name, then its "?" right after it (a "?" sits after its title). */}
@@ -574,6 +600,9 @@ function UploadOriginalRow({ on, onChange }: { on: boolean; onChange: (on: boole
         {S.chat.uploadOriginal}
         <InfoPopover
           subject={S.chat.uploadOriginal}
+          // A menu opened with the mouse gives the focus to the first control in it that Tab reaches:
+          // this one lit its row, and Enter then flipped the setting.
+          tabIndex={-1}
           side="right"
           contentClassName="max-w-72"
           onClick={keep}
@@ -591,59 +620,40 @@ function UploadOriginalRow({ on, onChange }: { on: boolean; onChange: (on: boole
 }
 
 /**
- * Multi-select skills picker (bottom toolbar, after the permission button): the book icon, the
- * selected count on its corner (none at 0); the panel is the shared SkillPickList (search box +
- * toggle rows), without its bulk row — picking skills to send a message with is a per-message
- * act on a handful of names, not a set to fill in. A row toggles and **the panel stays open**;
- * Escape or a press outside closes it. It opens up from the docked composer, down from the draft
- * card.
+ * The skills to send a message with, opened from the "+" menu's Skills entry and standing on its
+ * button: the shared SkillPickList (search box + toggle rows), without its bulk row — picking
+ * skills for a message is a per-message act on a handful of names, not a set to fill in. A row
+ * toggles and **the panel stays open**; Escape or a press outside closes it, and the caret goes
+ * back to the text. The chosen ones are the chips above the text.
  */
-function SkillSelect({
+function SkillPicker({
+  open,
+  onOpenChange,
+  anchor,
+  returnFocus,
   skills,
   selected,
   onToggle,
-  disabled,
-  direction = "up",
+  direction,
 }: {
+  open: boolean;
+  onOpenChange: ComponentProps<typeof Popover>["onOpenChange"];
+  anchor: RefObject<HTMLElement | null>;
+  returnFocus: RefObject<HTMLElement | null>;
   skills: SkillMetadataItem[];
   selected: string[];
   onToggle: (name: string) => void;
-  disabled: boolean;
-  direction?: "up" | "down";
+  direction: "up" | "down";
 }) {
-  const [open, setOpen] = useState(false);
-  // The selected count rides the button's corner (the chip row above the text mirrors the
-  // selection too); the panel is unmounted while closed, so its search starts empty each time.
   return (
-    <Popover open={open && !disabled} onOpenChange={setOpen}>
-      <Tooltip>
-        <TooltipTrigger
-          render={
-            <PopoverTrigger
-              render={
-                <PromptInputButton
-                  aria-label={S.chat.skillsSelect}
-                  disabled={disabled}
-                  // An icon button: the count is a badge on its corner, not a second label.
-                  size="icon-sm"
-                  className="relative"
-                />
-              }
-            />
-          }
-        >
-          <BookOpenIcon />
-          {selected.length > 0 && (
-            <Badge className="absolute -top-1.5 -right-1.5 h-4 min-w-4 px-1 tabular-nums">
-              {selected.length}
-            </Badge>
-          )}
-        </TooltipTrigger>
-        <TooltipContent>{S.chat.skillsSelect}</TooltipContent>
-      </Tooltip>
+    <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverContent
+        anchor={anchor}
+        finalFocus={returnFocus}
         side={direction === "up" ? "top" : "bottom"}
         align="start"
+        collisionAvoidance={{ align: "shift" }}
+        aria-label={S.chat.skillsSelect}
         className="w-[26rem] max-w-[calc(100vw-2rem)] p-1.5"
       >
         <SkillPickList
@@ -669,6 +679,8 @@ interface PlusMenuItem {
   active: boolean;
   /** Grayed out and inert (e.g. goal mode while a run is in progress); the menu still opens. */
   disabled?: boolean;
+  /** Opens a list of its own, which takes the keyboard; after any other pick the text has it. */
+  opens?: boolean;
   /** Drawn greyed but still picked: an offer whose pick does what `trailing` names (an install). */
   offer?: boolean;
   /** Words at the row's end: what picking an offer does. */
@@ -687,46 +699,73 @@ function PlusMenu({
   items,
   footer,
   direction = "up",
+  triggerRef,
+  returnFocus,
 }: {
   items: PlusMenuItem[];
   footer?: ReactNode;
   direction?: "up" | "down";
+  triggerRef?: RefObject<HTMLButtonElement | null>;
+  /** The text of the message, which has the keyboard once an entry is picked. */
+  returnFocus: RefObject<HTMLElement | null>;
 }) {
-  // Every entry is a toggle checked while engaged, and a pick closes the menu as it acts — an
-  // upload entry opens the file dialog, which must happen inside the click. A description, where
+  // The entry picked: closed without one, the menu gives the keyboard back to its button.
+  const pickedRef = useRef<PlusMenuItem | null>(null);
+  // An entry is a toggle checked while engaged, or opens a list of its own (Skills, whose picks
+  // are the chips over the text). A pick closes the menu as it acts — an upload entry opens the file dialog, which must happen inside the click. A description, where
   // an entry has one, sits under the name, muted.
   return (
-    <PromptInputActionMenu>
+    <PromptInputActionMenu
+      onOpenChange={(open) => {
+        if (open) pickedRef.current = null;
+      }}
+    >
       <ToolbarTip label={S.chat.plusMenu}>
-        <PromptInputActionMenuTrigger aria-label={S.chat.plusMenu} />
+        <PromptInputActionMenuTrigger ref={triggerRef} aria-label={S.chat.plusMenu} />
       </ToolbarTip>
       <PromptInputActionMenuContent
         side={direction === "up" ? "top" : "bottom"}
         className="w-80 max-w-[calc(100vw-2rem)]"
+        finalFocus={(by) => {
+          if (pickedRef.current?.opens) return false;
+          // A tap leaves the on-screen keyboard down.
+          return pickedRef.current && by !== "touch" ? returnFocus.current : true;
+        }}
       >
-        {items.map((item) => (
-          <DropdownMenuCheckboxItem
-            key={item.key}
-            checked={item.active}
-            disabled={item.disabled ?? false}
-            closeOnClick
-            onClick={() => item.onSelect()}
-            className="items-start"
-          >
-            <span className="mt-0.5 flex shrink-0 text-muted-foreground [&_svg]:size-4">
-              {item.icon}
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className={item.offer ? "text-muted-foreground" : undefined}>{item.label}</span>
-              {item.desc !== undefined && (
-                <span className="text-xs text-pretty text-muted-foreground">{item.desc}</span>
-              )}
-            </span>
-            {item.trailing !== undefined && (
-              <span className="ml-2 shrink-0 text-xs">{item.trailing}</span>
-            )}
-          </DropdownMenuCheckboxItem>
-        ))}
+        {items.map((item) => {
+          const row = {
+            disabled: item.disabled ?? false,
+            closeOnClick: true,
+            className: "items-start",
+            onClick: () => {
+              pickedRef.current = item;
+              item.onSelect();
+            },
+            children: (
+              <>
+                <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-4">
+                  {item.icon}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className={item.offer ? "text-muted-foreground" : undefined}>
+                    {item.label}
+                  </span>
+                  {item.desc !== undefined && (
+                    <span className="text-xs text-pretty text-muted-foreground">{item.desc}</span>
+                  )}
+                </span>
+                {item.trailing !== undefined && (
+                  <span className="ml-2 shrink-0 text-xs">{item.trailing}</span>
+                )}
+              </>
+            ),
+          };
+          return item.opens ? (
+            <DropdownMenuItem key={item.key} aria-haspopup="dialog" {...row} />
+          ) : (
+            <DropdownMenuCheckboxItem key={item.key} checked={item.active} {...row} />
+          );
+        })}
         {footer !== undefined && (
           <>
             <DropdownMenuSeparator />
@@ -738,10 +777,19 @@ function PlusMenu({
   );
 }
 
+/** How the read of a command's list stands while there is no list to open. */
+export interface ListRead {
+  state: "loading" | "failed";
+  /** Reads it again after a failure. */
+  again: () => void;
+}
+
 interface SlashCommand {
   cmd: string;
   desc: string;
   modeName?: string;
+  /** Its list is not there yet, or could not be read: `run` waits for it, or reads it again. */
+  list?: ListRead["state"];
   run: () => void;
 }
 
@@ -772,6 +820,8 @@ function refusalText(refusal: IntakeRefusal): string {
 interface TileStatus {
   state: "processing" | "uploading" | "error";
   label: string;
+  /** How far the upload is, short enough to stand on a picture. */
+  percent?: string;
   onRetry?: () => void;
 }
 
@@ -794,11 +844,13 @@ function trayStatus(
       return {
         state: "uploading",
         label: S.chat.attachmentUploading(Math.round(item.progress * 100)),
+        percent: `${Math.round(item.progress * 100)}%`,
       };
     case "error": {
       const reason = item.error?.reason;
       if (reason === "unreadable") return { state: "error", label: S.chat.attachmentUnreadable };
       if (reason === "heic") return { state: "error", label: S.chat.attachmentHeic };
+      if (reason === "lost") return { state: "error", label: S.chat.attachmentLost };
       if (reason === "too_large") {
         return { state: "error", label: S.chat.attachmentTooLarge(item.name, limitMb) };
       }
@@ -815,10 +867,29 @@ function trayStatus(
 }
 
 /**
+ * A quiet line above the box, a row like the queued messages': the transcript ends at its edge, so
+ * no line of text is cut across in the open.
+ */
+function BoxHint({ children }: { children: ReactNode }) {
+  return (
+    <Item size="xs" variant="outline" className="mb-2">
+      <ItemContent>
+        <ItemDescription>{children}</ItemDescription>
+      </ItemContent>
+    </Item>
+  );
+}
+
+/** A staged picture fills its tile, as tall as a file's tile beside it. */
+const pictureClass = "aspect-auto h-11 w-20 rounded-[inherit]";
+
+/**
  * One staged attachment in the composer's header band, on the kit's Attachment: its picture or
  * file mark, the file's name and size, and — until it is uploaded — what it is doing (processing,
  * the upload's percent, or why it stopped, with Retry where one helps). The picture waits on a
- * spinner while its thumbnail is made off the main thread.
+ * spinner while its thumbnail is made off the main thread. A tile has its final width from the
+ * start, so the ones beside it stand still: a picture carries its percent on itself, and only words
+ * about a failure stand beside it.
  */
 function StagedTile({
   status,
@@ -837,15 +908,32 @@ function StagedTile({
   onRemove: () => void;
 }) {
   const line = status?.label ?? size;
+  const failed = status?.state === "error";
   return (
-    <Attachment size="sm" state={status?.state ?? "done"} className="max-w-60">
+    <Attachment
+      size="sm"
+      state={status?.state ?? "done"}
+      // A picture fills its tile with or without a line beside it: the box keeps its height.
+      className={`rounded-lg ${title === undefined ? "p-0" : "max-w-60"}`}
+    >
       {media}
-      {(title !== undefined || status !== undefined) && (
-        <AttachmentContent>
+      {title === undefined && status !== undefined && !failed && (
+        <span
+          role="status"
+          className="absolute inset-0 grid place-content-center rounded-[inherit] font-medium tabular-nums data-[percent]:bg-background/70"
+          {...(status.percent !== undefined ? { "data-percent": "" } : {})}
+        >
+          <span aria-hidden>{status.percent}</span>
+          <span className="sr-only">{status.label}</span>
+        </span>
+      )}
+      {(title !== undefined || failed) && (
+        // Clear of the ×, which stands over the tile's corner.
+        <AttachmentContent className={title === undefined ? "pe-4" : "min-w-24 pe-2"}>
           {title !== undefined && <AttachmentTitle>{title}</AttachmentTitle>}
           {line !== undefined && (
             <AttachmentDescription
-              className={status?.state === "error" ? "text-destructive" : undefined}
+              className={failed ? "text-destructive" : undefined}
               aria-live="polite"
             >
               {line}
@@ -853,16 +941,16 @@ function StagedTile({
           )}
         </AttachmentContent>
       )}
-      <AttachmentActions>
-        {status?.onRetry !== undefined && (
+      {status?.onRetry !== undefined && (
+        <AttachmentActions>
           <AttachmentAction aria-label={S.chat.retryUpload} onClick={status.onRetry}>
             <RefreshCwIcon />
           </AttachmentAction>
-        )}
-        <AttachmentAction aria-label={removeLabel} onClick={onRemove}>
-          <XIcon />
-        </AttachmentAction>
-      </AttachmentActions>
+        </AttachmentActions>
+      )}
+      <AttachmentAction corner aria-label={removeLabel} onClick={onRemove}>
+        <XIcon />
+      </AttachmentAction>
     </Attachment>
   );
 }
@@ -878,8 +966,10 @@ async function appendAttachmentParts(
   tray: AttachmentTray,
   target: string | null,
 ): Promise<void> {
-  for (const part of await tray.imageParts(target)) input.push({ type: "image_url", ...part });
-  for (const part of await tray.fileParts(target)) input.push({ type: "file", ...part });
+  // Both read the tray now: what is staged while an inline picture is encoded is the next message's.
+  const [images, files] = await Promise.all([tray.imageParts(target), tray.fileParts(target)]);
+  for (const part of images) input.push({ type: "image_url", ...part });
+  for (const part of files) input.push({ type: "file", ...part });
 }
 
 /**
@@ -926,6 +1016,10 @@ export interface ComposerControl {
    * nothing changed, while a send is in flight: that send is about to clear the draft.
    */
   restoreMessage: (message: RestoredMessage) => boolean;
+  /** What a message this composer did not send itself, named by its draft's mark, takes from it. */
+  sentBefore: (mark: SendingMark) => SentDraft;
+  /** Such a message is where it was sent: what it took leaves the composer. */
+  clearSent: (sent: SentDraft) => void;
 }
 
 /**
@@ -936,6 +1030,9 @@ export interface ComposerControl {
  * side deserves a fresh answer.
  */
 const dismissedNotices = new Set<string>();
+
+/** How long a send goes without a sign of it on the button. */
+const SLOW_SEND_MS = 400;
 
 export function ChatInput({
   status,
@@ -978,9 +1075,15 @@ export function ChatInput({
   approvalModes,
   sandbox,
   onChangePermission,
+  onReadPermission,
+  sendWaiting = false,
+  sendChecking = false,
+  modelsPending = false,
   modeSaving,
   autoFocus,
   agents,
+  agentsRead,
+  modelsRead,
   agentsMachineId = null,
   machineId,
   currentAgentId,
@@ -990,10 +1093,11 @@ export function ChatInput({
   initialGoal,
   goalPlugin = null,
   switches,
-  banner,
   onSkillsChange,
   onHandoff,
   initialText,
+  alreadySent = null,
+  onAlreadySent,
   onTextChange,
   history = [],
   initialHandoffTargetId,
@@ -1003,9 +1107,7 @@ export function ChatInput({
   controlRef,
   draftUploads,
   resizableDraft = false,
-  pills,
-  restAgainst,
-  awaitingReader = false,
+  details,
   variant = "session",
   cover = null,
 }: {
@@ -1016,7 +1118,11 @@ export function ChatInput({
    * `goal` is non-null when goal mode is engaged: the text is the objective and the server
    * loops the Session until the goal reaches a terminal state (budget -1 = unlimited).
    */
-  onSend: (input: TaskInputPart[], goal: { budget: number } | null) => Promise<boolean>;
+  onSend: (
+    input: TaskInputPart[],
+    goal: { budget: number } | null,
+    sent: SentDraft,
+  ) => Promise<boolean>;
   /**
    * Mid-run steering (session state only): while a Task is running, Enter/send queues the
    * trimmed text **and any attached images and files** for the running agent — delivered
@@ -1032,6 +1138,7 @@ export function ChatInput({
     text: string,
     images: SteerRequest["images"],
     files: SteerRequest["files"],
+    sent: SentDraft,
   ) => Promise<"queued" | "not_running" | "failed">;
   /**
    * The subagent panel's only: count of user inputs already visible in the child's stream. A
@@ -1067,7 +1174,7 @@ export function ChatInput({
    * run finishes. Offered as the "follow-up" choice of the mid-run mode switch; when absent,
    * only steering is offered while running.
    */
-  onQueueFollowUp?: (input: TaskInputPart[]) => Promise<boolean>;
+  onQueueFollowUp?: (input: TaskInputPart[], goal: null, sent: SentDraft) => Promise<boolean>;
   /** Server-reported queued follow-up count (from task_state): renders the "N queued" hint until they auto-send. */
   queuedFollowUps?: number;
   /**
@@ -1084,7 +1191,7 @@ export function ChatInput({
    * comes back to the draft as it does on Stop. Offered as the "interrupt" choice of the
    * mid-run mode switch.
    */
-  onInterruptSend?: (input: TaskInputPart[]) => Promise<boolean>;
+  onInterruptSend?: (input: TaskInputPart[], goal: null, sent: SentDraft) => Promise<boolean>;
   /** Turns one queued follow-up into an interrupt (the Interrupt link on its line); false when it failed. */
   onInterruptFollowUp?: (followUpId: string) => Promise<boolean>;
   /** Turns one undelivered steering message into an interrupt (the Interrupt on its tray row); false when it failed. */
@@ -1095,7 +1202,7 @@ export function ChatInput({
    * (draft kept on failure). Supplied for an active Session only — a draft has no conversation
    * to hand over, so `/agent` is not offered there (same gating as `/model`'s onSwitchModel).
    */
-  onHandoff?: (target: AgentSummary, input: TaskInputPart[]) => Promise<boolean>;
+  onHandoff?: (target: AgentSummary, input: TaskInputPart[], sent: SentDraft) => Promise<boolean>;
   onStop: () => Promise<void>;
   /** Manual context compaction (/compact). Optional: without it the command is not offered (the draft has no Session to compact, and the subagent variant has no compaction surface). */
   onCompact?: () => Promise<void>;
@@ -1117,7 +1224,7 @@ export function ChatInput({
    * (draft kept on failure). Only passed for an active session (the command is additionally
    * gated on not running/compacting); picking the current model is a no-op.
    */
-  onSwitchModel?: (ref: ModelRefDto, input: TaskInputPart[]) => Promise<boolean>;
+  onSwitchModel?: (ref: ModelRefDto, input: TaskInputPart[], sent: SentDraft) => Promise<boolean>;
   /**
    * Session state: a pick in the toolbar's model picker, which switches THIS conversation onto
    * the picked model (compacting on the current one first). The parent owns the decision and
@@ -1198,11 +1305,28 @@ export function ChatInput({
   sandbox: SessionSandbox;
   /** Saves a preset's approval mode and sandbox together; a returned promise keeps the permission button's pick on screen until the save settles. */
   onChangePermission: (pick: PermissionPick) => void | Promise<unknown>;
+  /** Reads the permission again: given once reading it failed, while `approvalMode` is null. */
+  onReadPermission?: () => void;
+  /**
+   * A sent message is not away yet: it waits for what it needs (a new chat's Agent, model,
+   * defaults), or left from another page of this draft. Send says so, and sends nothing more.
+   */
+  sendWaiting?: boolean;
+  /** Then: what Send waits for is whether the last message arrived, whose answer was lost. */
+  sendChecking?: boolean;
+  /** The models are not in yet: a message may be sent all the same, and `onSend` waits for them. */
+  modelsPending?: boolean;
   modeSaving: boolean;
   /** Take the keyboard each time the composer comes on screen, under the rules of composer-autofocus.ts. */
   autoFocus?: boolean;
   /** Agent list of the current Project: the `/agent` command's candidates (without any, the command isn't offered). */
   agents: AgentSummary[];
+  /**
+   * While the Agents, or the models, have not been read: `/agent` and `/model` are offered already.
+   * One that is run waits and opens its list when it arrives; after a failure it reads it again.
+   */
+  agentsRead?: ListRead | undefined;
+  modelsRead?: ListRead | undefined;
   /** The machine `agents` lives on, for their pictures; null (the default) for this server. */
   agentsMachineId?: string | null;
   /**
@@ -1244,12 +1368,16 @@ export function ChatInput({
    * so a goal engaged here grays the entries out and hides the chips.
    */
   switches?: ComposerSwitches;
-  /** A notice drawn as the composer card's top band (`ComposerBanner`): what Send waits for. */
-  banner?: ReactNode;
   /** Callback when selected skills change (check/prune; the clear after a successful send does not call back, same as onTextChange). */
   onSkillsChange?: (names: string[], steering?: string[]) => void;
   /** Draft's initial text (restored on mount; paired with onTextChange for draft auto-caching). */
   initialText?: string;
+  /**
+   * A message still in the box that the conversation turned out to have (sent-draft.ts,
+   * `arrivedHere`): it leaves, and `onAlreadySent` drops the host's stored copy.
+   */
+  alreadySent?: SendingMark | null;
+  onAlreadySent?: (sent: SentDraft) => void;
   /**
    * Callback when the user edits the text body (including paths that rewrite the text such as
    * running a slash command); the clear after a successful send does **not** call back — at
@@ -1289,20 +1417,10 @@ export function ChatInput({
   /** The start page can give a long draft more writing space. */
   resizableDraft?: boolean;
   /**
-   * Where the message goes, as the capsules floating over the card (the kit's `PromptInputPills`):
-   * the Agent, the workspace, Files and the machine — pickers on the home, facts in a
-   * conversation. The context gauge joins them at the row's end.
+   * Where the message goes, at the start of the row under the box (the kit's `PromptInputDetails`):
+   * the Agent, the folder and the machine. The permission, the model and the context gauge follow.
    */
-  pills?: ReactNode;
-  /**
-   * The transcript this composer sits under. While the reader has scrolled it away from its end,
-   * an empty composer rests as a low bar (transcript-away.ts), the caret kept in it; it opens
-   * again at the end, on input typed into it, a press on its text, a Tab into it, or once it holds
-   * anything. Without it the composer always stands open.
-   */
-  restAgainst?: RefObject<HTMLElement | null>;
-  /** Something in the conversation waits on the reader (a pending approval): the composer stays open. */
-  awaitingReader?: boolean;
+  details?: ReactNode;
   /**
    * Handle for the one thing a parent reaches in and does: the draft screen's example cards
    * fill this composer (see ComposerControl). A ref rather than a `fill` prop because it is a
@@ -1326,7 +1444,10 @@ export function ChatInput({
   const { uploadLimits } = useAuth();
   const uiCtx = useSessionUiContext();
   const persistUi =
-    variant === "session" && uiCtx !== null && sessionId !== undefined && uiCtx.sessionId === sessionId
+    variant === "session" &&
+    uiCtx !== null &&
+    sessionId !== undefined &&
+    uiCtx.sessionId === sessionId
       ? uiCtx
       : null;
   const persistUiRef = useRef(persistUi);
@@ -1352,9 +1473,12 @@ export function ChatInput({
   // its uploads carry on; a session composer stashes a non-empty tray in the in-memory UI state
   // store across unmount/eviction; any other composer owns one for its life and drops it on unmount.
   const [tray] = useState(() => draftUploads?.tray ?? savedComposer?.tray ?? new AttachmentTray());
+  /** The tray went on to another conversation (sent-draft.ts `passOn`), which keeps it from then on. */
+  const trayGone = useRef(false);
   useEffect(() => {
     if (draftUploads?.tray === tray) return undefined;
     return () => {
+      if (trayGone.current) return;
       // Read the latest session id via ref so an in-place id heal never stashes/disposes the
       // live tray under the old id, and resolve healed ids on unmount so no orphan is created.
       const latestUi = persistUiRef.current;
@@ -1378,6 +1502,8 @@ export function ChatInput({
       tray.dispose();
     };
   }, [tray, draftUploads]);
+  // A draft's files are kept by the store its tray comes from (draft-uploads.ts).
+  useKeptFiles(tray, variant === "session" && !draftUploads ? sessionId : undefined);
   const { images, files: attachments } = useSyncExternalStore(tray.subscribe, tray.getSnapshot);
   /**
    * Quotations staged from the Files panel. Preserved across in-session eviction in the in-memory
@@ -1387,9 +1513,25 @@ export function ChatInput({
     savedComposer?.references ? [...savedComposer.references] : [],
   );
   const [busy, setBusy] = useState(false);
+  // A send that takes its time shows on the button; most are over before anyone could read it.
+  const [slowSend, setSlowSend] = useState(false);
+  useEffect(() => {
+    if (!busy) return;
+    const timer = window.setTimeout(() => setSlowSend(true), SLOW_SEND_MS);
+    return () => {
+      window.clearTimeout(timer);
+      setSlowSend(false);
+    };
+  }, [busy]);
+  const onItsWay = sendWaiting || slowSend;
+  const waitLabel = sendChecking ? S.chat.sendChecking : S.chat.sendWaiting;
+  /** A message is about to leave the box: nothing is put in front of it, or sent, until it has. */
+  const leaving = busy || sendWaiting;
   const [slashIndex, setSlashIndex] = useState(0);
   // Slash token start where Escape closed the menu: it stays shut for that one token.
   const [slashDismissed, setSlashDismissed] = useState<number | null>(null);
+  // The command that was run before its list had arrived (`SlashCommand.list`).
+  const [awaited, setAwaited] = useState<string | null>(null);
   // Switch pickers (opened by /model — session state, the model-picker dialog — and /agent, an
   // upward panel). Each command consumes its slash token immediately (same as /compact), so closing
   // a picker — Escape, click outside, or the picked-current-model no-op — can never re-open the
@@ -1410,79 +1552,25 @@ export function ChatInput({
   // Cursor position (tracked via onChange/onSelect): the slash menu matches the token at the caret.
   const [caret, setCaret] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  // The box filling the conversation's room for long writing.
+  const [expanded, setExpanded] = useState(false);
+  const kitStrings = useKitStrings();
   // The composer, its notices and its send button are never under the corner's progress cards
   // and download window: the corner column stands above it where they would meet.
   const rootRef = useRef<HTMLDivElement>(null);
   useKeepCornerClear(rootRef);
-  // Where the reader is in the transcript above (restAgainst), and whether the reader has turned
-  // to this composer since it last folded: a press in it or a focus they moved there (Tab),
-  // its popups included, which React's events reach through the portal. Focus alone does not
-  // hold it open: the composer takes focus on arrival and keeps it after a send, so scrolling
-  // away folds it with the caret still in the text, and the first key typed opens it again. A
-  // blur is judged a task later, after the focus it hands over to has landed; a window that lost
-  // focus keeps the composer as it was.
-  const stackRef = useRef<HTMLDivElement>(null);
-  const transcript = useTranscriptAway(restAgainst, () => stackRef.current?.offsetHeight ?? 0);
-  const [engaged, setEngaged] = useState(false);
-  useEffect(hearReaderInput, []);
-  const blurTimerRef = useRef<number | null>(null);
-  useEffect(
-    () => () => {
-      if (blurTimerRef.current !== null) window.clearTimeout(blurTimerRef.current);
-    },
-    [],
-  );
-  useEffect(() => {
-    if (transcript.away) setEngaged(false);
-  }, [transcript.away]);
-  const onRootFocus = () => {
-    if (blurTimerRef.current !== null) window.clearTimeout(blurTimerRef.current);
-    blurTimerRef.current = null;
-    // A focus the reader moved there with Tab turns to the composer; a press and typed input are
-    // heard on their own below. The app's own focus (on arrival, after a send, handed back when
-    // the find bar closes) is none of them.
-    if (readerJustTabbed()) setEngaged(true);
-  };
-  // A press on its text, or input typed into it (the first character typed into the folded bar,
-  // a composition starting, then deleting it again must not fold the bar under the reader's
-  // hands). Not any key: Escape, a modifier or a shortcut (⌘F) is no input. A press on a control
-  // the bar keeps (the "+", the model label, send) just works that control, from the bar: opening
-  // the card under the pointer would move the text over it before the click lands. A press in a
-  // popup one of them opened (a menu row, the effort choice) reaches here through React's portal
-  // but lies outside the composer's own DOM: it works the popup, not the composer.
-  const onRootPointerDown = (e: { target: EventTarget }) => {
-    const t = e.target;
-    if (!(t instanceof Element) || !rootRef.current?.contains(t)) return;
-    if (!t.closest('button, a, [role="button"]')) setEngaged(true);
-  };
-  useEffect(() => {
-    const root = rootRef.current;
-    if (!root) return undefined;
-    const engage = () => setEngaged(true);
-    root.addEventListener("beforeinput", engage, true);
-    root.addEventListener("compositionstart", engage, true);
-    return () => {
-      root.removeEventListener("beforeinput", engage, true);
-      root.removeEventListener("compositionstart", engage, true);
-    };
-  }, []);
-  const onRootBlur = () => {
-    if (blurTimerRef.current !== null) window.clearTimeout(blurTimerRef.current);
-    blurTimerRef.current = window.setTimeout(() => {
-      blurTimerRef.current = null;
-      if (!document.hasFocus()) return;
-      const active = document.activeElement;
-      if (active === null || rootRef.current?.contains(active) !== true) setEngaged(false);
-    });
-  };
   // Takes the keyboard each time the composer comes on screen, not only when it mounts: see
   // composer-autofocus.ts for why the textarea's own `autoFocus` never fired for a Session.
   useComposerAutoFocus(textareaRef, autoFocus === true);
+  // What was typed for this conversation before its composer was on screen.
+  useTypeAhead(textareaRef, rootRef, sessionId ?? null, (typed) => {
+    if (typed === textRef.current) return;
+    setText(typed);
+    onTextChange?.(typed);
+    setCaret(typed.length);
+  });
   // Shell-style ↑/↓ history recall state (null = not navigating); ended by the text-mismatch effect below.
   const historyNavRef = useRef<HistoryStep["nav"]>(null);
-  // Short placeholder on narrow screens: a long hint would wrap and get clipped in a single-line textarea.
-  const [narrow] = useState(() => window.matchMedia("(max-width: 767px)").matches);
-
   const running = status === "running";
   const compacting = status === "compacting";
   // The draft's "anything sendable at all" rule, shared by canSend / canFollowUp / the
@@ -1570,8 +1658,8 @@ export function ChatInput({
   const canSend =
     !running &&
     !compacting &&
-    !busy &&
-    (!onChangeModel || models?.some((m) => sameModelRef(m, modelRef))) &&
+    !leaving &&
+    (!onChangeModel || modelsPending || models?.some((m) => sameModelRef(m, modelRef))) &&
     (goalOn
       ? text.trim().length > 0 &&
         attachments.length === 0 &&
@@ -1694,7 +1782,7 @@ export function ChatInput({
   // meaningful while running: an idle Session is always Send (gated by canSend above) and a
   // compacting one is always Stop (see isStopAction).
   const midRun = midRunAction({
-    sending: busy,
+    sending: leaving,
     goalOn,
     canSteerChannel: onSteer !== undefined,
     canQueueChannel: onQueueFollowUp !== undefined,
@@ -1727,7 +1815,7 @@ export function ChatInput({
   // Read from the module set at every render, so a dismissal survives a trip away and back and
   // never suppresses another Session's or model's notice; a dismissal bumps the counter to render.
   const [, setDismissals] = useState(0);
-  const attention = composerNotice({
+  const raised = composerNotice({
     sessionId,
     model: modelRef,
     refusalHandoff,
@@ -1735,6 +1823,24 @@ export function ChatInput({
     compactionLimit,
     dismissed: dismissedNotices,
   });
+  // The notice about the model's window stands there when the conversation is shown, or follows a
+  // change made on screen. When its facts are first learned behind the conversation's first frame,
+  // opening it would push the text the reader has begun: it waits for the next visit or message.
+  const windowKnown = contextWindow !== undefined && compactionLimit !== undefined;
+  const windowKnownRef = useRef(windowKnown);
+  windowKnownRef.current = windowKnown;
+  const [learnedLate, setLearnedLate] = useState(false);
+  useLayoutEffect(() => {
+    // Runs each time the conversation comes on screen, its page kept alive or not.
+    setLearnedLate(!windowKnownRef.current);
+    return () => setLearnedLate(false);
+  }, []);
+  const [wasRunning, setWasRunning] = useState(running);
+  if (running !== wasRunning) {
+    setWasRunning(running);
+    if (running) setLearnedLate(false);
+  }
+  const attention = raised?.kind === "window" && learnedLate ? null : raised;
   // The Agent the threshold confirmation is about to name. Its display name where it has one,
   // else the id, which is the same fallback the `/agent` picker draws rows with.
   const currentAgent = agents.find((a) => a.agentId === currentAgentId);
@@ -1790,7 +1896,7 @@ export function ChatInput({
     // `busy` too: a send in flight is about to clear the draft, which would wipe the
     // restored content if the recall slid in between. Both conditions also disable the
     // buttons, so this guard is only the race backstop — the refusal is never silent.
-    if (recallingId !== null || busy) return;
+    if (recallingId !== null || leaving) return;
     setRecallingId(id);
     try {
       const r = await recall(id);
@@ -1807,7 +1913,7 @@ export function ChatInput({
    */
   const restoreRef = useRef<(message: RestoredMessage) => boolean>(() => false);
   restoreRef.current = (message) => {
-    if (busy) return false;
+    if (leaving) return false;
     applyRecalled(message);
     const next = mergeRestoredSkills({
       selected: selectedSkills,
@@ -1828,7 +1934,7 @@ export function ChatInput({
    * since both act on the same queue.
    */
   const interruptQueued = async (id: string, interrupt: (id: string) => Promise<boolean>) => {
-    if (recallingId !== null || busy) return;
+    if (recallingId !== null || leaving) return;
     setRecallingId(id);
     try {
       await interrupt(id);
@@ -1850,15 +1956,15 @@ export function ChatInput({
    */
   const autoRecalledIds = useRef<Set<string>>(new Set());
   useEffect(() => {
-    if (!onRecallSteering || busy || recallingId !== null) return;
-    // Oldest first, matching the order the user typed them.
-    const next = returnedSteering.find((p) => !autoRecalledIds.current.has(p.id));
+    if (!onRecallSteering || leaving || recallingId !== null) return;
+    // Newest first: each goes in front of what is there, so they stand in the order they were typed.
+    const next = returnedSteering.findLast((p) => !autoRecalledIds.current.has(p.id));
     if (!next) return;
     autoRecalledIds.current.add(next.id);
     void recallQueued(next.id, onRecallSteering);
     // recallQueued is re-created every render; depending on it would re-run this on each one.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [returnedSteering, onRecallSteering, busy, recallingId]);
+  }, [returnedSteering, onRecallSteering, leaving, recallingId]);
 
   /** Toggle a skill on/off (shared by dropdown option clicks and the slash skill command); the change callback lets the parent write it into the draft. */
   const toggleSkill = useCallback(
@@ -1943,9 +2049,25 @@ export function ChatInput({
     requestAnimationFrame(() => textareaRef.current?.focus());
   }, []);
   const focusBody = useCallback(() => textareaRef.current?.focus(), []);
+  // Set each render, below: it reads the box and what is staged as they are when it is called.
+  const sentRef = useRef<Pick<ComposerControl, "sentBefore" | "clearSent">>(null!);
+  /**
+   * After a press on a button of the box that takes itself away (a cross, Retry) or turns itself
+   * off (Stop): the keyboard goes on in the text. A tap leaves the on-screen keyboard down.
+   */
+  const backToText = useCallback(() => {
+    if (!window.matchMedia?.(COARSE_POINTER_QUERY).matches) focusBody();
+  }, [focusBody]);
   useImperativeHandle(
     controlRef,
-    () => ({ fillPrompt, addReference, focus: focusBody, restoreMessage }),
+    () => ({
+      fillPrompt,
+      addReference,
+      focus: focusBody,
+      restoreMessage,
+      sentBefore: (mark) => sentRef.current.sentBefore(mark),
+      clearSent: (sent) => sentRef.current.clearSent(sent),
+    }),
     [fillPrompt, addReference, focusBody, restoreMessage],
   );
 
@@ -1959,6 +2081,14 @@ export function ChatInput({
       setText(next);
       onTextChange?.(next);
     };
+    /** A command whose list is not there: it keeps its text and waits for the list. */
+    const waitFor = (cmd: string, { state, again }: ListRead) => ({
+      list: state,
+      run: () => {
+        if (state === "failed") again();
+        setAwaited(cmd);
+      },
+    });
     const items: SlashCommand[] = [
       ...(!running && onCompact
         ? [
@@ -1987,18 +2117,23 @@ export function ChatInput({
           ]
         : []),
       // Model switch (active idle session only — the parent passes onSwitchModel just there;
-      // draft state has its own model picker). Gated on the model list being loaded: without
-      // it the picker would open empty. Running the command consumes the /model token (like
-      // /compact) and opens the picker; the rest of the draft stays.
-      ...(!running && onSwitchModel && models && models.length > 0
+      // draft state has its own model picker). Running the command consumes the /model token (like
+      // /compact) and opens the picker; the rest of the draft stays. Without the model list it
+      // waits: the picker would open empty, and a command left out until then would go to the
+      // model as a message. Not offered where the read brought none.
+      ...(!running && onSwitchModel && (models?.length || modelsRead)
         ? [
             {
               cmd: "/model",
               desc: S.chat.switchModel,
-              run: () => {
-                clearInput();
-                setModelSwitchOpen(true);
-              },
+              ...(models?.length
+                ? {
+                    run: () => {
+                      clearInput();
+                      setModelSwitchOpen(true);
+                    },
+                  }
+                : waitFor("/model", modelsRead!)),
             },
           ]
         : []),
@@ -2006,16 +2141,20 @@ export function ChatInput({
       // agent picker, whose pick is staged as a chip and only acted on at send time. Gated the
       // same way too: the parent passes onHandoff for an active Session only, because a draft
       // has nothing to hand over (and already picks its Agent in the draft page's own
-      // selector). Candidates must exist, or the picker would open empty.
-      ...(!running && onHandoff && agents.length > 0
+      // selector).
+      ...(!running && onHandoff && (agents.length > 0 || agentsRead)
         ? [
             {
               cmd: "/agent",
               desc: S.chat.switchAgent,
-              run: () => {
-                clearInput();
-                setAgentSwitchOpen(true);
-              },
+              ...(agents.length > 0
+                ? {
+                    run: () => {
+                      clearInput();
+                      setAgentSwitchOpen(true);
+                    },
+                  }
+                : waitFor("/agent", agentsRead!)),
             },
           ]
         : []),
@@ -2063,7 +2202,9 @@ export function ChatInput({
     onSwitchModel,
     onHandoff,
     models,
+    modelsRead,
     agents,
+    agentsRead,
     onTextChange,
     skills,
     locale,
@@ -2090,6 +2231,14 @@ export function ChatInput({
       : [];
   const slashOpen = slashMatches.length > 0;
   const activeSlash = slashMatches[Math.min(slashIndex, slashMatches.length - 1)];
+  // A command that was run too early runs once its list is there. The wait ends when the read
+  // fails, and when writing on or Escape takes the command out of the menu.
+  const waiting = awaited === null ? undefined : slashMatches.find((c) => c.cmd === awaited);
+  useEffect(() => {
+    if (awaited === null || waiting?.list === "loading") return;
+    setAwaited(null);
+    if (waiting?.list === undefined) waiting?.run();
+  }, [awaited, waiting]);
 
   /** Stage a model as the /model chip (null = drop it), keeping the draft cache in step. */
   const stageModel = (m: ModelInfo | null) => {
@@ -2144,84 +2293,6 @@ export function ChatInput({
     stageModel(null);
   };
 
-  // Cached single-line geometry for zero-layout typing fast path: when the textarea is at its
-  // default single-line height (`style.height === ""`) and the single-line text clearly fits
-  // inside its content box (measured on an offscreen 2D canvas without touching DOM layout), we
-  // skip `fitTextarea` completely. Falls back to `fitTextarea` whenever there is a newline, when
-  // text approaches the box width, when already multi-line, or when canvas is unavailable (jsdom).
-  const textareaMetricsRef = useRef<{
-    contentWidth: number;
-    font: string;
-    ctx: CanvasRenderingContext2D | null;
-  } | null>(null);
-  useEffect(() => {
-    const el = textareaRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (!entry) return;
-      if (textareaMetricsRef.current) {
-        textareaMetricsRef.current.contentWidth = entry.contentRect.width;
-      }
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  /**
-   * Auto-grow the textarea (caps at roughly 6 lines, scrolls internally beyond that). The
-   * measurement holds the card's height (see textarea-fit.ts): the transcript above is sized by
-   * what the composer leaves, and a collapse it could see would slide it on every keystroke.
-   */
-  const autoGrow = () => {
-    const el = textareaRef.current;
-    if (!el || resizableDraft) return;
-    if (text.length === 0) {
-      if (el.style.height !== "") el.style.height = "";
-      return;
-    }
-    if (el.style.height === "" && !text.includes("\n")) {
-      let metrics = textareaMetricsRef.current;
-      if (metrics === null) {
-        let ctx: CanvasRenderingContext2D | null = null;
-        try {
-          ctx = document.createElement("canvas").getContext?.("2d") ?? null;
-        } catch {
-          ctx = null;
-        }
-        if (ctx !== null) {
-          const st = getComputedStyle(el);
-          const pad =
-            (Number.parseFloat(st.paddingLeft) || 0) + (Number.parseFloat(st.paddingRight) || 0);
-          const contentWidth = Math.max(0, el.clientWidth - pad);
-          metrics = { contentWidth, font: st.font, ctx };
-          textareaMetricsRef.current = metrics;
-        }
-      }
-      if (metrics && metrics.ctx && metrics.font && metrics.contentWidth > 48) {
-        metrics.ctx.font = metrics.font;
-        if (metrics.ctx.measureText(text).width + 24 < metrics.contentWidth) {
-          return;
-        }
-      }
-    }
-    fitTextarea(el, (box) => Math.min(box.scrollHeight, 176));
-  };
-
-  /**
-   * The height follows the **rendered** value, measured in a layout effect — the single place
-   * that sizes the box, covering mount (a restored multi-line draft), typing, and the clear
-   * after a send alike.
-   *
-   * It must be a layout effect keyed on `text` rather than a call next to each `setText`: the
-   * textarea is controlled, so after `setText("")` the DOM still holds the old text until React
-   * commits. A `requestAnimationFrame` scheduled alongside the state update races that commit
-   * and, when it wins, measures the old multi-line content and re-pins the tall height — with
-   * nothing left to measure again, the composer stayed expanded after every send. A layout
-   * effect runs after the commit by construction, and before paint, so the box never flashes.
-   */
-  useLayoutEffect(autoGrow, [text, resizableDraft]);
-
   // History navigation ends the moment the composer text no longer matches the recalled
   // entry — one rule covering user edits, slash-command rewrites and the post-send clear
   // alike (applyHistory updates the text and `recalled` in the same commit, so stepping
@@ -2233,26 +2304,28 @@ export function ChatInput({
 
   // Cursor placement on mount: restore saved selection range across session unmount, or move the
   // cursor to the end of a restored draft (by default the browser places the cursor at the start
-  // when focusing a textarea that already has content), so typing continues naturally.
+  // when focusing a textarea that already has content), so typing continues naturally. Once: a page
+  // that was only hidden runs its effects again when it comes back, and its text kept its caret.
   const initialSelectionRef = useRef(savedComposer?.selection);
+  const caretPlacedRef = useRef(false);
   useEffect(() => {
     const el = textareaRef.current;
-    if (el && el.value.length > 0) {
-      const savedSel = initialSelectionRef.current;
-      const start =
-        savedSel !== undefined ? Math.min(savedSel.start, el.value.length) : el.value.length;
-      const end = savedSel !== undefined ? Math.min(savedSel.end, el.value.length) : el.value.length;
-      el.setSelectionRange(start, end);
-      el.scrollTop = el.scrollHeight;
-      setCaret(end);
-    }
+    if (!el || caretPlacedRef.current) return;
+    caretPlacedRef.current = true;
+    const { length } = el.value;
+    if (length === 0) return;
+    const saved = initialSelectionRef.current;
+    const end = Math.min(saved?.end ?? length, length);
+    el.setSelectionRange(Math.min(saved?.start ?? length, length), end, saved?.direction);
+    el.scrollTop = saved?.top ?? el.scrollHeight;
+    setCaret(end);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Persist live composer UI state (text, references, goal toggle & budget, selection) into the
   // in-memory session UI store on cleanup/unmount so evicting a background session loses nothing.
-  const composerUiMirrorRef = useRef({ text, references, goalOn, goalBudgetText });
-  composerUiMirrorRef.current = { text, references, goalOn, goalBudgetText };
+  const composerUiMirrorRef = useRef({ text, references, goalOn, goalBudgetText, selectedSkills });
+  composerUiMirrorRef.current = { text, references, goalOn, goalBudgetText, selectedSkills };
   useLayoutEffect(() => {
     if (persistUi === null) return undefined;
     const { scopeKey, sessionId: sid } = persistUi;
@@ -2272,10 +2345,7 @@ export function ChatInput({
       const cur = composerUiMirrorRef.current;
       const el = textareaRef.current ?? mountedEl;
       const hasAny =
-        cur.text !== "" ||
-        cur.references.length > 0 ||
-        cur.goalOn ||
-        cur.goalBudgetText !== "";
+        cur.text !== "" || cur.references.length > 0 || cur.goalOn || cur.goalBudgetText !== "";
       if (!hasAny) {
         const existing = readSessionUiSnapshot(scopeKey, targetId);
         if (existing) {
@@ -2297,6 +2367,8 @@ export function ChatInput({
         snap.composer.selection = {
           start: el.selectionStart ?? cur.text.length,
           end: el.selectionEnd ?? cur.text.length,
+          direction: el.selectionDirection,
+          top: el.scrollTop,
         };
       }
     };
@@ -2365,6 +2437,93 @@ export function ChatInput({
     if (restored && !sameModelRef(restored, modelRef)) setPendingModel(restored);
   }, [models, initialPendingModelRef, modelRef, onSwitchModel, staged]);
 
+  const lastSent = useRef<SentDraft | null>(null);
+  /** What a message takes from the composer (sent-draft.ts), `quoted` included. */
+  const sentDraft = (
+    took: Pick<SentDraft, "text" | "skills" | "goal" | "sentAt" | "attachments">,
+    quoted: readonly ComposerReference[],
+  ): SentDraft => {
+    let handedOver = false;
+    const left: SentDraft["left"] = (kept) => {
+      if (handedOver) return { text: "", references: [], skills: [] };
+      const now = composerUiMirrorRef.current;
+      const { text = "", references = [] } = kept ?? now;
+      return {
+        text: textAfterSend(text, took.text),
+        references: references.filter((r) => !quoted.includes(r)),
+        skills: now.selectedSkills.filter((name) => !took.skills.includes(name)),
+      };
+    };
+    return {
+      ...took,
+      box: textareaRef.current,
+      left,
+      handOver: () => {
+        const rest = left();
+        handedOver = true;
+        if (draftUploads?.tray === tray) return rest;
+        tray.clearSent(took.attachments, machineId);
+        trayGone.current = true;
+        return { ...rest, tray };
+      },
+    };
+  };
+  /** What a message sent now takes, with these of the selected skills. */
+  const takeDraft = (skills: readonly string[]): SentDraft =>
+    (lastSent.current = sentDraft(
+      {
+        text,
+        skills,
+        ...(goalOn ? { goal: true } : {}),
+        sentAt: new Date().toISOString(),
+        attachments: tray.ids,
+      },
+      references,
+    ));
+  const sentBefore = (mark: SendingMark): SentDraft => {
+    const { sentAt, text: gone, skills = [], attachments = [] } = mark;
+    return sentDraft({ sentAt, text: gone, skills, attachments }, []);
+  };
+  /** An accepted message leaves the composer, whose stored copies follow; the rest stays. */
+  const clearSent = (sent: Pick<SentDraft, "left" | "attachments">, consumedOn: string | null) => {
+    const left = sent.left();
+    setText(left.text);
+    // Someone who types on in the expanded box keeps it.
+    if (left.text === "") setExpanded(false);
+    setReferences(left.references);
+    setSelectedSkills(left.skills);
+    // The page can be gone before this is drawn, and keeps what the mirror says.
+    composerUiMirrorRef.current = {
+      ...composerUiMirrorRef.current,
+      text: left.text,
+      references: left.references,
+      selectedSkills: left.skills,
+    };
+    tray.clearSent(sent.attachments, consumedOn);
+    // The host dropped its cached copy with the message: what stayed is written again, unless
+    // the conversation is no longer the one on screen, whose cache is another's by now.
+    if (left.text !== "" && textareaRef.current !== null) onTextChange?.(left.text);
+    if (!persistUi) return;
+    const { scopeKey, sessionId } = persistUi;
+    // Off the page, the snapshot may be one that another page of the conversation left since.
+    const kept = textareaRef.current ? undefined : readSessionUiSnapshot(scopeKey, sessionId);
+    clearComposerUiSnapshot(scopeKey, sessionId, kept ? sent.left(kept.composer) : left);
+  };
+  sentRef.current = { sentBefore, clearSent: (sent) => clearSent(sent, machineId) };
+
+  // A message whose answer never came, found in the conversation: its own `sent` when this page
+  // sent it, else what the draft says it took. Before the box is drawn, so a page loaded again
+  // never shows the text beside the message.
+  useLayoutEffect(() => {
+    if (alreadySent === null) return;
+    const own = lastSent.current?.sentAt === alreadySent.sentAt ? lastSent.current : null;
+    const sent = own ?? sentBefore(alreadySent);
+    onAlreadySent?.(sent);
+    if (alreadySent.goal) toggleGoal(false);
+    clearSent(sent, machineId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alreadySent]);
+
   /**
    * The full normal send path (task / handoff / model switch), also the follow-up queue path
    * and the fallback target when a steer hits the completion race: assembles the [use_skills]
@@ -2374,12 +2533,12 @@ export function ChatInput({
    * normal path; the steering fallback calls this directly after the server said 409
    * not_running, when the local `status` may still lag behind).
    */
-  // `post` accepts onSend's goal parameter so onSend can be its default; the follow-up queue
-  // (fewer params) is assignable too. Non-goal calls always pass null.
+  // `post` never gets a goal: those go out through onSend itself, above.
   const sendNormal = async (
-    post: (input: TaskInputPart[], goal: { budget: number } | null) => Promise<boolean> = onSend,
+    post: (input: TaskInputPart[], goal: null, sent: SentDraft) => Promise<boolean> = onSend,
   ) => {
     const t = text.trim();
+    const sent = takeDraft(selectedSkills);
     // Goal mode: the trimmed text is the objective (no file attachments, no staged switch —
     // both are cleared when the chip goes on). Selected skills prefix the round-1 message as a
     // [use_skills] block, exactly like a normal send — the server strips leading marker blocks
@@ -2396,18 +2555,15 @@ export function ChatInput({
         for (const part of await tray.imageParts(machineId)) {
           goalInput.push({ type: "image_url", ...part });
         }
-        const ok = await onSend(goalInput, { budget: goalBudget! });
+        const ok = await onSend(goalInput, { budget: goalBudget! }, sent);
         if (ok) {
-          setText("");
-          tray.clear({ consumedOn: machineId });
-          setSelectedSkills([]);
           setSteeringSkills([]);
           toggleGoal(false);
-          if (persistUi) clearComposerUiSnapshot(persistUi.scopeKey, persistUi.sessionId);
+          clearSent(sent, machineId);
         }
       } finally {
         setBusy(false);
-        textareaRef.current?.focus();
+        focusAfterSend(textareaRef.current);
       }
       return;
     }
@@ -2447,31 +2603,29 @@ export function ChatInput({
     try {
       await appendAttachmentParts(input, tray, destination);
       const ok = target
-        ? await onHandoff!(target, input)
+        ? await onHandoff!(target, input, sent)
         : switchModel
           ? await onSwitchModel!(
               { provider: switchModel.provider, modelId: switchModel.modelId },
               input,
+              sent,
             )
-          : await post(input, null);
+          : await post(input, null, sent);
       // Only clear the draft after a successful send: on failure (network / conflict / server error) keep the user's input and attachments.
       if (ok) {
-        setText("");
-        tray.clear({ consumedOn: destination });
-        setReferences([]);
         setTarget(null);
         setPendingModel(null);
-        setSelectedSkills([]);
         setSteeringSkills([]);
-        if (persistUi) clearComposerUiSnapshot(persistUi.scopeKey, persistUi.sessionId);
+        clearSent(sent, destination);
       }
     } finally {
       setBusy(false);
-      textareaRef.current?.focus();
+      focusAfterSend(textareaRef.current);
     }
   };
 
   const send = async () => {
+    if (leaving) return;
     // A message names its attachments once they are uploaded: one still on its way, or one that
     // failed, is said out loud rather than sent without.
     if (tray.busy > 0) {
@@ -2509,14 +2663,18 @@ export function ChatInput({
         invoked,
         typed || (invoked.length ? S.chat.skillsAutoMessage(invoked) : ""),
       );
+      const sent = takeDraft(invoked);
       setBusy(true);
       let res: "queued" | "not_running" | "failed" = "failed";
       try {
-        const steerImages = (await tray.imageParts(machineId)).map((p) =>
+        const [imageParts, steerFiles] = await Promise.all([
+          tray.imageParts(machineId),
+          tray.fileParts(machineId),
+        ]);
+        const steerImages = imageParts.map((p) =>
           "uploadId" in p ? { uploadId: p.uploadId } : p.imageUrl,
         );
-        const steerFiles = await tray.fileParts(machineId);
-        res = await onSteer!(steerText, steerImages, steerFiles);
+        res = await onSteer!(steerText, steerImages, steerFiles, sent);
         if (res === "queued") {
           // The subagent panel shows the "queued" hint until the steering message shows up in
           // the child's stream (steeringDeliveredCount increases) — see the effect above.
@@ -2524,18 +2682,13 @@ export function ChatInput({
             steerBaseline.current = steeringDeliveredCount;
             setSteerPending(true);
           }
-          const remaining = selectedSkills.filter((name) => !invoked.includes(name));
-          setSelectedSkills(remaining);
           setSteeringSkills([]);
-          if (selectedSkills.length > 0) onSkillsChange?.(remaining, []);
-          setText("");
-          tray.clear({ consumedOn: machineId });
-          setReferences([]);
-          if (persistUi) clearComposerUiSnapshot(persistUi.scopeKey, persistUi.sessionId);
+          if (selectedSkills.length > 0) onSkillsChange?.(sent.left().skills, []);
+          clearSent(sent, machineId);
         }
       } finally {
         setBusy(false);
-        textareaRef.current?.focus();
+        focusAfterSend(textareaRef.current);
       }
       // Completion race: the SSE snapshot can still say running after /steer reports that the
       // core run has ended. Deliver the untouched whole draft — skills and all — through the
@@ -2604,9 +2757,9 @@ export function ChatInput({
     },
   });
 
-  const resizeFromKeyboard = useDraftHeight(textareaRef, text, resizableDraft);
+  const { tall: tallDraft, onResizeKey } = useDraftHeight(textareaRef, text, resizableDraft);
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (resizeFromKeyboard(e)) return;
+    if (onResizeKey(e)) return;
     if (dictation.active && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       return;
@@ -2697,22 +2850,22 @@ export function ChatInput({
     if (imageFiles.length > 0) tray.addImages(imageFiles, intake());
   };
 
+  // Copied files go the way dropped ones do (addDroppedFiles); which of the clipboard's forms is
+  // the copy, and what is only its icon or its picture, is lib/paste-files.ts.
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
-    // The subagent variant takes text only: a pasted file/image falls through to the
-    // browser's default handling (which drops the binary and keeps any text).
-    if (variant !== "session") return;
-    const files: File[] = [];
-    for (const item of e.clipboardData.items) {
-      if (item.kind === "file") {
-        const file = item.getAsFile();
-        if (file) files.push(file);
-      }
-    }
-    if (files.length > 0) {
+    const paste = readPaste(e.clipboardData);
+    if (paste.kind === "files") {
       e.preventDefault();
-      addFiles(files);
+      if (variant !== "session") {
+        TEXT_ONLY_BOX.onFilesRejected();
+        return;
+      }
+      if (paste.refused.length > 0) toastError(S.chat.pasteRefused([...paste.refused]));
+      if (paste.files.length > 0) addDroppedFiles([...paste.files]);
       return;
     }
+    // The subagent variant has nowhere to attach a long text: it goes in as it is.
+    if (variant !== "session") return;
     // A paste too long for the text box (a whole log) is attached as a text file instead:
     // inserted, it makes every later keystroke re-render the whole text and the tab hangs.
     // Goal mode takes no file attachments, so there the text goes in as it always did.
@@ -2793,9 +2946,22 @@ export function ChatInput({
         pendingModel !== null,
     ) ?? null;
   const covered = coverNode !== undefined && coverNode !== null && coverNode !== false;
-  const hasPills = pills !== undefined && pills !== null && pills !== false;
   const editorRef = useRef<HTMLDivElement>(null);
   const coverRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (covered) setExpanded(false);
+  }, [covered]);
+  // A search needs the conversation the expanded box lies over: the box folds back, then the
+  // find bar takes the command and finds the conversation on the screen.
+  useEffect(() => {
+    if (!expanded) return;
+    const fold = () => {
+      flushSync(() => setExpanded(false));
+      return false;
+    };
+    const offs = [onCommand("find.open", fold), onCommand("find.all", fold)];
+    return () => offs.forEach((off) => off());
+  }, [expanded]);
   // Focus in the editor when a cover comes moves to the cover; focus in the cover when it goes
   // returns to the text body.
   const coverFocus = useCoverFocus(covered, editorRef, coverRef, () => textareaRef.current);
@@ -2828,7 +2994,7 @@ export function ChatInput({
             onRemove: () => {
               setTarget(null);
               onHandoffTargetChange?.(null);
-              textareaRef.current?.focus();
+              backToText();
             },
           },
         ]
@@ -2849,7 +3015,7 @@ export function ChatInput({
             removeLabel: S.chat.modelSwitchRemove,
             onRemove: () => {
               stageModel(null);
-              textareaRef.current?.focus();
+              backToText();
             },
           },
         ]
@@ -2863,14 +3029,21 @@ export function ChatInput({
         icon: <SkillIcon icon={meta?.icon} size={14} className="shrink-0" />,
         ...(meta ? { tooltip: localizedShortText(locale, meta) } : {}),
         removeLabel: `${S.chat.skillRemove} ${name}`,
-        onRemove: () => toggleSkill(name),
+        onRemove: () => {
+          toggleSkill(name);
+          backToText();
+        },
       };
     }),
   ];
 
   /** A composer mode's mark: the plugin's own icon, or the hook mark when it brings none. */
-  const modeIcon = (icon: IconRef | undefined) =>
-    icon !== undefined ? <SkillIcon icon={icon} size={14} className="shrink-0" /> : <AnchorIcon />;
+  const modeIcon = (icon: IconRef | undefined, size = 14) =>
+    icon !== undefined ? (
+      <SkillIcon icon={icon} size={size} className="shrink-0" />
+    ) : (
+      <AnchorIcon />
+    );
 
   /**
    * The goal chip's budget: a value button whose editor opens as an upward popover, so it never
@@ -2960,22 +3133,13 @@ export function ChatInput({
     references.length > 0 ||
     goalOn ||
     switchesOn.length > 0;
-  const placeholder =
-    running && interruptMode
-      ? narrow
-        ? S.chat.interruptPlaceholderShort
-        : S.chat.interruptPlaceholder
-      : running && followUpMode
-        ? narrow
-          ? S.chat.followUpPlaceholderShort
-          : S.chat.followUpPlaceholder
-        : running && onSteer
-          ? narrow
-            ? S.chat.steerPlaceholderShort
-            : S.chat.steerPlaceholder
-          : // Short at every width: the keys (Enter, Shift+Enter) are the Send button's tooltip.
-            S.chat.inputPlaceholderShort;
-  const actionLabel = stopAction ? S.chat.stop : running ? midRunSendLabel : S.chat.send;
+  const actionLabel = stopAction
+    ? S.chat.stop
+    : running
+      ? midRunSendLabel
+      : onItsWay
+        ? waitLabel
+        : S.chat.send;
 
   // The slash list or the Agent switch list, inline in a band of the composer over the text
   // body: the composer's foot stays put and it grows upward, on the home as in a conversation.
@@ -3000,7 +3164,12 @@ export function ChatInput({
       ) : (
         <div className="w-full">
           <SlashList
-            items={slashMatches.map((c) => ({ command: c.cmd, description: c.desc }))}
+            items={slashMatches.map((c) => ({
+              command: c.cmd,
+              description: c.desc,
+              busy: c.list === "loading" && c.cmd === awaited,
+              failed: c.list === "failed",
+            }))}
             active={Math.min(slashIndex, slashMatches.length - 1)}
             onActiveChange={setSlashIndex}
             onRun={(i) => slashMatches[i]?.run()}
@@ -3010,36 +3179,16 @@ export function ChatInput({
     </PromptInputHeader>
   );
 
-  /**
-   * The composer rests as a low bar while the reader reads history: scrolled away from the end,
-   * not turned to since (`engaged`; its focus may stay in the text), and nothing in it or waiting
-   * on it — no text, file, chip or staged switch, no dictation, list or cover, no queued message
-   * and no approval. Anything of those keeps it open; coming back to the end, a press or a focus
-   * the reader gives it, or anything arriving in it (the first key typed) opens it.
-   */
-  const collapsed =
-    transcript.away &&
-    !engaged &&
-    !draftHasContent &&
-    !goalOn &&
-    switchesOn.length === 0 &&
-    !covered &&
-    !dictation.active &&
-    !slashOpen &&
-    !agentSwitchOpen &&
-    pendingSteering.length === 0 &&
-    pendingFollowUps.length === 0 &&
-    queuedFollowUps === 0 &&
-    !steerPending &&
-    !awaitingReader;
-  // Only a change the reader makes moves (scrolling, focus, typing): a position restored when the
-  // conversation opens draws the composer as it stands. `committedAway` is the position the last
-  // commit drew, so a render that brings a new position knows it is the one changing.
-  const committedAway = useRef(transcript.away);
-  const collapseAnimates = transcript.away === committedAway.current || transcript.byUser;
-  useLayoutEffect(() => {
-    committedAway.current = transcript.away;
-  }, [transcript.away]);
+  // The hints, longest first: the box shows the first that fits its line whole. None names the keys
+  // (Enter, Shift+Enter): they are the Send button's tooltip.
+  const hints =
+    running && interruptMode
+      ? [S.chat.interruptPlaceholder, S.chat.interruptPlaceholderShort]
+      : running && followUpMode
+        ? [S.chat.followUpPlaceholder, S.chat.followUpPlaceholderShort]
+        : running && onSteer
+          ? [S.chat.steerPlaceholder, S.chat.steerPlaceholderShort, S.chat.inputPlaceholderShort]
+          : [S.chat.inputPlaceholder, S.chat.inputPlaceholderShort];
 
   const liveRef = useRef({
     addDroppedFiles,
@@ -3149,11 +3298,31 @@ export function ChatInput({
                   S.chat.contextWindowUnderThreshold(
                     humanizeTokens(attention.window),
                     humanizeTokens(attention.threshold),
+                    humanizeTokens(attention.startsAt),
                   )
                 )}
               </AlertDescription>
               <AlertAction>
-                {hasOpenAgentSettings && (
+                {attention.kind === "window" && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    // A failure says so itself, and the notice stays. Someone who went on
+                    // elsewhere before the answer keeps the keyboard there.
+                    onClick={({ currentTarget }) =>
+                      liveRef.current.onChangeCompactionLimit?.(attention.startsAt).then(
+                        () => {
+                          const at = document.activeElement;
+                          if (at === currentTarget || at === document.body) backToText();
+                        },
+                        () => {},
+                      )
+                    }
+                  >
+                    {S.chat.contextWindowUnderThresholdFix(humanizeTokens(attention.startsAt))}
+                  </Button>
+                )}
+                {attention.kind === "refused" && hasOpenAgentSettings && (
                   <Button
                     size="sm"
                     variant="outline"
@@ -3171,6 +3340,7 @@ export function ChatInput({
                   onClick={() => {
                     dismissedNotices.add(attention.key);
                     setDismissals((n) => n + 1);
+                    backToText();
                   }}
                 >
                   {S.chat.contextWindowUnderThresholdDismiss}
@@ -3202,11 +3372,11 @@ export function ChatInput({
         </Presence>
 
         <Presence show={!vision && hasImages} className="flow-root">
-          <p className="mb-1 px-1 text-xs text-muted-foreground">{S.chat.imagesAsPathHint}</p>
+          <BoxHint>{S.chat.imagesAsPathHint}</BoxHint>
         </Presence>
 
         <Presence show={stagedRoute === "blocked"} className="flow-root">
-          <p className="mb-1 px-1 text-xs text-muted-foreground">{S.chat.modelSwitchBusyHint}</p>
+          <BoxHint>{S.chat.modelSwitchBusyHint}</BoxHint>
         </Presence>
 
         {/* Steering not delivered yet: one row per message with Interrupt, Recall and Copy in
@@ -3215,7 +3385,7 @@ export function ChatInput({
         <Presence show={pendingSteering.length > 0} className="flow-root">
           <QueuedSteering
             items={pendingSteering}
-            disabled={recallingId !== null || busy}
+            disabled={recallingId !== null || leaving}
             {...(hasRecallSteering
               ? {
                   onRecall: (id: string) => {
@@ -3237,7 +3407,7 @@ export function ChatInput({
         {/* The subagent panel's steer, queued until the child's stream shows it (the main
             conversation lists its queued steering in the rows above). */}
         <Presence show={steerPending} className="flow-root">
-          <p className="mb-1 px-1 text-xs text-muted-foreground">{S.chat.steerQueuedIndicator}</p>
+          <BoxHint>{S.chat.steerQueuedIndicator}</BoxHint>
         </Presence>
 
         <Presence show={pendingFollowUps.length > 0} className="flow-root">
@@ -3251,7 +3421,7 @@ export function ChatInput({
                         ? S.chat.interruptQueuedItem(queuedSummary(p))
                         : S.chat.followUpQueuedItem(queuedSummary(p))
                     }
-                    disabled={recallingId !== null || busy}
+                    disabled={recallingId !== null || leaving}
                     {...(hasRecallFollowUp
                       ? {
                           onRecall: () => {
@@ -3275,9 +3445,7 @@ export function ChatInput({
           </div>
         </Presence>
         <Presence show={pendingFollowUps.length === 0 && queuedFollowUps > 0} className="flow-root">
-          <p className="mb-1 px-1 text-xs text-muted-foreground">
-            {S.chat.followUpQueuedChip(queuedFollowUps)}
-          </p>
+          <BoxHint>{S.chat.followUpQueuedChip(queuedFollowUps)}</BoxHint>
         </Presence>
       </>
     ),
@@ -3291,7 +3459,7 @@ export function ChatInput({
       stagedRoute,
       pendingSteering,
       recallingId,
-      busy,
+      leaving,
       hasRecallSteering,
       hasInterruptSteering,
       steerPending,
@@ -3302,20 +3470,26 @@ export function ChatInput({
     ],
   );
 
+  const attached = images.length > 0 || attachments.length > 0;
   const headerChipsNode = useMemo(
     () => (
-      <PromptInputHeader className="gap-0 pt-0">
-        <Presence show={images.length > 0 || attachments.length > 0} className="flow-root w-full">
-          <AttachmentGroup className="mt-2 w-full">
+      // Empty, it is no part of the box, which is one line again. Its rows come and go at once,
+      // fading in: the box's top edge travels, and nothing is laid out again on the way.
+      <PromptInputHeader className="gap-0 py-0">
+        {attached && (
+          <AttachmentGroup showNewest className="mt-1.5 w-full animate-in pt-2 fade-in-0">
             {images.map((image) => (
               <StagedTile
                 key={image.id}
-                status={trayStatus(image, uploadLimits.imageMaxMb, () => tray.retry(image.id))}
+                status={trayStatus(image, uploadLimits.imageMaxMb, () => {
+                  tray.retry(image.id);
+                  backToText();
+                })}
                 media={
                   image.thumbUrl !== null ? (
                     image.fullUrl !== null ? (
                       // The tile opens the picture as it will be sent, at full size.
-                      <AttachmentMedia variant="image">
+                      <AttachmentMedia variant="image" className={pictureClass}>
                         <ImageLightbox>
                           <ImageLightboxTrigger className="size-full">
                             <img src={image.thumbUrl} alt={S.chat.imageAlt} />
@@ -3324,24 +3498,30 @@ export function ChatInput({
                         </ImageLightbox>
                       </AttachmentMedia>
                     ) : (
-                      <AttachmentMedia variant="image">
+                      <AttachmentMedia variant="image" className={pictureClass}>
                         <img src={image.thumbUrl} alt={S.chat.imageAlt} />
                       </AttachmentMedia>
                     )
                   ) : (
-                    <AttachmentMedia variant="icon">
+                    <AttachmentMedia variant="icon" className={pictureClass}>
                       <Spinner />
                     </AttachmentMedia>
                   )
                 }
                 removeLabel={S.chat.removeImage}
-                onRemove={() => tray.remove(image.id)}
+                onRemove={() => {
+                  tray.remove(image.id);
+                  backToText();
+                }}
               />
             ))}
             {attachments.map((file) => (
               <StagedTile
                 key={file.id}
-                status={trayStatus(file, uploadLimits.attachmentMaxMb, () => tray.retry(file.id))}
+                status={trayStatus(file, uploadLimits.attachmentMaxMb, () => {
+                  tray.retry(file.id);
+                  backToText();
+                })}
                 media={
                   <AttachmentMedia variant="icon">
                     <FileTextIcon />
@@ -3350,13 +3530,16 @@ export function ChatInput({
                 title={file.name}
                 size={formatBytes(file.size)}
                 removeLabel={`${S.chat.removeFile} ${file.name}`}
-                onRemove={() => tray.remove(file.id)}
+                onRemove={() => {
+                  tray.remove(file.id);
+                  backToText();
+                }}
               />
             ))}
           </AttachmentGroup>
-        </Presence>
-        <Presence show={chipRowShown} className="flow-root w-full min-w-0">
-          <div className="mt-2 flex w-full min-w-0 flex-wrap items-center gap-1.5">
+        )}
+        {chipRowShown && (
+          <div className="mt-2.5 flex w-full min-w-0 animate-in flex-wrap items-center gap-1.5 fade-in-0">
             {goalOn ? (
               <ComposerChip
                 chip={{
@@ -3365,7 +3548,10 @@ export function ChatInput({
                   icon: <GoalIcon />,
                   tooltip: S.chat.goalModeDesc,
                   removeLabel: S.chat.goalRemove,
-                  onRemove: () => liveRef.current.toggleGoal(false),
+                  onRemove: () => {
+                    liveRef.current.toggleGoal(false);
+                    backToText();
+                  },
                   control: goalBudgetPicker,
                 }}
               />
@@ -3379,7 +3565,10 @@ export function ChatInput({
                     icon: modeIcon(mode.icon),
                     tooltip: mode.description,
                     removeLabel: S.chat.switchOff(mode.title),
-                    onRemove: () => liveRef.current.flipSwitch(mode.name),
+                    onRemove: () => {
+                      liveRef.current.flipSwitch(mode.name);
+                      backToText();
+                    },
                   }}
                 />
               ))
@@ -3393,16 +3582,17 @@ export function ChatInput({
                 reference={reference}
                 onRemove={() => {
                   setReferences((prev) => prev.filter((_, j) => j !== i));
-                  textareaRef.current?.focus();
+                  backToText();
                 }}
               />
             ))}
           </div>
-        </Presence>
+        )}
       </PromptInputHeader>
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- switchChips & switchesOn are derived directly from the listed state deps
     [
+      attached,
       images,
       attachments,
       tray,
@@ -3435,9 +3625,8 @@ export function ChatInput({
     liveRef.current.onPickSessionModel?.(ref);
   }, []);
 
-  // The context gauge floats with the pills (the reference's "Usage" capsule): it reads the whole
-  // conversation, not the message being written. Session and subagent composers only; the draft
-  // has no context yet.
+  // The context gauge closes the row under the box: it reads the whole conversation, not the message
+  // being written. Session and subagent composers only; the draft has no context yet.
   const gaugeNode = useMemo(
     () =>
       !hasChangeModel && (
@@ -3472,202 +3661,193 @@ export function ChatInput({
   // draft's (written to the Agent) or the conversation's (pinned on the Session).
   const effort = useMemo(
     () =>
-    models && hasChangeModel && hasChangeThinkingLevel
-      ? {
-          value: thinkingLevel ?? null,
-          onChange: (level: string) => liveRef.current.onChangeThinkingLevel?.(level),
-        }
-      : !hasChangeModel && hasChangeTurnThinkingLevel
+      models && hasChangeModel && hasChangeThinkingLevel
         ? {
-            value: turnThinkingLevel ?? "",
-            onChange: (level: string, sameUpstream?: boolean) =>
-              liveRef.current.onChangeTurnThinkingLevel?.(level, sameUpstream),
+            value: thinkingLevel ?? null,
+            onChange: (level: string) => liveRef.current.onChangeThinkingLevel?.(level),
           }
-        : null,
-    [models, hasChangeModel, hasChangeThinkingLevel, thinkingLevel, hasChangeTurnThinkingLevel, turnThinkingLevel],
+        : !hasChangeModel && hasChangeTurnThinkingLevel
+          ? {
+              value: turnThinkingLevel ?? "",
+              onChange: (level: string, sameUpstream?: boolean) =>
+                liveRef.current.onChangeTurnThinkingLevel?.(level, sameUpstream),
+            }
+          : null,
+    [
+      models,
+      hasChangeModel,
+      hasChangeThinkingLevel,
+      thinkingLevel,
+      hasChangeTurnThinkingLevel,
+      turnThinkingLevel,
+    ],
   );
   const effortSuffix = effort ? thinkingLevelSuffix(modelRow, effort.value) : undefined;
+  const lockedModelWords = effortSuffix ? `${lockedModelLabel} ${effortSuffix}` : lockedModelLabel;
+  const lockedModel = (
+    <ModelWords
+      provider={modelRef?.provider ?? "custom"}
+      label={lockedModelLabel}
+      {...(effortSuffix !== undefined ? { level: effortSuffix } : {})}
+    />
+  );
   const effortChoices = useMemo(
     () =>
-    effort && effortSuffix !== undefined
-      ? (close: () => void) => (
-          <ThinkingLevelChoices
-            value={effort.value}
-            row={modelRow}
-            disabled={busy}
-            onChange={(level, sameUpstream) => {
-              // A mid-chat change may ask to confirm first: the menu closes before that dialog.
-              close();
-              effort.onChange(level, sameUpstream);
-            }}
-          />
-        )
-      : null,
+      effort && effortSuffix !== undefined
+        ? (close: () => void) => (
+            <ThinkingLevelChoices
+              value={effort.value}
+              row={modelRow}
+              disabled={busy}
+              onChange={(level, sameUpstream) => {
+                // A mid-chat change may ask to confirm first: the menu closes before that dialog.
+                close();
+                effort.onChange(level, sameUpstream);
+              }}
+            />
+          )
+        : null,
     [effort, effortSuffix, modelRow, busy],
   );
 
+  // The skills list stands on the "+" button, or on the subagent's own.
+  const plusRef = useRef<HTMLButtonElement>(null);
+  const [skillsOpen, setSkillsOpen] = useState(false);
   const footerNode = useMemo(
     () => (
       <PromptInputFooter>
-        <PromptInputTools className="shrink-0 overflow-x-visible">
-          {dictation.strip ?? (
-            <>
-              {variant === "session" && (
-                <PlusMenu
-                  items={[
-                    {
-                      key: "image",
-                      icon: <ImageIcon />,
-                      label: S.chat.uploadImage,
-                      ...(vision ? {} : { desc: S.chat.imagesAsPathHint }),
-                      active: hasImages,
-                      onSelect: () => imageInputRef.current?.click(),
-                    },
-                    {
-                      key: "file",
-                      icon: <PaperclipIcon />,
-                      label: S.chat.uploadFile,
-                      active: hasAttachments,
-                      disabled: goalOn,
-                      onSelect: () => attachmentInputRef.current?.click(),
-                    },
-                    {
-                      key: "goal",
-                      icon: <GoalIcon />,
-                      label: S.chat.goalMode,
-                      desc: S.chat.goalModeDesc,
-                      active: goalOn,
-                      disabled: running || compacting || busy,
-                      onSelect: () => liveRef.current.toggleGoal(!goalOn),
-                    },
-                    ...(switches?.modes ?? []).map((mode) => ({
-                      key: `switch:${mode.name}`,
-                      icon: modeIcon(mode.icon),
+        <PromptInputTools
+          className={cn("overflow-x-visible", dictation.strip ? "shrink-0" : "flex-none")}
+        >
+          {dictation.strip ??
+            (variant === "session" ? (
+              <PlusMenu
+                items={[
+                  {
+                    key: "image",
+                    icon: <ImageIcon />,
+                    label: S.chat.uploadImage,
+                    ...(vision ? {} : { desc: S.chat.imagesAsPathHint }),
+                    active: hasImages,
+                    onSelect: () => imageInputRef.current?.click(),
+                  },
+                  {
+                    key: "file",
+                    icon: <PaperclipIcon />,
+                    label: S.chat.uploadFile,
+                    active: hasAttachments,
+                    disabled: goalOn,
+                    onSelect: () => attachmentInputRef.current?.click(),
+                  },
+                  {
+                    key: "skills",
+                    icon: <BookOpenIcon />,
+                    label: S.chat.skillsSelect,
+                    active: selectedSkills.length > 0,
+                    disabled: running || compacting || busy,
+                    opens: true,
+                    onSelect: () => setSkillsOpen(true),
+                  },
+                  {
+                    key: "goal",
+                    icon: <GoalIcon />,
+                    label: S.chat.goalMode,
+                    desc: S.chat.goalModeDesc,
+                    active: goalOn,
+                    disabled: running || compacting || busy,
+                    onSelect: () => liveRef.current.toggleGoal(!goalOn),
+                  },
+                  ...(switches?.modes ?? []).map((mode) => ({
+                    key: `switch:${mode.name}`,
+                    icon: modeIcon(mode.icon, 16),
+                    label: mode.title,
+                    desc: mode.description,
+                    active: switches?.on.includes(mode.name) === true,
+                    disabled: goalOn,
+                    onSelect: () => liveRef.current.flipSwitch(mode.name),
+                  })),
+                  ...(switches?.install !== undefined ? (switches.offers ?? []) : []).map(
+                    (mode) => ({
+                      key: `offer:${mode.name}`,
+                      icon: modeIcon(mode.icon, 16),
                       label: mode.title,
                       desc: mode.description,
-                      active: switches?.on.includes(mode.name) === true,
-                      disabled: goalOn,
-                      onSelect: () => liveRef.current.flipSwitch(mode.name),
-                    })),
-                    ...(switches?.install !== undefined ? (switches.offers ?? []) : []).map(
-                      (mode) => ({
-                        key: `offer:${mode.name}`,
-                        icon: modeIcon(mode.icon),
-                        label: mode.title,
-                        desc: mode.description,
-                        active: false,
-                        offer: true,
-                        trailing: mode.installing ? (
-                          <span className="text-muted-foreground">{S.chat.switchInstalling}</span>
-                        ) : (
-                          <span className="font-medium text-foreground underline underline-offset-2">
-                            {S.chat.switchInstall}
-                          </span>
-                        ),
-                        disabled: goalOn || mode.installing,
-                        onSelect: () => liveRef.current.installSwitch(mode.name),
-                      }),
-                    ),
-                  ]}
-                  footer={
-                    <>
-                      <SteerModeMenu
-                        steerMode={steerMode}
-                        onChangeSteerMode={(m) => liveRef.current.setSteerMode(m)}
-                      />
-                      <UploadOriginalRow
-                        on={uploadOriginal}
-                        onChange={(on) => liveRef.current.setUploadOriginal(on)}
-                      />
-                    </>
-                  }
-                  direction={direction}
-                />
-              )}
-              {/* Folded away while the composer rests as a bar; the "+" and send stay. */}
-              <PromptInputExtras>
-                <PermissionSelect
-                  approvalMode={approvalMode}
-                  approvalModes={approvalModes}
-                  sandbox={sandbox}
-                  onChange={(mode) => liveRef.current.onChangePermission(mode)}
-                  disabled={modeSaving}
-                  direction={direction}
-                  machineId={machineId}
-                />
-                <SkillSelect
-                  skills={skills}
-                  selected={selectedSkills}
-                  onToggle={(name) => liveRef.current.toggleSkill(name)}
-                  disabled={running || compacting || busy}
-                  direction={direction}
-                />
-              </PromptInputExtras>
-            </>
-          )}
-        </PromptInputTools>
-        {/* One quiet label for how the reply is made, "‹model› ‹effort›" with the effort muted,
-            opening one menu that holds both; then the mic and send. All three stay in the
-            resting bar, so a reader in history sees who will answer. */}
-        <div className="ms-auto flex min-w-0 items-center gap-1">
-          <FadeSwap
-            swapKey={Boolean(
-              models && (hasChangeModel || (hasPickSessionModel && variant === "session")),
-            )}
-            // A phone's resting bar keeps its line for the text: the label waits in the card.
-            className="flex min-w-0 shrink items-center @max-[26rem]/prompt-input:in-data-collapsed:hidden"
-          >
-            {models && (hasChangeModel || (hasPickSessionModel && variant === "session")) ? (
-              <ModelCatalogSelect
-                variant="plain"
-                models={models}
-                value={modelRef}
-                {...(defaultModel !== undefined ? { defaultModel } : {})}
-                onChange={hasChangeModel ? stableChangeModel : stablePickSessionModel}
-                disabled={hasChangeModel ? busy : busy || sessionModelPickerDisabled(status)}
-                {...(hasChangeModel ? { emptyLabel: S.chat.chooseModel } : {})}
-                {...(effortSuffix !== undefined ? { suffix: effortSuffix } : {})}
-                {...(effortChoices !== null ? { header: effortChoices } : {})}
-              />
-            ) : effortChoices !== null ? (
-              <Popover>
-                <PopoverTrigger
-                  render={
-                    <PromptInputButton
-                      size="sm"
-                      aria-label={`${lockedModelLabel}${effortSuffix ? ` ${effortSuffix}` : ""}, ${S.chat.thinkingLevel}`}
-                      className="max-w-56 min-w-0 shrink gap-1"
+                      active: false,
+                      offer: true,
+                      trailing: mode.installing ? (
+                        <span className="text-muted-foreground">{S.chat.switchInstalling}</span>
+                      ) : (
+                        <span className="font-medium text-foreground underline underline-offset-2">
+                          {S.chat.switchInstall}
+                        </span>
+                      ),
+                      disabled: goalOn || mode.installing,
+                      onSelect: () => liveRef.current.installSwitch(mode.name),
+                    }),
+                  ),
+                ]}
+                footer={
+                  <>
+                    <SteerModeMenu
+                      steerMode={steerMode}
+                      onChangeSteerMode={(m) => liveRef.current.setSteerMode(m)}
                     />
-                  }
-                >
-                  <span className="min-w-0 truncate text-foreground">{lockedModelLabel}</span>
-                  {effortSuffix !== undefined && <span className="shrink-0">{effortSuffix}</span>}
-                </PopoverTrigger>
-                <PopoverContent side="top" align="end" className="w-auto p-0">
-                  {effortChoices(() => undefined)}
-                </PopoverContent>
-              </Popover>
+                    <UploadOriginalRow
+                      on={uploadOriginal}
+                      onChange={(on) => liveRef.current.setUploadOriginal(on)}
+                    />
+                  </>
+                }
+                direction={direction}
+                triggerRef={plusRef}
+                returnFocus={textareaRef}
+              />
             ) : (
-              <span className="flex h-8 min-w-0 shrink items-center px-2 text-sm text-foreground">
-                <span className="min-w-0 truncate">{lockedModelLabel}</span>
-              </span>
-            )}
-          </FadeSwap>
+              // A subagent takes text and skills: the one entry of the menu is a button of its own.
+              <ToolbarTip label={S.chat.skillsSelect}>
+                <PromptInputButton
+                  ref={plusRef}
+                  size="icon-sm"
+                  aria-label={S.chat.skillsSelect}
+                  aria-haspopup="dialog"
+                  aria-expanded={skillsOpen}
+                  disabled={running || compacting || busy}
+                  onClick={() => setSkillsOpen((open) => !open)}
+                >
+                  <BookOpenIcon />
+                </PromptInputButton>
+              </ToolbarTip>
+            ))}
+        </PromptInputTools>
+        <div className="relative ms-auto flex items-center gap-1">
           {dictation.trigger}
-          <ToolbarTip label={actionLabel} {...(stopAction ? {} : { keys: "Enter" })}>
+          <span role="status" data-slot="send-wait" className="sr-only">
+            {onItsWay ? waitLabel : ""}
+          </span>
+          <ToolbarTip label={actionLabel} {...(stopAction || onItsWay ? {} : { keys: "Enter" })}>
             <PromptInputSubmit
               status={stopAction ? "streaming" : "ready"}
-              onStop={() => void liveRef.current.onStop()}
+              onStop={() => {
+                void liveRef.current.onStop();
+                backToText();
+              }}
               aria-label={actionLabel}
-              disabled={actionDisabled}
+              {...(onItsWay ? { "aria-busy": true } : {})}
+              disabled={actionDisabled && !onItsWay}
               onClick={(e) => {
                 if (stopAction) return;
                 e.preventDefault();
                 void liveRef.current.send();
               }}
             >
-              <FadeSwap swapKey={stopAction} className="flex">
-                {stopAction ? <SquareIcon className="fill-current" /> : <ArrowUpIcon />}
+              <FadeSwap swapKey={onItsWay ? "wait" : stopAction} className="flex">
+                {stopAction ? (
+                  <SquareIcon className="fill-current" />
+                ) : onItsWay ? (
+                  <Spinner />
+                ) : (
+                  <ArrowUpIcon />
+                )}
               </FadeSwap>
             </PromptInputSubmit>
           </ToolbarTip>
@@ -3689,33 +3869,152 @@ export function ChatInput({
       steerMode,
       uploadOriginal,
       direction,
-      approvalMode,
-      approvalModes,
-      sandbox,
-      modeSaving,
-      machineId,
-      skills,
+      onItsWay,
+      waitLabel,
       selectedSkills,
+      actionLabel,
+      stopAction,
+      actionDisabled,
+      skillsOpen,
+    ],
+  );
+
+  // What answers the message, at the end of the row under the box: the model with its thinking
+  // level, in one menu that holds both, then the context gauge.
+  const answersNode = useMemo(
+    () =>
+      models && (hasChangeModel || (hasPickSessionModel && variant === "session")) ? (
+        <ModelCatalogSelect
+          variant="plain"
+          models={models}
+          value={modelRef}
+          {...(defaultModel !== undefined ? { defaultModel } : {})}
+          onChange={hasChangeModel ? stableChangeModel : stablePickSessionModel}
+          disabled={busy}
+          // The level can change while the Agent works, so the menu opens; the model cannot.
+          {...(!hasChangeModel && sessionModelPickerDisabled(status)
+            ? { held: S.chat.modelSwitchInSessionHeld }
+            : {})}
+          {...(hasChangeModel ? { emptyLabel: S.chat.chooseModel } : {})}
+          {...(effortSuffix !== undefined ? { suffix: effortSuffix } : {})}
+          {...(effortChoices !== null ? { header: effortChoices } : {})}
+        />
+      ) : effortChoices !== null ? (
+        <Popover>
+          <DetailTip name={lockedModelWords} does={S.chat.thinkingLevel}>
+            <PopoverTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  data-shorten="6"
+                  aria-label={`${lockedModelWords}, ${S.chat.thinkingLevel}`}
+                  className="ms-auto max-w-96"
+                />
+              }
+            >
+              {lockedModel}
+            </PopoverTrigger>
+          </DetailTip>
+          <PopoverContent side="top" align="end" className="w-auto p-0">
+            {effortChoices(() => undefined)}
+          </PopoverContent>
+        </Popover>
+      ) : (
+        <DetailTip name={lockedModelWords}>
+          <span data-shorten="6" className="ms-auto max-w-96">
+            {lockedModel}
+          </span>
+        </DetailTip>
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- lockedModel is drawn from the label, the provider and the level listed
+    [
       hasChangeModel,
-      models,
-      effortSuffix,
-      effortChoices,
-      hasChangeThinkingLevel,
-      thinkingLevel,
-      hasChangeTurnThinkingLevel,
-      turnThinkingLevel,
-      modelRow,
       hasPickSessionModel,
+      models,
+      variant,
       modelRef,
       defaultModel,
       stableChangeModel,
       stablePickSessionModel,
+      busy,
       status,
+      effortSuffix,
+      effortChoices,
       lockedModelLabel,
-      actionLabel,
-      stopAction,
-      actionDisabled,
     ],
+  );
+
+  // What gives way as the row narrows, one step each (`data-leave`, `data-shorten`): the machine's
+  // word, the Agent's, the permission's, the thinking level, the model's family; the folder is then
+  // cut to some eight letters and after that left to its icon. The model's own name goes after
+  // that, then the word for a machine out of reach; the gauge never does.
+  const detailsNode = useMemo(
+    () => (
+      <PromptInputDetails>
+        {details}
+        <PermissionSelect
+          approvalMode={approvalMode}
+          approvalModes={approvalModes}
+          sandbox={sandbox}
+          onChange={(mode) => liveRef.current.onChangePermission(mode)}
+          disabled={modeSaving}
+          direction={direction}
+          machineId={machineId}
+          {...(onReadPermission ? { onReadAgain: onReadPermission } : {})}
+        />
+        {answersNode}
+        {gaugeNode}
+      </PromptInputDetails>
+    ),
+    [
+      details,
+      approvalMode,
+      approvalModes,
+      sandbox,
+      modeSaving,
+      direction,
+      machineId,
+      onReadPermission,
+      answersNode,
+      gaugeNode,
+    ],
+  );
+
+  const skillPickerNode = useMemo(
+    () => (
+      <SkillPicker
+        open={skillsOpen}
+        onOpenChange={(open, details) => {
+          // A press on the subagent's own button closes the list by itself, not once more here: as
+          // a press outside it, or as the focus going there.
+          const { event } = details;
+          const to = event instanceof FocusEvent ? event.relatedTarget : event.target;
+          if (!open && variant !== "session" && plusRef.current?.contains(to as Node | null))
+            return;
+          setSkillsOpen(open);
+        }}
+        anchor={plusRef}
+        returnFocus={textareaRef}
+        skills={skills}
+        selected={selectedSkills}
+        onToggle={(name) => liveRef.current.toggleSkill(name)}
+        direction={direction}
+      />
+    ),
+    [skillsOpen, variant, skills, selectedSkills, direction],
+  );
+
+  const expandNode = useMemo(
+    () => (
+      <ToolbarTip
+        label={expanded ? kitStrings.collapseInput : kitStrings.expandInput}
+        {...(expanded ? { keys: "Esc" } : {})}
+      >
+        <PromptInputExpand />
+      </ToolbarTip>
+    ),
+    [expanded, kitStrings],
   );
 
   const pendingFillDialog = useMemo(
@@ -3754,13 +4053,7 @@ export function ChatInput({
   );
 
   return (
-    <div
-      ref={rootRef}
-      className="relative"
-      onFocus={onRootFocus}
-      onBlur={onRootBlur}
-      onPointerDown={onRootPointerDown}
-    >
+    <div ref={rootRef} className="relative">
       {dropZoneNode}
       {modelPickerNode}
       {alertsBandNode}
@@ -3787,24 +4080,11 @@ export function ChatInput({
         onChange={onPickAttachments}
       />
 
-      {/* The composer: the kit's PromptInput, with the text body over a single toolbar row that
-          never shares a line with the text. The editor and the cover share one grid cell, so
-          the card keeps the editor's size under a cover; the editor stays mounted (laid out,
-          not drawn, inert), keeping what was typed, staged or picked. The form is a size
-          container, so the toolbar collapses by the composer's own width (the Files panel
-          squeezes it as much as the viewport does). */}
-      {/* The floating composer: the raised card (shadow-4) under a quiet line of where the
-          message goes, with what can be pressed there (Files, the context gauge) floating as
-          capsules (shadow-2), and no plane beneath them. Under a transcript read away from its
-          end it rests as one low bar (`collapsed`, above). */}
-      <PromptInputStack ref={stackRef} collapsed={collapsed} animate={collapseAnimates}>
-        {(hasPills || gaugeNode) && (
-          <PromptInputPills className="@container/tray">
-            {pills}
-            {/* The gauge closes the row at its far end (the pills row places it). */}
-            {gaugeNode}
-          </PromptInputPills>
-        )}
+      {/* The box: the kit's PromptInput, one line until its content needs more (see the head of
+          this file). The editor and the cover share one grid cell, so the box keeps the editor's
+          size under a cover; the editor stays mounted (laid out, not drawn, inert), keeping what
+          was typed, staged or picked. */}
+      <div className="@container/composer">
         <div data-slot="composer" {...(covered ? { "data-covered": "" } : {})} className="grid">
           <div
             ref={editorRef}
@@ -3813,34 +4093,31 @@ export function ChatInput({
           >
             <PromptInput
               // Files are this composer's own (images and attachments above); the kit's staging
-              // takes none, so a paste or drop it sees adds nothing twice.
-              accept="application/x-penguin-none"
+              // takes none, so a paste or drop it sees adds nothing twice. A subagent's box, which
+              // takes text only, says so when a file is dropped on it.
+              accept={TEXT_ONLY_BOX.accept}
+              onFilesRejected={variant === "session" ? undefined : TEXT_ONLY_BOX.onFilesRejected}
               onSubmit={() => {}}
               variant="raised"
-              className="@container"
+              // Dictation needs the row under the text for its meter and its words.
+              inline={!dictation.active && !tallDraft}
+              expanded={expanded}
+              onExpandedChange={setExpanded}
             >
-              {banner !== undefined && banner !== null && banner !== false && (
-                <PromptInputHeader className="overflow-hidden rounded-t-2xl border-b border-border p-0">
-                  <div className="w-full">{banner}</div>
-                </PromptInputHeader>
-              )}
               {commandLists}
               {headerChipsNode}
               <PromptInputBody>
                 <PromptInputTextarea
                   ref={textareaRef}
                   value={text}
-                  placeholder={placeholder}
+                  hints={hints}
                   {...(resizableDraft
                     ? {
-                        style: { maxHeight: "none" },
                         "aria-keyshortcuts": "Alt+Shift+ArrowUp Alt+Shift+ArrowDown",
                         "aria-description": S.chat.resizeDraft,
                       }
                     : {})}
-                  // The start page's card keeps room for a longer first prompt; a conversation's
-                  // card is one line until more is typed, as the bar it grows out of.
-                  className={cn("text-base", resizableDraft ? "min-h-16" : "min-h-0")}
+                  className="text-base"
                   onChange={(e) => {
                     let value = e.target.value;
                     let caretNow = e.target.selectionStart ?? value.length;
@@ -3880,6 +4157,8 @@ export function ChatInput({
                   onPaste={onPaste}
                 />
               </PromptInputBody>
+              {/* A list over the text takes the corner's room, and closes before the box does. */}
+              {!commandLists && expandNode}
               {footerNode}
             </PromptInput>
           </div>
@@ -3891,14 +4170,16 @@ export function ChatInput({
             onBlur={coverFocus.onBlur}
             tabIndex={covered ? -1 : undefined}
             className={cn(
-              "col-start-1 row-start-1 flex min-w-0 items-center justify-center rounded-2xl focus:outline-none",
+              "col-start-1 row-start-1 flex min-w-0 items-center justify-center rounded-3xl focus:outline-none",
               covered ? "bg-muted px-4 py-3" : "pointer-events-none",
             )}
           >
             {covered && coverNode}
           </div>
         </div>
-      </PromptInputStack>
+        {detailsNode}
+      </div>
+      {skillPickerNode}
       {pendingFillDialog}
     </div>
   );

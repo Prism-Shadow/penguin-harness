@@ -5,6 +5,7 @@
  * same split as state/user-events.ts for the sessions module's handlers.
  */
 import type { ComponentType, ReactNode, RefObject } from "react";
+import type { NavNote } from "./nav-note";
 
 /** What the frame hands a section's scope. */
 export interface SidebarScopeProps {
@@ -16,7 +17,6 @@ export interface SidebarScopeProps {
   canDrag: boolean;
   /** The column's root: hidden (`display: none`) below the `md` breakpoint while still mounted. */
   rootRef: RefObject<HTMLDivElement | null>;
-  initialSearchOpen: boolean;
 }
 
 export interface SidebarSection {
@@ -27,10 +27,25 @@ export interface SidebarSection {
   Scope?: ComponentType<SidebarScopeProps>;
   /** Mounted in the column's overlay slot for as long as the column is, inside every scope. */
   Overlays?: ComponentType;
-  /** The block itself, mounted only while its mode is current. */
-  Full: ComponentType<{ onNavigate?: () => void }>;
-  /** The rail's form of the block, below the rail's page entries; absent = not on the rail. */
+  /**
+   * The block itself, mounted only while its mode is current. `modes`, given to a `header`
+   * section: the work mode's choice, a `DropdownMenuGroup` the switcher's menu ends with; absent
+   * while there is only one mode.
+   */
+  Full: ComponentType<{ onNavigate?: () => void; modes?: ReactNode }>;
+  /**
+   * What stands in a `body` section's place while the sidebar is folded, icons on the icon column
+   * (web-app/sidebar/fold-row.tsx); absent = nothing. A `header` section has none: its row is the
+   * same row in both states.
+   */
   Rail?: ComponentType;
+  /**
+   * The `body` section's own rows stay on screen folded, as their icons, where they stand open: they
+   * are `SIDEBAR_ROW`s, and everything else in the section is an `OpenOnly`, whose place is kept
+   * empty (web-app/sidebar/fold-row.tsx). In a mode with such a section nothing is drawn over the
+   * lists: no `Rail`, no `RailTop`.
+   */
+  foldsInPlace?: boolean;
 }
 
 /** One nav row of a contributed mode, standing in for the page table's rows. */
@@ -63,8 +78,8 @@ export interface SidebarMode {
   /** A React hook: the mode's state. Called on every render of the column, the rail and the layout. */
   useMode(): ModeState;
   /**
-   * Takes the rail's top slot (the last conversation's entry) while the mode is current; absent
-   * = the slot stays the last conversation.
+   * The folded sidebar's way back while the mode is current, in the place of the last
+   * conversation's entry; absent = none.
    */
   RailTop?: ComponentType;
   /** What the column lists while the mode is current: the drawer button's name. */
@@ -74,8 +89,8 @@ export interface SidebarMode {
 }
 
 export interface NavBadge {
-  /** A React hook: what the anchor's dot says; null = no dot. */
-  useNote?(): string | null;
+  /** A React hook: what waits behind the anchor, which shows its count; null = nothing. */
+  useNote?(): NavNote | null;
   /** Drawn at the anchor's trailing edge in the pinned column (the rail has no room for it). */
   Mark?: ComponentType;
 }

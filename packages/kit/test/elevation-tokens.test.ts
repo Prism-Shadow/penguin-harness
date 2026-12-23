@@ -71,7 +71,7 @@ describe("Fluent shadow ramp", () => {
 
 describe("planes", () => {
   it("are white on grey chrome in light", () => {
-    expect(lightness(value(root, "--chrome"))).toBe(0.97)
+    expect(lightness(value(root, "--chrome"))).toBe(0.935)
     for (const name of ["--background", "--card", "--popover"]) expect(lightness(value(root, name))).toBe(1)
     expect(value(root, "--sidebar")).toBe("var(--chrome)")
   })
@@ -125,5 +125,14 @@ describe("theme-pack bridge planes", () => {
 
   it("no longer maps Tailwind's shadow names straight to the pack", () => {
     expect(bridge).not.toMatch(/^\s*--shadow-(?:2xs|xs|sm|md|lg|xl|2xl)\s*:/m)
+  })
+})
+
+describe("scrims", () => {
+  it("dim the page and never blur it, the search overlay's too", () => {
+    const styles = style("style-penguin.css").replace(/\/\*[\s\S]*?\*\//g, "")
+    expect(styles).toContain(".pk-dialog-overlay")
+    expect(styles).not.toMatch(/backdrop-(filter|blur)/)
+    expect(tokens).not.toMatch(/backdrop-(filter|blur)/)
   })
 })

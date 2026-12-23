@@ -485,8 +485,8 @@ export function AgentSettingsPage() {
         </PageHeader>
       </div>
       {/* The kernel update action lives in the Overview tab's Kernel section, so the trail
-          from the Agents list has to cross the tab strip to reach it: the Overview tab carries
-          the update dot, its meaning in the tab's name for screen readers. */}
+          from the Agents list has to cross the tab strip to reach it: the Overview tab says there
+          is an update, and which in its name for screen readers. */}
       <div className="flex flex-col gap-4">
         <Tabs
           value={tab}
@@ -494,13 +494,15 @@ export function AgentSettingsPage() {
             if (next !== tab) switchTab(next as TabKey);
           }}
         >
-          <TabsList variant="line" className="w-full justify-start">
+          <TabsList variant="line" overflow="menu" className="w-full justify-start">
             {tabs.map((t) => (
               <TabsTrigger key={t.key} value={t.key}>
                 {t.label}
                 {t.key === "overview" && data.config.kernelOutdated && !system && (
                   <>
-                    <span aria-hidden data-update-dot className="size-1.5 rounded-full bg-info" />
+                    <Badge aria-hidden variant="secondary">
+                      {S.todo.countUpdates(1)}
+                    </Badge>
                     <span className="sr-only">{S.agent.kernelOutdatedHint}</span>
                   </>
                 )}

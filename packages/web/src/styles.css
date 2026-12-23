@@ -36,8 +36,18 @@
 @import "../../kit/src/styles/index.css";
 @import "../../kit/src/styles/fonts.css";
 @import "../../kit/src/styles/theme-pack.css" layer(components);
+
 /* The desktop window's top row: inert in a browser. */
 @import "./window-chrome.css";
+
+/* The main column's white sheet is Frost's own. A pack built on Frost that names no main column
+   has its page colour there, so an imported theme that sets only `--ui-canvas` still shows it; a
+   pack that names one wins by layer. */
+@layer ui-base {
+  :root[data-theme-base="modern"]:not([data-theme="modern"]) {
+    --ui-shell-main-bg: var(--ui-canvas);
+  }
+}
 
 /* Match @prismshadow/penguin-ui's frame contract when the app itself renders inside a Workbench iframe. */
 @layer base {
@@ -121,6 +131,30 @@
   .overflow-x-scroll,
   .overflow-y-scroll {
     position: relative;
+  }
+  /* Dragging the sidebar's edge writes `--sidebar-width` on the sidebar, the card and the page on
+     every move, and an inherited property restyles everything that inherits it. What a page, a composer or a dock
+     holds is where the elements are, by the thousand, and none of it reads the width: it stops at
+     the container, which is styled once, and nothing under it is. The boxes and rows of the frame
+     that do read it (window-chrome.css) hold the stop on what they hold. */
+  .ui-shell
+    :is(
+      [data-slot="message-scroller-content"],
+      [data-slot="page-frame-content"],
+      [data-slot="prompt-input-dock"] > *,
+      [data-slot="window-nav"],
+      [data-slot="app-shell-header"],
+      [data-slot="page-header-actions"],
+      [data-slot="page-bar-row"] > * > * > *,
+      [data-top-row] > * > *,
+      [data-dock-content] > :not([data-slot="dock-header"]),
+      [data-slot="dock-header"] > *,
+      [data-slot="sidebar-content"][data-only] > *,
+      [data-fold-rows] > *,
+      [data-only="rail"],
+      .sidebar-row-fill > *
+    ) {
+    --sidebar-width: initial;
   }
 }
 
@@ -223,10 +257,30 @@
   flex-direction: column-reverse;
   overflow-y: auto;
   overscroll-behavior-y: contain;
+  pointer-events: auto;
 }
 
 /* Let the textarea scroll its own caret into view when the whole draft cannot fit. */
 .dock-composer-scroll [data-slot="composer"] textarea {
   max-height: var(--dock-composer-max-height);
   min-height: min(60px, var(--dock-composer-max-height));
+}
+
+/* ---------- What a conversation's menu is about, while it is open ---------- */
+
+/* The fill a row has under the pointer, over whatever fill the thing has of its own
+   (library/session, stream-selection-menu.tsx). */
+[data-menu-about] {
+  /* One flat layer. deslop-ignore-next-line 06 */
+  background-image: linear-gradient(var(--accent), var(--accent));
+}
+/* Words and pictures have no edge of their own for it to end at. */
+[data-slot="markdown"][data-menu-about] {
+  border-radius: var(--radius-sm);
+  box-shadow: 0 0 0 6px var(--accent);
+}
+:is(a, [data-slot="image-lightbox-trigger"])[data-menu-about] {
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  box-shadow: 0 0 0 3px var(--accent);
 }

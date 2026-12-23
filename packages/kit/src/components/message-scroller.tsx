@@ -8,8 +8,6 @@ import {
   useMessageScrollerScrollable,
   useMessageScrollerVisibility,
 } from "@shadcn/react/message-scroller"
-import { hasChildElement, incrementFlag } from "../lib/dom-flag"
-import { useScrollFade } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
@@ -139,6 +137,11 @@ function useStuckHeads<T extends HTMLElement>() {
  * fold. Only the viewport's own size is watched, so content growing while the person reads (a
  * streamed turn with `autoScroll` off) is not followed; a person who scrolled up is not moved; and
  * while a new turn is anchored at the top (the spacer shows) the primitive keeps that position.
+ *
+ * The end is set as the new size is laid out, before it paints. A frame later would be too late in
+ * a drag: the scroll event of the last correction arrives first, finds the next size's content
+ * below the fold, and would read that as the person having scrolled up. For the same reason a
+ * scroll event in a box of another size than the one last kept decides nothing.
  */
 function useStayAtEnd<T extends HTMLElement>() {
   const ref = React.useRef<T | null>(null)
@@ -146,21 +149,25 @@ function useStayAtEnd<T extends HTMLElement>() {
     const viewport = ref.current
     if (!viewport || typeof ResizeObserver === "undefined") return
     let atEnd = false
-    let frame = 0
+    let kept = { width: 0, height: 0 }
+    const size = () => ({ width: viewport.clientWidth, height: viewport.clientHeight })
     const measure = () => {
-      atEnd = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 1
+      const now = size()
+      if (now.width !== kept.width || now.height !== kept.height) return
+      atEnd = viewport.scrollHeight - viewport.scrollTop - now.height <= 1
     }
     const observer = new ResizeObserver(() => {
+      kept = size()
       if (!atEnd) return
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => {
-        const spacer = viewport.querySelector<HTMLElement>("[data-message-scroller-spacer]")
-        if (atEnd && (!spacer || spacer.hidden)) viewport.scrollTop = viewport.scrollHeight
-      })
+      const spacer = viewport.querySelector<HTMLElement>("[data-message-scroller-spacer]")
+      if (!spacer || spacer.hidden) viewport.scrollTop = viewport.scrollHeight
     })
     viewport.addEventListener("scroll", measure, { passive: true })
     observer.observe(viewport)
-    frame = requestAnimationFrame(measure)
+    const frame = requestAnimationFrame(() => {
+      kept = size()
+      measure()
+    })
     return () => {
       cancelAnimationFrame(frame)
       viewport.removeEventListener("scroll", measure)
@@ -179,15 +186,14 @@ function MessageScrollerViewport({
   const t = useKitStrings()
   const stuckRef = useStuckHeads<HTMLDivElement>()
   const endRef = useStayAtEnd<HTMLDivElement>()
-  const fadeRef = useScrollFade<HTMLDivElement>("y")
-  const composedRef = useComposedRefs(ref, stuckRef, endRef, fadeRef)
+  const composedRef = useComposedRefs(ref, stuckRef, endRef)
   return (
     <MessageScrollerPrimitive.Viewport
       ref={composedRef}
       data-slot="message-scroller-viewport"
       aria-label={ariaLabel ?? t.messages}
       className={cn(
-        "pk-message-scroller-viewport size-full min-h-0 min-w-0 scroll-fade-y scrollbar-thin scrollbar-gutter-stable overflow-y-auto overscroll-contain contain-content data-autoscrolling:scrollbar-thumb-transparent data-autoscrolling:scrollbar-track-transparent data-pending-scroll:invisible",
+        "pk-message-scroller-viewport size-full min-h-0 min-w-0 scrollbar-thin scrollbar-gutter-stable overflow-y-auto overscroll-contain contain-content data-autoscrolling:scrollbar-thumb-transparent data-autoscrolling:scrollbar-track-transparent data-pending-scroll:invisible",
         className
       )}
       {...props}
@@ -344,30 +350,7 @@ function MessageScrollerButton({
   Pick<React.ComponentProps<typeof Button>, "variant" | "size">) {
   const t = useKitStrings()
   const initial = useInitialActive()
-  const localRef = React.useRef<HTMLButtonElement | null>(null)
-  const composedRef = useComposedRefs(ref, initial.ref, localRef)
-  React.useLayoutEffect(() => {
-    if (direction !== "end") return
-    const el = localRef.current
-    const scroller = el?.parentElement
-    if (!el || scroller?.getAttribute("data-slot") !== "message-scroller") return
-    let release: (() => void) | null = null
-    const sync = () => {
-      const active = el.getAttribute("data-active") === "true"
-      if (active && !release) release = incrementFlag(scroller, "data-has-end-button")
-      else if (!active && release) {
-        release()
-        release = null
-      }
-    }
-    sync()
-    const observer = typeof MutationObserver === "undefined" ? null : new MutationObserver(sync)
-    observer?.observe(el, { attributes: true, attributeFilter: ["data-active"] })
-    return () => {
-      observer?.disconnect()
-      release?.()
-    }
-  }, [direction])
+  const composedRef = useComposedRefs(ref, initial.ref)
   return (
     <MessageScrollerPrimitive.Button
       ref={composedRef}
@@ -397,30 +380,20 @@ function MessageScrollerButton({
 }
 
 /**
- * The scroller's floating control on its own: the jump button's look (an opaque popover fill,
- * hairline and small shadow in both modes) and place (centred above the scroller's foot, which
- * is masked behind it while it shows), with no scroll behaviour. For a host that drives its own scrolling (a
- * `MessageScrollerFrame` transcript) and wires `onClick` itself; inside a `MessageScroller` use
- * `MessageScrollerButton`.
+ * The scroller's floating control on its own: the jump button's look and place, with no scroll
+ * behaviour. For a host that drives its own scrolling (a `MessageScrollerFrame`); inside a
+ * `MessageScroller` use `MessageScrollerButton`.
  */
 function MessageScrollerFloatingButton({
   className,
   variant = "secondary",
   size = "icon-sm",
-  ref,
   ...props
 }: React.ComponentProps<typeof Button>) {
-  const localRef = React.useRef<HTMLButtonElement>(null)
-  const composedRef = useComposedRefs(localRef, ref)
-  React.useLayoutEffect(() => {
-    const parent = localRef.current?.parentElement
-    if (parent?.getAttribute("data-slot") !== "message-scroller") return
-    return incrementFlag(parent, "data-has-end-button")
-  }, [])
   return (
     <Button
-      ref={composedRef}
       data-slot="message-scroller-floating-button"
+      data-size={size}
       variant={variant}
       size={size}
       className={cn("pk-message-scroller-button absolute", className)}
@@ -462,14 +435,9 @@ function MessageScrollerFrame({
   const t = useKitStrings()
   const stuckRef = useStuckHeads<HTMLDivElement>()
   const composedRef = useComposedRefs(ref, stuckRef)
-  const hasFloatingButton = hasChildElement(
-    overlay,
-    (el) => el.type === MessageScrollerFloatingButton,
-  )
   return (
     <div
       data-slot="message-scroller"
-      data-has-end-button={hasFloatingButton ? "" : undefined}
       className="pk-message-scroller group/message-scroller relative flex size-full min-h-0 flex-col overflow-hidden"
     >
       <div
@@ -479,7 +447,7 @@ function MessageScrollerFrame({
         aria-label={label ?? t.messages}
         tabIndex={0}
         className={cn(
-          "pk-message-scroller-viewport size-full min-h-0 min-w-0 scrollbar-thin scrollbar-gutter-stable overflow-y-auto overscroll-contain outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-solid focus-visible:outline-ring",
+          "pk-message-scroller-viewport size-full min-h-0 min-w-0 scrollbar-thin scrollbar-gutter-stable overflow-y-auto overscroll-contain",
           className
         )}
         {...viewportProps}

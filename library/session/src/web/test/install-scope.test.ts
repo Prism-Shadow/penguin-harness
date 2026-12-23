@@ -90,7 +90,8 @@ const PREFERENCES: Record<string, string> = {
   "penguin.dock.launcherY": "0.25",
   "penguin.dock.launcherHidden": "1",
   "penguin.files.treeVisible": "0",
-  "penguin.files.treeWidth": "220",
+  "penguin.files.treeWidth.v2": "220",
+  "penguin.files.treeWidth": "300",
   "penguin.files.editorWrap": "1",
   "penguin.notifications": "1",
   "penguin.keybindings": '{"v":1,"linux":{"terminal.close":"Mod+Alt+KeyW"}}',
@@ -133,6 +134,10 @@ const UNCLASSIFIED_ON_PURPOSE: Record<string, string> = {
     "sessionStorage: scoped to one tab's history, so it cannot outlive a data root",
   "penguin.safeMode":
     "sessionStorage: scoped to one tab's safe mode, so it cannot outlive a data root",
+  "penguin.settingsVisit":
+    "sessionStorage: an address and scroll positions of one tab's history, which no sweep reaches",
+  "penguin.keptFiles":
+    "an IndexedDB database, not a key: each row carries the install id, and the rows of another are swept",
   "penguin.somethingAddedLater":
     "this file's own fixture: the sweep test below plants it to prove an unclassified key is left alone — the scan reads it here because the test moved into the scanned tree",
 };

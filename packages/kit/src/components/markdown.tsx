@@ -2,12 +2,13 @@
 
 import { CheckIcon } from "lucide-react"
 import * as React from "react"
-import ReactMarkdown, { type Components, type ExtraProps, type Options } from "react-markdown"
+import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps, type Options } from "react-markdown"
 import remarkGfm from "remark-gfm"
 import remarkMath from "remark-math"
 import { cjkFriendlyExtension } from "micromark-extension-cjk-friendly"
 import { type VariantProps } from "class-variance-authority"
 import { useHighlightedCode } from "../hooks/use-highlighted-code"
+import { keepPictureSize, pictureAhead, pictureSize, placeOf, sizeOf, type PictureSize } from "../lib/picture-size"
 import { useNearViewport } from "../lib/scroll"
 import { cn } from "../lib/utils"
 
@@ -30,7 +31,7 @@ import {
 } from "./code-block"
 import { useKitStrings } from "./kit-provider"
 import { MathFormula } from "./math-formula"
-import { Mermaid } from "./mermaid"
+import { Mermaid, mermaidAhead } from "./mermaid"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table"
 import { Typography, typographyVariants } from "./typography"
 
@@ -446,6 +447,28 @@ function MarkdownInput({ node: _node, type, checked, ...props }: React.Component
   )
 }
 
+/** A picture that was loaded before, or ahead of its place (`markdownAhead`), has its size at once. */
+function MarkdownImage({ node: _node, alt, src, ...props }: React.ComponentProps<"img"> & ExtraProps) {
+  const [size, setSize] = React.useState(() => pictureSize(src))
+  // Again each time a page that was drawn hidden is shown: the size may have come meanwhile.
+  React.useLayoutEffect(() => setSize(pictureSize(src)), [src])
+  const settle = (now: PictureSize | undefined) => {
+    if (src) keepPictureSize(src, now)
+    setSize(now)
+  }
+  return (
+    <img
+      alt={alt ?? ""}
+      loading="lazy"
+      src={src}
+      {...placeOf(size)}
+      onLoad={({ currentTarget }) => settle(sizeOf(currentTarget))}
+      onError={() => settle(null)}
+      {...props}
+    />
+  )
+}
+
 const KIT_COMPONENTS: Components = {
   pre: MarkdownPre,
   code: MarkdownInlineCode,
@@ -454,7 +477,7 @@ const KIT_COMPONENTS: Components = {
   p: MarkdownParagraph,
   li: MarkdownListItem,
   input: MarkdownInput,
-  img: ({ node: _node, alt, ...props }) => <img alt={alt ?? ""} loading="lazy" {...props} />,
+  img: MarkdownImage,
   table: ({ node: _node, ...props }) => <Table {...props} />,
   thead: ({ node: _node, ...props }) => <TableHeader {...props} />,
   tbody: ({ node: _node, ...props }) => <TableBody {...props} />,
@@ -807,4 +830,28 @@ function Markdown({
   )
 }
 
-export { Markdown, MarkdownProvider, type CitationItem, type MarkdownBlockTrailer, type MarkdownOptions, type MarkdownPipeline, type MarkdownFence }
+const FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*([\w-]*)[^\n]*\n([\s\S]*?)^ {0,3}\1[`~]*[ \t]*$/gm
+const CODE_SPAN = /(`+)[^`\n]+\1/g
+const PICTURE = /!\[[^\]\n]*\]\(\s*<?([^\s)>]+)/g
+
+/**
+ * How to fetch what a `Markdown` of this source draws later than its text, its pictures and its
+ * diagrams, so that it stands in the first frame. Each promise resolves once it has the thing, or
+ * knows that it can't be had; the list is empty when nothing is missing.
+ */
+function markdownAhead(source: string): (() => Promise<unknown>)[] {
+  const missing: (() => Promise<unknown>)[] = []
+  const text = source.replace(FENCE, (_, _fence, language: string, code: string) => {
+    const draw = language === "mermaid" ? mermaidAhead(code) : null
+    if (draw) missing.push(draw)
+    return ""
+  })
+  for (const [, url] of text.replace(CODE_SPAN, "").matchAll(PICTURE)) {
+    const src = defaultUrlTransform(url!)
+    const load = src ? pictureAhead(src) : null
+    if (load) missing.push(load)
+  }
+  return missing
+}
+
+export { Markdown, MarkdownProvider, markdownAhead, type CitationItem, type MarkdownBlockTrailer, type MarkdownOptions, type MarkdownPipeline, type MarkdownFence }

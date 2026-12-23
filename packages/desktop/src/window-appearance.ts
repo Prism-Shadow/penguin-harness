@@ -1,5 +1,6 @@
 /**
- * The Web App's light/dark choice, as the shell keeps it for the window. Pure path and file logic,
+ * What the shell keeps of the page's look for the next window: the Web App's light/dark choice and
+ * where the centre of its top row is, which the traffic lights sit on. Pure path and file logic,
  * no Electron imports (unit-tested). It reads files, so the preload must not reach it: what the
  * preload shares is in window-material.ts.
  *
@@ -11,32 +12,50 @@
  * `prefers-color-scheme`, take that mode whatever the system's; with "system" both follow the
  * system, as the page does.
  *
- * The last report is kept in `userData/window-appearance` so the next launch builds its windows
- * in the right appearance before any page has loaded. A missing or unreadable file reads as
- * "system", and a failed write is the caller's line in the log.
+ * The last reports are kept in `userData/window-appearance` and `userData/window-row`, so a window
+ * is built in the right appearance, with its lights in place, before its page has loaded. A missing
+ * or unreadable file reads as "system" and as no centre, and a failed write is the caller's line in
+ * the log.
  */
 import fs from "node:fs";
 import path from "node:path";
-import { windowAppearanceValue, type WindowAppearance } from "./window-material.js";
+import { rowCenterValue, windowAppearanceValue, type WindowAppearance } from "./window-material.js";
 
-/** File name, inside the app's userData directory. */
+/** File names, inside the app's userData directory. */
 export const WINDOW_APPEARANCE_FILE = "window-appearance";
+export const WINDOW_ROW_FILE = "window-row";
 
 export function readWindowAppearance(userDataDir: string): WindowAppearance {
+  return windowAppearanceValue(read(userDataDir, WINDOW_APPEARANCE_FILE)) ?? "system";
+}
+
+/** The top row's centre in points from the window's top; undefined when none is known. */
+export function readWindowRow(userDataDir: string): number | undefined {
+  return rowCenterValue(Number(read(userDataDir, WINDOW_ROW_FILE))) ?? undefined;
+}
+
+function read(userDataDir: string, name: string): string {
   try {
-    const text = fs.readFileSync(path.join(userDataDir, WINDOW_APPEARANCE_FILE), "utf8");
-    return windowAppearanceValue(text.trim()) ?? "system";
+    return fs.readFileSync(path.join(userDataDir, name), "utf8").trim();
   } catch {
-    return "system";
+    return "";
   }
 }
 
-/** Writes the choice. Throws on failure: the caller decides how to report it. */
+/** Writes the choice. Throws on failure, as writeWindowRow does: the caller decides how to report it. */
 export function writeWindowAppearance(userDataDir: string, appearance: WindowAppearance): void {
+  write(userDataDir, WINDOW_APPEARANCE_FILE, appearance);
+}
+
+export function writeWindowRow(userDataDir: string, centerY: number): void {
+  write(userDataDir, WINDOW_ROW_FILE, String(centerY));
+}
+
+function write(userDataDir: string, name: string, value: string): void {
   fs.mkdirSync(userDataDir, { recursive: true });
-  const file = path.join(userDataDir, WINDOW_APPEARANCE_FILE);
+  const file = path.join(userDataDir, name);
   const staging = `${file}.tmp`;
-  fs.writeFileSync(staging, `${appearance}\n`);
+  fs.writeFileSync(staging, `${value}\n`);
   try {
     fs.renameSync(staging, file);
   } catch (err) {

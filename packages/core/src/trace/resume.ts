@@ -104,6 +104,12 @@ export interface ResumeResult {
    * writes it at the head of the next file (see ContextEngine's `openingSummary`).
    */
   openingSummary?: AmspRecord;
+  /**
+   * The id of every tool call this file holds, the ones `history` leaves out included: a call that
+   * was open, or stopped at its approval question, when the Session ended. A later call must not
+   * get its id (see ToolCallIdAllocator), or an answer to the old question would reach the new one.
+   */
+  toolCallIds: string[];
   /** Session-level cumulative Token carry-over (the session value from the last token_usage). */
   sessionTokens: TokenCounts;
   /** The request.total from the last token_usage (context usage figure). */
@@ -193,8 +199,13 @@ const SKIPPED_LINES_SHOWN = 20;
  * the spelled-out line-number list capped (a heavily damaged file can skip thousands).
  */
 export async function readTraceTolerant(path: string): Promise<AmspRecord[]> {
+  return parseTraceTolerant(await readFile(path, "utf8"), path);
+}
+
+/** `readTraceTolerant` for a Trace file already read: `path` only names it in the diagnostic. */
+export function parseTraceTolerant(content: string, path: string): AmspRecord[] {
   const skipped: number[] = [];
-  const messages = parseTraceLines(await readFile(path, "utf8"), {
+  const messages = parseTraceLines(content, {
     onSkip: (lineNumber) => skipped.push(lineNumber),
   });
   if (skipped.length > 0) {
@@ -340,6 +351,10 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
   const meta = (messages.find(isSessionMeta) as SessionMetaMessage | undefined) ?? null;
   const sessionTokens = lastSessionTokens(messages);
   const lastRequestTotal = lastRequestTotalOf(messages);
+  const toolCallIds = messages.flatMap(({ payload }) => {
+    const { type, tool_call_id: id } = payload as Partial<ToolCallPayload>;
+    return type === "tool_call" && id ? [id] : [];
+  });
 
   // —— First check the file-level case: the context is closed (spec replay rule 1) — by a
   // completed compaction (its last compaction_end is `completed` and no request_begin follows),
@@ -365,6 +380,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
     contextClosed: true,
     ...(opening !== undefined ? { pendingSummary: opening } : {}),
     ...(switched !== undefined ? { pendingModel: switched } : {}),
+    toolCallIds,
     sessionTokens,
     lastRequestTotal: 0, // new context has no usage yet
     sessionTurns: 0, // turn count resets when a context closes
@@ -617,6 +633,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
     carryOver: orderTurnInput(pending, pairingBackfill, committedCallRanks),
     contextClosed: false,
     ...(opensWith ? { openingSummary: opening } : {}),
+    toolCallIds,
     sessionTokens,
     lastRequestTotal,
     sessionTurns,

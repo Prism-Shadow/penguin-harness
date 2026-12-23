@@ -66,7 +66,7 @@ PRFC-0010 settles how UI enters the Web App: the kernel module tree and slots, p
 - Settings offers the four built-ins and installed packs again. Browser tests exercise the imported Paper fixture, accent and font overrides, and every built-in in light and dark modes.
 - `pnpm --filter @prismshadow/penguin-kit build` regenerates the committed layout sheet and emits `dist/prebuilt.css` for consumers without Tailwind. Neither consumer path scans Kit source.
 - CI checks generated CSS, semantic colors and public imports. The Kit installation docs and skill describe plugin layers and supported imports. The requested review scope excludes accessibility.
-- `check:limits` caps the minified Kit entry at 256 KiB gzip with package dependencies external, the standalone CSS at 72 KiB gzip without optional fonts, and the generated declarations at 320 KiB uncompressed. Run `check:css` first to build the standalone sheet.
+- `check:limits` caps the minified Kit entry at 256 KiB gzip with package dependencies external, the standalone CSS at 71 KiB gzip without optional fonts, and the generated declarations at 328 KiB uncompressed. Run `check:css` first to build the standalone sheet.
 
 ## P4 Rewrite the PenguinHarness UI — host review complete
 
@@ -108,4 +108,4 @@ Round 2 follow-up at `fc8621822`:
 ## P5 CI on the fork
 
 - `.github/workflows/kit-site-preview.yml` builds the docs site, deploys to [Cloudflare Pages](https://penguin-kit.kfcv50.today) and refreshes the preview comment on [draft PR 2088](https://github.com/Prism-Shadow/penguin-harness/pull/2088).
-- `.github/workflows/kit-checks.yml` runs on the fork for `ui-rewrite` and `kit/**`. It separates Kit and docs, Gallery and three Web test shards. The Gallery job checks Web and Gallery types, UI compatibility, interactions, themes, standalone CSS and all 256 current Gallery frames. Failed comparisons retain both images and traces for diagnosis.
+- `.github/workflows/kit-checks.yml` runs on the fork for `ui-rewrite` and `kit/**`. It separates Kit and docs, Types and app, Gallery and two Web test shards. Types and app checks Web and Gallery types and UI compatibility and builds the Web App for production; it alone builds declarations. The Gallery job checks interactions, themes, standalone CSS and all 256 current Gallery frames. A failed frame is taken once more with a trace: one that passes then is named in the run's summary, and both images are kept.

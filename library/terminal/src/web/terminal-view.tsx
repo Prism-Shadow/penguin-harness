@@ -16,16 +16,18 @@
  * The socket itself is not managed here: terminal-connection.ts owns attaching, the
  * heartbeat and reattaching after a link drops, so this file stays about xterm.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import "@xterm/xterm/css/xterm.css";
 // Types only (erased at compile time): the xterm runtime stays behind loadXterm() below.
 import type { ITheme, Terminal as XTerminal } from "@xterm/xterm";
 import { TerminalOpcode, encodeFrame, encodeResize } from "./terminal-frames";
 import { TerminalConnection } from "./terminal-connection";
 import { openTerminalStream } from "./terminal-stream";
+import { programCopies } from "./terminal-clipboard";
 import { LinkClickTracker, openTerminalLink, positionFromPointer } from "./terminal-links";
 import { terminalUrlProvider } from "./terminal-url-provider";
 import {
+  S,
   writeClipboard,
   useCoarsePointer,
   useTheme,
@@ -52,6 +54,7 @@ import {
   type TerminalModifiers,
 } from "./terminal-keys";
 import { TouchScroll } from "./terminal-touch";
+import { followScreen } from "./terminal-follow";
 export { fetchJson, probeJson, HttpStatusError } from "@prismshadow/penguin-web/internal";
 
 /**
@@ -86,11 +89,45 @@ export interface TerminalInfo {
   sessionId?: string | null;
 }
 
+/** What a program that follows the mouse is told of it: `ESC [ < … M`, or `ESC [ M` and three more. */
+const MOUSE_REPORT = /^\x1b\[(?:<[\d;]+[Mm]|M[^]{3})$/;
+
+/** How much output a view off screen holds before it reads it: about a millisecond's work. */
+const HELD_OUTPUT = 16 * 1024;
+
+/** Device attributes, status and cursor reports, and mode requests: what a program may ask. */
+const QUERIES = [
+  { final: "c" },
+  { prefix: ">", final: "c" },
+  { final: "n" },
+  { prefix: "?", final: "n" },
+  { intermediates: "$", final: "p" },
+  { prefix: "?", intermediates: "$", final: "p" },
+];
+
 /**
  * How long the container has to hold still before its size is passed on. Long enough to
  * swallow a soft keyboard's animation, short enough that a deliberate drag lands promptly.
  */
-const RESIZE_SETTLE_MS = 120;
+export const RESIZE_SETTLE_MS = 120;
+
+/**
+ * While the box is moving under a mouse, the screen is refitted this often at most, and no more
+ * than an eighth of the time goes into it: wrapping a long scrollback again and drawing the
+ * screen takes a few ms, which every frame of the drag would pay. In between the edge cuts it.
+ */
+const FOLLOW_GAP_MS = 70;
+const FOLLOW_SHARE = 8;
+/** The same for a full-screen program, which has to draw its screen again each time. */
+const FOLLOW_PROGRAM_GAP_MS = 100;
+
+/** Lines kept above the screen. */
+const SCROLLBACK = 5000;
+/**
+ * And while the box is moving: a narrow screen wraps the same lines into more rows, and the ones
+ * past the limit would be gone when it is wide again.
+ */
+const SCROLLBACK_MOVING = 100_000;
 
 /**
  * `reconnecting` is its own word on purpose: it is the state a mobile link spends most of
@@ -179,6 +216,12 @@ export function terminalTheme(dark: boolean, host?: HTMLElement | null): ITheme 
   };
 }
 
+/** Paints the palette of terminalTheme, unless `term` wears it already: setting one redraws it all. */
+function applyTheme(term: XTerminal, dark: boolean, host: HTMLElement | null): void {
+  const theme = terminalTheme(dark, host);
+  if (JSON.stringify(theme) !== JSON.stringify(term.options.theme)) term.options.theme = theme;
+}
+
 /**
  * Always THIS server's stream. A pty on a machine is named in the id instead of the path —
  * `<terminalId>@<machineId>@<userId>` — and this server's platform relays the socket through
@@ -208,6 +251,11 @@ export interface TerminalViewProps {
    * kill-then-close-window; with no handler the key goes to the shell like any other.
    */
   onCloseRequest?: () => void;
+  /**
+   * False while a pooled view is kept off screen (terminal-view-pool.tsx): it goes on parsing
+   * output, and leaves its size and its colours alone until it is back.
+   */
+  shown?: boolean;
   className?: string;
 }
 
@@ -217,6 +265,7 @@ export function TerminalView({
   onInfo,
   onTitle,
   onCloseRequest,
+  shown = true,
   className,
 }: TerminalViewProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -235,6 +284,8 @@ export function TerminalView({
   // effect publishes once a terminal is live, the sticky modifiers it arms (spent on the
   // data path below), and whether xterm holds focus (which way the keyboard cap points).
   const coarsePointer = useCoarsePointer();
+  const coarseRef = useRef(coarsePointer);
+  coarseRef.current = coarsePointer;
   const control = useRef<TerminalControl | null>(null);
   const [modifiers, setModifiers] = useState<TerminalModifiers>(NO_MODIFIERS);
   const modifiersRef = useRef(modifiers);
@@ -244,14 +295,28 @@ export function TerminalView({
   // Read a frame later: the provider writes the mode and the pack onto the root in its own
   // effect, which runs after this one.
   useEffect(() => {
+    if (!shown) return;
     const apply = (): void => {
-      if (termRef.current)
-        termRef.current.options.theme = terminalTheme(terminalDark, hostRef.current);
+      if (termRef.current) applyTheme(termRef.current, terminalDark, hostRef.current);
     };
     apply();
     const frame = requestAnimationFrame(apply);
     return () => cancelAnimationFrame(frame);
-  }, [terminalDark, appearance.dark, appearance.themeId]);
+  }, [shown, terminalDark, appearance.dark, appearance.themeId]);
+  const shownRef = useRef(shown);
+  const comeBack = useRef<() => void>(() => {});
+  /** In the frame a kept view comes back in, a size that changed meanwhile is fitted at once. */
+  const returning = useRef(false);
+  useLayoutEffect(() => {
+    const back = shown && !shownRef.current;
+    shownRef.current = shown;
+    if (!back) return;
+    if (termRef.current) applyTheme(termRef.current, darkRef.current, hostRef.current);
+    comeBack.current();
+    returning.current = true;
+    const frame = requestAnimationFrame(() => setTimeout(() => (returning.current = false), 0));
+    return () => cancelAnimationFrame(frame);
+  }, [shown]);
   // Kept in refs so the (intentionally once-per-mount) effect always calls the latest
   // callbacks without re-running when a parent re-renders with a new closure.
   const callbacks = useRef({ ensure, onStatus, onInfo, onTitle, onCloseRequest });
@@ -287,6 +352,8 @@ export function TerminalView({
       const [{ Terminal }, { FitAddon }, { ClipboardAddon }] = await loadXterm();
       let disposed = false;
       let exited = false;
+      /** Whether anything was written to the screen since the shell last heard of a size. */
+      let redrawn = true;
 
       const report = (status: TerminalStatus, detail = ""): void => {
         if (!disposed) callbacks.current.onStatus?.(status, detail);
@@ -302,7 +369,7 @@ export function TerminalView({
         fontFamily: terminalFontFamily(false),
         fontSize: 13,
         lineHeight: 1.2,
-        scrollback: 5000,
+        scrollback: SCROLLBACK,
         theme: terminalTheme(darkRef.current, container),
         // OSC 8 hyperlinks — how a program that knows the terminal is capable writes a link.
         // The providers only REPORT links here; the click itself is resolved below by
@@ -320,21 +387,10 @@ export function TerminalView({
         if (loaded && !disposed) term.options.fontFamily = terminalFontFamily(true);
       });
       const fit = new FitAddon();
+      const screen = followScreen(term);
       term.loadAddon(fit);
       term.registerLinkProvider(terminalUrlProvider(term, links));
-      // OSC 52: a program's own copy reaches the system clipboard — what tmux's copy mode
-      // does on every copy, and what makes a selection inside tmux land where a person
-      // expects it. WRITE only. The addon's default provider also answers a program's
-      // request to READ the clipboard, and terminal output is not something to hand the
-      // clipboard's contents to.
-      term.loadAddon(
-        new ClipboardAddon({
-          readText: () => Promise.resolve(""),
-          writeText: async (_selection, text) => {
-            await writeClipboard(text);
-          },
-        }),
-      );
+      term.loadAddon(programCopies(ClipboardAddon, writeClipboard));
       termRef.current = term;
       // Before open: xterm's width cache measures inside the container.
       applyTerminalTextSpacing(container);
@@ -595,7 +651,11 @@ export function TerminalView({
       // another window attaches this one could never win its geometry back.
       container.addEventListener(
         "focusin",
-        () => connection.send(encodeResize(term.cols, term.rows, "claim")),
+        () => {
+          catchUp(); // it was written for the size the shell knows so far
+          screen.tell();
+          connection.send(encodeResize(term.cols, term.rows, "claim"));
+        },
         { signal },
       );
 
@@ -603,6 +663,37 @@ export function TerminalView({
         connection.send(encodeFrame(TerminalOpcode.Input, data));
       };
 
+      // Output for a view off screen waits here unread: xterm lays its scroll area out for every
+      // line it reads, seen or not.
+      let held = "";
+      let late = false;
+      /** What was held is with xterm, which reads it in a moment: until then the size stays. */
+      let reading = false;
+      const catchUp = (): void => {
+        if (held === "" || disposed) return;
+        redrawn = true;
+        screen.beforeWrite();
+        reading = true;
+        term.write("", () => (late = true));
+        term.write(held, () => (late = reading = false));
+        held = "";
+      };
+      // What a program asked meanwhile gets no answer now: the server gave it one at the time
+      // (session.ts there), and the shell would take a late one for typed keys.
+      const alreadyAnswered = (): boolean => late;
+      for (const id of QUERIES) term.parser.registerCsiHandler(id, alreadyAnswered);
+      term.parser.registerDcsHandler({ intermediates: "$", final: "q" }, alreadyAnswered);
+      for (const code of [4, 10, 11, 12])
+        term.parser.registerOscHandler(code, (data) => late && data.includes("?"));
+      // Nor does a program's copy of back then replace what has been copied since.
+      term.parser.registerOscHandler(52, () => late);
+
+      // While the link is down, what is typed waits for it (terminal-connection.ts); where the mouse
+      // was then is nothing to tell a program afterwards. A wheel over a full-screen program would
+      // come to it as arrow keys.
+      term.attachCustomWheelEventHandler(
+        () => connection.linkUp || term.buffer.active.type === "normal",
+      );
       // onKey identifies the data generated by xterm's keyboard handler. Clipboard text
       // and IME commits can contain the same bytes and must pass through verbatim.
       let cursorKey: string | undefined;
@@ -610,6 +701,7 @@ export function TerminalView({
         cursorKey = !domEvent.isComposing && /^\x1b(?:\[|O)[ABCDHF]$/.test(key) ? key : undefined;
       });
       term.onData((data) => {
+        if (!connection.linkUp && MOUSE_REPORT.test(data)) return;
         const final = data === cursorKey ? data.charAt(2) : undefined;
         cursorKey = undefined;
         const mods = pasteModifiers ?? modifiersRef.current;
@@ -642,8 +734,10 @@ export function TerminalView({
         // and was reaped while this page was away.
         recheck: async (id) =>
           (await probeJson<TerminalInfo>(`/api/terminals/${encodeURIComponent(id)}`)) !== null,
-        open: (id, handlers) =>
-          openTerminalStream(streamUrl(id, term.cols, term.rows, userId), handlers),
+        open: (id, handlers) => {
+          screen.tell();
+          return openTerminalStream(streamUrl(id, term.cols, term.rows, userId), handlers);
+        },
         onFrame: (frame, parsed) => {
           switch (frame.opcode) {
             // The restore stream is self-contained (reset + clear + repaint + cursor), so
@@ -651,13 +745,38 @@ export function TerminalView({
             // with xterm's parser instead.
             case TerminalOpcode.Restore:
             case TerminalOpcode.Output:
+              if (!shownRef.current && !parsed) {
+                held += frame.text;
+                if (held.length > HELD_OUTPUT) catchUp();
+                break;
+              }
+              catchUp();
+              redrawn = true;
+              screen.beforeWrite();
               term.write(frame.text, parsed);
               break;
             case TerminalOpcode.Exit: {
-              const { exitCode } = JSON.parse(frame.text) as { exitCode: number };
+              const end = JSON.parse(frame.text) as { exitCode: number; signal: number | null };
+              const code = String(end.exitCode);
               exited = true;
               connection.stop(); // an exited pty is not something to reattach to
-              report("exited", String(exitCode));
+              catchUp();
+              // Nobody saw it end: the screen says so when it is looked at again.
+              if (!shownRef.current)
+                term.write("", () => {
+                  if (disposed) return;
+                  const how = end.signal
+                    ? S.terminal.endedBySignal(String(end.signal))
+                    : S.terminal.exitedWithCode(code);
+                  // Below the shell's output, or on the last row of a program that had the screen,
+                  // whatever colours and scroll region it left behind.
+                  const row =
+                    term.buffer.active.type === "alternate" ? `\x1b[${term.rows}H` : "\r\n";
+                  term.write(
+                    `\x1b[!p${row}\x1b[2K\x1b[?25l\x1b[2m${S.terminal.endedAway(how)}\x1b[0m`,
+                  );
+                });
+              report("exited", code);
               break;
             }
             default:
@@ -670,6 +789,10 @@ export function TerminalView({
         },
       });
       connection.start();
+      comeBack.current = () => {
+        catchUp();
+        connection.wake();
+      };
 
       // A network that comes back, or a tab that does, is a reason to reattach now instead
       // of sitting out the backoff — on a phone both happen all day. Waking also probes a
@@ -686,29 +809,56 @@ export function TerminalView({
       // Geometry changes are `update`s: this connection claimed the size when it attached
       // (?cols/?rows on the stream URL, and again on focusin above); an update only
       // applies while this connection still holds ownership.
-      // Settled, not per pixel. A phone resizes this container constantly — the address bar
-      // collapses, the soft keyboard opens, the dock is dragged — and each size that reaches
-      // the pty costs a SIGWINCH and a full repaint from whatever is running, which on a slow
-      // link is the most expensive thing the terminal can do. So fit on the trailing edge,
-      // and only tell the server when the GRID actually changed; most pixel changes do not
-      // move it.
+      // The shell hears of a size once it has settled, not per pixel. A phone resizes this
+      // container constantly — the address bar collapses, the soft keyboard opens, the dock is
+      // dragged — and each size that reaches the pty costs a SIGWINCH and a full repaint from
+      // whatever is running, which on a slow link is the most expensive thing the terminal can
+      // do. So fit on the trailing edge, and only tell the server when the GRID actually
+      // changed; most pixel changes do not move it.
       let resizeTimer: ReturnType<typeof setTimeout> | null = null;
-      let sentCols = term.cols;
-      let sentRows = term.rows;
-      const observer = new ResizeObserver(() => {
-        if (disposed) return;
+      const settle = (): void => {
+        fit.fit();
+        term.options.scrollback = SCROLLBACK;
+        if (!screen.tell()) return;
+        redrawn = false;
+        connection.send(encodeResize(term.cols, term.rows, "update"));
+      };
+      // Under a mouse the screen itself does not wait for that: it follows the edge being
+      // dragged, or its text would be cut off there until the hand rests. A full-screen program
+      // lays its own screen out, so it is told as it goes, one size for each time it draws.
+      let followAt = 0;
+      const follow = (): void => {
+        const from = performance.now();
+        if (reading || from < followAt) return;
+        if (term.buffer.active.type === "alternate") {
+          if (!redrawn) return;
+          settle();
+          followAt = from + FOLLOW_PROGRAM_GAP_MS;
+          return;
+        }
+        const wanted = fit.proposeDimensions();
+        if (wanted === undefined || Number.isNaN(wanted.cols) || Number.isNaN(wanted.rows)) return;
+        term.options.scrollback = SCROLLBACK_MOVING;
+        if (!screen.follow(wanted)) return;
+        const spent = performance.now() - from;
+        followAt = from + Math.max(FOLLOW_GAP_MS, spent * FOLLOW_SHARE);
+      };
+      const refit = (): void => {
+        resizeTimer = null;
+        // It may have left the screen since: parked, it still has the size it had there.
+        if (disposed || container.clientHeight === 0) return;
+        catchUp();
+        if (reading) return term.write("", refit);
+        applyTheme(term, darkRef.current, container);
+        settle();
+      };
+      const observer = new ResizeObserver(([entry]) => {
+        if (disposed || !shownRef.current) return;
         if (resizeTimer !== null) clearTimeout(resizeTimer);
-        resizeTimer = setTimeout(() => {
-          resizeTimer = null;
-          if (disposed) return;
-          // A pooled view comes back onto the page here: its surface can be read again.
-          term.options.theme = terminalTheme(darkRef.current, container);
-          fit.fit();
-          if (term.cols === sentCols && term.rows === sentRows) return;
-          sentCols = term.cols;
-          sentRows = term.rows;
-          connection.send(encodeResize(term.cols, term.rows, "update"));
-        }, RESIZE_SETTLE_MS);
+        if (returning.current) return refit();
+        // A view off the page has no box to follow.
+        if (!coarseRef.current && entry !== undefined && entry.contentRect.width > 0) follow();
+        resizeTimer = setTimeout(refit, RESIZE_SETTLE_MS);
       });
       observer.observe(container);
       term.focus();
@@ -733,6 +883,7 @@ export function TerminalView({
       return () => {
         disposed = true;
         termRef.current = null;
+        comeBack.current = () => {};
         control.current = null;
         listenerAbort.abort();
         observer.disconnect();

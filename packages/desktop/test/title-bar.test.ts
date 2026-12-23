@@ -16,9 +16,9 @@
  *   also leaves alone a page that reserves the overlay's band itself (`data-titlebar-area`) —
  *   which it must not do on Windows or Linux, where that band no longer exists.
  */
+import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_TOP_ROW_HEIGHT,
   FALLBACK_BAND_ATTRIBUTE,
   TITLE_BAR_HEIGHT,
   fallbackBand,
@@ -40,14 +40,34 @@ function visibleRules(css: string) {
 }
 
 describe("titleBarWindowOptions", () => {
-  it("keeps the macOS traffic lights, centred in the page's default top row", () => {
+  it("keeps the macOS traffic lights, on the row's line in the theme a browser starts in", () => {
     const options = titleBarWindowOptions("darwin");
     expect(options.titleBarStyle).toBe("hiddenInset");
     if (options.titleBarStyle !== "hiddenInset") return;
-    expect(options.titleBarOverlay).toEqual({ height: DEFAULT_TOP_ROW_HEIGHT });
-    // 14px tall lights centred in the row: as much room above them as below.
-    const { y } = options.trafficLightPosition;
-    expect(y).toBe(DEFAULT_TOP_ROW_HEIGHT - (y + 14));
+    // The row (window-chrome.css): a gap of 2 spacing units, then a pane header of 12.
+    const css = (file: string) =>
+      fs.readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
+    const unit =
+      16 *
+      Number(/--ui-space-unit: ([\d.]+)rem;/.exec(css("ui/src/themes/modern/tokens.css"))?.[1]);
+    const gap = Number(
+      /--window-top-gap: calc\(var\(--spacing\) \* (\d+)\)/.exec(
+        css("web/src/window-chrome.css"),
+      )?.[1],
+    );
+    const header = Number(
+      /--pane-header-height: calc\(var\(--spacing\) \* (\d+)\)/.exec(
+        css("kit/src/styles/style-penguin.css"),
+      )?.[1],
+    );
+    expect(options.trafficLightPosition).toEqual(trafficLightPosition((gap + header / 2) * unit));
+    expect(options.titleBarOverlay).toEqual({ height: Math.round((gap + header) * unit) });
+  });
+
+  it("starts the traffic lights where a page last had its row", () => {
+    expect(titleBarWindowOptions("darwin", 36.5)).toMatchObject({
+      trafficLightPosition: trafficLightPosition(36.5),
+    });
   });
 
   it.each(["win32", "linux"] as const)(

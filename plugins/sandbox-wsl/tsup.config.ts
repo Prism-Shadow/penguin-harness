@@ -1,4 +1,5 @@
 import { defineConfig } from "tsup";
+import { declarations } from "../../scripts/declarations.mjs";
 
 export default defineConfig({
   // Two entries: the plugin the harness loads, and the launcher each confined command becomes —
@@ -7,7 +8,8 @@ export default defineConfig({
   entry: ["src/index.ts", "src/launch.ts"],
   format: ["esm"],
   target: "node24",
-  dts: true,
-  clean: true,
+  ...declarations({ ships: true }),
   sourcemap: true,
+  // Which files the bundle read, for the packs kept of it (scripts/lib/plugin-packs.mjs).
+  metafile: true,
 });

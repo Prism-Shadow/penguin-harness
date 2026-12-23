@@ -11,11 +11,13 @@
  *    McpConnectBanner, HarnessInjectedBanner, BackgroundDoneBanner, MessageFilesCard,
  *    MemoryChangesCard).
  * 4. Composer draft (live text, staged references, AttachmentTray images/files without premature
- *    disposal, goal toggle + budget, caret selection, and clean clearing on send).
+ *    disposal, goal toggle + budget, caret selection, and clean clearing on send, which takes
+ *    only what the message carried: what was written while it was on its way stays).
  * 5. Open panel commands (`fileOpenRequest`, `memoryRequest`, `subagentFocus`, `subagentTaskScope`).
  */
 import { act, createElement as h, createRef, type ComponentProps } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { existingFiles } from "./existing-files";
 import { MemoryRouter } from "react-router";
 import {
   AttachmentTray,
@@ -57,12 +59,7 @@ import {
   type ComposerControl,
 } from "@prismshadow/penguin-library-session/web/chat/chat-input";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
-import {
-  click,
-  mount,
-  unmountAll,
-  waitFor,
-} from "@prismshadow/penguin-web/test-helpers/dom";
+import { click, mount, type, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { SignedIn } from "@prismshadow/penguin-web/test-helpers/signed-in";
 import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
@@ -251,7 +248,7 @@ describe("MessageStream message-anchored scroll & follow persistence", () => {
     );
   }
 
-  it("restores scroll anchored to the message block even when earlier blocks change height", async () => {
+  it("restores scroll anchored to the message block, to the fraction, even when earlier blocks change height", async () => {
     vi.stubGlobal("ResizeObserver", undefined);
     // Use synchronous rAF for deterministic anchor persistence in jsdom.
     vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => {
@@ -262,7 +259,7 @@ describe("MessageStream message-anchored scroll & follow persistence", () => {
 
     const initialHeights: Record<string, number> = {
       "anchor-1": 100,
-      "turn-2": 300,
+      "turn-2": 300.4,
       "anchor-3": 100,
       "turn-4": 400,
       "anchor-5": 100,
@@ -272,7 +269,7 @@ describe("MessageStream message-anchored scroll & follow persistence", () => {
     const scroller1 = document.querySelector<HTMLElement>("[data-find-region='conversation']")!;
     mockLayout(scroller1, initialHeights, 400);
 
-    // User wheels up and scrolls so turn-4 (starts at y=500) sits at -40px from viewport top (scrollTop = 540).
+    // User wheels up and scrolls so turn-4 (starts at y=500.4) sits at -39.6px from viewport top (scrollTop = 540).
     await act(async () => {
       scroller1.dispatchEvent(new WheelEvent("wheel", { deltaY: -60, bubbles: true }));
       scroller1.scrollTop = 540;
@@ -282,7 +279,7 @@ describe("MessageStream message-anchored scroll & follow persistence", () => {
     const saved = readSessionUiSnapshot(SCOPE, "s-scroll")!.scroll!;
     expect(saved.following).toBe(false);
     expect(saved.anchorBlockKey).toBe("turn-4");
-    expect(saved.anchorOffsetPx).toBe(-40);
+    expect(saved.anchorOffsetPx).toBeCloseTo(-39.6);
 
     // Simulate <Activity mode="hidden"> collapsing scrollHeight to 0 right before unmount:
     // the saved message anchor must NOT be overwritten with a zeroed measurement.
@@ -290,12 +287,12 @@ describe("MessageStream message-anchored scroll & follow persistence", () => {
     await first.unmount();
     expect(readSessionUiSnapshot(SCOPE, "s-scroll")!.scroll).toEqual(saved);
 
-    // Remount after eviction with turn-2 grown by +250px (550 instead of 300).
-    // Now turn-4 starts at y = 100 + 550 + 100 = 750.
-    // Restoring to turn-4 at -40px MUST land at scrollTop = 790 (not the raw old 540px!).
+    // Remount after eviction with turn-2 grown by +250px (550.4 instead of 300.4).
+    // Now turn-4 starts at y = 100 + 550.4 + 100 = 750.4.
+    // Restoring to turn-4 at -39.6px MUST land at scrollTop = 790 (not the raw old 540px!).
     const grownHeights: Record<string, number> = {
       ...initialHeights,
-      "turn-2": 550,
+      "turn-2": 550.4,
     };
     const roCallbacks: ResizeObserverCallback[] = [];
     class FakeResizeObserver {
@@ -315,11 +312,9 @@ describe("MessageStream message-anchored scroll & follow persistence", () => {
       for (const cb of roCallbacks) cb([], {} as ResizeObserver);
     });
 
-    expect(scroller2.scrollTop).toBe(790);
+    expect(scroller2.scrollTop).toBeCloseTo(790);
     // Jump-to-latest button is shown because follow stayed paused.
-    expect(
-      document.querySelector(`button[aria-label="${S.chat.jumpToLatest}"]`),
-    ).not.toBeNull();
+    expect(document.querySelector(`button[aria-label="${S.chat.jumpToLatest}"]`)).not.toBeNull();
   });
 
   it("keeps follow=true at the bottom across unmount and remount", async () => {
@@ -393,7 +388,12 @@ describe("MessageStream message-anchored scroll & follow persistence", () => {
     const manyItems: ChatItem[] = Array.from({ length: 24 }, (_, idx) =>
       idx % 2 === 0
         ? { kind: "user_text" as const, id: idx + 1, text: `Prompt ${idx + 1}` }
-        : { kind: "assistant_text" as const, id: idx + 1, text: `Answer ${idx + 1}`, streaming: false },
+        : {
+            kind: "assistant_text" as const,
+            id: idx + 1,
+            text: `Answer ${idx + 1}`,
+            streaming: false,
+          },
     );
 
     await mount(
@@ -623,7 +623,9 @@ describe("MessageStream message-anchored scroll & follow persistence", () => {
           ),
         ),
       );
-      const slowScroller = document.querySelector<HTMLElement>("[data-find-region='conversation']")!;
+      const slowScroller = document.querySelector<HTMLElement>(
+        "[data-find-region='conversation']",
+      )!;
       mockLayout(
         slowScroller,
         {
@@ -794,9 +796,9 @@ describe("expanded/collapsed transcript blocks persist across unmount + remount"
 
     await mount(compactionView());
     expect(
-      document.querySelector<HTMLButtonElement>("button[aria-expanded]")!.getAttribute(
-        "aria-expanded",
-      ),
+      document
+        .querySelector<HTMLButtonElement>("button[aria-expanded]")!
+        .getAttribute("aria-expanded"),
     ).toBe("true");
     await unmountAll();
 
@@ -825,9 +827,9 @@ describe("expanded/collapsed transcript blocks persist across unmount + remount"
 
     await mount(mcpView());
     expect(
-      document.querySelector<HTMLButtonElement>("button[aria-expanded]")!.getAttribute(
-        "aria-expanded",
-      ),
+      document
+        .querySelector<HTMLButtonElement>("button[aria-expanded]")!
+        .getAttribute("aria-expanded"),
     ).toBe("true");
     await unmountAll();
 
@@ -849,9 +851,9 @@ describe("expanded/collapsed transcript blocks persist across unmount + remount"
 
     await mount(harnessView());
     expect(
-      document.querySelector<HTMLButtonElement>("button[aria-expanded]")!.getAttribute(
-        "aria-expanded",
-      ),
+      document
+        .querySelector<HTMLButtonElement>("button[aria-expanded]")!
+        .getAttribute("aria-expanded"),
     ).toBe("true");
     await unmountAll();
 
@@ -874,9 +876,9 @@ describe("expanded/collapsed transcript blocks persist across unmount + remount"
 
     await mount(bgView());
     expect(
-      document.querySelector<HTMLButtonElement>("button[aria-expanded]")!.getAttribute(
-        "aria-expanded",
-      ),
+      document
+        .querySelector<HTMLButtonElement>("button[aria-expanded]")!
+        .getAttribute("aria-expanded"),
     ).toBe("true");
     await unmountAll();
 
@@ -887,7 +889,7 @@ describe("expanded/collapsed transcript blocks persist across unmount + remount"
         h(MessageFilesCard, {
           text: "Updated `src/a.ts`, `src/b.ts`, `src/c.ts`, `src/d.ts`, `src/e.ts`, `src/f.ts`",
           workspace: "/ws",
-          statFiles: async (paths) => new Set(paths),
+          files: existingFiles(),
           onOpenFile: () => {},
           persistKey: "files-24",
         }),
@@ -1040,7 +1042,7 @@ describe("ChatInput draft state persists across unmount + remount", () => {
     ]);
     expect(stashed.tray).toBeDefined();
     expect(stashed.tray!.getSnapshot().files).toHaveLength(1);
-    expect(stashed.selection).toEqual({ start: 5, end: 9 });
+    expect(stashed.selection).toMatchObject({ start: 5, end: 9 });
 
     // Remount WITHOUT passing initialText: everything rebuilds from the store.
     const control2 = createRef<ComposerControl>();
@@ -1048,10 +1050,13 @@ describe("ChatInput draft state persists across unmount + remount", () => {
       renderComposer("s-draft", {
         controlRef: control2,
         onSend,
+        autoFocus: true,
       }),
     );
     await waitFor(() => document.querySelector("textarea") !== null);
     const ta2 = document.querySelector<HTMLTextAreaElement>("textarea")!;
+    // It takes the keyboard a frame later, and leaves the selection alone.
+    await waitFor(() => document.activeElement === ta2);
     expect(ta2.value).toBe("Keep this unsent draft");
     expect(document.body.textContent).toContain("spec.md");
     expect(document.body.textContent).toContain("note.txt");
@@ -1066,6 +1071,56 @@ describe("ChatInput draft state persists across unmount + remount", () => {
     await click(submitBtn!);
     await waitFor(() => onSend.mock.calls.length === 1);
     expect(readSessionUiSnapshot(SCOPE, "s-draft")!.composer).toEqual({});
+  });
+
+  it.each(["on screen", "evicted"])(
+    "keeps what is typed and quoted while a message is on its way, the composer %s",
+    async (where) => {
+      stubAuth();
+      const control = createRef<ComposerControl>();
+      let accept: (ok: boolean) => void = () => {};
+      const onSend = vi.fn(() => new Promise<boolean>((resolve) => (accept = resolve)));
+      const onTextChange = vi.fn();
+      const mounted = await mount(
+        renderComposer("s-next", { controlRef: control, onSend, onTextChange }),
+      );
+      await waitFor(() => document.querySelector("textarea") !== null);
+      const box = () => document.querySelector<HTMLTextAreaElement>("textarea")!;
+      await type(box(), "Fix the build");
+      await click(document.querySelector(`button[aria-label="${S.chat.send}"]`)!);
+      await waitFor(() => onSend.mock.calls.length === 1);
+
+      await type(box(), "Fix the build and run the tests");
+      await act(async () => {
+        control.current!.addReference({ kind: "file", path: "a.md", text: "@a.md" });
+      });
+      if (where === "evicted") await mounted.unmount();
+      onTextChange.mockClear();
+      await act(async () => accept(true));
+
+      if (where === "on screen") {
+        expect(box().value).toBe("and run the tests");
+        expect(document.body.textContent).toContain("a.md");
+        // The host cached the rest again, after dropping its copy with the message.
+        expect(onTextChange.mock.calls).toEqual([["and run the tests"]]);
+      } else {
+        expect(onTextChange).not.toHaveBeenCalled();
+      }
+      const stored = readSessionUiSnapshot(SCOPE, "s-next")?.composer;
+      if (where === "evicted") {
+        expect(stored?.text).toBe("and run the tests");
+        expect(stored?.references).toEqual([{ kind: "file", path: "a.md", text: "@a.md" }]);
+      }
+    },
+  );
+
+  it("puts the caret at the end of a draft it was given, which nobody has edited here", async () => {
+    stubAuth();
+    await mount(renderComposer("s-given", { initialText: "half a thought", autoFocus: true }));
+    await waitFor(() => document.querySelector("textarea") !== null);
+    const field = document.querySelector<HTMLTextAreaElement>("textarea")!;
+    await waitFor(() => document.activeElement === field);
+    expect([field.selectionStart, field.selectionEnd]).toEqual([14, 14]);
   });
 
   it("restores goal mode and budget across unmount + remount", async () => {

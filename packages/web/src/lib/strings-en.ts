@@ -91,26 +91,24 @@ export const en: Strings = {
     plugins: "Plugins",
     usage: "Cost Center",
     traces: "Trace",
-    /** The work-mode switch above the switcher row, and its default option (the other options are the contributed modes' own). */
+    /** The work-mode choice at the end of the switcher's menu, and its default option (the other options are the contributed modes' own). */
     workMode: "Work mode",
     modeDev: "Development",
     // Collapsed-rail tooltips (product-specified wording; new chat reuses chat.newSessionMenu, the pages use their own titles, PageData.title).
     lastConversation: "Last chat",
-    // The rail avatar's tooltip says what the control does; who is signed in stays in its accessible name.
-    userSettings: "Account and Projects",
     collapseSidebar: "Collapse sidebar",
     expandSidebar: "Expand sidebar",
     /** The pinned sidebar's fixed block and company mode's page rows, as a landmark. */
     mainNav: "Main navigation",
     /** The column's Search row: opens the search palette. */
     search: "Search",
-    /** The column's footer: the help menu and its rows, and the archived chats' button. */
+    /** The account menu's rows (Help opens the documentation), and the role beside the account's name. */
     help: "Help",
-    docs: "Documentation",
+    roleMember: "Member",
     shortcuts: "Keyboard shortcuts",
     releaseNotes: "Release notes",
     archivedChats: "Archived chats",
-    /** The rail avatar's tooltip in a mode whose account menu holds no Projects (company mode). */
+    /** The rail avatar's tooltip: what the control does; who is signed in stays in its accessible name. */
     account: "Account",
     resizeSidebar: "Resize sidebar",
     back: "Back",
@@ -118,8 +116,6 @@ export const en: Strings = {
     /** A fold's toggle: the UI package's words for every fold it draws (lib/ui-strings.ts). */
     collapseGroup: "Collapse",
     expandGroup: "Expand",
-    pinGroup: "Pin group",
-    unpinGroup: "Unpin group",
     /** Company mode's page entries (S.nav.org.<key>, the COMPANY_NAV_KEYS manifest). */
     org: {
       overview: "Overview",
@@ -489,9 +485,13 @@ export const en: Strings = {
       "chat.new": "New chat",
       "find.open": "Find in page",
       "find.all": "Find in all areas",
+      "approval.allow": "Allow the waiting step",
+      "approval.deny": "Deny the waiting step",
+      undo: "Undo the last action",
       "sidebar.toggle": "Show or hide the sidebar",
       "dock.toggleRight": "Show or hide the right sidebar",
       "dock.toggleBottom": "Show or hide the bottom panel",
+      "dock.closeTab": "Close the current panel tab",
       "terminal.toggle": "Show or hide the terminal",
       "terminal.new": "New terminal",
       "terminal.close": "Close the focused terminal",
@@ -541,6 +541,7 @@ export const en: Strings = {
     newShell: "New terminal",
     /** The terminal panel with no shell open yet, above its New terminal button. */
     noShells: "No terminal open yet",
+    shellEnded: "The terminal that was open here has ended",
     /** The terminal panel's name: its dock tab, its "+" menu row, picker row and launcher entry. */
     shellEntry: "Terminal",
     /** The terminal panel's strip of shells, for assistive technology. */
@@ -564,6 +565,10 @@ export const en: Strings = {
     },
     /** Suffix shown after `status.exited`; `code` is the shell's numeric exit code. */
     exitedWithCode: (code: string): string => `exit code ${code}`,
+    linkDown: "Reconnecting, typing is kept",
+    /** The last line of a shell that ended while its conversation was off screen. */
+    endedAway: (how: string): string => `This shell ended while you were away (${how})`,
+    endedBySignal: (signal: string): string => `signal ${signal}`,
     touchKeys: {
       label: "Terminal keys",
       esc: "Escape",
@@ -591,11 +596,24 @@ export const en: Strings = {
     searchSessions: "Search all Sessions",
     searchActiveSessions: "Search Sessions with open terminals",
     searchBrowserSessions: "Search Sessions with open browser pages",
-    noOpenBrowserPages: "No open browser pages",
-    startSessionBrowser: "To open a page, choose Browser from a conversation’s shortcuts.",
-    noOpenTerminals: "No open terminals",
-    startSessionTerminal:
-      "To start a terminal, open a conversation and choose Terminal from its shortcuts.",
+    /** The Terminal and Browser apps with nothing open: what one starts beside, and its button. */
+    nothingOpen: {
+      terminal: {
+        title: "No open terminals",
+        beside: (folder: string | null) =>
+          folder === null
+            ? "A new one starts beside your last conversation."
+            : `A new one starts in ${folder}, beside your last conversation.`,
+        noConversation: "A terminal opens beside a conversation. Start one first.",
+        open: "New terminal",
+      },
+      "builtin-browser": {
+        title: "No open browser pages",
+        beside: () => "A new one opens beside your last conversation.",
+        noConversation: "A browser page opens beside a conversation. Start one first.",
+        open: "Open the browser",
+      },
+    },
     emptySessions: "No matching Sessions.",
     openTerminals: (count: number) => `${count} open ${count === 1 ? "terminal" : "terminals"}`,
     openBrowserPages: (count: number) => `${count} open ${count === 1 ? "page" : "pages"}`,
@@ -631,7 +649,7 @@ export const en: Strings = {
     openAppCenter: "Open App Center",
     launcherShow: "Show launcher",
     launcherHide: "Hide launcher",
-    launcherHiddenToast: "Launcher hidden — turn it back on in Settings › Appearance",
+    launcherHiddenToast: "Launcher hidden — turn it back on in Settings › General",
     fullscreen: "Full screen",
     exitFullscreen: "Exit full screen",
     panelUnavailable: "This panel isn't available",
@@ -654,7 +672,6 @@ export const en: Strings = {
     moreGroups: (n: number): string => `More groups (${n})`,
     empty: "No archived chats.",
     noMatches: "No archived chats match.",
-    running: "Running",
     loadFailed: (reason: string): string => `Could not read the archived chats: ${reason}`,
     actionFailed: (reason: string): string => `That did not finish: ${reason}`,
     deleteTitle: (n: number): string => (n === 1 ? "Delete chat" : `Delete ${n} chats`),
@@ -694,7 +711,6 @@ export const en: Strings = {
     opensElsewhere: "Opens its own page",
     scopeYou: "Only you",
     scopeServer: "Everyone on this server",
-    scopeDevice: "Only this device",
     /** This device: the `penguin` command. */
     cli: "Command-line tool",
     /** About: the update flow's card. */
@@ -712,6 +728,7 @@ export const en: Strings = {
       "The permission belongs to the browser or desktop app on this device; each device asks once.",
     sections: {
       interface: "Interface",
+      taskAlerts: "Task alerts",
       costs: "Costs",
       conversations: "Conversations",
       text: "Text",
@@ -730,6 +747,7 @@ export const en: Strings = {
       language: "The interface's language; Follow system uses your browser's or system's.",
       colorMode: "Follow system switches with your system's light or dark appearance.",
       textSize: "All the interface's text grows or shrinks together.",
+      resetShortcuts: "Every shortcut you changed goes back to its default keys.",
       fontLatin: "The face for Latin letters and digits.",
       fontCjk: "The face for Chinese text.",
       terminalTheme: "Follows the app's light or dark mode unless you pin one.",
@@ -749,6 +767,9 @@ export const en: Strings = {
       "sessions.search": "Find a conversation among all of yours.",
       "find.open": "Find text in the area you are working in.",
       "find.all": "Find text in every area of the page at once.",
+      "approval.allow": "Answers the approval whose buttons show the keys, even while you type.",
+      "approval.deny": "Answers the approval whose buttons show the keys, even while you type.",
+      undo: "Works while a notice with Undo is showing.",
     } as Partial<Record<string, string>>,
     open: "Open",
     chatCard: "Chats",
@@ -881,7 +902,7 @@ export const en: Strings = {
     proxyForAgent: "Agent environment uses the proxy",
     /** The shared explicit proxy address (empty = follow the proxy environment variables). */
     proxyAddress: "Proxy address",
-    proxyAddressPlaceholder: "Empty = follow system proxy",
+    proxyAddressPlaceholder: "Empty = system proxy",
     /** Under the two switches while the address has unsaved edits: they act on the saved address. */
     saveProxyAddressFirst: "Save the proxy address first",
     /** Reachability test: the block's heading, and its button at rest and while probing. */
@@ -1122,7 +1143,6 @@ export const en: Strings = {
     themePacks: {
       title: "Theme packs",
       versionLabel: (version: string) => `v${version}`,
-      idHint: (id: string) => `id: ${id}`,
       base: { root: "Base", modern: "On Frost", foundation: "Standalone" },
       baseHint: {
         root: "Every other pack builds on Frost: a token or recipe a pack leaves out shows Frost's.",
@@ -1259,6 +1279,15 @@ export const en: Strings = {
       commands: "Type a command to run…",
       settings: "Search settings…",
     },
+    placeholderShort: {
+      all: "Search everything…",
+      conversations: "Search titles…",
+      agents: "Search Agents…",
+      workspaces: "Folder or file name…",
+      apps: "Search apps…",
+      commands: "Type a command…",
+      settings: "Search settings…",
+    },
     tabs: {
       all: "All",
       conversations: "Conversations",
@@ -1279,17 +1308,36 @@ export const en: Strings = {
       commands: "Commands",
       navigation: "Go to",
       settings: "Settings",
+      others: "Other matches",
     },
-    recent: "Recent",
+    listed: {
+      all: "Suggested",
+      conversations: "Recent conversations",
+      agents: "Agents",
+      workspaces: "Recent workspaces",
+      apps: "Apps",
+      commands: "Commands",
+      settings: "Settings",
+    },
     results: "Results",
     searching: "Searching…",
-    count: (n: number): string => (n === 1 ? "1 result" : `${n} results`),
+    count: (n: number, more = false): string =>
+      n === 1 && !more ? "1 result" : `${n}${more ? "+" : ""} results`,
+    showAll: (n: string): string => `Show all ${n}`,
+    latestListed: (n: number): string => `The latest ${n} are listed. Type to find the others.`,
+    firstListed: (n: number): string => `The first ${n} are listed. Type more to narrow them down.`,
     keySelect: "select",
     keyOpen: "open",
     keyTabs: "switch",
     noResults: "No results found",
     noResultsHint:
       "Try another word: a conversation title, an Agent’s name, a file name or a command.",
+    noResultsInTab: (tab: string): string => `No matches in ${tab}`,
+    noResultsInTabHint: "There may be some in the other categories.",
+    searchAll: "Search in All",
+    unfinished: "The search did not finish",
+    unfinishedHint: "The server did not answer, so results may be missing.",
+    searchAgain: "Search again",
     noRecents: "Nothing recent yet",
     noRecentsHint: "Type to start searching.",
     placeLabel: "Search in",
@@ -1300,9 +1348,10 @@ export const en: Strings = {
     allMachines: "All machines",
     thisComputer: "This computer",
     placeShortcut: (chord: string): string => `${chord} to open`,
-    clearRecentQueries: "Clear recent searches",
-    newChatHere: "New chat in this folder",
-    showConversations: "Show its conversations",
+    clear: "Clear",
+    forgetQuery: "Remove",
+    newChatHere: "New chat here",
+    showConversations: "Show conversations",
     openAgentPage: "Open Agent page",
     newChat: "New chat",
     goTo: (page: string): string => `Go to ${page}`,
@@ -1487,12 +1536,11 @@ export const en: Strings = {
     restore: "Restore",
     workbenches: "Workbenches",
     separate: "Open in a new window",
+    separateTab: "Open in new tab",
     empty: "This Agent has no workbenches to open.",
   },
   sidebarApps: {
-    search: "Search apps",
     sort: "Sort apps",
-    noMatches: "No matching apps",
     order: { default: "Page order", name: "Name", recent: "Recently used" },
     title: "Apps",
     manage: "Manage apps",
@@ -1510,6 +1558,7 @@ export const en: Strings = {
     title: "App Center",
     loading: "Loading…",
     emptyTitle: "The App Center is empty",
+    appGone: "This app is not in the App Center now. It may have been removed or hidden.",
     empty:
       "A workbench is a page an Agent hosts beside the chat. The ones your Agents create appear here.",
     /** A tile whose current files failed to load: it still opens, and its menu shows the error. */
@@ -1820,7 +1869,7 @@ export const en: Strings = {
   /**
    * The four DISMISSIBLE badge trails (Agents / Skill library / model library / cost center),
    * the controls that clear them and the control that acts on all of one at once. The tooltip
-   * sentences below are what each dot says; the page notice restates the same count in its own
+   * sentences below are what each count stands for; the page notice restates the same count in its own
    * `changes*` wording, since a block that can act needs to say what it would act on.
    */
   todo: {
@@ -1828,7 +1877,11 @@ export const en: Strings = {
     presetUpdates: (n: number) =>
       n === 1 ? "1 new preset model to add" : `${n} new preset models to add`,
     unexpectedErrors: (n: number) => (n === 1 ? "1 unexpected error" : `${n} unexpected errors`),
-    /** Several trails' sentences under one dot (the App Center's entry, a folder), or a tile's name with its trail's. */
+    /** A count with its word, on an entry with room for one: every one of them an update… */
+    countUpdates: (n: number) => (n === 1 ? "1 update" : `${n} updates`),
+    /** …or some of them only waiting to be looked at (errors, requests). */
+    countWaiting: (n: number) => `${n} waiting`,
+    /** Several trails' sentences behind one entry (the App Center's, a folder's), or a tile's name with its trail's. */
     joined: (parts: readonly string[]) => parts.join("; "),
     /** Combined anchor whose trails are not all updates — an unexpected error is not one. */
     pending: "Something needs attention",
@@ -1960,11 +2013,14 @@ export const en: Strings = {
 
   common: {
     save: "Save",
+    open: "Open",
     cancel: "Cancel",
+    undo: "Undo",
     close: "Close",
     create: "Create",
     delete: "Delete",
     edit: "Edit",
+    rename: "Rename",
     settings: "Settings",
     confirm: "Confirm",
     /** Sole button of a dialog that only informs: it has nothing to confirm or cancel, so the label acknowledges rather than agrees (and does not repeat the header X's "close"). */
@@ -1996,6 +2052,7 @@ export const en: Strings = {
     /** A menu row that copies what it acts on (the conversation's selection menu); the confirmation is `copied`. */
     copy: "Copy",
     copied: "Copied",
+    copyFailed: "Couldn't copy it.",
     /** Accessible name of the circled "?" that discloses a section or field explanation. */
     moreInfo: "More info",
     /** The same, named for what it explains — so the trigger never repeats the heading it sits in. */
@@ -2013,6 +2070,7 @@ export const en: Strings = {
     actions: "Actions",
     created: "Created",
     cost: "Cost",
+    costIn: (currency: string) => `Cost (${currency})`,
     time: "Time",
   },
 
@@ -2113,7 +2171,7 @@ export const en: Strings = {
     /** Nickname row: the field, and its length and blank-clears rule, disclosed by the "?" (user decision, 2026-10-03). */
     displayName: "Nickname",
     displayNameInfo: "1–32 characters; leave blank to clear",
-    displayNamePlaceholder: "Blank shows the username",
+    displayNamePlaceholder: "Blank = username",
   },
 
   account: {
@@ -2187,6 +2245,9 @@ export const en: Strings = {
     chatDefaultsAgent: "Agent",
     chatDefaultsNotSet: "Not set",
     chatDefaultsApprovalNotSet: "Not set (defaults to allow all)",
+    /** The Project's config file names no approval mode there is; `setting` is the line as written there. */
+    chatDefaultsApprovalUnread: (setting: string): string =>
+      `The approval mode in the Project's config file could not be read (${setting}), so new conversations always ask.`,
     chatDefaultsThinkingNotSet: "Not set (follow the agent's config)",
     /** The model default is single-sourced with the Models page (the same default_model); this is just another entry point. */
     chatDefaultsModelHint: "Same default model as the Models page",
@@ -2204,6 +2265,16 @@ export const en: Strings = {
     /** Off unless the Project's config turns it on: what on and off mean, behind the switch's "?". */
     commandPolicyEnableInfo:
       "On: a command that matches a rule below is refused, or waits for a person's go-ahead. Off: only the approval mode applies.",
+    /** Keys of the tab's block in the Project's config file that this version does not know. */
+    configUnknownKeys: (keys: readonly string[]): string =>
+      `The Project's config file has settings this version does not know, so they have no effect: ${keys.join(", ")}. Saving removes them.`,
+    /** What the Project's config file states and nobody can read; `setting` is the line as written there. */
+    commandPolicySwitchUnread: (setting: string): string =>
+      `The Project's config file does not say whether the policy is on (${setting}), so it is on.`,
+    commandPolicyRulesUnread: (setting: string): string =>
+      `The rules in the Project's config file are not a list (${setting}), so the default rules apply.`,
+    commandPolicyRulesNoPattern: (names: readonly string[]): string =>
+      `These rules in the Project's config file have no regular expression, so they guard nothing: ${names.join(", ")}.`,
     commandPolicyRules: "Rules",
     commandPolicyRestore: "Restore defaults",
     /** Buffered like every edit (Save writes it), but it replaces the whole list in one click. */
@@ -2675,7 +2746,6 @@ export const en: Strings = {
         `- Import it with \`penguin agent import <that folder> --project-id ${projectId}\`; if the id is taken, pick another with --agent-id.`,
         "- Finally tell me the new agent's id, what was mapped, what was not and why, and the vault keys to fill in.",
       ].join("\n"),
-    moreWaysToAdd: "More ways to add",
     importWayLabel: "Import from",
     importWayFile: "From a file",
     importWayFramework: "From another framework",
@@ -2720,7 +2790,7 @@ export const en: Strings = {
     kernelListSeparator: ", ",
     apiEnable: "Enable API access",
     apiEnableHint:
-      "External programs can talk to this Agent with the URL, a key and the Agent ID; the conversations are archived, listed in Settings › Archived chats.",
+      "External programs can talk to this Agent with the URL, a key and the Agent ID; the conversations are archived, listed in Settings › Conversations & storage › Archived chats.",
     apiOwnerOnly: "Only the Project owner can change these settings.",
     apiAdminOff:
       "An admin has turned the Agent API off for this server: every API request is refused, and the settings and keys here are kept.",
@@ -3185,6 +3255,9 @@ export const en: Strings = {
       upstream_failed: "the provider returned no balance",
       unsupported: "this group has no balance to read",
     } as Record<string, string | undefined>,
+    /** In place of balanceFailed: nothing was asked and nothing failed (`custom_base_url`). */
+    balanceOwnAddress: (label: string): string =>
+      `No balance: this group's requests go to another address, not to ${label}`,
     /** Appended when the vendor answered with an HTTP error. */
     balanceStatus: (status: number): string => ` (HTTP ${status})`,
     /** The balance menu's pin: keeps it beside the user name at the sidebar's bottom-left, one at a time. */
@@ -3723,7 +3796,6 @@ export const en: Strings = {
      */
     /** The market's list (2026-12-08): one action per row, the rest behind the header's overflow menu. */
     market: {
-      more: "More",
       showFrom: "Show plugins from",
       showIncompatible: (n: number) => `Show incompatible plugins (${n})`,
       hideIncompatible: "Hide incompatible plugins",
@@ -4121,8 +4193,6 @@ export const en: Strings = {
     waitingFor: (machine: string) => `Waiting for ${machine} to answer`,
     /** The header button (admin only) that opens the Settings dialog on its Plugins page. */
     openSettings: "Settings",
-    /** The header's "⋯" menu: plugin settings and batch download. */
-    moreActions: "More",
     pageDesc:
       "Every plugin, by category. Plugins of skills and/or a hook package ship with this build and are installed on Agents; server-module plugins, such as the Agent Sandbox backends, are installed on the whole server by an admin.",
     /** The grouping select: its accessible name, and its options, each a phrase that says what it does. */
@@ -4819,6 +4889,8 @@ export const en: Strings = {
       `Context compacted; thinking level switched to "${to}".`,
     thinkingSwitchCompactFailed:
       "The compaction did not finish; the thinking level was switched anyway.",
+    modelSwitchInSessionHeld:
+      "This conversation is still working. The model can be changed after it.",
     modelSwitchInSessionTitle: "Switch model",
     modelSwitchInSessionConfirm: "Compact and switch",
     /** Confirm label when the transcript is empty: nothing to compact, so it only switches. */
@@ -4951,7 +5023,11 @@ export const en: Strings = {
     searchSessionsPlaceholder: "Search chats…",
     searchClear: "Clear search",
     /** Zero hits: the filter only sees already-loaded conversations, so the copy says so rather than claiming none exist. */
-    searchNoMatches: "No matches among loaded chats",
+    searchNoMatches: "No matching chats",
+    searchAsking: "Searching all chats…",
+    searchFailed: "Couldn’t search all chats. Retry",
+    searchMachinesAway: (names: string) =>
+      `No answer from ${names}, so only its loaded chats were searched`,
     listSettings: "List options",
     groupModeSection: "Group by",
     sortModeSection: "Sort by",
@@ -4966,10 +5042,17 @@ export const en: Strings = {
     deleteWorkspace: "Delete workspace",
     /** A Workspace group's "more" menu: the dock's Files panel on that directory. */
     browseWorkspaceFiles: "Browse files",
-    deleteWorkspaceConfirm: (name: string, count: number) =>
-      count > 0
-        ? `Delete workspace "${name}"? Its ${count === 1 ? "1 chat" : `${count} chats`} will be archived; files on disk are not touched. Unarchive any of them under Archived chats and the workspace comes back.`
-        : `Delete workspace "${name}"? It leaves the sidebar; files on disk are not touched.`,
+    copyWorkspacePath: "Copy path",
+    deleteWorkspaceConfirm: (name: string, count: number, running: number, waiting: number) => {
+      const now = [
+        running > 0 && `${running} ${running === 1 ? "is" : "are"} still running`,
+        waiting > 0 && `${waiting} ${waiting === 1 ? "is" : "are"} waiting for your approval`,
+      ].filter(Boolean);
+      const going = now.length > 0 ? ` ${now.join(" and ")}; archiving stops nothing.` : "";
+      return count > 0
+        ? `Delete workspace "${name}"? Its ${count === 1 ? "1 chat" : `${count} chats`} will be archived; files on disk are not touched.${going} Unarchive any of them under Archived chats and the workspace comes back.`
+        : `Delete workspace "${name}"? It leaves the sidebar; files on disk are not touched.`;
+    },
     deleteWorkspaceArchived: (count: number) =>
       `Archived ${count === 1 ? "1 chat" : `${count} chats`}. Unarchive them under Archived chats.`,
     deleteWorkspaceMachineOutdated: (machine: string) =>
@@ -4977,7 +5060,6 @@ export const en: Strings = {
     tempWorkspaces: "Temporary workspaces",
     onMachine: (name: string, machine: string) => `${name} on ${machine}`,
     machineTag: (machine: string) => `on ${machine}`,
-    newSessionInWorkspace: "New chat in this workspace",
     start: {
       examplesTitle: "Examples and shortcuts",
       appsSearchPlaceholder: "Search apps…",
@@ -4990,6 +5072,9 @@ export const en: Strings = {
       waiting: "Waiting for you",
       waitingCount: (count: number) => `${count} waiting for you`,
       review: "Review",
+      /** The composer's notice once the Project's new-chat defaults could not be read. */
+      defaultsNotRead:
+        "This Project's new-chat defaults couldn't be read, so messages can't be sent yet.",
     },
     shortcuts: {
       retry: "Reload my shortcuts",
@@ -5047,6 +5132,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** The composer's permission button: one colored shield for the level, a menu of Fs / Network / More. */
     permission: {
       label: "Permissions",
+      /** The button's name while the level is not known yet, and once it could not be read. */
+      reading: "not known yet",
+      unread: "couldn't be read, click to try again",
       levels: {
         all: "Full access",
         partial: "Partial",
@@ -5142,6 +5230,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     sessionScheduled: "Has a scheduled task still to fire",
     /** The tool row's marker for the ONE call whose work went to the background — launched with `run_in_background`, or moved there by the user — rather than for a count. Plain words in the row's muted face: no brackets. */
     backgroundCall: "Background",
+    /** On a command's row, when it did not end with 0. */
+    exitCode: (code: string) => `Exit code ${code}`,
     /** The tool row's inline text action, shown while the call is executing (also its accessible name). */
     sendToBackground: "Send to background",
     /** Its tooltip: what the click does to the call and to the conversation. */
@@ -5176,7 +5266,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Answer-preview placeholder while the latest turn is still running with no reply text yet. */
     outlineAnswering: "Answering…",
     resizeDraft: "Alt+Shift+Up shortens the input. Alt+Shift+Down makes it taller.",
-    inputPlaceholderShort: "Type a message, / for commands",
+    openFolderFiles: "Open this folder's files",
+    inputPlaceholder: "Type a message, / for commands",
+    inputPlaceholderShort: "Type a message",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
     steerPlaceholder: "Message the running agent — delivered with the next turn",
     steerPlaceholderShort: "Message the running agent…",
@@ -5234,11 +5326,35 @@ Example: Optimize the current app's interface so complete beginners with no tech
     approvalPolicyReason: ["Confirmation required by command-policy rule ", ""] as [string, string],
     approvalPolicyReasonHint:
       "This rule of the Project's command policy asks a person every time, whatever the approval mode. Change it on the security page of the Project settings.",
-    decisionAllow: "Approved",
-    decisionDeny: "Denied",
-    decisionManual: "manual",
-    decisionAuto: "auto",
-    decisionPolicy: "policy",
+    /** Over the buttons of the approval card: a path leads out of the Session's workspace, and where to. */
+    approvalOutside: (path: string) => `Outside the workspace: ${path}`,
+    /** The same for a path that has come to lead there since the person allowed the call. */
+    approvalMoved: (path: string) =>
+      `Asked again: this path now leads outside the workspace, to ${path}`,
+    /** Arguments the call names more than once, `names` separated by commas. */
+    approvalRepeated: (names: string) =>
+      `Unusual: given more than once, only the last counts: ${names}`,
+    /** Before the model's own description of a waiting call: its word, not what runs. */
+    approvalSaid: "The agent says:",
+    /** The line over the buttons when characters of the call are drawn as marks. */
+    approvalHidden: (count: number) =>
+      count === 1
+        ? "1 character here would not be seen. It is shown as a mark."
+        : `${count} characters here would not be seen. They are shown as marks.`,
+    approvalStart: "Starts above",
+    approvalNoArguments: "Called without arguments",
+    /** The name of the arguments when they are no JSON object, shown as they were sent. */
+    approvalRaw: "arguments, as sent",
+    approvalEmpty: "empty",
+    /** Under a text that runs on below its box: how many rows are not in sight. */
+    linesBelow: (rows: number) => `${rows} more ${rows === 1 ? "line" : "lines"} below`,
+    showWhole: "Show all",
+    /** What was decided about a tool call, and by whom where that is known. */
+    approved: "Approved",
+    approvedByYou: "Approved by you",
+    denied: "Denied",
+    deniedByYou: "Denied by you",
+    deniedByRule: "Denied by a rule",
     thinking: "Thinking",
     subagent: "Subagent",
     subagentRunning: "Running",
@@ -5335,6 +5451,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */
     sessionIdLabel: "Session ID",
     copySessionId: "Copy session ID",
+    copyId: "Copy ID",
     /** Info-dropdown list of background processes the conversation started, and its per-row actions (Stop on running rows, Remove on exited ones). */
     processList: "Processes",
     processStop: "Stop",
@@ -5358,7 +5475,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     clearTypedTitle: "Clear composer text",
     clearTyped: "Clear",
     clearTypedBody: "Clear what you typed to write your own answer?",
-    statTokens: "Total Tokens",
+    statTokens: "Total Tokens (Token)",
     /** Info-dropdown stats list: the tokens bullet's label and its cache-hit-rate parenthetical (rate = cacheRead ÷ all input, e.g. "68%"). */
     statTotalTokens: "Total Tokens",
     statCacheHit: (pct: string) => `cache hit rate ${pct}`,
@@ -5543,9 +5660,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Visible label on the Memory panel's header link (not a tooltip-only glyph): says what the click does and where it lands. */
     openAgentMemory: "Manage in agent settings",
     memoryShowMore: (n: number) => `Show ${n} more`,
-    /** Sidebar group pagination (#139): the pager's step buttons and the "2/5" readout's accessible name. */
-    prevGroupPage: "Previous groups",
-    nextGroupPage: "Next groups",
+    /** A pager's "2/5" readout, as its accessible name. */
     groupPagePosition: (page: number, total: number) => `Page ${page} of ${total}`,
     contextUsage: "Context usage",
     contextUnknown: "Context usage: unknown until the next request reports it",
@@ -5583,12 +5698,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
     contextThresholdInvalid: "Enter a whole number above 0, such as 120000.",
     contextThresholdCapped: (n: string): string =>
       `Above the model window — the threshold in force will be ${n}`,
-    contextThresholdSaved: (n: string): string =>
-      `Compaction threshold changed to ${n}; it applies immediately`,
-    contextWindowUnderThreshold: (n: string, m: string): string =>
-      `This model's context window (${n}) is smaller than the compaction threshold (${m}), so compaction fires at the window's edge. Drag the dashed mark in the context panel, or lower the threshold in the Agent settings; it applies at once.`,
+    contextThresholdChanged: (from: string, to: string): string =>
+      `All conversations of this Agent now compact at ${to}, not ${from}.`,
+    contextThresholdRestored: (n: string): string =>
+      `This Agent's compaction threshold is back to ${n}.`,
+    contextWindowUnderThreshold: (window: string, set: string, startsAt: string): string =>
+      `Compaction shortens older messages when a conversation gets long. You set this Agent to start it at ${set} tokens, but this model can hold only ${window}, so it starts at ${startsAt}.`,
     /** The notice's title: the cause, ahead of the sentence that says what to change. */
-    contextWindowUnderThresholdTitle: "Compaction waits for the window's edge",
+    contextWindowUnderThresholdTitle: "Compaction starts earlier than you set",
+    contextWindowUnderThresholdFix: (startsAt: string): string => `Change to ${startsAt}`,
     contextWindowUnderThresholdAction: "Open Agent settings",
     contextWindowUnderThresholdDismiss: "Dismiss",
     contextRefusedHandoff: {
@@ -5600,6 +5718,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     slashHint: "Type / for commands",
     switchAgent: "Hand off to another agent — opens a new session on send",
     switchAgentTitle: "Choose agent",
+    commandListFailed: "Couldn't load the list. Choose to retry",
     agentSearchPlaceholder: "Search agents: id / name",
     agentsNoMatch: "No matching agents",
     handoffTargetTitle: (agent: string) => `Sending hands this conversation to ${agent}`,
@@ -5750,9 +5869,18 @@ Example: Optimize the current app's interface so complete beginners with no tech
     workRetryStep: (n: number) => `Retry #${n}`,
     workElapsed: "Activity time",
     workGroupSteps: (n: number) => `${n} ${n === 1 ? "step" : "steps"}`,
+    /** A run whose every step failed, one that was refused aside. */
+    workStepsFailed: "Failed",
+    /** Beside the step count: how many of the steps failed and were refused; nothing for none. */
+    workGroupUndone: (failed: number, denied: number) =>
+      [failed && `${failed} failed`, denied && `${denied} denied`].filter(Boolean).join(", "),
     approvalWaiting: "awaiting approval",
     copyCode: "Copy code",
+    copyPlain: "Copy as plain text",
     copyReply: "Copy reply",
+    copyImage: "Copy picture",
+    copyImageFailed: "Couldn't copy this picture.",
+    quote: "Quote",
     a2ui: {
       lang: "en",
       fill: "Fill in",
@@ -5835,6 +5963,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
       "This copies the conversation up to this reply into a new chat. The original chat stays unchanged.",
     forkSessionConfirmAction: "Fork",
     forkSessionFailed: "This reply could not be located. Refresh and try again.",
+    forkSessionNothing: "This chat has no finished reply to fork from yet.",
+    forkNoReply: "No reply yet",
+    sessionArchived: "Archived",
+    sessionArchivedRunning: "Archived, still running",
+    sessionArchivedWaiting: "Archived, still waiting for your approval",
     copyMessage: "Copy message",
     deleteSession: "Delete chat",
     renameSession: "Rename chat",
@@ -5859,6 +5992,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     loadMore: "More",
     /** A list's one reveal row (a sidebar group, time mode's whole list, an archive group): n = conversations that list still hides; a click shows ten more, fetching when the loaded ones run out. */
     expandRestSessions: (n: number) => `Show ${n} more ${n === 1 ? "chat" : "chats"}`,
+    expandRestFailed: (n: number) => `Couldn’t load ${n} more ${n === 1 ? "chat" : "chats"}. Retry`,
     sessionSource: {
       user: "User",
       api: "API",
@@ -5868,6 +6002,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     archivedStub: {
       note: "This chat is archived. Unarchive it to read it; it returns to the sidebar.",
+      running: "It is still running.",
+      waiting: "It is waiting for your approval.",
     },
     /** The skills note's fixed phrase (the count picks the plural); the skill names follow it as `nameList`. */
     skillsLabel: (count: number): string => `Using skill${count === 1 ? "" : "s"}`,
@@ -5885,6 +6021,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
     dropFilesDesc: "Images and files are added to the message draft",
     /** Toast when non-image files are dropped in goal mode (the objective carries images only). */
     dropFilesGoalHint: "Goal mode takes images only; the files were not attached.",
+    /** Toast: folders in a paste, by name; "" stands for a file that cannot be read. */
+    pasteRefused: (names: string[]): string => {
+      const named = names.filter((name) => name !== "");
+      return named.length === 0
+        ? "What you copied can't be read as a file, so it was not attached."
+        : `Folders can't be attached: ${named.join(", ")}. Copy the files inside instead.`;
+    },
+    /** Toast: a file pasted into the box of a subagent's conversation, which takes text only. */
+    textOnlyBox: "Only text can go in here; the file was not attached.",
     /** A paste too long for the text box, attached as a text file instead. */
     longPasteAttached: (name: string): string =>
       `The pasted text was long, so it was attached as ${name}.`,
@@ -5894,9 +6039,28 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Toast: a picked batch went past the per-message file count; the rest were not added. */
     tooManyFiles: (max: number, dropped: number): string =>
       `A message can carry at most ${max} files; ${dropped} more were not attached.`,
+    /** Send's name while a message waits for what a new conversation needs, also said aloud. */
+    sendWaiting: "Waiting to send",
+    /** Toast: a message that waited for the models, which never came. */
+    sendModelsNotReady:
+      "This Project's models haven't loaded; your message is still in the box. Send it again in a moment.",
+    /** Toasts: the page was left while a message waited, so it was not sent; where its text is. */
+    /** Send, and a toast: the connection ended before the server's answer. */
+    sendChecking: "Checking whether your message arrived",
+    answerLost: "Connection lost. Checking whether your message arrived.",
+    /** Toast: what that check found, when the message did not arrive. */
+    notArrived: "Your message did not arrive. It is still in the message box.",
+    /** Toast: the same in a subagent's box, where nothing is checked. */
+    answerLostSubagent:
+      "Connection lost, so your message may have arrived. You can send it again: it will not go twice.",
+    notSentInNewChat: "Your message was not sent. It is still in New chat.",
+    notSentInDrafts: "Your message was not sent. It is in the drafts in the sidebar.",
     /** Toast: a message sent before the new conversation's Agent was known, which never came. */
     sendAgentNotReady:
       "This conversation's Agent hasn't loaded; your message is still in the box. Send it again in a moment.",
+    /** Toast: a message that waited for the Project's new-chat defaults, which could not be read. */
+    sendDefaultsNotRead:
+      "Not sent: this Project's new-chat defaults couldn't be read. Your message is still in the box.",
     /** Toast on send while an attachment is still being processed or uploaded. */
     attachmentsPending: "Attachments are still processing or uploading; send once they finish.",
     /** Toast on send while an attachment stopped on an error. */
@@ -5908,6 +6072,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     attachmentHeic:
       "This browser can't read HEIC photos. Set the camera to save JPEG (Most Compatible), or share the photo as a JPEG.",
     attachmentUploadFailed: "Upload failed; click to retry",
+    attachmentLost: "Gone; attach it again",
     attachmentRefused: (reason: string): string => `Upload refused: ${reason}`,
     retryUpload: "Retry upload",
     goalMode: "Goal mode",
@@ -6390,6 +6555,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     root: "Workspace",
     empty: "Empty directory",
     previewUnsupported: "Preview not supported for this type; download instead",
+    /** A file that was there when its row was drawn, and is not when it is opened. */
+    previewGone: "This file is no longer here. It may have been moved or deleted.",
     previewUnplayable: "The browser can't play this file; download instead",
     uploadedCount: (n: number): string => (n === 1 ? "1 file uploaded" : `${n} files uploaded`),
     uploading: (done: number, total: number): string => `Uploading ${done}/${total}…`,
@@ -7534,6 +7701,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
   },
   errors: {
     networkError: "Network error, please check your connection",
+    projectConfigUnreadable: (file: string, line: string) =>
+      `This project's config file can't be read because of a syntax error on line ${line}: ${file}. Correct it, then try again.`,
     notTheServer: {
       page: (status: number) =>
         `A web page came back (HTTP ${status}) instead of the server's answer — the dev server or reverse proxy in front of it did not forward this request.`,
@@ -7685,6 +7854,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       wechat_send_failed: "Sending the WeChat message failed.",
       wechat_needs_recent_message:
         "WeChat is not accepting messages from the bot right now — message the bot in WeChat first, then send the test message.",
+      approval_follows_parent:
+        "A subagent's conversation cannot be looser than the one that started it: change the approval mode there.",
       another_channel_enabled:
         "Another channel's connection is enabled on this conversation: disable it first.",
       // Deliberately names nothing about the other conversation: it may live in a Project

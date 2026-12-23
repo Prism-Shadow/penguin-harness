@@ -70,6 +70,7 @@ import {
   Empty,
   EmptyHeader,
   EmptyTitle,
+  StatusIcon,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -85,7 +86,7 @@ import {
   confirmClose,
   dockPageId,
   pageSessionId,
-  sessionAppPair,
+  panelHost,
   sessionWorkbenchKindAt,
   setAppMuted,
   shortcutTitle,
@@ -95,10 +96,12 @@ import {
   usePageWorkspace,
   useProjectIfAny,
 } from "@prismshadow/penguin-web/internal";
+import type { OpenPage } from "@prismshadow/penguin-web/internal";
 import { announceDockLayout } from "./dock-listeners";
 import { DockDragOverlay, dockDropCandidate } from "./dock-drag";
 import { DockPanelProvider, type DockPanelHandle } from "./panel-context";
 import { CoveredPane, useDockCover } from "./dock-cover";
+import { useOwnDocks } from "./dock-owner";
 import { DockFrame } from "./dock-frame";
 import { DockStartPage, type DockStartChoice } from "./dock-start-page";
 import { usePointerDrag } from "./gesture";
@@ -107,13 +110,19 @@ import { fade, useSwapFade } from "./dock-motion";
 import {
   DockPanelArea,
   NativePanelSlot,
+  rightDockWidth,
   useNativePanelSlots,
   useDockAreaWidth,
   type PanelBodyProps,
 } from "./dock-panel-bodies";
 import type { ComponentProps, CSSProperties } from "react";
 import { flushSync } from "react-dom";
-import { DOCK_MIN_HEIGHT_PX, bottomDockHeight, bottomDockMaxHeight } from "./bottom-dock-size";
+import {
+  DOCK_MIN_HEIGHT_PX,
+  bottomDockHeight,
+  bottomDockHeightCss,
+  bottomDockMaxHeight,
+} from "./bottom-dock-size";
 import {
   dockPanelDefinition,
   panelIcon,
@@ -121,7 +130,7 @@ import {
   useDockPanels,
   type PanelId,
 } from "./panel-registry";
-import { composerHeight, useComposerHeight } from "./composer-height";
+import { useComposerHeight } from "./composer-height";
 
 import {
   activateTab,
@@ -131,6 +140,7 @@ import {
   dockVersion,
   fullscreenDock,
   hideView,
+  keptDockPage,
   moveDock,
   moveTab,
   openNativePanel,
@@ -148,7 +158,7 @@ import {
 } from "./dock-state";
 import { ShortcutKeys, useSessionShortcuts, type SessionShortcut } from "./session-shortcuts";
 import {
-  dockWidthFor,
+  dockWidthCss,
   maxWidthFor,
   persistPanelWidth,
   resetPanelWidth,
@@ -168,6 +178,23 @@ function closeWhenAllowed(key: string): void {
   });
 }
 
+type Workspace = NonNullable<ReturnType<typeof usePageWorkspace>>;
+
+/** The page a tab shows: the open one, or, after a reload, what the tab kept of it. */
+function pageShown(workspace: Workspace | null, key: string): OpenPage | undefined {
+  const id = dockPageId(key);
+  if (id === null) return undefined;
+  return workspace?.layout.pages.find((page) => page.id === id) ?? keptDockPage(key) ?? undefined;
+}
+
+/** A tab's ×: its page closes with it, once it has been opened. */
+function closeTabOf(workspace: Workspace | null, key: string): void {
+  const id = dockPageId(key);
+  if (workspace && id !== null && workspace.layout.pages.some((page) => page.id === id))
+    workspace.close(id);
+  else closeWhenAllowed(key);
+}
+
 /**
  * A panel tab's body: the registry's component for its id, inside the provider that tells the
  * body about its own tab. An id with no definition registered (a plugin's tab stored before the
@@ -177,8 +204,7 @@ function closeWhenAllowed(key: string): void {
  */
 function PanelBody({ id, position, merged, active, fullscreen, loanKey }: PanelBodyProps) {
   const workspace = usePageWorkspace();
-  const ownerId = dockPageId(loanKey ?? id);
-  const owner = workspace?.layout.pages.find((item) => item.id === ownerId);
+  const owner = useOwnDocks(pageShown(workspace, loanKey ?? id));
   const page = loanKey ? undefined : owner;
   const handle = useMemo<DockPanelHandle>(
     () => ({
@@ -195,20 +221,22 @@ function PanelBody({ id, position, merged, active, fullscreen, loanKey }: PanelB
       },
       // The tab's × path: a close guard the body registered (unsaved text) asks first.
       close: () => {
-        if (ownerId && workspace) workspace.close(ownerId);
-        else closeWhenAllowed(id);
+        closeTabOf(workspace, loanKey ?? id);
       },
     }),
-    [id, position, merged, active, fullscreen, ownerId, workspace],
+    [id, position, merged, active, fullscreen, loanKey, workspace],
   );
-  const session = workspace && sessionAppPair(workspace.layout)?.session;
+  const session = useOwnDocks(workspace && panelHost(workspace.layout));
+  // The right dock at full screen lies over the bottom one, whose page would be drawn over it. The
+  // bottom one covers the conversation alone.
+  const covered = useOwnDocks(fullscreenDock()) === "right" && position === "bottom";
   const Body = dockPanelDefinition(id)?.Body;
   return (
     <DockPanelProvider handle={handle}>
       <ScopedPanelSession path={owner?.path}>
         {page && session ? (
           <AppCrashBoundary resetKey={id}>
-            <SessionAppDockBody page={page} sessionId={pageSessionId(session)} active={active} />
+            <SessionAppDockBody page={page} host={session} active={active} covered={covered} />
           </AppCrashBoundary>
         ) : Body !== undefined ? (
           // A panel that crashes (a plugin's, or one of ours) takes down its own tab, not the
@@ -256,12 +284,12 @@ export function DockPanel({
   useKeymap();
   // The panels offered here, in registry order: what the "+" menu and the start page list, and
   // what re-renders the strip when a definition arrives for a tab it already shows.
-  const offered = useDockPanels();
+  const offered = useOwnDocks(useDockPanels());
   const { position, merged, tabs, activeKey } = view;
   const shortcuts = useSessionShortcuts(offered, merged ? undefined : "right");
   const rootRef = useRef<HTMLDivElement | null>(null);
   const dockHost = () => rootRef.current?.closest<HTMLElement>("[data-dock-host]") ?? null;
-  const nativeSlots = useNativePanelSlots();
+  const hasSlot = useNativePanelSlots();
   const cover = useDockCover();
   const horizontal = position === "bottom";
   const other: DockPosition = position === "right" ? "bottom" : "right";
@@ -269,7 +297,7 @@ export function DockPanel({
 
   // The store decides which surface (if any) is fullscreen; this one is it while it is open and
   // the store names its position (the merged view's is "bottom", like the bottom dock's).
-  const fullscreen = open && fullscreenDock() === position;
+  const fullscreen = useOwnDocks(open && fullscreenDock() === position);
 
   // ---------------------------------------------------------------------------- selection
 
@@ -278,20 +306,20 @@ export function DockPanel({
   // really unmounts a body. Closing the terminal panel's tab leaves its shells running — its
   // own strip's × is what ends one.
   const workspace = usePageWorkspace();
-  const pageOf = (key: string) => workspace?.layout.pages.find((p) => p.id === dockPageId(key));
+  const shown = useOwnDocks(
+    new Map(tabs.map((tab) => [tabKey(tab), pageShown(workspace, tabKey(tab))])),
+  );
+  const kept = useOwnDocks(new Set(tabs.map(tabKey).filter((key) => keptDockPage(key) !== null)));
+  const pageOf = (key: string) => shown.get(key);
   const projectId = useProjectIfAny()?.currentProject?.projectId ?? null;
   const audioOf = useAppAudioOf(
     projectId,
     tabs.some((tab) => pageOf(tab.panel)?.id.startsWith("app:") === true),
   );
-  const closeTab = (tab: DockTab) => {
-    const page = pageOf(tabKey(tab));
-    if (page && workspace) workspace.close(page.id);
-    else closeWhenAllowed(tabKey(tab));
-  };
+  const closeTab = (tab: DockTab) => closeTabOf(workspace, tabKey(tab));
   const selectTab = (key: string) => {
     const page = pageOf(key);
-    const session = workspace && sessionAppPair(workspace.layout)?.session;
+    const session = workspace && panelHost(workspace.layout);
     if (page && session && workspace)
       workspace.openBesideSession(
         pageSessionId(session),
@@ -408,10 +436,8 @@ export function DockPanel({
   });
 
   // ------------------------------------------------------------------------ boundary resize
-  const [resizing, setResizing] = useState(false);
   const preferredWidth = usePanelWidthValue();
-  const hostWidth = useDockAreaWidth();
-  const sideWidth = hostWidth === null ? preferredWidth : dockWidthFor(preferredWidth, hostWidth);
+  const sideWidth = useDockAreaWidth(rightDockWidth(preferredWidth));
   const coveredElement = () =>
     rootRef.current?.closest<HTMLElement>(
       horizontal ? "[data-dock-bottom-area]" : "[data-dock-row]",
@@ -428,39 +454,29 @@ export function DockPanel({
       setColumn((last) => (next.host === last.host && next.area === last.area ? last : next));
     };
     measure();
-    const observer = new ResizeObserver(measure);
+    // In the frame that measured: a plain update would lay the inside out one frame after the box.
+    const observer = new ResizeObserver(() => flushSync(measure));
     observer.observe(host);
     observer.observe(area);
     return () => observer.disconnect();
   }, [horizontal]);
 
-  // The kit's handle measures the size the pointer asks for (px from the dock's outer edge); the
-  // store keeps it — the bottom dock as its share of the column, the right one as the shared
-  // side-panel width — and the frame draws the store's size.
-  const resizeTo = (asked: number): void => {
-    if (fullscreen) return;
-    setResizing(true);
-    if (horizontal) {
-      if (column.host === 0) return;
-      const max = bottomDockMaxHeight({ ...column, composer: composerHeight() });
-      setBottomRatio(Math.min(asked, max) / column.host);
-    } else {
-      setPanelWidth(hostWidth === null ? asked : dockWidthFor(asked, hostWidth));
-    }
-  };
-  const resizeEnd = (): void => {
-    setResizing(false);
-    if (!horizontal) persistPanelWidth();
-  };
-  // A drag that ends where it began commits nothing, so the gesture's own release ends it.
-  const resizeStart = (): void => {
-    window.addEventListener("pointerup", () => setResizing(false), { once: true, capture: true });
+  // While the edge is dragged the kit's handle draws the dock itself, within the bounds it is given
+  // (DockEdge), and nothing here renders. The store takes the size once, when the gesture ends:
+  // the bottom dock as its share of the column, the right one as the shared side-panel width.
+  const resizeEnd = (size: number): void => {
+    if (!horizontal) {
+      setPanelWidth(size);
+      persistPanelWidth();
+    } else if (column.host > 0) setBottomRatio(size / column.host);
   };
 
   const composer = useComposerHeight();
-  const bottomSpace = { ...column, composer };
+  const coarsePointer = useCoarsePointer();
+  const bottomSpace = { ...column, composer, touch: coarsePointer };
   const bottomMax = bottomDockMaxHeight(bottomSpace);
   const bottomHeight = bottomDockHeight(bottomRatio(), bottomSpace);
+  const bottomBox = bottomDockHeightCss(bottomRatio(), bottomSpace);
 
   const onResizerDoubleClick = useCallback(() => {
     if (horizontal) resetBottomRatio();
@@ -472,7 +488,6 @@ export function DockPanel({
   // The header's button toggles in place (corners out ↔ corners in): a flip made there keeps the
   // focus where it is, and a quick second click lands on the same button rather than on whatever
   // slid into its slot. The header button toggles the fullscreen surface.
-  const coarsePointer = useCoarsePointer();
   const toggleFullscreen = () => setDockFullscreen(fullscreen ? null : position);
   // A layer that lays content over a panel's slot by coordinates caches, per slot, which
   // ancestors clip it and whether it sits in a lifted surface. The frame's phase — not the store's
@@ -540,14 +555,29 @@ export function DockPanel({
     lastOpen.current = open;
     if (!animateEntrance) setSnap(true);
   }
-  // A ceiling that comes down past the bottom dock (the composer grew a line, the window got
-  // shorter) is room the composer needs now: the dock gives it up in the same commit rather than
-  // through the layout motion, under which the composer would sit beneath the dock's edge until
-  // the motion ended. A dock growing back, or resized on purpose, still moves.
-  const [lastBottom, setLastBottom] = useState({ max: bottomMax, height: bottomHeight });
-  if (horizontal && (lastBottom.max !== bottomMax || lastBottom.height !== bottomHeight)) {
-    setLastBottom({ max: bottomMax, height: bottomHeight });
-    if (bottomMax < lastBottom.max && bottomHeight < lastBottom.height) setSnap(true);
+  // A ceiling that comes down past the bottom dock because the composer grew a line is room the
+  // composer needs now: the dock gives it up in the same commit rather than through the layout
+  // motion, under which the composer would sit beneath the dock's edge until the motion ended. A
+  // dock growing back, or resized on purpose, still moves. A window that changes its height leaves
+  // the box's text as it is: the dock follows by layout, and an opening under way goes on.
+  const [lastBottom, setLastBottom] = useState({
+    max: bottomMax,
+    height: bottomHeight,
+    box: bottomBox,
+  });
+  if (
+    horizontal &&
+    (lastBottom.max !== bottomMax ||
+      lastBottom.height !== bottomHeight ||
+      lastBottom.box !== bottomBox)
+  ) {
+    setLastBottom({ max: bottomMax, height: bottomHeight, box: bottomBox });
+    if (
+      bottomBox !== lastBottom.box &&
+      bottomMax < lastBottom.max &&
+      bottomHeight < lastBottom.height
+    )
+      setSnap(true);
   }
   useEffect(() => {
     if (!snap) return;
@@ -699,6 +729,10 @@ export function DockPanel({
     startRef.current?.querySelector<HTMLElement>("[data-launch-key]")?.focus();
   }, [swappedIn]);
 
+  // A tab brought back by a reload holds its page once it has been in front, and from then on.
+  const seen = useRef(new Set<string>()).current;
+  if (open && activeKey !== null) seen.add(activeKey);
+
   const bodies = (
     <>
       {(tabs.length === 0 || leaving) && (
@@ -730,9 +764,9 @@ export function DockPanel({
                 {/* A hidden dock's shown tab is no more on screen than a covered one: the
                   bodies gate their polling and their reload-on-return on this, and a
                   collapsed dock should cost nothing while it is away. */}
-                {nativeSlots && !native.startsWith(":") ? (
+                {hasSlot(native) ? (
                   <NativePanelSlot id={native} />
-                ) : (
+                ) : kept.has(key) && !seen.has(key) ? null : (
                   <PanelBody
                     id={tab.panel}
                     position={position}
@@ -750,19 +784,15 @@ export function DockPanel({
   );
 
   const handle = (
-    <DockResizeHandle
-      data-testid="dock-resizer"
-      aria-label={S.dock.resize}
-      min={horizontal ? DOCK_MIN_HEIGHT_PX : 320}
-      max={horizontal ? bottomMax : maxWidthFor(window.innerWidth)}
-      onPointerDown={resizeStart}
-      onValueChange={resizeTo}
+    <DockEdge
+      bottomMax={horizontal ? bottomMax : null}
       onValueCommitted={resizeEnd}
       onDoubleClick={onResizerDoubleClick}
     />
   );
 
   const settledSize = horizontal ? bottomHeight : sideWidth;
+  const boxSize = horizontal ? bottomBox : dockWidthCss(preferredWidth);
 
   // While the strip is dragged it holds the pointer, so a tap on a tab lands as the drag's end
   // (which selects it); the kit's own selection reports keyboard moves.
@@ -790,7 +820,20 @@ export function DockPanel({
             <tab.icon />
           </span>
           <span className="min-w-0 truncate">{tab.label}</span>
-          {tab.badge && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning" />}
+          {tab.badge && (
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <StatusIcon
+                    status="pending"
+                    aria-label={S.dock.launcherPending}
+                    className="size-3.5"
+                  />
+                }
+              />
+              <TooltipContent>{S.dock.launcherPending}</TooltipContent>
+            </Tooltip>
+          )}
           {tab.audio !== undefined && <TabSpeaker {...tab.audio} />}
         </KitDockTab>
       ))}
@@ -801,9 +844,9 @@ export function DockPanel({
     <DockFrame
       position={horizontal ? "bottom" : "right"}
       open={open}
-      size={open ? settledSize : 0}
+      size={boxSize}
       contentSize={settledSize}
-      animate={!resizing && !snap}
+      animate={!snap}
       animateEntrance={animateEntrance}
       value={tabs.length > 0 ? activeKey : null}
       onHide={hide}
@@ -886,6 +929,31 @@ export function DockPanel({
     >
       {bodies}
     </DockFrame>
+  );
+}
+
+/**
+ * The dock's edge to drag, within what the dock may take: its own component, as a right dock's
+ * bound follows the area's width while the sidebar is dragged.
+ */
+function DockEdge({
+  bottomMax,
+  ...props
+}: {
+  /** The tallest a bottom dock may be; null for a dock at the right. */
+  bottomMax: number | null;
+} & Pick<ComponentProps<typeof DockResizeHandle>, "onValueCommitted" | "onDoubleClick">) {
+  const rightMax = useDockAreaWidth((width) =>
+    rightDockWidth(maxWidthFor(window.innerWidth))(width),
+  );
+  return (
+    <DockResizeHandle
+      data-testid="dock-resizer"
+      aria-label={S.dock.resize}
+      min={bottomMax === null ? 320 : Math.min(DOCK_MIN_HEIGHT_PX, bottomMax)}
+      max={bottomMax ?? rightMax}
+      {...props}
+    />
   );
 }
 

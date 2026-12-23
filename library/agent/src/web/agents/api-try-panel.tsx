@@ -24,6 +24,7 @@
  */
 import { useEffect, useLayoutEffect, useReducer, useRef, type ReactNode } from "react";
 
+import { visibleLines } from "@prismshadow/penguin-core/interfaces";
 import {
   Alert,
   AlertDescription,
@@ -54,7 +55,15 @@ import {
 } from "@prismshadow/penguin-kit";
 import { CircleAlertIcon, PlayIcon, SquareIcon } from "lucide-react";
 import { useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
-import { formatBytes, S, useAgentLocation, toastApiError } from "@prismshadow/penguin-web/internal";
+import {
+  ExactInline,
+  S,
+  TEXT_ONLY_BOX,
+  formatBytes,
+  refusePastedFiles,
+  toastApiError,
+  useAgentLocation,
+} from "@prismshadow/penguin-web/internal";
 import { Tip } from "./kit-parts";
 import { TryApproval, TryCaret } from "./api-try-parts";
 import {
@@ -103,7 +112,15 @@ export interface ApiTryViewProps {
 }
 
 /** One fact of the outcome line: the label muted, the value in the body ink. */
-function Stat({ label, children, mono = false }: { label: string; children: string; mono?: boolean }) {
+function Stat({
+  label,
+  children,
+  mono = false,
+}: {
+  label: string;
+  children: string;
+  mono?: boolean;
+}) {
   return (
     <span className="whitespace-nowrap">
       <span className="text-muted-foreground">{label}</span>{" "}
@@ -221,10 +238,11 @@ function itemContent(row: TryItemRow, live: boolean, onApprove: ApiTryViewProps[
             {args === "" && caret}
           </p>
           {args !== "" && (
-            <pre className="break-words whitespace-pre-wrap text-muted-foreground">
-              {args}
+            <div className="text-muted-foreground">
+              {/* What the buttons below decide on: every character of it is there to see. */}
+              <ExactInline lines={visibleLines(args)} />
               {caret}
-            </pre>
+            </div>
           )}
           {approval?.pending === true && (
             <TryApproval
@@ -341,6 +359,7 @@ export function ApiTryView(p: ApiTryViewProps) {
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <PromptInput
+          {...TEXT_ONLY_BOX}
           onSubmit={() => {
             if (canRun) p.onRun();
           }}
@@ -351,10 +370,14 @@ export function ApiTryView(p: ApiTryViewProps) {
             placeholder={p.sessionId !== null ? S.agent.apiTryFollowUp : S.agent.apiTryExample}
             disabled={p.disabled || p.running}
             onChange={(e) => p.onInput(e.target.value)}
+            onPaste={refusePastedFiles}
           />
           <PromptInputFooter>
             <PromptInputTools />
-            <Tip label={p.running ? S.agent.apiTryStop : (reason ?? S.agent.apiTryRun)} wrap={!canRun && !p.running}>
+            <Tip
+              label={p.running ? S.agent.apiTryStop : (reason ?? S.agent.apiTryRun)}
+              wrap={!canRun && !p.running}
+            >
               <PromptInputSubmit
                 status={p.running ? "streaming" : "ready"}
                 onStop={p.onStop}
@@ -461,7 +484,9 @@ export function ApiTryView(p: ApiTryViewProps) {
                 <Stat label={S.agent.apiTryCacheWrite}>{String(run.usage.cache_write)}</Stat>
               )}
               {p.result !== null && p.result.elapsedMs !== null && (
-                <Stat label={S.agent.apiTryElapsed}>{`${(p.result.elapsedMs / 1000).toFixed(1)} s`}</Stat>
+                <Stat
+                  label={S.agent.apiTryElapsed}
+                >{`${(p.result.elapsedMs / 1000).toFixed(1)} s`}</Stat>
               )}
             </p>
           )

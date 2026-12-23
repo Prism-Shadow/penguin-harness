@@ -38,11 +38,13 @@ export function rememberQuery(userId: string | null, query: string): void {
   }
 }
 
-/** Forgets every recent search. */
-export function clearRecentQueries(userId: string | null): void {
+/** Forgets one recent search, or every one. */
+export function forgetQuery(userId: string | null, query?: string): void {
+  const left = query === undefined ? [] : readRecentQueries(userId).filter((q) => q !== query);
   try {
-    localStorage.removeItem(key(userId));
+    if (left.length === 0) localStorage.removeItem(key(userId));
+    else localStorage.setItem(key(userId), JSON.stringify(left));
   } catch {
-    // Nothing kept, nothing to clear.
+    // Nothing kept, nothing to forget.
   }
 }

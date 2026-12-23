@@ -58,3 +58,19 @@ export async function fetchTextPreview(
   const shown = truncated ? utf8Complete(bytes.subarray(0, TEXT_PREVIEW_LIMIT)) : bytes;
   return { content: new TextDecoder().decode(shown), truncated, version };
 }
+
+/**
+ * Whether the server no longer has the file of this download URL. Its first byte is asked for: a
+ * name the file system matches in its own way (another case) is there, and nothing more is read.
+ */
+export async function fileIsGone(url: string): Promise<boolean> {
+  const res = await fetch(url, {
+    credentials: "same-origin",
+    headers: { Range: "bytes=0-0" },
+  }).catch(() => null);
+  if (res === null || res.ok) {
+    void res?.body?.cancel();
+    return false;
+  }
+  return (await responseFailure(res, url)).code === "path_not_found";
+}

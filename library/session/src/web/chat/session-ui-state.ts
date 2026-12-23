@@ -5,8 +5,9 @@
  * bounded. Everything a user adjusted inside a conversation — composer draft (live text, staged
  * references, AttachmentTray uploads, goal toggle & budget, caret), message-anchored scroll
  * position and follow state, expanded/collapsed work groups, step rows and file/memory cards,
- * cached block heights, and open panel focus commands — is preserved here per `(workspaceScope,
- * sessionId)` so reopening an evicted session rebuilds it identically.
+ * cached block heights, which of the files the replies name exist, and open panel focus commands —
+ * is preserved here per `(workspaceScope, sessionId)` so reopening an evicted session rebuilds it
+ * identically.
  *
  * Scoped to `PageWorkspace`'s `(accountScope, scope)` lifetime: switching projects or accounts
  * drops prior scopes (disposing any stashed AttachmentTrays cleanly), and standalone tests that
@@ -16,6 +17,7 @@ import { createContext, createElement, useContext, useMemo, type Key, type React
 import type {
   AttachmentTray,
   ComposerReference,
+  MemoryChangeRow,
   MemoryLocateTarget,
 } from "@prismshadow/penguin-web/internal";
 import type { ActivityDisplayMode } from "./body/activity-card";
@@ -56,7 +58,13 @@ export interface SessionComposerUiState {
   tray?: AttachmentTray;
   goalOn?: boolean;
   goalBudgetText?: string;
-  selection?: { start: number; end: number };
+  /** The caret or the selection, and how far the text was scrolled. */
+  selection?: {
+    start: number;
+    end: number;
+    direction?: "forward" | "backward" | "none";
+    top?: number;
+  };
 }
 
 export interface SessionPanelsUiState {
@@ -71,6 +79,14 @@ export interface SessionUiSnapshot {
   groups: Map<string, SessionGroupDisclosure>;
   rows: Map<string, boolean>;
   blockHeights: Map<string, number>;
+  /** By Workspace-relative path: whether the file existed when last asked (named-files.ts). */
+  files: Map<string, boolean>;
+  /** The server's clock at the last answer that came with the messages. */
+  filesAsOf?: number;
+  /** The memories that were gone when last listed, with their last change (use-memory-listing.ts). */
+  deletedMemories?: readonly MemoryChangeRow[];
+  /** When the newest reply they answer for ended. */
+  filesUntil?: number;
   composer: SessionComposerUiState;
   panels: SessionPanelsUiState;
 }
@@ -145,6 +161,7 @@ function createEmptySnapshot(): SessionUiSnapshot {
     groups: new Map(),
     rows: new Map(),
     blockHeights: new Map(),
+    files: new Map(),
     composer: {},
     panels: {},
   };
@@ -241,10 +258,20 @@ export function moveSessionUiSnapshot(
   map.set(toSessionId, existing);
 }
 
-export function clearComposerUiSnapshot(scopeKey: string | null, sessionId: string | null): void {
+/** The stored composer once its message has gone: empty, but for what the message left behind. */
+export function clearComposerUiSnapshot(
+  scopeKey: string | null,
+  sessionId: string | null,
+  left: { text: string; references: readonly ComposerReference[] } = { text: "", references: [] },
+): void {
   const snap = readSessionUiSnapshot(scopeKey, sessionId);
   if (!snap) return;
-  snap.composer = {};
+  const { tray } = snap.composer;
+  snap.composer = {
+    ...(left.text !== "" ? { text: left.text } : {}),
+    ...(left.references.length > 0 ? { references: [...left.references] } : {}),
+    ...(tray && !tray.isEmpty ? { tray } : {}),
+  };
 }
 
 export function resetAllSessionUiSnapshots(): void {
@@ -298,7 +325,11 @@ export function readGroupDisclosure(
 export function writeGroupDisclosure(
   ctx: SessionUiContextValue | null,
   key: string | undefined,
-  value: { mode: ActivityDisplayMode; open: boolean | null; disclosures: ReadonlyMap<Key, boolean> },
+  value: {
+    mode: ActivityDisplayMode;
+    open: boolean | null;
+    disclosures: ReadonlyMap<Key, boolean>;
+  },
 ): void {
   if (!ctx || !key) return;
   const snap = ensureSessionUiSnapshot(ctx.scopeKey, ctx.sessionId);

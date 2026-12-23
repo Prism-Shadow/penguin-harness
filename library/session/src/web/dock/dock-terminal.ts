@@ -38,13 +38,16 @@ import {
   currentDockScope,
   docksOnScreen,
   openPanel,
+  panelBroughtBack,
   setShownShell,
   shownShell,
   subscribeDock,
+  tabHome,
   toggleDock,
   togglePanelShown,
   type DockPosition,
 } from "./dock-state";
+import { useDockOwner } from "./dock-owner";
 
 /** The terminal panel's id in the registry and the dock store (and its stored tab key). */
 export const TERMINAL_PANEL = "terminal";
@@ -113,9 +116,14 @@ export function subscribeDockSession(listener: () => void): () => void {
   };
 }
 
-/** dockSessionId as a render reads it. */
+/**
+ * The Session of the docks a component stands in: its own page's, also while that page is being
+ * left; outside a chat page, dockSessionId as a render reads it.
+ */
 export function useDockSessionId(): string | null {
-  return useSyncExternalStore(subscribeDockSession, dockSessionId);
+  const owner = useDockOwner();
+  const onScreen = useSyncExternalStore(subscribeDockSession, dockSessionId);
+  return owner === null ? onScreen : (owner.session?.sessionId ?? null);
 }
 
 /** The machine a conversation's shells live on (null: this server): the scope's, else the page's. */
@@ -139,13 +147,28 @@ export function selectTerminal(id: string, group?: SessionWorkbenchScope): void 
 
 /**
  * The shell the panel shows: the one last shown here while it is still one of the
- * conversation's live shells, else the newest; null when it has none.
+ * conversation's live shells, else the newest; null when it has none. With `docked`, `group` is
+ * the Session the docks on screen belong to, and their arrangement keeps which shell was shown.
+ * `ended` are shells of it that are gone but still listed; one is shown when it was shown last, or
+ * when no other is left.
  */
-export function shownTerminalId(group?: SessionWorkbenchScope): string | null {
+export function shownTerminalId(
+  group?: SessionWorkbenchScope,
+  docked = false,
+  ended: TerminalInfo[] = [],
+): string | null {
   const own = ownTerminals(group);
-  const kept = shownShell(group ? terminalSelectionScope(group) : undefined);
-  if (kept !== null && own.some((t) => t.id === kept)) return kept;
-  return own.at(-1)?.id ?? null;
+  const kept = shownShell(group && !docked ? terminalSelectionScope(group) : undefined);
+  if (kept !== null && [...own, ...ended].some((t) => t.id === kept)) return kept;
+  return (own.at(-1) ?? ended.at(-1))?.id ?? null;
+}
+
+/**
+ * Whether the panel came back with its conversation or the window, and its shells did not (a restart
+ * ends them all): it then says so, where one just opened starts a shell.
+ */
+export function shellEndedAway(group?: SessionWorkbenchScope, docked = false): boolean {
+  return panelBroughtBack(TERMINAL_PANEL) && shownTerminalId(group, docked) === null;
 }
 
 /** Whether the panel is offered here: a server with terminals, and a Session to own them. */
@@ -203,11 +226,12 @@ function isBadCwd(err: unknown): boolean {
  * how a server-side spawn failure used to present. The toast says it in words, never the
  * request or the server's raw answer; and while the conversation's dock stands under the
  * machine-away cover there is no toast at all, the cover being where that outage is said.
- * Resolves whether a shell started.
+ * Resolves whether a shell started. `docked` is shownTerminalId's.
  */
 export async function createShell(
   group?: SessionWorkbenchScope,
   reuseSession = false,
+  docked = false,
 ): Promise<boolean> {
   const sessionId = group?.sessionId ?? dockSessionId();
   if (sessionId === null) return false;
@@ -243,7 +267,7 @@ export async function createShell(
     noteTerminalCreated(created);
     // Only into the docks it was asked from: the user may have moved to another conversation
     // while the shell started. It is that conversation's own either way, and its panel lists it.
-    setShownShell(created.id, group ? terminalSelectionScope(group) : sessionId);
+    setShownShell(created.id, group && !docked ? terminalSelectionScope(group) : sessionId);
     return true;
   } catch (err) {
     console.error("[terminal] create failed:", err instanceof Error ? err.message : err);
@@ -292,6 +316,11 @@ export async function reownTerminals(fromSessionId: string, toSessionId: string)
   );
 }
 
+/** Whether the terminal toggle has something to do: a tab of it to flip, or a Session to open it for. */
+function canToggleTerminal(): boolean {
+  return tabHome(TERMINAL_PANEL) !== null || dockSessionId() !== null;
+}
+
 /**
  * The terminal toggle: hide the terminal panel when it is the shown tab, bring it forward when
  * it is behind another or its dock is hidden, and open it when this conversation has none. False
@@ -311,25 +340,20 @@ export function toggleTerminal(): boolean {
 // in between. The store is page-global anyway; where no Session is on screen (a draft, the
 // login page, /terminal) the toggle declines unless it has tabs to flip. The chord itself is
 // the keymap's: the window dispatcher matches it and calls this handler.
-onCommand("terminal.toggle", () => {
-  if (!toggleTerminal()) return false;
-});
+onCommand("terminal.toggle", toggleTerminal, canToggleTerminal);
 // The other dock commands live here for the same reason: the store (dock-state.ts) stays
 // free of the dispatcher, and this module is evaluated wherever the docks can appear. Each
 // declines on a page without docks (the browser's own key then runs): a toggle there would
 // flip nothing visible. A new terminal also declines without a Session to own it (a draft).
-onCommand("terminal.new", () => {
-  const owner = dockSessionId();
-  if (owner === null) return false;
-  void createShell().then((created) => {
-    if (created && dockSessionId() === owner) openTerminalPanel();
-  });
-});
-onCommand("dock.toggleRight", () => {
-  if (!docksOnScreen()) return false;
-  toggleDock("right");
-});
-onCommand("dock.toggleBottom", () => {
-  if (!docksOnScreen()) return false;
-  toggleDock("bottom");
-});
+onCommand(
+  "terminal.new",
+  () => {
+    const owner = dockSessionId();
+    void createShell().then((created) => {
+      if (created && dockSessionId() === owner) openTerminalPanel();
+    });
+  },
+  () => dockSessionId() !== null,
+);
+onCommand("dock.toggleRight", () => toggleDock("right"), docksOnScreen);
+onCommand("dock.toggleBottom", () => toggleDock("bottom"), docksOnScreen);

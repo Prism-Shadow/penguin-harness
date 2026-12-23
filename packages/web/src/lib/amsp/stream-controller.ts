@@ -47,10 +47,12 @@ import {
   type ToolCallPayload,
 } from "@prismshadow/amsp";
 import { parseUserSteeringText } from "@prismshadow/amsp/markers";
+import type { OutsidePath } from "@prismshadow/penguin-core/interfaces";
 
 import type {
   ApprovalReason,
   GoalServerEvent,
+  HistoryNamedFiles,
   HistoryProgress,
   MessagesLiveTail,
   MessagesPageInfo,
@@ -79,6 +81,7 @@ import {
   pushMessage,
   pushMessages,
   seedHistoryWindow,
+  forgetLocalDecision,
   registerLocalDecision,
   type BodyLoad,
   type ChatItem,
@@ -89,10 +92,14 @@ import {
 
 /** A single pending approval (keyed by approvalKey(origin, toolCallId)). */
 export interface PendingApproval {
+  /** The question's own id, which its answer names; absent from a server older than it. */
+  id?: string;
   toolCall: AmspRecord<ToolCallPayload>;
   origin?: string[];
   /** Why it asks when the approval mode did not send it (a command-policy `ask` rule). */
   reason?: ApprovalReason;
+  /** The path arguments that lead outside the Session's workspace. */
+  outside?: OutsidePath[];
 }
 
 /** Buffered stream event; `id` is the SSE event id (`<epoch>-<seq>`, null when unknown); `seeded` marks a live-tail fragment injected at replay time (never carried over into a later round's buffer — the new round refetches fresh fragments). */
@@ -140,6 +147,19 @@ export const TAIL_UNITS = 20;
  * on the wire, where a whole 20-Task window can be minutes.
  */
 export const FIRST_PAINT_BYTES = 64 * 1024;
+
+/** How many of a window's last records are compared with what the stream brings after it. */
+const OVERLAP_RECORDS = 100;
+
+/** The newest Tasks that fit the first-paint budget. */
+const FIRST_PAINT: HistoryStreamQuery = {
+  kind: "tail",
+  limit: TAIL_UNITS,
+  budget: FIRST_PAINT_BYTES,
+};
+
+/** What a visit reads first: the first paint, and the fill behind it. */
+export const FIRST_READ: HistoryStreamQuery = { ...FIRST_PAINT, fill: true };
 
 /** Scroll-up backfill window size: each scroll to the top adds 20 more Q&A pairs. */
 export const OLDER_UNITS = 20;
@@ -206,6 +226,10 @@ export interface StreamControllerDeps {
   now?: () => number;
 }
 
+export interface NamedFilesReading extends HistoryNamedFiles {
+  asOf: number;
+}
+
 /** Scroll-up backfill state (drives the stream's top affordance). */
 export interface OlderHistoryState {
   /** Older windows exist beyond the loaded prefix. */
@@ -257,6 +281,11 @@ export interface StreamController {
   /** Outline entries that exist before the OLDEST loaded window: the outline's global numbering offset. */
   readonly outlineOffset: number;
   readonly older: OlderHistoryState;
+  /**
+   * Which of the files the window read last names exist, and the server's clock before it looked;
+   * null when that window did not say (an older server).
+   */
+  readonly namedFiles: NamedFilesReading | null;
   readonly transfer: HistoryTransfer;
   readonly pendingApprovals: ReadonlyMap<string, PendingApproval>;
   /**
@@ -283,8 +312,14 @@ export interface StreamController {
   handleServer: (ev: ServerEvent, eventId?: string | null) => void;
   /** Register that this end clicked an approval ("manual" label, persists across resync rebuilds). */
   markLocalDecision: (toolCallId: string) => void;
-  /** Remove a pending approval by its composite key (optimistic update; also removed as a fallback when the event arrives). */
-  resolveApproval: (key: string) => void;
+  /** The answer marked by `markLocalDecision` did not count. */
+  forgetLocalDecision: (origin: readonly string[], toolCallId: string) => void;
+  /**
+   * Remove the pending approval a person has answered (optimistic update; also removed as a fallback
+   * when the event arrives). `id` is the question they saw: the same call may have been asked again
+   * before the answer to this one returned, and that question stays.
+   */
+  resolveApproval: (key: string, id: string | undefined) => void;
   dispose: () => void;
 }
 
@@ -307,6 +342,13 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
   let epoch = 0;
   /** Whether the most recent load failed (retry only takes effect after a failure, to avoid mistakenly replaying history). */
   let failed = false;
+  /**
+   * The newest window's last records, which the stream may still bring: the server writes a record
+   * before it publishes it, and the window can be read in between. They are kept until the next
+   * window, since newer records can come first: a message held for its run is announced after the
+   * run's own `task_begin`. A record newer than all of them (`until`) can't be one of them.
+   */
+  let overlap: { index: Set<string>; until: string } | null = null;
 
   // —— Windowed-history state (tail-first load + scroll-up backfill) ——
   /** Items of backfilled older windows, oldest first (frozen; rendered before model.items). */
@@ -347,6 +389,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
   };
   /** Outline entries before the OLDEST loaded window (the outline's numbering offset). */
   let outlineOffset = 0;
+  let namedFiles: NamedFilesReading | null = null;
   /** Units (the server's Tasks) of the tail window as read, and of every frozen window. */
   let tailUnits = 0;
   let prefixUnits = 0;
@@ -409,6 +452,8 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         if (waitingRead === self.read) waitingRead = null;
         if (fills) fillRead = self.read;
         else end();
+        if (window.namedFiles !== undefined && window.serverNowMs !== null)
+          namedFiles = { ...window.namedFiles, asOf: window.serverNowMs };
         // The first paint's backfill keeps its row's last reading between its windows.
         if (track === "window" || (track === "older" && owned() && !backfilling)) {
           setTransfer(track, null);
@@ -697,7 +742,8 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
   // Main-session approvals only (the task-idle flip): an origin-tagged approval belongs to a
   // subagent child that outlives the parent's task — the server keeps it pending across idle
   // (see the registry's denyMain), so dropping its card here would hide a question that
-  // still blocks the child. Child cards leave via their approval_decision instead.
+  // still blocks the child. Child cards leave via their approval_decision, or via the
+  // approval_closed of a child that was stopped.
   const clearMainPending = (): void => {
     let dropped = false;
     for (const [key, entry] of [...pending]) {
@@ -738,11 +784,18 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       case "approval_request": {
         const toolCallId = ev.toolCall.payload.tool_call_id;
         const entry: PendingApproval = { toolCall: ev.toolCall };
+        if (ev.id !== undefined) entry.id = ev.id;
         if (ev.origin) entry.origin = ev.origin;
         if (ev.reason) entry.reason = ev.reason;
+        if (ev.outside) entry.outside = ev.outside;
         pending.set(approvalKey(ev.origin, toolCallId), entry);
         adoptEarlierChild(ev.origin);
         const card = findToolCard(model, ev.origin, toolCallId);
+        if (ev.outside?.some((place) => place.moved)) {
+          // Asked again after an answer that may have been given here: it let nothing run.
+          forgetLocalDecision(model, ev.origin, toolCallId);
+          if (card) delete card.localApprovalAtMs;
+        }
         // Resend scenario (reload / mid-stream join): sub-session messages
         // aren't in the parent Trace, so the tool card can be missing —
         // feed the event's toolCall (with origin) to the reducer to rebuild the nested card, so the approval button is visible.
@@ -762,6 +815,11 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
           deps.onModelChange();
         }
         deps.onPendingChange();
+        return;
+      }
+      case "approval_closed": {
+        // The run that asked was stopped: nothing is left to answer, and no decision follows.
+        if (pending.delete(approvalKey(ev.origin, ev.toolCallId))) deps.onPendingChange();
         return;
       }
       case "task_state": {
@@ -991,7 +1049,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       liveOnlyChildren.clear();
       if (res.page !== undefined) seedHistoryWindow(target, res.page, deps.sessionId);
       pushMessages(target, messages, now(), serverNowMs ?? null);
-      const dedup = buildDedupIndex(messages, 100);
+      const dedup = buildDedupIndex(messages, OVERLAP_RECORDS);
       // Replay the buffer (events that arrived while fetching history), with dedup; while a
       // Task runs, the live tail is woven in so the in-progress message is seeded too.
       const replay = live !== undefined ? weaveLiveTail(buffer, live) : buffer;
@@ -1012,6 +1070,12 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         }
       }
       phase = "live";
+      overlap = {
+        index: dedup,
+        until: messages
+          .slice(-OVERLAP_RECORDS)
+          .reduce((newest, { timestamp }) => (timestamp > newest ? timestamp : newest), ""),
+      };
       // Values fetched before a rebuild go back into the items it built folded again.
       putHeldBodies();
       // History finalization trusts only the in-stream authoritative state:
@@ -1150,13 +1214,8 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     }
   };
 
-  /** The first read's shape: the newest Tasks that fit the first-paint budget. */
-  const firstPaint = (fill: boolean): HistoryStreamQuery => ({
-    kind: "tail",
-    limit: TAIL_UNITS,
-    budget: FIRST_PAINT_BYTES,
-    ...(fill ? { fill: true } : {}),
-  });
+  /** The first read again (a rebuild, a retry), without the fill while one runs already. */
+  const firstPaint = (fill: boolean): HistoryStreamQuery => (fill ? FIRST_READ : FIRST_PAINT);
 
   /** Whole values fetched so far, by ref: a rebuilt item takes them back (folded-bodies.ts). */
   const bodyCache = new BodyCache();
@@ -1281,6 +1340,9 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     get older(): OlderHistoryState {
       return older;
     },
+    get namedFiles() {
+      return namedFiles;
+    },
     get transfer(): HistoryTransfer {
       return transfer;
     },
@@ -1295,7 +1357,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     },
     load: () => {
       epoch += 1;
-      return load(epoch, undefined, { query: firstPaint(true) });
+      return load(epoch, undefined, { query: FIRST_READ });
     },
     retry: async () => {
       if (disposed || !failed) return;
@@ -1330,7 +1392,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         buffer.push({ kind: "record", msg, id: eventId });
         return;
       }
-      feedRecord(msg, null);
+      feedRecord(msg, overlap && msg.timestamp <= overlap.until ? overlap.index : null);
       deps.onModelChange();
     },
     handleServer: (ev, eventId = null) => {
@@ -1370,9 +1432,13 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     markLocalDecision: (toolCallId) => {
       registerLocalDecision(model, toolCallId);
     },
-    resolveApproval: (key) => {
+    forgetLocalDecision: (origin, toolCallId) => {
+      forgetLocalDecision(model, origin, toolCallId);
+      deps.onModelChange();
+    },
+    resolveApproval: (key, id) => {
       const entry = pending.get(key);
-      if (entry === undefined) return;
+      if (entry === undefined || entry.id !== id) return;
       pending.delete(key);
       // The local answer time, stamped as the pending entry goes: the approval_decision event
       // that sets approvalAtMs lands a broadcast later, and in that window an elapsed-time gate

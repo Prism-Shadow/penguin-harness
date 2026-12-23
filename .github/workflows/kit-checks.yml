@@ -24,21 +24,27 @@ jobs:
       matrix:
         include:
           - suite: Kit and docs
+          # The type checks read the declarations of the packages; no other job's step does.
+          - suite: Types and app
+            build: full
           - suite: Gallery
+            build: javascript
+            chromium: true
           - suite: Web 1
-            shard: 1/3
+            shard: 1/2
+            build: javascript
           - suite: Web 2
-            shard: 2/3
-          - suite: Web 3
-            shard: 3/3
+            shard: 2/2
+            build: javascript
+    env:
+      PENGUIN_BUILD_JS_ONLY: ${{ matrix.build == 'javascript' && '1' || '' }}
     steps:
       - uses: actions/checkout@v5
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v5
+      - uses: ./.github/actions/setup
         with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+          build: ${{ matrix.build && '@prismshadow/penguin-server...,./plugins/**' || '' }}
+          # It downloads while the build runs.
+          alongside: ${{ matrix.chromium && 'bash scripts/install-playwright-browsers.sh @prismshadow/penguin-ui-gallery chromium' || '' }}
 
       - name: Verify styles, public imports and Kit budgets
         if: matrix.suite == 'Kit and docs'
@@ -57,40 +63,51 @@ jobs:
           pnpm --filter @prismshadow/penguin-kit-site typecheck
           pnpm --filter @prismshadow/penguin-kit-site test
 
-      - name: Build server and plugins
-        if: matrix.suite != 'Kit and docs'
-        run: pnpm --filter "@prismshadow/penguin-server..." --filter "./plugins/**" build
-
       - name: Test Web
         if: matrix.shard != ''
-        run: pnpm --filter @prismshadow/penguin-web test --shard=${{ matrix.shard }}
+        # `test` also runs the Base UI patches, which need one shard only (the step after this one),
+        # so the shards call vitest themselves. It takes one worker less than there are processors
+        # unless told, and the main process has little to do once the first files are through.
+        run: |
+          pnpm --filter @prismshadow/penguin-web exec node scripts/gen-web-table.mjs --tests
+          pnpm --filter @prismshadow/penguin-web exec vitest run --shard=${{ matrix.shard }} --maxWorkers=4
+
+      - name: Test the Base UI patches
+        if: matrix.shard == '1/2'
+        run: pnpm --filter @prismshadow/penguin-web exec vitest run -c vitest.patches.config.ts
 
       - name: Check Web and Gallery types
-        if: matrix.suite == 'Gallery'
+        if: matrix.suite == 'Types and app'
         run: |
           pnpm --filter @prismshadow/penguin-web typecheck
           pnpm --filter @prismshadow/penguin-ui-gallery typecheck
 
       - name: Test UI compatibility
-        if: matrix.suite == 'Gallery'
+        if: matrix.suite == 'Types and app'
         run: pnpm --filter @prismshadow/penguin-ui test
 
-      - name: Build Gallery and install Chromium
+      # Its last step refuses CSS it cannot place; only the production build takes it.
+      - name: Build the Web App for production
+        if: matrix.suite == 'Types and app'
+        run: pnpm --filter @prismshadow/penguin-web build
+
+      - name: Build Gallery
         if: matrix.suite == 'Gallery'
-        run: |
-          pnpm --filter @prismshadow/penguin-ui-gallery build
-          pnpm --filter @prismshadow/penguin-ui-gallery exec playwright install chromium --with-deps
+        run: pnpm --filter @prismshadow/penguin-ui-gallery build
 
       - name: Test interactions, themes and Gallery snapshots
         if: matrix.suite == 'Gallery'
         env:
           GALLERY_SERVE: build
+        # A trace costs a picture a third of its time, so only the repeat of a failed one records
+        # it. A picture that passes on the repeat is named in the run's summary.
         run: |
-          pnpm --filter @prismshadow/penguin-ui-gallery test:e2e chat-layers.spec.mjs composer-phone.spec.mjs kit-prebuilt.spec.mjs kit-themes.spec.mjs narrow-content.spec.mjs --workers=1
-          pnpm --filter @prismshadow/penguin-ui-gallery test:e2e kit-snapshots.spec.mjs --fully-parallel --workers=2 --max-failures=10
+          pnpm --filter @prismshadow/penguin-ui-gallery test:e2e chat-layers.spec.mjs composer-phone.spec.mjs kit-prebuilt.spec.mjs kit-themes.spec.mjs narrow-content.spec.mjs --workers=2
+          pnpm --filter @prismshadow/penguin-ui-gallery test:e2e kit-snapshots.spec.mjs --fully-parallel --workers=4 --max-failures=10 --retries=1 --trace=on-first-retry --reporter=list,./e2e/repeated-reporter.mjs
 
+      # Also those of a picture that passed on the repeat.
       - name: Preserve failed comparisons and traces
-        if: failure() && matrix.suite == 'Gallery'
+        if: ${{ !cancelled() && matrix.suite == 'Gallery' }}
         uses: actions/upload-artifact@v4
         with:
           name: gallery-diagnostics

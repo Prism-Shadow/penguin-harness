@@ -64,7 +64,7 @@ test("sidebar slots: the row menu's contributed entry, and the list surviving a 
   await row.click({ button: "right" });
   // The row's menu is the kit's context menu, its rows menu items top to bottom in menu order.
   const entry = (name) => page.getByRole("menuitem", { name, exact: true });
-  const order = ["置顶", "重命名对话", "远程控制", "复制会话 ID", "删除对话"];
+  const order = ["置顶", "重命名", "远程控制", "复制 ID", "删除"];
   await expect(entry("远程控制")).toBeVisible();
   const tops = [];
   for (const name of order) tops.push((await entry(name).last().boundingBox()).y);
@@ -83,14 +83,14 @@ test("sidebar slots: the row menu's contributed entry, and the list surviving a 
   const search = sidebar.getByRole("searchbox", { name: "搜索对话" });
   await search.fill("alpha");
   await expect(row).toBeVisible();
-  // The work mode is a radio group in the account menu at the column's foot.
-  const accountMenu = () =>
-    sidebar.locator('[data-sidebar="footer"] button[aria-haspopup="menu"]').first().click();
-  await accountMenu();
+  // The work mode is a radio group in the switcher's menu at the column's head.
+  const switcherMenu = () =>
+    sidebar.locator('[data-sidebar="header"] button[aria-haspopup="menu"]').first().click();
+  await switcherMenu();
   await page.getByRole("menuitemradio", { name: /^公司/ }).click();
   await expect(page).toHaveURL(/\/org/);
   await expect(row).toHaveCount(0);
-  await accountMenu();
+  await switcherMenu();
   await page.getByRole("menuitemradio", { name: "开发", exact: true }).click();
   await expect(search).toHaveValue("alpha");
   await expect(row).toBeVisible();

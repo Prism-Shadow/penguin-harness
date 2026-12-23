@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { MessagesSquareIcon } from "lucide-react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
@@ -40,12 +40,16 @@ import {
   cn,
 } from "@prismshadow/penguin-kit";
 import {
+  PageIdentity,
   S,
   closeSessionResources,
   getSession,
   isSessionWorkbenchKind,
+  isTempWorkspace,
+  latestConversation,
   listSessionResourceCounts,
   listSessions,
+  machineForSession,
   machineLink,
   mixAgents,
   parseSessionWorkbenchPage,
@@ -54,6 +58,9 @@ import {
   useMachines,
   usePageWorkspace,
   useProject,
+  useSessionsIfAny,
+  withoutOrgSessions,
+  workspaceLabel,
 } from "@prismshadow/penguin-web/internal";
 import type { SessionWorkbenchKind } from "@prismshadow/penguin-web/internal";
 
@@ -92,7 +99,8 @@ export function SessionWorkbenchPage() {
     );
   // An address that does not parse names no conversation: say so under the tool's own title,
   // with the way to one that exists.
-  if (location.search) return <ToolUnavailable title={definition.label()} pick={location.pathname} />;
+  if (location.search)
+    return <ToolUnavailable title={definition.label()} pick={location.pathname} />;
   // With no conversation named, every tool lists the conversations it can open beside: a tool
   // without a resource directory of its own (Trace, memory, schedules) picks from all of them.
   return (
@@ -221,6 +229,47 @@ function BoundSession({
   );
 }
 
+/**
+ * Nothing of this tool is open: the way to open one. A shell or a browser page belongs to a
+ * conversation, so it starts beside the one the reader was last in, in that conversation's
+ * folder; with no conversation yet, the way on is a new one.
+ */
+export function NothingOpen({
+  kind,
+  last,
+  onOpen,
+}: {
+  kind: "terminal" | "builtin-browser";
+  /** The conversation the reader was last in; null when there is none to open one beside. */
+  last: SessionInfo | null;
+  onOpen: (last: SessionInfo) => void;
+}) {
+  const words = S.dock.nothingOpen[kind];
+  return (
+    <Empty className={cn("border border-dashed", ENTER)}>
+      <EmptyHeader>
+        <EmptyTitle>{words.title}</EmptyTitle>
+        <EmptyDescription className="wrap-anywhere">
+          {last === null
+            ? words.noConversation
+            : words.beside(isTempWorkspace(last.workspace) ? null : workspaceLabel(last.workspace))}
+        </EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        {last === null ? (
+          <Button size="sm" nativeButton={false} render={<Link to="/chat/new" />}>
+            {S.nav.newChat}
+          </Button>
+        ) : (
+          <Button size="sm" onClick={() => onOpen(last)}>
+            {words.open}
+          </Button>
+        )}
+      </EmptyContent>
+    </Empty>
+  );
+}
+
 function SessionPicker({
   kind,
   title,
@@ -232,6 +281,7 @@ function SessionPicker({
 }) {
   const { agents } = useProject();
   const { lists } = useMachineAgents(project);
+  const self = useContext(PageIdentity);
   const workspace = usePageWorkspace();
   const sources = useMemo(() => mixAgents(agents, lists, { liveOnly: true }), [agents, lists]);
   const [query, setQuery] = useState("");
@@ -250,6 +300,17 @@ function SessionPicker({
   const directory = useRef<HTMLElement>(null);
   const refreshResources = useRef<() => void>(() => {});
   const resource = kind === "terminal" || kind === "builtin-browser" ? kind : null;
+  // The conversation the sidebar would call the last one, on a machine that answers now.
+  const conversations = useSessionsIfAny();
+  const last = useMemo(() => {
+    const reachable = new Set<string | null>([null]);
+    for (const { live, machine } of lists) if (live) reachable.add(machine.machineId);
+    return latestConversation(
+      withoutOrgSessions(conversations?.sessions ?? []).filter((session) =>
+        reachable.has(machineForSession(session.sessionId)),
+      ),
+    );
+  }, [conversations?.sessions, lists]);
   useEffect(() => {
     let current = true;
     let reading = false;
@@ -428,28 +489,23 @@ function SessionPicker({
       window.removeEventListener("focus", onFocus);
     };
   }, [sources, resource, project, needle, pages, refresh]);
+  // With nothing open, the page names the conversation a new one starts beside: it waits for the
+  // sidebar's list, so it never offers a new chat first and the last conversation a moment later.
+  const nothing = !loading && !rows.length && !errors.length;
+  const empty = nothing && !(resource !== null && !needle && conversations?.loading);
   const countLabel = kind === "terminal" ? S.dock.openTerminals : S.dock.openBrowserPages;
-  const resourceLabels = {
-    terminal: {
-      search: S.dock.searchActiveSessions,
-      empty: S.dock.noOpenTerminals,
-      start: S.dock.startSessionTerminal,
-    },
-    "builtin-browser": {
-      search: S.dock.searchBrowserSessions,
-      empty: S.dock.noOpenBrowserPages,
-      start: S.dock.startSessionBrowser,
-    },
-  };
-  const labels = resource ? resourceLabels[resource] : undefined;
-  const searchLabel = labels?.search ?? S.dock.searchSessions;
+  const searchLabel = {
+    terminal: S.dock.searchActiveSessions,
+    "builtin-browser": S.dock.searchBrowserSessions,
+    all: S.dock.searchSessions,
+  }[resource ?? "all"];
   const chosen = rows.filter((row) => selected.includes(idOf(row)) && (row.count ?? 0) > 0);
   const closeWanted = resource !== null && chosen.length > 0;
   const closeRef = useRef<HTMLDivElement>(null);
   const closeShown = useFadePresence(closeRef, closeWanted);
   const [shownCount, setShownCount] = useState(chosen.length);
   if (closeWanted && shownCount !== chosen.length) setShownCount(chosen.length);
-  function open(row: Row) {
+  function open(row: Pick<Row, "session" | "machineId">) {
     workspace?.openBesideSession(
       row.session.sessionId,
       sessionWorkbenchPage(
@@ -458,6 +514,7 @@ function SessionPicker({
         title,
       ),
       { projectId: project, machineId: row.machineId, session: row.session },
+      { from: self?.id },
     );
   }
   async function close() {
@@ -517,7 +574,7 @@ function SessionPicker({
             count it had. */}
         {closeShown && (
           <PageHeaderActions ref={closeRef} inert={!closeWanted || undefined}>
-            <Button variant="destructive" onClick={() => setConfirm(chosen)}>
+            <Button size="sm" variant="destructive" onClick={() => setConfirm(chosen)}>
               {S.dock.closeSelected} ({shownCount})
             </Button>
           </PageHeaderActions>
@@ -541,12 +598,7 @@ function SessionPicker({
       {lists
         .filter((l) => !l.live)
         .map((l) => (
-          <Alert
-            key={l.machine.machineId}
-            variant="warning"
-            role="status"
-            className={ENTER}
-          >
+          <Alert key={l.machine.machineId} variant="warning" role="status" className={ENTER}>
             <AlertTitle>
               {l.machine.label} ({S.dock.unavailableMachine})
             </AlertTitle>
@@ -634,7 +686,7 @@ function SessionPicker({
           })}
         </MotionList>
       </ul>
-      {loading && (
+      {(loading || (nothing && !empty)) && (
         <p
           role="status"
           className={cn("flex items-center gap-2 text-sm text-muted-foreground", ENTER)}
@@ -643,16 +695,20 @@ function SessionPicker({
           {S.common.loading}
         </p>
       )}
-      {!loading && !rows.length && !errors.length && (
-        <Empty className={cn("border border-dashed", ENTER)}>
-          <EmptyHeader>
-            <EmptyTitle>{!needle && labels ? labels.empty : S.dock.emptySessions}</EmptyTitle>
-            {!needle && labels?.start !== undefined && (
-              <EmptyDescription>{labels.start}</EmptyDescription>
-            )}
-          </EmptyHeader>
-        </Empty>
-      )}
+      {empty &&
+        (resource !== null && !needle ? (
+          <NothingOpen
+            kind={resource}
+            last={last}
+            onOpen={(session) => open({ session, machineId: machineForSession(session.sessionId) })}
+          />
+        ) : (
+          <Empty className={cn("border border-dashed", ENTER)}>
+            <EmptyHeader>
+              <EmptyTitle>{S.dock.emptySessions}</EmptyTitle>
+            </EmptyHeader>
+          </Empty>
+        ))}
       {more && (
         <Button
           variant="outline"

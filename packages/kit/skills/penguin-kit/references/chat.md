@@ -96,7 +96,7 @@ export function Transcript({ messages }: { messages: ChatMessage[] }) {
 | `MessageScrollerViewport` | The scrolling element. |
 | `MessageScrollerContent` | Holds the rows. |
 | `MessageScrollerItem` | One row: a message, a marker, a typing indicator or a “load earlier” row. Wrap every child of the content in one. |
-| `MessageScrollerButton` | Scrolls to the start or end. Inactive when there is nothing to scroll to. It floats centred above the scroller’s foot with an opaque fill. While it shows, the foot of the transcript is masked behind it, so it never sits on a copy button, a row’s chevron or the end of a bubble, and nothing is read through it. |
+| `MessageScrollerButton` | Scrolls to the start or end. Inactive when there is nothing to scroll to. It floats centred just above the scroller’s foot, small and opaque, over the text. The text runs on beside it at full ink down to the foot: don’t fade, mask or pad the transcript for it. |
 
 ## Message
 
@@ -211,7 +211,7 @@ BubbleGroup
 
 A message field with attachments and a toolbar, whose send button turns into stop.
 
-- Exports: `PromptInput`, `PromptInputStack`, `PromptInputPills`, `PromptInputExtras`, `PromptInputHeader`, `PromptInputBody`, `PromptInputTextarea`, `PromptInputFooter`, `PromptInputTools`, `PromptInputButton`, `PromptInputSubmit`, `PromptInputAttachments`, `PromptInputAttachment`, `PromptInputActionMenu`, `PromptInputActionMenuTrigger`, `PromptInputActionMenuContent`, `PromptInputActionMenuItem`, `PromptInputActionAddAttachments`, `PromptInputSelect`, `PromptInputSelectTrigger`, `PromptInputSelectContent`, `PromptInputSelectItem`, `PromptInputSelectValue`, `PromptInputSpeechButton`, `PromptInputMicrophoneMeter`, `usePromptInput`
+- Exports: `PromptInput`, `PromptInputDock`, `PromptInputDetails`, `PromptInputDetailsHint`, `PromptInputExpand`, `PromptInputHeader`, `PromptInputBody`, `PromptInputTextarea`, `PromptInputFooter`, `PromptInputTools`, `PromptInputButton`, `PromptInputSubmit`, `PromptInputAttachments`, `PromptInputAttachment`, `PromptInputActionMenu`, `PromptInputActionMenuTrigger`, `PromptInputActionMenuContent`, `PromptInputActionMenuItem`, `PromptInputActionAddAttachments`, `PromptInputSelect`, `PromptInputSelectTrigger`, `PromptInputSelectContent`, `PromptInputSelectItem`, `PromptInputSelectValue`, `PromptInputSpeechButton`, `PromptInputMicrophoneMeter`, `usePromptInput`
 - Types: `PromptInputFile`, `PromptInputMessage`, `PromptInputStatus`, `PromptInputSpeechStatus`
 - Full page, every example's source inline: `/docs/components/prompt-input.md` on the kit site
 
@@ -268,20 +268,24 @@ PromptInput
     └── PromptInputSubmit
 ```
 
-For a conversation’s composer, stack floating pills over the card:
+For a conversation’s composer, use the raised card with `inline`, and a row of details under it:
 
 ```text
-PromptInputStack
-├── PromptInputPills
-│   ├── span (a fact: quiet text)
-│   ├── Button or Toggle (a capsule)
-│   └── Context
-└── PromptInput variant="raised"
-    └── PromptInputFooter
-        ├── PromptInputTools
-        │   ├── PromptInputActionMenu
-        │   └── PromptInputExtras
-        └── PromptInputSubmit
+PromptInputDock
+├── PromptInput variant="raised" inline
+│   ├── PromptInputHeader
+│   │   └── PromptInputAttachments
+│   ├── PromptInputTextarea
+│   ├── PromptInputFooter
+│   │   ├── PromptInputTools
+│   │   │   └── PromptInputActionMenu
+│   │   └── PromptInputSubmit
+│   └── PromptInputExpand
+└── PromptInputDetails
+    ├── Button
+    │   └── PromptInputDetailsHint (in its Tooltip)
+    ├── span (only read)
+    └── Context
 ```
 
 ## Attachment

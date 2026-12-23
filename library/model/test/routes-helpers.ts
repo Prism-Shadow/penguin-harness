@@ -167,9 +167,11 @@ export function fakeConfigStore(overrides: Partial<ModelRouteConfigStore> = {}) 
       calls.push({ method: "detectVision", args });
       return overrides.detectVision ? overrides.detectVision(...args) : { outcome: "unsupported" };
     },
-    getGroupBalanceKey: async (...args) => {
-      calls.push({ method: "getGroupBalanceKey", args });
-      return overrides.getGroupBalanceKey ? overrides.getGroupBalanceKey(...args) : "stored-key";
+    getGroupBalanceConnection: async (...args) => {
+      calls.push({ method: "getGroupBalanceConnection", args });
+      return overrides.getGroupBalanceConnection
+        ? overrides.getGroupBalanceConnection(...args)
+        : { apiKey: "stored-key" };
     },
   };
   return { store, calls };

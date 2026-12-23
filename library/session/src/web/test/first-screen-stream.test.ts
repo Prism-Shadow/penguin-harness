@@ -8,6 +8,9 @@
  * - Off-screen turns fill in idle-time slices (`rAF` + `scheduler.yield()`/`setTimeout(0)` +
  *   `startTransition`) until the full transcript is mounted and spacers disappear.
  * - An outline jump (`penguin:outline-jump`) flushes all remaining blocks immediately.
+ * - Given rows on screen, when the rest is filled in, or older history joins above and carries the
+ *   transcript past the length from which only a window of it is mounted, those rows stay the
+ *   elements they were and none of them plays the entrance of a new message.
  */
 import { act, createElement as h, memo, useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,10 +18,14 @@ import { MemoryRouter } from "react-router";
 import { LocaleProvider, type ChatItem, type TaskStats } from "@prismshadow/penguin-web/internal";
 import {
   MessageStream,
-  initialScreenRange,
   type StreamRenderContext,
 } from "@prismshadow/penguin-library-session/web/chat/message-stream";
+import {
+  carryRange,
+  initialScreenRange,
+} from "@prismshadow/penguin-library-session/web/chat/transcript-rows";
 import { ConversationOutline } from "@prismshadow/penguin-library-session/web/chat/conversation-outline";
+import { LiveSize } from "@prismshadow/penguin-ui";
 import { useMainChatActions } from "@prismshadow/penguin-library-session/web/chat/session/main-chat-actions";
 import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
@@ -31,7 +38,10 @@ const baseCtx: StreamRenderContext = {
 };
 
 function longParagraph(prefix: string, lines: number): string {
-  return Array.from({ length: lines }, (_, i) => `${prefix} line ${i + 1}: ` + "word ".repeat(14)).join("\n\n");
+  return Array.from(
+    { length: lines },
+    (_, i) => `${prefix} line ${i + 1}: ` + "word ".repeat(14),
+  ).join("\n\n");
 }
 
 const longItems: ChatItem[] = [
@@ -40,7 +50,12 @@ const longItems: ChatItem[] = [
   { kind: "user_text", id: 3, text: "Turn 2 question" },
   { kind: "assistant_text", id: 4, text: longParagraph("Turn 2 answer", 14), streaming: false },
   { kind: "user_text", id: 5, text: "Turn 3 question" },
-  { kind: "assistant_text", id: 6, text: longParagraph("Turn 3 final answer", 18), streaming: false },
+  {
+    kind: "assistant_text",
+    id: 6,
+    text: longParagraph("Turn 3 final answer", 18),
+    streaming: false,
+  },
 ];
 
 beforeEach(() => {
@@ -60,7 +75,7 @@ afterEach(async () => {
 
 /**
  * Deterministic scheduler controller covering every async primitive used by `MessageStream` and
- * `FirstScreenFillBlocks` (`requestAnimationFrame` / `cancelAnimationFrame`, `scheduler.yield`,
+ * `TranscriptRows` (`requestAnimationFrame` / `cancelAnimationFrame`, `scheduler.yield`,
  * and `setTimeout` / `clearTimeout`), preventing macrotask races under parallel CPU load.
  */
 function installDeterministicSchedulers() {
@@ -135,7 +150,95 @@ describe("initialScreenRange", () => {
   });
 });
 
+describe("carryRange", () => {
+  const list = (...keys: string[]) => keys.map((key) => ({ key }));
+
+  it("moves the mounted rows down by as many as joined above them", () => {
+    const held = { start: 1, end: 3, first: "a", length: 4 };
+    expect(carryRange(held, list("x", "y", "a", "b", "c", "d"), false)).toEqual({
+      start: 3,
+      end: 5,
+      first: "x",
+      length: 6,
+    });
+  });
+
+  it("keeps a range that reached the end at the end", () => {
+    const held = { start: 2, end: 4, first: "a", length: 4 };
+    expect(carryRange(held, list("x", "a", "b", "c", "d", "new"), false)).toMatchObject({
+      start: 3,
+      end: 6,
+    });
+  });
+
+  it("keeps a short transcript whole, and one read afresh opens anew at its end", () => {
+    const whole = { start: 0, end: 2, first: "a", length: 2 };
+    expect(carryRange(whole, list("x", "a", "b"), true)).toMatchObject({ start: 0, end: 3 });
+    const tail = { start: 1, end: 2, first: "a", length: 2 };
+    expect(carryRange(tail, list("p", "q", "r"), false)).toBeNull();
+  });
+});
+
 describe("MessageStream first-screen-first progressive fill", () => {
+  it("keeps the rows on screen as they are while the fill ends and older history joins above", async () => {
+    class StubRO {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal("ResizeObserver", StubRO);
+    const sched = installDeterministicSchedulers();
+    document.documentElement.style.setProperty("--duration-spring-spatial-default", "315ms");
+    const rose: string[] = [];
+    const animate = HTMLElement.prototype.animate;
+    HTMLElement.prototype.animate = function (this: HTMLElement) {
+      if (this.dataset?.streamBlock) rose.push(this.dataset.streamBlock);
+      return { finished: Promise.resolve(), cancel() {} } as unknown as Animation;
+    } as typeof HTMLElement.prototype.animate;
+    const stream = (items: ChatItem[], version: number) =>
+      h(
+        MemoryRouter,
+        { initialEntries: ["/"] },
+        h(LocaleProvider, null, h(MessageStream, { items, version, ctx: baseCtx })),
+      );
+    const rowEl = (key: string) => document.querySelector(`[data-stream-block="${key}"]`);
+    try {
+      const view = await mount(stream(longItems, 1));
+      const shown = ["anchor-5", "turn-6"].map(rowEl);
+      expect(shown).not.toContain(null);
+
+      for (let step = 0; step < 8 && rowEl("anchor-1") === null; step += 1) {
+        await sched.flushRaf();
+        await sched.flushYield();
+      }
+      expect(rowEl("anchor-1")).not.toBeNull();
+      expect(rowEl("turn-6")).toBe(shown[1]);
+
+      const older: ChatItem[] = Array.from({ length: 24 }, (_, i) =>
+        i % 2 === 0
+          ? { kind: "user_text" as const, id: 100 + i, text: `Older question ${i}` }
+          : {
+              kind: "assistant_text" as const,
+              id: 100 + i,
+              text: `Older answer ${i}`,
+              streaming: false,
+            },
+      );
+      await view.rerender(stream([...older, ...longItems], 2));
+      for (let step = 0; step < 4; step += 1) {
+        await sched.flushRaf();
+        await sched.flushYield();
+      }
+      // `toBe`: the same element, not one that looks like it.
+      expect(rowEl("anchor-5")).toBe(shown[0]);
+      expect(rowEl("turn-6")).toBe(shown[1]);
+      expect(rose).toEqual([]);
+    } finally {
+      HTMLElement.prototype.animate = animate;
+      document.documentElement.style.removeProperty("--duration-spring-spatial-default");
+    }
+  });
+
   it("mounts only the trailing viewport synchronously on Frame 1, then fills off-screen turns in slices", async () => {
     class StubRO {
       observe() {}
@@ -234,7 +337,7 @@ describe("MessageStream first-screen-first progressive fill", () => {
           h(LocaleProvider, null, h(MessageStream, { items: longItems, version: 1, ctx: baseCtx })),
         ),
       );
-      // Mark stream painted (1 rAF): FirstScreenFillBlocks is now deterministically paused
+      // Mark stream painted (1 rAF): TranscriptRows is now deterministically paused
       // inside `await yieldToMain()` (queued in `sched.yieldQueue`), so no fill slice can run yet.
       await sched.flushRaf();
       expect(sched.yieldQueue).toHaveLength(1);
@@ -260,13 +363,18 @@ describe("MessageStream first-screen-first progressive fill", () => {
       expect(animatedBlocks).toContain("anchor-450");
       animatedBlocks.length = 0;
 
-      // S5: interrupt FirstScreenFillBlocks mid-fill by crossing VIRTUALIZE_MIN_BLOCKS (> 20 blocks).
+      // S5: interrupt the fill by crossing VIRTUALIZE_MIN_BLOCKS (> 20 blocks).
       const manyMore: ChatItem[] = [
         ...withMidFillLive,
         ...Array.from({ length: 18 }, (_, i) =>
           i % 2 === 0
             ? { kind: "user_text" as const, id: 100 + i, text: `Extra Q ${i}` }
-            : { kind: "assistant_text" as const, id: 100 + i, text: `Extra A ${i}`, streaming: false },
+            : {
+                kind: "assistant_text" as const,
+                id: 100 + i,
+                text: `Extra A ${i}`,
+                streaming: false,
+              },
         ),
       ];
       await view.rerender(
@@ -281,7 +389,7 @@ describe("MessageStream first-screen-first progressive fill", () => {
       animatedBlocks.length = 0;
 
       // Append a brand new live message AFTER the interrupted fill and let ResizeObserver/rAF
-      // advance VirtualizedMessageBlocks's trailing window: riseIn MUST animate it!
+      // advance the trailing window: riseIn MUST animate it!
       const withLive: ChatItem[] = [
         ...manyMore,
         { kind: "user_text", id: 500, text: "Brand new live prompt" },
@@ -316,6 +424,7 @@ describe("B2: ConversationOutline keyboard focus stability", () => {
       { anchorId: 9, question: "Fifth question", answer: "Fifth answer" },
       { anchorId: 11, question: "Sixth question", answer: "Sixth answer" },
     ];
+    const railHeight = new LiveSize(600);
     function Harness() {
       const scrollRef = useRef<HTMLDivElement>(null);
       return h(
@@ -330,7 +439,7 @@ describe("B2: ConversationOutline keyboard focus stability", () => {
             version: 1,
             scrollRef,
             running: false,
-            fit: { shown: true, height: 600 },
+            fit: { shown: true, height: railHeight },
           }),
         ),
       );
@@ -392,7 +501,7 @@ describe("S4: useMainChatActions ctx updates when models load for an unpriced ac
       setMemoryRequest: vi.fn(),
       setSubagentFocus: vi.fn(),
       setSubagentTaskScope: vi.fn(),
-      statFiles: vi.fn(),
+      files: { known: vi.fn(), ask: vi.fn() },
       onStop: vi.fn(),
       onRetry: vi.fn(),
       onApprove: vi.fn(),

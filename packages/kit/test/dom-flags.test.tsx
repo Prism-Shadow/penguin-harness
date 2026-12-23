@@ -6,12 +6,6 @@ import { afterEach, describe, expect, it } from "vitest"
 import { Dock } from "../src/components/dock"
 import { InputGroup, InputGroupAddon, InputGroupTextarea } from "../src/components/input-group"
 import {
-  ModelSelector,
-  ModelSelectorLogo,
-  ModelSelectorName,
-  ModelSelectorTrigger,
-} from "../src/components/model-selector"
-import {
   Trace,
   TraceCollapsible,
   TraceCollapsibleContent,
@@ -117,19 +111,6 @@ describe("explicit DOM presence flags replacing broad :has() selectors", () => {
     )
     const wrap = el.querySelector("[data-testid=wrap]")!
     expect(wrap.hasAttribute("data-trace-icon-wrap")).toBe(true)
-  })
-
-  it("marks ModelSelectorTrigger with data-has-logo when it contains a ModelSelectorLogo", () => {
-    const el = mount(
-      <ModelSelector>
-        <ModelSelectorTrigger>
-          <ModelSelectorLogo provider="openai" />
-          <ModelSelectorName>GPT-5</ModelSelectorName>
-        </ModelSelectorTrigger>
-      </ModelSelector>,
-    )
-    const trigger = el.querySelector("[data-slot=model-selector-trigger]")!
-    expect(trigger.hasAttribute("data-has-logo")).toBe(true)
   })
 
   it("syncs InputGroup addon, textarea, disabled, and invalid flags onto its root", () => {

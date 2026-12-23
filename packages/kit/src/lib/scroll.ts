@@ -187,7 +187,9 @@ function getSharedOverflowRO(): ResizeObserver | null {
 
 /**
  * Watches whether an element's content overflows it and calls `update` with the overflowing axes
- * whenever the element or one of its children changes size, or children come and go.
+ * whenever the element or one of its children changes size, or children come and go. The first
+ * answer comes between a frame's layout and its paint: start in a layout effect, or what depends on
+ * it (a table's long cells go on one line once it scrolls) is drawn wrong for one frame.
  */
 function observeOverflow(
   el: HTMLElement,
@@ -253,12 +255,21 @@ function observeOverflow(
   }
 }
 
+/**
+ * Keeps the fade of a scroller with a `scroll-fade-*` class true to what lies past its edges: at
+ * rest, as it scrolls, and as its content grows. Without this (or a component that has it) the
+ * class alone draws no fade. Returns the way to stop.
+ */
+export function watchScrollFade(el: HTMLElement, axis: FadeAxis = "both"): () => void {
+  return observeOverflow(el, undefined, false, axis)
+}
+
 export function useScrollFade<T extends HTMLElement>(axis: FadeAxis = "both") {
   const ref = React.useRef<T>(null)
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    return observeOverflow(el, undefined, false, axis)
+    return watchScrollFade(el, axis)
   }, [axis])
   return ref
 }
@@ -310,7 +321,7 @@ export function useNearViewport<T extends Element>(initial = false): [React.RefO
 
 export function useScrollOverflow<T extends HTMLElement>() {
   const ref = React.useRef<T>(null)
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
     const stop = observeOverflow(el, (axes) => el.setAttribute("data-overflow", axes))
@@ -324,7 +335,7 @@ export function useScrollOverflow<T extends HTMLElement>() {
 
 export function useScrollFocusable<T extends HTMLElement>(tabIndex?: number, getLabel?: (el: T) => string) {
   const ref = React.useRef<T>(null)
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
     const manage = tabIndex === undefined

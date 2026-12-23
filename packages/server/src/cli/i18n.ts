@@ -215,13 +215,13 @@ const en: Messages = {
     root: "Data root directory (overrides PENGUIN_HOME and ~/.penguin/data)",
     workspace: "Workspace directory; must already exist (defaults to the current directory)",
     approve:
-      "Approval mode: allow-all (auto-approve, default), deny-all (auto-reject), read-only (auto-approve read-only tools; exec_command still requires approval), always-ask (prompt per tool)",
+      "Approval mode (defaults to the Project's, else allow-all): allow-all (auto-approve), deny-all (auto-reject), read-only (auto-approve read-only tools; exec_command still requires approval), always-ask (prompt per tool)",
     thinking: `Thinking level for this session: ${EN_LEVELS} (defaults to the Agent's configured level)`,
     json: "Print raw JSON instead of the rendered output",
     server:
       "Server URL to connect to (defaults to PENGUIN_API_URL, then the local running server, then auto-start)",
     timeout:
-      "Wait at most this long (30s / 5m / 2h, or bare seconds), then detach and leave the task running (exit 0)",
+      "Wait at most this long (30s / 5m / 2h, or bare seconds), then detach and leave the task running (exit 0, or 3 when `run` or `session input` waited and the task needs an approval)",
     latestAgentId: "Agent whose most recent session is used when no session id is given",
     titleInvalid: (length, max) => `--title must be 1–${max} characters (got ${length}).`,
   },
@@ -269,6 +269,8 @@ const en: Messages = {
       `[still running] session ${shortId} continues on the server — follow with \`penguin session log -f ${shortId}\` or poll with \`penguin session input ${shortId}\``,
     callerDefaultsFailed: (sessionId) =>
       `[caller context] could not read calling session ${sessionId}; using the plain defaults`,
+    callerUnreadable: (sessionId) =>
+      `[caller context] could not read calling session ${sessionId}; using the plain defaults, and asking before every tool call (--approve sets another mode)`,
     latestSession: (sessionId) => `[latest] session ${sessionId}`,
     noSessionsYet: (agentId, projectId) =>
       `Agent ${agentId} has no sessions in project ${projectId} yet: start one with \`penguin run -m "..."\` or \`penguin chat\`.`,
@@ -316,12 +318,12 @@ const zh: Messages = {
     root: "数据根目录（优先于 PENGUIN_HOME 与 ~/.penguin/data）",
     workspace: "Workspace 目录，须为已存在目录（默认当前目录）",
     approve:
-      "审批模式：allow-all（全部放行，缺省）、deny-all（全部拒绝）、read-only（自动放行只读工具；exec_command 仍需批准）、always-ask（逐个询问）",
+      "审批模式（缺省取 Project 的默认值，否则 allow-all）：allow-all（全部放行）、deny-all（全部拒绝）、read-only（自动放行只读工具；exec_command 仍需批准）、always-ask（逐个询问）",
     thinking: `本会话的思考等级：${ZH_LEVELS}（缺省用 Agent 配置的等级）`,
     json: "输出原始 JSON，不做渲染",
     server: "要连接的服务器地址（缺省依次取 PENGUIN_API_URL、本机运行中的服务器、自动拉起）",
     timeout:
-      "最长等待时长（30s / 5m / 2h，或纯数字秒数）；到时脱开、任务继续在服务端运行（退出码 0）",
+      "最长等待时长（30s / 5m / 2h，或纯数字秒数）；到时脱开、任务继续在服务端运行（退出码 0；`run` 或 `session input` 等待后任务仍需审批时为 3）",
     latestAgentId: "省略 session id 时，取哪个 Agent 的最近一次会话",
     titleInvalid: (length, max) => `--title 须为 1–${max} 个字符（实际 ${length} 个）。`,
   },
@@ -367,6 +369,8 @@ const zh: Messages = {
       `[仍在运行] 会话 ${shortId} 继续在服务端执行——可用 \`penguin session log -f ${shortId}\` 跟随，或 \`penguin session input ${shortId}\` 轮询`,
     callerDefaultsFailed: (sessionId) =>
       `[调用方上下文] 无法读取调用方会话 ${sessionId}，改用普通缺省值`,
+    callerUnreadable: (sessionId) =>
+      `[调用方上下文] 无法读取调用方会话 ${sessionId}，改用普通缺省值，且每次工具调用都先询问（可用 --approve 指定其他模式）`,
     latestSession: (sessionId) => `[latest] 会话 ${sessionId}`,
     noSessionsYet: (agentId, projectId) =>
       `Agent ${agentId} 在 Project ${projectId} 下还没有任何会话：先用 \`penguin run -m "..."\` 或 \`penguin chat\` 开始一个。`,

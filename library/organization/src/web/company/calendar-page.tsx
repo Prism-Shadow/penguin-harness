@@ -585,6 +585,7 @@ export function CalendarPage() {
   const actions = (
     <>
       <Segmented
+        size="sm"
         value={view}
         onValueChange={(v) => setView(v as CalendarView)}
         aria-label={S.nav.org.calendar}
@@ -593,7 +594,7 @@ export function CalendarPage() {
         <SegmentedItem value="week">{S.company.calendar.week}</SegmentedItem>
         <SegmentedItem value="day">{S.company.calendar.day}</SegmentedItem>
       </Segmented>
-      <Button disabled={employees.length === 0} onClick={() => openCreate()}>
+      <Button size="sm" disabled={employees.length === 0} onClick={() => openCreate()}>
         <PlusIcon />
         {S.company.calendar.create}
       </Button>

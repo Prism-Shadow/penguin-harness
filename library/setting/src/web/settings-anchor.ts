@@ -1,12 +1,15 @@
 /**
  * Landing on a row: `/settings/<category>#<anchor>` scrolls the row or card named by `anchor`
- * (`data-settings-anchor`) to the middle of the page and lights it for a moment, then moves focus
- * to its control when it has one. A page whose rows arrive later (a read from the server) is
- * watched until the row is there, or given up on after a few seconds. Once landed, the row is held
- * where it landed while the page settles (a card above it that loads late, such as the proxy
- * probe's rows, would push it off screen): for a moment it is centred again whenever it moves,
- * until the reader scrolls, presses a key or touches the page. Each landing (a new history entry,
- * `key`) lands once; scrolling away afterwards is the reader's.
+ * (`data-settings-anchor`) to the middle of the page, or shows it from its top when it is taller
+ * than the page, and lights it for a moment, then moves focus to its control when it has one. A
+ * page whose rows arrive later (a read from the server) is watched until the row is there, or
+ * given up on after a few seconds; a card that is there first and draws its controls later
+ * (Storage, while it measures) is watched the same way for its first control, until the reader
+ * takes over. Once landed, the row is held in place while the page settles (a card above it that
+ * loads late, such as the proxy probe's rows, would push it off screen, and the card itself may
+ * grow): for a moment it is placed again whenever it moves or changes height, until the reader
+ * scrolls, presses a key or touches the page. Each landing (a new history entry, `key`) lands
+ * once; scrolling away afterwards is the reader's.
  */
 import { useEffect, useRef } from "react";
 
@@ -15,37 +18,109 @@ const LIT_MS = 1600;
 const WAIT_MS = 4000;
 const SETTLE_MS = 2000;
 
+/** Centres `target` in the page; one taller than the page is shown from its group's title. */
+function place(target: HTMLElement, scroller: HTMLElement): void {
+  if (target.offsetHeight <= scroller.clientHeight) {
+    target.scrollIntoView({ block: "center" });
+    return;
+  }
+  const group = target.closest<HTMLElement>('[data-slot="inset-group"]');
+  (group ?? target).scrollIntoView({ block: "start" });
+}
+
 /**
- * Keeps `target` centred in its scroller while the page settles: each frame for `SETTLE_MS`, it is
- * centred again when it has moved, and the hold ends early on the reader's first scroll intent.
+ * Keeps `target` placed while the page settles: each frame for `SETTLE_MS`, it is placed again
+ * when it has moved or changed height, and the hold ends early on the reader's first scroll
+ * intent.
  */
-function holdInView(target: HTMLElement): () => void {
+function holdInView(target: HTMLElement, scroller: HTMLElement): () => void {
   let frame = 0;
-  let last = target.getBoundingClientRect().top;
+  let last = target.getBoundingClientRect();
   const until = performance.now() + SETTLE_MS;
   const stop = () => {
     cancelAnimationFrame(frame);
-    for (const type of INTENT) window.removeEventListener(type, stop, true);
+    for (const type of READER_INTENT) window.removeEventListener(type, stop, true);
   };
   const tick = () => {
-    if (!target.isConnected || performance.now() > until) return stop();
-    const top = target.getBoundingClientRect().top;
-    if (Math.abs(top - last) > 1) {
-      target.scrollIntoView({ block: "center" });
-      last = target.getBoundingClientRect().top;
+    if (!target.isConnected) return stop();
+    const now = target.getBoundingClientRect();
+    if (Math.abs(now.top - last.top) > 1 || Math.abs(now.height - last.height) > 1) {
+      place(target, scroller);
+      last = target.getBoundingClientRect();
     }
+    // Checked last: one frame longer than the whole wait is still put right.
+    if (performance.now() > until) return stop();
     frame = requestAnimationFrame(tick);
   };
-  for (const type of INTENT) window.addEventListener(type, stop, { capture: true, passive: true });
+  for (const type of READER_INTENT)
+    window.addEventListener(type, stop, { capture: true, passive: true });
   frame = requestAnimationFrame(tick);
   return stop;
 }
 
 /** What says the reader has taken over the scroll. */
-const INTENT = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+export const READER_INTENT = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
 
+/** A row's controls; the marks that explain it (a "?", a hint's icon) are not among them. */
 const FOCUSABLE =
-  'input:not([disabled]):not([type="hidden"]), button:not([disabled]), [role=switch], [tabindex]:not([tabindex="-1"]), a[href]';
+  'input:not([disabled]):not([type="hidden"]), button:not([disabled]):not([data-slot="info-popover-trigger"]), [role=switch], [tabindex]:not([tabindex="-1"]):not([data-slot="info-popover-trigger"], [data-slot="tooltip-trigger"]), a[href]';
+
+/**
+ * Moves focus to the row, when it is itself a link or a button, or to its first control the
+ * keyboard can reach: not one in an inert part (a card's closed Save row is there before its
+ * fields), nor one out of the tab order (a number's step buttons). False when none has taken it
+ * yet. Focus that is somewhere else by now (a field, a dialog) is left alone;
+ * focus still on the page this one replaces, inert from this commit on, is not anywhere else: the
+ * browser is about to drop it.
+ */
+function focusControl(target: HTMLElement, scroller: HTMLElement): boolean {
+  const active = document.activeElement;
+  const leaving = active?.closest("[inert]") != null;
+  if (active !== null && active !== document.body && !leaving && !scroller.contains(active)) {
+    return true;
+  }
+  const controls = target.querySelectorAll<HTMLElement>(FOCUSABLE);
+  for (const control of target.matches(FOCUSABLE) ? [target, ...controls] : controls) {
+    if (control.tabIndex < 0 || control.closest("[inert]") !== null) continue;
+    control.focus({ preventScroll: true });
+    // One that is not on screen (hidden) takes none.
+    if (document.activeElement === control) return true;
+  }
+  return false;
+}
+
+/**
+ * Waits for `target`'s first control, drawn, shown or enabled, to focus it: for `WAIT_MS`, or until the
+ * reader takes over.
+ */
+function focusWhenDrawn(target: HTMLElement, scroller: HTMLElement): () => void {
+  const observer = new MutationObserver(() => {
+    if (focusControl(target, scroller)) stop();
+  });
+  const giveUp = window.setTimeout(() => stop(), WAIT_MS);
+  const stop = () => {
+    observer.disconnect();
+    clearTimeout(giveUp);
+    for (const type of READER_INTENT) window.removeEventListener(type, stop, true);
+  };
+  for (const type of READER_INTENT)
+    window.addEventListener(type, stop, { capture: true, passive: true });
+  observer.observe(target, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["disabled", "inert", "hidden"],
+  });
+  return stop;
+}
+
+/** Opens the fold a row is in: folded (Advanced), it is in the page but not on screen. */
+function openFold(target: HTMLElement): void {
+  target
+    .closest('[data-slot="fold"]')
+    ?.querySelector<HTMLElement>('[data-slot="fold-trigger"][aria-expanded="false"]')
+    ?.click();
+}
 
 export function useSettingsAnchor(anchor: string, key: string) {
   const root = useRef<HTMLDivElement>(null);
@@ -55,29 +130,25 @@ export function useSettingsAnchor(anchor: string, key: string) {
     let lit: HTMLElement | null = null;
     let unlit = 0;
     let release: (() => void) | null = null;
+    let unwatch: (() => void) | null = null;
     const land = (): boolean => {
       const target = scroller.querySelector<HTMLElement>(
         `[data-settings-anchor="${CSS.escape(anchor)}"]`,
       );
       if (target === null) return false;
-      target.scrollIntoView({ block: "center" });
-      release = holdInView(target);
+      openFold(target);
+      place(target, scroller);
+      release = holdInView(target, scroller);
       target.setAttribute("data-highlight", "");
       lit = target;
       unlit = window.setTimeout(() => target.removeAttribute("data-highlight"), LIT_MS);
-      // The row itself is a link or a button; else its control. Never steals focus from a field.
-      const active = document.activeElement;
-      if (active === null || active === document.body || scroller.contains(active)) {
-        const control = target.matches(FOCUSABLE)
-          ? target
-          : target.querySelector<HTMLElement>(FOCUSABLE);
-        control?.focus({ preventScroll: true });
-      }
+      if (!focusControl(target, scroller)) unwatch = focusWhenDrawn(target, scroller);
       return true;
     };
     if (land()) {
       return () => {
         release?.();
+        unwatch?.();
         clearTimeout(unlit);
         lit?.removeAttribute("data-highlight");
       };
@@ -89,6 +160,7 @@ export function useSettingsAnchor(anchor: string, key: string) {
     const giveUp = window.setTimeout(() => observer.disconnect(), WAIT_MS);
     return () => {
       release?.();
+      unwatch?.();
       observer.disconnect();
       clearTimeout(giveUp);
       clearTimeout(unlit);

@@ -22,7 +22,7 @@ import type { ElidedBody } from "@prismshadow/penguin-core/interfaces";
 
 import { Interface } from "@prismshadow/penguin-core/kernel";
 
-import type { SessionStatus } from "@prismshadow/penguin-library-session";
+import type { ApprovalMode, SessionStatus } from "@prismshadow/penguin-library-session";
 import type { ErrorDetails } from "@prismshadow/penguin-library-http/errors";
 import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
 
@@ -448,6 +448,16 @@ export interface MessagesPageInfo {
   agentState?: string;
 }
 
+/**
+ * Which of the files a window's replies name exist in the Session's Workspace, each as the reply
+ * spells it: the page draws its file cards with the messages. A name in neither list was not looked
+ * at in time (named-files.ts), and the page asks for it.
+ */
+export interface HistoryNamedFiles {
+  existing: string[];
+  missing: string[];
+}
+
 /** Message history: the full messages and events from concatenating all of this Session's Trace files in order (excludes partial_*). */
 export interface MessagesResponse {
   /**
@@ -516,6 +526,8 @@ export interface HistoryLinesWindow {
   /** What `/messages` answers beside the records, captured before any file is read. */
   envelope: {
     page?: MessagesPageInfo;
+    /** Looked at after the window was read. Older machines omit it. */
+    namedFiles?: HistoryNamedFiles;
     live?: MessagesLiveTail;
     pendingInputs: AmspRecord[];
     serverNowMs: number;
@@ -610,6 +622,7 @@ export interface HistoryPage {
   bytes: number;
   page?: MessagesPageInfo;
   live?: MessagesLiveTail;
+  namedFiles?: HistoryNamedFiles;
   serverNowMs: number | null;
 }
 
@@ -938,6 +951,20 @@ export abstract class TraceIndexStore {
     sizeBytes: number,
     pageStats: string,
   ): void;
+  /** One shard's marks (trace-marks.ts), as they were stored; null when it has none. */
+  abstract getMarks(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    fileIndex: number,
+  ): string | null;
+  abstract setMarks(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    fileIndex: number,
+    marks: string | null,
+  ): void;
   abstract deleteFile(
     projectId: string,
     agentId: string,
@@ -993,10 +1020,28 @@ export interface OwnedSubagent {
   title: string | null;
 }
 
+/** A Session that may have spawned a given subagent (Traces.spawnerOf). */
+export interface SpawnerCandidate {
+  projectId: string;
+  agentId: string;
+  sessionId: string;
+  createdAt: string;
+}
+
 /** Traces: the mechanism TraceService implements. */
 @Interface()
 export abstract class Traces {
-  abstract observeShardRead?: ((path: string) => void) | undefined;
+  abstract observeShardRead?: ((path: string, bytes: number) => void) | undefined;
+  /**
+   * The approval mode an imported Session starts on in this Project. The session runtime binds it
+   * (SessionService.tracedApproval), since it is assembled on top of this service; without it an
+   * imported Session asks.
+   */
+  abstract importedApproval?: ((projectId: string) => Promise<ApprovalMode>) | undefined;
+  abstract spawnerOf(
+    child: { sessionId: string; createdAt: string },
+    candidates: readonly SpawnerCandidate[],
+  ): Promise<string | null>;
   abstract ownedSubagents(parent: {
     projectId: string;
     agentId: string;

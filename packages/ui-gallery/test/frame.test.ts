@@ -41,6 +41,7 @@ describe("the frame URL", () => {
       notices: true,
       member: true,
       window: "win32",
+      still: true,
     });
     expect(src.startsWith(`/gallery${APP_FRAME_PATH}?`)).toBe(true);
     const params = parseFrameParams(src.slice(src.indexOf("?")));
@@ -52,6 +53,7 @@ describe("the frame URL", () => {
       notices: true,
       member: true,
       window: "win32",
+      still: true,
     });
     for (const [param, key] of Object.entries(SEEDED_KEYS)) {
       expect(src, key).toContain(`${param}=`);

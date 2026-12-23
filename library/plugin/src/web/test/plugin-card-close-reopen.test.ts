@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createElement as h, useState } from "react";
+import { act, createElement as h, useState } from "react";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PluginItem } from "@prismshadow/penguin-server/api";
@@ -10,9 +10,12 @@ import {
   setActiveStrings,
   setNativeBrowserForTest,
 } from "@prismshadow/penguin-web/internal";
-import { PluginCard, type PluginCardProps } from "@prismshadow/penguin-library-plugin/web/plugin-card";
+import {
+  PluginCard,
+  type PluginCardProps,
+} from "@prismshadow/penguin-library-plugin/web/plugin-card";
 import type { PluginRow } from "@prismshadow/penguin-library-plugin/web/plugin-groups";
-import { mount, run, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
+import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const LIBRARY: PluginItem = {
   name: "data-analysis",
@@ -55,6 +58,9 @@ afterEach(async () => {
 describe("PluginCard deferred detail close", () => {
   it("cancels a pending deferred close when the user reopens the detail within the same frame", async () => {
     setNativeBrowserForTest(true);
+    // The close runs without a frame after 100 ms. The clock stands still, so a slow machine
+    // cannot let that time pass between the two clicks.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const rafQueue: FrameRequestCallback[] = [];
     const origRaf = globalThis.requestAnimationFrame;
     const origCancel = globalThis.cancelAnimationFrame;
@@ -96,11 +102,7 @@ describe("PluginCard deferred detail close", () => {
         return h(
           LocaleProvider,
           null,
-          h(
-            TooltipProvider,
-            null,
-            h(MemoryRouter, null, h(PluginCard, props)),
-          ),
+          h(TooltipProvider, null, h(MemoryRouter, null, h(PluginCard, props))),
         );
       }
 
@@ -111,7 +113,7 @@ describe("PluginCard deferred detail close", () => {
       // Close via the sheet's close button -> schedules deferred onDetailOpenChange(false).
       const closeBtn = document.querySelector<HTMLButtonElement>('[data-slot="sheet-close"]');
       expect(closeBtn).not.toBeNull();
-      await run(() => {
+      await act(async () => {
         closeBtn!.click();
       });
       // Immediately reopen by clicking the card's title button BEFORE the scheduled frame fires.
@@ -120,15 +122,16 @@ describe("PluginCard deferred detail close", () => {
       );
       expect(cardTrigger).not.toBeNull();
       expect(cardTrigger!.textContent).toContain("data-analysis");
-      await run(() => {
+      await act(async () => {
         cardTrigger!.click();
       });
 
-      // Now flush all queued rAF callbacks and pending macrotasks: the cancelled close MUST NOT fire!
-      await run(() => {
+      // Now flush all queued rAF callbacks and let the time without a frame pass too: the
+      // cancelled close MUST NOT fire!
+      await act(async () => {
         for (const cb of rafQueue.splice(0)) cb(16);
+        await vi.advanceTimersByTimeAsync(1000);
       });
-      await new Promise((resolve) => setTimeout(resolve, 20));
 
       expect(onDetailOpenChange).not.toHaveBeenCalledWith(false);
       expect(document.querySelector('[role="dialog"]')).not.toBeNull();

@@ -36,6 +36,7 @@ import {
   useLocale,
   useProject,
   useSessions,
+  waitsForPerson,
 } from "@prismshadow/penguin-web/internal";
 import { TileIcon } from "@prismshadow/penguin-web/internal-hub";
 
@@ -46,7 +47,7 @@ import { useProjectApps, type ProjectApps } from "./use-project-apps";
 import { ComposerFooter } from "./body/composer-footer";
 
 export interface StartDashboardProps {
-  /** The composer on its tray: pinned at the page's foot, where a conversation has it. */
+  /** The message box and its row: pinned at the page's foot, where a conversation has it. */
   composer: ReactNode;
   /** Whether the Agent's Skills have been read: until then nothing knows what a fill would pin. */
   skillsLoaded: boolean;
@@ -75,13 +76,15 @@ export function StartDashboard({
   const activeProjectId = projectId ?? currentProject?.projectId ?? null;
   return (
     // `ui-start`: the whole start page, the composer included (the theme hook).
-    <div className="ui-start flex min-h-0 flex-1 flex-col">
+    <div data-prompt-input-room="" className="group/start ui-start relative flex min-h-0 flex-1 flex-col">
       {/* The conversation's transcript before its first message: the region a conversation
           scrolls in, holding the mark, the one line and the quick starts, centred in the room
           above the composer. They leave with the page once the first message is sent. */}
       <div
         data-slot="start"
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 scrollbar-thin [scrollbar-gutter:stable] md:px-6"
+        data-fold-scroller=""
+        data-prompt-input-page=""
+        className="isolate flex min-h-0 flex-1 flex-col overflow-y-auto px-4 scrollbar-thin [scrollbar-gutter:stable] md:px-6"
       >
         <div className="mx-auto my-auto flex w-full max-w-3xl min-w-0 flex-col items-center gap-6 py-8">
           {/* A calm mark and one line: the app's tile lifted as a card (shadow-4, the soft
@@ -113,7 +116,7 @@ export function StartDashboard({
         </div>
       </div>
       {/* The conversation's foot, as in every conversation (ComposerFooter): what waits on the
-          person just above the composer, then the composer on its tray. */}
+          person just above the composer, then the message box and its row. */}
       <ComposerFooter>
         <WaitingRow />
         {composer}
@@ -124,7 +127,7 @@ export function StartDashboard({
 
 /**
  * The home speaks about other work only when it needs the person: one row, just above the
- * composer's tray and on its edges, while a conversation waits on an approval. One waiting opens
+ * composer and on its edges, while a conversation waits on an approval. One waiting opens
  * it; more say how many and open a list of them. Nothing waiting, it takes no room: the foot
  * grows upward, so the composer under it never moves.
  */
@@ -133,7 +136,7 @@ function WaitingRow() {
   const navigate = useNavigate();
   const avatarSrc = useAgentAvatarSrc();
   const waiting = sessions
-    .filter((s) => s.pendingApprovalCount > 0 && !s.archived)
+    .filter(waitsForPerson)
     .sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt));
   const open = (id: string) => navigate(`/chat/${encodeURIComponent(id)}`);
   const first = waiting[0];
@@ -187,7 +190,9 @@ function WaitingRow() {
                 <DropdownMenuItem key={s.sessionId} onClick={() => open(s.sessionId)}>
                   {avatar(s)}
                   <span className="min-w-0 flex-1 truncate">{title(s)}</span>
-                  <span className="text-xs text-warning tabular-nums">{s.pendingApprovalCount}</span>
+                  <span className="text-xs text-warning tabular-nums">
+                    {s.pendingApprovalCount}
+                  </span>
                 </DropdownMenuItem>
               ))}
             </DropdownMenuContent>

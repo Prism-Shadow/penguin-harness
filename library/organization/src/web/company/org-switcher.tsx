@@ -1,18 +1,18 @@
 /**
  * The organization switcher that stands where the Project switcher stands in development
  * mode. The trigger names the open organization with its status as a text capsule to the right
- * of the name (the name truncates, the capsule never does) and, beneath it, the Project it
+ * of the name (the name truncates, the capsule never does) and, muted after them, the Project it
  * belongs to; the menu lists every organization the user can reach, grouped by
  * Project with a check mark on the open one (picking one opens its overview), then the two
  * entries that make and shape one — "New organization" (success makes the new organization
  * the shell's current one and lands in its CEO's desk session) and "Organization settings".
- * A kit DropdownMenu whose trigger is a large sidebar row, as the Project switcher's is, so the
- * two modes read as one shell.
+ * A kit DropdownMenu whose trigger is the sidebar's first row, as the Project switcher's is, so the
+ * two modes read as one shell: its mark on the icon column, which is all a folded sidebar shows.
  *
  * Beside it lives what the sidebar shows in place of a channel list while the user has no
  * organization at all — the same create dialog, reached from the slot where the list would be.
  */
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import {
   Badge,
@@ -36,7 +36,9 @@ import {
 import { PlusIcon, SettingsIcon } from "lucide-react";
 import { BuildingIcon, ChevronsUpDownIcon } from "kubai-icons-react/line";
 import {
+  RowFill,
   S,
+  SIDEBAR_ROW,
   markHueOf,
   projectDisplayName,
   useProject,
@@ -44,6 +46,7 @@ import {
   orgKey,
   orgPagePath,
   parseOrgKey,
+  useSidebarFolded,
 } from "@prismshadow/penguin-web/internal";
 import { useCompany } from "./company-state";
 
@@ -52,7 +55,7 @@ import {
   OrganizationSettingsDialog,
   useOrganizationCreated,
 } from "./org-dialogs";
-import { OrgStatusDot, OrgStatusPill, orgStatusText } from "./shared";
+import { OrgStatusPill, orgStatusText } from "./shared";
 import { SidebarGlyph } from "./sidebar-glyph";
 
 /** The organization's glyph on its mark: Kubai's building, the sidebar's one icon set. */
@@ -68,24 +71,21 @@ export function OrgMark({ orgKey: key }: { orgKey: string | null }) {
     <AppIcon
       mark={OrgGlyph}
       hue={key === null ? "graphite" : markHueOf(key)}
-      size={24}
+      size={20}
       data-org-mark={key ?? undefined}
     />
   );
 }
 
-/**
- * The switcher. `rail` draws it for the collapsed rail: the organization's mark alone, centred
- * in a large row the way the account avatar sits at the rail's foot, opening the same menu off
- * the rail's outer edge; the name, the Project and the counts are words in its hint.
- */
 export function OrgSwitcher({
   onNavigate,
-  rail = false,
+  modes,
 }: {
   onNavigate?: () => void;
-  rail?: boolean;
+  /** The work mode's choice (the frame's), which the menu ends with. */
+  modes?: ReactNode;
 }) {
+  const folded = useSidebarFolded();
   const navigate = useNavigate();
   const company = useCompany();
   const onOrgCreated = useOrganizationCreated();
@@ -131,32 +131,31 @@ export function OrgSwitcher({
 
   const trigger = (
     <SidebarMenuButton
-      size="lg"
+      size="compact"
+      title=""
       isActive={open}
       // The count beside the name is aria-hidden — it is a bare `@3` — so the accessible name
       // carries the same fact in words.
       aria-label={triggerLabel}
-      className={rail ? "justify-center" : "h-auto min-h-12 gap-2 py-1.5"}
+      className={SIDEBAR_ROW}
     />
   );
-  const full = (
-    <>
-      <span className="min-w-0 flex-1">
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="min-w-0 truncate text-base leading-tight font-semibold">
-            {current !== null
-              ? current.name
-              : company.orgsLoaded
-                ? S.company.noOrganizations
-                : S.common.loading}
-          </span>
-          {/* Never shrinks and never wraps: a CJK label would otherwise break per
-              character before the name gave up a single letter. */}
-          {current !== null && <OrgStatusPill org={current} />}
+  const row = (
+    <RowFill icon={<OrgMark orgKey={currentKey ?? null} />}>
+      <span className="flex min-w-0 flex-1 items-center gap-1.5">
+        <span className="min-w-0 truncate font-medium">
+          {current !== null
+            ? current.name
+            : company.orgsLoaded
+              ? S.company.noOrganizations
+              : S.common.loading}
         </span>
-        {/* The Project the organization belongs to: the second line, so the name stays the headline. */}
+        {/* Never shrinks and never wraps: a CJK label would otherwise break per
+            character before the name gave up a single letter. */}
+        {current !== null && <OrgStatusPill org={current} />}
+        {/* The Project the organization belongs to gives way first. */}
         {current !== null && (
-          <span className="block truncate text-xs leading-tight text-muted-foreground">
+          <span className="min-w-0 shrink-[99] truncate text-xs text-muted-foreground">
             {projectName(current.projectId)}
           </span>
         )}
@@ -172,22 +171,23 @@ export function OrgSwitcher({
           )}
         </span>
       )}
-      <SidebarGlyph icon={ChevronsUpDownIcon} className="text-muted-foreground" />
-    </>
+      <SidebarGlyph icon={ChevronsUpDownIcon} box={14} className="text-muted-foreground" />
+    </RowFill>
   );
   return (
     <>
       <DropdownMenu open={open} onOpenChange={setOpen}>
         <Tooltip>
-          <TooltipTrigger render={<DropdownMenuTrigger render={trigger} />}>
-            {rail ? <OrgMark orgKey={currentKey ?? null} /> : full}
-          </TooltipTrigger>
+          <TooltipTrigger render={<DropdownMenuTrigger render={trigger} />}>{row}</TooltipTrigger>
           {/* The name may be cut, and the Project and the counts are words only here. */}
           {!open && <TooltipContent side="right">{triggerLabel}</TooltipContent>}
         </Tooltip>
         <DropdownMenuContent
-          {...(rail ? { side: "right" as const, align: "start" as const } : {})}
-          className={rail ? "min-w-56" : "w-(--anchor-width) min-w-56"}
+          {...(folded ? { side: "right" as const } : {})}
+          align="start"
+          // Closer to the window's edge than the kit's own margin: the menu lines up with its row.
+          collisionPadding={4}
+          className="w-(--anchor-width) min-w-56"
         >
           <DropdownMenuRadioGroup value={currentKey ?? ""}>
             {groups.map((group) => (
@@ -207,7 +207,6 @@ export function OrgSwitcher({
                       }}
                       className="gap-2"
                     >
-                      <OrgStatusDot org={o} />
                       <span className="min-w-0 flex-1">
                         {o.name}
                         {active && <span className="sr-only">{S.company.switcherCurrent}</span>}
@@ -248,6 +247,12 @@ export function OrgSwitcher({
               <SettingsIcon />
               {S.company.orgSettings}
             </DropdownMenuItem>
+          )}
+          {modes !== undefined && (
+            <>
+              <DropdownMenuSeparator />
+              {modes}
+            </>
           )}
         </DropdownMenuContent>
       </DropdownMenu>

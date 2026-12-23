@@ -15,7 +15,7 @@
  * Project's default reference, 400 if there is none); the new Session is
  * added to session-manager's active table (state idle).
  */
-import type { SessionCategory, SessionCategoryCounts } from "./contract.js";
+import type { SessionCategory, SessionCategoryCounts, SessionCreateRequest } from "./contract.js";
 import type { TraceIndex, TraceIndexStore } from "@prismshadow/penguin-library-trace";
 import type { SessionSource } from "@prismshadow/amsp";
 import fs from "node:fs/promises";
@@ -49,9 +49,15 @@ import type {
   SessionOrigins,
   SessionSandbox,
   SessionSandboxPreset,
+  ShownPermission,
   UnavailableSandboxBackend,
 } from "./session.js";
-import type { SessionRuntimes, SessionDefaultModel, SessionServiceEvent } from "./ports.js";
+import type {
+  SessionChatDefaults,
+  SessionDefaultModel,
+  SessionRuntimes,
+  SessionServiceEvent,
+} from "./ports.js";
 import type { SessionRow } from "./repos/sessions.js";
 import {
   listCategory,
@@ -63,10 +69,12 @@ import {
 } from "./listing.js";
 import { traceFilePath } from "./trace-file-path.js";
 import { sessionIdCreatedAt } from "./session-id.js";
+import { stricterMode } from "./approval-order.js";
 
 export { sessionIdCreatedAt };
 import { matchesWorkspaceGroup } from "@prismshadow/penguin-library-workspace/workspace-group";
 import { aboveSandboxCeiling } from "./sandbox-ceiling.js";
+import { stricterApproval, stricterSandbox } from "./starting-permission.js";
 import { refuseSystemAgentSessions } from "./system-agent.js";
 
 /** A stored policy's network level as the composer names it. */
@@ -231,7 +239,7 @@ export interface SessionServiceDeps {
    */
   createAgent: typeof createAgent;
   manager: SessionRuntimes;
-  projectConfig: SessionDefaultModel;
+  projectConfig: SessionDefaultModel & SessionChatDefaults;
   /** In-process origin registry derived from session_meta (the DB stores no source column). */
   sources: SessionOrigins;
   /** Trace-file index: discovery / adoption / stats serve from it (mtime-gated reconciler; no per-request walks). */
@@ -298,7 +306,7 @@ export interface SessionServiceDeps {
   sandboxPresets?: () => readonly SessionSandboxPreset[];
   /** The Sandbox card's switch: whether new Sessions start confined (absent: not reported). */
   sandboxSwitchOn?: () => boolean;
-  /** The approval mode a new Session starts with when its request names none (the default preset's). */
+  /** The default preset's approval mode: a new Session's when neither its request nor its Project names one. */
   sandboxDefaultApproval?: () => ApprovalMode | undefined;
 }
 
@@ -348,15 +356,34 @@ export class SessionService {
   }
 
   /**
-   * The approval mode a Session created without one starts with. An organization's Session
-   * keeps `allow-all`: its runtime names the mode it wants, and nobody is there to answer an
-   * ask a preset might bring. The other unattended creators — a scheduled run, a workbench —
-   * pass `allow-all` themselves (scheduler.ts, workbenches/service.ts).
+   * The approval mode a Session created without one starts with: the one its Project pins for new
+   * chats, else the default preset's, else `allow-all`. The pin is read here, not only by the page
+   * that prefills from it, so a caller that never learned of it (a page whose read failed, the CLI
+   * without `--approve`) cannot start a Session looser than the Project asks. A Project whose
+   * config cannot be read creates no Session: what it pins is unknown, not absent.
+   *
+   * An organization's Session keeps `allow-all`: its runtime names the mode it wants, and nobody
+   * is there to answer an ask a pin or a preset might bring. The other unattended creators — a
+   * scheduled run, a workbench — pass `allow-all` themselves (scheduler.ts, workbenches/service.ts).
    */
-  private startApproval(requested: ApprovalMode | undefined, client?: string): ApprovalMode {
-    if (requested !== undefined) return requested;
-    if (client === "org") return "allow-all";
-    return this.deps.sandboxDefaultApproval?.() ?? "allow-all";
+  private async startApproval(args: {
+    projectId: string;
+    approvalMode?: ApprovalMode;
+    client?: string;
+  }): Promise<ApprovalMode> {
+    if (args.approvalMode !== undefined) return args.approvalMode;
+    if (args.client === "org") return "allow-all";
+    const pinned = (await this.deps.projectConfig.getChatDefaults(args.projectId)).approvalMode;
+    return pinned ?? this.deps.sandboxDefaultApproval?.() ?? "allow-all";
+  }
+
+  /**
+   * The mode of a Session that comes from its Trace, adopted or imported: the one a new Session of
+   * the Project starts with, since a Trace does not record the one it ran under. A Project whose
+   * config cannot be read may ask for any mode: the Session asks.
+   */
+  tracedApproval(projectId: string): Promise<ApprovalMode> {
+    return this.startApproval({ projectId }).catch(() => "always-ask" as const);
   }
 
   /** A Session's policy: its snapshot, or — for a row from before snapshots — the settings. */
@@ -384,6 +411,26 @@ export class SessionService {
   }
 
   /**
+   * Makes a Session as strict as the page that sends to it showed it (TaskCreateRequest
+   * `noLooserThan`), for good, as the pick made there would. It only ever tightens, so the
+   * non-admin ceiling has no say in it.
+   */
+  holdToShown(sessionId: string, shown: ShownPermission | undefined): void {
+    const row = shown === undefined ? null : this.deps.sessions.findById(sessionId);
+    if (!shown || !row) return;
+    const { mode, network } = { ...this.sandboxOf(row), network: networkOf(this.sandboxOf(row)) };
+    const tighter = stricterSandbox({ mode, network }, shown.sandbox ?? {});
+    // The half that can be refused comes first: a level no backend here enforces.
+    if (Object.keys(tighter).length > 0) {
+      this.updateSandbox(sessionId, this.pickSandbox(row, tighter, true));
+    }
+    const approvalMode = stricterApproval(row.approvalMode, shown.approvalMode);
+    if (approvalMode !== row.approvalMode) {
+      this.deps.sessions.updateApprovalMode(sessionId, approvalMode);
+    }
+  }
+
+  /**
    * DB row -> SessionInfo (run status and pending approval count come from session-manager).
    * Async because `source` is derived from session_meta: a registry miss (Session predating
    * this process) falls back to reading the Trace head once (see sourceOf). `traces` is the
@@ -403,6 +450,12 @@ export class SessionService {
     view?: ListingView,
   ): Promise<SessionInfo> {
     const source = await this.sourceOf(row, hasTrace, view);
+    // Nobody has looked for this subagent's parent yet (SessionManager.withParent), and a view
+    // never does: a list would do it once per row. Until then it asks.
+    const approvalMode =
+      source === "subagent" && (row.parentSessionId ?? null) === null
+        ? stricterMode(row.approvalMode, "always-ask")
+        : row.approvalMode;
     const messagingChannel = this.deps.messagingChannel?.(row.sessionId) ?? null;
     const orgId = orgIds ? orgIds.get(row.sessionId) : this.deps.orgIdOfSession?.(row.sessionId);
     const backgroundTasks = this.deps.manager.backgroundTasksOf(row.sessionId);
@@ -415,7 +468,7 @@ export class SessionService {
       modelId: row.modelId,
       ...(pendingModel ? { pendingModel } : {}),
       workspace: row.workspace,
-      approvalMode: row.approvalMode,
+      approvalMode,
       sandbox: this.sandboxView(this.sandboxOf(row)),
       ...(row.thinkingLevel ? { thinkingLevel: row.thinkingLevel } : {}),
       ...(row.title !== null ? { title: row.title } : {}),
@@ -821,6 +874,8 @@ export class SessionService {
     approvalMode?: ApprovalMode;
     /** The composer's sandbox picks; omitted halves take the server's settings. */
     sandbox?: Partial<SessionSandbox>;
+    /** What the creator's page showed: neither half starts looser (starting-permission.ts). */
+    noLooserThan?: SessionCreateRequest["noLooserThan"];
     /** Whether the creator is an administrator (may loosen past the settings). Default false. */
     isAdmin?: boolean;
     /**
@@ -850,8 +905,13 @@ export class SessionService {
       args.projectId,
       args.agentId,
     );
-    // Checked before anything is created: a refused pick must not leave a Session behind.
+    // Checked before anything is created: a refused pick, or a pin that cannot be read, must not
+    // leave a Session behind.
     const sandbox = this.snapshotSandbox(args);
+    const approvalMode = stricterApproval(
+      await this.startApproval(args),
+      args.noLooserThan?.approvalMode,
+    );
     let modelId: string;
     let provider: string;
     if (args.modelId !== undefined && args.provider !== undefined) {
@@ -919,7 +979,7 @@ export class SessionService {
       // The level core pinned at creation — the one asked for, else the config's, as it applies
       // on this model — stored so every surface shows what the Session sends.
       ...(session.thinkingLevel !== undefined ? { thinkingLevel: session.thinkingLevel } : {}),
-      approvalMode: this.startApproval(args.approvalMode, args.client),
+      approvalMode,
       sandbox,
       title: null,
       // The creator's hint: "cli" when the CLI created this Session through the API,
@@ -947,18 +1007,18 @@ export class SessionService {
   /** A new Session's snapshot: the settings, with the creator's picks (checked) on top. */
   private snapshotSandbox(args: {
     sandbox?: Partial<SessionSandbox>;
+    noLooserThan?: SessionCreateRequest["noLooserThan"];
     isAdmin?: boolean;
   }): SandboxSettings {
     const defaults = this.defaultSandbox();
-    return args.sandbox === undefined
-      ? defaults
-      : applySandboxPick(
-          defaults,
-          args.sandbox,
-          defaults,
-          args.isAdmin ?? false,
-          this.localNetworkSupported(),
-        );
+    const pick = (base: SandboxSettings, picked: Partial<SessionSandbox>) =>
+      applySandboxPick(base, picked, defaults, args.isAdmin ?? false, this.localNetworkSupported());
+    const policy = args.sandbox === undefined ? defaults : pick(defaults, args.sandbox);
+    const tighter = stricterSandbox(
+      { mode: policy.mode, network: networkOf(policy) },
+      args.noLooserThan?.sandbox ?? {},
+    );
+    return Object.keys(tighter).length === 0 ? policy : pick(policy, tighter);
   }
 
   /**
@@ -1010,6 +1070,7 @@ export class SessionService {
   async adoptUnmanagedTraceSessions(): Promise<number> {
     let adopted = 0;
     for (const { id: projectId } of await listProjectDirs(this.deps.root)) {
+      let approval: Promise<ApprovalMode> | undefined;
       const agentIds = await listChildDirs(agentsDir(this.deps.root, projectId));
       for (const agentId of agentIds) {
         // A dot-directory (`.deleting/`, where a deleted Agent's files wait) is never an Agent.
@@ -1019,7 +1080,9 @@ export class SessionService {
         );
         for (const sessionId of await this.discoverTraces(projectId, agentId)) {
           if (known.has(sessionId)) continue;
-          if (this.adoptTraceSession(projectId, agentId, sessionId) !== null) adopted += 1;
+          approval ??= this.tracedApproval(projectId);
+          if (this.adoptTraceSession(projectId, agentId, sessionId, await approval) !== null)
+            adopted += 1;
         }
       }
     }
@@ -1029,12 +1092,14 @@ export class SessionService {
   /**
    * Adopts a Session that exists only in the Trace directory, from the index's
    * registration-time facts (the reconciler head-read the earliest shard's session_meta
-   * once when the file first appeared — adoption itself reads no file).
+   * once when the file first appeared — adoption itself reads no file). `approvalMode` is the
+   * Project's (tracedApproval).
    */
   private adoptTraceSession(
     projectId: string,
     agentId: string,
     sessionId: string,
+    approvalMode: ApprovalMode,
   ): SessionRow | null {
     const facts = this.deps.traceStore.getSession(sessionId);
     if (!facts?.metaRead) return null; // Corrupt/unreadable head: skip (does not block the list; retried by a later reconcile)
@@ -1054,8 +1119,14 @@ export class SessionService {
       provider: facts.provider,
       modelId: facts.modelId,
       workspace: facts.workspace,
-      // The approval mode for an unmanaged Session (started via the CLI) isn't in the Trace, so it's backfilled with the default value.
-      approvalMode: "allow-all",
+      // A subagent's has no mode of its own: it runs under its parent's (SessionRow.approvalMode).
+      // An organization's asks until its runtime names it as its own, and gives it its mode.
+      approvalMode:
+        facts.source === "subagent"
+          ? "allow-all"
+          : facts.source === "company"
+            ? "always-ask"
+            : approvalMode,
       title: null,
       // Adopted = a Trace this server never created, i.e. a legacy CLI-direct run: the
       // row keeps that provenance, and lists serve it like any other.

@@ -316,6 +316,7 @@ describe("2026-09-23-machines-columns → current: 2026-10-04-browser-extensions
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-22-sessions-parent",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -386,6 +387,7 @@ describe("a sessions table from before the sidebar mark: 2026-10-12-sessions-kep
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-22-sessions-parent",
       ]);
       expect(db.prepare("SELECT session_id, kept_at FROM sessions").all()).toEqual([
         { session_id: "s1", kept_at: null },
@@ -405,6 +407,26 @@ describe("a sessions table from before the sidebar mark: 2026-10-12-sessions-kep
       expect(db.prepare("SELECT kept_at FROM sessions").get()).toEqual({
         kept_at: "2026-10-11T01:00:00.000Z",
       });
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe("a sessions table from before rows named a subagent's parent: 2026-12-22-sessions-parent", () => {
+  it("adds the column while a pushed platform boots, and leaves every stored approval mode", () => {
+    const db = openFresh();
+    try {
+      db.exec("ALTER TABLE sessions DROP COLUMN parent_session_id");
+      stampThrough(db, "2026-12-09-usage-records-modalities");
+      db.exec(
+        "INSERT INTO sessions (session_id, project_id, agent_id, provider, model_id, workspace, approval_mode, created_at)" +
+          " VALUES ('s1', 'p1', 'coder', 'openai', 'gpt', '/w', 'allow-all', '2026-12-21T00:00:00.000Z')",
+      );
+      expect(migrate(db, { swapPath: true }).applied).toEqual(["2026-12-22-sessions-parent"]);
+      expect(db.prepare("SELECT approval_mode, parent_session_id FROM sessions").all()).toEqual([
+        { approval_mode: "allow-all", parent_session_id: null },
+      ]);
     } finally {
       db.close();
     }
@@ -450,6 +472,7 @@ describe("an agent_api table from before the session settings: 2026-10-14-agent-
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-22-sessions-parent",
       ]);
       expect(db.prepare("SELECT * FROM agent_api").get()).toMatchObject({
         enabled: 1,
@@ -517,6 +540,7 @@ describe("an agent_api table from before the concurrency limit: 2026-10-14-agent
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-22-sessions-parent",
       ]);
       expect(db.prepare("SELECT * FROM agent_api").get()).toMatchObject({
         enabled: 1,
@@ -572,6 +596,7 @@ describe("a machines table from before the adoption times: 2026-10-16-machines-a
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-22-sessions-parent",
       ]);
       expect(db.prepare("SELECT address, adopted_at FROM machines").all()).toEqual([
         { address: "ssh:nas", adopted_at: null },
@@ -624,6 +649,7 @@ describe("a database from before the account's drafts: 2026-10-26-user-drafts", 
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-22-sessions-parent",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -693,6 +719,7 @@ describe("a usage table from before the purpose column: 2026-11-19-usage-records
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-22-sessions-parent",
       ]);
       expect(db.prepare("SELECT session_id, purpose FROM usage_records").all()).toEqual([
         { session_id: "s1", purpose: null },
@@ -742,6 +769,7 @@ describe("a usage table from before the modality split: 2026-12-09-usage-records
       insertUsage(db);
       expect(migrate(db, { swapPath: true }).applied).toEqual([
         "2026-12-09-usage-records-modalities",
+        "2026-12-22-sessions-parent",
       ]);
       expect(db.prepare("SELECT session_id, modalities FROM usage_records").all()).toEqual([
         { session_id: "s1", modalities: null },
@@ -787,6 +815,7 @@ describe("a database from before the module requests: 2026-11-19-plugin-module-r
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-22-sessions-parent",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -843,6 +872,7 @@ describe("a database from before the preinstall record: 2026-11-19-plugin-module
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-22-sessions-parent",
       ]);
       const record = db.prepare(
         "INSERT OR IGNORE INTO plugin_module_preinstalls (package, project_id, listed_at) VALUES (?, ?, ?)",
@@ -895,6 +925,7 @@ describe("a database from before the project data migrations record: 2026-11-26-
         "2026-11-26-project-data-migrations",
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-22-sessions-parent",
       ]);
       const begin = db.prepare(
         "INSERT OR IGNORE INTO project_data_migrations (name, project_id, begun_at) VALUES (?, ?, ?)",
@@ -956,6 +987,7 @@ describe("a database from before platform off-peak schedules: 2026-12-14-model-o
       expect(migrate(db, { swapPath: true }).applied).toEqual([
         "2026-12-14-model-off-peak",
         "2026-12-09-usage-records-modalities",
+        "2026-12-22-sessions-parent",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(

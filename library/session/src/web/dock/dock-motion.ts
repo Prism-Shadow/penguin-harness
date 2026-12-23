@@ -91,22 +91,23 @@ async function settled(el: Element, except: Animation): Promise<void> {
 /**
  * Keeps a conditionally shown part mounted while it fades out: render it while the returned value
  * is true and give its box `ref`; with `child`, the box is a `display: contents` wrapper and its
- * first child is what fades. It fades in when `show` turns true (not on the first render) and out on
- * effects.fast before it unmounts; turning `show` back on mid-exit cancels the exit.
+ * first child is what fades. It fades in when `show` turns from false to true (not on the first
+ * render, from null, which is not known yet, nor when the page around it comes back on screen) and
+ * out on effects.fast before it unmounts; turning `show` back on mid-exit cancels the exit.
  */
 export function useFadePresence(
   ref: RefObject<HTMLElement | null>,
-  show: boolean,
+  show: boolean | null,
   child = false,
 ): boolean {
-  const [mounted, setMounted] = useState(show);
-  const first = useRef(true);
+  const [mounted, setMounted] = useState(show === true);
+  const was = useRef(show);
   const leaving = useRef(false);
   const running = useRef<Animation | undefined>(undefined);
   if (show && !mounted) setMounted(true);
   useLayoutEffect(() => {
-    const isFirst = first.current;
-    first.current = false;
+    const arrives = show === true && was.current === false;
+    was.current = show;
     const wasLeaving = leaving.current;
     leaving.current = false;
     running.current?.cancel();
@@ -115,7 +116,7 @@ export function useFadePresence(
     const el = child ? (box?.firstElementChild ?? null) : box;
     if (show) {
       // Back on mid-exit: the exit is cancelled and the part is simply there again.
-      if (!isFirst && !wasLeaving && el) running.current = fade(el);
+      if (arrives && !wasLeaving && el) running.current = fade(el);
       return;
     }
     if (!mounted) return;

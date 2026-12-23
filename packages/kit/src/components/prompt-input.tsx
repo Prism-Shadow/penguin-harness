@@ -1,11 +1,23 @@
 "use client"
 
 import * as React from "react"
-import { ArrowUpIcon, CheckIcon, FileTextIcon, Loader2Icon, MicIcon, PaperclipIcon, PlusIcon, SquareIcon, XIcon } from "lucide-react"
-import { useScrollFade } from "../lib/scroll"
+import {
+  ArrowUpIcon,
+  CheckIcon,
+  FileTextIcon,
+  Loader2Icon,
+  Maximize2Icon,
+  MicIcon,
+  Minimize2Icon,
+  PaperclipIcon,
+  PlusIcon,
+  SquareIcon,
+  XIcon,
+} from "lucide-react"
 import { useComposedRefs } from "../lib/text"
-import { getReducedMotionQuery } from "../lib/env"
-import { holdClip, laneTiming, prefersReducedMotion, usePresence } from "../lib/presence"
+import { usePresence } from "../lib/presence"
+import { useDetailsFit, usePromptInputLayout } from "../lib/prompt-input-layout"
+import { useReturnToText } from "../lib/return-to-text"
 import { cn } from "../lib/utils"
 
 import {
@@ -33,6 +45,7 @@ import {
 import { useKitStrings } from "./kit-provider"
 import { PopupAnchorProvider } from "./popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./select"
+import { TooltipContent } from "./tooltip"
 
 /** A file staged in the composer. `url` is an object URL for images, revoked when it leaves. */
 type PromptInputFile = {
@@ -52,7 +65,10 @@ type PromptInputStatus = "ready" | "submitted" | "streaming" | "error"
 
 type PromptInputContextValue = {
   files: PromptInputFile[]
-  addFiles: (files: FileList | File[]) => void
+  /** Whether a file is of a type the composer takes. */
+  accepts: (file: File) => boolean
+  /** Stages the files the composer accepts; answers whether it took any. */
+  addFiles: (files: FileList | File[]) => boolean
   removeFile: (id: string) => void
   clearFiles: () => void
   openFileDialog: () => void
@@ -60,63 +76,18 @@ type PromptInputContextValue = {
   setHasText: (value: boolean) => void
   textareaRef: React.RefObject<HTMLTextAreaElement | null>
   controlledText: React.RefObject<boolean>
+  /** The hints the text shows while it is empty, longest first. */
+  hints: React.RefObject<readonly string[]>
+  /** Lays the box out again for text the page set or a person typed. */
+  layOut: () => void
+  expanded: boolean
+  setExpanded: (expanded: boolean) => void
 }
 
 const PromptInputContext = React.createContext<PromptInputContextValue | null>(null)
 
 /** The composer's surface (the rounded InputGroup): the footprint of its toolbar's popups on a phone. */
 const PromptInputSurfaceContext = React.createContext<React.RefObject<HTMLDivElement | null> | null>(null)
-
-const PromptInputStackContext = React.createContext<{ collapsed: boolean; animate: boolean } | null>(null)
-
-/*
- * The collapse is a layout change, so it moves rather than jumps: the card's height runs from
- * where it is drawn to its new height, and the text body, laid out at its destination from the
- * first frame (nothing rewraps), is carried there from where it was drawn by `translate`. The card stands on
- * its bottom edge, so the toolbar row, the "+" and send stay put. Opening takes the theme pack's
- * layout lane (spatial.default in the stock theme), folding its exit lane (spatial.fast). Measured
- * as drawn, so turning back mid-flight retargets from the current frame. The first render, a
- * restored state (`animate` false) and reduced motion change at once. `data-moved` lets the
- * toolbar's extras fade back in (CSS) only after a change that moved.
- */
-function useCollapseMotion(
-  formRef: React.RefObject<HTMLFormElement | null>,
-  group: React.RefObject<HTMLDivElement | null>,
-  textRef: React.RefObject<HTMLTextAreaElement | null>,
-  collapsed: boolean,
-  animate: boolean
-) {
-  const running = React.useRef<Animation[]>([])
-  const painted = React.useRef(false)
-  React.useLayoutEffect(() => {
-    const form = formRef.current!
-    const box = group.current!
-    const text = textRef.current
-    const moves = painted.current && animate && text && box.getClientRects().length > 0 && !prefersReducedMotion(form)
-    painted.current = true
-    if (form.hasAttribute("data-collapsed") === collapsed) return
-    // The first line's origin inside its insets, from the card's bottom-left corner.
-    const origin = () => {
-      const b = box.getBoundingClientRect()
-      const r = text!.getBoundingClientRect()
-      const cs = getComputedStyle(text!)
-      return [b.height, r.left + parseFloat(cs.borderLeftWidth) + parseFloat(cs.paddingLeft) - b.left, r.top + parseFloat(cs.borderTopWidth) + parseFloat(cs.paddingTop) - b.bottom]
-    }
-    const before = moves ? origin() : []
-    for (const a of running.current) a.cancel()
-    form.toggleAttribute("data-collapsed", collapsed)
-    form.toggleAttribute("data-moved", !!moves)
-    if (!moves) return
-    const [h, x, y] = origin()
-    const timing = collapsed ? laneTiming(form, "exit", "spatial-fast") : laneTiming(form, "layout", "spatial-default")
-    const release = holdClip(box)
-    const grow = box.animate({ height: [`${before[0]}px`, `${h}px`] }, timing)
-    grow.onfinish = grow.oncancel = release
-    running.current = [grow, text!.animate({ translate: [`${before[1]! - x!}px ${before[2]! - y!}px`, "0px 0px"] }, timing)]
-    // `animate` is read when `collapsed` changes: it says how that change is drawn.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [collapsed, formRef, group, textRef])
-}
 
 /** The composer's state, for a part of your own: the staged files and the file dialog. */
 function usePromptInput() {
@@ -145,10 +116,9 @@ function matchesAccept(file: File, accept: string | undefined) {
 }
 
 /**
- * The composer: a form around an InputGroup. It owns the staged files (the file dialog, paste
- * and drop) and calls `onSubmit` with `{ text, files }` when Enter or the submit button sends.
- * An uncontrolled textarea and the files are cleared once `onSubmit` returns (or its promise
- * resolves); a controlled textarea is the caller's to clear.
+ * The composer: a form around an InputGroup. It owns the staged files and calls `onSubmit` with
+ * `{ text, files }`. An uncontrolled textarea and the files are cleared once `onSubmit` returns (or
+ * its promise resolves); a controlled textarea is the caller's to clear.
  */
 function PromptInput({
   className,
@@ -161,19 +131,33 @@ function PromptInput({
   defaultFiles,
   globalDrop = false,
   variant = "filled",
+  inline = false,
+  expanded: expandedProp,
+  defaultExpanded = false,
+  onExpandedChange,
+  onKeyDown,
   ref,
   ...props
 }: Omit<React.ComponentProps<"form">, "onSubmit"> & {
   /**
    * `filled` (the default): a soft filled field, its toolbar controls outlined pills. `raised`:
-   * a card lifted off the page (the card fill, Fluent shadow-4, shadow-8 while the text has
-   * focus, the soft edge), its toolbar controls quiet ghost buttons; the card of a
-   * `PromptInputStack`.
+   * a card lifted off the page, its toolbar controls ghost buttons.
    */
   variant?: "filled" | "raised"
   /**
-   * Stage files dropped anywhere on the page, not only on the composer (AI SDK Elements'
-   * prop). A drop that another drop zone already handled (`preventDefault`) is left alone.
+   * One low line while the text fits one. Text that no longer fits, a line break or anything in a
+   * `PromptInputHeader` gives the text the whole width and the controls a row under it.
+   */
+  inline?: boolean
+  /**
+   * The box fills its room for long writing: the column marked `data-prompt-input-room`, or most
+   * of the window without one. Escape and sending go back.
+   */
+  expanded?: boolean
+  defaultExpanded?: boolean
+  onExpandedChange?: (expanded: boolean) => void
+  /**
+   * Stage files dropped anywhere on the page, but not a drop another zone has handled.
    */
   globalDrop?: boolean
   /** Files staged when the composer mounts (a restored draft). */
@@ -218,6 +202,7 @@ function PromptInput({
     }
   }, [])
 
+  const accepts = React.useCallback((file: File) => matchesAccept(file, accept), [accept])
   const addFiles = React.useCallback(
     (incoming: FileList | File[]) => {
       const list = Array.from(incoming)
@@ -225,7 +210,7 @@ function PromptInput({
       const rejected: File[] = []
       const room = maxFiles === undefined ? Infinity : maxFiles - filesRef.current.length
       for (const file of list) {
-        if (!matchesAccept(file, accept) || accepted.length >= room || (!multiple && accepted.length > 0)) {
+        if (!accepts(file) || accepted.length >= room || (!multiple && accepted.length > 0)) {
           rejected.push(file)
           continue
         }
@@ -243,8 +228,9 @@ function PromptInput({
         })
       }
       if (rejected.length) onFilesRejected?.(rejected)
+      return accepted.length > 0
     },
-    [accept, maxFiles, multiple, onFilesRejected]
+    [accepts, maxFiles, multiple, onFilesRejected]
   )
 
   const removeFile = React.useCallback((id: string) => {
@@ -286,12 +272,24 @@ function PromptInput({
   const surfaceRef = React.useRef<HTMLDivElement>(null)
   const formRef = React.useRef<HTMLFormElement>(null)
   const composedFormRef = useComposedRefs(ref, formRef)
-  const stack = React.useContext(PromptInputStackContext)
-  // `data-collapsed` is set by the motion hook, not rendered: it measures the old layout first.
-  useCollapseMotion(formRef, surfaceRef, textareaRef, !!stack?.collapsed, stack?.animate !== false)
+  const hints = React.useRef<readonly string[]>([])
+  const [innerExpanded, setInnerExpanded] = React.useState(defaultExpanded)
+  const expanded = expandedProp ?? innerExpanded
+  const setExpanded = React.useCallback(
+    (next: boolean) => {
+      if (expandedProp === undefined) setInnerExpanded(next)
+      onExpandedChange?.(next)
+    },
+    [expandedProp, onExpandedChange]
+  )
+  // `data-inline` and `data-expanded` are set by the layout, not rendered: it reads where things
+  // are drawn first.
+  const layOut = usePromptInputLayout(formRef, surfaceRef, textareaRef, { inline, expanded, hints })
+  useReturnToText(formRef)
   const context = React.useMemo<PromptInputContextValue>(
     () => ({
       files,
+      accepts,
       addFiles,
       removeFile,
       clearFiles,
@@ -300,8 +298,12 @@ function PromptInput({
       setHasText,
       textareaRef,
       controlledText,
+      hints,
+      layOut,
+      expanded,
+      setExpanded,
     }),
-    [files, addFiles, removeFile, clearFiles, openFileDialog, hasText]
+    [files, accepts, addFiles, removeFile, clearFiles, openFileDialog, hasText, layOut, expanded, setExpanded]
   )
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -317,6 +319,7 @@ function PromptInput({
       setHasText(false)
     }
     clearFiles()
+    if (expanded) setExpanded(false)
   }
 
   function hasFiles(event: React.DragEvent) {
@@ -333,6 +336,14 @@ function PromptInput({
         data-dragging={dragging || undefined}
         className={cn("pk-prompt-input w-full min-w-0", className)}
         onSubmit={handleSubmit}
+        onKeyDown={(event) => {
+          onKeyDown?.(event)
+          // An open menu or list takes Escape first, and an Escape that ends a composition is its own.
+          if (event.key !== "Escape" || !expanded || event.defaultPrevented || event.nativeEvent.isComposing) return
+          event.preventDefault()
+          event.stopPropagation()
+          setExpanded(false)
+        }}
         onDragOver={(event) => {
           if (!hasFiles(event)) return
           event.preventDefault()
@@ -365,6 +376,7 @@ function PromptInput({
         />
         <InputGroup ref={surfaceRef} data-slot="prompt-input-group" className="pk-prompt-input-group">
           {children}
+          {inline && <span aria-hidden="true" className="pk-prompt-input-surface" />}
         </InputGroup>
       </form>
       </PromptInputSurfaceContext.Provider>
@@ -372,65 +384,90 @@ function PromptInput({
   )
 }
 
-/** Where the message goes over a raised card; `collapsed` rests it as one low bar. */
-function PromptInputStack({
-  collapsed = false,
-  animate = true,
-  className,
-  ...props
-}: React.ComponentProps<"div"> & {
-  collapsed?: boolean
-  animate?: boolean
-}) {
-  const value = React.useMemo(() => ({ collapsed, animate }), [collapsed, animate])
+/**
+ * The foot of a page that scrolls, with the composer on it; the page is read right down to the box.
+ * Mark the column that holds both `data-prompt-input-room`: an expanded box fills it.
+ */
+function PromptInputDock({ className, children, ...props }: React.ComponentProps<"div">) {
   return (
-    <PromptInputStackContext.Provider value={value}>
-      <div
-        data-slot="prompt-input-stack"
-        className={cn("pk-prompt-input-stack flex w-full min-w-0 flex-col", className)}
-        {...props}
-      />
-    </PromptInputStackContext.Provider>
-  )
-}
-
-/** The line over the card: plain spans are facts, controls float as capsules; folds while collapsed. */
-function PromptInputPills({ className, ref, children, ...props }: React.ComponentProps<"div">) {
-  const stack = React.useContext(PromptInputStackContext)
-  const presenceRef = React.useRef<HTMLDivElement>(null)
-  const mounted = usePresence(presenceRef, !stack?.collapsed, {
-    height: true,
-    // A restored state, and reduced motion, change at once: the line folds with the card.
-    instant: stack?.animate === false || !!getReducedMotionQuery()?.matches,
-  })
-  const fadeRef = useScrollFade<HTMLDivElement>("x")
-  const composedRef = useComposedRefs(ref, fadeRef)
-  if (!mounted) return null
-  return (
-    <div ref={presenceRef} data-slot="prompt-input-pills-frame" className="pk-prompt-input-pills-frame min-w-0 pb-1">
-      <div
-        ref={composedRef}
-        data-slot="prompt-input-pills"
-        className={cn(
-          "pk-prompt-input-pills -mx-1 flex min-w-0 items-center gap-1.5 overflow-x-auto p-1 scrollbar-none scroll-fade-x",
-          className
-        )}
-        {...props}
-      >
-        {children}
-      </div>
+    <div data-slot="prompt-input-dock" className={cn("pk-prompt-input-dock flex shrink-0", className)} {...props}>
+      <div className="min-w-0 flex-1">{children}</div>
+      {/* As wide as the scrollbar the scroller above reserves. Reserving it on the dock itself would
+          take an overflow, which cuts the box's top edge while it travels. */}
+      <span aria-hidden="true" className="h-0 overflow-y-auto scrollbar-thin scrollbar-gutter-stable" />
     </div>
   )
 }
 
-/** Toolbar controls that fold away while collapsed. */
-function PromptInputExtras({ className, ...props }: React.ComponentProps<"div">) {
+/**
+ * The quiet row under the box: where the message goes and what answers it, `ms-auto` on the first of
+ * the row's far end. As it narrows, words marked `data-leave="1"`, `"2"`, … go one after another,
+ * an item marked `data-shorten` may be cut from its step on, and `data-come` shows from its step on.
+ */
+function PromptInputDetails({ className, ref, ...props }: React.ComponentProps<"div">) {
+  const localRef = React.useRef<HTMLDivElement>(null)
+  const composedRef = useComposedRefs(ref, localRef)
+  useDetailsFit(localRef)
+  useReturnToText(localRef)
   return (
     <div
-      data-slot="prompt-input-extras"
-      className={cn("pk-prompt-input-extras flex min-w-0 items-center gap-2", className)}
+      ref={composedRef}
+      data-slot="prompt-input-details"
+      className={cn("pk-prompt-input-details flex w-full min-w-0 items-center", className)}
       {...props}
     />
+  )
+}
+
+/** The tooltip of an item in the row: under it, or above it where there is no room. */
+function PromptInputDetailsHint({ className, ...props }: React.ComponentProps<typeof TooltipContent>) {
+  return (
+    <TooltipContent
+      side="bottom"
+      // Under the item it uses the item's own padding; above it, it stands clear of the words.
+      sideOffset={({ side }) => (side === "bottom" ? -5 : 0)}
+      collisionPadding={0}
+      // Never beside the item: a name as wide as the window would then lie over the row.
+      collisionAvoidance={{ side: "flip", fallbackAxisSide: "none" }}
+      className={cn("max-w-(--available-width) py-0.5 [&>.pk-tooltip-arrow]:hidden", className)}
+      {...props}
+    />
+  )
+}
+
+/** Makes the box fill its room for long writing, and puts it back. The caret stays in the text. */
+function PromptInputExpand({
+  variant = "ghost",
+  size = "icon-sm",
+  className,
+  onClick,
+  onMouseDown,
+  children,
+  ...props
+}: React.ComponentProps<typeof InputGroupButton>) {
+  const t = useKitStrings()
+  const { expanded, setExpanded, textareaRef } = usePromptInput()
+  return (
+    <InputGroupButton
+      data-slot="prompt-input-expand"
+      variant={variant}
+      size={size}
+      aria-label={expanded ? t.collapseInput : t.expandInput}
+      className={cn("pk-prompt-input-expand shrink-0", className)}
+      onMouseDown={(event) => {
+        onMouseDown?.(event)
+        event.preventDefault()
+      }}
+      onClick={(event) => {
+        onClick?.(event)
+        if (event.defaultPrevented) return
+        setExpanded(!expanded)
+        textareaRef.current?.focus()
+      }}
+      {...props}
+    >
+      {children ?? (expanded ? <Minimize2Icon /> : <Maximize2Icon />)}
+    </InputGroupButton>
   )
 }
 
@@ -449,21 +486,21 @@ function PromptInputHeader({
   )
 }
 
-/**
- * A plain wrapper for the text body, as in AI SDK Elements. It takes no box (`display:
- * contents`), so the textarea inside lays out as a direct part of the composer.
- */
-function PromptInputBody({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="prompt-input-body" className={cn("pk-prompt-input-body contents", className)} {...props} />
+/** The wrapper for the text. A raised box clips by it while it grows. */
+function PromptInputBody({ className, children, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div data-slot="prompt-input-body" className={cn("pk-prompt-input-body", className)} {...props}>
+      <div>{children}</div>
+    </div>
+  )
 }
 
 const supportsFieldSizing =
   typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports("field-sizing", "content")
 
 /**
- * The text body. It grows with what is typed up to about six lines, then scrolls. Enter sends,
- * Shift+Enter adds a line, and Enter that confirms an IME composition (Chinese, Japanese) does
- * neither.
+ * The text body. It grows up to about six lines, then scrolls. Enter sends, Shift+Enter adds a line,
+ * and Enter that confirms an IME composition does neither.
  */
 function PromptInputTextarea({
   className,
@@ -471,13 +508,18 @@ function PromptInputTextarea({
   onKeyDown,
   onPaste,
   name = "message",
+  hints,
   ref,
   ...props
-}: React.ComponentProps<typeof InputGroupTextarea>) {
+}: React.ComponentProps<typeof InputGroupTextarea> & {
+  /** Placeholders, longest first: the first that fits its line whole is shown, or none. */
+  hints?: readonly string[]
+}) {
   const t = useKitStrings()
   const context = usePromptInput()
-  const { setHasText, textareaRef, controlledText, addFiles } = context
+  const { setHasText, textareaRef, controlledText, accepts, addFiles, layOut } = context
   controlledText.current = props.value !== undefined
+  context.hints.current = hints ?? []
   const localRef = React.useRef<HTMLTextAreaElement | null>(null)
   const composedRef = useComposedRefs(ref, localRef, textareaRef)
 
@@ -501,21 +543,27 @@ function PromptInputTextarea({
       name={name}
       data-slot="prompt-input-textarea"
       aria-label={props["aria-labelledby"] || props.id ? undefined : t.message}
+      placeholder={hints?.[0]}
       rows={1}
-      className={cn("pk-prompt-input-textarea field-sizing-content", className)}
+      // Its own height counts: as a growing flex item (the group's own textarea) one set on it, or
+      // a caller's cap on a long draft, would be ignored.
+      className={cn("pk-prompt-input-textarea field-sizing-content flex-none", className)}
       onChange={(event) => {
         onChange?.(event)
-        if (props.value === undefined) setHasText(event.currentTarget.value.trim().length > 0)
+        if (props.value === undefined) {
+          setHasText(event.currentTarget.value.trim().length > 0)
+          layOut()
+        }
         resize()
       }}
       onPaste={(event) => {
         onPaste?.(event)
         if (event.defaultPrevented) return
+        // Files this composer takes stand for the paste. Beside text, ones it does not take are
+        // no loss and no matter to report: cells copied in a spreadsheet bring their picture along.
         const pasted = Array.from(event.clipboardData.files)
-        if (pasted.length) {
-          event.preventDefault()
-          addFiles(pasted)
-        }
+        if (!pasted.some(accepts) && event.clipboardData.getData("text/plain")) return
+        if (pasted.length && addFiles(pasted)) event.preventDefault()
       }}
       onKeyDown={(event) => {
         onKeyDown?.(event)
@@ -536,9 +584,7 @@ function PromptInputTextarea({
 
 /**
  * The toolbar under the text: tools at the start, the submit button at the end. On a phone (below
- * `sm`) every popup its controls open (the + menu, a select, the model picker, the context card, a
- * popover of your own) takes the composer's footprint: above it, as wide as it, on its edges
- * (PopupAnchorProvider).
+ * `sm`) every popup its controls open stands above the composer and is as wide (PopupAnchorProvider).
  */
 function PromptInputFooter({
   className,
@@ -560,8 +606,7 @@ function PromptInputFooter({
 }
 
 /**
- * The footer's leading cluster. On a narrow composer it scrolls sideways, so the controls after
- * it (model, submit) always stay on screen.
+ * The footer's leading cluster. On a narrow composer it scrolls sideways.
  */
 function PromptInputTools({ className, ...props }: React.ComponentProps<"div">) {
   return (
@@ -596,9 +641,8 @@ function PromptInputButton({
 }
 
 /**
- * The send button. It sends while `status` is `ready` or `error`, and is greyed while there is
- * nothing to send. While `submitted` or `streaming` with an `onStop`, it is the stop button and
- * is never disabled: a run can always be stopped.
+ * The send button. It sends while `status` is `ready` or `error`, greyed while there is nothing to
+ * send. While `submitted` or `streaming` with an `onStop`, it is the stop button, never disabled.
  */
 function PromptInputSubmit({
   status = "ready",
@@ -649,7 +693,7 @@ function PromptInputSubmit({
         onClick?.(event)
         if (stops && !event.defaultPrevented) onStop?.()
       }}
-      className={cn("pk-prompt-input-submit shrink-0", className)}
+      className={cn("pk-prompt-input-submit shrink-0 disabled:opacity-100", className)}
     >
       {children ?? icon}
     </InputGroupButton>
@@ -677,7 +721,8 @@ function PromptInputAttachments({
     <AttachmentGroup
       ref={presenceRef}
       data-slot="prompt-input-attachments"
-      className={cn("pk-prompt-input-attachments w-full", className)}
+      showNewest
+      className={cn("pk-prompt-input-attachments -mt-1 w-full", className)}
       {...props}
     >
       {files.map((file) => (
@@ -695,7 +740,7 @@ function formatBytes(bytes: number) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
-/** One staged file: an image thumbnail or a file icon, its name and size, and a remove button. */
+/** One staged file: a thumbnail or a file icon, its name and size, and a remove button. */
 function PromptInputAttachment({
   data,
   className,
@@ -791,36 +836,21 @@ function PromptInputActionAddAttachments({
   )
 }
 
-/** A select in the toolbar (a mode, a model). The kit's Select, with a quiet toolbar trigger. */
+/** A select in the toolbar (a mode, a model). */
 const PromptInputSelect: typeof Select = Select
 
 function PromptInputSelectTrigger({
   size = "sm",
   className,
-  children,
-  ref,
   ...props
 }: React.ComponentProps<typeof SelectTrigger>) {
-  const localRef = React.useRef<HTMLButtonElement>(null)
-  const composedRef = useComposedRefs(localRef, ref)
-  React.useLayoutEffect(() => {
-    const el = localRef.current
-    if (!el) return
-    el.toggleAttribute(
-      "data-has-icon-value",
-      el.querySelector(':scope > svg + [data-slot="prompt-input-select-value"]') !== null,
-    )
-  }, [children])
   return (
     <SelectTrigger
-      ref={composedRef}
       data-slot="prompt-input-select-trigger"
       size={size}
       className={cn("pk-prompt-input-select-trigger shrink-0", className)}
       {...props}
-    >
-      {children}
-    </SelectTrigger>
+    />
   )
 }
 
@@ -839,11 +869,9 @@ function PromptInputSelectValue(props: React.ComponentProps<typeof SelectValue>)
 type PromptInputSpeechStatus = "idle" | "recording" | "waiting"
 
 /**
- * The dictation button, one square that keeps its place for a whole dictation: the microphone
- * at rest, a check while it records (a press finishes), a spinner while the microphone opens or
- * the recording is transcribed. Waiting keeps focus but takes no press. AI SDK Elements' button
- * runs the browser's speech recognition itself; this one only shows `status`, so the recording
- * and the transcription stay the app's.
+ * The dictation button: the microphone at rest, a check while it records (a press finishes), a
+ * spinner while the microphone opens or the recording is transcribed, when it takes no press. It only
+ * shows `status`: the recording and the transcription are the app's.
  */
 function PromptInputSpeechButton({
   status = "idle",
@@ -891,10 +919,8 @@ function PromptInputSpeechButton({
 }
 
 /**
- * The recording readout: the elapsed time, then one bar per recent level (0–100). It is a
- * `meter` whose value text says what the bars show; under reduced motion the words replace the
- * bars. Without `available` (no level can be read) it says it is recording instead of drawing a
- * flat meter that would read as a dead microphone.
+ * The recording readout: the elapsed time, then one bar per recent level (0–100). Under reduced
+ * motion, and without `available` (no level can be read), words stand in place of the bars.
  */
 function PromptInputMicrophoneMeter({
   levels,
@@ -950,9 +976,10 @@ function PromptInputMicrophoneMeter({
 
 export {
   PromptInput,
-  PromptInputStack,
-  PromptInputPills,
-  PromptInputExtras,
+  PromptInputDock,
+  PromptInputDetails,
+  PromptInputDetailsHint,
+  PromptInputExpand,
   PromptInputHeader,
   PromptInputBody,
   PromptInputTextarea,

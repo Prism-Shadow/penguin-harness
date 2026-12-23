@@ -2,7 +2,6 @@
 
 import * as React from "react"
 import { BoxIcon, ChevronDownIcon } from "lucide-react"
-import { hasChildElement, useAncestorFlag } from "../lib/dom-flag"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -71,8 +70,7 @@ function useModelSelectorState({
 
 /**
  * The model picker: a trigger that shows the chosen model, and a searchable list of models
- * grouped by provider. Popover + Command underneath (AI SDK Elements uses a Dialog: a picker
- * beside the composer keeps the conversation in view); the value is the chosen item's `value`.
+ * grouped by provider. Popover + Command underneath; the value is the chosen item's `value`.
  * For a picker with no trigger, opened from a shortcut, use `ModelSelectorDialog`.
  */
 function ModelSelector({
@@ -160,13 +158,11 @@ function ModelSelectorTrigger({
 }: React.ComponentProps<typeof PopoverTrigger> &
   Pick<React.ComponentProps<typeof Button>, "variant" | "size">) {
   const t = useKitStrings()
-  const hasLogo = hasChildElement(children, (el) => el.type === ModelSelectorLogo, true)
   return (
     <PopoverTrigger
       data-slot="model-selector-trigger"
       data-variant={variant}
       data-size={size}
-      data-has-logo={hasLogo ? "" : undefined}
       render={<Button variant={variant} size={size} />}
       className={cn("pk-model-selector-trigger min-w-0", className)}
       {...props}
@@ -180,7 +176,7 @@ function ModelSelectorTrigger({
 
 /**
  * The popup: a Command with the search box and the list. `title` is its accessible name
- * ("Choose a model" by default), as AI SDK Elements' sr-only dialog title.
+ * ("Choose a model" by default).
  */
 function ModelSelectorContent({
   className,
@@ -297,15 +293,10 @@ function ModelSelectorLogo({
   src,
   className,
   children,
-  ref,
   ...props
 }: React.ComponentProps<"span"> & { provider: string; src?: string }) {
-  const localRef = React.useRef<HTMLSpanElement>(null)
-  const composedRef = useComposedRefs(localRef, ref)
-  useAncestorFlag(localRef, '[data-slot="model-selector-trigger"]', "data-has-logo")
   return (
     <span
-      ref={composedRef}
       data-slot="model-selector-logo"
       data-provider={provider}
       aria-hidden="true"
@@ -357,7 +348,7 @@ function ModelSelectorName({
       data-wrap={wrap ? "" : undefined}
       className={cn(
         "pk-model-selector-name min-w-0 truncate text-left",
-        wrap ? "shrink-[0.01]" : "flex-auto",
+        wrap ? "shrink" : "flex-auto",
         className
       )}
       {...props}

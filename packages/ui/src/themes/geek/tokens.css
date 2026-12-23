@@ -225,9 +225,10 @@
   /* Shell: full bleed, one hairline between the columns, no inset, no corner, no shadow. With no
      shadows, the planes are told apart by tone alone: the chrome (title bar and sidebar) a step
      under the page. Dark sets its own field. */
-  --ui-shell-field: #eceaea;
+  --ui-shell-field: #e0dddd;
   --ui-shell-nav-bg: transparent;
   --ui-shell-nav-vibrant: none;
+  --ui-shell-fg-muted-vibrant: var(--ui-fg-muted);
   --ui-shell-main-bg: var(--ui-canvas);
   --ui-shell-line: var(--ui-line);
   --ui-shell-gap: 0px;
@@ -404,7 +405,7 @@
   --ui-icon-tint-pink: #b0177e;
   --ui-icon-tint-red: #c8123f;
   --ui-icon-tint-orange: #d24b1f;
-  --ui-icon-tint-amber: #a87d00;
+  --ui-icon-tint-amber: #9d7500;
   --ui-icon-tint-green: #1f7a1f;
   --ui-icon-tint-teal: #0e7490;
   --ui-icon-tint-slate: #5c6470;

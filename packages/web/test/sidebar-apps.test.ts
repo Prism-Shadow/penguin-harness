@@ -17,7 +17,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { UiPrefs, WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import * as api from "../src/api/endpoints";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
-import { WorkspaceWindows, pageAction } from "./helpers/workspace-windows";
+import { WorkspaceWindows, entryWords, pageAction } from "./helpers/workspace-windows";
 import { detachDockPage, isTabShown } from "@prismshadow/penguin-library-session/web";
 import { useAppDockDrop } from "@prismshadow/penguin-library-workspace/web/page-workspace/app-dock-drop";
 import { PAGE_DRAG_TYPE } from "../src/lib/page-layout";
@@ -262,9 +262,14 @@ const closeOf = (appKey: string) =>
     .closest("li")!
     .querySelector<HTMLButtonElement>(`button[aria-label="${en.common.close}"]`)!;
 const menuLabels = () =>
-  [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')].map((item) =>
-    item.textContent?.trim(),
-  );
+  [...document.querySelectorAll('[role="menu"] [role^="menuitem"]')].map(entryWords);
+/** Everything a running app's menu holds. */
+const APP_MENU = [
+  en.pageWorkspace.separateTab,
+  en.sidebarApps.fullScreen,
+  en.sidebarApps.reload,
+  en.common.close,
+];
 const windowOf = (title: string) =>
   document.querySelector<HTMLElement>(`section[aria-label="${title}"]`);
 const frameOf = (title: string) => windowOf(title)?.querySelector("iframe") ?? null;
@@ -335,7 +340,7 @@ it("marks an app's row with its App Center tile and drawing: the default app ico
   const tile = tileIcon()!;
   await launch(key("board"));
   await until(() => row(key("board")) !== null);
-  const mark = row(key("board"))!.querySelector<HTMLElement>('.pk-app-icon')!;
+  const mark = row(key("board"))!.querySelector<HTMLElement>(".pk-app-icon")!;
   const art = (el: Element) => el.querySelector("img")?.getAttribute("src") ?? "";
 
   // A third party's app with no icon of its own wears the default app icon, never a letter: the
@@ -391,8 +396,8 @@ it("shows no hover hint over a title already on screen: an app's row, its tile, 
   // The accessible name still says what the title leaves out.
   expect(row(key("board"))!.getAttribute("aria-label")).toBe(running("Board"));
   expect(await hint(closeOf(key("board")))).toBe(en.common.close);
-  expect(await hint(document.querySelector(`button[aria-label="${en.sidebarApps.search}"]`)!)).toBe(
-    en.sidebarApps.search,
+  expect(await hint(document.querySelector(`button[aria-label="${en.sidebarApps.sort}"]`)!)).toBe(
+    en.sidebarApps.sort,
   );
 
   // Back on the grid, the running app's tile has no hint either.
@@ -470,11 +475,11 @@ it("keeps the open app when changing Agents and leaves the next Agent's unopened
   await until(() => rows().includes(running("Board", "Helper")));
   expect(rows()).toEqual([running("Board", "Helper")]);
   await openMenu(key("board"));
-  // Out of sight, the row's menu still holds full screen and reload; the row brings it back.
-  expect(menuLabels()).toEqual([en.sidebarApps.fullScreen, en.sidebarApps.reload]);
+  // Out of sight, the row's menu still holds all of it; the row brings the app back.
+  expect(menuLabels()).toEqual(APP_MENU);
 });
 
-it("offers full screen and reload alone in the row's menu and on a right-click, and closes from its ×", async () => {
+it("offers the same entries in the row's menu and on a right-click, and closes from its ×", async () => {
   const { router } = await open([workbench("board")]);
   await launch(key("board"));
   await until(() => frameOf("Board") !== null);
@@ -486,16 +491,15 @@ it("offers full screen and reload alone in the row's menu and on a right-click, 
     en.common.close,
   ]);
   // A tab has nothing to minimize: leaving its window for another page keeps the app running.
-  const expected = [en.sidebarApps.fullScreen, en.sidebarApps.reload];
   await openMenu(key("board"));
-  expect(menuLabels()).toEqual(expected);
+  expect(menuLabels()).toEqual(APP_MENU);
   await pressEscape();
   await run(() =>
     row(key("board"))!.dispatchEvent(
       new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }),
     ),
   );
-  expect(menuLabels()).toEqual(expected);
+  expect(menuLabels()).toEqual(APP_MENU);
   await pressEscape();
 
   await click(controls[1]!);
@@ -627,14 +631,13 @@ it("draws each row's icon as the App Center does: a declared Lucide icon, a nati
   ]);
   await launch(key("board"));
   await until(() => frameOf("Board") !== null);
-  const glyph = (appKey: string) =>
-    row(appKey)?.querySelector('.pk-app-icon svg') ?? null;
+  const glyph = (appKey: string) => row(appKey)?.querySelector(".pk-app-icon svg") ?? null;
   await until(() => glyph(key("board")) !== null);
   expect(glyph(key("board"))!.classList.contains("lucide-square-kanban")).toBe(true);
   await run(() => router.navigate("/usage"));
-  expect(
-    row("system_agent/usage")!.querySelector('.pk-app-icon img')!.getAttribute("src"),
-  ).toMatch(/\/usage\.\w+\.flat\.svg/);
+  expect(row("system_agent/usage")!.querySelector(".pk-app-icon img")!.getAttribute("src")).toMatch(
+    /\/usage\.\w+\.flat\.svg/,
+  );
 });
 
 it("limits native Apps rows to the viewer's released pages even on direct navigation", async () => {

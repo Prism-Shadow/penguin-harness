@@ -123,6 +123,8 @@ export interface ModelPickerOptions {
   defaultModel?: ModelRefDto;
   /** Opens the Models page from the no-key state; defaults to navigating to `/models`. */
   onOpenModels?: () => void;
+  /** Why no other model can be chosen now: said over the list, whose models are then off. */
+  held?: string;
 }
 
 /**
@@ -260,6 +262,7 @@ export function ModelPickerBody({
   onClear,
   clearLabel,
   onOpenModels,
+  held,
   onClose,
 }: Omit<ModelPickerOptions, "projectId" | "purpose" | "models"> & {
   picker: ModelPicker;
@@ -339,8 +342,13 @@ export function ModelPickerBody({
           picker.setQuery("");
         }}
       />
+      {held !== undefined && (
+        <p className="px-3 pt-2 text-sm text-pretty text-muted-foreground">{held}</p>
+      )}
       <ModelSelectorList ref={listRef}>
-        <ModelSelectorEmpty>{searching ? S.models.noSearchResults : S.models.empty}</ModelSelectorEmpty>
+        <ModelSelectorEmpty>
+          {searching ? S.models.noSearchResults : S.models.empty}
+        </ModelSelectorEmpty>
         {shown.map((group, index) => (
           <ModelSelectorGroup
             key={group.id}
@@ -363,6 +371,7 @@ export function ModelPickerBody({
                 model={m}
                 group={group}
                 current={sameModelRef(m, value)}
+                disabled={held !== undefined}
                 tags={pickerRowTags(m, defaultModel, now)}
               />
             ))}
@@ -401,15 +410,17 @@ function ModelRow({
   model,
   group,
   current,
+  disabled,
   tags,
 }: {
   model: ModelInfo;
   group: PickerGroup<ModelInfo>;
   current: boolean;
+  disabled: boolean;
   tags: ModelTag[];
 }) {
   return (
-    <ModelSelectorItem value={modelKey(model)} data-checked={current}>
+    <ModelSelectorItem value={modelKey(model)} data-checked={current} disabled={disabled}>
       <ProviderMark id={group.id} label={group.provider.label} />
       {/* One line per model: the name stays whole (it wraps only when wider than the row by
           itself: two models that share a prefix must stay apart), the upstream id after it takes

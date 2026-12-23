@@ -6,6 +6,7 @@ import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
 import { hasChildElement, incrementFlag, useAncestorFlag } from "../lib/dom-flag"
+import { useResizeHandle } from "../lib/resize-handle"
 import { useScrollFade } from "../lib/scroll"
 import { truncateText, useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -48,6 +49,10 @@ type SidebarContextProps = {
 }
 
 const SidebarContext = React.createContext<SidebarContextProps | null>(null)
+
+/** Whether the sidebar is collapsed on screen, for what asks at an event: it stays the same object,
+ * so reading it renders nothing as the sidebar collapses. */
+const SidebarCollapsedRef = React.createContext<React.RefObject<boolean>>({ current: false })
 
 /**
  * The mobile sheet is portaled out of the provider's element, so it cannot inherit a
@@ -177,6 +182,11 @@ function SidebarProvider({
     [state, open, setOpen, isMobile, openMobile, setOpenMobile, toggleSidebar]
   )
 
+  const collapsedRef = React.useRef(false)
+  React.useLayoutEffect(() => {
+    collapsedRef.current = !open && !isMobile
+  }, [open, isMobile])
+
   const mobileWidth = (style as Record<string, unknown> | undefined)?.[
     "--sidebar-width-mobile"
   ]
@@ -189,6 +199,7 @@ function SidebarProvider({
 
   return (
     <SidebarContext.Provider value={contextValue}>
+      <SidebarCollapsedRef.Provider value={collapsedRef}>
       <SidebarMobileWidthContext.Provider
         value={mobileWidth == null ? undefined : String(mobileWidth)}
       >
@@ -211,6 +222,7 @@ function SidebarProvider({
           {children}
         </div>
       </SidebarMobileWidthContext.Provider>
+      </SidebarCollapsedRef.Provider>
     </SidebarContext.Provider>
   )
 }
@@ -220,21 +232,29 @@ function Sidebar(
     side?: "left" | "right"
     variant?: "sidebar" | "floating" | "inset"
     collapsible?: "offcanvas" | "icon" | "none"
+    /**
+     * `expanded` keeps the expanded layout while collapsed: the app draws the collapsed sidebar over
+     * it from `useSidebar`, and collapsing restyles nothing inside.
+     */
+    layout?: "state" | "expanded"
   },
 ) {
   const {
     side = "left",
     variant = "sidebar",
     collapsible = "offcanvas",
+    layout = "state",
     className,
     children,
     dir,
     ...props
   } = allProps
   const t = useKitStrings()
-  const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+  const { isMobile, state: actual, openMobile, setOpenMobile } = useSidebar()
+  const state = layout === "expanded" ? "expanded" : actual
   const mobileWidth = React.useContext(SidebarMobileWidthContext)
   const sidebarRef = React.useRef<HTMLDivElement>(null)
+  const sheetRef = React.useRef<HTMLDivElement>(null)
   useAncestorFlag(sidebarRef, '[data-slot="sidebar-wrapper"]', "data-has-inset", variant === "inset")
 
   if (collapsible === "none") {
@@ -269,6 +289,10 @@ function Sidebar(
             } as React.CSSProperties
           }
           side={side}
+          ref={sheetRef}
+          // The sheet itself, not its first row: a row's tooltip opens with the keyboard's focus,
+          // and would cover the rows beside it before anyone asked.
+          initialFocus={sheetRef}
         >
           <SheetHeader className="sr-only">
             <SheetTitle>{t.sidebar}</SheetTitle>
@@ -321,15 +345,7 @@ function Sidebar(
         <div
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
-          className={cn(
-            "pk-sidebar-inner flex size-full flex-col",
-            // While expanded (and while expanding), the header, content and footer keep the
-            // expanded width and the growing container reveals them, so labels do not
-            // re-truncate frame by frame as the width animates.
-            variant === "floating" || variant === "inset"
-              ? "group-data-[state=expanded]:*:not-data-[sidebar=rail]:min-w-[calc(var(--sidebar-width)-(--spacing(4)))]"
-              : "group-data-[state=expanded]:*:not-data-[sidebar=rail]:min-w-[calc(var(--sidebar-width)-1px)]"
-          )}
+          className="pk-sidebar-inner flex size-full flex-col"
         >
           {children}
         </div>
@@ -462,7 +478,7 @@ function SidebarSeparator({
     <Separator
       data-slot="sidebar-separator"
       data-sidebar="separator"
-      className={cn("pk-sidebar-separator data-horizontal:w-auto", className)}
+      className={cn("pk-sidebar-separator bg-sidebar-border data-horizontal:w-auto", className)}
       {...props}
     />
   )
@@ -577,26 +593,25 @@ function SidebarGroupContent({
 
 /**
  * `indicator`: the current item's fill is one pill that slides between rows, as Segmented's chip
- * does: `true` for a settings list's `variant="filled"` rows, `"soft"` for the default rows' soft
- * fill. It stands on a row's own button, never on a sub-item under it. `compact`: the rows of a
+ * does. It stands on a row's own button, never on a sub-item under it. `compact`: the rows of a
  * dense list (`SidebarMenuButton size="compact"`) stand half a unit apart.
  */
 function SidebarMenu({
   indicator,
   compact,
   ...props
-}: React.ComponentProps<"ul"> & { indicator?: boolean | "soft"; compact?: boolean }) {
+}: React.ComponentProps<"ul"> & { indicator?: boolean; compact?: boolean }) {
   const list = { ...props, "data-compact": compact || undefined }
-  return indicator ? <SidebarIndicatorMenu soft={indicator === "soft"} {...list} /> : <SidebarMenuList {...list} />
+  return indicator ? <SidebarIndicatorMenu {...list} /> : <SidebarMenuList {...list} />
 }
 
-function SidebarIndicatorMenu({ className, ref, children, soft, ...props }: React.ComponentProps<"ul"> & { soft: boolean }) {
+function SidebarIndicatorMenu({ className, ref, children, ...props }: React.ComponentProps<"ul">) {
   const root = React.useRef<HTMLUListElement>(null)
   const fill = React.useRef<HTMLLIElement>(null)
   useIndicator(root, fill, ":scope>li>[data-active]", true)
   return (
     <SidebarMenuList ref={useComposedRefs(ref, root)} className={cn("relative isolate", className)} {...props}>
-      <li ref={fill} role="none" aria-hidden data-soft={soft || undefined} className="pk-sidebar-menu-indicator" />
+      <li ref={fill} role="none" aria-hidden className="pk-sidebar-menu-indicator" />
       {children}
     </SidebarMenuList>
   )
@@ -654,6 +669,13 @@ const sidebarMenuButtonVariants = cva(
   }
 )
 
+/** A menu button's tooltip, which shows only while the sidebar is collapsed to icons unless its
+ * caller says otherwise. It reads the state apart from the button, which then stands through a fold. */
+function SidebarMenuTooltip(props: React.ComponentProps<typeof TooltipContent>) {
+  const { isMobile, state } = useSidebar()
+  return <TooltipContent side="right" align="center" hidden={state !== "collapsed" || isMobile} {...props} />
+}
+
 function SidebarMenuButton(
   allProps: useRender.ComponentProps<"button"> &
     React.ComponentProps<"button"> & {
@@ -662,14 +684,16 @@ function SidebarMenuButton(
     } & VariantProps<typeof sidebarMenuButtonVariants>,
 ) {
   let { render, isActive = false, variant = "default", size = "default", tooltip, className, ...props } = allProps
-  const { isMobile, state } = useSidebar()
   // The label span truncates (shadcn's [&>span:last-child]:truncate); while cut, the button
-  // carries the full label as a title. Collapsed to icons with a tooltip, the tooltip already
-  // carries the label, so a native title would only show a second one.
+  // carries the full label as a title. Collapsed to icons its tooltip carries the label, and a
+  // native title would only show a second one: asked as the pointer arrives, so that collapsing
+  // the sidebar renders no row.
+  const collapsed = React.useContext(SidebarCollapsedRef)
+  const titled = React.useCallback(() => !collapsed.current, [collapsed])
   const titleRef = useOverflowTitle<HTMLButtonElement>({
     deep: true,
     title: props.title,
-    enabled: !(tooltip && state === "collapsed" && !isMobile),
+    enabled: tooltip ? titled : true,
   })
   const comp = useRender({
     defaultTagName: "button",
@@ -702,12 +726,7 @@ function SidebarMenuButton(
   return (
     <Tooltip>
       {comp}
-      <TooltipContent
-        side="right"
-        align="center"
-        hidden={state !== "collapsed" || isMobile}
-        {...tooltip}
-      />
+      <SidebarMenuTooltip {...tooltip} />
     </Tooltip>
   )
 }
@@ -730,7 +749,7 @@ function SidebarMenuAction(
         className: cn(
           "pk-sidebar-menu-action flex items-center justify-center outline-hidden transition-transform sidebar-icon:hidden after:absolute after:-inset-2 md:after:hidden [&>svg]:shrink-0",
           showOnHover &&
-            "group-focus-within/menu-item:opacity-100 group-hover/menu-item:opacity-100 peer-data-active/menu-button:text-sidebar-accent-foreground aria-expanded:opacity-100 md:opacity-0",
+            "group-has-[:focus-visible]/menu-item:opacity-100 group-hover/menu-item:opacity-100 peer-data-active/menu-button:text-sidebar-accent-foreground aria-expanded:opacity-100 md:opacity-0",
           className
         ),
       },
@@ -925,10 +944,10 @@ function SidebarMenuSubButton({
 /**
  * Lets the reader size the open sidebar by dragging its end edge (or with the arrow keys while it
  * has focus; Home and End go to the bounds, a double click back to the width it started with).
- * Put it inside `Sidebar`, in place of `SidebarRail`. It writes `--sidebar-width` on the provider
- * while it moves, so nothing re-renders per frame, and reports the width in px: `onValueChange`
- * on every move, `onValueCommitted` once per gesture, which is when to store it. Hand the stored
- * width back through the provider's `style={{ "--sidebar-width": "280px" }}`.
+ * Put it inside `Sidebar`, in place of `SidebarRail`. While it moves, `--sidebar-width` is on the
+ * sidebar and on what says `data-beside-sidebar`, so nothing renders; let go, it is on the provider.
+ * `onValueChange` reports the width in px on every move, `onValueCommitted` once per gesture: store
+ * it then, and hand it back in the provider's `style={{ "--sidebar-width": "280px" }}`.
  * It is hidden while the sidebar is collapsed and on phones, where the sidebar is a sheet.
  */
 function SidebarResizeHandle({
@@ -968,37 +987,19 @@ function SidebarResizeHandle({
   const { isMobile, state } = useSidebar()
   const ref = React.useRef<HTMLDivElement>(null)
   const initial = React.useRef<number | null>(null)
-  const [width, setWidth] = React.useState<number | null>(null)
-
-  const parts = () => {
-    const handle = ref.current
-    const wrapper = handle?.closest<HTMLElement>('[data-slot="sidebar-wrapper"]') ?? null
-    const container = handle?.closest<HTMLElement>('[data-slot="sidebar-container"]') ?? null
-    const side = container?.getAttribute("data-side") === "right" ? "right" : "left"
-    return { wrapper, container, side }
-  }
-  const bound = (px: number) =>
-    Math.round(Math.min(Math.min(max, window.innerWidth * 0.6), Math.max(min, px)))
-  const apply = (px: number) => {
-    const { wrapper } = parts()
-    if (!wrapper) return px
-    wrapper.style.setProperty("--sidebar-width", `${px}px`)
-    setWidth(px)
-    onValueChange?.(px)
-    return px
-  }
-  const current = () => width ?? initial.current ?? min
-  const ensureInitial = () => {
-    if (initial.current !== null) return initial.current
-    const measured = parts().container?.getBoundingClientRect().width
-    if (measured) {
-      const rounded = Math.round(measured)
-      initial.current = rounded
-      setWidth((prev) => prev ?? rounded)
-      return rounded
-    }
-    return null
-  }
+  const { size: width, apply, drag } = useResizeHandle({
+    ref,
+    shown: !isMobile && state === "expanded",
+    root: '[data-slot="sidebar-wrapper"]',
+    // And what an app stands beside the sidebar by the same property.
+    moving: '[data-slot="sidebar"], [data-beside-sidebar]',
+    property: "--sidebar-width",
+    settled: '[data-slot="sidebar-resize-size"]',
+    axis: "width",
+    bound: (px) => Math.round(Math.min(Math.min(max, window.innerWidth * 0.6), Math.max(min, px))),
+    change: (px, done) => (done ? onValueCommitted : onValueChange)?.(px),
+  })
+  const sidebar = () => ref.current?.closest<HTMLElement>('[data-slot="sidebar-container"]') ?? null
 
   if (isMobile) return null
 
@@ -1011,48 +1012,29 @@ function SidebarResizeHandle({
       aria-label={t.resizeSidebar}
       aria-valuemin={min}
       aria-valuemax={max}
-      aria-valuenow={Math.round(current())}
+      aria-valuenow={width ?? undefined}
       data-slot="sidebar-resize-handle"
       data-sidebar="resize-handle"
       className={cn(
         "pk-sidebar-resize-handle absolute inset-y-0 z-20 w-2 min-w-0! touch-none group-data-[side=left]:-end-1 group-data-[side=right]:-start-1 group-data-[state=collapsed]:hidden",
         className
       )}
-      onFocus={(event) => {
-        props.onFocus?.(event)
-        if (state !== "collapsed") ensureInitial()
-      }}
       onPointerDown={(event) => {
         onPointerDown?.(event)
-        if (event.defaultPrevented || event.button !== 0) return
-        const { wrapper, container, side } = parts()
-        if (!wrapper || !container) return
-        event.preventDefault()
-        const handle = event.currentTarget
-        handle.setPointerCapture(event.pointerId)
-        wrapper.setAttribute("data-resizing", "")
+        const container = sidebar()
+        if (event.defaultPrevented || event.button !== 0 || !container) return
+        initial.current ??= width
         const edge = container.getBoundingClientRect()
-        if (initial.current === null && edge.width) initial.current = Math.round(edge.width)
-        let last = edge.width
-        const move = (e: PointerEvent) => {
-          last = apply(bound(side === "left" ? e.clientX - edge.left : edge.right - e.clientX))
-        }
-        const up = () => {
-          wrapper.removeAttribute("data-resizing")
-          handle.removeEventListener("pointermove", move)
-          handle.removeEventListener("pointerup", up)
-          handle.removeEventListener("pointercancel", up)
-          if (last !== edge.width) onValueCommitted?.(last)
-        }
-        handle.addEventListener("pointermove", move)
-        handle.addEventListener("pointerup", up)
-        handle.addEventListener("pointercancel", up)
+        if (container.getAttribute("data-side") === "right")
+          drag(event, edge.width, (pointer) => edge.right - pointer.clientX)
+        else drag(event, edge.width, (pointer) => pointer.clientX - edge.left)
       }}
       onKeyDown={(event) => {
         onKeyDown?.(event)
         if (event.defaultPrevented) return
-        const base = width ?? ensureInitial() ?? min
-        const grow = parts().side === "left" ? 1 : -1
+        initial.current ??= width
+        const base = width ?? min
+        const grow = sidebar()?.getAttribute("data-side") === "right" ? -1 : 1
         const next =
           event.key === "ArrowRight"
             ? base + step * grow
@@ -1065,33 +1047,27 @@ function SidebarResizeHandle({
                   : null
         if (next === null) return
         event.preventDefault()
-        const committed = apply(bound(next))
+        const committed = apply(next)
         onValueCommitted?.(committed)
       }}
       onDoubleClick={(event) => {
         onDoubleClick?.(event)
         if (event.defaultPrevented) return
-        if (defaultWidth !== undefined) {
-          const reset = apply(bound(defaultWidth))
-          if (onReset) onReset()
-          else onValueCommitted?.(reset)
-          return
-        }
-        if (onReset) {
-          onReset()
-          // The app renders its default width; read it back once it has.
-          requestAnimationFrame(() => {
-            const measured = parts().container?.getBoundingClientRect().width
-            if (measured) setWidth(Math.round(measured))
-          })
-          return
-        }
-        if (initial.current === null) return
-        const committed = apply(initial.current)
-        onValueCommitted?.(committed)
+        const to = defaultWidth ?? (onReset ? null : initial.current)
+        const reset = to === null ? null : apply(to)
+        if (onReset) onReset()
+        else if (reset !== null) onValueCommitted?.(reset)
       }}
       {...props}
-    />
+    >
+      {/* As wide as the sidebar is to be from the first frame, while the sidebar itself is still on
+          its way there: the handle reads its value off it. */}
+      <span
+        aria-hidden
+        data-slot="sidebar-resize-size"
+        style={{ position: "absolute", insetInlineEnd: 0, width: "var(--sidebar-width)", visibility: "hidden" }}
+      />
+    </div>
   )
 }
 

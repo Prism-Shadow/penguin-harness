@@ -7,6 +7,7 @@ import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { ModelRef } from "@prismshadow/penguin-core";
 import type { SessionSource } from "@prismshadow/amsp";
 import type {
+  ApprovalMode,
   ModelRefDto,
   RuntimeSession,
   SessionBackgroundTasks,
@@ -40,6 +41,16 @@ export abstract class SessionRuntimes {
 export abstract class SessionDefaultModel {
   /** The Project's current default model reference; undefined when it has none (400 `no_default_model`). */
   abstract getDefaultModelRef(projectId: string): Promise<ModelRef | undefined>;
+}
+
+/**
+ * What a Project pins for its new chats, as far as creating a Session needs it. The server's
+ * `ProjectConfigStore` satisfies this structurally, like the default model above.
+ */
+@Interface()
+export abstract class SessionChatDefaults {
+  /** The Project's `[default_chat]` block; rejects when the Project's config cannot be read. */
+  abstract getChatDefaults(projectId: string): Promise<{ approvalMode?: ApprovalMode }>;
 }
 
 /**
@@ -165,6 +176,16 @@ export type SessionApprovalsEvent = { type: "session_approvals"; sessionId: stri
 /** The user's role in a Project (the project domain's ProjectRole, restated — the session domain does not import the project domain). */
 export type ProjectRole = "owner" | "member";
 
+/** Why a Project's `.project_config.toml` cannot be read: where it stops being TOML. */
+export interface ProjectConfigFault {
+  /** Absolute path on the server's machine. */
+  file: string;
+  line: string;
+  column: string;
+  /** The parser's reason, in English. */
+  reason: string;
+}
+
 /** A Project in the user's reach, as the archive page names it (the server's ProjectSummary). */
 export interface ProjectSummary {
   projectId: string;
@@ -174,4 +195,6 @@ export interface ProjectSummary {
   role: ProjectRole;
   ownerUserId: string;
   createdAt: string;
+  /** Set while the Project's config file cannot be read; `name` is then unknown too. */
+  configFault?: ProjectConfigFault;
 }

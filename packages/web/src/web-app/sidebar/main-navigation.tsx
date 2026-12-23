@@ -1,15 +1,18 @@
-import type { MouseEvent as ReactMouseEvent } from "react";
+import {
+  cloneElement,
+  type ComponentProps,
+  type MouseEvent as ReactMouseEvent,
+  type ReactElement,
+} from "react";
 import { Link } from "react-router";
 import {
-  SidebarMenuBadge,
+  ContextMenuTrigger,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarMenuSub,
   SidebarMenuSubButton,
   SidebarMenuSubItem,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
+  cn,
 } from "@prismshadow/penguin-kit";
 import { marksFor } from "../../lib/sidebar-modes";
 import { navChildKeysFor, navKeysFor } from "../../lib/nav-pages";
@@ -18,9 +21,12 @@ import { APP_CENTER_PATH } from "../../lib/app-center-path";
 import { isPlainClick } from "../../lib/shortcuts/plain-click";
 import { pageTitle } from "../index";
 import { isCurrentPath } from "./router-link";
-import { UpdateDot } from "./account-avatar";
+import { SIDEBAR_ROW, RowFill, useSidebarFolded } from "./fold-row";
+import { CornerDot } from "../../components/ui/corner-mark";
+import { noteLabel } from "../../lib/nav-note";
 import { DestinationIcon } from "./nav-icon";
-import { projectDisplayName } from "../../state/project";
+import { isDesktopShellWindow, opensInOwnWindow } from "../../lib/account-menu";
+import { ROW_MENU_MARK, RowContextMenu, pageMenu } from "../../components/ui/session-row-menu";
 import type { MainSidebarState } from "@prismshadow/penguin-library-session/web";
 
 /** One page entry as the nav draws it, in either mode. */
@@ -32,10 +38,41 @@ interface NavEntryView {
   /** The page's icon, a registry name the sidebar draws in Kubai (nav-icon.tsx). */
   icon: string | undefined;
   /**
-   * The rows this entry carries below it (a page's `parent`), drawn indented under it. The
-   * collapsed rail draws entries only (rail.tsx lights the parent while a child is open).
+   * The rows this entry carries below it (a page's `parent`), drawn indented under it. The folded
+   * sidebar draws entries only, and lights the parent while a child is open.
    */
   children?: readonly NavEntryView[];
+}
+
+/**
+ * A page entry's row. It reads the fold itself, for what is lit and what the hint says in each
+ * state, so that folding renders these rows and not the column around them.
+ */
+function NavRow({
+  to,
+  active,
+  activeFolded,
+  hint,
+  className,
+  ...props
+}: Omit<ComponentProps<typeof SidebarMenuButton>, "isActive" | "tooltip" | "render"> & {
+  to: string;
+  active: boolean;
+  activeFolded: boolean;
+  hint: (folded: boolean) => ComponentProps<typeof SidebarMenuButton>["tooltip"];
+}) {
+  const folded = useSidebarFolded();
+  const lit = folded ? activeFolded : active;
+  return (
+    <SidebarMenuButton
+      size="compact"
+      className={cn(SIDEBAR_ROW, ROW_MENU_MARK, className)}
+      isActive={lit}
+      render={<Link to={to} aria-current={lit ? "page" : undefined} />}
+      tooltip={hint(folded)}
+      {...props}
+    />
+  );
 }
 
 /**
@@ -43,7 +80,8 @@ interface NavEntryView {
  * one (lib/system-apps.ts), where the App Center's row is lit, since that is where those open.
  * `appRowLit`: an app's own row in the Apps list is the current page (an app window is open under
  * `/apps?app=…`, or a system app is on screen), so the App Center's row is not: it is lit only
- * while its grid is what shows.
+ * while its grid is what shows. Folded, there is no Apps list, and the App Center's row stands
+ * for them.
  */
 export function createMainSidebarNavigation(
   scope: MainSidebarState,
@@ -54,6 +92,7 @@ export function createMainSidebarNavigation(
     location,
     locale,
     user,
+    sessionVia,
     slotBadges,
     modeStates,
     currentMode,
@@ -103,14 +142,30 @@ export function createMainSidebarNavigation(
         );
 
   /**
+   * A page's row and its right-click menu. In a browser the row is a link and keeps the browser's
+   * own menu for one; the desktop window has none, and gets the app's where it can open the page.
+   */
+  const ownMenu = (to: string) =>
+    isDesktopShellWindow({ sessionVia }) && opensInOwnWindow(to, { sessionVia });
+  const pageTrigger = (to: string, button: ReactElement) =>
+    ownMenu(to) ? <ContextMenuTrigger render={button} /> : button;
+  const withPageMenu = (key: string, to: string, row: ReactElement) =>
+    ownMenu(to) ? (
+      <RowContextMenu key={key} getItems={() => pageMenu(to)}>
+        {row}
+      </RowContextMenu>
+    ) : (
+      cloneElement(row, { key })
+    );
+
+  /**
    * One page entry: the column's nav row, bound to its route and its badge trail. In development
    * mode two entries sit on badge trails — Agents (an outdated kernel, fixed on the Agent settings
-   * page two clicks down) and the App Center, whose one dot covers the system apps' trails
+   * page two clicks down) and the App Center, whose one count covers the system apps' trails
    * (Plugins, Models and the Cost Center, each cleared on its page; lib/system-app-notes.ts) and
-   * whose hint joins their sentences. The row's own label is visible, so the hint only adds what
-   * the dot means (marked extra, so it shows over the visible label), and the accessible name
-   * keeps the label as its prefix. The dot hangs at the row's right edge, vertically centred on
-   * the row.
+   * whose hint joins their sentences. Open, the row ends with the count and its word, and the hint
+   * says what they are; folded, a dot is on the icon's corner and the hint names the row too.
+   * The accessible name keeps the label as its prefix.
    *
    * A row with nowhere to go (company mode before there is an organization) keeps its place and
    * its glyph, muted, with nothing to click or tab to.
@@ -119,20 +174,25 @@ export function createMainSidebarNavigation(
     if (to === null) {
       return (
         <SidebarMenuItem key={key}>
-          <SidebarMenuButton size="compact" disabled>
-            <DestinationIcon name={icon} />
-            <span>{label}</span>
+          <SidebarMenuButton size="compact" className={SIDEBAR_ROW} tooltip={label} disabled>
+            <RowFill icon={<DestinationIcon name={icon} />}>
+              <span>{label}</span>
+            </RowFill>
           </SidebarMenuButton>
         </SidebarMenuItem>
       );
     }
     const note = currentMode < 0 ? (notes.get(key) ?? null) : null;
-    const active =
+    const current =
       pendingNavPath !== null
         ? pendingNavPath === to
-        : to === APP_CENTER_PATH
-          ? !appRowLit && (isCurrentPath(to, location.pathname) || onSystemApp)
-          : isCurrentPath(to, location.pathname);
+        : isCurrentPath(to, location.pathname) || (to === APP_CENTER_PATH && onSystemApp);
+    // An app's own row is lit in its place while the sidebar shows one; folded, it shows neither
+    // that row nor the entry's children, and the entry stands for them.
+    const ownRowLit = pendingNavPath === null && to === APP_CENTER_PATH && appRowLit;
+    const childOpen = (children ?? []).some(
+      (child) => child.to !== null && isCurrentPath(child.to, location.pathname),
+    );
     const handleNavClick = (e: ReactMouseEvent<HTMLElement>) => {
       if (!e.defaultPrevented && isPlainClick(e) && to !== location.pathname) {
         e.preventDefault();
@@ -141,94 +201,99 @@ export function createMainSidebarNavigation(
       // Closes the mobile drawer; the deferred navigation must not skip it.
       onNavigate?.();
     };
-    const button = (
-      <SidebarMenuButton
-        size="compact"
-        isActive={active}
-        render={<Link to={to} aria-current={active ? "page" : undefined} />}
-        onClick={handleNavClick}
-        {...(note !== null ? { "aria-label": `${label} · ${note}` } : {})}
-      />
-    );
-    const content = (
-      <>
-        <DestinationIcon name={icon} />
-        <span>{label}</span>
-      </>
-    );
-    return (
-      <SidebarMenuItem key={key}>
-        {note !== null ? (
-          // The sentence is not on screen beside the label: the hint shows it.
-          <Tooltip>
-            <TooltipTrigger render={button}>{content}</TooltipTrigger>
-            <TooltipContent side="right">{note}</TooltipContent>
-          </Tooltip>
-        ) : (
-          <SidebarMenuButton
-            size="compact"
-            isActive={active}
-            render={<Link to={to} aria-current={active ? "page" : undefined} />}
-            onClick={handleNavClick}
+    const name = note !== null ? `${label} · ${note.text}` : label;
+    return withPageMenu(
+      key,
+      to,
+      <SidebarMenuItem>
+        {cloneElement(
+          pageTrigger(
+            to,
+            <NavRow
+              to={to}
+              active={current && !ownRowLit}
+              activeFolded={current || childOpen}
+              onClick={handleNavClick}
+              {...(note !== null ? { "aria-label": name } : {})}
+              // The sentence is not on screen beside the label: the hint shows it.
+              hint={(folded) =>
+                note !== null ? { hidden: false, children: folded ? name : note.text } : label
+              }
+            />,
+          ),
+          undefined,
+          <RowFill
+            icon={
+              <>
+                <DestinationIcon name={icon} />
+                {note !== null && (
+                  <span data-only="rail" className="absolute inset-0">
+                    <CornerDot />
+                  </span>
+                )}
+              </>
+            }
           >
-            {content}
-          </SidebarMenuButton>
-        )}
-        {note !== null && (
-          <SidebarMenuBadge>
-            <UpdateDot />
-          </SidebarMenuBadge>
+            <span className="min-w-0 flex-1 truncate">{label}</span>
+            {note !== null && (
+              // In the row, not a `SidebarMenuBadge` over it, for which the row would keep room.
+              <span
+                aria-hidden
+                data-nav-count
+                className="shrink-0 text-xs font-medium tabular-nums"
+              >
+                {noteLabel(note)}
+              </span>
+            )}
+          </RowFill>,
         )}
         {children !== undefined && children.length > 0 && (
-          /* A child is a plain indented row under its parent. */
-          <SidebarMenuSub>
+          /* A child is a plain indented row under its parent, the open sidebar's alone. */
+          <SidebarMenuSub data-only="open">
             {children.map((child) => {
-              const childActive = child.to !== null && isCurrentPath(child.to, location.pathname);
-              return (
-                <SidebarMenuSubItem key={child.key}>
-                  {child.to === null ? (
+              if (child.to === null)
+                return (
+                  <SidebarMenuSubItem key={child.key}>
                     <SidebarMenuSubButton aria-disabled>
                       <span>{child.label}</span>
                     </SidebarMenuSubButton>
-                  ) : (
-                    <SidebarMenuSubButton
-                      isActive={childActive}
-                      render={
-                        <Link to={child.to} aria-current={childActive ? "page" : undefined} />
-                      }
-                      onClick={() => onNavigate?.()}
-                    >
-                      <span>{child.label}</span>
-                    </SidebarMenuSubButton>
+                  </SidebarMenuSubItem>
+                );
+              const childActive = isCurrentPath(child.to, location.pathname);
+              return withPageMenu(
+                child.key,
+                child.to,
+                <SidebarMenuSubItem>
+                  {cloneElement(
+                    pageTrigger(
+                      child.to,
+                      <SidebarMenuSubButton
+                        isActive={childActive}
+                        render={
+                          <Link to={child.to} aria-current={childActive ? "page" : undefined} />
+                        }
+                        onClick={() => onNavigate?.()}
+                      />,
+                    ),
+                    undefined,
+                    <span>{child.label}</span>,
                   )}
-                </SidebarMenuSubItem>
+                </SidebarMenuSubItem>,
               );
             })}
           </SidebarMenuSub>
         )}
-      </SidebarMenuItem>
+      </SidebarMenuItem>,
     );
   };
 
   /**
-   * The column's foot (account-footer.tsx): the account's avatar and the current Project's name,
-   * opening the account menu, then help, the archived chats and Settings. In company mode the
-   * Project rows are not in the menu (the organization switcher heads the column), so the row
-   * names the account instead. A note a plugin contributed for the account is named on the
-   * anchor (hint and accessible name).
+   * The column's foot (account-footer.tsx): the account's row. A note a plugin contributed for
+   * the account is named on it (hint and accessible name).
    */
-  const accountNote = notes.get("account") ?? null;
-  const accountName = user?.displayName ?? user?.userId ?? "";
-  const footerLabel =
-    currentMode < 0 && scope.currentProject
-      ? projectDisplayName(scope.currentProject)
-      : accountName;
   const accountMarks = marksFor(slotBadges, "account").map(({ id, Mark }) => <Mark key={id} />);
   const footer = {
-    user,
-    label: footerLabel,
-    accountName,
-    note: accountNote,
+    note: notes.get("account")?.text ?? null,
     marks: accountMarks.length > 0 ? accountMarks : undefined,
   };
   return {

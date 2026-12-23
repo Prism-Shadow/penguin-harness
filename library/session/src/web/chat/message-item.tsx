@@ -518,13 +518,13 @@ export const MessageItem = memo(function MessageItem({
       // card follows the text once it is fully revealed. How the Request ended is not the
       // text's to say: the retry line, error banner or stop marker that follows says it.
       return (
-        <ReplyMarkdown text={item.text} streaming={item.streaming}>
+        <ReplyMarkdown text={item.text} streaming={item.streaming} persistKey={`reveal-${item.id}`}>
           {/* Nested models don't produce task_stats, so preserve their existing message-level file summaries. The root conversation renders one aggregated card from task_stats instead. */}
-          {ctx.origin.length > 0 && !item.streaming && ctx.onOpenFile && ctx.statFiles && (
+          {ctx.origin.length > 0 && !item.streaming && ctx.onOpenFile && ctx.files && (
             <MessageFilesCard
               text={item.text}
               workspace={ctx.workspace ?? null}
-              statFiles={ctx.statFiles}
+              files={ctx.files}
               onOpenFile={ctx.onOpenFile}
               persistKey={`files-${item.id}`}
             />
@@ -626,12 +626,12 @@ export const MessageItem = memo(function MessageItem({
           {/* Root-session file references are a Task-level summary: task_stats is emitted only after the Task closes, and assistantText aggregates every assistant segment in that Task. */}
           {ctx.origin.length === 0 &&
             ctx.onOpenFile &&
-            ctx.statFiles &&
+            ctx.files &&
             item.assistantText.trim() !== "" && (
               <MessageFilesCard
                 text={item.assistantText}
                 workspace={ctx.workspace ?? null}
-                statFiles={ctx.statFiles}
+                files={ctx.files}
                 onOpenFile={ctx.onOpenFile}
                 persistKey={`files-${item.id}`}
               />
