@@ -222,12 +222,10 @@ describe("one icon for one thing", () => {
     expect(found).toEqual([]);
   });
 
-  it.each(BREACHES)(
-    "refuses a %s in %s",
-    (what, code, file = "library/x/src/web/new-place.tsx") => {
+  for (const [what, code, file = "library/x/src/web/new-place.tsx"] of BREACHES)
+    it(`refuses a ${what} in ${code}`, () => {
       expect(breaches(file, code)).toContain(`${what}:1`);
-    },
-  );
+    });
 
   it("lets the pictures of a Skill, a page and a command be", () => {
     const own = `const x = <><SkillTile icon={skill.icon} /><img src={image.url} /><PageIconMark name={category} /></>;`;
