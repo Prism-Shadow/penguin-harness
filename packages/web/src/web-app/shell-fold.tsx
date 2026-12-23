@@ -33,6 +33,9 @@ class Fold {
   private before: Snapshot | null = null;
   private frame = 0;
   private task = 0;
+  /** What had the focus before the sidebar folded, and what has it since. */
+  private left: HTMLElement | null = null;
+  private kept: HTMLElement | null = null;
   /** Counts the turns, so what an earlier one still waits for is known to be over. */
   private turns = 0;
 
@@ -123,8 +126,33 @@ class Fold {
     this.before = null;
   }
 
+  /**
+   * The keyboard's focus is in a part that is about to be hidden (the list, as the sidebar folds).
+   * It waits on the row itself, if the rail keeps that, or on the rail's way back to a
+   * conversation, and returns once the sidebar is open.
+   */
+  private passFocus(): void {
+    const at = document.activeElement as HTMLElement | null;
+    if (!this.folded) {
+      if (this.kept !== null && at === this.kept) this.left?.focus({ preventScroll: true });
+      this.left = this.kept = null;
+      return;
+    }
+    const going = at?.closest('.pk-sidebar-container [data-only="open"]');
+    if (!at || !going || !this.shell.contains(going)) return;
+    const row = at.closest('[data-sidebar="menu-item"]')?.querySelector(".sidebar-row");
+    const next = (
+      row && !going.contains(row)
+        ? row
+        : this.shell.querySelector('.pk-sidebar-container [data-only="rail"] button')
+    ) as HTMLElement | null;
+    [this.left, this.kept] = [at, next];
+    next?.focus({ preventScroll: true });
+  }
+
   /** Everything is where it belongs. */
   private rest(): void {
+    this.passFocus();
     this.shell.removeAttribute("data-folding");
     this.shell.removeAttribute("data-page-folding");
     for (const part of this.parts) part.cancel();

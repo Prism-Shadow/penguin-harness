@@ -689,6 +689,33 @@ test("the row that has the focus keeps it as the sidebar folds and unfolds", asy
   }
 });
 
+test("the focus on a conversation waits on the rail and comes back", async ({ page }) => {
+  await provisionAndLogin(page.request, "fold_focus_list", P);
+  await prepare(page, {});
+  const id = await project(page);
+  const made = await page.request.post(`${BASE}/api/projects/${id}/agents/default_agent/sessions`, {
+    data: { provider: "custom", modelId: "claude-4-8" },
+  });
+  expect([200, 201], await made.text()).toContain(made.status());
+  const { session } = await made.json();
+  await page.goto(`${BASE}/agents`);
+  const row = page.locator(
+    `[data-slot="sidebar-container"] button[data-session-id="${session.sessionId}"]`,
+  );
+  await row.focus();
+  const fold = async (state) => {
+    // As the keyboard shortcut does: the button is not pressed, so it does not take the focus.
+    await page.evaluate(() => document.querySelector('[data-slot="window-nav"] button').click());
+    await expect(
+      page.locator(`.ui-shell[data-sidebar="${state}"]:not([data-folding])`),
+    ).toBeVisible();
+  };
+  await fold("collapsed");
+  await expect(page.getByRole("button", { name: "最近一次对话" })).toBeFocused();
+  await fold("expanded");
+  await expect(row).toBeFocused();
+});
+
 test("a folded channel shows that messages wait beside its icon, which stays whole", async ({
   page,
 }) => {
