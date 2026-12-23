@@ -219,7 +219,8 @@
     transparent
   );
   --ui-shell-fg-muted-vibrant: color-mix(in srgb, var(--ui-fg-muted) 81%, var(--ui-fg));
-  --ui-shell-main-bg: #ffffff;
+  /* The canvas colour, a step under the white surfaces, so a message box is told from the page. */
+  --ui-shell-main-bg: #fafafa;
   --ui-shell-line: rgb(28 40 72 / 0.08);
   --ui-shell-gap: 0px;
   --ui-shell-radius: 0px;

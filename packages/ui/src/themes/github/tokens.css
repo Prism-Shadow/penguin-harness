@@ -202,7 +202,8 @@
   --ui-shell-nav-bg: transparent;
   --ui-shell-nav-vibrant: none;
   --ui-shell-fg-muted-vibrant: var(--ui-fg-muted);
-  --ui-shell-main-bg: var(--ui-canvas);
+  /* Half the way to the field, so a white message box is told from the page. */
+  --ui-shell-main-bg: #fbfcfc;
   --ui-shell-line: var(--ui-line);
   --ui-shell-gap: 0px;
   --ui-shell-radius: 0px;
@@ -557,6 +558,7 @@
   /* ---- Planes (DESIGN.md §Elevation): the chrome darkest (L 0.129), the inset 0.14, the canvas
      0.182, cards and overlays 0.218; the ramp's colours doubled ---- */
   --ui-shell-field: #070707;
+  --ui-shell-main-bg: var(--ui-canvas);
   --ui-shadow-ambient: rgb(0 0 0 / 0.24);
   --ui-shadow-key: rgb(0 0 0 / 0.28);
 }

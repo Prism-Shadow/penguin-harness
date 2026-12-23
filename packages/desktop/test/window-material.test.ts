@@ -324,7 +324,7 @@ describe("installWindowMaterial: the appearance", () => {
     expect(window.calls).toContainEqual(["setBackgroundColor", WINDOW_FILL.dark]);
     window.calls.length = 0;
     send(WINDOW_MATERIAL_CHANNEL.setAppearance, page, "light");
-    expect(window.calls).toEqual([["setBackgroundColor", "#ffffff"]]);
+    expect(window.calls).toEqual([["setBackgroundColor", WINDOW_FILL.light]]);
   });
 
   it("fills a window with the page's colour in the theme a browser starts in", () => {
