@@ -133,12 +133,21 @@ export function useSessionDraft(sessionId: string | null): {
 
   const onSkillsChange = useCallback(
     (names: string[], steering: string[] = []) => {
+      // Steering answers late too: the page may be at another conversation by now (see discard).
+      if (seededKey.current !== key) {
+        if (!key) return;
+        const { skills: _skills, steeringSkills: _steering, ...rest } = loadDraft(key);
+        if (names.length > 0) saveDraft(key, { ...rest, skills: names, steeringSkills: steering });
+        else if (rest.text || rest.handoffAgentId || rest.switchModelRef) saveDraft(key, rest);
+        else clearDraft(key);
+        return;
+      }
       skillsRef.current = names;
       steeringSkillsRef.current = steering;
       // Same as the handoff target: discrete action writes immediately.
       persistNow();
     },
-    [persistNow],
+    [persistNow, key],
   );
 
   const discard = useCallback(() => {

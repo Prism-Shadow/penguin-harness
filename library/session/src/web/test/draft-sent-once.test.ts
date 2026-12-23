@@ -36,6 +36,7 @@ import {
   removeDraftSession,
 } from "@prismshadow/penguin-library-session/web/chat/draft-sessions";
 import { prepareNewChatDraft } from "@prismshadow/penguin-library-session/web/chat/new-chat";
+import { STEER_MODE_KEY } from "@prismshadow/penguin-library-session/web/chat/steer-mode";
 import { useSessionDraft } from "@prismshadow/penguin-library-session/web/chat/use-session-draft";
 import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
 import {
@@ -371,16 +372,32 @@ describe("a message in a conversation", () => {
   const stored = () => loadDraft(KEY).text ?? "";
 
   /** The composer of conversation "a" over its stored draft; `post` is the server's answer. */
-  function Conversation({ post, id = "a" }: { post: () => Promise<boolean>; id?: string }) {
+  function Conversation({
+    post,
+    steer,
+    id = "a",
+  }: {
+    post: () => Promise<boolean>;
+    /** Given, the Agent is at work and the message steers it. */
+    steer?: () => Promise<"queued">;
+    id?: string;
+  }) {
     const draft = useSessionDraft(id);
     return h(ChatInput, {
       key: id,
-      status: "idle",
+      status: steer ? "running" : "idle",
       onSend: async () => {
         const went = await post();
         if (went) draft.discard();
         return went;
       },
+      ...(steer && {
+        onSteer: async () => {
+          const answer = await steer();
+          draft.discard();
+          return answer;
+        },
+      }),
       onStop: async () => undefined,
       modelRef: null,
       contextNow: 0,
@@ -392,10 +409,12 @@ describe("a message in a conversation", () => {
       modeSaving: false,
       agents: [],
       machineId: null,
-      skills: [],
+      skills: ["one", "two"].map((name) => ({ name, description: name })),
       box: draft.box,
       initialText: draft.initial.text ?? "",
       onTextChange: draft.onTextChange,
+      initialSkills: draft.initial.skills,
+      onSkillsChange: draft.onSkillsChange,
     } as Parameters<typeof ChatInput>[0] & { key: string });
   }
   let show: (on: boolean) => void;
@@ -474,6 +493,35 @@ describe("a message in a conversation", () => {
     expect(stored()).toBe("");
     await unmountAll();
     expect(loadDraft(sessionDraftKey(USER, "b")).text).toBe(`${SENT} in the other one`);
+  });
+
+  it("takes nothing from it either when it steered with a skill", async () => {
+    draftWorld();
+    localStorage.setItem(STEER_MODE_KEY, "steer");
+    const B = sessionDraftKey(USER, "b");
+    saveDraft(KEY, { text: SENT, skills: ["one"] });
+    saveDraft(B, { text: "", skills: ["two"] });
+    const gone = Promise.withResolvers<"queued">();
+    const steered = vi.fn(() => gone.promise);
+    let open!: (id: string) => void;
+    function ChatPage() {
+      const [id, setId] = useState("a");
+      open = setId;
+      return h(Conversation, { post: async () => true, steer: steered, id });
+    }
+    await mountInWorld(h(ChatPage));
+    await waitFor(() => composer() !== null && hasButton(S.chat.steerSend), 40);
+    await run(() => button(S.chat.steerSend).click());
+    expect(steered).toHaveBeenCalledTimes(1);
+    await run(() => open("b"));
+    await waitFor(() => composer().value === "", 40);
+    await run(() => {
+      write("in the other one");
+      gone.resolve("queued");
+    });
+    await unmountAll();
+    expect(stored()).toBe("");
+    expect(loadDraft(B)).toMatchObject({ text: "in the other one", skills: ["two"] });
   });
 
   it("leaves other words alone that begin like it, typed or pasted over it", async () => {
