@@ -71,6 +71,9 @@ function partsOfPage(STILL) {
       (el) =>
         el.checkVisibility({ visibilityProperty: true }) && el.scrollWidth > el.clientWidth + 1,
     );
+  /** How much of an element is cut off at its foot, in px. */
+  const cutOf = (el) =>
+    Number(/^inset\(\S+ \S+ ([\d.]+)px/.exec(getComputedStyle(el).clipPath)?.[1] ?? 0);
   window.__page = {
     /** Presses the sidebar's button and tells what does not stand where it stood. */
     async turn() {
@@ -108,9 +111,7 @@ function partsOfPage(STILL) {
       for (const el of document.querySelectorAll('[data-slot="markdown"] > p')) {
         const next = el.nextElementSibling;
         if (next === null || !el.checkVisibility()) continue;
-        const [, cut = "0"] =
-          /^inset\(\S+ \S+ ([\d.]+)px/.exec(getComputedStyle(el).clipPath) ?? [];
-        const end = el.getBoundingClientRect().bottom - Number(cut);
+        const end = el.getBoundingClientRect().bottom - cutOf(el);
         const over = end - next.getBoundingClientRect().top;
         if (end > 0 && over > STILL) off.push(`${nameOf(el)} lies ${over | 0} over the next`);
       }
@@ -128,11 +129,18 @@ function partsOfPage(STILL) {
     },
     /**
      * Presses the button, and again after `turnAt` ms if that is given, and tells what went past
-     * the place it came to rest at, or back behind the one it set out from.
+     * the place it came to rest at, or back behind the one it set out from, and which text was
+     * cut through a line.
      */
     async past(turnAt) {
       const ways = new Map();
+      const halved = new Set();
       const note = () => {
+        for (const el of document.querySelectorAll('[data-slot="markdown"] > p')) {
+          const rest = cutOf(el) % parseFloat(getComputedStyle(el).lineHeight);
+          if (rest > STILL && parseFloat(getComputedStyle(el).lineHeight) - rest > STILL)
+            halved.add(el);
+        }
         for (const [el, at] of places())
           if (at !== null) ways.set(el, [...(ways.get(el) ?? []), at.left]);
       };
@@ -151,7 +159,7 @@ function partsOfPage(STILL) {
         await new Promise((done) => requestAnimationFrame(done));
         note();
       }
-      const off = [];
+      const off = [...halved].map((el) => `${nameOf(el)} is cut through a line`);
       for (const [el, way] of ways) {
         const [low, high] = [way[0], way.at(-1)].sort((a, b) => a - b);
         const far = Math.max(low - Math.min(...way), Math.max(...way) - high);

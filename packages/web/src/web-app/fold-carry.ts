@@ -62,6 +62,8 @@ const SMALL = 400;
 /** How many boxes deep the ones that keep their old width may stand. */
 const ROUNDS = 3;
 const STILL = 0.5;
+/** A line that comes in is there within this many px of the fold's way. */
+const LINE_IN = 0.01;
 /** The browser paints all of what it moves, off screen too: what is taller than this many windows (a
  * transcript, a turn with all its steps) stays, and what it holds on screen is moved. */
 const TALL = 1.5;
@@ -277,8 +279,8 @@ export interface Carried {
 export function carry(before: Snapshot, edge: Edge): Carried {
   const { to: rest, now } = edge;
   let parts: Part[] = [];
-  const go = (el: HTMLElement, at: Path["at"]) =>
-    parts.push({ el, path: { at }, running: run(el, { at }, edge) });
+  const go = (el: HTMLElement, at: Path["at"], bends?: number[]) =>
+    parts.push({ el, path: { at, bends }, running: run(el, { at, bends }, edge) });
   const reaching = new Set<HTMLElement>();
   /** How far off a part is with the edge at `fold`, if it is `off` now. */
   const aside = (off: number, fold: number) => (off * (fold - rest)) / (now - rest);
@@ -337,15 +339,28 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       if ([...resized].some((box) => box.contains(el)))
         go(el, () => ({ minWidth: width, maxWidth: width, overflow: "visible" }));
     const insets = found.cutters.map((el) => getComputedStyle(el).paddingInlineStart);
-    const own = found.moves.map(({ el }) => getComputedStyle(el).translate);
+    const own = found.moves.map(({ el, more = 0 }) => {
+      const { translate, lineHeight } = getComputedStyle(el);
+      return { translate, lines: Math.max(1, Math.round(more / parseFloat(lineHeight)) || 1) };
+    });
     found.moves.forEach(({ el, x, y, more = 0 }, i) => {
-      const [ownX = "0px", ownY = "0px"] = own[i] === "none" ? [] : own[i]!.split(" ");
+      const { translate, lines } = own[i]!;
+      const [ownX = "0px", ownY = "0px"] = translate === "none" ? [] : translate.split(" ");
+      const line = more / lines;
       const at = (fold: number) => ({
         translate: `calc(${ownX} + ${aside(x, fold)}px) calc(${ownY} + ${aside(y, fold)}px)`,
-        // Lines it did not have before show as far as what is under them has made room.
-        ...(more >= STILL && { clipPath: `inset(-4px -100vw ${aside(more, fold)}px)` }),
+        // Lines it did not have before show once what is under them has made room, each as a whole.
+        ...(more >= STILL && {
+          clipPath: `inset(-4px -100vw ${line * Math.ceil((aside(more, fold) - LINE_IN / 2) / line)}px)`,
+        }),
       });
-      go(el, at);
+      const bends: number[] = [];
+      // Turned back, the fold can go on past where this one began.
+      if (more >= STILL)
+        for (let cut = 0; cut < Math.max(aside(more, 0), aside(more, 1)); cut += line)
+          for (const hidden of [cut, cut + LINE_IN])
+            bends.push(rest + ((now - rest) * hidden) / more);
+      go(el, at, bends);
     });
     found.cutters.forEach((el, i) => {
       el.style.setProperty("--fold-inset", insets[i]!);
