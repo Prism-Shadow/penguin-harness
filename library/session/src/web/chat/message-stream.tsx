@@ -807,7 +807,7 @@ export const MessageStream = memo(function MessageStream({
     const el = scrollRef.current;
     const line = el === null || followRef.current?.snaps ? null : readingLine(el, at);
     heldLineRef.current =
-      el === null || line === null ? null : { ...line, until: Infinity, edges: edgesOf(el) };
+      el === null || line === null ? null : { ...line, until: Infinity, edges: seenEdges(el) };
   });
   const revealedForFind = revealed !== null;
   const revealedForFindRef = useRef(revealedForFind);
@@ -1004,6 +1004,14 @@ export const MessageStream = memo(function MessageStream({
   const lastTopRef = useRef<number | null>(null);
   /** Where the view stands on the page, to hold the text there when something above it goes. */
   const placeRef = useRef<Place | null>(null);
+  /**
+   * The edges the text on screen goes with: the last ones it was placed by. As a page is left its
+   * header has given the find bar's line back already, and the text has not been moved yet.
+   */
+  const seenEdges = (el: HTMLElement): Edges => {
+    const { top, bottom } = placeRef.current ?? edgesOf(el);
+    return { top, bottom };
+  };
   const syncJump = () => {
     const el = scrollRef.current;
     jump.set(
@@ -1095,7 +1103,7 @@ export const MessageStream = memo(function MessageStream({
       following: false,
       anchorBlockKey: captured.anchorBlockKey,
       anchorOffsetPx: captured.anchorOffsetPx,
-      edges: edgesOf(el),
+      edges: seenEdges(el),
     };
     const at = readingLine(el);
     const row = at?.line.closest<HTMLElement>("[data-stream-block]");
@@ -1186,7 +1194,8 @@ export const MessageStream = memo(function MessageStream({
     const drift =
       (again !== null ? driftOf(el, again) : null) ??
       measureBlockRelativeTop(el, node).top - pending.anchorOffsetPx;
-    const shift = edges === undefined ? 0 : edgeShift(edgesOf(el), edges);
+    const now = edgesOf(el);
+    const shift = edges === undefined ? 0 : edgeShift(now, edges);
     const targetTop = Math.max(0, el.scrollTop + drift + shift);
     // Clear pending restore BEFORE setting scrollTop so any scroll event fired by this assignment
     // is never misclassified as user scroll cancelling a pending restore.
@@ -1194,6 +1203,7 @@ export const MessageStream = memo(function MessageStream({
     clearRestoreTimeout();
     el.scrollTop = targetTop;
     lastTopRef.current = targetTop;
+    placeRef.current = placeOf(el, now);
     // Seed stream-follow's previous position and immediately keep follow paused so the async
     // scroll event for this programmatic assignment cannot re-engage follow near the bottom.
     follow.scrolled({
