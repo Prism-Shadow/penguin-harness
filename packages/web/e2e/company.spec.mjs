@@ -76,8 +76,11 @@ test("company mode: create the organization, meet the CEO, see the board and the
   await page.goto("/");
   await expect(page.getByText("General Agent").first()).toBeVisible();
 
-  // The work mode is a choice in the account menu; company mode shows the organization switcher.
-  await page.locator('aside [data-sidebar="footer"] button[aria-haspopup="menu"]').first().click();
+  // The work mode is a choice in the menu of the switcher at the sidebar's head, which names the
+  // Project here and the organization in company mode.
+  const switcherMenu = () =>
+    page.locator('aside [data-sidebar="header"] button[aria-haspopup="menu"]').first().click();
+  await switcherMenu();
   // The option's accessible name carries the beta tag as a suffix ("公司 · 内测版").
   await page.getByRole("menuitemradio", { name: /^公司/ }).click();
   await expect(page).toHaveURL(/\/org/);
@@ -433,7 +436,7 @@ test("company mode: create the organization, meet the CEO, see the board and the
 
   // Switching back to development mode from an organization page takes effect at once: the
   // development sidebar (with its new-chat entry) replaces the company one.
-  await page.locator('aside [data-sidebar="footer"] button[aria-haspopup="menu"]').first().click();
+  await switcherMenu();
   await page.getByRole("menuitemradio", { name: /^开发/ }).click();
   await expect(page.getByRole("button", { name: "新建对话" }).first()).toBeVisible({
     timeout: 5_000,
