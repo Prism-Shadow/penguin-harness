@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `library/session`
-- **PR:** [#0000](https://github.com/Prism-Shadow/penguin-harness/pull/0000)
+- **PR:** [#2394](https://github.com/Prism-Shadow/penguin-harness/pull/2394)
 
 [English](2026-12-23-queued-messages-order.md)
 
