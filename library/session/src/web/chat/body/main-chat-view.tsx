@@ -78,6 +78,7 @@ export function createMainChatView(
     modelPricing,
     setFailureShown,
     offlineHistory,
+    filesSettled,
     streamScrollRef,
   } = scope;
 
@@ -116,7 +117,9 @@ export function createMainChatView(
     { counting: !stream.loading, scope: selected?.sessionId ?? null },
   );
   // Read once it stays read: history read again mid-run keeps the header's figures on screen.
-  if (selected && (!stream.loading || stream.error || offlineHistory)) {
+  // With the messages, not before them: beside the figures stands the outline's button, and whether
+  // it is needed is measured on the messages.
+  if (selected && ((!stream.loading && filesSettled) || stream.error || offlineHistory)) {
     historyReadRef.current = selected.sessionId;
   }
   const historyRead = historyReadRef.current === (selected?.sessionId ?? null);

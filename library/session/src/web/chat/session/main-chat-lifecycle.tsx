@@ -47,6 +47,7 @@ import { advancePanelTaskScope, createPanelTaskScope } from "../panel-task-scope
 import { type AgentConfigRefresher, createAgentConfigRefresher } from "../agent-config-refresh";
 import { exitedProcessIds, reportableProcessFailure } from "../process-list";
 import { changeCompactionLimit } from "./change-compaction-limit";
+import { useOutlineRailFit } from "../conversation-outline";
 import { PROCESS_POLL_MS } from "./main-chat-helpers";
 import { useNamedFiles } from "../named-files";
 import { lastAgentSettings, lastModels, lastUsage } from "./last-read";
@@ -96,6 +97,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     routed,
     selected,
     stream,
+    streamScrollRef,
     allItems,
     user,
   } = scope;
@@ -600,6 +602,14 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     older: stream.prefixItems,
     said: stream.namedFiles,
   });
+  // Which outline shape fits: the gutter tick rail, or (exactly when it can't show —
+  // phones without hover, and any window whose gutter a docked panel ate) the toolbar's
+  // dropdown index button. Measured on the messages, which wait for their files, too.
+  const railFit = useOutlineRailFit(
+    streamScrollRef,
+    stream.version,
+    stream.loading || !filesSettled,
+  );
 
   // Session switch: resets the usage-fetch marker, any thinking-level switch staged behind its
   // dialog (per-session UI state — a compaction that self-heals to a new session id routes
@@ -934,6 +944,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     selectedLastActiveAt,
     files,
     filesSettled,
+    railFit,
     selectedSessionIdRef,
     runningProcessCount,
     processesCanChange,

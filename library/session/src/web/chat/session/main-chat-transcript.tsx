@@ -7,7 +7,6 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import type { StreamModel } from "@prismshadow/penguin-web/internal";
 
-import { useOutlineRailFit } from "../conversation-outline";
 import { buildInputHistory } from "../input-history";
 import { buildOutline } from "../outline-model";
 import { useMemoryListing } from "../use-memory-listing";
@@ -111,12 +110,13 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [stream.version, routeSessionId],
   );
-  // `loading` too: a history just read shows its rows before the version moves on, and the outline's
-  // button in the header comes in with them.
+  // `loading` and the items too: a history just read, and older turns that join, are there before
+  // the version moves on. The count of the turns before them has changed with them, and with an old
+  // list beside it the outline's button would leave the header for a frame.
   const outline = useMemo(
     () => buildOutline(allItems),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [stream.version, stream.loading, routeSessionId],
+    [stream.version, stream.loading, allItems, routeSessionId],
   );
   // The subagents panel's model view: the live model, with backfilled windows' items and
   // nested subagent models merged in — a chip clicked on a backfilled turn must still
@@ -185,10 +185,6 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
   // The message stream's scroll container, exposed by MessageStream for the outline's
   // jump/scrollspy (anchors are queried inside it, never document-wide).
   const streamScrollRef = useRef<HTMLDivElement | null>(null);
-  // Which outline shape fits: the gutter tick rail, or (exactly when it can't show —
-  // phones without hover, and any window whose gutter a docked panel ate) the toolbar's
-  // dropdown index button.
-  const railFit = useOutlineRailFit(streamScrollRef, stream.version, stream.loading);
   return {
     ...scope,
     offlineHistory,
@@ -209,6 +205,5 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     memoryListing,
     deletedMemoryKeys,
     streamScrollRef,
-    railFit,
   };
 }
