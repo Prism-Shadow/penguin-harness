@@ -187,7 +187,7 @@
   background: var(--map-hover);
 }
 .mv-code-command[data-state="on"] {
-  background: var(--map-lit-land);
+  background: color-mix(in srgb, var(--map-lit) 12%, var(--map-land));
 }
 .mv-code-command[data-state="away"] {
   opacity: 0.45;

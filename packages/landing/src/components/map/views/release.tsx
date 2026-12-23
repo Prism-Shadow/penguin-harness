@@ -78,8 +78,7 @@ function RunCard({ run }: { run: Run }) {
 
 export function ReleaseView(props: ViewProps) {
   const { locale } = useSiteLocale();
-  // A planned job that is chosen shows, whatever the switch says.
-  const candidate = props.planned || (props.selected?.startsWith("release:rc-") ?? false);
+  const candidate = props.planned;
   return (
     <Diagram id="release" data={release} view={props}>
       <ul className="mv-release-job-key">

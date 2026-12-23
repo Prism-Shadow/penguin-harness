@@ -1,6 +1,7 @@
 /** The Release view: GitHub's run graph, white jobs on a grey sheet with dots where lines end. */
 .mv-release {
   --job: var(--map-land);
+  --sheet: #f6f8fa;
   --wire: #c5cad1;
   --hand: #9a6700;
   --auto: #1a7f37;
@@ -9,6 +10,7 @@
 }
 :root.dark .mv-release {
   --job: #242424;
+  --sheet: #1b1b1b;
   --wire: #575757;
   --hand: #e3b341;
   --auto: #57ab5a;
@@ -28,7 +30,7 @@
   padding: 0.875rem 1.25rem 1.375rem;
   border: 1px solid var(--map-line);
   border-radius: 8px;
-  background: var(--map-land-keep);
+  background: var(--sheet);
 }
 .mv-release-run[data-planned] {
   border-style: dashed;
@@ -76,6 +78,10 @@
   line-height: 1.3;
   text-align: left;
 }
+/* The card has the dashes already. */
+.mv-release .mv-release-job[data-planned]:not([data-state="on"]) {
+  border-color: transparent;
+}
 .mv-release .mv-release-job:hover {
   background: var(--map-hover);
 }
@@ -106,7 +112,7 @@
   top: calc(50% - 7px);
   width: 14px;
   height: 14px;
-  border: 3px solid var(--job);
+  border: 3px solid var(--sheet);
   border-radius: 50%;
   background: var(--wire);
   content: "";
