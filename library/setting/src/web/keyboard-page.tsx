@@ -181,6 +181,7 @@ function ShortcutRow({
   const recorder = useRef<HTMLButtonElement>(null);
   // The label's last word (a CJK label's last character) travels with the claim mark.
   const name = S.shortcuts.commands[cmd.id];
+  const does = S.settingsPage.commandHints[cmd.id];
   const cut = name.lastIndexOf(" ") + 1 || name.length - 1;
   const head = name.slice(0, cut);
   const tail = name.slice(cut);
@@ -190,7 +191,7 @@ function ShortcutRow({
       icon={COMMAND_ICONS[cmd.id]}
       keys={
         <>
-          {overridden && (
+          {overridden ? (
             <IconAction
               label={`${S.shortcuts.resetRow}: ${name}`}
               onClick={() => {
@@ -201,6 +202,9 @@ function ShortcutRow({
             >
               <RotateCcwIcon />
             </IconAction>
+          ) : (
+            // Its place, where the keys stand beside the text: a changed key takes no width from it.
+            <span aria-hidden className="hidden size-7 shrink-0 @xs:block" />
           )}
           <ShortcutRecorder
             ref={recorder}
@@ -246,14 +250,20 @@ function ShortcutRow({
         </span>
       </ItemTitle>
       {hint === null || hint.mark !== undefined ? (
-        <ItemDescription>{S.settingsPage.commandHints[cmd.id]}</ItemDescription>
+        <ItemDescription>{does}</ItemDescription>
       ) : (
-        <ItemDescription className="flex items-start gap-1.5">
-          {hint.tone === "attention" && (
-            <TriangleAlertIcon aria-hidden className="mt-0.5 size-3.5 shrink-0 text-warning" />
-          )}
-          <span>{hint.text}</span>
-        </ItemDescription>
+        // A warning stands in the place of what the command does, in no more lines than that has, so
+        // no row moves under the pointer that has just set the key.
+        <div className="grid *:col-start-1 *:row-start-1">
+          <ItemDescription className="invisible">{does}</ItemDescription>
+          <ItemDescription title={hint.text} className="@md:line-clamp-1">
+            <TriangleAlertIcon
+              aria-hidden
+              className="me-1 inline size-3.5 align-[-0.1875em] text-warning"
+            />
+            {hint.text}
+          </ItemDescription>
+        </div>
       )}
     </KeyRow>
   );

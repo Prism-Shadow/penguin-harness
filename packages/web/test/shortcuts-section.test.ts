@@ -181,9 +181,12 @@ describe("ShortcutsSection", () => {
     const html = render();
     expect(html).toContain(S.shortcuts.conflictSame(S.shortcuts.commands["terminal.toggle"]));
     expect(html).toContain(S.shortcuts.conflictSame(S.shortcuts.commands["palette.toggle"]));
-    // In place of what each does: a line more would move every row under the pointer.
-    for (const id of ["terminal.toggle", "palette.toggle"] as const)
-      expect(html).not.toContain(S.settingsPage.commandHints[id]);
-    expect(html).toContain(S.settingsPage.commandHints["chat.new"]);
+    // In the place of what each does, which goes on holding it: a line more, or one less, would move
+    // every row under the pointer.
+    const unseen = (id: "terminal.toggle" | "palette.toggle" | "chat.new") =>
+      new RegExp(`class="[^"]*\\binvisible\\b[^"]*"[^>]*>${S.settingsPage.commandHints[id]}<`);
+    expect(html).toMatch(unseen("terminal.toggle"));
+    expect(html).toMatch(unseen("palette.toggle"));
+    expect(html).not.toMatch(unseen("chat.new"));
   });
 });

@@ -522,8 +522,7 @@ export const en: Strings = {
     resetAll: "Reset all",
     resetAllBody: (n: number): string =>
       n === 1 ? "Restore 1 shortcut to its default?" : `Restore ${n} shortcuts to their defaults?`,
-    conflictSame: (other: string): string =>
-      `Shares its shortcut with "${other}"; only the first in the list fires`,
+    conflictSame: (other: string): string => `Same keys as "${other}"; the one listed first works`,
     conflictShadowed: (other: string, surface: string): string =>
       `In ${surface}, "${other}" takes this shortcut first`,
     browserReserved:
