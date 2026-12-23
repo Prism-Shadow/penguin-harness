@@ -96,11 +96,14 @@ function loadMermaid() {
         themeVariables: {
           fontFamily: "var(--font-sans)",
           fontSize: `${LABEL_SIZE}px`,
-          pie1: "var(--chart-1)",
-          pie2: "var(--chart-2)",
-          pie3: "var(--chart-3)",
-          pie4: "var(--chart-4)",
-          pie5: "var(--chart-5)",
+          pie1: "var(--kind-1)",
+          pie2: "var(--kind-2)",
+          pie3: "var(--kind-3)",
+          pie4: "var(--kind-4)",
+          pie5: "var(--kind-5)",
+          pie6: "var(--kind-6)",
+          pie7: "var(--kind-7)",
+          pie8: "var(--muted-foreground)",
         },
         themeCSS: THEME_CSS,
       })
@@ -215,6 +218,7 @@ function Mermaid({
       if (!alive) return
       renderMermaid(source).then(
         (drawing) => alive && setDrawn({ source, ...drawing }),
+        // ui-allow raw-error: Mermaid says which line it could not read, over the source itself
         (error: unknown) => alive && setDrawn({ source, error: messageOf(error) })
       )
     }

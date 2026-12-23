@@ -32,6 +32,7 @@ import {
   type WorkbenchTab,
   documentLangFor,
   useLocale,
+  useWallpaper,
   useTheme,
   stampFrameContext,
   useFrameLocation,
@@ -54,6 +55,7 @@ interface FrameProps extends FrameLocation {
 
 export function WorkbenchFrame({ projectId, agentId, tab, onFillApp, ...location }: FrameProps) {
   const { dark, appliedTheme, accent, textSize, fontLatin, fontCjk } = useTheme();
+  const wallpaper = useWallpaper() !== null;
   const lang = documentLangFor(useLocale().locale);
   const frameRef = useRef<HTMLIFrameElement | null>(null);
   const src = useFrameLocation(frameRef, workbenchUiUrl(tab), location);
@@ -67,9 +69,9 @@ export function WorkbenchFrame({ projectId, agentId, tab, onFillApp, ...location
   const context = useRef({ lang, projectId });
   context.current = { lang, projectId };
   const applyTheme = useCallback(() => {
-    themeWorkbenchFrame(frameRef.current, readDocumentTheme(document));
+    themeWorkbenchFrame(frameRef.current, readDocumentTheme(document, wallpaper));
     stampFrameContext(frameRef.current, context.current);
-  }, []);
+  }, [wallpaper]);
   useEffect(() => {
     const id = requestAnimationFrame(applyTheme);
     return () => cancelAnimationFrame(id);

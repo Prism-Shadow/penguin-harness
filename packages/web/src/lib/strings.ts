@@ -643,6 +643,10 @@ export const zh = {
     },
     /** Suffix shown after `status.exited`; `code` is the shell's numeric exit code. */
     exitedWithCode: (code: string): string => `退出码 ${code}`,
+    linkDown: "重连中，输入的内容会保留",
+    /** The last line of a shell that ended while its conversation was off screen. */
+    endedAway: (how: string): string => `此终端在你离开期间已结束（${how}）`,
+    endedBySignal: (signal: string): string => `信号 ${signal}`,
     /**
      * The touch key bar (terminal-keybar.tsx), shown only under `(pointer: coarse)`: the
      * keys a phone's soft keyboard has none of. Cap faces are the key names themselves
@@ -1599,8 +1603,6 @@ export const zh = {
     /** The full page's way out to the app's window (the one it was opened from, or a new one). */
     exitToWindow: "退出全屏（回到应用窗口）",
     exitFullPageButton: "退出全屏",
-    exitBallTuck: "收起到边缘",
-    exitBallShow: "显示退出按钮",
     retryHistory: "重试",
     exitHint: (palette: string | null): string =>
       palette === null ? "打开命令面板可退出全屏。" : `按 ${palette} 打开命令面板可退出全屏。`,
@@ -1675,9 +1677,7 @@ export const zh = {
     empty: "此 Agent 没有可打开的工作台。",
   },
   sidebarApps: {
-    search: "搜索应用",
     sort: "应用排序",
-    noMatches: "没有匹配的应用",
     order: { default: "页面顺序", name: "按名称", recent: "最近使用" },
     title: "应用",
     /** The group header's action: the Agent's Workbenches sub-page. */
@@ -5972,8 +5972,10 @@ export const zh = {
     contextPartToolRequests: "工具请求",
     contextPartToolResults: "工具结果",
     contextTopTools: "工具用量 Top 5",
-    /** Under the bar: the model window the bar is scaled to. */
-    contextWindowIs: (n: string): string => `最大上下文 ${n}`,
+    contextFree: "剩余空间",
+    contextNoToolTraffic: "本轮上下文没有工具调用",
+    /** On the panel's first line: where the figures come from. */
+    contextEstimateHint: "总量由模型服务回报，各部分按字数估算",
     contextTopToolsHint: "按每个工具的调用与结果所占上下文排序（工具定义计入「工具定义」一项）",
     contextTopFiles: "文件用量 Top 5",
     contextTopFilesHint:
@@ -5986,12 +5988,13 @@ export const zh = {
     contextUnknownHint: "刚压缩过，占用待下次请求回报，届时才能给出构成",
     contextBreakdownEmpty: "当前上下文还没有可统计的内容",
     contextBreakdownFailed: "读取上下文构成失败",
-    /** The dashed cutter on the panel's bar: its accessible name, and its tooltip naming the threshold it stands on. */
-    contextThresholdCutter: "压缩阈值",
-    contextThresholdHover: (n: string): string => `压缩阈值 ${n}（拖动可调整）`,
-    /** Tooltip of the hatched stretch of the bar past the cutter: room the model has, unusable before compaction fires. */
-    contextBeyondThreshold: "压缩阈值之上的空间：压缩会先触发，这部分暂时用不到",
-    /** Confirmation for a dragged (or arrowed) threshold: dialog name, body (agent name + the threshold being replaced), the editable field and its rejection, the note when the model window will cut the typed value down, and the toast on success. */
+    /** The panel's two rows under the bar: where compaction starts (a menu), and the model's window. */
+    contextThreshold: "压缩阈值",
+    contextThresholdOff: "已关闭",
+    contextThresholdMax: "模型上限",
+    contextThresholdOther: "其他值…",
+    contextWindow: "最大上下文",
+    /** Confirmation for a threshold picked in the menu: dialog name, body (agent name + the threshold being replaced), the editable field and its rejection, the note when the model window will cut the typed value down, and the toast on success. */
     contextThresholdTitle: "修改压缩阈值",
     contextThresholdBody: (agentName: string, old: string): string =>
       `把 ${agentName} 的压缩阈值从 ${old} 改为下面的值？立即生效，包括正在进行的对话。`,
@@ -6195,9 +6198,18 @@ export const zh = {
     workGroupSteps: (n: number) => `${n} 步`,
     /** A run whose every step failed, one that was refused aside. */
     workStepsFailed: "失败",
-    /** Beside the step count: how many of the steps failed and were refused; nothing for none. */
-    workGroupUndone: (failed: number, denied: number) =>
-      [failed && `${failed} 步失败`, denied && `${denied} 步被拒绝`].filter(Boolean).join("，"),
+    /**
+     * Beside the step count: how many of the steps failed and were refused, and how the one command
+     * that did not end well did (`exits`, the words of its row), or how many; nothing for none.
+     */
+    workGroupUndone: (failed: number, denied: number, exits: readonly string[] = []) =>
+      [
+        failed && `${failed} 步失败`,
+        denied && `${denied} 步被拒绝`,
+        exits.length > 1 ? `${exits.length} 个命令的退出码不为 0` : exits[0],
+      ]
+        .filter(Boolean)
+        .join("，"),
     approvalWaiting: "待审批",
     copyCode: "复制代码",
     copyPlain: "复制为纯文本",

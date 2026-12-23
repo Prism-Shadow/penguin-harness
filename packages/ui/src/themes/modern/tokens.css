@@ -203,22 +203,20 @@
 
   /* Shell: the window chrome (title bar and navigation column, Fluent's base layer) is one flat
      cool grey, the column clear over it, and the main column sits on it a step lighter (the
-     content layer). The field is as dark as the muted ink allows on it (4.5:1). No wash or
+     content layer), as does the current row's light. The field is as dark as the navigation's own
+     muted ink (--ui-shell-fg-muted-vibrant) allows on it (4.5:1). No wash or
      gradient on the field (owner, 2026-10-11). The main column is the sheet, pure white as
      Fluent's content layer (Background1), so it lifts clear of the field. */
-  --ui-shell-field: #eceef0;
+  --ui-shell-field: #dfe1e5;
   --ui-shell-nav-bg: transparent;
   /* Over the macOS sidebar material (Electron's `sidebar` vibrancy) the desktop shows through more
-     than through a native sidebar (owner, 2026-12-22): the column is 225 over a black desktop and
-     239 over a white one, 242 in a window without the focus. The muted ink is a step darker while
+     than through a native sidebar (owner, 2026-12-22): the column is 213 over a black desktop and
+     227 over a white one, 230 in a window without the focus, dark enough for the current row to
+     light up on it (owner, 2026-12-23). The muted ink is a step darker while
      the material is on, for 4.5:1 over a black desktop. All of them are made from the pack's own
      chrome and inks, so a pack built on Frost keeps its colours over the material. */
-  --ui-shell-nav-vibrant: color-mix(
-    in srgb,
-    color-mix(in srgb, var(--ui-shell-field) 20%, #ffffff) 45%,
-    transparent
-  );
-  --ui-shell-fg-muted-vibrant: color-mix(in srgb, var(--ui-fg-muted) 81%, var(--ui-fg));
+  --ui-shell-nav-vibrant: color-mix(in srgb, var(--ui-shell-field) 45%, transparent);
+  --ui-shell-fg-muted-vibrant: color-mix(in srgb, var(--ui-fg-muted) 74%, var(--ui-fg));
   --ui-shell-main-bg: #ffffff;
   --ui-shell-line: rgb(28 40 72 / 0.08);
   --ui-shell-gap: 0px;
@@ -381,21 +379,21 @@
 
   /* Icons: the line set at 1.6 with round ends, a soft duotone body under each glyph that has
      one, and a hue per glyph for the decorative icons (the `ui-icon-decor` recipe) —
-     low-to-mid chroma, all at one luminance so no hue outweighs another, each a 3.6:1 mark
-     or better on the glass column and on every page surface. */
+     low-to-mid chroma, all at one luminance so no hue outweighs another, each a 3:1 mark or
+     better on the navigation column, over the material too, and on every page surface. */
   --ui-icon-stroke: 1.6;
   --ui-icon-cap: round;
   --ui-icon-join: round;
   --ui-icon-duo-opacity: 0.18;
-  --ui-icon-tint-blue: oklch(58.5% 0.115 255);
-  --ui-icon-tint-violet: oklch(59.5% 0.12 295);
-  --ui-icon-tint-pink: oklch(60% 0.12 350);
-  --ui-icon-tint-red: oklch(60% 0.13 22);
-  --ui-icon-tint-orange: oklch(59.5% 0.125 48);
-  --ui-icon-tint-amber: oklch(59% 0.115 78);
-  --ui-icon-tint-green: oklch(57.5% 0.105 150);
-  --ui-icon-tint-teal: oklch(57.5% 0.085 190);
-  --ui-icon-tint-slate: oklch(58.5% 0.03 250);
+  --ui-icon-tint-blue: oklch(56.5% 0.115 255);
+  --ui-icon-tint-violet: oklch(57.5% 0.12 295);
+  --ui-icon-tint-pink: oklch(58% 0.12 350);
+  --ui-icon-tint-red: oklch(58% 0.13 22);
+  --ui-icon-tint-orange: oklch(58% 0.125 48);
+  --ui-icon-tint-amber: oklch(57% 0.115 78);
+  --ui-icon-tint-green: oklch(55.5% 0.105 150);
+  --ui-icon-tint-teal: oklch(55.5% 0.085 190);
+  --ui-icon-tint-slate: oklch(56.5% 0.03 250);
 
   /* App tiles: the shadow an app icon casts (its colours are its own): a soft drop. */
   --ui-app-tile-shadow:
@@ -487,7 +485,7 @@
   --ui-tone-attention-fg: #ebc247;
   --ui-tone-attention-bg: rgb(235 194 71 / 0.14);
   --ui-tone-attention-emphasis-fg: #1b1c1e;
-  --ui-tone-danger-fg: #f0765a;
+  --ui-tone-danger-fg: #f38469;
   --ui-tone-danger-bg: rgb(233 78 42 / 0.13);
   --ui-tone-danger-emphasis: #c23a1c;
   --ui-tone-done-fg: #c9a8f0;
@@ -535,13 +533,9 @@
   /* Shell: the chrome is the darkest plane in dark too (Fluent's nav), ΔL 0.074 under the
      canvas; the column stays clear over it, and a dark rule parts it from the canvas */
   --ui-shell-field: #0d0e10;
-  /* Over the dark material the column is 35 over a black desktop and 59 over a white one, 38 in a
-     window without the focus: lighter than the canvas, as in a native window. */
-  --ui-shell-nav-vibrant: color-mix(
-    in srgb,
-    color-mix(in srgb, var(--ui-shell-field) 94%, #ffffff) 45%,
-    transparent
-  );
+  /* Over the dark material the column is 27 over a black desktop and 49 over a white one, 30 in a
+     window without the focus: about as dark as the canvas. */
+  --ui-shell-nav-vibrant: color-mix(in srgb, var(--ui-shell-field) 50%, transparent);
   --ui-shell-fg-muted-vibrant: color-mix(in srgb, var(--ui-fg-muted) 87%, var(--ui-fg));
   --ui-shell-main-bg: var(--ui-canvas);
   --ui-shell-line: rgb(0 0 0 / 0.4);

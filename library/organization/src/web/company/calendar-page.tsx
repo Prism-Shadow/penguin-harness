@@ -726,7 +726,6 @@ export function CalendarPage() {
                           <Item
                             key={i.key}
                             size="sm"
-                            // kit-native: an Item is the row; as a button it opens the event.
                             render={<button type="button" />}
                             aria-label={eventSummary(i)}
                             onClick={() => {

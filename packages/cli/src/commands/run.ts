@@ -34,6 +34,9 @@
  *   1 and a message naming `--approve`, or the command-policy rule that asked. With a mode that
  *   asks given to `--approve`, the answers are read from the input whatever it is: only a yes
  *   approves there, and an input that has ended denies.
+ * - A run left on the server says how to answer what waits there, or may come to. Left at the end
+ *   of `--timeout` with a question open, the exit code is 3; `--background` and `--timeout 0` did
+ *   what they were asked once the Task has started, and exit 0 (unasked-approval.ts).
  * - Ctrl-C: during an approval prompt → deny that call; otherwise POST /abort and let
  *   the stream wind down (the abort event maps to exit code 1).
  * Docs: /docs/cli § "penguin run".
@@ -239,7 +242,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
 
       const postAndLeave = async () => {
         await client.request("POST", `/api/sessions/${session.sessionId}/tasks`, taskBody);
-        return leaveBehind(client, session.sessionId, t);
+        return leaveBehind(client, session.sessionId, t, { waited: false });
       };
       if (opts.background === true) {
         // POST and leave: the task runs on the server; the id is what `penguin session
@@ -343,7 +346,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
         });
         if (result.timedOut && unasked.error === null) {
           // Soft yield, not an error: detach and leave the task running server-side.
-          const approvals = await leaveBehind(client, session.sessionId, t);
+          const approvals = await leaveBehind(client, session.sessionId, t, { waited: true });
           if (json) {
             out.write(
               `${JSON.stringify({

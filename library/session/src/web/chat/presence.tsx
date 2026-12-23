@@ -5,7 +5,7 @@
  * while it opens. `useSwapFade` is the swap inside a box that stays (spinner → hourglass): the
  * new contents fade in over the old place.
  *
- * Timing is the kit's spring tokens, read from the theme (lib/motion-token.ts): an entrance fades on
+ * Timing is the kit's spring tokens, read from the theme by the kit (`timingOf`): an entrance fades on
  * effects.default and opens on spatial.default, an exit fades on effects.fast and closes on
  * spatial.fast. Under reduced motion nothing moves or resizes; the fades stay, on effects.fast.
  * The first render never animates: nothing animates on load.
@@ -20,53 +20,24 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
-import { reducedMotion, tokenEase, tokenMs } from "../lib/motion-token";
-
-type Spring = "effects-fast" | "effects-default" | "spatial-fast" | "spatial-default";
-
-function timing(spring: Spring): KeyframeAnimationOptions {
-  return {
-    duration: tokenMs(`--duration-spring-${spring}`),
-    easing: tokenEase(`--ease-spring-${spring}`),
-  };
-}
+import {
+  fadeIn,
+  fadeOut,
+  holdClip,
+  prefersReducedMotion,
+  timingOf,
+} from "@prismshadow/penguin-kit";
 
 function fade(el: HTMLElement, into: boolean): Animation | undefined {
-  const t = timing(into && !reducedMotion() ? "effects-default" : "effects-fast");
-  if (!t.duration) return undefined;
-  return el.animate(
-    { opacity: into ? [0, 1] : [1, 0] },
-    { ...t, fill: into ? "none" : "forwards" },
-  );
-}
-
-// How many height tweens hold an element's overflow at `clip`, and the value to give back when the
-// last one ends. Counted, because a cancelled tween's event arrives after its successor started.
-const clipped = new WeakMap<HTMLElement, { n: number; overflow: string }>();
-
-function clip(el: HTMLElement): () => void {
-  const held = clipped.get(el) ?? { n: 0, overflow: el.style.overflow };
-  if (held.n === 0) el.style.overflow = "clip";
-  held.n += 1;
-  clipped.set(el, held);
-  let done = false;
-  return () => {
-    if (done) return;
-    done = true;
-    held.n -= 1;
-    if (held.n === 0) {
-      el.style.overflow = held.overflow;
-      clipped.delete(el);
-    }
-  };
+  return into ? fadeIn(el) : fadeOut(el);
 }
 
 function resize(el: HTMLElement, into: boolean): Animation | undefined {
-  if (reducedMotion()) return undefined;
-  const t = timing(into ? "spatial-default" : "spatial-fast");
+  if (prefersReducedMotion(el)) return undefined;
+  const t = timingOf(el, into ? "spatial-default" : "spatial-fast");
   if (!t.duration) return undefined;
   const h = `${el.getBoundingClientRect().height}px`;
-  const release = clip(el);
+  const release = holdClip(el);
   const a = el.animate(
     { height: into ? ["0px", h] : [h, "0px"] },
     { ...t, fill: into ? "none" : "forwards" },

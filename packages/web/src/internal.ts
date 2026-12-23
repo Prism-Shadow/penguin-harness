@@ -218,7 +218,6 @@ export {
   splitAttachments,
 } from "./lib/attachments";
 export * from "./lib/brand-logo";
-export * from "./lib/category-colors";
 export * from "./lib/clipboard";
 export { copyAndSay } from "./lib/copy-and-say";
 export { useCompany as useCompanyContext } from "./lib/company-context";
@@ -302,11 +301,18 @@ export {
   useModuleGates,
 } from "./lib/module-gate";
 export * from "./lib/page-agent";
-export { PageIdentity, PaneFocus, usePageArrival, usePaneFocus } from "./lib/page-focus";
+export {
+  PageArrival,
+  PageIdentity,
+  PaneFocus,
+  usePageArrival,
+  usePaneFocus,
+} from "./lib/page-focus";
 export { PAGE_DRAG_TYPE, pageSessionId } from "./lib/page-layout";
 export type { OpenPage } from "./lib/page-layout";
 export * from "./lib/canvas-view";
 export * from "./lib/page-slot";
+export { onceLeft } from "./lib/swap-fade";
 export * from "./lib/page-workspace-context";
 export * from "./lib/page-reload";
 export {

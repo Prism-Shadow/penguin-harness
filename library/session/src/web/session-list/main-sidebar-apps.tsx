@@ -1,12 +1,12 @@
 /**
  * The sidebar Apps group lists the current Project’s open app pages in this window, as one more
- * collapsible sidebar group: the label folds it, and after it come search, the order (a radio
- * group in a `DropdownMenu`) and the way to manage apps. Each app is a `SidebarMenuItem` that
- * behaves like a browser tab: its tile and name open its page, its × closes the app (always
- * there), and its menu (the "more" button the hover shows, or a right-click) holds full screen
- * and reload, which mounts the page afresh as a browser tab's Reload does. Leaving an app's
- * window for another page keeps the app running, and its row brings the window back. While an
- * app sounds, or is muted, its row wears a speaker before the × that mutes or unmutes it
+ * collapsible sidebar group: the label folds it, and after it come the order (a radio group in a
+ * `DropdownMenu`) and the way to manage apps; the sidebar's Search finds apps too. Each app is a
+ * `SidebarMenuItem` that behaves like a browser tab: its tile and name open its page, its × closes
+ * the app (always there), and its menu (the "more" button the hover shows, or a right-click) holds
+ * full screen and reload, which mounts the page afresh as a browser tab's Reload does. Leaving an
+ * app's window for another page keeps the app running, and its row brings the window back. While
+ * an app sounds, or is muted, its row wears a speaker before the × that mutes or unmutes it
  * (lib/app-audio.ts). Ordering is by drag or the group's sort; what manages a workbench itself
  * (version history, download, removal) lives in its Agent's settings, on the Workbenches sub-page.
  */
@@ -18,7 +18,6 @@ import {
   ExpandIcon,
   ExternalLinkIcon,
   RotateCwIcon,
-  SearchIcon,
   SettingsIcon,
   SlidersIcon,
   TriangleAlertIcon,
@@ -40,7 +39,6 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
-  SearchInput,
   SidebarGroup,
   SidebarGroupContent,
   SidebarGroupLabel,
@@ -76,8 +74,7 @@ import {
 import type { AppAudioState, RowActionItem } from "@prismshadow/penguin-web/internal";
 import { TileIcon } from "@prismshadow/penguin-web/internal-hub";
 
-import { ListNote } from "./list-parts";
-import { CrossFade, FadeMark } from "./list-motion";
+import { FadeMark } from "./list-motion";
 import { useSidebarApps, type SidebarAppRow } from "./use-sidebar-apps";
 
 /** The app tile's size on a row: the sidebar's icon box. */
@@ -151,8 +148,6 @@ function AppsGroup({
   const projectId = useProject().currentProject?.projectId ?? null;
   const audioOf = useAppAudioOf(projectId, rows.length > 0);
   const [folded, setFolded] = useState(readFolded);
-  const [searching, setSearching] = useState(false);
-  const [query, setQuery] = useState("");
   const [sort, setSort] = useState<AppOrder>("default");
   const list = useRef<HTMLDivElement>(null);
   const activeId = workspace?.current?.id;
@@ -165,9 +160,7 @@ function AppsGroup({
     });
     return () => cancelAnimationFrame(raf);
   }, [activeAppKey]);
-  const visible = rows.filter((row) =>
-    row.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
-  );
+  const visible = [...rows];
   if (sort === "name") visible.sort((a, b) => a.title.localeCompare(b.title));
   if (sort === "recent") {
     const recent = new Map(workspace.layout.recent.map((id, index) => [id, index]));
@@ -175,10 +168,6 @@ function AppsGroup({
       (a, b) => (recent.get(a.page.id) ?? Infinity) - (recent.get(b.page.id) ?? Infinity),
     );
   }
-  const endSearch = () => {
-    setQuery("");
-    setSearching(false);
-  };
 
   const go = (to: string) => {
     void navigate(to);
@@ -249,11 +238,10 @@ function AppsGroup({
     writeFolded(!open);
     setFolded(!open);
   };
-  const shown = !folded || searching;
   return (
     <Collapsible
       ref={ref}
-      open={shown}
+      open={!folded}
       onOpenChange={toggleFold}
       inert={leaving}
       render={<nav aria-label={S.sidebarApps.title} />}
@@ -262,51 +250,17 @@ function AppsGroup({
           headings and rows below, on the scroller's own inset. */}
       <SidebarGroup className="px-0 py-1">
         <div className="flex h-8 min-w-0 items-center gap-1">
-          {/* The label and the search field trade places in one spot, cross-fading. */}
-          <CrossFade
-            swapKey={searching}
-            className="min-w-0 flex-1"
-            layerClassName="flex items-center gap-1"
+          <SidebarGroupLabel
+            render={<CollapsibleTrigger />}
+            className="min-w-0 flex-1 gap-1 hover:bg-sidebar-accent/30 hover:text-sidebar-accent-foreground"
           >
-            {searching ? (
-              <SearchInput
-                autoFocus
-                className="h-7 min-w-0 flex-1"
-                aria-label={S.sidebarApps.search}
-                placeholder={S.sidebarApps.search}
-                value={query}
-                onValueChange={setQuery}
-                onClear={endSearch}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape" && !e.nativeEvent.isComposing && query === "") {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    endSearch();
-                  }
-                }}
-                onBlur={() => {
-                  if (query === "") endSearch();
-                }}
-              />
-            ) : (
-              <>
-                <SidebarGroupLabel
-                  render={<CollapsibleTrigger />}
-                  className="min-w-0 flex-1 gap-1 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-                >
-                  <span className="truncate">{S.sidebarApps.title}</span>
-                  <LineIcon
-                    icon={ChevronDownIcon}
-                    box={14}
-                    className={cn("motion-chevron", !shown && "-rotate-90")}
-                  />
-                </SidebarGroupLabel>
-                <ListIconButton label={S.sidebarApps.search} onClick={() => setSearching(true)}>
-                  <LineIcon icon={SearchIcon} />
-                </ListIconButton>
-              </>
-            )}
-          </CrossFade>
+            <span className="truncate">{S.sidebarApps.title}</span>
+            <LineIcon
+              icon={ChevronDownIcon}
+              box={14}
+              className={cn("motion-chevron", folded && "-rotate-90")}
+            />
+          </SidebarGroupLabel>
           <DropdownMenu>
             <DropdownMenuTrigger render={<ListIconButton label={S.sidebarApps.sort} />}>
               <LineIcon icon={SlidersIcon} />
@@ -333,11 +287,10 @@ function AppsGroup({
         </div>
         <CollapsibleContent>
           <SidebarGroupContent ref={list}>
-            {visible.length === 0 && <ListNote>{S.sidebarApps.noMatches}</ListNote>}
             {/* An app opening adds its row: it fades in where it lands, and the rows below make
-                room; one closing fades out while they close up. A search filters at once. */}
+                room; one closing fades out while they close up. */}
             <SidebarMenu aria-label={S.sidebarApps.title} compact className="relative">
-              <MotionList animate={query === ""}>
+              <MotionList>
                 {visible.map((row) => {
                   const act: AppRowActs = {
                     audio: projectId === null ? null : audioOf(row.key),
@@ -468,7 +421,12 @@ function AppMenuRow({
           <Spinner className="size-3" />
         </FadeMark>
         <FadeMark show={failed} className="absolute -end-1 -top-1 flex">
-          <LineIcon icon={TriangleAlertIcon} box={10} className="text-warning" />
+          {/* The waiting mark's colour (web's WorkMark): the tone alone is too pale on a light ground. */}
+          <LineIcon
+            icon={TriangleAlertIcon}
+            box={10}
+            className="text-[color-mix(in_oklab,var(--warning)_50%,var(--foreground))]"
+          />
         </FadeMark>
       </span>
       <span className="min-w-0 flex-1 truncate">{row.title}</span>

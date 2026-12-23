@@ -2625,7 +2625,7 @@ export function WorkspaceBrowser({
               src={files.previewUrl(p.path)}
               title={p.name}
               sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
-              // kit-native: an HTML page is drawn on white, as a browser tab draws it
+              // An HTML page is drawn on white, as a browser tab draws it.
               className="h-full min-h-[60vh] w-full rounded-md border bg-white"
             />
           ),
@@ -2649,7 +2649,7 @@ export function WorkspaceBrowser({
             srcDoc={withStorageShim(html)}
             title={p.name}
             sandbox="allow-scripts"
-            // kit-native: an HTML page is drawn on white, as a browser tab draws it
+            // An HTML page is drawn on white, as a browser tab draws it.
             className="h-full min-h-[60vh] w-full rounded-md border bg-white"
           />
         ),
@@ -2934,8 +2934,8 @@ export function WorkspaceBrowser({
 
         {/* The pickers: the toolbar's (the current directory) and the menu's (the folder it was
           opened on). Neither sits in the tab order: each is opened by a named button or a menu
-          row, and an unnamed control must not be a stop of its own. */}
-        {/* kit-native: opened from a toolbar button and a menu row elsewhere in the tree; FileUpload's root would also claim the drops this panel aims at its folder rows */}
+          row, and an unnamed control must not be a stop of its own. FileUpload's root would also
+          claim the drops this panel aims at its folder rows. */}
         <input
           ref={toolbarUploadRef}
           type="file"
@@ -2945,7 +2945,6 @@ export function WorkspaceBrowser({
           className="hidden"
           onChange={onPick}
         />
-        {/* kit-native: opened from a toolbar button and a menu row elsewhere in the tree; FileUpload's root would also claim the drops this panel aims at its folder rows */}
         <input
           ref={menuUploadRef}
           type="file"
