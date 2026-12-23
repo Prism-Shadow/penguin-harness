@@ -57,17 +57,21 @@
   padding: 0;
   background: none;
 }
+/* In the dark the ink is nearly white, and the frames would outshine what is in them. */
+:root.dark .rt-column {
+  --rt-frame: color-mix(in srgb, var(--tone-ink) 45%, transparent);
+}
 .rt-column > header {
   grid-column: 1 / -1;
   align-items: center;
   margin-bottom: 0.375rem;
   padding: 0.375rem 0.75rem;
-  border: 1.5px solid var(--tone-ink);
+  border: 1.5px solid var(--rt-frame, var(--tone-ink));
   border-radius: 4px;
 }
 .rt-column::before {
   grid-area: 2 / 1 / -1 / -1;
-  border: 1.5px solid var(--tone-ink);
+  border: 1.5px solid var(--rt-frame, var(--tone-ink));
   border-radius: 4px;
   content: "";
 }
