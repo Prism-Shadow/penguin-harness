@@ -6,13 +6,23 @@
  * A change that is meant to alter what a page looks like takes new pictures in the same branch, on
  * CI: packages/kit-site/scripts/capture-gallery.mjs says how. On another system a few pages fail.
  */
-import { test, expect } from "@playwright/test";
+import { test as base, expect } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
 import { comparePictures, pictureFails, tellDrift } from "../scripts/compare-pictures.mjs";
 import { PICTURE_BREAKS, breakPage, faultsFor, mendPage } from "../scripts/picture-breaks.mjs";
-import { LAUNCH, VIEWS, holdStill, openSurface, takePicture } from "../scripts/still-picture.mjs";
+import {
+  LAUNCH,
+  VIEWS,
+  holdStill,
+  openSurface,
+  pagesOf,
+  takePicture,
+} from "../scripts/still-picture.mjs";
 import { CAPTURE_CLOCK, SURFACES } from "../src/app/surfaces.ts";
 
+const test = base.extend({
+  open: [({ browser }, use) => use(pagesOf(browser, CAPTURE_CLOCK)), { scope: "worker" }],
+});
 test.use({ launchOptions: LAUNCH });
 // A page is photographed once as it is and once for each fault.
 test.describe.configure({ timeout: 180_000 });
@@ -20,17 +30,13 @@ test.describe.configure({ timeout: 180_000 });
 /** A fault shows alike in every language: two looks put it on each surface, light and dark. */
 const FAULT_LOOKS = ["light-en", "dark-zh"];
 
-for (const [view, { width, height, scale }] of Object.entries(VIEWS)) {
+for (const [view, { scale }] of Object.entries(VIEWS)) {
   for (const mode of ["light", "dark"]) {
     for (const lang of ["en", "zh"]) {
       test.describe(`Gallery ${view} ${mode} ${lang}`, () => {
-        test.use({
-          viewport: { width, height },
-          deviceScaleFactor: scale,
-          timezoneId: CAPTURE_CLOCK.timezoneId,
-        });
         for (const surface of SURFACES) {
-          test(surface.id, async ({ page, baseURL }, testInfo) => {
+          test(surface.id, async ({ open, baseURL }, testInfo) => {
+            const page = await open(view);
             await holdStill(page, CAPTURE_CLOCK.time);
             await openSurface(page, new URL("app.html", baseURL), surface, { mode, lang });
             await expect(
@@ -83,6 +89,7 @@ for (const [view, { width, height, scale }] of Object.entries(VIEWS)) {
             }
             // How far each page is from its limits (compare-pictures.mjs).
             console.log(told.join(" | "));
+            await page.close();
           });
         }
       });

@@ -51,6 +51,8 @@ export async function holdStill(page, time) {
 }
 
 const STEP_MS = 100;
+/** A machine at work on other things is slow, not wrong. */
+const PATIENCE_MS = 120_000;
 
 /**
  * What the page and its iframes have drawn, in numbers, and what they still wait for (`owed`): a
@@ -108,7 +110,7 @@ async function drawn(page) {
  * it is: the picture then shows it. A page still waiting for something is no such page: it is given
  * `patience` ms, and then there is no picture of it.
  */
-export async function settled(page, { quiet = 1500, limit = 30_000, patience = 120_000 } = {}) {
+export async function settled(page, { quiet = 1500, limit = 30_000, patience = PATIENCE_MS } = {}) {
   const begun = Date.now();
   let until = begun + limit;
   let last = null;
@@ -127,17 +129,38 @@ export async function settled(page, { quiet = 1500, limit = 30_000, patience = 1
 }
 
 /**
- * How the browser is started. On Linux, headless Chromium fits glyphs to whole pixels, which makes
- * text run wider than on macOS until a line breaks at another word; without hinting both lay it out
- * alike. Elsewhere the flag changes nothing.
+ * How the browser is started.
+ *
+ * - On Linux, headless Chromium fits glyphs to whole pixels, which makes text run wider than on
+ *   macOS until a line breaks at another word; without hinting both lay it out alike. Elsewhere the
+ *   flag changes nothing.
+ * - Chromium draws only the part of a tile that has changed, and an icon cut by that part comes out
+ *   a shade different: which parts, a busy machine decides anew each time. So it draws tiles whole.
  */
-export const LAUNCH = { args: ["--font-render-hinting=none"] };
+export const LAUNCH = { args: ["--font-render-hinting=none", "--disable-partial-raster"] };
 
 /** The windows a surface is photographed in: CSS pixels, and device pixels to each. */
 export const VIEWS = {
   desktop: { width: 1440, height: 900, scale: 1 },
   phone: { width: 390, height: 844, scale: 2 },
 };
+
+/**
+ * Opens blank pages of a view, one at a time, all of a view in one browser context: what a page has
+ * loaded and compiled the next one need not, which more than halves the time. It stays the only
+ * thing they share, for app.html gives each a storage of its own.
+ */
+export function pagesOf(browser, { timezoneId }) {
+  const contexts = new Map();
+  return async (view) => {
+    if (!contexts.has(view)) {
+      const { width, height, scale } = VIEWS[view];
+      const window = { viewport: { width, height }, deviceScaleFactor: scale };
+      contexts.set(view, await browser.newContext({ ...window, timezoneId }));
+    }
+    return contexts.get(view).newPage();
+  };
+}
 
 /**
  * Opens a surface of the Gallery as its picture shows it, on the capture's date, and waits until
@@ -159,8 +182,7 @@ export async function openSurface(page, base, surface, { mode, lang, quiet } = {
     company: company && "1",
   };
   for (const [name, value] of Object.entries(query)) if (value) url.searchParams.set(name, value);
-  // A machine at work on other things is slow, not wrong.
-  const timeout = 120_000;
+  const timeout = PATIENCE_MS;
   await page.goto(url.href, { waitUntil: "load", timeout });
   await page.waitForSelector("html[data-gallery-ready]", { timeout });
   // A surface that opens Settings is not ready until its page is on screen.
@@ -184,5 +206,5 @@ export async function takePicture(page) {
     document.body.style.opacity = "";
     await drawn();
   });
-  return page.screenshot({ animations: "disabled" });
+  return page.screenshot({ animations: "disabled", timeout: PATIENCE_MS });
 }

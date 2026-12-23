@@ -49,10 +49,9 @@ const LINE = { length: 64, even: 12, left: 3 };
 const PIXELS = { colour: 16, aside: 1 };
 
 /**
- * From one runner of Kit Checks to another an unchanged page comes out at 0. One in some hundreds
- * has a line of text a pixel lower, a `region` of 0.6 and a `start` of 1.4; on a Mac at work that
- * was up to 1.6 and 8. The faintest faults of picture-breaks.mjs, in `pixels`: two words of quiet
- * text at half their contrast 19, a small icon in another colour 52. (23 December 2026)
+ * From one runner of Kit Checks to another an unchanged page comes out at 0. The faintest faults of
+ * picture-breaks.mjs, in `pixels`: two words of quiet text at half their contrast 19, a small icon in
+ * another colour 52. (23 December 2026)
  *
  * What stays below: an icon a little smaller or turned, on some pages, and the ground of a single
  * card off by less than 6 levels.

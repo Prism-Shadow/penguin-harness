@@ -77,6 +77,7 @@ import {
   VIEWS,
   holdStill,
   openSurface,
+  pagesOf,
   takePicture,
 } from "../../ui-gallery/scripts/still-picture.mjs";
 // Pure data, read by Node's type stripping (the module documents that it carries no value import).
@@ -267,44 +268,19 @@ const jobs = views.flatMap((view) =>
 const total = jobs.length;
 const written = [];
 
-async function shoot({ view, mode, lang, id }) {
-  const { width, height, scale } = VIEWS[view];
-  const context = await browser.newContext({
-    viewport: { width, height },
-    deviceScaleFactor: scale,
-    timezoneId: CAPTURE_CLOCK.timezoneId,
-  });
-  const page = await context.newPage();
-  await holdStill(page, CAPTURE_CLOCK.time);
-  await openSurface(page, source.base, surfaceById(id), { mode, lang, quiet: settle });
-  const png = await takePicture(page);
-  await context.close();
-  return png;
-}
-
-/**
- * Once in some hundreds a page has a line of text a pixel lower. Kept as its picture, that would
- * fail every run after it, so two loads in a row have to give the same.
- */
-async function confirmed(job, first) {
-  let png = first;
-  for (let i = 0; i < 5; i++) {
-    const next = await shoot(job);
-    if (next.equals(png)) return png;
-    png = next;
-  }
-  throw new Error(`No two pictures in a row are the same: ${Object.values(job).join(" ")}`);
-}
-
 async function photograph() {
+  const open = pagesOf(browser, CAPTURE_CLOCK);
   for (let job = jobs.shift(); job; job = jobs.shift()) {
     const { view, mode, lang, id } = job;
     const { width, height, scale } = VIEWS[view];
-    let png = await shoot(job);
+    const page = await open(view);
+    await holdStill(page, CAPTURE_CLOCK.time);
+    await openSurface(page, source.base, surfaceById(id), { mode, lang, quiet: settle });
+    const png = await takePicture(page);
+    await page.close();
     const file = path.join(site, "public/gallery", set, view, `${mode}-${lang}`, `${id}.webp`);
     const why = given("changed") ? await outdated(file, png, scale) : "";
     if (why === null) continue;
-    if (set === "after") png = await confirmed(job, png);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, await webp(png, width * scale, height * scale));
     written.push(file);
