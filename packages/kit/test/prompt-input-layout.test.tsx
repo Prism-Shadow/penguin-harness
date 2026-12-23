@@ -163,7 +163,7 @@ describe("the message box's layouts", () => {
 describe("a list open over the text", () => {
   // jsdom lays nothing out: the heights a low window would give, the list's own by its limit.
   const heights = (room: number, beside: number, list: number) => {
-    const height = (el: HTMLElement) => {
+    const height = (el: HTMLElement): number => {
       if (el.dataset.slot === "command-list") return Math.min(list, parseFloat(el.style.maxHeight) || Infinity)
       const inside = el.querySelector<HTMLElement>('[data-slot="command-list"]')
       return inside ? beside + height(inside) : 0
