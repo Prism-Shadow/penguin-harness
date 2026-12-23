@@ -309,7 +309,7 @@ Good to know:
 
 In the docks, terminals live in one **Terminal** panel per conversation; they also open on the standalone `/terminal` page. The panel's top row holds the conversation's terminals as tabs, each with its number and title: select a tab to switch, **+** to start another terminal, and a tab's × to close that terminal after a confirmation. When the last terminal is closed or exits on its own (after `exit`, say), the panel closes with it. A terminal belongs to the conversation that opened it: it shows up only in that conversation's panel, and no other conversation can see or open it; terminals opened for the conversation on another device or browser are listed there too. A new conversation has no terminal until its first message is sent. Each runs your login shell with your own startup files, then puts this installation's `penguin` first on PATH, the same one agents get (see [PATH launcher](/configuration#path-launcher)).
 
-- Ctrl+` shows or hides the Terminal panel, opening it if it is not open yet and starting a terminal if the conversation has none.
+- Ctrl+` shows or hides the Terminal panel, opening it in the right sidebar if it is not open yet and starting a terminal if the conversation has none.
 - Ctrl+Shift+` starts another terminal in the panel.
 - Ctrl+Alt+`, with a terminal focused, closes that terminal after a confirmation, like the × on its tab. The keystroke never reaches the shell. Ctrl+W does: it is readline's delete-word.
 

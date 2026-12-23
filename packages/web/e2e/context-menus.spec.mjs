@@ -733,17 +733,10 @@ test("a panel's tab has the header's moves on that tab, and closing", async ({ p
   await expect(tab("Terminal")).toBeVisible({ timeout: 60_000 });
   const addPanel = page.getByRole("button", { name: "Add panel" }).first();
 
-  // On the right, or at the bottom when the key was pressed before the page had settled: which one
-  // is dock.spec's question. The menu names the other edge either way.
-  const edge = await page
-    .locator('[data-testid="dock"][data-open="true"]')
-    .getAttribute("data-position");
-  const moves = ["Move to the bottom", "Move to the right"];
-  if (edge === "bottom") moves.reverse();
   await tab("Terminal").click({ button: "right" });
   expect(await keysOf(page), "the only tab").toEqual([
     ["Full screen", "f"],
-    [moves[0], "m"],
+    ["Move to the bottom", "m"],
     ["Close panel", "x"],
   ]);
   await expect(tab("Terminal"), "the tab the menu is about").toHaveAttribute("data-popup-open", "");
@@ -760,7 +753,7 @@ test("a panel's tab has the header's moves on that tab, and closing", async ({ p
   await expect(tab("Files")).toBeVisible();
 
   // To the other edge and back, then full screen and out.
-  for (const place of moves) {
+  for (const place of ["Move to the bottom", "Move to the right"]) {
     await tab("Files").click({ button: "right" });
     expect((await keysOf(page))[1]).toEqual([place, "m"]);
     await page.keyboard.press("m");
