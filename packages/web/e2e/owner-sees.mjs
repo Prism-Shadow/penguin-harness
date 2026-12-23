@@ -45,6 +45,8 @@ export const OWNER_SEES = [
   {
     spec: "page-fold",
     breaks: "Something on the page jumps or is gone for a moment while the sidebar folds",
+    // A page's column heads stand 8 to 26 px off in the fold's first frame.
+    known: [{ title: "nothing on a page jumps as the sidebar folds", branch: "kit/fold-in-sight" }],
   },
   {
     spec: "fold-icons",

@@ -15,16 +15,11 @@
  *   header nor the message box; a side panel beside the conversation stays clear of it.
  * - Given another page, then the strip hangs under that page's header, one line high at every
  *   width, over none of its words, and its buttons stay put.
- * - Given a notice stands under the top row, then the strip hangs under that.
- * - Given the sidebar folds or unfolds meanwhile, then the strip starts where the card does, in
- *   every frame, and not over the sidebar.
  * - Given the server is back within a second, then nothing is said at all.
  */
 import net from "node:net";
 import { test, expect } from "@playwright/test";
-import { setAccountPrefs } from "./account-prefs.mjs";
 import { provisionAndLogin } from "./auth.mjs";
-import { foldSidebar } from "./shell-pages.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -223,81 +218,24 @@ for (const width of [1200, 820, 390]) {
       expect.soft(start.moved, "at the start").toEqual([]);
       expect.soft(start.under, "the first message").toEqual([]);
 
-      // With the notice about the first password under the top row, and without it.
-      const pages = ["/agents", "/apps", "/models", "/settings/general"];
-      for (const [at, dismissed] of pages.flatMap((path) => [
-        [path, false],
-        [path, true],
-      ])) {
-        await setAccountPrefs(page.request, { initialPasswordBannerDismissed: dismissed });
+      for (const at of ["/agents", "/apps", "/models", "/settings/general"]) {
         await page.goto(`${relay.origin}${at}`);
         const header = page.locator(
           'main :is([data-slot="page-header"], [data-slot="settings-hero"])',
         );
         await expect(header).toBeVisible();
-        await expect(page.locator("[data-banner]")).toHaveCount(dismissed ? 0 : 1);
         const other = await outage(page, relay);
-        const where = `${at}${dismissed ? "" : ", under a notice"}`;
-        expect.soft(other.moved, where).toEqual([]);
-        expect.soft(other.under, where).toEqual([]);
+        expect.soft(other.moved, at).toEqual([]);
+        expect.soft(other.under, at).toEqual([]);
         const [, top, , bottom] = other.strip;
-        expect.soft(bottom - top, where).toBeLessThanOrEqual(28);
-        expect.soft(top, where).toBeGreaterThanOrEqual(Math.round((await box(header)).top) + 20);
+        expect.soft(bottom - top, at).toBeLessThanOrEqual(28);
+        expect.soft(top, at).toBeGreaterThanOrEqual(Math.round((await box(header)).top) + 20);
       }
     } finally {
       await relay.shut();
     }
   });
 }
-
-test("the line stays beside the sidebar while that folds and unfolds", async ({ page }) => {
-  await page.setViewportSize({ width: 1200, height: 760 });
-  const id = await conversation(page, await setUp(page), 2, 40);
-  const relay = await door();
-  try {
-    for (const at of [`/chat/${id}`, "/agents", "/settings/general"]) {
-      await page.goto(`${relay.origin}${at}`);
-      await expect(page.locator("main :is(h1, [data-stream-block])").first()).toBeVisible();
-      await page.waitForTimeout(800);
-      await relay.shut();
-      await expect(page.locator(STRIP)).toBeVisible();
-      // How far the line starts from the card's edge in every painted frame, read once all of the
-      // page's own work for the frame is done.
-      await page.evaluate((strip) => {
-        const off = (window.__off = []);
-        const probe = document.body.appendChild(document.createElement("div"));
-        probe.style.cssText = "position: fixed; visibility: hidden; width: 1px; height: 1px";
-        new ResizeObserver(() => {
-          const [line, card] = [strip, '[data-slot="shell-card"]'].map(
-            (selector) => document.querySelector(selector)?.getBoundingClientRect().left,
-          );
-          off.push(Math.round(line - card));
-        }).observe(probe);
-        const tick = () => {
-          probe.style.width = probe.style.width === "1px" ? "2px" : "1px";
-          requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
-      }, STRIP);
-      for (const folded of [true, false]) {
-        await foldSidebar(page, folded);
-        await page.waitForTimeout(700);
-        const off = await page.evaluate(() => window.__off.splice(0));
-        expect(off.length).toBeGreaterThan(5);
-        expect
-          .soft(
-            off.filter((px) => Math.abs(px) > 2),
-            `${at} ${folded ? "folding" : "unfolding"}`,
-          )
-          .toEqual([]);
-      }
-      await relay.open();
-      await expect(page.locator(STRIP)).toHaveCount(0, { timeout: 30_000 });
-    }
-  } finally {
-    await relay.shut();
-  }
-});
 
 test("a server that is back within a second is not mentioned", async ({ page }) => {
   const id = await conversation(page, await setUp(page), 1, 5);
