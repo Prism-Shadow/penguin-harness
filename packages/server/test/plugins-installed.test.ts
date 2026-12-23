@@ -162,6 +162,23 @@ describe("installed plugins", () => {
     expect(res.restartPending).toBe(false);
   });
 
+  it("does not show a listed plugin that only earlier builds shipped, and a rewrite keeps the entry", async () => {
+    const former = "@penguinharness/agent-state-git";
+    await fs.writeFile(
+      listFile(),
+      `models = []\n[plugins]\n"${former}" = "*"\n"@acme/not-installed" = "*"\n`,
+    );
+    const names = async () => (await view()).plugins.map((p) => p.specifier);
+    expect(await names()).toEqual(["@acme/not-installed"]);
+    const res = await admin.delete(
+      "/api/projects/default_project/plugins/installed?specifier=@acme/not-installed",
+    );
+    expect(res.status).toBe(200);
+    expect(await names()).toEqual([]);
+    // An older build that opens the data again finds it listed.
+    expect(await fs.readFile(listFile(), "utf8")).toContain(`"${former}" = "*"`);
+  });
+
   it("rewrites the list for an admin, and refuses everyone else", async () => {
     await ship({ name: "@acme/one", module: "One" });
     const saved = await admin.put("/api/projects/default_project/plugins/installed", {

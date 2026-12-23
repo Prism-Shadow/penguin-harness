@@ -649,6 +649,21 @@ export async function loadPluginSpecifiers(
   return { loaded, failed };
 }
 
+/**
+ * Plugins that earlier builds shipped and listed in every Project, and this one does not have.
+ * `agent-state-git` gave way to `agent-state-gix` and `agent-state-gitcl`.
+ */
+const FORMER_BUILTINS: ReadonlySet<string> = new Set(["@penguinharness/agent-state-git"]);
+
+/**
+ * Whether nothing here answers to a listed name because the builds stopped shipping it. That is no
+ * fault anyone could mend, so nothing reports it; the entry stays for an older build that opens the
+ * same data. One a person installed resolves, and runs like any other.
+ */
+export function isFormerBuiltin(specifier: string, bases: readonly PluginBase[]): boolean {
+  return FORMER_BUILTINS.has(specifier) && resolvePlugin(specifier, bases) === null;
+}
+
 export async function loadPlugins(
   root: string,
   /**
@@ -678,7 +693,9 @@ export async function loadPlugins(
   // The closure over this root's Projects, and nothing else. A plugin the BUILD ships is
   // available without a download — that is what `builtin` means — but availability is not
   // consent: it loads when a Project asks for it, like every other plugin.
-  const specifiers = await readPluginClosure(root, machineId);
+  const specifiers = (await readPluginClosure(root, machineId)).filter(
+    (specifier) => !isFormerBuiltin(specifier, bases),
+  );
   return loadPluginSpecifiers(specifiers, bases, { assetsDir: pushedAssets, reuse });
 }
 

@@ -95,6 +95,7 @@ import {
 } from "@prismshadow/penguin-core";
 import {
   discoverBuiltinPlugins,
+  isFormerBuiltin,
   PACKAGE_NAME,
   loadPlugins,
   PLUGINS_FILE,
@@ -476,6 +477,7 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     // one by design, so its missing files are not an error here.
     const plugins: InstalledPlugin[] = [];
     for (const specifier of names) {
+      if (isFormerBuiltin(specifier, bases) && !linkTable.has(specifier)) continue;
       const where = {
         everywhere: specifier in tables.all,
         machines: Object.entries(tables.machines)
