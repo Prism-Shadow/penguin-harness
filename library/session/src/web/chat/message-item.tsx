@@ -328,6 +328,17 @@ function linkifySessionIds(text: string): ReactNode {
  * between them open that conversation. Only the drawing changes; the text sent, stored and
  * copied is the same string.
  */
+/** A slim line across the stream, between or in the place of messages. */
+function StreamDivider({ children }: { children: ReactNode }) {
+  return (
+    <div className="anim-msg my-3 flex items-center gap-3 text-xs text-fg-muted">
+      <span aria-hidden className="h-px flex-1 bg-line" />
+      <span className="min-w-0 break-words text-center">{children}</span>
+      <span aria-hidden className="h-px flex-1 bg-line" />
+    </div>
+  );
+}
+
 function UserText({ text }: { text: string }) {
   return <LinkedText text={text} plain={linkifySessionIds} />;
 }
@@ -586,17 +597,15 @@ export function MessageItem({
       // A switch that handed the history over by Trace path says so; the hand-over itself, its
       // file and why there was no summary, sits in the compaction row above the divider.
       return (
-        <div className="anim-msg my-3 flex items-center gap-3 text-xs text-fg-muted">
-          <span aria-hidden className="h-px flex-1 bg-line" />
-          <span className="min-w-0 break-words text-center">
-            {item.handover
-              ? S.chat.modelChangedByTrace(name(item.from), name(item.to))
-              : S.chat.modelChanged(name(item.from), name(item.to))}
-          </span>
-          <span aria-hidden className="h-px flex-1 bg-line" />
-        </div>
+        <StreamDivider>
+          {item.handover
+            ? S.chat.modelChangedByTrace(name(item.from), name(item.to))
+            : S.chat.modelChanged(name(item.from), name(item.to))}
+        </StreamDivider>
       );
     }
+    case "missing_part":
+      return <StreamDivider>{S.chat.partMissing}</StreamDivider>;
     case "mcp_connect":
       return <McpConnectBanner item={item} />;
     case "task_stats":

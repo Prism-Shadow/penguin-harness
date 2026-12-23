@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
-import type { ModelRefDto } from "@prismshadow/penguin-server/api";
+import type { ModelRefDto, TracePosition } from "@prismshadow/penguin-server/api";
 import {
+  ApiError,
   S,
   api,
   bucketCostUsd,
@@ -81,27 +82,31 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
   const onFork = useCallback(
     async (target: ForkTarget): Promise<void> => {
       if (!selected) return;
+      const { sessionId } = selected;
+      const { assistantText, atMs } = target;
+      // One history read finds where the reply is in the Trace.
+      const locate = async () => {
+        const history = await api.getMessages(sessionId);
+        const model = createStreamModel();
+        for (const message of history.messages) pushMessage(model, message);
+        finalizeHistory(model);
+        const match = [...model.items]
+          .reverse()
+          .find(
+            (item) =>
+              item.kind === "task_stats" &&
+              item.assistantText === assistantText &&
+              item.atMs === atMs &&
+              item.forkPosition !== undefined,
+          );
+        return match?.kind === "task_stats" ? match.forkPosition : undefined;
+      };
+      const fork = (position: TracePosition) =>
+        api.forkSession(sessionId, { position, ...(atMs !== undefined ? { atMs } : {}) });
       try {
-        let position = target.position;
-        // Live SSE messages do not carry disk coordinates. Once the Task is idle, one history
-        // read resolves the just-finished footer onto the immutable Trace position; the fork
-        // request itself always sends that position, never display text or a timestamp.
-        if (position === undefined) {
-          const history = await api.getMessages(selected.sessionId);
-          const model = createStreamModel();
-          for (const message of history.messages) pushMessage(model, message);
-          finalizeHistory(model);
-          const match = [...model.items]
-            .reverse()
-            .find(
-              (item) =>
-                item.kind === "task_stats" &&
-                item.assistantText === target.assistantText &&
-                item.atMs === target.atMs &&
-                item.forkPosition !== undefined,
-            );
-          position = match?.kind === "task_stats" ? match.forkPosition : undefined;
-        }
+        // Live SSE messages do not carry disk coordinates, so a just-finished footer is looked
+        // up once the Task is idle.
+        const position = target.position ?? (await locate());
         if (position === undefined) {
           // No fork position for the reply: the record the fork is cut at was not found.
           toastFailure(
@@ -112,7 +117,15 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
           );
           return;
         }
-        const created = await api.forkSession(selected.sessionId, { position });
+        const created = await fork(position).catch(async (e: unknown) => {
+          // A record saved late can have moved the reply since this page read it.
+          const moved =
+            e instanceof ApiError && e.code === "invalid_fork_position"
+              ? await locate()
+              : undefined;
+          if (moved === undefined) throw e;
+          return fork(moved);
+        });
         addSession(created.session);
         navigate(`/chat/${created.session.sessionId}`);
       } catch (e) {

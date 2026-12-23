@@ -1080,12 +1080,19 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     ) {
       throw badRequest("position.fileIndex must be positive and position.ordinal non-negative.");
     }
+    const atMs = body.atMs;
+    if (atMs !== undefined && !Number.isSafeInteger(atMs)) {
+      throw badRequest("atMs must be a time in milliseconds.");
+    }
 
     const fork = await deps.manager.atIdleBoundary(row.sessionId, () =>
-      deps.traceService.forkSessionTrace(row.projectId, row.agentId, row.sessionId, {
-        fileIndex: fileIndex as number,
-        ordinal: ordinal as number,
-      }),
+      deps.traceService.forkSessionTrace(
+        row.projectId,
+        row.agentId,
+        row.sessionId,
+        { fileIndex: fileIndex as number, ordinal: ordinal as number },
+        atMs as number | undefined,
+      ),
     );
     const forkRow: SessionRow = {
       sessionId: fork.sessionId,

@@ -31,6 +31,7 @@ import {
   agentsMdPath,
   BUILTIN_AGENT_IDS,
   createAgent as coreCreateAgent,
+  forgetTraces,
   provisionSystemAgent,
   SYSTEM_AGENT_ID,
   installSkill,
@@ -42,6 +43,7 @@ import {
   scheduleDir,
   skillsDir,
   systemConfigPath,
+  tracesDir,
   comparePluginVersions,
   groupPlugins,
   parseSkillFrontmatter,
@@ -652,6 +654,8 @@ export class AgentService implements AgentLifecycle {
   async deleteAgent(projectId: string, agentId: string): Promise<AgentDeletionInfo> {
     await refuseBuiltinDeletion(this.agentConfig, projectId, agentId);
     const deletionId = await this.moveAside(projectId, agentId);
+    // A subagent of this Agent that another Agent's Session ran can have records waiting for room.
+    await forgetTraces(tracesDir(this.root, projectId, agentId));
     this.agents.delete(projectId, agentId);
     // Its workbenches' runtime files (sockets, locks) sit apart, at a short path (core's runDir).
     // A link where a level belongs is left alone rather than followed; the deletion stands.
