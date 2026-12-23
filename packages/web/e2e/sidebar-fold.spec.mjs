@@ -73,6 +73,7 @@ function installRecorder() {
     return found;
   };
   window.__fold = {
+    shared: [],
     icons: () => {
       window.__fold.shared = [...icons()];
       return window.__fold.shared.map(([, name]) => name);
