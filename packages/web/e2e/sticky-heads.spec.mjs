@@ -291,13 +291,13 @@ test.describe("while the page is stuck", () => {
         gestureSourceType: "mouse",
       });
       const [start, end] = await page.evaluate(() => window.__stuck);
+      // What the free page changes about the last picture comes as one more: both have one scale.
+      await page.waitForTimeout(600);
       await cdp.send("Page.stopScreencast");
       await cdp.detach();
       const during = frames.filter(([, at]) => at > start && at < end);
       const where = `from ${from} to ${to}`;
       expect(during.length, `${where}, frames while the page was stuck`).toBeGreaterThan(3);
-      await page.waitForTimeout(300);
-      const rest = (await page.screenshot()).toString("base64");
       const [stuck, settled] = await page.evaluate(
         async ({ pictures, box }) => {
           const inks = [];
@@ -324,8 +324,9 @@ test.describe("while the page is stuck", () => {
           }
           return inks;
         },
-        { pictures: [during.at(-1)[0], rest], box },
+        { pictures: [during.at(-1)[0], frames.at(-1)[0]], box },
       );
+      expect(settled.folders * settled.rows, `${where}, at rest`).toBeGreaterThan(0);
       // A glyph is smoothed otherwise at half a pixel; a row or a name that is missing is far more.
       expect(stuck.folders / settled.folders, `${where}, the folders' names`).toBeGreaterThan(0.85);
       expect(stuck.rows / settled.rows, `${where}, the conversations`).toBeGreaterThan(0.85);
