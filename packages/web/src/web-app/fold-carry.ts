@@ -26,15 +26,20 @@ interface Place {
   /** A scroller that reached back for a fold now turned back: it is not where it stands. */
   reached: boolean;
 }
-/** Where every part stood, what was out of the window, and the transcripts that were read to their end. */
+/** Where every part stood. */
 export class Snapshot extends Map<HTMLElement, Place> {
+  /** What was out of the window. */
   readonly away = new Set<HTMLElement>();
+  /** The transcripts that were read to their end. */
   readonly atEnd: HTMLElement[] = [];
+  /** The titles that find their place by the fold's rules, and where their room ended. */
+  readonly titles = new Map<HTMLElement, number>();
 }
 const PAGE = '[data-slot="page-bar-content"], [data-shell-notices]';
 /** What finds its place by itself: by the fold's rules (window-chrome.css), or by measuring. */
 const OWN =
   '[data-top-row] > :first-child, [data-fullscreen] [data-slot="dock-header"], [data-slot="floating-ball-wrapper"]';
+const TITLES = "[data-fold-title]";
 const TRANSCRIPT = '[data-slot="message-scroller-content"]';
 const TRANSCRIPT_SCROLLER = '[data-slot="message-scroller-viewport"]';
 /** Shown while a new turn is held at the top: the transcript is then where it is on purpose. */
@@ -106,6 +111,8 @@ export function snapshot(shell: HTMLElement): Snapshot {
   };
   for (const page of shell.querySelectorAll<HTMLElement>(PAGE))
     if (page.checkVisibility({ visibilityProperty: true })) read(page);
+  for (const el of shell.querySelectorAll<HTMLElement>(TITLES))
+    if (el.checkVisibility()) places.titles.set(el, el.getBoundingClientRect().right);
   for (const el of shell.querySelectorAll<HTMLElement>(TRANSCRIPT_SCROLLER))
     if (places.has(el) && el.scrollHeight - el.scrollTop - el.clientHeight <= 1)
       if (el.querySelector(HELD) === null) places.atEnd.push(el);
@@ -348,14 +355,28 @@ export function carry(before: Snapshot, edge: Edge): Carried {
     return found.moves.length + resized.size > 0;
   };
   const roots = [...before.keys()].filter((el) => !before.has(el.parentElement!));
+  // Buttons that say more beside the rail take the title's room at once. It gives it up as it goes:
+  // cut in the first frame, its last words would be back a few frames later.
+  const keepTitles = () => {
+    const titles = [...before.titles]
+      .map(([el, end]) => ({ el, lost: end - el.getBoundingClientRect().right }))
+      .filter(({ el, lost }) => el.isConnected && lost >= STILL)
+      .map((title) => ({ ...title, own: getComputedStyle(title.el).marginInlineEnd }));
+    for (const { el, lost, own } of titles)
+      go(el, (fold) => ({ marginInlineEnd: `calc(${own} - ${aside(lost, fold)}px)` }));
+  };
+  const start = () => {
+    keepTitles();
+    apply(roots);
+  };
   // Where a dock measures the page: after every other observer's turn in this frame, when it has its
   // width. Otherwise at once, which spares the browser a second round of the frame's work.
   const settled = new ResizeObserver(() => {
     settled.disconnect();
-    apply(roots);
+    start();
   });
   if (roots.some((root) => root.querySelector(MEASURES) !== null)) settled.observe(roots[0]!);
-  else apply(roots);
+  else start();
 
   let late = [...before.keys()].filter((el) => el.matches(PLACED));
   let frames = LATE_FRAMES;

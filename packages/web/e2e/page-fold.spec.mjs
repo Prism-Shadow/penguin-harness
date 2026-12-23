@@ -65,10 +65,17 @@ function partsOfPage(STILL) {
   const press = () => document.querySelector('[data-slot="window-nav"] button').click();
   const nameOf = (el) =>
     `${el.tagName.toLowerCase()} "${(el.getAttribute("aria-label") ?? el.placeholder ?? el.textContent ?? "").trim().slice(0, 24)}"`;
+  /** Whether the title of the conversation on screen ends in "…". */
+  const cutShort = () =>
+    [...document.querySelectorAll("[data-fold-title] h1, [data-fold-title] h1 *")].some(
+      (el) =>
+        el.checkVisibility({ visibilityProperty: true }) && el.scrollWidth > el.clientWidth + 1,
+    );
   window.__page = {
     /** Presses the sidebar's button and tells what does not stand where it stood. */
     async turn() {
       const before = places();
+      const wasCut = cutShort();
       // What is on its way already goes on from where it is held, until the page follows.
       const held = new Set(document.getAnimations());
       press();
@@ -96,15 +103,16 @@ function partsOfPage(STILL) {
       for (const [el, is] of now)
         if (is !== null && before.get(el) === undefined && is.left < edge - STILL)
           off.push(`${nameOf(el)} lies over the sidebar`);
+      if (!wasCut && cutShort()) off.push("the conversation's title is cut short");
       // Lines that wrap to more have no room yet: they are not drawn over what is under them.
       for (const el of document.querySelectorAll('[data-slot="markdown"] > p')) {
         const next = el.nextElementSibling;
         if (next === null || !el.checkVisibility()) continue;
         const [, cut = "0"] =
           /^inset\(\S+ \S+ ([\d.]+)px/.exec(getComputedStyle(el).clipPath) ?? [];
-        const over =
-          el.getBoundingClientRect().bottom - Number(cut) - next.getBoundingClientRect().top;
-        if (over > STILL) off.push(`${nameOf(el)} lies ${over | 0} over the next`);
+        const end = el.getBoundingClientRect().bottom - Number(cut);
+        const over = end - next.getBoundingClientRect().top;
+        if (end > 0 && over > STILL) off.push(`${nameOf(el)} lies ${over | 0} over the next`);
       }
       return { parts: before.size, off };
     },
