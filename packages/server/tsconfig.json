@@ -10,6 +10,7 @@
       "@prismshadow/penguin-library-agent-api/*": ["../../library/agent-api/src/*"],
       "@prismshadow/penguin-library-auth": ["../../library/auth/src/index.ts"],
       "@prismshadow/penguin-library-auth/*": ["../../library/auth/src/*"],
+      "@prismshadow/penguin-library-bootstrap/*": ["../../library/bootstrap/src/*"],
       "@prismshadow/penguin-library-cli": ["../../library/cli/src/index.ts"],
       "@prismshadow/penguin-library-cli/*": ["../../library/cli/src/*"],
       "@prismshadow/penguin-library-db": ["../../library/db/src/index.ts"],

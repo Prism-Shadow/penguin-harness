@@ -72,7 +72,7 @@ import type {
   ModelProviderAuthTokens,
   ModelPromotions,
 } from "@prismshadow/penguin-library-model";
-import { sameOffPeakSchedule } from "@prismshadow/penguin-library-model";
+import { sameOffPeakSchedule } from "@prismshadow/penguin-library-model/off-peak-schedule";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {

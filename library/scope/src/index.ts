@@ -12,3 +12,4 @@ export * from "./scope.js";
 export * from "./nodes.js";
 export * from "./scope-nodes-repo.js";
 export * from "./schema.js";
+export { default } from "./plugin.js";

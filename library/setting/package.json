@@ -1,7 +1,7 @@
 {
   "name": "@prismshadow/penguin-library-setting",
   "version": "0.2.23",
-  "description": "The settings domain: the Settings and UiPrefsStore mechanisms, the attachment size arithmetic those settings govern, the languages plugins contribute and the CLI's language persistence, and the repos that store them. A library package \u2014 the server imports it; nothing here imports the server.",
+  "description": "The settings domain: the Settings and UiPrefsStore mechanisms, the attachment size arithmetic those settings govern, the languages plugins contribute and the CLI's language persistence, and the repos that store them. A library package — the server imports it; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {
     "name": "Prism-Shadow",
@@ -98,9 +98,6 @@
       "import": "./dist/languages-service.js"
     },
     "./package.json": "./package.json",
-    "./plugin": {
-      "import": "./dist/plugin.js"
-    },
     "./plugin-module-preinstalls": {
       "types": "./dist/plugin-module-preinstalls.d.ts",
       "import": "./dist/plugin-module-preinstalls.js"
@@ -143,6 +140,7 @@
     },
     "./resource-limits": {
       "types": "./dist/resource-limits.d.ts",
+      "browser": "./src/resource-limits.ts",
       "import": "./dist/resource-limits.js"
     },
     "./setting": {
@@ -209,7 +207,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsup && node ../../scripts/lib/app-plugins.mjs ."
+    "build": "pek build --sources src --exclude \"src/web/**\" && tsup"
   },
   "dependencies": {
     "@prismshadow/amsp": "workspace:*",

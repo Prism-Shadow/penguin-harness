@@ -29,7 +29,7 @@ The settings domain as a library package — #255's restack, step L02.
 
 ## The dependency rule
 
-The host loads `@prismshadow/penguin-library-setting` via its `./plugin` entry (`src/plugin.ts`) into the
+The host loads `@prismshadow/penguin-library-setting` via its ESM default export (`src/index.ts`) into the
 same module graph as the other plugins. It supplies settings and UI preferences,
 the plugin and migration ledgers, install and remote routes, languages and the
 start page. The repositories use the host's `Db`; the plugin opens no database.

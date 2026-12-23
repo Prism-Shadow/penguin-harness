@@ -67,3 +67,4 @@ export type {
   SessionBackgroundEvent,
   SessionApprovalsEvent,
 } from "./ports.js";
+export { default } from "./plugin.js";

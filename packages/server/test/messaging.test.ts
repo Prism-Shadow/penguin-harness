@@ -273,7 +273,7 @@ describe("messaging binding routes and bridge", () => {
     runs = [];
     cases += 1;
     projectId = `birder-case-${cases}`;
-    app.deps.tree.api<Projects>("ProjectsModule", "Projects").insert({
+    app.deps.tree.api<Projects>("ProjectsStoreModule", "Projects").insert({
       projectId,
       ownerUserId: "birder",
       createdAt: new Date().toISOString(),

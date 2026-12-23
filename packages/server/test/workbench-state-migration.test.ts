@@ -65,7 +65,13 @@ import {
 import { AgentStateRepo, agentStateRepoDir } from "@prismshadow/penguin-library-workbench/repo";
 import { readFolder } from "@prismshadow/penguin-library-workbench/store";
 import { gitEngineForTests } from "./helpers/agent-state-git-engine.js";
-import { apiClient, createTestApp, provisionUser, type TestApp } from "./helpers.js";
+import {
+  apiClient,
+  createTestApp,
+  provisionUser,
+  testGitEnginePlugins,
+  type TestApp,
+} from "./helpers.js";
 
 const testEngine = await gitEngineForTests();
 
@@ -441,7 +447,7 @@ describe(
     let owner: ReturnType<typeof apiClient>;
     let agents = 0;
     beforeAll(async () => {
-      t = await createTestApp();
+      t = await createTestApp({ plugins: await testGitEnginePlugins() });
       owner = apiClient(t.app, (await provisionUser(t.app, "owner")).cookie);
       const created = await owner.post("/api/projects", { projectId: PROJECT, name: "migrate" });
       expect(created.status, await created.text()).toBe(201);

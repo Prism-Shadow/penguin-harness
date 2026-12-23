@@ -55,7 +55,7 @@ import type {
   ProjectCreateResponse,
   VaultResponse,
 } from "../src/api/types.js";
-import { apiClient, createTestApp, provisionUser } from "./helpers.js";
+import { apiClient, createTestApp, provisionUser, testGitEnginePlugins } from "./helpers.js";
 import { gitEngineForTests } from "./helpers/agent-state-git-engine.js";
 import type { TestApp } from "./helpers.js";
 
@@ -75,7 +75,7 @@ describe("agent export/import", () => {
     new Uint8Array(await (await owner.get(`${base}/archive`)).arrayBuffer());
 
   beforeAll(async () => {
-    t = await createTestApp();
+    t = await createTestApp({ plugins: await testGitEnginePlugins() });
     owner = apiClient(t.app, (await provisionUser(t.app, "owner_a")).cookie);
   });
   afterAll(async () => {

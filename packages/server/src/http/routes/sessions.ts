@@ -113,10 +113,12 @@ import {
 import type { ServerConfig } from "../../config.js";
 import { normalizePenguinGoOrigin } from "../../config.js";
 import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
-import type { MessagingBridge } from "@prismshadow/penguin-library-messaging/bridge";
+import type { Messaging, MessagingBridge } from "@prismshadow/penguin-library-messaging/bridge";
 import type {
   SessionManager,
   RecallStore,
+  Sessions as ManagerIface,
+  SessionServiceIface,
 } from "@prismshadow/penguin-library-platform/session-manager";
 import type { PreviewTokenSigner } from "@prismshadow/penguin-library-platform/preview-token";
 import type {
@@ -177,11 +179,6 @@ import type { AttachmentLimits } from "@prismshadow/penguin-library-setting/atta
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import { Channels, Config } from "../../hmr/capabilities.js";
-import {
-  Sessions as ManagerIface,
-  SessionServiceIface,
-} from "@prismshadow/penguin-library-platform/session-manager";
-import { Messaging } from "@prismshadow/penguin-library-messaging/bridge";
 
 import {
   agentDeletionsRoutes,
