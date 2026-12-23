@@ -280,7 +280,7 @@ Every part holds Chinese and English, unbreakable paths and emails, one-letter n
 A thing (a conversation, a folder, a file, a running app, a message) has one menu. A right-click on it and the "…" at its end open the same entries, from one definition, and the thing keeps its hover fill while the menu is open. Where a hover shows none (a message), it takes the fill then: a menu opened on one line of a reply copies the whole reply.
 
 - **When a thing has one.** When it can be acted on in several ways, or in a way no button on screen offers. The empty space under a list has one when it stands for a place, as a folder does: what goes into it, and Refresh. A place with nothing of its own to offer opens nothing, and a menu is never the only button beside it over again. A text field keeps the system's menu, and so does a link in a browser.
-- **Order.** Open, change, move, copy or share, remove, with a line between the groups. What ends the thing stands last, and the destructive entry last of all.
+- **Order.** Open, change, move, copy or share, remove, with a line between the groups. What ends the thing stands last, and the destructive entry last of all. Words selected in the thing come before all of it: C copies them, and what C copies otherwise stands below with another letter.
 - **Words, no icons.** Menus of actions on a thing have words, groups and keys, no icons; an icon stays where it tells things apart rather than decorates (the apps in "Open with", models and providers, what a + adds), and a check marks a chosen item.
 - **Every action has a key** (`hotkey`), one letter at the entry's end, which runs it while the menu is open. A verb has the same letter in every menu, so what is learned on a conversation holds on a file:
 
@@ -295,7 +295,7 @@ A thing (a conversation, a folder, a file, a running app, a message) has one men
   | E | Edit | A | Archive |
   | S | Settings | ⌫ | Delete |
 
-  A letter serves a second verb only where the first can't stand: a running app has X Close, F Full screen, R Reload and M Mute; a folder of files has F New folder and U Upload; a terminal has V Paste and A Select all; a reply has T Copy as plain text beside its C; and a conversation has T Remote control. A submenu shows its chevron alone, and an item that is chosen rather than run (a check, a radio) has no letter. A shortcut that works everywhere is shown as it is (⌘N), never as a letter.
+  A letter serves a second verb only where the first can't stand: a running app has X Close, F Full screen, R Reload and M Mute; a folder of files has F New folder and U Upload; a terminal has V Paste and A Select all; a reply has T Copy as plain text beside its C; a file with words selected has L Copy path; and a conversation has T Remote control. A submenu shows its chevron alone, and an item that is chosen rather than run (a check, a radio) has no letter. A shortcut that works everywhere is shown as it is (⌘N), never as a letter.
 - **Off, and why.** An entry that can't be used now is dimmed and says why where its key would stand ("No reply yet"). One that can never be used here is left out.
 - **The focus stays with the writer.** A right-click takes it from nobody, and a menu gives it back with the press that closes it, to where it was or to where the entry put it. The kit's menus do this by themselves. A row that leaves by its own menu hands the focus to the next one.
 - **A slip costs nothing.** ⌫ asks first. An entry that acts at once and takes the thing out of sight (Archive) can be undone from its toast.
