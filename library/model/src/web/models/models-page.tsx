@@ -3206,10 +3206,16 @@ export function ModelCard({
     yellow: "text-warning",
     red: "text-destructive",
   };
+  /**
+   * For what has a hover note: it lies over the stretched title, or the pointer never reaches it
+   * and the note never shows. A press there still opens the card.
+   */
+  const noted = { className: "relative z-10 cursor-default", onClick: onOpen };
   /** A reading with its hover note; the note is also spoken, after the reading. */
   const reading = (note: string, body: ReactNode, className = "") => (
     <Tooltip>
       <TooltipTrigger
+        {...noted}
         render={<span className={`flex shrink-0 items-center gap-1 text-xs ${className}`} />}
       >
         {body}
@@ -3296,7 +3302,7 @@ export function ModelCard({
             {tags.map((tag) =>
               tag.title !== undefined ? (
                 <Tooltip key={tag.key}>
-                  <TooltipTrigger render={<Badge variant={tagVariant(tag.tone)} />}>
+                  <TooltipTrigger {...noted} render={<Badge variant={tagVariant(tag.tone)} />}>
                     {tag.label}
                   </TooltipTrigger>
                   <TooltipContent>{tag.title}</TooltipContent>
@@ -3326,7 +3332,7 @@ export function ModelCard({
             {priced && (
               <MetaLineItem data-fact="price">
                 <Tooltip>
-                  <TooltipTrigger render={<span />}>
+                  <TooltipTrigger {...noted} render={<span />}>
                     {S.models.cardPrice(priceText("cacheWrite"), priceText("output"))}
                   </TooltipTrigger>
                   {/* The three buckets in full, then the modality prices where they add to it. */}
@@ -3349,7 +3355,9 @@ export function ModelCard({
                 keyStatusText(row, group)
               ) : (
                 <Tooltip>
-                  <TooltipTrigger render={<span />}>{keyStatusText(row, group)}</TooltipTrigger>
+                  <TooltipTrigger {...noted} render={<span />}>
+                    {keyStatusText(row, group)}
+                  </TooltipTrigger>
                   <TooltipContent>{keyNote}</TooltipContent>
                 </Tooltip>
               )}
