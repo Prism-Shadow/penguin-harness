@@ -5344,7 +5344,7 @@
     /* The field's own full width is the whole block's, which would put the buttons on a line below.
        A flex-basis, as in the narrow rules: that width is a utility. */
     > * > [data-slot="search-input"] {
-      flex: 0 1 12rem;
+      flex: 0 1 14rem;
     }
   }
 
@@ -5438,8 +5438,12 @@
       &[data-collapse-below] > .pk-page-header-actions {
         @apply max-w-none flex-initial flex-nowrap self-center;
 
-        > * > :not([data-slot="search-input"]) {
+        > * > * {
           @apply flex-none;
+        }
+
+        > * > [data-slot="search-input"] {
+          @apply w-48 flex-initial;
         }
       }
     }
