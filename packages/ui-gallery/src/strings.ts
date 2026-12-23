@@ -2410,7 +2410,7 @@ export const zh = {
     guide: {
       panel: "面板",
       panelHint: "点开未完成或已跳过的一步，按钮把它勾上",
-      room: "空间不足时，正文在框内滚动",
+      room: "空间不足时，停在整行，并写明还有几步",
       pill: "折叠后的小标",
       closing: "最后一句",
       title: "新手引导",
@@ -2418,6 +2418,7 @@ export const zh = {
       fold: "收起",
       close: "关闭",
       skip: "跳过",
+      more: (count: number) => `还有 ${count} 步`,
       again: "重来",
       states: { todo: "未完成", running: "进行中", done: "已完成", skipped: "已跳过" },
       running: "正在后台运行，可以先做后面的步骤。",

@@ -9,8 +9,9 @@
  *   progress cards and the downloads (corner-clearance.ts), and whatever is marked
  *   `data-corner-keep="always"` (a call waiting for approval).
  * - Covered only when the reader asks for the panel: what is marked `data-corner-keep="content"`,
- *   the page's own content (the messages, the start page's column, the dock launcher), and the
- *   whole of a page that registers no area (the plugins, the App Center).
+ *   the page's own content (the messages, the start page's title, the dock launcher), what stands
+ *   in a row marked `data-corner-keep="parts"` but not the row's empty sides, and the whole of a
+ *   page that registers no area (the plugins, the App Center).
  * - It takes the lowest free space that holds it, whole or with its body scrolling
  *   (`minHeight`). When none does without covering content, it is told that it does not fit, and
  *   given a place that covers content only: it can fold itself, or stand there if asked for.
@@ -139,8 +140,15 @@ function wholeHeight(panel: HTMLElement): number {
   return panel.offsetHeight + (body === null ? 0 : body.scrollHeight - body.clientHeight);
 }
 
-const kept = (main: HTMLElement, how: "always" | "content" | "clear"): HTMLElement[] =>
+const kept = (main: HTMLElement, how: "always" | "content" | "parts" | "clear"): HTMLElement[] =>
   [...main.querySelectorAll<HTMLElement>(`[data-corner-keep="${how}"]`)].filter(onScreen);
+/** The page's content: the marked elements, and what stands in the marked rows. */
+const contentOf = (main: HTMLElement): HTMLElement[] => [
+  ...kept(main, "content"),
+  ...kept(main, "parts").flatMap((row) =>
+    [...row.children].filter((e) => e instanceof HTMLElement),
+  ),
+];
 const boxesOf = (elements: readonly HTMLElement[]) =>
   elements.map((element) => element.getBoundingClientRect());
 
@@ -157,7 +165,7 @@ function measure(panel: HTMLElement | null, minHeightRem: number | undefined): P
       ...kept(main, "always"),
     ]),
     // A page that names no area is content all over: a list, a form.
-    content: boxesOf(named === undefined ? [main] : kept(main, "content")),
+    content: boxesOf(named === undefined ? [main] : contentOf(main)),
   };
   const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
   return placeInPageCorner(
@@ -229,7 +237,7 @@ export function usePageCorner(
       resized?.disconnect();
       const main = viewport();
       const boxes = [main, ...areas, ref.current, document.querySelector("[data-corner-column]")];
-      if (main !== null) boxes.push(...kept(main, "always"), ...kept(main, "content"));
+      if (main !== null) boxes.push(...kept(main, "always"), ...contentOf(main));
       for (const box of boxes) if (box !== null) resized?.observe(box);
       update();
     };

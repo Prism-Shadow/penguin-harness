@@ -1,6 +1,6 @@
 /**
  * 新手引导: the task panel in the page's corner, from the package — live, a step's button ticking it
- * and Skip passing it; held to a short box, its body scrolling; the pill at three counts, and named
+ * and Skip passing it; held short, ending at a whole row with the way to the rest; the pill at three counts, and named
  * where it stands in for a panel without room; and the closing line. The steps here are samples:
  * which there are is the caller's.
  */
@@ -20,7 +20,7 @@ const START: Record<SampleId, GuideStepState> = {
 };
 const noop = () => undefined;
 
-function SamplePanel() {
+function SamplePanel({ maxHeight }: { maxHeight?: number }) {
   const { S } = useGallery();
   const t = S.library.guide;
   const [states, setStates] = useState(START);
@@ -48,6 +48,8 @@ function SamplePanel() {
     steps.find((step) => step.state === "todo");
   return (
     <GuidePanel
+      {...(maxHeight !== undefined ? { maxHeight } : {})}
+      moreLabel={t.more}
       title={t.title}
       steps={steps}
       openId={open?.id ?? null}
@@ -69,15 +71,17 @@ export function GuideBoard() {
     <div className="gf-board">
       <BoardGroup title={t.panel} aside={t.panelHint}>
         <div className="grid justify-items-start gap-3" data-sample="guide-panel">
-          <SamplePanel key={round} />
+          <div className="w-full max-w-[22rem]">
+            <SamplePanel key={round} />
+          </div>
           <Button size="sm" onClick={() => setRound((n) => n + 1)}>
             {t.again}
           </Button>
         </div>
       </BoardGroup>
       <BoardGroup title={t.room}>
-        <div className="flex max-h-40 flex-col items-start" data-sample="guide-short">
-          <SamplePanel />
+        <div className="flex max-w-[22rem] flex-col" data-sample="guide-short">
+          <SamplePanel maxHeight={176} />
         </div>
       </BoardGroup>
       <BoardGroup title={t.pill}>
@@ -89,7 +93,9 @@ export function GuideBoard() {
         </div>
       </BoardGroup>
       <BoardGroup title={t.closing}>
-        <GuideClosing text={t.end} onClose={noop} closeLabel={t.close} />
+        <div className="max-w-[22rem]">
+          <GuideClosing text={t.end} onClose={noop} closeLabel={t.close} />
+        </div>
       </BoardGroup>
     </div>
   );

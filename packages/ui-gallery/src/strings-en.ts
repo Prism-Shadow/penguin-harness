@@ -2473,7 +2473,7 @@ export const en: GalleryStrings = {
     guide: {
       panel: "Panel",
       panelHint: "Open a step that is undone or skipped; its button ticks it",
-      room: "Short of room, the body scrolls inside",
+      room: "Short of room, it ends at a whole row and says how many steps are left",
       pill: "Folded into its pill",
       closing: "The closing line",
       title: "Get started",
@@ -2481,6 +2481,7 @@ export const en: GalleryStrings = {
       fold: "Fold",
       close: "Close",
       skip: "Skip",
+      more: (count: number) => `${count} more ${count === 1 ? "step" : "steps"}`,
       again: "Start over",
       states: { todo: "To do", running: "Running", done: "Done", skipped: "Skipped" },
       running: "It is running in the background, so you can carry on with the next steps.",

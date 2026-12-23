@@ -5,12 +5,13 @@
  * - Given a panel standing in the messages' column, the column is told, so that its last message
  *   can end above the panel; once the panel is gone, it is not.
  * - Given something of the page's open over it, the panel has no corner until that is closed.
+ * - Given a row marked by its parts, a panel may stand in the row's empty side, not over a part.
  * - Given a panel beside the column, or one that is hidden, the column is told nothing.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createElement as h, useRef } from "react";
+import { createElement as h, useCallback, useRef, useState } from "react";
 import { MemoryRouter } from "react-router";
-import { usePageCorner } from "../src/lib/page-corner";
+import { usePageCorner, usePageCornerArea } from "../src/lib/page-corner";
 import { mount, run, unmountAll } from "./helpers/dom";
 
 const at =
@@ -28,11 +29,24 @@ function Panel({ hidden }: { hidden: boolean }) {
   return h("div", {
     id: "panel",
     "data-placed": corner !== null,
+    "data-bottom": corner?.bottom,
     ref: (el: HTMLDivElement | null) => {
       ref.current = el;
       at(0, 0, 80, 36)(el);
       if (el !== null) el.inert = hidden;
     },
+  });
+}
+
+function Area() {
+  const [area, setArea] = useState<HTMLElement | null>(null);
+  usePageCornerArea(area);
+  const box = at(0, 0, 390, 844);
+  return h("div", {
+    ref: useCallback((el: HTMLElement | null) => {
+      box(el);
+      setArea(el);
+    }, []),
   });
 }
 
@@ -80,6 +94,32 @@ describe("the content a corner panel stands over", () => {
     await rerender(page({ hidden: false }));
     await settled();
     expect(placed()).toBe("true");
+  });
+
+  it("leaves a row's empty side to the panel, and none of its parts", async () => {
+    const row = (partWidth: number) =>
+      h(
+        MemoryRouter,
+        null,
+        h(
+          "div",
+          { "data-page-viewport": "", ref: at(0, 0, 390, 844) },
+          // What makes this page name its content: a page that names none is content all over.
+          h(Area),
+          h(
+            "div",
+            { "data-corner-keep": "parts", ref: at(0, 780, 390, 40) },
+            h("button", { ref: at(0, 780, partWidth, 40) }),
+          ),
+        ),
+        h(Panel, { hidden: false }),
+      );
+    const bottom = () => Number(document.getElementById("panel")!.dataset.bottom);
+    await mount(row(200));
+    expect(bottom()).toBe(16);
+    await unmountAll();
+    await mount(row(340));
+    expect(bottom()).toBeGreaterThan(844 - 780);
   });
 
   it("is told nothing by a panel beside it, or a hidden one", async () => {

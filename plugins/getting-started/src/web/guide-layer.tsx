@@ -27,7 +27,7 @@ const POLL_MS = 15_000;
 /** Events come in bursts; one read follows them, ms. */
 const SETTLE_MS = 1_500;
 /** The panel works from the height of its header and one open step, in rem. */
-const PANEL_PLACE = { minHeight: 10.5 };
+const PANEL_PLACE = { minHeight: 11.5 };
 /** How long the closing line stays unless it is closed, ms. */
 const CLOSING_MS = 12_000;
 
@@ -82,7 +82,7 @@ function Cornered({
     <div
       ref={boxRef}
       inert={away}
-      className={`fixed flex flex-col ${wide ? "w-[20rem]" : ""} ${away ? "invisible" : ""}`}
+      className={`fixed flex flex-col ${wide ? "w-[22rem]" : ""} ${away ? "invisible" : ""}`}
       style={
         corner === null
           ? { right: 0, bottom: 0 }
@@ -179,6 +179,8 @@ function Panel({
           openId={open?.id ?? null}
           onOpen={(id) => setChosen(id as GuideStepId)}
           skipLabel={S.skip}
+          {...(corner !== null ? { maxHeight: corner.maxHeight } : {})}
+          moreLabel={S.more}
           onFold={() => void changeGuide(projectId, { view: "folded" })}
           foldLabel={S.fold}
           onClose={() => void changeGuide(projectId, { view: "closed" })}
