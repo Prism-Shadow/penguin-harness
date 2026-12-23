@@ -4,7 +4,8 @@
  * - Given a program copies a text, that text is on the clipboard, whatever its script, and whether
  *   it names the clipboard (Neovim) or leaves the target out (tmux).
  * - Given a copy holds nothing that can be read, the clipboard keeps what it had.
- * - Given a program asks for the clipboard, it is never read, and the answer is empty.
+ * - Given a program asks for the clipboard, it is never read and nothing is written to the shell,
+ *   whatever the request names as its target, and also when it arrives in two pieces.
  */
 import type { Terminal } from "@xterm/xterm";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -48,11 +49,16 @@ it("keeps the clipboard when a copy holds nothing", async () => {
   expect(writeText).not.toHaveBeenCalled();
 });
 
-it("never tells a program what the clipboard holds", async () => {
+it.each(["c", "p", "", "cps01", "words"])("answers no request, its target '%s'", async (target) => {
   const sent: string[] = [];
   terminal.onData((data) => sent.push(data));
-  await osc52("?");
+  terminal.onBinary((data) => sent.push(data));
+  await osc52("?", target);
+  await print(`\x1b]52;${target};?;more\x1b\\`);
+  await print(`\x1b]52;${target}`);
+  await print(";?\x07");
 
-  expect(sent).toEqual(["\x1b]52;c;\x07"]);
+  expect(sent).toEqual([]);
   expect(readText).not.toHaveBeenCalled();
+  expect(copied).toEqual([]);
 });
