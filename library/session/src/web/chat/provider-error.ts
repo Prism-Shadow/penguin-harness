@@ -93,7 +93,7 @@ const COMPLAINTS: readonly (readonly [ProviderComplaint, RegExp])[] = [
   ],
   [
     "model",
-    /model[ _-]?(?:not[ _-]?(?:found|exist)|does ?n[o'’]t exist|does not exist)|(?:no such|unknown|invalid) model|\bmodels?\b\S*(?:\s+\S+){0,4}?\s+(?:does not exist|not found|is not available)|模型不存在/i,
+    /model[ _-]?(?:not[ _-]?(?:found|exist)|does ?n[o'’]t exist|does not exist)|(?:no such|unknown|invalid) model|\bmodels?\b\S*(?:\s+\S+){0,4}?\s+(?:does not exist|not found|is not available(?! (?:in|on|for|to|with|under)\b))|模型不存在/i,
   ],
   [
     "key",
@@ -170,9 +170,14 @@ export function namesRate(message: string | undefined): boolean {
   );
 }
 
-/** Whether a sentence is about the model at all: "not found" may as well mean the address. */
-export function namesModel(message: string | undefined): boolean {
-  return /\bmodels?\b|模型/i.test(providerWordsOf(message ?? ""));
+/**
+ * Whether a "not found" means the model: the sentence is its name alone ("model: claude-…"), or says
+ * that a model isn't there. Otherwise the address may be what is missing, or what the model is asked
+ * through ("this model is only supported in v1/responses").
+ */
+export function missesModel(message: string | undefined): boolean {
+  const words = providerSentenceOf(message) ?? "";
+  return /^model: \S+$/i.test(words) || (/\bmodels?\b|模型/i.test(words) && mayBeMissing(message));
 }
 
 export function complaintOf(message: string | undefined): ProviderComplaint | null {

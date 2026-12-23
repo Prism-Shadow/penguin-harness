@@ -44,9 +44,8 @@ export interface RequestRetryPresses {
 }
 
 /** Where a failure stands in the conversation by now. */
-export interface FailureStanding {
+export interface FailureStanding extends Pick<FailedRequest, "switchedTo" | "locked"> {
   last?: boolean;
-  switchedTo?: FailedRequest["switchedTo"];
   /** Whether what helps can be pressed there; not in a subagent's own view. */
   helps?: boolean;
 }
@@ -84,7 +83,7 @@ export function requestNotice(
    * `gaveUp`: whether the conversation still stands on it (what to do is said only while it is
    * there to do), and the model it went on to since.
    */
-  { last = true, switchedTo, helps = true }: FailureStanding = {},
+  { last = true, helps = true, ...standing }: FailureStanding = {},
 ): RequestNotice {
   const t = S.chat.requestRetry;
   const m = DEFAULT_MAX_TURN_ATTEMPTS;
@@ -94,7 +93,7 @@ export function requestNotice(
     httpStatusOf(item.errorMessage),
   );
   if (item.gaveUp === true) {
-    const help = failureHelp({ ...failedOf(item), switchedTo });
+    const help = failureHelp({ ...failedOf(item), ...standing });
     const f = S.chat.failure;
     return {
       ...NO_WAIT,
@@ -146,9 +145,9 @@ function whatNow(
 /** A fatal request's line: what happened, what to do about it, and the button that does it. */
 export function llmErrorNotice(
   item: LlmErrorItem,
-  { last = true, switchedTo, helps = true }: FailureStanding = {},
+  { last = true, helps = true, ...standing }: FailureStanding = {},
 ): { text: string; help: FailureHelp } {
-  const help = failureHelp({ ...failedOf(item), switchedTo });
+  const help = failureHelp({ ...failedOf(item), ...standing });
   return { text: S.chat.failure.line(help.what, whatNow(item, help, last, helps)), help };
 }
 

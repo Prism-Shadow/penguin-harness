@@ -14,6 +14,7 @@
  * lead and a main button of its own in place of the kit's (request-failure-dialog.tsx).
  */
 import type { ErrorReport, ReportFact } from "@prismshadow/penguin-ui";
+import type { LockedSettings } from "./failure-help";
 import { httpStatusOf, requestIdOf } from "./provider-error";
 
 /**
@@ -38,6 +39,8 @@ export interface RequestFailure {
   model?: { provider: string; modelId: string };
   /** The model the conversation went on to since (failure-help.ts). */
   switchedTo?: { provider: string; modelId: string };
+  /** What the person who reads it may not change (failure-help.ts). */
+  locked?: LockedSettings;
   /** When the request ended (epoch ms). */
   atMs?: number;
 }

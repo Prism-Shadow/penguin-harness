@@ -5190,6 +5190,14 @@ export const zh = {
         notRunning: "确认模型的服务正在运行，地址也没有填错。",
         certificate: "它的证书没有通过验证。请检查模型设置里的地址，以及这台电脑的日期。",
       },
+      /** Instead of `todo` where the settings that would help belong to somebody else. */
+      lockedTodo: {
+        key: "只有 Project 所有者可以更换 key。换一个模型就能继续。",
+        account: "换一个模型就能继续，也可以告诉 Project 所有者。",
+        settings: "只有 Project 所有者可以修改模型设置。换一个模型就能继续。",
+        network: "请检查网络，或请管理员检查代理，再重试。",
+        proxy: "请管理员在代理地址里填上用户名和密码，再重试。",
+      },
       /** Instead of `todo` where nobody can say for certain what happened: the provider's sentence. */
       itSays: (words: string) => `对方的原话：“${words}”`,
       /** Instead of `todo`, once another model has been chosen. */
@@ -7420,6 +7428,8 @@ export const zh = {
       text: (modelId: string) => `模型 ${modelId} 还没有 API key`,
       label: "填写 key",
     },
+    /** To a member who asks for either: who can change it, and what is left to do. */
+    modelsOwnerOnly: "只有 Project 所有者可以更换 key 或修改模型设置。换一个模型就能继续。",
     chooseDefaultModel: { text: "这个 Project 还没有默认模型", label: "选择模型" },
     /** Localized text for the common server error codes (server error messages are English-only); looked up by ApiError.code in apiErrorText, falling back to the raw message for unmapped codes. */
     byCode: {

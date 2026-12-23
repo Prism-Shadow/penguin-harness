@@ -15,6 +15,8 @@
  *   no cause.
  * - Given another model was chosen since, then what helps is to retry, whatever the cause; given
  *   the same model again, then nothing has changed.
+ * - Given somebody who may not open the settings that would help, a member of the Project or no
+ *   admin, then who can is said, and the button is one that this person can use.
  * - Given a provider whose address a person typed, then a failure that a wrong address may be to
  *   blame for leads to where the address is.
  * - Given a failure whose cause nobody can tell for certain, then who refused, the code and the
@@ -272,6 +274,42 @@ describe("a failed request", () => {
     expect(failureHelp({ ...ours, switchedTo })).toEqual(failureHelp(ours));
   });
 
+  it.each<[string, FailedRequest, FailureFix, string]>([
+    ["a key", failed("auth", "401"), "model", en.chat.failure.lockedTodo.key],
+    ["credit", failed("denied", "402"), "model", en.chat.failure.lockedTodo.account],
+    [
+      "an address",
+      { ...failed("malformed"), model: { provider: "my-relay", modelId: "m" } },
+      "model",
+      en.chat.failure.lockedTodo.settings,
+    ],
+    [
+      "a page on the way",
+      failed("denied", "403 <html>"),
+      "again",
+      en.chat.failure.lockedTodo.network,
+    ],
+    [
+      "a proxy's password",
+      failed("network", "Proxy responded with 407"),
+      "again",
+      en.chat.failure.lockedTodo.proxy,
+    ],
+  ])("offers another way to somebody who may not change %s", (_, request, fix, todo) => {
+    setActiveStrings(en);
+    const open = failureHelp(request);
+    const mayChange = { models: false, network: false };
+    expect(failureHelp({ ...request, locked: mayChange })).toEqual(open);
+    const help = failureHelp({ ...request, locked: { models: true, network: true } });
+    expect(help).toMatchObject({ what: open.what, fix, todo, label: en.chat.failure.fix[fix] });
+    expect(help.href).toBeNull();
+    // Trying again is everybody's.
+    const slow = failed("timeout");
+    expect(failureHelp({ ...slow, locked: { models: true, network: true } })).toEqual(
+      failureHelp(slow),
+    );
+  });
+
   it("files an issue for a fault of ours, and may for one without a known cause", () => {
     setActiveStrings(en);
     expect(failureHelp(failed("invalid_input", "messages must not be empty"))).toMatchObject({
@@ -462,6 +500,34 @@ describe("a failed request", () => {
       "429 Rate limit reached for requests (rate_limit_exceeded)",
       "Too many requests to DeepSeek right now",
       "again",
+      null,
+    ],
+    [
+      "denied",
+      "404 This model is only supported in v1/responses and not in v1/chat/completions.",
+      "DeepSeek refused this request (HTTP 404)",
+      "model",
+      "This model is only supported in v1/responses and not in v1/chat/completions.",
+    ],
+    [
+      "denied",
+      "404 No allowed providers are available for the selected model.",
+      "DeepSeek refused this request (HTTP 404)",
+      "model",
+      "No allowed providers are available for the selected model.",
+    ],
+    [
+      "denied",
+      "403 deepseek-chat is not available in your subscription tier. Upgrade to use it.",
+      "DeepSeek refused this request (HTTP 403)",
+      "model",
+      "deepseek-chat is not available in your subscription tier. Upgrade to use it.",
+    ],
+    [
+      "denied",
+      '404 {"type":"error","error":{"type":"not_found_error","message":"model: deepseek-chat"}}',
+      "DeepSeek has no model called deepseek-chat",
+      "model",
       null,
     ],
     ["network", "408 Request timed out.", "DeepSeek took too long to answer", "again", null],

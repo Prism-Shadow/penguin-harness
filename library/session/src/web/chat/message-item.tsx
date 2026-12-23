@@ -321,6 +321,7 @@ function ReconnectLine({
       : null;
   const left = useCountdown(target);
   const main = ctx.origin.length === 0;
+  const standing = { switchedTo, locked: ctx.lockedSettings };
   const counting = target !== null && left !== null && left > 0;
   const notice = requestNotice(
     item,
@@ -329,12 +330,12 @@ function ReconnectLine({
       onRetryNow: main ? ctx.onRetryNow : undefined,
       onStop: main ? ctx.onGiveUp : undefined,
     },
-    { last, switchedTo, helps: main },
+    { ...standing, last, helps: main },
   );
   const show = ctx.onShowFailure;
   const failure = {
     ...ladderFailure(item, notice.phase),
-    ...(switchedTo !== undefined ? { switchedTo } : {}),
+    ...standing,
   };
   const own =
     notice.retryNow !== null || notice.stop !== null ? (
@@ -642,14 +643,15 @@ export function MessageItem({
       );
     }
     case "llm_error": {
+      const standing = { switchedTo, locked: ctx.lockedSettings };
       const notice = llmErrorNotice(item, {
+        ...standing,
         last,
-        switchedTo,
         helps: ctx.origin.length === 0,
       });
       const failure = {
         ...fatalFailure(item),
-        ...(switchedTo !== undefined ? { switchedTo } : {}),
+        ...standing,
       };
       return (
         <MessageBubble variant="notice" actions={failureActions(notice.help, failure, ctx, last)}>

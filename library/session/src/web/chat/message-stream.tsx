@@ -46,6 +46,7 @@ import type {
 
 import type { ElidedBodies, HistoryTransfer, PendingApproval } from "./use-session-stream";
 import { MessageItem } from "./message-item";
+import type { LockedSettings } from "./failure-help";
 import type { FailurePress, RequestFailure } from "./request-failure-report";
 import { parseUserMessageBody } from "./user-message-body";
 import { interactiveReplyIndex } from "./a2ui-reply";
@@ -134,6 +135,8 @@ export interface StreamRenderContext {
     fix: "key" | "settings" | "model" | "network",
     model: { provider: string; modelId: string } | null,
   ) => void;
+  /** Which of those settings the person may not change: a failed request then offers another way on. */
+  lockedSettings?: LockedSettings;
   /**
    * Opens the Files panel and navigates to this file (a file-summary card's row, or a link in
    * the stream's Markdown naming a Workspace file; takes a Workspace-relative path). The card
