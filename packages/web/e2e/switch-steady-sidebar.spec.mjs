@@ -17,14 +17,16 @@
  *   sidebar's own 320), in the desktop window and in a browser.
  * - A reload shows the panel as it was; a wider window brings one that is kept back.
  * - A panel that opens by itself (a subagent at work) is kept back in the same way.
- * - The panel and the sidebar, both held open by hand, are so again when one comes back.
+ * - The panel and the sidebar, both held open by hand, are so again when one comes back, after the
+ *   window was wider for a while, and after a reload.
  * - New chat, which has no header, shows the button while its panel is kept back.
  * - What is kept back stays so while the window gets narrower and wide again, and is so too in the
  *   conversation that takes the place of a deleted one, right after a reload.
  * - A window dragged narrower and wider with the panel open folds the sidebar once on the way down
  *   and brings it back once on the way up, and not at all for a width that lasts a moment.
  * - The fold button, and opening and closing the panel by hand, still move the sidebar with a motion.
- * - The list is where it was left when the sidebar comes back.
+ * - The list is where it was left when the sidebar comes back, or as much further as shows the row
+ *   of the conversation, in its first frame.
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
@@ -66,6 +68,16 @@ async function setUp(page, account) {
   for (const [name, title] of Object.entries(TITLES))
     ids[name] = await start(title, `${title}, some words to read here`, "allow-all");
   return ids;
+}
+
+/** Enter in the palette, on the conversation it has found; the palette is not looked at. */
+async function byPalette(page, name) {
+  await page.keyboard.press("ControlOrMeta+K");
+  const palette = page.getByRole("dialog");
+  await palette.getByRole("combobox").fill(TITLES[name]);
+  const found = palette.getByRole("option", { name: TITLES[name] }).first();
+  await expect(found).toHaveAttribute("aria-selected", "true", { timeout: 60_000 });
+  return () => page.keyboard.press("Enter");
 }
 
 /** Reads each painted frame until `window.__frames()`; ready with the first, which is from before. */
@@ -114,7 +126,9 @@ const watch = (page) =>
       const list = document.querySelector(
         '[data-sidebar-layout="expanded"] [data-slot="sidebar-content"]',
       );
-      frame.list = list?.scrollTop ?? null;
+      // Folded away its contents are skipped, and it reads as if it had none.
+      const away = list && getComputedStyle(list).contentVisibility === "hidden";
+      frame.list = away ? null : (list?.scrollTop ?? null);
       frames.push(frame);
     };
     window.__frames = () => {
@@ -208,17 +222,8 @@ for (const [where, size] of [
         )
         .toEqual([]);
     };
-    /** Enter in the palette, on the conversation it has found; the palette is not looked at. */
-    const byPalette = async (name) => {
-      await page.keyboard.press("ControlOrMeta+K");
-      const palette = page.getByRole("dialog");
-      await palette.getByRole("combobox").fill(TITLES[name]);
-      const found = palette.getByRole("option", { name: TITLES[name] }).first();
-      await expect(found).toHaveAttribute("aria-selected", "true");
-      return () => page.keyboard.press("Enter");
-    };
-    await check("from the panel, by the palette", await byPalette("plain"), "panel", "plain");
-    await check("to it, by the palette", await byPalette("panel"), "plain", "chosen");
+    await check("from the panel, by the palette", await byPalette(page, "plain"), "panel", "plain");
+    await check("to it, by the palette", await byPalette(page, "panel"), "plain", "chosen");
     await check("back", () => move(page, -1), "chosen", "plain");
     await row(page, panel).hover();
     await check("by a click in the list", () => row(page, panel).click(), "plain", "chosen");
@@ -317,6 +322,19 @@ test("a docked app leaves from where it stood, and is kept back on the way back"
   await page.waitForTimeout(900);
   const back = await during(page, () => move(page, -1));
   expect(lists(back), "the list, back from the settings").toEqual([place]);
+
+  // Between two conversations: the sidebar comes back with the row in view, and stands.
+  await row(page, panel).click();
+  await expect(toggle).toHaveAccessibleName(/此对话已打开/);
+  await list.evaluate((el) => (el.scrollTop = 1000));
+  const bottom = await list.evaluate((el) => el.scrollTop);
+  await toggle.click();
+  await expect(page.locator(".ui-shell")).toHaveAttribute("data-sidebar", "collapsed");
+  await page.waitForTimeout(900);
+  const chosen = await during(page, await byPalette(page, "plain"));
+  expect(chosen.at(-1).on).toBe(plain);
+  expect(lists(chosen), "the list, in one place").toHaveLength(1);
+  expect(lists(chosen)[0], "as far as its row needs").toBeLessThan(bottom);
 });
 
 test("the panel of a subagent at work is kept back until it is asked for", async ({ page }) => {
@@ -348,10 +366,7 @@ test("the panel of a subagent at work is kept back until it is asked for", async
 
   await toggle.click();
   await expect(page.getByRole("tab", { name: "Agent 面板", selected: true })).toBeVisible();
-  await expect(page.locator('[data-slot="sidebar"]').first()).toHaveAttribute(
-    "data-state",
-    "collapsed",
-  );
+  await expect(page.locator(".ui-shell")).toHaveAttribute("data-sidebar", "collapsed");
 });
 
 test("a panel is not brought by a narrower window, nor by deleting the conversation on screen", async ({
@@ -359,8 +374,17 @@ test("a panel is not brought by a narrower window, nor by deleting the conversat
 }) => {
   test.setTimeout(480_000);
   await page.setViewportSize({ width: 1440, height: HEIGHT });
-  const { start, panel, plain } = await setUp(page, "stepaway");
+  const { start, plain } = await setUp(page, "stepaway");
   const third = await start("Tide tables", "Tide tables, some words to read here", "allow-all");
+  // The last to have been at work takes the place of a deleted one.
+  for (const id of [plain, third])
+    await expect
+      .poll(
+        async () =>
+          (await (await page.request.get(`${BASE}/api/sessions/${id}`)).json()).session.status,
+      )
+      .toBe("idle");
+  const panel = await start("Harbour, again", "Harbour, some words to read here", "allow-all");
   await page.goto(chat(panel));
   await pane(page, panel).getByTestId("dock-toggle-right").click();
   const dock = pane(page, panel).locator('[data-testid="dock"][data-open="true"]');
@@ -457,6 +481,27 @@ test("a window being dragged changes the sidebar once each way", async ({ page }
   const wider = (await drag(1000, 1440)).at(-1);
   expect([wider.motions, width(wider)], "from the one dock").toEqual([0, width(open)]);
   await expect(dock).toBeVisible();
+
+  // Unfolded by hand beside the panel, both stay: over a wider window and back, and a reload.
+  await drag(1440, 1080);
+  await page.getByRole("button", { name: "展开侧栏" }).click();
+  await page.waitForTimeout(900);
+  for (const [from, to] of [
+    [1080, 1200],
+    [1200, 1080],
+  ]) {
+    const held = (await drag(from, to)).at(-1);
+    expect([held.motions, width(held)], `held, ${from} to ${to}`).toEqual([0, width(open)]);
+  }
+  await page.reload();
+  await expect(dock).toBeVisible();
+  await page.waitForTimeout(900);
+  expect(width((await during(page, async () => {})).at(-1)), "after a reload").toBe(width(open));
+  // Until the panel closes: opened again, it takes the sidebar's room as any does.
+  await toggle.click();
+  await expect(dock).toHaveCount(0);
+  await toggle.click();
+  await expect(page.locator(".ui-shell")).toHaveAttribute("data-sidebar", "collapsed");
 });
 
 test("New chat says that its panel is kept back", async ({ page }) => {
@@ -487,6 +532,20 @@ test("New chat says that its panel is kept back", async ({ page }) => {
   await expect(button.filter({ visible: true })).toHaveCount(1);
   await expect(dock).toHaveCount(0);
   expect(await place(), "where a conversation has it").toBe(there);
+  await button.filter({ visible: true }).click();
+  await expect(dock).toBeVisible();
+
+  // Where the window's own buttons stand at the row's end, it keeps clear of them, and is pressed.
+  await page.addInitScript(standInBridge);
+  await page.addInitScript(() => (window.penguinWindow.platform = "win32"));
+  await page.goto(chat(plain));
+  const beside = await place();
+  await newChat.first().click();
+  await expect(page.getByRole("button", { name: /此对话已打开/ })).toBeVisible();
+  await expect(button.filter({ visible: true })).toHaveCount(1);
+  expect(await place(), "beside the window's buttons").toBe(beside);
+  const drags = button.filter({ visible: true }).locator("xpath=ancestor::*[@data-no-drag]");
+  await expect(drags).toHaveCSS("-webkit-app-region", "no-drag");
   await button.filter({ visible: true }).click();
   await expect(dock).toBeVisible();
 });
