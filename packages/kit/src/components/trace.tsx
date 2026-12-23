@@ -193,6 +193,27 @@ function getSharedMetaWrapRO(): ResizeObserver | null {
   return sharedMetaWrapRO
 }
 
+// A time that arrives, or a text that changes, leaves the line's own box as it was, so its size
+// observer says nothing. Watched anew, the line is measured with the others before the next paint.
+let sharedMetaWrapMO: MutationObserver | null = null
+
+function watchMetaWrapContents(line: HTMLElement) {
+  if (typeof MutationObserver === "undefined") return
+  sharedMetaWrapMO ??= new MutationObserver((records) => {
+    const changed = new Set<HTMLElement>()
+    for (const { target } of records) {
+      const el = target instanceof Element ? target : target.parentElement
+      const owner = el?.closest<HTMLElement>(".pk-trace-line")
+      if (owner && metaWrapLines.has(owner)) changed.add(owner)
+    }
+    for (const owner of changed) {
+      sharedMetaWrapRO?.unobserve(owner)
+      sharedMetaWrapRO?.observe(owner)
+    }
+  })
+  sharedMetaWrapMO.observe(line, { childList: true, characterData: true, subtree: true })
+}
+
 function useMetaWrap(ref: React.RefObject<HTMLSpanElement | null>, hasTarget: boolean, hasMeta: boolean) {
   // A layout effect, as in Truncate: the observer then answers before the line is first painted.
   React.useLayoutEffect(() => {
@@ -215,6 +236,7 @@ function useMetaWrap(ref: React.RefObject<HTMLSpanElement | null>, hasTarget: bo
     if (!ro) return
     metaWrapLines.add(line)
     ro.observe(line)
+    watchMetaWrapContents(line)
     if (!sharedMetaWrapFontsAttached) {
       sharedMetaWrapFontsAttached = true
       document.fonts?.addEventListener?.("loadingdone", onMetaWrapFonts)

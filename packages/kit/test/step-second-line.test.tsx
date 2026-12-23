@@ -149,3 +149,64 @@ it("measures figures on a second line by the room their parts take, not by hidde
   act(() => root.unmount())
   host.remove()
 })
+
+it("measures a line again when its time arrives, also when its own box stays the same", { timeout: 30_000 }, async () => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  const observers: { run: ResizeObserverCallback; fresh: Set<Element> }[] = []
+  vi.stubGlobal("ResizeObserver", class {
+    fresh = new Set<Element>()
+    constructor(run: ResizeObserverCallback) {
+      observers.push({ run, fresh: this.fresh })
+    }
+    observe(el: Element) {
+      this.fresh.add(el)
+    }
+    unobserve(el: Element) {
+      this.fresh.delete(el)
+    }
+    disconnect() {}
+    static toString() {
+      return "function ResizeObserver() { [native code] }"
+    }
+  })
+  /** One frame: what was changed is heard of, then each observer hears of what is new to it. */
+  const frame = () =>
+    act(async () => {
+      await Promise.resolve()
+      for (const { run, fresh } of observers) {
+        const entries = [...fresh].map((target) => ({ target }) as unknown as ResizeObserverEntry)
+        fresh.clear()
+        if (entries.length > 0) run(entries, {} as ResizeObserver)
+      }
+    })
+  const width = (el: Element) => (el.matches(".pk-trace-meta, .pk-trace-meta *") && !el.textContent ? 0 : 60)
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(() => 100)
+  vi.spyOn(Element.prototype, "getClientRects").mockImplementation(() => [{}] as unknown as DOMRectList)
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    return { left: 0, right: width(this), width: width(this) } as DOMRect
+  })
+  const host = document.body.appendChild(document.createElement("div"))
+  const root = createRoot(host)
+  const show = (time: string | null) =>
+    act(() =>
+      root.render(
+        <TraceLine>
+          <TraceTitle>Run</TraceTitle>
+          <TraceTarget><span data-slot="truncate" data-keep="20">pnpm test</span></TraceTarget>
+          <TraceMeta>{time && <time>{time}</time>}</TraceMeta>
+        </TraceLine>
+      )
+    )
+  const line = () => host.querySelector(".pk-trace-line")!.hasAttribute("data-meta-wrap")
+  show(null)
+  await frame()
+  expect(line()).toBe(false)
+  show("1.3s")
+  await frame()
+  expect(line()).toBe(true)
+  show(null)
+  await frame()
+  expect(line()).toBe(false)
+  act(() => root.unmount())
+  host.remove()
+})
