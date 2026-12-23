@@ -80,6 +80,7 @@ import {
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
@@ -188,7 +189,7 @@ import { useDictation } from "./voice/dictation";
 import { useClipRecording } from "./voice/clip-recording";
 import { audioClipMime, isAudioFileName, splitAudioClips } from "./audio-clips";
 import { useDraftHeight } from "./use-draft-height";
-import { inOneWindow, type ReturnedMessages } from "./use-returned-messages";
+import { ASK_AGAIN_MS, inOneWindow, type ReturnedMessages } from "./use-returned-messages";
 
 import { PermissionSelect } from "./permission-select";
 
@@ -1441,9 +1442,14 @@ export function ChatInput({
    * queued row's Recall. The message stays on the server until this browser has all of it
    * (use-returned-messages.ts): a page that goes away meanwhile leaves it to the next one.
    * Ids are marked BEFORE the request, not after: one that another tab takes first is refused,
-   * and a retry on the next render would spin.
+   * and a retry on the next render would spin. One that did not get through is asked for again with
+   * the next list the server sends, or in a minute.
    */
-  const autoRecalledIds = useRef<Set<string>>(new Set());
+  const asked = useRef({ of: returnedSteering, ids: new Set<string>() });
+  /** Of these, the ones this box has been given, and the ones the server is done with. */
+  const givenIds = useRef(new Set<string>());
+  const doneIds = useRef(new Set<string>());
+  const [minutes, askAgain] = useReducer((n: number) => n + 1, 0);
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
@@ -1455,35 +1461,54 @@ export function ChatInput({
     id: string,
     { read, isInDraft, putInDraft, letGo }: ReturnedMessages,
   ) => {
-    const message = await read(id);
-    if (message === null || !mounted.current) return;
-    if (busyRef.current) {
-      // A message is on its way out of the box: this one is asked for again when that has ended.
-      autoRecalledIds.current.delete(id);
-      return;
-    }
-    if (!isInDraft(id)) putInDraft(id, applyRecalled(message));
-    else {
-      // Read before, and the page went before the server heard so. Its words came back with the
-      // draft; what was attached did not.
-      const words = textareaRef.current?.value ?? "";
-      if (tray.isEmpty && words.startsWith(message.text)) tray.restore(message);
+    if (doneIds.current.has(id)) return;
+    const done = () => {
+      doneIds.current.add(id);
+      asked.current.ids.add(id);
+    };
+    const later = () =>
+      window.setTimeout(() => {
+        if (!mounted.current || doneIds.current.has(id)) return;
+        asked.current.ids.delete(id);
+        askAgain();
+      }, ASK_AGAIN_MS);
+    if (!givenIds.current.has(id)) {
+      const message = await read(id);
+      if (!mounted.current) return;
+      if (message === null) return done();
+      if (message === "later") return void later();
+      if (busyRef.current) {
+        // A message is on its way out of the box: this one is asked for again when that has ended.
+        asked.current.ids.delete(id);
+        return;
+      }
+      if (!isInDraft(id)) putInDraft(id, applyRecalled(message));
+      else {
+        // Read before, and the page went before the server heard so. Its words came back with the
+        // draft; what was attached did not.
+        const words = textareaRef.current?.value ?? "";
+        if (tray.isEmpty && words.startsWith(message.text)) tray.restore(message);
+      }
+      givenIds.current.add(id);
     }
     setRecallingId(null);
-    await letGo(id);
+    if (await letGo(id)) done();
+    else later();
   };
   const takeReturnedRef = useRef(takeReturned);
   takeReturnedRef.current = takeReturned;
   useEffect(() => {
     if (!returned || busy || recallingId !== null) return;
-    const next = nextReturned(returnedSteering, autoRecalledIds.current);
+    if (asked.current.of !== returnedSteering)
+      asked.current = { of: returnedSteering, ids: new Set(doneIds.current) };
+    const next = nextReturned(returnedSteering, asked.current.ids);
     if (!next) return;
-    autoRecalledIds.current.add(next.id);
+    asked.current.ids.add(next.id);
     setRecallingId(next.id);
     void inOneWindow(next.id, () => takeReturnedRef.current(next.id, returned)).finally(() =>
       setRecallingId((id) => (id === next.id ? null : id)),
     );
-  }, [returnedSteering, returned, busy, recallingId]);
+  }, [returnedSteering, returned, busy, recallingId, minutes]);
 
   /** Toggle a skill on/off (shared by dropdown option clicks and the slash skill command); the change callback lets the parent write it into the draft. */
   const toggleSkill = useCallback(
