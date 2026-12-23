@@ -8,11 +8,15 @@
  *   4. the standing facts, last: scheduled to run on its own, background work still running,
  *      relayed to a messaging channel, pinned, and the program that opened it.
  *
+ * The first two last for a moment after they are over (lasting-mark.ts), so that an answer followed
+ * by the next question is one wait.
+ *
  * A row with none of these draws no mark. What the mark leaves unsaid is still one click away:
  * the conversation itself, and its menu.
  */
 import type { KubaiIconComponent } from "kubai-icons-react";
-import type { SessionActivity, SourceMark } from "@prismshadow/penguin-web/internal";
+import { URGENCY } from "@prismshadow/penguin-web/internal";
+import type { SessionActivity, SourceMark, Urgency } from "@prismshadow/penguin-web/internal";
 
 export type RowGlyph =
   | { kind: "approvals"; count: number }
@@ -49,4 +53,11 @@ export function rowGlyph(row: RowGlyphInput): RowGlyph | null {
   if (row.source !== null)
     return { kind: "source", label: row.source.sourceLabel, icon: row.source.sourceIcon };
   return null;
+}
+
+/** How much a mark asks of the person. */
+export function glyphUrgency(glyph: RowGlyph | null): Urgency {
+  if (glyph?.kind === "approvals") return URGENCY.answer;
+  const live = glyph?.kind === "running" || glyph?.kind === "compacting";
+  return live ? URGENCY.patience : URGENCY.nothing;
 }
