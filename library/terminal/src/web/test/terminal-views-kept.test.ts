@@ -38,6 +38,7 @@ import {
   settle,
   unmountAll,
   waitFor,
+  waitForMotion,
 } from "@prismshadow/penguin-web/test-helpers/dom";
 import {
   apiError,
@@ -362,13 +363,14 @@ it("lets the view of a shell go that a restarted server no longer has", async ()
   const show = await app();
   await show(session!);
   await waitFor(() => attached("a").length === 1);
+  const view = screen()!;
   await show(null);
-  const parked = () => document.querySelector("[data-terminal-parking] .xterm");
-  expect(parked()).not.toBeNull();
+  expect(view.isConnected, "it is kept").toBe(true);
 
   shells.delete("a");
   await run(() => attached("a")[0]!.drop());
-  await waitFor(() => parked() === null);
+  // The link asks for the shell again after half a second.
+  await waitForMotion(() => !view.isConnected, 10_000);
   await show(session!);
 
   expect(tabs()).toEqual([]);

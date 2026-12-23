@@ -114,8 +114,8 @@ function park(container: HTMLElement): void {
     parking.dataset.terminalParking = "";
     parking.inert = true;
     parking.className = "pointer-events-none invisible fixed top-0 left-0 size-0 overflow-hidden";
-    document.body.appendChild(parking);
   }
+  if (!parking.isConnected) document.body.appendChild(parking);
   sizeObserver?.unobserve(container);
   const size = sizes.get(container);
   if (size) {
