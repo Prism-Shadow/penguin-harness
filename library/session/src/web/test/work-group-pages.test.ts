@@ -1,18 +1,33 @@
 // @vitest-environment jsdom
 /** The public Session stream drives all three display modes, including live updates and history. */
 import { createElement as h } from "react";
-import { toolCall } from "@prismshadow/amsp";
+import { MemoryRouter } from "react-router";
+import {
+  abortEvent,
+  requestBegin,
+  requestEnd,
+  toolCall,
+  userText,
+  type AmspRecord,
+} from "@prismshadow/amsp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ThemeProvider,
   FindRevealContext,
+  LocaleProvider,
   approvalKey,
+  createStreamModel,
+  finalizeHistory,
+  pushMessages,
   type ChatItem,
   type ToolCallItem,
   S,
 } from "@prismshadow/penguin-web/internal";
 import { SessionWorkGroup } from "@prismshadow/penguin-library-session/web/chat/work-group";
-import type { StreamRenderContext } from "@prismshadow/penguin-library-session/web/chat/message-stream";
+import {
+  MessageStream,
+  type StreamRenderContext,
+} from "@prismshadow/penguin-library-session/web/chat/message-stream";
 import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 import {
   button,
@@ -235,6 +250,36 @@ describe("work display modes", () => {
     await waitForMotion(() => said.length > 1);
     expect(said).toEqual([S.chat.runWaiting, S.chat.workStopped]);
   });
+
+  it.each([
+    [abortEvent("user_abort"), "workStopped"],
+    [requestEnd("fatal"), "workFailed"],
+  ] as const)(
+    "names how a run was cut short with the line that ends it, not when it is idle",
+    async (end, how) => {
+      const model = createStreamModel();
+      let version = 0;
+      const stream = (ctx: StreamRenderContext, ...records: AmspRecord[]) => {
+        pushMessages(model, records);
+        version += 1;
+        const page = h(MessageStream, { items: model.items, version, ctx });
+        return h(LocaleProvider, null, h(ThemeProvider, null, h(MemoryRouter, null, page)));
+      };
+      const { name, argumentsText, toolCallId } = call(1);
+      const asked = toolCall({ name, arguments: argumentsText, toolCallId });
+      const waits = { ...context, pendingApprovals: waitingOn([call(1)]) };
+      const begun = [userText("go"), requestBegin(), asked, requestEnd("completed")];
+      const view = await mount(stream(waits, ...begun));
+      const said = sayings();
+      await view.rerender(stream(context, end));
+      await waitForMotion(() => said.length > 1);
+      expect(said).toEqual([S.chat.runWaiting, S.chat[how]]);
+      // Closes the Task, as the idle does.
+      finalizeHistory(model);
+      await view.rerender(stream({ ...context, taskRunning: false }));
+      expect(said).toEqual([S.chat.runWaiting, S.chat[how]]);
+    },
+  );
 
   it("shows the subagent that asks in the compact line, not the one that runs after it", async () => {
     mode("compact");
