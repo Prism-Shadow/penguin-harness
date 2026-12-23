@@ -211,7 +211,9 @@ const untidy = (page) =>
       range.selectNodeContents(walk.currentNode);
       const rect = range.getBoundingClientRect();
       if (rect.width === 0) continue;
-      words.push({ text, rect });
+      // Line by line: a wrapped sentence does not cover the words that stand in it.
+      for (const line of range.getClientRects())
+        words.push({ text, rect: line, node: walk.currentNode });
       if (parseFloat(getComputedStyle(parent).fontSize) < 12) found.push(`small: ${text}`);
       const around = parent.closest(".mv-box, .mv-layer, .mv-frame, li, td");
       const room = around?.getBoundingClientRect();
@@ -229,6 +231,7 @@ const untidy = (page) =>
     }
     for (const [i, a] of words.entries())
       for (const b of words.slice(i + 1)) {
+        if (a.node === b.node) continue;
         const w = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
         const h = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
         if (w > 1 && h > 3) found.push(`over: ${a.text} / ${b.text}`);
