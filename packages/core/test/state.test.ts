@@ -2227,6 +2227,32 @@ describe("single hidden config file (.project_config.toml, credentials inlined)"
   });
 });
 
+/**
+ * Given a file that holds keys and is not valid TOML, when it is loaded, then the error says where
+ * it breaks and quotes nothing of it.
+ */
+describe("a file holding keys that does not parse", () => {
+  const broken = 'name = "Lab"\nAPI_KEY = "sk-invented-0123456789\n';
+  it.each([
+    ["the Project config", () => projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID), loadProjectConfig],
+    [
+      "an Agent's vault",
+      () => agentVaultPath(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID),
+      (root: string, projectId: string) => loadAgentVault(root, projectId, DEFAULT_AGENT_ID),
+    ],
+  ])("%s", async (_what, file, load) => {
+    await fs.mkdir(path.dirname(file()), { recursive: true });
+    await fs.writeFile(file(), broken, "utf8");
+    const err = await load(tmpRoot, DEFAULT_PROJECT_ID).then(
+      () => undefined,
+      (e: unknown) => e as Error,
+    );
+    expect(err?.message).toMatch(/not valid TOML \(line 2, column \d+\)/);
+    // The cause and the stack are logged with an error too.
+    expect(`${err?.stack}${String(err?.cause)}`).not.toContain("sk-invented");
+  });
+});
+
 describe("agent vault (agent_state/.vault.toml)", () => {
   it("set/remove roundtrip persists to the agent's .vault.toml", async () => {
     await setVaultEntry(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID, "MY_API_KEY", "sk-secret-1");
