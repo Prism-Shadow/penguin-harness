@@ -238,7 +238,7 @@ export function FindBar() {
   const [generation, setGeneration] = useState(0);
   /** The header the bar stands in; null while it floats. */
   const [slot, setSlot] = useState<HTMLElement | null>(null);
-  const slots = useFindSlots();
+  const slots = useFindSlots(open);
 
   const panelRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
