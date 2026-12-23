@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:f55832cbf405 */}
+{/* en: sha256:ce6fb978e77e */}
 
 <ComponentPreview
   name="prompt-input-demo"
@@ -199,7 +199,7 @@ PromptInputDock
 | `defaultFiles` | `File[]` | - | 输入框挂载时已暂存的文件。 |
 | `onFilesRejected` | `(files: File[]) => void` | - | 提供了但没有暂存的文件。 |
 | `globalDrop` | `boolean` | `false` | 接受拖到页面任意位置的文件。 |
-| `variant` | `"filled" \| "raised"` | `"filled"` | `filled` 是柔和的填充输入框，工具栏是带描边的胶囊。`raised` 是浮在页面上的卡片，工具栏是幽灵按钮，用于对话。 |
+| `variant` | `"filled" \| "raised"` | `"filled"` | `filled` 是柔和的填充输入框，工具栏是带描边的胶囊。`raised` 是用于对话的卡片，工具栏是幽灵按钮。输入时才有阴影，所以页面底色要比它深一级。 |
 | `inline` | `boolean` | `false` | 文字放得下一行、也没有附件时，收成一行。配合 `variant="raised"` 使用。 |
 | `expanded` / `defaultExpanded` | `boolean` | `false` | 是否展开成适合写长文的大框。 |
 | `onExpandedChange` | `(expanded: boolean) => void` | - | 按钮、Escape 或发送改变它时调用。 |

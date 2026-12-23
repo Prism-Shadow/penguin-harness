@@ -68,7 +68,13 @@ import type { ModelGroupSort } from "@prismshadow/penguin-library-model/web/mode
 import { DropdownMenu } from "@prismshadow/penguin-kit";
 import { userProviderInfo, S } from "@prismshadow/penguin-web/internal";
 import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
-import { button, click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
+import {
+  button,
+  click,
+  entryWords,
+  mount,
+  unmountAll,
+} from "@prismshadow/penguin-web/test-helpers/dom";
 
 const group = (id: string): ModelProviderInfo => providerInfo(id) ?? userProviderInfo(id);
 
@@ -134,7 +140,7 @@ const openMenu = (body: ReactNode) => mount(createElement(DropdownMenu, { open: 
 const menuRows = () => [
   ...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]'),
 ];
-const rowText = (row: HTMLElement) => row.textContent?.trim() ?? "";
+const rowText = entryWords;
 
 describe("the group header's actions, in order, by group kind", () => {
   it("a group with a balance, a connect flow and hand-added models offers all three, the balance once a key is stored", () => {

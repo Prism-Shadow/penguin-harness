@@ -91,7 +91,9 @@ describe("sidebar current item (d7 K1-07, then the owner's reference sidebar)", 
     for (const c of [n, s]) {
       expect(c).toContain("data-active:bg-sidebar-accent")
       expect(c).toContain("active:bg-sidebar-accent/65")
-      expect(c).toContain("hover:bg-sidebar-accent/30")
+      // `data-active` adds no weight, so a plain `hover:` would take the current row's fill away.
+      expect(c).toContain("not-data-active:hover:bg-sidebar-accent/30")
+      expect(c).not.toContain("hover:bg-sidebar-accent/30")
       expect(c).not.toContain("data-active:font-medium")
       expect(c.filter((x) => /^(dark:)?data-active:(bg-background|bg-muted|shadow|inset-ring)/.test(x))).toEqual([])
     }
