@@ -324,7 +324,8 @@ export function ownThemeValues(
     const filled = mix(raised, text, 0.07);
     const grounds = [main, sidebar, filled, recessed];
     const tone = (color: string) => readable(color, [main, recessed], CONTRAST_WANTED);
-    Object.assign(values, {
+    // The base's own surfaces stay under a new text or sidebar colour alone.
+    const surfaces = {
       "--ui-canvas": main,
       "--ui-shell-main-bg": main,
       "--ui-surface": raised,
@@ -333,19 +334,27 @@ export function ownThemeValues(
       "--ui-fill-neutral": filled,
       "--ui-inset": recessed,
       "--ui-code-bg": recessed,
+    };
+    const inks = {
       "--ui-code-line": mix(main, text, 0.1),
       "--ui-line": mix(main, text, 0.11),
       "--ui-line-muted": mix(main, text, 0.07),
       "--ui-divider": mix(main, text, 0.07),
       "--ui-line-emphasis": mix(main, text, 0.22),
       "--ui-fg": text,
-      "--ui-fg-muted": readable(mix(text, main, 0.38), grounds, CONTRAST_WANTED),
       "--ui-fg-subtle": mix(text, main, 0.5),
       "--ui-tone-success-fg": tone(base[mode].success),
       "--ui-tone-info-fg": tone(base[mode].info),
       "--ui-tone-danger-fg": tone(base[mode].danger),
       "--ui-tone-attention-fg": tone(base[mode].attention),
-    });
+    };
+    Object.assign(
+      values,
+      own.main === undefined ? {} : surfaces,
+      own.main === undefined && own.text === undefined ? {} : inks,
+      // Quiet text stands on the sidebar too.
+      { "--ui-fg-muted": readable(mix(text, main, 0.38), grounds, CONTRAST_WANTED) },
+    );
   }
   if (theme.radius !== undefined) {
     const rem = (share: number) => `${+((theme.radius! * share) / 16).toFixed(4)}rem`;

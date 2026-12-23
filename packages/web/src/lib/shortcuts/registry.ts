@@ -157,7 +157,8 @@ export const SHORTCUT_COMMANDS: readonly ShortcutCommand[] = [
     scope: "global",
     group: "general",
     // For a page whose colours or fonts can't be read, so it has to work without reading it.
-    defaults: { default: "Alt+Shift+Digit0" },
+    // On a Mac Option and Shift alone type a sign.
+    defaults: { default: "Alt+Shift+Digit0", mac: "Mod+Alt+Shift+Digit0" },
     overDialogs: true,
   },
   {

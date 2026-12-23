@@ -122,8 +122,13 @@ export function OwnThemePage() {
 
   useEffect(() => editTheme(draft, mode, baseLook), [editTheme, draft, mode, baseLook]);
   useEffect(() => () => editTheme(null), [editTheme]);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(start);
+  const [saved, setSaved] = useState(false);
+  const dirty = !saved && JSON.stringify(draft) !== JSON.stringify(start);
   useUnsavedChanges(dirty, { scope: SETTINGS_SCOPE });
+  // A commit after the save: nothing is unsaved by then, so nothing asks.
+  useEffect(() => {
+    if (saved) void navigate(settingsPath({ category: "appearance" }));
+  }, [saved, navigate]);
 
   const base = baseLook?.[mode];
   const shown = useMemo(
@@ -172,19 +177,19 @@ export function OwnThemePage() {
   };
 
   function save(name: string) {
-    const saved = { ...draft, name };
-    const known = ownThemes.some(({ id }) => id === saved.id);
+    const next = { ...draft, name };
+    const known = ownThemes.some(({ id }) => id === next.id);
     try {
       theme.setOwnThemes(
-        known ? ownThemes.map((t) => (t.id === saved.id ? saved : t)) : [...ownThemes, saved],
+        known ? ownThemes.map((t) => (t.id === next.id ? next : t)) : [...ownThemes, next],
       );
-      theme.setOwnTheme(saved.id);
+      theme.setOwnTheme(next.id);
     } catch {
       return false;
     }
     setNaming(null);
     toastSuccess(words.saved(name));
-    void navigate(settingsPath({ category: "appearance" }));
+    setSaved(true);
     return true;
   }
 

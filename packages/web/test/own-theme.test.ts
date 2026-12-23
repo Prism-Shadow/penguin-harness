@@ -139,6 +139,14 @@ describe("the values a theme sets", () => {
     expect(changesOf(theme({ radius: 0, light: { text: "#000000" } }))).toBe(2);
   });
 
+  it("leave the base's own surfaces under a new sidebar or text colour", () => {
+    const sidebar = ownThemeValues(theme({ light: { sidebar: "#cfe0d2" } }), "light", BASE);
+    expect(Object.keys(sidebar).sort()).toEqual(["--ui-fg-muted", "--ui-shell-field"]);
+    const text = ownThemeValues(theme({ light: { text: "#1d3327" } }), "light", BASE);
+    expect(text).toMatchObject({ "--ui-fg": "#1d3327" });
+    expect(text).not.toHaveProperty("--ui-surface");
+  });
+
   it("keep round-ended buttons until every corner is square", () => {
     expect(ownThemeValues(theme({ radius: 8 }), "light", BASE)).toMatchObject({
       "--ui-radius-md": "0.5rem",
