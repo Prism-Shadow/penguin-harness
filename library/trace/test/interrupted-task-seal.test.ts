@@ -8,7 +8,7 @@
  *   last line torn), when the Session is sealed, then the child's Trace gets one abort with
  *   `server_shutdown` and a task_end on lines of their own, and reads stopped.
  * - Given the exit came as the next Trace file was opened, before its first record was in, then the
- *   close goes to the file the Task began in and the Session goes on from there; also when a server
+ *   close goes to the last file the Task wrote to and the Session goes on from there; also when a server
  *   before this one had closed the Task in that empty file.
  * - Given the seal ran once, when it runs again — in this process or the next — then nothing
  *   more is written.
