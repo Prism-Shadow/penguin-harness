@@ -151,6 +151,7 @@ for (const draft of ["", "a draft\nof two lines"]) {
       expect(at.faded, `position ${i}: full ink`).toEqual([]);
       expect(at.over, `position ${i}: nothing but the button over a line`).toEqual([]);
       expect(at.button.width, "small").toBeLessThanOrEqual(32);
+      expect(Math.abs(at.button.width - at.button.height), "round").toBeLessThanOrEqual(1);
       expect(at.button.toFoot, "close above the foot").toBeLessThanOrEqual(12);
       expect(at.button.toFoot).toBeGreaterThanOrEqual(4);
       if (at.lowest > -4) reached++;
@@ -216,7 +217,9 @@ test("in a channel too, only the button covers the messages, and it is as wide a
     return found;
   });
   expect(faded, "every message at full ink").toEqual([]);
-  expect((await button.boundingBox()).width, "the arrow").toBeLessThanOrEqual(32);
+  const arrow = await button.boundingBox();
+  expect(arrow.width, "the arrow").toBeLessThanOrEqual(32);
+  expect(Math.abs(arrow.width - arrow.height), "round").toBeLessThanOrEqual(1);
 
   await post("One more.");
   await post("And another.");

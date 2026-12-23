@@ -289,6 +289,20 @@ const server = http.createServer((req, res) => {
       return;
     }
 
+    // Message-menu test case (context-menus.spec): one reply with everything a right-click tells
+    // apart: words, a web link, a file of the Workspace the spec wrote there, and a code block.
+    if (flat.includes("message menu test")) {
+      const reply = [
+        "The tables are in order.",
+        "They come from [the harbour office](https://example.com/tides), and [the plan](plan.md) follows them.",
+        "```sh\npnpm run harbour\n```",
+        "Written to `plan.md`.",
+      ].join("\n\n");
+      block(res, 0, { type: "text", text: "" }, [{ type: "text_delta", text: reply }]);
+      messageStop(res, "end_turn", 40);
+      return;
+    }
+
     // Files-card test case: the reply carries two backtick paths — demo.html was actually
     // written into the Workspace beforehand by the spec via files/content, while
     // missing-report.pdf doesn't exist; the card should only list the former. This branch
@@ -302,6 +316,16 @@ const server = http.createServer((req, res) => {
         },
       ]);
       messageStop(res, "end_turn", 18);
+      return;
+    }
+
+    // Tool-picture test: the Agent reads the picture the spec put into the Workspace, so the
+    // call's result is an image.
+    if (flat.includes("tool picture test") && !hasToolResult && !isTitle) {
+      block(res, 0, { type: "tool_use", id: "toolu_picture", name: "read_file", input: {} }, [
+        { type: "input_json_delta", partial_json: JSON.stringify({ file_path: "photo.png" }) },
+      ]);
+      messageStop(res, "tool_use", 12);
       return;
     }
 

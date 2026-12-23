@@ -84,7 +84,6 @@ test("many visited conversations and repeated launches use only their own sideba
   await slot(page, first.key).locator(composer).fill("A draft from the first page");
   const moreChats = page.getByRole("button", { name: /^Show \d+ more chats?$/ });
   await moreChats.first().click();
-  await moreChats.first().click();
   await expect(page.locator("button[data-session-id]")).toHaveCount(sessions.length);
   for (const session of sessions.slice(1)) {
     await page.locator(`button[data-session-id="${session.id}"]`).click();

@@ -256,6 +256,12 @@ for (const [theme, name] of Object.entries(THEMES)) {
       const toolRow = await openOutput(page, theme, { mode, background: true });
       await expect(page.locator(".ui-shell[data-wallpaper]")).toHaveCount(1);
       const pinned = await expectPinnedAndOpaque(page, toolRow);
+      // What a pinned row paints past its own box gives the transcript no width to scroll to.
+      const sideways = await page.locator("[data-group-header]").evaluate((head) => {
+        const scroller = head.closest(".pk-message-scroller-viewport");
+        return scroller.scrollWidth - scroller.clientWidth;
+      });
+      expect(sideways).toBe(0);
       // The pinned rows' stretch as it is, then the same stretch with the transcript hidden,
       // which leaves only what the window's background paints there: the rows show the
       // background itself, not a strip of their own and not the image shifted or rescaled.

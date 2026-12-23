@@ -83,7 +83,7 @@ function nativeTitles(file: Pick<SourceFile, "path" | "text" | "id">): string[] 
 const NAMED_BY_LABEL = new Set(["input", "textarea", "select"]);
 
 /** Components that render marks, never words: an element holding only these has no text. */
-const WORDLESS_COMPONENT = /^(?:\w*Icon|\w*Glyph\w*|Chevron\w*|\w*Avatar|UpdateDot|StatusIcon)$/;
+const WORDLESS_COMPONENT = /^(?:\w*Icon|\w*Glyph\w*|Chevron\w*|\w*Avatar|CornerCount|StatusIcon)$/;
 
 type JsxTagged = ts.JsxElement | ts.JsxSelfClosingElement;
 

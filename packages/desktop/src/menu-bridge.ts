@@ -1,9 +1,9 @@
 /**
  * The page's end of the application menu, as the preload hands it over: `window.penguinMenu`.
  *
- * - `setKeys(keys)`: the commands the page answers now, each with the key that runs it as an
- *   Electron accelerator, or null when it has none. The menu shows those keys and disables the
- *   entries the page does not answer.
+ * - `setKeys(keys, idle)`: the page's commands, each with the key that runs it as an Electron
+ *   accelerator, or null when it has none, and those of them that would do nothing now. The menu
+ *   shows the keys and disables the entries that would do nothing.
  * - `onCommand(listener)`: an entry was chosen, with the mouse or, `byKey`, by a key the page left
  *   alone. Returns its own unsubscribe.
  *
@@ -18,7 +18,7 @@ export interface MenuBridgeIpc {
 }
 
 export interface MenuBridge {
-  setKeys(keys: Record<string, string | null>): void;
+  setKeys(keys: Record<string, string | null>, idle?: readonly string[]): void;
   onCommand(listener: (id: string, byKey: boolean) => void): () => void;
 }
 
@@ -29,7 +29,7 @@ export function menuBridge(ipc: MenuBridgeIpc): MenuBridge {
     for (const listener of listeners) listener(id, byKey === true);
   });
   return {
-    setKeys: (keys) => ipc.send(MENU_CHANNEL.keys, keys),
+    setKeys: (keys, idle = []) => ipc.send(MENU_CHANNEL.keys, keys, idle),
     onCommand: (listener) => {
       listeners.add(listener);
       return () => {

@@ -847,7 +847,7 @@ export function AgentsPage() {
         </ItemMedia>
         <ItemContent className="min-w-[min(100%,16rem)] gap-1">
           {/* The name comes first: what no longer fits beside it goes to a line of its own. */}
-          <ItemTitle className="flex-wrap gap-x-2 gap-y-0.5">
+          <ItemTitle className="flex-wrap gap-x-2 gap-y-1">
             <AgentNameLink
               agentId={a.agentId}
               name={agentDisplayName(a)}

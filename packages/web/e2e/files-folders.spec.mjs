@@ -85,7 +85,7 @@ async function browseGroup(page, name) {
   const group = page.getByRole("button", { name, exact: true }).first();
   await group.hover();
   await group.locator('xpath=following::button[@aria-label="工作区选项"][1]').click();
-  await page.getByRole("menuitem", { name: "打开文件浏览" }).click();
+  await page.getByRole("menuitem", { name: "浏览文件" }).click();
 }
 
 test("new folders and text files are made where asked, and a taken name changes nothing", async ({

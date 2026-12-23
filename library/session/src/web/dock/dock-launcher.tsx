@@ -35,14 +35,14 @@ import {
   DropdownMenuTrigger,
   FloatingBall,
   FloatingBallTrigger,
-  StatusDot,
+  StatusIcon,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
   type FloatingBallValue,
 } from "@prismshadow/penguin-kit";
 
-import { S } from "@prismshadow/penguin-web/internal";
+import { CornerStatus, S } from "@prismshadow/penguin-web/internal";
 import { useSessionPanelOpener } from "./session-panel-opener";
 import { ShortcutKeys, useSessionShortcuts } from "./session-shortcuts";
 import { useDockOwner, useOwnDocks } from "./dock-owner";
@@ -268,13 +268,7 @@ function FloatingLauncher({
               }
             >
               <LayoutGridIcon />
-              {agentsPending && (
-                <StatusDot
-                  status="warning"
-                  aria-hidden
-                  className="absolute top-1 right-1 size-2.5 ring-2 ring-background"
-                />
-              )}
+              {agentsPending && <CornerStatus status="pending" />}
             </TooltipTrigger>
             <TooltipContent side={ball.side === "right" ? "left" : "right"}>{label}</TooltipContent>
           </Tooltip>
@@ -295,7 +289,7 @@ function FloatingLauncher({
                 {entry.icon}
                 {entry.label}
                 {entry.key === "agents" && agentsPending && (
-                  <StatusDot status="warning" aria-label={S.dock.launcherPending} />
+                  <StatusIcon status="pending" aria-label={S.dock.launcherPending} />
                 )}
                 {entry.shortcut !== undefined && <ShortcutKeys id={entry.shortcut} />}
               </DropdownMenuItem>

@@ -1,16 +1,11 @@
-import {
-  ClipboardPasteIcon,
-  CopyIcon,
-  ScissorsIcon,
-  TrashIcon,
-} from "lucide-react"
+import { FileCodeIcon, GlobeIcon, TerminalIcon } from "lucide-react"
 
 import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuGroup,
   ContextMenuItem,
-  ContextMenuSeparator,
+  ContextMenuLabel,
   ContextMenuTrigger,
 } from "@prismshadow/penguin-kit"
 
@@ -30,24 +25,18 @@ export function ContextMenuIcons() {
       </ContextMenuTrigger>
       <ContextMenuContent>
         <ContextMenuGroup>
+          <ContextMenuLabel>Open in</ContextMenuLabel>
           <ContextMenuItem>
-            <CopyIcon />
-            Copy
+            <FileCodeIcon />
+            Editor
           </ContextMenuItem>
           <ContextMenuItem>
-            <ScissorsIcon />
-            Cut
+            <GlobeIcon />
+            Browser
           </ContextMenuItem>
           <ContextMenuItem>
-            <ClipboardPasteIcon />
-            Paste
-          </ContextMenuItem>
-        </ContextMenuGroup>
-        <ContextMenuSeparator />
-        <ContextMenuGroup>
-          <ContextMenuItem variant="destructive">
-            <TrashIcon />
-            Delete
+            <TerminalIcon />
+            Terminal
           </ContextMenuItem>
         </ContextMenuGroup>
       </ContextMenuContent>
