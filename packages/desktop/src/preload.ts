@@ -49,6 +49,7 @@ import type { ShellDownload, ShellDownloadAction } from "./download-channel.js";
 import { menuBridge } from "./menu-bridge.js";
 import { noticeBridge } from "./notice-bridge.js";
 import { windowZoom } from "./window-zoom.js";
+import type { ZoomedPage } from "./window-zoom.js";
 
 let maximized = false;
 const listeners = new Set<(maximized: boolean) => void>();
@@ -162,8 +163,8 @@ interface PageNode {
   append(...nodes: PageNode[]): void;
   addEventListener(type: "click", listener: () => void): void;
 }
-declare const window: {
-  addEventListener(type: "DOMContentLoaded" | "resize", listener: () => void): void;
+declare const window: ZoomedPage & {
+  addEventListener(type: "DOMContentLoaded", listener: () => void): void;
 };
 declare const document: {
   createElement(tag: "div" | "button"): PageNode;

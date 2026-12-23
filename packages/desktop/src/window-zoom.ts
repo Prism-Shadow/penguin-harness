@@ -11,11 +11,23 @@
  * The preload is the one place that hears of every change. The zoom is kept per host, so a step in
  * one window changes all of them, and Electron tells the main process of none that its menu makes.
  * A zoom changes the size of the page's viewport, so each comes with a `resize`, which runs before
- * the frame that shows the new zoom.
+ * the frame that shows the new zoom. That frame may also bring another row: a page that gets
+ * narrower than a phone's drops the gap above it, and reports so once it is laid out. So the lights
+ * are placed once per zoom, when the frame has been, with whatever row the page has by then.
  *
  * Pure: the frame, the page and the IPC are handed in (window-zoom.test.ts).
  */
 import { WINDOW_MATERIAL_CHANNEL } from "./window-material.js";
+
+/** The page's `window`, as far as this needs it. */
+export interface ZoomedPage {
+  addEventListener(type: "resize", listener: () => void): void;
+  requestAnimationFrame(callback: () => void): unknown;
+  setTimeout(callback: () => void, ms: number): unknown;
+}
+
+/** How long a zoom waits for its frame: a hidden window may not draw one. */
+export const ZOOM_FRAME_WAIT_MS = 100;
 
 /** Electron's `webFrame`, as far as this reads it. */
 export interface ZoomedFrame {
@@ -33,27 +45,38 @@ export interface WindowZoom {
 
 export function windowZoom(
   frame: ZoomedFrame,
-  page: { addEventListener(type: "resize", listener: () => void): void },
+  page: ZoomedPage,
   ipc: { send(channel: string, ...args: unknown[]): void },
 ): WindowZoom {
   const listeners = new Set<(zoom: number) => void>();
   let zoom = frame.getZoomFactor();
   let row: number | null = null;
+  /** The zoom whose frame has yet to be drawn, as a count: a later one takes the turn over. */
+  let turn = 0;
+  let waits = false;
   const place = () => {
+    waits = false;
     if (row !== null) ipc.send(WINDOW_MATERIAL_CHANNEL.placeButtons, row * frame.getZoomFactor());
   };
   page.addEventListener("resize", () => {
     const next = frame.getZoomFactor();
     if (next === zoom) return;
     zoom = next;
-    place();
+    waits = true;
+    const mine = ++turn;
+    const drawn = () => {
+      if (waits && mine === turn) place();
+    };
+    // A task after the frame's callbacks runs once the frame is laid out and handed on.
+    page.requestAnimationFrame(() => page.setTimeout(drawn, 0));
+    page.setTimeout(drawn, ZOOM_FRAME_WAIT_MS);
     for (const listener of listeners) listener(next);
   });
   return {
     placeWindowButtons: (centerY) => {
       if (typeof centerY !== "number") return;
       row = centerY;
-      place();
+      if (!waits) place();
     },
     zoomFactor: () => frame.getZoomFactor(),
     onZoomChange: (listener) => {
