@@ -218,12 +218,22 @@ test("rows that leave and come back take the room they had", async ({ page }) =>
       return rows().at(-1).getBoundingClientRect().bottom - scroller.getBoundingClientRect().bottom;
     });
   const atEnd = await foot();
+  const { scrollHeight: whole } = await place();
+  const heights = [];
   const gone = [];
   for (let n = 0; n < 3; n += 1) {
     await wheel(page, -200);
     gone.push((await foot()) - atEnd);
+    heights.push((await place()).scrollHeight - whole);
   }
   gone.forEach((px, n) => expect(Math.abs(px - 200 * (n + 1)), `${gone}`).toBeLessThan(0.02));
+  // And come back as it returns: the view follows again, and stands at the end.
+  for (let n = 0; n < 4; n += 1) {
+    await wheel(page, 200);
+    heights.push((await place()).scrollHeight - whole);
+  }
+  expect(Math.abs((await foot()) - atEnd)).toBeLessThan(0.02);
+  heights.forEach((px) => expect(Math.abs(px), `the page: ${heights}`).toBeLessThanOrEqual(1));
   // Once up and down, so that every row on the way has been measured.
   await wheel(page, -4000);
   await wheel(page, 4000);
