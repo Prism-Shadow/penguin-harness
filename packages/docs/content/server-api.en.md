@@ -573,6 +573,7 @@ The paths below omit the `/api/projects/:projectId` prefix, except the global `/
 | POST | `/agents/:agentId/skills/archive` | Installs a Skill from a zip: `{dataBase64, overwrite?}` → 201 with the Skill list |
 | GET | `/agents/:agentId/skills/:name/archive` | Exports an installed Skill as a zip |
 | DELETE | `/agents/:agentId/skills/:name` | Uninstalls a Skill |
+| GET | `/agents/:agentId/plugins` | What the agent's plugins installed: `{skills, hooks, mcpServers, workbenches, modules, newerPlugins}`; `newerPlugins` names the preinstalled plugins its Project got after the agent was made |
 | POST | `/agents/:agentId/plugins` | Installs library plugins by name: `{names}` → 201 `{skills, hooks, mcpServers}` |
 | GET | `/agents/:agentId/hooks` | Installed hook packages |
 | POST | `/agents/:agentId/hooks/archive` | Installs a hook package from a zip: `{dataBase64, overwrite?}` |

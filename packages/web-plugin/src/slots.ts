@@ -200,6 +200,30 @@ export interface ReplyBlocks {
   plain(text: string, lang: "zh" | "en"): string;
 }
 
+/**
+ * `ChatModule.pluginOffers`, data half: a preinstalled plugin that Agents made before it are
+ * offered in the chat.
+ */
+export interface PluginOfferData extends Ordered {
+  /** The library plugin's name. */
+  plugin: string;
+  /** The Skill it gives an Agent: an Agent that has it has the plugin. */
+  skill: string;
+}
+
+/**
+ * `ChatModule.pluginOffers`, code half: the plugin's words. The chat does the rest for every
+ * plugin alike: it finds the Agents that existed before the plugin and lack it, places one notice
+ * above the text box while nothing else stands there, installs on a click through the ordinary
+ * plugin installation, and remembers "Not now" for the account.
+ */
+export interface PluginOffer {
+  /** The plugin's name for people, read at render time. */
+  title: () => string;
+  /** What changes for the reader, as one whole sentence. */
+  promise: () => string;
+}
+
 // ------------------------------------------------------------------ SessionsModule
 
 /** `SessionsModule.userEvents`, code half: a feature's share of the user event stream. */

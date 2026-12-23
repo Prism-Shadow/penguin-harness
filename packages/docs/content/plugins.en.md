@@ -73,7 +73,7 @@ Four places, four rules:
 
 The plugins in this table come with PenguinHarness. They are already on your computer or server, so installing one on an agent downloads nothing and works offline. An agent plugin that is not in the table comes from the [plugin index](https://github.com/Prism-Shadow/penguin-harness-plugins) and is downloaded when you install it.
 
-**On a new `default_agent`** says whether `default_agent`, the built-in agent every Project starts with (named General Agent), already has the plugin when the Project is created. Every plugin in the table can be installed on your other agents from the **Plugins** page. Self-Evolution Mode and Floe are also selected for you when you create an agent; clear them there to leave them out.
+**On a new `default_agent`** says whether `default_agent`, the built-in agent every Project starts with (named General Agent), already has the plugin when the Project is created. Every plugin in the table can be installed on your other agents from the **Plugins** page. Self-Evolution Mode and Floe are also selected for you when you create an agent; clear them there to leave them out. An agent you made before Floe came to its Project gets one offer above its message box: **Add** installs Floe on that agent, and **Not now** closes the offer for good.
 
 | Plugin | Package | On a new `default_agent` |
 | --- | --- | --- |

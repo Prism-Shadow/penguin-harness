@@ -1179,6 +1179,12 @@ export interface AgentPluginsInstallResponse {
   mcpServers: AgentMcpServerItem[];
   /** Every library plugin that ships server modules, as it stands on this server for this Project (PRFC-0031); absent from a server older than that. */
   modules?: PluginModuleStatus[];
+  /**
+   * GET only: the preinstalled plugins this Project got after the Agent was made, by name, whether
+   * the Agent has since been given them or not. The Web App offers them (PRFC-0051). Absent from a
+   * server older than the field.
+   */
+  newerPlugins?: string[];
   /** POST only: what this install did about each installed plugin's server module; a plugin it left alone is not listed. Absent from a server older than PRFC-0031. */
   moduleActions?: PluginModuleAction[];
 }

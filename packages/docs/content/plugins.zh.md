@@ -73,7 +73,7 @@ Agent 工作台的页面沿用同样的地址、消息与上下文，在它的�
 
 下表中的插件随 PenguinHarness 一起提供，已经在你的电脑或服务器上，装到 Agent 上不需要下载，断网也能装。不在表中的 Agent 插件来自[插件索引](https://github.com/Prism-Shadow/penguin-harness-plugins)，安装时才下载。
 
-**新 `default_agent` 预装**一列说明：每个 Project 自带的内置 Agent `default_agent`（名为 General Agent）在 Project 创建时是否已经装好这个插件。表中的每个插件都可以在**插件**页装到你的其他 Agent 上。自进化模式和浮冰在创建 Agent 时默认勾选，不需要时取消即可。
+**新 `default_agent` 预装**一列说明：每个 Project 自带的内置 Agent `default_agent`（名为 General Agent）在 Project 创建时是否已经装好这个插件。表中的每个插件都可以在**插件**页装到你的其他 Agent 上。自进化模式和浮冰在创建 Agent 时默认勾选，不需要时取消即可。在浮冰进入所属 Project 之前创建的 Agent，会在输入框上方收到一次提议：「添加」把浮冰装到这个 Agent，「暂不」则不再提示。
 
 | 插件 | 包名 | 新 `default_agent` 预装 |
 | --- | --- | --- |

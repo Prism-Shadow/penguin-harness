@@ -24,7 +24,12 @@ import type {
   PluginModulePreinstalls,
   PluginModuleRequests,
 } from "@prismshadow/penguin-library-setting";
-import type { Members, ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
+import type {
+  AgentIndex,
+  Members,
+  ProjectConfigStore,
+  Projects,
+} from "@prismshadow/penguin-library-project";
 import type { Users } from "@prismshadow/penguin-library-auth";
 
 export * from "@prismshadow/penguin-library-plugin/plugin-modules-service";
@@ -47,6 +52,7 @@ export class PluginModulesServiceProvider {
   @Use() private readonly preinstalls!: PluginModulePreinstalls;
   @Use() private readonly projects!: Projects;
   @Use() private readonly members!: Members;
+  @Use() private readonly agents!: AgentIndex;
   @Use() private readonly users!: Users;
   @Use() private readonly channels!: Channels;
   @Use() private readonly log!: Log;
@@ -66,6 +72,7 @@ export class PluginModulesServiceProvider {
       preinstalls: this.preinstalls,
       projects: this.projects,
       members: this.members,
+      agents: this.agents,
       users: this.users,
       channels: {
         peekUser: (userId: string) => channels.peek(userChannelKey(userId)),

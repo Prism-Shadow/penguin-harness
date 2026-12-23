@@ -717,6 +717,7 @@ export function ChatInput({
   initialSteeringSkills,
   initialGoal,
   goalPlugin = null,
+  offer,
   switches,
   banner,
   onSkillsChange,
@@ -969,6 +970,8 @@ export function ChatInput({
    * it and Send is held. Absent or null, nothing is checked and the server refuses instead.
    */
   goalPlugin?: GoalPluginGate | null;
+  /** The line that offers a plugin to this Agent (plugin-offer.tsx), drawn while no other line stands above the text box. */
+  offer?: ReactNode;
   /**
    * The composer's switches (prompt-modes.ts): each one the Agent offers is a "+" menu entry, and
    * each one on is a chip. The caller owns which are on and sends them with every Task but a goal,
@@ -2539,6 +2542,17 @@ export function ChatInput({
           {S.chat.goalPluginMissing}
         </Notice>
       )}
+
+      {/* A plugin offered to an Agent made before it. It asks for nothing now, so it gives way to
+          every other line above the text box. */}
+      {attention === null &&
+        !goalOn &&
+        pendingSteering.length === 0 &&
+        pendingFollowUps.length === 0 &&
+        queuedFollowUps === 0 &&
+        !steerPending &&
+        stagedRoute !== "blocked" &&
+        offer}
 
       {/* When the model doesn't support viewing images directly: images still upload as usual,
           and on send the server writes them to the session's scratchpad and appends the file

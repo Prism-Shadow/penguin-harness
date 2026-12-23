@@ -5824,6 +5824,21 @@ export const zh = {
     /** The notice above the composer when goal mode is engaged on an Agent without the goal plugin, and its install button. */
     goalPluginMissing: "目标模式需要 goal 插件：安装到此 Agent 后即可发起目标。",
     goalPluginInstall: "安装到此 Agent",
+    /**
+     * A plugin offered above the composer to an Agent made before it. The plugin's own sentence
+     * says what changes; `adds` follows it and says what is written. `begun`: the conversation has
+     * started, and its model context keeps the Skills it opened with.
+     */
+    pluginOffer: {
+      line: (promise: string, title: string, begun: boolean): string =>
+        cjk`${promise}会为此 Agent 添加「${title}」技能${begun ? "，从下次对话开始生效" : ""}。`,
+      add: "添加",
+      notNow: "暂不",
+      added: (title: string, agent: string, begun: boolean): string =>
+        begun
+          ? cjk`已为 ${agent} 添加 ${title}，从下次对话开始生效`
+          : cjk`已为 ${agent} 添加 ${title}`,
+    },
     /** Label of the collapsed card a harness-injected user message renders as (a stop hook's continue, a goal round's protocol, a user_prompt hook's expansion). */
     harnessInjected: "由 harness 注入",
     /** The goal line's fixed phrase; the objective follows it as the line's subject. */
