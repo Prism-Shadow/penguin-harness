@@ -389,7 +389,7 @@ test("a first message that was refused goes into a Session of its own", async ({
     const { sessionId } = answer.body.session;
     made.push(sessionId);
     if (made.length > 1) return;
-    const error = { code: "internal", message: "Not now." };
+    const error = { code: "not_now", message: "Not now." };
     frames.answer("POST", `/api/sessions/${sessionId}/tasks`, { status: 500, body: { error } });
   });
   const isDelete = (call) => call.method === "DELETE";
