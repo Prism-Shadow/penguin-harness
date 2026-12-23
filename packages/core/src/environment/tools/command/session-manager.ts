@@ -9,7 +9,7 @@
  * injection + hardening).
  * Docs: /docs/tools § "Background session caps".
  */
-import { statSync } from "node:fs";
+import { stat } from "node:fs/promises";
 import { ManagedSession } from "./session.js";
 import { mergeEnvLayers, prependPathEnv } from "./path-prepend.js";
 import { bundledRipgrepDir } from "./ripgrep.js";
@@ -170,16 +170,17 @@ function hostEnvForChild(policy: ProxyEnvPolicy | null): NodeJS.ProcessEnv {
  * window still produces the old ENOENT. That is the rare case, and the only alternative is
  * re-reading Node's error after the fact, which is the string this exists to stop trusting.
  */
-function assertUsableCwd(cwd: string): void {
-  let stat;
+export async function assertUsableCwd(cwd: string): Promise<void> {
+  let found;
   try {
-    stat = statSync(cwd);
+    // Never the sync call: on a network mount that is gone it would stop the whole server.
+    found = await stat(cwd);
   } catch {
     throw new Error(
       `working directory does not exist: ${cwd}. That is the Session's Workspace unless a workdir was given — restore the directory, or run the command somewhere that exists.`,
     );
   }
-  if (!stat.isDirectory()) {
+  if (!found.isDirectory()) {
     throw new Error(`working directory is not a directory: ${cwd}.`);
   }
 }
@@ -291,7 +292,6 @@ export class CommandSessionManager {
     if (this.registry.isDisposed) {
       throw new Error("command session manager disposed");
     }
-    assertUsableCwd(opts.cwd);
     // The host's directories go onto the INHERITED PATH, before the vault is spread over
     // it below: a vault `PATH` is an explicit per-Agent decision and still replaces the
     // whole value, prepended directories included. The same list is handed to the session
