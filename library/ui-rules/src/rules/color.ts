@@ -657,6 +657,31 @@ function pairHits(context: ScanContext, surface: Themed): PairHit[] {
   return found;
 }
 
+/** `text-foreground`, `text-(--wb-fg)`: a text colour of the theme. */
+const isInk = (c: ClassToken) => /^text-(\(--[\w-]+\)|[a-z][a-z-]*)$/.test(c.utility);
+const isReadOn = (text: ClassToken, fill: Fill, surface: Themed) =>
+  belongs(`--${/^text-\(?(?:--)?([\w-]+)\)?$/.exec(text.utility)![1]!}`, fill, surface);
+
+/** `cn("text-foreground", on && "bg-primary")`: the fill comes, and the text stays as it was. */
+function* chosen(classes: readonly ClassToken[], surface: Themed): Iterable<Hit> {
+  const calm = classes.filter((c) => c.variants.length === 0);
+  const text = calm.findLast(
+    (c) => c.sometimes !== true && isInk(c) && TEXT_COLOUR.test(c.utility),
+  );
+  // A text colour that comes with some other choice may come with this one.
+  if (text === undefined || calm.some((c) => c.sometimes === true && TEXT_COLOUR.test(c.utility)))
+    return;
+  for (const c of calm) {
+    const fill = c.sometimes === true ? kitFill(c.utility, surface) : null;
+    if (fill === null || !isStrong(fill) || isReadOn(text, fill, surface)) continue;
+    yield {
+      at: c.at,
+      found: `${text.token} ${c.token}`,
+      write: `${c.token} ${classFor("text", textOn(fill, null, surface))}`,
+    };
+  }
+}
+
 const tokenIn = (value: string) => /^var\(\s*(--[\w-]+)/.exec(value.trim())?.[1] ?? null;
 
 export const colorPair: Rule = {
@@ -718,15 +743,15 @@ export const colorPair: Rule = {
       };
     }
     for (const { path, ...hit } of pairHits(context, surface)) if (path === source.path) yield hit;
+    for (const { classes } of source.classes) yield* chosen(classes, surface);
     const lists = source.classes.flatMap(({ classes }) =>
       [...new Set(classes.map((c) => c.list))].map((list) =>
         classes.filter((c) => c.list === list),
       ),
     );
-    const reads = (text: ClassToken, fill: Fill) =>
-      belongs(`--${/^text-\(?(?:--)?([\w-]+)\)?$/.exec(text.utility)![1]!}`, fill, surface);
+    const reads = (text: ClassToken, fill: Fill) => isReadOn(text, fill, surface);
     for (const classes of lists) {
-      const inks = classes.filter((c) => /^text-(\(--[\w-]+\)|[a-z][a-z-]*)$/.test(c.utility));
+      const inks = classes.filter(isInk);
       const grounds = classes.filter((c) => kitFill(c.utility, surface) !== null);
       const back = grounds.findLast((c) => c.variants.length === 0);
       const text = inks.findLast((c) => c.variants.length === 0);

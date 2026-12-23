@@ -106,7 +106,7 @@ export const clickableBox: Rule = {
         yield {
           at: element.at,
           found: `<${element.tag}> with a click handler`,
-          ...pressed(element.tag.replace(/^\w+\./, ""), surface),
+          ...pressed(plainTag(element.tag), surface),
         };
     }
     for (const part of source.code) {
@@ -116,10 +116,14 @@ export const clickableBox: Rule = {
   },
 };
 
+/** The kit's table, whose parts are the plain elements and no more. */
+const KIT: Readonly<Record<string, string>> = { TableRow: "tr", TableCell: "td", TableHead: "th" };
+/** `<motion.div>` is a div that moves. */
+const plainTag = (tag: string) => KIT[tag] ?? tag.replace(/^(motion|m|animated)\./, "");
+
 /** What an element with a click handler lacks to be pressed from the keyboard, or null. */
 function lacks(element: Element, code: string): "button" | "tabindex" | null {
-  // `<motion.div>` is a div that moves.
-  const tag = element.tag.replace(/^(motion|m|animated)\./, "");
+  const tag = plainTag(element.tag);
   // A link without an address is a word: Tab passes it by.
   const link = tag === "a" && attribute(element, "href") === undefined;
   if (!/^[a-z][a-z0-9]*$/.test(tag) || (INTERACTIVE.has(tag) && !link)) return null;
