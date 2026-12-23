@@ -6,4 +6,4 @@
 
 [中文版](2026-12-24-return-draws-less.zh.md)
 
-A conversation that comes back on screen asks the server again for its models, usage, processes and tool models. Each answer drew the whole page again, also when it said the same as before. Now an answer that brings nothing new draws nothing.
+A conversation that comes back on screen asks the server again for its models, usage, processes, folder and tool models, and whether it is running. Each answer drew the whole page again, also when it said the same as before. Now an answer that brings nothing new draws nothing.

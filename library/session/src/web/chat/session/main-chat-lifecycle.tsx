@@ -689,7 +689,6 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     readSessionUsage(projectId, { sessionId: usageSessionId, agentId: usageAgentId })
       .then((row) => {
         if (cancelled) return;
-        const alreadyApplied = usageAppliedRef.current === usageSessionId;
         usageAppliedRef.current = usageSessionId;
         const news = applyUsageFetch(costHoldRef.current, usageSessionId, row);
         if (row) lastUsage.set(user?.userId, usageSessionId, row);
@@ -717,7 +716,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
             ? prev
             : nextParts,
         );
-        if (!alreadyApplied || news) bumpUsageStamp((n) => n + 1);
+        if (news) bumpUsageStamp((n) => n + 1);
       })
       .catch(() => undefined);
     return () => {
