@@ -35,15 +35,19 @@ export function FindSlot({ className }: { className?: string }) {
   return <div ref={ref} data-find-slot data-no-drag className={className} />;
 }
 
-/** Changes whenever a slot comes, goes or moves to the front. */
-export function useFindSlots(): number {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => version,
-  );
+function follow(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+const followNothing = () => () => undefined;
+
+/**
+ * Changes whenever a slot comes, goes or moves to the front, while the bar is `open`. A closed bar
+ * must not hear of it: slots change while a page is being put on screen, and a render asked for
+ * then makes React run the page's late effects in the same frame.
+ */
+export function useFindSlots(open: boolean): number {
+  return useSyncExternalStore(open ? follow : followNothing, () => (open ? version : 0));
 }
 
 const PAGE = "[data-workspace-page]";
