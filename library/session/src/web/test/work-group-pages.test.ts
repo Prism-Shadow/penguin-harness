@@ -2,7 +2,7 @@
 /** The public Session stream drives all three display modes, including live updates and history. */
 import { createElement as h } from "react";
 import { toolCall } from "@prismshadow/amsp";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import {
   ThemeProvider,
   FindRevealContext,
@@ -137,6 +137,38 @@ describe("work display modes", () => {
     await view.rerender(group([call(1), spawned]));
     expect(title()).toBe(S.chat.workRunning);
     expect(document.querySelector(".animate-spin")).not.toBeNull();
+  });
+
+  /** What the line says from here on, each change once: its title, and "turns" while its mark does. */
+  function sayings() {
+    const said: string[] = [];
+    const read = () => {
+      const title = header().querySelector("[data-slot=trace-title]")?.textContent;
+      const now = `${title}${header().querySelector(".animate-spin") ? ", turns" : ""}`;
+      if (said.at(-1) !== now) said.push(now);
+    };
+    read();
+    const watch = new MutationObserver(read);
+    const all = { attributes: true, childList: true, characterData: true, subtree: true };
+    watch.observe(document.body, all);
+    onTestFinished(() => watch.disconnect());
+    return said;
+  }
+
+  it("goes from waiting to stopped without running in between", async () => {
+    const asked = { ...call(2), output: "", outputComplete: false };
+    const view = await mount(
+      group([call(1), asked], { ...context, pendingApprovals: waitingOn([asked]) }),
+    );
+    const said = sayings();
+    await view.rerender(
+      group([call(1), { ...asked, workOutcome: { state: "stopped" } }], {
+        ...context,
+        taskRunning: false,
+      }),
+    );
+    await waitForMotion(() => said.length > 1);
+    expect(said).toEqual([S.chat.runWaiting, S.chat.workStopped]);
   });
 
   it("keeps an incomplete history record from restarting the group clock on a new turn", async () => {

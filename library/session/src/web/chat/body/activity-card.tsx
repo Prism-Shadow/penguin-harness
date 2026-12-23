@@ -183,14 +183,20 @@ export function ActivityGroup({
     running: propRunning,
     hold: false,
     title: titleProp,
+    state: stateProp,
     inFlight: propInFlight,
   });
   if (settling.running !== propRunning)
     setSettling({ ...settling, running: propRunning, hold: settling.running && !propRunning });
-  else if (!settling.hold && (settling.title !== titleProp || settling.inFlight !== propInFlight))
-    setSettling({ ...settling, title: titleProp, inFlight: propInFlight });
+  else if (
+    !settling.hold &&
+    (settling.title !== titleProp ||
+      settling.state !== stateProp ||
+      settling.inFlight !== propInFlight)
+  )
+    setSettling({ ...settling, title: titleProp, state: stateProp, inFlight: propInFlight });
   const holdOpen = settling.hold;
-  const state: RunState = holdOpen ? "running" : stateProp;
+  const state: RunState = holdOpen ? settling.state : stateProp;
   const title = holdOpen ? settling.title : titleProp;
   const terminal = holdOpen ? undefined : terminalProp;
   const running = state === "running" || state === "waiting";
