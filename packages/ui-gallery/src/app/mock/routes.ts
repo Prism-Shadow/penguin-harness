@@ -1830,6 +1830,10 @@ router
     }),
   )
   .post("/api/sessions/:sessionId/subagents/:childSessionId/abort", () => empty())
+  // Nothing in the demo hands a message back.
+  .get("/api/sessions/:sessionId/steer/:steerId", () =>
+    fail(409, "not_pending", "This message is no longer waiting."),
+  )
   .delete("/api/sessions/:sessionId/steer/:steerId", () =>
     fail(409, "not_pending", "Already delivered."),
   )
