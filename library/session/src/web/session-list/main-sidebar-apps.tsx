@@ -252,7 +252,7 @@ function AppsGroup({
         <div className="flex h-8 min-w-0 items-center gap-1">
           <SidebarGroupLabel
             render={<CollapsibleTrigger />}
-            className="min-w-0 flex-1 gap-1 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+            className="min-w-0 flex-1 gap-1 hover:bg-sidebar-accent/30 hover:text-sidebar-accent-foreground"
           >
             <span className="truncate">{S.sidebarApps.title}</span>
             <LineIcon
@@ -421,7 +421,12 @@ function AppMenuRow({
           <Spinner className="size-3" />
         </FadeMark>
         <FadeMark show={failed} className="absolute -end-1 -top-1 flex">
-          <LineIcon icon={TriangleAlertIcon} box={10} className="text-warning" />
+          {/* The waiting mark's colour (web's WorkMark): the tone alone is too pale on a light ground. */}
+          <LineIcon
+            icon={TriangleAlertIcon}
+            box={10}
+            className="text-[color-mix(in_oklab,var(--warning)_50%,var(--foreground))]"
+          />
         </FadeMark>
       </span>
       <span className="min-w-0 flex-1 truncate">{row.title}</span>
