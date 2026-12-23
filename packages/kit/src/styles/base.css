@@ -545,17 +545,8 @@
   overflow: clip;
   --shimmer-box: block;
   --shimmer-run: tw-shimmer;
-
-  /* On a dark ground the light on muted words is brighter than they are: they take the bright ink,
-     and rest at the strength that reads as the muted one. Any other ink has no room above it: it
-     rests as it is and dims under the light, never below 4.5:1. */
-  @variant dark {
-    &:is(.text-muted-foreground, .text-muted-foreground > :not(.text-foreground), .pk-marker > *) {
-      --shimmer-ink: oklch(from currentColor max(0.8, calc(l + 0.4)) c h);
-      --shimmer-rest: 0.625;
-      --shimmer-peak: 1;
-    }
-  }
+  /* Empty: without it `--_ink` below is invalid, and the words keep their own ink. */
+  --shimmer-on: ;
 }
 
 [data-shimmer] {
@@ -596,6 +587,16 @@
 
   @variant dark {
     --_peak: var(--shimmer-peak, 0.5);
+
+    /* On a dark ground the light on muted words is brighter than they are: they take the bright
+       ink, and rest at the strength that reads as the muted one. Any other ink has no room above
+       it: it rests as it is and dims under the light, never below 4.5:1. */
+    :where(.text-muted-foreground, .text-muted-foreground > :not(.text-foreground), .pk-marker > *)
+      > & {
+      --_ink: var(--shimmer-on) oklch(from currentColor max(0.8, calc(l + 0.4)) c h);
+      --_rest: var(--shimmer-rest, 0.625);
+      --_peak: var(--shimmer-peak, 1);
+    }
   }
 }
 
@@ -622,7 +623,7 @@
   --_to: -100%;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: var(--shimmer-ink, inherit);
+  color: var(--_ink, inherit);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -643,8 +644,8 @@
 
 @utility shimmer-none {
   --shimmer-box: contents;
-  --shimmer-ink: currentColor;
   --shimmer-run: none;
+  --shimmer-on: initial;
 }
 
 @utility shimmer-duration-* {
