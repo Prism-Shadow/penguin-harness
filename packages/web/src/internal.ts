@@ -163,6 +163,7 @@ export type {
   MemoryChangeRow,
   MemoryLocateTarget,
 } from "./lib/amsp/memory-changes";
+export type { WaitingFollowUp } from "./lib/amsp/pending-follow-ups";
 export {
   FIRST_PAINT_BYTES,
   FIRST_READ,
