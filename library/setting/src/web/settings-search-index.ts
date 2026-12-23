@@ -108,10 +108,7 @@ export function pluginRows(
     en: english.get(p.package) ?? p.title,
   });
   const marks = new Map(
-    pages.map((p): [string, PluginMark] => [
-      p.package,
-      { within: nameOf(p), plugin: pluginOf(p) },
-    ]),
+    pages.map((p): [string, PluginMark] => [p.package, { within: nameOf(p), plugin: pluginOf(p) }]),
   );
   const places = pages.map((page): SearchRow => ({
     id: `plugin:${page.package}`,

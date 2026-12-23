@@ -77,7 +77,11 @@ function PluginHero({ page }: { page: Page }) {
       : localizedText(locale, item.description, item.descriptionZh);
   const version = pluginVersionLabel(page);
   return (
-    <SubPageHero icon={<PluginPageIcon page={page} size={40} />} title={page.title} description={about}>
+    <SubPageHero
+      icon={<PluginPageIcon page={page} size={40} />}
+      title={page.title}
+      description={about}
+    >
       {version !== undefined && (
         <Badge variant="outline" className="font-mono font-normal tabular-nums">
           {version}

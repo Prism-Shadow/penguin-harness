@@ -284,7 +284,10 @@ export function PluginModuleRequests({
                 return (
                   <Item key={row.package} role="listitem" size="sm">
                     <ItemMedia variant="icon">
-                      <PluginIcon plugin={{ ...displayOf(row), package: row.package }} size="fill" />
+                      <PluginIcon
+                        plugin={{ ...displayOf(row), package: row.package }}
+                        size="fill"
+                      />
                     </ItemMedia>
                     <ItemContent className="min-w-0">
                       <ItemTitle className="flex-wrap font-normal">

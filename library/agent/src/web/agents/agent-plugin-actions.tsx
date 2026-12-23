@@ -30,12 +30,7 @@ import type {
   PluginModuleStatus,
 } from "@prismshadow/penguin-library-plugin/types";
 import { toastSuccess } from "@prismshadow/penguin-ui";
-import {
-  BookOpenIcon,
-  FishingHookIcon,
-  PlugIcon,
-  SquareTerminalIcon,
-} from "lucide-react";
+import { BookOpenIcon, FishingHookIcon, PlugIcon, SquareTerminalIcon } from "lucide-react";
 import { Item, ItemContent, ItemGroup, ItemMedia, ItemTitle } from "@prismshadow/penguin-kit";
 import { ConfirmDialog, type IconComponent } from "./kit-parts";
 import {
