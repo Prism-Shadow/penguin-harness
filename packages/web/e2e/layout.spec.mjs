@@ -385,23 +385,34 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   });
   expect(put.ok(), "put models").toBeTruthy();
 
-  // --- No sessions yet: the rail shows all 6 entries, "last conversation" disabled ---
+  // --- No sessions yet: the rail shows all its entries, "last conversation" disabled ---
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto(`${BASE}/chat`);
   await page.getByRole("button", { name: "Collapse sidebar" }).click();
-  // The sidebar's own rows above the lists, and the one entry that stands in the lists' place. An
-  // app that is open has its own icon between them, in the Apps' own nav.
+  // The sidebar's own rows above the lists, the one entry that stands in the lists' place, and the
+  // foot's three, which sit beside the account while the column is open. An app that is open has
+  // its own icon between them, in the Apps' own nav.
   const rail = page.locator('[data-slot="sidebar-container"]');
   const entries = rail.locator(
     ':is([data-slot="sidebar-header"], nav:not(:has([data-app-row])), [data-only="rail"]) :is(a, button)',
   );
-  await expect(entries).toHaveCount(6);
+  await expect(entries).toHaveCount(9);
   await expect(rail.getByRole("button", { name: "Last chat" })).toBeDisabled();
 
   // --- Order and tooltips (en): the accessible name defines the order, and the styled tooltip shows
   // the same copy on hover. Traces has no rail entry — the Trace panel lives in the chat toolbar's
   // panel switcher. ---
-  const EN = ["Project", "New chat", "Agents", "App Center", "Search", "Last chat"];
+  const EN = [
+    "Project",
+    "New chat",
+    "Agents",
+    "App Center",
+    "Search",
+    "Last chat",
+    "Help",
+    "Archived chats",
+    "Settings",
+  ];
   const attrs = (name) =>
     entries.evaluateAll((els, n) => els.map((el) => el.getAttribute(n) || null), name);
   // The switcher appends the current Project (" · …") to its name, and an entry on a badge trail
@@ -479,8 +490,18 @@ test("layout: collapsed rail — order, bilingual tooltips, last conversation", 
   // --- zh: tooltips follow the product-specified wording ---
   await setAccountPrefs(page.request, { lang: "zh" });
   await page.reload();
-  await expect(entries).toHaveCount(6);
-  const ZH = ["Project", "新建对话", "Agent", "应用中心", "搜索", "最近一次对话"];
+  await expect(entries).toHaveCount(9);
+  const ZH = [
+    "Project",
+    "新建对话",
+    "Agent",
+    "应用中心",
+    "搜索",
+    "最近一次对话",
+    "帮助",
+    "已归档对话",
+    "设置",
+  ];
   expect(await names(), "rail order (zh)").toEqual(ZH);
   expect(await attrs("title"), "rail carries no native tooltips (zh)").toEqual(ZH.map(() => null));
   await rail.getByRole("link", { name: "应用中心" }).hover();
@@ -676,7 +697,10 @@ test("layout: mobile chat dropdowns stay inside the viewport", async ({ page }) 
     d390.clientWidth,
   );
   // Single line = ~33px (py-2 + one text line); a wrapped header would measure ~48px+.
-  const workHeader = page.locator("button[aria-expanded]").filter({ hasText: "Running" }).first();
+  const workHeader = page
+    .locator("button[aria-expanded]")
+    .filter({ hasText: "Waiting for you" })
+    .first();
   expect(
     await workHeader.evaluate((el) => el.clientHeight),
     "work-group header stays single-line @390",

@@ -521,14 +521,23 @@ test("disabling an app keeps its folder until the app is uninstalled", async ({ 
   await expect.poll(readLayout).toEqual({ v: 1, items: [{ type: "app", app: apps[0] }] });
 });
 
-test("a system app's tile opens its page, where the App Center stays lit", async ({ page }) => {
+test("a system app's tile opens its page: its own row is lit, and folded the App Center", async ({
+  page,
+}) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
   await setAccountPrefs(page.request, { lang: "en" });
   await page.goto(`${BASE}/apps`);
   const grid = page.getByRole("list", { name: "App Center" });
   await grid.getByRole("button", { name: "Cost Center, system app" }).click();
   await expect(page).toHaveURL(/\/usage(?:\?|$)/);
-  const appCenter = page.locator("aside").first().getByRole("link", { name: "App Center" });
+  const sidebar = page.locator('[data-slot="sidebar-container"]');
+  const appCenter = sidebar.getByRole("link", { name: "App Center" });
+  const app = sidebar.locator("[data-app-row]", { hasText: "Cost Center" });
+  await expect(app).toHaveAttribute("aria-current", "page");
+  await expect(appCenter).not.toHaveAttribute("data-active");
+  await expect(appCenter).not.toHaveAttribute("aria-current");
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  await expect(appCenter).toHaveAttribute("data-active");
   await expect(appCenter).toHaveAttribute("aria-current", "page");
 });
 

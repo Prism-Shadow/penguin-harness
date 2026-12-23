@@ -309,7 +309,7 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
 
   // —— Slash invocation: typing /agent-opt shows a skill command item; pressing Enter selects it and clears the input box (without sending) ——
   await ta.fill("/agent-opt");
-  await expect(page.getByRole("button", { name: /\/agent-optimization/ })).toBeVisible();
+  await expect(page.getByRole("option", { name: /^\/agent-optimization/ })).toBeVisible();
   await ta.press("Enter");
   await expect(ta).toHaveValue("");
   await expect(chips).toHaveCount(1);
