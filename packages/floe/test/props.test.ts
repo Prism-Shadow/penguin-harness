@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   checkFloe,
   createScope,
+  evolutionVersions,
   parseFloe,
   resolveProps,
   type FloeElement,
@@ -134,6 +135,13 @@ describe("a control", () => {
     }
   });
 
+  it("is told when its share would read a hundred times too small", () => {
+    const slider = (format: string): string =>
+      `<Slider bind="rate" min={0.1} max={0.25} step={0.005} format="${format}" />`;
+    expect(problems(slider("percent"))).toEqual(["percent_of_one"]);
+    expect(problems(slider("ratio"))).toEqual([]);
+  });
+
   it("works without a name", () => {
     const doc = parseFloe('<Toggle label="Lunch" value />');
     const { bind } = props("Toggle", '<Toggle label="Lunch" value />')!;
@@ -168,6 +176,16 @@ describe("a Button", () => {
     const text = "<State n={1} /><Button set={{n: n + 1}}>More</Button>";
     expect(props("Button", text)).toEqual({ label: "More", set: { n: 2 } });
     expect(props("Button", text, { n: 5 })).toEqual({ label: "More", set: { n: 6 } });
+  });
+
+  it("closes with the question unless it says it can be pressed at any time", () => {
+    expect(props("Button", '<Button label="Undo" send="Undo it" />')).toEqual({
+      label: "Undo",
+      send: "Undo it",
+    });
+    const { ok, issues } = checkFloe('<Button label="Undo" send="Undo it" anytime />');
+    expect({ ok, issues }).toEqual({ ok: true, issues: [] });
+    expect(props("Button", '<Button label="Undo" send="Undo it" anytime />')?.anytime).toBe(true);
   });
 
   it("is reported when it would do nothing", () => {
@@ -239,6 +257,72 @@ describe("an Evolution", () => {
     expect(props("Evolution", block('outcome="rolled_back"'))?.rejected).toEqual([1]);
     const three = '<Evolution phase="done" outcome="improved" versions={["V1", "V2", "V3"]} />';
     expect(props("Evolution", three)?.rejected).toEqual([1]);
+  });
+
+  it("says why an attempt was not adopted, when the report does", () => {
+    const read = (rejected: string) =>
+      evolutionVersions(
+        props(
+          "Evolution",
+          `<Evolution phase="done" outcome="improved" agent={{from: 1, to: 2}} versions={["V1", "V2", "V3"]} rejected={${rejected}} />`,
+        )!,
+        "en",
+      ).map(({ rejected, reason }) => [rejected, reason]);
+    const why = "Fell from 100 to 15 on the other task";
+    expect(read(`[{version: "V2", reason: "${why}"}]`)).toEqual([
+      [false, undefined],
+      [true, why],
+      [false, undefined],
+    ]);
+    // The form without a reason still means the same, alone or beside one with it.
+    expect(read('["V2"]')[1]).toEqual([true, undefined]);
+    expect(read('[{version: "V2"}, {version: "V9", reason: "no such version"}]')).toEqual(
+      read('["V2"]'),
+    );
+  });
+
+  it("counts whole trials, and never guesses one", () => {
+    const read = (trials: string) =>
+      props(
+        "Evolution",
+        `<Evolution phase="done" outcome="improved" versions={["V1", "V2", "V3"]} trials={${trials}} />`,
+      )?.trials;
+    expect(read("{passed: [9, null, 14], total: 16}")).toEqual({
+      passed: [9, null, 14],
+      total: 16,
+    });
+    expect(read("{passed: [9, 17, 13.5], total: 16}")).toEqual({
+      passed: [9, null, null],
+      total: 16,
+    });
+    expect(read("{passed: [9, 12, 14]}")).toBeUndefined();
+    expect(read("{passed: [], total: 16}")).toBeUndefined();
+  });
+
+  it("is named by the Agent's own versions; an attempt never gets a number of theirs", () => {
+    const names = (rest: string, lang: "en" | "zh" = "en") =>
+      evolutionVersions(props("Evolution", `<Evolution ${rest} />`)!, lang).map(
+        ({ name, rejected }) => (rejected ? `${name}, not adopted` : name),
+      );
+    const two = 'phase="done" versions={["V1", "V2"]}';
+    const three = 'phase="done" versions={["V1", "V2", "V3"]}';
+    expect(names(`${two} outcome="improved" agent={{from: 4, to: 5}}`)).toEqual(["v4", "v5"]);
+    expect(names(`${three} outcome="improved" agent={{from: 7, to: 8}}`)).toEqual([
+      "v7",
+      "Attempt 1, not adopted",
+      "v8",
+    ]);
+    expect(names(`${three} outcome="rolled_back" agent={{from: 4, to: 4}}`)).toEqual([
+      "v4",
+      "Attempt 1, not adopted",
+      "Attempt 2, not adopted",
+    ]);
+    // Still being judged: not a version yet, and not turned down either.
+    expect(names('phase="verify" versions={["V1", "V2"]} agent={{from: 4, to: 4}}', "zh")).toEqual([
+      "v4",
+      "第 1 次尝试",
+    ]);
+    expect(names(`${two} outcome="improved"`)).toEqual(["V1", "V2"]);
   });
 
   it("has no outcome before it is over", () => {

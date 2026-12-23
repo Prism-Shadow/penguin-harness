@@ -11,6 +11,8 @@ import type {
   FloeEvolutionPhase,
   FloeEvolutionProps,
   FloeEvolutionScore,
+  FloeEvolutionTrials,
+  FloeEvolutionVersion,
   FloeLang,
   FloeValue,
 } from "./types.js";
@@ -52,7 +54,17 @@ export function evolutionProps(read: AttrReader): FloeEvolutionProps | null {
   const agent = rowOf(read.value("agent"));
   const versions = listOf(read.value("versions")).flatMap((name) => textOf(name) ?? []);
   const scores = listOf(read.value("scores")).flatMap((item) => scoreOf(item, versions.length));
-  const rejected = read.value("rejected");
+  const written = read.value("rejected");
+  const rejected =
+    written === undefined
+      ? inferRejected(phase, outcome, versions.length).map((index) => ({ index }))
+      : listOf(written).flatMap((item) => rejectedOf(item, versions));
+  const reasons = Object.fromEntries(
+    rejected.flatMap(({ index, reason }: Rejected) =>
+      reason === undefined ? [] : [[index, reason]],
+    ),
+  );
+  const trials = trialsOf(rowOf(read.value("trials")), versions.length);
   const check = checkOf(rowOf(read.value("check")));
   const causes = listOf(read.value("causes")).flatMap((cause) => textOf(cause) ?? []);
   const lesson = lessonOf(rowOf(read.value("lesson")));
@@ -68,21 +80,45 @@ export function evolutionProps(read: AttrReader): FloeEvolutionProps | null {
     versions,
     scores,
     causes,
-    rejected:
-      rejected === undefined
-        ? inferRejected(phase, outcome, versions.length)
-        : listOf(rejected).flatMap((name) => {
-            const index = typeof name === "number" ? name : versions.indexOf(String(name));
-            return index >= 0 && index < versions.length ? [index] : [];
-          }),
+    rejected: rejected.map(({ index }) => index),
     ...known({
       outcome: phase === "done" ? outcome : undefined,
       agent: from !== undefined && to !== undefined ? { from, to } : undefined,
+      reasons: Object.keys(reasons).length > 0 ? reasons : undefined,
+      trials,
       check,
       lesson,
       untested: untested !== undefined && untested > 0 ? untested : undefined,
     }),
   };
+}
+
+interface Rejected {
+  index: number;
+  reason?: string;
+}
+
+/** `"V2"`, or `{version: "V2", reason: "..."}` when the report says why. */
+function rejectedOf(item: FloeValue, versions: readonly string[]): Rejected[] {
+  const row = rowOf(item);
+  const name = row === undefined ? item : row.version;
+  const index = typeof name === "number" ? name : versions.indexOf(String(name));
+  if (versions[index] === undefined) return [];
+  return [{ index, ...known({ reason: textOf(row?.reason) }) }];
+}
+
+/** Counts of whole trials: one that cannot be a count of this set is unknown. */
+function trialsOf(row: Row | undefined, versions: number): FloeEvolutionTrials | undefined {
+  const total = numberOf(row?.total);
+  if (total === undefined || !Number.isInteger(total) || total <= 0) return undefined;
+  const written = listOf(row?.passed);
+  const passed = Array.from({ length: versions }, (_, i) => {
+    const count = numberOf(written[i]);
+    return count !== undefined && Number.isInteger(count) && count >= 0 && count <= total
+      ? count
+      : null;
+  });
+  return passed.some((count) => count !== null) ? { passed, total } : undefined;
 }
 
 function scoreOf(item: FloeValue, versions: number): FloeEvolutionScore[] {
@@ -102,6 +138,7 @@ function scoreOf(item: FloeValue, versions: number): FloeEvolutionScore[] {
       total: row.total === true,
       judged: row.judged === true,
       unverified: row.unverified === true,
+      measured: row.measured === true,
     },
   ];
 }
@@ -123,13 +160,50 @@ function lessonOf(row: Row | undefined): FloeEvolutionLesson | undefined {
 
 /** An attempt that was scored and is not the version in use was not adopted. */
 function inferRejected(
-  phase: FloeEvolutionPhase,
+  phase: FloeEvolutionPhase | undefined,
   outcome: FloeEvolutionOutcome | undefined,
   versions: number,
 ): number[] {
   if (phase !== "done") return [];
   const last = outcome === "rolled_back" ? versions : outcome === "improved" ? versions - 1 : 0;
   return Array.from({ length: Math.max(0, last - 1) }, (_, i) => i + 1);
+}
+
+const ATTEMPT: Record<FloeLang, (n: number) => string> = {
+  en: (n) => `Attempt ${n}`,
+  zh: (n) => `第 ${n} 次尝试`,
+};
+
+/**
+ * What to call each entry of `versions`. The first was scored on the version the Agent was at, and
+ * an adopted one is the version the Agent moved to; both carry the Agent's own number, the only
+ * number there is. Anything else never became a version, so it is an attempt. A report that does
+ * not give the Agent's version keeps the names it wrote.
+ */
+export function evolutionVersions(
+  props: Pick<
+    FloeEvolutionProps,
+    "agent" | "outcome" | "phase" | "reasons" | "rejected" | "versions"
+  >,
+  lang: FloeLang,
+): FloeEvolutionVersion[] {
+  const { agent, outcome, phase, versions } = props;
+  // A run that was rolled back adopted nothing, whatever it lists.
+  const rejected = versions.map(
+    (_, i) => i > 0 && (outcome === "rolled_back" || props.rejected.includes(i)),
+  );
+  const adopted = phase === "done" && outcome === "improved" ? rejected.lastIndexOf(false) : 0;
+  return versions.map((written, i) => ({
+    name:
+      i > 0 && i !== adopted
+        ? ATTEMPT[lang](i)
+        : agent === undefined
+          ? written
+          : `v${i === 0 ? agent.from : agent.to}`,
+    adopted: i === adopted && i > 0,
+    rejected: rejected[i]!,
+    ...known({ reason: rejected[i] ? props.reasons?.[i] : undefined }),
+  }));
 }
 
 /** The first and the deciding total: the adopted version's, or the last attempt's. */
@@ -173,53 +247,54 @@ export function evolutionSentence(props: FloeEvolutionProps, lang: FloeLang): st
   const zh = lang === "zh";
   const total = evolutionTotal(props);
   const points = (value: number): string => formatFigure(value, {}, lang);
-  const change =
+  const scores =
     total === null ? "" : `${points(total.from)} → ${points(total.to)} / ${points(total.max)}`;
+  const inside = scores === "" ? "" : zh ? `（${scores}）` : ` (${scores})`;
   const { from, to } = props.agent ?? {};
+  const stays =
+    from === undefined ? "" : zh ? `Agent 保持 v${from}。` : ` The Agent stays on v${from}.`;
   switch (props.outcome) {
     case "improved": {
       const rise =
         total === null
           ? ""
           : zh
-            ? `，总分 ${change}（${formatChange(total.from, total.to, {}, lang).text}）`
-            : `: the total went ${change} (${formatChange(total.from, total.to, {}, lang).text})`;
+            ? `：总分 ${scores}（${formatChange(total.from, total.to, {}, lang).text}）`
+            : `: the total went ${scores} (${formatChange(total.from, total.to, {}, lang).text})`;
       const version =
         from === undefined
           ? ""
           : zh
             ? `Agent 从 v${from} 升级到 v${to}。`
-            : ` The Agent is now v${to} (was v${from}).`;
-      return zh ? `已改进${rise}。${version}` : `Improved${rise}.${version}`;
+            : ` The Agent moved up from v${from} to v${to}.`;
+      return zh
+        ? `这次考得更好${rise}。${version}`
+        : `It scored higher this time${rise}.${version}`;
     }
     case "rolled_back": {
-      // With two judges a run can be refused although the mean rose and the check held.
-      const higher = total !== null && total.to > total.from;
-      const why = worseOnCheck(props)
-        ? zh
-          ? `本题更高（${change}），但检验题变差`
-          : `it scored higher here (${change}) but worse on the check`
-        : higher
-          ? zh
-            ? `分数更高（${change}），但提升未得到确认`
-            : `it scored higher (${change}), but the gain was not confirmed`
-          : zh
-            ? `新版本没有得到更高的分数${change === "" ? "" : `（${change}）`}`
-            : `the new version did not score higher${change === "" ? "" : ` (${change})`}`;
-      const version =
-        from === undefined ? "" : zh ? `Agent 仍是 v${from}。` : ` The Agent is still v${from}.`;
-      return zh ? `未采用：${why}。${version}` : `Not adopted: ${why}.${version}`;
-    }
-    case "kept": {
-      const version =
-        from === undefined ? "" : zh ? `Agent 仍是 v${from}。` : ` The Agent is still v${from}.`;
-      const full = total !== null && total.from === total.max;
-      if (full)
+      if (worseOnCheck(props)) {
         return zh
-          ? `初版已是满分，没有改动。${version}`
-          : `The first answer already had full marks, so nothing was changed.${version}`;
-      return zh ? `没有改动。${version}` : `Nothing was changed.${version}`;
+          ? `本题得分更高${inside}，但没有通过检验题。${stays}`
+          : `It scored higher here${inside} but did not pass the check.${stays}`;
+      }
+      // With two judges a run can be refused although the mean rose and the check held.
+      if (total !== null && total.to > total.from) {
+        return zh
+          ? `提高没有得到确认${inside}。${stays}`
+          : `The gain was not confirmed${inside}.${stays}`;
+      }
+      return zh
+        ? `这次没有考得更好${inside}。${stays}`
+        : `It did not score higher this time${inside}.${stays}`;
     }
+    case "kept":
+      // Full marks say what this review found, not that the answer is beyond question.
+      if (total !== null && total.from === total.max) {
+        return zh
+          ? `这次评审没有丢分，未作改动。${stays}`
+          : `No points were lost in this review, so nothing was changed.${stays}`;
+      }
+      return zh ? `未作改动。${stays}` : `Nothing was changed.${stays}`;
     default:
       return zh ? "自进化已结束。" : "The self-evolution run is over.";
   }

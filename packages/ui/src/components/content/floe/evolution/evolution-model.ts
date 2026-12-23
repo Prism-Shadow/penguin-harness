@@ -6,7 +6,14 @@
  * reasons in themselves; anything else that kept a version out (two judges who did not agree,
  * say) is only "not confirmed". A value the report does not give stays unknown, never zero.
  */
-import type { FloeEvolutionCheck, FloeEvolutionProps, FloeEvolutionScore } from "@prismshadow/floe";
+import { evolutionVersions } from "@prismshadow/floe";
+import type {
+  FloeEvolutionCheck,
+  FloeEvolutionProps,
+  FloeEvolutionScore,
+  FloeEvolutionVersion,
+  FloeLang,
+} from "@prismshadow/floe";
 
 export type EvolutionState = "running" | "improved" | "kept" | "rolled_back";
 export type EvolutionReason = "not_higher" | "check" | "not_confirmed";
@@ -31,12 +38,14 @@ export interface EvolutionView {
   stage?: EvolutionStage;
   /** Why nothing was adopted; only when rolled back. */
   reason?: EvolutionReason;
-  /** The total before and after: after is the adopted version, or the best attempt that was not. */
+  /** The total before and after: after is the adopted version, or the last attempt that was not. */
   total?: EvolutionScoreline;
-  /** The index in `versions` that `total.to` belongs to. */
+  /** The index in `versions` that `total.to` belongs to; 0 when there is only the first. */
   shownIndex: number;
-  /** By index in `versions`. */
-  rejected: ReadonlySet<number>;
+  /** The trials the shown version passed, and the first one's count beside it. */
+  trials?: { passed: number; before?: number; total: number };
+  /** The scored versions, named as the reader knows them. */
+  versions: readonly FloeEvolutionVersion[];
 }
 
 const known = (v: number | null | undefined): v is number =>
@@ -53,6 +62,7 @@ export function totalScore(scores: readonly FloeEvolutionScore[]): FloeEvolution
     total: true,
     judged: false,
     unverified: false,
+    measured: false,
     max: scores.reduce((sum, score) => sum + score.max, 0),
     values: Array.from({ length }, (_, i) =>
       scores.reduce<number | null>((sum, score) => {
@@ -69,28 +79,17 @@ export function checkHeld(check: FloeEvolutionCheck | undefined): boolean | unde
   return check.kind === "retest" ? check.to > check.from : check.to >= check.from;
 }
 
-export function evolutionView(props: FloeEvolutionProps): EvolutionView {
+export function evolutionView(props: FloeEvolutionProps, lang: FloeLang): EvolutionView {
   const state: EvolutionState = props.phase === "done" ? (props.outcome ?? "running") : "running";
   const total = totalScore(props.scores);
-  const last = Math.max(0, props.versions.length - 1);
-  // A run that was rolled back adopted nothing, whether or not the report lists the attempts.
-  const rejected = new Set(
+  const versions = evolutionVersions(props, lang);
+  // The last attempt decided a run that was rolled back, and it is the one the check belongs to.
+  const shownIndex = Math.max(
+    0,
     state === "rolled_back"
-      ? props.versions.map((_, i) => i).filter((i) => i > 0)
-      : props.rejected.filter((i) => i > 0),
+      ? versions.findLastIndex((_, i) => known(total?.values[i]))
+      : versions.findLastIndex((version) => !version.rejected),
   );
-  let shownIndex = last;
-  if (state === "rolled_back") {
-    for (let i = 1, best = -Infinity; i <= last; i += 1) {
-      const value = total?.values[i];
-      if (known(value) && value > best) {
-        best = value;
-        shownIndex = i;
-      }
-    }
-  } else {
-    while (shownIndex > 0 && rejected.has(shownIndex)) shownIndex -= 1;
-  }
   const from = total?.values[0];
   const to = shownIndex > 0 ? total?.values[shownIndex] : undefined;
   const line: EvolutionScoreline | undefined =
@@ -101,7 +100,13 @@ export function evolutionView(props: FloeEvolutionProps): EvolutionView {
           ...(known(from) ? { from } : {}),
           ...(known(to) ? { to } : {}),
         };
-  const view: EvolutionView = { state, shownIndex, rejected, ...(line ? { total: line } : {}) };
+  const view: EvolutionView = { state, shownIndex, versions, ...(line ? { total: line } : {}) };
+  const { trials } = props;
+  const passed = trials?.passed[shownIndex];
+  const before = shownIndex > 0 ? trials?.passed[0] : undefined;
+  if (trials !== undefined && known(passed)) {
+    view.trials = { passed, total: trials.total, ...(known(before) ? { before } : {}) };
+  }
   if (props.phase !== "done") view.stage = props.phase;
   if (state === "rolled_back") {
     view.reason =
@@ -117,79 +122,4 @@ export function evolutionView(props: FloeEvolutionProps): EvolutionView {
 /** A score as a share of its own maximum, 0 to 100; null when it is unknown. */
 export function shareOf(value: number | null | undefined, max: number): number | null {
   return known(value) && max > 0 ? Math.min(100, Math.max(0, (value / max) * 100)) : null;
-}
-
-/** Places marks along one side of a fixed one, `gap` apart, closer when the side has no room. */
-function stack(from: number, ys: readonly number[], gap: number, limit: number): number[] {
-  const way = Math.sign(limit - from) || 1;
-  const step = Math.min(gap, Math.abs(limit - from) / Math.max(1, ys.length));
-  const nearer = way > 0 ? Math.min : Math.max;
-  const farther = way > 0 ? Math.max : Math.min;
-  let last = from;
-  const placed = ys.map((y) => (last = farther(y, last + way * step)));
-  // The last one may not pass the limit, and pushes the ones before it back.
-  return placed.map((y, k) => nearer(y, limit - way * step * (placed.length - 1 - k)));
-}
-
-/**
- * Moves the marks that would land on another one apart, so scores that tie are drawn side by side
- * instead of hiding one another. The first mark is the total and stays exactly where its score
- * puts it; the rest make room on their own side of it, inside `lo` to `hi`.
- */
-export function spread(
-  ys: readonly (number | null)[],
-  gap: number,
-  lo: number,
-  hi: number,
-): (number | null)[] {
-  const out = [...ys];
-  const anchor = ys[0] ?? null;
-  const rest = ys.flatMap((y, i) => (i === 0 || y === null ? [] : [{ y, i }]));
-  const base = anchor ?? lo - gap;
-  // Marks level with the total go under it, or over it at the foot of the plot.
-  const over = (y: number) => y < base || (y === base && hi - base < gap);
-  const place = (marks: { y: number; i: number }[], limit: number) => {
-    const placed = stack(
-      base,
-      marks.map((mark) => mark.y),
-      gap,
-      limit,
-    );
-    marks.forEach((mark, k) => {
-      out[mark.i] = placed[k]!;
-    });
-  };
-  place(
-    rest.filter((mark) => over(mark.y)).sort((a, b) => b.y - a.y || a.i - b.i),
-    lo,
-  );
-  place(
-    rest.filter((mark) => !over(mark.y)).sort((a, b) => a.y - b.y || a.i - b.i),
-    hi,
-  );
-  return out;
-}
-
-/**
- * Every version's marks, spread: `columns[version][series]`. A score that did not change stays
- * level: it keeps the larger of the shifts its versions needed, so making room for another line
- * never reads as a rise or a fall.
- */
-export function spreadColumns(
-  columns: readonly (readonly (number | null)[])[],
-  gap: number,
-  lo: number,
-  hi: number,
-): (number | null)[][] {
-  const placed = columns.map((ys) => spread(ys, gap, lo, hi));
-  const shift = (column: number, series: number) =>
-    (placed[column]![series] ?? 0) - (columns[column]![series] ?? 0);
-  return placed.map((ys, column) =>
-    ys.map((y, series) => {
-      const own = columns[column]![series];
-      if (y === null || own === null || own === undefined) return null;
-      const level = columns.flatMap((each, i) => (each[series] === own ? [shift(i, series)] : []));
-      return own + level.reduce((far, each) => (Math.abs(each) > Math.abs(far) ? each : far), 0);
-    }),
-  );
 }

@@ -38,6 +38,12 @@ export interface A2uiActions {
    * An empty text empties it: a choice's "Other…", whose answer the person writes themselves.
    */
   fill: (text: string) => void;
+  /**
+   * Where a request that is not an answer goes while `interactive` is off: `fill` for a Floe
+   * button marked `anytime` in a reply the conversation has moved on from. Without it such a
+   * button is closed like every other.
+   */
+  fillAnytime?: (text: string) => void;
   /** The language the filled text is written in (its list separator, its "label: answer" colon). */
   lang: "zh" | "en";
   /**

@@ -1,5 +1,5 @@
 /**
- * How each criterion looks, the same in the plot, the legend and the bubble. The slots are
+ * How each criterion looks, the same in the plot and on the chip that adds it. The slots are
  * ordered so that the first three stay the furthest apart under colour blindness in all four
  * themes; no order of any theme's palette separates more by colour alone, so the point's shape
  * changes with the slot as well.

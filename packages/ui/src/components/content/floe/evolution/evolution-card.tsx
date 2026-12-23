@@ -69,17 +69,21 @@ export function EvolutionCard({
   const t = useFloeStrings();
   const { lang } = useFloeHost();
   const e = t.evolution;
-  const view = evolutionView(props);
-  const { state, total, shownIndex, rejected } = view;
+  const view = evolutionView(props, lang);
+  const { state, total, shownIndex, trials, versions } = view;
   const series = scoreSeries(props.scores, e.score);
   const change =
     total?.from !== undefined && total.to !== undefined
       ? formatChange(total.from, total.to, {}, lang)
       : undefined;
-  const { agent, lesson, check, causes, versions, untested } = props;
+  const { agent, lesson, check, causes, untested } = props;
+  // One judge may have turned the new version down on this check while the mean of both rose, and
+  // the report does not say so: a run that adopted nothing shows the scores and claims no pass.
   const held = checkHeld(check);
+  const verdict = held === true && state === "rolled_back" ? undefined : held;
   // A lesson is something the Agent has: a version that was not adopted left nothing behind.
   const learned = state === "improved" ? lesson : undefined;
+  const turnedDown = versions.filter(({ reason }) => reason !== undefined);
 
   return (
     <Plate
@@ -145,6 +149,11 @@ export function EvolutionCard({
                 )}
                 <span className="text-fg-muted">{e.outOf(figure(total.max))}</span>
               </div>
+              {trials !== undefined && (
+                <div className="floe-stat-change text-fg-muted">
+                  {e.trials(trials.passed, trials.total, trials.before)}
+                </div>
+              )}
             </div>
           )}
           {agent !== undefined && (
@@ -179,15 +188,25 @@ export function EvolutionCard({
       )}
 
       {versions.length > 1 && series.length > 0 && (
-        <ScoreChart versions={versions} series={series} rejected={rejected} />
+        <ScoreChart versions={versions} series={series} />
       )}
       {versions.length > 0 && series.length > 0 && (
         <ScoreTable
           versions={versions}
           series={series}
-          rejected={rejected}
           shownIndex={shownIndex}
+          {...(props.trials !== undefined ? { trials: props.trials } : {})}
         />
+      )}
+      {turnedDown.length > 0 && (
+        <Fact title={e.whyNot}>
+          {turnedDown.map(({ name, reason }) => (
+            <div key={name} className="flex flex-wrap gap-x-3">
+              <span className="text-fg-muted">{name}</span>
+              <span>{reason}</span>
+            </div>
+          ))}
+        </Fact>
       )}
 
       {check !== undefined && (
@@ -200,9 +219,9 @@ export function EvolutionCard({
                 <span className="font-normal text-fg-muted">{e.outOf(figure(check.max))}</span>
               </span>
             )}
-            {held !== undefined && (
-              <Badge tone={held ? "success" : "attention"}>
-                {held ? e.checkPassed : e.checkFailed}
+            {verdict !== undefined && (
+              <Badge tone={verdict ? "success" : "attention"}>
+                {verdict ? e.checkPassed : e.checkFailed}
               </Badge>
             )}
           </div>

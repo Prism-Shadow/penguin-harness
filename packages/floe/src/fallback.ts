@@ -4,7 +4,7 @@
  * control its current value) and nothing reads like markup.
  */
 import { FLOE_NAMES } from "./catalog.js";
-import { evolutionSentence } from "./evolution.js";
+import { evolutionSentence, evolutionVersions } from "./evolution.js";
 import { answerText, fieldsIn, type FloeField } from "./form.js";
 import { formatChange, formatFigure, UNKNOWN } from "./format.js";
 import { detectLang } from "./lang.js";
@@ -59,6 +59,9 @@ const WORDS = {
     agentsMd: "Saved in AGENTS.md",
     judged: "judged",
     unverified: "not verified",
+    measured: "measured",
+    trials: "Trials passed",
+    reasons: "Why not adopted",
     untested: (n: number) =>
       `${n} ${n === 1 ? "file was" : "files were"} changed without a test since then.`,
   },
@@ -86,6 +89,9 @@ const WORDS = {
     agentsMd: "已写入 AGENTS.md",
     judged: "评委判断",
     unverified: "未核实",
+    measured: "实测",
+    trials: "通过的测试",
+    reasons: "未采用的原因",
     untested: (n: number) => `此后有 ${n} 个文件未经测试就改过。`,
   },
 } as const;
@@ -375,20 +381,40 @@ class Writer {
 
   private evolution(props: FloeEvolutionProps): string {
     const { words } = this;
-    const { versions, scores, rejected, check, causes, lesson, untested } = props;
+    const { scores, trials, check, causes, lesson, untested } = props;
+    const versions = evolutionVersions(props, this.lang);
     const last = versions.length - 1;
+    // The trials stand under the total, counted like a score.
+    const totals = scores.filter(({ total }) => total);
+    const rows = [
+      ...totals,
+      ...(trials === undefined
+        ? []
+        : [
+            {
+              name: words.trials,
+              max: trials.total,
+              values: trials.passed,
+              total: false,
+              judged: false,
+              unverified: false,
+              measured: false,
+            },
+          ]),
+      ...scores.filter(({ total }) => !total),
+    ];
     const table =
-      scores.length === 0 || versions.length === 0
+      rows.length === 0 || versions.length === 0
         ? ""
         : tableOf(
             [
               words.criterion,
-              ...versions.map((name, i) =>
-                rejected.includes(i) ? `${name}${words.note(words.notAdopted)}` : name,
+              ...versions.map(({ name, rejected }) =>
+                rejected ? name + words.note(words.notAdopted) : name,
               ),
               ...(last > 0 ? [words.change] : []),
             ],
-            scores.map(({ name, max, values, total, judged, unverified }) => {
+            rows.map(({ name, max, values, total, judged, unverified, measured }) => {
               const [first, final] = [values[0] ?? null, values[last] ?? null];
               const change =
                 first === null || final === null
@@ -397,7 +423,8 @@ class Writer {
               return [
                 (total ? `**${name}**` : name) +
                   (judged ? words.note(words.judged) : "") +
-                  (unverified ? words.note(words.unverified) : ""),
+                  (unverified ? words.note(words.unverified) : "") +
+                  (measured ? words.note(words.measured) : ""),
                 ...versions.map(
                   (_, i) => `${this.figure(values[i] ?? null, {})} / ${this.figure(max, {})}`,
                 ),
@@ -405,6 +432,13 @@ class Writer {
               ];
             }),
           );
+    const turnedDown = versions.flatMap(({ name, reason }) =>
+      reason === undefined ? [] : [`- ${name}${words.colon}${reason}`],
+    );
+    const reasons =
+      turnedDown.length === 0
+        ? ""
+        : `${words.reasons}${words.colon.trimEnd()}\n\n${turnedDown.join("\n")}`;
     const checked =
       check === undefined || (check.from === undefined && check.to === undefined)
         ? ""
@@ -420,6 +454,7 @@ class Writer {
     return paragraphs(
       bold(evolutionSentence(props, this.lang)),
       table,
+      reasons,
       checked,
       why,
       saved,

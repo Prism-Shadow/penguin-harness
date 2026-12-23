@@ -7,7 +7,8 @@
  *   reload.
  * - Given a reply that asks questions, answering fills the message box and sends nothing; answers
  *   that were not used survive a reload; a tag inside a code fence stays code.
- * - Given a self-evolution report, its buttons stand in the card and fill the message box.
+ * - Given a self-evolution report, its buttons stand in the card and fill the message box; once
+ *   the conversation has moved on, only the undo still does.
  * - Given a subagent that replies in Floe, its panel draws the same card.
  * - Given the plugin turned off, the reply reads as text without its tags, and draws again once
  *   the plugin is back.
@@ -91,13 +92,17 @@ test("a form fills the message box, sends nothing, and keeps unused answers", as
   await send(page, "floe reply trip-zh");
   const form = block(page, "Form");
   await expect(form).toBeVisible({ timeout: 30_000 });
-  // Answers are kept from the moment the reply is whole, which is when its footer appears.
   await expect(page.getByRole("button", { name: "复制回复" })).toBeAttached({ timeout: 30_000 });
   await expect(page.locator("pre")).toContainText('<Card title="this is code">');
   const submit = form.getByRole("button", { name: "就这样定" });
   await expect(submit).toBeDisabled();
   await form.getByText("高铁", { exact: true }).click();
   await expect(submit).toBeEnabled();
+  // Answers are kept once the whole reply is on screen, a moment after its footer on a busy
+  // machine; a reload before that loses them.
+  await expect
+    .poll(() => page.evaluate(() => Object.values({ ...localStorage }).join("\n")))
+    .toContain("高铁");
 
   await page.reload();
   const picked = block(page, "Form").getByRole("button", { name: "高铁" });
@@ -112,6 +117,13 @@ test("a self-evolution report keeps its buttons in the card", async ({ page }) =
   await send(page, "floe reply evolution");
   const report = block(page, "Evolution");
   await expect(report).toContainText("v5", { timeout: 30_000 });
+  await report.getByRole("button", { name: "Undo this upgrade" }).click();
+  await expect(composer(page)).toHaveValue("Undo this upgrade");
+
+  await send(page, "floe reply savings");
+  await expect(page.getByText("The estimate leaves out tax.")).toBeVisible({ timeout: 30_000 });
+  await expect(report.getByRole("button", { name: "Add to the standard" })).toBeDisabled();
+  await expect(composer(page)).toHaveValue("");
   await report.getByRole("button", { name: "Undo this upgrade" }).click();
   await expect(composer(page)).toHaveValue("Undo this upgrade");
 });
@@ -146,7 +158,7 @@ test("with the plugin off a reply reads as text, and draws again once it is back
   await decide("decline");
   try {
     await page.reload();
-    await expect(page.getByText(/已改进/)).toBeVisible();
+    await expect(page.locator("main")).toContainText("noncompete-settlement");
     await expect(block(page, "Evolution")).toHaveCount(0);
     await expect(page.locator("main")).not.toContainText("<Evolution");
   } finally {

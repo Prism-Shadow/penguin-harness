@@ -43,6 +43,8 @@ function useControl(props: FloeControl): {
   value: FloeValue | undefined;
   set: (value: FloeValue) => void;
   disabled: boolean;
+  /** The control stands in a form, which sends its answers itself. */
+  inForm: boolean;
 } {
   const { scope, change } = useFloeScope();
   const { interactive } = useFloeHost();
@@ -51,6 +53,7 @@ function useControl(props: FloeControl): {
     value: scope.get(props.bind),
     set: (value) => change({ [props.bind]: value }),
     disabled: inForm && !interactive,
+    inForm,
   };
 }
 
@@ -148,9 +151,10 @@ export function asSegments(options: readonly FloeOption[]): boolean {
 }
 
 export function FloeChoice(props: FloeChoiceProps): ReactElement {
-  const { fill, interactive } = useFloeHost();
-  const { value, set, disabled: closed } = useControl(props);
-  const { label, hint, options, multiple, send, required } = props;
+  const { fill, interactive, lang } = useFloeHost();
+  const { value, set, disabled: closed, inForm } = useControl(props);
+  const { label, hint, options, multiple, required } = props;
+  const send = props.send && !inForm;
   const disabled = closed || (send && !interactive);
   const pickedValues = Array.isArray(value) ? value : value === undefined ? [] : [value];
   const picked = options.flatMap((option, i) =>
@@ -162,8 +166,11 @@ export function FloeChoice(props: FloeChoiceProps): ReactElement {
     set(option.value);
     if (send) fill(option.label);
   };
-  const pickMany = (keys: readonly string[]) =>
-    set(options.flatMap((option, i) => (keys.includes(String(i)) ? [option.value] : [])));
+  const pickMany = (keys: readonly string[]) => {
+    const chosen = options.filter((_, i) => keys.includes(String(i)));
+    set(chosen.map((option) => option.value));
+    if (send) fill(chosen.map((option) => option.label).join(lang === "zh" ? "、" : ", "));
+  };
 
   const legend = label !== undefined && <FieldLegend required={required}>{label}</FieldLegend>;
   const note = hint !== undefined && <FieldHint>{hint}</FieldHint>;

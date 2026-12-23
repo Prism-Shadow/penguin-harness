@@ -12,21 +12,23 @@ export function FloeButton({
   label,
   set,
   send,
+  anytime = false,
   quiet = false,
 }: FloeButtonProps & {
   /** Beside a button that matters more: no box until it is pointed at. */
   quiet?: boolean;
 }) {
   const { change } = useFloeScope();
-  const { fill, interactive } = useFloeHost();
+  const { fill, fillAnytime, interactive } = useFloeHost();
+  const put = interactive ? fill : anytime ? fillAnytime : undefined;
   return (
     <Button
       size="sm"
       variant={quiet ? "ghost" : "secondary"}
-      disabled={send !== undefined && !interactive}
+      disabled={send !== undefined && put === undefined}
       onClick={() => {
         if (set !== undefined) change(set);
-        if (send !== undefined) fill(send);
+        if (send !== undefined) put?.(send);
       }}
     >
       {label}

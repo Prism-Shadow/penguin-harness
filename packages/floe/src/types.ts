@@ -124,7 +124,7 @@ export type FloeStatus = "done" | "now" | "todo";
 /** How a figure is written. `formatFigure` applies it. */
 export interface FloeFigure {
   /**
-   * `number` (default), `compact` (1.2M), `percent` (12 is "12%"), or an ISO currency code in
+   * `number` (default), `compact` (1.2M), `percent` (12 is "12%"), `ratio` (0.12 is "12%"), or an ISO currency code in
    * lower case (`usd`, `cny`).
    */
   format?: string;
@@ -310,6 +310,12 @@ export interface FloeButtonProps {
   set?: Readonly<Record<string, FloeValue>>;
   /** Text for the composer. It is put there and never sent. */
   send?: string;
+  /**
+   * What it asks for is not an answer to this reply, and its text says by itself what it means, so
+   * it still works once the conversation has moved on (undoing one named upgrade). Absent = the
+   * button closes with the question, as answers do. Written by scripts; the guide leaves it out.
+   */
+  anytime?: boolean;
 }
 
 // ------------------------------------------------------------------ Evolution
@@ -328,6 +334,15 @@ export interface FloeEvolutionScore {
   judged: boolean;
   /** Rests on something nobody could look up or run, so it has no points; false when it was checked. */
   unverified: boolean;
+  /** Its points are the share of `trials` passed; false when judges gave them. */
+  measured: boolean;
+}
+
+/** One frozen set of trials that every version ran: how many each passed. */
+export interface FloeEvolutionTrials {
+  /** One per entry of `versions`; null when a version did not run them. */
+  passed: readonly (number | null)[];
+  total: number;
 }
 
 export interface FloeEvolutionCheck {
@@ -345,6 +360,17 @@ export interface FloeEvolutionLesson {
   summary?: string;
 }
 
+/** A scored version as the reader knows it. */
+export interface FloeEvolutionVersion {
+  /** The Agent's version (`v5`), or `Attempt 1` for one that never became a version. */
+  name: string;
+  adopted: boolean;
+  /** Scored and turned down; false as well while the run is still deciding. */
+  rejected: boolean;
+  /** Why it was turned down, when the report says so. */
+  reason?: string;
+}
+
 /** A run of Self-Evolution Mode. A value that is not known is absent, never zero. */
 export interface FloeEvolutionProps {
   phase: FloeEvolutionPhase;
@@ -352,10 +378,14 @@ export interface FloeEvolutionProps {
   outcome?: FloeEvolutionOutcome;
   /** The Agent's version before and after; equal when it did not change. */
   agent?: { from: number; to: number };
+  /** One key per scored version. What to call each is `evolutionVersions`' to say. */
   versions: readonly string[];
   scores: readonly FloeEvolutionScore[];
   /** Versions that were scored and not adopted, by index in `versions`. */
   rejected: readonly number[];
+  /** Why a rejected version was not adopted, by its index in `versions`; only the ones given. */
+  reasons?: Readonly<Record<number, string>>;
+  trials?: FloeEvolutionTrials;
   check?: FloeEvolutionCheck;
   causes: readonly string[];
   lesson?: FloeEvolutionLesson;

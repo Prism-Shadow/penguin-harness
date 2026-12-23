@@ -30,6 +30,17 @@ describe("a reply where blocks cannot be drawn", () => {
     expect(toFallback(reply("trip-zh.md"))).toMatchSnapshot();
   });
 
+  it("gives the trials each version passed and why an attempt was turned down", () => {
+    const text = toFallback(
+      `<Evolution phase="done" outcome="improved" agent={{from: 1, to: 2}} versions={["V1", "V2", "V3"]}
+  scores={[{name: "Total", values: [62, 80, 88], max: 100, total: true}, {name: "Fees", values: [34, 45, 53], max: 60, measured: true}]}
+  trials={{passed: [9, 12, 14], total: 16}} rejected={[{version: "V2", reason: "Fell from 80 to 35 on the other task"}]} />`,
+    );
+    expect(text).toContain("| Trials passed | 9 / 16 | 12 / 16 | 14 / 16 | +5 |");
+    expect(text).toContain("| Fees (measured) |");
+    expect(text).toContain("- Attempt 1: Fell from 80 to 35 on the other task");
+  });
+
   it("gives a self-evolution run as a sentence and a table", () => {
     expect(toFallback(reply("evolution.md"))).toMatchSnapshot();
   });
@@ -60,12 +71,12 @@ describe("a run that did not improve", () => {
     const total = (a: number, b: number): string =>
       `scores={[{name: "Total", values: [${a}, ${b}], max: 100, total: true}]}`;
     expect(run(total(80, 80))).toBe(
-      "**Not adopted: the new version did not score higher (80 → 80 / 100). The Agent is still v4.**",
+      "**It did not score higher this time (80 → 80 / 100). The Agent stays on v4.**",
     );
     expect(run(`${total(60, 88)} check={{from: 85, to: 85}}`)).toContain(
-      "the gain was not confirmed",
+      "The gain was not confirmed",
     );
-    expect(run(`${total(60, 90)} check={{from: 85, to: 60}}`)).toContain("worse on the check");
+    expect(run(`${total(60, 90)} check={{from: 85, to: 60}}`)).toContain("did not pass the check");
   });
 });
 
@@ -107,6 +118,7 @@ describe("figures", () => {
     [1200, { format: "usd" }, "$1,200"],
     [1200.5, { format: "usd" }, "$1,200.50"],
     [-3, { format: "percent" }, "−3%"],
+    [0.175, { format: "ratio" }, "17.5%"],
     [1_250_000, { format: "compact" }, "1.3M"],
     [3, { unit: "days" }, "3 days"],
     [21, { unit: "°C" }, "21°C"],
