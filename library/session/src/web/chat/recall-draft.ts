@@ -64,17 +64,19 @@ export function nextReturned<M extends { id: string }>(
 }
 
 /**
- * What was attached to a returned message and is not in the box: all of it after a reload that brought
- * back the words alone, or the part that was not stored yet when the page went.
+ * What was attached to a returned message and is not in the box. A page can have the files already: it
+ * read the message before a reload, or a page beside a tool did, which stores its files and not its words.
  */
 export function notInTray(
   message: RecalledMessageResponse,
   tray: TraySnapshot,
 ): Pick<RecalledMessageResponse, "images" | "files"> {
-  const has = new Set<string | null>([...[...tray.images, ...tray.files].map((item) => item.url)]);
   return {
-    images: message.images.filter((url) => !has.has(url)),
-    files: message.files.filter((file) => !has.has(file.dataUrl)),
+    images: message.images.filter((url) => !tray.images.some((image) => image.url === url)),
+    files: message.files.filter(
+      ({ fileName, dataUrl }) =>
+        !tray.files.some((file) => file.name === fileName && file.url === dataUrl),
+    ),
   };
 }
 

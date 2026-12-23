@@ -16,6 +16,7 @@
  * - Given a page that stores no draft, the server keeps the message until it was sent from the box,
  *   and the page goes on taking it meanwhile. No other window of the browser asks for it, and once
  *   the page has closed the next one has it at once, under the same name.
+ * - Given a file the box has already, it is not put there a second time.
  * - Given a message that was sent on, nothing of it is put back, also when it had no words.
  * - Given a server that knows only the one request that hands over and removes, that one is used.
  */
@@ -398,6 +399,18 @@ it("lets the other windows have a message once it was sent from an unstored box"
   await waitFor(() => asked().at(-1) === "DELETE the words");
   await settle();
   expect(await free()).toBe(true);
+});
+
+it("puts a file into the box once", async () => {
+  const notes = { fileName: "notes.txt", dataUrl: "data:text/plain;base64,bm90ZXM=" };
+  answer = ({ method }, id) =>
+    method === "GET"
+      ? json({ text: id, images: [], files: [notes] })
+      : new Response(null, { status: 204 });
+  await open("one", "two");
+  await waitFor(() => asked().length === 4);
+  expect(box()).toBe("one\ntwo");
+  expect(document.body.textContent!.split("notes.txt")).toHaveLength(2);
 });
 
 it("puts nothing of a message back that was sent, a picture alone included", async () => {

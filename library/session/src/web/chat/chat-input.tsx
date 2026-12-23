@@ -2033,21 +2033,20 @@ export function ChatInput({
     };
     if (!givenIds.current.has(id) && whereIs(id) !== "sent") {
       const message = await read(id);
-      if (!mounted.current) return;
       if (message === null) return done();
       if (message === "later") return void askLater(id);
+      await filesSettled();
+      if (!mounted.current) return;
       if (leavingRef.current) {
         // A message is on its way out of the box: this one is asked for again when that has ended.
         asked.current.ids.delete(id);
         return;
       }
-      if (whereIs(id) === null) putInDraft(id, applyRecalled(message));
-      else {
-        // Read before, and the page went before the server heard so. Its words came back with the
-        // draft; its files did unless they were still being written.
-        await filesSettled();
-        if (mounted.current) tray.restore(notInTray(message, tray.getSnapshot()));
-      }
+      const missing = notInTray(message, tray.getSnapshot());
+      if (whereIs(id) === null) putInDraft(id, applyRecalled({ ...message, ...missing }));
+      // Read before, and the page went before the server heard so: its words came back with the draft,
+      // and its files did unless they were still being written.
+      else tray.restore(missing);
       givenIds.current.add(id);
     }
     setRecallingId(null);
