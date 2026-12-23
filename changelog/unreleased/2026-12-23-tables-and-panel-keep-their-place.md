@@ -13,3 +13,4 @@ A table in an answer that was too wide for a narrow window kept its long lines w
 - With the bottom panel open, the list that `/` opens used to squeeze the panel down to its tabs. The panel now stays where it is, and the list takes its room from the messages above.
 - The shadow of the round shortcut button no longer ends in a straight line when the message box comes close to it.
 - The hint with a folder's whole path no longer covers the `+` and send buttons under a long message, and it keeps clear of the window's edges.
+- After **Interrupt** on a queued message, the conversation goes on at its end. It used to stop above the new answer.

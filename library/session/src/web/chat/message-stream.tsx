@@ -916,6 +916,8 @@ export const MessageStream = memo(function MessageStream({
   const untouched = useRef(savedScrollOnMountRef.current?.following !== false);
   /** The reader has pressed or turned the wheel since the glide began: it does not end that. */
   const grabbed = useRef(false);
+  /** A finger or the mouse is down and may hold the scrollbar, which does not say when it is let go. */
+  const pressed = useRef(false);
   const landedAt = useRef(-Infinity);
   /** A glide has just landed and nobody has acted since: see stream-follow.ts. */
   const settling = () =>
@@ -1228,12 +1230,15 @@ export const MessageStream = memo(function MessageStream({
     ) {
       cancelReturn();
     }
+    const followed = follow.stick;
     follow.scrolled({
       scrollTop: el.scrollTop,
       scrollHeight: el.scrollHeight,
       clientHeight: el.clientHeight,
       clientWidth: el.clientWidth,
     });
+    // The reader is back at the end and has let go: what moves the view from here on is layout.
+    if (!followed && follow.stick && !pressed.current) untouched.current = true;
     // Back at the end before this frame is painted.
     if (settling() && !returningRef.current) followToBottom(el, follow);
     maybeLoadOlder(el);
@@ -1324,8 +1329,14 @@ export const MessageStream = memo(function MessageStream({
     const controller = new AbortController();
     const onInput = (event: Event) => {
       if (inMessageBox(event)) return;
+      // The wheel runs on after it has brought the view to its end.
+      if (event instanceof WheelEvent && event.deltaY >= 0 && follow.stick) return;
       untouched.current = false;
+      pressed.current = event.type === "pointerdown" || event.type === "touchstart";
       if (event.type !== "keydown") grabbed.current = true;
+    };
+    const onRelease = () => {
+      pressed.current = false;
     };
     // A keyboard shortcut or a click in the outline can also move the transcript.
     for (const type of ["pointerdown", "keydown", "wheel", "touchstart"]) {
@@ -1334,6 +1345,9 @@ export const MessageStream = memo(function MessageStream({
         passive: true,
         signal: controller.signal,
       });
+    }
+    for (const type of ["pointerup", "touchend"]) {
+      document.addEventListener(type, onRelease, { capture: true, signal: controller.signal });
     }
     if (revealed && wasFollowingOnHideRef.current) {
       const el = scrollRef.current;

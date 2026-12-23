@@ -414,7 +414,17 @@ test("after a queued message is sent at once the view goes on with its answer", 
   test.setTimeout(120_000);
   const text = await conversation(page);
   const rows = page.locator("[data-pane] .pk-prompt-input-dock ul li");
+  const toTheEnd = page.getByRole("button", { name: "回到最新消息" });
   for (let round = 0; round < 3; round += 1) {
+    if (round > 0) {
+      // Up and back to the end by hand: that is over as well.
+      const view = await page.locator("[data-pane] .pk-message-scroller-viewport").boundingBox();
+      await page.mouse.move(view.x + view.width / 2, view.y + 100);
+      await page.mouse.wheel(0, -400);
+      await expect(toTheEnd).toBeVisible();
+      await page.mouse.wheel(0, 4000);
+      await expect(toTheEnd).toHaveCount(0);
+    }
     await text.fill("slow text test");
     await page.keyboard.press("Enter");
     await expect(page.getByRole("button", { name: "停止" })).toBeVisible();
@@ -434,7 +444,7 @@ test("after a queued message is sent at once the view goes on with its answer", 
         }),
       )
       .toBeLessThanOrEqual(1);
-    await expect(page.getByRole("button", { name: "回到最新消息" })).toHaveCount(0);
+    await expect(toTheEnd).toHaveCount(0);
   }
 });
 
