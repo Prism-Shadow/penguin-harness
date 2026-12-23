@@ -71,6 +71,7 @@ function MessageRow({ message, row, depth }: { message: Message; row: number; de
     <li
       className="sq-row"
       data-depth={depth}
+      data-room={right - left > 1 || from === to ? "" : undefined}
       style={
         {
           "--row": row,
@@ -106,6 +107,7 @@ function FrameRow({ row, at: index }: { row: Extract<Row, { kind: "open" }>; at:
     "--end": end + 2,
     "--left": middle(Math.min(...ends)) - 1,
     "--right": middle(Math.max(...ends)) + 1,
+    "--span": Math.max(...ends) - Math.min(...ends) + 1,
   } as CSSProperties;
   return (
     <li className="sq-frame" data-depth={depth} style={style}>
@@ -114,6 +116,29 @@ function FrameRow({ row, at: index }: { row: Extract<Row, { kind: "open" }>; at:
       <span className="sr-only">{`${BETWEEN[locale]} ${[...new Set(numbers)].join("–")}`}</span>
     </li>
   );
+}
+
+function Bars() {
+  const { stateOf } = useDiagram();
+  return ACTIVE.map(([id, first, last]) => {
+    const line = LIFELINES[at(id)]!;
+    return (
+      <span
+        key={first}
+        className="sq-active"
+        aria-hidden="true"
+        data-tone={line.tone}
+        data-state={stateOf(lifelineKey(line))}
+        style={
+          {
+            "--at": middle(at(id)),
+            "--row": rowOf(first) + 1,
+            "--end": Math.max(rowOf(last), rowOf(first) + 1) + 1,
+          } as CSSProperties
+        }
+      />
+    );
+  });
 }
 
 export function TaskView(props: ViewProps) {
@@ -139,21 +164,7 @@ export function TaskView(props: ViewProps) {
             style={{ "--at": middle(index) } as CSSProperties}
           />
         ))}
-        {ACTIVE.map(([id, first, last]) => (
-          <span
-            key={first}
-            className="sq-active"
-            aria-hidden="true"
-            data-tone={LIFELINES[at(id)]!.tone}
-            style={
-              {
-                "--at": middle(at(id)),
-                "--row": rowOf(first) + 1,
-                "--end": Math.max(rowOf(last), rowOf(first) + 1) + 1,
-              } as CSSProperties
-            }
-          />
-        ))}
+        <Bars />
         <ol className="sq-rows">
           {ROWS.map((row, index) =>
             row.kind === "message" ? (

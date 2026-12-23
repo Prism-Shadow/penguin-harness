@@ -50,8 +50,10 @@ const sameWay = (a: Line) => (b: Line) => a.from === b.from && a.to === b.to;
 /** Two flows share the way into a chat: it is drawn once, for the chosen one or for the first. */
 function linesOf(chosen: Flow | undefined): Arrow[] {
   const inOrder = chosen ? [chosen, ...FLOWS.filter((flow) => flow !== chosen)] : FLOWS;
+  const shown = ({ quiet }: Line, flow: Flow) => !quiet || flow === chosen;
   return inOrder.flatMap((flow, index) =>
     flow.lines
+      .filter((line) => shown(line, flow))
       .filter((line) => !inOrder.slice(0, index).some(({ lines }) => lines.some(sameWay(line))))
       .map((line, at, all) => ({
         from: line.from,

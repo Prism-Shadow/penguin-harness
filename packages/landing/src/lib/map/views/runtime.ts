@@ -42,7 +42,7 @@ export const CLIENTS: readonly Part[] = [
 export const SERVER: Part = {
   id: "engine/server",
   title: t("服务器", "Server"),
-  note: t("一个常驻进程，对话都在里面运行", "One process that stays up and runs every chat"),
+  note: t("对话都在里面运行", "The chats run in here"),
 };
 
 /** Inside the server's process: an Agent is a folder, a Session is that Agent at work. */
@@ -99,6 +99,8 @@ export interface Line {
   step: number;
   /** Something goes both ways. */
   both?: boolean;
+  /** Drawn only with its flow chosen: in the whole picture every client has one line. */
+  quiet?: boolean;
 }
 
 export type FlowId = "send" | "install" | "remote" | "platform";
@@ -148,13 +150,15 @@ export const FLOWS: readonly Flow[] = [
     places: ["engine/task"],
     lines: [
       { from: "entrances/web", to: SERVER_ID, step: 1 },
+      { from: "entrances/cli", to: SERVER_ID, step: 1, quiet: true },
+      { from: "entrances/desktop", to: SERVER_ID, step: 1, quiet: true },
+      { from: "entrances/api", to: SERVER_ID, step: 1 },
       { from: SERVER_ID, to: "capabilities/agent", step: 2 },
       { from: "capabilities/agent", to: "capabilities/session", step: 2 },
       { from: "capabilities/session", to: MODELS.id, step: 3, both: true },
       { from: "capabilities/session", to: "engine/task/tools", step: 4 },
       { from: "capabilities/session", to: "engine/disk/traces", step: 5 },
     ],
-    also: ["entrances/desktop", "entrances/cli", "entrances/api"],
   },
   {
     id: "install",
@@ -190,16 +194,13 @@ export const FLOWS: readonly Flow[] = [
     ],
     places: ["capabilities/plugins", "extensions/delivery", "extensions/delivery/on-the-agent"],
     lines: [
+      { from: "entrances/web", to: SERVER_ID, step: 1, quiet: true },
       { from: "entrances/cli", to: SERVER_ID, step: 1 },
+      { from: "entrances/desktop", to: SERVER_ID, step: 1, quiet: true },
       { from: SERVER_ID, to: REGISTRY.id, step: 2 },
       { from: REGISTRY.id, to: "extensions/delivery/on-the-server", step: 3 },
     ],
-    also: [
-      "extensions/delivery/index",
-      "extensions/delivery/mirrors",
-      "entrances/web",
-      "entrances/desktop",
-    ],
+    also: ["extensions/delivery/index", "extensions/delivery/mirrors"],
   },
   {
     id: "remote",
@@ -233,10 +234,10 @@ export const FLOWS: readonly Flow[] = [
     ],
     places: ["capabilities/machines/sessions", "capabilities/machines/install"],
     lines: [
+      { from: "entrances/web", to: SERVER_ID, step: 1, quiet: true },
       { from: "entrances/desktop", to: SERVER_ID, step: 1 },
       { from: SERVER_ID, to: MACHINES.id, step: 2, both: true },
     ],
-    also: ["entrances/web"],
   },
   {
     id: "platform",
