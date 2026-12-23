@@ -16,6 +16,8 @@
  * - Deleted in this window: the next conversation opens with its own draft, and not a frame says
  *   that the conversation was deleted. That its box leaves the keyboard alone is seen in a browser
  *   only (packages/web/e2e/deleted-chat.spec.mjs): the box is not shown before the history is read.
+ * - Deleted from the list while another conversation is open: opened again, it says so and has what
+ *   was typed.
  * - A deletion the server refuses leaves the conversation as it was.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -244,6 +246,19 @@ describe("a conversation that goes while it is open", () => {
     watch.disconnect();
     expect(address()).toBe("/chat/session-2");
     expect(said).toBe(false);
+  });
+
+  it("has what was typed when the list deletes it behind another one and it is opened again", async () => {
+    await type(box()!, TYPED);
+    await run(() => place.navigate("/chat/session-2"));
+    await waitFor(() => box()?.value === "the other draft");
+    const row = place.store!.getState().sessions.find((s) => s.sessionId === "session-1")!;
+    await run(() => deleteConversation(place, row));
+    expect(address()).toBe("/chat/session-2");
+    expect(loadDraft(sessionDraftKey(USER, "session-1")).text ?? "").toBe("");
+    await run(() => place.navigate("/chat/session-1"));
+    await waitForMotion(() => says(S.chat.sessionDeleted));
+    expect(kept()).toBe(TYPED);
   });
 
   it("stays as it was when the server refuses the deletion", async () => {

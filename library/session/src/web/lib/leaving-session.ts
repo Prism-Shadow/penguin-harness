@@ -27,6 +27,19 @@ export function leftSession(sessionId: string): void {
 export const isLeaving = (sessionId: string | null): boolean =>
   sessionId !== null && leaving.has(sessionId);
 
+/**
+ * The words left unsent in conversations this window deleted, by the key of the draft that went
+ * with them (chat/draft-cache.ts): Back to such a conversation still has them on its page.
+ */
+const leftWords = new Map<string, string>();
+
+export const leftWordsOf = (draftKey: string): string => leftWords.get(draftKey) ?? "";
+
+export function keepLeftWords(draftKey: string, text: string): void {
+  if (text.trim() === "") leftWords.delete(draftKey);
+  else leftWords.set(draftKey, text);
+}
+
 /** Where the page goes from `gone`: its Agent's latest conversation, then anyone's, then a new chat. */
 export function pathAfterDelete(sessions: readonly SessionInfo[], gone: SessionInfo): string {
   const rest = sessions.filter((s) => s.sessionId !== gone.sessionId);

@@ -39,8 +39,14 @@ import {
 import type { OpenPage, SessionRowAction } from "@prismshadow/penguin-web/internal";
 import { MessagingBindingModal } from "@prismshadow/penguin-web/internal-hub";
 
-import { DRAFT_SESSION_ID, clearDraft, findForkPosition, sessionDraftKey } from "../chat";
-import { AFTER_DELETE, leaveSession, pathAfterDelete } from "../lib/leaving-session";
+import {
+  DRAFT_SESSION_ID,
+  clearDraft,
+  findForkPosition,
+  loadDraft,
+  sessionDraftKey,
+} from "../chat";
+import { AFTER_DELETE, keepLeftWords, leaveSession, pathAfterDelete } from "../lib/leaving-session";
 import { releaseSessionCache } from "../lib/session-cache-release";
 import { ConfirmDelete, Linger, RenameSessionDialog } from "./session-dialogs";
 import { startNewChat, type NewChatPlace } from "./start-new-chat";
@@ -167,7 +173,9 @@ export async function deleteConversation(
   if (!held && target.projectId === place.projectId) void list?.reload();
   // The session is gone, so clear its input draft too (no orphaned keys left in localStorage; keys are scoped per user, #68).
   if (place.user) {
-    clearDraft(sessionDraftKey(place.user.userId, target.sessionId));
+    const draftKey = sessionDraftKey(place.user.userId, target.sessionId);
+    keepLeftWords(draftKey, loadDraft(draftKey).text ?? "");
+    clearDraft(draftKey);
     forgetKeptFiles(sessionFilesDraft(place.user.userId, target.sessionId));
   }
   // Prune its pin and its place in the manual orders as well.
