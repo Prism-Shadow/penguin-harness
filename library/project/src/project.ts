@@ -12,6 +12,7 @@ import type {
   ToolCallPayload,
   ThinkingLevelName,
 } from "@prismshadow/penguin-core";
+import type { OutsidePath } from "@prismshadow/penguin-core/interfaces";
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { SkippedPath } from "@prismshadow/penguin-library-http/remove-tree";
 import type { AccessibleProjectRow, ProjectRow } from "./repos/projects.js";
@@ -158,6 +159,8 @@ export interface CommandPolicyDto {
    * rules without a pattern (they guard nothing). The next PUT writes the block anew.
    */
   unread?: { enabled?: string; rules?: string; noPattern?: string[] };
+  /** Read-only: the block's keys this version does not know. They have no effect; a PUT drops them. */
+  unknownKeys?: string[];
 }
 
 /** Per-Project new-chat defaults: prefill for the chat draft page. Every key is optional —
@@ -182,6 +185,8 @@ export interface ChatDefaultsDto {
    * not be read and `approvalMode` stands in for it. PUT ignores it, and writes the block anew.
    */
   approvalModeUnread?: string;
+  /** Read-only: the block's keys this version does not know. They have no effect; a PUT drops them. */
+  unknownKeys?: string[];
   /**
    * Fallback thinking level for Agents whose config has no explicit `model.thinking_level`
    * (resolution chain: Agent explicit > this project default > built-in "medium"). Any of the
@@ -210,10 +215,19 @@ export type ServerEvent =
    */
   | {
       type: "approval_request";
+      /** What the answer names (`ApprovalDecisionRequest.id`); absent from a server older than it. */
+      id?: string;
       toolCall: AmspRecord<ToolCallPayload>;
       origin?: string[];
       reason?: ApprovalReason;
+      /** The path arguments that lead outside the Session's workspace; absent when none does. */
+      outside?: OutsidePath[];
     }
+  /**
+   * An `approval_request` that ended without an answer: the run that asked was stopped. No
+   * `approval_decision` follows; whoever still shows the question takes it back.
+   */
+  | { type: "approval_closed"; id?: string; toolCallId: string; origin?: string[] }
   /** Session run status flip (for toggling the input area and list); `queued` = queued follow-up count (see TaskCreateRequest.queueIfBusy). */
   | {
       type: "task_state";
