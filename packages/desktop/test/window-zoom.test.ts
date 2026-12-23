@@ -9,6 +9,8 @@
  * - Given a zoom that also changes the page's row (it gets narrower than a phone's), the lights are
  *   placed once, on the new row, whichever of the two is heard first, and never on the old one.
  * - Given zooms faster than frames, the last one places the lights, once.
+ * - Given a zoom in force before the page has heard of it, the lights are placed for the zoom of the
+ *   frame that was drawn, never the row of one zoom at the size of the next.
  * - Given a hidden window, which draws no frame, the lights are placed without one.
  * - Given the window's size changing without the zoom, nothing is sent.
  * - Given a page that has placed nothing (the sign-in page), a zoom moves no lights.
@@ -137,6 +139,20 @@ describe("the page's zoom", () => {
     draw();
     wait();
     expect(placed()).toEqual([36 * 1.3]);
+  });
+
+  it("places them for the zoom the page has drawn, not for one it has yet to hear of", () => {
+    const { bridge, placed, apply, resize, draw } = setup();
+    bridge.placeWindowButtons(36);
+    placed();
+    apply(1.7);
+    resize();
+    // The next step reaches the window between this one's frame and what waits for its end.
+    draw(() => apply(1.9));
+    expect(placed()).toEqual([36 * 1.7]);
+    resize();
+    draw(() => bridge.placeWindowButtons(27));
+    expect(placed()).toEqual([27 * 1.9]);
   });
 
   it("does not wait for a frame that a hidden window never draws", () => {
