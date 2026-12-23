@@ -9,7 +9,7 @@
  *   an "80px from bottom" threshold — otherwise a short scroll area with less than 80px of
  *   scrollable slack could never exit, and streaming updates would keep fighting the upward
  *   gesture back and forth.
- * - Resume: only resumes once the user's own scroll brings the viewport back near the bottom
+ * - Resume: only resumes once the user's own scroll down brings the viewport back near the bottom
  *   (within 80px). A scroll event that moved nothing changes nothing: a programmatic snap's own
  *   event arrives a frame later with the position the snap already reported, and the user may
  *   have started scrolling up in between, so reading it as "near the bottom" would undo that
@@ -122,7 +122,8 @@ export function createStreamFollow(
       if (!viewportClamp) stick = false;
       return;
     }
-    if (dist < 80 && m.scrollTop !== prev) stick = true;
+    // Only the way down: a lower position at the end is the browser's, for a transcript with less to scroll.
+    if (dist < 80 && m.scrollTop > prev) stick = true;
   };
   return {
     get stick() {
@@ -240,6 +241,17 @@ export function placeOf(el: ScrollContainer, { top, bottom }: Edges): Place {
 }
 
 /**
+ * The place once the view has scrolled: it goes along, or a change that comes later would take the
+ * reader back to where they were at the last one. A position in a container of another height than
+ * the place's may be the browser's, which pulls it to a nearer end: `holdPlace` hears of that next.
+ */
+export function scrolledPlace(el: ScrollContainer, place: Place | null): Place | null {
+  if (place === null || el.scrollTop === place.took) return place;
+  if (Math.abs(el.clientHeight - (place.bottom - place.top)) > 1) return place;
+  return placeOf(el, place);
+}
+
+/**
  * Keeps what is being read where it is on the screen when something above the container takes room
  * or gives it back (a notice across the top of the page): its top edge moves then, and its bottom
  * edge stays. A container that moved as a whole, or that something below it made taller or
@@ -248,7 +260,9 @@ export function placeOf(el: ScrollContainer, { top, bottom }: Edges): Place {
  *
  * Returns the place to compare the next change with. The browser rounds a position to device
  * pixels, so a height that closes over many frames goes on from what was asked, not from what the
- * container took; otherwise the text would creep.
+ * container took; otherwise the text would creep. It also pulls the position back to the new end
+ * before anyone hears of the change, when the container grew by more than there was left below: that
+ * is not the reader's position either.
  */
 export function holdPlace(
   el: ScrollContainer,
@@ -259,7 +273,9 @@ export function holdPlace(
   const moved =
     before === null || Math.abs(now.bottom - before.bottom) > 1 ? 0 : now.top - before.top;
   if (before === null || moved === 0) return placeOf(el, now);
-  const from = el.scrollTop === before.took ? before.asked : el.scrollTop;
+  const end = el.scrollHeight - el.clientHeight;
+  const pulledBack = before.took > end && el.scrollTop >= end - 1;
+  const from = el.scrollTop === before.took || pulledBack ? before.asked : el.scrollTop;
   const asked = Math.max(0, from + moved);
   el.scrollTop = asked;
   follow.placed(metricsOf(el));

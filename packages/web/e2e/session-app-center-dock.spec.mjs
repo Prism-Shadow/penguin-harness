@@ -220,7 +220,7 @@ for (const lang of ["en", "zh"]) {
     await actions.focus();
     await page.keyboard.press("Enter");
     await expect(
-      page.getByRole("menuitem", { name: lang === "en" ? "New folder" : "新建分组", exact: true }),
+      page.getByRole("button", { name: lang === "en" ? "New folder" : "新建分组", exact: true }),
     ).toBeVisible();
     await page.keyboard.press("Escape");
     const add = chat.getByTestId("dock-add").filter({ visible: true }).first();
@@ -317,7 +317,7 @@ test("only an opened resource directory appears in Apps when two Sessions use Br
     await expect(tab(session)).toBeVisible();
     await expect(appRows).toHaveCount(2);
   }
-  await tab(first).getByTestId("dock-tab-close").click();
+  await tab(first).locator('xpath=../*[@data-slot="dock-tab-close"]').click();
   await expect(appRows).toHaveCount(2);
   await sessionRow(second).click();
   await expect(tab(second)).toBeVisible();

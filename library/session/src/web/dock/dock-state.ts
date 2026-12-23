@@ -616,7 +616,8 @@ export function dockVersion(): number {
  * Counter of changes that must NOT animate: scope switches (a context swap, not a
  * collapse gesture) and cross-dock moves (the tab jumps to the other edge — animating
  * the source's collapse and the target's expansion would read as two motions for one
- * action). The renderer compares it across updates: bumped together with the change ⇒
+ * action), which includes a window that becomes narrow enough for one dock, or wide enough
+ * for two again. The renderer compares it across updates: bumped together with the change ⇒
  * apply the new layout instantly; otherwise play the expand/collapse transition.
  */
 export function instantVersion(): number {
@@ -745,6 +746,8 @@ if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
   narrow = query.matches;
   query.addEventListener("change", (event) => {
     narrow = event.matches;
+    // Every tab changes its dock with this, as in a cross-dock move.
+    instant += 1;
     // The surfaces are re-cut at the breakpoint (two docks ↔ one merged view), so the surface
     // that was fullscreen no longer exists as such; the user re-enters on the new one if wanted.
     fullscreenByLayout = new WeakMap();

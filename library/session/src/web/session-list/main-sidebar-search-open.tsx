@@ -5,10 +5,10 @@ import type { useMainSidebarGroupMode } from "./main-sidebar-group-mode";
 
 /** Consecutive live main statements 49..57, called once in original hook order. */
 export function useMainSidebarSearchOpen(scope: ReturnType<typeof useMainSidebarGroupMode>) {
-  const { inCompany, initialSearchOpen } = scope;
+  const { inCompany } = scope;
 
   /** Live title search: the input's visibility and its query (transient — never persisted). */
-  const [searchOpen, setSearchOpen] = useState(initialSearchOpen);
+  const [searchOpen, setSearchOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const searchTitle = useShortcutTitle(S.chat.searchSessions, "sessions.search");
@@ -20,12 +20,15 @@ export function useMainSidebarSearchOpen(scope: ReturnType<typeof useMainSidebar
   // still mounted. Re-registered when the field opens or closes so the handler reads the state.
   useEffect(
     () =>
-      onCommand("sessions.search", () => {
-        if (inCompany) return false;
-        if (rootRef.current !== null && rootRef.current.getClientRects().length === 0) return false;
-        if (searchOpen) searchInputRef.current?.focus();
-        else setSearchOpen(true);
-      }),
+      onCommand(
+        "sessions.search",
+        () => {
+          if (searchOpen) searchInputRef.current?.focus();
+          else setSearchOpen(true);
+        },
+        () =>
+          !inCompany && (rootRef.current === null || rootRef.current.getClientRects().length > 0),
+      ),
     [searchOpen, inCompany],
   );
   const [searchQuery, setSearchQuery] = useState("");

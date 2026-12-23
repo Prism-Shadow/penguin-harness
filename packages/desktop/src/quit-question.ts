@@ -3,12 +3,12 @@
  * (unit-tested); main.ts shows it.
  *
  * Quitting stops the server the shell started, and with it every answer in progress, every message
- * waiting behind one and every command left running. So a quit first asks the server what is in
- * progress (GET /api/desktop/work): nothing, and it goes on without a word; something, and the box
- * says exactly what stops and lets the person stay. A server that gives no answer in time may be
- * the busiest of all, so the box comes then too, and says that much. The same question comes before
- * an update's restart, which stops the server too. A server somebody else started outlives a quit,
- * so a quit does not ask about it.
+ * waiting behind one, every command left running and every terminal. So a quit first asks the server
+ * what is in progress (GET /api/desktop/work): nothing, and it goes on without a word; something, and
+ * the box says exactly what stops and lets the person stay. A server that gives no answer in time may
+ * be the busiest of all, so the box comes then too, and says that much. The same question comes
+ * before an update's restart, which stops the server too. A server somebody else started outlives a
+ * quit, so a quit does not ask about it.
  *
  * A log-out, a restart or a shutdown of the system is not held up: a question nobody answers would
  * hold it for ever, so none is put, and one that is open goes away.
@@ -24,6 +24,9 @@ export interface WorkInProgress {
   chats: number;
   messages: number;
   commands: number;
+  terminals: number;
+  /** The programs running in those terminals, by name. */
+  programs: string[];
 }
 
 /** What is in progress: null for nothing, "unknown" when the server did not say. */
@@ -39,8 +42,16 @@ export function workInProgress(value: unknown): WorkInProgress | null {
     const n = fields[key];
     return typeof n === "number" && Number.isInteger(n) && n > 0 ? n : 0;
   };
-  const work = { chats: count("chats"), messages: count("messages"), commands: count("commands") };
-  return work.chats + work.messages + work.commands > 0 ? work : null;
+  const work = {
+    chats: count("chats"),
+    messages: count("messages"),
+    commands: count("commands"),
+    // An older server does not count them.
+    terminals: count("terminals"),
+  };
+  if (Object.values(work).every((n) => n === 0)) return null;
+  const { programs } = fields;
+  return { ...work, programs: Array.isArray(programs) ? programs.map(String) : [] };
 }
 
 /** What the shell is about to do: quit, or restart into an update. */
@@ -56,6 +67,23 @@ interface QuitWords {
   chats: (n: number) => string;
   messages: (n: number) => string;
   commands: (n: number) => string;
+  terminals: (n: number, programs: readonly string[]) => string;
+}
+
+/** How many programs the box names, and how much of a name it shows. */
+const NAMED = 2;
+const NAME_LENGTH = 40;
+
+/** The names to show, each once, and how many programs that leaves out. */
+function named(programs: readonly string[]): { names: string[]; more: number } {
+  const names = [...new Set(programs)].slice(0, NAMED);
+  return {
+    names: names.map((name) => {
+      const plain = name.replace(/\p{C}/gu, "");
+      return plain.length > NAME_LENGTH ? `${plain.slice(0, NAME_LENGTH)}…` : plain;
+    }),
+    more: programs.length - names.length,
+  };
 }
 
 const WORDS: Record<TrayLocale, QuitWords> = {
@@ -83,6 +111,14 @@ const WORDS: Record<TrayLocale, QuitWords> = {
       n === 1
         ? "1 command is running in the background. It will be stopped."
         : `${n} commands are running in the background. They will be stopped.`,
+    terminals: (n, programs) => {
+      const { names, more } = named(programs);
+      const list = more > 0 ? `${names.join(", ")} and ${more} more` : names.join(" and ");
+      const what = programs.length > 1 ? "Programs are running" : "A program is running";
+      return n === 1
+        ? `${what} in a terminal: ${list}. The terminal will be closed.`
+        : `${what} in ${n} terminals: ${list}. The terminals will be closed.`;
+    },
   },
   zh: {
     question: {
@@ -99,6 +135,11 @@ const WORDS: Record<TrayLocale, QuitWords> = {
     chats: (n) => `${n} 个对话仍在运行，会停在当前位置。`,
     messages: (n) => `${n} 条消息还在等待，不会发出。`,
     commands: (n) => `${n} 个后台命令仍在运行，会被终止。`,
+    terminals: (n, programs) => {
+      const { names, more } = named(programs);
+      const list = `${names.join("、")}${more > 0 ? ` 等 ${programs.length} 个` : ""}`;
+      return `${n} 个终端里还有程序在运行（${list}），终端会被关闭。`;
+    },
   },
 };
 
@@ -121,9 +162,9 @@ export function quitQuestion(
     message: words[unsure ? "unsure" : "question"][leaving],
     detail: unsure
       ? words.noAnswer(appName)
-      : (["chats", "messages", "commands"] as const)
+      : (["chats", "messages", "commands", "terminals"] as const)
           .filter((kind) => work[kind] > 0)
-          .map((kind) => words[kind](work[kind]))
+          .map((kind) => words[kind](work[kind], work.programs))
           .join("\n"),
     buttons: [words.leave[leaving], words.stay],
     defaultId: QUIT_STAY,
@@ -147,6 +188,8 @@ export interface LeaveQuestion {
   agrees(steps: LeaveSteps): Promise<boolean>;
   /** The system is logging out, restarting or shutting down. */
   systemLeaves(): void;
+  /** Whether it said so a moment ago. */
+  systemIsLeaving(): boolean;
 }
 
 /** Decides one leaving after another, with the system's own in mind (see the header). */
@@ -165,6 +208,7 @@ export function leaveQuestion(now: () => number = Date.now): LeaveQuestion {
       const leaves = await ask(found, box.signal);
       return leaves || box.signal.aborted;
     },
+    systemIsLeaving: system,
     systemLeaves() {
       systemLeft = now();
       open?.abort();

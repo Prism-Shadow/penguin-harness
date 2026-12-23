@@ -91,26 +91,24 @@ export const en: Strings = {
     plugins: "Plugins",
     usage: "Cost Center",
     traces: "Trace",
-    /** The work-mode switch above the switcher row, and its default option (the other options are the contributed modes' own). */
+    /** The work-mode choice at the end of the switcher's menu, and its default option (the other options are the contributed modes' own). */
     workMode: "Work mode",
     modeDev: "Development",
     // Collapsed-rail tooltips (product-specified wording; new chat reuses chat.newSessionMenu, the pages use their own titles, PageData.title).
     lastConversation: "Last chat",
-    // The rail avatar's tooltip says what the control does; who is signed in stays in its accessible name.
-    userSettings: "Account and Projects",
     collapseSidebar: "Collapse sidebar",
     expandSidebar: "Expand sidebar",
     /** The pinned sidebar's fixed block and company mode's page rows, as a landmark. */
     mainNav: "Main navigation",
     /** The column's Search row: opens the search palette. */
     search: "Search",
-    /** The column's footer: the help menu and its rows, and the archived chats' button. */
+    /** The account menu's rows (Help opens the documentation), and the role beside the account's name. */
     help: "Help",
-    docs: "Documentation",
+    roleMember: "Member",
     shortcuts: "Keyboard shortcuts",
     releaseNotes: "Release notes",
     archivedChats: "Archived chats",
-    /** The rail avatar's tooltip in a mode whose account menu holds no Projects (company mode). */
+    /** The rail avatar's tooltip: what the control does; who is signed in stays in its accessible name. */
     account: "Account",
     resizeSidebar: "Resize sidebar",
     back: "Back",
@@ -2279,6 +2277,9 @@ export const en: Strings = {
     /** Off unless the Project's config turns it on: what on and off mean, behind the switch's "?". */
     commandPolicyEnableInfo:
       "On: a command that matches a rule below is refused, or waits for a person's go-ahead. Off: only the approval mode applies.",
+    /** Keys of the tab's block in the Project's config file that this version does not know. */
+    configUnknownKeys: (keys: readonly string[]): string =>
+      `The Project's config file has settings this version does not know, so they have no effect: ${keys.join(", ")}. Saving removes them.`,
     /** What the Project's config file states and nobody can read; `setting` is the line as written there. */
     commandPolicySwitchUnread: (setting: string): string =>
       `The Project's config file does not say whether the policy is on (${setting}), so it is on.`,
@@ -2757,7 +2758,6 @@ export const en: Strings = {
         `- Import it with \`penguin agent import <that folder> --project-id ${projectId}\`; if the id is taken, pick another with --agent-id.`,
         "- Finally tell me the new agent's id, what was mapped, what was not and why, and the vault keys to fill in.",
       ].join("\n"),
-    moreWaysToAdd: "More ways to add",
     importWayLabel: "Import from",
     importWayFile: "From a file",
     importWayFramework: "From another framework",
@@ -3267,6 +3267,9 @@ export const en: Strings = {
       upstream_failed: "the provider returned no balance",
       unsupported: "this group has no balance to read",
     } as Record<string, string | undefined>,
+    /** In place of balanceFailed: nothing was asked and nothing failed (`custom_base_url`). */
+    balanceOwnAddress: (label: string): string =>
+      `No balance: this group's requests go to another address, not to ${label}`,
     /** Appended when the vendor answered with an HTTP error. */
     balanceStatus: (status: number): string => ` (HTTP ${status})`,
     /** The balance menu's pin: keeps it beside the user name at the sidebar's bottom-left, one at a time. */
@@ -3805,7 +3808,6 @@ export const en: Strings = {
      */
     /** The market's list (2026-12-08): one action per row, the rest behind the header's overflow menu. */
     market: {
-      more: "More",
       showFrom: "Show plugins from",
       showIncompatible: (n: number) => `Show incompatible plugins (${n})`,
       hideIncompatible: "Hide incompatible plugins",
@@ -4203,8 +4205,6 @@ export const en: Strings = {
     waitingFor: (machine: string) => `Waiting for ${machine} to answer`,
     /** The header button (admin only) that opens the Settings dialog on its Plugins page. */
     openSettings: "Settings",
-    /** The header's "⋯" menu: plugin settings and batch download. */
-    moreActions: "More",
     pageDesc:
       "Every plugin, by category. Plugins of skills and/or a hook package ship with this build and are installed on Agents; server-module plugins, such as the Agent Sandbox backends, are installed on the whole server by an admin.",
     /** The grouping select: its accessible name, and its options, each a phrase that says what it does. */
@@ -4901,6 +4901,8 @@ export const en: Strings = {
       `Context compacted; thinking level switched to "${to}".`,
     thinkingSwitchCompactFailed:
       "The compaction did not finish; the thinking level was switched anyway.",
+    modelSwitchInSessionHeld:
+      "This conversation is still working. The model can be changed after it.",
     modelSwitchInSessionTitle: "Switch model",
     modelSwitchInSessionConfirm: "Compact and switch",
     /** Confirm label when the transcript is empty: nothing to compact, so it only switches. */
@@ -5336,6 +5338,29 @@ Example: Optimize the current app's interface so complete beginners with no tech
     approvalPolicyReason: ["Confirmation required by command-policy rule ", ""] as [string, string],
     approvalPolicyReasonHint:
       "This rule of the Project's command policy asks a person every time, whatever the approval mode. Change it on the security page of the Project settings.",
+    /** Over the buttons of the approval card: a path leads out of the Session's workspace, and where to. */
+    approvalOutside: (path: string) => `Outside the workspace: ${path}`,
+    /** The same for a path that has come to lead there since the person allowed the call. */
+    approvalMoved: (path: string) =>
+      `Asked again: this path now leads outside the workspace, to ${path}`,
+    /** Arguments the call names more than once, `names` separated by commas. */
+    approvalRepeated: (names: string) =>
+      `Unusual: given more than once, only the last counts: ${names}`,
+    /** Before the model's own description of a waiting call: its word, not what runs. */
+    approvalSaid: "The agent says:",
+    /** The line over the buttons when characters of the call are drawn as marks. */
+    approvalHidden: (count: number) =>
+      count === 1
+        ? "1 character here would not be seen. It is shown as a mark."
+        : `${count} characters here would not be seen. They are shown as marks.`,
+    approvalStart: "Starts above",
+    approvalNoArguments: "Called without arguments",
+    /** The name of the arguments when they are no JSON object, shown as they were sent. */
+    approvalRaw: "arguments, as sent",
+    approvalEmpty: "empty",
+    /** Under a text that runs on below its box: how many rows are not in sight. */
+    linesBelow: (rows: number) => `${rows} more ${rows === 1 ? "line" : "lines"} below`,
+    showWhole: "Show all",
     /** What was decided about a tool call, and by whom where that is known. */
     approved: "Approved",
     approvedByYou: "Approved by you",
@@ -5686,7 +5711,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     contextThresholdCapped: (n: string): string =>
       `Above the model window — the threshold in force will be ${n}`,
     contextThresholdChanged: (from: string, to: string): string =>
-      `This Agent's compaction threshold is now ${to} instead of ${from}, in all its conversations.`,
+      `All conversations of this Agent now compact at ${to}, not ${from}.`,
     contextThresholdRestored: (n: string): string =>
       `This Agent's compaction threshold is back to ${n}.`,
     contextWindowUnderThreshold: (window: string, set: string, startsAt: string): string =>
@@ -5705,6 +5730,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     slashHint: "Type / for commands",
     switchAgent: "Hand off to another agent — opens a new session on send",
     switchAgentTitle: "Choose agent",
+    commandListFailed: "Couldn't load the list. Choose to retry",
     agentSearchPlaceholder: "Search agents: id / name",
     agentsNoMatch: "No matching agents",
     handoffTargetTitle: (agent: string) => `Sending hands this conversation to ${agent}`,
@@ -6025,6 +6051,22 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Toast: a picked batch went past the per-message file count; the rest were not added. */
     tooManyFiles: (max: number, dropped: number): string =>
       `A message can carry at most ${max} files; ${dropped} more were not attached.`,
+    /** Send's name while a message waits for what a new conversation needs, also said aloud. */
+    sendWaiting: "Waiting to send",
+    /** Toast: a message that waited for the models, which never came. */
+    sendModelsNotReady:
+      "This Project's models haven't loaded; your message is still in the box. Send it again in a moment.",
+    /** Toasts: the page was left while a message waited, so it was not sent; where its text is. */
+    /** Send, and a toast: the connection ended before the server's answer. */
+    sendChecking: "Checking whether your message arrived",
+    answerLost: "Connection lost. Checking whether your message arrived.",
+    /** Toast: what that check found, when the message did not arrive. */
+    notArrived: "Your message did not arrive. It is still in the message box.",
+    /** Toast: the same in a subagent's box, where nothing is checked. */
+    answerLostSubagent:
+      "Connection lost, so your message may have arrived. You can send it again: it will not go twice.",
+    notSentInNewChat: "Your message was not sent. It is still in New chat.",
+    notSentInDrafts: "Your message was not sent. It is in the drafts in the sidebar.",
     /** Toast: a message sent before the new conversation's Agent was known, which never came. */
     sendAgentNotReady:
       "This conversation's Agent hasn't loaded; your message is still in the box. Send it again in a moment.",

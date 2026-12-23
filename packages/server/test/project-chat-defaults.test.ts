@@ -10,6 +10,7 @@
  *   carrying the block still parses back whole.
  * - An approval mode the file misspells is served as `always-ask` with the setting as written, for
  *   the settings page to name; the next PUT writes the block anew.
+ * - A key this version does not know is named, and changes nothing.
  * - agentId must name an Agent of the Project; enum values are validated (thinkingLevel
  *   `none` included).
  * - The default-model switch writes the same top-level `default_model` the models page keeps:
@@ -112,6 +113,18 @@ describe("project chat defaults", () => {
     expect(toml).toContain("[default_chat]");
     expect(toml).toContain('agent_id = "default_agent"');
     expect(toml).toContain('thinking_level = "high"');
+  });
+
+  it("names the keys it does not know, which change nothing", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect((await owner.put(url, { approvalMode: "read-only" })).status).toBe(200);
+    const file = path.join(t.root, "projects", projectId, ".project_config.toml");
+    const text = await fs.readFile(file, "utf8");
+    await fs.writeFile(file, text.replace("approval_mode", "aproval_mode"));
+    expect(await (await member.get(url)).json()).toEqual({
+      unknownKeys: ["aproval_mode"],
+      ...SERVED,
+    });
   });
 
   it("serves a misspelled approval mode as always-ask, quoted as written, until a PUT replaces it", async () => {

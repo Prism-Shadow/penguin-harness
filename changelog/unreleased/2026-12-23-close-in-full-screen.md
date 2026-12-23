@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `desktop`
+- **PR:** [#2358](https://github.com/Prism-Shadow/penguin-harness/pull/2358)
 
 [中文版](2026-12-23-close-in-full-screen.zh.md)
 

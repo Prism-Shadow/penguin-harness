@@ -50,6 +50,10 @@ type SidebarContextProps = {
 
 const SidebarContext = React.createContext<SidebarContextProps | null>(null)
 
+/** Whether the sidebar is collapsed on screen, for what asks at an event: it stays the same object,
+ * so reading it renders nothing as the sidebar collapses. */
+const SidebarCollapsedRef = React.createContext<React.RefObject<boolean>>({ current: false })
+
 /**
  * The mobile sheet is portaled out of the provider's element, so it cannot inherit a
  * `--sidebar-width-mobile` set in the provider's `style`. The provider passes that value down here
@@ -178,6 +182,11 @@ function SidebarProvider({
     [state, open, setOpen, isMobile, openMobile, setOpenMobile, toggleSidebar]
   )
 
+  const collapsedRef = React.useRef(false)
+  React.useLayoutEffect(() => {
+    collapsedRef.current = !open && !isMobile
+  }, [open, isMobile])
+
   const mobileWidth = (style as Record<string, unknown> | undefined)?.[
     "--sidebar-width-mobile"
   ]
@@ -190,6 +199,7 @@ function SidebarProvider({
 
   return (
     <SidebarContext.Provider value={contextValue}>
+      <SidebarCollapsedRef.Provider value={collapsedRef}>
       <SidebarMobileWidthContext.Provider
         value={mobileWidth == null ? undefined : String(mobileWidth)}
       >
@@ -212,6 +222,7 @@ function SidebarProvider({
           {children}
         </div>
       </SidebarMobileWidthContext.Provider>
+      </SidebarCollapsedRef.Provider>
     </SidebarContext.Provider>
   )
 }
@@ -221,19 +232,26 @@ function Sidebar(
     side?: "left" | "right"
     variant?: "sidebar" | "floating" | "inset"
     collapsible?: "offcanvas" | "icon" | "none"
+    /**
+     * `expanded` keeps the expanded layout while collapsed: the app draws the collapsed sidebar over
+     * it from `useSidebar`, and collapsing restyles nothing inside.
+     */
+    layout?: "state" | "expanded"
   },
 ) {
   const {
     side = "left",
     variant = "sidebar",
     collapsible = "offcanvas",
+    layout = "state",
     className,
     children,
     dir,
     ...props
   } = allProps
   const t = useKitStrings()
-  const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+  const { isMobile, state: actual, openMobile, setOpenMobile } = useSidebar()
+  const state = layout === "expanded" ? "expanded" : actual
   const mobileWidth = React.useContext(SidebarMobileWidthContext)
   const sidebarRef = React.useRef<HTMLDivElement>(null)
   const sheetRef = React.useRef<HTMLDivElement>(null)
@@ -327,15 +345,7 @@ function Sidebar(
         <div
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
-          className={cn(
-            "pk-sidebar-inner flex size-full flex-col",
-            // While expanded (and while expanding), the header, content and footer keep the
-            // expanded width and the growing container reveals them, so labels do not
-            // re-truncate frame by frame as the width animates.
-            variant === "floating" || variant === "inset"
-              ? "group-data-[state=expanded]:*:not-data-[sidebar=rail]:min-w-[calc(var(--sidebar-width)-(--spacing(4)))]"
-              : "group-data-[state=expanded]:*:not-data-[sidebar=rail]:min-w-[calc(var(--sidebar-width)-1px)]"
-          )}
+          className="pk-sidebar-inner flex size-full flex-col"
         >
           {children}
         </div>
@@ -660,6 +670,13 @@ const sidebarMenuButtonVariants = cva(
   }
 )
 
+/** A menu button's tooltip, which shows only while the sidebar is collapsed to icons unless its
+ * caller says otherwise. It reads the state apart from the button, which then stands through a fold. */
+function SidebarMenuTooltip(props: React.ComponentProps<typeof TooltipContent>) {
+  const { isMobile, state } = useSidebar()
+  return <TooltipContent side="right" align="center" hidden={state !== "collapsed" || isMobile} {...props} />
+}
+
 function SidebarMenuButton(
   allProps: useRender.ComponentProps<"button"> &
     React.ComponentProps<"button"> & {
@@ -668,14 +685,16 @@ function SidebarMenuButton(
     } & VariantProps<typeof sidebarMenuButtonVariants>,
 ) {
   let { render, isActive = false, variant = "default", size = "default", tooltip, className, ...props } = allProps
-  const { isMobile, state } = useSidebar()
   // The label span truncates (shadcn's [&>span:last-child]:truncate); while cut, the button
-  // carries the full label as a title. Collapsed to icons with a tooltip, the tooltip already
-  // carries the label, so a native title would only show a second one.
+  // carries the full label as a title. Collapsed to icons its tooltip carries the label, and a
+  // native title would only show a second one: asked as the pointer arrives, so that collapsing
+  // the sidebar renders no row.
+  const collapsed = React.useContext(SidebarCollapsedRef)
+  const titled = React.useCallback(() => !collapsed.current, [collapsed])
   const titleRef = useOverflowTitle<HTMLButtonElement>({
     deep: true,
     title: props.title,
-    enabled: !(tooltip && state === "collapsed" && !isMobile),
+    enabled: tooltip ? titled : true,
   })
   const comp = useRender({
     defaultTagName: "button",
@@ -708,12 +727,7 @@ function SidebarMenuButton(
   return (
     <Tooltip>
       {comp}
-      <TooltipContent
-        side="right"
-        align="center"
-        hidden={state !== "collapsed" || isMobile}
-        {...tooltip}
-      />
+      <SidebarMenuTooltip {...tooltip} />
     </Tooltip>
   )
 }
@@ -931,10 +945,10 @@ function SidebarMenuSubButton({
 /**
  * Lets the reader size the open sidebar by dragging its end edge (or with the arrow keys while it
  * has focus; Home and End go to the bounds, a double click back to the width it started with).
- * Put it inside `Sidebar`, in place of `SidebarRail`. It writes `--sidebar-width` on the provider
- * while it moves, so nothing re-renders per frame, and reports the width in px: `onValueChange`
- * on every move, `onValueCommitted` once per gesture, which is when to store it. Hand the stored
- * width back through the provider's `style={{ "--sidebar-width": "280px" }}`.
+ * Put it inside `Sidebar`, in place of `SidebarRail`. While it moves, `--sidebar-width` is on the
+ * sidebar and on what says `data-beside-sidebar`, so nothing renders; let go, it is on the provider.
+ * `onValueChange` reports the width in px on every move, `onValueCommitted` once per gesture: store
+ * it then, and hand it back in the provider's `style={{ "--sidebar-width": "280px" }}`.
  * It is hidden while the sidebar is collapsed and on phones, where the sidebar is a sheet.
  */
 function SidebarResizeHandle({
@@ -978,6 +992,8 @@ function SidebarResizeHandle({
     ref,
     shown: !isMobile && state === "expanded",
     root: '[data-slot="sidebar-wrapper"]',
+    // And what an app stands beside the sidebar by the same property.
+    moving: '[data-slot="sidebar"], [data-beside-sidebar]',
     property: "--sidebar-width",
     settled: '[data-slot="sidebar-resize-size"]',
     axis: "width",

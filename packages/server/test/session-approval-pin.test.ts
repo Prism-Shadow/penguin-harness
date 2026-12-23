@@ -6,6 +6,8 @@
  * - Given a pin, when the Web App or the CLI creates a Session naming no mode, the Session starts
  *   with the pin; the same Project without a pin starts it on `allow-all`.
  * - Given a pin, a request that names a mode gets the mode it named, looser or stricter.
+ * - Given a request that says what its page showed (`noLooserThan`), a pin made looser since is
+ *   held to it, in either half of the permission; one made stricter since is applied.
  * - Given a pin and a default sandbox preset with another mode, the pin wins; without the pin the
  *   preset's mode stands.
  * - Given a pin, a scheduled run and an organization's Session still start on `allow-all`: nobody
@@ -100,6 +102,44 @@ describe("a Project's pinned approval mode", () => {
     expect(await storedMode({ approvalMode: "allow-all" })).toBe("allow-all");
     await pin("allow-all");
     expect(await storedMode({ approvalMode: "deny-all", client: "cli" })).toBe("deny-all");
+  });
+
+  it.each([
+    ["allow-all", "always-ask", "always-ask"],
+    ["always-ask", "allow-all", "always-ask"],
+    ["read-only", "read-only", "read-only"],
+  ])(
+    "pinned to %s by now, starts no looser than the %s its page showed: %s",
+    async (mode, shown, starts) => {
+      await pin(mode);
+      expect(await storedMode({ noLooserThan: { approvalMode: shown } })).toBe(starts);
+    },
+  );
+
+  it("starts no looser than the sandbox its page showed", async () => {
+    const stored = async (noLooserThan: object) => {
+      const res = await owner.post(`${agentUrl()}/sessions`, { ...MODEL, noLooserThan });
+      expect(res.status).toBe(201);
+      const { session } = (await res.json()) as SessionCreateResponse;
+      const { mode, network } = t.deps.sessionsRepo.findById(session.sessionId)!.sandbox!;
+      return [mode, network ?? "open"];
+    };
+    // No sandbox is on by now.
+    const shown = { mode: "workspace-write", network: "none" };
+    expect(await stored({ sandbox: shown })).toEqual(["workspace-write", "none"]);
+    expect(await stored({ sandbox: { network: "none" } })).toEqual(["danger-full-access", "none"]);
+    expect(await stored({ sandbox: { mode: "danger-full-access", network: "open" } })).toEqual([
+      "danger-full-access",
+      "open",
+    ]);
+  });
+
+  it("refuses a `noLooserThan` it cannot read, rather than ignoring it", async () => {
+    for (const noLooserThan of ["always-ask", { approvalMode: "ask" }, { sandbox: {} }]) {
+      const res = await owner.post(`${agentUrl()}/sessions`, { ...MODEL, noLooserThan });
+      expect(res.status).toBe(400);
+    }
+    expect(rows()).toEqual([]);
   });
 
   it("comes before the default sandbox preset's mode, which stands without it", async () => {

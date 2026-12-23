@@ -1,4 +1,5 @@
 import type { PenguinCompatibility } from "@prismshadow/penguin-core/plugin-index";
+import type { ShownPermission } from "@prismshadow/penguin-library-session";
 
 /**
  * The plugin domain's DTO contract — the shapes the plugin library, its market and registry
@@ -797,6 +798,18 @@ export interface QuickStartItem {
 
 export interface TaskCreateRequest {
   input: TaskInputPart[];
+  /**
+   * What the sender's page showed of the Session's permission. The Session is made as strict as
+   * that before the input starts anything, and stays so: a pick on that page can still be on its
+   * way, and another window can have loosened the Session since.
+   */
+  noLooserThan?: ShownPermission;
+  /**
+   * Names the message, by its sender's choice (up to 128 letters, digits, `.`, `_`, `-`). Sent
+   * again under the same key, to this Session or another and as a Task or as steering, it is not
+   * taken a second time: the answer is the first one's. A refused message frees its key.
+   */
+  messageKey?: string;
   /**
    * Queue instead of 409 when a Task/compaction is already in progress: the input is held
    * server-side and auto-starts as an ordinary next task once the session returns to idle

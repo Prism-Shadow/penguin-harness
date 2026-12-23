@@ -11,6 +11,9 @@
  * - Given the keyboard anywhere else, or a panel with no tab or put away, the key is left to the
  *   window. A menu or a dialog in between changes nothing.
  * - Given a browser page, which is drawn over its panel from outside it, ⌘W is that panel's.
+ * - Given a page of any kind that can lie over a panel from outside it (App Center, an app, a page
+ *   of ours, the Agents' apps), ⌘W is that panel's, from its fields, its text and an app's frame.
+ *   The same page on its own leaves the key to the window, and so does another conversation.
  * - Given each change, the menu bar hears whether there is a tab to close.
  */
 import { createElement as h, type ReactNode } from "react";
@@ -24,6 +27,8 @@ import {
   Tabs,
 } from "@prismshadow/penguin-kit";
 import { hasDockTabInFront, subscribeDockTabInFront } from "../src/lib/dock-tab-in-front";
+import { emptyLayout, type OpenPage } from "../src/lib/page-layout";
+import { sessionAppPair, slotDomId } from "../src/lib/session-app-dock";
 import { setHostForTests, setPlatformForTests } from "../src/lib/shortcuts/platform";
 import { mount, run, unmountAll } from "./helpers/dom";
 
@@ -52,7 +57,8 @@ const tab = (id: string) =>
 function page(tabs: string[], bodies: Record<string, ReactNode> = {}, open = true) {
   return h(
     "main",
-    null,
+    { tabIndex: -1 },
+    h("p", { id: "transcript" }),
     h("textarea", { id: "composer" }),
     h(
       Dock,
@@ -76,10 +82,30 @@ const shells = (ids: string[]) =>
     h("input", { id: "shell" }),
   );
 
+/** Every kind of page there is, and whether one can lie over a conversation's panel. */
+const PAGES: Record<OpenPage["kind"], { id: string; over: boolean }> = {
+  session: { id: "chat:there", over: false },
+  catalog: { id: "catalog", over: true },
+  window: { id: "app:default_agent/board", over: true },
+  system: { id: "system:models", over: true },
+  workbenches: { id: "workbenches", over: true },
+};
+
 const at = (id: string) => document.getElementById(id)!;
+/** A press, which moves the focus to the nearest thing around that takes it: the page, at last. */
 const press = (id: string) =>
-  run(() => void at(id).dispatchEvent(new Event("pointerdown", { bubbles: true })));
+  run(() => {
+    at(id).dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    at(id).closest<HTMLElement>("input, textarea, button, [tabindex]")?.focus();
+  });
 const focus = (id: string) => run(() => at(id).focus());
+/** A press inside a frame: the page hears only that its window lost the focus, to the frame. */
+const enterFrame = (id: string) =>
+  run(async () => {
+    at(id).focus();
+    window.dispatchEvent(new Event("blur"));
+    await new Promise((resolve) => setTimeout(resolve));
+  });
 
 /** Presses ⌘W; whether the page took the key, so that the menu does not close the window. */
 async function closeKey(): Promise<boolean> {
@@ -123,8 +149,9 @@ describe("⌘W", () => {
     expect(document.activeElement).toBe(document.body);
     expect(await closeKey()).toBe(true);
     expect(closed).toEqual(["files", "plan"]);
-    await press("composer");
+    await press("transcript");
     expect(await closeKey()).toBe(false);
+    expect(closed).toEqual(["files", "plan"]);
   });
 
   it("is the window's when the panel has no tab, or is put away", async () => {
@@ -159,6 +186,33 @@ describe("⌘W", () => {
     await focus("guest");
     expect(await closeKey()).toBe(true);
     expect(closed).toEqual(["browser"]);
+  });
+
+  it.each(Object.entries(PAGES))("in a page over the panel (%s)", async (kind, { id, over }) => {
+    const host = { id: "chat:here", kind: "session", title: "Here", path: "/chat/here" } as const;
+    const docked = { id, kind: kind as OpenPage["kind"], title: id, path: "/", catalogDock: true };
+    const layout = { ...emptyLayout, pages: [host, docked], visible: [host.id, id] };
+    expect(sessionAppPair(layout) !== null).toBe(over);
+
+    const anchor = h("div", { "aria-owns": over ? slotDomId(id) : undefined });
+    const { rerender } = await mount(page([id, "files"], { [id]: anchor }));
+    const slot = document.querySelector("main")!.appendChild(document.createElement("div"));
+    slot.id = slotDomId(id);
+    slot.dataset["workspacePage"] = id;
+    slot.innerHTML = '<input id="field" /><p id="text">Text</p><iframe id="frame"></iframe>';
+    for (const reach of [() => focus("field"), () => press("text"), () => enterFrame("frame")]) {
+      await focus("composer");
+      expect(await closeKey()).toBe(false);
+      await reach();
+      expect(await closeKey()).toBe(over);
+    }
+    expect(closed).toEqual(over ? [id, id, id] : []);
+
+    // Its tab is gone from the panel: the page stands alone, and the key is the window's.
+    await rerender(page(["files"]));
+    await focus("composer");
+    await focus("field");
+    expect(await closeKey()).toBe(false);
   });
 });
 
