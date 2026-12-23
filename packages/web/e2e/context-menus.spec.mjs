@@ -15,7 +15,8 @@
  *   does undoing it; a refused archive says so. ⌘Z in a message box emptied since is the box's own.
  * - Archiving stops no work: a conversation that waits for an approval says so in that line, and
  *   deleting its folder names it before the press. After a reload too, the Archived chats button
- *   counts it, open and folded, and the start page and the top of the archived chats open it.
+ *   counts it, folded with a dot and the count in its name, and the start page and the top of the
+ *   archived chats open it.
  * - A parked draft has a menu too; its heading, which has none, selects no word on a right-click.
  * - The same key pressed with no menu open does nothing, and no app shortcut runs behind a menu.
  * - An entry that can't be used now says why where its key would stand.
@@ -432,7 +433,8 @@ test("archiving a conversation that waits for an approval says that it still doe
   await expect(row).toHaveCount(0);
   await page.keyboard.press("ControlOrMeta+b");
   await expect(page.locator('.ui-shell[data-sidebar="collapsed"]')).toHaveCount(1);
-  await expect(archived.locator("[data-corner-count]")).toHaveText("1");
+  // A folded row says that something waits with a dot; how much is in its name.
+  await expect(archived.locator("[data-corner-dot]")).toBeVisible();
   await page.keyboard.press("ControlOrMeta+b");
   await sidebarOf(page).getByRole("button", { name: "New chat", exact: true }).first().click();
   await expect(page.locator('[data-slot="waiting"]')).toContainText("Paint the boats");

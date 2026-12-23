@@ -119,13 +119,12 @@ type CountdownProps = Omit<React.ComponentProps<"time">, "children"> & {
   onComplete?: () => void
 }
 
+// A `clock` reading aligns to the end of its box; any other starts at the start, so the spare width
+// of `9s` falls after it, not inside the sentence before it.
 /**
- * The time left until `to`, ticking once a second and stopping at zero. Its box is as wide as the
- * first, widest reading, so `10` ticking down to `9` moves nothing after it, neither the words
- * that follow nor a button at the line's end. A `clock` reading keeps one width and aligns to the
- * end; any other starts at the start, so the spare width of `9s` falls after it, not inside the
- * sentence before it. Not a live region: announce the phase changes
- * yourself ("Retrying now"), never the seconds.
+ * The time left until `to`, ticking once a second and stopping at zero. With `clock` or `short` its
+ * box keeps the width of the first reading, so nothing after it moves. Not a live region: announce
+ * the phase changes yourself ("Retrying now"), never the seconds.
  */
 function Countdown({ to, format = "clock", onComplete, className, style, ...props }: CountdownProps) {
   const locale = useKitLocale()

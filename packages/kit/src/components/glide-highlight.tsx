@@ -6,19 +6,19 @@ import { mergeProps } from "@base-ui/react/merge-props"
 import { place } from "../lib/indicator"
 import { cn } from "../lib/utils"
 
+// It enters in place (it does not fly in from the last item it left) and fades out on leave. With
+// `restSelector` it glides back instead, also after a route change from the keyboard.
 /**
- * One hover fill that glides from item to item instead of each item lighting up on its own: a
- * list of Items, a row of nav links, a grid of tiles. It follows the pointer and keyboard focus
- * over any descendant matching `itemSelector`, enters in place (it does not fly in from the last
- * item it left) and fades out when the pointer leaves. It is decoration only: `aria-hidden`, under
- * the items, and the items keep their own focus rings. Under reduced motion it jumps.
+ * One hover fill that glides from item to item: in a list of Items, a row of nav links, a grid of
+ * tiles. It follows the pointer and keyboard focus over any descendant matching `itemSelector`. It
+ * is decoration only (`aria-hidden`): the items keep their own focus rings. Under reduced motion it
+ * jumps.
  *
- * An Item's own hover fill is turned off inside it, so there is one fill, not two; other items
- * should have none of their own (a plain link, a ghost button without `hover:bg-*`).
+ * An Item's own hover fill is turned off inside it; other items should have none of their own (a
+ * plain link, a ghost button without `hover:bg-*`).
  *
  * With `restSelector` the fill rests on the item it matches (the current page's link) while the
- * pointer is away, glides back to it on leave, and follows it when it moves (a route change from
- * the keyboard, Back, the command palette).
+ * pointer is away, and follows it when it moves.
  */
 function GlideHighlight({
   className,

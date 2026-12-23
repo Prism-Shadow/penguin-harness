@@ -79,10 +79,16 @@ function partsExtent(el: HTMLElement) {
   return right > left ? right - left : textExtent(el)
 }
 
-/** The head line of a group of rows (a turn's work), whose title is never cut for its meta. */
-function isGroupHead(line: HTMLElement) {
-  const head = line.parentElement?.closest<HTMLElement>("[data-slot=trace-collapsible-trigger], [data-sticky-head]")
-  return head?.closest<HTMLElement>("[data-slot=trace-collapsible]")?.dataset.variant === "group"
+/**
+ * The group of rows (a turn's work) this line is the head of, whose title is never cut for its
+ * meta. A row in the group's body is not its head, also when the row's own box is no
+ * `trace-collapsible` (a Tool): it would write its second line on the group and restyle every row.
+ */
+function groupHeadedBy(line: HTMLElement) {
+  const head = line.parentElement?.closest(".pk-trace-collapsible-trigger, [data-sticky-head]")
+  // By class: an app may name its slots itself.
+  const around = head?.closest<HTMLElement>(".pk-trace-collapsible, .pk-trace-collapsible-content")
+  return around?.dataset.variant === "group" ? around : null
 }
 
 /**
@@ -121,9 +127,7 @@ function readMetaWrap(line: HTMLElement): MetaWrap {
       (firstChild.classList.contains("pk-trace-icon") ||
         firstChild.querySelector(':scope > [data-slot="trace-icon"]') !== null)
   )
-  const group = isGroupHead(line)
-    ? line.closest<HTMLElement>('[data-slot="trace-collapsible"]')
-    : null
+  const group = groupHeadedBy(line)
   const found = { line, hasTarget: target !== null, hasMeta: meta !== null, hasLeadIcon, wrap: false, group }
   let yielding: HTMLElement | null = null
   let keep = Number.NaN
