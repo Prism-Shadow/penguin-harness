@@ -831,24 +831,17 @@ export function agentSessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     if (rawExcludeOrg !== undefined && rawExcludeOrg !== "1") {
       throw badRequest("excludeOrg only accepts 1.");
     }
-    const { sessions, counts, workspaceCounts, workspaceLatest, workspaceLatestActive } =
-      await deps.sessionService.listSessions(projectId, agentId, {
-        ...(paging ? { paging } : {}),
-        order,
-        ...(c.req.query("search") ? { search: c.req.query("search")! } : {}),
-        ...(rawCategory !== undefined ? { category: rawCategory as SessionCategory } : {}),
-        ...(rawWorkspaceGroup !== undefined ? { workspaceGroup: rawWorkspaceGroup } : {}),
-        ...(rawCounts !== undefined ? { withCounts: true } : {}),
-        ...(rawExcludeOrg !== undefined ? { excludeOrg: true } : {}),
-        view: listingViewOfRequest(c),
-      });
-    return c.json({
-      sessions,
-      ...(counts ? { counts } : {}),
-      ...(workspaceCounts ? { workspaceCounts } : {}),
-      ...(workspaceLatest ? { workspaceLatest } : {}),
-      ...(workspaceLatestActive ? { workspaceLatestActive } : {}),
-    } satisfies SessionsResponse);
+    const { sessions, ...totals } = await deps.sessionService.listSessions(projectId, agentId, {
+      ...(paging ? { paging } : {}),
+      order,
+      ...(c.req.query("search") ? { search: c.req.query("search")! } : {}),
+      ...(rawCategory !== undefined ? { category: rawCategory as SessionCategory } : {}),
+      ...(rawWorkspaceGroup !== undefined ? { workspaceGroup: rawWorkspaceGroup } : {}),
+      ...(rawCounts !== undefined ? { withCounts: true } : {}),
+      ...(rawExcludeOrg !== undefined ? { excludeOrg: true } : {}),
+      view: listingViewOfRequest(c),
+    });
+    return c.json({ sessions, ...totals } satisfies SessionsResponse);
   });
 
   app.post("/", async (c) => {

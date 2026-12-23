@@ -39,6 +39,7 @@ import {
   docksOnScreen,
   openPanel,
   panelBroughtBack,
+  panelInUse,
   setShownShell,
   shownShell,
   subscribeDock,
@@ -169,6 +170,11 @@ export function shownTerminalId(
  */
 export function shellEndedAway(group?: SessionWorkbenchScope, docked = false): boolean {
   return panelBroughtBack(TERMINAL_PANEL) && shownTerminalId(group, docked) === null;
+}
+
+/** A shell shows in the panel: once it goes, it was ended here, and by nobody's restart. */
+export function shellShown(): void {
+  panelInUse(TERMINAL_PANEL);
 }
 
 /** Whether the panel is offered here: a server with terminals, and a Session to own them. */

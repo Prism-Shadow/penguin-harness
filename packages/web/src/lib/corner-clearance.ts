@@ -113,8 +113,11 @@ function measure(): CornerPlace | null {
   const style = getComputedStyle(root);
   const rem = Number.parseFloat(style.fontSize) || 16;
   const band = Number.parseFloat(style.getPropertyValue("--window-band-height")) || 0;
+  // A page that was left keeps its composer for a moment. It is out of sight, and asking where it
+  // is would lay the whole page out again.
+  const seen = [...surfaces].filter((element) => !element.closest("[data-workspace-page][inert]"));
   return cornerPlaceClearOf(
-    [...surfaces].map((element) => element.getBoundingClientRect()),
+    seen.map((element) => element.getBoundingClientRect()),
     { width: window.innerWidth, height: window.innerHeight, rem, top: band + TOP_CHROME_REM * rem },
   );
 }

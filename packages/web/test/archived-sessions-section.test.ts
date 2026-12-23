@@ -19,6 +19,7 @@ import { ArchivedSessionsSection } from "@prismshadow/penguin-library-setting/we
 import { AuthProvider } from "../src/state/auth";
 import { LocaleProvider } from "../src/state/locale";
 import { ProjectProvider } from "../src/state/project";
+import { SessionsProvider } from "../src/state/sessions";
 import { S } from "../src/lib/strings";
 import { ADMIN_ME } from "./helpers/admin-settings";
 import { button, click, mount, settle, unmountAll, waitFor, watchText } from "./helpers/dom";
@@ -176,7 +177,15 @@ async function open(stub: () => unknown = serve) {
     h(
       LocaleProvider,
       null,
-      h(AuthProvider, null, h(ProjectProvider, null, h(ArchivedSessionsSection))),
+      h(
+        AuthProvider,
+        null,
+        h(
+          ProjectProvider,
+          null,
+          h(SessionsProvider, { userEvents: [], children: h(ArchivedSessionsSection) }),
+        ),
+      ),
     ),
   );
   await settle();

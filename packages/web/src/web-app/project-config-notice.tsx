@@ -16,22 +16,22 @@ import { usePresence } from "../lib/swap-fade";
 import { toastApiError } from "../lib/toast-api-error";
 import { useProject } from "../state/project";
 
-/**
- * Whether the notice is on the page, and its box. It still is while it closes: what makes room for
- * it, as the phone's top bar does, gives the room back only once it has.
- */
+/** Whether the notice is shown, whether it is still on the page, as it is while it closes, and its box. */
 export function useConfigNotice(project: ProjectSummary | null) {
   const ref = useRef<HTMLDivElement>(null);
-  return { ref, mounted: usePresence(ref, project?.configFault !== undefined) };
+  const shown = project?.configFault !== undefined;
+  return { ref, shown, mounted: usePresence(ref, shown) };
 }
 
 /** `pageId` names the page's <main>, where the keyboard goes when the notice leaves. */
 export function ProjectConfigNotice({
   ref,
   pageId,
+  className,
 }: {
   ref: RefObject<HTMLDivElement | null>;
   pageId: string;
+  className?: string | undefined;
 }) {
   const { currentProject, reloadProjects } = useProject();
   const [reading, setReading] = useState(false);
@@ -58,7 +58,13 @@ export function ProjectConfigNotice({
     }
   };
   return (
-    <AlertBanner ref={ref} variant="destructive" data-banner inert={fault === undefined}>
+    <AlertBanner
+      ref={ref}
+      variant="destructive"
+      data-banner
+      inert={fault === undefined}
+      className={className}
+    >
       <TriangleAlertIcon />
       <AlertDescription className="flex flex-wrap items-center gap-x-3 wrap-anywhere">
         {S.errors.projectConfigUnreadable(said.file, said.line)}

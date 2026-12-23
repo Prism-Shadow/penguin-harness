@@ -4,10 +4,9 @@
  * alive, and opening the draft. The caret stays where the text has it: where it was left, or at the
  * end of a draft the composer mounted with (chat-input.tsx places it).
  *
- * Not React's `autoFocus`. That runs once, in the commit that mounts the textarea, and a
- * conversation's composer mounts inside an `<Activity>` that stays hidden until its history
- * has loaded (main-chat-body.tsx keeps it mounted so a resumed pane keeps its draft); a page
- * the workspace keeps alive is hidden the same way (page-slot.tsx). A hidden mount does not
+ * Not React's `autoFocus`. That runs once, in the commit that mounts the textarea, and a page the
+ * workspace keeps alive is hidden in an `<Activity>` (page-slot.tsx), as the composer itself is
+ * while its conversation could not be read (main-chat-body.tsx). A hidden mount does not
  * focus, and revealing the subtree does not replay `autoFocus`, so every opened Session's
  * composer sat without focus and typing went nowhere. An Activity does replay its effects on
  * every reveal, and that reveal is the moment wanted here. A page brought back while its leave

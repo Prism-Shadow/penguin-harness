@@ -5,9 +5,9 @@
  *
  * The kit sidebar block's NavUser menu: whose account it is (picture, nickname, and the id under
  * it once a nickname stands in for it), a row that opens the account's own settings; then Settings
- * and the archived chats; help, the keyboard shortcuts, the release notes and About; Downloads
- * while the download list has rows; and Sign out. It opens over its row, and off
- * the rail's outer edge while the sidebar is folded.
+ * and the archived chats, with how many of them wait for the person; help, the keyboard shortcuts,
+ * the release notes and About; Downloads while the download list has rows; and Sign out. It opens
+ * over its row, and off the rail's outer edge while the sidebar is folded.
  */
 import { useState, type ReactElement, type ReactNode } from "react";
 import { useNavigate } from "react-router";
@@ -27,6 +27,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuTrigger,
+  StatusIcon,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -46,6 +47,7 @@ import { S } from "../../lib/strings";
 import { requestSettings } from "../../lib/settings-request";
 import { openAppInfo, useUpdateFlow } from "../../lib/use-update-flow";
 import { useAuth } from "../../state/auth";
+import { useArchivedWaiting } from "../../state/sessions";
 import { isDesktopShellWindow } from "../../lib/account-menu";
 import { AccountAvatar } from "./account-avatar";
 import { useSidebarFolded } from "./fold-row";
@@ -54,7 +56,7 @@ import { CommandKbd } from "../../components/ui/chord-kbd";
 import { showDownloads, useDownloadsListed } from "../../components/downloads/downloads-panel";
 
 /** The product's documentation, opened in a new tab (in the desktop window, the browser). */
-const DOCS_URL = "https://penguin.ooo/docs";
+export const DOCS_URL = "https://penguin.ooo/docs";
 
 export function UserMenu({
   trigger,
@@ -77,6 +79,7 @@ export function UserMenu({
   const [confirmingLogout, setConfirmingLogout] = useState(false);
   const downloadsListed = useDownloadsListed();
   const { currentVersion } = useUpdateFlow();
+  const waiting = useArchivedWaiting();
   const signOut = !isDesktopShellWindow({ sessionVia });
   return (
     <>
@@ -125,7 +128,13 @@ export function UserMenu({
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => requestSettings({ section: "archived" })}>
               <ControlIcon icon={ArchiveIcon} />
-              {S.nav.archivedChats}
+              <span className="min-w-0 flex-1">{S.nav.archivedChats}</span>
+              {waiting > 0 && (
+                <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground tabular-nums">
+                  <StatusIcon status="pending" className="size-3" />
+                  {S.chat.start.waitingCount(waiting)}
+                </span>
+              )}
             </DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
