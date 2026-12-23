@@ -46,6 +46,7 @@ import {
   ItemTitle,
   Label,
   Link,
+  PageOverlaysProvider,
   Progress,
   Status,
   StatusIcon,
@@ -1233,7 +1234,8 @@ export function PluginBatchInstallModal({
       {panel}
     </>
   ) : (
-    panel
+    // It stands on while its page is left: a download goes on, and so do its progress and its cancel.
+    <PageOverlaysProvider value={null}>{panel}</PageOverlaysProvider>
   );
 }
 
