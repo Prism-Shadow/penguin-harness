@@ -119,6 +119,42 @@ async function open(sessionId: string) {
   );
 }
 
+/** The page of a conversation that has gone, with words and a file, on and off the screen. */
+function goneWithAFile() {
+  let stored = TYPED;
+  const tray = new AttachmentTray();
+  tray.bringBack([
+    {
+      kind: "file",
+      id: "f",
+      name: "tides.csv",
+      size: 3,
+      type: "text/csv",
+      blob: null,
+      url: null,
+      server: null,
+      upload: null,
+    },
+  ]);
+  const page = (shown: boolean, times: number) =>
+    h(PageArrival.Provider, {
+      value: times,
+      children: h(Activity, {
+        mode: shown ? "visible" : "hidden",
+        children: h(GoneConversation, {
+          deleted: true,
+          typed: () => stored,
+          onTextChange: (text) => (stored = text),
+          keep: (text) => void (stored = text),
+          tray,
+          onNewChat: () => (stored = ""),
+          onOverview: () => {},
+        }),
+      }),
+    });
+  return { page, stored: () => stored };
+}
+
 /** Two conversations of one Agent. The first was opened from the list. */
 beforeEach(async () => {
   localStorage.clear();
@@ -190,37 +226,7 @@ describe("a conversation that goes while it is open", () => {
     "has nothing again on the way back to a page that %s",
     async (how) => {
       await unmountAll();
-      let stored = TYPED;
-      const tray = new AttachmentTray();
-      tray.bringBack([
-        {
-          kind: "file",
-          id: "f",
-          name: "tides.csv",
-          size: 3,
-          type: "text/csv",
-          blob: null,
-          url: null,
-          server: null,
-          upload: null,
-        },
-      ]);
-      const page = (shown: boolean, times: number) =>
-        h(PageArrival.Provider, {
-          value: times,
-          children: h(Activity, {
-            mode: shown ? "visible" : "hidden",
-            children: h(GoneConversation, {
-              deleted: true,
-              typed: () => stored,
-              onTextChange: (text) => (stored = text),
-              keep: (text) => void (stored = text),
-              tray,
-              onNewChat: () => (stored = ""),
-              onOverview: () => {},
-            }),
-          }),
-        });
+      const { page, stored } = goneWithAFile();
       const { rerender } = await mount(page(true, 1));
       await click(button(S.chat.newChatWithTyped)!);
       // Until the new chat is there, nothing on it moves.
@@ -230,10 +236,23 @@ describe("a conversation that goes while it is open", () => {
       await rerender(page(true, 2));
       expect(kept()).toBeUndefined();
       expect(says("tides.csv")).toBe(false);
-      expect(stored).toBe("");
+      expect(stored()).toBe("");
       expect(button(S.nav.newChat)).toBeDefined();
     },
   );
+
+  // Another page with unsaved work can keep the way to the new chat closed.
+  it("keeps what is typed after a new chat that did not open", async () => {
+    await unmountAll();
+    const { page, stored } = goneWithAFile();
+    const { rerender } = await mount(page(true, 1));
+    await click(button(S.chat.newChatWithTyped)!);
+    await type(keptBox()!, "typed afterwards");
+    await rerender(page(false, 1));
+    await rerender(page(true, 2));
+    expect(kept()).toBe("typed afterwards");
+    expect(stored()).toBe("typed afterwards");
+  });
 
   it("stays when a message of it turns out to have begun another conversation", async () => {
     await unmountAll();
