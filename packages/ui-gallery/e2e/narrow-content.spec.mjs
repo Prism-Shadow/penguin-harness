@@ -357,3 +357,40 @@ test("what a sidebar entry says at its end stands at the row's end", async ({ pa
     expect(gap).toBeLessThan(12);
   }
 });
+
+test("tabs come to rest at the same place however late the font arrives", async ({ page }) => {
+  const rest = async (late) => {
+    await page.route(/\.woff2/, async (route) => {
+      await new Promise((done) => setTimeout(done, late));
+      await route.continue();
+    });
+    await open(page, "/agents/docs-expert?tab=schedules", 390, "m");
+    const list = page.locator('main [data-slot="tabs-list"]').first();
+    await expect(list.locator('[aria-selected="true"]')).toBeInViewport({ ratio: 1 });
+    await page.waitForTimeout(300);
+    await page.unroute(/\.woff2/);
+    return list.evaluate((el) => el.scrollLeft);
+  };
+  const soon = await rest(0);
+  expect(soon).toBeGreaterThan(0);
+  expect(await rest(1500)).toBe(soon);
+});
+
+test("tabs that someone has moved stay there when one gets wider", async ({ page }) => {
+  await open(page, "/agents/docs-expert?tab=overview", 390, "m");
+  const list = page.locator('main [data-slot="tabs-list"]').first();
+  await expect(list).toBeVisible();
+  const [moved, after] = await list.evaluate(async (el) => {
+    const drawn = () =>
+      new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    await drawn();
+    el.scrollLeft = el.scrollWidth;
+    await drawn();
+    const moved = el.scrollLeft;
+    el.querySelector('[role="tab"]:not([aria-selected="true"])').append(" and more");
+    await drawn();
+    return [moved, el.scrollLeft];
+  });
+  expect(moved).toBeGreaterThan(0);
+  expect(after).toBe(moved);
+});
