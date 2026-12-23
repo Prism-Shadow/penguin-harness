@@ -15,6 +15,8 @@ import { pageSessionId, type OpenPage, type PageLayout } from "./page-layout";
 /** The address the router has gone to, by the conversation it names: null when it names none. */
 let ahead: { session: string | null } | null = null;
 let asked: PageLayout | null = null;
+/** What is typed on the way was meant for a conversation that was deleted: nobody holds it. */
+let afterDelete = false;
 const listeners = new Set<() => void>();
 const tell = () => {
   for (const listener of listeners) listener();
@@ -28,7 +30,8 @@ export function askForPages(next: PageLayout | null): void {
 export const pagesAsked = () => asked;
 
 /** `null`: the pages on screen are those of the router's address again. */
-export function goAhead(to: { session: string | null } | null): void {
+export function goAhead(to: { session: string | null } | null, isAfterDelete = false): void {
+  afterDelete = isAfterDelete;
   if (to === ahead) return;
   ahead = to;
   tell();
@@ -38,7 +41,7 @@ export const addressIsAhead = () => ahead !== null;
 /** Has what is typed from now on held for the conversation that is on its way, if one is. */
 export function holdWhatIsTyped(): void {
   const session = sessionOnItsWay();
-  if (session) holdWords(session);
+  if (session && !afterDelete) holdWords(session);
 }
 
 /** The conversation that is on its way to the screen: undefined when nothing is. */
