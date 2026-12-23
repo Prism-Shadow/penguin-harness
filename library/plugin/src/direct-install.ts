@@ -70,9 +70,8 @@ import { isInstallCancelled, throwIfCancelled } from "./install-cancel.js";
 import { parsePluginSource } from "./source.js";
 import {
   collidingPaths,
-  extractTarballToDirectory,
-  TarballError,
-  type ExtractedTarball,
+  installPackageTarballToDirectory,
+  PackageAdmissionError,
   type TarballFile,
 } from "./tarball.js";
 import { pickRegistryVersion, savedRange, type RegistryDocument } from "./version-pick.js";
@@ -188,7 +187,7 @@ async function downloadVerifiedTarball(
   throw new WalkError(failures.join("; "), null);
 }
 
-/** Parses, vets, and marks `bin` targets executable on a streaming-extracted package directory. */
+/** Parses, vets, and marks `bin` targets executable via the single tarball admission owner. */
 async function extractAndVetTarball(
   label: string,
   tarballPath: string,
@@ -197,41 +196,25 @@ async function extractAndVetTarball(
   expectedVersion: string | null,
   io: WithoutNpm,
 ): Promise<{ manifest: PackageManifest; version: string }> {
-  let extracted: ExtractedTarball;
   try {
-    extracted = await extractTarballToDirectory(tarballPath, stagedDir, {
-      maxUnpackedBytes: io.limits?.unpackedMaxBytes,
-    });
+    const { manifest, version } = await installPackageTarballToDirectory(
+      tarballPath,
+      stagedDir,
+      expectedName,
+      {
+        label,
+        expectedVersion,
+        maxUnpackedBytes: io.limits?.unpackedMaxBytes,
+      },
+    );
+    return { manifest, version };
   } catch (err) {
-    if (err instanceof TarballError) throw refusal(`${label}: ${err.message}`);
+    if (err instanceof PackageAdmissionError) {
+      if (err.reasons !== undefined) throw needsNpm(err.label, err.reasons, io);
+      throw refusal(err.message);
+    }
     throw err;
   }
-  let manifest: PackageManifest | null = null;
-  try {
-    manifest =
-      extracted.manifestText === null
-        ? null
-        : (JSON.parse(extracted.manifestText) as PackageManifest);
-  } catch {
-    manifest = null;
-  }
-  if (manifest === null || typeof manifest !== "object") {
-    throw refusal(`${label}: the tarball carries no readable package.json; it is not installed`);
-  }
-  const version = typeof manifest.version === "string" ? manifest.version : "";
-  const effectiveLabel = expectedVersion === null ? `${expectedName}@${version}` : label;
-  const targetVersion = expectedVersion ?? version;
-  if (manifest.name !== expectedName || manifest.version !== targetVersion) {
-    throw refusal(
-      `${effectiveLabel}: the tarball's package.json says ${JSON.stringify(manifest.name)}@${JSON.stringify(manifest.version)}, not the ${effectiveLabel} that was asked for; it is not installed`,
-    );
-  }
-  admit(effectiveLabel, manifest, extracted.hasBindingGyp, io);
-  for (const target of Object.values(normalizedBins(manifest, { files: extracted.files }))) {
-    const file = path.join(stagedDir, ...target.split("/"));
-    await fs.chmod(file, 0o755).catch(() => undefined);
-  }
-  return { manifest, version };
 }
 
 /**
