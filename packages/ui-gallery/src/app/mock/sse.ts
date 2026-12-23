@@ -202,6 +202,16 @@ export function openHistoryStream(
   };
 }
 
+/** Asks for a conversation before its visit: the demo answers a visit at once, so there is nothing to ask. */
+export function openVisitAhead(
+  sessionId: string,
+  query: HistoryStreamQuery,
+): StreamConnection & { waiting: () => boolean; hold: () => void } {
+  void sessionId;
+  void query;
+  return { waiting: () => false, hold: () => undefined, close: () => undefined };
+}
+
 /** Reads a folded value's whole: the demo's history folds nothing, so there is none to read. */
 export function openTraceBodyStream(
   sessionId: string,

@@ -12,6 +12,7 @@ import { S } from "@prismshadow/penguin-web/internal";
 import type { MainSidebarState } from "./main-sidebar-controller";
 import { SectionHeading, renderMainListHeader } from "./main-list-header";
 import { CrossFade } from "./list-motion";
+import { AskAhead } from "./ask-ahead";
 import { ListNote } from "./list-parts";
 import { StickyHeads } from "./sticky-heads";
 import { renderMainListDrafts } from "./main-list-drafts";
@@ -106,6 +107,7 @@ export function renderMainSessionList(scope: MainSidebarState) {
     // dragged), not the viewport's.
     <div className="@container/session-list">
       <StickyHeads />
+      <AskAhead />
       {/* Each section is its own box, so its heading sticks only while its folders are on screen
           and the next heading pushes it out rather than piling over it (a heading's fill is
           see-through over the window material, so two pinned at once would show through each

@@ -3,6 +3,7 @@
 - **Date:** 2026-12-22
 - **Type:** fix
 - **Scope:** `desktop`
+- **PR:** [#2358](https://github.com/Prism-Shadow/penguin-harness/pull/2358)
 
 [English](2026-12-22-window-place.md)
 
