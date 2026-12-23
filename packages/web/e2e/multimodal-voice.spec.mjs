@@ -109,6 +109,9 @@ async function seed(page, asrEndpoint, chatModel = CHAT) {
     if (m.provider === "deepseek") entry.apiKey = "sk-local-test";
     return entry;
   });
+  // Another spec of the run may have written a table of its own over the Project's.
+  if (!rows.some((r) => r.provider === ARGON.provider && r.modelId === ARGON.modelId))
+    rows.push({ ...ARGON });
   for (const ref of [ASR, TTS])
     if (!rows.some((r) => r.provider === ref.provider && r.modelId === ref.modelId))
       rows.push({ ...ref, apiKey: "sk-local-test" });
