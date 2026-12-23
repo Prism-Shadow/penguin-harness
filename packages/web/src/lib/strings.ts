@@ -1376,7 +1376,7 @@ export const zh = {
       missing: "此设备上没有",
       title: { latin: "选择英文字体", cjk: "选择中文字体", mono: "选择代码字体" },
       search: "搜索字体",
-      searchOrName: "搜索，或输入已安装的字体名",
+      searchOrName: "搜索，或输入字体名",
       add: "添加文件",
       adding: "正在添加…",
       rights: "支持 TTF、OTF 和 WOFF2，不超过 32 MB。请确认你有权使用这个字体文件。",

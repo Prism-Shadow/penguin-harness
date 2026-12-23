@@ -1240,7 +1240,7 @@ export const en: Strings = {
         mono: "Choose a code font",
       },
       search: "Search fonts",
-      searchOrName: "Search, or type an installed font's name",
+      searchOrName: "Find or type a name",
       add: "Add file",
       adding: "Adding…",
       rights: "TTF, OTF or WOFF2, up to 32 MB. Make sure you have the right to use the font file.",

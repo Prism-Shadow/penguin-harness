@@ -29,11 +29,12 @@ import {
   SearchInput,
   Spinner,
   cn,
+  useScrollFade,
 } from "@prismshadow/penguin-kit";
 import { ApiError, S, api, apiErrorText, formatBytes } from "@prismshadow/penguin-web/internal";
 import type { StoredFont } from "@prismshadow/penguin-server/api";
 import type { OwnFont, OwnFontKind, OwnFonts } from "@prismshadow/penguin-ui/boot";
-import { PlusIcon } from "lucide-react";
+import { PlusIcon, Trash2Icon } from "lucide-react";
 import { COMMON_HAN, checkFont, isInstalled, localSource, type FontCheck } from "./lib/font-check";
 import {
   FONT_FILE_TYPES,
@@ -45,7 +46,7 @@ import {
   refusalOf,
   type FontSource,
 } from "./lib/font-sources";
-import { ConfirmDialog, sentences } from "./settings-kit";
+import { ConfirmDialog, IconAction, sentences } from "./settings-kit";
 
 /** What a font of each kind is shown with in a row. */
 export const FONT_SAMPLES: Readonly<Record<OwnFontKind, string>> = {
@@ -163,6 +164,7 @@ export function FontDialog({
   );
   const pickedKey = picked === null ? null : keyOf(picked);
   const at = rows.findIndex((row) => row.key === pickedKey);
+  const typed = useRef({ text: "", at: 0 });
 
   const { check, slow, bold } = useCheck(kind, picked, themeFont);
   const size = families.find(({ source }) => source.file === picked?.file)?.size;
@@ -226,6 +228,21 @@ export function FontDialog({
     }
   }
 
+  /** The next font whose name begins with what is being typed in the list. */
+  function named(event: KeyboardEvent): Row | undefined {
+    if (event.target instanceof HTMLInputElement) return undefined;
+    if (event.key.length !== 1 || event.ctrlKey || event.metaKey || event.altKey) return undefined;
+    const last = typed.current;
+    const text = event.timeStamp - last.at < 500 ? last.text + event.key : event.key;
+    if (text.trim() === "") return undefined;
+    typed.current = { text, at: event.timeStamp };
+    // One letter goes on to the next name, more of them may still mean the chosen one.
+    const from = Math.max(0, at + (text.length > 1 ? 0 : 1));
+    return [...rows.slice(from), ...rows.slice(0, from)].find(({ font }) =>
+      font.label.toLowerCase().startsWith(text.toLowerCase()),
+    );
+  }
+
   function move(event: KeyboardEvent) {
     const last = rows.length - 1;
     const steps: Record<string, number> = {
@@ -237,17 +254,22 @@ export function FontDialog({
     const fromSearch = event.target instanceof HTMLInputElement;
     if (fromSearch && (event.key === "Home" || event.key === "End")) return;
     if (event.nativeEvent.isComposing) return;
-    const to = rows[steps[event.key] ?? -1];
+    const to = steps[event.key] === undefined ? named(event) : rows[steps[event.key]!];
     if (to === undefined) return;
     event.preventDefault();
     setPicked(to.font);
-    list.current?.querySelector(`[data-key="${CSS.escape(to.key)}"]`)?.scrollIntoView({
-      block: "nearest",
-    });
   }
 
+  // The chosen row stays in sight when a file joins the list or a message takes room from it.
+  useEffect(() => {
+    if (pickedKey === null) return;
+    list.current
+      ?.querySelector(`[data-key="${CSS.escape(pickedKey)}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [pickedKey, kept, error]);
+
   const usable = picked !== null && check !== null && check !== undefined;
-  const optionId = (key: string) => `${id}-${rows.findIndex((row) => row.key === key)}`;
+  const placeOf = (key: string) => rows.findIndex((row) => row.key === key);
   const group = (label: string, of: readonly Row[], headingId: string) =>
     of.length > 0 && (
       <div role="group" aria-labelledby={headingId}>
@@ -255,7 +277,9 @@ export function FontDialog({
         {of.map((row) => (
           <FontRow
             key={row.key}
-            id={optionId(row.key)}
+            id={`${id}-${placeOf(row.key)}`}
+            place={placeOf(row.key) + 1}
+            of={rows.length}
             row={row}
             sample={FONT_SAMPLES[kind]}
             wanted={wanted}
@@ -287,9 +311,9 @@ export function FontDialog({
           onValueChange={(files) => files.length > 0 && void add(files)}
           onFileReject={(file) => setError(words.notAFont(file.name))}
         >
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <SearchInput
-              className="min-w-0 flex-1"
+              className="min-w-0 flex-1 basis-60"
               value={query}
               onValueChange={(next) => {
                 setQuery(next);
@@ -316,7 +340,7 @@ export function FontDialog({
             </p>
           )}
         </FileUpload>
-        <DialogBody className="min-h-24 flex-1">
+        <DialogBody className="min-h-20 flex-1">
           <div
             ref={list}
             id={`${id}-list`}
@@ -333,7 +357,9 @@ export function FontDialog({
             {group(words.installed, groups.device, `${id}-device`)}
             {groups.typed !== null && (
               <FontRow
-                id={optionId(groups.typed.key)}
+                id={`${id}-${rows.length - 1}`}
+                place={rows.length}
+                of={rows.length}
                 row={groups.typed}
                 name={words.byName(groups.typed.font.label)}
                 sample={FONT_SAMPLES[kind]}
@@ -376,19 +402,11 @@ export function FontDialog({
           slow={slow}
           size={size}
           bold={bold}
+          busy={busy}
+          onDelete={() => setDeleting(true)}
         />
-        <DialogFooter>
-          {picked?.file !== undefined && size !== undefined && (
-            <Button
-              variant="ghost"
-              className="sm:me-auto"
-              disabled={busy}
-              aria-label={words.remove(picked.label)}
-              onClick={() => setDeleting(true)}
-            >
-              {words.removeDo}
-            </Button>
-          )}
+        {/* Side by side on a phone too: stacked, they take a row from the list. */}
+        <DialogFooter className="flex-row justify-end">
           <DialogClose render={<Button variant="outline" disabled={busy} />}>
             {S.common.cancel}
           </DialogClose>
@@ -432,6 +450,8 @@ function GroupLabel({ id, children }: { id?: string; children: string }) {
 
 const FontRow = memo(function FontRow({
   id,
+  place,
+  of,
   row,
   name,
   sample,
@@ -440,6 +460,8 @@ const FontRow = memo(function FontRow({
   onPick,
 }: {
   id: string;
+  place: number;
+  of: number;
   row: Row;
   name?: string;
   sample: string;
@@ -457,11 +479,12 @@ const FontRow = memo(function FontRow({
       role="option"
       data-key={row.key}
       aria-selected={selected}
-      aria-label={name ?? label}
+      aria-posinset={place}
+      aria-setsize={of}
       onClick={() => onPick(row.font)}
       className={cn(
         // A row out of sight is not drawn, so its font is not read either.
-        "flex h-10 cursor-default items-center justify-between gap-3 rounded-md px-2.5 text-sm select-none [contain-intrinsic-size:auto_2.5rem] [content-visibility:auto] hover:bg-muted/50",
+        "flex h-10 cursor-default items-center justify-between gap-3 rounded-md px-2.5 text-sm select-none scroll-my-6 [contain-intrinsic-size:auto_2.5rem] [content-visibility:auto] hover:bg-muted/50",
         selected &&
           "bg-highlight font-medium hover:bg-highlight group-focus-visible/list:outline-2 group-focus-visible/list:-outline-offset-2 group-focus-visible/list:outline-ring",
       )}
@@ -500,6 +523,8 @@ function Outcome({
   slow,
   size,
   bold,
+  busy,
+  onDelete,
 }: {
   kind: OwnFontKind;
   font: FontSource | null;
@@ -509,39 +534,60 @@ function Outcome({
   size: number | undefined;
   /** The bold cut found beside a font known by its name. */
   bold: string | undefined;
+  busy: boolean;
+  onDelete: () => void;
 }) {
   const words = S.settings.ownFont;
   const family = font === null ? themeFont : SAMPLE_FACE;
+  const scroller = useScrollFade<HTMLDivElement>("y");
   return (
-    <div className="flex h-36 shrink-0 flex-col gap-2 overflow-y-auto border-t border-border pt-3">
-      <p
-        aria-hidden
-        className="truncate text-xl"
-        style={{
-          fontFamily: drawnIn(family, themeFont),
-          zoom: check ? check.scale / 100 : 1,
-        }}
+    <div className="flex min-h-16 basis-36 flex-col border-t border-border">
+      <div
+        ref={scroller}
+        className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pt-3 scroll-fade-y [--scroll-fade-size:--spacing(6)]"
       >
-        {words.sample[kind]}
-      </p>
-      <div role="status" className="flex flex-col gap-1 text-xs text-pretty text-muted-foreground">
-        {font === null ? (
-          <p>{words.pick}</p>
-        ) : check === undefined ? (
-          slow && <p>{words.checking}</p>
-        ) : check === null ? (
-          <p className="text-destructive">
-            {font.file === undefined ? words.notInstalled(font.label) : words.notAFont(font.label)}
+        <div className="flex min-h-7 shrink-0 items-start justify-between gap-2">
+          <p
+            aria-hidden
+            className="min-w-0 text-xl leading-snug break-words"
+            style={{
+              fontFamily: drawnIn(family, themeFont),
+              zoom: check ? check.scale / 100 : 1,
+            }}
+          >
+            {words.sample[kind]}
           </p>
-        ) : (
-          fontNotes(kind, bold === undefined ? font : { ...font, bold }, check, size).map(
-            (note) => (
-              <p key={note.text} className={cn(note.warn && "text-foreground")}>
-                {note.text}
-              </p>
-            ),
-          )
-        )}
+          {/* A font of one's own is deleted here, beside what it looks like. */}
+          {font?.file !== undefined && size !== undefined && (
+            <IconAction label={words.remove(font.label)} disabled={busy} onClick={onDelete}>
+              <Trash2Icon />
+            </IconAction>
+          )}
+        </div>
+        <div
+          role="status"
+          className="flex shrink-0 flex-col gap-1 text-xs text-pretty text-muted-foreground"
+        >
+          {font === null ? (
+            <p>{words.pick}</p>
+          ) : check === undefined ? (
+            slow && <p>{words.checking}</p>
+          ) : check === null ? (
+            <p className="text-destructive">
+              {font.file === undefined
+                ? words.notInstalled(font.label)
+                : words.notAFont(font.label)}
+            </p>
+          ) : (
+            fontNotes(kind, bold === undefined ? font : { ...font, bold }, check, size).map(
+              (note) => (
+                <p key={note.text} className={cn(note.warn && "text-foreground")}>
+                  {note.text}
+                </p>
+              ),
+            )
+          )}
+        </div>
       </div>
     </div>
   );
