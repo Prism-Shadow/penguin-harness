@@ -173,6 +173,9 @@ export function DockAppEdge({ id }: { id: string }) {
   );
 }
 
+const sizesPanel = (animation: Animation) =>
+  ["width", "height"].includes((animation as CSSTransition).transitionProperty);
+
 function DockAppAnchor({ id, host: owner, active }: { id: string; host: string; active: boolean }) {
   const anchor = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -229,11 +232,23 @@ function DockAppAnchor({ id, host: owner, active }: { id: string; host: string; 
     // Grown over the page and back, it may end at the size it had.
     const grown = new MutationObserver(measure);
     if (dock) grown.observe(dock, { attributes: true, attributeFilter: ["data-fullscreen"] });
+    // The panel grows and shrinks around contents that have their last size already: till it is
+    // there the place only moves, which no observer tells.
+    let frame = 0;
+    function follow() {
+      cancelAnimationFrame(frame);
+      measure();
+      const moving = dock?.getAnimations?.().some(sizesPanel);
+      if (moving) frame = requestAnimationFrame(follow);
+    }
+    dock?.addEventListener("transitionrun", follow);
     content?.addEventListener("transitionend", measure);
     window.addEventListener("resize", measure);
     return () => {
       observer.disconnect();
       grown.disconnect();
+      cancelAnimationFrame(frame);
+      dock?.removeEventListener("transitionrun", follow);
       content?.removeEventListener("transitionend", measure);
       window.removeEventListener("resize", measure);
       leave();
