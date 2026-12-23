@@ -10,11 +10,14 @@
  *   clear stale pending highlights via `clearPendingIfToken`.
  * - What is typed right after the click is held for the clicked conversation (type-ahead.ts).
  */
-import { act, createElement as h, memo, useSyncExternalStore } from "react";
+import { StrictMode, act, createElement as h, memo, useSyncExternalStore } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import { setNativeBrowserForTest } from "@prismshadow/penguin-web/internal";
-import { createSidebarActiveSessionStore } from "@prismshadow/penguin-library-session/web/session-list/active-session-store";
+import {
+  createSidebarActiveSessionStore,
+  type SidebarActiveSessionStore,
+} from "@prismshadow/penguin-library-session/web/session-list/active-session-store";
 import { endTyping } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
 import { useMainSidebarOpenSession } from "@prismshadow/penguin-library-session/web/session-list/main-sidebar-open-session";
 import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
@@ -93,14 +96,38 @@ describe("SidebarActiveSessionStore", () => {
     store.clearPendingIfToken(t2);
     expect(store.getActiveId()).toBe("s1");
 
-    // External route change (e.g. Back/Forward) reports that listeners need notification.
+    // External route change (e.g. Back/Forward) reports that listeners need notification, in every
+    // render until they have had it.
     expect(store.syncRouteActive("s2")).toBe(true);
     expect(store.getActiveId()).toBe("s2");
+    expect(store.syncRouteActive("s2")).toBe(true);
+    store.notify();
     expect(store.syncRouteActive("s2")).toBe(false);
   });
 });
 
 describe("S2: useMainSidebarOpenSession pending highlight lifetime", () => {
+  it("unmarks the row of a conversation that is left, also where React renders the change twice", async () => {
+    const Row = memo(function Row({ store }: { store: SidebarActiveSessionStore }) {
+      const active = useSyncExternalStore(store.subscribe, () => store.isActive("s1"));
+      return h("a", { "aria-current": active ? "page" : undefined }, "s1");
+    });
+    function List({ activeSessionId }: { activeSessionId: string | null }) {
+      const { activeSessionStore } = useMainSidebarOpenSession({
+        activeSessionId,
+        modes: [],
+        modeStates: [],
+      } as unknown as Parameters<typeof useMainSidebarOpenSession>[0]);
+      return h(Row, { store: activeSessionStore });
+    }
+    const at = (activeSessionId: string | null) =>
+      h(StrictMode, null, h(List, { activeSessionId }));
+    const view = await mount(at("s1"));
+    expect(document.querySelector("a")?.getAttribute("aria-current")).toBe("page");
+    await view.rerender(at(null));
+    expect(document.querySelector("a")?.getAttribute("aria-current")).toBeNull();
+  });
+
   it("holds the clicked row highlight past 400ms until the navigation commits, and clears on refused or superseded nav", async () => {
     vi.useFakeTimers();
     setNativeBrowserForTest(true);

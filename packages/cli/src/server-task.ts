@@ -260,8 +260,11 @@ export type ApprovalPrompt = (
   asked: AskedApproval,
 ) => Promise<ApprovalDecision | null>;
 
-/** Why a question is open no longer: decided elsewhere, gone with its run, or the watch is over. */
-type Closed = ApprovalDecision | "stopped" | "over";
+/**
+ * Why a question is open no longer: decided elsewhere (`answered`: how, is not known here), gone
+ * with its run, or the watch is over.
+ */
+type Closed = ApprovalDecision | "answered" | "stopped" | "over";
 
 /** One call that waits for a decision, as this terminal knows it. */
 class Question {
@@ -421,9 +424,11 @@ export async function watchTask(
     const id = ev.id ?? requestOf(tc.payload);
     const before = questions.get(key);
     if (before !== undefined) {
-      // Told again after a reconnect; another call under the id means the one before has ended.
+      // Told again after a reconnect. Another question about the call follows an answer given
+      // elsewhere: the server closes one that nobody answered first (`approval_closed`). A server
+      // that gives its questions no ids does not say.
       if (before.id === id) return;
-      takeBack(key, "stopped");
+      takeBack(key, ev.id !== undefined ? "answered" : "stopped");
     }
     const question = new Question(id);
     questions.set(key, question);
@@ -437,9 +442,10 @@ export async function watchTask(
         );
         return null;
       } catch (err) {
-        return err instanceof ApiError && err.status === 404
-          ? t.approveLate()
-          : t.approveNotTaken(err instanceof Error ? err.message : String(err));
+        const reason = err instanceof Error ? err.message : String(err);
+        // As for a message (sendMessage): only a refusal below 500 says that nothing was decided.
+        if (!(err instanceof ApiError) || err.status >= 500) return t.approveUnconfirmed(reason);
+        return err.status === 404 ? t.approveLate() : t.approveNotTaken(reason);
       }
     };
     const run = async (): Promise<void> => {
@@ -464,7 +470,7 @@ export async function watchTask(
           if (question.closed === "stopped") say(t.approveStopped());
           else if (question.closed !== "over") {
             say(t.approveElsewhere());
-            asker?.noteApprovalDecision(tc, question.closed);
+            if (question.closed !== "answered") asker?.noteApprovalDecision(tc, question.closed);
           }
           return;
         }

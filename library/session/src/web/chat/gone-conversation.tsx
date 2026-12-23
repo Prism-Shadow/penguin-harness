@@ -102,6 +102,8 @@ export function GoneConversation({
               id={id}
               value={text}
               onChange={(e) => {
+                // Typed on after the press, when the page was held back: these words stay here.
+                wentAlong.current = null;
                 setText(e.target.value);
                 onTextChange(e.target.value);
               }}

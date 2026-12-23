@@ -126,6 +126,8 @@ describe("the archive page", () => {
       extra?: AmspRecord[];
       /** When it was created and last active (ISO); by default each seed is a second newer. */
       at?: string;
+      /** When it was last active, if later than it was created. */
+      activeAt?: string;
     } = {},
   ): Promise<string> {
     seq += 1;
@@ -146,7 +148,7 @@ describe("the archive page", () => {
       client: opts.client ?? "web",
       hasTrace: traced,
       createdAt: stamp,
-      lastActiveAt: stamp,
+      lastActiveAt: opts.activeAt ?? stamp,
     });
     if (traced) {
       const meta = {
@@ -278,7 +280,7 @@ describe("the archive page", () => {
     }
   });
 
-  it("stamps a Workspace's newest Session for the picker and its newest active one for the sidebar", async () => {
+  it("stamps a Workspace's newest Session for the picker and its last active use for the sidebar", async () => {
     const w = await world();
     const conversation = await seed(w.p1, { workspace: "/tmp/arch-ws-stamp" });
     const run = await seed(w.p1, { source: "cli", workspace: "/tmp/arch-ws-stamp" });
@@ -294,6 +296,27 @@ describe("the archive page", () => {
     // A Workspace holding nothing but archived Sessions is recently used, but no sidebar group.
     expect(list.workspaceLatest?.["/tmp/arch-ws-runs"]).toBe(created(onlyRuns));
     expect(list.workspaceLatestActive).not.toHaveProperty("/tmp/arch-ws-runs");
+  });
+
+  it("says when each folder was last worked in, also one with no conversation in the page", async () => {
+    const w = await world();
+    const day = (n: number) => `2026-10-0${n}T09:00:00.000Z`;
+    // Begun first and worked in until the 5th; begun on the 2nd and left; an archived one after.
+    await seed(w.p1, { workspace: "/tmp/arch-ws-long", at: day(1), activeAt: day(5) });
+    await seed(w.p1, { workspace: "/tmp/arch-ws-short", at: day(2), activeAt: day(3) });
+    await seed(w.p1, { workspace: "/tmp/arch-ws-long", source: "cli", at: day(7) });
+    const newest = await seed(w.p1, { workspace: "/tmp/arch-ws-now", at: day(8) });
+    const list = await json<SessionsResponse>(
+      w.owner.get(
+        `/api/projects/${w.p1}/agents/${AGENT}/sessions?category=active&counts=1&order=activity&limit=1`,
+      ),
+    );
+    expect(list.sessions.map((s) => s.sessionId)).toEqual([newest]);
+    expect(list.workspaceLatestActive).toEqual({
+      "/tmp/arch-ws-long": day(5),
+      "/tmp/arch-ws-short": day(3),
+      "/tmp/arch-ws-now": day(8),
+    });
   });
 
   it("names the person's archived conversations at work beside the counts, on any page of the list", async () => {
