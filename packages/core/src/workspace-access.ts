@@ -13,7 +13,7 @@ import * as path from "node:path";
  */
 export type WorkspaceTrouble = "missing" | "locked" | "unplugged";
 
-/** What keeps a Session from working in `dir`; null when nothing does. */
+/** What keeps a Session from working with the files in `dir`; null when nothing does. */
 export async function workspaceTrouble(dir: string): Promise<WorkspaceTrouble | null> {
   const at = path.resolve(dir);
   try {
@@ -52,7 +52,7 @@ const TROUBLE: Record<WorkspaceTrouble, string> = {
   unplugged: "Workspace is on a drive that isn't connected",
 };
 
-/** Nothing resumes a Session whose folder can't be used: it is never created again. */
+/** Nothing resumes a Session whose folder can't be reached: it is never created again. */
 export class WorkspaceMissingError extends Error {
   override name = "WorkspaceMissingError";
   constructor(
@@ -62,3 +62,19 @@ export class WorkspaceMissingError extends Error {
     super(`The original Session's ${TROUBLE[trouble]}: ${dir}; cannot resume.`);
   }
 }
+
+/**
+ * Refuses a folder that a Session can't go on in. One that is there but may not be read is taken:
+ * the conversation goes on, and what needs a file in it says so by itself.
+ */
+export async function assertWorkspace(dir: string): Promise<void> {
+  const trouble = await workspaceTrouble(dir);
+  if (trouble === null || (trouble === "locked" && (await isDirectory(dir)))) return;
+  throw new WorkspaceMissingError(dir, trouble);
+}
+
+const isDirectory = (dir: string): Promise<boolean> =>
+  fs.stat(dir).then(
+    (stat) => stat.isDirectory(),
+    () => false,
+  );
