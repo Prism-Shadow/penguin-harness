@@ -113,7 +113,17 @@ const screenText = (page) => terminalBody(page).locator(".xterm-rows").innerText
  * keyed by the tool's page rather than the panel's id.
  */
 const toolTab = (scope, kind) =>
-  scope.locator(`[data-testid="dock-tab"][data-tab-id^=":app:session-tool/${kind}/"]`);
+  scope.locator(
+    // A key pressed before the page knows its tools opens the panel under its plain name.
+    `[data-testid="dock-tab"]:is([data-tab-id^=":app:session-tool/${kind}/"], [data-tab-id="${kind}"])`,
+  );
+
+/** Pastes from the terminal's own menu, which gives the keyboard back to it. */
+async function pasteFromMenu(page) {
+  await terminalBody(page).locator(".xterm-screen").click({ button: "right" });
+  await page.getByRole("menuitem", { name: /^粘贴/ }).click();
+  await expect(terminalBody(page).locator(".xterm-helper-textarea")).toBeFocused();
+}
 
 /** Pull a dock open from the toolbar and pick an element on its start page. */
 async function openViaPicker(page, position, kind) {
@@ -247,7 +257,7 @@ test("Ctrl+` opens the terminal group in the right dock; closing its tab keeps i
       return gate.promise.then(() => text);
     };
   });
-  await terminalBody(page).locator(".xterm-screen").click({ button: "right" });
+  await pasteFromMenu(page);
   await page.keyboard.type("R");
   reattach();
   await expect.poll(() => screenText(page), { timeout: 20000 }).toContain("DOCK_KEEPS_RUNNING");
@@ -258,7 +268,7 @@ test("Ctrl+` opens the terminal group in the right dock; closing its tab keeps i
     navigator.clipboard.readText = () =>
       Promise.reject(new DOMException("Denied", "NotAllowedError"));
   });
-  await terminalBody(page).locator(".xterm-screen").click({ button: "right" });
+  await pasteFromMenu(page);
   await page.keyboard.type("after.");
   await expect.poll(() => screenText(page)).toContain("SENT=after");
 
@@ -382,7 +392,9 @@ test("the Session toolbar and bottom dock share the middle column; resizing neve
   const composer = page.getByPlaceholder(/输入消息/);
   await composer.fill("Draft kept while resizing");
   const host = page.locator("[data-window][data-dock-host]:visible");
+  const middle = host.locator("[data-session-column]");
   const toolbar = host.locator("[data-session-toolbar]");
+  const heading = toolbar.locator("[data-fold-title]");
   const handle = host.locator('[data-testid="dock-resizer"][aria-orientation="vertical"]');
   const right = dockAt(page, "right");
   const bottom = dockAt(page, "bottom");
@@ -398,7 +410,7 @@ test("the Session toolbar and bottom dock share the middle column; resizing neve
     });
   // Measure every presented width, including frames between the viewport change and
   // the next pointer press while the previous dock size is still transitioning.
-  const observed = await toolbar.evaluateHandle((element) => {
+  const observed = await middle.evaluateHandle((element) => {
     let minimum = element.getBoundingClientRect().width;
     const observer = new ResizeObserver(() => {
       minimum = Math.min(minimum, element.getBoundingClientRect().width);
@@ -413,15 +425,20 @@ test("the Session toolbar and bottom dock share the middle column; resizing neve
     await page.setViewportSize({ width, height: 900 });
     await expect
       .poll(async () => {
-        const [app, title, side, divider, lower] = await Promise.all(
-          [host, toolbar, right, handle, bottom].map(edges),
+        const [app, column, bar, title, side, divider, lower] = await Promise.all(
+          [host, middle, toolbar, heading, right, handle, bottom].map(edges),
         );
         return Math.max(
           Math.abs(app.top - side.top),
           Math.abs(app.bottom - side.bottom),
-          Math.abs(title.right - side.left),
+          Math.abs(column.right - side.left),
+          Math.abs(bar.right - side.left),
           Math.abs(lower.right - side.left),
-          Math.abs(title.left - app.left),
+          Math.abs(column.left - app.left),
+          // Beside the folded sidebar the bar's box stays where it was, and the title reaches
+          // back out of it to the column's start.
+          app.left - title.left,
+          title.left - app.left - 24,
           // The divider lies over the edge: one grabs the line one sees.
           divider.left - side.left,
           side.left - divider.right,
@@ -434,7 +451,7 @@ test("the Session toolbar and bottom dock share the middle column; resizing neve
     await page.mouse.move(1, 300, { steps: 10 });
     await page.mouse.up();
     await expect(right).not.toHaveAttribute("data-fullscreen");
-    expect((await edges(toolbar)).width).toBeGreaterThanOrEqual(320);
+    expect((await edges(middle)).width).toBeGreaterThanOrEqual(320);
     await expect(composer).toHaveValue("Draft kept while resizing");
     expect(page.url()).toBe(location);
   }
@@ -461,11 +478,10 @@ test("the Session toolbar and bottom dock share the middle column; resizing neve
   await expect(handle).toHaveCount(0);
   // Backward tabbing from the dock reaches the navigation without visiting the
   // covered Session toolbar, composer or bottom dock.
-  const column = host.locator("[data-session-column]");
-  const nav = page.locator('[data-slot="nav"]:visible');
+  const nav = page.locator('[data-slot="sidebar-container"]:visible');
   for (let step = 0; step < 30; step++) {
     await page.keyboard.press("Shift+Tab");
-    expect(await column.evaluate((el) => el.contains(document.activeElement))).toBe(false);
+    expect(await middle.evaluate((el) => el.contains(document.activeElement))).toBe(false);
     if (await nav.evaluate((el) => el.contains(document.activeElement))) break;
   }
   expect(await nav.evaluate((el) => el.contains(document.activeElement))).toBe(true);
@@ -479,12 +495,15 @@ test("the Session toolbar and bottom dock share the middle column; resizing neve
   await bottom.getByTestId("dock-fullscreen").click();
   await expect(bottom).toHaveAttribute("data-fullscreen", "full");
   const lower = await edges(bottom.locator("[data-dock-content]"));
+  // It fills the column under the title and the App's own notice (the initial password's).
   const title = await edges(toolbar);
-  expect(Math.abs(title.bottom - lower.top) + Math.abs(title.right - lower.right)).toBeLessThan(3);
+  const notice = await edges(page.locator("[data-shell-notices]"));
+  expect(notice.top).toBeGreaterThanOrEqual(title.bottom - 1);
+  expect(Math.abs(notice.bottom - lower.top) + Math.abs(title.right - lower.right)).toBeLessThan(3);
   await bottom.getByTestId("dock-fullscreen").click();
   await page.getByTestId("dock-toggle-right").click();
   await expect
-    .poll(async () => Math.abs((await edges(host)).width - (await edges(toolbar)).width))
+    .poll(async () => Math.abs((await edges(host)).width - (await edges(middle)).width))
     .toBeLessThan(2);
   await expect(composer).toHaveValue("Draft kept while resizing");
 });
