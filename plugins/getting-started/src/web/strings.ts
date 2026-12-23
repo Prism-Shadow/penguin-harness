@@ -34,7 +34,7 @@ const zh = {
     // The figures are the refund-bot runs recorded for the self-evolution plugin; run it again to change them.
     evolve: {
       description:
-        "得分更高才升级，否则不变。DeepSeek flash 实测 6–20 分钟、高峰价 0.37–1.09 美元，换模型会变。",
+        "得分更高才升级，否则不变。DeepSeek flash 实测 3–20 分钟、高峰价 0.12–1.09 美元，换模型会变。",
       action: "打开示例",
     },
     evolveRunning: {
@@ -102,7 +102,7 @@ const en: typeof zh = {
     },
     evolve: {
       description:
-        "Upgrades only on a higher score. DeepSeek flash took 6–20 min, $0.37–1.09 at peak; others differ.",
+        "Upgrades only on a higher score. DeepSeek flash took 3–20 min, $0.12–1.09 at peak; others differ.",
       action: "Open the example",
     },
     evolveRunning: {
