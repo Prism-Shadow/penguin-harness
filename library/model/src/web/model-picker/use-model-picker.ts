@@ -177,6 +177,17 @@ export function useModelPicker({
     setReveal((r) => ({ n: r.n + 1, how: "center" }));
   }, []);
 
+  /** Goes to an entry of the left side; in a search, narrows it to that entry. */
+  const go = useCallback(
+    (next: string) => {
+      if (searching) setScope(next);
+      else setView(next);
+      setHighlight(null);
+      setReveal((r) => ({ n: r.n + 1, how: "center" }));
+    },
+    [searching],
+  );
+
   return {
     projectId,
     catalog,
@@ -191,12 +202,7 @@ export function useModelPicker({
     },
     searching,
     view: current,
-    setView: (next: string) => {
-      if (searching) setScope(next);
-      else setView(next);
-      setHighlight(null);
-      setReveal((r) => ({ n: r.n + 1, how: "center" }));
-    },
+    setView: go,
     items,
     counts,
     active,

@@ -18,6 +18,7 @@
  */
 import {
   Fragment,
+  memo,
   useEffect,
   useId,
   useRef,
@@ -295,7 +296,7 @@ export function ModelPickerPanel({
                 }
                 sheet={sheet}
                 controls={listId}
-                onChoose={() => picker.setView(id)}
+                onChoose={picker.setView}
               />
             ))}
           </Rail>
@@ -385,8 +386,11 @@ function Rail({
   );
 }
 
-/** One entry of the left side: a mark, a name that is never cut, and a count. */
-function RailEntry({
+/**
+ * One entry of the left side: a mark, a name that is never cut, and a count. The arrow keys in the
+ * list leave it alone.
+ */
+const RailEntry = memo(function RailEntry({
   id,
   label,
   count,
@@ -404,7 +408,7 @@ function RailEntry({
   digit: number | null;
   sheet: boolean;
   controls: string;
-  onChoose: () => void;
+  onChoose: (id: string) => void;
 }) {
   const button = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -419,7 +423,7 @@ function RailEntry({
       aria-selected={chosen}
       aria-controls={controls}
       tabIndex={chosen ? 0 : -1}
-      onClick={onChoose}
+      onClick={() => onChoose(id)}
       className={cn(
         "h-auto min-h-8 shrink-0 justify-start rounded-md px-2.5 text-start font-normal",
         // Inside its edge: the row it stands in scrolls and would cut a ring around it.
@@ -456,4 +460,4 @@ function RailEntry({
       </span>
     </Button>
   );
-}
+});
