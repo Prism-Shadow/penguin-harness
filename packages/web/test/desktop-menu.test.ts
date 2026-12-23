@@ -1,0 +1,227 @@
+// @vitest-environment jsdom
+/**
+ * The desktop app's menu bar, served by the page (src/web-app/desktop-menu.ts).
+ *
+ * - Given the desktop app on a Mac, the menu is told every command of the page with the key it has
+ *   now, and null for one without a key or with a key no menu can show.
+ * - Given a command that would do nothing now (its surface is not there, its own condition fails, or
+ *   a dialog is open), the menu is told so, with its key; and told again once it would, whether a
+ *   surface came, the focus moved, the dialog closed or the pointer went to the menu bar.
+ * - Given a key changed in Settings › Keyboard, or a keyboard layout that arrives, it is told again.
+ * - Given an entry chosen in the menu, the command's own handler runs, once.
+ * - Given an open dialog, an entry runs nothing behind it, like its key; the palette still opens.
+ * - Given a command the page does not offer the menu, or does not know, nothing runs.
+ * - Given the page signed out, the menu is told that nothing answers, and hears no more of keys.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { popEscLayer, pushEscLayer } from "@prismshadow/penguin-ui";
+import { onCommand, setShortcutBlocker } from "../src/lib/shortcuts/dispatcher";
+import { setHostForTests, setPlatformForTests } from "../src/lib/shortcuts/platform";
+import {
+  applyKeyboardLayout,
+  configureKeybindingsStoreForTests,
+  setBinding,
+} from "../src/lib/shortcuts/store";
+import { parseChord } from "../src/lib/shortcuts/chord";
+import { holdCommandsBehindLayers } from "../src/lib/shortcuts/open-layers";
+import { serveDesktopMenu } from "../src/web-app/desktop-menu";
+
+/** The shell's side: what it was told last, and a menu to choose from. */
+function fakeShell() {
+  let listener: ((id: string, byKey: boolean) => void) | null = null;
+  const shell = {
+    told: [] as Array<{ keys: Record<string, string | null>; idle: readonly string[] }>,
+    keys: () => shell.told.at(-1)!.keys,
+    /** Whether the menu's entry can be chosen. */
+    offers: (id: string) => id in shell.keys() && !shell.told.at(-1)!.idle.includes(id),
+    choose: (id: string, byKey = false) => listener?.(id, byKey),
+    bridge: {
+      setKeys: (keys: Record<string, string | null>, idle: readonly string[]) =>
+        void shell.told.push({ keys, idle }),
+      onCommand: (next: (id: string, byKey: boolean) => void) => {
+        listener = next;
+        return () => {
+          listener = null;
+        };
+      },
+    },
+  };
+  return shell;
+}
+
+const undo: Array<() => void> = [];
+
+beforeEach(() => {
+  setPlatformForTests("mac");
+  setHostForTests("desktop");
+  const stored = new Map<string, string>();
+  configureKeybindingsStoreForTests({
+    storage: {
+      getItem: (key) => stored.get(key) ?? null,
+      setItem: (key, value) => void stored.set(key, value),
+      removeItem: (key) => void stored.delete(key),
+    },
+    layout: null,
+  });
+});
+
+afterEach(() => {
+  for (const off of undo.splice(0)) off();
+  setShortcutBlocker(null);
+  setPlatformForTests(null);
+  setHostForTests(null);
+  configureKeybindingsStoreForTests({ storage: null, layout: null });
+});
+
+function serve() {
+  const shell = fakeShell();
+  const stop = serveDesktopMenu(shell.bridge);
+  undo.push(stop);
+  return { shell, stop };
+}
+
+/** Registers a handler that counts its runs. */
+function counted(id: Parameters<typeof onCommand>[0]) {
+  const runs = { count: 0 };
+  undo.push(onCommand(id, () => void (runs.count += 1)));
+  return runs;
+}
+
+describe("the keys beside the menu's entries", () => {
+  it("are the page's own", () => {
+    const { shell } = serve();
+    expect(shell.keys()).toMatchObject({
+      "chat.new": "Command+N",
+      "sidebar.toggle": "Command+B",
+      "dock.toggleRight": "Command+Alt+B",
+      "terminal.toggle": "Control+`",
+      "palette.toggle": "Command+Shift+P",
+    });
+    // A terminal's or an editor's own keys are no business of a menu.
+    expect(shell.keys()).not.toHaveProperty(["terminal.close"]);
+    expect(shell.keys()).not.toHaveProperty(["editor.save"]);
+  });
+
+  it("change with a binding, and go with one that is taken away", () => {
+    const { shell } = serve();
+    setBinding("chat.new", parseChord("Mod+Ctrl+ArrowUp"));
+    expect(shell.keys()["chat.new"]).toBe("Command+Control+Up");
+    setBinding("chat.new", null);
+    expect(shell.keys()["chat.new"]).toBeNull();
+  });
+
+  it("are the characters the keyboard types", () => {
+    const { shell } = serve();
+    setBinding("sidebar.toggle", parseChord("Mod+Semicolon"));
+    setBinding("find.all", parseChord("Mod+BracketLeft"));
+    applyKeyboardLayout(
+      new Map([
+        ["Semicolon", "m"],
+        ["BracketLeft", "ü"],
+      ]),
+    );
+    expect(shell.keys()["sidebar.toggle"]).toBe("Command+M");
+    expect(shell.keys()["find.all"]).toBeNull();
+  });
+});
+
+describe("an entry that would do nothing now", () => {
+  const leave = () => document.documentElement.dispatchEvent(new Event("pointerleave"));
+
+  it("is greyed until its surface is there, and again when it is gone", async () => {
+    const { shell } = serve();
+    expect(shell.offers("chat.new")).toBe(false);
+    const off = onCommand("chat.new", () => {});
+    await vi.waitFor(() => expect(shell.offers("chat.new")).toBe(true));
+    off();
+    await vi.waitFor(() => expect(shell.offers("chat.new")).toBe(false));
+    expect(shell.keys()["chat.new"]).toBe("Command+N");
+  });
+
+  it("follows its own condition as the pointer leaves for the menu bar, or the focus moves", async () => {
+    let there = false;
+    undo.push(
+      onCommand(
+        "find.open",
+        () => {},
+        () => there,
+      ),
+    );
+    const { shell } = serve();
+    expect(shell.offers("find.open")).toBe(false);
+    there = true;
+    leave();
+    expect(shell.offers("find.open")).toBe(true);
+    there = false;
+    document.body.dispatchEvent(new Event("focusin", { bubbles: true }));
+    await vi.waitFor(() => expect(shell.offers("find.open")).toBe(false));
+    // Nothing changed: the menu is not told the same again.
+    const told = shell.told.length;
+    leave();
+    expect(shell.told).toHaveLength(told);
+  });
+
+  it("is greyed behind an open dialog, except the palette", () => {
+    for (const id of ["sidebar.toggle", "palette.toggle"] as const) counted(id);
+    const { shell } = serve();
+    setShortcutBlocker(() => true);
+    leave();
+    expect(shell.offers("sidebar.toggle")).toBe(false);
+    expect(shell.offers("palette.toggle")).toBe(true);
+    setShortcutBlocker(null);
+    leave();
+    expect(shell.offers("sidebar.toggle")).toBe(true);
+  });
+
+  it("comes back once a dialog has closed, though the focus went to nothing", async () => {
+    counted("sidebar.toggle");
+    holdCommandsBehindLayers();
+    const { shell } = serve();
+    const offered = () => shell.offers("sidebar.toggle");
+    expect(offered()).toBe(true);
+    // Nothing here moves the focus or the pointer.
+    const layer = pushEscLayer();
+    await vi.waitFor(() => expect(offered()).toBe(false));
+    popEscLayer(layer);
+    await vi.waitFor(() => expect(offered()).toBe(true));
+  });
+});
+
+describe("an entry chosen in the menu", () => {
+  it("runs the command's own handler, once", () => {
+    const runs = counted("sidebar.toggle");
+    const { shell } = serve();
+    shell.choose("sidebar.toggle");
+    expect(runs.count).toBe(1);
+  });
+
+  it("runs nothing behind an open dialog but the palette", () => {
+    const sidebar = counted("sidebar.toggle");
+    const palette = counted("palette.toggle");
+    const { shell } = serve();
+    setShortcutBlocker(() => true);
+    shell.choose("sidebar.toggle");
+    shell.choose("palette.toggle");
+    expect([sidebar.count, palette.count]).toEqual([0, 1]);
+  });
+
+  it("runs nothing the menu was not told of", () => {
+    const close = counted("terminal.close");
+    const { shell } = serve();
+    shell.choose("terminal.close");
+    shell.choose("toString");
+    expect(close.count).toBe(0);
+  });
+});
+
+it("tells the menu nothing answers once the page is signed out", () => {
+  const runs = counted("chat.new");
+  const { shell, stop } = serve();
+  stop();
+  expect(shell.keys()).toEqual({});
+  const told = shell.told.length;
+  setBinding("chat.new", null);
+  shell.choose("chat.new");
+  expect(shell.told).toHaveLength(told);
+  expect(runs.count).toBe(0);
+});

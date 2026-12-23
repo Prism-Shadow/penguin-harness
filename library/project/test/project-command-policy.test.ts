@@ -17,6 +17,8 @@
  *   never by the pattern's own text; malformed bodies are refused.
  * - A stored rule this engine cannot compile (matching skips it) is served with the engine's
  *   reason, so the settings page can mark it; the other rules carry none.
+ * - A block the file states in a way that cannot be read is served as it is enforced, never looser,
+ *   and `unread` quotes what was not understood; the next PUT clears it.
  * - The write is read-modify-write: the models table survives.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -115,6 +117,33 @@ describe("project command policy", () => {
 
     expect((await owner.put(url, { enabled: false, rules: on.rules })).status).toBe(200);
     expect((await storedBlock())?.enabled).toBe(false);
+  });
+
+  it("serves what it cannot read as it is enforced, quoted as written, until a PUT replaces it", async () => {
+    const file = path.join(t.root, "projects", projectId, ".project_config.toml");
+    const text = await fs.readFile(file, "utf8");
+    await fs.writeFile(
+      file,
+      [
+        text.slice(0, text.search(/^\[+command_policy/m)),
+        "[command_policy]",
+        'enabled = "ture"',
+        "[[command_policy.rules]]",
+        'pattern = "\\\\bcurl\\\\b"',
+        "[[command_policy.rules]]",
+        'name = "no-push"',
+        'patern = "git push"',
+        text.slice(text.indexOf("[[models]]")),
+      ].join("\n"),
+    );
+    const dto = (await (await member.get(url)).json()) as CommandPolicyDto;
+    expect(dto.enabled).toBe(true);
+    expect(dto.rules).toEqual([{ name: "rule 1", pattern: "\\bcurl\\b", enabled: true }]);
+    expect(dto.unread).toEqual({ enabled: 'enabled = "ture"', noPattern: ["no-push"] });
+
+    const put = await owner.put(url, { enabled: true, rules: dto.rules });
+    expect(((await put.json()) as CommandPolicyDto).unread).toBeUndefined();
+    expect((await storedBlock())?.enabled).toBe(true);
   });
 
   it("rules are editable data: edit, disable, delete and add all round-trip", async () => {
