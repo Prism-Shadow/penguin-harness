@@ -152,7 +152,7 @@ export function PageSlot({
   const focused = shown && layout.focus === id;
   const slotRef = useRef<HTMLDivElement>(null);
   // Still drawn, but left: the page that was pressed is on its way.
-  const left = usePageLeft(id) && shown;
+  const left = usePageLeft(page) && shown;
   useLayoutEffect(() => {
     const holder = document.activeElement;
     if (left && holder instanceof HTMLElement && slotRef.current?.contains(holder)) holder.blur();
