@@ -17,7 +17,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cliCommandKeyFault, contributedCommands } from "@prismshadow/penguin-core/cli";
 import { builtinCommands } from "../src/cli-commands.js";
 import type { BuiltinCommand } from "../src/cli-commands.js";
-import { companyCommands } from "@prismshadow/penguin-server/cli";
 import { shippedCliModules } from "../src/cli-modules.js";
 import { cli } from "../src/index.js";
 
@@ -112,11 +111,9 @@ describe("help lists the collected commands", () => {
       const { modules } = await entry.load();
       shipped.push(...(await contributedCommands(modules, "ShippedCommandsModule.commands")));
     }
-    // Help lists the CLI's own commands first, then the commands the server contributes
-    // through the company module (`org` among them), then the shipped CLI modules' (`browser`).
+    // Help lists the CLI's own commands first, then the shipped CLI modules' (`org`, `browser`).
     const topLevel = [
       ...commands.filter((c) => !c.key.includes(".")),
-      ...(await companyCommands()).filter((c) => !c.key.includes(".")),
       ...shipped.filter((c) => !c.key.includes(".")),
     ];
     for (const language of ["en", "zh"] as const) {

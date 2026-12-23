@@ -10,6 +10,7 @@
  * - `console-input`: `terminalInput` — the input an interactive read takes.
  * - `cut-text`, `table`: `cutText`, `renderTable`, `displayWidth`, `cutToWidth` — text laid out
  *   for a terminal.
+ * - `terminal-color`: `dim`, `supportsColor` — the CLI's palette, plain where colour does not belong.
  * - `messages`: the host message groups the code above words its errors with, and
  *   `CliHostMessages`, the part of the host's bundle a command module may count on.
  * - `server-lock`, `stored-sign-in`: the readers of the two files on a data root the
@@ -23,3 +24,4 @@ export type * from "./messages.js";
 export * from "./server-lock.js";
 export * from "./stored-sign-in.js";
 export * from "./table.js";
+export * from "./terminal-color.js";

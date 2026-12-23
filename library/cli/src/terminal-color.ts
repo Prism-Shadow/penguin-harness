@@ -1,6 +1,6 @@
 /**
- * Terminal color for the server-backed commands' shared helpers (server-session, org):
- * the same palette the CLI's renderer uses, decided once per process from stdout.
+ * Terminal color for command code: the same palette the CLI's renderer uses, decided once per
+ * process from stdout.
  */
 
 export interface Palette {

@@ -1,8 +1,7 @@
 /**
- * The one session-API helper the server-backed commands need (`org` resolves a session's
- * agent through it): a single request, no session-module state. The CLI's session module
- * keeps its richer task-side helpers in the CLI package and re-exports this one, so its
- * callers do not change.
+ * The one session-API helper of the session commands kept here: a single request, no
+ * session-module state. The CLI's session module keeps its richer task-side helpers in the CLI
+ * package and re-exports this one, so its callers do not change.
  */
 import type { SessionInfo, SessionResponse } from "../session.js";
 import type { ServerClient } from "@prismshadow/penguin-library-cli/client";

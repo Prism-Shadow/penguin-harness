@@ -18,7 +18,6 @@ import { buildInfo } from "@prismshadow/penguin-core/runtime-env";
 import type { CliCommandProgram } from "@prismshadow/penguin-core/cli";
 import { builtinCommands } from "./cli-commands.js";
 import { withShippedCommands, type ProgramCommand } from "./cli-modules.js";
-import { companyCommands } from "@prismshadow/penguin-server/cli";
 import { getMessages, resolveLanguage } from "./messages/index.js";
 import { dispatchPluginCommand, serverPluginCommands } from "./plugin-cli-commands.js";
 import { reportCommanderError } from "./usage-error.js";
@@ -74,12 +73,12 @@ export async function cli(argv: string[]): Promise<number> {
     });
   };
 
-  // The CLI's own commands and the server package's. An invocation that names one needs only
-  // what sits under its first word: no later command can take that word (cli-modules.ts), so
-  // the shipped modules are not even loaded. Everything is put on the program for the rest:
-  // help, no word at all, and a word the CLI does not know.
+  // An invocation that names one of the CLI's own commands needs only what sits under its first
+  // word: no later command can take that word (cli-modules.ts), so the shipped modules are not
+  // even loaded. Everything is put on the program for the rest: help, no word at all, and a word
+  // that is not the CLI's own.
   const first = argv[0];
-  const own = [...(await builtinCommands()), ...(await companyCommands())];
+  const own = await builtinCommands();
   const named = own.filter((command) => command.key.split(".")[0] === first);
   if (named.length > 0) {
     named.forEach(register);

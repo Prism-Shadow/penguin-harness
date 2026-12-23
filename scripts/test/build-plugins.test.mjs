@@ -1,6 +1,7 @@
 /**
  * Which plugin packages the build ships in the builtin prefix:
- * - every package with a code entry, and none without one (content only);
+ * - every package with a code entry, and none without one (content only, or with a CLI module,
+ *   which is compiled into the CLI);
  * - entry points declared with exports as well as main.
  */
 import assert from "node:assert/strict";
@@ -29,6 +30,11 @@ it("ships code plugins declared with main or exports", async () => {
     name: "@penguinharness/computer-use",
     version: "1.0.0",
     exports: { ".": { import: "./dist/index.js" } },
+  });
+  plugin("content-with-cli", {
+    name: "@penguinharness/content-with-cli",
+    version: "1.0.0",
+    exports: { "./cli": "./src/cli/index.ts", "./package.json": "./package.json" },
   });
   plugin("private-native", {
     name: "@penguinharness/private-native",

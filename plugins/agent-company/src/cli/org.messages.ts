@@ -1,11 +1,13 @@
 /**
- * The messages of the org command, its CLI contribution's own group: the host's table
- * spreads this file in. Field names and shapes are unchanged.
+ * The messages of `penguin org`, its CLI module's own group: the module hands both languages to
+ * the CLI (index.ts), which adds the invocation's to the bundle the command receives. The host's
+ * table does not carry them.
  */
 
 import type { CliHostMessages } from "@prismshadow/penguin-library-cli/messages";
 import type { ScheduleText, SessionRuntimeText } from "@prismshadow/penguin-library-session/cli";
-import type { OrgChannelNoticeKind } from "../types.js";
+import type { OrgChannelNoticeKind } from "@prismshadow/penguin-library-organization/types";
+
 export interface OrgText {
   /** `penguin org`: company mode — a thin client over the organization API (the organization's files stay the single source of truth; every DTO is a projection). */
   org: {
@@ -298,14 +300,15 @@ export interface OrgText {
 }
 
 /**
- * The bundle the org command reads: the CLI host's guaranteed vocabulary, the org group, the
- * session-runtime group's `modelRefIncomplete` (the `--agent-id` / `--new-agent` validation
- * word it shares with the session commands), the schedule group (the calendar commands render
- * event state with its words and the ticket board shows its column header), and the slices of
- * the host's own groups it mentions — the option help of the shared `--project-id` /
- * `--workspace` / `--model-id` / `--provider`, the error wrapper, the employee and desk
- * tables' columns, and the finance table's token-cost column. A host whose table carries
- * these satisfies it.
+ * The bundle the org command reads: the CLI host's guaranteed vocabulary, the org group, and the
+ * words it shares with the CLI's other commands, which stay the host's so that they cannot drift
+ * apart — the session-runtime group's `modelRefIncomplete` (the `--agent-id` / `--new-agent`
+ * validation word), the schedule group (the calendar commands render event state with its words
+ * and the ticket board shows its column header), the option help of the shared `--project-id` /
+ * `--workspace` / `--model-id` / `--provider`, the error wrapper, the employee and desk tables'
+ * columns, and the finance table's token-cost column. The CLI compiles this module in, and its
+ * org-commands.test.ts types this bundle from the CLI's own table, so a word missing there fails
+ * the typecheck.
  */
 export type OrgMessages = CliHostMessages &
   SessionRuntimeText &

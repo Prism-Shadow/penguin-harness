@@ -1,10 +1,9 @@
 /**
  * The server package's CLI module: the five resource commands (agent/project/schedule/cost/config)
- * as @Component contributions to the CLI's `CliCommandsModule.commands` slot, the org command
- * as a contribution to this package's own `CompanyCommandsModule.commands` slot
- * (`companyCommands()`), and the server-backed command code they share (approval parsing,
- * agent listing, `--root` resolution, language persistence). `penguin browser` is not here: it is
- * the browser-automation plugin's CLI module, which the CLI's build compiles in. The connection client,
+ * as @Component contributions to the CLI's `CliCommandsModule.commands` slot, and the server-backed
+ * command code they share (approval parsing, agent listing, `--root` resolution, language
+ * persistence). `penguin browser` and `penguin org` are not here: they are the browser-automation
+ * and agent-company plugins' CLI modules, which the CLI's build compiles in. The connection client,
  * stored sign-in, terminal input and table renderer live in the CLI face
  * (`@prismshadow/penguin-library-cli`) and are re-exported here.
  *
@@ -12,56 +11,8 @@
  * manifest) and imports the shared code back through this subpath; type-only DTO shapes the
  * CLI commands mention re-export here as well, so the CLI names only this subpath.
  */
-import type { IfaceTable, ManifestTable } from "@prismshadow/penguin-core/kernel";
-import {
-  bootCompanyCommands as bootCompanyCommandsWithTable,
-  type CompanyCommand,
-} from "@prismshadow/penguin-library-organization/cli";
-
 export * from "./i18n.js";
 export * from "@prismshadow/penguin-library-session/cli";
-export {
-  CompanyCommands,
-  CompanyCommandsModule,
-  OrgCommand,
-  companyCommands,
-  registerOrgCommand,
-  type CompanyCommand,
-  type CompanyCommandsSlots,
-} from "@prismshadow/penguin-library-organization/cli";
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isCompanyIfacesTable(value: unknown): value is IfaceTable & { modules: ManifestTable } {
-  return (
-    isRecord(value) &&
-    isRecord(value.ifaces) &&
-    isRecord(value.types) &&
-    isRecord(value.modules) &&
-    Object.values(value.modules).every((entry) => isRecord(entry))
-  );
-}
-
-/**
- * Boots `CompanyCommandsModule` against this package's generated interface table, which is loaded
- * for it. For the tests, and kept as a public export: the CLI asks {@link companyCommands}, which
- * answers with the same commands without either.
- */
-export async function bootCompanyCommands(): Promise<readonly CompanyCommand[]> {
-  const { default: serverIfaces } = await import("../ifaces.json", { with: { type: "json" } });
-  const table: {
-    readonly ifaces: typeof serverIfaces.ifaces;
-    readonly types: typeof serverIfaces.types;
-    readonly modules: typeof serverIfaces.modules;
-  } = serverIfaces;
-  if (!isCompanyIfacesTable(table)) {
-    throw new Error("Server ifaces.json is missing required ifaces, types, or modules tables");
-  }
-  return bootCompanyCommandsWithTable(table);
-}
-
 export * from "@prismshadow/penguin-library-agent/cli";
 export * from "@prismshadow/penguin-library-auth/cli";
 export * from "@prismshadow/penguin-library-cli/console-input";
@@ -111,29 +62,6 @@ export type {
   MessagesResponse,
   ModelRefDto,
   ModelsResponse,
-  OrgCalendarItem,
-  OrgCalendarResponse,
-  OrgCalendarWriteResponse,
-  OrgChannelDetail,
-  OrgChannelItem,
-  OrgChannelMessage,
-  OrgChannelMessagesResponse,
-  OrgChannelNoticeKind,
-  OrgChannelsResponse,
-  OrgChartResponse,
-  OrgDeskResponse,
-  OrgEmployeeItem,
-  OrgFinanceResponse,
-  OrgHandbookFileResponse,
-  OrgHandbookFilesResponse,
-  OrgTicketDetail,
-  OrgTicketItem,
-  OrgTicketPriority,
-  OrgTicketStartResponse,
-  OrgTicketStatus,
-  OrgTicketsResponse,
-  OrganizationDetail,
-  OrganizationsResponse,
   PluginCliCommandInfo,
   PluginCliCommandInputFile,
   PluginCliCommandOutputFile,

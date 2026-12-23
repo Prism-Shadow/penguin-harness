@@ -54,7 +54,7 @@ export interface ShippedCliModule {
 
 /**
  * The CLI modules this build ships: the shipped plugins' `./cli` exports (generated, in
- * package-name order) — `penguin browser` among them, from browser-automation.
+ * package-name order) — `penguin org` from agent-company is the first of them.
  */
 export function shippedCliModules(): readonly ShippedCliModule[] {
   return [...generated];
@@ -162,11 +162,11 @@ function sharedGroups(module: CliModule, host: Messages): string[] {
 }
 
 /**
- * The commands for the program, in order: `own` (the CLI's and the server package's), then each
- * shipped module's. The caller registers each command before asking for the next, so every
- * shipped command is checked against the program as it then stands — names and aliases of
- * everything registered before it. Each shipped code half is wrapped: its register receives the
- * module's messages beside the host's, and a throw from it takes its node off the program.
+ * The commands for the program, in order: `own` (the CLI's), then each shipped module's. The
+ * caller registers each command before asking for the next, so every shipped command is checked
+ * against the program as it then stands — names and aliases of everything registered before it.
+ * Each shipped code half is wrapped: its register receives the module's messages beside the
+ * host's, and a throw from it takes its node off the program.
  */
 export async function* withShippedCommands(
   own: readonly ProgramCommand[],
