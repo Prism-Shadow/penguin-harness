@@ -1424,6 +1424,7 @@ export const zh = {
     /** Group headings in the result list. */
     headings: {
       underWay: "进行中",
+      underWayElsewhere: "其他项目正在进行",
       /** A group's heading when it lists only the first of what there is. */
       ofMany: (heading: string, n: number) => `${heading}（共 ${n} 个）`,
       recentQueries: "最近搜索",

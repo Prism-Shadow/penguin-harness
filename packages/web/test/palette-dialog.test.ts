@@ -90,6 +90,7 @@ const COMMANDS = items("commands", [
 const UNDER_WAY: PaletteSource = {
   ...source("under-way", 5, [], "conversations"),
   recentOnly: true,
+  laterHeading: () => "under-way elsewhere",
 };
 const SOURCES = [
   UNDER_WAY,
@@ -514,6 +515,23 @@ describe("the palette panel", () => {
       expect(named()).toBe("under-way");
       await answer("under-way", { items: titles.map((t) => busy(t, "runs")), total: 0, of: 8 });
       expect(named()).toBe(S.commandPalette.headings.ofMany("under-way", 8));
+    });
+
+    it("lists those that come late below the lit row's group, which keeps its place", async () => {
+      told.set("under-way", { items: [busy("One", "runs")], total: 0 });
+      await open();
+      const row = () => option("conversations:Redesign the palette")!.style.top;
+      const top = row();
+      await answer("under-way", { items: [busy("Asks", "asks"), busy("One", "runs")], total: 0 });
+      expect(highlighted()).toBe("conversations:Redesign the palette");
+      expect(row()).toBe(top);
+      expect(headings().slice(0, 3)).toEqual(["under-way", "conversations", "under-way elsewhere"]);
+      expect(rows().slice(0, 4)).toEqual([
+        "conversations:One",
+        "conversations:Redesign the palette",
+        "conversations:Fix the dock",
+        "conversations:Asks",
+      ]);
     });
 
     it("says the state in its short form where the panel is narrow", async () => {

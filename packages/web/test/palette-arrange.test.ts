@@ -191,4 +191,45 @@ describe("arrangeSections with rows that stand on the page", () => {
       ),
     ).toEqual(["agents: General", "conversations: One", "commands: Settings"]);
   });
+
+  it("lists what a whole group gets late below the lit row, under its own heading, once each time", () => {
+    const groups = (...titles: string[]): SourceRows[] => [
+      {
+        id: "active",
+        heading: "active",
+        later: "active elsewhere",
+        whole: true,
+        items: titles.map((t) => item(t)),
+      },
+      conversations(item("One"), item("Two")),
+    ];
+    const at = (section: string, title: string): StandingRow => ({ section, id: item(title).id });
+    const lit = [at("active", "Runs"), at("conversations", "One")];
+    expect(drawn(groups("Asks", "Runs"), "", 5, lit)).toEqual([
+      "active: Runs",
+      "conversations: One, Two",
+      "active elsewhere: Asks",
+    ]);
+    // The highlight goes on into the late group, and yet another one comes.
+    const further = [...lit, at("conversations", "Two"), at("active-later", "Asks")];
+    expect(drawn(groups("Asks", "Runs", "New"), "", 5, further)).toEqual([
+      "active: Runs",
+      "conversations: One, Two",
+      "active elsewhere: Asks, New",
+    ]);
+    // Or past it.
+    const past = arrangeSections([...groups("Asks", "Runs", "New"), agents(item("General"))], "", {
+      perSource: 5,
+      others: "others",
+      standing: [...further, at("agents", "General")],
+    });
+    expect(past.map((s) => s.heading)).toEqual([
+      "active",
+      "conversations",
+      "active elsewhere",
+      "agents",
+      "active elsewhere",
+    ]);
+    expect(new Set(past.map((s) => s.id)).size).toBe(past.length);
+  });
 });

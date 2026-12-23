@@ -121,6 +121,11 @@ export interface PaletteSource {
   /** It has something to say only while nothing is typed: a few rows, all of them listed. */
   recentOnly?: boolean;
   /**
+   * The heading over rows that come once its group stands above the lit row, which keeps its
+   * place: they are listed below that one's group.
+   */
+  laterHeading?: () => string;
+  /**
    * While nothing is typed the highlight starts on this source's first item, wherever in the list
    * that stands, and on no other row before the source has answered.
    */

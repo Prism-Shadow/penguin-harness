@@ -754,7 +754,14 @@ const PaletteResults = memo(function PaletteResults({
         const { items, of = 0 } = answers.get(s.id)!;
         const heading =
           of > items.length ? S.commandPalette.headings.ofMany(s.heading(), of) : s.heading();
-        return { id: s.id, heading, items, whole: s.recentOnly === true };
+        const later = s.laterHeading?.();
+        return {
+          id: s.id,
+          heading,
+          items,
+          whole: s.recentOnly === true,
+          ...(later !== undefined ? { later } : {}),
+        };
       }),
       perSource,
     ),
@@ -849,8 +856,7 @@ const PaletteResults = memo(function PaletteResults({
       text: recent ? S.commandPalette.latestListed(listed) : S.commandPalette.firstListed(listed),
     });
   const starting = recent ? active.find((s) => s.starts === true) : undefined;
-  // The text size is a style of the root itself (penguin-ui/boot): to read it asks for no style pass.
-  const rowRem = rowHeight(finger, parseFloat(document.documentElement.style.fontSize) || 16);
+  const rowRem = rowHeight(finger, pixelsPerRem());
   const startId = starting && answers.get(starting.id)!.items[0]?.id;
   const view = layOut(key, text, entries, startId, rowRem);
 
@@ -1006,19 +1012,19 @@ function useWindowAtLeast(px: number): boolean {
     },
     [query],
   );
+  return useSyncExternalStore(subscribe, () => window.matchMedia?.(query).matches ?? true);
 }
+
+/** The text size, a style of the root itself (penguin-ui/boot): to read it asks for no style pass. */
+const pixelsPerRem = (): number => parseFloat(document.documentElement.style.fontSize) || 16;
 
 /** Where the search looks, as the host draws it. */
 function PlaceSlot() {
   return useContext(PanelNowContext).picker;
 }
 
-  return useSyncExternalStore(subscribe, () => window.matchMedia?.(query).matches ?? true);
 /** The filter tabs, and the keys that act on them and on the lit row. */
 function PaletteFoot({
-/** The text size, a style of the root itself (penguin-ui/boot): to read it asks for no style pass. */
-const pixelsPerRem = (): number => parseFloat(document.documentElement.style.fontSize) || 16;
-
   tabs,
   wide,
   waits,

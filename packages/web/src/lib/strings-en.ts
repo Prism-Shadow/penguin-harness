@@ -1293,6 +1293,7 @@ export const en: Strings = {
     tabsLabel: "Filter results",
     headings: {
       underWay: "Active",
+      underWayElsewhere: "Active in other Projects",
       ofMany: (heading: string, n: number) => `${heading} (${n} in all)`,
       recentQueries: "Recent searches",
       conversations: "Conversations",

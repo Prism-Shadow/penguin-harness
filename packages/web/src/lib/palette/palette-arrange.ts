@@ -19,6 +19,8 @@ export interface SourceRows {
   items: readonly PaletteItem[];
   /** All its rows are listed, however few a group may have. */
   whole?: boolean;
+  /** The heading over those of a `whole` source that come once its group stands above the lit row. */
+  later?: string;
 }
 
 /** The rows of a source that are listed, at most `perSource` of them. */
@@ -42,6 +44,9 @@ interface Ranked {
   item: PaletteItem;
   rank: number;
 }
+
+/** Marks the group of what a section gets once it stands above the lit row. */
+const LATER = "-later";
 
 const itemsOf = (rows: readonly Ranked[]): PaletteItem[] => rows.map((r) => r.item);
 
@@ -80,9 +85,12 @@ function belowThem(
   for (const { section: id, id: row } of standing) {
     const item = found.get(row);
     if (item === undefined) continue;
-    const source = sources.find((s) => s.id === id);
-    if (kept.at(-1)?.id !== id)
-      kept.push({ id, source: source?.id ?? null, heading: source?.heading ?? others, items: [] });
+    if (kept.at(-1)?.id !== id) {
+      const own = sources.find((s) => s.id === id);
+      const late = sources.find((s) => id.startsWith(`${s.id}${LATER}`));
+      const heading = own?.heading ?? late?.later ?? late?.heading ?? others;
+      kept.push({ id, source: (own ?? late)?.id ?? null, heading, items: [] });
+    }
     kept.at(-1)!.items.push(item);
   }
   // Only the section of the lit row has room below that row; one before it has none left.
@@ -97,13 +105,20 @@ function belowThem(
         ? rest.length
         : Math.max(0, perSource - above.items.length);
     if (above !== undefined && above === open) open.items.push(...rest.slice(0, room));
-    else if (above !== undefined || section.source === null) left.push(...rest.slice(0, room));
+    else if (above !== undefined && section.whole === true && rest.length > 0) {
+      let id = section.id + LATER;
+      if (open?.id.startsWith(id)) open.items.push(...rest);
+      else {
+        while (kept.some((s) => s.id === id)) id += LATER;
+        after.push({ ...section, id, heading: section.later ?? section.heading, items: rest });
+      }
+    } else if (above !== undefined || section.source === null) left.push(...rest.slice(0, room));
     else if (rest.length > 0) after.push({ ...section, items: rest });
   }
   // With nothing typed the list is a few of everything: a few more of one are not missed.
   if (left.length > 0 && queryTokens(text).length > 0)
     after.push({
-      id: kept.some((s) => s.id === "others") ? "others-later" : "others",
+      id: kept.some((s) => s.id === "others") ? `others${LATER}` : "others",
       source: null,
       heading: others,
       items: left,
