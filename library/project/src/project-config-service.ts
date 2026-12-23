@@ -2646,6 +2646,18 @@ export class ProjectConfigService implements ProjectConfigStore {
     return providerTableOf(await this.readRaw(projectId))[provider]?.api_key;
   }
 
+  /** One row's own key — its override of the group's — or undefined; never sent over HTTP. */
+  async getModelApiKey(
+    projectId: string,
+    provider: string,
+    modelId: string,
+  ): Promise<string | undefined> {
+    const raw = await this.readRaw(projectId);
+    const entry = asArray(raw.models).find((m) => entryMatches(m, provider, modelId));
+    const apiKey = entry === undefined ? undefined : optStr(entry.api_key);
+    return apiKey?.trim() ? apiKey : undefined;
+  }
+
   /**
    * Whether one row is called with its group's key: it has none of its own, and the group's
    * reaches it (core's groupKeyReaches). A row the file does not hold follows its group.
@@ -2686,6 +2698,10 @@ export class ProjectConfigService implements ProjectConfigStore {
       ...(apiKey !== undefined ? { apiKey } : {}),
       ...(baseUrl !== undefined ? { baseUrl } : {}),
     };
+  }
+
+  async getGroupBalanceKey(projectId: string, provider: string): Promise<string | undefined> {
+    return (await this.getGroupBalanceConnection(projectId, provider)).apiKey;
   }
 
   /**
