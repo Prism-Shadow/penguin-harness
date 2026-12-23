@@ -52,10 +52,13 @@ FloatingBall
 | `defaultValue`  | `FloatingBallValue`                  | `{ side: "right", y: 0.75, tucked: false }` |
 | `onValueChange` | `(value: FloatingBallValue) => void` | -                                         |
 | `hideBelow`     | `number`                             | -                                         |
+| `showLabel`     | `string`                             | `"Show"`                                  |
 
 `FloatingBallValue` is `{ side: "left" | "right"; y: number; tucked: boolean }`, with `y` from 0 (top) to 1 (bottom). Save the value from `onValueChange` to keep the ball where the user left it.
 
 `hideBelow` is a width in pixels. While the area is narrower than that, neither the ball nor its handle renders. Use it in a pane where a floating control would sit on the text.
+
+`showLabel` names the edge handle of a tucked ball. Say what it brings back, such as "Show launcher": a page can have more than one ball.
 
 ### FloatingBallTrigger
 

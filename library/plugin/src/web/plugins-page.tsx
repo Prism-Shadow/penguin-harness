@@ -2001,11 +2001,15 @@ export function PluginsPage() {
           />
         )}
 
-        {/* Where the bar's top edge rests: once it scrolls out, the bar below is stuck. */}
-        <div ref={barSentinel} aria-hidden className="-mb-6 h-px" />
+        {/* Where the bar's top edge rests: once it scrolls out, the bar below is stuck. On a phone,
+            where the bar scrolls away with the page, it stays in view instead. */}
+        <div ref={barSentinel} aria-hidden className="-mb-6 h-px max-sm:sticky max-sm:top-0" />
         <div
           data-testid="plugins-filter-bar"
+          // Over a wallpaper: clear at rest; stuck, it paints the page colour and the image again.
+          data-sticky-head=""
           data-stuck={barStuck ? "" : undefined}
+          data-wallpaper-surface={barStuck ? undefined : "canvas"}
           className={cn(
             // A phone keeps the bar in the flow: stuck, its three lines would take a sixth of the screen.
             "z-sticky -mx-1 -mt-2 flex flex-col gap-3 border-b border-transparent bg-background px-1 pt-2 sm:sticky sm:top-0",

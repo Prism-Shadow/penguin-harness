@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
-import type { ModelRefDto } from "@prismshadow/penguin-server/api";
+import type { ModelRefDto, TracePosition } from "@prismshadow/penguin-server/api";
 import {
+  ApiError,
   S,
   api,
   bucketCostUsd,
@@ -102,17 +103,20 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
   const onFork = useCallback(
     async (target: ForkTarget): Promise<void> => {
       if (!selected) return;
+      const { sessionId } = selected;
+      const { assistantText, atMs } = target;
+      // One history read finds where the reply is in the Trace.
+      const locate = () =>
+        findForkPosition(
+          sessionId,
+          (item) => item.assistantText === assistantText && item.atMs === atMs,
+        );
+      const fork = (position: TracePosition) =>
+        api.forkSession(sessionId, { position, ...(atMs !== undefined ? { atMs } : {}) });
       try {
-        let position = target.position;
-        // Live SSE messages do not carry disk coordinates. Once the Task is idle, one history
-        // read resolves the just-finished footer onto the immutable Trace position; the fork
-        // request itself always sends that position, never display text or a timestamp.
-        if (position === undefined) {
-          position = await findForkPosition(
-            selected.sessionId,
-            (item) => item.assistantText === target.assistantText && item.atMs === target.atMs,
-          );
-        }
+        // Live SSE messages do not carry disk coordinates, so a just-finished footer is looked
+        // up once the Task is idle.
+        const position = target.position ?? (await locate());
         if (position === undefined) {
           // No fork position for the reply: the record the fork is cut at was not found.
           toastFailure(
@@ -123,7 +127,15 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
           );
           return;
         }
-        const created = await api.forkSession(selected.sessionId, { position });
+        const created = await fork(position).catch(async (e: unknown) => {
+          // A record saved late can have moved the reply since this page read it.
+          const moved =
+            e instanceof ApiError && e.code === "invalid_fork_position"
+              ? await locate()
+              : undefined;
+          if (moved === undefined) throw e;
+          return fork(moved);
+        });
         addSession(created.session);
         navigate(`/chat/${created.session.sessionId}`);
       } catch (e) {

@@ -75,6 +75,7 @@ import {
 import { driftOf, lineAgain, readingLine, saveLine, type ReadingLine } from "./reading-line";
 import { useFarText } from "./use-far-text";
 import { useOwnSend } from "./own-send";
+import { movedSince, readingPlace, type ReadingPlace } from "./reading-place";
 import type { Place, StreamFollow } from "./stream-follow";
 import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
@@ -125,6 +126,7 @@ const VirtualScrollContext = createContext<{
   hasPendingAnchorRestore: () => boolean;
   restoreEpoch: number;
   preparePrependAnchor: () => void;
+  evenOutRef: RefObject<(() => void) | null>;
 } | null>(null);
 
 /** Upper bound (≤ 1 s) before an unresolved scroll-anchor restore gives up and falls back to bottom follow. */
@@ -617,6 +619,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
         hasPendingAnchorRestore={virtualCtx.hasPendingAnchorRestore}
         restoreEpoch={virtualCtx.restoreEpoch}
         preparePrependAnchor={virtualCtx.preparePrependAnchor}
+        evenOutRef={virtualCtx.evenOutRef}
       />
     );
   }
@@ -648,6 +651,8 @@ export interface OlderHistoryControls {
    * on: only then does reaching the beginning say so. Absent = true (every window counts).
    */
   beyondTail?: boolean;
+  /** Changes when the transcript was read again and took its own place: the reader stays put. */
+  rereads?: number;
   /**
    * Older history no longer loads by itself (the page holds as much as it loads unasked, see
    * HISTORY_AUTO_LOAD_BYTES): scrolling to the top loads nothing, and the row offers Load
@@ -885,6 +890,8 @@ export const MessageStream = memo(function MessageStream({
     if (!el || followRef.current?.snaps) return;
     pendingSliceAnchorRef.current = captureAnchorBlock(el);
   }, []);
+  /** Set by the rows: makes up for the part of a pixel that a scroll position can't have. */
+  const evenOutRef = useRef<(() => void) | null>(null);
   const initialAnchorKey =
     !anchorMissingInLoadedItems && pendingRestoreAnchorRef.current !== null
       ? pendingRestoreAnchorRef.current.anchorBlockKey
@@ -901,6 +908,7 @@ export const MessageStream = memo(function MessageStream({
       hasPendingAnchorRestore,
       restoreEpoch,
       preparePrependAnchor,
+      evenOutRef,
     }),
     [
       revealed,
@@ -996,6 +1004,11 @@ export const MessageStream = memo(function MessageStream({
   const olderRef = useRef(older);
   olderRef.current = older;
   const lastPrependedRef = useRef(older?.prependedCount ?? 0);
+  // Read before the commit that puts the transcript read again on screen: the old one still is.
+  const lastRereadsRef = useRef(older?.rereads);
+  const readingPlaceRef = useRef<ReadingPlace | null>(null);
+  if (older?.rereads !== lastRereadsRef.current && scrollRef.current !== null)
+    readingPlaceRef.current = readingPlace(scrollRef.current);
   const lastHeightRef = useRef(0);
   /**
    * Where the oldest loaded prompt sat in the viewport at the last scroll or commit: what
@@ -1390,6 +1403,16 @@ export const MessageStream = memo(function MessageStream({
   useLayoutEffect(() => {
     const el = scrollRef.current;
     const prepended = older?.prependedCount ?? 0;
+    const place = readingPlaceRef.current;
+    readingPlaceRef.current = null;
+    lastRereadsRef.current = older?.rereads;
+    if (el && place !== null && !follow.snaps && !returningRef.current) {
+      el.scrollTop += movedSince(el, place);
+      evenOutRef.current?.();
+      lastTopRef.current = el.scrollTop;
+      follow.placed(el);
+      lastPrependedRef.current = prepended;
+    }
     const didPrepend = prepended > lastPrependedRef.current;
     if (el && didPrepend && !follow.snaps && !returningRef.current) {
       const a = anchorRef.current;
@@ -1423,7 +1446,7 @@ export const MessageStream = memo(function MessageStream({
     scheduleFollowSync();
     // syncJump is recreated per render; the effect intentionally keys on stream growth only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version, follow, older?.prependedCount]);
+  }, [version, follow, older?.prependedCount, older?.rereads]);
 
   // Register ResizeObserver in useLayoutEffect so it observes before Frame 1 layout/paint on
   // initial mount and <Activity> reveal, snapping scrollTop to the latest reply pre-paint.

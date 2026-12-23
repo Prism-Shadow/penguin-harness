@@ -236,7 +236,7 @@ Kit 自己的 Token 就是默认主题。宿主可以在它上面加载主题包
 - **本文引用的像素尺寸都是默认 0.25rem 单位下的值。** 在主题包下，把它们读作单位的倍数。
 
 ## 长内容
-<!-- en: "Long content" sha256:73c38c96dc4b -->
+<!-- en: "Long content" sha256:736deeddb133 -->
 
 每个部件都能容纳中英文、无法断行的路径和邮箱、单字母名称和超大数字，且不会撑宽页面（`/stress` 页面会检查这一点）。为此与 shadcn/ui 外观不同的地方，只改 class；部件名称、props 和默认值仍沿用 shadcn。
 
@@ -247,7 +247,7 @@ Kit 自己的 Token 就是默认主题。宿主可以在它上面加载主题包
 - **弹出项会换行。** 下拉菜单、右键菜单、菜单栏、select、combobox 和 command 的条目，在标签放不进弹出层时换行；快捷键和勾选标记保留各自的空间。条目使用 `overflow-wrap: anywhere`（`wrap-anywhere`），而不是 `break-word`：标签是一个匿名 flex 项，在 `break-word` 下它的 min-content 仍是一整段不可断开的路径（`a/b/c.tsx` 没有断行机会），会超出弹出层。在有固定最大宽度的弹出层里，更小的 min-content 并无害处，文本仍会优先在空格和连字符处断开。放得下的菜单仍按其最宽条目定宽。
 - **单行标签以省略号结尾并带 title**（原则 5，api-spec 7.2）：ItemTitle（ItemDescription 则在两行之后）、Badge、ComboboxChip、SidebarGroupLabel、SidebarMenuBadge、面包屑的各级，以及 select 触发器中的值。
 - **徽标不会收缩**（`shrink-0`，最宽到 `max-w-full`，再往后用省略号），所以在同一行里，长徽标旁边的 `flex-1 truncate` 标签需要一个下限：`min-w-16 flex-1 truncate`，否则标签会被挤到什么都不剩。给徽标设百分比上限做不到这一点：在按内容收缩的父元素（ItemActions、按钮）里，连短徽标也会被截断。空的 Badge 仍会渲染，和 shadcn/ui 一样：状态圆点 `<Badge className="size-2 rounded-full p-0" />` 没有文本。徽标文本可能缺失的地方，只在有文本时才渲染 Badge。如果 kit 再次隐藏空徽标，`test/badge.test.tsx` 会失败。
-- **角落操作有自己的空间。** AlertAction 在 alert 标题旁占一列，最多占 alert 的一半，而不是像 shadcn 那样绝对定位在角落；当 alert 窄于 28rem 时，它移到描述下方单独一行。CardAction 最多占卡片头部的一半；对话框或 Sheet 的头部会为关闭按钮留出位置。
+- **角落操作有自己的空间。** AlertAction 在 alert 标题旁占一列，最多占 alert 的一半，而不是像 shadcn 那样绝对定位在角落；当 alert 窄于 28rem 时，它移到描述下方单独一行，但末尾的图标按钮（关闭按钮）留在角落。CardAction 最多占卡片头部的一半；对话框或 Sheet 的头部会为关闭按钮留出位置。
 - **对话框内容是 flex 列。** DialogContent 和 AlertDialogContent 是带 `gap-4` 的 `flex flex-col`，而 shadcn 的是 grid：滚动提示的负外边距（`scroll-hint-b`）需要 flex 容器。子元素仍会拉伸到满宽，默认布局看起来一样；不能沿用的是写在 content 本身上的 grid class（`grid-cols-2`，子元素上的 `col-span-2`），所以网格布局要把子元素包在 `<div className="grid grid-cols-2 gap-4">` 里。
 - **浮层滚动，而不是裁切。** SheetContent、DialogContent 和 AlertDialogContent 在内容高于视口时滚动（对话框距每条边留 1rem），因此底栏始终可达。字段多于大约四个、或有会变长的内容的对话框，把内容放进 `DialogBody`，它是固定的头部和底栏之间唯一的滚动容器（shadcn/ui 没有这个部件，它的写法是 `-mx-4 max-h-[50vh] overflow-y-auto px-4`）；有了 DialogBody，内容区不再整块滚动。没有 DialogBody、却仍然高过视口的对话框，头部、底栏和关闭按钮也留在屏幕上：它们以不透明的表面贴住顶部和底部，其余内容在中间滚动。Sheet 和 Drawer 有同样的部件（`SheetBody`、`DrawerBody`），FloatingPanelBody 也以同样的方式渐隐。Drawer 的主体与头部、底栏各隔 16px，和对话框内容一样。打开期间高度会变的对话框（标签页或分段控件的各面板高度不同）用顶边定位（`placement="top"`，视口往下 12%），这样标签栏不会在指针下移动。DialogBody 溢出时可以用键盘到达：`tabIndex={0}`、以对话框标题命名的 `role="region"`、内嵌的焦点轮廓，以及在还能滚动的那一侧边缘 32px 的遮罩渐隐（`scroll-fade-y [--scroll-fade-size:--spacing(8)]`；这个区域既不做动画也不投阴影，所以遮罩是安全的，被边缘截断的那一行会淡出，而不是被硬边切开）（Safari 从不会自行聚焦滚动容器，Base UI 的焦点陷阱也会跳过它）。每个可滚动的弹出层（上述三者、菜单与子菜单、command 列表、combobox 列表）在下方还有内容时，会在底边显示提示：滚动视口最后 6 个间距单位的内容渐隐到容器自己的表面色里（`scroll-hint-b`；表面色不是 `popover` 时用 `--scroll-hint-surface` 指明）。它只是一段渐隐：没有阴影带，也没有发丝线，所以下面没有内容的地方看不见它，它也绝不会像一根横条或一条禁用的底栏。它横跨滚动容器的整个宽度，下端与容器底边齐平，并被容器的圆角裁切，不管容器有多少内边距：提示会用表面色盖住自己下方和两侧的内边距，所以渐隐下面不会再冒出一行。静止时无论隐藏的内容多少，提示都是满强度，并在滚动的最后 3rem 内渐隐。select 列表则改用箭头滚动（Base UI 的滚动按钮）。带底栏的对话框或警告对话框从不在内容层画这道提示（滚到底时它会盖在底栏的按钮上）；真正滚动时，改由底栏在自己的分隔线上方画同样的渐隐。正文或代码区的边缘渐隐（`scroll-fade-y`、`-x`、`-t`、`-b`、`-s`、`-e`）在 `--scroll-fade-reveal` 的滚动距离内渐入，并以可滚动范围为上限：只溢出几像素的盒子在静止时也显示完整的末端渐隐，被截断的一行始终看得出是截断的。DialogBody 只有在隐藏的部分超过它自己 4px 的底部内边距时才算溢出：只多出一丝（某个字段末尾的几像素）的主体不画渐隐，也不是 Tab 停靠点，最后一行保持满墨色。
 - **Toast 是摘要。** 标题最多三行，描述最多四行，以省略号结尾，完整文本放在 title 中（屏幕阅读器会读出全部）。值得细读的详情放在 Toast 的操作后面，而不是做成可滚动的 Toast。图标、文本、操作和关闭按钮位于同一行，和 shadcn/ui 一样：操作保持内联在尾部边缘，与标题第一行对齐。只有在手机宽度的 Toast（窄于 20rem）上，它才移到文本下方。长标题被裁掉的部分在其 `title` 属性中，屏幕阅读器会读出；使用键盘或触屏的明眼用户则通过操作看到它，所以带详情的错误 Toast 应带一个操作（“Details”）。

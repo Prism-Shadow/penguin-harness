@@ -74,3 +74,18 @@ The runner (`run.sh`) is POSIX-only and deliberately stays that way: `pnpm test`
 invokes it (only the separate `test:e2e` script does), so a Windows checkout builds and
 tests fine without it. To run the browser e2e on Windows, use Git-Bash
 (`bash e2e/run.sh` from `packages/web`).
+
+## Calls to the server
+
+Most API calls of a page ride its API socket, not plain HTTP. `page.on("request")` and
+`page.route` see only what stays on HTTP (`/api/me`, `/api/terminals/**`, uploads, downloads,
+file contents, frames of apps). A check that a call was **not** made can't fail with them.
+Use `api-socket.mjs`:
+
+- `watchApi(page)` records every call, whichever way it travels: `api`, `sent(method, path)`.
+- `watchSocket(page)` holds back, answers or silences calls on the socket.
+
+## What a spec looks for
+
+Find controls by role and name first, then by `data-slot` or a test id. A hook that the source no
+longer has makes a check for its absence pass for ever.

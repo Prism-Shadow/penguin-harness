@@ -289,7 +289,7 @@ describe("Agent State import recovery", () => {
     );
     vi.spyOn(console, "error").mockImplementation(() => {});
 
-    expect((await owner.upload(importPath(agent.id), candidate)).status).toBe(500);
+    expect((await owner.upload(importPath(agent.id), candidate)).status).toBe(507);
     const dir = snapshotsDir(world.root, projectId, agent.id);
     expect((await fs.readdir(dir)).filter((n) => n.includes(".tmp-"))).toEqual([]);
 

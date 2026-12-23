@@ -84,7 +84,7 @@ describe("Field dims with its own disabled control (d4 K3-03)", () => {
   it("dims the label and content of a field whose direct control is disabled, once", () => {
     const rule = css.slice(css.indexOf('.pk-field:not([data-disabled="true"]):has('))
     expect(rule.slice(0, 400)).toContain('> :is([data-slot="checkbox"], [data-slot="switch"], [data-slot="radio-group-item"])[data-disabled]')
-    expect(rule.slice(0, 600)).toMatch(/> :is\(\[data-slot="field-label"\], \[data-slot="field-label-row"\], \[data-slot="field-content"\]\) \{\s*opacity: 0\.5;/)
+    expect(rule.slice(0, 600)).toMatch(/> :is\(\.pk-field-label, \.pk-field-title, \.pk-field-label-row, \.pk-field-content\) \{\s*opacity: 0\.5;/)
   })
 })
 
