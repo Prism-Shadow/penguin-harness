@@ -304,11 +304,11 @@ export async function watchTask(
   // Approval prompts serialize on a promise chain: concurrent requests (parent +
   // subagent) must not interleave their Q&A on one stdin.
   let promptChain: Promise<unknown> = Promise.resolve();
-  /** The questions not settled yet, by the call they are about. */
+  /** The questions not answered yet, by the call they are about. */
   const questions = new Map<string, OpenQuestion>();
-  const withdraw = (isOver: (question: OpenQuestion) => boolean): void => {
+  const withdraw = (isOver: (question: OpenQuestion, key: string) => boolean): void => {
     for (const [key, question] of questions) {
-      if (!isOver(question)) continue;
+      if (!isOver(question, key)) continue;
       questions.delete(key);
       question.withdrawal.abort();
     }
@@ -339,23 +339,29 @@ export async function watchTask(
         renderer?.endUserPrompt();
       }
       if (withdrawn.aborted) return;
+      // Answered. A question the server sends again from here on may mean that the answer was
+      // lost: it waits behind this one, and is asked unless the answer turns out to have arrived.
+      questions.delete(key);
       try {
         await opts.client.request(
           "POST",
           `/api/sessions/${opts.sessionId}/approvals/${encodeURIComponent(toolCallId)}`,
           { decision },
         );
+        withdraw((_again, sent) => sent === key);
       } catch {
-        // Already decided (abort converged it) or the run ended: nothing to do.
-      } finally {
-        if (questions.get(key) === question) questions.delete(key);
+        // Already decided, or lost with the connection: the stream brings the decision, or, once
+        // it is back, the question again.
       }
     };
     promptChain = promptChain.then(run, run);
   };
 
   for (;;) {
-    const frame = await nextFrameOrDeadline(stream, opts.deadlineMs);
+    const frame = await nextFrameOrDeadline(stream, opts.deadlineMs).catch((lost: unknown) => {
+      withdraw(() => true);
+      throw lost;
+    });
     if (frame === "timeout") {
       timedOut = true;
       detached = true;
