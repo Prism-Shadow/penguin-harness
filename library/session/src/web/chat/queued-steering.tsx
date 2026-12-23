@@ -162,12 +162,13 @@ export function QueuedMessageLine({
   );
 }
 
+/** A row and the gap under it, as the list measured it; until then, a row of the usual text size. */
+const ROW = "var(--row, 3.2rem)";
 /**
  * The most of the queue that shows: whole rows up to three tenths of the room, four at the most, and
- * most of one more, which says that there are others. `--row` is a row and the gap under it.
+ * most of one more, which says that there are others.
  */
-const MOST =
-  "calc(clamp(var(--row), round(down, 30cqh, var(--row)), var(--row) * 4) + var(--row) * 0.65)";
+const MOST = `calc(clamp(${ROW}, round(down, 30cqh, ${ROW}), ${ROW} * 4) + ${ROW} * 0.65)`;
 
 /** Keyed list rows, one kind of queued message: `QueuedSteering`'s, or the follow-ups'. */
 export function QueuedList({
@@ -206,42 +207,44 @@ export function QueuedMessages({
   const list = useRef<HTMLDivElement>(null);
   const all = ids.join();
   const seen = useRef<readonly string[]>([]);
+  /** The newest row, until it has been brought into view. */
+  const fresh = useRef<string | undefined>(undefined);
   useSwapAnimation(glide, all, { height: true, fade: false });
-  // Once the glide holds the height there was: a layout read before that, with a row less, would move
-  // the transcript off its end. By the number of rows: what the list says of its content has the rows
-  // in it that are still on their way out or to another place.
+  useLayoutEffect(() => (list.current ? watchScrollFade(list.current, "y") : undefined), []);
+  // Measured once the layout stands, never in the commit: a layout read there finds the transcript
+  // short of rows that are still to be measured, the browser clamps the view to that, and it is off
+  // its end afterwards. By the number of rows: what the list says of its content has the rows in it
+  // that are still on their way out or to another place.
   useLayoutEffect(() => {
     const el = list.current;
-    if (!el) return;
-    const now = all === "" ? [] : all.split(",");
-    const first = el.querySelector("li");
-    const look = () => {
-      const row = first?.getBoundingClientRect().height ?? 0;
-      if (row === 0) return;
-      const gap = parseFloat(getComputedStyle(first!.parentElement!).rowGap) || 0;
-      el.style.setProperty("--row", `${row + gap}px`);
-      const most = parseFloat(getComputedStyle(el).maxHeight) || Infinity;
-      el.toggleAttribute("data-over", now.length * (row + gap) - gap > most + 1);
-    };
-    look();
-    const added = now.findLastIndex((id) => !seen.current.includes(id));
+    const first = el?.querySelector("li");
+    if (!el || !first || typeof ResizeObserver === "undefined") return;
+    const now = all.split(",");
+    fresh.current = now.findLast((id) => !seen.current.includes(id)) ?? fresh.current;
     seen.current = now;
-    if (added >= 0 && added === now.length - 1) el.scrollTop = el.scrollHeight;
-    else if (added >= 0) {
-      // A steer stands ahead of the follow-ups: its row by its number, as rows still glide.
-      const pitch = parseFloat(el.style.getPropertyValue("--row")) || 0;
-      const pad = parseFloat(getComputedStyle(el).scrollPaddingBottom) || 0;
-      const least = (added + 1) * pitch + pad - el.clientHeight;
-      el.scrollTop = Math.min(Math.max(el.scrollTop, least), Math.max(0, added * pitch - pad));
-    }
-    const stopFade = watchScrollFade(el, "y");
-    const size = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(look);
+    const size = new ResizeObserver(() => {
+      const row = first.getBoundingClientRect().height;
+      if (row === 0) return;
+      const gap = parseFloat(getComputedStyle(first.parentElement!).rowGap) || 0;
+      const pitch = row + gap;
+      el.style.setProperty("--row", `${pitch}px`);
+      const { maxHeight, scrollPaddingBottom } = getComputedStyle(el);
+      const most = parseFloat(maxHeight) || Infinity;
+      el.toggleAttribute("data-over", now.length * pitch - gap > most + 1);
+      const added = fresh.current === undefined ? -1 : now.indexOf(fresh.current);
+      if (added === now.length - 1) el.scrollTop = el.scrollHeight;
+      else if (added >= 0) {
+        // A steer stands ahead of the follow-ups: its row by its number, as rows still glide.
+        const pad = parseFloat(scrollPaddingBottom) || 0;
+        const least = (added + 1) * pitch + pad - el.clientHeight;
+        el.scrollTop = Math.min(Math.max(el.scrollTop, least), Math.max(0, added * pitch - pad));
+      }
+      fresh.current = undefined;
+    });
     // The first row too, for another text size: a list that scrolls keeps its height then.
-    for (const box of [el, first]) if (box) size?.observe(box);
-    return () => {
-      stopFade();
-      size?.disconnect();
-    };
+    size.observe(el);
+    size.observe(first);
+    return () => size.disconnect();
   }, [all]);
   return (
     <div ref={glide} className="mb-2">
