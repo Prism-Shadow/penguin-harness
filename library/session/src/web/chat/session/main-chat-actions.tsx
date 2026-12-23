@@ -5,9 +5,7 @@ import {
   S,
   api,
   bucketCostUsd,
-  createStreamModel,
-  finalizeHistory,
-  pushMessage,
+  filesApi,
   toastApiError,
   toastFailure,
   toldFailure,
@@ -17,6 +15,7 @@ import { sameModelRef, turnPricing } from "@prismshadow/penguin-web/internal-hub
 import type { StreamRenderContext } from "../message-stream";
 import type { ForkTarget } from "../task-stats-line";
 import type { RequestFailure } from "../request-failure-report";
+import { findForkPosition } from "../fork-position";
 import { prepareNewChatDraft } from "../new-chat";
 import type { StoppedMessage } from "../stopped-turn";
 import { readStoppedMessage } from "../stopped-turn-content";
@@ -84,22 +83,11 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
       const { sessionId } = selected;
       const { assistantText, atMs } = target;
       // One history read finds where the reply is in the Trace.
-      const locate = async () => {
-        const history = await api.getMessages(sessionId);
-        const model = createStreamModel();
-        for (const message of history.messages) pushMessage(model, message);
-        finalizeHistory(model);
-        const match = [...model.items]
-          .reverse()
-          .find(
-            (item) =>
-              item.kind === "task_stats" &&
-              item.assistantText === assistantText &&
-              item.atMs === atMs &&
-              item.forkPosition !== undefined,
-          );
-        return match?.kind === "task_stats" ? match.forkPosition : undefined;
-      };
+      const locate = () =>
+        findForkPosition(
+          sessionId,
+          (item) => item.assistantText === assistantText && item.atMs === atMs,
+        );
       const fork = (position: TracePosition) =>
         api.forkSession(sessionId, { position, ...(atMs !== undefined ? { atMs } : {}) });
       try {
@@ -203,6 +191,16 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     [],
   );
 
+  const sessionId = selected?.sessionId ?? null;
+  const fileActs = useMemo<StreamRenderContext["fileActs"]>(() => {
+    if (sessionId === null) return undefined;
+    const session = filesApi({ kind: "session", sessionId });
+    return {
+      url: (path) => session.fileUrl(path, true),
+      reveal: (path) => void session.reveal(path).catch(toastApiError),
+    };
+  }, [sessionId]);
+
   const taskRunning = stream.taskState !== "idle";
   const canRetry = Boolean(selected && !taskRunning);
   const workspace = selected?.workspace ?? null;
@@ -226,6 +224,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
       ...(deletedMemoryKeys !== undefined ? { deletedMemoryKeys } : {}),
       workspace,
       files,
+      ...(fileActs ? { fileActs } : {}),
       onFork,
       a2uiActions,
     }),
@@ -248,6 +247,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
       deletedMemoryKeys,
       workspace,
       files,
+      fileActs,
       onFork,
       a2uiActions,
       pricingOf,

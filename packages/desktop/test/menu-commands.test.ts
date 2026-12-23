@@ -2,8 +2,8 @@
  * The application menu and the App's pages (menu-bridge.ts on the page's side, menu-commands.ts on
  * the shell's), over one fake IPC.
  *
- * - Given a page that says which commands it answers, a chosen entry reaches that page alone, and
- *   an entry it does not answer reaches nobody.
+ * - Given a page that says which commands it has, a chosen entry reaches that page alone, and an
+ *   entry that would do nothing there reaches nobody.
  * - Given a page that is still loading, the entry waits for it and runs once when it is ready; if
  *   that takes longer than anyone would wait, it does not run any more.
  * - Given a page that was reloaded, nothing is handed to it until it has reported again.
@@ -11,7 +11,7 @@
  * - Given keys that are no accelerators, or commands the menu does not have, they are dropped, and
  *   the command stays without a key.
  * - Given a page that signed out, its entries answer nothing, and the keys drawn stay; so does the
- *   key of a command the page answers only at times.
+ *   key of a command that would do nothing just now.
  */
 import { describe, expect, it } from "vitest";
 import { menuBridge } from "../src/menu-bridge.js";
@@ -129,14 +129,21 @@ describe("what a page says", () => {
     });
   });
 
-  it("keeps the key of a command it does not answer just now", () => {
+  it("keeps the key of a command that would do nothing just now", () => {
     const { commands, page } = shell();
     const [one, two] = [page(), page()];
-    one.bridge.setKeys({ "chat.new": "Command+N", "dock.closeTab": "Command+W" });
-    two.bridge.setKeys({ "chat.new": "Command+N" });
-    expect(commands.answers(one.contents, "dock.closeTab")).toBe(true);
-    expect(commands.answers(two.contents, "dock.closeTab")).toBe(false);
-    expect(commands.keys().get("dock.closeTab")).toBe("Command+W");
+    const keys = { "chat.new": "Command+N", "find.open": "Command+F" };
+    one.bridge.setKeys(keys);
+    two.bridge.setKeys(keys, ["find.open"]);
+    expect(commands.answers(one.contents, "find.open")).toBe(true);
+    expect(commands.answers(two.contents, "find.open")).toBe(false);
+    expect(commands.answers(two.contents, "chat.new")).toBe(true);
+    expect(commands.keys().get("find.open")).toBe("Command+F");
+    commands.run(two.contents, "find.open", false);
+    expect(two.ran).toEqual([]);
+    two.bridge.setKeys(keys);
+    commands.run(two.contents, "find.open", false);
+    expect(two.ran).toEqual([["find.open", false]]);
   });
 
   it("leaves the keys drawn when it signs out, with nothing answering", () => {

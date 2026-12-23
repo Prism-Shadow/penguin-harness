@@ -8,9 +8,14 @@
  * program opened that nobody kept, live on the archive page instead) — plus per-category
  * totals. Pages run per (Agent, Workspace group, source): each fetches SIDEBAR_PAGE_SIZE
  * sessions (requesting one extra to detect "has more" — see splitPage); `loadMoreFor` fetches a
- * stream's first page when unloaded and the next page otherwise. A reload resets each
- * **loaded** stream back to its first page (a group's rows must not blank on an
- * event-triggered refresh).
+ * stream's first page when unloaded and the next page otherwise, `loadGroups` does so for many
+ * folders in one request, and `loadRestFor` reads a stream to its end, for a list opened whole. A
+ * reload resets each **loaded** stream back to its first page (a group's rows must not blank on an
+ * event-triggered refresh), and one read to its end is read to its end again.
+ *
+ * **Search**: `searchFor` asks every server for the conversations a query matches and holds the
+ * ones whose titles match, so the search covers what no page has loaded. A held row sits below
+ * its lists' watermarks, so no list shows it; it stays through reloads until `endSearch`.
  *
  * **Rows the sidebar does not draw**: the chat page hands the store the row it shows (add,
  * replace) whatever list that row is in — an archived Session's stub, a subagent opened from
@@ -66,6 +71,7 @@ import {
 import type {
   ServerEvent,
   SessionBackgroundTasks,
+  SessionBatchPageRequest,
   SessionBatchResult,
   SessionCategory,
   SessionCategoryCounts,
@@ -82,6 +88,7 @@ import { openMachineEvents, openUserEvents } from "../api/sse";
 import { publishMachinesChanged, useMachines } from "./machines";
 import type { UserEventHandler } from "./user-events";
 import { useAskBeforeLeaving } from "../lib/use-ask-before-leaving";
+import { forgetSessionFiles } from "../lib/attachment-tray/kept-files";
 import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "../lib/workbench-tabs";
 import { publishUserEvent } from "../lib/amsp/user-events";
 import { mergeCounts, mostRecentFirst } from "../lib/session-merge";
@@ -109,6 +116,7 @@ import {
   activityWatermark,
   isOrgSession,
   isSidebarRow,
+  matchesSessionQuery,
   sessionCategory,
   splitPage,
   workspaceGroupKey,
@@ -236,6 +244,24 @@ interface SessionsContextValue {
   reload: () => Promise<void>;
   /** Fetches the first page for each given unloaded Agent and the next page for each loaded one with more (no-op otherwise); `workspaceGroup` pages that group's own stream instead of the Agent's whole one. */
   loadMoreFor: (agentIds: string[], workspaceGroup?: string) => Promise<void>;
+  /** `loadMoreFor` for many Workspace groups at once, in one request a server. */
+  loadGroups: (groups: readonly StreamAsk[]) => Promise<void>;
+  /**
+   * Reads these Agents' streams (one Workspace group's, when given) to their end, for a list
+   * opened whole; a reload then reads them to their end again, until `releaseRest`. Resolves to
+   * whether every server answered; the rows read stay either way.
+   */
+  loadRestFor: (agentIds: string[], workspaceGroup?: string) => Promise<boolean>;
+  /** The list was folded back: a reload asks for its first page alone again. */
+  releaseRest: (agentIds: string[], workspaceGroup?: string) => void;
+  /**
+   * Holds every conversation whose title matches the query, on every server, loaded or not; the
+   * rows land server by server. Resolves to the servers that could not say (null = this one).
+   * `signal` supersedes the ask: nothing lands after it.
+   */
+  searchFor: (query: string, signal?: AbortSignal) => Promise<SearchOutcome>;
+  /** The search closed: what it held goes with the next reload. */
+  endSearch: () => void;
   /**
    * Puts a row in the list: a Session just created (a draft's first message), or the one the
    * chat page looked up for the conversation it shows — held, whatever list it is in, so the
@@ -272,6 +298,18 @@ interface SessionsContextValue {
   setStatus: (sessionId: string, status: SessionStatus, row?: LiveRowFields) => void;
   /** session_title server event → update the title in place. */
   setTitle: (sessionId: string, title: string) => void;
+}
+
+/** One list's streams: the Agents that hold its rows, on one Workspace group or whole. */
+export interface StreamAsk {
+  agentIds: readonly string[];
+  workspaceGroup?: string;
+}
+
+/** What a search over every server came back with. */
+export interface SearchOutcome {
+  /** The machines that did not answer or are out of reach, and null for this server. */
+  missing: (string | null)[];
 }
 
 /**
@@ -434,6 +472,11 @@ interface SessionsStoreState {
 
   reload: () => Promise<void>;
   loadMoreFor: (agentIds: string[], workspaceGroup?: string) => Promise<void>;
+  loadGroups: (groups: readonly StreamAsk[]) => Promise<void>;
+  loadRestFor: (agentIds: string[], workspaceGroup?: string) => Promise<boolean>;
+  releaseRest: (agentIds: string[], workspaceGroup?: string) => void;
+  searchFor: (query: string, signal?: AbortSignal) => Promise<SearchOutcome>;
+  endSearch: () => void;
   add: (session: SessionInfo) => void;
   remove: (sessionId: string) => void;
   archiveGroup: (groupKey: string) => void;
@@ -540,6 +583,8 @@ function rememberStatus(
 type WantedPage = {
   agentId: string;
   scope: string;
+  /** Rows wanted: a page, or as many as one request carries for a stream read to its end. */
+  size: number;
 };
 
 /** What the reload merge consumes per answered page. */
@@ -592,11 +637,32 @@ function oneAnswer(
         // A server from before the split sends only the every-Session stamp, which is what
         // the groups were ordered by then: it stands in.
         workspaceLatestActive: result.workspaceLatestActive ?? result.workspaceLatest,
-        ...splitPage(result.sessions, SIDEBAR_PAGE_SIZE),
+        ...splitPage(result.sessions, want.size),
       },
     ],
     answered: true,
   };
+}
+
+/** The most rows one page request may ask for, less the extra one that says "there is more". */
+const REST_PAGE_SIZE = 999;
+/** The most page requests one batch may carry (the server's own limit). */
+const BATCH_MAX = 256;
+
+/** `api.batchSessions` for any number of page requests: split where a batch is full, answered in order. */
+async function askPages(
+  projectId: string,
+  requests: SessionBatchPageRequest[],
+  source: string | null,
+  signal?: AbortSignal,
+): Promise<SessionBatchResult[]> {
+  const batches: SessionBatchPageRequest[][] = [];
+  for (let i = 0; i < requests.length; i += BATCH_MAX)
+    batches.push(requests.slice(i, i + BATCH_MAX));
+  const answers = await Promise.all(
+    batches.map((batch) => api.batchSessions(projectId, batch, source, signal)),
+  );
+  return answers.flatMap((answer) => answer.results);
 }
 
 /**
@@ -623,6 +689,26 @@ export function createSessionsStore() {
    */
   let adoptSeq = 0;
   const adoptedAt = new Map<string, number>();
+  /**
+   * The streams a list opened whole was read from (pageKey), of `wholeOf`'s Project: a reload
+   * reads them to their end again, or the opened list would shrink to its first page under the
+   * reader whenever a conversation started somewhere.
+   */
+  const whole = new Set<string>();
+  let wholeOf: string | null = null;
+  const wholeStreams = (projectId: string): Set<string> => {
+    if (wholeOf !== projectId) {
+      whole.clear();
+      wholeOf = projectId;
+    }
+    return whole;
+  };
+  /** Rows only the open search holds: no page serves them, so a reload carries them over. */
+  const found = new Set<string>();
+  /** The conversation last handed in by the page that opened it: no page of the list may serve it either. */
+  let opened: string | null = null;
+  /** Per search under way, the ids whose listing changed since it asked: its answer is out of date about them. */
+  const searching = new Set<Set<string>>();
   /** Listing changes gathered for the next flush, by Session id: the last word on an id wins. */
   const pendingListing = new Map<string, ListingChange>();
   let listingTimer: ReturnType<typeof setTimeout> | null = null;
@@ -772,6 +858,7 @@ export function createSessionsStore() {
       if (pendingListing.size === 0) return;
       const changes = [...pendingListing.values()];
       pendingListing.clear();
+      for (const changed of searching) for (const change of changes) changed.add(change.sessionId);
       const { projectId } = get();
       let rows = get().sessions;
       const gone: string[] = [];
@@ -814,6 +901,164 @@ export function createSessionsStore() {
           : {}),
       });
       if (fetchUnheld) void get().reload();
+    };
+
+    /**
+     * One page of every stream asked for: the first page when the stream is unloaded (skipped
+     * unless the counts say the Agent holds an active row), the next page when loaded with
+     * more — the rows strictly below the stream's cursor, in activity order.
+     * Appended rows are still deduplicated by sessionId: a row can reach the pool down two
+     * streams (the Agent's whole one and a group's own), and `add()` slips rows in too.
+     *
+     * A `workspaceGroup` pages ONE group's own server stream instead of the Agent's whole
+     * one, under its own cursor: this is what keeps a Workspace group's fetches from
+     * consuming the page its siblings were about to read and moving their rows on screen.
+     * Rows land in the same pool either way — a scope only decides which stream is being
+     * walked, so the pool absorbs any overlap by sessionId.
+     *
+     * A group's FIRST page continues from the Agent's whole-stream cursor on that source:
+     * the whole stream's loaded prefix, cut by Workspace, is a prefix of the group's, so the
+     * group's rows above that cursor are already in the pool. Starting over would re-read
+     * them and the click would appear to do nothing. When the whole stream is exhausted the
+     * pool holds every row the group has there, and the stream is settled without a request.
+     *
+     * Resolves to what is left: "done" when every stream asked for is at its end, "more" when
+     * one is not, "unanswered" when a server gave no answer for one, and "dropped" when a
+     * reload or a Project switch replaced the list the page was read for.
+     */
+    const readPages = async (
+      asks: readonly StreamAsk[],
+      size: number = SIDEBAR_PAGE_SIZE,
+    ): Promise<"done" | "more" | "unanswered" | "dropped"> => {
+      const { projectId, machineIds, pageState, countsByAgent } = get();
+      if (!projectId) return "done";
+      // One target per (Agent, scope, SOURCE): each server pages its own Sessions under its own
+      // cursor, and a cursor one machine reached says nothing about another's rows.
+      const targets: {
+        agentId: string;
+        scope: string;
+        source: string | null;
+        before: ActivityKey | null;
+      }[] = [];
+      /** Group pairs the whole stream already answers for (see above): loaded with nothing more to read. */
+      const settled: { key: string; cursor: ActivityKey | null }[] = [];
+      for (const { agentIds, workspaceGroup } of asks) {
+        const scope = scopeOf(workspaceGroup);
+        for (const agentId of new Set(agentIds)) {
+          for (const source of sourcesFor([null, ...machineIds], workspaceGroup)) {
+            const position = pageState.get(pageKey(agentId, scope, source));
+            if (position !== undefined) {
+              if (position.hasMore)
+                targets.push({ agentId, scope, source, before: position.cursor });
+              continue;
+            }
+            // An unloaded whole stream: the Agent's own totals still decide whether asking is
+            // worth a request — they are the SUM over sources, so a machine with none still
+            // gets one first page, which is what discovers that it has none.
+            if (scope === "") {
+              if ((countsByAgent.get(agentId)?.active ?? 0) > 0)
+                targets.push({ agentId, scope, source, before: null });
+              continue;
+            }
+            // An unloaded group stream: it continues from the whole stream (see above). The
+            // counts cannot gate it (they are not broken down by group here); the caller only
+            // asks for a group it has reason to believe holds rows.
+            const whole = pageState.get(pageKey(agentId, "", source));
+            if (whole !== undefined && !whole.hasMore) {
+              settled.push({ key: pageKey(agentId, scope, source), cursor: whole.cursor });
+              continue;
+            }
+            targets.push({ agentId, scope, source, before: whole?.cursor ?? null });
+          }
+        }
+      }
+      if (targets.length === 0 && settled.length === 0) return "done";
+      const g = gen;
+      // One request per SOURCE, carrying every (Agent, cursor) it owes that source — the
+      // same fan-out as reload(), and for the same reason: workspace grouping asks for one
+      // page per group per Agent on first paint, which as individual requests was a second
+      // dozen-request wave behind the conversation.
+      const pagesBySource = new Map<string | null, typeof targets>();
+      for (const target of targets) {
+        const list = pagesBySource.get(target.source);
+        if (list === undefined) pagesBySource.set(target.source, [target]);
+        else list.push(target);
+      }
+      type PageRead = {
+        target: (typeof targets)[number];
+        /** Undefined when the server gave no page for the target. */
+        page?: ReturnType<typeof splitPage<SessionInfo>>;
+        /** The server does not host this Agent, so it has no page to give. */
+        absent?: boolean;
+      };
+      const results: PageRead[] = (
+        await Promise.all(
+          [...pagesBySource].map(async ([source, wants]): Promise<PageRead[]> => {
+            try {
+              const answers = await askPages(
+                projectId,
+                wants.map((w) => ({
+                  agentId: w.agentId,
+                  limit: size + 1,
+                  order: "activity",
+                  ...(w.before === null ? {} : { before: w.before }),
+                  category: "active",
+                  excludeOrg: true,
+                  ...(w.scope === "" ? {} : { workspaceGroup: w.scope }),
+                })),
+                source,
+              );
+              return wants.map((target, i) => {
+                const answer = answers[i];
+                // An Agent this server does not host has no page there; one that failed to
+                // answer is nothing to append. Either way the pair's own state is left
+                // untouched below, so the affordance stays and the user can retry.
+                if (answer === undefined || !answer.ok)
+                  return { target, absent: answer?.reason === "absent" };
+                return { target, page: splitPage(answer.sessions, size) };
+              });
+            } catch {
+              // Transient failure: same as above, for the whole source.
+              return wants.map((target) => ({ target }));
+            }
+          }),
+        )
+      ).flat();
+      // Project switch / reload raced this page: drop it.
+      if (g !== gen || !isCurrentProject(projectId, get().projectId)) return "dropped";
+      const prev = get().sessions;
+      const seen = new Set(prev.map((s) => s.sessionId));
+      // Deleted stays deleted (see the header): the page may have been read before it went.
+      const deleted = get().deletedSessionIds;
+      const appended: SessionInfo[] = [];
+      const nextPageState = new Map(get().pageState);
+      let unanswered = false;
+      let more = false;
+      for (const { target, page, absent } of results) {
+        if (page === undefined) {
+          if (!absent) unanswered = true;
+          continue;
+        }
+        for (const row of page.items) {
+          if (seen.has(row.sessionId) || deleted.has(row.sessionId)) continue;
+          seen.add(row.sessionId);
+          appended.push(row);
+          rememberSessionMachine(row.sessionId, target.source);
+        }
+        const last = page.items.at(-1);
+        if (page.hasMore) more = true;
+        nextPageState.set(pageKey(target.agentId, target.scope, target.source), {
+          hasMore: page.hasMore,
+          // An empty page leaves the stream where it was read from.
+          cursor: last === undefined ? target.before : activityKeyOf(last),
+        });
+      }
+      for (const { key, cursor } of settled) nextPageState.set(key, { hasMore: false, cursor });
+      set({
+        ...(appended.length > 0 ? { sessions: [...prev, ...appended] } : {}),
+        pageState: nextPageState,
+      });
+      return unanswered ? "unanswered" : more ? "more" : "done";
     };
 
     return {
@@ -898,22 +1143,24 @@ export function createSessionsStore() {
           // its own — because a reload triggered by a server event must refresh them, not
           // blank them.
           const list = bySource.get(source) ?? [];
-          list.push({ agentId, scope: "" });
+          const sizeOf = (key: string) =>
+            wholeStreams(projectId).has(key) ? REST_PAGE_SIZE : SIDEBAR_PAGE_SIZE;
+          list.push({ agentId, scope: "", size: sizeOf(pageKey(agentId, "", source)) });
           for (const key of get().pageState.keys()) {
             const parsed = parsePageKey(key);
             if (parsed === null || parsed.agentId !== agentId || parsed.source !== source) continue;
-            if (parsed.scope !== "") list.push({ agentId, scope: parsed.scope });
+            if (parsed.scope !== "") list.push({ agentId, scope: parsed.scope, size: sizeOf(key) });
           }
           bySource.set(source, list);
         }
         /** One source's first pages; a source that fails to answer at all answers nothing. */
         const ask = async (source: string | null, wanted: WantedPage[]): Promise<PageAnswer[]> => {
           try {
-            const res = await api.batchSessions(
+            const res = await askPages(
               projectId,
               wanted.map((w) => ({
                 agentId: w.agentId,
-                limit: SIDEBAR_PAGE_SIZE + 1,
+                limit: w.size + 1,
                 order: "activity",
                 category: "active",
                 excludeOrg: true,
@@ -921,7 +1168,7 @@ export function createSessionsStore() {
               })),
               source,
             );
-            return wanted.map((w, i) => oneAnswer(w, source, res.results[i]));
+            return wanted.map((w, i) => oneAnswer(w, source, res[i]));
           } catch {
             // The whole SOURCE failed to answer — this server mid-swap, a connection held to
             // a server that is not serving, the network. Nothing is applied for it below,
@@ -1138,8 +1385,15 @@ export function createSessionsStore() {
           // its page was read, and no page will serve it again: it is carried over. Older
           // adoptions are the pages' to decide — those were read with the Session already
           // there, and one that missed them sits below its stream's cursor.
+          // So is a row the open search found, which no first page serves either, and the
+          // conversation that is open, whose row says where the reader is. One of no sidebar
+          // list is held below.
+          const open = (s: SessionInfo) =>
+            s.sessionId === opened && !isOrgSession(s) && sessionCategory(s) === "active";
           for (const s of get().sessions) {
-            if ((adoptedAt.get(s.sessionId) ?? 0) <= adoptMark || seen.has(s.sessionId)) continue;
+            const adopted = (adoptedAt.get(s.sessionId) ?? 0) > adoptMark;
+            const kept = adopted || found.has(s.sessionId) || open(s);
+            if (!kept || seen.has(s.sessionId)) continue;
             seen.add(s.sessionId);
             nextSessions.push(s);
           }
@@ -1241,154 +1495,144 @@ export function createSessionsStore() {
         }
       },
 
-      /**
-       * Page fetch for each given Agent: the first page when the stream is unloaded (skipped
-       * unless the counts say the Agent holds an active row), the next page when loaded with
-       * more — the rows strictly below the stream's cursor, in activity order.
-       * Appended rows are still deduplicated by sessionId: a row can reach the pool down two
-       * streams (the Agent's whole one and a group's own), and `add()` slips rows in too.
-       *
-       * `workspaceGroup` pages ONE group's own server stream instead of the Agent's whole
-       * one, under its own cursor: this is what keeps a Workspace group's "load more" from
-       * consuming the page its siblings were about to read and moving their rows on screen.
-       * Rows land in the same pool either way — a scope only decides which stream is being
-       * walked, so the pool absorbs any overlap by sessionId.
-       *
-       * A group's FIRST page continues from the Agent's whole-stream cursor on that source:
-       * the whole stream's loaded prefix, cut by Workspace, is a prefix of the group's, so the
-       * group's rows above that cursor are already in the pool. Starting over would re-read
-       * them and the click would appear to do nothing. When the whole stream is exhausted the
-       * pool holds every row the group has there, and the stream is settled without a request.
-       */
       loadMoreFor: async (agentIds, workspaceGroup) => {
-        const { projectId, machineIds } = get();
-        if (!projectId) return;
-        const sources = sourcesFor([null, ...machineIds], workspaceGroup);
-        const scope = scopeOf(workspaceGroup);
-        // One target per (Agent, SOURCE): each server pages its own Sessions under its own
-        // cursor, and a cursor one machine reached says nothing about another's rows.
-        const targets: { agentId: string; source: string | null; before: ActivityKey | null }[] =
-          [];
-        /** Group pairs the whole stream already answers for (see above): loaded with nothing more to read. */
-        const settled: { agentId: string; source: string | null; cursor: ActivityKey | null }[] =
-          [];
-        const { pageState, countsByAgent } = get();
-        for (const agentId of new Set(agentIds)) {
-          for (const source of sources) {
-            const position = pageState.get(pageKey(agentId, scope, source));
-            if (position !== undefined) {
-              if (position.hasMore) targets.push({ agentId, source, before: position.cursor });
-              continue;
-            }
-            // An unloaded whole stream: the Agent's own totals still decide whether asking is
-            // worth a request — they are the SUM over sources, so a machine with none still
-            // gets one first page, which is what discovers that it has none.
-            if (scope === "") {
-              if ((countsByAgent.get(agentId)?.active ?? 0) > 0)
-                targets.push({ agentId, source, before: null });
-              continue;
-            }
-            // An unloaded group stream: it continues from the whole stream (see above). The
-            // counts cannot gate it (they are not broken down by group here); the caller only
-            // asks for a group it has reason to believe holds rows.
-            const whole = pageState.get(pageKey(agentId, "", source));
-            if (whole !== undefined && !whole.hasMore) {
-              settled.push({ agentId, source, cursor: whole.cursor });
-              continue;
-            }
-            targets.push({ agentId, source, before: whole?.cursor ?? null });
-          }
-        }
-        if (targets.length === 0 && settled.length === 0) return;
-        const g = gen;
-        // One request per SOURCE, carrying every (Agent, cursor) it owes that source — the
-        // same fan-out as reload(), and for the same reason: workspace grouping asks for one
-        // page per group per Agent on first paint, which as individual requests was a second
-        // dozen-request wave behind the conversation.
-        const pagesBySource = new Map<string | null, typeof targets>();
-        for (const target of targets) {
-          pagesBySource.set(target.source, [...(pagesBySource.get(target.source) ?? []), target]);
-        }
-        const results = (
-          await Promise.all(
-            [...pagesBySource].map(async ([source, wants]) => {
-              let fetched: Array<{ target: (typeof targets)[number]; rows: SessionInfo[] } | null>;
-              try {
-                const res = await api.batchSessions(
-                  projectId,
-                  wants.map((w) => ({
-                    agentId: w.agentId,
-                    limit: SIDEBAR_PAGE_SIZE + 1,
-                    order: "activity",
-                    ...(w.before === null ? {} : { before: w.before }),
-                    category: "active",
-                    excludeOrg: true,
-                    ...(scope === "" ? {} : { workspaceGroup: scope }),
-                  })),
-                  source,
-                );
-                fetched = wants.map((w, i) => {
-                  const answer = res.results[i];
-                  // An Agent this server does not host, or one that failed to answer, is
-                  // nothing to append — the pair's own state is left untouched below, so the
-                  // affordance stays and the user can retry.
-                  if (answer === undefined || !answer.ok) return null;
-                  return { target: w, rows: answer.sessions };
-                });
-              } catch {
-                // Transient failure: same as above, for the whole source.
-                fetched = wants.map(() => null);
-              }
-              return fetched.map((f) =>
-                f === null
-                  ? null
-                  : {
-                      agentId: f.target.agentId,
-                      source,
-                      before: f.target.before,
-                      ...splitPage(f.rows, SIDEBAR_PAGE_SIZE),
-                    },
-              );
-            }),
-          )
-        ).flat();
-        // Project switch / reload raced this page: drop it.
-        if (g !== gen || !isCurrentProject(projectId, get().projectId)) return;
-        const ok = results.filter((r) => r !== null);
-        const prev = get().sessions;
-        const seen = new Set(prev.map((s) => s.sessionId));
-        // Deleted stays deleted (see the header): the page may have been read before it went.
-        const deleted = get().deletedSessionIds;
-        const appended: SessionInfo[] = [];
-        for (const r of ok) {
-          for (const row of r.items) {
-            if (seen.has(row.sessionId) || deleted.has(row.sessionId)) continue;
-            seen.add(row.sessionId);
-            appended.push(row);
-            rememberSessionMachine(row.sessionId, r.source);
-          }
-        }
-        const nextPageState = new Map(get().pageState);
-        for (const r of ok) {
-          const last = r.items.at(-1);
-          nextPageState.set(pageKey(r.agentId, scope, r.source), {
-            hasMore: r.hasMore,
-            // An empty page leaves the stream where it was read from.
-            cursor: last === undefined ? r.before : activityKeyOf(last),
-          });
-        }
-        for (const { agentId, source, cursor } of settled) {
-          nextPageState.set(pageKey(agentId, scope, source), { hasMore: false, cursor });
-        }
-        set({
-          ...(appended.length > 0 ? { sessions: [...prev, ...appended] } : {}),
-          pageState: nextPageState,
-        });
+        await readPages([{ agentIds, ...(workspaceGroup ? { workspaceGroup } : {}) }]);
       },
+
+      loadGroups: async (groups) => {
+        await readPages(groups);
+      },
+
+      loadRestFor: async (agentIds, workspaceGroup) => {
+        const { projectId, machineIds } = get();
+        if (!projectId) return true;
+        const ask: StreamAsk = { agentIds, ...(workspaceGroup ? { workspaceGroup } : {}) };
+        for (const source of sourcesFor([null, ...machineIds], workspaceGroup)) {
+          for (const agentId of agentIds)
+            wholeStreams(projectId).add(pageKey(agentId, scopeOf(workspaceGroup), source));
+        }
+        // Each page read moves its stream's cursor down, so this ends; a reload that lands in
+        // between drops the page under way and leaves new cursors to go on from.
+        for (let dropped = 0; dropped < 10;) {
+          const outcome = await readPages([ask], REST_PAGE_SIZE);
+          if (outcome === "done") return true;
+          if (outcome === "unanswered") return false;
+          // Another Project's list now: nothing of this one is left to say.
+          if (!isCurrentProject(projectId, get().projectId)) return true;
+          if (outcome === "dropped") dropped += 1;
+        }
+        return false;
+      },
+
+      releaseRest: (agentIds, workspaceGroup) => {
+        for (const source of sourcesFor([null, ...get().machineIds], workspaceGroup)) {
+          for (const agentId of agentIds)
+            whole.delete(pageKey(agentId, scopeOf(workspaceGroup), source));
+        }
+      },
+
+      searchFor: async (query, signal) => {
+        const { projectId, agentIds, machineIds, offlineMachineIds, agentIdsByMachine } = get();
+        if (!projectId || query.trim() === "") return { missing: [] };
+        const stopped = () =>
+          signal?.aborted === true || !isCurrentProject(projectId, get().projectId);
+        const missing = new Set<string | null>(offlineMachineIds);
+        const changed = new Set<string>();
+        searching.add(changed);
+        /** Holds the matching rows of one server's answers. The server also matches an id, a path or an Agent; the list searches titles. */
+        const hold = (rows: readonly SessionInfo[], source: string | null) => {
+          const prev = get().sessions;
+          const seen = new Set(prev.map((s) => s.sessionId));
+          const deleted = get().deletedSessionIds;
+          const appended: SessionInfo[] = [];
+          for (const row of rows) {
+            if (!matchesSessionQuery(row, query)) continue;
+            // Kept through reloads even when a page holds it now: the page may lose it.
+            if (seen.has(row.sessionId)) {
+              found.add(row.sessionId);
+              continue;
+            }
+            if (deleted.has(row.sessionId) || changed.has(row.sessionId)) continue;
+            // An announced change still waiting to be applied counts as heard.
+            if (pendingListing.has(row.sessionId)) continue;
+            seen.add(row.sessionId);
+            found.add(row.sessionId);
+            appended.push(row);
+            rememberSessionMachine(row.sessionId, source);
+          }
+          if (appended.length > 0) set({ sessions: [...prev, ...appended] });
+        };
+        const askServer = async (source: string | null) => {
+          let wants = [
+            ...new Set([
+              ...agentIds,
+              ...(source === null ? [] : (agentIdsByMachine[source] ?? [])),
+            ]),
+          ].map((agentId) => ({ agentId, before: null as ActivityKey | null }));
+          while (wants.length > 0) {
+            const answers = await askPages(
+              projectId,
+              wants.map((w) => ({
+                agentId: w.agentId,
+                limit: REST_PAGE_SIZE + 1,
+                order: "activity",
+                ...(w.before === null ? {} : { before: w.before }),
+                category: "active",
+                excludeOrg: true,
+                search: query.trim(),
+              })),
+              source,
+              signal,
+            );
+            if (stopped()) return;
+            const next: typeof wants = [];
+            const rows: SessionInfo[] = [];
+            wants.forEach(({ agentId }, i) => {
+              const answer = answers[i];
+              // An Agent this server does not host has nothing to find there; one it could not
+              // read may have.
+              if (answer === undefined || !answer.ok) {
+                if (answer?.reason !== "absent") missing.add(source);
+                return;
+              }
+              const page = splitPage(answer.sessions, REST_PAGE_SIZE);
+              rows.push(...page.items);
+              const last = page.items.at(-1);
+              if (page.hasMore && last !== undefined)
+                next.push({ agentId, before: activityKeyOf(last) });
+            });
+            hold(rows, source);
+            wants = next;
+          }
+        };
+        try {
+          // A resting machine is not asked: it answered nothing just now, and its silence would
+          // hold the search until the call times out.
+          await Promise.all(
+            [null, ...machineIds].map(async (source) => {
+              if (source !== null && resting.has(source)) {
+                missing.add(source);
+                return;
+              }
+              try {
+                await askServer(source);
+              } catch {
+                if (!stopped()) missing.add(source);
+              }
+            }),
+          );
+        } finally {
+          searching.delete(changed);
+        }
+        return { missing: [...missing] };
+      },
+
+      endSearch: () => found.clear(),
 
       add: (session) => {
         // Invalidate any in-flight reload: the newly created entry mustn't be wiped by a stale snapshot.
         gen += 1;
+        opened = session.sessionId;
         insert(session);
       },
 
@@ -1717,6 +1961,8 @@ export function applyUserEvent(
   // action echoed back, another tab's, or one of the archive page's batches (one event per
   // Session). The store gathers them and applies a batch as one update.
   if (ev.type === "session_archived" || ev.type === "session_deleted") {
+    // Deleted wherever it was: in a list, on its archived page, one of a group in Settings.
+    if (ev.type === "session_deleted") forgetSessionFiles(ev.sessionId);
     store.getState().noteListingChange(
       ev.type === "session_deleted"
         ? { kind: "deleted", sessionId: ev.sessionId, projectId: ev.projectId }
@@ -2232,6 +2478,11 @@ export function SessionsProvider({
       listRound: state.listRound,
       reload: state.reload,
       loadMoreFor: state.loadMoreFor,
+      loadGroups: state.loadGroups,
+      loadRestFor: state.loadRestFor,
+      releaseRest: state.releaseRest,
+      searchFor: state.searchFor,
+      endSearch: state.endSearch,
       add: state.add,
       remove: state.remove,
       archiveGroup: state.archiveGroup,

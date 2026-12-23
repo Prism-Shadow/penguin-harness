@@ -240,7 +240,7 @@ test("the workbench opened beside a conversation returns to its docked App Cente
   await expect(page.locator("iframe[title='Clear']")).toHaveCount(0);
   await dockAt(page, "right")
     .locator('[data-tab-id=":catalog"]')
-    .getByTestId("dock-tab-close")
+    .locator('xpath=../*[@data-slot="dock-tab-close"]')
     .click();
   // The dock stays where the App Center was, on the conversation's own tab.
   await expect(page).toHaveURL(`${BASE}/chat/${sessionId}`);
