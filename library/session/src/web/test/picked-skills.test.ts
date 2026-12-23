@@ -161,7 +161,8 @@ describe("a picked Skill the kept list does not name", () => {
         .querySelector("textarea")!
         .dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })),
     );
-    expect(JSON.stringify(onSend.mock.calls)).toContain("tides");
+    expect(onSend).toHaveBeenCalledOnce();
+    expect(JSON.stringify(onSend.mock.calls[0]![0])).toContain("tides");
   });
 
   it.each([60_000, 100])("stays when it was made by hand, %d ms after the list", async (ms) => {
