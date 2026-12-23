@@ -101,7 +101,7 @@ export function DockStartPage({
       aria-hidden={leaving || undefined}
       style={style}
       className={cn(
-        "flex min-h-0 flex-1 overflow-y-auto",
+        "flex min-h-0 flex-1 overflow-x-hidden overflow-y-auto",
         leaving && "pointer-events-none absolute inset-x-0",
       )}
     >

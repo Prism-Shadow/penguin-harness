@@ -15,7 +15,7 @@
  */
 import { fitPromptInputDetails } from "@prismshadow/penguin-kit";
 import { run, type Edge, type Path } from "./fold-edge";
-import { readGrids, regrid, type Grids, type Place } from "./fold-grid";
+import { letGo, readGrids, regrid, type Grids, type Place } from "./fold-grid";
 
 /** Where every part stood. */
 export class Snapshot extends Map<HTMLElement, Place> {
@@ -196,17 +196,26 @@ const painted = (style: CSSStyleDeclaration) =>
  * What puts everything in `roots` back where it stood in `before`: the parts to move, each on top
  * of its parent's move, the boxes to give their old width (those in `resized` have it already),
  * the frames a moved part would be cut by, and the frames one sees by their line or their ground.
+ * The cards of a grid in `grids` are in other cells, though it may be as large as it was.
  */
-function compare(before: Snapshot, roots: HTMLElement[], resized: ReadonlySet<HTMLElement>) {
+function compare(
+  before: Snapshot,
+  roots: HTMLElement[],
+  resized: ReadonlySet<HTMLElement>,
+  grids: readonly HTMLElement[],
+) {
   const moves: Move[] = [];
   const resizes: Resize[] = [];
   const cutters: Frame[] = [];
   const drawn: Frame[] = [];
-  const holding = new Set<Element>();
-  const hold = (el: Element) => {
-    for (let at: Element | null = el; at !== null && !holding.has(at); at = at.parentElement)
-      holding.add(at);
+  const above = (el: Element, all: Set<Element>) => {
+    for (let at: Element | null = el; at !== null && !all.has(at); at = at.parentElement)
+      all.add(at);
   };
+  const changed = new Set<Element>();
+  for (const grid of grids) above(grid, changed);
+  const holding = new Set<Element>();
+  const hold = (el: Element) => above(el, holding);
   for (const el of before.keys()) if (el.matches(PLACED) && !roots.includes(el)) hold(el);
   for (const root of roots) for (const el of root.querySelectorAll(OWN)) hold(el);
   // Where the page starts, as it was and as it is. A box that starts there is the page's frame (its
@@ -238,7 +247,8 @@ function compare(before: Snapshot, roots: HTMLElement[], resized: ReadonlySet<HT
     const wider = Math.abs(now.width - was.width) >= STILL;
     let dx = was.x - now.x - x;
     let dy = was.y - now.y - y;
-    let inside = wider || resized.has(el) || Math.abs(now.height - was.height) >= STILL;
+    let inside =
+      wider || resized.has(el) || changed.has(el) || Math.abs(now.height - was.height) >= STILL;
     const farSide = now.x + now.width - was.x - was.width;
     const frame =
       was.text === null &&
@@ -341,6 +351,7 @@ export function carry(before: Snapshot, edge: Edge): Carried {
   const go = (el: HTMLElement, at: Path["at"], bends?: number[]) =>
     parts.push({ el, path: { at, bends }, running: run(el, { at, bends }, edge) });
   const reaching = new Set<HTMLElement>();
+  const grids: HTMLElement[] = [];
   const copies: HTMLElement[] = [];
   /** How far off a part is with the edge at `fold`, if it is `off` now. */
   const aside = (off: number, fold: number) => (off * (fold - rest)) / (now - rest);
@@ -349,9 +360,10 @@ export function carry(before: Snapshot, edge: Edge): Carried {
     // has just taken its width.
     for (const root of roots) fitPromptInputDetails(root);
     for (const root of roots) {
-      const grids = regrid(root, before, placeOf, before.grids);
-      copies.push(...grids.copies);
-      for (const { el, from, to, begin, end } of grids.fades) {
+      const changed = regrid(root, before, placeOf, before.grids);
+      grids.push(...changed.grids);
+      copies.push(...changed.copies);
+      for (const { el, from, to, begin, end } of changed.fades) {
         const at = (fold: number) => {
           const left = (fold - rest) / (now - rest);
           const done = Math.min(1, Math.max(0, (begin - left) / (begin - end)));
@@ -366,7 +378,7 @@ export function carry(before: Snapshot, edge: Edge): Carried {
     // frame later: what is on screen is compared where it will stand.
     const look = () => {
       for (const el of before.atEnd) el.scrollTop = el.scrollHeight;
-      return compare(before, roots, resized);
+      return compare(before, roots, resized, grids);
     };
     let found = look();
     const charts = roots
@@ -537,7 +549,7 @@ export function carry(before: Snapshot, edge: Edge): Carried {
     end() {
       stop();
       for (const { running } of parts) running.cancel();
-      for (const el of copies) el.remove();
+      letGo(grids, copies);
       for (const el of reaching) {
         el.removeAttribute("data-fold-reach");
         el.style.removeProperty("--fold-inset");
