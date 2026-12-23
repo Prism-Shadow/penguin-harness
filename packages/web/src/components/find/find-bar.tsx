@@ -102,7 +102,9 @@ import {
   revealHit,
   type FindHit,
   type FindRegion,
+  type RevealResult,
 } from "../../lib/find-dom";
+import { sayReaderJump } from "../../lib/reader-jump";
 
 import { stepMatchIndex } from "../../lib/find-text";
 import { onCommand } from "../../lib/shortcuts/dispatcher";
@@ -143,6 +145,11 @@ interface Anchor {
   at: Position | null;
   /** How many hits lay above it when the backfill was asked for. */
   above: number;
+}
+
+function goToHit(hit: FindHit): RevealResult {
+  sayReaderJump(hit.range.startContainer.parentElement);
+  return revealHit(hit);
 }
 
 /** The name of a region kind, for the scope button and the result rows. */
@@ -411,7 +418,7 @@ export function FindBar() {
     const hit = revealAfterRef.current ? next[index] : undefined;
     revealAfterRef.current = false;
     if (hit !== undefined) {
-      if (revealHit(hit) === "scrolled") {
+      if (goToHit(hit) === "scrolled") {
         revealedRef.current = index;
       } else if (!goneTriedRef.current) {
         // The index this was built from has since left the document (a stream trimmed its
@@ -474,7 +481,7 @@ export function FindBar() {
     goneTriedRef.current = false;
     const hit = hitsRef.current[index];
     if (hit === undefined) return;
-    if (revealHit(hit) === "gone") {
+    if (goToHit(hit) === "gone") {
       goneTriedRef.current = true;
       keepRef.current = true;
       revealAfterRef.current = true;
