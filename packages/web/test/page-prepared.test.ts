@@ -6,6 +6,8 @@
  * - The page on screen is left from the press on, also before the new address is rendered: the
  *   keyboard is with the box that holds what is typed for the next one (type-ahead.ts in
  *   library/session), and a key that nobody takes does not reach what listens for it there.
+ * - Given a deletion leads to the next page, that box does not come: what is typed on was meant for
+ *   the conversation that has gone. The one a person asks for after it has the box again.
  * - A letter or an Enter typed into that box leaves the next page to be prepared in its own time.
  * - A navigation that ends where it began leaves nothing: the page there takes the keyboard again.
  *   When its row was pressed for that, what is typed before the address is back is held for it.
@@ -16,6 +18,7 @@ import { createElement as h, use, useLayoutEffect } from "react";
 import { useLocation } from "react-router";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { holdWords } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
+import { AFTER_DELETE } from "@prismshadow/penguin-library-session/web/lib/leaving-session";
 import { PageSlot } from "../src/lib/page-slot";
 import { usePageWorkspace } from "../src/lib/page-workspace-context";
 import { setActiveStrings, zh } from "../src/lib/strings";
@@ -126,6 +129,22 @@ it("leaves the page on screen before the new address is rendered", async () => {
   here.focus();
   await run(() => router.navigate("/chat/held?at=3"));
   expect(document.activeElement).toBe(here);
+});
+
+it("holds nothing that is typed as a deletion leads to another conversation", async () => {
+  const router = await mountPages();
+  const words = page("chat:here")!.querySelector("textarea")!;
+  words.focus();
+  await run(() => router.navigate("/chat/held", { state: AFTER_DELETE }));
+  await run(() => words.focus());
+  expect(document.activeElement).toBe(document.body);
+  // Its address is there now, and it is still being drawn.
+  await run(() => router.navigate("/chat/slow", { state: AFTER_DELETE }));
+  await waitFor(() => tries > 0);
+  await run(() => words.focus());
+  expect(document.activeElement).toBe(document.body);
+  await run(() => router.navigate("/chat/held"));
+  expect(typedFor()).toBe("held");
 });
 
 it("gives a page the keyboard back when a navigation ends where it began", async () => {
