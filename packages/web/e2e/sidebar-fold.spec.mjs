@@ -764,7 +764,9 @@ test("the focus on a conversation waits on the rail and comes back", async ({ pa
   await fold("collapsed");
   const deleted = await page.request.delete(`${BASE}/api/sessions/${session.sessionId}`);
   await expect(deleted).toBeOK();
-  await expect(page.locator("[data-gone]").filter({ has: row })).toHaveCount(1);
+  await expect(
+    page.locator(`[data-gone] button[data-session-id="${session.sessionId}"]`),
+  ).toHaveCount(1);
   await expect(page.getByRole("button", { name: "最近一次对话" })).toBeFocused();
   await fold("expanded");
   await expect(page.locator('[data-slot="sidebar-container"] button:focus')).toBeVisible();
