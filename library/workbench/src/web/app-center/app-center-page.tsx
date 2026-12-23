@@ -203,6 +203,7 @@ import { useTypeToSearch } from "./type-to-search";
 import { RecentRow } from "./recent-row";
 import { REMOTE_FOLDER_ID, RemoteAppsFolder } from "./remote-apps-folder";
 import { useAppCenter } from "./use-app-center";
+import { useHides } from "./use-hides";
 import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 
 /** The Skills a "Create with AI" conversation opens with: the visual language, then the workbench's own. */
@@ -472,6 +473,7 @@ export function AppCenterPage() {
   const titleOf = (shortcut: AppCenterShortcut) =>
     localizedText(locale, shortcut.title, shortcut.titleZh);
 
+  const hides = useHides(layout, saveLayout);
   /** The card the menu or a key acts on, and where the focus goes when that takes it away. */
   const acted = useRef<HTMLElement | null>(null);
   const { follow, finalFocus, back } = useCardFocus();
@@ -498,10 +500,12 @@ export function AppCenterPage() {
     if (grid === null || sameArrangement(grid, next)) return;
     const cards = cardsOf(item);
     saveLayout(keepUnseenApps(layoutOf(next), layout, awaitedApp));
-    offerUndo(said, () => {
-      back(...cards);
-      saveLayout(layout);
-    });
+    hides.moved(
+      offerUndo(said, () => {
+        back(...cards);
+        saveLayout(layout);
+      }),
+    );
   };
 
   const onDrop = (dragged: Dragged, drop: Drop) => {
@@ -654,26 +658,30 @@ export function AppCenterPage() {
             follow(acted.current, ...beside());
             const cards = cardsOf(app);
             const { stored, undo } = hide(app.shortcut);
-            // Its group lets go of it, and takes it back as it was.
-            const regroup = () => {
-              if (folderOf(grid, app.id) !== null) saveLayout(layout);
-            };
-            const offer = () =>
-              offerUndo(S.appCenter.done.hidden(titleOf(app.shortcut)), () => {
-                back(...cards);
-                const shown = undo();
-                regroup();
-                return shown;
-              });
-            // A machine's app is there until its machine has answered.
-            const later = app.shortcut.machineId !== undefined;
-            const withdraw = later ? null : offer();
-            void stored.then(later ? offer : undefined, (err: unknown) => {
-              withdraw?.();
+            const said = S.appCenter.done.hidden(titleOf(app.shortcut));
+            // A machine's app has no place in the arrangement, and is there until its machine has
+            // answered.
+            if (app.shortcut.machineId !== undefined) {
+              const offer = () =>
+                offerUndo(said, () => {
+                  back(...cards);
+                  return undo();
+                });
+              void stored.then(offer, toastApiError);
+              return;
+            }
+            const hiding = hides.hiding(app.id);
+            const withdraw = offerUndo(said, () => {
+              back(...cards);
+              const shown = undo();
+              hiding.undone();
+              return shown;
+            });
+            void stored.then(hiding.answered, (err: unknown) => {
+              withdraw();
               toastApiError(err);
-              if (!later) back(...cards);
-              // Only a move made meanwhile has stored an arrangement without its group.
-              if (latest.current.layout !== layout) regroup();
+              back(...cards);
+              hiding.refused();
             });
           },
           openFolder: (folder) => setOpenFolderId(folder.id),
@@ -713,8 +721,8 @@ export function AppCenterPage() {
   }, [duplicateOwners, avatarSrc]);
 
   /** The tiles call the newest of these, and are not drawn again for a new one. */
-  const latest = useRef({ launch, setOpenFolderId, openFolderId, layout });
-  latest.current = { launch, setOpenFolderId, openFolderId, layout };
+  const latest = useRef({ launch, setOpenFolderId, openFolderId });
+  latest.current = { launch, setOpenFolderId, openFolderId };
   const openTile = useCallback((app: GridApp) => latest.current.launch(app), []);
   const expandFolder = useCallback((id: string, open: boolean) => {
     if (open) latest.current.setOpenFolderId(id);
@@ -1143,7 +1151,7 @@ export function AppCenterPage() {
                   onClick={() => {
                     setRestoring(false);
                     saveLayout(null);
-                    offerUndo(S.appCenter.done.restored, () => saveLayout(layout));
+                    hides.moved(offerUndo(S.appCenter.done.restored, () => saveLayout(layout)));
                   }}
                 >
                   {S.appCenter.restoreConfirm}
