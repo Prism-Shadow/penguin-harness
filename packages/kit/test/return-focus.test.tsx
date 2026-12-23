@@ -462,6 +462,13 @@ describe("the focus after a field in the page", () => {
     expect(document.activeElement).toBe(by("edit"))
   })
 
+  it("is on nothing once the mouse has closed what a key opened", async () => {
+    await open(false)
+    await React.act(async () => void by("older").dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })))
+    await close()
+    expect(document.activeElement).toBe(document.body)
+  })
+
   it("is on the button that a key pressed, though the mouse was used before", async () => {
     name = "Edit Tides"
     await React.act(async () => root.render(<Page beside={false} />))
@@ -733,6 +740,39 @@ describe("the focus after a menu's button was pressed", () => {
     await type("Escape")
     await settle()
     expect(document.activeElement).toBe(expected ? by(expected) : document.body)
+  })
+
+  it.each(["Escape", "a second press"])("goes back to the field after a popover closed by %s", async (how) => {
+    await React.act(async () =>
+      root.render(
+        <>
+          <textarea id="message" />
+          <button id="older">Older</button>
+          <Popover>
+            <PopoverTrigger id="pick">Model</PopoverTrigger>
+            <PopoverContent>
+              <button id="inside">Inside</button>
+            </PopoverContent>
+          </Popover>
+        </>
+      )
+    )
+    for (const [from, expected] of [
+      ["message", by("message")],
+      ["older", document.body],
+    ] as const) {
+      await focus(from)
+      await mouse(by("pick"))
+      await vi.waitFor(async () => {
+        await settle()
+        expect(document.activeElement!.closest('[role="dialog"]')).not.toBeNull()
+      }, 4000)
+      if (how === "Escape") await type("Escape")
+      else await mouse(by("pick"))
+      await vi.waitFor(() => expect(document.getElementById("inside")).toBeNull(), 4000)
+      await settle()
+      expect(document.activeElement, from).toBe(expected)
+    }
   })
 
   // As the list's options have it: a place for one of its entries, none for the others.

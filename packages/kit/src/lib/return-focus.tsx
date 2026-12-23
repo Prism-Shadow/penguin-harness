@@ -74,12 +74,16 @@ if (typeof document !== "undefined") {
   document.addEventListener("mousedown", press, true)
   document.addEventListener("click", press, true)
   // Whoever is writing goes on writing after the menu or window: its button takes the focus from no field, nor
-  // from the menu that a second press closes.
+  // from the menu or popover that a second press closes.
   document.addEventListener(
     "mousedown",
     (event) => {
-      if (!isMouse || !(event.target as Element).closest?.(OPENS)) return
-      if (document.activeElement?.matches(`${FIELD}, ${IN_MENU}, ${IN_MENU} *`)) event.preventDefault()
+      const button = isMouse && (event.target as Element).closest?.(OPENS)
+      const at = document.activeElement
+      if (!button || !at) return
+      const popup = at.closest(POPUP)
+      const own = popup?.id && button.getAttribute("aria-controls") === popup.id
+      if (own || at.matches(`${FIELD}, ${IN_MENU}, ${IN_MENU} *`)) event.preventDefault()
     },
     true
   )
@@ -103,7 +107,9 @@ if (typeof document !== "undefined")
       const popup = now?.popup
       // The first focus in a popup comes from what opened it. A popover notes nothing of its own.
       if (popup && popup !== last?.popup && !origins.has(popup)) {
-        const from = openerOf(popup) ?? last
+        // From a field it goes back to the field: whoever wrote there goes on writing.
+        const writing = last && last.path[0] === event.relatedTarget && last.path[0]!.matches(FIELD)
+        const from = writing ? last : (openerOf(popup) ?? last)
         origins.set(popup, () => from)
       }
       last = now
@@ -177,11 +183,15 @@ function back(from: Stand | null) {
   }
 }
 
-// A popover's button has the focus again, unless the mouse was the last to press: Space would open the
-// popover again. A window that an entry of it opened keeps what it has.
+// The field that had the focus before the popover has it again. Without one its button has, unless the
+// mouse was the last to press: Space would open the popover again. A window that an entry of it opened
+// keeps what it has.
 function backFromPopover(popover: Element | null) {
   const at = document.activeElement
-  if (!mouse) return !at || at === document.body || !!popover?.contains(at)
+  const lost = !at || at === document.body || !!popover?.contains(at)
+  const from = popover && origins.get(popover)?.()?.path[0]
+  if (lost && from?.isConnected && from.matches(FIELD)) return from
+  if (!mouse) return lost
   if (at instanceof HTMLElement && at.matches("[aria-haspopup]")) at.blur()
   return false
 }
@@ -204,7 +214,9 @@ function toPlace(from: Stand, was: HTMLElement) {
   if (!place || place.contains(document.querySelector("main"))) return
   const buttons = place === was ? [] : [...place.querySelectorAll<HTMLElement>(was.tagName)]
   const again = buttons.find((el) => nameOf(el) === nameOf(was))
-  back(again ? { ...from, path: [again, ...from.path] } : from)
+  // Opened by a key and closed with the mouse: the last press counts.
+  const pressed = from.pressed || (mouse && was.matches(BUTTON))
+  back({ ...from, pressed, path: again ? [again, ...from.path] : from.path })
 }
 
 // Pressed by the mouse, its button gets no focus, in a window either: Space would open the field again.

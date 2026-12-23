@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-24
 - **Type:** fix
-- **Scope:** `kit`, `web`, `agent`, `organization`, `project`, `plugin`, `workspace`
+- **Scope:** `kit`, `web`, `agent`, `organization`, `project`, `plugin`, `session`, `workspace`, `workbench`
 
 [English](2026-12-24-field-gives-focus-back.md)
 
@@ -12,4 +12,5 @@
 
 - 用键盘重命名文件后，焦点在新名称的那一行上。
 - 用鼠标点击侧栏的「搜索」打开搜索面板，按 Esc 关闭后，再按空格不会重新打开它。弹出面板也是如此，例如应用中心、模型和插件页面顶部的「…」。
-- 写消息时用鼠标打开「新建工作区」或对话的文件夹选择窗口，窗口关闭后可以直接接着输入。
+- 写消息时用鼠标打开模型选择、「搜索」、「新建工作区」或对话的文件夹选择窗口，关闭后可以直接接着输入。
+- 应用中心上方有窗口打开时，键入的字母不会再进入后面的搜索框。
