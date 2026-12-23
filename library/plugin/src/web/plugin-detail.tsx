@@ -647,7 +647,7 @@ function PluginOverview({
                 )}
                 {part.app !== undefined && (
                   // A size larger than the line icons, in the middle of their column.
-                  <ItemMedia className="-mx-0.5">
+                  <ItemMedia className="-mx-px">
                     <TileIcon shortcut={part.app} size={20} />
                   </ItemMedia>
                 )}

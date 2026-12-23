@@ -380,7 +380,7 @@ export function useAgentPluginActions({
                       </ItemMedia>
                     )}
                     {app !== undefined && (
-                      <ItemMedia className="-mx-0.5">
+                      <ItemMedia className="-mx-px">
                         <TileIcon shortcut={app} size={20} />
                       </ItemMedia>
                     )}

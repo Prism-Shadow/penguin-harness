@@ -106,9 +106,9 @@ export function ScheduleSuggestions({
                 <DestinationCardTitle className="min-h-0">{s.name}</DestinationCardTitle>
                 <span
                   id={`${id}-${s.key}`}
-                  className="flex flex-col gap-1 text-xs text-foreground/75 break-keep"
+                  className="flex flex-col gap-1 text-xs text-foreground/75"
                 >
-                  <span>{s.hint}</span>
+                  <span className="break-keep">{s.hint}</span>
                   <span className="text-pretty">{s.description}</span>
                 </span>
               </span>

@@ -117,7 +117,7 @@ function FactRow({
       )}
       {app !== undefined && (
         // A size larger than the line icons, in the middle of their column.
-        <ItemMedia className="-mx-0.5">
+        <ItemMedia className="-mx-px">
           <TileIcon shortcut={app} size={20} />
         </ItemMedia>
       )}

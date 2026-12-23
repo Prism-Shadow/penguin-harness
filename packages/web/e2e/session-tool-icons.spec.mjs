@@ -7,7 +7,8 @@
  * - a plugin's icon in Settings covers the plate the other rows' line icons stand on, whatever
  *   size the theme gives the plate;
  * - what a suggested schedule's card says is readable on it (4.5:1), at rest and hovered, its cards
- *   are one height in a row, and its time stays on one line on a phone, in Chinese and in English.
+ *   are one height in a row, no word leaves its card, and its time stays on one line on a phone, in
+ *   Chinese and in English.
  */
 import { expect, test } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
@@ -246,7 +247,11 @@ for (const lang of ["zh", "en"])
           const time = document.createRange();
           time.selectNodeContents(card.querySelector("[id] > span"));
           const lines = new Set([...time.getClientRects()].map((rect) => Math.round(rect.y))).size;
-          return { top: Math.round(box.top), height: Math.round(box.height), lines };
+          const words = document.createRange();
+          words.selectNodeContents(card);
+          const over =
+            Math.max(...[...words.getClientRects()].map((rect) => rect.right)) - box.right;
+          return { top: Math.round(box.top), height: Math.round(box.height), lines, over };
         }),
       );
       for (const top of new Set(seen.map((card) => card.top)))
@@ -259,5 +264,6 @@ for (const lang of ["zh", "en"])
           `${width}`,
         )
         .toEqual([1, 1, 1, 1]);
+      expect.soft(Math.max(...seen.map((card) => card.over)), `${width}`).toBeLessThan(0);
     }
   });
