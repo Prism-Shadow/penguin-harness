@@ -232,7 +232,7 @@ function ToolbarToggleStage() {
   );
   return (
     <div className="lib-stack lib-stack-wide">
-      <div className="@container flex w-[30rem] max-w-full items-center gap-2">
+      <div className="@container flex w-[44rem] max-w-full items-center gap-2">
         {toggle(on)}
         {toggle(!on)}
         {toggle(false, true)}

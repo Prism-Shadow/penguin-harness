@@ -8,7 +8,7 @@
 // this text is short: how to tell, what to write down, and the one command that says what is next.
 import path from "node:path";
 import { readInput, visiblePath, writeLauncher } from "./files.mjs";
-import { phaseLine, readRequest } from "./report.mjs";
+import { phaseOf, readRequest } from "./report.mjs";
 import { loadRun, offerRun, saveRun } from "./run.mjs";
 
 const input = readInput();
@@ -28,7 +28,7 @@ const answer = (lines) =>
 if (last?.status === "running") {
   answer([
     "Self-Evolution Mode: a run is already in progress in the background and goes on by itself.",
-    `Where it is: ${phaseLine(last)}`,
+    `Where it is: ${phaseOf(last).text}`,
     "Answer the user's message above now, directly and yourself. Do not start a second run for it, and do not wait for the first one.",
     `Only if the message is about the run: \`${command} status\` says where it is, \`${command} stop\` ends it when the user wants that.`,
     `If no subagent of the run is at work any more (after a restart, for example), run \`${command} next\` once you have answered.`,

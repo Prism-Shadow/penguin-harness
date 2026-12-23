@@ -148,6 +148,25 @@ export function decide(criteria, task, check) {
   return { improved: failed.length === 0, failed, lost };
 }
 
+/**
+ * Which try the user gets, by its step. `tries` maps a step to `{ attempt, total, passed? }`:
+ * attempt 0 is the version the Agent was on, `passed` the trials passed. A measured result is the
+ * one that passed the most, and on a tie the old version's. A judged one is the old version's,
+ * unless `adopted`, the attempt that became the new version, is there.
+ */
+export function pickResult(tries, adopted) {
+  const all = Object.entries(tries).map(([step, t]) => ({ step, ...t }));
+  const measured = all.every((t) => t.passed !== undefined);
+  const open = measured ? all : all.filter((t) => t.attempt === (adopted ?? 0));
+  return open.reduce((a, b) =>
+    ((b.passed ?? 0) - (a.passed ?? 0) ||
+      Number(b.attempt === 0) - Number(a.attempt === 0) ||
+      b.total - a.total) > 0
+      ? b
+      : a,
+  ).step;
+}
+
 /** The two tries of one version as the report shows them: the old one's better, the new one's weaker. */
 export const shownOld = best;
 export const shownNew = worst;

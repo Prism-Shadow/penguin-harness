@@ -131,8 +131,12 @@ export function ComposerCard({
         {resizeHandle}
         <div className="mt-1 flex items-center justify-between gap-2 text-xs">
           {/* The padding, taken back by the margin, is room for a focus ring: a box that scrolls
-              sideways clips everything that stands out of it, above and below as well. */}
-          <div className="no-scrollbar -m-1.5 flex min-w-0 flex-1 items-center gap-2 overflow-x-auto p-1.5">
+              sideways clips everything that stands out of it, above and below as well. Short of
+              room the actions give way first, down to where a pill keeps its mark; only then does
+              the tools' box scroll, which cuts a button in two. */}
+          <div
+            className={`no-scrollbar -m-1.5 flex min-w-0 items-center gap-2 overflow-x-auto p-1.5 ${strip !== undefined && strip !== null ? "flex-1" : "grow"}`}
+          >
             {strip !== undefined && strip !== null ? (
               strip
             ) : (
@@ -142,7 +146,8 @@ export function ComposerCard({
                   <span
                     data-tooltip={hint}
                     data-tooltip-content="text"
-                    className="hidden min-w-0 truncate text-fg-subtle @lg:block"
+                    // No width of its own: it takes what is left over and never asks for more.
+                    className="hidden w-0 min-w-0 grow truncate text-fg-subtle @lg:block"
                   >
                     {hint}
                   </span>
@@ -150,7 +155,7 @@ export function ComposerCard({
               </>
             )}
           </div>
-          <div className="flex shrink-0 items-center gap-2">{actions}</div>
+          <div className="flex shrink-[999] items-center gap-2">{actions}</div>
         </div>
       </div>
       <div

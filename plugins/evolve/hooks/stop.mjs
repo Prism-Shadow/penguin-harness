@@ -9,7 +9,8 @@
 //         run is over: the record a host and the Trace keep.
 import path from "node:path";
 import { readInput } from "./files.mjs";
-import { finalInstruction, strayed } from "./report.mjs";
+import { hear, overdue, untold } from "./news.mjs";
+import { finalInstruction, say, strayed } from "./report.mjs";
 import { handOver, loadRun, observe, saveRun, stopRun } from "./run.mjs";
 import { endOf, lastTask, readTrace, saidIn, toolCalls } from "./trace.mjs";
 
@@ -65,6 +66,7 @@ function again(text) {
   emit({ decision: "continue", input: text, reason: `step due: ${run.phase ?? run.status}` });
 }
 
+hear(run, records);
 if (run.status === "running") {
   observe(run, records);
   if (end === "aborted") {
@@ -84,7 +86,16 @@ if (run.status === "running") {
       );
     } else {
       run.stalls = 0;
+      // The user has to have read the standard and where the run is before the turn may end.
+      const news = overdue(run);
       saveRun(run);
+      if (news) {
+        emit({
+          decision: "continue",
+          input: `Self-evolution run: the user has not been told this yet. Run nothing. ${say(news)}`,
+          reason: "news due",
+        });
+      }
     }
   } else saveRun(run);
 } else if (run.status === "done") {
@@ -95,7 +106,7 @@ if (run.status === "running") {
     // A model that cannot copy the text will not learn to: the file has the exact words.
     if (run.resent === MAX_RESENDS && !run.delivered.file) handOver(run);
     again(
-      `Self-evolution run: your message is not the text it had to be. It strays at: "…${lost}…". ${finalInstruction(run)}`,
+      `Self-evolution run: your message is not the text it had to be. It strays at: "…${lost}…". ${finalInstruction(run, untold(run))}`,
     );
   }
 } else conclude();

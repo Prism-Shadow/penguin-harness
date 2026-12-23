@@ -3072,7 +3072,9 @@ export function ChatInput({
                   provider={modelRef?.provider ?? "custom"}
                   className="h-4 w-4 shrink-0"
                 />
-                <span className="hidden min-w-0 truncate @md:block">{lockedModelLabel}</span>
+                <span className="hidden min-w-0 break-all @md:line-clamp-1">
+                  {lockedModelLabel}
+                </span>
               </span>
             )}
             {/* One action button, never two: while running an empty composer means "Stop"

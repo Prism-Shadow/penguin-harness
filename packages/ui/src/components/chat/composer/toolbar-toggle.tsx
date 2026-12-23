@@ -3,8 +3,9 @@
  * the toolbar's pickers. Off it looks like them, muted ink on nothing; on it is filled with the
  * accent, so the state is told by the fill and not by a hue. The words are the switch's name and
  * never change with the state, so nothing beside it moves; assistive technology hears the state
- * from `aria-pressed`. While the card holding the toolbar is narrower than its `@md` width the
- * words hide and the mark stays, at the size of the icon triggers.
+ * from `aria-pressed`. While the card holding the toolbar is narrower than its `@2xl` width (a side
+ * panel open, a phone) the words hide and the mark stays, at the size of the icon triggers. They
+ * go earlier than a picker's: those are a value, these the name the tooltip gives as well.
  */
 import type { ReactNode } from "react";
 
@@ -44,7 +45,7 @@ export function ToolbarToggle({
       }`}
     >
       {glyph}
-      <span className="hidden whitespace-nowrap @md:block">{label}</span>
+      <span className="hidden whitespace-nowrap @2xl:block">{label}</span>
     </button>
   );
 }

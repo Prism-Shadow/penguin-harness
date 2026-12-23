@@ -1,4 +1,4 @@
-// What a run says to the user, word for word: the standard, one line per step, and the finished
+// What a run says to the user, word for word: the standard, one line per phase, and the finished
 // report with its `<Evolution>` block. The model passes these on unchanged, so the figures a user
 // sees are the ones the script worked out. Chinese for a Chinese request, English otherwise.
 import { readText } from "./files.mjs";
@@ -14,9 +14,9 @@ const TEXT = {
     run: "running it",
     judgement: "the judge's opinion",
     must: "must hold",
-    free: "The work goes on in the background. You can keep talking to me.",
     phase: {
-      baseline: "Version 1 of the work is on its way.",
+      baseline:
+        "The first result is on its way, in the background. You can keep talking to me meanwhile.",
       review: "The first result is in. Two other subagents are checking it.",
       settle: "The two reviewers disagree. A third one is deciding what they disagree on.",
       optimize: "The review is done. The causes of the lost points are becoming a lesson.",
@@ -24,8 +24,9 @@ const TEXT = {
       verify:
         "The lesson is ready. New subagents are doing the task again with it, from the start.",
       judge: "Two judges are scoring the results without knowing which version wrote them.",
+      verify2: "The second lesson is ready. The task is being done once more with it.",
+      judge2: "Two judges are scoring the second attempt in the same way.",
     },
-    progress: (n) => `${n} subagent${n === 1 ? " is" : "s are"} still at work.`,
     title: "Total",
     improved: (r) =>
       `**The Agent went from version ${r.agent.from} to version ${r.agent.to}.** Two judges who did not know which version was which scored the new one ${r.last} out of 100, and the old one ${r.first}.`,
@@ -57,6 +58,11 @@ const TEXT = {
           : "One of the two judges found it worse on the other task",
       conflict: () => "Could not be saved, because its files were changed meanwhile",
     },
+    // Where the user's result came from, when that is not the version the Agent is on.
+    source: ({ from, result: r }) =>
+      `The result above comes from attempt ${r.attempt}, because it passed the most trials (${r.passed} of ${r.total}); the Agent itself stays at version ${from}, because that attempt was not reliably better${r.other < r.passed ? `: its other try passed only ${r.other}` : ""}.`,
+    sourceOld: ({ from, result: r }) =>
+      `The result above comes from version ${from}, because no try of the new version passed more trials (${r.passed} of ${r.total}).`,
     tested: (r) =>
       `What was tested: this task, done from the start twice by each version (shown are the old version's better try and the new version's weaker one)${
         r.check?.kind === "sibling"
@@ -92,17 +98,17 @@ const TEXT = {
     run: "实际运行",
     judgement: "评委判断",
     must: "必须满足",
-    free: "接下来在后台进行，你可以继续和我聊别的。",
     phase: {
-      baseline: "第一版正在进行。",
+      baseline: "第一版正在后台进行，你可以继续和我聊别的。",
       review: "第一版已完成，另外两个子智能体正在复核。",
       settle: "两位复核者意见不一，第三位正在裁定有分歧的地方。",
       optimize: "复核完成，正在把失分原因归纳成一条经验。",
       again: "第一条经验的效果不够，正在写第二条。",
       verify: "经验已写好，新的子智能体正带着它从头重做。",
       judge: "两名评委正在打分，他们不知道哪份出自哪个版本。",
+      verify2: "第二条经验已写好，正带着它再做一遍。",
+      judge2: "两名评委正在用同样的方式给第二次尝试打分。",
     },
-    progress: (n) => `还有 ${n} 个子智能体在工作。`,
     title: "总分",
     improved: (r) =>
       `**智能体从版本 ${r.agent.from} 升级到版本 ${r.agent.to}。** 两名评委在不知道版本的情况下打分，新版 ${r.last} 分，旧版 ${r.first} 分（满分 100）。`,
@@ -132,6 +138,10 @@ const TEXT = {
           : "一名评委认为它在同类题上变差了",
       conflict: () => "相关文件在此期间被改动，无法保存",
     },
+    source: ({ from, result: r }) =>
+      `上面这份结果出自第 ${r.attempt} 次尝试，因为它通过的测试最多（${r.passed}/${r.total}）；智能体本身仍是版本 ${from}，因为这次尝试的提高并不稳定${r.other < r.passed ? `：带着同一条经验的另一份只通过 ${r.other} 道` : ""}。`,
+    sourceOld: ({ from, result: r }) =>
+      `上面这份结果出自版本 ${from}，因为新版没有哪一份通过的测试更多（${r.passed}/${r.total}）。`,
     tested: (r) =>
       `重测内容：两个版本各把这项任务从头做两次，图中取旧版较好的一次和新版较差的一次${
         r.check?.kind === "sibling"
@@ -196,29 +206,24 @@ export function standardText(run) {
     `| ${t.criterion} | ${t.points} | ${t.basis} |`,
     "| --- | --- | --- |",
     ...rows,
-    "",
-    t.free,
   ].join("\n");
 }
 
-/** The one line for where a run is. */
-export function phaseLine(run) {
+/** The phase a run is in, `id` naming it once per attempt, and the one line that says so. */
+export function phaseOf(run) {
   const t = TEXT[run.language].phase;
-  if (run.phase === "verify" && run.jobs.some((j) => j.kind === "judge" && j.state !== "void")) {
-    const judging = run.jobs.some(
-      (j) => j.kind === "judge" && j.state !== "done" && j.state !== "void",
-    );
-    if (judging) return t.judge;
+  const issued = (step) => run.jobs.some((j) => j.step === step && j.state !== "void");
+  if (run.phase === "review" && issued("settle")) return { id: "settle", text: t.settle };
+  if (run.phase === "optimize") {
+    const n = run.attempts.length + 1;
+    return { id: `optimize-${n}`, text: n > 1 ? t.again : t.optimize };
   }
-  if (run.phase === "review" && run.jobs.some((j) => j.step === "settle")) return t.settle;
-  if (run.phase === "optimize" && run.attempts.length > 0) return t.again;
-  return t[run.phase] ?? "";
-}
-
-/** How far the step under way is, for a turn in which nothing else happened. */
-export function progressLine(run) {
-  const open = run.jobs.filter((j) => j.state === "started" || j.state === "issued");
-  return TEXT[run.language].progress(open.length);
+  if (run.phase === "verify") {
+    const n = run.attempts.length;
+    const step = issued(`judge-${n}-1`) ? "judge" : "verify";
+    return { id: `${step}-${n}`, text: t[n > 1 ? `${step}2` : step] };
+  }
+  return { id: run.phase, text: t[run.phase] ?? "" };
 }
 
 const attr = (name, value) =>
@@ -303,13 +308,26 @@ export function evolutionOf(run) {
 }
 
 /** The `<Evolution>` block. */
-export function evolutionBlock(run) {
+function evolutionBlock(run) {
   const props = Object.entries(evolutionOf(run)).flatMap(([name, value]) => attr(name, value));
   return ["<Evolution", ...props, "/>"].join("\n");
 }
 
 const button = (label, send, more = "") =>
   `<Button label=${JSON.stringify(label)} send=${JSON.stringify(send)}${more} />`;
+
+/** Says where the delivered result came from; null when that is the version the Agent is on. */
+function sourceLine(run, t) {
+  const chosen = run.tries[run.best];
+  const upgraded = run.outcome === "improved";
+  if (upgraded ? chosen.attempt === run.adopted.n : chosen.attempt === 0) return null;
+  const other = Object.entries(run.tries).find(
+    ([step, a]) => a.attempt === chosen.attempt && step !== run.best,
+  );
+  const total = standardOf(run).reduce((n, c) => n + (c.trials?.length ?? 0), 0);
+  const result = { ...chosen, total, other: other?.[1].passed };
+  return t[upgraded ? "sourceOld" : "source"]({ from: run.agent.from, result });
+}
 
 /** The finished report: what happened in words, the block, and the buttons. */
 export function reportText(run) {
@@ -334,6 +352,8 @@ export function reportText(run) {
     ? [t.reason.conflict(facts)]
     : (last?.failed ?? []).map((f) => t.reason[f](facts));
   const lines = [t[run.outcome](facts)];
+  const source = sourceLine(run, t);
+  if (source) lines.push(source);
   if (facts.trials) lines.push(t.trials(facts));
   else if (run.trials) lines.push(t.untried());
   if (last) lines.push(t.tested(facts));
@@ -374,14 +394,21 @@ const partsOf = (run) => [
 export const say = (text) =>
   `Say to the user everything that stands below this line, copied character by character, not in a code block, and nothing else.\n\n${text}`;
 
-/** The last instruction of a run: the user's answer and the report, which are its whole last message. */
-export function finalInstruction(run) {
+/**
+ * The last instruction of a run: the user's answer and the report, which are its whole last
+ * message. `news` is what the user has not been told on the way, and goes first.
+ */
+export function finalInstruction(run, news = "") {
   const { files, file } = run.delivered;
   const parts = partsOf(run);
-  const text = file ? [TEXT[run.language].inFile(file), ...parts] : parts;
+  const text = [
+    ...(news ? [news] : []),
+    ...(file ? [TEXT[run.language].inFile(file)] : []),
+    ...parts,
+  ];
   const beside =
     files.length > 0 ? ` Its files are in the Workspace already: ${files.join(", ")}.` : "";
-  return `Write your final message now. It begins with the user's answer: do not shorten, correct or improve a word of it.${beside} ${say(text.join("\n\n"))}`;
+  return `Write your final message now. It holds the user's answer: do not shorten, correct or improve a word of it.${beside} ${say(text.join("\n\n"))}`;
 }
 
 /** The first place where a message left the text it had to hold; null when it holds all of it. */

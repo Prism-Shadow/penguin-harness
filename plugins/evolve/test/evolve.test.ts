@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { criteria, skillLesson, Stage, type Script, type Trial } from "./stage";
+import { type Chat, criteria, skillLesson, Stage, type Script, type Trial } from "./stage";
 
 const TASK = "A customer sends three items back. What do we refund?";
 const BETTER: Script = { old: [2, 3], fresh: [[4, 5]], oldCheck: 3, freshCheck: [4] };
@@ -163,6 +163,18 @@ describe("a task the Agent does not get better at", () => {
     expect(report).toContain(`"version":"V2","reason":"${reason}"`);
     expect(report).toContain(`"version":"V3","reason":"${reason}"`);
     expect(chat.event).toMatchObject({ outcome: "rolled_back", from: 4, to: 4 });
+  });
+
+  it("hands over the old version's better answer, even if a rejected one was scored higher", () => {
+    const report = stage.session().evolve(TASK, {
+      old: [2, 3],
+      fresh: [
+        [3, 5],
+        [5, 3],
+      ],
+    });
+    expect(report.split("\n")[0]).toBe("The answer, quality 3.");
+    expect(report).not.toContain("The result above");
   });
 
   it("is not said to have done worse on the other task when only one judge thinks so", () => {
@@ -386,6 +398,10 @@ console.log("It is " + n * (${limit} ? 3 : 4) + ".");
     const chat = stage.session();
     return { chat, report: chat.evolve(TASK, { ...RUNS, ...script }, standard) };
   };
+  /** Programs handed in one after the other: the old version's from the front, the new one's likewise. */
+  const inTurn = (old: string[], fresh: string[]) => (lesson: string | null) =>
+    program((lesson === null ? old : fresh).shift()!);
+  const delivered = () => fs.readFileSync(path.join(stage.workspace, "calc.mjs"), "utf8");
 
   it("is worth the share of trials it passes, whatever the reviewers think, and the report says how many", () => {
     const { report } = evolve();
@@ -397,6 +413,37 @@ console.log("It is " + n * (${limit} ? 3 : 4) + ".");
     expect(report).toMatch(/"name":"Amount","values":\[35,40\],"max":40,"measured":true/);
     expect(report).toContain("Trials passed: 14 of 16, then 16 of 16.");
     expect(report).toContain("16 trials were written from the task alone");
+  });
+
+  it("goes to the user from a rejected attempt when that try passed the most, and the report says so", () => {
+    const { report } = evolve({
+      fresh: [
+        [5, 5],
+        [5, 5],
+      ],
+      files: inTurn(["n < 12", "n < 13"], ["n < 14", "n < 10", "n < 13", "n < 13"]),
+    });
+    expect(report).toContain('outcome="rolled_back"');
+    expect(stage.version()).toBe(4);
+    expect(delivered()).toContain("n < 10 ?");
+    expect(report).toContain(
+      "The result above comes from attempt 1, because it passed the most trials (16 of 16); the Agent itself stays at version 4, because that attempt was not reliably better: its other try passed only 12.",
+    );
+    // The figure of the other try is the one the report and its card show for that attempt.
+    expect(report).toContain('trials={{"passed":[14,12,13],"total":16}}');
+  });
+
+  it("goes to the user from the old version when no rejected try passed more, and the report names no attempt", () => {
+    const { report } = evolve({
+      fresh: [
+        [5, 5],
+        [5, 5],
+      ],
+      files: inTurn(["n < 12", "n < 13"], ["n < 12", "n < 14", "n < 13", "n < 12"]),
+    });
+    expect(report).toContain('outcome="rolled_back"');
+    expect(report.split("\n")[0]).toBe("The answer, quality 5.");
+    expect(report).not.toContain("The result above");
   });
 
   it("does not count a trial that nobody else can confirm, and says how many were dropped", () => {
@@ -652,6 +699,64 @@ describe("the frozen standard", () => {
     chat.play(BETTER);
     expect(chat.event).toMatchObject({ status: "failed" });
     expect(stage.version()).toBe(4);
+  });
+});
+
+describe("what the user is told during a run", () => {
+  const PHASES = [
+    "How it will be scored",
+    "The first result is on its way",
+    "Two other subagents are checking it",
+    "becoming a lesson",
+    "The lesson is ready",
+    "Two judges are scoring the results",
+    "A second one is being written",
+    "The second lesson is ready",
+    "Two judges are scoring the second attempt",
+  ];
+  const TWO_ATTEMPTS: Script = {
+    old: [3, 3],
+    fresh: [
+      [3, 3],
+      [3, 3],
+    ],
+  };
+  /** Every phase line in the order the user read it. */
+  const read = (chat: Chat) => {
+    const all = chat.said.join("\n");
+    return PHASES.flatMap((text) => [...all.matchAll(new RegExp(text, "g"))])
+      .sort((a, b) => a.index - b.index)
+      .map(([text]) => text);
+  };
+  it.each<[string, (chat: Chat) => void]>([
+    ["does as it is told", () => {}],
+    ["runs every command twice before it says anything", (chat) => (chat.hasty = true)],
+    ["says something else instead, now and then", (chat) => (chat.mute = 2)],
+    ["gets the notices of several subagents at once", (chat) => (chat.burst = true)],
+    [
+      "does all of that",
+      (chat) => Object.assign(chat, { hasty: true, mute: 2, burst: true }) as unknown as void,
+    ],
+  ])("is the standard and every change of phase, each once, when the main Agent %s", (_, how) => {
+    const chat = stage.session();
+    how(chat);
+    chat.evolve(TASK, TWO_ATTEMPTS);
+    expect(read(chat)).toEqual(PHASES);
+    expect(chat.event).toMatchObject({ outcome: "rolled_back" });
+  });
+
+  it("is nothing at all while nothing has changed", () => {
+    const chat = stage.session();
+    chat.evolve(TASK, BETTER);
+    // The standard, four phases and the report; every other turn ends without a word.
+    expect(chat.said.filter((text) => text !== "")).toHaveLength(6);
+  });
+
+  it("does not stop the run when the main Agent never passes it on", () => {
+    const chat = stage.session();
+    chat.mute = 100;
+    chat.evolve(TASK, BETTER);
+    expect(chat.event).toMatchObject({ outcome: "improved" });
   });
 });
 
