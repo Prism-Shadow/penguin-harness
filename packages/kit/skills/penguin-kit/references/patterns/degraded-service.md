@@ -40,8 +40,6 @@ The banner names the provider and what stopped.
 - [Notifications](notification-hierarchy.md)
 - [Loading](loading.md)
 
-## Code
-
 ## Full rules
 
 The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.

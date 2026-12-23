@@ -46,8 +46,6 @@ The long line breaks out of the log and runs off the page.
 - [Tooltip](../overlays.md#tooltip)
 - [Table](../data-display.md#table)
 
-## Code
-
 ## Full rules
 
 The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.

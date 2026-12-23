@@ -34,8 +34,6 @@ Ctrl+C in the terminal stops the agent instead of the dev server.
 - [Hotkey input](../forms.md#hotkey-input)
 - [Tool approval](tool-approval.md)
 
-## Code
-
 ## Full rules
 
 The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.

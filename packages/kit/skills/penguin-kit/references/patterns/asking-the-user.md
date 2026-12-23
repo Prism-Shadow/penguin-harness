@@ -39,8 +39,6 @@ The person can’t scroll up to check while the dialog is open.
 - [Tool approval](tool-approval.md)
 - [Surfaces](choosing-a-surface.md)
 
-## Code
-
 ## Full rules
 
 The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.

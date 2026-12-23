@@ -40,8 +40,6 @@ Even one untitled draft asks for its name to be typed.
 - [Surfaces](choosing-a-surface.md)
 - [Tool approval](tool-approval.md)
 
-## Code
-
 ## Full rules
 
 The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.

@@ -41,8 +41,6 @@ The whole log lands in the conversation.
 - [Diff](../content.md#diff)
 - [Tool calls](tool-calls.md)
 
-## Code
-
 ## Full rules
 
 The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.

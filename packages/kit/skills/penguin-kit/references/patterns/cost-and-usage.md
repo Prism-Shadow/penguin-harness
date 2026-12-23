@@ -39,8 +39,6 @@ With only a total, the person guessed and cut file reads, not Bash.
 - [Prompt Input](../chat.md#prompt-input)
 - [Interrupt and retry](interrupting.md)
 
-## Code
-
 ## Full rules
 
 The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.

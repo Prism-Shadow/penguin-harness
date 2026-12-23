@@ -41,8 +41,6 @@ To end one call, the person has to stop the whole run.
 - [Prompt Input](../chat.md#prompt-input)
 - [Tool](../chat.md#tool)
 
-## Code
-
 ## Full rules
 
 The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.

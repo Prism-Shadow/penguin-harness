@@ -416,12 +416,12 @@ export function mdxToMarkdown(body, { origin = "", examples = "inline", kitStrin
       const src = exampleSource(name)
       return src ? hold(fence("tsx", src, `title="${name}.tsx"`)) : ""
     })
-    // A pattern page's collapsed code: the demo's source.
-    text = text.replace(/<PatternCode\b([\s\S]*?)\/>/g, (_, attrs) => {
+    // A pattern page's collapsed code: the demo's source, or nothing, and then no heading for it.
+    text = text.replace(/(^## .*\n+)?<PatternCode\b([\s\S]*?)\/>/gm, (_, heading = "", attrs) => {
       const name = attr(attrs, "example")
       if (examples === "omit" || !name) return ""
       const src = exampleSource(name)
-      return src ? hold(fence("tsx", src, `title="${name}.tsx"`)) : ""
+      return src ? heading + hold(fence("tsx", src, `title="${name}.tsx"`)) : heading
     })
     text = text.replace(/<KitStringsTable\s*\/>/g, () => {
       if (!kitStrings) return ""
@@ -446,8 +446,9 @@ export function mdxToMarkdown(body, { origin = "", examples = "inline", kitStrin
     })
     text = text.replace(/<Steps\b[^>]*>|<\/Steps>/g, "")
     text = text.replace(/<Step>([\s\S]*?)<\/Step>/g, (_, s) => `**${++step}. ${s.trim()}**`)
-    // Any other JSX element outside code: keep its text, drop the tags.
-    text = text.replace(/<\/?[A-Z][\w.]*\b[^>]*?\/?>/g, "")
+    // Any other JSX element outside code: keep its text, drop the tags. A tag in a code span is what
+    // the sentence is about, so it stays.
+    text = text.replace(/(`+)(?!`)(?:(?!\n\n)[\s\S])*?[^`]\1(?!`)|<\/?[A-Z][\w.]*\b[^>]*?\/?>/g, (found, code) => (code ? found : ""))
     // A line-break hint in a table cell (<wbr />, where 、 meets a /path) is for the browser only.
     text = text.replace(/<wbr\s*\/?>/g, "")
     // [ \t], not \s: under /m a trailing \s* would also eat the blank line after the heading.

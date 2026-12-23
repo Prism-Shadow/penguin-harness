@@ -45,8 +45,6 @@ The collapsed project says Running and hides the approval.
 - [Notifications](notification-hierarchy.md)
 - [Tool approval](tool-approval.md)
 
-## Code
-
 ## Full rules
 
 The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.

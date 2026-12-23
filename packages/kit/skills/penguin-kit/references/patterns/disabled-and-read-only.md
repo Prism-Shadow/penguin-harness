@@ -45,8 +45,6 @@ Three items this person can never use crowd the menu.
 - [Truncate](../data-display.md#truncate)
 - [Forms](forms.md)
 
-## Code
-
 ## Full rules
 
 The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.

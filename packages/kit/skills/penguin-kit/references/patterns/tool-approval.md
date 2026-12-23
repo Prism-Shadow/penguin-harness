@@ -45,8 +45,6 @@ One click would undo the person’s own deny rule.
 - [Tool](../chat.md#tool)
 - [Notifications](notification-hierarchy.md)
 
-## Code
-
 ## Full rules
 
 The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.

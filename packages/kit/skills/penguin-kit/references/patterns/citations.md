@@ -37,8 +37,6 @@ Two claims, two sources, and no way to match them.
 - [Trace](../chat.md#trace)
 - [Verification](verification.md)
 
-## Code
-
 ## Full rules
 
 The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.

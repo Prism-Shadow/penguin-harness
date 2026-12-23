@@ -38,8 +38,6 @@ The person has only the agent’s word for what changed.
 - [Who did what](agent-provenance.md)
 - [Background tasks](background-tasks.md)
 
-## Code
-
 ## Full rules
 
 The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.

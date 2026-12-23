@@ -44,8 +44,6 @@ The commit reads as the person’s own, so the review asks them about it.
 - [Status](../feedback.md#status)
 - [Review and undo](review-and-undo.md)
 
-## Code
-
 ## Full rules
 
 The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.

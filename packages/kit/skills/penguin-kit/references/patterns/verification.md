@@ -32,8 +32,6 @@ The person can see which checks passed.
 - [Citations](citations.md)
 - [Tool results](tool-results.md)
 
-## Code
-
 ## Full rules
 
 The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.

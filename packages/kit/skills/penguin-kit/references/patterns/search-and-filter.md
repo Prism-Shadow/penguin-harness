@@ -46,8 +46,6 @@ Nothing shows why “Bump Vite and fix the build” matched “flaky”.
 - [Empty states](empty-states.md)
 - [Keyboard shortcuts](keyboard-shortcuts.md)
 
-## Code
-
 ## Full rules
 
 The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.

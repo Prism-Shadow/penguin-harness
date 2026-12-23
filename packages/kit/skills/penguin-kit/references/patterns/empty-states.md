@@ -41,8 +41,6 @@ The header and filter are gone, so the filter can’t be changed.
 - [Onboarding](onboarding.md)
 - [Degraded service](degraded-service.md)
 
-## Code
-
 ## Full rules
 
 The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.

@@ -39,8 +39,6 @@ Six reads bury the one edit that matters.
 - [Tool approval](tool-approval.md)
 - [Interrupt and retry](interrupting.md)
 
-## Code
-
 ## Full rules
 
 The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.

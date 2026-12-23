@@ -39,8 +39,6 @@ Nothing says what the agent no longer sees.
 - [Trace](../chat.md#trace)
 - [Sub-agents](subagents.md)
 
-## Code
-
 ## Full rules
 
 The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.

@@ -120,7 +120,7 @@ Mount these once, at the root:
 
 - `KitProvider` sets the language of the kit’s built-in text, such as “Close”. The default is English. See [i18n](i18n.md).
 - `TooltipProvider` shares one delay: once a tooltip is open, the next one opens at once.
-- `` shows the toasts `toast()` adds. Put it inside `KitProvider`, or its labels stay English.
+- `<Toaster />` shows the toasts `toast()` adds. Put it inside `KitProvider`, or its labels stay English.
 
 ```tsx fragment title="src/main.tsx"
 import * as React from "react"
