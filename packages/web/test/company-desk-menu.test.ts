@@ -4,7 +4,13 @@
  * a right-click on it opens the desk's menu, which its "…" button opens too. An employee whose desk
  * has not been made yet has a row without one.
  */
-import { act, createElement as h, type FunctionComponent, type ReactNode } from "react";
+import {
+  act,
+  createElement as h,
+  type FunctionComponent,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { MemoryRouter } from "react-router";
 import { SidebarProvider, TooltipProvider } from "@prismshadow/penguin-kit";
 import { OrgSessionGroups } from "@prismshadow/penguin-library-organization/web/company/org-session-groups";
@@ -58,7 +64,7 @@ it("opens the desk's menu on a right-click", async () => {
     SidebarProvider,
   ] as FunctionComponent<{ children: ReactNode }>[];
   await mount(
-    nesting.reduceRight(
+    nesting.reduceRight<ReactElement>(
       (inside, Provider) => h(Provider, null, inside),
       h(OrgSessionGroups, { projectId: "p", orgId: "harbour", activeSessionId: null }),
     ),

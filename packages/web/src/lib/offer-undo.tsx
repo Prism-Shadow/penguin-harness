@@ -2,7 +2,10 @@
  * One short line for something that was put away with one press and can come back as easily
  * (archiving a chat, hiding an app, a changed compaction threshold): what happened, and Undo.
  *
- * One line at a time: a newer one takes the place of the one before it, whose undo is then over.
+ * One line at a time: a newer one takes the place of the one before it, which comes back once the
+ * newer is undone, so what was done in a row is undone in a row. A line that closes by itself, or
+ * is closed, ends them all.
+ *
  * The `notice.undo` shortcut (Cmd+Z, Ctrl+Z) does it too while the line is up, except behind a dialog or a
  * menu, in a terminal and in a text field with text in it or emptied since the line came: those
  * have a use of their own for it. An empty field nobody wrote in has none, and the message box of
@@ -32,15 +35,38 @@ function keyTaken(edited: EventTarget | null): boolean {
   return ("value" in at ? at.value : at.textContent) !== "";
 }
 
-/** Withdraws the undo on offer; null while there is none. */
+interface Offer {
+  /** What happened. */
+  text: string;
+  undo: () => void | Promise<unknown>;
+}
+/** What can be undone, the newest last: its line is the one shown. */
+let offers: readonly Offer[] = [];
+/** Withdraws them all; null while there is none. */
 let withdraw: (() => void) | null = null;
 
-export function offerUndo(text: string, undo: () => void | Promise<unknown>): void {
+/** Returns what withdraws the offer, for something that did not happen after all. */
+export function offerUndo(text: string, undo: () => void | Promise<unknown>): () => void {
+  const offer = { text, undo };
+  show([...offers, offer]);
+  return () => {
+    if (offers.includes(offer)) show(offers.filter((other) => other !== offer));
+  };
+}
+
+/** Puts up the line of the newest of `next`, or takes the line away with the last one. */
+function show(next: readonly Offer[]): void {
   withdraw?.();
+  const newest = next.at(-1);
+  if (newest === undefined) {
+    toast.close(ID);
+    return;
+  }
+  offers = next;
+  const { text, undo } = newest;
   const run = () => {
     if (withdraw !== over) return;
-    over();
-    toast.close(ID);
+    show(next.slice(0, -1));
     void (async () => undo())().catch((e: unknown) => toastApiError(e));
   };
   let edited: EventTarget | null = null;
@@ -55,6 +81,7 @@ export function offerUndo(text: string, undo: () => void | Promise<unknown>): vo
   const over = () => {
     if (withdraw !== over) return;
     withdraw = null;
+    offers = [];
     stop();
     document.removeEventListener("input", note, true);
   };
@@ -71,6 +98,8 @@ export function offerUndo(text: string, undo: () => void | Promise<unknown>): vo
         </>
       ),
       onClick: run,
+      // A click takes the focus from nobody: it stays in the message box, or on the card.
+      onMouseDown: (event) => event.preventDefault(),
     },
     onClose: over,
   });

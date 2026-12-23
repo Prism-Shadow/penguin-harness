@@ -14,6 +14,10 @@
  * - Dragging on the canvas (from empty space or starting on a node button) pans the view and
  *   suppresses the trailing node click, whereas a stationary click on a node button selects it.
  * - Switching to another Task turn re-fits the canvas to the newly displayed tree.
+ * - Given two running children of which one waits for an approval, then that node alone wears the
+ *   sidebar's hourglass in the place of its spinner, and its name says how many calls wait.
+ * - Given runs that failed, were stopped, finished and still run, then each node's mark and name
+ *   say which; a run at work again shows nothing of its last end.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -134,7 +138,7 @@ describe("AgentTopologyView canvas", () => {
         selectedId: null,
         labelFor: (n) => n.agentId ?? n.sessionId,
         avatarFor: () => undefined,
-        awaitsReader: () => false,
+        waitingOf: () => 0,
         onSelect: () => {},
       }),
     );
@@ -154,7 +158,7 @@ describe("AgentTopologyView canvas", () => {
         selectedId: CHILD_1.sessionId,
         labelFor: (n) => n.agentId ?? n.sessionId,
         avatarFor: () => undefined,
-        awaitsReader: () => false,
+        waitingOf: () => 0,
         onSelect: () => {},
         pager: h("span", { "data-testid": "turn-pager" }, "Page 2"),
       }),
@@ -181,7 +185,7 @@ describe("AgentTopologyView canvas", () => {
         selectedId: CHILD_1.sessionId,
         labelFor: (n) => n.agentId ?? n.sessionId,
         avatarFor: () => undefined,
-        awaitsReader: () => false,
+        waitingOf: () => 0,
         onSelect: () => {},
       }),
     );
@@ -214,7 +218,7 @@ describe("AgentTopologyView canvas", () => {
         selectedId: CHILD_1.sessionId,
         labelFor: (n) => n.agentId ?? n.sessionId,
         avatarFor: () => undefined,
-        awaitsReader: () => false,
+        waitingOf: () => 0,
         onSelect: () => {},
       }),
     );
@@ -296,7 +300,7 @@ describe("AgentTopologyView canvas", () => {
         selectedId: CHILD_1.sessionId,
         labelFor: (n) => n.agentId ?? n.sessionId,
         avatarFor: () => undefined,
-        awaitsReader: () => false,
+        waitingOf: () => 0,
         onSelect: () => {},
       }),
     );
@@ -322,7 +326,7 @@ describe("AgentTopologyView canvas", () => {
         selectedId: CHILD_1.sessionId,
         labelFor: (n) => n.agentId ?? n.sessionId,
         avatarFor: () => undefined,
-        awaitsReader: () => false,
+        waitingOf: () => 0,
         onSelect: () => {},
       }),
     );
@@ -343,11 +347,77 @@ describe("AgentTopologyView canvas", () => {
         selectedId: otherTurnChild.sessionId,
         labelFor: (n) => n.agentId ?? n.sessionId,
         avatarFor: () => undefined,
-        awaitsReader: () => false,
+        waitingOf: () => 0,
         onSelect: () => {},
       }),
     );
 
     expect(drawingLayer().style.transform).toBe(fittedTransform);
+  });
+
+  it("marks the child that waits for the person, in words and with the hourglass", async () => {
+    setActiveStrings(en);
+    const child = (n: number): TopologyNode => ({
+      ...CHILD_1,
+      sessionId: `session-2026-07-14-09-05-11-waits00${n}`,
+      description: `Task ${n}`,
+      origin: [`session-2026-07-14-09-05-11-waits00${n}`],
+      running: true,
+      startedMs: 1_000,
+    });
+    const asking = child(2);
+    await mount(
+      h(AgentTopologyView, {
+        nodes: [ROOT, child(1), asking],
+        selectedId: null,
+        labelFor: (n) => n.description ?? n.sessionId,
+        avatarFor: () => undefined,
+        waitingOf: (n) => (n.sessionId === asking.sessionId ? 1 : 0),
+        onSelect: () => {},
+      }),
+    );
+    const words = en.chat.pendingApprovals(1);
+    const nodes = [...canvasGroup().querySelectorAll("button")];
+    const marked = nodes.filter((node) => node.getAttribute("aria-label")?.includes(words));
+    expect(marked).toHaveLength(1);
+    expect(marked[0]!.getAttribute("aria-label")).toContain("Task 2");
+    expect(marked[0]!.innerHTML).toContain("var(--warning)");
+    expect(nodes.filter((node) => node.innerHTML.includes("var(--warning)"))).toHaveLength(1);
+  });
+
+  it("marks how each run ended, in words and by the shape of its mark", async () => {
+    setActiveStrings(en);
+    const ends = [
+      { running: false, outcome: "failed", mark: "error", word: en.subagentPanel.nodeFailed },
+      { running: false, outcome: "stopped", mark: "stopped", word: en.subagentPanel.nodeStopped },
+      { running: false, outcome: undefined, mark: "success", word: en.subagentPanel.nodeDone },
+      { running: true, outcome: "failed", mark: "running", word: en.subagentPanel.nodeRunning },
+    ] as const;
+    await mount(
+      h(AgentTopologyView, {
+        nodes: [
+          ROOT,
+          ...ends.map(({ running, outcome }, i) => ({
+            ...CHILD_1,
+            sessionId: `child-${i}`,
+            description: `Task ${i}`,
+            origin: [`child-${i}`],
+            running,
+            outcome,
+          })),
+        ],
+        selectedId: null,
+        labelFor: (n) => n.description ?? n.sessionId,
+        avatarFor: () => undefined,
+        onSelect: () => {},
+      }),
+    );
+    const nodes = [...canvasGroup().querySelectorAll("button")].slice(1);
+    expect(
+      nodes.map((node) => [
+        node.querySelector("[data-slot=status-icon]")?.getAttribute("data-status"),
+        node.getAttribute("aria-label")?.split(" · ")[1],
+      ]),
+    ).toEqual(ends.map(({ mark, word }) => [mark, word]));
   });
 });

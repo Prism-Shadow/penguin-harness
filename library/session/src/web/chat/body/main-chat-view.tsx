@@ -67,6 +67,7 @@ export function createMainChatView(
     agentSkills,
     agentSkillsAnswer,
     agentThinkingLevel,
+    agentSettingsRead,
     compactionLimit,
     onChangeCompactionLimit,
     onSend,
@@ -251,11 +252,15 @@ export function createMainChatView(
         ? { initialPendingModelRef: sessionDraft.switchModelRef }
         : {})}
       onPendingModelChange={onDraftPendingModelChange}
+      detailsRead={
+        agentsRead?.state !== "loading" && modelsRead?.state !== "loading" && agentSettingsRead
+      }
       // The home's pickers, settled: where this conversation runs (session-details.tsx).
       details={
         <SessionDetails
           session={selected}
           agent={sessionAgent}
+          agentsComing={agentsRead?.state === "loading"}
           onOpenAgent={() =>
             navigate(agentPagePath(selected.agentId, machineForSession(selected.sessionId)))
           }
