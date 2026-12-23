@@ -89,6 +89,7 @@ import {
   useShownSubagent,
   type SubagentSelection as Selection,
 } from "./use-shown-subagent";
+import { useLastingSubagents } from "./use-lasting-subagents";
 import { HIDDEN_WHEN_LOW, ROOM_WHEN_LOW } from "./agents-low";
 import { waitingCalls, waitingSubagents } from "../lib/waiting-subagents";
 
@@ -167,6 +168,8 @@ export function SubagentsView({
     () => new Map(subagents.map((s) => [s.sessionId, s.running])),
     [subagents],
   );
+  // What the marks say: an answered one that goes on wears its own a moment longer.
+  const marked = useLastingSubagents(waiting, (id) => liveStates.get(id) === true);
 
   const latest = useMemo(
     () => extractTopology(model, session.sessionId, taskRunning, liveStates),
@@ -352,9 +355,9 @@ export function SubagentsView({
   const choose = (node: TopologyNode) =>
     select({ sessionId: node.sessionId, origin: node.origin });
   const waitingOf = (node: TopologyNode) =>
-    waiting.find((subagent) => subagent.sessionId === node.sessionId)?.count ?? 0;
+    marked.find((subagent) => subagent.sessionId === node.sessionId)?.count ?? 0;
   const activeWaiting = activeNode ? waitingOf(activeNode) : 0;
-  const elsewhere = waiting.filter((subagent) => subagent.sessionId !== active?.sessionId);
+  const elsewhere = marked.filter((subagent) => subagent.sessionId !== active?.sessionId);
   const sign = (
     <WaitingSign
       count={waitingCalls(elsewhere)}

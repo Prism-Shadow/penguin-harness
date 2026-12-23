@@ -19,6 +19,7 @@ import { prepareNewChatDraft } from "../new-chat";
 import type { StoppedMessage } from "../stopped-turn";
 import { readStoppedMessage } from "../stopped-turn-content";
 import { waitingCalls, waitingSubagents, type SubagentQuestions } from "../../lib/waiting-subagents";
+import { useLastingSubagents } from "../use-lasting-subagents";
 import { DRAFT_SESSION_ID } from "../draft-sessions";
 
 import { openPanel } from "../../dock";
@@ -246,17 +247,21 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
 
   // Calls of subagents that wait for an answer: what the toolbar, the panel's tab and the launcher
   // say, and the way to the first of them. Null while none waits. The table of approvals is changed
-  // in place, so its keys are what a new answer is worked out from.
-  const asked = [...stream.pendingApprovals.keys()].join("\n");
+  // in place, so it is read anew on every render.
+  const waiting = useLastingSubagents(
+    waitingSubagents(stream.pendingApprovals.keys()),
+    (id) => stream.subagents.some((subagent) => subagent.sessionId === id && subagent.running),
+  );
+  const calls = waitingCalls(waiting);
+  const first = waiting[0]?.origin.join("/") ?? "";
   const subagentQuestions = useMemo<SubagentQuestions | null>(() => {
-    const waiting = waitingSubagents(asked === "" ? [] : asked.split("\n"));
-    const first = waiting[0];
-    if (first === undefined) return null;
+    if (first === "") return null;
+    const origin = first.split("/");
     return {
-      count: waitingCalls(waiting),
-      onShow: () => onOpenSubagent(first.sessionId, first.origin.slice(0, -1)),
+      count: calls,
+      onShow: () => onOpenSubagent(origin[origin.length - 1]!, origin.slice(0, -1)),
     };
-  }, [asked, onOpenSubagent]);
+  }, [calls, first, onOpenSubagent]);
   return {
     ...scope,
     newChat,

@@ -272,6 +272,7 @@
     "./web/chat/use-memory-listing": "./src/web/chat/use-memory-listing.ts",
     "./web/chat/use-route-lookup": "./src/web/chat/use-route-lookup.ts",
     "./web/chat/use-session-stream": "./src/web/chat/use-session-stream.ts",
+    "./web/chat/use-lasting-subagents": "./src/web/chat/use-lasting-subagents.ts",
     "./web/chat/use-shown-subagent": "./src/web/chat/use-shown-subagent.ts",
     "./web/chat/user-message-body": "./src/web/chat/user-message-body.ts",
     "./web/chat/user-shortcuts": "./src/web/chat/user-shortcuts.ts",

@@ -14,9 +14,12 @@
  *   waits, then the waiting one is shown; with none waiting, the jump's.
  * - Given the panel is closed over one subagent, when another asks and the panel opens again, then
  *   it opens on the one that waits.
+ * - Given two subagents are answered one after the other and both go on, then each is marked for a
+ *   second of its own, and one that asks again in it was marked all along (use-lasting-subagents.ts).
+ * - Given a subagent is over with its answer, then its mark goes at once.
  */
-import { afterEach, describe, expect, it } from "vitest";
-import { createElement as h } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, createElement as h } from "react";
 import { approvalKey } from "@prismshadow/penguin-web/internal";
 import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 import {
@@ -24,6 +27,7 @@ import {
   waitingSubagents,
   type WaitingSubagent,
 } from "@prismshadow/penguin-library-session/web/lib/waiting-subagents";
+import { useLastingSubagents } from "@prismshadow/penguin-library-session/web/chat/use-lasting-subagents";
 import {
   useShownSubagent,
   type SubagentSelection,
@@ -111,5 +115,45 @@ describe("the subagent on display", () => {
     expect(shown()).toBe("a");
     await view.rerender(h(Probe, { onScreen: true, command, waiting: [asks("b")] }));
     expect(shown()).toBe("b");
+  });
+});
+
+describe("useLastingSubagents", () => {
+  let marked: string[] = [];
+  function Marks({ keys, over = [] }: { keys: string[]; over?: string[] }) {
+    const shown = useLastingSubagents(waitingSubagents(keys), (id) => !over.includes(id));
+    marked = shown.map(({ sessionId, count }) => `${sessionId}:${count}`);
+    return null;
+  }
+  const a = approvalKey(["a"], "1");
+  const b = approvalKey(["b"], "1");
+  const pass = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
+
+  it("marks one that goes on for a second after its answer, each by itself", async () => {
+    vi.useFakeTimers();
+    try {
+      const view = await mount(h(Marks, { keys: [a, b] }));
+      await view.rerender(h(Marks, { keys: [b] }));
+      expect(marked).toEqual(["b:1", "a:1"]);
+      await pass(600);
+      await view.rerender(h(Marks, { keys: [] }));
+      expect(marked).toEqual(["b:1", "a:1"]);
+      await pass(400);
+      expect(marked).toEqual(["b:1"]);
+      await view.rerender(h(Marks, { keys: [approvalKey(["b"], "2")] }));
+      await pass(5000);
+      expect(marked).toEqual(["b:1"]);
+      await view.rerender(h(Marks, { keys: [] }));
+      await pass(1000);
+      expect(marked).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("takes the mark of one that is over at once", async () => {
+    const view = await mount(h(Marks, { keys: [a] }));
+    await view.rerender(h(Marks, { keys: [], over: ["a"] }));
+    expect(marked).toEqual([]);
   });
 });
