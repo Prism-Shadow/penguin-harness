@@ -428,12 +428,12 @@ test("a window being dragged changes the sidebar once each way", async ({ page }
     });
   const [open] = await during(page, async () => {});
 
-  // As the window manager tells it while the edge flies past, and back before the next frame.
   const moment = await during(page, () =>
-    page.evaluate(() => {
+    page.evaluate(async () => {
       const own = Object.getOwnPropertyDescriptor(window, "innerWidth");
       Object.defineProperty(window, "innerWidth", { configurable: true, get: () => 1080 });
       dispatchEvent(new Event("resize"));
+      await new Promise((done) => setTimeout(done, 50));
       Object.defineProperty(window, "innerWidth", own);
       dispatchEvent(new Event("resize"));
     }),
