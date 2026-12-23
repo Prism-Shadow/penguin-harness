@@ -243,7 +243,7 @@ describe("the new-user guide", () => {
     expect(firstRunGuide.status()).toBe("active");
     set("model", { state: "done" });
     await run(() => loadGuide("default_project"));
-    expect(firstRunGuide.status()).toBe("idle");
+    expect(firstRunGuide.status()).toBe("open");
     set("model", { state: "todo" });
     await run(() => loadGuide("default_project"));
     await click(button(S.close));

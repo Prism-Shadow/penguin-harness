@@ -24,6 +24,6 @@
 
 ## 对插件作者
 
-- 新槽 `WebAppModule.firstRunGuides`：插件说明自己是否正在带用户完成首次使用（`pending`、`active`、`idle`），应用自己的首次弹窗让它先说话。
+- 新槽 `WebAppModule.firstRunGuides`：插件说明自己是否正在带用户完成首次使用（`pending`、`active`、`open`、`idle`），应用自己的首次弹窗让它先说话。
 - `@prismshadow/penguin-web-plugin` 新增能力：`openChat`（打开写好消息、选好 Skill 与输入框模式的新对话）、`openModelSetup`、`useCurrentProject` 与 `usePageCorner`（小面板在页面角落能站在哪里而不遮住任何东西）。
 - `@prismshadow/penguin-ui` 新增组件：`GuidePanel`、`GuidePill`、`GuideClosing`，画廊有对应演示板。

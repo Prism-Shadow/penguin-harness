@@ -101,14 +101,14 @@ export async function reopenGuide(projectId: string | null): Promise<void> {
 export const isShown = (guide: GuideResponse): boolean =>
   guide.view === "open" || guide.view === "folded";
 
-/** The guide leads the first run while it is on screen with the model still to set up. */
+/** On screen the guide is `open`, and `active` while the model is still to set up. */
 export const firstRunGuide: FirstRunGuide = {
   status: () => {
     if (now.guide === null) return now.failed ? "idle" : "pending";
-    return isShown(now.guide) &&
-      now.guide.steps.some((step) => step.id === "model" && step.state === "todo")
+    if (!isShown(now.guide)) return "idle";
+    return now.guide.steps.some((step) => step.id === "model" && step.state === "todo")
       ? "active"
-      : "idle";
+      : "open";
   },
   subscribe,
 };

@@ -24,6 +24,6 @@ A small panel in the page's bottom-right corner takes a new account through six 
 
 ## For plugin authors
 
-- New slot `WebAppModule.firstRunGuides`: a plugin says whether it is leading the first run (`pending`, `active`, `idle`), and the app's own first-run dialog leaves the first word to it.
+- New slot `WebAppModule.firstRunGuides`: a plugin says whether it is leading the first run (`pending`, `active`, `open`, `idle`); the app's own first-run dialog leaves the first word to it.
 - New abilities in `@prismshadow/penguin-web-plugin`: `openChat` (a new conversation with a message written, Skills and composer modes chosen), `openModelSetup`, `useCurrentProject` and `usePageCorner` (where a small panel may stand in the page's corner without covering anything).
 - New components in `@prismshadow/penguin-ui`: `GuidePanel`, `GuidePill` and `GuideClosing`, with a gallery board.
