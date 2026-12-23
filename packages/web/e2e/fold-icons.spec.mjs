@@ -77,6 +77,8 @@ function installRecorder() {
   let placed = new Map();
   const cardEdge = () => document.querySelector(".shell-card").getBoundingClientRect().left;
   window.__icons = {
+    /** How strong a row's first icon is: less than whole while the list fades in with its page. */
+    strength: (row) => opacity(row.querySelector("svg")),
     /** Presses a row and says, for every painted frame, how strong each icon at its start is. */
     async watch(row) {
       const frames = [];
@@ -285,7 +287,7 @@ test("the foot's icons are reached once on the way, and a press takes the one se
 test("a group's folder turns in one step, at full strength", async ({ page }) => {
   await conversation(page, await prepare(page, "icons_folder"));
   const row = page.locator("[data-session-group-head] button[aria-expanded]").first();
-  await expect(row).toBeVisible();
+  await expect.poll(() => row.evaluate((row) => window.__icons.strength(row))).toBe(1);
   for (const expanded of ["false", "true"]) {
     const frames = await row.evaluate((row) => window.__icons.watch(row));
     await expect(row).toHaveAttribute("aria-expanded", expanded);
