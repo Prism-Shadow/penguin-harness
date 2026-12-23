@@ -102,10 +102,12 @@ import {
   RefreshCwIcon,
   RotateCcwIcon,
   SearchIcon,
+  SlidersHorizontalIcon,
   StarIcon,
   TriangleAlertIcon,
   XIcon,
   ZapIcon,
+  CopyIcon,
 } from "lucide-react";
 import {
   Alert,
@@ -185,6 +187,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  MotionItem,
+  MotionList,
   Skeleton,
   Spinner,
   Switch,
@@ -230,12 +234,14 @@ import {
   useToolBindings,
   notifyModelsChanged,
   requestDefaultModels,
-  toneInk,
   toastApiError,
   toastFailure,
   failureNode,
   toldFailure,
   toldNode,
+  MENU_KEY,
+  ThingMenu,
+  copyAndSay,
 } from "@prismshadow/penguin-web/internal";
 import {
   AiCreateModal,
@@ -323,7 +329,7 @@ import {
   type ModalityPrices,
 } from "./model-modality-prices";
 import { cardPriceNote, cardPriceText } from "./card-price";
-import { CONNECT_PARAM } from "./connect-link";
+import { CONNECT_PARAM, GROUP_PARAM } from "../connect-link";
 import { ProviderSettingsDialog } from "./provider-settings-dialog";
 import { GroupSettingsControl } from "./group-settings-menu";
 import {
@@ -1337,6 +1343,26 @@ export function ModelsPage() {
     if (isOwner && providerInfo(connectAsked)?.bridgeAuth !== undefined) setOauthFor(connectAsked);
   }, [connectAsked, rows, isOwner, searchParams, setSearchParams]);
 
+  // The model picker's 「配置密钥」: open on the provider's group, unfolded and in view, once.
+  const groupAsked = searchParams.get(GROUP_PARAM);
+  const [groupShown, setGroupShown] = useState<string | null>(null);
+  useEffect(() => {
+    if (groupAsked === null || rows === null) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete(GROUP_PARAM);
+    setSearchParams(next, { replace: true });
+    setExpanded((now) => new Set(now).add(groupAsked));
+    if (!isModelGroupPinned(groupAsked, groupPins)) setGroupsFolded(false);
+    setGroupShown(groupAsked);
+  }, [groupAsked, rows, searchParams, setSearchParams, groupPins]);
+  useEffect(() => {
+    if (groupShown === null) return;
+    document
+      .querySelector(`[data-group="${CSS.escape(groupShown)}"]`)
+      ?.scrollIntoView({ block: "start" });
+    setGroupShown(null);
+  }, [groupShown]);
+
   /**
    * What the two catalog actions (preset-sync.tsx) run against: this Project's saved table, the
    * page's busy flag, and the Models badge re-probe. Null until a Project is open.
@@ -2047,8 +2073,14 @@ export function ModelsPage() {
         </Empty>
       ) : (
         // The model library: the favourite groups, the bar folding the rest away, Add group.
-        <div className="flex flex-col gap-3">
-          {layout.shown.map(renderGroup)}
+        // A group favourited, unfavourited, added or removed enters and leaves as a list row, and
+        // the groups around it close up (the kit's MotionList); a search filters at once.
+        <div className="relative flex flex-col gap-3">
+          <MotionList animate={!searching}>
+            {layout.shown.map((group) => (
+              <MotionItem key={group.provider.id}>{renderGroup(group)}</MotionItem>
+            ))}
+          </MotionList>
           {layout.fold !== null && (
             // The fold stands above the groups it holds, so it stays put while they open and
             // close. They stay mounted while folded (hidden), so a group a keyboard user just
@@ -2072,7 +2104,13 @@ export function ModelsPage() {
                 />
               </CollapsibleTrigger>
               <CollapsibleContent keepMounted>
-                <div className="flex flex-col gap-3">{layout.fold.groups.map(renderGroup)}</div>
+                <div className="relative flex flex-col gap-3">
+                  <MotionList animate={!searching}>
+                    {layout.fold.groups.map((group) => (
+                      <MotionItem key={group.provider.id}>{renderGroup(group)}</MotionItem>
+                    ))}
+                  </MotionList>
+                </div>
               </CollapsibleContent>
             </Collapsible>
           )}
@@ -2219,7 +2257,9 @@ export function ModelsPage() {
 
       {/* The add, confirm-first from both entries — the header button and the notice: the
           body is what an add does and leaves alone, over the list of exactly what it adds. */}
-      <DialogPresence when={presetDelta && syncConfirmOpen && presetHost ? { presetDelta, presetHost } : null}>
+      <DialogPresence
+        when={presetDelta && syncConfirmOpen && presetHost ? { presetDelta, presetHost } : null}
+      >
         {({ presetDelta, presetHost }, presence) => (
           <AddNewModelsConfirm
             {...presence}
@@ -3120,9 +3160,9 @@ export function ModelCard({
     red: "text-destructive",
   };
   // For a word with a hover note: under the card's stretched title the pointer never reaches it and
-  // the note never shows. A press there still opens the card.
-  // kit-native: over the title, on the layer of the card's own actions.
-  const noted = { className: "relative z-10 cursor-default", onClick: onOpen };
+  // the note never shows. Positioned, and after the title in the card, it lies over it; a press
+  // there still opens the card.
+  const noted = { className: "relative cursor-default", onClick: onOpen };
   /** A reading with its hover note; the note is also spoken, after the reading. */
   const reading = (note: string, body: ReactNode, className = "") => (
     <Tooltip>
@@ -3188,12 +3228,31 @@ export function ModelCard({
     ) : null;
 
   return (
-    <EntityCard data-model={`${row.provider}/${row.modelId}`}>
+    <ThingMenu
+      getItems={() => [
+        {
+          id: "open",
+          label: S.common.open,
+          icon: <SlidersHorizontalIcon />,
+          group: "open",
+          hotkey: MENU_KEY.open,
+          onSelect: onOpen,
+        },
+        {
+          id: "copy-id",
+          label: S.models.copyModelId,
+          icon: <CopyIcon />,
+          group: "copy",
+          hotkey: MENU_KEY.copy,
+          onSelect: () => void copyAndSay(row.modelId),
+        },
+      ]}
+      render={<EntityCard data-model={`${row.provider}/${row.modelId}`} />}
+    >
       <EntityCardContent className="gap-1 self-stretch">
         <div className="flex min-w-0 items-baseline gap-2">
           <EntityCardTitle
             className="min-w-0 flex-1 text-left"
-            // kit-native: the kit renders a card's title as its own button (EntityCard docs)
             render={<button type="button" onClick={onOpen} />}
           >
             {modelLabelOf(row.displayName, row.modelId)}
@@ -3291,7 +3350,7 @@ export function ModelCard({
           </EntityCardActions>
         )}
       </EntityCardContent>
-    </EntityCard>
+    </ThingMenu>
   );
 }
 
@@ -4680,9 +4739,7 @@ function ModelDialog({
                   key={level}
                   value={level}
                   disabled={
-                    !optInByOverride &&
-                    chosenThinking.length <= 2 &&
-                    chosenThinking.includes(level)
+                    !optInByOverride && chosenThinking.length <= 2 && chosenThinking.includes(level)
                   }
                 >
                   {thinkingLevelName(chipRow, level)}

@@ -13,7 +13,9 @@ export type SpringPreset = {
   readonly mass: number
 }
 
-export const spring = {
+export const spring: Readonly<
+  Record<"spatial" | "effects" | "expressive", Readonly<Record<"fast" | "default" | "slow", SpringPreset>>>
+> = {
   spatial: {
     fast: { type: "spring", stiffness: 1400, damping: 67.35, mass: 1 },
     default: { type: "spring", stiffness: 700, damping: 47.62, mass: 1 },
@@ -29,4 +31,4 @@ export const spring = {
     default: { type: "spring", stiffness: 380, damping: 31.19, mass: 1 },
     slow: { type: "spring", stiffness: 200, damping: 22.63, mass: 1 },
   },
-} as const satisfies Record<string, Record<"fast" | "default" | "slow", SpringPreset>>
+}

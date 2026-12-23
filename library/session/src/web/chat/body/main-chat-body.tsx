@@ -1,7 +1,7 @@
 import { Activity, memo, useMemo, type ReactNode } from "react";
 import { Button, Skeleton } from "@prismshadow/penguin-kit";
-import { MessageSquareIcon, MessagesSquareIcon, SearchXIcon } from "lucide-react";
-import { S } from "@prismshadow/penguin-web/internal";
+import { MessageSquareIcon, MessagesSquareIcon } from "lucide-react";
+import { S, apiErrorText } from "@prismshadow/penguin-web/internal";
 import { MessageStream } from "../message-stream";
 import { ChatDropRegion } from "../drop-zone";
 import { ConversationOutline } from "../conversation-outline";
@@ -16,16 +16,18 @@ import {
   offlineItems,
 } from "../offline-session-history";
 import { HistoryLoadFailed } from "../history-load-failed";
+import { KeptBackToggle } from "../dock-toggles";
 import { HistoryLoading } from "../history-loading";
 import { RequestFailureDialog } from "../request-failure-dialog";
 import { MachineRestartNotice } from "../machine-restart-notice";
+import { UnsavedNotice } from "../unsaved-notice";
 import {
   ChatDockArea,
   DockCoverProvider,
   DockPanel,
   DockLauncher,
+  fitComposer,
   measureComposer,
-  measureMergedComposer,
 } from "../../dock";
 import { ChatDockProvider } from "../session/main-dock-context";
 import {
@@ -33,6 +35,8 @@ import {
   PathCapsulesProvider,
 } from "@prismshadow/penguin-web/internal-hub";
 import { ArchivedSessionStub } from "../archived-session-stub";
+import { GoneConversation } from "../gone-conversation";
+import { AFTER_DELETE, pathAfterDelete } from "../../lib/leaving-session";
 import { releaseSessionCache } from "../../lib/session-cache-release";
 import type { MainChatView } from "./main-chat-view";
 import { PaneState } from "./transcript-parts";
@@ -81,6 +85,7 @@ const MainChatStream = memo(function MainChatStream({
       onLoad: onLoadOlder,
       transfer: stream.transfer,
       beyondTail: stream.older.beyondTail,
+      rereads: stream.older.rereads,
       held: stream.older.held,
     }),
     [
@@ -92,6 +97,7 @@ const MainChatStream = memo(function MainChatStream({
       onLoadOlder,
       stream.transfer,
       stream.older.beyondTail,
+      stream.older.rereads,
       stream.older.held,
     ],
   );
@@ -169,7 +175,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     emptyChat,
     input,
   } = scope;
-  const showDocks = scope.hostsAppPanel || archivedRow === null;
+  const showDocks = scope.hostsAppPanel || (archivedRow === null && routeOutcome !== "deleted");
   // A conversation whose machine is out of reach (or was, and is being read afresh): its
   // transcript stays where it is, read-only, and the input box carries the machine's state.
   const offline = offlineHistory && (selected || routeSessionPending) ? offlineHistory : null;
@@ -208,6 +214,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                 it (terminal panes included) are all outside, where a file drop is inert (see
                 drop-zone.tsx). `relative` bounds the drop overlay to this column. */}
             <ChatDropRegion className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+              {draft && <KeptBackToggle />}
               {draft ? (
                 // Draft state: DraftView's vertically centered input card + Agent / Workspace
                 // selection panel; the Session is only created once the first message is sent. Keyed
@@ -223,6 +230,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                   onModelsNeeded={readModelsAgain}
                   {...(parkedDraftId !== null ? { draftId: parkedDraftId } : {})}
                   composerRef={composerRef}
+                  ownsDocks={scope.ownsDocks}
                   onWorkspaceChange={onDraftWorkspace}
                   onAgentChange={onDraftAgent}
                 />
@@ -246,42 +254,40 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                       onDeleted={(row) => {
                         releaseSessionCache(row.sessionId);
                         removeSession(row.sessionId);
-                        navigate("/chat");
+                        navigate(pathAfterDelete(scope.sessions, row), { state: AFTER_DELETE });
                       }}
                     />
                   ) : selected ? (
                     <>
-                      {offline !== null ? (
-                        copy === null && <OfflineHistoryNote copy={offline.copy} />
-                      ) : stream.error ? (
-                        // History failed to load: say why and offer the way on, instead of staying on
-                        // a misleading empty state — for a conversation on a machine out of reach,
-                        // the machine's state rather than the transport's error.
-                        <HistoryLoadFailed
-                          projectId={projectId}
-                          sessionId={selected.sessionId}
-                          error={stream.error}
-                          cause={stream.errorCause}
-                          onRetry={stream.retry}
-                        />
-                      ) : !liveReady ? (
-                        stream.parkedReady ? (
-                          // Parked controller is already in memory and hydrates on the very next
-                          // frame: skip mounting/unmounting the skeleton DOM on Frame 1.
-                          <div className="min-h-0 flex-1" />
-                        ) : (
-                          // The skeleton, and past a second, for a conversation on a machine, how far
-                          // its newest messages have come over and how the link stands.
-                          <HistoryLoading
-                            projectId={projectId}
-                            sessionId={selected.sessionId}
-                            progress={stream.transfer.window}
-                            onRetryNow={stream.retryNow}
-                          />
-                        )
-                      ) : null}
-                      {/* A resumed pane reopens its stream. Keep the composer mounted while
-                          history loads so its unsent text, files and selection survive. */}
+                      {/* What stands in for the messages takes their room: the input box under it
+                          is in its place from the first frame. */}
+                      {!liveReady && !showCopy && (
+                        <div className="min-h-0 flex-1">
+                          {offline !== null ? (
+                            <OfflineHistoryNote copy={offline.copy} />
+                          ) : stream.error ? (
+                            // History failed to load: say why and offer the way on, instead of staying on
+                            // a misleading empty state — for a conversation on a machine out of reach,
+                            // the machine's state rather than the transport's error.
+                            <HistoryLoadFailed
+                              projectId={projectId}
+                              sessionId={selected.sessionId}
+                              error={stream.error}
+                              cause={stream.errorCause}
+                              onRetry={stream.retry}
+                            />
+                          ) : (
+                            // The skeleton, and past a second, for a conversation on a machine, how far
+                            // its newest messages have come over and how the link stands.
+                            <HistoryLoading
+                              projectId={projectId}
+                              sessionId={selected.sessionId}
+                              progress={stream.transfer.window}
+                              onRetryNow={stream.retryNow}
+                            />
+                          )}
+                        </div>
+                      )}
                       <Activity mode={liveReady || showCopy ? "visible" : "hidden"}>
                         {/* The empty state shares the same structure as the message stream (message
                            area + bottom input area). The first message leaves the composer in place. */}
@@ -338,34 +344,30 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           />
                         </Arrival>
                       </Activity>
-                      {/* Its own Activity: the input box stands while the machine is out of
-                          reach, its cover saying where things stand, over the copy or a note. */}
-                      <Activity mode={liveReady || offline !== null ? "visible" : "hidden"}>
-                        {/* The page's foot, the home's too (ComposerFooter): the goal bar,
+                      {/* The input box waits for nothing: it stands while the messages load, when
+                          they could not be read, and while the machine is out of reach, its cover
+                          saying where things stand. */}
+                      {/* The page's foot, the home's too (ComposerFooter): the goal bar,
                             notices and composer on the transcript's centred column. */}
-                        <Arrival className="shrink-0">
-                          <ComposerFooter
-                            ref={
-                              bottomMount.open && bottomMount.view?.merged
-                                ? measureMergedComposer
-                                : measureComposer
-                            }
-                          >
-                            {/* Goal banner docked above the composer: an in-flight goal's progress
+                      <Arrival className="shrink-0">
+                        <ComposerFooter ref={bottomMount.open ? fitComposer : measureComposer}>
+                          {/* Goal banner docked above the composer: an in-flight goal's progress
                                 (restored on load while still active), or the terminal state reached
                                 during this page's lifetime. The stop button is the composer's
                                 regular stop (one abort ends the whole goal loop). */}
-                            {/* A conversation on a machine whose server needs a restart: its live
+                          {/* A conversation on a machine whose server needs a restart: its live
                                 updates stay away until then, and this says so instead of the
                                 stream retrying in silence. */}
-                            {!draft && pageMachineId !== null && (
-                              <MachineRestartNotice machineId={pageMachineId} />
-                            )}
-                            {stream.goal && <GoalStatusBanner goal={stream.goal} />}
-                            {input}
-                          </ComposerFooter>
-                        </Arrival>
-                      </Activity>
+                          {!draft && pageMachineId !== null && (
+                            <MachineRestartNotice machineId={pageMachineId} />
+                          )}
+                          {!draft && selected?.unsaved && (
+                            <UnsavedNotice unsaved={selected.unsaved} />
+                          )}
+                          {stream.goal && <GoalStatusBanner goal={stream.goal} />}
+                          {input}
+                        </ComposerFooter>
+                      </Arrival>
                     </>
                   ) : offline !== null ? (
                     // A link the list does not hold yet: the copy, and the cover where the
@@ -378,20 +380,29 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                       disconnected={scope.disconnectedMachineIds}
                       labels={machineLabels}
                     />
-                  ) : !sessionsLoading && routeOutcome === "notFound" ? (
-                    // A dead link: said in place, with the one way on that fits the mode —
-                    // a new conversation, or back to the organization in company mode.
-                    <PaneState
-                      icon={<SearchXIcon />}
-                      title={S.chat.sessionNotFound}
-                      description={S.chat.sessionNotFoundHint}
-                    >
-                      {company.workMode === "company" ? (
-                        <Button onClick={() => navigate("/org")}>{S.company.backToOverview}</Button>
-                      ) : (
-                        <Button onClick={newChat}>{S.nav.newChat}</Button>
-                      )}
-                    </PaneState>
+                  ) : routeOutcome === "deleted" ||
+                    (!sessionsLoading && routeOutcome === "notFound") ? (
+                    // Gone, or a dead link: said in place, with the one way on that fits the mode
+                    // — a new conversation, or back to the organization in company mode.
+                    <GoneConversation
+                      // Of another one that has gone: its own words, not these.
+                      key={scope.routeSessionId}
+                      deleted={routeOutcome === "deleted"}
+                      typed={scope.typedText}
+                      onTextChange={scope.onDraftTextChange}
+                      keep={scope.keepTyped}
+                      tray={scope.leftFiles.tray}
+                      onNewChat={company.workMode === "company" ? null : scope.newChatWithTyped}
+                      onOverview={() => navigate("/org")}
+                    />
+                  ) : !sessionsLoading && scope.probeUnanswered && scope.routeSessionId ? (
+                    <HistoryLoadFailed
+                      projectId={projectId}
+                      sessionId={scope.routeSessionId}
+                      error={apiErrorText(scope.probeUnanswered.cause)}
+                      cause={scope.probeUnanswered.cause}
+                      onRetry={scope.retryRoute}
+                    />
                   ) : sessionsLoading || routeSessionPending ? (
                     <div className="space-y-3 p-6">
                       <Skeleton className="h-5 w-1/2" />

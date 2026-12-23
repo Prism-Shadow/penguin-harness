@@ -155,6 +155,11 @@
   .ui-shell[data-sidebar="collapsed"] .pk-dock-header::before {
     --fold: 0;
   }
+  /* The sidebar came back with a page that has no dock beside it: nothing moves (app-layout.tsx). */
+  .ui-shell[data-column-at-once] :is(.shell-card, .pk-dock-header),
+  .ui-shell[data-column-at-once] .pk-dock-header::before {
+    transition: none;
+  }
 
   /* The card. Over a wallpaper it is a window in the chrome: what surrounds it is filled, and the
      image shows through. */
@@ -364,9 +369,14 @@
 
   /* The page takes its final width at once, a frame after the press (`data-page-beside`): the press
      itself is answered by the card and the sidebar. While the fold runs what it shows is carried
-     there from where it stood (fold-carry.ts); what that passes over is cut, not scrolled. */
+     there from where it stood (fold-carry.ts); what that passes over is cut, not scrolled.
+     A conversation laid out unseen, with which the sidebar comes back, has that width already. */
   .ui-shell[data-page-beside="sidebar"]
-    :is(.pk-page-bar:not([data-disabled]), [data-shell-notices]) {
+    :is(.pk-page-bar:not([data-disabled]), [data-shell-notices]),
+  .ui-shell[data-column-next]
+    [data-page-wait]
+    > [data-pane]:not([data-stands])
+    .pk-page-bar:not([data-disabled]) {
     width: auto;
     margin-inline-start: calc(var(--sidebar-width) - var(--sidebar-width-icon));
   }
@@ -427,6 +437,12 @@
   }
   .ui-shell[data-page-beside="rail"] :is(.pk-page-bar-row, [data-top-row]) {
     margin-inline-start: calc(var(--shell-bar-start) - var(--sidebar-width-icon));
+  }
+  .ui-shell[data-column-next]
+    [data-page-wait]
+    > [data-pane]:not([data-stands])
+    :is(.pk-page-bar-row, [data-top-row]) {
+    margin-inline-start: calc(var(--shell-bar-start) - var(--sidebar-width));
   }
   /* A full page has no sidebar and no buttons on its row but the traffic lights. */
   :root[data-window-platform="mac"]
@@ -518,6 +534,19 @@
   .ui-shell [data-slot="sidebar-container"] [data-fold-rows] [data-only="open"] {
     width: auto;
   }
+  /* The three icons over the account's picture (sidebar/account-footer.tsx): the lists end above
+     them, so none of a list's own lies under one. */
+  .pk-sidebar-container {
+    --rail-foot: calc(var(--spacing) * 19.5);
+  }
+  .ui-shell[data-sidebar="collapsed"] .main-lists[data-fold-rows] {
+    margin-block-end: var(--rail-foot);
+  }
+  .sidebar-foot-rail {
+    position: absolute;
+    inset-block-end: calc(100% - var(--spacing) * 1.5);
+    inset-inline: calc(var(--spacing) * 2);
+  }
   .ui-shell[data-folding] .sidebar-search {
     overflow: clip;
     border-radius: var(--radius-md);
@@ -560,6 +589,8 @@
   /* A mark on a folded row's icon (a desk that runs) hangs over its corner. */
   overflow-clip-margin: calc(var(--spacing) * 0.5);
   padding: 0;
+  /* A right-click on a Mac selects the word under it. */
+  user-select: none;
 }
 .sidebar-row-fill {
   display: flex;
@@ -585,6 +616,35 @@
 }
 .ui-shell [data-slot="sidebar-container"] [data-fold-rows] .sidebar-row-fill {
   flex-basis: max(100%, var(--row-open));
+}
+/* The account's row ends where the three buttons after it begin, and the edge passes over both. */
+.sidebar-foot {
+  --foot-buttons: calc(var(--spacing) * 24);
+  position: relative;
+}
+.sidebar-foot > .sidebar-row {
+  width: calc(100% - var(--foot-buttons));
+}
+.sidebar-foot > [data-only="open"] {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  display: flex;
+  gap: var(--spacing);
+  align-items: center;
+}
+.ui-shell [data-slot="sidebar-container"] .sidebar-foot {
+  --foot-row: calc(var(--sidebar-width) - var(--spacing) * 4 - var(--foot-buttons));
+  > .sidebar-row {
+    width: min(100%, var(--foot-row));
+  }
+  .sidebar-row-fill {
+    flex-basis: var(--foot-row);
+  }
+  > [data-only="open"] {
+    inset-inline: calc(var(--foot-row) + var(--spacing)) auto;
+    width: auto;
+  }
 }
 /* What stands at such a row's end beside it, an action or a count, in a wrapper of its own that
    goes when the sidebar folds: on the row's line, with the row's text kept clear of it. */
@@ -770,7 +830,7 @@
     [tabindex],
     [data-no-drag]
   ),
-:root[data-window-controls] .ui-shell .pk-dock-header,
+:root[data-window-controls] .ui-shell :is(.pk-dock-header, [data-no-drag]),
 :root[data-window-controls]
   :is(
     [role="dialog"],

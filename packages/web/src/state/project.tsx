@@ -210,7 +210,8 @@ function createProjectStore(initialProjectId?: string) {
       const named = scopedValue(get().agents, currentProjectId)?.find((a) => a.agentId === agentId);
       if (named !== undefined && !isConversationAgent(named)) return;
       if (currentProjectId) localStorage.setItem(agentKey(currentProjectId), agentId);
-      set({ currentAgentId: agentId });
+      // Every conversation names its Agent as it opens: the same one renders nothing again.
+      if (get().currentAgentId !== agentId) set({ currentAgentId: agentId });
     },
   }));
 }

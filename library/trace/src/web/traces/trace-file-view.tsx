@@ -599,9 +599,10 @@ export function TraceFileView({
     setPinnedRow(rk);
     // The target row may have just re-rendered from the highlight; wait for this frame to commit before scrolling.
     requestAnimationFrame(() => {
+      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
       rootRef.current
         ?.querySelector(`[data-trace-row="${rk}"]`)
-        ?.scrollIntoView({ block: "center", behavior: "smooth" });
+        ?.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
     });
     if (pinTimer.current) clearTimeout(pinTimer.current);
     pinTimer.current = setTimeout(() => setPinnedRow(null), PIN_MS);

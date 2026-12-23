@@ -612,10 +612,16 @@ export const KEY_RULES: readonly KeyRule[] = [
     why: "Manual order of those same per-Project provider groups.",
   },
   {
+    kind: "family",
+    key: "penguin.modelsRecent.",
+    scope: "install",
+    why: "The models last used in a Project; each names a row of that Project's model table.",
+  },
+  {
     kind: "exact",
     key: "penguin.dock.layout",
     scope: "install",
-    why: "Dock tab arrangements keyed by conversation, holding Session ids and terminal ids.",
+    why: "Dock tab arrangements keyed by conversation, holding Session, Project and terminal ids and the titles and addresses of the pages in the tabs.",
   },
   {
     kind: "exact",

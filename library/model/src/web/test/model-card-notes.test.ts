@@ -61,9 +61,12 @@ it("a word with a hover note lies over the card's title, and a press on it opens
   expect(words.join(" | ")).toContain("sk-1…9");
   // In use, the Tokens spent, the price, the key and the two readings.
   expect(noted).toHaveLength(6);
+  const title = document.querySelector('[data-model] [data-slot="entity-card-title"]')!;
   for (const el of noted) {
     onOpen.mockClear();
-    expect(el.className, el.textContent!).toContain("relative z-10");
+    // Over the title's cover: positioned, and after it in the card.
+    expect(el.classList.contains("relative"), el.textContent!).toBe(true);
+    expect(title.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await click(el);
     expect(onOpen, el.textContent!).toHaveBeenCalledTimes(1);
   }

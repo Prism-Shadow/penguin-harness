@@ -1,5 +1,10 @@
 import type { ToolCallDuration } from "@prismshadow/penguin-ui";
-import { S, localWorkTime } from "@prismshadow/penguin-web/internal";
+import {
+  S,
+  approvalKey,
+  hasPendingWithinOrigin,
+  localWorkTime,
+} from "@prismshadow/penguin-web/internal";
 import type { ToolCallItem } from "@prismshadow/penguin-web/internal";
 
 import type { RunState } from "./body/transcript-parts";
@@ -19,14 +24,18 @@ export function isFailed({ outputStatus }: ToolCallItem): boolean {
   return outputStatus !== undefined && outputStatus !== "completed" && outputStatus !== "aborted";
 }
 
+/** The tools whose output ends with the code their command ended with. */
+const COMMAND_TOOLS = new Set(["exec_command", "input_command"]);
+
 /**
  * How a command ended that did not end well, in words, from the note core puts on its output's
  * last line (`resultForExit`). The call itself did its work, so its row stays "done": `grep` ends
  * with 1 when nothing matches. Only the number says which it was.
  */
-export function exitText(output: string): string | undefined {
+export function exitText({ name, output, outputComplete }: ToolCallItem): string | undefined {
+  if (!outputComplete || !COMMAND_TOOLS.has(name)) return undefined;
   const [, code, signal] =
-    /\[(?:exit code: (\w+)|terminated by signal (\w+))\]\s*$/.exec(output) ?? [];
+    /\[(?:exit code: (\w+)|terminated by signal (\w+))\]\s*$/.exec(output.slice(-80)) ?? [];
   return code === undefined ? signal : S.chat.exitCode(code);
 }
 
@@ -49,8 +58,33 @@ export function decisionText(item: ToolCallItem): string | undefined {
   }
 }
 
-/** State and clock shared by the tool's detail card and its compact step header. */
-export function toolActivity(item: ToolCallItem, pending: boolean) {
+/**
+ * Whether a call waits for the person: its own approval is asked, or one anywhere under the
+ * subagent it runs. Nothing goes on until they answer, so what stands for the call (its row, its
+ * group's line, the child's node) says so and holds still.
+ */
+export function toolAwaitsReader(
+  item: ToolCallItem,
+  {
+    origin,
+    pendingApprovals,
+  }: { origin: readonly string[]; pendingApprovals: ReadonlyMap<string, unknown> },
+): boolean {
+  if (pendingApprovals.has(approvalKey(origin, item.toolCallId))) return true;
+  const child = item.subagentSessionId ?? item.subagentPointer;
+  return (
+    child !== undefined &&
+    !item.outputComplete &&
+    hasPendingWithinOrigin(pendingApprovals.keys(), [...origin, child])
+  );
+}
+
+/**
+ * State and clock shared by the tool's detail card and its compact step header. `pending`: this
+ * call's own approval is asked, which stops its clock; `awaits`: it waits for the person, for
+ * itself or for its subagent, whose wait is part of the time the call takes.
+ */
+export function toolActivity(item: ToolCallItem, pending: boolean, awaits = pending) {
   const executing = item.callComplete && !item.outputComplete && !pending;
   // Argument-generation segment (settled): the live execution timer accumulates on top of this as a baseline, so the displayed duration doesn't shrink back once output arrives.
   const genMs =
@@ -59,7 +93,7 @@ export function toolActivity(item: ToolCallItem, pending: boolean) {
       : 0;
   const failed = item.outputStatus !== undefined && item.outputStatus !== "completed";
   const denied = isDenied(item);
-  const state: RunState = pending
+  const state: RunState = awaits
     ? "waiting"
     : executing || item.callStreaming
       ? "running"
@@ -68,7 +102,7 @@ export function toolActivity(item: ToolCallItem, pending: boolean) {
         : failed
           ? "failed"
           : "done";
-  const stateLabel = pending
+  const stateLabel = awaits
     ? S.chat.approvalWaiting
     : state === "running"
       ? S.chat.workRunning
@@ -76,7 +110,9 @@ export function toolActivity(item: ToolCallItem, pending: boolean) {
         ? (decisionText(item) ?? S.chat.workDone)
         : denied
           ? decisionText(item)
-          : item.outputStatus;
+          : isFailed(item)
+            ? S.chat.workStepsFailed
+            : S.chat.workStopped;
   // Total duration = argument generation + execution, excluding the approval wait: settled once
   // known; while executing, a live segment from the approval grant (or from call completion when
   // no approval was needed) on top of the generation baseline; while waiting on approval, frozen

@@ -618,6 +618,12 @@ export const MessageItem = memo(function MessageItem({
         </Marker>
       );
     }
+    case "missing_part":
+      return (
+        <Marker variant="separator" className="my-3 text-xs">
+          <MarkerContent className="min-w-0 wrap-break-word">{S.chat.partMissing}</MarkerContent>
+        </Marker>
+      );
     case "mcp_connect":
       return <McpConnectBanner item={item} />;
     case "task_stats":

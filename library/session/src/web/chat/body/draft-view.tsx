@@ -59,7 +59,6 @@ import {
   useAuth,
   useMachines,
   usePageWorkspace,
-  usePaneFocus,
   useProject,
   useSessions,
 } from "@prismshadow/penguin-web/internal";
@@ -100,7 +99,7 @@ import { ChatInput } from "../chat-input";
 import type { ComposerControl } from "../chat-input";
 import { goalPluginGate } from "../goal-plugin-gate";
 import {
-  offered,
+  modesOn,
   promptHooksField,
   saveSessionPromptModes,
   usePromptModes,
@@ -121,6 +120,7 @@ import {
 } from "../chat-defaults-event";
 import { newChatAgentId } from "../new-chat";
 import {
+  lastSeenDefaults,
   requestedPermission,
   shownPermission,
   useTargetDefaults,
@@ -189,6 +189,7 @@ export function DraftView({
   onModelsNeeded,
   draftId,
   composerRef: pageComposerRef,
+  ownsDocks,
   onWorkspaceChange,
   onAgentChange,
 }: {
@@ -208,12 +209,13 @@ export function DraftView({
    * Files panel's references) reaches this draft's composer as it reaches a live Session's.
    */
   composerRef?: RefObject<ComposerControl | null>;
+  /** Whether the docks on screen are this draft's (main-chat-routing.tsx). */
+  ownsDocks: boolean;
   /** The Workspace picked here ("" = a temporary one) and its machine, for the Files panel. */
   onWorkspaceChange?: (path: string, machineId: string | null) => void;
   /** The resolved draft owner, including the machine whose Agent list was used. */
   onAgentChange?: (agentId: string | null, machineId: string | null) => void;
 }) {
-  const paneFocused = usePaneFocus();
   const navigate = useNavigate();
   const location = useLocation();
   const {
@@ -301,14 +303,14 @@ export function DraftView({
   // chosen here is still theirs (the Files panel, the sidebar's "browse files"). "" is the
   // temporary Workspace, whose directory the server only creates with the Session.
   useEffect(() => {
-    if (!paneFocused) return;
+    if (!ownsDocks) return;
     setDockConversation({
       sessionId: null,
       workspace: workspace || null,
       machineId: workspaceMachine,
     });
     onWorkspaceChange?.(workspace, workspaceMachine);
-  }, [paneFocused, workspace, workspaceMachine, onWorkspaceChange]);
+  }, [ownsDocks, workspace, workspaceMachine, onWorkspaceChange]);
   /**
    * The approval mode the person picked, here or in an earlier visit; null while nobody has, and
    * the Project's pin or the target server's default preset decides (draft-permission.ts).
@@ -596,12 +598,22 @@ export function DraftView({
    */
   const selectedAgent = agents.find((a) => a.agentId === agentId) ?? null;
   const resolvedAgentId = selectedAgent?.agentId ?? null;
+  // Until the Project's defaults are in, the chips show what the last ones make of this draft, and
+  // don't change their width once they are.
+  const expected = chatDefaults ?? lastSeenDefaults(projectId);
+  const shownAgent =
+    selectedAgent ??
+    (expected && agentId === null && !stateAgentId
+      ? (agents.find((a) => a.agentId === newChatAgentId(agents, expected)) ?? null)
+      : null);
+  const shownWorkspace =
+    workspaceKnown || stateWorkspace !== undefined ? workspace : (expected?.workspace ?? "");
   // The composer's switches the draft's Agent offers, and the ones on (prompt-modes.ts).
   const promptModes = usePromptModes(projectId, resolvedAgentId, workspaceMachine);
   const switches = useMemo<ComposerSwitches>(
     () => ({
       modes: promptModes.modes,
-      on: offered(promptHooks, promptModes.modes),
+      on: modesOn(promptHooks, promptModes),
       onChange: setPromptHooks,
       offers: promptModes.offers,
       install: promptModes.install,
@@ -655,11 +667,11 @@ export function DraftView({
   // Skills installed on the selected Agent, on the picked folder's machine (candidates for the
   // input area's skills dropdown). `skillsLoaded` gates the example task, so its `[use_skills]`
   // pinning does not depend on network timing.
-  const { skills: agentSkills, loaded: skillsLoaded } = useAgentSkills(
-    projectId,
-    resolvedAgentId,
-    workspaceMachine,
-  );
+  const {
+    skills: agentSkills,
+    loaded: skillsLoaded,
+    answer: skillsAnswer,
+  } = useAgentSkills(projectId, resolvedAgentId, workspaceMachine);
 
   // —— Auto-cache ——
   // Options (Agent / Workspace / approval mode / Model) are discrete clicks: written
@@ -1299,7 +1311,7 @@ export function DraftView({
     <>
       <AgentSelect
         agents={agents}
-        selected={selectedAgent}
+        selected={shownAgent}
         onSelect={selectAgent}
         empty={
           remoteLink === "connected" && remoteAgentsFailure !== null
@@ -1322,7 +1334,7 @@ export function DraftView({
         chooseMachine
         {...(agentId ? { agentId } : {})}
         trigger={(open, toggle) => (
-          <WorkspaceFact workspace={workspace} open={open} onToggle={toggle} />
+          <WorkspaceFact workspace={shownWorkspace} open={open} onToggle={toggle} />
         )}
       />
       <WorkspaceSelect
@@ -1388,6 +1400,7 @@ export function DraftView({
         machineId={workspaceMachine}
         {...(agentId ? { currentAgentId: agentId } : {})}
         skills={agentSkills}
+        skillsAnswer={skillsAnswer}
         {...(cached.skills && cached.skills.length > 0 ? { initialSkills: cached.skills } : {})}
         {...(cached.goal === true ? { initialGoal: true } : {})}
         goalPlugin={goalPlugin}

@@ -28,6 +28,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { PlusIcon, SquareTerminalIcon } from "lucide-react";
 import {
   Button,
+  ContextMenuTrigger,
   DockActions,
   DockSubBar,
   DockTab,
@@ -46,13 +47,21 @@ import {
   TooltipTrigger,
   Truncate,
 } from "@prismshadow/penguin-kit";
-import { S, machineForTerminal, usePageArrival } from "@prismshadow/penguin-web/internal";
+import {
+  RowContextMenu,
+  S,
+  TAB_MENU_MARK,
+  copyAndSay,
+  machineForTerminal,
+  usePageArrival,
+} from "@prismshadow/penguin-web/internal";
 import {
   createShell,
   dockVersion,
+  emptyTerminal,
+  noteShells,
   ownTerminals,
   selectTerminal,
-  shellEndedAway,
   shownTerminalId,
   subscribeDock,
   terminalMachineOf,
@@ -65,6 +74,7 @@ import {
 import type { SessionWorkbenchScope } from "@prismshadow/penguin-web-plugin";
 import { useTerminalChrome } from "./terminal-appearance";
 import { KillShellDialog } from "./terminal-kill-dialog";
+import { terminalTabMenu } from "./terminal-menu";
 import {
   displayTitle,
   killTerminal,
@@ -214,7 +224,7 @@ export function TerminalPanel({
     void refreshTerminals().then(async () => {
       if (left) return;
       // One that ended meanwhile is there to be seen first; the next one is the reader's to start.
-      const over = latest.current.ended.length > 0 || shellEndedAway(asked, docked);
+      const over = latest.current.ended.length > 0 || emptyTerminal(asked, docked) !== "start";
       const none = ownTerminals(asked).length === 0 && !over;
       if (none && heardFrom(terminalMachineOf(asked))) await createShell(asked, true, docked);
       if (!left) setCheckedOwner(owner);
@@ -223,15 +233,24 @@ export function TerminalPanel({
       left = true;
     };
   }, [active, sessionId, owner, covered, docked]);
-  const endedAway = useHeld(shellEndedAway(group, docked), leaving);
-  // A panel that came back with the window waits for its Session before it speaks of its shells.
-  const checking = sessionId === null ? endedAway : checkedOwner !== owner;
+  const empty = useHeld(emptyTerminal(group, docked), leaving);
+  const checking = sessionId === null ? empty === "wait" : checkedOwner !== owner;
   const hold = leaving || covered || (machine !== null && !heard);
   // The list may still have a shell whose end the view has just heard of.
   const live = ownTerminals(group).filter((shell) => !ended.some(({ id }) => id === shell.id));
   const shells = useHeld([...live, ...ended], hold);
   const shown = useHeld(shownTerminalId(group, docked, ended), hold);
   const drawn = useHeld(active, leaving);
+  // A list not read again since the panel came back may still have shells that ended long before.
+  const usedIn = useRef<string | null>(null);
+  const any = shown !== null;
+  useEffect(() => {
+    if (!active || sessionId === null || checking) usedIn.current = null;
+    else if (any) {
+      usedIn.current = sessionId;
+      noteShells(sessionId, "open");
+    } else if (usedIn.current === sessionId) noteShells(sessionId, "closed");
+  }, [active, sessionId, checking, any]);
 
   // A shell's × ends the shell itself (server-side) — an easy mis-click beside its tab, so it
   // confirms first.
@@ -242,6 +261,7 @@ export function TerminalPanel({
       ? `${shellLabel(info, index + 1)} (${S.terminal.status.exited})`
       : shellLabel(info, index + 1),
     title: `${info.name} — ${info.cwd}`,
+    cwd: info.cwd,
   }));
   const askKill = (id: string): void => {
     if (ended.some((shell) => shell.id === id)) return dismissEndedTerminal(id);
@@ -288,6 +308,7 @@ export function TerminalPanel({
       data-testid="terminal-panel"
       value={shown}
       onValueChange={(id: string) => selectTerminal(id, scope)}
+      // ui-allow page-background: a terminal is read on its own light or dark, not on a picture
       className={`h-full min-h-0 bg-background text-foreground ${chrome.root.className}`}
       style={chrome.root.style}
     >
@@ -295,27 +316,44 @@ export function TerminalPanel({
         <DockSubBar size="sm">
           <DockTabList aria-label={S.terminal.tabsLabel}>
             {items.map((item) => (
-              <Tooltip key={item.key}>
-                {/* The tooltip says what the tab's name cannot: the shell and its folder. */}
-                <TooltipTrigger
-                  render={
-                    <DockTab
-                      value={item.key}
-                      data-testid="terminal-tab"
-                      data-tab-id={item.key}
-                      data-active={item.key === shown}
-                      onClose={() => askKill(item.key)}
-                      // Named for its shell, as upstream's strip names it ("Close this
-                      // terminal: 1: zsh"); the kit shows the same words as its title.
-                      closeLabel={`${S.terminal.killShell}: ${item.label}`}
-                    />
-                  }
-                >
-                  <SquareTerminalIcon />
-                  <span className="min-w-0 truncate">{item.label}</span>
-                </TooltipTrigger>
-                <TooltipContent>{item.title}</TooltipContent>
-              </Tooltip>
+              <RowContextMenu
+                key={item.key}
+                getItems={() =>
+                  terminalTabMenu({
+                    onNew: () => void createShell(scope),
+                    onCopyPath: () => void copyAndSay(item.cwd),
+                    onClose: () => askKill(item.key),
+                  })
+                }
+              >
+                <Tooltip>
+                  {/* The tooltip says what the tab's name cannot: the shell and its folder. */}
+                  <TooltipTrigger
+                    render={
+                      <ContextMenuTrigger
+                        render={
+                          <DockTab
+                            value={item.key}
+                            data-slot="dock-tab-trigger"
+                            data-testid="terminal-tab"
+                            data-tab-id={item.key}
+                            data-active={item.key === shown}
+                            onClose={() => askKill(item.key)}
+                            // Named for its shell, as upstream's strip names it ("Close this
+                            // terminal: 1: zsh"); the kit shows the same words as its title.
+                            closeLabel={`${S.terminal.killShell}: ${item.label}`}
+                            className={TAB_MENU_MARK}
+                          />
+                        }
+                      />
+                    }
+                  >
+                    <SquareTerminalIcon />
+                    <span className="min-w-0 truncate">{item.label}</span>
+                  </TooltipTrigger>
+                  <TooltipContent>{item.title}</TooltipContent>
+                </Tooltip>
+              </RowContextMenu>
             ))}
           </DockTabList>
           <LinkDown key={shown} id={shown} />
@@ -339,7 +377,9 @@ export function TerminalPanel({
             <EmptyMedia variant="icon">
               <SquareTerminalIcon />
             </EmptyMedia>
-            <EmptyTitle>{endedAway ? S.terminal.shellEnded : S.terminal.noShells}</EmptyTitle>
+            <EmptyTitle>
+              {empty === "ended" ? S.terminal.shellEnded : S.terminal.noShells}
+            </EmptyTitle>
           </EmptyHeader>
           <EmptyContent>
             <Button

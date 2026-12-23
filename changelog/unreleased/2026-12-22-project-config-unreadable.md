@@ -12,5 +12,5 @@ One syntax error in a Project's `.project_config.toml` stopped the whole Web App
 
 - `GET /api/projects` lists such a Project with `configFault`, and the other Projects as before.
 - Requests that need a setting from the file return `500` `project_config_unreadable`, with the file, line, column and reason in `details`.
-- After Retry finds the file mended, the open page reads its data again. An open conversation and a running app stay as they are. A server started while the file was broken has skipped the Project's plugins and loads them at its next start.
+- After Retry finds the file mended, the open page reads its data again. An open conversation and a running app stay as they are, and so does a page with changes you haven't saved. A server started while the file was broken has skipped the Project's plugins and loads them at its next start.
 - The error no longer prints the lines around the place, since they may hold an API key. This includes `penguin config` and the server's log.

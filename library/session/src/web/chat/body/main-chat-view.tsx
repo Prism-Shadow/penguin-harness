@@ -62,6 +62,7 @@ export function createMainChatView(
     goalPlugin,
     switches,
     agentSkills,
+    agentSkillsAnswer,
     agentThinkingLevel,
     compactionLimit,
     onChangeCompactionLimit,
@@ -84,6 +85,7 @@ export function createMainChatView(
     modelPricing,
     setFailureShown,
     offlineHistory,
+    repliesReady,
     streamScrollRef,
   } = scope;
 
@@ -119,9 +121,12 @@ export function createMainChatView(
       known: lastUsage.get(user?.userId, selected?.sessionId ?? null),
       currency,
     }),
+    { counting: !stream.loading, scope: selected?.sessionId ?? null },
   );
   // Read once it stays read: history read again mid-run keeps the header's figures on screen.
-  if (selected && (!stream.loading || stream.error || offlineHistory)) {
+  // With the messages, not before them: beside the figures stands the outline's button, and whether
+  // it is needed is measured on the messages.
+  if (selected && ((!stream.loading && repliesReady) || stream.error || offlineHistory)) {
     historyReadRef.current = selected.sessionId;
   }
   const historyRead = historyReadRef.current === (selected?.sessionId ?? null);
@@ -200,6 +205,7 @@ export function createMainChatView(
       contextNow={stream.model.stats.contextNow}
       contextStale={stream.model.stats.contextStale}
       sessionId={selected.sessionId}
+      onLeaveTray={(tray) => scope.leftFiles.take(selected.sessionId, tray)}
       vision={vision}
       approvalMode={selected.approvalMode}
       // An organization's Session is not offered always-ask: nobody is there to be asked.
@@ -207,12 +213,13 @@ export function createMainChatView(
       sandbox={selected.sandbox}
       onChangePermission={onChangePermission}
       modeSaving={modeSaving}
-      autoFocus
+      autoFocus={!scope.sentHere}
       agents={agents}
       agentsRead={agentsRead}
       machineId={machineForSession(selected.sessionId)}
       currentAgentId={selected.agentId}
       skills={agentSkills}
+      skillsAnswer={agentSkillsAnswer}
       {...(sessionDraft.skills && sessionDraft.skills.length > 0
         ? { initialSkills: sessionDraft.skills }
         : {})}

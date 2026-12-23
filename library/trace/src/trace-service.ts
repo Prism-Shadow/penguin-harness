@@ -52,6 +52,7 @@ import { createInterface } from "node:readline";
 import {
   attachedFileLine,
   attachedImageLine,
+  forgetTraces,
   formatTraceFileName,
   imageFileReference,
   isSessionMeta,
@@ -70,6 +71,7 @@ import {
   readTraceTolerant,
   resumeTrace,
   scratchpadDir,
+  traceCopyFileName,
   tracesDir,
   updatedModel,
 } from "@prismshadow/penguin-core";
@@ -80,7 +82,11 @@ import type {
   TokenModalities,
 } from "@prismshadow/penguin-core";
 import { distinctPromptLabels, promptLabel } from "./trace-prompt-label.js";
-import type { ApprovalMode } from "@prismshadow/penguin-library-session";
+import type {
+  ApprovalMode,
+  SessionIndex,
+  SessionOrigins,
+} from "@prismshadow/penguin-library-session";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { TraceFileRow, TraceSessionRow } from "./repos/trace-index.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
@@ -139,7 +145,6 @@ import type { ServedForm, SubtreeFact } from "./subtree-facts.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import { elideHistoryRecord } from "@prismshadow/penguin-core/interfaces";
 import type { TracePricing, TracePaths } from "./ports.js";
-import type { SessionIndex, SessionOrigins } from "@prismshadow/penguin-library-session";
 
 /**
  * session_id an imported Trace file may declare: same alphabet as resource ids plus a length
@@ -866,9 +871,14 @@ export class TraceService implements Traces {
     agentId: string,
     sessionId: string,
   ): Promise<SkippedPath[]> {
+    await forgetTraces(tracesDir(this.root, projectId, agentId), sessionId);
     const files = await this.locateAll(projectId, agentId, sessionId);
     const skipped: SkippedPath[] = [];
     for (const file of files) skipped.push(...(await removeTree(file.path)));
+    // A copy that never took its file's place is this Session's text too.
+    for (const dir of new Set(files.map((file) => path.dirname(file.path)))) {
+      skipped.push(...(await removeTree(path.join(dir, traceCopyFileName(sessionId)))));
+    }
     this.index.removeSession(projectId, agentId, sessionId);
     return skipped;
   }
@@ -1845,7 +1855,8 @@ export class TraceService implements Traces {
 
   /**
    * Clone a source Session through one completed root-assistant reply. The supplied position
-   * names the reply record itself; this method validates it against raw Trace structure and
+   * names the reply record itself, and `atMs` the time it was written, in case another record is
+   * there by now; this method validates it against raw Trace structure and
    * chooses the exclusive cut after the request's closing records but before a later Task or
    * compaction. Earlier shards stay intact so the fork renders the same history, while core
    * resumes from the selected shard exactly as it would after a restart.
@@ -1855,6 +1866,7 @@ export class TraceService implements Traces {
     agentId: string,
     sourceSessionId: string,
     position: TracePosition,
+    atMs?: number,
   ): Promise<ForkTraceResult> {
     const invalid = (message: string) => new HttpError(400, "invalid_fork_position", message);
     const files = await this.locateAll(projectId, agentId, sourceSessionId);
@@ -1867,6 +1879,9 @@ export class TraceService implements Traces {
     const target = targetShard[position.ordinal];
     if (!target || !isAssistantText(target)) {
       throw invalid("The fork position must identify a completed assistant reply.");
+    }
+    if (atMs !== undefined && Date.parse(target.timestamp) !== atMs) {
+      throw invalid("Another reply is at the fork position by now.");
     }
 
     // A compaction's assistant summary is a real model message in Trace but never a visible

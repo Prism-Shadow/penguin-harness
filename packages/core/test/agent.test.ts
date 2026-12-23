@@ -75,13 +75,17 @@ import type {
 // and pulling a single message from handle.run yields the child session_meta before any LLM
 // request is issued — no network is ever touched. The wrapper is otherwise transparent, so
 // every other test in this file behaves as with the real class.
-const capturedEnvServices = vi.hoisted(() => ({ list: [] as unknown[] }));
+const capturedEnvServices = vi.hoisted(() => ({
+  list: [] as unknown[],
+  instances: [] as { listTools: () => Promise<unknown> }[],
+}));
 vi.mock("../src/environment/index.js", async (importOriginal) => {
   const mod = await importOriginal<typeof import("../src/environment/index.js")>();
   class CapturingEnvironment extends mod.Environment {
     constructor(config: EnvironmentConfig) {
       super(config);
       capturedEnvServices.list.push(config.services);
+      capturedEnvServices.instances.push(this);
     }
   }
   return { ...mod, Environment: CapturingEnvironment };
@@ -723,6 +727,62 @@ describe("run_subagent spawning follows the PARENT session (never the Project de
       expect("thinkingLevel" in child.llm).toBe(false);
     } finally {
       parent.dispose();
+    }
+  });
+
+  it("a released child whose Trace the disk refuses is saved later, continues only then, and ends with its parent", async () => {
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const agent = await createAgent();
+    const ws = path.join(tmpRoot, "ws-child-unsaved");
+    await fs.mkdir(ws, { recursive: true });
+    const parent = await agent.createSession({ workspaceDir: ws });
+    const runner = lastSpawnedRunner();
+    const traces = tracesDir(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID);
+    const childTypes = async (sessionId: string) =>
+      (await readTrace((await findLatestTraceFile(traces, sessionId))!.path)).map(
+        (m) => (m.payload as { type?: string }).type,
+      );
+    /** One short round of a new child, then its release, with a file where the Trace folder goes. */
+    const releasedUnsaved = async () => {
+      await fs.rm(traces, { recursive: true, force: true });
+      await fs.writeFile(traces, "");
+      const handle = await runner.spawn({});
+      vi.spyOn(capturedEnvServices.instances.at(-1)!, "listTools").mockRejectedValue(
+        new Error("the toolset is gone"),
+      );
+      const run = handle.run({ messages: [userText("go")] });
+      await expect(
+        (async () => {
+          while (!(await run.next()).done);
+        })(),
+      ).rejects.toThrow("the toolset is gone");
+      await handle.dispose();
+      return handle.sessionId;
+    };
+    try {
+      const heard: [boolean, boolean][] = [];
+      parent.onUnsavedTrace((filled) => heard.push([parent.unsavedTrace() !== null, filled]));
+      const saved = await releasedUnsaved();
+      // The parent answers for it: nothing else does, once the child is released.
+      expect(parent.unsavedTrace()).not.toBeNull();
+      expect(heard).toEqual([[true, false]]);
+      await expect(runner.resume!({ sessionId: saved })).rejects.toThrow(
+        "cannot continue until the disk takes its Trace",
+      );
+      await fs.rm(traces);
+      await (await runner.resume!({ sessionId: saved })).dispose();
+      expect(parent.unsavedTrace()).toBeNull();
+      expect(heard.at(-1)).toEqual([false, true]);
+      expect((await childTypes(saved)).filter((type) => type === "task_begin")).toHaveLength(1);
+
+      const lost = await releasedUnsaved();
+      await parent.dispose();
+      expect(stderr.mock.calls.join("")).toMatch(
+        new RegExp(`${lost}: ended with \\d+ records not written`),
+      );
+    } finally {
+      await parent.dispose();
+      stderr.mockRestore();
     }
   });
 

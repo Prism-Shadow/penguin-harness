@@ -165,6 +165,7 @@ const page = (icon: KubaiIconComponent, line: KubaiIconComponent, color: string)
  * page by the registry name its data carries (`hardDrive`, `globe`…), and the Project settings
  * tabs by theirs. A name this map lacks gets the plain app window.
  */
+// ui-allow fixed-color: each page's own accent, which tells it from its neighbours in any theme
 export const PAGE_ICONS: Readonly<Record<string, PageIcon>> = {
   // Settings: personal
   profile: page(UserRoundIcon, Line.UserRoundIcon, "#3B82F6"),
@@ -1356,13 +1357,13 @@ export type RowIcon = KubaiIconComponent;
  * The row's tile: its line icon, or the caller's own mark (a plugin's icon). `tile={false}` stands
  * a mark that is a whole shape of its own, an avatar, on the card itself.
  */
-function RowMedia({
+export function RowMedia({
   icon,
   media,
   tile = true,
 }: {
   icon: RowIcon | undefined;
-  media: ReactNode;
+  media?: ReactNode;
   tile?: boolean | undefined;
 }) {
   if (!shown(media) && icon === undefined) return null;

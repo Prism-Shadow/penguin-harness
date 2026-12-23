@@ -92,11 +92,11 @@ async function open(
 }
 
 const thinking = () => button(en.chat.thinkingLevel);
-/** The model picker's trigger (the kit's ModelSelector), and one model in its open list. */
+/** The model picker's trigger, and one model in its open list. */
 const MODEL_TRIGGER = '[data-slot="model-selector-trigger"]';
 const modelPicker = () => document.querySelector<HTMLButtonElement>(MODEL_TRIGGER)!;
 const modelItem = (name: string) =>
-  [...document.querySelectorAll<HTMLElement>('[data-slot="model-selector-item"]')].find((el) =>
+  [...document.querySelectorAll<HTMLElement>("[data-model]")].find((el) =>
     el.textContent?.includes(name),
   )!;
 /** Picks a tier in the open thinking-level list (a kit Select): pressed as a mouse does. */

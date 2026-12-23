@@ -2,9 +2,12 @@
  * A runtime the active table lets go of without a deletion still owns an environment: MCP
  * server processes, the sandbox helper. Whatever path drops it — idle eviction, a reload that
  * replaces it, a switch that did not move it, a load a deletion overtook — disposes it, and a
- * deletion that begins while that disposal runs waits for it.
+ * deletion that begins while that disposal runs waits for it. One that a reload replaced while
+ * background work of its own still ran stays until what that work reports has been handed over.
+ * One with Trace records the disk refuses is not dropped: they are in its memory alone.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { userText, type AmspRecord } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
@@ -13,6 +16,7 @@ import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import { SessionManager, type SessionLoader } from "../src/session-manager.js";
 import { fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
+import { waitFor } from "./helpers.js";
 
 const gate = () => {
   let resolve!: () => void;
@@ -116,6 +120,129 @@ describe("a runtime dropped from the active table", () => {
     await settle();
 
     expect(disposed).toEqual([]);
+  });
+
+  it("stays loaded while the disk refuses its Trace, and is let go once that is saved", async () => {
+    let saved = false;
+    const row = sessionRow(uniqueSessionId());
+    sessions.insert(row);
+    manager.adopt(
+      row,
+      fakeSession(row.sessionId, {
+        unsavedTrace: () =>
+          saved ? null : { reason: "disk_full", since: "2026-12-23T00:00:00Z", records: 2 },
+        dispose: () => {
+          disposed.push("unsaved");
+        },
+      }),
+    );
+
+    manager.sweepIdle(Date.now() + 60 * 60 * 1000, 1);
+    manager.invalidateProjectRuntimes(row.projectId);
+    await manager.preload(row.sessionId);
+    await settle();
+    expect(disposed).toEqual([]);
+    expect(loads).toBe(0);
+
+    saved = true;
+    await manager.preload(row.sessionId);
+    await settle();
+    expect(disposed).toEqual(["unsaved"]);
+    expect(loads).toBe(1);
+  });
+
+  it("still hands over what its background work reports after a reload replaced it", async () => {
+    const row = sessionRow(uniqueSessionId());
+    sessions.insert(row);
+    const report = userText("[background_task_done] the build is through", "harness");
+    let running = true;
+    let queue: AmspRecord[] = [];
+    let tell = (): void => {};
+    manager.adopt(
+      row,
+      fakeSession(row.sessionId, {
+        hasRunningBackgroundSubagents: () => running,
+        onBackgroundNotice: (listener) => (tell = listener),
+        hasPendingBackgroundNotices: () => queue.length > 0,
+        takeBackgroundNotices: () => queue.splice(0),
+        dispose: () => {
+          disposed.push("working");
+        },
+      }),
+    );
+    const heard: AmspRecord[][] = [];
+    const busy = gate();
+    loader = {
+      load: async (loaded) =>
+        fakeSession(loaded.sessionId, {
+          async *run(input) {
+            heard.push(input);
+            await busy.promise;
+          },
+        }),
+    };
+    manager.invalidateProjectRuntimes(row.projectId);
+    await manager.startTask(row.sessionId, [userText("go on")]);
+
+    // It ends while the Session is at work, and nobody looks at the old runtime's queue then.
+    queue = [report];
+    running = false;
+    tell();
+    manager.sweepIdle();
+    await settle();
+    expect(disposed).toEqual([]);
+    busy.resolve();
+    await waitFor(() => heard.length === 2);
+
+    expect(heard[1]).toEqual([report]);
+    await waitFor(() => manager.statusOf(row.sessionId) === "idle");
+    manager.sweepIdle();
+    await settle();
+    expect(disposed).toEqual(["working"]);
+  });
+
+  it("hands over a report that comes while the runtime replacing it is loading", async () => {
+    const row = sessionRow(uniqueSessionId());
+    sessions.insert(row);
+    const report = userText("[background_task_done] the build is through", "harness");
+    let running = true;
+    let queue: AmspRecord[] = [];
+    let tell = (): void => {};
+    manager.adopt(
+      row,
+      fakeSession(row.sessionId, {
+        hasRunningBackgroundSubagents: () => running,
+        onBackgroundNotice: (listener) => (tell = listener),
+        hasPendingBackgroundNotices: () => queue.length > 0,
+        takeBackgroundNotices: () => queue.splice(0),
+      }),
+    );
+    const heard: AmspRecord[][] = [];
+    const loading = gate();
+    const proceed = gate();
+    loader = {
+      load: async (loaded) => {
+        loading.resolve();
+        await proceed.promise;
+        return fakeSession(loaded.sessionId, {
+          async *run(input) {
+            heard.push(input);
+          },
+        });
+      },
+    };
+    manager.invalidateProjectRuntimes(row.projectId);
+    const go = userText("go on");
+    const started = manager.startTask(row.sessionId, [go]);
+    await loading.promise;
+    queue = [report];
+    running = false;
+    tell();
+    proceed.resolve();
+    await started;
+    await waitFor(() => heard.length === 2);
+
+    expect(heard).toEqual([[go], [report]]);
   });
 
   it("is disposed when a deletion overtakes the load that produced it", async () => {

@@ -46,11 +46,12 @@ import {
   TooltipTrigger,
   cn,
 } from "@prismshadow/penguin-kit";
-import { BotIcon, ChevronsRightIcon, SquareArrowOutUpRightIcon } from "lucide-react";
+import { BotIcon, ChevronsRightIcon, HourglassIcon, SquareArrowOutUpRightIcon } from "lucide-react";
 import {
   ApiError,
   S,
   abortSubagent,
+  hasPendingWithinOrigin,
   machineForSession,
   messageSubagent,
   noteSessionSeen,
@@ -288,6 +289,10 @@ export function SubagentsView({
   };
 
   const isRoot = active !== null && active.origin.length === 0;
+  const awaitsReader = (node: TopologyNode): boolean =>
+    node.depth === 0
+      ? ctx.pendingApprovals.size > 0
+      : hasPendingWithinOrigin(ctx.pendingApprovals.keys(), node.origin);
   const activeNode = active ? (nodes.find((n) => n.sessionId === active.sessionId) ?? null) : null;
   const embedded = active && !isRoot ? modelAtOrigin(model, active.origin) : null;
   const childRead = useChildTranscript(
@@ -350,6 +355,7 @@ export function SubagentsView({
           selectedId={active?.sessionId ?? null}
           labelFor={labelFor}
           avatarFor={avatarFor}
+          awaitsReader={awaitsReader}
           onSelect={(node) => setSelected({ sessionId: node.sessionId, origin: node.origin })}
           pager={
             hasPager ? (
@@ -414,13 +420,20 @@ export function SubagentsView({
               size="icon-xs"
               className="shrink-0"
             />
-            {activeRunning && (
-              <Spinner
-                role="img"
-                aria-label={S.chat.subagentRunning}
-                className="size-3 text-muted-foreground"
-              />
-            )}
+            {activeRunning &&
+              (activeNode && awaitsReader(activeNode) ? (
+                <HourglassIcon
+                  role="img"
+                  aria-label={S.chat.approvalWaiting}
+                  className="size-3 shrink-0 text-warning"
+                />
+              ) : (
+                <Spinner
+                  role="img"
+                  aria-label={S.chat.subagentRunning}
+                  className="size-3 text-muted-foreground"
+                />
+              ))}
             <span className="min-w-0 flex-1" />
             {/* Jump out of the panel: the child conversation as a full Session. */}
             <IconPress
@@ -549,7 +562,6 @@ function TurnPager({
             aria-label={S.subagentPanel.previousTurn}
             disabled={page <= 0}
             onClick={() => step(-1)}
-            // kit-native: Pagination's documented render for pages held in state
             render={<button type="button" />}
           />
         </PaginationItem>
@@ -568,7 +580,6 @@ function TurnPager({
             aria-label={S.subagentPanel.nextTurn}
             disabled={atEnd}
             onClick={() => step(1)}
-            // kit-native: Pagination's documented render for pages held in state
             render={<button type="button" />}
           />
         </PaginationItem>
@@ -583,7 +594,6 @@ function TurnPager({
             size="icon-sm"
             aria-label={S.subagentPanel.latestTurn}
             onClick={() => onChange(pageCount - 1)}
-            // kit-native: Pagination's documented render for pages held in state
             render={<button type="button" />}
           >
             <ChevronsRightIcon className="rtl:-scale-x-100" />
@@ -659,7 +669,11 @@ function SubagentComposer({
   // Skills of the CHILD's agent (it may differ from the parent's): candidates for the
   // toolbar dropdown and the slash menu. A child shares its parent's Workspace, so its Agent
   // is the one on the parent Session's machine.
-  const { skills } = useAgentSkills(projectId, meta?.agentId ?? null, machineForSession(sessionId));
+  const { skills, answer: skillsAnswer } = useAgentSkills(
+    projectId,
+    meta?.agentId ?? null,
+    machineForSession(sessionId),
+  );
   // The child runs on its parent's machine: while that machine is out of reach, the box says so
   // over what is typed, as the conversation's own box does.
   const cover = useListedAwayCover(projectId, machineForSession(sessionId));
@@ -767,6 +781,7 @@ function SubagentComposer({
         modeSaving={modeSaving}
         agents={[]}
         skills={skills}
+        skillsAnswer={skillsAnswer}
         cover={cover}
       />
     </ComposerFooter>

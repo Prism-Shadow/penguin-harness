@@ -295,3 +295,18 @@ it("keeps polling when the page SDK cannot be loaded", async () => {
   expect(document.querySelector<HTMLElement>("#live")!.hidden).toBe(true);
   expect(document.querySelector("#messages")!.textContent).toContain("Open the Support tab.");
 });
+it("says the list could not be read instead of that it is loading, until a later read answers", async () => {
+  let down = true;
+  stubFetch(() =>
+    down ? Promise.reject(new TypeError("Failed to fetch")) : json({ tickets: [] }),
+  );
+  const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+  await loadUi();
+  expect(document.querySelector("#page-error")!.textContent).toMatch(/Please try again/);
+  expect(document.querySelector("#list")!.textContent).toBe("");
+  down = false;
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(document.querySelector<HTMLElement>("#page-error")!.hidden).toBe(true);
+  expect(document.querySelector("#list")!.textContent).toBe("No questions yet.");
+  quiet.mockRestore();
+});

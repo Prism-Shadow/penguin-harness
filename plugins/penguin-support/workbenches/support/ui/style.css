@@ -19,8 +19,13 @@ footer {
   gap: 12px;
 }
 .page-header {
+  flex-wrap: wrap;
   justify-content: space-between;
   margin-bottom: 24px;
+}
+/* The title breaks before the button leaves its line. */
+.page-header h1 {
+  flex: 1 1 min-content;
 }
 h1 {
   font-size: 1.35rem;
@@ -219,11 +224,17 @@ button.danger {
   height: 6px;
   border-radius: 50%;
   background: var(--wb-tone-success-fg);
-  animation: beat 1.6s ease-in-out infinite;
+  /* 25 steps a second: each frame it draws costs the whole page. */
+  animation: beat 1.6s steps(20) infinite;
 }
 @keyframes beat {
   50% {
     opacity: 0.3;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #activity::before {
+    animation: none;
   }
 }
 #draft {

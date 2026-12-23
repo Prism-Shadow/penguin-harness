@@ -88,6 +88,7 @@ import {
   dialogs,
   field,
   hasButton,
+  menuItem,
   mount,
   run,
   type,
@@ -338,11 +339,7 @@ async function pickProtocol(protocol: string) {
 /** Runs one of a group's actions: its "⋯" menu, then the row named `verb`. */
 async function groupAction(verb: string, provider: string) {
   await click(button(`${en.models.moreActions} ${providerInfo(provider)!.label}`));
-  const row = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].find(
-    (item) => item.textContent?.trim() === verb,
-  );
-  if (row === undefined) throw new Error(`no group action ${JSON.stringify(verb)}`);
-  await click(row);
+  await click(menuItem(verb));
 }
 
 /** The add-group dialog in import mode for group `acme`, its endpoint filled in, the protocol picked. */
