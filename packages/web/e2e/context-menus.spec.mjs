@@ -530,6 +530,30 @@ test("a person writes on after a menu has closed", async ({ page }) => {
   await expect(message).toBeFocused();
 });
 
+test("a letter pressed as soon as a menu is there is the menu's, on a busy machine too", async ({
+  page,
+}) => {
+  await openApp(page);
+  await page.goto(`${BASE}/chat/${ids[REPLIED]}`);
+  const message = page.getByRole("textbox", { name: "Message" });
+  await message.fill("Compare");
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
+  const copyFrom = async (row) => {
+    await row.click({ button: "right" });
+    await openMenu(page).waitFor({ state: "attached" });
+    await page.keyboard.press("c");
+  };
+  for (let round = 0; round < 6; round++) {
+    await copyFrom(chat(page, QUIET));
+    // The first one still fades out as the second opens.
+    await copyFrom(folderRow(page, "harbour"));
+    await expect(page.locator('[role="menu"]')).toHaveCount(0);
+  }
+  await expect(message).toHaveValue("Compare");
+  await expect(message).toBeFocused();
+});
+
 test("in a conversation the menu is about what is under the pointer", async ({ page }) => {
   await openApp(page);
   await page.goto(`${BASE}/chat/${ids[REPLIED]}`);
