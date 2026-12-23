@@ -48,9 +48,14 @@ shell through the server: each conversation keeps its own dock tabs (nothing of 
 another), a new shell starts in the conversation's Workspace, a failed shell create surfaces as
 a toast and a later attempt recovers, and a shell keeps its screen across a reload.
 
+The other specs PR CI runs walk the ordinary paths of a conversation: sending, drafts, stopping,
+compaction, request errors, forks, the files panel, processes, the sidebar's Workspace groups,
+moving between pages. `test:e2e:pr` in `packages/web/package.json` is the list. A
+spec that turns out unstable leaves it until it is mended; the Nightly runs every spec.
+
 ```sh
-pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
-SKIP_BUILD=1 pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs sticky-rows.spec.mjs dock.spec.mjs terminal.spec.mjs
+pnpm --filter @prismshadow/penguin-web test:e2e:pr
+SKIP_BUILD=1 pnpm --filter @prismshadow/penguin-web test:e2e:pr
 ```
 
 `copy-style.spec.mjs` is run on demand, not in CI: copying selected text in the dark theme —
