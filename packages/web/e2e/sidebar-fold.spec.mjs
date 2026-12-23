@@ -7,7 +7,8 @@
  *   navigation, the account, and the page's own actions. They are the same elements throughout.
  * - And the top is one row on every frame: the window's buttons, the page's title and its actions
  *   share one line, and the page's content starts right under it, at the same height in both states.
- * - And every control of the sidebar and of the row can be pressed where it stands, open and folded.
+ * - And every control of the sidebar and of the row can be pressed where it stands, open and folded,
+ *   from the frame in which the card arrives.
  * - And the content card's edges end where they belong: beside the sidebar and up to the window's
  *   top gap when open, beside the icons and under the row when folded; never outside that way.
  * - And a notice of the shell's stands under the row, whose title and actions stay on it.
@@ -636,6 +637,34 @@ test("the sidebar's handle says and steps the width one sees", async ({ page }) 
   expect(Math.abs(box.width - width)).toBeLessThan(STILL);
   await page.keyboard.press("ArrowRight");
   await expect(handle).toHaveAttribute("aria-valuenow", String(width + 16));
+});
+
+test("a press goes to what is seen as soon as the card is there, not to the other state", async ({
+  page,
+}) => {
+  await provisionAndLogin(page.request, "fold_press", P);
+  await prepare(page, {});
+  await page.goto(`${BASE}/agents`);
+  await expect(page.getByRole("button", { name: "新建工作区" })).toBeVisible();
+  for (const state of ["folded", "open"]) {
+    const arrived = await page.evaluate(
+      (end) =>
+        new Promise((resolve) => {
+          window.__fold.icons();
+          window.__fold.toggle();
+          const tick = () => {
+            if (window.__fold.sample().fold !== end) return void requestAnimationFrame(tick);
+            const running = document.querySelector(".ui-shell").hasAttribute("data-folding");
+            resolve({ running, covered: window.__fold.covered() });
+          };
+          requestAnimationFrame(tick);
+        }),
+      state === "open" ? 1 : 0,
+    );
+    // The fold is not yet over, so what the other state shows is still in the page.
+    expect(arrived, state).toEqual({ running: true, covered: [] });
+    await expect(page.locator(".ui-shell[data-folding]")).toHaveCount(0);
+  }
 });
 
 test("the row that has the focus keeps it as the sidebar folds and unfolds", async ({ page }) => {
