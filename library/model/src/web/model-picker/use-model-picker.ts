@@ -160,7 +160,8 @@ export function useModelPicker({
    */
   const [settled, setSettled] = useState<{ popup: number; sheet: number } | null>(null);
   if (live && settled === null && (items.length > 0 || !catalog.keyed)) {
-    const least = solo && catalog.keyless.length === 0 ? 0 : 38;
+    // With one or two models there is still room to say that a search found none.
+    const least = solo && catalog.keyless.length === 0 ? 13 : 38;
     const rail = solo ? 0 : (catalog.groups.length + 2) * (ROW.popup + 0.25);
     const body = (row: number, beside: number) =>
       Math.min(88, Math.max(least, beside, layOut(items, row).height) + 3);

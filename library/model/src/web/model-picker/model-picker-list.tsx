@@ -243,7 +243,7 @@ export function PickerList({
       className="@container/list min-h-0 overflow-y-auto overscroll-contain p-1.5 [--scroll-fade-size:--spacing(6)] scroll-fade-y"
     >
       {!items.some((i) => i.kind === "model") && (
-        <p className="px-2.5 py-6 text-center text-sm text-muted-foreground">
+        <p className="px-2.5 py-4 text-center text-sm text-muted-foreground">
           {searching ? S.models.noSearchResults : S.models.empty}
         </p>
       )}

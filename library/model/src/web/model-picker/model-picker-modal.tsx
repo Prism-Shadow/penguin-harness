@@ -50,11 +50,11 @@ interface Frame {
 
 /** The popup's width, and its height as it opened: never more than there is room for. */
 const widthOf = ({ solo, keyed }: Frame) =>
-  // The names keep their size where a theme packs closer; the narrow one holds the thinking level
-  // on one line in English too.
+  // The names keep their size where a theme packs closer, and the thinking level stands on one line
+  // in English too.
   solo || !keyed
     ? "w-[max(calc(var(--spacing)*104),26rem)]"
-    : "w-[max(calc(var(--spacing)*140),35rem)]";
+    : "w-[max(calc(var(--spacing)*144),36rem)]";
 const heightOf = (
   { settled, keyed }: Frame,
   layout: "popup" | "sheet",
@@ -130,8 +130,8 @@ function PickerFrame({
     />
   );
   // The search box, and at the foot what the host adds or, under the providers, the way to the
-  // Models page.
-  const around = 11 + (foot || (options.stay !== true && !narrow && !frame.solo) ? 11 : 0);
+  // Models page. The half is for the lines between them.
+  const around = 11.5 + (foot || (options.stay !== true && !narrow && !frame.solo) ? 11 : 0);
   const sheet = (
     <Sheet open={open && narrow} onOpenChange={onOpenChange} onOpenChangeComplete={closed}>
       <SheetContent
