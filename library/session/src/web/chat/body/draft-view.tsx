@@ -1060,7 +1060,7 @@ export function DraftView({
       />
 
       {/* Agent and Workspace selection below the composer. */}
-      <div className="mt-2 flex flex-wrap items-center gap-2">
+      <div data-corner-keep="parts" className="mt-2 flex flex-wrap items-center gap-2">
         <AgentSelect
           agents={agents}
           selected={selectedAgent}

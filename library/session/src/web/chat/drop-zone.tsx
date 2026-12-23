@@ -40,7 +40,12 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 
 import { createPortal } from "react-dom";
 import { DropOverlay, ICONS } from "@prismshadow/penguin-ui";
-import { S, dropRegionAction, isFileDrag } from "@prismshadow/penguin-web/internal";
+import {
+  S,
+  dropRegionAction,
+  isFileDrag,
+  usePageCornerArea,
+} from "@prismshadow/penguin-web/internal";
 import type { DragSignal, DropRegionAction } from "@prismshadow/penguin-web/internal";
 
 /** The chat area's DOM node, or null when the composer is mounted outside a region. */
@@ -64,6 +69,8 @@ export function ChatDropRegion({
   children: ReactNode;
 }) {
   const [region, setRegion] = useState<HTMLElement | null>(null);
+  // The conversation without its toolbar and docks: what a panel in the page's corner stands in.
+  usePageCornerArea(region);
   return (
     <div className={className} ref={setRegion}>
       <ChatDropRegionContext.Provider value={region}>{children}</ChatDropRegionContext.Provider>

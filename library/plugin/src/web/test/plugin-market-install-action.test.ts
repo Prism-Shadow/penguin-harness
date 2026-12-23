@@ -22,6 +22,9 @@
  *   still being read: the location says it is loading and Install waits; once the Agents are in,
  *   the location is the current Agent, and one Install downloads the package and puts it on that
  *   Agent — the row reads Open, with no second Install (owner report, 2026-12-16).
+ * - Given a link to a market package, whose detail starts the install: the download turns it into
+ *   a library plugin and the install goes on, and ends on the Agent. Closing the detail while it
+ *   runs changes nothing.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
@@ -39,7 +42,7 @@ import {
   whereIs,
 } from "@prismshadow/penguin-web/test-helpers/agent-app";
 import type { FakeMachine } from "@prismshadow/penguin-web/test-helpers/agent-app";
-import { button, click, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
+import { button, click, run, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const plugin = (name: string, title: string) =>
   ({
@@ -236,6 +239,32 @@ describe("the market row and its install guide", () => {
       en.plugins.openApp,
     );
   });
+
+  for (const closing of [false, true]) {
+    it(`installs a linked package on the Agent${closing ? ", its detail closed meanwhile" : ""}`, async () => {
+      const server = agentServer(undefined, {
+        registry: [CHARTS_ENTRY],
+        serverInstalls: { "@acme/charts": CHARTS_DOWNLOADED },
+      });
+      const router = await mountAgentApp(h(PluginsPage), {
+        route: "/plugins",
+        at: "/plugins?plugin=charts",
+      });
+      const detailInstall = () =>
+        document.querySelector<HTMLButtonElement>('[role="dialog"] [data-plugin-action="install"]');
+      await waitFor(() => detailInstall()?.disabled === false, 40);
+      await click(detailInstall()!);
+      const guideInstall = () =>
+        topDialog().querySelector<HTMLButtonElement>("[data-guide-install]");
+      await waitFor(() => guideInstall()?.disabled === false, 40);
+      const reading = server.holdNext(null, /\/api\/plugins$/);
+      await install();
+      if (closing) await run(() => router.navigate("/plugins"));
+      reading.release();
+      await waitFor(() => server.skillsOn(null, AGENT_ID).includes("charts-skill"), 40);
+      await waitFor(() => kind() === "open", 40);
+    });
+  }
 
   it("waits for the Agents to be read, then one Install downloads the package and puts it on the Agent", async () => {
     const server = agentServer(undefined, {

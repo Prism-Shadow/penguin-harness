@@ -206,6 +206,8 @@ import type {
   VoicePolishUpdate,
 } from "../../../../web/src/api/tool-types";
 import { payloadOf } from "./types";
+import { guideDemo } from "./guide-demo";
+import type { GuidePatch, GuideResponse } from "@penguinharness/getting-started/types";
 import { taskTree } from "./tasks-demo";
 import type { TaskTreeResponse } from "@penguinharness/task-manager/types";
 import { restorePlan, restoredAgent, restoredProject, restoredTraces } from "./backup-demo";
@@ -1530,6 +1532,14 @@ router
     }
     return { done, missing: [] };
   });
+
+router
+  .get("/api/getting-started", ({ store, query }): GuideResponse =>
+    guideDemo(store, query.get("steps") === "1"),
+  )
+  .patch("/api/getting-started", ({ store, body }): GuideResponse =>
+    guideDemo(store, true, record(body) as unknown as GuidePatch),
+  );
 
 // ---------------------------------------------------------------------------------------------
 // Storage (Settings › Storage): the demo's data root, its cleanup and its conversations by size

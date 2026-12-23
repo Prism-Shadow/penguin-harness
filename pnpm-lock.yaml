@@ -1455,6 +1455,9 @@ importers:
       '@penguinharness/floe':
         specifier: workspace:*
         version: link:../../plugins/floe
+      '@penguinharness/getting-started':
+        specifier: workspace:*
+        version: link:../../plugins/getting-started
       '@penguinharness/goal':
         specifier: workspace:*
         version: link:../../plugins/goal
@@ -1667,6 +1670,9 @@ importers:
       '@penguinharness/floe':
         specifier: workspace:*
         version: link:../../plugins/floe
+      '@penguinharness/getting-started':
+        specifier: workspace:*
+        version: link:../../plugins/getting-started
       '@penguinharness/goal':
         specifier: workspace:*
         version: link:../../plugins/goal
@@ -1938,6 +1944,9 @@ importers:
       '@penguinharness/floe':
         specifier: workspace:*
         version: link:../../plugins/floe
+      '@penguinharness/getting-started':
+        specifier: workspace:*
+        version: link:../../plugins/getting-started
       '@penguinharness/goal':
         specifier: workspace:*
         version: link:../../plugins/goal
@@ -2085,6 +2094,9 @@ importers:
       '@penguinharness/floe':
         specifier: workspace:*
         version: link:../../plugins/floe
+      '@penguinharness/getting-started':
+        specifier: workspace:*
+        version: link:../../plugins/getting-started
       '@penguinharness/goal':
         specifier: workspace:*
         version: link:../../plugins/goal
@@ -2561,6 +2573,9 @@ importers:
       '@penguinharness/floe':
         specifier: workspace:*
         version: link:../../plugins/floe
+      '@penguinharness/getting-started':
+        specifier: workspace:*
+        version: link:../../plugins/getting-started
       '@penguinharness/humanizer':
         specifier: https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.23-rc.6/humanizer-0.2.19-rc.1.tgz
         version: https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.23-rc.6/humanizer-0.2.19-rc.1.tgz
@@ -2669,6 +2684,9 @@ importers:
       '@penguinharness/floe':
         specifier: workspace:*
         version: link:../../plugins/floe
+      '@penguinharness/getting-started':
+        specifier: workspace:*
+        version: link:../../plugins/getting-started
       '@penguinharness/storage':
         specifier: workspace:*
         version: link:../../plugins/storage
@@ -3060,6 +3078,45 @@ importers:
       '@types/react-dom':
         specifier: ^19.1.0
         version: 19.2.3(@types/react@19.2.17)
+      react:
+        specifier: ^19.1.0
+        version: 19.2.7
+      react-dom:
+        specifier: ^19.1.0
+        version: 19.2.7(react@19.2.7)
+      tsup:
+        specifier: ^8.3.0
+        version: 8.5.1(jiti@2.7.0)(postcss@8.5.23)(supports-color@10.2.2)(tsx@4.22.4)(typescript@5.9.3)(yaml@2.9.0)
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@types/node@24.13.3)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.2(@noble/hashes@1.8.0))(vite@7.3.7(@types/node@24.13.3)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.4)(yaml@2.9.0))
+
+  plugins/getting-started:
+    devDependencies:
+      '@prismshadow/penguin-core':
+        specifier: workspace:*
+        version: file:packages/core(supports-color@10.2.2)(ws@8.23.1)
+      '@prismshadow/penguin-ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      '@prismshadow/penguin-web-plugin':
+        specifier: workspace:*
+        version: link:../../packages/web-plugin
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.13.3
+      '@types/react':
+        specifier: ^19.1.0
+        version: 19.2.17
+      '@types/react-dom':
+        specifier: ^19.1.0
+        version: 19.2.3(@types/react@19.2.17)
+      hono:
+        specifier: 4.13.24
+        version: 4.13.24
       react:
         specifier: ^19.1.0
         version: 19.2.7
@@ -4372,6 +4429,10 @@ packages:
 
   '@penguinharness/floe@file:plugins/floe':
     resolution: {directory: plugins/floe, type: directory}
+    engines: {node: '>=24'}
+
+  '@penguinharness/getting-started@file:plugins/getting-started':
+    resolution: {directory: plugins/getting-started, type: directory}
     engines: {node: '>=24'}
 
   '@penguinharness/goal@file:plugins/goal':
@@ -9375,6 +9436,8 @@ snapshots:
 
   '@penguinharness/floe@file:plugins/floe': {}
 
+  '@penguinharness/getting-started@file:plugins/getting-started': {}
+
   '@penguinharness/goal@file:plugins/goal': {}
 
   '@penguinharness/humanizer@https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.23-rc.6/humanizer-0.2.19-rc.1.tgz': {}
@@ -9487,6 +9550,7 @@ snapshots:
       '@penguinharness/data-analysis': file:plugins/data-analysis
       '@penguinharness/evolve': file:plugins/evolve
       '@penguinharness/floe': file:plugins/floe
+      '@penguinharness/getting-started': file:plugins/getting-started
       '@penguinharness/goal': file:plugins/goal
       '@penguinharness/model-development': file:plugins/model-development
       '@penguinharness/multimodal-tools': file:plugins/multimodal-tools
@@ -9535,6 +9599,7 @@ snapshots:
       '@penguinharness/data-analysis': file:plugins/data-analysis
       '@penguinharness/evolve': file:plugins/evolve
       '@penguinharness/floe': file:plugins/floe
+      '@penguinharness/getting-started': file:plugins/getting-started
       '@penguinharness/goal': file:plugins/goal
       '@penguinharness/model-development': file:plugins/model-development
       '@penguinharness/multimodal-tools': file:plugins/multimodal-tools
@@ -12806,6 +12871,7 @@ snapshots:
       '@penguinharness/data-analysis': file:plugins/data-analysis
       '@penguinharness/evolve': file:plugins/evolve
       '@penguinharness/floe': file:plugins/floe
+      '@penguinharness/getting-started': file:plugins/getting-started
       '@penguinharness/goal': file:plugins/goal
       '@penguinharness/model-development': file:plugins/model-development
       '@penguinharness/multimodal-tools': file:plugins/multimodal-tools
@@ -12875,6 +12941,7 @@ snapshots:
       '@penguinharness/data-analysis': file:plugins/data-analysis
       '@penguinharness/evolve': file:plugins/evolve
       '@penguinharness/floe': file:plugins/floe
+      '@penguinharness/getting-started': file:plugins/getting-started
       '@penguinharness/goal': file:plugins/goal
       '@penguinharness/model-development': file:plugins/model-development
       '@penguinharness/multimodal-tools': file:plugins/multimodal-tools
@@ -12944,6 +13011,7 @@ snapshots:
       '@penguinharness/data-analysis': file:plugins/data-analysis
       '@penguinharness/evolve': file:plugins/evolve
       '@penguinharness/floe': file:plugins/floe
+      '@penguinharness/getting-started': file:plugins/getting-started
       '@penguinharness/goal': file:plugins/goal
       '@penguinharness/model-development': file:plugins/model-development
       '@penguinharness/multimodal-tools': file:plugins/multimodal-tools

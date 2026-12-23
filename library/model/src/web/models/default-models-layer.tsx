@@ -15,6 +15,9 @@
  *   — where the app opens, and where a model is needed — never over a terminal or a settings
  *   page; it waits until the reader is on one. The dialog a request opens, and the one that
  *   follows a key landing while the reader is on the Models page, show where the reader is.
+ * - A plugin's guide through the first run (lib/first-run-guide.ts) has the first word: while one
+ *   is at work nothing opens on its own, and the Project counts as asked. Its button, or anyone's
+ *   request to set a model up, opens the step the Project is at.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -28,6 +31,7 @@ import {
   onboardingDismissed,
   onboardingStep,
   usableChatModel,
+  useFirstRunGuideStatus,
   S,
   useAuth,
   useProject,
@@ -41,6 +45,9 @@ import { TOKENDANCE_PROVIDER_ID } from "./tokendance-banner";
  * Models page; the dialog, opened by the onboarding or by a request.
  */
 type Phase = "idle" | "guide" | "waiting" | "dialog";
+
+/** How long a guide that cannot be told yet is waited for, ms. */
+const GUIDE_WAIT_MS = 3000;
 
 export function DefaultModelsLayer() {
   /** The providers the guide offers to connect: each hands the Project a key through its own flow. */
@@ -60,6 +67,14 @@ export function DefaultModelsLayer() {
   const [anywhere, setAnywhere] = useState(false);
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
+  const guide = useFirstRunGuideStatus();
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setWaited(true), GUIDE_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  /** A plugin's guide has the first word, or may yet have it. */
+  const held = guide === "active" || (guide === "pending" && !waited);
 
   // A Project switch starts over: the next Project asks its own question.
   useEffect(() => {
@@ -104,8 +119,13 @@ export function DefaultModelsLayer() {
   );
 
   useEffect(() => {
+    if (!projectId || !owner) return;
+    if (guide === "active") dismissOnboarding(projectId);
+    else if (!held) void check(true);
+  }, [projectId, owner, guide, held, check]);
+
+  useEffect(() => {
     if (!projectId) return;
-    void check(true);
     const stop = onModelsChanged((changed) => {
       if (changed === projectId) void check(false);
     });
@@ -123,12 +143,23 @@ export function DefaultModelsLayer() {
 
   useEffect(
     () =>
-      onDefaultModelsRequest(() => {
+      onDefaultModelsRequest((asked) => {
+        if (asked === "setup" && projectId) {
+          void api
+            .getModels(projectId, null)
+            .then(({ models }) => {
+              setFromOnboarding(true);
+              setAnywhere(true);
+              setPhase(usableChatModel(models) ? "dialog" : "guide");
+            })
+            .catch((err: unknown) => api.toastApiError(err));
+          return;
+        }
         setFromOnboarding(phaseRef.current === "waiting");
         setAnywhere(true);
         setPhase("dialog");
       }),
-    [],
+    [projectId],
   );
 
   if (!projectId) return null;

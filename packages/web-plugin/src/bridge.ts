@@ -16,7 +16,7 @@
  * is provided throws, naming what is missing; before then nothing is an `ApiError`. A plugin's
  * own tests hand over a stand-in from `@prismshadow/penguin-web-plugin/testing`.
  */
-import type { ReactNode } from "react";
+import type { ReactNode, RefObject } from "react";
 import type { Failure, ReportMask } from "@prismshadow/penguin-ui";
 
 /** A status tone, chosen by meaning (the Web App's lib/tone.ts holds what each one means). */
@@ -101,6 +101,34 @@ export interface DownloadView {
   readonly revealable: boolean;
 }
 
+/** A new conversation, written and not sent. */
+export interface ChatDraftRequest {
+  text: string;
+  /** The Agent it opens on: one of this server's, in the current Project. Absent: the reader's current one. */
+  agentId?: string;
+  /** Skills chosen in the composer. */
+  skills?: string[];
+  /** The plugins whose composer mode is on, by name; every other one is off. */
+  composerModes?: string[];
+}
+
+/** The Project on screen, and what the viewer is in it. */
+export interface CurrentProject {
+  readonly projectId: string;
+  readonly role: "owner" | "member";
+}
+
+/** Where a small panel stands in the page's bottom-right corner, as fixed offsets in px. */
+export interface PageCorner {
+  readonly right: number;
+  readonly bottom: number;
+  /** The most room there is for it. */
+  readonly maxWidth: number;
+  readonly maxHeight: number;
+  /** Whether it stands there without covering the page's content; false asks it to fold. */
+  readonly fits: boolean;
+}
+
 /** What the Web App hands over. */
 export interface WebHost {
   ApiError: ApiErrorClass;
@@ -113,6 +141,31 @@ export interface WebHost {
   requestSettings(request?: { section?: string }): void;
   /** Navigates the Web App's router to `to`. */
   navigate(to: string): void;
+  /**
+   * Opens a new conversation with the message written, for the reader to send. What they had typed
+   * and not sent is kept as a draft of its own.
+   */
+  openChat(request: ChatDraftRequest): void;
+  /**
+   * Opens the current Project's model setup at the step it is at: connecting a provider or adding a
+   * key, or choosing the default models once a key is there.
+   */
+  openModelSetup(): void;
+  /** A hook: the Project on screen; null while there is none. */
+  useCurrentProject(): CurrentProject | null;
+  /**
+   * A hook: where the panel in `ref` stands in the page's bottom-right corner, clear of the
+   * composer with its notices, a call waiting for approval, the progress cards, the downloads and
+   * the docks, and, while it fits, of the page's own content. Followed as the page changes; null
+   * while there is no corner to stand in (an app's window in front, a dock in full screen).
+   * `minHeight` (rem) is the least height the panel works in with its body scrolling
+   * (`CornerWindow`'s); without it the panel asks for its whole height. One panel at a time: two
+   * would share the place.
+   */
+  usePageCorner(
+    ref: RefObject<HTMLElement | null>,
+    options?: { minHeight?: number },
+  ): PageCorner | null;
   openPanel(kind: string, position?: DockPosition, fallback?: DockPosition): void;
   /** Whether that panel's tab is the shown one in an open dock. */
   isTabShown(kind: string): boolean;
@@ -225,6 +278,25 @@ export function requestSettings(request?: { section?: string }): void {
 
 export function navigate(to: string): void {
   need("navigate")(to);
+}
+
+export function openChat(request: ChatDraftRequest): void {
+  need("openChat")(request);
+}
+
+export function openModelSetup(): void {
+  need("openModelSetup")();
+}
+
+export function useCurrentProject(): CurrentProject | null {
+  return need("useCurrentProject")();
+}
+
+export function usePageCorner(
+  ref: RefObject<HTMLElement | null>,
+  options?: { minHeight?: number },
+): PageCorner | null {
+  return need("usePageCorner")(ref, options);
 }
 
 export function openPanel(kind: string, position?: DockPosition, fallback?: DockPosition): void {
