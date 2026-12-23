@@ -939,7 +939,7 @@ export const zh = {
     /** Agent sandbox: the card of backend pages. */
     sandboxBackends: "沙箱后端",
     /** Users & organization: where each person turns company mode on for themselves. */
-    companyPersonalNote: "开放后，每个人在「通用」里决定自己的侧栏是否出现公司模式。",
+    companyPersonalNote: "开放后，每个人在「通用」里决定自己的账户菜单是否提供公司模式。",
     categories: {
       account: {
         title: "账户",
@@ -955,7 +955,7 @@ export const zh = {
       },
       general: {
         title: "通用",
-        description: "界面语言、对话的显示方式，以及侧栏是否出现公司模式。",
+        description: "界面语言、对话的显示方式，以及账户菜单是否提供公司模式。",
       },
       appearance: {
         title: "外观",
@@ -1389,7 +1389,7 @@ export const zh = {
     companyModeTitle: "公司模式",
     companyModePersonal: "公司模式",
     companyModePersonalInfo:
-      "只决定你的侧栏是否出现公司模式；关闭后组织照常运转。管理员在「用户与组织」中为整个服务端开放公司模式。",
+      "打开后，账户菜单的「工作模式」里多一项「公司」；关闭后组织照常运转。管理员在「用户与组织」中为整个服务端开放公司模式。",
     companyModeServer: "启用公司模式",
     /** Asked before the master switch goes off (turning it on does not ask). */
     companyModeOffTitle: "关闭公司模式",
@@ -2176,7 +2176,9 @@ export const zh = {
    * button (`scopeThisRegion`).
    */
   find: {
-    placeholder: "在当前区域查找…",
+    /** The field's hint, short enough for a phone: the search is limited to one region, or not. */
+    placeholder: "在此处查找…",
+    placeholderAll: "查找…",
     next: "下一个",
     prev: "上一个",
     close: "关闭",
@@ -7097,8 +7099,6 @@ export const zh = {
     showWaiting: "查看子 Agent 的审批请求",
     /** The menu that names the subagents where the panel is too low for the call graph. */
     chooseAgent: "子 Agent",
-    /** The child's session record no longer exists and could not be revived. */
-    subagentGone: "该子 Agent 的对话已不存在，无法恢复",
   },
 
   files: {
@@ -8365,6 +8365,8 @@ export const zh = {
       file_not_found: "该文件已不存在。",
       not_pending: "该插话已随本轮送达模型，无法撤回。",
       follow_up_started: "该跟进消息已开始发送，无法撤回。",
+      subagent_gone: "该子 Agent 的对话已不存在，无法恢复。",
+      subagent_busy: "该子 Agent 现在不能接收消息，请稍后再发。",
       file_too_large: "文件过大。",
       too_many_files: "一条消息附加的文件过多。",
       payload_too_large: "请求体过大。",

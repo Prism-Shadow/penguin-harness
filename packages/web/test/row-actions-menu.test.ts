@@ -5,8 +5,9 @@
  *
  * - Given an entry is pressed, the entries stay in the menu until it has faded out, so the pressed
  *   one does not take the keyboard with it; then they are gone, and are built anew the next time.
+ * - It takes the focus over from the plain button, and from nothing else.
  */
-import { act, createElement as h, useState } from "react";
+import { Fragment, act, createElement as h, useState } from "react";
 import { afterEach, expect, it } from "vitest";
 import {
   Dialog,
@@ -91,6 +92,22 @@ it("has the focus again when a dialog of its first menu closes", async () => {
   await escape();
   await waitForMotion(() => dialogs().length === 0);
   expect(document.activeElement).toBe(more());
+});
+
+it("leaves the focus in the field that had it when its first menu opened", async () => {
+  await mount(h(Fragment, null, h("textarea", { "aria-label": "Message" }), h(Row)));
+  const message = document.querySelector("textarea")!;
+  // The press takes the focus from no field (the kit's rule), so the button never has it.
+  await act(async () => {
+    message.focus();
+    more().click();
+  });
+  await waitForMotion(() => menu()?.contains(document.activeElement) === true);
+  await act(async () => document.querySelector<HTMLElement>('[role="menuitem"]')!.click());
+  await waitForMotion(() => document.activeElement instanceof HTMLInputElement);
+  await escape();
+  await waitForMotion(() => dialogs().length === 0);
+  expect(document.activeElement).toBe(message);
 });
 
 it("keeps the pressed entry until the menu has faded out", async () => {
