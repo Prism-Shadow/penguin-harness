@@ -241,6 +241,17 @@ export function placeOf(el: ScrollContainer, { top, bottom }: Edges): Place {
 }
 
 /**
+ * The place once the view has scrolled: it goes along, or a change that comes later would take the
+ * reader back to where they were at the last one. A position in a container of another height than
+ * the place's may be the browser's, which pulls it to a nearer end: `holdPlace` hears of that next.
+ */
+export function scrolledPlace(el: ScrollContainer, place: Place | null): Place | null {
+  if (place === null || el.scrollTop === place.took) return place;
+  if (Math.abs(el.clientHeight - (place.bottom - place.top)) > 1) return place;
+  return placeOf(el, place);
+}
+
+/**
  * Keeps what is being read where it is on the screen when something above the container takes room
  * or gives it back (a notice across the top of the page): its top edge moves then, and its bottom
  * edge stays. A container that moved as a whole, or that something below it made taller or
