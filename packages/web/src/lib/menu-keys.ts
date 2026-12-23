@@ -29,10 +29,15 @@ export const MENU_KEY = {
   /** Tries a server or a model out. */
   test: "t",
   move: "m",
+  /** One place on, towards the start or the end: where nothing is written, as in a mail list. */
+  before: "k",
+  after: "j",
+  /** Out of the group it is in. */
+  takeOut: "u",
   fork: "f",
   /** Copies what the thing is known by: its text, its path, its ID. */
   copy: "c",
-  /** Beside a plain copy: the link's address. */
+  /** Beside a plain copy: the link's address, or the path of the file whose words it copies. */
   copyLink: "l",
   /** Beside a copy that keeps the Markdown: the words alone. */
   copyPlain: "t",
@@ -57,6 +62,10 @@ export const MENU_KEY = {
   reload: "r",
   mute: "m",
   close: "x",
+  /** What went wrong with it. */
+  error: "e",
+  /** The order as it came. */
+  defaults: "d",
   closeOthers: "o",
   /** A user's password. */
   resetPassword: "p",
@@ -68,16 +77,19 @@ export const MENU_KEY = {
   renew: "f",
 } as const;
 
-/** What a menu offers, in the order it offers it: the group that ends the thing comes last. */
-const GROUPS = ["open", "change", "move", "copy", "remove"] as const;
+/**
+ * What a menu offers, in the order it offers it: what is done with words selected in the thing comes
+ * first, the group that ends the thing last.
+ */
+const GROUPS = ["selection", "open", "change", "move", "copy", "remove"] as const;
 export type MenuGroup = (typeof GROUPS)[number];
 
 /**
  * The entries cut into their groups, in the menus' one order; within a group they keep the order
- * given. An entry with no group stands with the first.
+ * given. An entry with no group stands with the ones that open.
  */
 export function menuGroups<T extends { group?: MenuGroup }>(items: readonly T[]): T[][] {
-  return GROUPS.map((group) => items.filter((item) => (item.group ?? GROUPS[0]) === group)).filter(
+  return GROUPS.map((group) => items.filter((item) => (item.group ?? "open") === group)).filter(
     (entries) => entries.length > 0,
   );
 }

@@ -13,7 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { __unstable__loadDesignSystem, compile, Polyfills } from "@tailwindcss/node";
 import { Scanner } from "@tailwindcss/oxide";
-import { dropDeadDeclarations } from "./dedupe-declarations.mjs";
+import { dropDeadDeclarations, dropUnreadTailwindVariables } from "./dedupe-declarations.mjs";
 import { classWordsUsed, NOT_CLASSES } from "./not-classes.mjs";
 import { withoutComments } from "./without-comments.mjs";
 import { optimizeBlinkSelectors } from "./optimize-selectors.mjs";
@@ -161,7 +161,7 @@ async function compilePrebuiltCss() {
   );
   const { code: selected } = optimizeBlinkSelectors(minified);
   // A declaration the same block repeats or always overrides later does nothing.
-  const { code } = dropDeadDeclarations(selected);
+  const { code } = dropUnreadTailwindVariables(dropDeadDeclarations(selected).code);
 
   const missing = missingKeyframes(code);
   if (missing.length > 0) {
