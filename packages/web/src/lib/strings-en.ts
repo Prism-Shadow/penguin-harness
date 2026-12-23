@@ -3854,7 +3854,7 @@ export const en: Strings = {
     updateNow: "Update now",
     builtin: "Built in",
     builtinHint:
-      "Ships with this build and cannot be uninstalled from the server: enabling it downloads nothing, and it loads only once you enable it.",
+      "Ships with this build, so installing it downloads nothing. Removing it keeps the built-in files.",
     installedRestart: "Restart to load",
     stateFailed: "Failed to load",
     /** A module plugin the running build cannot run at all: it needs a module or interface this build lacks. */
@@ -3901,7 +3901,7 @@ export const en: Strings = {
       apps: (n: number) => (n === 1 ? "1 app" : `${n} apps`),
       tools: (n: number) => (n === 1 ? "1 tool (MCP)" : `${n} tools (MCP)`),
       hooks: (n: number) => (n === 1 ? "1 hook" : `${n} hooks`),
-      module: "A server module",
+      module: "1 server module",
       back: "Back",
       locationLabel: "Install to",
       locationList: "Location",
@@ -3910,18 +3910,19 @@ export const en: Strings = {
       alreadyInstalled: "Installed",
       noAgents: "This Project has no Agents to add it to yet.",
       installingTitle: (name: string) => `Installing ${name}`,
+      stepOf: (step: number, total: number) => `Step ${step} of ${total}`,
       agentFailed: "Failed",
       remoteQueued: "Handed to that machine, which downloads and installs it itself.",
     },
     run: {
       stepsLabel: "Install progress",
       fetch: "Download the package",
-      modules: "Start its server module",
-      enable: "Enable its server module",
+      modules: "Start the plugin's service",
+      enable: "Turn on its service for this Project",
       handoff: (machine: string) => `Hand it to ${machine}`,
       machineLibrary: (machine: string) => `Wait for ${machine}'s plugin library`,
-      agent: (name: string) => `Add to ${name}`,
-      newAgent: (name: string) => `Create the agent "${name}" with it`,
+      agent: (name: string) => `Install on ${name}`,
+      newAgent: (name: string) => `Create the Agent "${name}" and install it there`,
       apps: "Prepare the app",
       retryHint: "Retry picks up at the step that failed; steps already done are not redone.",
       showLog: "Show log",
@@ -3930,7 +3931,7 @@ export const en: Strings = {
       libraryTimeout: "The server has it, but the plugin library has not read it yet. Try again.",
       machineTimeout:
         "That machine has not reported the plugin in its library yet: it may still be downloading, or cannot reach its own plugin sources. Try again later.",
-      nothingForAgents: "It carries nothing for Agents, so the chosen Agents need nothing added.",
+      nothingForAgents: "This plugin doesn't need to be installed on an Agent.",
       blocked: "Another install is running. Try again once it has finished.",
       log: {
         start: (name: string, version: string | null, agents: string) =>
@@ -3938,11 +3939,11 @@ export const en: Strings = {
         serverFailed: (why: string) => `The server install failed: ${why}`,
         waitLibrary: "Waiting for the plugin library to read it…",
         libraryRead: "The plugin library has it.",
-        agentStart: (name: string) => `Adding it to ${name}…`,
+        agentStart: (name: string) => `Installing on ${name}…`,
         agentCreating: (name: string) => `Creating the agent "${name}"…`,
         agentCreated: (name: string) => `Created the agent "${name}" with it installed.`,
-        agentDone: (name: string) => `Added to ${name}.`,
-        agentFailed: (name: string, why: string) => `Could not add it to ${name}: ${why}`,
+        agentDone: (name: string) => `Installed on ${name}.`,
+        agentFailed: (name: string, why: string) => `Could not install on ${name}: ${why}`,
         appReady: (app: string, agent: string) => `App ${app} (${agent}) is ready.`,
         appFailed: (app: string, agent: string, why: string) =>
           `App ${app} (${agent}) did not load: ${why}`,
@@ -3967,26 +3968,37 @@ export const en: Strings = {
       },
     },
     uninstallRun: {
-      flowTitle: (name: string) => `Uninstall ${name}`,
-      confirmTitle: (name: string) => `Uninstall ${name}`,
-      runningTitle: (name: string) => `Uninstalling ${name}`,
-      doneTitle: (name: string) => `${name} is uninstalled`,
-      failedTitle: (name: string) => `${name} was not fully uninstalled`,
+      fromServer: "Uninstall from server",
+      fromProject: "Remove from this Project",
+      fromAgent: "Remove from Agent",
+      flowTitle: (name: string, scope: "agent" | "server") =>
+        scope === "server" ? `Uninstall ${name} from the server` : `Remove ${name} from this Agent`,
+      runningTitle: (name: string, scope: "agent" | "server") =>
+        scope === "server"
+          ? `Uninstalling ${name} from the server`
+          : `Removing ${name} from this Agent`,
+      doneTitle: (name: string, scope: "agent" | "server") =>
+        scope === "server"
+          ? `${name} is uninstalled from the server`
+          : `${name} is removed from this Agent`,
+      failedTitle: (name: string, scope: "agent" | "server") =>
+        scope === "server"
+          ? `${name} was not fully uninstalled from the server`
+          : `${name} was not fully removed from this Agent`,
       stepsLabel: "Uninstall progress",
       logLabel: "Uninstall log",
       running: "Uninstalling…",
+      removing: "Removing…",
       agent: (name: string) => `Remove from ${name}`,
-      library: "Remove from the plugin library",
+      library: "Uninstall from the server",
       machineList: (machine: string) => `Remove from ${machine}'s plugin list`,
       server: "Remove from every Agent and from the server",
-      alsoLibrary: "Also remove it from the plugin library",
+      alsoLibrary: "Also uninstall from server",
       alsoLibraryHint:
-        "No other Agent uses it. Once it leaves the library, installing it again downloads it again.",
+        "No other Agent uses it. Every Project on the server loses it and its package is deleted. Installing it again downloads it again.",
       log: {
-        start: (name: string) => `Uninstalling ${name}`,
         retry: (step: string) => `Retrying: ${step}`,
         failed: (step: string, why: string) => `"${step}" failed: ${why}`,
-        done: "Uninstalled.",
         agentRemoved: (name: string) => `Removed from ${name}.`,
         nothingLeft: (name: string) => `${name} no longer had it.`,
         partFailed: (part: string, why: string) => `Could not remove ${part}: ${why}`,
@@ -4011,16 +4023,10 @@ export const en: Strings = {
       empty: "No Agent has it yet.",
     },
     installModel: {
-      enableTitle: (name: string) => `Enable the server module of ${name}`,
       enableBody: (name: string) =>
-        `The server module of ${name} will be enabled for this Project. It ships with the build: nothing is downloaded.`,
-      disableTitle: (name: string) => `Disable the server module of ${name}`,
+        `${name} is built in. Installing it turns on its service for this Project.`,
       disableBody: (name: string) =>
-        `The server module of ${name} will be disabled for this Project; while another Project enables it, it keeps running.`,
-      installServer: "Install on server",
-      uninstallServer: "Uninstall from server",
-      enableModule: "Enable server module",
-      disableModule: "Disable server module",
+        `This turns off the service of ${name} for this Project only. The built-in files and what Agents already have stay, and other Projects can still use it.`,
       adminOnly: "Only an admin can change the server",
       installAgent: "Install on Agent",
       flowTitle: (name: string) => `Install ${name}`,
@@ -4028,7 +4034,6 @@ export const en: Strings = {
       toAgents: "Continue to Agents",
       ready: "Ready on this server",
       thisServer: "This machine",
-      enableNow: "Enable",
       installDetails: "How this affects the server",
       chooseAgent: "Choose an Agent",
       chooseAgentHelp: "Choose who will use this plugin. You can add it to more than one Agent.",
@@ -4036,7 +4041,8 @@ export const en: Strings = {
         "The plugin is installed. Choose an Agent to use it; until you add it to one, no Agent has it.",
       chooseLater: "Choose later",
       addAnother: "Add to another Agent",
-      projectServiceOff: "This project’s service is off. You can still add the plugin to an Agent.",
+      projectServiceOff:
+        "This project’s service is off. You can still install the plugin on an Agent.",
       projectReady: "The plugin’s service is enabled for this project.",
       add: "Add",
       addToAgent: (name: string) => `Add to ${name}`,
@@ -4069,7 +4075,7 @@ export const en: Strings = {
       cancelledBody: "Every step this install had done is undone; everything is as it was before.",
       background: "Continue in background",
       doneTitle: (name: string) => `${name} is ready`,
-      doneAgents: (agents: string) => `Added to ${agents}.`,
+      doneAgents: (agents: string) => `Installed on ${agents}.`,
       doneService: "It is installed on this server, and this project can use it now.",
       failedTitle: (name: string) => `${name} could not be installed`,
       failedHelp:
@@ -4165,8 +4171,8 @@ export const en: Strings = {
       uninstallTitle: (name: string) => `Uninstall ${name} from the server`,
       uninstallBody: (name: string, agents: number) =>
         agents === 0
-          ? `${name} will be uninstalled from the server. No Agent has it.`
-          : `${name} will be uninstalled from the server and from ${agents} ${agents === 1 ? "Agent" : "Agents"}.`,
+          ? `This uninstalls ${name} for every Project on the server. No Agent has it.`
+          : `This uninstalls ${name} for every Project on the server and removes it from ${agents} ${agents === 1 ? "Agent" : "Agents"}.`,
       /** A server older than the rule that an uninstall keeps workbench data: its uninstall deletes it. */
       uninstallCopies:
         "Their copies are deleted, local edits included, and so are the workbenches' data and history.",
@@ -4232,7 +4238,6 @@ export const en: Strings = {
     replacesLabel: "replaces",
     restartPending:
       "A listed plugin is not running and this server could not apply it without a restart: restart the server to load it.",
-    uninstall: "Remove",
     install: "Install",
     installing: "Installing…",
     /** A channel install's download: the percent while the total is known, a pulse before that. */
@@ -4250,11 +4255,11 @@ export const en: Strings = {
       `Updated ${name} to v${version} in the plugin library`,
     updatePackageTo: (version: string) => `Update to v${version}`,
     applyConfirmInstall: (name: string) => `Install ${name}`,
-    applyConfirmRemove: (name: string) => `Remove ${name}`,
+    applyConfirmRemove: (name: string) => `Remove ${name} from this Project`,
     applyConfirmInstallBody: (name: string) =>
-      `Installs ${name} on the whole server, shared by every Project.`,
+      `Once installed, ${name} is there for every Project on the server.`,
     applyConfirmRemoveBody: (name: string) =>
-      `Removes ${name} from the server; it stays while another Project still uses it.`,
+      `This removes ${name} from this Project, and from the server too unless another Project still uses it.`,
     applyConfirmWarning: (install: boolean) =>
       `${install ? "Installing" : "Removing"} reloads the server's plugins; running Agents are not affected.`,
     pageTitle: "Plugins",
@@ -4564,6 +4569,7 @@ export const en: Strings = {
       `Uninstalled ${plugin} from ${agent}`,
     blankAgent: "New blank Agent",
     updateOutdated: (n: number): string => (n === 1 ? "Update 1 Agent" : `Update ${n} Agents`),
+    updateOnAgents: (n: number): string => `Update on ${n} ${n === 1 ? "Agent" : "Agents"}`,
     updateConfirmTitle: (name: string): string => `Update ${name}`,
     updateConfirmWarning: (name: string): string =>
       `Updating ${name} reinstalls the library copy over each Agent's installed skill and hook files — any local edits are lost. Export a backup first if you need them.`,
@@ -4572,7 +4578,7 @@ export const en: Strings = {
     /** Uninstall confirmation: removing the installed copy deletes its files (local edits included). */
     uninstallConfirmTitle: (name: string): string => `Uninstall ${name}`,
     uninstallConfirmBody: (plugin: string, agent: string, withMcp: boolean): string =>
-      `Uninstall ${plugin} from ${agent}? Its installed skill and hook files (local edits included)${withMcp ? " and its MCP servers" : ""} will be deleted.`,
+      `Remove ${plugin} from ${agent}? Its installed skill and hook files (local edits included)${withMcp ? " and its MCP servers" : ""} will be deleted.`,
     mcpNeedsSetup: (keys: string[]): string => `Needs setup: ${keys.join(", ")}`,
     mcpSetUpWhere: "set it in the Vault tab",
     mcpSetUpByOwner: "the Project owner sets it",
@@ -4680,9 +4686,9 @@ export const en: Strings = {
       "A workbench's data and versions are deleted with it. To stop using one for now, turn its switch off instead.",
     /** The uninstall confirm's account of the workbench data it leaves in place. */
     keptDataTitle: "These stay on the agent:",
-    keptDataLine: (workbench: string, path: string, size: string) =>
-      `${workbench}'s data in ${path} (${size})`,
-    keptDataNote: "Installing the plugin again finds its data. A workbench's versions go with it.",
+    keptDataLine: (workbench: string, size: string) => `Data for ${workbench} (${size})`,
+    keptDataNote:
+      "Installing the plugin again finds this data. The workbenches' version history is deleted.",
     deleteDataOption: (size: string) => `Also delete its data (${size})`,
     dataMeasuring: "Measuring its workbench data…",
     /** A data folder's contents; `complete` false when the count stopped early (at least that much). */
