@@ -151,6 +151,10 @@
   .floe-stats[data-report] .floe-figure {
     font-size: 1.125rem;
   }
+  .floe-stats[data-report] > .floe-stat {
+    /* The room on the left is what the row's own edge is cut to. */
+    padding-right: calc(var(--ui-space-unit) * 2);
+  }
 }
 .floe-stats[data-report] .floe-stat-change {
   width: 0;
