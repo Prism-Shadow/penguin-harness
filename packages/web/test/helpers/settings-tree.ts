@@ -16,6 +16,7 @@ import { CompanyContext, type CompanyContextValue } from "../../src/lib/company-
 import { AuthProvider } from "../../src/state/auth";
 import { LocaleProvider, LocaleScope } from "../../src/state/locale";
 import { ProjectProvider } from "../../src/state/project";
+import { SessionsProvider } from "../../src/state/sessions";
 import { ThemeProvider } from "../../src/state/theme";
 
 /** Company mode as Settings reads it: the server's switch and the user's, both on. */
@@ -34,6 +35,10 @@ export const stubMatchMedia = () =>
     removeEventListener: () => {},
   }));
 
+/** The conversations, with no feature listening to the user's events. */
+const Sessions = ({ children }: { children: ReactNode }) =>
+  h(SessionsProvider, { userEvents: [], children });
+
 /** Settings inside a router; `beside` mounts next to it (the app's leave guard and its card). */
 export function settingsTree(...beside: ReactNode[]): ReactElement {
   const inside = h(
@@ -49,6 +54,7 @@ export function settingsTree(...beside: ReactNode[]): ReactElement {
     LocaleScope,
     ProjectProvider,
     TooltipProvider,
+    Sessions,
   ];
   return nesting.reduceRight<ReactElement>((tree, Provider) => h(Provider, null, tree), inside);
 }
