@@ -13,7 +13,7 @@
  * was held, the machine's API socket coming up again.
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Card, CardContent, Skeleton } from "@prismshadow/penguin-kit";
+import { Card, CardContent } from "@prismshadow/penguin-kit";
 import { HistoryIcon } from "lucide-react";
 import {
   ApiError,
@@ -27,6 +27,7 @@ import {
   useMachines,
 } from "@prismshadow/penguin-web/internal";
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
+import { HistoryBars } from "./history-loading";
 import { listedAway, machineAway, stoppedWaiting, type StoppedReason } from "./machine-away";
 import { MachineCover, type MachineCoverReading } from "./machine-cover";
 import { MessageStream, type StreamRenderContext } from "./message-stream";
@@ -270,14 +271,7 @@ export function dockMachineCover(view: OfflineSessionView | null, live: boolean)
  */
 export function OfflineHistoryNote({ copy }: { copy: OfflineSessionView["copy"] }) {
   const words = S.chat.offlineHistory;
-  if (copy === null) {
-    return (
-      <div className="space-y-3 p-6">
-        <Skeleton className="h-5 w-1/3" />
-        <Skeleton className="h-5 w-2/3" />
-      </div>
-    );
-  }
+  if (copy === null) return <HistoryBars />;
   return (
     <PaneState
       icon={<HistoryIcon />}

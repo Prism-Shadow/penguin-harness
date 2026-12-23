@@ -73,11 +73,16 @@ function onScreen(area: HTMLElement): readonly Element[] {
   return [...(standing.length ? standing : area.querySelectorAll(PAGES))];
 }
 
-/** Ends everything that still moves in `page`, but for what never ends: it is seen settled. */
+/**
+ * Ends everything that still moves in `page`: it is seen settled. What never ends goes on, and what
+ * has not begun waits on for its moment (a skeleton that comes only when a read takes long).
+ */
 function settle(page: Element): void {
-  for (const motion of page.getAnimations({ subtree: true }))
-    if (motion.timeline === document.timeline)
-      if (motion.effect?.getComputedTiming().endTime !== Infinity) motion.finish();
+  for (const motion of page.getAnimations({ subtree: true })) {
+    if (motion.timeline !== document.timeline) continue;
+    const { endTime, delay = 0, localTime } = motion.effect?.getComputedTiming() ?? {};
+    if (endTime !== Infinity && !(Number(localTime) < delay)) motion.finish();
+  }
 }
 
 let waiting = false;
