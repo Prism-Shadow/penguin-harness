@@ -139,6 +139,7 @@ import type {
   WorkspaceFilesResponse,
 } from "@prismshadow/penguin-server/api";
 import { AuthProvider } from "../../src/state/auth";
+import { BackgroundProvider } from "../../src/state/background";
 import { LocaleProvider } from "../../src/state/locale";
 import { ProjectProvider } from "../../src/state/project";
 import { MachinesProvider } from "../../src/state/machines";
@@ -1679,7 +1680,11 @@ export async function mountAgentApp(
       h(
         AuthProvider,
         null,
-        h(PagesContext.Provider, { value: table }, h(RouterProvider, { router })),
+        h(
+          PagesContext.Provider,
+          { value: table },
+          h(BackgroundProvider, null, h(RouterProvider, { router })),
+        ),
         h(UnsavedPrompt),
       ),
     ),

@@ -217,7 +217,6 @@ export function AiExamples({
                 selected ? "border-foreground bg-accent" : "hover:bg-muted",
               )}
               render={
-                // kit-native: the kit's Item as a button, the way the kit's own examples render one
                 <button
                   type="button"
                   aria-pressed={selected}

@@ -15,6 +15,8 @@
  * - Given a discard, it reads 清空完毕 with nothing to open; given a compaction whose next
  *   context could not be opened, it keeps the bare mode word and its reason, and its calls are
  *   gone with its drafts.
+ * - Given a compaction stopped or failed while the reader watches, the same group loses its rows
+ *   and says how it ended.
  * - The run group in front of it keeps its own head: 运行完毕, its step count, its rows.
  */
 import { createElement as h } from "react";
@@ -260,6 +262,30 @@ describe.each([
     expect(compaction.count).toBeUndefined();
     expect(compaction.card.textContent).not.toContain("s1-record.md");
   });
+
+  // The group stays on the page while it goes from open rows to a bare line.
+  it.each(["aborted", "fatal"] as const)(
+    "drops its rows in place when it ends %s under the reader's eyes",
+    async (status) => {
+      const model = createStreamModel();
+      pushMessages(model, [...firstTurn(), begin(), ...thinkAndWrite()]);
+      const view = await mount(transcript([...model.items]));
+      const { card } = groups().at(-1)!;
+      expect(groups().at(-1)!.open).toBe("true");
+
+      pushMessages(model, [end(status, "summarize", "no client")]);
+      await view.rerender(transcript([...model.items]));
+      const title = dict.chat.compactionTitle("summarize");
+      await waitForMotion(() => groups().at(-1)!.title === title);
+      const compaction = groups().at(-1)!;
+      expect(compaction.card, "the same group").toBe(card);
+      expect(compaction.open).toBeNull();
+      expect(compaction.head.textContent).toContain(
+        dict.chat.compactionFailed(status, "no client"),
+      );
+      expect(compaction.rows()).toHaveLength(0);
+    },
+  );
 
   it("leaves the run group in front of it as it was: done, its count, its thinking and its command", async () => {
     await mount(

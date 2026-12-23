@@ -26,6 +26,15 @@ import { UNCONFINED, api, useReadAgainOnReturn } from "@prismshadow/penguin-web/
 /** The waits before a failed read is tried again, ms. After the last try it has failed. */
 const READ_AGAIN_MS = [1_000, 2_000, 4_000];
 
+/** This server's last answer for each Project. */
+const seen = new Map<string, ChatDefaultsDto>();
+
+/**
+ * What a draft of the Project can be drawn from until its own answer is in, so that its chips stand
+ * where they will stay. Nothing is sent from it: it may be out of date.
+ */
+export const lastSeenDefaults = (projectId: string) => seen.get(projectId) ?? null;
+
 /** One server's new-chat defaults, as far as a draft knows them. */
 export interface TargetDefaults {
   /** The server they are for: null for this one. */
@@ -68,7 +77,9 @@ export function useTargetDefaults(
     const ask = (failures: number) => {
       api.getChatDefaults(projectId, machine).then(
         (answer) => {
-          if (!cancelled) setHeld({ machine, answer, failed: false, last: answer });
+          if (cancelled) return;
+          if (machine === null) seen.set(projectId, answer);
+          setHeld({ machine, answer, failed: false, last: answer });
         },
         () => {
           if (cancelled) return;

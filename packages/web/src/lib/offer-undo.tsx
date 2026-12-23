@@ -6,7 +6,7 @@
  * newer is undone, so what was done in a row is undone in a row. A line that closes by itself, or
  * is closed, ends them all.
  *
- * The `undo` shortcut (Cmd+Z, Ctrl+Z) does it too while the line is up, except behind a dialog or a
+ * The `notice.undo` shortcut (Cmd+Z, Ctrl+Z) does it too while the line is up, except behind a dialog or a
  * menu, in a terminal and in a text field with text in it or emptied since the line came: those
  * have a use of their own for it. An empty field nobody wrote in has none, and the message box of
  * the new chat that takes an archived one's place holds the focus. A failed undo says so; one that
@@ -69,7 +69,7 @@ function show(next: readonly Offer[]): void {
     edited = event.target;
   };
   document.addEventListener("input", note, true);
-  const stop = onCommand("undo", () => {
+  const stop = onCommand("notice.undo", () => {
     if (keyTaken(edited)) return false;
     run();
   });
@@ -89,7 +89,7 @@ function show(next: readonly Offer[]): void {
       children: (
         <>
           {S.common.undo}
-          <CommandKbd id="undo" className="max-md:hidden" />
+          <CommandKbd id="notice.undo" className="max-md:hidden" />
         </>
       ),
       onClick: run,

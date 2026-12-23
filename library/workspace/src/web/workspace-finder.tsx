@@ -1497,7 +1497,6 @@ export function WorkspaceFinder({
             className="min-w-0 shrink px-1"
             items={crumbs.map((crumb) => ({
               label: crumb.label === "" ? "/" : crumb.label,
-              // kit-native: a crumb is the kit's BreadcrumbLink rendered as a button: it opens a folder in the dialog, not a URL.
               render: <button type="button" onClick={() => load(crumb.path)} />,
             }))}
           />

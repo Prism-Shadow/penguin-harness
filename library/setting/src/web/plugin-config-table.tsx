@@ -39,6 +39,7 @@ import {
   TableRow,
   cn,
 } from "@prismshadow/penguin-kit";
+import { layer } from "@prismshadow/penguin-ui";
 import { PlusIcon } from "lucide-react";
 import { S, localizedText, type Locale } from "@prismshadow/penguin-web/internal";
 import type { TableDraft } from "./plugin-config-draft";
@@ -358,7 +359,7 @@ export function ConfigTable({
                     ? {
                         transform: `translateY(${dy}px)`,
                         position: "relative",
-                        zIndex: 10,
+                        zIndex: layer("raised"),
                       }
                     : undefined
                 }
