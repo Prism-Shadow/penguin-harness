@@ -35,6 +35,8 @@
  *   it was sent under a key, the next server says under that key that the message arrived, until
  *   the composer has taken it; sent again under the same key instead, it is not handed back as
  *   well.
+ * - Given a message that starts a run at once, its row is written once and says so: a big picture
+ *   in it is not copied a second time while the sender waits.
  * - Given several runs stopped before their first request, one after the other, and a server that
  *   dies while the next one waits, only that one comes back: the others are in the transcript.
  * - Given a message one member of a Project sent, whether its run was stopped or the server was, it
@@ -601,6 +603,15 @@ describe("messages no run has recorded, across the end of the server", () => {
     expect(again.status).toBe(202);
     expect((await snapshot(next.api)).returnedSteering).toBeUndefined();
     expect(mock.requests).toHaveLength(1);
+  });
+
+  it("a message that starts a run is written once, as given to it", async () => {
+    await besideSlowTools();
+    const roomAgain = noRoom();
+    await send("the first words");
+    const row = t.deps.db.prepare("SELECT taken_at FROM queued_messages WHERE session_id = ?");
+    expect(row.get(sid)).toEqual({ taken_at: expect.any(String) });
+    roomAgain();
   });
 
   it("messages whose runs were stopped before a request stay sent, however many there are", async () => {
