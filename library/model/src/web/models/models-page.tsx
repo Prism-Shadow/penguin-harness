@@ -1915,10 +1915,10 @@ export function ModelsPage() {
             owner, Restore defaults in the "…" menu, where what does not fit goes too. A member
             reads why nothing here is editable behind the title's "?". The groups scroll under the
             header, which stands on the window's top row; on a phone it scrolls with them, as its
-            two rows would take too much of the screen. The notices sit under it. From the
-            lg width up the search and all the buttons fit one line in both languages; below it
-            the search has its own. */}
-      <PageHeader collapseBelow="lg">
+            two rows would take too much of the screen. The notices sit under it. In a
+            page too narrow for the search and all the buttons on one line, in either language,
+            the search has a line of its own and the buttons stay in sight on the next. */}
+      <PageHeader>
         <PageHeaderContent>
           <PageHeaderTitle>
             {S.models.title}
@@ -1930,6 +1930,7 @@ export function ModelsPage() {
         <PageHeaderActions>
           <SearchInput
             size="sm"
+            className="@max-4xl/page-frame:max-w-none @max-4xl/page-frame:basis-full"
             value={query}
             onValueChange={setQuery}
             placeholder={S.models.searchPlaceholder}

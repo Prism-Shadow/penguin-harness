@@ -282,7 +282,7 @@ for (const lang of ["en", "zh"]) {
   });
 }
 
-test("a page's search and buttons share one line in a panel with room for them", async ({
+test("a page's search and buttons share one line in a panel with room for them, and stay in its header without", async ({
   page,
 }) => {
   const { sessionId } = await seed(page, "panelheader", "en");
@@ -314,6 +314,13 @@ test("a page's search and buttons share one line in a panel with room for them",
   const models = page.locator('[data-workspace-page="app:system_agent/models"]');
   await expect(models.locator('[data-slot="page-header"] input')).toBeVisible();
   await expect.poll(async () => new Set(await lines(models))).toEqual(new Set([0]));
+
+  // With less room the search goes on a line of its own, and no button leaves the header for it.
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await expect.poll(async () => new Set(await lines(models)).size).toBe(3);
+  for (const name of ["Default model settings", "Add group", "Create with AI"]) {
+    await expect(models.getByRole("button", { name, exact: true })).toBeVisible();
+  }
 });
 
 // Two Sessions can keep their own Browser Dock. Opening and revisiting the resource

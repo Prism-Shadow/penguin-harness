@@ -5456,8 +5456,9 @@
           @apply flex-none;
         }
 
+        /* Whatever line of its own a page gives the field in its narrow header. */
         > * > [data-slot="search-input"] {
-          @apply w-48 flex-initial;
+          @apply w-48 flex-initial!;
         }
       }
     }
