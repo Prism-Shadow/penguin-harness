@@ -8,12 +8,13 @@
  *   library/session), and a key that nobody takes does not reach what listens for it there.
  * - A letter or an Enter typed into that box leaves the next page to be prepared in its own time.
  * - A navigation that ends where it began leaves nothing: the page there takes the keyboard again.
+ * - App Center is drawn in pieces too, and the hand has its turn between them.
  * - Given the next conversation is pressed meanwhile, then the one pressed past never comes on
  *   screen, and the next does not wait for it.
  */
 import { createElement as h, use, useLayoutEffect } from "react";
 import { useLocation } from "react-router";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { holdWords } from "@prismshadow/penguin-library-session/web/chat/type-ahead";
 import { PageSlot } from "../src/lib/page-slot";
 import { usePageWorkspace } from "../src/lib/page-workspace-context";
@@ -30,13 +31,26 @@ let slow: Promise<void>;
 let shown: string[];
 /** How often the slow conversation was begun to be drawn. */
 let tries: number;
+/** How often others had their turn, and that number for each card that was drawn. */
+let turns: number;
+let drawnAt: number[];
 
 function Words({ id }: { id: string }) {
   if (id === "chat:slow") {
     tries += 1;
     use(slow);
   }
-  return h("textarea");
+  return id === "catalog"
+    ? Array.from({ length: CARDS }, (_, key) => h(Card, { key }))
+    : h("textarea");
+}
+/** App Center's cards: the work of each takes longer than one piece may (5 ms). */
+const CARDS = 6;
+function Card() {
+  const end = performance.now() + 6;
+  while (performance.now() < end);
+  drawnAt.push(turns);
+  return null;
 }
 function PageArea() {
   const { layout } = usePageWorkspace()!;
@@ -56,6 +70,8 @@ beforeEach(() => {
   setActiveStrings(en);
   shown = [];
   tries = 0;
+  turns = 0;
+  drawnAt = [];
   slow = new Promise((resolve) => (ready = resolve));
   agentServer();
 });
@@ -203,4 +219,19 @@ it("leaves the page on screen at the press, and never shows one that was pressed
   await run(() => router.navigate("/chat/slow"));
   expect(page("chat:slow")!.dataset.pane).toBe("full");
   expect(shown).toEqual(["chat:here", "chat:next", "chat:slow"]);
+});
+
+it("draws App Center in pieces, with the conversation on screen until it is whole", async () => {
+  const router = await mountPages();
+  const others = setInterval(() => (turns += 1));
+  // `act` draws everything in one go.
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", false);
+  try {
+    await router.navigate("/apps");
+    await vi.waitFor(() => expect(shown).toEqual(["chat:here", "catalog"]), 10_000);
+  } finally {
+    clearInterval(others);
+    vi.unstubAllGlobals();
+  }
+  expect(new Set(drawnAt.slice(0, CARDS)).size).toBeGreaterThan(1);
 });
