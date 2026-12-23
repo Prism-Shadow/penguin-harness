@@ -5317,6 +5317,11 @@
      here, not as utilities, so the narrow rules below can change it. */
   .pk-page-header-actions {
     @apply min-h-8 grow flex-wrap justify-start gap-2 self-start sm:grow-0 group-data-[size=sm]/page-header:min-h-7;
+
+    /* All of the block's width, which is the sum of its controls, would put them on a line below. */
+    > * > [data-slot="search-input"] {
+      @apply w-48 flex-initial;
+    }
   }
 
   /* The "…" menu: the controls themselves, each a row of it from edge to edge, an icon button with
@@ -5409,12 +5414,8 @@
       &[data-collapse-below] > .pk-page-header-actions {
         @apply max-w-none flex-initial flex-nowrap self-center;
 
-        > * > * {
+        > * > :not([data-slot="search-input"]) {
           @apply flex-none;
-        }
-
-        > * > [data-slot="search-input"] {
-          @apply w-48 flex-initial;
         }
       }
     }

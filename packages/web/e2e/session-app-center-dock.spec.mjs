@@ -282,6 +282,32 @@ for (const lang of ["en", "zh"]) {
   });
 }
 
+test("the App Center's search and buttons share one line in a panel with room for them", async ({
+  page,
+}) => {
+  const { sessionId } = await seed(page, "panelheader", "en");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/chat/" + sessionId);
+  await (await shortcutsButton(page.locator('[data-workspace-page^="chat:"]'))).click();
+  await page.getByTestId("dock-launcher-open-app-center").click();
+  const catalog = page.locator('[data-workspace-page="catalog"]');
+  await expect(catalog.getByRole("button", { name: "New group", exact: true })).toBeVisible();
+  await page.getByTestId("dock-move").filter({ visible: true }).click();
+  // How far below the title's line each control stands.
+  const lines = () =>
+    catalog.locator('[data-slot="page-header"]').evaluate((header) => {
+      const middle = (el) => {
+        const { top, bottom } = el.getBoundingClientRect();
+        return (top + bottom) / 2;
+      };
+      const title = middle(header.querySelector("h1"));
+      return [...header.querySelectorAll("input, button")]
+        .filter((el) => el.checkVisibility({ visibilityProperty: true }))
+        .map((el) => Math.round((middle(el) - title) / 4));
+    });
+  await expect.poll(async () => new Set(await lines())).toEqual(new Set([0]));
+});
+
 // Two Sessions can keep their own Browser Dock. Opening and revisiting the resource
 // directories should give each directory one global row throughout those switches.
 test("only an opened resource directory appears in Apps when two Sessions use Browser", async ({
