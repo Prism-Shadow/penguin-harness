@@ -94,7 +94,7 @@ const watch = (page) =>
         const strength = Number(getComputedStyle(slot).opacity);
         if (!slot.offsetWidth || getComputedStyle(slot).visibility === "hidden") continue;
         const name = slot.dataset.workspacePage?.slice(5) ?? "route";
-        if (!slot.inert) frame.on = name;
+        if (slot.matches("[data-pane], [data-page-route]")) frame.on = name;
         const column = slot.querySelector("[data-session-column], .pk-page-bar") ?? slot;
         const width = Math.round(column.getBoundingClientRect().width);
         if (strength > 0) frame.pages[name] = `from ${left(column)}, ${width} wide, ${title(slot)}`;
