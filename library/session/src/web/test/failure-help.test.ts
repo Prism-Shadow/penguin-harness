@@ -21,6 +21,8 @@
  *   provider's own sentence are shown instead of a guess: once, and only if the provider said it,
  *   not the SDK that read its answer.
  * - Given a model that the account may not use, then it is not called missing.
+ * - Given a refusal for the address it came from, an organization nobody has verified or a request
+ *   above the account's own limit, then the code's usual cause is not claimed.
  * - Given a fault of ours, then the button files it, and only then is it the button; a provider's
  *   failure with a known cause offers no issue at all.
  * - Given a provider with a page for its account, then an empty account leads there; given none, to
@@ -384,6 +386,55 @@ describe("a failed request", () => {
       "DeepSeek refused this request (HTTP 404)",
       "model",
       "The model `deepseek-chat` does not exist or you do not have access to it.",
+    ],
+    [
+      "denied",
+      "403 Your organization must be verified to use the model `deepseek-chat`. (model_not_found)",
+      "DeepSeek refused this request (HTTP 403)",
+      "model",
+      "Your organization must be verified to use the model `deepseek-chat`.",
+    ],
+    [
+      "auth",
+      "401 Your request was made from an IP address that is not authorized.",
+      "DeepSeek refused this request (HTTP 401)",
+      "model",
+      "Your request was made from an IP address that is not authorized.",
+    ],
+    [
+      "denied",
+      "403 Your IP address is not allowed to access this resource.",
+      "DeepSeek refused this request (HTTP 403)",
+      "model",
+      "Your IP address is not allowed to access this resource.",
+    ],
+    [
+      "rate_limited",
+      "429 Request too large for deepseek-chat on tokens per min (TPM): Limit 30000, Requested 54000.",
+      "DeepSeek refused this request (HTTP 429)",
+      "model",
+      "Request too large for deepseek-chat on tokens per min (TPM): Limit 30000, Requested 54000.",
+    ],
+    [
+      "rate_limited",
+      "429 Rate limit reached for deepseek-chat on tokens per min (TPM): Limit 30000, Used 29000, Requested 2000.",
+      "Too many requests to DeepSeek right now",
+      "again",
+      null,
+    ],
+    [
+      "rejected",
+      "400 The model returned a tool call whose id was not found.",
+      "DeepSeek refused this request (HTTP 400)",
+      "model",
+      "The model returned a tool call whose id was not found.",
+    ],
+    [
+      "rejected",
+      "413 <html><head><title>413 Request Entity Too Large</title></head></html>",
+      "This is more than DeepSeek can read at once",
+      "model",
+      null,
     ],
     [
       "rate_limited",

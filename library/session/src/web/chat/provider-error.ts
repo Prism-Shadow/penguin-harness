@@ -102,7 +102,7 @@ const COMPLAINTS: readonly (readonly [ProviderComplaint, RegExp])[] = [
   ],
   [
     "model",
-    /model[ _-]?(?:not[ _-]?(?:found|exist)|does ?n[o'’]t exist|does not exist)|(?:no such|unknown|invalid) model|\bmodels?\b[^\n]{1,120}?(?:does not exist|not found|is not available)|模型不存在/i,
+    /model[ _-]?(?:not[ _-]?(?:found|exist)|does ?n[o'’]t exist|does not exist)|(?:no such|unknown|invalid) model|\bmodels?\b\S*(?:\s+\S+){0,4}?\s+(?:does not exist|not found|is not available)|模型不存在/i,
   ],
   [
     "key",
@@ -121,6 +121,17 @@ export function limitPasses(message: string | undefined): boolean {
 /** Whether what answered sent a web page: a guard on the way, or an address that serves no model. */
 export function isWebPage(message: string | undefined): boolean {
   return /<(?:!doctype|html)\b/i.test(message ?? "");
+}
+
+/**
+ * Whether a refusal is about something that its code gives another name: the address it came from
+ * (a wrong key), an organization nobody has verified (a missing model), or one request above the
+ * account's own limit (too many of them). Only the sentence says what to do about these.
+ */
+export function namesOtherCause(message: string | undefined): boolean {
+  return /\bIP[ _]?(?:address|not|地址|白名单)|must be verified|request too large for[^\n]*\blimit\b/i.test(
+    message ?? "",
+  );
 }
 
 /** What an SDK says itself when an answer held no sentence that it could read. */
