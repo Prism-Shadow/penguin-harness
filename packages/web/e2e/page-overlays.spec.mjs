@@ -13,6 +13,8 @@
  *   the caret, "discard" leaves without the dialog.
  * - Back and Forward pressed faster than a page comes end with the dialog on its own page.
  * - ⌘K leaves a page with a dialog open like any other way.
+ * - Given a goal's budget field is open, then leaving saves nothing it holds. A press in the sidebar
+ *   saves a finished value first, as a press beside the field does, but not an emptied field.
  * - Given a page in a conversation's dock, then its dialog goes and comes with that page.
  * - Given a phone, then the picker is a sheet, and closes with its page like the popover it stands for.
  */
@@ -265,6 +267,65 @@ test("a menu and a picker close with their page and stay closed", async ({ page 
   expect(left.pairs.filter((pair) => !pair.includes(id))).toEqual([]);
   expect(await over(page)).toEqual([]);
   expect((await leave(page, () => page.goForward())).pairs).toEqual([]);
+});
+
+test("a goal's budget is not saved by leaving the page", async ({ page }) => {
+  await setAccountPrefs(page.request, { initialPasswordBannerDismissed: true, lang: "en" });
+  const [there, here] = [await chat(page), await chat(page)];
+  for (const [id, title] of Object.entries({ [there]: "Blue harbour", [here]: "Green hill" }))
+    await ok(page.request.patch(`${BASE}/api/sessions/${id}`, { data: { title } }));
+  const row = (id) => page.locator(`[data-session-id="${id}"]`).first();
+  await page.goto(`${BASE}/chat/${there}`);
+  await row(here).click();
+  const chatHere = pane(page, `chat:${here}`);
+  const budget = (name) => chatHere.getByRole("button", { name: `Budget ${name}`, exact: true });
+  const field = page.getByRole("textbox", { name: "Token budget" });
+  await chatHere.getByRole("button", { name: "More input options" }).click();
+  await page.getByRole("menuitemcheckbox", { name: /Goal mode/ }).click();
+  await budget("unlimited").click();
+  await field.fill("500k");
+  await field.press("Enter");
+  await expect(budget("500k")).toBeVisible();
+
+  const back = () => page.goBack();
+  const palette = async () => {
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.keyboard.type("Blue harbour");
+    await page
+      .getByRole("option", { name: /Blue harbour/ })
+      .first()
+      .click();
+  };
+  const sidebar = () => row(there).click();
+  for (const [way, go, words, after] of [
+    ["Back", back, "", "500k"],
+    ["Back", back, "5", "500k"],
+    ["Back", back, "5x", "500k"],
+    ["⌘K", palette, "", "500k"],
+    ["⌘K", palette, "5", "500k"],
+    ["the sidebar", sidebar, "", "500k"],
+    ["the sidebar", sidebar, "5x", "500k"],
+    ["the sidebar", sidebar, "750k", "750k"],
+  ])
+    await test.step(`"${words}", then ${way}`, async () => {
+      await budget("500k").click();
+      await field.fill(words);
+      await go();
+      await expect(pane(page, `chat:${there}`)).toBeVisible();
+      await expect(field).toHaveCount(0);
+      await row(here).click();
+      await expect(budget(after)).toBeVisible();
+      await expect(field).toHaveCount(0);
+    });
+
+  // On a page that stays, everything is as before.
+  await budget("750k").click();
+  await field.fill("");
+  await field.press("Escape");
+  await budget("750k").click();
+  await field.fill("");
+  await chatHere.locator("textarea").first().click();
+  await expect(budget("unlimited")).toBeVisible();
 });
 
 test("Back and Forward faster than a page comes leave the dialog on its page", async ({ page }) => {
