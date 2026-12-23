@@ -913,6 +913,8 @@ export const MessageStream = memo(function MessageStream({
   // An upward-swipe intent immediately exits auto-follow; scrolling back near the bottom resumes it — see stream-follow.ts (#75) for the exact rule.
   const followRef = useRef<StreamFollow | null>(null);
   const untouched = useRef(savedScrollOnMountRef.current?.following !== false);
+  /** The reader has pressed or turned the wheel since the glide began: it does not end that. */
+  const grabbed = useRef(false);
   const landedAt = useRef(-Infinity);
   /** A glide has just landed and nobody has acted since: see stream-follow.ts. */
   const settling = () =>
@@ -1295,8 +1297,9 @@ export const MessageStream = memo(function MessageStream({
       }
     }
     const controller = new AbortController();
-    const onInput = () => {
+    const onInput = (event: Event) => {
       untouched.current = false;
+      if (event.type !== "keydown") grabbed.current = true;
     };
     // A keyboard shortcut or a click in the outline can also move the transcript.
     for (const type of ["pointerdown", "keydown", "wheel", "touchstart"]) {
@@ -1544,8 +1547,9 @@ export const MessageStream = memo(function MessageStream({
     const el = scrollRef.current;
     if (!el) return;
     dropPendingAnchorRestore(false);
+    grabbed.current = false;
     const land = (at: HTMLElement) => {
-      untouched.current = true;
+      untouched.current = !grabbed.current;
       landedAt.current = performance.now();
       follow.resume();
       stickToBottom(at, follow);

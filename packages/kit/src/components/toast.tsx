@@ -236,6 +236,9 @@ function ToastDescription({
   )
 }
 
+/** The toast goes with the button that was pressed, so a press leaves the keyboard where it was. */
+const keepFocus = (event: React.MouseEvent) => event.preventDefault()
+
 function ToastAction({
   className,
   render = <Button variant="outline" size="sm" />,
@@ -245,6 +248,7 @@ function ToastAction({
     <ToastPrimitive.Action
       data-slot="toast-action"
       render={render}
+      onMouseDown={keepFocus}
       className={cn("max-w-1/2 shrink-0 @max-[20rem]/toast:order-last @max-[20rem]/toast:max-w-full group-data-[has-icon]/toast:@max-[20rem]/toast:ml-7", className)}
       {...props}
     />
@@ -261,6 +265,7 @@ function ToastClose({
   return (
     <ToastPrimitive.Close
       data-slot="toast-close"
+      onMouseDown={keepFocus}
       aria-label={t.closeToast}
       render={render}
       className={cn(
