@@ -311,9 +311,10 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
   /** Whether the most recent load failed (retry only takes effect after a failure, to avoid mistakenly replaying history). */
   let failed = false;
   /**
-   * The newest window's last records, while the stream may still bring them: the server writes a
-   * record before it publishes it, and the window can be read in between. It goes at the first
-   * record of the Session newer than all of them (`until`): the stream keeps the Trace's order.
+   * The newest window's last records, which the stream may still bring: the server writes a record
+   * before it publishes it, and the window can be read in between. They are kept until the next
+   * window, since newer records can come first: a message held for its run is announced after the
+   * run's own `task_begin`. A record newer than all of them (`until`) can't be one of them.
    */
   let overlap: { index: Set<string>; until: string } | null = null;
 
@@ -1345,9 +1346,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         buffer.push({ kind: "record", msg, id: eventId });
         return;
       }
-      const own = msg.origin === undefined || msg.origin.length === 0;
-      if (overlap !== null && own && msg.timestamp > overlap.until) overlap = null;
-      feedRecord(msg, overlap?.index ?? null);
+      feedRecord(msg, overlap && msg.timestamp <= overlap.until ? overlap.index : null);
       deps.onModelChange();
     },
     handleServer: (ev, eventId = null) => {

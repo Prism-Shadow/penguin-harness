@@ -81,6 +81,7 @@ import {
   requestBegin,
   requestEnd,
   sessionMeta,
+  taskBegin,
   thinkingMessage,
   tokenUsage,
   toolCall,
@@ -652,6 +653,15 @@ describe("a record the stream delivers after the window that holds it was built"
     h.controller.handleRecord(question, "e1-2");
     h.controller.handleRecord(answer, "e1-3");
     expect(kinds(h).filter((kind) => kind !== "subagent")).toEqual(["user_text", "assistant_text"]);
+  });
+
+  // The window can hold a message its run has not written yet; the run announces its start first.
+  it("is drawn once when the run's own start is announced before it", async () => {
+    const h = await load([...turns(2), question]);
+    h.controller.handleRecord(at(taskBegin(), LATER), "e1-1");
+    h.controller.handleRecord(question, "e1-2");
+    h.controller.handleRecord(at(assistantText("answer"), LATER), "e1-3");
+    expect(kinds(h).filter((kind) => kind === "user_text")).toHaveLength(3);
   });
 
   it("does not swallow the same words sent again", async () => {
