@@ -2,6 +2,8 @@
 
 [Chinese](2026-12-18-harness-release.zh.md)
 
+Run `pnpm install --frozen-lockfile` once at the repository root to install `semver` and the other dependencies; no build is required.
+
 Run `node scripts/pack-harness-release.mjs RELEASE.json INDEX.json OUT_DIR` once per target, with a separate output directory for each. The selected Node runtime package determines the target. If you set `target`, it must agree with the runtime and any platform-specific host. The machine running the command does not determine the target.
 
 Set `main` to the exact name of the selected host, library or plugin that starts the application, not the resident HMR host. The composer writes the choice to `manifest.json` without running the application.

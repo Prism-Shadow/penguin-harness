@@ -56,6 +56,22 @@ it("composes deterministic JSON with distinct main, exact SRI, and local Setting
   );
 });
 
+it("requires exact semver and preserves build metadata on releases and package pins", () => {
+  const indexWith = (version) => [...INDEX, { name: SETTING, version, integrity: sri(version) }];
+  const version = "0.2.24-rc.1+build.007";
+  const release = { ...swap(SETTING, { version }), version };
+  const doc = JSON.parse(composeManifest(release, indexWith(version)));
+  assert.equal(doc.version, version);
+  assert.equal(doc.packages.find((p) => p.name === SETTING).version, version);
+
+  const tooLong = "1.2.3+".padEnd(257, "a");
+  for (const bad of ["v1.2.3", "1.2.3+build ", "9007199254740992.0.0", tooLong]) {
+    const pin = swap(SETTING, { version: bad });
+    assert.throws(() => composeManifest({ ...RELEASE, version: bad }, INDEX), /exact semver/);
+    assert.throws(() => composeManifest(pin, indexWith(bad)), /invalid semver/);
+  }
+});
+
 it("rejects invalid main or digests and publishes immutable manifest.json", () => {
   const alt = sri("rsi-alt");
   const multi = [...INDEX, { name: RSI, version: "0.2.1", integrity: alt }];

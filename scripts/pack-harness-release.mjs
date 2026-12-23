@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import validSemver from "semver/functions/valid.js";
 
 const USAGE = "usage: node scripts/pack-harness-release.mjs RELEASE.json INDEX.json OUT_DIR";
 const RUNTIME_PREFIX = "@prismshadow/penguin-runtime-node-";
@@ -15,15 +16,15 @@ const LIBRARY_PREFIX = "@prismshadow/penguin-library-";
 const SINGLETON_ROLES = ["runtime", "host", "web"];
 const MAIN_ROLES = ["host", "plugin", "library"];
 const ROLES = ["runtime", "host", "web", "library", "plugin", "asset"];
-const SEMVER_RE =
-  /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 const INTEGRITY_RE = /^sha512-([A-Za-z0-9+/]{86}==)$/;
 const PKG_RE = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
 const TARGET_RE = /^[a-z][a-z0-9]*-[a-z][a-z0-9]*$/;
 
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-const isSemver = (v) => typeof v === "string" && SEMVER_RE.test(v);
+// valid() accepts a leading v and whitespace, and its return value drops +build.
+const isSemver = (v) =>
+  typeof v === "string" && validSemver(v) !== null && !v.startsWith("v") && v === v.trim();
 const isPkgName = (n) =>
   typeof n === "string" && n.length > 0 && n.length <= 214 && !n.includes("..") && PKG_RE.test(n);
 const isTarget = (v) =>
