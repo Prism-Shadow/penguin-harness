@@ -30,23 +30,23 @@ const chartConfig = {
   },
   opus: {
     label: "Opus",
-    color: "var(--chart-1)",
+    color: "var(--kind-1)",
   },
   sonnet: {
     label: "Sonnet",
-    color: "var(--chart-2)",
+    color: "var(--kind-2)",
   },
   haiku: {
     label: "Haiku",
-    color: "var(--chart-3)",
+    color: "var(--kind-3)",
   },
   local: {
     label: "Local",
-    color: "var(--chart-4)",
+    color: "var(--kind-4)",
   },
   other: {
     label: "Other",
-    color: "var(--chart-5)",
+    color: "var(--muted-foreground)",
   },
 } satisfies ChartConfig
 
