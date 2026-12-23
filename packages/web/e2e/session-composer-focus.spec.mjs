@@ -7,6 +7,8 @@
  * - Given two Sessions, when one is opened from the sidebar, typing lands in its composer; when
  *   the first is opened again (kept alive by the page workspace), typing lands there too, after
  *   the text already in it.
+ * - Given a caret or a selection in the middle of an unsent text, also in the expanded box, coming
+ *   back finds it there, with the text scrolled as it was.
  * - Given a phone (touch is the primary pointer), opening a Session leaves the composer alone,
  *   so the on-screen keyboard does not cover the conversation until the user taps the field.
  */
@@ -125,6 +127,65 @@ test("entering a Session from the home composer, from the sidebar and back hands
   expect(before).toMatch(/ kept$/);
   await page.keyboard.type("!");
   await expect(back).toHaveValue(`${before}!`);
+});
+
+test("coming back finds the caret, the selection and the text's place as they were left", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const projectId = await setUp(page, "composercaret");
+  // Titles of this run alone, should the server have seen the user before.
+  const run = Date.now().toString(36);
+  const one = await finishedSession(page, projectId, `Caret one ${run}`);
+  const two = await finishedSession(page, projectId, `Caret two ${run}`);
+  const sidebar = page.getByRole("complementary");
+  const open = async (title, id) => {
+    await sidebar.getByText(`${title} ${run}`, { exact: true }).click();
+    await page.waitForURL(new RegExp(`/chat/${id}`));
+    await expect(sessionComposer(page, id)).toBeFocused();
+    await page.waitForTimeout(300);
+  };
+  const place = () =>
+    sessionComposer(page, one).evaluate((el) => ({
+      start: el.selectionStart,
+      end: el.selectionEnd,
+      direction: el.selectionDirection,
+      top: Math.round(el.scrollTop),
+    }));
+
+  await page.goto(`/chat/${one}`);
+  const text = sessionComposer(page, one);
+  await expect(text).toBeFocused();
+  await text.fill(Array.from({ length: 60 }, (_, i) => `Line ${i + 1} of the draft`).join("\n"));
+  for (const expanded of [false, true]) {
+    if (expanded) await page.locator("[data-pane] .pk-prompt-input-expand").click();
+    for (const [start, end, direction] of [
+      [70, 70, "none"],
+      [40, 95, "forward"],
+      [40, 95, "backward"],
+    ]) {
+      await text.evaluate(
+        (el, at) => {
+          el.setSelectionRange(...at);
+          el.scrollTop = 30;
+        },
+        [start, end, direction],
+      );
+      const left = await place();
+      await open("Caret two", two);
+      await open("Caret one", one);
+      const what = `${expanded ? "expanded, " : ""}${start} to ${end}, ${direction}`;
+      expect(await place(), what).toEqual(left);
+    }
+  }
+
+  // The next letter goes where the caret is.
+  await text.evaluate((el) => el.setSelectionRange(4, 4));
+  await open("Caret two", two);
+  await open("Caret one", one);
+  await page.keyboard.type("X");
+  await expect(text).toHaveValue(/^LineX 1 of the draft/);
 });
 
 test.describe("on a phone", () => {

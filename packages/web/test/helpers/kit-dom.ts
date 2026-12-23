@@ -6,9 +6,10 @@
 import { act } from "react";
 import { run, settle } from "./dom";
 
-/** The hint a pointer resting on the element shows (a kit Tooltip), read once it opens. */
+/** The hint a pointer resting on the element shows (a kit Tooltip), read once it opens; a hint kept
+ * hidden (a sidebar row's, while its name is in sight) is none. */
 export async function hint(el: Element): Promise<string | null> {
-  const content = () => document.querySelector('[data-slot="tooltip-content"]');
+  const content = () => document.querySelector('[data-slot="tooltip-content"]:not([hidden])');
   await act(async () => {
     for (const type of ["pointerenter", "pointerover", "pointermove"])
       el.dispatchEvent(

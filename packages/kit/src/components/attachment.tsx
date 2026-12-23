@@ -194,9 +194,27 @@ function AttachmentTrigger({
  * A row of attachments that scrolls sideways. An attachment removed from it fades out while the
  * others close the gap, and one added fades in (DESIGN.md §Motion): give each a stable `key`.
  */
-function AttachmentGroup({ className, ref, children, ...props }: React.ComponentProps<"div">) {
+function AttachmentGroup({
+  className,
+  ref,
+  children,
+  showNewest = false,
+  ...props
+}: React.ComponentProps<"div"> & {
+  /** For a row being filled: what is added at its end comes into view. */
+  showNewest?: boolean
+}) {
   // A row that scrolls sideways is a tab stop while it overflows.
   const scrollRef = useScrollFocusable<HTMLDivElement>(props.tabIndex)
+  const count = React.Children.count(children)
+  const shown = React.useRef(0)
+  React.useLayoutEffect(() => {
+    const row = scrollRef.current
+    const more = count > shown.current
+    shown.current = count
+    if (!showNewest || !more || !row) return
+    row.scrollLeft = getComputedStyle(row).direction === "rtl" ? -row.scrollWidth : row.scrollWidth
+  }, [count, showNewest, scrollRef])
   const composedRef = useComposedRefs(scrollRef, ref)
   return (
     <div

@@ -380,10 +380,8 @@ function MessageScrollerButton({
 }
 
 /**
- * The scroller's floating control on its own: the jump button's look (an opaque popover fill,
- * hairline and small shadow in both modes) and place (centred just above the scroller's foot, over
- * the text, which runs on beside it at full ink), with no scroll behaviour. For a host that drives
- * its own scrolling (a `MessageScrollerFrame` transcript) and wires `onClick` itself; inside a
+ * The scroller's floating control on its own: the jump button's look and place, with no scroll
+ * behaviour. For a host that drives its own scrolling (a `MessageScrollerFrame`); inside a
  * `MessageScroller` use `MessageScrollerButton`.
  */
 function MessageScrollerFloatingButton({
