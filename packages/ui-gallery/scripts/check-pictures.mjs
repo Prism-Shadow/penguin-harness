@@ -9,14 +9,22 @@
  * The other set is an artifact, `gallery-set`, that the same job keeps for each push of the line; so
  * no picture is in git, where every change of a token would conflict with every other. GitHub's
  * cache could not hold it: a branch cannot read what another one cached. Not every commit has a
- * set, as a push takes the place of one still waiting. With an older one more commits count, and a
+ * set: a push takes the place of one still waiting, and a set is kept only when this comparison
+ * passes, so that a fault on the line stays red until it is repaired or its page named. With an older one more commits count, and a
  * page that one of them names is no longer red for this branch: the log says who named it.
  *
  * The pictures that changed stand side by side, before and after, on one page that GitHub opens in
- * the browser. With no set at all there is nothing to compare with, and the job passes.
+ * the browser. With no set at all there is nothing to compare with: the job passes with a warning.
  */
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "@playwright/test";
@@ -61,9 +69,16 @@ function nearestSet() {
   }
 }
 
+function summarize(text) {
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
+}
+
 const base = nearestSet();
 if (!base) {
-  console.log("No commit before this one has a set of pictures: nothing to compare with.");
+  const why =
+    "Nothing was compared: no commit before this one has a set of pictures that GitHub still keeps.";
+  console.log(`::warning title=Pictures::${why}`);
+  summarize(why);
   process.exit(0);
 }
 const theirs = mkdtempSync(path.join(os.tmpdir(), "gallery-set-"));
@@ -97,8 +112,12 @@ async function compare(page, { view, look, id }) {
   const limits = limitsFor(view, id);
   const over = drift && overLimits(drift, limits);
   picture.state = !drift || over.length > 0 ? "changed" : drift.box ? "slight" : "same";
-  if (!drift) picture.place = "another size";
-  if (!drift?.box) return;
+  if (drift && !drift.box) return;
+  picture.files = [before, after];
+  if (!drift) {
+    picture.place = "another size";
+    return;
+  }
   const [x, y, width, height] = drift.box;
   const names = over.length > 0 ? over : Object.keys(limits);
   const times = (name) => drift[name] / limits[name];
@@ -107,7 +126,6 @@ async function compare(page, { view, look, id }) {
   picture.place =
     `${width} × ${height} px at ${x},${y}, ` +
     `${most} ${Number(drift[most].toPrecision(3))} of ${limits[most]} allowed`;
-  picture.files = [before, after];
 }
 
 try {
@@ -136,13 +154,16 @@ if (changed.length > 0) {
   );
 }
 
+const drawn = readdirSync(theirs, { recursive: true })
+  .map((file) => path.parse(file))
+  .filter(({ ext }) => ext === ".webp");
 const log = run("git", "log", "--format=%h%x00%s%x00%B%x01", `${base.sha}..HEAD`);
 const { red, lines } = report({
   pictures,
+  gone: [...new Set(drawn.map(({ name }) => name))].filter((id) => !SURFACE_IDS.includes(id)),
   since: base.sha.slice(0, 10),
   ...namedPages(log, SURFACE_IDS),
 });
 console.log(lines.join("\n"));
-if (process.env.GITHUB_STEP_SUMMARY)
-  appendFileSync(process.env.GITHUB_STEP_SUMMARY, `\`\`\`\n${lines.join("\n")}\n\`\`\`\n`);
+summarize(`\`\`\`\n${lines.join("\n")}\n\`\`\``);
 process.exit(red ? 1 : 0);

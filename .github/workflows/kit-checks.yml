@@ -166,13 +166,15 @@ jobs:
           pnpm --filter @prismshadow/penguin-ui-gallery test:e2e kit-snapshots.spec.mjs --fully-parallel --workers=4 --max-failures=10 --retries=1 --trace=on-first-retry --reporter=list,./e2e/repeated-reporter.mjs --output=test-results/pictures
 
       - name: Compare them with those of the commit before
+        id: compare
         if: ${{ !cancelled() && steps.draw.outcome != 'skipped' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: node packages/ui-gallery/scripts/check-pictures.mjs "$GALLERY_SET" packages/ui-gallery/test-results/gallery-changed.html
 
+      # Not after a red comparison: the next push would be compared with the fault and pass.
       - name: Keep the line's set
-        if: ${{ !cancelled() && steps.draw.outcome == 'success' && env.LINE == 'true' }}
+        if: ${{ !cancelled() && steps.draw.outcome == 'success' && steps.compare.outcome == 'success' && env.LINE == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: gallery-set
