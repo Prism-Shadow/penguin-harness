@@ -44,8 +44,9 @@ export function joinBox(
   mine: Fields,
 ): { draft: Fields; place: Place } {
   const { text, place } = joinText(textOf(was), textOf(theirs), textOf(mine));
-  // Named as it was there, unless a new draft was begun here: both send it under one name.
-  const id = same(mine.id, was.id) ? (theirs.id ?? mine.id) : mine.id;
+  // Named as it is there by now, for both send it under one name. One that was sent there has no
+  // name any more: what is left here is another draft, and the box names it.
+  const id = same(theirs.id, was.id) ? mine.id : theirs.id;
   const joined: Fields = id === undefined ? { text } : { id, text };
   for (const name of new Set([...Object.keys(theirs), ...Object.keys(mine)])) {
     if (name === "id" || name === "text") continue;

@@ -211,7 +211,7 @@ export function useSessionDraft(sessionId: string | null): {
       if (box.current.isStored) unstored.delete(key);
       else unstored.add(key);
       if (both === null) return null;
-      idRef.current = both.id ?? idRef.current;
+      idRef.current = both.id ?? newDraftId();
       textRef.current = both.text ?? "";
       tookBackRef.current = both.tookBack ?? [];
       sentOnRef.current = both.sentOn ?? [];

@@ -754,7 +754,7 @@ export function DraftView({
       if (markRef.current) data.sending = latestMark(markRef.current);
       const both = box.save(data, (text, place) => showRef.current?.(text, place) === true, gone);
       if (both === null) return;
-      const { id = idRef.current, text = "" } = both;
+      const { id = randomHex(16), text = "" } = both;
       idRef.current = id;
       if (text === textRef.current) return;
       // Words from elsewhere came in, and are the user's own like any typed here.
