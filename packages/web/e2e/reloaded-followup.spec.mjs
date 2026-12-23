@@ -6,6 +6,7 @@
  * than HTTP responses, and answers the steer in the server's place to stage the race.
  */
 import { test, expect } from "@playwright/test";
+import { answer } from "./approvals.mjs";
 import { watchSocket } from "./api-socket.mjs";
 import { provisionAndLogin } from "./auth.mjs";
 
@@ -108,7 +109,7 @@ test("a stale steer response after reload queues the follow-up instead of strand
 
   // The first task completes, then the accepted follow-up reaches the LLM and produces a
   // second answer instead of remaining an inert 202 response.
-  await page.getByRole("button", { name: "允许" }).click();
+  await answer(page.getByRole("button", { name: "允许" }));
   await expect(page.getByText("Command finished; the result looks as expected.")).toHaveCount(2, {
     timeout: 30_000,
   });
