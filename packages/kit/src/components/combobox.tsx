@@ -4,6 +4,7 @@ import { CheckIcon, ChevronDownIcon, XIcon } from "lucide-react"
 import * as React from "react"
 import { Combobox as ComboboxPrimitive } from "@base-ui/react"
 import { incrementFlag } from "../lib/dom-flag"
+import { closesWithPage, portalOfPage } from "../lib/page-overlays"
 import { textOf, truncateText, useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 import { POPUP_COLLISION_PADDING, PopupAnchorReset, usePopupPlacement } from "./popover"
@@ -17,7 +18,8 @@ import {
   InputGroupInput,
 } from "./input-group"
 
-const Combobox = ComboboxPrimitive.Root
+const Combobox = closesWithPage(ComboboxPrimitive.Root)
+const PagePortal = portalOfPage(ComboboxPrimitive.Portal)
 
 function ComboboxValue({ ...props }: ComboboxPrimitive.Value.Props) {
   return <ComboboxPrimitive.Value data-slot="combobox-value" {...props} />
@@ -135,7 +137,7 @@ function ComboboxContent({
   const position = usePopupPlacement({ align, alignOffset, side }, collisionPadding)
   const footprint = anchor === undefined ? position : undefined
   return (
-    <ComboboxPrimitive.Portal>
+    <PagePortal>
       <ComboboxPrimitive.Positioner
         {...(footprint ? footprint.placement : { align, alignOffset, side })}
         sideOffset={sideOffset}
@@ -158,7 +160,7 @@ function ComboboxContent({
           </ComboboxPopupContext.Provider>
         </ComboboxPrimitive.Popup>
       </ComboboxPrimitive.Positioner>
-    </ComboboxPrimitive.Portal>
+    </PagePortal>
   )
 }
 

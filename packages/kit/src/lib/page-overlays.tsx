@@ -1,0 +1,317 @@
+"use client"
+
+import * as React from "react"
+
+// What a page draws over the window goes with that page. Dialogs, menus and hints hang in the
+// document's body, outside the page's own box, so hiding the box leaves them where they are. A host
+// that keeps its pages in memory gives each of them a `PageOverlays` and says where the page is.
+// Every overlay of the kit below the provider then hangs in that page's layer, which is hidden and
+// shown with the page. What asks for work in itself (a dialog, a sheet, a drawer, a floating panel, a
+// lightbox) stays open for when the page comes back, with its words and its caret, and holds neither
+// the scroll nor the keyboard meanwhile. What hangs on a control (a menu, a popover, a list, a hint)
+// closes. Without a provider nothing of this applies.
+//
+// These comments are not doc comments: the kit's declarations have a limit, and only `PageOverlays`
+// and its provider are public.
+
+// `here`: on screen, and at work. `left`: still drawn while the next page gets ready, but it takes no
+// key and no press. `away`: out of sight.
+type PagePlace = "here" | "left" | "away"
+
+type Caret = {
+  field: HTMLElement
+  start: number | null
+  end: number | null
+  direction: "forward" | "backward" | "none" | null
+  range: Range | null
+}
+
+/** Where the caret stands in `field`: a text box keeps it by offsets, editable text by a range. */
+function caretIn(field: HTMLElement): Caret {
+  const text = field as HTMLInputElement
+  const selection = field.isContentEditable ? getSelection() : null
+  const inside = !!selection?.rangeCount && field.contains(selection.anchorNode)
+  return {
+    field,
+    start: text.selectionStart ?? null,
+    end: text.selectionEnd ?? null,
+    direction: text.selectionDirection ?? null,
+    range: inside ? selection.getRangeAt(0).cloneRange() : null,
+  }
+}
+
+function putCaret({ field, start, end, direction, range }: Caret): void {
+  field.focus({ preventScroll: true })
+  // A field may choose all of its text when it gets the focus.
+  if (start !== null) (field as HTMLInputElement).setSelectionRange(start, end, direction ?? "none")
+  if (!range) return
+  const selection = getSelection()
+  selection?.removeAllRanges()
+  selection?.addRange(range)
+}
+
+export class PageOverlays {
+  place: PagePlace = "here"
+  #layer: HTMLElement | null = null
+  readonly #followers = new Set<() => void>()
+  // The field last at work in one of the page's overlays.
+  #field: HTMLElement | null = null
+  #caret: Caret | null = null
+  // The keyboard was in one of them when the page was left.
+  #heldFocus = false
+
+  // The layer, as the element of a ref: an overlay reads it as it opens, so a page that opens none
+  // has none. An empty one goes to the end of the body first: what opens last is drawn last.
+  get current(): HTMLElement {
+    if (!this.#layer) {
+      this.#layer = document.createElement("div")
+      this.#layer.addEventListener("focusin", ({ target }) => {
+        this.#field = target as HTMLElement
+      })
+      this.#mark(this.#layer)
+    }
+    if (!this.#layer.hasChildNodes()) document.body.append(this.#layer)
+    return this.#layer
+  }
+
+  // Says where the page is now, in the frame in which the page itself comes or goes.
+  move(place: PagePlace): void {
+    const from = this.place
+    if (place === from) return
+    this.place = place
+    if (this.#layer) {
+      const holder = document.activeElement
+      if (from === "here") {
+        this.#heldFocus = this.#layer.contains(holder)
+        this.#caret = this.#field?.isConnected ? caretIn(this.#field) : null
+      }
+      if (place !== "here" && holder instanceof HTMLElement && this.#layer.contains(holder)) holder.blur()
+      this.#mark(this.#layer)
+    }
+    for (const follow of [...this.#followers]) follow()
+  }
+
+  // Whether it knows where the keyboard was in what is open.
+  get hasCaret(): boolean {
+    return !!this.#caret?.field.isConnected
+  }
+
+  follow(onMove: () => void): () => void {
+    this.#followers.add(onMove)
+    return () => void this.#followers.delete(onMove)
+  }
+
+  // Hands the keyboard back to where it was in them; `always` also if it was elsewhere by then.
+  takeBack(always: boolean): void {
+    const caret = this.#caret
+    if (this.place !== "here" || !caret?.field.isConnected || !(always || this.#heldFocus)) return
+    putCaret(caret)
+  }
+
+  // They stand as they stood: what is drawn anew would play its entrance once more.
+  finishEntrances(): void {
+    for (const animation of this.#layer?.getAnimations?.({ subtree: true }) ?? [])
+      if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish()
+  }
+
+  // The page is closed.
+  end(): void {
+    this.#layer?.remove()
+    this.#layer = this.#field = this.#caret = null
+  }
+
+  #mark(layer: HTMLElement): void {
+    layer.dataset.overlays = this.place
+    layer.inert = this.place !== "here"
+    layer.style.display = this.place === "away" ? "none" : ""
+  }
+}
+
+const PageContext = React.createContext<PageOverlays | null>(null)
+/** In a page's overlay: what opens there hangs in that overlay, and goes with it. */
+const InOverlay = React.createContext(false)
+type FocusProps = { initialFocus?: unknown; finalFocus?: unknown }
+/** What the popup of a dialog is told about the focus while its page is not at work. */
+const FocusContext = React.createContext<FocusProps | undefined>(undefined)
+/** Out of sight it hands the focus to nobody. */
+const NO_RETURN: FocusProps = { finalFocus: false }
+/** One that was open before takes up its caret again, not its first field. */
+const NO_FOCUS: FocusProps = { initialFocus: false, finalFocus: false }
+
+// `null` for overlays of no page, as where no provider is.
+export function PageOverlaysProvider({ value, children }: { value: PageOverlays | null; children?: React.ReactNode }) {
+  return <PageContext.Provider value={value}>{children}</PageContext.Provider>
+}
+
+// The parts of Base UI are generic: each wrapper is typed as the part it wraps, and names here only
+// the props it touches.
+type Changes = { reason?: string; isCanceled?: boolean; cancel(): void; allowPropagation(): void }
+type RootProps = {
+  open?: boolean
+  defaultOpen?: boolean
+  modal?: unknown
+  actionsRef?: React.RefObject<{ close(): void } | null>
+  onOpenChange?: (open: boolean, details: Changes) => void
+  onOpenChangeComplete?: (open: boolean) => void
+}
+type Part<P> = React.ComponentType<P>
+
+/** Whether the overlay is open, told by what its root is given and what it reports. */
+function useIsOpen({ open, defaultOpen = false }: RootProps): React.RefObject<boolean> {
+  const own = React.useRef(defaultOpen)
+  if (open !== undefined) own.current = open
+  return own
+}
+
+// Runs `close` when the page around the caller is left, if `isOpen`.
+export function useCloseWithPage(isOpen: () => boolean, close: () => void): void {
+  const page = React.useContext(PageContext)
+  const latest = React.useRef({ isOpen, close })
+  latest.current = { isOpen, close }
+  React.useLayoutEffect(
+    () =>
+      page?.follow(() => {
+        if (page.place !== "here" && latest.current.isOpen()) latest.current.close()
+      }),
+    [page]
+  )
+}
+
+// The root of what closes with its page: a menu, a popover, a list, a hint.
+export function closesWithPage<T>(root: T): T {
+  const Root = root as Part<RootProps>
+  function ClosesWithPage(props: RootProps) {
+    const own = React.useRef<{ close(): void } | null>(null)
+    const actions = props.actionsRef ?? own
+    const isOpen = useIsOpen(props)
+    useCloseWithPage(
+      () => isOpen.current,
+      () => actions.current?.close()
+    )
+    const page = React.useContext(PageContext)
+    if (!page) return <Root {...props} />
+    return (
+      <Root
+        {...props}
+        actionsRef={actions}
+        onOpenChange={(open, details) => {
+          props.onOpenChange?.(open, details)
+          if (props.open === undefined && !details.isCanceled) isOpen.current = open
+        }}
+      />
+    )
+  }
+  return ClosesWithPage as T
+}
+
+// The root of what stays with its page: a dialog, a sheet, a drawer, a panel.
+export function staysWithPage<T>(root: T): T {
+  const Root = root as Part<RootProps>
+  function StaysWithPage({ page, ...props }: RootProps & { page: PageOverlays }) {
+    const isOpen = useIsOpen(props)
+    const modal = props.modal !== false
+    // Where the page is, for one that is open: a closed one takes no part, and renders nothing new.
+    const [place, setPlace] = React.useState<PagePlace>("here")
+    const follow = React.useCallback(
+      () => setPlace((now) => (isOpen.current || now !== "here" ? page.place : now)),
+      [isOpen, page]
+    )
+    // It was open as the page was left, not opened since.
+    const kept = React.useRef(false)
+    React.useLayoutEffect(
+      () =>
+        page.follow(() => {
+          kept.current = isOpen.current
+          follow()
+        }),
+      [isOpen, page, follow]
+    )
+    React.useLayoutEffect(follow)
+    // Out of sight its effects end, which gives back the scroll, the keyboard and Escape. Its popup
+    // hears about the focus first, and until it is back at work.
+    const [focus, setFocus] = React.useState<FocusProps>()
+    const told = React.useRef(focus)
+    told.current = focus
+    React.useLayoutEffect(() => {
+      if (place !== "here") {
+        if (!told.current) setFocus(kept.current && page.hasCaret ? NO_FOCUS : NO_RETURN)
+        return
+      }
+      if (!told.current) return
+      // After the popup's own effects are back.
+      queueMicrotask(() => {
+        page.finishEntrances()
+        if (told.current === NO_FOCUS && isOpen.current) page.takeBack(modal)
+        setFocus(undefined)
+      })
+    }, [place, isOpen, page, modal])
+    // A hidden tree doesn't hear its own store, and would come back as it went. One that is opened
+    // or closed meanwhile starts again, and is open, or gone, from the first frame on.
+    const hidden = place === "away" && !!focus
+    const unseen = hidden ? isOpen.current : null
+    const [was, setWas] = React.useState(unseen)
+    const [round, setRound] = React.useState(0)
+    if (was !== unseen) {
+      setWas(unseen)
+      if (was !== null && unseen !== null) setRound(round + 1)
+    }
+    const { onOpenChangeComplete } = props
+    const toldOf = React.useRef(0)
+    React.useLayoutEffect(() => {
+      if (toldOf.current === round) return
+      toldOf.current = round
+      if (!isOpen.current) onOpenChangeComplete?.(false)
+    }, [round, isOpen, onOpenChangeComplete])
+    return (
+      <FocusContext.Provider value={focus}>
+        <React.Activity mode={hidden ? "hidden" : "visible"}>
+          <Root
+            key={round}
+            {...props}
+            onOpenChange={(open, details) => {
+              // A key or a press that comes while the page is left is meant for the next one.
+              if (page.place !== "here" && details.reason !== "imperative-action") {
+                details.cancel()
+                details.allowPropagation()
+                return
+              }
+              props.onOpenChange?.(open, details)
+              if (props.open === undefined && !details.isCanceled) isOpen.current = open
+            }}
+          />
+        </React.Activity>
+      </FocusContext.Provider>
+    )
+  }
+  function Stays(props: RootProps) {
+    const page = React.useContext(PageContext)
+    return page ? <StaysWithPage {...props} page={page} /> : <Root {...props} />
+  }
+  return Stays as T
+}
+
+// The popup of what stays with its page.
+export function popupOfPage<T>(popup: T): T {
+  const Popup = popup as Part<FocusProps>
+  function PopupOfPage(props: FocusProps) {
+    return <Popup {...props} {...React.useContext(FocusContext)} />
+  }
+  return PopupOfPage as T
+}
+
+// The portal of any overlay: in a page it hangs in the page's layer, instead of in the body.
+export function portalOfPage<T>(portal: T): T {
+  type Props = { container?: unknown; children?: React.ReactNode }
+  const Portal = portal as Part<Props>
+  function PortalOfPage({ children, ...props }: Props) {
+    const page = React.useContext(PageContext)
+    const inOverlay = React.useContext(InOverlay)
+    if (!page) return <Portal {...props}>{children}</Portal>
+    return (
+      <Portal {...props} container={props.container ?? (inOverlay ? undefined : page)}>
+        <InOverlay.Provider value={true}>{children}</InOverlay.Provider>
+      </Portal>
+    )
+  }
+  return PortalOfPage as T
+}

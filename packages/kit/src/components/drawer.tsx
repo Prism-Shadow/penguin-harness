@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { Drawer as DrawerPrimitive } from "@base-ui/react/drawer"
+import { popupOfPage, portalOfPage, staysWithPage } from "../lib/page-overlays"
 import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -25,6 +26,10 @@ function useDrawer() {
   return context
 }
 
+const DrawerRoot = staysWithPage(DrawerPrimitive.Root)
+const DrawerPopup = popupOfPage(DrawerPrimitive.Popup)
+const PagePortal = portalOfPage(DrawerPrimitive.Portal)
+
 function Drawer({
   modal = true,
   showSwipeHandle = false,
@@ -42,7 +47,7 @@ function Drawer({
 
   return (
     <DrawerContext.Provider value={contextValue}>
-      <DrawerPrimitive.Root
+      <DrawerRoot
         data-slot="drawer"
         modal={modal}
         snapPoints={snapPoints}
@@ -58,7 +63,7 @@ function DrawerTrigger({ ...props }: DrawerPrimitive.Trigger.Props) {
 }
 
 function DrawerPortal({ ...props }: DrawerPrimitive.Portal.Props) {
-  return <DrawerPrimitive.Portal data-slot="drawer-portal" {...props} />
+  return <PagePortal data-slot="drawer-portal" {...props} />
 }
 
 function DrawerClose({ ...props }: DrawerPrimitive.Close.Props) {
@@ -117,7 +122,7 @@ function DrawerContent({
         data-modal={modal}
         className="pointer-events-none fixed inset-0 z-50 select-none data-[modal=true]:pointer-events-auto"
       >
-        <DrawerPrimitive.Popup
+        <DrawerPopup
           data-slot="drawer-popup"
           data-swipe-axis={swipeAxis}
           data-snap-points={hasSnapPoints ? "" : undefined}
@@ -163,7 +168,7 @@ function DrawerContent({
           >
             {children}
           </DrawerPrimitive.Content>
-        </DrawerPrimitive.Popup>
+        </DrawerPopup>
       </DrawerPrimitive.Viewport>
     </DrawerPortal>
   )

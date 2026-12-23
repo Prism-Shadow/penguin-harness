@@ -4,8 +4,12 @@ import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
 import { useRender } from "@base-ui/react/use-render"
+import { closesWithPage, portalOfPage, useCloseWithPage } from "../lib/page-overlays"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
+
+const TooltipRoot = closesWithPage(TooltipPrimitive.Root)
+const PagePortal = portalOfPage(TooltipPrimitive.Portal)
 
 type TooltipContentProps = TooltipPrimitive.Popup.Props &
   Pick<
@@ -512,7 +516,7 @@ function Tooltip({ onOpenChange, ...props }: TooltipPrimitive.Root.Props) {
 
   return (
     <DelegatedTooltipContext.Provider value={null}>
-      <TooltipPrimitive.Root
+      <TooltipRoot
         data-slot="tooltip"
         onOpenChange={(open, details) => {
           if (open && details.reason === "trigger-focus" && isReturnedFocus(details.event)) {
@@ -710,6 +714,10 @@ function ActiveDelegatedTooltipContent({
     [manager, record]
   )
   const composedRef = useComposedRefs(setPopupRef, contentRef as React.Ref<HTMLDivElement> | undefined)
+  useCloseWithPage(
+    () => shownOpen,
+    () => manager.dismiss(record)
+  )
 
   return (
     <TooltipPrimitive.Root
@@ -751,7 +759,7 @@ function tooltipPortal(
   over?: Partial<TooltipPrimitive.Popup.Props> & { "data-instant"?: string }
 ) {
   return (
-    <TooltipPrimitive.Portal>
+    <PagePortal>
       <TooltipPrimitive.Positioner
         anchor={anchor ?? fallbackAnchor}
         align={align}
@@ -775,7 +783,7 @@ function tooltipPortal(
           <TooltipPrimitive.Arrow className="pk-tooltip-arrow pk-tooltip-arrow-logical z-50 bg-foreground fill-foreground data-[side=bottom]:top-1 data-[side=left]:top-1/2! data-[side=left]:-right-1 data-[side=left]:-translate-y-1/2 data-[side=right]:top-1/2! data-[side=right]:-left-1 data-[side=right]:-translate-y-1/2 data-[side=top]:-bottom-2.5" />
         </TooltipPrimitive.Popup>
       </TooltipPrimitive.Positioner>
-    </TooltipPrimitive.Portal>
+    </PagePortal>
   )
 }
 

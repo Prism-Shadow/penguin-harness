@@ -4,6 +4,7 @@ import * as React from "react"
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import { hasChildElement } from "../lib/dom-flag"
 import { initialFocusInPopover } from "../lib/focus"
+import { closesWithPage, portalOfPage } from "../lib/page-overlays"
 import { useHeightTween } from "../lib/presence"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -109,6 +110,9 @@ function usePopupPlacement(
 const NOOP_SUBSCRIBE = () => () => {}
 const EMPTY_ID = () => undefined
 
+const PopoverRoot = closesWithPage(PopoverPrimitive.Root)
+const PagePortal = portalOfPage(PopoverPrimitive.Portal)
+
 function Popover({ ...props }: PopoverPrimitive.Root.Props) {
   const storeRef = React.useRef<PopoverNamingStore | null>(null)
   if (!storeRef.current) {
@@ -138,7 +142,7 @@ function Popover({ ...props }: PopoverPrimitive.Root.Props) {
   }
   return (
     <PopoverNaming.Provider value={storeRef.current}>
-      <PopoverPrimitive.Root data-slot="popover" {...props} />
+      <PopoverRoot data-slot="popover" {...props} />
     </PopoverNaming.Provider>
   )
 }
@@ -195,7 +199,7 @@ function PopoverContent({
   const fallbackName = fallbackId !== undefined ? { "aria-labelledby": fallbackId } : null
   const position = usePopupPlacement({ align, alignOffset, side }, collisionPadding)
   return (
-    <PopoverPrimitive.Portal>
+    <PagePortal>
       <PopoverPrimitive.Positioner
         {...position.placement}
         sideOffset={sideOffset}
@@ -219,7 +223,7 @@ function PopoverContent({
           <PopupAnchorReset>{children}</PopupAnchorReset>
         </PopoverPrimitive.Popup>
       </PopoverPrimitive.Positioner>
-    </PopoverPrimitive.Portal>
+    </PagePortal>
   )
 }
 

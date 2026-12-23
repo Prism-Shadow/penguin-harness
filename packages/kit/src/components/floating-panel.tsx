@@ -3,6 +3,7 @@
 import { XIcon } from "lucide-react"
 import * as React from "react"
 import { Dialog as FloatingPanelPrimitive } from "@base-ui/react/dialog"
+import { popupOfPage, portalOfPage, staysWithPage } from "../lib/page-overlays"
 import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -10,6 +11,10 @@ import { useKitStrings } from "./kit-provider"
 
 import { Button } from "./button"
 import { part } from "../lib/part"
+
+const PanelRoot = staysWithPage(FloatingPanelPrimitive.Root)
+const PanelPopup = popupOfPage(FloatingPanelPrimitive.Popup)
+const PagePortal = portalOfPage(FloatingPanelPrimitive.Portal)
 
 /**
  * A panel that floats in a corner of the viewport beside the page rather than over it: a side
@@ -22,7 +27,7 @@ function FloatingPanel({
   ...props
 }: FloatingPanelPrimitive.Root.Props) {
   return (
-    <FloatingPanelPrimitive.Root
+    <PanelRoot
       data-slot="floating-panel"
       modal={modal}
       disablePointerDismissal={disablePointerDismissal}
@@ -67,8 +72,8 @@ function FloatingPanelContent({
   const popupRef = React.useRef<HTMLDivElement>(null)
   const composedRef = useComposedRefs(popupRef, ref)
   return (
-    <FloatingPanelPrimitive.Portal data-slot="floating-panel-portal" container={container}>
-      <FloatingPanelPrimitive.Popup
+    <PagePortal data-slot="floating-panel-portal" container={container}>
+      <PanelPopup
         ref={composedRef}
         data-slot="floating-panel-content"
         data-placement={placement}
@@ -96,8 +101,8 @@ function FloatingPanelContent({
           </FloatingPanelPrimitive.Close>
         )}
         {resizable && <FloatingPanelResizeGrip popupRef={popupRef} placement={placement} />}
-      </FloatingPanelPrimitive.Popup>
-    </FloatingPanelPrimitive.Portal>
+      </PanelPopup>
+    </PagePortal>
   )
 }
 

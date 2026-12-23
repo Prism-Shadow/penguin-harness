@@ -6,6 +6,7 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { useBlockScroll } from "../lib/block-scroll"
 import { hasChildElement, incrementFlag, useAncestorFlag, useModalStack } from "../lib/dom-flag"
 import { initialFocusOutsideFooter } from "../lib/focus"
+import { popupOfPage, portalOfPage, staysWithPage } from "../lib/page-overlays"
 import { syncScrollFade } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -14,9 +15,13 @@ import { useKitStrings } from "./kit-provider"
 import { Button } from "./button"
 import { useOpenAfterMount } from "../lib/presence"
 
+const DialogRoot = staysWithPage(DialogPrimitive.Root)
+const DialogPopup = popupOfPage(DialogPrimitive.Popup)
+const PagePortal = portalOfPage(DialogPrimitive.Portal)
+
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   const open = useOpenAfterMount(props.open)
-  return <DialogPrimitive.Root data-slot="dialog" {...props} open={open} />
+  return <DialogRoot data-slot="dialog" {...props} open={open} />
 }
 
 function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {
@@ -24,7 +29,7 @@ function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {
 }
 
 function DialogPortal({ ...props }: DialogPrimitive.Portal.Props) {
-  return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />
+  return <PagePortal data-slot="dialog-portal" {...props} />
 }
 
 function DialogClose({ ...props }: DialogPrimitive.Close.Props) {
@@ -72,7 +77,7 @@ function DialogContent(
         ref={overlayRef}
         data-command-dialog={isCommand ? ((props as { "data-variant"?: string })["data-variant"] ?? "") : undefined}
       />
-      <DialogPrimitive.Popup
+      <DialogPopup
         ref={composedRef}
         tabIndex={showCloseButton ? -1 : undefined}
         data-slot="dialog-content"
@@ -104,7 +109,7 @@ function DialogContent(
             <span className="sr-only">{t.close}</span>
           </DialogPrimitive.Close>
         )}
-      </DialogPrimitive.Popup>
+      </DialogPopup>
     </DialogPortal>
   )
 }

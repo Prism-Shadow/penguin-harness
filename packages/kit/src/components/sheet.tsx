@@ -5,6 +5,7 @@ import * as React from "react"
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog"
 import { hasChildElement, useAncestorFlag, useModalStack } from "../lib/dom-flag"
 import { initialFocusOutsideFooter } from "../lib/focus"
+import { popupOfPage, portalOfPage, staysWithPage } from "../lib/page-overlays"
 import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -13,9 +14,13 @@ import { useKitStrings } from "./kit-provider"
 import { Button } from "./button"
 import { useOpenAfterMount } from "../lib/presence"
 
+const SheetRoot = staysWithPage(SheetPrimitive.Root)
+const SheetPopup = popupOfPage(SheetPrimitive.Popup)
+const PagePortal = portalOfPage(SheetPrimitive.Portal)
+
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
   const open = useOpenAfterMount(props.open)
-  return <SheetPrimitive.Root data-slot="sheet" {...props} open={open} />
+  return <SheetRoot data-slot="sheet" {...props} open={open} />
 }
 
 function SheetTrigger({ ...props }: SheetPrimitive.Trigger.Props) {
@@ -27,7 +32,7 @@ function SheetClose({ ...props }: SheetPrimitive.Close.Props) {
 }
 
 function SheetPortal({ ...props }: SheetPrimitive.Portal.Props) {
-  return <SheetPrimitive.Portal data-slot="sheet-portal" {...props} />
+  return <PagePortal data-slot="sheet-portal" {...props} />
 }
 
 function SheetOverlay({ className, ...props }: SheetPrimitive.Backdrop.Props) {
@@ -59,7 +64,7 @@ function SheetContent(
   return (
     <SheetPortal>
       <SheetOverlay ref={overlayRef} />
-      <SheetPrimitive.Popup
+      <SheetPopup
         ref={composedRef}
         tabIndex={showCloseButton ? -1 : undefined}
         data-slot="sheet-content"
@@ -89,7 +94,7 @@ function SheetContent(
             <span className="sr-only">{t.close}</span>
           </SheetPrimitive.Close>
         )}
-      </SheetPrimitive.Popup>
+      </SheetPopup>
     </SheetPortal>
   )
 }

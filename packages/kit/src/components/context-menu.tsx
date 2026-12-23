@@ -7,6 +7,7 @@ import { cn } from "../lib/utils"
 import { holdFocus, useMenuFocus } from "../lib/menu-focus"
 import { MenuHotkey, hotkeyProps, runMenuHotkey } from "../lib/menu-hotkey"
 import { selectToClick, type MenuSelectHandler } from "../lib/menu-select"
+import { closesWithPage, portalOfPage } from "../lib/page-overlays"
 import { POPUP_COLLISION_PADDING } from "./popover"
 
 /**
@@ -20,13 +21,16 @@ let pressedAt = -CLICK_MS
 let asked: Event | null = null
 let byKey = false
 
+const MenuRoot = closesWithPage(ContextMenuPrimitive.Root)
+const PagePortal = portalOfPage(ContextMenuPrimitive.Portal)
+
 function ContextMenu({ ...props }: ContextMenuPrimitive.Root.Props) {
-  return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />
+  return <MenuRoot data-slot="context-menu" {...props} />
 }
 
 function ContextMenuPortal({ ...props }: ContextMenuPrimitive.Portal.Props) {
   return (
-    <ContextMenuPrimitive.Portal data-slot="context-menu-portal" {...props} />
+    <PagePortal data-slot="context-menu-portal" {...props} />
   )
 }
 
@@ -112,7 +116,7 @@ function ContextMenuContent({
   >) {
   const focus = useMenuFocus(false, () => byKey)
   return (
-    <ContextMenuPrimitive.Portal>
+    <PagePortal>
       <ContextMenuPrimitive.Positioner
         className="isolate z-50 outline-none"
         align={align}
@@ -132,7 +136,7 @@ function ContextMenuContent({
           {...props}
         />
       </ContextMenuPrimitive.Positioner>
-    </ContextMenuPrimitive.Portal>
+    </PagePortal>
   )
 }
 
