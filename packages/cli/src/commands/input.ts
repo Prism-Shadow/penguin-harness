@@ -226,9 +226,10 @@ export function registerInputCommand(session: Command, t: Messages): void {
           t,
           ...(renderer ? { renderer } : {}),
           ...(asker ? { asker } : {}),
-          approvalPrompt: async (toolCall, rule) => {
-            if (asks) return promptApproval(asking);
+          approvalPrompt: async (toolCall, { rule, ...asked }) => {
+            if (asks) return promptApproval({ ...asking, ...asked });
             const tool = toolCall.payload.name;
+            asked.show();
             return steered
               ? unasked.leave(t.input.approvalLeft(tool, answerCommand(client, sessionId)))
               : unasked.stop(

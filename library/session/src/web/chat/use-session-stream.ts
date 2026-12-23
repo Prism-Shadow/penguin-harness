@@ -133,7 +133,7 @@ export interface SessionStreamState {
   /** The answer marked by `markLocalDecision` did not count: another came first, or it never arrived. */
   forgetLocalDecision: (origin: readonly string[], toolCallId: string) => void;
   /** Removed from the pending table immediately after this client submits a decision (optimistic update; keyed by approvalKey). */
-  resolveApproval: (key: string, answered: PendingApproval | undefined) => void;
+  resolveApproval: (key: string, id: string | undefined) => void;
   /** History load failure message (paired with retry to show a retry entry point). */
   error: string | null;
   /** What the failed load threw, for judging whether it is a defect worth a report; null with no failure. */
@@ -495,6 +495,12 @@ export function registerAppViewport(): () => void {
       });
     }
   };
+}
+
+/** Whether a visit of the Session would find it in memory rather than read its history again. */
+export function isConversationKept(sessionId: string): boolean {
+  for (const entry of parkedControllers.values()) if (entry.sessionId === sessionId) return true;
+  return false;
 }
 
 /** Inspection helper for unit tests verifying parked-controller caps and live stream closure. */
@@ -1152,8 +1158,8 @@ export function useSessionStream(
     controllerRef.current?.forgetLocalDecision(origin, toolCallId);
   }, []);
 
-  const resolveApproval = useCallback((key: string, answered: PendingApproval | undefined) => {
-    controllerRef.current?.resolveApproval(key, answered);
+  const resolveApproval = useCallback((key: string, id: string | undefined) => {
+    controllerRef.current?.resolveApproval(key, id);
   }, []);
 
   const retry = useCallback(() => {

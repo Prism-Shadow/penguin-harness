@@ -154,7 +154,9 @@ describe("the catalogue layout", () => {
     await unmountAll();
     await open("/plugins");
     await waitFor(() => cards().length === 2, 40);
-    expect(document.querySelector('[data-slot="entity-card"][data-plugin="charts"]')).not.toBeNull();
+    expect(
+      document.querySelector('[data-slot="entity-card"][data-plugin="charts"]'),
+    ).not.toBeNull();
     await click(layoutButton(en.plugins.listLayout));
     await unmountAll();
     await open("/plugins");
@@ -203,7 +205,9 @@ describe("the catalogue layout", () => {
     await mountAgentApp(h(PluginsPage), { route: "/plugins", at: "/plugins" });
     await waitFor(() => cards().length === 2, 40);
     expect(layoutButton(en.plugins.cardsLayout).getAttribute("aria-checked")).toBe("true");
-    expect(document.querySelector('[data-slot="entity-card"][data-plugin="charts"]')).not.toBeNull();
+    expect(
+      document.querySelector('[data-slot="entity-card"][data-plugin="charts"]'),
+    ).not.toBeNull();
   });
 });
 
@@ -266,13 +270,15 @@ describe("the header's More menu", () => {
       }),
     );
     const item = (words: string) =>
-      [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find(
+      [...document.querySelectorAll<HTMLElement>(".pk-page-header-menu button")].find(
         (row) => row.textContent?.trim() === words,
       )!;
-    await click(button(en.plugins.moreActions));
+    await click(button("More actions"));
     await click(item(en.plugins.installModel.batch.selectMode));
     expect(onToggle).toHaveBeenCalledOnce();
-    await click(button(en.plugins.moreActions));
+    // The switch's effect is on the page under the menu: the menu gets out of its way.
+    expect(button("More actions").getAttribute("aria-expanded")).toBe("false");
+    await click(button("More actions"));
     await click(item(en.plugins.openSettings));
     expect(onOpenSettings).toHaveBeenCalledOnce();
   });

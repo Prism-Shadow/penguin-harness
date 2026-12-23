@@ -48,6 +48,7 @@ import {
   backgroundSourceMark,
   sessionActivityLabel,
   sessionWorkLabel,
+  useLastingMark,
 } from "@prismshadow/penguin-web/internal";
 import type { RowActionItem, SessionActivity } from "@prismshadow/penguin-web/internal";
 
@@ -55,7 +56,7 @@ import type { SessionInfo } from "@prismshadow/penguin-server/api";
 
 import { CrossFade } from "./list-motion";
 import { ICON_BOX } from "./list-parts";
-import { rowGlyph, type RowGlyph } from "./row-glyph";
+import { glyphUrgency, rowGlyph, type RowGlyph } from "./row-glyph";
 
 /** What a mark says, for its tooltip and a screen reader. */
 export function glyphLabel(glyph: RowGlyph): string {
@@ -116,7 +117,8 @@ function TrailingGlyph({ glyph }: { glyph: RowGlyph | null }) {
     >
       <CrossFade
         inline
-        swapKey={glyph === null ? "" : `${glyph.kind}:${label}`}
+        // The drawing, not its words: a count that changes redraws nothing.
+        swapKey={glyph?.kind ?? ""}
         className="size-4 shrink-0"
         layerClassName="flex items-center justify-center"
       >
@@ -227,15 +229,18 @@ export const SidebarSessionRow = memo(function SidebarSessionRow({
     [pinned, rows.sessionEntries, s, acts],
   );
   const title = s.title ?? S.chat.defaultSessionTitle;
-  const glyph = rowGlyph({
-    approvals: s.pendingApprovalCount,
-    activity,
-    scheduled: contributedMarks.scheduled,
-    relay: contributedMarks.relay,
-    background,
-    pinned,
-    source: backgroundSourceMark(s),
-  });
+  const glyph = useLastingMark(
+    rowGlyph({
+      approvals: s.pendingApprovalCount,
+      activity,
+      scheduled: contributedMarks.scheduled,
+      relay: contributedMarks.relay,
+      background,
+      pinned,
+      source: backgroundSourceMark(s),
+    }),
+    glyphUrgency,
+  );
   // The visible title first, then what the eye gets elsewhere: the Agent, and the mark's words.
   const name = [title, agentHint, glyph === null ? undefined : glyphLabel(glyph)]
     .filter(Boolean)

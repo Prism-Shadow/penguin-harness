@@ -72,6 +72,13 @@ export * from "./lib/model-onboarding";
 export * from "./lib/model-tags";
 export * from "./lib/nav-icons";
 export { ControlIcon, DestinationIcon } from "./web-app/sidebar/nav-icon";
+export {
+  OpenOnly,
+  SIDEBAR_ROW,
+  RowFill,
+  RowIcon,
+  useSidebarFolded,
+} from "./web-app/sidebar/fold-row";
 export * from "./lib/plugin-modules";
 export * from "./lib/project-change-events";
 export * from "./lib/project-scope";
@@ -108,6 +115,7 @@ export * from "./lib/workbench-tabs";
 export * from "./state/auth";
 export * from "./state/locale";
 export * from "./state/machines";
+export { useReadAgainOnReturn } from "./state/machines-return";
 export * from "./state/project";
 export * from "./state/theme";
 export * from "./state/use-tool-bindings";
@@ -151,6 +159,7 @@ export type {
 } from "./lib/amsp/memory-changes";
 export {
   FIRST_PAINT_BYTES,
+  FIRST_READ,
   TAIL_UNITS,
   createStreamController,
 } from "./lib/amsp/stream-controller";
@@ -231,11 +240,13 @@ export {
   forgetDraftUploads,
   hasDraftUploads,
   parkDraftUploads,
+  passOnDraftUploads,
 } from "./lib/draft-uploads";
 export type { DraftUploads } from "./lib/draft-uploads";
 export {
   AttachmentTray,
   forgetKeptFiles,
+  forgetSentFiles,
   keepFiles,
   sessionFilesDraft,
 } from "./lib/attachment-tray";
@@ -319,6 +330,8 @@ export {
   presetsOf,
   readOnlyApprovalGuidance,
   sandboxSwitchOff,
+  shownPermission,
+  withPick,
 } from "./lib/permission-level";
 export type {
   PermissionLevel,
@@ -342,6 +355,8 @@ export {
 } from "./lib/selection-menu";
 export * from "./lib/server-context";
 export * from "./lib/session-activity";
+export * from "./lib/lasting-mark";
+export * from "./lib/lasting-wait";
 export * from "./lib/session-app-dock";
 export * from "./lib/session-grouping";
 export * from "./lib/session-machines";

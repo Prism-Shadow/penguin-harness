@@ -545,8 +545,8 @@ function WaitingApproval({
   onDecide,
   children,
 }: {
-  /** The question itself: the same call asked again is another one. */
-  asked: PendingApproval;
+  /** The question itself, by its id where it has one: the same call asked again is another one. */
+  asked: string | PendingApproval;
   onDecide: (decision: "allow" | "deny") => Promise<void>;
   children: ReactNode;
 }) {
@@ -775,8 +775,8 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
           {pending && (
             // What is approved is what the approval itself carries: the whole call.
             <WaitingApproval
-              asked={pending}
-              onDecide={(d) => ctx.onApprove(item.toolCallId, d, ctx.origin)}
+              asked={pending.id ?? pending}
+              onDecide={(d) => ctx.onApprove(item.toolCallId, d, ctx.origin, pending.id)}
             >
               <ConfirmationTitle>{shownName}</ConfirmationTitle>
               <ApprovalRequest

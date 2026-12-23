@@ -97,7 +97,9 @@ The main column paints over the sidebar beside it, so a sheet's shadow falls on 
 
 ### Without a title bar
 
-A desktop window can leave out the `TitleBar` and use the top row of its panes instead, as Codex and Linear do: the window's controls sit over the sidebar's top row, and the main column's header drags the window. Mark a box `data-window-drag` to make it drag the window; the buttons, links and fields inside it stay clickable.
+A desktop window can leave out the `TitleBar` and use the top row of its panes instead, as Codex and Linear do: the window's controls are the sidebar's first row, and the main column's header, at the same height, drags the window. Mark a box `data-window-drag` to make it drag the window; the buttons, links and fields inside it stay clickable.
+
+Keep it one row when the sidebar folds to icons: the title and the actions stay on that line beside the controls, and the main column's card begins below it. Wrap each page in [PageBar](/docs/components/page-header#in-a-top-bar) to put its `PageHeader` on that row.
 
 ### Window material
 

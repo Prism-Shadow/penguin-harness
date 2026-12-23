@@ -322,9 +322,10 @@ export function registerRunCommand(run: Command, t: Messages): void {
           t,
           ...(renderer ? { renderer } : {}),
           ...(asker ? { asker } : {}),
-          approvalPrompt: (toolCall, rule) => {
-            if (asks) return promptApproval(asking);
+          approvalPrompt: (toolCall, { rule, ...asked }) => {
+            if (asks) return promptApproval({ ...asking, ...asked });
             const tool = toolCall.payload.name;
+            asked.show();
             return unasked.stop(
               rule !== undefined
                 ? t.run.approvalRule(tool, rule)

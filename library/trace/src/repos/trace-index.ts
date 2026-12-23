@@ -44,6 +44,9 @@ export interface TraceSessionRow {
   metaRead: boolean;
 }
 
+/** What a TraceFileRow takes: a listing leaves the cached scans and marks, kilobytes each, unread. */
+const FILE_COLUMNS = "project_id, agent_id, session_id, file_index, date, size_bytes";
+
 function mapFile(r: Record<string, unknown>): TraceFileRow {
   return {
     projectId: r.project_id as string,
@@ -145,6 +148,37 @@ export class TraceIndexRepo implements TraceIndexStore {
       .run(pageStats, projectId, agentId, sessionId, fileIndex, sizeBytes);
   }
 
+  /** One shard's marks (trace-marks.ts); null = none. A changed size leaves them: they are checked when used. */
+  getMarks(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    fileIndex: number,
+  ): string | null {
+    const r = this.db
+      .prepare(
+        `SELECT marks FROM trace_files
+         WHERE project_id = ? AND agent_id = ? AND session_id = ? AND file_index = ?`,
+      )
+      .get(projectId, agentId, sessionId, fileIndex);
+    return r ? ((r.marks as string | null) ?? null) : null;
+  }
+
+  setMarks(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    fileIndex: number,
+    marks: string | null,
+  ): void {
+    this.db
+      .prepare(
+        `UPDATE trace_files SET marks = ?
+         WHERE project_id = ? AND agent_id = ? AND session_id = ? AND file_index = ?`,
+      )
+      .run(marks, projectId, agentId, sessionId, fileIndex);
+  }
+
   deleteFile(projectId: string, agentId: string, sessionId: string, fileIndex: number): void {
     this.db
       .prepare(
@@ -158,7 +192,7 @@ export class TraceIndexRepo implements TraceIndexStore {
   listFilesByAgent(projectId: string, agentId: string): TraceFileRow[] {
     const rows = this.db
       .prepare(
-        `SELECT * FROM trace_files WHERE project_id = ? AND agent_id = ?
+        `SELECT ${FILE_COLUMNS} FROM trace_files WHERE project_id = ? AND agent_id = ?
          ORDER BY session_id DESC, file_index ASC`,
       )
       .all(projectId, agentId);
@@ -169,7 +203,7 @@ export class TraceIndexRepo implements TraceIndexStore {
   listFilesBySession(projectId: string, agentId: string, sessionId: string): TraceFileRow[] {
     const rows = this.db
       .prepare(
-        `SELECT * FROM trace_files
+        `SELECT ${FILE_COLUMNS} FROM trace_files
          WHERE project_id = ? AND agent_id = ? AND session_id = ?
          ORDER BY file_index ASC`,
       )
