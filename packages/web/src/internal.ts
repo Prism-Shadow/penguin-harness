@@ -464,6 +464,7 @@ export * from "@prismshadow/penguin-library-trace/web";
 
 // Leaf bindings consumed by the moved schedules/skills/ai-create/admin web halves:
 export * from "./lib/install-scope";
+export * from "./lib/stood";
 export { ReportEnvironmentSync } from "./lib/report-environment";
 export * from "./lib/strings-en";
 export * from "./lib/unsaved/unsaved-prompt";

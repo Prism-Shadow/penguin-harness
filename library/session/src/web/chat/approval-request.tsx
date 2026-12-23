@@ -101,7 +101,7 @@ export function ApprovalRequest({
 }
 
 /** What lies over a conversation's top edge: the head of a work group that stays while it scrolls. */
-const HEAD = 56;
+export const HEAD = 56;
 
 /** The box `el` scrolls in; null for the window. */
 function scrollerOf(el: HTMLElement): HTMLElement | null {
