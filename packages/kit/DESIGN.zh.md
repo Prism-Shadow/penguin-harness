@@ -236,7 +236,7 @@ Kit 自己的 Token 就是默认主题。宿主可以在它上面加载主题包
 - **本文引用的像素尺寸都是默认 0.25rem 单位下的值。** 在主题包下，把它们读作单位的倍数。
 
 ## 长内容
-<!-- en: "Long content" sha256:736deeddb133 -->
+<!-- en: "Long content" sha256:876d23c72d2d -->
 
 每个部件都能容纳中英文、无法断行的路径和邮箱、单字母名称和超大数字，且不会撑宽页面（`/stress` 页面会检查这一点）。为此与 shadcn/ui 外观不同的地方，只改 class；部件名称、props 和默认值仍沿用 shadcn。
 
@@ -245,7 +245,7 @@ Kit 自己的 Token 就是默认主题。宿主可以在它上面加载主题包
 - 换行的按钮标签、Card、Dialog、AlertDialog 和 Sheet 的标题、每一段描述（Card、Dialog、Sheet、Drawer、Empty、Field、Item、Popover、Toast、FloatingPanel、Questionnaire 的选项，以及各 Agent 部件的描述）和 Reasoning 正文使用 `text-pretty`，因此段落不会以单个字（「状/态。」）或孤零零的短词结尾。
 - **按钮行会换行。** CardFooter 会换行（shadcn 的不会）；DialogFooter 和 AlertDialogFooter 在宽屏上换行、在窄屏上纵向堆叠（即 shadcn 的 `flex-col-reverse sm:flex-row`，再加 `sm:flex-wrap`）。换行用的是普通的 `flex-wrap`：放不下的操作移到下一行，仍靠尾部边缘。不做反向，因为 `flex-wrap-reverse` 会对调交叉轴，调用方的 `flex-col items-start` 就会变成右对齐。其他任何一行 Button 也都用 `flex-wrap`：Button 是 `shrink-0` 且 `max-w-full`，不能换行的一行会溢出其容器。在 EmptyContent 中，换行后的各个操作宽度一致。
 - **弹出项会换行。** 下拉菜单、右键菜单、菜单栏、select、combobox 和 command 的条目，在标签放不进弹出层时换行；快捷键和勾选标记保留各自的空间。条目使用 `overflow-wrap: anywhere`（`wrap-anywhere`），而不是 `break-word`：标签是一个匿名 flex 项，在 `break-word` 下它的 min-content 仍是一整段不可断开的路径（`a/b/c.tsx` 没有断行机会），会超出弹出层。在有固定最大宽度的弹出层里，更小的 min-content 并无害处，文本仍会优先在空格和连字符处断开。放得下的菜单仍按其最宽条目定宽。
-- **单行标签以省略号结尾并带 title**（原则 5，api-spec 7.2）：ItemTitle（ItemDescription 则在两行之后）、Badge、ComboboxChip、SidebarGroupLabel、SidebarMenuBadge、面包屑的各级，以及 select 触发器中的值。
+- **单行标签以省略号结尾，悬停时显示全文**（原则 5，api-spec 7.2）：ItemTitle（ItemDescription 则在两行之后）、Badge、ComboboxChip、SidebarGroupLabel、SidebarMenuBadge、面包屑的各级，以及 select 触发器中的值。这些部件自己会处理。Web App 的界面不要在元素上写 `title`：被 `truncate` 或行数限制截断的内容，悬停时会自动显示全文。
 - **徽标不会收缩**（`shrink-0`，最宽到 `max-w-full`，再往后用省略号），所以在同一行里，长徽标旁边的 `flex-1 truncate` 标签需要一个下限：`min-w-16 flex-1 truncate`，否则标签会被挤到什么都不剩。给徽标设百分比上限做不到这一点：在按内容收缩的父元素（ItemActions、按钮）里，连短徽标也会被截断。空的 Badge 仍会渲染，和 shadcn/ui 一样：状态圆点 `<Badge className="size-2 rounded-full p-0" />` 没有文本。徽标文本可能缺失的地方，只在有文本时才渲染 Badge。如果 kit 再次隐藏空徽标，`test/badge.test.tsx` 会失败。
 - **角落操作有自己的空间。** AlertAction 在 alert 标题旁占一列，最多占 alert 的一半，而不是像 shadcn 那样绝对定位在角落；当 alert 窄于 28rem 时，它移到描述下方单独一行，但末尾的图标按钮（关闭按钮）留在角落。CardAction 最多占卡片头部的一半；对话框或 Sheet 的头部会为关闭按钮留出位置。
 - **对话框内容是 flex 列。** DialogContent 和 AlertDialogContent 是带 `gap-4` 的 `flex flex-col`，而 shadcn 的是 grid：滚动提示的负外边距（`scroll-hint-b`）需要 flex 容器。子元素仍会拉伸到满宽，默认布局看起来一样；不能沿用的是写在 content 本身上的 grid class（`grid-cols-2`，子元素上的 `col-span-2`），所以网格布局要把子元素包在 `<div className="grid grid-cols-2 gap-4">` 里。
@@ -254,7 +254,7 @@ Kit 自己的 Token 就是默认主题。宿主可以在它上面加载主题包
 - **导航保持单行。** 水平 TabsList 横向滚动且不显示滚动条，并在可滚动方向的边缘渐隐。只靠渐隐容易被忽略，没有横向滚轮的鼠标也滚动不了列表：页面的标签页可能放不下时，用 `overflow="menu"` 在列表后面加一个按钮，点开的菜单列出全部标签页，并勾选当前的那个。Breadcrumb 保持单行：空间足够时每一级保持完整宽度，最长的几级先缩短（shadcn 的列表会换行，导致分隔符孤零零地留在行尾）。
 - **放得下的标签没有工具提示。** 省略号对应的 title 只在文本确实被截断时出现，调用方自己的 `title` 始终优先。
 - **计数保持紧凑。** SidebarMenuBadge 最多容纳三个字符；传入 `99+` 或 `1.2k`。PaginationLink 和 AvatarGroupCount 会随长数字变宽。
-- **表格保持单行单元格**（shadcn），并在容器内横向滚动。自由文本列通过 `whitespace-normal` 加最小宽度来启用换行；标识符列使用 `max-w-* truncate` 并带 `title`。行的分隔线画在单元格内部（1px 的内阴影），所以悬停或选中的填充不会把发丝线打断；表头单元格里的控件（排序按钮）使用表头自己的字体样式。表头单元格垂直居中，Table 和 Markdown 表格都是如此；某个单元格换行时，这一行变高，相邻的单元格相对它居中。
+- **表格保持单行单元格**（shadcn），并在容器内横向滚动。自由文本列通过 `whitespace-normal` 加最小宽度来启用换行；标识符列使用 `max-w-* truncate`。行的分隔线画在单元格内部（1px 的内阴影），所以悬停或选中的填充不会把发丝线打断；表头单元格里的控件（排序按钮）使用表头自己的字体样式。表头单元格垂直居中，Table 和 Markdown 表格都是如此；某个单元格换行时，这一行变高，相邻的单元格相对它居中。
 - 带 ItemSeparator 的 ItemGroup 是一个带分隔线的列表：没有间距，分隔线也没有外边距，由行的内边距把各行隔开。
 - 换行后的 ItemActions 仍靠尾端。EntityCard 底栏里的 MetaLine 可以换行；其他地方它保持一行。
 - 限高的代码区（工具的结果、trace 行的输出）是完整的 12 行，下面还有内容时，最后一行又四分之三行渐隐。请人审批的内容不渐隐：每一行都是足墨，下面一行写明还有多少行，并可以全部展开。Dock 的标签栏会把选中的标签滚动到可见位置，并在还能滚动的那一侧渐隐，与 TabsList 一样。SidebarContent 没有滚动条，在还能滚动的每一侧渐隐；带吸顶标题的列表顶部不渐隐，吸住的标题不会变暗。
