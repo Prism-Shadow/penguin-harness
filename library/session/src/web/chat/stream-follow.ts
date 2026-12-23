@@ -197,10 +197,7 @@ export interface ScrollContainer {
 export function stickToBottom(el: ScrollContainer, follow: StreamFollow): void {
   const scrollHeight = el.scrollHeight;
   const clientHeight = el.clientHeight;
-  const target = Math.max(0, scrollHeight - clientHeight);
-  if (Math.abs(el.scrollTop - target) > 0.5) {
-    el.scrollTop = scrollHeight; // The browser clamps to the real bottom; read back the clamped value below.
-  }
+  el.scrollTop = scrollHeight; // The browser clamps to the real bottom; read back the clamped value below.
   follow.scrolled({
     scrollTop: el.scrollTop,
     scrollHeight,
@@ -210,13 +207,15 @@ export function stickToBottom(el: ScrollContainer, follow: StreamFollow): void {
 }
 
 /**
- * Fills a transcript's height up to a whole pixel, above its text. The rows' heights have fractions
- * and the browser scrolls whole pixels, so the end would stand up to a pixel elsewhere each time
+ * Fills a transcript's height up to a whole pixel of the screen, above its text. The rows' heights
+ * have fractions and the browser scrolls whole pixels, so the end would stand up to one elsewhere each time
  * rows above it come in. Not for a reply being written: its end moves anyway, and each step would
  * lay the whole transcript out once more.
  */
 export function fillUpToPixel(content: HTMLElement, height: number): void {
-  const margin = `${Math.round((Math.ceil(height) - height) * 64) / 64}px`;
+  // A height that is whole already may come with a rounding error.
+  const whole = Math.ceil(height * devicePixelRatio - 0.004) / devicePixelRatio;
+  const margin = `${+(whole - height).toFixed(4)}px`;
   if (content.style.marginTop !== margin) content.style.marginTop = margin;
 }
 
@@ -231,11 +230,8 @@ export function followToBottom(el: ScrollContainer, follow: StreamFollow): void 
   const m = metricsOf(el);
   follow.observed(m);
   if (!follow.snaps) return;
-  const target = Math.max(0, m.scrollHeight - m.clientHeight);
-  if (Math.abs(m.scrollTop - target) <= 0.5) {
-    follow.scrolled(m);
-    return;
-  }
+  // Asked for each time: the two heights are rounded and the end is not, so they can't tell a view at
+  // its end from one that is a device pixel short of it.
   el.scrollTop = m.scrollHeight;
   follow.scrolled({ ...m, scrollTop: el.scrollTop });
 }
