@@ -249,6 +249,46 @@ test("no row stays over a pinned head, also while the page is busy", async ({ pa
   expect(back.rest.rows, "without the cut, at rest").toBe(true);
 });
 
+/** The pictures of a scroll that the page sleeps through, then the one after it has woken up. */
+async function filmStuck(page, list, box, from, to) {
+  await list.evaluate((el, top) => {
+    el.scrollTop = top;
+  }, from);
+  await page.waitForTimeout(500);
+  // From the first step of the scroll on, for longer than the scroll takes.
+  await list.evaluate((el) => {
+    window.__stuck = null;
+    const stick = () => {
+      const start = Date.now();
+      while (Date.now() - start < 2500);
+      window.__stuck = [start, Date.now()];
+    };
+    el.addEventListener("scroll", stick, { once: true });
+  });
+  const cdp = await page.context().newCDPSession(page);
+  const frames = [];
+  cdp.on("Page.screencastFrame", ({ data, sessionId, metadata }) => {
+    frames.push([data, metadata.timestamp * 1000]);
+    cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+  });
+  await cdp.send("Page.startScreencast", { format: "png", everyNthFrame: 1 });
+  await cdp.send("Input.synthesizeScrollGesture", {
+    x: Math.round(box.x + box.width / 2),
+    y: Math.round(box.y + box.height / 2),
+    yDistance: from - to,
+    speed: 800,
+    gestureSourceType: "mouse",
+  });
+  await page.waitForFunction(() => window.__stuck !== null);
+  const [start, end] = await page.evaluate(() => window.__stuck);
+  // What the free page changes about the last picture comes as one more: both have one scale.
+  await page.waitForTimeout(600);
+  await cdp.send("Page.stopScreencast");
+  await cdp.detach();
+  const during = frames.filter(([, at]) => at > start && at < end);
+  return during.length === 0 ? [] : [...during, frames.at(-1)].map(([data]) => data);
+}
+
 test.describe("while the page is stuck", () => {
   // At one pixel to a point, Linux leaves a list without a fill to the page to scroll, for its text.
   test.use({ deviceScaleFactor: 2 });
@@ -262,42 +302,12 @@ test.describe("while the page is stuck", () => {
       [room, 110],
       [0, 380],
     ]) {
-      await list.evaluate((el, top) => {
-        el.scrollTop = top;
-      }, from);
-      await page.waitForTimeout(500);
-      // From the first step of the scroll on, for longer than the scroll takes.
-      await list.evaluate((el) => {
-        window.__stuck = null;
-        const stick = () => {
-          const start = Date.now();
-          while (Date.now() - start < 2500);
-          window.__stuck = [start, Date.now()];
-        };
-        el.addEventListener("scroll", stick, { once: true });
-      });
-      const cdp = await page.context().newCDPSession(page);
-      const frames = [];
-      cdp.on("Page.screencastFrame", ({ data, sessionId, metadata }) => {
-        frames.push([data, metadata.timestamp * 1000]);
-        cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
-      });
-      await cdp.send("Page.startScreencast", { format: "png", everyNthFrame: 1 });
-      await cdp.send("Input.synthesizeScrollGesture", {
-        x: Math.round(box.x + box.width / 2),
-        y: Math.round(box.y + box.height / 2),
-        yDistance: from - to,
-        speed: 800,
-        gestureSourceType: "mouse",
-      });
-      const [start, end] = await page.evaluate(() => window.__stuck);
-      // What the free page changes about the last picture comes as one more: both have one scale.
-      await page.waitForTimeout(600);
-      await cdp.send("Page.stopScreencast");
-      await cdp.detach();
-      const during = frames.filter(([, at]) => at > start && at < end);
       const where = `from ${from} to ${to}`;
-      expect(during.length, `${where}, frames while the page was stuck`).toBeGreaterThan(3);
+      // On a slow machine a scroll can be over before the page hears of it: then there was nothing to see.
+      let film = [];
+      for (let attempt = 0; attempt < 4 && film.length < 5; attempt++)
+        film = await filmStuck(page, list, box, from, to);
+      expect(film.length, `${where}, frames while the page was stuck`).toBeGreaterThan(4);
       const [stuck, settled] = await page.evaluate(
         async ({ pictures, box }) => {
           const inks = [];
@@ -324,7 +334,7 @@ test.describe("while the page is stuck", () => {
           }
           return inks;
         },
-        { pictures: [during.at(-1)[0], frames.at(-1)[0]], box },
+        { pictures: film.slice(-2), box },
       );
       expect(settled.folders * settled.rows, `${where}, at rest`).toBeGreaterThan(0);
       // A glyph is smoothed otherwise at half a pixel; a row or a name that is missing is far more.
