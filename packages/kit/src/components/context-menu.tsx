@@ -108,13 +108,14 @@ function ContextMenuContent({
   side = "right",
   sideOffset = 0,
   collisionPadding,
+  finalFocus,
   ...props
 }: ContextMenuPrimitive.Popup.Props &
   Pick<
     ContextMenuPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset" | "collisionPadding"
   >) {
-  const focus = useMenuFocus(false, () => byKey)
+  const focus = useMenuFocus(false, () => byKey, finalFocus)
   return (
     <PagePortal>
       <ContextMenuPrimitive.Positioner

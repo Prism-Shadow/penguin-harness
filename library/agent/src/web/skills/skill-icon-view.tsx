@@ -1,16 +1,13 @@
 /**
- * Skill, hook package and plugin icons. An icon belongs to a plugin: the library card and the
- * detail Modal show the plugin's own icon, and an installed skill or hook package shows the icon
- * of the plugin it came from (written into its directory at install time). Where a subject has
- * no icon — a user-authored or zip-imported skill without one, an install older than the icon
- * copy, a custom plugin without an icon file — or its image does not load, the mark falls back
- * to one uniform glyph for its kind: the book for a skill, the hook for a hook package, the
- * puzzle piece for a plugin. The caller names the kind through `fallback`; never a letter or a
- * per-name mark.
+ * A Skill's and a hook package's line glyph (a plugin itself is drawn by web's `PluginIcon`). An
+ * installed skill or hook package shows the line icon of the plugin it came from (written into
+ * its directory at install time). Where a subject has no icon — a user-authored or zip-imported
+ * skill without one, an install older than the icon copy — or its image does not load, the mark
+ * falls back to one uniform glyph for its kind: the book for a skill, the hook for a hook package.
+ * The caller names the kind through `fallback`; never a letter or a per-name mark.
  *
  * `SkillIcon` is the bare mark (inline beside a name: the composer's chips and pick list);
- * `SkillTile` is the muted square the rows and cards lead with; a plugin's full-colour icon
- * (`colorIcon`), when it has one, fills that square instead. A DTO icon is an image the
+ * `SkillTile` is the muted square the rows and cards lead with. A DTO icon is an image the
  * server serves by URL, drawn by `IconImage` below: a monochrome SVG as a mask in the
  * text colour (so line icons follow the ink, as they always have), anything else as itself.
  * Nothing of the icon ever enters the page as markup.
@@ -132,25 +129,22 @@ export function SkillIcon({
  */
 export function SkillTile({
   icon,
-  colorIcon,
   name: _name,
   fallback,
   size = 36,
   glyph = 20,
 }: {
   icon?: IconRef;
-  /** A plugin's full-colour icon: drawn filling the tile before `icon`, the tile again if it fails to load. */
-  colorIcon?: IconRef | undefined;
   /** The subject's name (kept for callers). */
   name: string;
-  /** Drawn without an icon: the book for a skill, the hook for a hook package, the puzzle piece for a plugin. */
+  /** Drawn without an icon: the book for a skill, the hook for a hook package. */
   fallback?: SkillFallback;
   /** Box edge in px. */
   size?: number;
   /** Icon edge in px. */
   glyph?: number;
 }) {
-  const tile = (
+  return (
     <span
       aria-hidden
       style={{ width: size, height: size }}
@@ -158,9 +152,5 @@ export function SkillTile({
     >
       <SkillIcon icon={icon} fallback={fallback} size={glyph} />
     </span>
-  );
-  if (colorIcon === undefined || colorIcon.tint) return tile;
-  return (
-    <IconImage icon={colorIcon} size={size} fallback={tile} className="rounded-lg object-cover" />
   );
 }

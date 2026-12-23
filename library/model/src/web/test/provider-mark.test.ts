@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { siAnthropic, siNvidia, siQwen } from "simple-icons";
-import { ModelMark, ProviderMark, brandColor } from "../brand-mark";
+import { ModelMark, ProviderMark, brandColor, modelMarkData } from "../brand-mark";
 
 function logo(id: string, label: string) {
   return renderToStaticMarkup(createElement(ProviderMark, { id, label, className: "size-4" }));
@@ -37,6 +37,21 @@ describe("the provider mark shared by chat and the model picker", () => {
     expect(model("openrouter", "GPT-6.3 Astra")).toContain('data-provider="OpenAI"');
     // No maker known: whose key it runs on.
     expect(model("openrouter", "Space Bunny")).toContain('data-provider="openrouter"');
+  });
+
+  it("tells a workbench's page the same mark as data", () => {
+    const drawnAs = (provider: string, name: string, modelId = name) =>
+      renderToStaticMarkup(createElement(ModelMark, { provider, modelId, name }));
+    for (const name of ["qwen3-max", "Claude Opus 5.5", "Space Bunny"]) {
+      const mark = modelMarkData("openrouter", name, name)!;
+      expect(drawnAs("openrouter", name)).toContain(`d="${mark.path}"`);
+      expect(drawnAs("openrouter", name)).toContain(`fill:${mark.color ?? "currentColor"}`);
+    }
+    // A user's own group: the maker's mark by the model's name, not the group's box.
+    expect(modelMarkData("custom", "qwen3-max", "qwen3-max")?.path).toBe(siQwen.path);
+    // The box where the maker has no mark; nothing where the page draws the provider itself.
+    expect(modelMarkData("openrouter", "Grok 5", "Grok 5")).toBeNull();
+    expect(modelMarkData("penguin-go", "Space Bunny", "Space Bunny")).toBeUndefined();
   });
 
   it("shifts a colour that is too faint on one theme, and leaves a near-black one to the text", () => {

@@ -72,7 +72,8 @@ function DialogContent(
   const blockScrollRef = useBlockScroll()
   const modalStackRef = useModalStack(overlayRef, !isCommand)
   const composedRef = useComposedRefs(popupRef, ref, blockScrollRef, modalStackRef)
-  const { render, finalFocus } = useReturnFocus(popupRef)
+  const { initialFocus = () => initialFocusOutsideFooter(popupRef.current) } = props
+  const { render, finalFocus } = useReturnFocus(popupRef, initialFocus)
   return (
     <DialogPortal>
       <DialogOverlay
@@ -87,7 +88,7 @@ function DialogContent(
         data-has-close={showCloseButton ? "" : undefined}
         data-has-body={hasBody ? "" : undefined}
         data-has-footer={hasFooter ? "" : undefined}
-        initialFocus={() => initialFocusOutsideFooter(popupRef.current)}
+        initialFocus={initialFocus}
         render={render}
         finalFocus={finalFocus}
         className={cn(

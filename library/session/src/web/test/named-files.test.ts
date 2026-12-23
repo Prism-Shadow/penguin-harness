@@ -20,7 +20,7 @@
  * - Given a file that is gone since, its card keeps its rows while it is on the screen and drops
  *   the file once it is off it, or on the next visit.
  */
-import { act, createElement as h } from "react";
+import { act, createElement as h, Profiler } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   LocaleProvider,
@@ -28,7 +28,10 @@ import {
   type NamedFilesReading,
 } from "@prismshadow/penguin-web/internal";
 import { MessageFilesCard } from "@prismshadow/penguin-library-session/web/chat/message-files-card";
-import { useNamedFiles } from "@prismshadow/penguin-library-session/web/chat/named-files";
+import {
+  useNamedFiles,
+  type NamedFiles,
+} from "@prismshadow/penguin-library-session/web/chat/named-files";
 import {
   READY_WAIT_MS,
   useReplyReady,
@@ -122,6 +125,28 @@ describe("a conversation opened for the first time", () => {
     expect(text()).toContain("c.md");
     expect(text()).not.toContain("b.ts");
     expect(requests).toEqual([]);
+  });
+
+  it("draws a card once when nothing was learnt between its render and the page's reveal", async () => {
+    stubFetch(unanswered);
+    let renders = 0;
+    const files = {
+      shown: false,
+      existing: () => new Set(["src/a.ts"]),
+      unknown: () => [],
+      told: () => {},
+      ask: () => new Promise<void>(() => {}),
+    } as unknown as NamedFiles;
+    const card = h(MessageFilesCard, {
+      text: "Wrote `src/a.ts`.",
+      workspace: "/ws",
+      files,
+      onOpenFile: () => {},
+    });
+    const counted = h(Profiler, { id: "card", onRender: () => (renders += 1) }, card);
+    await mount(h(LocaleProvider, null, counted));
+    expect(text()).toContain("a.ts");
+    expect(renders).toBe(1);
   });
 
   it("asks about the files of a reply that ended after the server looked", async () => {

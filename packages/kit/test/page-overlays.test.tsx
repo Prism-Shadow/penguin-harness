@@ -226,6 +226,27 @@ describe("a page's overlays", () => {
     })
   })
 
+  it("a dialog that comes back goes to its caret, not to its first field on the way", async () => {
+    const first = vi.fn()
+    await draw(
+      <Dialog open>
+        <DialogContent>
+          <DialogTitle>Rename</DialogTitle>
+          <input id="first" onFocus={first} />
+          <Name />
+        </DialogContent>
+      </Dialog>
+    )
+    expect(first).toHaveBeenCalledTimes(1)
+    const name = document.querySelector<HTMLInputElement>("#name")!
+    await act(async () => name.focus())
+    await move("left")
+    await move("away")
+    await move("here")
+    expect(document.activeElement).toBe(name)
+    expect(first).toHaveBeenCalledTimes(1)
+  })
+
   it("a panel that came back takes the focus from nothing as it closes", async () => {
     const [, make] = STAYS["floating panel"]!
     const box = <input id="message" />

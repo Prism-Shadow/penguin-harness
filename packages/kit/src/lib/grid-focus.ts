@@ -35,12 +35,12 @@ function destination(items: readonly HTMLElement[], from: HTMLElement, key: stri
 /**
  * The arrow keys, Home and End among `items` laid out in rows: moves the focus from the item that
  * has it to the one the key leads to, and says whether it did. Left and right follow the order the
- * items are given in, across rows; up and down go to the nearest row. At an edge, with a modifier
- * held, or with the focus on no item, the key is left as it was.
+ * items are given in, across rows; up and down go to the nearest row. An inert item is passed over.
+ * At an edge, with a modifier held, or with the focus on no item, the key is left as it was.
  */
 export function moveFocusInGrid(event: KeyboardEvent, items: Iterable<HTMLElement>): boolean {
   if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return false
-  const all = [...items]
+  const all = [...items].filter((item) => item.closest("[inert]") === null)
   const from = all.find((item) => item === event.target)
   const to = from && destination(all, from, event.key)
   if (!to || to === from) return false

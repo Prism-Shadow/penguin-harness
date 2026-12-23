@@ -136,13 +136,13 @@ const LIBRARY: PluginItem[] = [
 
 const rowsFor = (context: SearchContext) => {
   const model = { viewer: context.viewer, contributed: SHIPPED };
-  const { rows, names } = pluginRows(model, {
+  const { rows, marks } = pluginRows(model, {
     entries: context.viewer.isAdmin ? ENTRIES : [],
     library: LIBRARY,
     machines: [],
     retry: () => Promise.resolve(),
   });
-  return [...SEARCH_ROWS, ...contributedRows(model, names), ...rows];
+  return [...SEARCH_ROWS, ...contributedRows(model, marks), ...rows];
 };
 const labelOf = (row: SearchRow) =>
   typeof row.label === "function" ? row.label(zh) : row.label.zh;
@@ -354,6 +354,8 @@ describe("settings search", () => {
   it("names the plugin whose page a result is on, and finds it by that name", () => {
     const capture = find("采集")[0];
     expect(capture?.where).toBe("插件 › 电脑操作");
+    // Each of a plugin's results wears that plugin's icon.
+    expect(find("computer use").map((r) => r.row.plugin?.package)).toEqual(Array(3).fill(COMPUTER));
     expect(find("插件镜像")[0]?.where).toBe("插件 › 插件源");
     // A category's own row has no second line, which would only say its name again.
     expect(find("网络与限制")[0]).toMatchObject({ label: "网络与限制", to: "/settings/network" });

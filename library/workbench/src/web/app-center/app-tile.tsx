@@ -52,18 +52,11 @@ import {
   cn,
 } from "@prismshadow/penguin-kit";
 import { TriangleAlertIcon } from "lucide-react";
-import { S, useSystemApps } from "@prismshadow/penguin-web/internal";
+import { S, useImageMark, useSystemApps } from "@prismshadow/penguin-web/internal";
 
 import type { GridApp, GridFolder, LocatedShortcut } from "./arrangement";
 import { PhraseText } from "./phrase-text";
-import {
-  appIdOf,
-  imageMark,
-  lucideMark,
-  manifestHueOf,
-  markHueOf,
-  systemGlyphOf,
-} from "./app-icon-of";
+import { appIdOf, lucideMark, manifestHueOf, markHueOf, systemGlyphOf } from "./app-icon-of";
 import { usePresence, useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 
 /** Edge of a card's icon, in px: small on the card, with room around it. */
@@ -112,6 +105,7 @@ export function TileIcon({
 }) {
   const systemApps = useSystemApps();
   const app = appIdOf(shortcut);
+  const image = useImageMark(shortcut.icon?.tint ? shortcut.icon.url : undefined);
   const system =
     shortcut.system === undefined
       ? null
@@ -121,9 +115,7 @@ export function TileIcon({
   const mark =
     shortcut.lucide !== undefined
       ? lucideMark(shortcut.lucide.name)
-      : shortcut.icon?.tint
-        ? imageMark(shortcut.icon.url)
-        : (system ?? undefined);
+      : (image ?? system ?? undefined);
   const hue =
     shortcut.lucide?.hue !== undefined ? manifestHueOf(shortcut.lucide.hue) : markHueOf(app);
   // Only a system app, a session tool or a plugin's workbench can wear one of our drawings: a

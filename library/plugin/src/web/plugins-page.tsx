@@ -75,7 +75,6 @@ import {
   DownloadIcon,
   LayoutGridIcon,
   ListIcon,
-  PuzzleIcon,
   SearchXIcon,
   ServerIcon,
   SettingsIcon,
@@ -144,13 +143,12 @@ import {
   loadDraft,
   saveDraft,
   prepareNewChatDraft,
-  pluginPickItems,
-  SkillTile,
 } from "@prismshadow/penguin-web/internal-hub";
 import type { MachineChoice } from "@prismshadow/penguin-web/internal-hub";
 import { useMarketLayout } from "./market-layout";
 import {
   S,
+  PluginIcon,
   isConversationAgent,
   apiErrorText,
   useDocumentTitle,
@@ -205,15 +203,8 @@ import type { ServerCancel, ServerOutcome } from "./use-install-run";
 import { useStableOrder } from "./stable-order";
 import { rowBuiltin, rowLinked, rowTitle } from "./plugin-marks";
 import { UninstallRunDialog, type UninstallStep } from "./uninstall-run";
-import {
-  ALL_TAB,
-  artOf,
-  isSelected,
-  marketIcons,
-  rowPackage,
-  sortRows,
-  tabRows,
-} from "./plugin-market";
+import { ALL_TAB, artOf, isSelected, sortRows, tabRows } from "./plugin-market";
+import { PluginTile } from "./plugin-cover";
 import {
   INDEX_KEY,
   LIBRARY_KEY,
@@ -401,7 +392,7 @@ export function PluginsPage() {
   const error = groups === null ? library.failure : null;
   /** The same library as the Create agent dialog's picker rows, for 「新建空白 Agent」. */
   const pickLibrary = useMemo(
-    () => (groups === null ? null : pluginPickItems(groups.flatMap((g) => g.plugins))),
+    () => (groups === null ? null : groups.flatMap((g) => g.plugins)),
     [groups],
   );
   // A return to the same Project is a new visit, not permission for an old reply: a write that
@@ -2344,13 +2335,11 @@ export function PluginsPage() {
               // The plugin as its card names it, when the confirm was asked from a card.
               title={pending.row !== null ? rowTitle(pending.row, locale) : pending.name}
               icon={
-                <SkillTile
-                  {...(pending.row && marketIcons(pending.row, artOf(market, pending.row)))}
-                  name={(pending.row && rowPackage(pending.row)) ?? pending.name}
-                  fallback={PuzzleIcon}
-                  size={44}
-                  glyph={24}
-                />
+                pending.row !== null ? (
+                  <PluginTile row={pending.row} art={artOf(market, pending.row)} size={44} />
+                ) : (
+                  <PluginIcon plugin={{ package: pending.name }} size={44} />
+                )
               }
               iconSize={44}
               confirmLabel={S.plugins.installModel.uninstallServer}
