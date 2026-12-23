@@ -16,6 +16,8 @@
  *   on Windows (whose window buttons stand clear of the page's actions) and in a browser.
  * - And the sidebar's edge is dragged from either side of the card's visible edge, and its handle
  *   says the width one sees.
+ * - And help, the archived chats and Settings are at the foot in both states: after the account's
+ *   name, and folded over its picture.
  * - And the row that has the keyboard's focus keeps it, a folded channel's unread count is at
  *   its icon's corner, and a channel that fails to load says so clear of the card's corners.
  * - Given reduced motion, the fold is there on the next frame.
@@ -352,6 +354,59 @@ test("a page with a header of its own keeps its title and actions on the window'
   await expect(
     page.locator('[data-slot="page-bar-content"] [data-slot="page-header"]'),
   ).toHaveCount(0);
+});
+
+test("help, the archived chats and Settings are one press away at the foot, open and folded", async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  await provisionAndLogin(page.request, "fold_foot_with_a_long_name", P);
+  await prepare(page, {});
+  const foot = page.locator('[data-slot="sidebar-container"] [data-slot="sidebar-footer"]');
+  const button = (name) => foot.locator(`button[aria-label="${name}"]:visible`);
+  const box = async (locator) => (await locator.boundingBox()) ?? { x: 0, y: 0 };
+  for (const size of ["m", "xl"]) {
+    await setAccountPrefs(page.request, { textSize: size });
+    await page.goto(`${BASE}/agents`);
+    const account = foot.locator('button[aria-label^="fold_foot_with_a_long_name"]');
+    await expect(account).toBeVisible();
+    for (const folded of [false, true]) {
+      if (folded) await page.evaluate(() => window.__fold.record(null));
+      const picture = await box(account.locator('[data-slot="avatar"]'));
+      const places = [];
+      for (const name of ["帮助", "已归档对话", "设置"]) {
+        await expect(button(name), `${name}, ${folded ? "folded" : "open"}`).toHaveCount(1);
+        places.push(await box(button(name).locator("svg")));
+      }
+      const [help, archived, settings] = places;
+      if (folded) {
+        // Over the picture, on its line, in this order.
+        for (const at of places)
+          expect(Math.abs(at.x + at.width / 2 - picture.x - picture.width / 2)).toBeLessThan(1);
+        expect(help.y).toBeLessThan(archived.y);
+        expect(archived.y).toBeLessThan(settings.y);
+        expect(settings.y + settings.height).toBeLessThan(picture.y);
+      } else {
+        // After the name, on its line, in this order.
+        const row = await box(account);
+        expect(row.x + row.width).toBeLessThan(help.x);
+        expect(help.x).toBeLessThan(archived.x);
+        expect(archived.x).toBeLessThan(settings.x);
+        for (const at of places)
+          expect(Math.abs(at.y + at.height / 2 - picture.y - picture.height / 2)).toBeLessThan(1);
+      }
+      expect(await page.evaluate(() => window.__fold.covered())).toEqual([]);
+      await button("帮助").click();
+      await expect(page.getByRole("menuitem", { name: "使用文档" })).toBeVisible();
+      await page.keyboard.press("Escape");
+    }
+    await button("已归档对话").click();
+    await expect(page).toHaveURL(/\/settings\/.*archived/);
+    await page.goBack();
+    await button("设置").click();
+    await expect(page).toHaveURL(/\/settings/);
+    await page.evaluate(() => localStorage.setItem("penguin.sidebarCollapsed", "0"));
+  }
 });
 
 test("Settings keeps its rows where they are", async ({ page }) => {

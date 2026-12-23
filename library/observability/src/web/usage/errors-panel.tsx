@@ -449,7 +449,6 @@ export function ErrorsPanel({
               <PaginationContent>
                 <PaginationItem>
                   <PaginationPrevious
-                    // kit-native: the kit's own pager demo renders a step that is not a link as a button
                     render={<button type="button" />}
                     text={S.usage.errorsNewer}
                     disabled={loading || page <= 0}
@@ -466,7 +465,6 @@ export function ErrorsPanel({
                 </PaginationItem>
                 <PaginationItem>
                   <PaginationNext
-                    // kit-native: the kit's own pager demo renders a step that is not a link as a button
                     render={<button type="button" />}
                     text={S.usage.errorsOlder}
                     disabled={loading || page >= pageCount - 1}

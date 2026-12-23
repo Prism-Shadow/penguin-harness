@@ -58,7 +58,10 @@ function QualifiedSession({ page, children }: { page: OpenPage; children: ReactN
     );
   if (!authorized || !project)
     return (
-      <div className="flex h-full items-center justify-center text-muted-foreground">
+      <div
+        data-slot="page-loading"
+        className="flex h-full items-center justify-center text-muted-foreground"
+      >
         <Spinner />
       </div>
     );

@@ -170,6 +170,7 @@ export function LoginPage() {
     // lighter of the two, with its ring. The column is anchored from the top, at the offset that
     // centres it while the form is at rest (about 110 spacing units tall): an error under a field
     // then grows the card downward, and no field above it moves.
+    // ui-allow page-background: before sign-in there is no shell and no wallpaper to cover
     <main className="flex min-h-full flex-col items-center gap-6 bg-background p-6 pt-[max(calc(var(--window-band-height,0px)_+_1.5rem),calc(50svh_-_var(--spacing)_*_55))] md:px-10 md:pb-10">
       <div className="flex w-full max-w-sm flex-col gap-6">
         <div className="flex items-center gap-2 self-center font-medium">

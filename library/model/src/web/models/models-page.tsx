@@ -187,6 +187,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  MotionItem,
+  MotionList,
   Skeleton,
   Spinner,
   Switch,
@@ -2051,8 +2053,14 @@ export function ModelsPage() {
         </Empty>
       ) : (
         // The model library: the favourite groups, the bar folding the rest away, Add group.
-        <div className="flex flex-col gap-3">
-          {layout.shown.map(renderGroup)}
+        // A group favourited, unfavourited, added or removed enters and leaves as a list row, and
+        // the groups around it close up (the kit's MotionList); a search filters at once.
+        <div className="relative flex flex-col gap-3">
+          <MotionList animate={!searching}>
+            {layout.shown.map((group) => (
+              <MotionItem key={group.provider.id}>{renderGroup(group)}</MotionItem>
+            ))}
+          </MotionList>
           {layout.fold !== null && (
             // The fold stands above the groups it holds, so it stays put while they open and
             // close. They stay mounted while folded (hidden), so a group a keyboard user just
@@ -2076,7 +2084,13 @@ export function ModelsPage() {
                 />
               </CollapsibleTrigger>
               <CollapsibleContent keepMounted>
-                <div className="flex flex-col gap-3">{layout.fold.groups.map(renderGroup)}</div>
+                <div className="relative flex flex-col gap-3">
+                  <MotionList animate={!searching}>
+                    {layout.fold.groups.map((group) => (
+                      <MotionItem key={group.provider.id}>{renderGroup(group)}</MotionItem>
+                    ))}
+                  </MotionList>
+                </div>
               </CollapsibleContent>
             </Collapsible>
           )}
@@ -3214,7 +3228,6 @@ export function ModelCard({
         <div className="flex min-w-0 items-baseline gap-2">
           <EntityCardTitle
             className="min-w-0 flex-1 text-left"
-            // kit-native: the kit renders a card's title as its own button (EntityCard docs)
             render={<button type="button" onClick={onOpen} />}
           >
             {modelLabelOf(row.displayName, row.modelId)}

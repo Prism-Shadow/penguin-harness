@@ -495,7 +495,6 @@ function ArchiveGroup({
                 text=""
                 size="icon-sm"
                 aria-label={S.common.previousPage}
-                // kit-native: the kit's compact pager (pagination-compact) turns pages held in state with a button step
                 render={<button type="button" />}
                 disabled={turning || page <= 0}
                 onClick={() => onPage(page - 1)}
@@ -514,7 +513,6 @@ function ArchiveGroup({
                 text=""
                 size="icon-sm"
                 aria-label={S.common.nextPage}
-                // kit-native: the kit's compact pager (pagination-compact) turns pages held in state with a button step
                 render={<button type="button" />}
                 disabled={turning || page >= pageCount - 1}
                 onClick={() => onPage(page + 1)}

@@ -71,6 +71,8 @@ import {
   PageHeaderActions,
   PageHeaderContent,
   PageHeaderTitle,
+  MotionItem,
+  MotionList,
   Skeleton,
   Tooltip,
   TooltipContent,
@@ -558,9 +560,15 @@ export function MachinesPage() {
             error === null && <MachineListLoading />
           ) : (
             <div className="flex flex-col gap-3">
-              <ItemGroup className="gap-3">
+              {/* A machine added or deleted enters and leaves as a list row, and the cards around
+                  it close up (the kit's MotionList). */}
+              <ItemGroup className="relative gap-3">
                 {local !== null && card(local)}
-                {inUse.map(card)}
+                <MotionList>
+                  {inUse.map((machine) => (
+                    <MotionItem key={machine.id}>{card(machine)}</MotionItem>
+                  ))}
+                </MotionList>
               </ItemGroup>
               {inUse.length === 0 && (
                 <Empty className="border border-dashed">

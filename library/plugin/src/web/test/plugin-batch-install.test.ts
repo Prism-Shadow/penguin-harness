@@ -346,7 +346,7 @@ describe("PluginBatchInstallModal", () => {
     const runInstall = vi.fn(async (item: BatchPluginItem) => {
       started.push(`${item.machineId}:${item.specifier}`);
       if (item.machineId === "gpu-node-1" && failRemote) {
-        throw new Error("could not reach github.com");
+        throw new ApiError(502, "plugin_download_failed", "could not reach github.com");
       }
       return {};
     });

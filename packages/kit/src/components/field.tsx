@@ -263,6 +263,7 @@ function FieldError({
       <ul className="ml-4 flex list-disc flex-col gap-1">
         {uniqueErrors.map(
           (error, index) =>
+            // ui-allow raw-error: the form's own words for this field, not what a program threw
             error?.message && <li key={index}>{error.message}</li>
         )}
       </ul>

@@ -180,7 +180,7 @@ export function HistoryLoading({
 
   const total = progress?.totalBytes ?? 0;
   return (
-    <div className="flex h-full overflow-y-auto px-4">
+    <div data-slot="history-loading" className="flex h-full overflow-y-auto px-4">
       <div className="m-auto flex w-full max-w-md flex-col items-center gap-3 py-4 text-center">
         <TransferLine
           size="sm"

@@ -10,8 +10,9 @@ import {
 } from "../src/components/prompt-input"
 
 // DESIGN.md §Elevation on Fluent 2 (.review/home-lab/ELEVATION-FLUENT.md §2.4, Part 3): the main
-// column is a sheet on the chrome (shadow-sheet + the soft edge), the composer a raised card
-// (shadow-4, 8 on focus) under its floating pills, with no plane beneath.
+// column is a sheet on the chrome (shadow-sheet + the soft edge). A conversation's composer is a
+// card a step lighter than its ground: the soft edge and no shadow at rest; while its text has
+// focus a firmer edge and one wide, soft shadow.
 const css = readFileSync(fileURLToPath(new URL("../src/styles/style-penguin.css", import.meta.url)), "utf8")
 
 function rule(selector: string) {
@@ -21,7 +22,23 @@ function rule(selector: string) {
   return m[1]!.split(/\s+/)
 }
 
-describe("the floating composer", () => {
+// The rule for `selector` written as plain declarations, with the rules nested in it; empty for none.
+function block(source: string, selector: string) {
+  const open = source.indexOf(`${selector} {\n`)
+  if (open < 0) return ""
+  const start = source.indexOf("{", open) + 1
+  let end = start
+  for (let depth = 1; depth > 0; end++) depth += source[end] === "{" ? 1 : source[end] === "}" ? -1 : 0
+  return source.slice(start, end - 1)
+}
+
+const own = (body: string) => body.replace(/\/\*[^]*?\*\//g, "").replace(/[^;{}]+\{[^{}]*\}/g, "")
+
+function value(body: string, property: string) {
+  return new RegExp(`(?:^|;)\\s*${property}: ([^;]+);`).exec(own(body))?.[1]
+}
+
+describe("the conversation's composer", () => {
   it("keeps the filled field as the default and marks the raised card", () => {
     const filled = renderToStaticMarkup(
       <PromptInput onSubmit={() => {}}>
@@ -41,13 +58,27 @@ describe("the floating composer", () => {
     expect(raised).toContain('data-variant="raised"')
   })
 
-  it("lifts the card at shadow-4, 8 while its text has focus, none while disabled", () => {
-    const card = rule('.pk-prompt-input[data-variant="raised"] > .pk-prompt-input-group')
-    expect(card).toEqual(
-      expect.arrayContaining(["bg-card", "shadow-4", "ring-edge-soft", "has-[textarea:focus-visible]:shadow-8"])
-    )
+  const card = block(css, '.pk-prompt-input[data-variant="raised"] > .pk-prompt-input-group')
+  const dark = block(card, ".dark &")
+  const typing = block(card, "&:has(textarea:focus-visible)")
+
+  it("lies flat on its ground at rest: the card's fill, the soft edge, no shadow", () => {
+    expect(value(card, "background")).toBe("var(--card)")
+    expect(value(card, "box-shadow")).toBe("0 0 0 1px var(--edge-soft), 0 4px 20px transparent")
+    expect(card).not.toMatch(/@apply[^;]*shadow-/)
   })
 
+  it("takes a firmer edge and one wide, soft shadow while its text has focus", () => {
+    // The same two layers as at rest, so the change is one of colour alone.
+    expect(value(typing, "box-shadow")).toBe("0 0 0 1px var(--near), 0 4px 20px var(--lift)")
+    expect(value(card, "--near")).toBe("var(--edge)")
+    expect(value(card, "--lift")).toBe("color-mix(in srgb, var(--shadow-key) 36%, transparent)")
+  })
+
+  it("says it by the edge in dark, where a shadow shows little", () => {
+    expect(value(dark, "--near")).toBe("color-mix(in srgb, var(--foreground) 18%, transparent)")
+    expect(value(dark, "--lift")).toBe("var(--shadow-key)")
+  })
 })
 
 describe("the sheet shell", () => {
