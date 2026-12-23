@@ -23,6 +23,7 @@
  * - The words join the draft its composer has, at the caret. An Enter after them sends them there,
  *   once, and what follows stays in the box. With a draft that was there already nothing goes.
  * - Given a word being composed when the composer comes on screen, it is committed whole first.
+ * - The stand-in has the keyboard at the click; where the box lies is read after the next frame.
  * - Given the person went elsewhere after the Enter, nothing is sent when they come back: the words
  *   are in the box.
  * - The box of the page that was left gives the keyboard up. A field outside the pages, a dialog
@@ -308,6 +309,26 @@ describe("typing on for a conversation that was asked for", () => {
     await run(() => show(true));
     await waitFor(() => composer().value === "the message");
     expect(sent).toEqual([]);
+  });
+
+  it("has the keyboard at once, and its place once the click's frame is painted", async () => {
+    pointer(false);
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => frames.push(fn));
+    document.body.innerHTML =
+      '<div data-pane><div data-slot="composer"><textarea aria-label="Message"></textarea></div></div>';
+    const left = document.querySelector("textarea")!;
+    const rect = vi
+      .spyOn(left, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect(40, 600, 500, 60));
+    holdWords(SESSION);
+    expect(document.activeElement).toBe(standIn());
+    expect(standIn()!.getAttribute("aria-label")).toBe("Message");
+    expect(rect).not.toHaveBeenCalled();
+    frames.forEach((fn) => fn(0));
+    expect(rect).not.toHaveBeenCalled();
+    await waitFor(() => standIn()!.style.left === "40px");
+    expect(standIn()!.style.top).toBe("600px");
   });
 
   it("takes the keyboard from nobody but the page that was left", () => {

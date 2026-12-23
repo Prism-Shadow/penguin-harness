@@ -125,28 +125,37 @@ function standIn(sessionId: string, save?: Along["save"]): HTMLTextAreaElement {
   return box;
 }
 
-/** Puts it on the page, not drawn, but where `place` is: an input method opens its candidates there. */
+/** Puts it on the page, not drawn, under the name `place` has. */
 function show(box: HTMLTextAreaElement, place: HTMLTextAreaElement | null): void {
-  const at = place?.getBoundingClientRect();
   Object.assign(box.style, {
     position: "fixed",
-    left: `${at?.left ?? 0}px`,
-    top: `${at?.top ?? 0}px`,
-    width: `${at?.width ?? 1}px`,
-    height: `${at?.height ?? 1}px`,
+    inset: "0 auto auto 0",
+    width: "1px",
+    height: "1px",
     opacity: "0",
     pointerEvents: "none",
   });
-  if (place !== null) {
-    const { font, padding } = getComputedStyle(place);
-    Object.assign(box.style, { font, padding });
-    box.placeholder = place.placeholder;
-    const label = place.getAttribute("aria-label");
-    if (label !== null) box.setAttribute("aria-label", label);
-  }
+  const label = place?.getAttribute("aria-label");
+  if (label) box.setAttribute("aria-label", label);
   // One left behind for a conversation that never came on screen keeps its text, not its place.
   for (const left of held.values()) left.remove();
   document.body.append(box);
+}
+
+/** Lays it over `place`, in its type: an input method opens its candidates at the caret. */
+function layOver(box: HTMLTextAreaElement, place: HTMLTextAreaElement | null): void {
+  if (place === null || !place.isConnected) return;
+  const { left, top, width, height } = place.getBoundingClientRect();
+  const { font, padding } = getComputedStyle(place);
+  Object.assign(box.style, {
+    left: `${left}px`,
+    top: `${top}px`,
+    width: `${width}px`,
+    height: `${height}px`,
+    font,
+    padding,
+  });
+  box.placeholder = place.placeholder;
 }
 
 /** Whether `page` of the workspace is the conversation `sessionId` (page-layout.ts names them). */
@@ -187,8 +196,14 @@ export function holdWords(sessionId: string): void {
     if (isPageOf(page, sessionId)) return;
   if (isInUse(sessionId)) return;
   const box = held.get(sessionId) ?? standIn(sessionId);
-  if (!box.isConnected)
-    show(box, document.querySelector('[data-pane] [data-slot="composer"] textarea'));
+  if (!box.isConnected) {
+    const place = document.querySelector<HTMLTextAreaElement>(
+      '[data-pane] [data-slot="composer"] textarea',
+    );
+    show(box, place);
+    // The next frame answers a click. Where the box lies is read once that one is painted.
+    requestAnimationFrame(() => setTimeout(() => box.isConnected && layOver(box, place)));
+  }
   box.focus({ preventScroll: true });
 }
 
@@ -212,6 +227,7 @@ export function holdTyping(
   // `text` is the end of what `from` holds, so the caret is counted from there.
   const caret = (at: number) => Math.max(0, text.length - (from.value.length - at));
   show(box, from);
+  layOver(box, from);
   box.focus({ preventScroll: true });
   box.setSelectionRange(caret(from.selectionStart), caret(from.selectionEnd));
 }
