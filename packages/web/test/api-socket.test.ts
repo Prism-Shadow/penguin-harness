@@ -239,6 +239,27 @@ describe("identity", () => {
     expect(FakeSocket.instances).toHaveLength(0);
   });
 
+  it("says so when the server ended the session the page was signed in with", async () => {
+    const signedOut = vi.fn();
+    socket.onSignedOut = signedOut;
+    const conn = socket.stream("/api/events", handlers());
+    await openViaReady();
+    whoAmI = async () => null; // expired, revoked, or the server's database was rebuilt
+    last().drop({ code: 1008, reason: "login expired or revoked", wasClean: true });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(signedOut).toHaveBeenCalledTimes(1);
+    expect(FakeSocket.instances).toHaveLength(1);
+    conn.close();
+  });
+
+  it("says nothing on a page nobody had signed in on", async () => {
+    const signedOut = vi.fn();
+    socket.onSignedOut = signedOut;
+    whoAmI = async () => null;
+    await expect(socket.ready()).resolves.toBe(false);
+    expect(signedOut).not.toHaveBeenCalled();
+  });
+
   it("asks again when it could not tell", async () => {
     whoAmI = async () => {
       throw new Error("network");
