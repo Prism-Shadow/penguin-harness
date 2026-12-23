@@ -95,6 +95,7 @@ import {
   usePageWorkspace,
   useProjectIfAny,
 } from "@prismshadow/penguin-web/internal";
+import { WaitingMark, waitingWords } from "../lib/waiting-mark";
 import { announceDockLayout } from "./dock-listeners";
 import { DockDragOverlay, dockDropCandidate } from "./dock-drag";
 import { DockPanelProvider, type DockPanelHandle } from "./panel-context";
@@ -247,8 +248,8 @@ export function ChatDockArea(props: Omit<ComponentProps<typeof DockPanelArea>, "
 
 export interface DockPanelProps {
   view: DockView;
-  /** Attention dots per panel id (the agents tab's pending-approval amber dot). */
-  panelBadges?: Partial<Record<PanelId, boolean>>;
+  /** What waits for the person in a panel: its tab wears the mark, and a press on it goes there. */
+  panelBadges?: Partial<Record<PanelId, { count: number; onShow: () => void }>> | undefined;
   /** False only while the dock collapses on its way out (use-dock-mount keeps it mounted). */
   open?: boolean;
   /** Whether mounting plays the expand transition (false for instant changes — scope switches, moves). */
@@ -298,6 +299,11 @@ export function DockPanel({
     const page = pageOf(tabKey(tab));
     if (page && workspace) workspace.close(page.id);
     else closeWhenAllowed(tabKey(tab));
+  };
+  /** What waits in a tab's panel. A panel opened beside the conversation sits under its page's key. */
+  const badgeOf = (key: string) => {
+    const page = pageOf(key);
+    return panelBadges?.[(page && sessionWorkbenchKindAt(page.path)) ?? key];
   };
   const selectTab = (key: string) => {
     const page = pageOf(key);
@@ -408,7 +414,9 @@ export function DockPanel({
       // A tap resolves to select here: pointer capture retargets the browser click to the
       // strip, so the tab's own click handler never fires from a mouse press.
       if (!dragged) {
-        selectTab(id);
+        const badge = badgeOf(id);
+        if (badge) badge.onShow();
+        else selectTab(id);
         return;
       }
       if (!active || !candidate || candidate === tabHome(id)) return;
@@ -588,7 +596,7 @@ export function DockPanel({
       key: tabKey(tab),
       label: page?.title ?? panelLabel(tab.panel),
       icon: panelIcon(panel),
-      badge: panelBadges?.[tab.panel] === true,
+      badge: badgeOf(tabKey(tab)),
       ...(appKey !== null &&
         audio !== null &&
         projectId !== null && {
@@ -792,13 +800,35 @@ export function DockPanel({
           data-tab-id={tab.key}
           onClose={() => closeByKey(tab.key)}
           closeLabel={`${S.dock.closeTab}: ${tab.label}`}
+          // A tap in a strip that is not dragged (the merged one) and the keyboard's press land here.
+          {...(tab.badge
+            ? { onClick: tab.badge.onShow, "aria-description": waitingWords(tab.badge.count) }
+            : {})}
           className={cn(coarsePointer && "h-8")}
         >
-          <span aria-hidden className="flex shrink-0 [&_svg]:size-3.5">
-            <tab.icon />
+          {/* The mark of what waits stands over the icon's place, which the icon keeps: no tab moves
+              as it comes and goes. */}
+          <span aria-hidden className="relative flex shrink-0 [&_svg]:size-3.5">
+            <span className={cn("flex", tab.badge && "invisible")}>
+              <tab.icon />
+            </span>
+            {tab.badge && (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <span
+                      data-slot="waiting"
+                      className="absolute inset-0 flex items-center justify-center"
+                    />
+                  }
+                >
+                  <WaitingMark />
+                </TooltipTrigger>
+                <TooltipContent>{waitingWords(tab.badge.count)}</TooltipContent>
+              </Tooltip>
+            )}
           </span>
           <span className="min-w-0 truncate">{tab.label}</span>
-          {tab.badge && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-warning" />}
           {tab.audio !== undefined && <TabSpeaker {...tab.audio} />}
         </KitDockTab>
       ))}

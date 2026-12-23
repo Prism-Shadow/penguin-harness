@@ -12,7 +12,7 @@
  * its × (or a drop on an edge) tucks it into a handle on that edge. Where it rests up and down is
  * a global preference (a ratio of the body's height). The menu is the kit's too: the arrow keys
  * walk it, Esc and a press elsewhere close it and return focus to the ball. A pending approval
- * inside a subagent puts a warning dot on the ball and on the Agents row.
+ * inside a subagent puts the sidebar's mark for that on the ball and on the Agents row.
  *
  * Mounted inside the chat body, the region between the toolbar and the composer, which the ball's
  * area fills: that is what keeps it off both.
@@ -35,7 +35,6 @@ import {
   DropdownMenuTrigger,
   FloatingBall,
   FloatingBallTrigger,
-  StatusDot,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -43,6 +42,8 @@ import {
 } from "@prismshadow/penguin-kit";
 
 import { S } from "@prismshadow/penguin-web/internal";
+import { WaitingMark } from "../lib/waiting-mark";
+import type { SubagentQuestions } from "../chat/waiting-subagents";
 import { useSessionPanelOpener } from "./session-panel-opener";
 import { ShortcutKeys, useSessionShortcuts } from "./session-shortcuts";
 import { useDockOwner, useOwnDocks } from "./dock-owner";
@@ -61,8 +62,8 @@ import { useFadePresence } from "./dock-motion";
 import { dockTransitionMs } from "./use-dock-mount";
 
 export interface DockLauncherProps {
-  /** A pending approval inside a subagent: the warning dot rides the ball and the agents entry. */
-  agentsPending: boolean;
+  /** A subagent waits for the person: the ball and the agents entry say so. */
+  agents: SubagentQuestions | null;
   /**
    * The pane holding it has the focus (default true): only then its Session's panels are opened
    * from here.
@@ -77,7 +78,7 @@ function PanelOpener(): null {
 }
 
 /** Renders the ball while no dock surface holds its room and the user has not put it away. */
-export function DockLauncher({ agentsPending, active = true }: DockLauncherProps) {
+export function DockLauncher({ agents, active = true }: DockLauncherProps) {
   useSyncExternalStore(subscribeDock, dockVersion);
   useSyncExternalStore(subscribeLauncherHidden, launcherHiddenVersion);
   const narrow = isNarrow();
@@ -114,7 +115,7 @@ export function DockLauncher({ agentsPending, active = true }: DockLauncherProps
       {active && <PanelOpener />}
       {mounted && (
         <FloatingLauncher
-          agentsPending={agentsPending}
+          agents={agents}
           narrow={narrow}
           wrapRef={wrapRef}
           leaving={!(visible && shown)}
@@ -125,12 +126,12 @@ export function DockLauncher({ agentsPending, active = true }: DockLauncherProps
 }
 
 function FloatingLauncher({
-  agentsPending,
+  agents,
   narrow,
   wrapRef,
   leaving,
 }: {
-  agentsPending: boolean;
+  agents: SubagentQuestions | null;
   /** The launcher's wrapper (`display: contents`), whose ball fades as it comes and goes. */
   wrapRef: RefObject<HTMLDivElement | null>;
   /** Below the breakpoint the docks merge, so an entry names no dock and lets the store pick. */
@@ -228,7 +229,7 @@ function FloatingLauncher({
 
   const opens = shortcuts.filter((entry) => entry.key !== "hide");
   const hide = shortcuts.find((entry) => entry.key === "hide");
-  const label = agentsPending ? `${S.dock.launcher} · ${S.dock.launcherPending}` : S.dock.launcher;
+  const label = agents ? `${S.dock.launcher} · ${S.dock.launcherPending}` : S.dock.launcher;
 
   return (
     <div
@@ -268,12 +269,13 @@ function FloatingLauncher({
               }
             >
               <LayoutGridIcon />
-              {agentsPending && (
-                <StatusDot
-                  status="warning"
+              {agents && (
+                <span
                   aria-hidden
-                  className="absolute top-1 right-1 size-2.5 ring-2 ring-background"
-                />
+                  className="absolute top-0.5 right-0.5 flex size-4 items-center justify-center rounded-full bg-background"
+                >
+                  <WaitingMark size={12} />
+                </span>
               )}
             </TooltipTrigger>
             <TooltipContent side={ball.side === "right" ? "left" : "right"}>{label}</TooltipContent>
@@ -290,12 +292,15 @@ function FloatingLauncher({
               <DropdownMenuItem
                 key={entry.key}
                 data-testid={`dock-launcher-open-${entry.key}`}
-                onClick={entry.choose}
+                // While a subagent waits, its row goes to the question.
+                onClick={entry.key === "agents" && agents ? agents.onShow : entry.choose}
               >
                 {entry.icon}
                 {entry.label}
-                {entry.key === "agents" && agentsPending && (
-                  <StatusDot status="warning" aria-label={S.dock.launcherPending} />
+                {entry.key === "agents" && agents && (
+                  <span role="img" aria-label={S.dock.launcherPending} className="flex">
+                    <WaitingMark />
+                  </span>
                 )}
                 {entry.shortcut !== undefined && <ShortcutKeys id={entry.shortcut} />}
               </DropdownMenuItem>

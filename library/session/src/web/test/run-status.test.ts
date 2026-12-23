@@ -4,6 +4,8 @@
  * - Given a turn is running, then the toolbar shows the quiet spinner named in words, and the
  *   same words beside it, as the `ui-run` section's mark and label.
  * - Given an approval waits, then the mark is the warning hourglass and the words say so.
+ * - Given a subagent's call waits, then the status is a button that goes to it, while the turn runs
+ *   and after it has ended: a subagent in the background outlives its parent's turn.
  * - Given the conversation is compacting, has settled, or never ran, then the toolbar shows
  *   nothing: a compaction is the stream banner's to tell, and the conversation on screen is read.
  */
@@ -39,7 +41,23 @@ describe("RunStatus", () => {
     const parts = elementsOf(root);
     const words = parts.find((e) => e.attrs["data-slot"] === "label")!;
     expect(words.children).toEqual([S.chat.runWaiting]);
-    expect(render("running")).not.toContain("text-warning");
+    expect(render("running")).not.toContain("--warning");
+  });
+
+  it("is a way to a subagent that waits, also after the turn has ended", () => {
+    for (const activity of ["running", null] as const) {
+      const root = readMarkup(
+        renderToStaticMarkup(
+          createElement(RunStatus, { activity, waiting: true, onShow: () => undefined }),
+        ),
+      );
+      const press = elementsOf(root).find((e) => e.tag === "button")!;
+      expect(press.attrs["aria-label"]).toBe(
+        `${S.chat.runWaiting} · ${S.subagentPanel.showWaiting}`,
+      );
+      const words = elementsOf(root).find((e) => e.attrs["data-slot"] === "label")!;
+      expect(words.children).toEqual([S.chat.runWaiting]);
+    }
   });
 
   it("shows nothing while compacting, once settled, or for a conversation that never ran", () => {

@@ -53,7 +53,9 @@ import {
   type CanvasSize,
   type CanvasView,
 } from "@prismshadow/penguin-web/internal";
+import { WaitingMark, waitingWords } from "../lib/waiting-mark";
 import { layoutTopology, NODE_H, NODE_W, type TopologyNode } from "./agent-topology";
+import { HIDDEN_WHEN_LOW } from "./waiting-subagents";
 
 /** Canvas height bounds (px): room for a 1-row tree to breathe, capped so the conversation below stays tall. */
 const CANVAS_MIN_H = 88;
@@ -80,12 +82,46 @@ function keepHyphenatedWhole(text: string): ReactNode {
   );
 }
 
+/** Labels two or more children share: those are titled by their task instead. */
+export function labelsShared(
+  nodes: readonly TopologyNode[],
+  labelFor: (node: TopologyNode) => string,
+): ReadonlySet<string> {
+  const seen = new Map<string, number>();
+  for (const node of nodes) {
+    if (node.depth === 0) continue;
+    const label = labelFor(node);
+    seen.set(label, (seen.get(label) ?? 0) + 1);
+  }
+  return new Set([...seen].filter(([, count]) => count > 1).map(([label]) => label));
+}
+
+/** What a node is doing, in words: waiting for the person before anything else. */
+export function nodeState(node: TopologyNode, waiting: number): string {
+  if (waiting > 0) return waitingWords(waiting);
+  return node.running ? S.subagentPanel.nodeRunning : S.subagentPanel.nodeDone;
+}
+
+/** The same as a mark, in one box whatever it says; its words are its neighbour's to say. */
+export function NodeMark({ node, waiting }: { node: TopologyNode; waiting: number }) {
+  if (waiting > 0) return <WaitingMark />;
+  return (
+    <StatusIcon
+      status={node.running ? "running" : "success"}
+      aria-hidden="true"
+      className="size-3.5 shrink-0"
+    />
+  );
+}
+
 export function AgentTopologyView({
   nodes,
   selectedId,
   labelFor,
   avatarFor,
+  waitingOf,
   onSelect,
+  sign,
   pager,
   notice,
 }: {
@@ -96,23 +132,18 @@ export function AgentTopologyView({
   labelFor: (node: TopologyNode) => string;
   /** A node's Agent's own picture, when it has one (resolved by the view, like the label). */
   avatarFor: (node: TopologyNode) => string | undefined;
+  /** How many of a node's calls wait for the person: it wears the sidebar's mark for that. */
+  waitingOf?: (node: TopologyNode) => number;
   onSelect: (node: TopologyNode) => void;
+  /** Optional way to a waiting subagent, before the zoom: what it takes, the caption gives. */
+  sign?: ReactNode;
   /** Optional turn pager rendered at the right end of the header row. */
   pager?: ReactNode;
   /** Optional status/error line rendered between the header row and the canvas. */
   notice?: ReactNode;
 }) {
   const layout = useMemo(() => layoutTopology(nodes), [nodes]);
-  /** Labels two or more children share: those nodes are titled by their task instead. */
-  const sharedLabels = useMemo(() => {
-    const seen = new Map<string, number>();
-    for (const node of nodes) {
-      if (node.depth === 0) continue;
-      const label = labelFor(node);
-      seen.set(label, (seen.get(label) ?? 0) + 1);
-    }
-    return new Set([...seen].filter(([, count]) => count > 1).map(([label]) => label));
-  }, [nodes, labelFor]);
+  const sharedLabels = useMemo(() => labelsShared(nodes, labelFor), [nodes, labelFor]);
   const drawing = useMemo<CanvasSize>(
     () => ({ width: layout.width, height: layout.height }),
     [layout.width, layout.height],
@@ -369,19 +400,20 @@ export function AgentTopologyView({
     <div>
       {/* The panel's own bar, as every dock panel has one: on the dock's gutter, its rule on the
           line of the Files and Trace bars. Its last icon button pulls out by its inset. */}
-      <DockSubBar size="sm" className="justify-between gap-2">
+      <DockSubBar size="sm" className={cn("justify-between gap-2", HIDDEN_WHEN_LOW)}>
         <p className="min-w-0 truncate text-xs font-medium text-muted-foreground">
           {S.subagentPanel.topologyLabel}
         </p>
-        {(showCanvas || pager) && (
+        {(showCanvas || sign || pager) && (
           <div className="-me-1.5 flex shrink-0 items-center gap-1">
+            {sign}
             {showCanvas && zoomControl}
             {pager}
           </div>
         )}
       </DockSubBar>
       {(notice || showCanvas) && (
-        <div className="border-b px-(--dock-gutter) py-2">
+        <div className={cn("border-b px-(--dock-gutter) py-2", !notice && HIDDEN_WHEN_LOW)}>
       {notice}
       {showCanvas && (
         <div
@@ -395,6 +427,7 @@ export function AgentTopologyView({
           style={{ height: canvasHeight, touchAction: "none" }}
           className={cn(
             "relative select-none overflow-hidden rounded-lg border bg-surface outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+            HIDDEN_WHEN_LOW,
             panning ? "cursor-grabbing" : "cursor-grab",
           )}
         >
@@ -450,9 +483,8 @@ export function AgentTopologyView({
                 </span>
               );
               const selected = node.sessionId === selectedId;
-              const stateLabel = node.running
-                ? S.subagentPanel.nodeRunning
-                : S.subagentPanel.nodeDone;
+              const waiting = waitingOf?.(node) ?? 0;
+              const stateLabel = nodeState(node, waiting);
               // The node renders the description truncated on its second line; the tooltip carries
               // the full sentence, which is the only place it appears untruncated.
               const tooltip =
@@ -504,11 +536,7 @@ export function AgentTopologyView({
                           {keepHyphenatedWhole(title)}
                         </span>
                         <span className="flex shrink-0 flex-col items-end gap-1">
-                          <StatusIcon
-                            status={node.running ? "running" : "success"}
-                            aria-hidden="true"
-                            className="size-3.5 shrink-0"
-                          />
+                          <NodeMark node={node} waiting={waiting} />
                           {elapsed}
                         </span>
                       </span>
@@ -523,11 +551,7 @@ export function AgentTopologyView({
                           <span className="min-w-0 flex-1 truncate text-sm font-medium">{title}</span>
                           {elapsed}
                           {/* Status is already part of the button's accessible name: keep the glyph decorative. */}
-                          <StatusIcon
-                            status={node.running ? "running" : "success"}
-                            aria-hidden="true"
-                            className="size-3.5 shrink-0"
-                          />
+                          <NodeMark node={node} waiting={waiting} />
                         </span>
                         {/* Second line: what this child was spawned to do. It sits a rung below the
                           name (small under body), so the node reads as who first and what second — CJK

@@ -9,7 +9,7 @@
  * The durable parent index supplies turn boundaries and child identities across all history.
  * A loaded conversation contributes live content, liveness and its nested call graph.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { useNavigate } from "react-router";
 import type {
@@ -81,12 +81,14 @@ import { MessageStream, type StreamRenderContext } from "./message-stream";
 import { ownSend } from "./own-send";
 import { useListedAwayCover } from "./machine-cover";
 import { useAgentSkills } from "./use-agent-skills";
-
-interface Selection {
-  sessionId: string;
-  /** ctx.origin chain of the selected conversation (ends with its own session id; empty = the root/main session). */
-  origin: string[];
-}
+import { WaitingMark, waitingWords } from "../lib/waiting-mark";
+import { AgentsLowBar, WaitingSign } from "./agents-low-bar";
+import {
+  useAskedQuestion,
+  useShownSubagent,
+  type SubagentSelection as Selection,
+} from "./use-shown-subagent";
+import { COMPOSER_WHEN_LOW, HIDDEN_WHEN_LOW, STREAM_WHEN_LOW, waitingCalls, waitingSubagents } from "./waiting-subagents";
 
 export function SubagentsView({
   session,
@@ -104,6 +106,7 @@ export function SubagentsView({
   onChangePermission,
   modeSaving,
   parentThinkingLevel,
+  onScreen,
 }: {
   session: SessionInfo;
   model: StreamModel;
@@ -129,12 +132,13 @@ export function SubagentsView({
   modeSaving: boolean;
   /** The parent session's effective thinking level ("" = unknown): the child composer's display fallback — a child inherits it at spawn unless the spawning call pinned its own. */
   parentThinkingLevel: string;
+  /** The panel is on screen: its dock is open and its tab in front. */
+  onScreen: boolean;
 }) {
   const { agents, setCurrentAgentId } = useProject();
   const avatarSrc = useAgentAvatarSrc();
   const { sessions } = useSessions();
   const navigate = useNavigate();
-  const [selected, setSelected] = useState<Selection | null>(null);
   // The selected child's composer, for the stream above it: "Add to conversation" in the
   // child's selection menu stages the excerpt there, in the conversation it was selected in.
   const childComposerRef = useRef<ComposerControl | null>(null);
@@ -144,13 +148,16 @@ export function SubagentsView({
   }, []);
 
   const [anchor, setAnchor] = useState<string | null>(taskScope?.anchorSessionId ?? null);
-  // A chip click focuses that child (fresh-object identity: re-clicking the same chip re-fires).
-  useEffect(() => {
-    if (focusRequest) {
-      setAnchor(focusRequest.origin[0] ?? focusRequest.sessionId);
-      setSelected({ sessionId: focusRequest.sessionId, origin: focusRequest.origin });
-    }
-  }, [focusRequest]);
+  // Children whose calls wait for the person, and which child is on display (a chip's click, a
+  // press on a waiting child's mark, a node of the graph). Read anew on every render: the table of
+  // approvals is changed in place.
+  const waiting = waitingSubagents(ctx.pendingApprovals.keys());
+  const { selected, select, show, asked } = useShownSubagent({
+    onScreen,
+    command: focusRequest,
+    waiting,
+    onAnchor: setAnchor,
+  });
 
   // Structural child liveness from the server (session id → running): the topology consults
   // it before its text heuristics, so revived and panel-started rounds read correctly.
@@ -246,7 +253,7 @@ export function SubagentsView({
   const chooseTurn = (i: number) => {
     const target = history.turns[i]?.[0];
     if (!target) return;
-    setSelected(null);
+    select(null);
     setAnchor(i === 0 ? null : target.sessionId);
   };
 
@@ -255,6 +262,14 @@ export function SubagentsView({
   const active: Selection | null =
     (selected && nodes.some((node) => node.sessionId === selected.sessionId) ? selected : null) ??
     (firstChild ? { sessionId: firstChild.sessionId, origin: firstChild.origin } : null);
+
+  useAskedQuestion({
+    asked,
+    shown: active?.sessionId ?? null,
+    onScreen,
+    waiting,
+    streamRef: childStreamRef,
+  });
 
   const labelFor = (node: TopologyNode): string => {
     if (node.depth === 0) {
@@ -332,8 +347,39 @@ export function SubagentsView({
     );
   }
 
+  const choose = (node: TopologyNode) =>
+    select({ sessionId: node.sessionId, origin: node.origin });
+  const waitingOf = (node: TopologyNode) =>
+    waiting.find((subagent) => subagent.sessionId === node.sessionId)?.count ?? 0;
+  const activeWaiting = activeNode ? waitingOf(activeNode) : 0;
+  const elsewhere = waiting.filter((subagent) => subagent.sessionId !== active?.sessionId);
+  const sign = (
+    <WaitingSign
+      count={waitingCalls(elsewhere)}
+      onShow={() => elsewhere[0] !== undefined && show(elsewhere[0])}
+    />
+  );
+  const pager = hasPager ? (
+    <TurnPager
+      page={history.turns.length - 1 - index}
+      pageCount={history.turns.length}
+      onChange={(next) => chooseTurn(history.turns.length - 1 - next)}
+    />
+  ) : null;
+
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className="@container-[size]/agents flex h-full min-h-0 flex-col">
+      <AgentsLowBar
+        nodes={nodes}
+        shown={activeNode}
+        labelFor={labelFor}
+        avatarFor={avatarFor}
+        waitingOf={waitingOf}
+        onSelect={choose}
+        onOpenAsSession={active !== null && !isRoot ? openAsSession : undefined}
+        sign={sign}
+        pager={pager}
+      />
       {/* Call graph of the displayed Task — latest by default, a chip's Task when pinned. */}
       <div className="shrink-0">
         <AgentTopologyView
@@ -341,16 +387,10 @@ export function SubagentsView({
           selectedId={active?.sessionId ?? null}
           labelFor={labelFor}
           avatarFor={avatarFor}
-          onSelect={(node) => setSelected({ sessionId: node.sessionId, origin: node.origin })}
-          pager={
-            hasPager ? (
-              <TurnPager
-                page={history.turns.length - 1 - index}
-                pageCount={history.turns.length}
-                onChange={(next) => chooseTurn(history.turns.length - 1 - next)}
-              />
-            ) : null
-          }
+          waitingOf={waitingOf}
+          onSelect={choose}
+          sign={sign}
+          pager={pager}
           notice={
             history.error ? (
               <div role="status" className="mb-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -380,7 +420,7 @@ export function SubagentsView({
           {/* Slim identity strip for the conversation below: who, then what it was spawned to
               do (what tells siblings of one Agent apart). The session id is no reading matter:
               it lives behind the copy action, in its tooltip and its name. */}
-          <DockSubBar size="sm" className="gap-2">
+          <DockSubBar size="sm" className={cn("gap-2", HIDDEN_WHEN_LOW)}>
             <AgentAvatar
               id={activeAgentId ?? active.sessionId}
               src={activeAgentId ? avatarSrc(activeAgentId, machine) : undefined}
@@ -398,7 +438,11 @@ export function SubagentsView({
               size="icon-xs"
               className="shrink-0"
             />
-            {activeRunning && (
+            {activeWaiting > 0 ? (
+              <span role="img" aria-label={waitingWords(activeWaiting)} className="flex shrink-0">
+                <WaitingMark />
+              </span>
+            ) : activeRunning && (
               <Spinner role="img" aria-label={S.chat.subagentRunning} className="size-3 text-muted-foreground" />
             )}
             <span className="min-w-0 flex-1" />
@@ -411,7 +455,7 @@ export function SubagentsView({
               <SquareArrowOutUpRightIcon />
             </IconPress>
           </DockSubBar>
-          <div className="min-h-0 flex-1">
+          <div className={cn("min-h-0 flex-1", STREAM_WHEN_LOW)}>
             {/* Keyed by child: switching nodes resets scroll-follow instead of carrying the old position over. */}
             {activeModel && childCtx ? (
               <MessageStream
@@ -672,7 +716,7 @@ function SubagentComposer({
   };
 
   return (
-    <div className="shrink-0 border-t px-2 pt-2 pb-2">
+    <div className={cn("shrink-0 border-t px-2 pt-2 pb-2", COMPOSER_WHEN_LOW)}>
       {/* The transcript's reading column (MessageStream caps its messages at max-w-3xl), as the
           main conversation's composer does: a dock at full screen is as wide as the chat column
           or wider, and the composer must line up with the messages above it rather than span

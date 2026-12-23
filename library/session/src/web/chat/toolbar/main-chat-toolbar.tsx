@@ -87,7 +87,7 @@ export function renderMainChatToolbar(scope: MainChatView) {
     outline,
     streamScrollRef,
     railFit,
-    anySubagentPending,
+    subagentQuestions,
     headerActivity,
   } = scope;
   return (
@@ -104,7 +104,11 @@ export function renderMainChatToolbar(scope: MainChatView) {
           <ChatHeaderContent className="flex-row items-center gap-3">
             <ToolbarTitle title={selected.title} />
             {/* Session-level state: the run indicator (run-status.tsx). */}
-            <RunStatus activity={headerActivity} waiting={stream.pendingApprovals.size > 0} />
+            <RunStatus
+              activity={headerActivity}
+              waiting={stream.pendingApprovals.size > 0}
+              onShow={subagentQuestions?.onShow}
+            />
           </ChatHeaderContent>
           <ChatHeaderActions>
             {/* Details entry: the stats are the trigger (main-session-details). First, so that they
@@ -122,8 +126,8 @@ export function renderMainChatToolbar(scope: MainChatView) {
               />
             )}
             {/* Panel switcher: the two dock toggles, bound to the dock store; this page only
-                feeds the pending-approval dot. */}
-            <DockToggles agentsPending={anySubagentPending} />
+                feeds the mark of a subagent that waits. */}
+            <DockToggles agents={subagentQuestions} />
           </ChatHeaderActions>
         </PhoneBarHeader>
       )}

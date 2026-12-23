@@ -14,6 +14,8 @@
  * - Dragging on the canvas (from empty space or starting on a node button) pans the view and
  *   suppresses the trailing node click, whereas a stationary click on a node button selects it.
  * - Switching to another Task turn re-fits the canvas to the newly displayed tree.
+ * - Given two running children of which one waits for an approval, then that node alone wears the
+ *   sidebar's hourglass in the place of its spinner, and its name says how many calls wait.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -342,5 +344,35 @@ describe("AgentTopologyView canvas", () => {
     );
 
     expect(drawingLayer().style.transform).toBe(fittedTransform);
+  });
+
+  it("marks the child that waits for the person, in words and with the hourglass", async () => {
+    setActiveStrings(en);
+    const child = (n: number): TopologyNode => ({
+      ...CHILD_1,
+      sessionId: `session-2026-07-14-09-05-11-waits00${n}`,
+      description: `Task ${n}`,
+      origin: [`session-2026-07-14-09-05-11-waits00${n}`],
+      running: true,
+      startedMs: 1_000,
+    });
+    const asking = child(2);
+    await mount(
+      h(AgentTopologyView, {
+        nodes: [ROOT, child(1), asking],
+        selectedId: null,
+        labelFor: (n) => n.description ?? n.sessionId,
+        avatarFor: () => undefined,
+        waitingOf: (n) => (n.sessionId === asking.sessionId ? 1 : 0),
+        onSelect: () => {},
+      }),
+    );
+    const words = en.chat.pendingApprovals(1);
+    const nodes = [...canvasGroup().querySelectorAll("button")];
+    const marked = nodes.filter((node) => node.getAttribute("aria-label")?.includes(words));
+    expect(marked).toHaveLength(1);
+    expect(marked[0]!.getAttribute("aria-label")).toContain("Task 2");
+    expect(marked[0]!.innerHTML).toContain("var(--warning)");
+    expect(nodes.filter((node) => node.innerHTML.includes("var(--warning)"))).toHaveLength(1);
   });
 });

@@ -58,7 +58,7 @@ export { dockViews } from "./dock-state";
 
 export { dockVersion } from "./dock-state";
 
-export { panelDock } from "./dock-state";
+export { panelDock, panelTabKey } from "./dock-state";
 
 export { isPanelOpen } from "./dock-state";
 

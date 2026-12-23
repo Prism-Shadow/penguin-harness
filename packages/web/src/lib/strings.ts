@@ -6787,6 +6787,10 @@ export const zh = {
     nodeDone: "已完成",
     /** Identity-strip jump: opens the selected subagent's own Session in the chat area. */
     openAsSession: "打开为完整对话",
+    /** The sign that a subagent waits, where a press goes to its question. */
+    showWaiting: "查看子 Agent 的审批请求",
+    /** The menu that names the subagents where the panel is too low for the call graph. */
+    chooseAgent: "子 Agent",
     /** The child's session record no longer exists and could not be revived. */
     subagentGone: "该子 Agent 的对话已不存在，无法恢复",
   },

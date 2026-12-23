@@ -6446,6 +6446,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
     nodeRunning: "running",
     nodeDone: "done",
     openAsSession: "Open as a full chat",
+    /** The sign that a subagent waits, where a press goes to its question. */
+    showWaiting: "Show the subagent's request",
+    /** The menu that names the subagents where the panel is too low for the call graph. */
+    chooseAgent: "Subagents",
     subagentGone: "This subagent's chat no longer exists and could not be revived",
   },
 

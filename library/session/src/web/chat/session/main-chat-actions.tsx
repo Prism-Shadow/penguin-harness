@@ -19,6 +19,7 @@ import type { RequestFailure } from "../request-failure-report";
 import { prepareNewChatDraft } from "../new-chat";
 import type { StoppedMessage } from "../stopped-turn";
 import { readStoppedMessage } from "../stopped-turn-content";
+import { waitingCalls, waitingSubagents, type SubagentQuestions } from "../waiting-subagents";
 import { DRAFT_SESSION_ID } from "../draft-sessions";
 
 import { openPanel } from "../../dock";
@@ -242,10 +243,19 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     ],
   );
 
-  // Any pending approval sitting inside a subagent (approvalKey = "originChain toolCallId";
-  // main-session keys start with a space): surfaces an amber dot on the toolbar button so a
-  // nested approval stays discoverable while the panel is closed.
-  const anySubagentPending = [...stream.pendingApprovals.keys()].some((k) => !k.startsWith(" "));
+  // Calls of subagents that wait for an answer: what the toolbar, the panel's tab and the launcher
+  // say, and the way to the first of them. Null while none waits. The table of approvals is changed
+  // in place, so its keys are what a new answer is worked out from.
+  const asked = [...stream.pendingApprovals.keys()].join("\n");
+  const subagentQuestions = useMemo<SubagentQuestions | null>(() => {
+    const waiting = waitingSubagents(asked === "" ? [] : asked.split("\n"));
+    const first = waiting[0];
+    if (first === undefined) return null;
+    return {
+      count: waitingCalls(waiting),
+      onShow: () => onOpenSubagent(first.sessionId, first.origin.slice(0, -1)),
+    };
+  }, [asked, onOpenSubagent]);
   return {
     ...scope,
     newChat,
@@ -253,7 +263,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     pricingOf,
     modelPricing,
     ctx,
-    anySubagentPending,
+    subagentQuestions,
     failureShown,
     setFailureShown,
   };

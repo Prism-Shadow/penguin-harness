@@ -3,7 +3,9 @@
  * from `sm` up (below that only the mark remains, so the title keeps its room), and nothing at
  * all otherwise. Running is quiet: the kit's spinner in the muted ink. Only when the run waits
  * for the person (a tool call asks for approval) does colour arrive: the hourglass in the
- * warning ink, named "Waiting for you" (DESIGN.md Principle 1). The conversation on screen is by
+ * warning ink, named "Waiting for you" (DESIGN.md Principle 1). Where the call is a subagent's, the
+ * status is a button that goes to it, and it stands after the main run has ended too: a subagent in
+ * the background can wait long after its parent is done. The conversation on screen is by
  * definition read, so the unread state is the sidebar's affordance for the rows not on screen,
  * and a compaction is told by the stream's own banner rather than repeated here.
  *
@@ -13,48 +15,51 @@
  * mark the only carrier.
  */
 import { useRef } from "react";
-import { HourglassIcon } from "lucide-react";
-import { Spinner } from "@prismshadow/penguin-kit";
+import { Button, Spinner, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
 import { S, sessionActivityLabel } from "@prismshadow/penguin-web/internal";
 import type { SessionActivity } from "@prismshadow/penguin-web/internal";
 
+import { WaitingMark } from "../lib/waiting-mark";
 import { Presence, useSwapFade } from "./presence";
 
 export function RunStatus({
   activity,
   waiting = false,
+  onShow,
 }: {
   activity: SessionActivity;
   /** A tool call of this run waits for the person's approval. */
   waiting?: boolean;
+  /** A subagent's call waits: goes to its question. */
+  onShow?: (() => void) | undefined;
 }) {
   // It fades in when a run starts and out when it ends (DESIGN.md §Motion, presence), holding
   // its last state while it leaves.
-  const running = activity === "running";
+  const shown = activity === "running" || onShow !== undefined;
   return (
     <Presence
-      show={running}
+      show={shown}
       height={false}
       inline
       data-state={waiting ? "waiting" : "running"}
       className="ui-run flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"
     >
-      {running && <RunParts waiting={waiting} />}
+      {shown && <RunParts waiting={waiting} onShow={onShow} />}
     </Presence>
   );
 }
 
-function RunParts({ waiting }: { waiting: boolean }) {
+function RunParts({ waiting, onShow }: { waiting: boolean; onShow: (() => void) | undefined }) {
   const markRef = useRef<HTMLSpanElement>(null);
   // Running → waiting and back swaps the mark in place: the new one fades in.
   useSwapFade(markRef, waiting);
   const label = waiting ? S.chat.runWaiting : sessionActivityLabel("running");
-  return (
+  const parts = (
     <>
       <span ref={markRef} data-slot="mark" className="flex shrink-0">
         {waiting ? (
-          <span role="status" aria-label={label} className="flex text-warning">
-            <HourglassIcon aria-hidden className="size-3.5" />
+          <span role="status" aria-label={label} className="flex">
+            <WaitingMark />
           </span>
         ) : (
           <Spinner aria-label={label} className="size-3.5" />
@@ -64,5 +69,27 @@ function RunParts({ waiting }: { waiting: boolean }) {
         {label}
       </span>
     </>
+  );
+  if (onShow === undefined) return parts;
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="xs"
+            data-testid="show-waiting-subagent"
+            aria-label={`${label} · ${S.subagentPanel.showWaiting}`}
+            // Its padding stands outside the status, so the mark and the word stay where they are
+            // when the status turns into a button.
+            className="-mx-2 gap-1.5 px-2 font-normal whitespace-nowrap text-muted-foreground"
+            onClick={onShow}
+          />
+        }
+      >
+        {parts}
+      </TooltipTrigger>
+      <TooltipContent>{S.subagentPanel.showWaiting}</TooltipContent>
+    </Tooltip>
   );
 }
