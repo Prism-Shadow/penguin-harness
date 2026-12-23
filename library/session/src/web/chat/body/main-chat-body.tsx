@@ -82,6 +82,7 @@ const MainChatStream = memo(function MainChatStream({
       onLoad: onLoadOlder,
       transfer: stream.transfer,
       beyondTail: stream.older.beyondTail,
+      rereads: stream.older.rereads,
       held: stream.older.held,
     }),
     [
@@ -93,6 +94,7 @@ const MainChatStream = memo(function MainChatStream({
       onLoadOlder,
       stream.transfer,
       stream.older.beyondTail,
+      stream.older.rereads,
       stream.older.held,
     ],
   );

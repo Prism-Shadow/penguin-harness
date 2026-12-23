@@ -58,10 +58,12 @@
  * - Given the refetched tail starting where the old one did, the earlier windows are kept.
  * - Given it starting later, the windows between are read while the old transcript stays on
  *   screen, cut at the old start by their Trace positions, and join the earlier ones; given a cut
- *   that cannot be proven, the new tail is the baseline and the windows behind it are read again.
+ *   that cannot be proven, all of it is read again.
  * - Given records the disk had refused in the Trace by now, all of it is read again: told so, or
  *   on any resync after a window that held the mark of one, in the tail or an older one. And
  *   where another record is at the old start than before, the windows before it are read again.
+ * - Given all of it read again, it reaches down to where the old transcript starts and replaces it
+ *   in one step: what both hold keeps its id, and older windows and live records number on.
  * - Given a backfill window in flight, it is closed and nothing it sends lands; the backfill goes
  *   on behind the kept windows, and the newest read alone drives the older row.
  *
@@ -862,6 +864,7 @@ describe("windowed history: tail-first load + scroll-up backfill", () => {
       error: null,
       errorCause: null,
       beyondTail: false,
+      rereads: 0,
       held: false,
     });
     // Then each scroll to the top asks for 20 more.
@@ -1113,6 +1116,7 @@ describe("windowed history: tail-first load + scroll-up backfill", () => {
       error: null,
       errorCause: null,
       beyondTail: false,
+      rereads: 0,
       held: false,
     });
     expect(h.controller.outlineOffset).toBe(0);
@@ -1601,6 +1605,7 @@ describe("windowed history: tail-first load + scroll-up backfill", () => {
       // What failed, kept beside its words for judging whether it is a defect.
       errorCause: expect.objectContaining({ code: "test_failure" }),
       beyondTail: false,
+      rereads: 0,
       held: false,
     });
     expect(h.controller.prefixItems).toHaveLength(0);
@@ -1775,7 +1780,7 @@ describe("resync decision tree (windowed history)", () => {
     expect(h.loadCalls()).toBe(4); // initial + backfill + resync + the one window between
   });
 
-  it("prefix + moved cursor whose cut cannot be proven: the new tail is the baseline and the windows behind it are read again", async () => {
+  it("prefix + moved cursor whose cut cannot be proven: all of it is read again, down to where the old transcript starts, and only then takes its place", async () => {
     const h = await withPrefix();
     h.controller.handleServer({ type: "resync_required" });
     h.resolveLoad(NEW_TASK, undefined, null, pageInfo({ before: "3:0", earlierTurns: 9 }));
@@ -1783,9 +1788,17 @@ describe("resync decision tree (windowed history)", () => {
     // No record of the window sits at the old start (2:10).
     h.resolveOlder(HISTORY_TASK, pageInfo({ before: "2:5", earlierTurns: 8 }));
     await flush();
-    expect(h.controller.prefixItems).toHaveLength(0);
-    expect(h.controller.outlineOffset).toBe(9);
-    expect(h.queries().at(-1)).toEqual({ kind: "before", cursor: "3:0", limit: 19 });
+    expect(h.queries().at(-1)).toEqual({ kind: "before", cursor: "3:0", limit: OLDER_UNITS });
+    h.resolveOlder(HISTORY_TASK, pageInfo({ before: "2:5", earlierTurns: 8 }));
+    await flush();
+    expect(h.queries().at(-1)).toEqual({ kind: "before", cursor: "2:5", limit: OLDER_UNITS });
+    expect(texts(h.controller.model.items)).toEqual(["question"]);
+    h.resolveOlder(older, pageInfo());
+    await flush();
+    expect(texts(h.controller.prefixItems)).toEqual(["old question", "question"]);
+    expect(texts(h.controller.model.items)).toEqual(["new question"]);
+    expect(h.controller.outlineOffset).toBe(0);
+    expect(h.controller.older).toMatchObject({ hasMore: false, rereads: 1 });
   });
 
   /** The mark a Trace has in the place of a record the disk refused. */
@@ -1804,9 +1817,9 @@ describe("resync decision tree (windowed history)", () => {
     h.controller.handleServer({ type: "resync_required" });
     h.resolveLoad(HISTORY_TASK, undefined, null, tailPage);
     await flush();
-    h.resolveLoad(HISTORY_TASK, undefined, null, tailPage);
-    await flush();
     h.resolveOlder([...older, late], pageInfo());
+    await flush();
+    h.resolveLoad(HISTORY_TASK, undefined, null, tailPage);
     await flush();
     expect(texts(h.controller.prefixItems)).toEqual(["old question", "late question"]);
     expect(texts(h.controller.model.items)).toEqual(["question"]);
@@ -1857,10 +1870,88 @@ describe("resync decision tree (windowed history)", () => {
         );
         await flush();
       }
-      expect(h.controller.prefixItems).toEqual([]);
-      expect(h.queries().at(-1)).toEqual({ kind: "before", cursor: start, limit: 19 });
+      expect(h.queries().at(-1)).toEqual({ kind: "before", cursor: start, limit: OLDER_UNITS });
+      h.resolveOlder(older, pageInfo());
+      await flush();
+      expect(texts(h.controller.prefixItems)).toEqual(["old question"]);
+      expect(h.controller.older.rereads).toBe(1);
     },
   );
+
+  describe("a missing part that comes in while a long transcript is on screen", () => {
+    const ids = (items: readonly ChatItem[]) =>
+      new Map(items.flatMap((i) => (i.kind === "user_text" ? [[i.text, i.id] as const] : [])));
+    /** Everything on screen, oldest first. */
+    const all = (h: Harness) => [...h.controller.prefixItems, ...h.controller.model.items];
+    /** Three Tasks of one day, their texts its own. */
+    const day = (name: string): AmspRecord[] =>
+      turns(3, name).map((m) => {
+        const payload = m.payload as { text: string };
+        return { ...m, payload: { ...payload, text: `${payload.text} of ${name}` } } as AmspRecord;
+      });
+    const [first, second, third] = [day("04"), day("05"), day("06")];
+
+    /** The tail and two older windows; the second Task of the oldest is missing, or was. */
+    async function read(h: Harness, whole: boolean): Promise<void> {
+      h.resolveLoad(third, undefined, null, pageInfo({ before: "3:0", earlierTurns: 6 }));
+      await flush();
+      h.resolveOlder(second, pageInfo({ before: "2:0", earlierTurns: 3, units: 3 }));
+      await flush();
+      const oldest = whole ? first : [...first.slice(0, 2), mark, ...first.slice(4)];
+      h.resolveOlder(oldest, pageInfo({ before: "1:4", earlierTurns: 0, units: 17 }));
+      await flush();
+    }
+
+    it("reads down to where the transcript starts before anything on screen changes, and every item keeps its id", async () => {
+      const h = createHarness();
+      const p = h.controller.load();
+      h.controller.handleServer({ type: "task_state", state: "idle" });
+      await read(h, false);
+      await p;
+      const before = ids(all(h));
+      const shown = all(h);
+      expect(before.size).toBe(8);
+
+      h.controller.handleServer({ type: "resync_required", filled: true });
+      h.resolveLoad(third, undefined, null, pageInfo({ before: "3:0", earlierTurns: 6 }));
+      await flush();
+      h.resolveOlder(second, pageInfo({ before: "2:0", earlierTurns: 3, units: 3 }));
+      await flush();
+      expect(all(h)).toEqual(shown);
+      expect(h.controller.older.rereads).toBe(0);
+      h.resolveOlder(first, pageInfo({ before: "1:4", earlierTurns: 0, units: 17 }));
+      await flush();
+
+      const after = ids(all(h));
+      expect(after.size).toBe(9);
+      for (const [text, id] of before) expect([text, after.get(text)]).toEqual([text, id]);
+      const order = all(h).map((i) => i.id);
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+      expect(new Set(order).size).toBe(order.length);
+      expect(h.controller.older).toMatchObject({ hasMore: true, loading: false, rereads: 1 });
+      expect(h.controller.outlineOffset).toBe(0);
+    });
+
+    it("goes on numbering above and below without a clash", async () => {
+      const h = createHarness();
+      const p = h.controller.load();
+      h.controller.handleServer({ type: "task_state", state: "idle" });
+      await read(h, false);
+      await p;
+      h.controller.handleServer({ type: "resync_required", filled: true });
+      await read(h, true);
+      const before = all(h).length;
+
+      void h.controller.loadOlder();
+      h.resolveOlder(turns(2, "01"), pageInfo());
+      await flush();
+      for (const m of turns(1, "09")) h.controller.handleRecord(m);
+      const now = all(h).map((i) => i.id);
+      expect(now.length).toBeGreaterThanOrEqual(before + 6);
+      expect(now).toEqual([...now].sort((a, b) => a - b));
+      expect(new Set(now).size).toBe(now.length);
+    });
+  });
 
   it("a resync during the backfill closes the window in flight and the newest read owns the row: the backfill goes on from the kept windows", async () => {
     const h = createHarness();

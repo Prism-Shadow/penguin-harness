@@ -63,6 +63,7 @@ import type {
   SessionStatus,
 } from "@prismshadow/penguin-server/api";
 import type { HistoryStreamQuery } from "../../api/sse";
+import { carryIds } from "./carry-ids";
 import { createPendingSteering } from "./pending-steering";
 import { BodyCache, foldedItems, takeHeldBodies } from "../history/folded-bodies";
 import { readBody, readHistory } from "../history/history-read";
@@ -229,6 +230,8 @@ export interface OlderHistoryState {
    * fits the first 20 Tasks looks as it always has, with no marker).
    */
   beyondTail: boolean;
+  /** How often all of the transcript was read again while it stood on screen (see rebuild). */
+  rereads: number;
   /**
    * Older history exists but does not load by itself: the windows on screen reached
    * HISTORY_AUTO_LOAD_BYTES, so the next one loads on request (loadOlder), one per request.
@@ -362,6 +365,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     error: null,
     errorCause: null,
     beyondTail: false,
+    rereads: 0,
     get held() {
       return this.hasMore && tailBytes + prefixBytes >= autoLoadBytes;
     },
@@ -841,13 +845,16 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
    *   2. It starts later (new units arrived): the windows between the two starts are read
    *      while the old transcript stays on screen, the oldest cut exactly at the old start by
    *      the records' Trace positions, and they join the earlier windows; nothing the reader
-   *      had is dropped and nothing is read twice. When the cut cannot be proven (a window
-   *      without a page, not the same record at the old start), the refetched tail is the new
-   *      baseline (case 3's shape).
+   *      had is dropped and nothing is read twice.
    *   3. It reaches the very beginning, or carries no page envelope (the whole transcript):
    *      it alone covers everything, and the earlier windows give way to it.
-   *   4. What is on screen was read while the disk refused records (`lacksRecords`): they may be
-   *      in the Trace by now, in any window, so the refetched tail is the new baseline.
+   *   4. Neither can be proven, or what is on screen was read while the disk refused records
+   *      (`lacksRecords`), which may be in the Trace by now, in any window: all of it is read
+   *      again behind the old transcript, down to where that one starts, and takes its place in
+   *      one step. What both hold keeps its ids (carry-ids.ts), and the count of such readings
+   *      (`older.rereads`) tells the view to stay at what is being read. Only a transcript that
+   *      cannot be read in windows, or in too many, leaves the refetched tail alone as the new
+   *      baseline.
    *
    * The tail is read exactly as the first paint read it (same unit count, same byte budget),
    * so with no new unit the same cut comes back. An older window in flight is closed first: it
@@ -873,7 +880,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     await load(epoch, createStreamModel(localDecisions), {
       // The fill rides along unless one already runs behind the transcript.
       query: firstPaint(fillRead === null),
-      bridge: !lacksRecords,
+      covers: true,
     });
   };
 
@@ -892,20 +899,23 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
   };
 
   /**
-   * The windows between a refetched tail's start (`from`) and the old tail's (`to`; null: the
-   * beginning), read newest first behind the old transcript, the oldest cut at `to` by its
-   * records' Trace positions and seeded as the old tail was (`toPage`). Null when the cut
-   * cannot be proven.
+   * The windows between a refetched tail's start (`from`) and a place in the old transcript (`to`;
+   * null: the beginning), read newest first behind that transcript. With `toPage`, the page of
+   * the old tail that starts there, the oldest window is cut at `to` by its records' Trace
+   * positions and seeded as that tail was; null when the cut cannot be proven. Without, it stays
+   * whole: a missing record moves what follows it further on, never back, so the windows hold at
+   * least what stood after `to`.
    */
   const bridgeGap = async (
     from: string,
     to: string | null,
-    toPage: MessagesPageInfo,
+    toPage: MessagesPageInfo | null,
     currentEpoch: number,
   ): Promise<HistoryWindow[] | null> => {
     const windows: HistoryWindow[] = [];
+    if (toPage === null && to !== null && compareCursor(from, to) <= 0) return windows;
     let cursor = from;
-    for (let n = 0; n < MAX_BRIDGE_WINDOWS; n += 1) {
+    for (let n = 0; n < MAX_BRIDGE_WINDOWS + prependCount; n += 1) {
       const w = await readWindow(
         { kind: "before", cursor, limit: OLDER_UNITS },
         "quiet",
@@ -920,7 +930,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         cursor = start!;
         continue;
       }
-      if (to === null) {
+      if (to === null || toPage === null) {
         windows.unshift(w);
         return windows;
       }
@@ -974,48 +984,86 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     return [...pre, ...seeds, ...post];
   };
 
+  /** Puts windows that end where the live tail starts (`tail`) after the earlier ones. */
+  const joinWindows = (
+    windows: readonly HistoryWindow[],
+    tail: MessagesPageInfo | undefined,
+  ): void => {
+    prefixHeadPage ??= windows[0]?.page;
+    for (const [i, w] of windows.entries()) {
+      const m = freeze(w, w.page!, windows[i + 1]?.page ?? tail);
+      takeOverLiveChildren(m, w.messages);
+      prefixItems = [...prefixItems, ...m.items];
+      // The server's count of the whole window, the part before a cut included: that part
+      // is the earlier windows' already, so the sum can only exceed what is on screen — and
+      // a bridge keeps everything that was, so no backfill is owed after it either way.
+      prefixUnits += w.page!.units;
+      prefixBytes += w.bytes;
+      prefixSubagents = new Map([...prefixSubagents, ...m.subagents]);
+    }
+  };
+
+  /**
+   * The history of a load. `covers`: it takes the place of a transcript on screen, and is to hold
+   * all of it (the resync decision tree, see rebuild).
+   */
   const load = async (
     currentEpoch: number,
     freshModel: StreamModel | undefined,
-    opts: { query: HistoryStreamQuery; bridge?: boolean },
+    opts: { query: HistoryStreamQuery; covers?: boolean },
   ): Promise<void> => {
     try {
       const res = await readWindow(opts.query, "window", currentEpoch).done;
       if (disposed || currentEpoch !== epoch) return;
       const start = res.page?.before ?? null;
-      const sameStart = res.page !== undefined && start !== null && start === tailStartCursor;
-      const continuous = sameStart && sameRecord(res.messages[0], tailStartRecord);
+      const covers = opts.covers === true && tailPage !== undefined && start !== null;
+      const continuous =
+        covers &&
+        !lacksRecords &&
+        start === tailStartCursor &&
+        sameRecord(res.messages[0], tailStartRecord);
       let bridged: HistoryWindow[] | null = null;
-      if (opts.bridge === true && !sameStart && start !== null && tailPage !== undefined) {
-        bridged = await bridgeGap(start, tailStartCursor, tailPage, currentEpoch);
+      if (covers && !lacksRecords && start !== tailStartCursor) {
+        bridged = await bridgeGap(start, tailStartCursor, tailPage!, currentEpoch);
         if (disposed || currentEpoch !== epoch) return;
       }
-      if (opts.bridge === true && continuous) {
+      let again: HistoryWindow[] | null = null;
+      if (covers && !continuous && bridged === null) {
+        again = await bridgeGap(start, nextBefore, null, currentEpoch);
+        if (disposed || currentEpoch !== epoch) return;
+      }
+      /** The transcript on screen, where another takes its place as a whole. */
+      const shown =
+        opts.covers === true && !continuous && bridged === null
+          ? {
+              items: [...prefixItems, ...model.items],
+              subagents: new Map([...prefixSubagents, ...model.subagents]),
+            }
+          : null;
+      if (continuous) {
         // The resync decision tree's continuity branch (see rebuild): keep the prefix and the
         // paging state exactly as they are.
         tailPage = res.page;
       } else if (bridged !== null) {
         // The tail moved on: the windows between join the earlier ones, after them.
-        prefixHeadPage ??= bridged[0]?.page;
-        for (const [i, w] of bridged.entries()) {
-          const m = freeze(w, w.page!, bridged[i + 1]?.page ?? res.page);
-          takeOverLiveChildren(m, w.messages);
-          prefixItems = [...prefixItems, ...m.items];
-          // The server's count of the whole window, the part before the cut included: that part
-          // is the earlier windows' already, so the sum can only exceed what is on screen — and
-          // a bridge keeps everything that was, so no backfill is owed after it either way.
-          prefixUnits += w.page!.units;
-          prefixBytes += w.bytes;
-          prefixSubagents = new Map([...prefixSubagents, ...m.subagents]);
-        }
+        joinWindows(bridged, res.page);
         tailStartCursor = start;
         tailPage = res.page;
       } else {
-        // A fresh tail baseline: the initial load, a retry, a tail reaching the beginning,
-        // or a cut that could not be proven. Any previously-loaded prefix is superseded, and
-        // the values held by position where a missing record may have moved the positions.
+        // A fresh tail baseline: the initial load, a retry, a tail reaching the beginning, or all
+        // of it read again. Any previously-loaded prefix is superseded, and the values held by
+        // position where a missing record may have moved the positions.
         if (lacksRecords) bodyCache.clear();
+        const { beyondTail } = older;
         adoptTailPage(res.page);
+        const oldest = again?.[0]?.page;
+        if (again !== null && oldest !== undefined) {
+          joinWindows(again, res.page);
+          nextBefore = oldest.before ?? null;
+          older.hasMore = oldest.before !== undefined;
+          older.beyondTail = beyondTail;
+          outlineOffset = oldest.earlierTurns;
+        }
       }
       // A window without a page is the whole transcript: nothing older to backfill.
       tailUnits = res.page?.units ?? 0;
@@ -1032,6 +1080,15 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       liveOnlyChildren.clear();
       if (res.page !== undefined) seedHistoryWindow(target, res.page, deps.sessionId);
       pushMessages(target, messages, now(), serverNowMs ?? null);
+      if (shown !== null) {
+        const items = [...prefixItems, ...target.items];
+        const subagents = new Map([...prefixSubagents, ...target.subagents]);
+        carryIds(shown, { items, subagents }, target);
+        // The next older window numbers from below all of them.
+        const lowest = items.reduce((min, item) => Math.min(min, item.id), 0);
+        prependCount = Math.max(prependCount, Math.ceil(-lowest / PREPEND_ID_SPAN));
+        older.rereads += 1;
+      }
       const dedup = buildDedupIndex(messages, 100);
       // Replay the buffer (events that arrived while fetching history), with dedup; while a
       // Task runs, the live tail is woven in so the in-progress message is seeded too.
