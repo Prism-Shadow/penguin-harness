@@ -13,7 +13,7 @@
  *         plus the host's flow extras when the host started it by name.
  * stdout: empty = no opinion; otherwise the point's result as JSON — a StopHookResult
  *         (`decision` continue/stop, `input`, `reason`, `output`, `subagent`,
- *         `hold_notices` with `until`), a PreToolUseHookResult (`decision` allow/deny, `reason`, `output`) or a
+ *         `hold_notices`: a list of `{ notices, until }`), a PreToolUseHookResult (`decision` allow/deny, `reason`, `output`) or a
  *         UserPromptHookResult (`context`).
  * exit:   non-zero = failure (stderr's tail becomes the reason).
  *
@@ -183,7 +183,7 @@ function scalarRecord(value: unknown): Record<string, string | number | boolean>
 /**
  * Narrows a script's answer to a StopHookResult: unknown fields are dropped, wrong-typed
  * ones ignored, `output` kept to scalars, `subagent.agent_id` mapped to `agentId`, and
- * `hold_notices` with `until` read as the {@link NoticeHold} they spell.
+ * `hold_notices` read as a list of {@link NoticeHold}, an entry without either list left out.
  */
 export function parseStopHookResult(value: unknown): StopHookResult | undefined {
   const v = objectAnswer(value);
@@ -201,9 +201,10 @@ export function parseStopHookResult(value: unknown): StopHookResult | undefined 
       ...(typeof subagent.agent_id === "string" ? { agentId: subagent.agent_id } : {}),
     };
   }
-  const notices = stringList(v.hold_notices);
-  const until = stringList(v.until);
-  if (notices.length > 0 && until.length > 0) result.hold = { notices, until };
+  const holds = (Array.isArray(v.hold_notices) ? v.hold_notices : [])
+    .map((h) => ({ notices: stringList(h?.notices), until: stringList(h?.until) }))
+    .filter((h) => h.notices.length > 0 && h.until.length > 0);
+  if (holds.length > 0) result.holds = holds;
   return result;
 }
 

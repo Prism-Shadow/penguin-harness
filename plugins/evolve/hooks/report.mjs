@@ -3,8 +3,9 @@
 // are the script's own. Chinese for a Chinese request, English otherwise.
 import path from "node:path";
 import { measureOf } from "./cases.mjs";
-import { readText, visiblePath } from "./files.mjs";
+import { listFiles, readText, visiblePath } from "./files.mjs";
 import { FULL, LITTLE, trialsPassed } from "./score.mjs";
+import { doneJob, frozenDir, runDir } from "./steps.mjs";
 
 const TEXT = {
   en: {
@@ -15,6 +16,10 @@ const TEXT = {
     run: "tests",
     judgement: "judges",
     must: "must hold",
+    shown: (at) =>
+      `This is the first result. It is now being checked and improved in the background; the better one follows with a report in a while.${at ? ` Its files are in ${at} for now; the final ones go to the Workspace.` : ""}`,
+    stands: (files) =>
+      `The first result I showed you above stands.${files.length > 0 ? ` Its files are in your Workspace now: ${files.join(", ")}.` : ""}`,
     started: "The first result is on its way in the background; the user can keep talking to you.",
     first: ({ total, causes }) =>
       `The first result scored ${total} of ${FULL}. Points were lost mainly because: ${causes}. It is being improved now.`,
@@ -82,6 +87,10 @@ const TEXT = {
     judgement: "评委",
     must: "必须满足",
     started: "第一版正在后台进行，用户可以继续聊别的。",
+    shown: (at) =>
+      `这是第一版结果。后台正在检查和改进它，更好的一版稍后随报告一起给出。${at ? `它的文件暂时在 ${at}，最终的文件会放进 Workspace。` : ""}`,
+    stands: (files) =>
+      `上面给出的第一版结果就是最终结果。${files.length > 0 ? `它的文件已放进你的 Workspace：${files.join("、")}。` : ""}`,
     first: ({ total, causes }) =>
       `第一版得 ${total} 分（满分 ${FULL}）。失分主要因为：${causes}。现在开始改进。`,
     already: ({ total }) =>
@@ -180,10 +189,21 @@ export function standardText(run) {
   ].join("\n");
 }
 
+/** Where the user can open the first result's files while the run goes on; the Workspace gets the final ones. */
+export const firstFiles = (run) => path.join(runDir(run), "first");
+
 /** What there is to tell the user by now, in order, each piece under an id of its own. */
 export function newsOf(run) {
   const t = TEXT[run.language];
   const news = [{ id: "started", text: t.started }];
+  if (doneJob(run, "base")) {
+    const files = listFiles(firstFiles(run)).length > 0;
+    news.push({
+      id: "result",
+      text: t.shown(files ? visiblePath(firstFiles(run)) : null),
+      result: answerOf(run, "base"),
+    });
+  }
   run.cases.forEach((c, k) => {
     if (!c.first) return;
     const { total } = c.first.score;
@@ -213,7 +233,10 @@ export function newsOf(run) {
 }
 
 /** Where a run stands, for whoever asks. */
-export const phaseOf = (run) => newsOf(run).at(-1).text;
+export const phaseOf = (run) =>
+  newsOf(run)
+    .filter((n) => !n.result)
+    .at(-1).text;
 
 const attr = (name, value) =>
   value === undefined
@@ -398,7 +421,13 @@ export function reportText(run) {
   return [lines.join("\n\n"), evolutionBlock(run), ...buttons].join("\n\n");
 }
 
-export const answerText = (run) => readText(run.delivered.answer).trim();
+const answerOf = (run, step) => readText(path.join(frozenDir(run, step), "answer.md")).trim();
+
+/** The result for the last message; one the user has read already is not shown again. */
+export const answerText = (run) =>
+  run.best === "base" && run.told?.includes("result")
+    ? TEXT[run.language].stands(run.delivered.files)
+    : answerOf(run, run.best);
 
 /** What the main Agent is asked to do for the user when a run ends without a result. */
 export function endText(run) {

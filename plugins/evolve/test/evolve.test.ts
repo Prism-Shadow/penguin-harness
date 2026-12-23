@@ -21,6 +21,16 @@ let stage: Stage;
 beforeEach(() => (stage = new Stage()));
 afterEach(() => stage.dispose());
 
+/** Another Agent on another machine, for a case that compares two runs. */
+function elsewhere<T>(play: (chat: Chat) => T): T {
+  const other = new Stage();
+  try {
+    return play(other.session());
+  } finally {
+    other.dispose();
+  }
+}
+
 /** One attribute of the card, as the page that draws it reads it. */
 const prop = (report: string, name: string) => {
   const found = new RegExp(`^  ${name}=(.*)$`, "m").exec(report)?.[1];
@@ -215,6 +225,67 @@ describe("a lesson", () => {
   }
 });
 
+describe("the first result", () => {
+  it("is shown as soon as it is there, before anybody has scored it", () => {
+    const chat = stage.session();
+    chat.send(TASK);
+    chat.start();
+    // The one that does the task is through first; the others are still at it.
+    chat.next = (ids) => ids.findIndex((id) => chat.kindOf(id) === "work");
+    chat.step({ ...BETTER, key: [[], []] });
+    expect(chat.said.at(-1)).toContain("The answer, quality 8.");
+    expect(chat.said.join()).not.toContain("67");
+  });
+
+  it("brings its files along to look at, and the Workspace gets only the final ones", () => {
+    const chat = stage.session();
+    const files = (kind: string) => ({ "note.txt": kind === "optimize" ? "better" : "first" });
+    chat.send(TASK);
+    chat.start();
+    while (!chat.said.some((text) => text.includes("quality 8"))) chat.step({ ...BETTER, files });
+    const at = /Its files are in (\S+) for now/.exec(chat.heard)![1]!;
+    expect(fs.readFileSync(path.join(at, "note.txt"), "utf8")).toBe("first");
+    expect(fs.existsSync(path.join(stage.workspace, "note.txt"))).toBe(false);
+    chat.play({ ...BETTER, files });
+    expect(fs.readFileSync(path.join(stage.workspace, "note.txt"), "utf8")).toBe("better");
+  });
+});
+
+describe("an improved answer", () => {
+  const long = `Aside: ${"what would hold in another case. ".repeat(20)}`;
+
+  it("that grew well beyond the first is refused until every new passage is accounted for", () => {
+    const refused = stage.session().evolve(TASK, { ...BETTER, adds: long });
+    expect(prop(refused, "outcome")).toBe("rolled_back");
+    const accounts = [{ part: "Aside: what would hold", without: "He would pay too late." }];
+    const report = elsewhere((chat) => chat.evolve(TASK, { ...BETTER, adds: long, accounts }));
+    expect(prop(report, "outcome")).toBe("improved");
+  });
+
+  it("is worth less with a passage the user can do without, and less still when that sows doubt", () => {
+    const at = (adds: string) =>
+      total(elsewhere((chat) => chat.evolve(TASK, { first: 8, rounds: [16], with: 16, adds })))[1]!;
+    const [clean, padded, doubtful] = [at(""), at("Aside: more."), at("Doubt: perhaps not.")];
+    expect(padded).toBeLessThan(clean);
+    expect(doubtful).toBeLessThan(padded);
+  });
+
+  it("is gone over again with what is in the reader's way in front of the optimiser", () => {
+    const faults: string[] = [];
+    stage.session().evolve(TASK, {
+      first: 4,
+      rounds: [6, 12],
+      adds: "Aside: more.",
+      act: ({ kind, dir }) => {
+        if (kind === "optimize")
+          faults.push(fs.readFileSync(path.join(dir, "faults.json"), "utf8"));
+      },
+    });
+    expect(faults[0]).not.toContain("Aside: more.");
+    expect(faults[1]).toContain("Aside: more.");
+  });
+});
+
 describe("a task on which no gain can be confirmed", () => {
   it("leaves the Agent as it was, says what was tried, and offers to go on", () => {
     const before = stage.bytes();
@@ -224,7 +295,7 @@ describe("a task on which no gain can be confirmed", () => {
     expect(report).toContain("None of 7 rounds scored higher than the first result");
     expect(total(report)).toEqual(Array(8).fill(67));
     expect(report).toContain('<Button label="Keep improving"');
-    expect(report).toContain("The answer, quality 8.");
+    expect(report).toContain("The first result I showed you above stands.");
     expect(stage.bytes()).toEqual(before);
   });
 
@@ -266,7 +337,7 @@ describe("a task on which no gain can be confirmed", () => {
 describe("a first result that has nothing left to win", () => {
   it("has the Agent tried on harder tasks, and the chart begins where it loses points", () => {
     const report = stage.session().evolve(TASK, { ...BETTER, first: 16, without: [16, 8] });
-    expect(report).toContain("The answer, quality 16.");
+    expect(report).toContain("The first result I showed you above stands.");
     expect(report).toContain("Your own result was already good: two reviewers gave it 100");
     expect(report).toContain("“Another refund 2”, the Agent went from 67 to 83");
     expect(total(report)).toEqual([67, 83]);
@@ -306,6 +377,7 @@ describe("a first result that has nothing left to win", () => {
         if (nth === 1) sheet.causes = ["The date is off."];
         if (sheet.improve)
           Object.assign(sheet.improve, { criterion: 3, what: "x", evidence: "y", matters: false });
+        sheet.spare = [];
         fs.writeFileSync(file, JSON.stringify(sheet));
         stage.check(dir);
         return true;
@@ -534,6 +606,7 @@ console.log("It is " + n * (${limit} ? 3 : 4) + ".");
           (n) => `For the input ${n} it should print ${n * 4}.`,
         );
         Object.assign(sheet.improve, { criterion: 3, what: "x", evidence: "y", matters: false });
+        sheet.spare = [];
         fs.writeFileSync(file, JSON.stringify(sheet));
         told = stage.check(dir).text;
       },
@@ -598,6 +671,7 @@ describe("an answer that is a program", () => {
         for (const row of Object.values<any>(sheet.checks))
           Object.assign(row, { pass: true, why: "ok" });
         Object.assign(sheet.improve, { criterion: 3, what: "x", evidence: "y", matters: false });
+        sheet.spare = [];
         fs.writeFileSync(file, JSON.stringify(sheet));
         told = stage.check(dir).text;
         return true;

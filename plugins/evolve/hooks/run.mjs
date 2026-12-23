@@ -28,7 +28,7 @@ import {
 import { caseOf, frozenSets, ownCase, untouched } from "./cases.mjs";
 import { listFiles, randomId, readJson, readText, sha256, writeJson } from "./files.mjs";
 import { improve, review, searchOn } from "./rounds.mjs";
-import { evolutionOf, reportText } from "./report.mjs";
+import { evolutionOf, firstFiles, reportText } from "./report.mjs";
 import { figures, FULL, LITTLE, readCriteria, withTop } from "./score.mjs";
 import { collect, doneJob, frozenDir, frozenWork, hashOf, runDir, RunError } from "./steps.mjs";
 import {
@@ -301,7 +301,14 @@ export function holdOf(run) {
   const open = awaited.length > 0 ? awaited : all;
   const ahead = run.status === "running" ? firstNeeded(run, open) : open;
   const ids = (jobs) => jobs.map((j) => j.subagent);
-  return { hold_notices: ids(all), until: ids(ahead) };
+  // The user reads the first result as soon as it is there, whatever else is under way.
+  const first = run.status === "running" ? open.filter((j) => j.step === "base") : [];
+  const rest = all.filter((j) => !first.includes(j));
+  const holds = [
+    { notices: ids(first), until: ids(first) },
+    { notices: ids(rest), until: ids(ahead) },
+  ];
+  return { hold_notices: holds.filter((h) => h.notices.length > 0) };
 }
 
 // ---------------------------------------------------------------- the order of things
@@ -335,7 +342,12 @@ function step(run) {
   const settled = caseOf(run, 0);
   const second = caseOf(run, 1);
   if (second?.standard) withoutLesson(run, second);
-  if (!doneJob(run, own.base) || !settled) return;
+  if (!doneJob(run, own.base)) return;
+  // A copy for the user to open; the frozen one has to stay as it is.
+  const files = path.join(frozenWork(run, own.base), "files");
+  if (fs.existsSync(files) && !fs.existsSync(firstFiles(run)))
+    fs.cpSync(files, firstFiles(run), { recursive: true });
+  if (!settled) return;
 
   let c;
   do {

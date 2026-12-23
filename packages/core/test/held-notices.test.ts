@@ -122,7 +122,7 @@ const hold = (...ids: string[]) => ({ notices: ids, until: ids });
 describe("notices a stop hook kept back", () => {
   it("go to the model with the hook's word behind them, or as they are", async () => {
     let word: StopHookResult | undefined = { decision: "continue", input: "Tell the user." };
-    const flow = await stage((input) => (input.notices ? word : { hold: hold("a") }));
+    const flow = await stage((input) => (input.notices ? word : { holds: [hold("a")] }));
     await flow.run([userText("go")]);
     flow.settle("a");
     await flow.deliver();
@@ -135,7 +135,7 @@ describe("notices a stop hook kept back", () => {
   });
 
   it("join neither a Task that runs meanwhile nor the notice of another task", async () => {
-    const flow = await stage((input) => (input.notices ? undefined : { hold: hold("a") }));
+    const flow = await stage((input) => (input.notices ? undefined : { holds: [hold("a")] }));
     await flow.run([userText("go")]);
     flow.settle("other");
     flow.settle("a");
@@ -147,10 +147,23 @@ describe("notices a stop hook kept back", () => {
     expect(read(flow.session.takeBackgroundNotices())).toEqual(["user: a"]);
   });
 
+  it("come group by group, each when what it waits for has settled", async () => {
+    const holds = [hold("first"), { notices: ["b", "c"], until: ["b"] }];
+    const flow = await stage((input) => (input.notices ? undefined : { holds }));
+    await flow.run([userText("go")]);
+    flow.settle("c");
+    expect(flow.session.takeBackgroundNotices()).toEqual([]);
+    flow.settle("first");
+    expect(read(flow.session.takeBackgroundNotices())).toEqual(["user: first"]);
+    flow.settle("b");
+    expect(read(flow.session.takeBackgroundNotices())).toEqual(["user: c", "user: b"]);
+  });
+
   it("are no matter for a hook that did not keep them", async () => {
     const others: string[] = [];
     const flow = await stage(
-      (input) => (input.notices ? { decision: "continue", input: "Go on." } : { hold: hold("a") }),
+      (input) =>
+        input.notices ? { decision: "continue", input: "Go on." } : { holds: [hold("a")] },
       [{ name: "goal", run: async (i) => void others.push(i.notices ? "before" : "after") }],
     );
     await flow.run([userText("go")]);

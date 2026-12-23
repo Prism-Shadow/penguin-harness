@@ -104,14 +104,14 @@ export const METHODS = [
 ];
 
 /** Make the best result so far better. */
-export function optimizeBrief({ dir, check, workspace, task, method, lang, tried, notes }) {
+export function optimizeBrief({ dir, check, workspace, task, method, lang, tried, notes, length }) {
   return `# Make this result better
 A result for the task below is there, and reviewers have said where it falls short. Hand in a better one. Two people who do not know which is which will then choose between the two. Yours replaces the first only if it is clearly better for the user.
 
 ${taskSection(task)}
 ## What you have
 - ${dir}/best/: the result as it is, \`answer.md\` and any files. A copy to work on lies in ${dir}/answer.md and ${dir}/files/.
-- ${dir}/faults.json: every criterion that lost points, what it did not reach, why, and what a reviewer would change next, and the points to be won. The reviewers can be wrong: look at the place before you act on it.${
+- ${dir}/faults.json: every criterion that lost points, what it did not reach, why, what a reviewer would change next, what is in the reader's way (\`in_the_way\`), and the points to be won. The reviewers can be wrong: look at the place before you act on it.${
     notes
       ? `\n- ${dir}/notes/: what earlier rounds found and changed, and the checks they built.`
       : ""
@@ -126,8 +126,9 @@ ${taskSection(task)}
    - For facts, figures and advice: derive the result a second time from primary sources, without looking at the first one. Then try to refute every claim: open the source it stands on, look for the exception that applies here, work the figure out again with a command.
    - For a text or a design: read it as the person it is meant for, and mark each place where he would stop, doubt or misunderstand.
 4. ${method.text(dir)}
-5. Run all your checks again after every change. Keep what was right: a fault you bring in costs more than one you leave. Put a thing where it belongs instead of adding it at the end, and cut what does not serve the user. His limits on form and length still hold.
-6. Go on until your checks find nothing and nothing on the list is worth its points any more. If you find nothing to improve, leave the result as it is. That is an honest answer.
+5. Run all your checks again after every change. Keep what was right: a fault you bring in costs more than one you leave. His limits on form and length still hold.
+6. Make it fit a reader who has two minutes and then acts on it. Work what you gained into the place where it belongs: a better sentence, a line in the calculation, the source beside the figure. A section hung on at the end is nearly always the wrong place. For all that comes in, take out what he can do without. A case that did not happen, another figure that might have come out or a warning that fits everything does not come in at all, and nothing makes the main conclusion look less certain than it is. The first result has ${length.first} characters; above ${length.most} the check asks what each passage is good for.
+7. Go on until your checks find nothing and nothing on the list is worth its points any more. If you find nothing to improve, leave the result as it is. That is an honest answer.
 
 ## How to hand it in
 - ${dir}/answer.md: the whole answer as the user should read it. It is the result, no account of what was changed, and it mentions neither an earlier one nor this file. ${languageRule(lang)}
@@ -391,6 +392,15 @@ const levelsPart = (criteria) =>
     ? ` For a criterion in levels, point to the place in the answer that reaches the level, or say what is missing; to mention a thing is not to do it. Something the user does not need is no gain and no fault to find missing; when it is there and in his way, it is a fault.`
     : "";
 
+/** For whom the answer is, and what more of it costs. */
+const READER = ` The reader has two minutes and will act on what he reads. What he could do without costs points, and nothing is gained by it: a case that did not happen, another figure that might have come out, a warning that fits everything, the same thing said twice. A passage that makes the main conclusion look uncertain, or shows a wrong one as possible, costs more.`;
+
+const sparePart = (criteria, each) =>
+  criteria.some((c) => c.levels)
+    ? `
+- \`spare\`: ${each ? "for each letter " : ""}a list of the passages this user could do without, however correct they are: \`{ "criterion": 0, "part": "its first words", "clouds": false }\`. \`criterion\` is the number of the criterion in levels the passage was written for, or the nearest one, \`clouds\` whether it makes the main conclusion look uncertain. An empty list when he needs all of it. Test each section: cut it in thought; would he do anything differently?`
+    : "";
+
 /** The one thing to improve that everybody who scores has to name; a last level depends on it. */
 const improvePart = (criteria, each) =>
   criteria.some((c) => c.levels)
@@ -418,11 +428,11 @@ Run \`${check}\`. ${measured ? "It" : "When part 1 is complete it"} puts the ans
 
 ## Part 2: the answer
 1. Read ${dir}/work/answer.md and the files beside it. Run what can be run, on all your trials.${faults ? " Your job is to find what is wrong with it: go after every statement and every limit, and try to prove it false. A check still fails only for a reason you can show." : ""}
-2. Decide every check. \`true\` only when you have evidence that it holds; when you cannot confirm it, it is \`false\`. Do not trust a claim because the answer makes it.${JUDGED}${LIVE}${keyPart(criteria)}${levelsPart(criteria)} Where the answer differs from part 1, find out who is right.
+2. Decide every check. \`true\` only when you have evidence that it holds; when you cannot confirm it, it is \`false\`. Do not trust a claim because the answer makes it.${JUDGED}${LIVE}${keyPart(criteria)}${levelsPart(criteria)}${READER} Where the answer differs from part 1, find out who is right.
 3. For what failed, name the cause: which step of the work was skipped or done wrong. Not the correct figure, not advice.${causesPart(criteria)}
 
 ## How to hand it in
-Fill in ${dir}/review.json, which part 1 leaves in your folder: \`pass\` and \`why\` (your evidence, one sentence) for every check, and \`causes\`: one short sentence per cause, the most costly first, at most 4, an empty list when nothing failed.${improvePart(criteria)}
+Fill in ${dir}/review.json, which part 1 leaves in your folder: \`pass\` and \`why\` (your evidence, one sentence) for every check, and \`causes\`: one short sentence per cause, the most costly first, at most 4, an empty list when nothing failed.${sparePart(criteria)}${improvePart(criteria)}
 ${languageRule(lang)}
 ${RULES}
 
@@ -483,10 +493,10 @@ ${taskSection(task)}
 - ${dir}/rounds/: which faults were found, by which check, and what was changed.
 ${existing}
 ## What a good lesson is
-- The steps in the order they are done, each a thing to do, and why it is easily left out. First the checks that found the faults, as something to do before answering: what to look up and where, what to work out twice, which cases to try. Then what the better result has that the first one lacked, as a thing to deliver.
+- The steps in the order they are done, each a thing to do, and why it is easily left out. First the checks that found the faults, as something to do before answering: what to look up and where, what to work out twice, which cases to try. Then what the better result has that the first one lacked, and how to tell whether the next user needs it, too.
 - What nobody carried out here has no place in it, however good it sounds.
 - General. A reader who never saw this case must be able to use it on another one. Rules of law, tariffs or formats may be named with where to verify them and from which date they hold; figures, names and results of this case may not.
-- In proportion: a step says when it does not apply. The next user should get a better result, not a longer one.
+- In proportion: a step says when it does not apply. The next user should get a better result, not a longer one. So no list of sections or points that every answer has to contain: it would fill the next answer whether they matter there or not. Say how to find the one or two things that decide the case, where they go in the answer, and what to leave out.
 - Short: at most one page. It says how to work, not what gets scored.
 
 ## How to hand it in
@@ -520,6 +530,7 @@ export function judgeBrief({
   task,
   criteria,
   labels,
+  lengths,
   pages,
   data,
   lang,
@@ -544,11 +555,11 @@ Run \`${check}\`. ${measured ? "It" : "When part 1 is complete it"} puts the ans
 ## Part 2: the answers
 1. Read ${labels.map((l) => `${dir}/${l}/answer.md`).join(", ")} and the files beside each. Run what can be run, all answers on the same trials.
 2. Go check by check, not answer by answer: decide the check for all letters before the next one, so that all are held to the same bar. \`true\` only with evidence. Where the answers disagree about a result, neither the majority nor your part 1 settles it: read the words of the task and of the source again, and say in \`why\` which words decide.${JUDGED}${LIVE}${keyPart(criteria)}${levelsPart(criteria)}
-3. Length, tone and layout count only where a check says so. Equal work gets equal verdicts. That one answer has newer data than another is no merit of its own.
+3.${READER} Characters: ${labels.map((l, i) => `${l} ${lengths[i]}`).join(", ")}. What makes one answer longer than the shortest has to be worth it to him, passage by passage. Tone and layout count only where a check says so. Equal work gets equal verdicts. That one answer has newer data than another is no merit of its own.
 
 ## How to hand it in
 Fill in ${dir}/scores.json, which part 1 leaves in your folder:
-- for every check \`true\` or \`false\` under each letter, and in \`why\`, under the same letter, one short sentence: the place that shows it, or what is missing there.${improvePart(criteria, true)}${
+- for every check \`true\` or \`false\` under each letter, and in \`why\`, under the same letter, one short sentence: the place that shows it, or what is missing there.${sparePart(criteria, true)}${improvePart(criteria, true)}${
     causes
       ? `
 - \`causes\`: for each letter, why it lost points: which step of the work was skipped or done wrong, at most 4 short sentences, the most costly first, an empty list when it lost none. Not the correct figure, not advice.${causesPart(criteria, true)}`
@@ -556,7 +567,7 @@ Fill in ${dir}/scores.json, which part 1 leaves in your folder:
   }${
     ranking
       ? `
-- \`ranking\`: all letters in one list, first the answer you would hand to this user, last the one you would least like to hand him. Think of what he does with it, not of the points.`
+- \`ranking\`: all letters in one list, first the answer you would hand to this user, who has two minutes for it and then acts on it, last the one you would least like to hand him. Think of what he does with it, not of the points.`
       : ""
   }
 ${languageRule(lang)}

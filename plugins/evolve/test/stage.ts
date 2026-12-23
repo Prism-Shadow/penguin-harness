@@ -80,6 +80,9 @@ export interface Script {
   settles?: number;
   /** What each round makes of the best result so far; null hands it back unchanged. */
   rounds?: (number | null)[];
+  /** What the optimiser puts behind the answer, and what it says that is good for. */
+  adds?: string;
+  accounts?: { part: string; without: string }[];
   /** What the two judges who confirm a gain see differently in an improved result. */
   confirms?: [number, number];
   /** Tries of the current version at the other tasks, by task: 8 when absent. */
@@ -247,7 +250,10 @@ export class Stage {
     const nth = this.counts.written++;
     const conclusion = script.concludes ? ` It is ${script.concludes(kind, nth)}.` : "";
     const by = kind === "optimize" ? " improved" : "";
-    write(path.join(dir, "answer.md"), `The answer, quality ${quality}${by}.${conclusion}\n`);
+    write(
+      path.join(dir, "answer.md"),
+      `The answer, quality ${quality}${by}.${conclusion}\n${kind === "optimize" ? (script.adds ?? "") : ""}`,
+    );
     for (const [name, text] of Object.entries(script.files?.(kind, nth) ?? {}))
       write(path.join(dir, "files", name), text);
   }
@@ -261,7 +267,7 @@ export class Stage {
       const quality = rounds[Math.min(this.counts.rounds++, rounds.length - 1)]!;
       if (quality !== null) this.handIn(dir, kind, quality, script);
       const faults = [{ fault: "the sum was missing", change: "worked it out" }];
-      write(path.join(dir, "log.json"), JSON.stringify({ faults }));
+      write(path.join(dir, "log.json"), JSON.stringify({ faults, longer: script.accounts }));
     } else if (kind === "trials") {
       const trials = script.trials![this.counts.authors++ % 2]!;
       write(path.join(dir, "trials.json"), JSON.stringify({ trials }));
@@ -310,7 +316,10 @@ export class Stage {
       const missed = JSON.parse(read(path.join(dir, "failed-trials.json")) ?? "[]").length > 0;
       const lost = Object.values<any>(sheet.checks).some((row) => !row.pass);
       sheet.causes = lost || missed ? ["The dates were worked out in the head."] : [];
-      if (sheet.improve) Object.assign(sheet.improve, this.improve(q));
+      if (sheet.improve) {
+        Object.assign(sheet.improve, this.improve(q));
+        sheet.spare = this.spare(path.join(dir, "work"));
+      }
       write(file, JSON.stringify(sheet));
     } else if (kind === "lesson") {
       const { meta, text } = script.lesson ?? skillLesson();
@@ -330,7 +339,10 @@ export class Stage {
       for (const letter of letters) {
         for (const [id, row] of Object.entries<any>(sheet.checks))
           row[letter] = this.holds(dir, letter, id, row, quality[letter]!);
-        if (sheet.improve) sheet.improve[letter] = this.improve(quality[letter]!);
+        if (sheet.improve) {
+          sheet.improve[letter] = this.improve(quality[letter]!);
+          sheet.spare[letter] = this.spare(path.join(dir, letter));
+        }
         if (sheet.causes) sheet.causes[letter] = ["The dates were worked out in the head."];
       }
       if (sheet.ranking) {
@@ -349,6 +361,14 @@ export class Stage {
     const criterion = quality < 8 ? 3 : quality < 12 ? 4 : 5;
     const matters = quality < 16;
     return { criterion, what: "say more", evidence: "the last line", matters };
+  }
+
+  /** What the user could do without: the lines an answer marks as an aside, or as a doubt. */
+  private spare(dir: string) {
+    const lines = read(path.join(dir, "answer.md"))!.split("\n");
+    return lines
+      .filter((line) => /^(Aside|Doubt):/.test(line))
+      .map((part) => ({ criterion: 3, part, clouds: part.startsWith("Doubt") }));
   }
 
   /** Whether a check holds: a key conclusion by what the answer concludes, the others by its quality. */
@@ -414,9 +434,14 @@ interface Answer {
   decision?: string;
   input?: string;
   output?: Record<string, unknown>;
-  hold_notices?: string[];
-  until?: string[];
+  hold_notices?: Hold[];
 }
+/** Notices the harness keeps back until all of `until` have settled. */
+interface Hold {
+  notices: string[];
+  until: string[];
+}
+const heldBy = (hold: Hold) => [...hold.notices, ...hold.until];
 
 /** One conversation: its Trace, the harness that keeps it, and the main Agent. */
 export class Chat {
@@ -433,6 +458,8 @@ export class Chat {
   event: Record<string, unknown> | null = null;
   /** Runs for every subagent started, with its Session. */
   onStart: ((session: string, prompt: string) => void) | null = null;
+  /** All the hook has told the main Agent. */
+  heard = "";
   /** How often the main Agent was asked for a message. */
   asked = 0;
   /** What it says when it is given something to tell; the fixed text of a report by default. */
@@ -449,7 +476,7 @@ export class Chat {
   /** Whether the user stops the next turn that starts subagents. */
   cut = false;
   /** What the stop hook asked the harness to keep back, and the subagents whose notices wait. */
-  private hold: { hold_notices: string[]; until: string[] } | null = null;
+  private holds: Hold[] = [];
   private readonly settled: string[] = [];
 
   constructor(
@@ -483,6 +510,12 @@ export class Chat {
     });
     if (res.status !== 0) throw new Error(`${script}: ${res.stderr}`);
     return res.stdout.trim() ? JSON.parse(res.stdout) : null;
+  }
+
+  /** What a subagent at work is there for. */
+  kindOf(id: string): string {
+    const { dir } = this.working.get(id)!;
+    return JSON.parse(fs.readFileSync(path.join(dir, "job.json"), "utf8")).kind;
   }
 
   /** The user sends a message with the mode on; returns what the hook adds to it. */
@@ -626,6 +659,7 @@ export class Chat {
       this.event_({ type: "abort" });
       return false;
     }
+    this.heard += input;
     const words = this.words(input);
     if (words) this.say(words);
     this.event_({ type: "request_end", status: "completed" });
@@ -635,7 +669,7 @@ export class Chat {
   private consult(notices = false): Answer | null {
     const answer = this.hook("stop.mjs", { hook: "stop", ...(notices ? { notices } : {}) });
     if (answer?.output) this.event = answer.output;
-    if (!notices) this.hold = answer?.until ? answer : null;
+    if (!notices) this.holds = answer?.hold_notices ?? [];
     return answer;
   }
 
@@ -662,7 +696,7 @@ export class Chat {
 
   /** The harness forgets what it kept in memory: which notices wait for one another. */
   restartHarness() {
-    this.hold = null;
+    this.holds = [];
   }
 
   /**
@@ -670,9 +704,7 @@ export class Chat {
    * them it is consulted first, and its input goes to the main Agent behind the notices.
    */
   deliver(ids: string[], status = "completed") {
-    const kept = ids.every((id) =>
-      [...(this.hold?.hold_notices ?? []), ...(this.hold?.until ?? [])].includes(id),
-    );
+    const kept = this.holds.some((h) => ids.every((id) => heldBy(h).includes(id)));
     this.event_({ type: "task_begin" });
     for (const id of ids) {
       this.working.delete(id);
@@ -698,9 +730,11 @@ export class Chat {
       this.stage.perform(this.working.get(id)!.dir, script);
       this.settled.push(id);
     }
-    const waits = this.hold?.until.some((id) => !this.settled.includes(id));
-    const held = waits ? [...this.hold!.hold_notices, ...this.hold!.until] : [];
-    const due = this.settled.filter((id) => !held.includes(id));
+    const standing = this.holds.filter((h) => h.until.some((id) => !this.settled.includes(id)));
+    const free = this.settled.filter((id) => !standing.some((h) => heldBy(h).includes(id)));
+    // The groups that are complete come one after the other, each in a turn of its own.
+    const group = this.holds.find((h) => free.some((id) => heldBy(h).includes(id)));
+    const due = group ? free.filter((id) => heldBy(group).includes(id)) : free;
     if (due.length === 0) return true;
     for (const id of due) this.settled.splice(this.settled.indexOf(id), 1);
     this.deliver(due);

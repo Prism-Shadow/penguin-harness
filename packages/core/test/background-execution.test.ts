@@ -1236,7 +1236,7 @@ describe("Session background notices", () => {
         },
         hooks: {
           stop: [
-            { name: "flow", run: async () => ({ hold: { notices: ["a", "b", "c"], until } }) },
+            { name: "flow", run: async () => ({ holds: [{ notices: ["a", "b", "c"], until }] }) },
           ],
         },
       });

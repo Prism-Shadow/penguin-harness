@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   hashTree,
+  lengthOf,
   listFiles,
   readJson,
   readText,
@@ -237,6 +238,44 @@ const reason = (job) => byLabel(job, "");
 const IMPROVE = { criterion: null, what: "", evidence: "", matters: null };
 const improves = (job) => !job.only && job.criteria.some((c) => c.levels);
 
+/** Lets the last `count` levels of a criterion fall, whatever the sheet says about them. */
+function lower(job, verdicts, criterion, count) {
+  const levels = checkList(job.criteria).filter((c) => c.criterion === criterion - 1 && c.level);
+  for (const { id } of levels.slice(-count)) verdicts[id] = false;
+}
+
+/**
+ * Reads what the user could do without. Padding costs its criterion the last level, and a passage
+ * that makes the main conclusion look uncertain the one before it as well.
+ */
+function readSpare(job, value, verdicts) {
+  if (!improves(job)) return { errors: [] };
+  const errors = [];
+  const inLevels = job.criteria.flatMap((c, i) => (c.levels ? [i + 1] : []));
+  const found = {};
+  for (const label of job.labels ?? ["pass"]) {
+    const at = job.labels ? `spare.${label}` : "spare";
+    const rows = job.labels ? value?.[label] : value;
+    if (!Array.isArray(rows)) {
+      errors.push(`${at} must be a list, empty when the user needs all of it`);
+      continue;
+    }
+    found[label] = [];
+    for (const row of rows) {
+      if (!isText(row?.part) || typeof row.clouds !== "boolean") {
+        errors.push(`${at}: every entry needs \`part\` and \`clouds\` (true or false)`);
+      } else if (!inLevels.includes(row.criterion)) {
+        errors.push(`${at}: \`criterion\` must be one of ${inLevels.join(", ")}`);
+      } else {
+        const { criterion, part, clouds } = row;
+        found[label].push({ criterion: criterion - 1, part: part.trim(), clouds });
+        lower(job, verdicts[label], criterion, clouds ? 2 : 1);
+      }
+    }
+  }
+  return { errors, spare: job.labels ? found : found.pass };
+}
+
 /** Reads it; where it matters, the last level of its criterion does not hold, whatever the sheet says. */
 function readImprove(job, value, verdicts) {
   if (!improves(job)) return { errors: [] };
@@ -259,8 +298,7 @@ function readImprove(job, value, verdicts) {
       evidence: evidence.trim(),
       matters,
     };
-    const last = checkList(job.criteria).findLast((c) => c.criterion === criterion - 1);
-    if (matters) verdicts[label][last.id] = false;
+    if (matters) lower(job, verdicts[label], criterion, 1);
   }
   return { errors, improve: job.labels ? found : found.pass };
 }
@@ -320,7 +358,7 @@ async function openAnswers(dir, job) {
     ...(job.kind === "review" ? { causes: [] } : {}),
     ...(job.causes ? { causes: Object.fromEntries(labels.map((label) => [label, null])) } : {}),
     ...(job.ranking ? { ranking: [] } : {}),
-    ...(improves(job) ? { improve: byLabel(job, { ...IMPROVE }) } : {}),
+    ...(improves(job) ? { spare: byLabel(job, null), improve: byLabel(job, { ...IMPROVE }) } : {}),
   });
   writeJson(path.join(dir, OPENED), { at: new Date().toISOString() });
   return [
@@ -390,6 +428,27 @@ function given(dir, job, what, texts) {
 const secretsOf = (criteria) =>
   (criteria ?? []).flatMap((c) => c.key ?? []).flatMap((k) => (k.value ? [k.value] : []));
 
+/** How long an improved answer may get before each part that came in has to be accounted for. */
+const LONGER = { times: 1.3, least: 300 };
+export const roomFor = (first) => Math.round(Math.max(first * LONGER.times, first + LONGER.least));
+
+/** Whether an improved answer grew, and nobody said what each part that came in is good for. */
+function tooLong(dir, first) {
+  const text = readText(path.join(dir, "answer.md")) ?? "";
+  const [now, most] = [lengthOf(text), roomFor(first)];
+  if (now <= most) return [];
+  const { longer } = readJson(path.join(dir, "log.json")) ?? {};
+  const rows = Array.isArray(longer) ? longer : [];
+  const good = rows.filter(
+    (r) => isText(r?.part) && isText(r.without) && text.includes(r.part.trim()),
+  );
+  return good.length > 0 && good.length === rows.length
+    ? []
+    : [
+        `answer.md has ${now} characters, the first result ${first}. Cut it to ${most} at most: work what you gained into what was there, and drop what the user can do without. What is worth more room all the same goes into log.json, one entry for every passage that came in: "longer": [{ "part": "its first words, copied exactly", "without": "what this user would do wrong without it" }]`,
+      ];
+}
+
 const readers = {
   work(dir) {
     const text = (readText(path.join(dir, "answer.md")) ?? "").trim();
@@ -402,6 +461,7 @@ const readers = {
     const rows = faults.filter((f) => isText(f?.fault) && isText(f.change));
     if (rows.length < faults.length)
       errors.push("log.json: every entry of `faults` needs `fault` and `change`");
+    errors.push(...tooLong(dir, readJson(path.join(dir, "job.json")).first_length));
     return errors.length > 0 ? { errors } : { result: { faults: rows.slice(0, 6) } };
   },
   case(dir, job) {
@@ -458,7 +518,8 @@ const readers = {
       : [];
     const lost = job.lost || Object.values(verdicts.pass).includes(false);
     const { errors: more, improve } = readImprove(job, value.improve, verdicts);
-    errors.push(...more);
+    const { errors: padded, spare } = readSpare(job, value.spare, verdicts);
+    errors.push(...more, ...padded);
     if (errors.length === 0 && lost && causes.length === 0) {
       errors.push("`causes` is empty although a check or a trial failed; say why it failed");
     }
@@ -472,7 +533,7 @@ const readers = {
         asked: column("check"),
         why: column("why"),
         causes: lost ? causes.slice(0, 4) : [],
-        ...(improve ? { improve } : {}),
+        ...(improve ? { improve, spare } : {}),
       },
     };
   },
@@ -507,7 +568,8 @@ const readers = {
     if (job.ranking && [...ranking].sort().join() !== [...labels].sort().join())
       errors.push(`\`ranking\` must hold ${labels.join(", ")}, each once`);
     const { errors: more, improve } = readImprove(job, value.improve, verdicts);
-    errors.push(...more);
+    const { errors: padded, spare } = readSpare(job, value.spare, verdicts);
+    errors.push(...more, ...padded);
     if (errors.length > 0) return { errors };
     const why = Object.fromEntries(
       Object.entries(value.checks).map(([id, row]) => [
@@ -521,7 +583,7 @@ const readers = {
       result: {
         verdicts,
         why,
-        ...(improve ? { improve } : {}),
+        ...(improve ? { improve, spare } : {}),
         ...(job.causes ? { causes } : {}),
         ...(job.ranking ? { ranking } : {}),
       },

@@ -70,7 +70,11 @@ export function turnOf(run) {
   run.told.push(...news.map((n) => n.id));
   const calls = starts(run);
   if (calls.length === 0 && news.length === 0) return null;
-  const said = news.map((n) => n.text).join(" ");
+  const result = news.find((n) => n.result);
+  const said = news
+    .filter((n) => n !== result)
+    .map((n) => n.text)
+    .join(" ");
   return {
     text: [
       "Self-Evolution Mode: the next step.",
@@ -81,19 +85,29 @@ export function turnOf(run) {
             standardText(run),
             "",
           ]
-        : said
-          ? [
-              "Tell the user this in one or two sentences of your own, without changing a figure:",
-              said,
-            ]
-          : []),
+        : []),
+      ...(result
+        ? [
+            "Show the user his first result now. Write it exactly as it stands between the lines, then the sentence below them in your own words:",
+            "----------",
+            result.result,
+            "----------",
+            result.text,
+          ]
+        : []),
+      ...(!opening && said
+        ? [
+            "Tell the user this in one or two sentences of your own, without changing a figure:",
+            said,
+          ]
+        : []),
       ...(calls.length > 0
         ? [
-            `${said ? "Then call" : "Call"} run_subagent once with each of these arguments, exactly as they stand:`,
+            `${said || result ? "Then call" : "Call"} run_subagent once with each of these arguments, exactly as they stand:`,
             ...calls.map((c) => JSON.stringify(c)),
           ]
         : []),
-      said
+      said || result
         ? "Then end your turn. You are called when there is something new."
         : "Then end your turn. There is nothing to tell the user yet.",
     ].join("\n"),

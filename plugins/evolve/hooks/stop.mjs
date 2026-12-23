@@ -7,7 +7,7 @@
 // stdin:  { "hook": "stop", "session_id", "trace_path", "notices": true when asked before the model }
 // stdout: nothing without a run; otherwise one JSON object with
 //         "decision": "continue", "input" when the main Agent has something to do;
-//         "hold_notices", "until": the subagents the next step needs, so that no turn opens
+//         "hold_notices": which notices wait for which subagents, so that no turn opens
 //         before there is something to do;
 //         "decision": "stop", "reason", "output": { run, outcome, from, to, … } once, when a run
 //         is over: the record a host and the Trace keep.

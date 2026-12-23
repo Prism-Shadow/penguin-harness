@@ -9,9 +9,10 @@
 
 Added **Self-Evolution Mode**, a button under the composer's text box. The result of a task sent with it on is scored against a standard fixed beforehand and improved by background subagents until two judges who had no part in the work confirm the gain. What made it better becomes a lesson, and the Agent goes up one version when that lesson does no harm on another task of the same kind. The conversation stays free while a run works.
 
-- The first result is what the Agent delivers with the mode off. Half of the points are for what has to be right, half for what an expert would hand over on top, so a result that is merely correct leaves room.
+- The first result is what the Agent delivers with the mode off, and is shown as soon as it is there. Half of the points are for what has to be right, half for what an expert would hand over on top, so a result that is merely correct leaves room.
 - Two subagents who see only the user's words work out the conclusion a correct result must reach, and a third settles where they differ. A result with another conclusion loses that whole criterion.
 - A result that can be run is measured by trials written from the task alone and confirmed by a second person. One half scores the rounds, the other half is used only to confirm the gain.
+- What the user could do without costs points, and an improved answer much longer than the first has to account for every new passage.
 - Every round is a point in the chart, also one that brought nothing; the next one then goes about it in another way. A run starts no new round after an hour. The best result is handed over in any case, and **Keep improving** goes on from there.
 - When the first result has next to nothing to improve, the run goes on with a harder task of the same kind, and the report says so.
 - The Agent speaks for itself during a run. The script compares the figures of the last message with its own and has the Agent correct it once.
@@ -19,5 +20,5 @@ Added **Self-Evolution Mode**, a button under the composer's text box. The resul
 - An accepted version keeps its task, standard, check task and report beside its snapshot. A later run that changes the same Skill has to pass that check task again.
 - The built-in plugin `evolve` is installed on every new Agent. An existing Agent installs it from the composer's **+** menu or the plugin library.
 - A plugin card with `composerMode` can set `composerButton` to show its switch as a button under the text box.
-- A stop hook can answer `hold_notices` with `until`: the completion notices of those background tasks wait for one another and arrive in one turn, instead of opening a turn each. That hook is asked about them before the model.
+- A stop hook can answer `hold_notices`, a list of `{ notices, until }`: the completion notices of such a group of background tasks wait for one another and arrive in one turn, instead of opening a turn each. That hook is asked about them before the model.
 - The focus ring of the controls in the composer's toolbar is no longer cut off, and in a narrow chat the model's name gives way before a control is cut.

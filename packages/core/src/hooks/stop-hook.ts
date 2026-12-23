@@ -13,7 +13,7 @@
  * injected input is not in the event, it is the user message that follows it. The first
  * `continue` wins; the Session refuses to continue after a cutoff or once its signal is
  * aborted (the answer is still recorded). A hook whose flow runs several background tasks may
- * also name completion notices that can wait for one another (`hold`); an answer that says only
+ * also name completion notices that can wait for one another (`holds`); an answer that says only
  * this is not recorded. A hook that throws is recorded with the error as
  * its reason and treated as having no opinion, so a broken hook never takes the run down.
  *
@@ -80,8 +80,8 @@ export interface StopHookResult {
   output?: Record<string, string | number | boolean>;
   /** Work to hand off: a detached background child Session; its session id joins `output` as `session_id`. */
   subagent?: HookSubagentRequest;
-  /** Completion notices the Session keeps back for now. It stands until the hooks are asked again, after the next Task. */
-  hold?: NoticeHold;
+  /** Completion notices the Session keeps back for now, each group on its own. They stand until the hooks are asked again, after the next Task. */
+  holds?: NoticeHold[];
 }
 
 /** A named stop hook. The name identifies its `hook` events (e.g. `goal`, `continual-learning`). */
@@ -162,10 +162,10 @@ export async function runStopHooks(
       result = failedAnswer(err);
     }
     if (!result) continue;
-    const { hold, ...said } = result;
-    if (hold) holds.push({ ...hold, hook });
-    // A hold alone is nothing to record.
-    if (hold && Object.keys(said).length === 0) continue;
+    const { holds: kept, ...said } = result;
+    holds.push(...(kept ?? []).map((hold) => ({ ...hold, hook })));
+    // Keeping notices back is alone nothing to record.
+    if (kept && Object.keys(said).length === 0) continue;
     if (result.decision === "continue" && next === null && result.input) next = result.input;
     let output = result.output;
     let reason = result.reason;

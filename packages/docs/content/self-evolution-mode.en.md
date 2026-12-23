@@ -27,15 +27,15 @@ The agent decides whether the message is a task. A greeting or a question about 
 ## What a run does
 
 1. **Standard.** The agent writes 4 to 6 criteria worth 100 points before anyone has seen a result. Half of the points are for what has to be right, the other half for what an expert would hand over on top of that. The standard is then frozen and shown to you. It never names the result it expects: a figure you did not give yourself is refused.
-2. **First result.** A subagent does the task the way the agent does it with the mode off. Meanwhile, two others who see only your words work out the conclusion any correct result must reach, or write trials for it. A third settles what they disagree on.
+2. **First result.** A subagent does the task the way the agent does it with the mode off. You see this result as soon as it is there, usually after a few minutes. Meanwhile, two others who see only your words work out the conclusion any correct result must reach, or write trials for it. A third settles what they disagree on.
 3. **Score.** Two reviewers score the first result and name the causes of lost points. A result that is right but was done quickly usually ends up between 50 and 80 points. A result with the wrong conclusion loses that whole criterion.
-4. **Rounds.** A subagent improves the best result so far, starting with the most expensive cause, and a judge scores it. A round that brings nothing is followed by another way of working. No subagent that improves a result is told the conclusion or the trials.
+4. **Rounds.** A subagent improves the best result so far, starting with the most expensive cause, and a judge scores it. A round that brings nothing is followed by another way of working. No subagent that improves a result is told the conclusion or the trials. Judges take points off for what you could do without, so a longer answer is not a better one.
 5. **Confirmation.** Two fresh judges compare the first result with all the rounds without knowing which is which. The gain counts only when both score the improved result higher and would rather hand it over.
 6. **Lesson.** The difference between the two results becomes one general method, saved as a Skill or a paragraph in `AGENTS.md`. New subagents try it on another task of the same kind, twice with the lesson and twice without. The agent keeps the lesson only when the results with it are no worse.
 
 When your first result has next to nothing to improve, the run goes on with a harder task of the same kind, and the report says so.
 
-A script, not a model, decides which step is next, does the arithmetic and writes to the agent. The agent tells you when the run starts, when there is a new score, and the result at the end. Before the run is over, the script compares the figures in that last message with its own and has the agent correct it once if they differ.
+A script, not a model, decides which step is next, does the arithmetic and writes to the agent. The agent tells you when the run starts, shows you the first result, and tells you of every new score and of the end. Before the run is over, the script compares the figures in that last message with its own and has the agent correct it once if they differ.
 
 ### Results that can be run
 

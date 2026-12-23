@@ -43,6 +43,9 @@ export const randomId = () => randomBytes(4).toString("hex");
 export const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 
 /** Every file below `dir` as sorted POSIX-style relative paths; links are listed, never followed. */
+/** How long a text is for its reader: its characters, blanks left out. */
+export const lengthOf = (text) => (text ?? "").replace(/\s+/g, "").length;
+
 export function listFiles(dir, prefix = "") {
   let entries;
   try {

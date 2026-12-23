@@ -185,15 +185,15 @@ describe("script hooks", () => {
   });
 
   it("records no event for an answer that only holds notices back", async () => {
-    const hold = { notices: ["a", "b"], until: ["a"] };
+    const holds = [{ notices: ["a", "b"], until: ["a"] }];
     const outcome = await runStopHooks(
       [
-        { name: "waiting", run: async () => ({ hold }) },
-        { name: "both", run: async () => ({ hold, reason: "said something, too" }) },
+        { name: "waiting", run: async () => ({ holds }) },
+        { name: "both", run: async () => ({ holds, reason: "said something, too" }) },
       ],
       stopInput(),
     );
-    expect(outcome.holds).toMatchObject([hold, hold]);
+    expect(outcome.holds).toMatchObject([...holds, ...holds]);
     expect(outcome.events.map((e) => (e.payload as HookPayload).name)).toEqual(["both"]);
   });
 
@@ -217,10 +217,10 @@ describe("script hooks", () => {
     expect(parseStopHookResult({ decision: "maybe", input: 5, subagent: { prompt: " " } })).toEqual(
       {},
     );
-    expect(parseStopHookResult({ hold_notices: ["a", 1, "b"], until: ["a"] })).toEqual({
-      hold: { notices: ["a", "b"], until: ["a"] },
+    const groups = [{ notices: ["a", 1, "b"], until: ["a"] }, { notices: ["c"], until: [] }, null];
+    expect(parseStopHookResult({ hold_notices: groups })).toEqual({
+      holds: [{ notices: ["a", "b"], until: ["a"] }],
     });
-    expect(parseStopHookResult({ hold_notices: ["a"], until: [] })).toEqual({});
     expect(parseStopHookResult("nope")).toBeUndefined();
     expect(parseStopHookResult(null)).toBeUndefined();
   });

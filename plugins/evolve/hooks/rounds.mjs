@@ -6,8 +6,8 @@
 import path from "node:path";
 import { judgeBrief, METHODS, optimizeBrief, reviewBrief, settleBrief } from "./briefs.mjs";
 import { measureOf, secretsOf, setOf, textOf } from "./cases.mjs";
-import { hashTree, visiblePath, writeJson } from "./files.mjs";
-import { copyWork, holdAnswers, keyPages, liveData, pagesOf } from "./jobs.mjs";
+import { hashTree, lengthOf, readText, visiblePath, writeJson } from "./files.mjs";
+import { copyWork, holdAnswers, keyPages, liveData, pagesOf, roomFor } from "./jobs.mjs";
 import { checkList, FULL, gained, LITTLE, mean, score } from "./score.mjs";
 import {
   doneJob,
@@ -30,6 +30,8 @@ const HELPED = 2;
 const MAX_ROUNDS = 7;
 /** The most rounds that are confirmed side by side, the latest ones. */
 const SIDE_BY_SIDE = 6;
+
+const answerOf = (run, step) => readText(path.join(frozenWork(run, step), "answer.md"));
 
 const taskOf = (run, c) => ({
   workspace: visiblePath(run.workspace),
@@ -102,14 +104,14 @@ export function review(run, c) {
   c.first = {
     score: mean(sheets.map((s) => score(criteria, s, unsure))),
     causes,
-    ...missing(run, c, criteria, sheets, (id) => [a.why[id], b.why[id]], [a.improve, b.improve]),
+    ...missing(run, c, criteria, sheets, (id) => [a.why[id], b.why[id]], [a, b]),
   };
   c.open = names(criteria, unsure);
   return true;
 }
 
 /** What a result has not reached, as the optimiser may read it: neither a trial nor the key. */
-function missing(run, c, criteria, sheets, whyOf, improve) {
+function missing(run, c, criteria, sheets, whyOf, found) {
   const safe = (text) =>
     !tells(text, [secretsOf(c)], textOf(c)) && !leaked(text, setOf(run, c), textOf(c));
   const lost = checkList(criteria).filter(
@@ -122,9 +124,11 @@ function missing(run, c, criteria, sheets, whyOf, improve) {
       // Why a key conclusion is wrong would say what the right one is.
       why: k.key ? [] : whyOf(k.id).filter((w) => w && safe(w)),
     })),
-    improve: improve
-      .filter((i) => i && safe(`${i.what} ${i.evidence}`))
+    improve: found
+      .flatMap((f) => f.improve ?? [])
+      .filter((i) => safe(`${i.what} ${i.evidence}`))
       .map(({ criterion, what, evidence }) => ({ criterion, what, evidence })),
+    spare: found.flatMap((f) => f.spare ?? []).filter((s) => safe(s.part)),
   };
 }
 
@@ -157,6 +161,7 @@ export function judge(run, c, prefix, steps, { count, confirming, ranking, cause
         check,
         criteria,
         labels,
+        lengths: labels.map((_, k) => lengthOf(answerOf(run, placed(i)[k]))),
         pages: [...new Set([...keyPages(c.key), ...reviews.flatMap((j) => pagesOf(j.dir))])],
         data: reviews.flatMap((j) => liveData(j.dir)),
         ranking,
@@ -193,7 +198,7 @@ export function judge(run, c, prefix, steps, { count, confirming, ranking, cause
               criteria,
               [{ ...s.of(step), ...passed(step) }],
               (id) => [s.why[id]?.[s.at(step)]],
-              [s.improve?.[s.at(step)]],
+              [{ improve: s.improve?.[s.at(step)], spare: s.spare?.[s.at(step)] }],
             ),
           }),
         }
@@ -246,7 +251,8 @@ export function searchOn(c) {
 function wantRound(run, c, round) {
   const method = METHODS.find((m) => m.id === round.method);
   const helped = c.rounds.filter((r) => r.helped);
-  return want(run, round.step, "optimize", {}, (dir, check, real) => {
+  const first_length = lengthOf(answerOf(run, c.base));
+  return want(run, round.step, "optimize", { first_length }, (dir, check, real) => {
     const best = frozenWork(run, round.from);
     copyWork(best, path.join(real, "best"));
     copyWork(best, real);
@@ -264,6 +270,7 @@ function wantRound(run, c, round) {
       method,
       tried: [...new Set(tried)],
       notes: helped.length > 0,
+      length: { first: first_length, most: roomFor(first_length) },
       ...taskOf(run, c),
     });
   });
@@ -271,7 +278,7 @@ function wantRound(run, c, round) {
 
 /** What the best result so far lost points for, the most costly criterion first. */
 function faultsOf(c) {
-  const { score: got, missing: lost, improve, causes } = c.best;
+  const { score: got, missing: lost, improve, spare = [], causes } = c.best;
   return {
     criteria: c.standard
       .map((k, i) => ({
@@ -284,6 +291,9 @@ function faultsOf(c) {
         improve: improve
           .filter((m) => m.criterion === i)
           .map(({ what, evidence }) => ({ what, evidence })),
+        in_the_way: spare
+          .filter((m) => m.criterion === i)
+          .map(({ part, clouds }) => ({ part, makes_the_conclusion_look_uncertain: clouds })),
       }))
       .filter((row) => row.to_win > 0)
       .sort((a, b) => b.to_win - a.to_win),
