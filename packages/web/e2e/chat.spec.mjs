@@ -126,17 +126,13 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   // External chat links open in a new tab and never navigate the SPA away — including bare URLs
   // the chat Markdown autolinks (the mock reply carries one inside a CJK sentence). A reply's link
   // to a Workspace file opens the Files panel instead (md.test.ts, reply-link.test.ts).
-  const replyLink = page
-    .locator("[data-slot=markdown][data-reveal] a", { hasText: "example.com" })
-    .first();
+  const replyLink = page.locator("[data-slot=markdown] a", { hasText: "example.com" }).first();
   await expect(replyLink).toBeVisible();
   await expect(replyLink).toHaveAttribute("href", /^https:\/\/example\.com\//);
   await expect(replyLink).toHaveAttribute("target", "_blank");
   await expect(replyLink).toHaveAttribute("rel", "noreferrer");
   // Wide Markdown tables scroll inside the message body instead of pushing the page wide.
-  const replyTable = page
-    .locator("[data-slot=markdown][data-reveal] [data-slot=table-container]")
-    .first();
+  const replyTable = page.locator("[data-slot=markdown] [data-slot=table-container]").first();
   await expect(replyTable).toBeVisible();
   expect(await replyTable.evaluate((el) => getComputedStyle(el).overflowX)).toBe("auto");
 
@@ -198,7 +194,7 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   const main = bottomDock.getByRole("tabpanel", { name: "Trace 观测" });
   await expect(bottomDock.getByRole("tab", { name: "Trace 观测", selected: true })).toBeVisible();
   // The sticky toolbar names the Session's own Trace file: its number, date and size.
-  await expect(main.getByText(/#\d{3} · /)).toBeVisible();
+  await expect(main).toContainText(/#\d{3}\s*\d+月\d+日\s*[\d.]+\s?KB/);
   // The legend distinguishes tool execution from model replies.
   await expect(main.getByText("工具调用执行").first()).toBeVisible();
   await expect(main.getByText("模型回复").first()).toBeVisible();
@@ -308,12 +304,13 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   await expect(sidebar.getByText("Configure Tailwind theme")).toBeVisible();
 
   // --- settings: adjustable accent color + font size (default gray/white) ---
-  // The username button shares its name with the Project switcher (the initial Project's
-  // display name defaults to the username), so take the last match — the bottom user menu.
-  await page.getByRole("button", { name: "e2euser" }).last().click();
-  await page.getByRole("menuitem", { name: "设置", exact: true }).click();
-  const settings = page.getByRole("dialog");
-  await settings.getByRole("button", { name: "外观", exact: true }).click();
+  const conversation = page.url();
+  await sidebar.getByRole("button", { name: "设置", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "设置分类" })
+    .getByRole("link", { name: "外观", exact: true })
+    .click();
+  const settings = page.getByRole("main");
   await settings.getByRole("radio", { name: "海蓝", exact: true }).click();
   await expect
     .poll(() => page.evaluate(() => document.documentElement.dataset.accent))
@@ -323,7 +320,8 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   await expect
     .poll(() => page.evaluate(() => document.documentElement.style.fontSize))
     .toBe("18px");
-  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "返回应用", exact: true }).click();
+  await expect(page).toHaveURL(conversation);
 
   // --- session rename (manual title wins over the auto-generated one) ---
   // Row actions live in the per-row ellipsis menu ("更多操作"); its panel is body-portaled,

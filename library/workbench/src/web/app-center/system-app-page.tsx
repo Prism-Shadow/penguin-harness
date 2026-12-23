@@ -100,7 +100,11 @@ export function SystemAppPage() {
           </EmptyContent>
         </Empty>
       )}
-      <WorkbenchExitBall label={S.workbenches.exitFullPageButton} onExit={() => exit[0]!.run()} />
+      <WorkbenchExitBall
+        label={S.workbenches.exitFullPageButton}
+        showLabel={S.workbenches.exitBallShow}
+        onExit={() => exit[0]!.run()}
+      />
     </FullPage>
   );
 }

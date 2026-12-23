@@ -1494,6 +1494,7 @@ export const en: Strings = {
     remove: "Remove",
     exitToWindow: "Exit full screen (back to the app window)",
     exitFullPageButton: "Exit full screen",
+    exitBallShow: "Show the exit button",
     retryHistory: "Retry",
     exitHint: (palette: string | null): string =>
       palette === null
