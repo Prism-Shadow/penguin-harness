@@ -3,8 +3,8 @@
  * thing it breaks (e2e/kit-snapshots.spec.mjs puts them on the page it has just compared). A
  * comparison that lets one through is too loose, whatever it says about an unbroken page.
  *
- * `shows` says where the thing is on screen, and the page has to agree: a renamed part must not
- * quietly take its fault out of the check. `parts` finds it, `only` takes a slice of the parts
+ * `shows` says where the thing is on screen at least, and the page has to agree: a renamed part must
+ * not quietly take its fault out of the check. `parts` finds it, `only` takes a slice of the parts
  * instead of all, `style` breaks what was taken, and `onto` lays it over the first of those parts.
  * `rule` breaks every element of the page and of its iframes at once.
  */
@@ -61,6 +61,38 @@ export const PICTURE_BREAKS = [
     shows: (surface) => !framed(surface),
   },
   {
+    name: "one icon in another colour",
+    parts: "main svg",
+    only: [0, 1],
+    // The second for an icon with colours of its own.
+    style: { color: "#e5484d", filter: "hue-rotate(180deg)" },
+    shows: (surface) => !framed(surface),
+  },
+  {
+    name: "one row 2 px lower",
+    parts: '[data-sidebar="menu-item"]',
+    only: [1, 2],
+    style: { translate: "0 2px" },
+    shows: (surface, view) => sidebar(surface, view) || surface.id === "settings",
+  },
+  {
+    name: "all text heavier",
+    rule: "-webkit-text-stroke: 0.3px currentColor !important",
+    shows: () => true,
+  },
+  {
+    name: "the headings no longer bold",
+    parts: 'main :is(h1, h2, h3, [data-slot$="title"])',
+    style: { "font-weight": "400" },
+    shows: (surface) => !framed(surface),
+  },
+  {
+    name: "the quiet text at half its contrast",
+    parts: ".text-muted-foreground",
+    style: { opacity: "0.5" },
+    shows: (surface) => surface.group === "conversation",
+  },
+  {
     name: "the main column 8 px too far right",
     parts: "main > *",
     style: { translate: "8px 0" },
@@ -73,6 +105,19 @@ export const PICTURE_BREAKS = [
     shows: () => true,
   },
 ];
+
+/**
+ * A few surfaces for each fault, others for the next one. They keep the check itself from failing
+ * unseen; whoever changes the comparison or its limits tries every fault everywhere
+ * (`GALLERY_FAULTS=all`, which Kit Checks sets when these files differ from `ui-rewrite`).
+ */
+export function faultsFor(surface, view, surfaces) {
+  return PICTURE_BREAKS.filter((fault, i) => {
+    const shown = surfaces.filter((other) => fault.shows(other, view));
+    const at = shown.indexOf(surface);
+    return at >= 0 && at % 16 === i % Math.min(16, shown.length);
+  });
+}
 
 /** Puts a fault on the page and returns how many of its parts are on screen; `mendPage` undoes it. */
 export async function breakPage(page, { parts, only, style = {}, onto, rule }) {

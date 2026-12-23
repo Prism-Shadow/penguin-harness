@@ -3,7 +3,7 @@
  * (e2e/kit-snapshots.spec.mjs) and what tells the capture script which pictures are out of date
  * (kit-site's capture-gallery.mjs).
  *
- * Four numbers come out, 0 to 255. Two say how far the colours are apart, once averaged over cells
+ * Five numbers come out. Two say how far the colours are apart, 0 to 255, once averaged over cells
  * of 8 CSS px, so that a line of text a pixel lower hardly counts. A cell counts as changed by how
  * far it lies outside the colours of its counterpart and that one's neighbours to the left and
  * right: text may run a few pixels ahead or behind.
@@ -13,11 +13,16 @@
  *   anywhere.
  *
  * An icon is too small for the first and too little for the second, and neither sees a column moved
- * by 8 px. So the other two ask whether what one picture shows is in the other at all:
+ * by 8 px. So two more ask whether what one picture shows is in the other at all, 0 to 255 again:
  *
  * - `start`: something begins there after a blank stretch along the line (the first letter of a
  *   text, an icon, the edge of a box), and the other picture is blank in that place.
  * - `line`: a straight line of 64 px or more, however faint, and the other has none there.
+ *
+ * And what is still there may look different: an icon in another colour, a heading no longer bold.
+ *
+ * - `pixels`: how many, in CSS px, have a colour that the other picture has neither in that place
+ *   nor a pixel beside it.
  */
 
 /** The WebP quality of the pictures. */
@@ -41,13 +46,18 @@ const START = {
   left: 2,
 };
 const LINE = { length: 64, even: 12, left: 3 };
+const PIXELS = { colour: 16, aside: 1 };
 
 /**
- * From one runner of Kit Checks to another an unchanged page comes out at 0, now and then at 2. Of
- * the faults in picture-breaks.mjs the smallest icon reaches a `start` of 38, and the faintest
- * borders a `line` of 10. (23 December 2026)
+ * From one runner of Kit Checks to another an unchanged page comes out at 0. One in some hundreds
+ * has a line of text a pixel lower, a `region` of 0.6 and a `start` of 1.4; on a Mac at work that
+ * was up to 1.6 and 8. The faintest faults of picture-breaks.mjs, in `pixels`: two words of quiet
+ * text at half their contrast 19, a small icon in another colour 52. (23 December 2026)
+ *
+ * What stays below: an icon a little smaller or turned, on some pages, and the ground of a single
+ * card off by less than 6 levels.
  */
-export const LIMITS = { region: 24, mean: 3, start: 20, line: 8 };
+export const LIMITS = { region: 6, mean: 0.5, start: 12, line: 4, pixels: 12 };
 
 /** Too far apart to be the same page. */
 export function pictureFails(drift) {
@@ -61,10 +71,13 @@ export function pictureMoved(drift) {
   return Object.entries(LIMITS).some(([name, limit]) => drift[name] > limit / 2);
 }
 
-/** The four numbers in words, each with where it is. */
-export function tellDrift({ region, mean, start, line, at }) {
-  const put = (name, value) => `${name} ${value.toFixed(1)} at ${at[name].join(",")}`;
-  return `${put("region", region)}, mean ${mean.toFixed(2)}, ${put("start", start)}, ${put("line", line)}`;
+/** The five numbers in words, with where they are. */
+export function tellDrift(drift) {
+  const tell = (name) => {
+    const value = drift[name].toFixed(name === "mean" ? 2 : 1);
+    return drift.at[name] ? `${name} ${value} at ${drift.at[name].join(",")}` : `${name} ${value}`;
+  };
+  return Object.keys(LIMITS).map(tell).join(", ");
 }
 
 /**
@@ -73,7 +86,7 @@ export function tellDrift({ region, mean, start, line, at }) {
  */
 export function comparePictures(page, reference, actual, scale) {
   return page.evaluate(
-    async ({ sources, quality, scale, CELL, REGION, START, LINE }) => {
+    async ({ sources, quality, scale, CELL, REGION, START, LINE, PIXELS }) => {
       const read = async (source) => {
         const image = new Image();
         image.src = source;
@@ -99,6 +112,11 @@ export function comparePictures(page, reference, actual, scale) {
       };
       const [a, b] = await Promise.all([read(sources[0]), worn(sources[1])]);
       if (a.width !== b.width || a.height !== b.height) return null;
+      const found = { region: 0, mean: 0, start: 0, line: 0, pixels: 0, at: {} };
+      for (const name of ["region", "start", "line", "pixels"]) found.at[name] = [0, 0];
+      // As good as every page that nothing has changed: read no further.
+      if (a.data.every((value, i) => value === b.data[i])) return found;
+
       const width = Math.floor(a.width / scale);
       const height = Math.floor(a.height / scale);
       const cols = Math.ceil(width / CELL);
@@ -138,8 +156,7 @@ export function comparePictures(page, reference, actual, scale) {
           const gap = Math.max(outside(ours, theirs, x, y), outside(theirs, ours, x, y));
           sums[(y + 1) * (cols + 1) + x + 1] = gap + sum(x, y + 1) + sum(x + 1, y) - sum(x, y);
         }
-      const found = { region: 0, start: 0, line: 0, mean: sum(cols, rows) / (cols * rows), at: {} };
-      for (const name of ["region", "start", "line"]) found.at[name] = [0, 0];
+      found.mean = sum(cols, rows) / (cols * rows);
       const keep = (name, value, at) => {
         if (value <= found[name]) return;
         found[name] = value;
@@ -151,6 +168,31 @@ export function comparePictures(page, reference, actual, scale) {
           const total = sum(right, below) - sum(right, y) - sum(x, below) + sum(x, y);
           keep("region", total / (REGION.cols * REGION.rows), [x * CELL, y * CELL]);
         }
+
+      /** Counts them; `at` is the first one, read line by line. */
+      const recoloured = ({ data: one, width, height }, { data: other }) => {
+        const far = (p, q) =>
+          Math.abs(one[p] - other[q]) > PIXELS.colour ||
+          Math.abs(one[p + 1] - other[q + 1]) > PIXELS.colour ||
+          Math.abs(one[p + 2] - other[q + 2]) > PIXELS.colour;
+        const aside = PIXELS.aside * scale;
+        const near = (x, y) => {
+          const pixel = (y * width + x) * 4;
+          for (let v = Math.max(0, y - aside); v <= Math.min(height - 1, y + aside); v++)
+            for (let u = Math.max(0, x - aside); u <= Math.min(width - 1, x + aside); u++)
+              if (!far(pixel, (v * width + u) * 4)) return true;
+          return false;
+        };
+        for (let y = 0; y < height; y++)
+          for (let x = 0; x < width; x++) {
+            const pixel = (y * width + x) * 4;
+            if (!far(pixel, pixel) || near(x, y)) continue;
+            if (found.pixels === 0) found.at.pixels = [x, y].map((v) => Math.floor(v / scale));
+            found.pixels += 1 / scale ** 2;
+          }
+      };
+      recoloured(a, b);
+      recoloured(b, a);
 
       // The brightness of each CSS pixel; turned, a column is a row.
       const plane = ({ width: across, data }) => {
@@ -263,6 +305,7 @@ export function comparePictures(page, reference, actual, scale) {
       REGION,
       START,
       LINE,
+      PIXELS,
     },
   );
 }

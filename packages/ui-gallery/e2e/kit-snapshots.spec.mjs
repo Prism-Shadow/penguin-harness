@@ -1,7 +1,7 @@
 /**
  * Holds every surface of the app to its reviewed picture (packages/kit-site/public/gallery/after),
- * then breaks the page on purpose and expects the same comparison to fail: a check that cannot see
- * a blank column or a missing title says nothing about the page that passed.
+ * then breaks some of the pages on purpose and expects the same comparison to fail: a check that
+ * cannot see a blank column or a missing title says nothing about the page that passed.
  *
  * A change that is meant to alter what a page looks like takes new pictures in the same branch, on
  * CI: packages/kit-site/scripts/capture-gallery.mjs says how. On another system a few pages fail.
@@ -9,7 +9,7 @@
 import { test, expect } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
 import { comparePictures, pictureFails, tellDrift } from "../scripts/compare-pictures.mjs";
-import { PICTURE_BREAKS, breakPage, mendPage } from "../scripts/picture-breaks.mjs";
+import { PICTURE_BREAKS, breakPage, faultsFor, mendPage } from "../scripts/picture-breaks.mjs";
 import { LAUNCH, VIEWS, holdStill, openSurface, takePicture } from "../scripts/still-picture.mjs";
 import { CAPTURE_CLOCK, SURFACES } from "../src/app/surfaces.ts";
 
@@ -64,12 +64,14 @@ for (const [view, { width, height, scale }] of Object.entries(VIEWS)) {
                   "If the change is meant, take new pictures (kit-site's scripts/capture-gallery.mjs).",
               );
             }
-            const faults = FAULT_LOOKS.includes(`${mode}-${lang}`) ? PICTURE_BREAKS : [];
-            for (const fault of faults) {
+            const faults =
+              process.env.GALLERY_FAULTS === "all"
+                ? PICTURE_BREAKS
+                : faultsFor(surface, view, SURFACES);
+            for (const fault of FAULT_LOOKS.includes(`${mode}-${lang}`) ? faults : []) {
               const parts = await breakPage(page, fault);
-              expect
-                .soft(parts > 0, `${fault.name}: its parts are on screen`)
-                .toBe(fault.shows(surface, view));
+              if (fault.shows(surface, view))
+                expect.soft(parts, `${fault.name}: its parts are on screen`).toBeGreaterThan(0);
               if (parts > 0) {
                 const seen = await compare(await takePicture(page));
                 expect
