@@ -29,6 +29,7 @@ const PAGES = [
   "conversations/storage/all-chats",
   "general",
   "appearance",
+  "appearance/theme-packs",
   "notifications",
   "keyboard",
   "users",
