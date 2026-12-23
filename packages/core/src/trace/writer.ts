@@ -40,8 +40,12 @@ import { unsavedReasonOf, type UnsavedTrace } from "./unsaved.js";
 /** How often a writer whose files lack records tries to bring them in. */
 const RETRY_MS = 3000;
 
-/** How long a file is left alone after its copy could not take its place: a copy costs as much as the file is long. */
-const COPY_RETRY_MS = 60_000;
+/**
+ * How long a file is left alone after its copy could not take its place: this many times as long as
+ * the copy took, since one costs as much as the file is long, and never longer than the limit.
+ */
+const COPY_REST = 5;
+const COPY_REST_LIMIT_MS = 15_000;
 
 /** Room that bringing records in leaves on the disk, so that it does not cost the next records theirs. */
 const SPARE_BYTES = 4 * 1024 * 1024;
@@ -394,11 +398,13 @@ export class Writer {
       const old = await readFile(path);
       const next = withRecords(old, gaps, room - old.length);
       if (next.left.size === gaps.length) return NO_ROOM;
+      const began = Date.now();
       try {
         await this.replace(path, next.file);
         this.copyRefused = null;
       } catch (err) {
-        this.copyRefused = { until: Date.now() + COPY_RETRY_MS, err };
+        const rest = Math.min(COPY_REST * (Date.now() - began), COPY_REST_LIMIT_MS);
+        this.copyRefused = { until: Date.now() + rest, err };
         return err;
       }
       if (index === this.index) this.preparedIndex = -1;
