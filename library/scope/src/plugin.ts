@@ -1,13 +1,12 @@
 import { Module } from "@prismshadow/penguin-core/kernel";
 import type { Plugin } from "@prismshadow/penguin-core/plugin";
 import { ScopeNodes } from "./nodes.js";
-import { ScopeIds, ScopeIdsRepo } from "./resource-id.js";
 import { ScopeNodesRepo } from "./scope-nodes-repo.js";
 
-/** Scope resource ID allocator and ScopeNodes VFS repositories. */
+/** ScopeNodes VFS repository behind the `ScopeNodes` contract. */
 @Module({
-  children: [ScopeIdsRepo, ScopeNodesRepo],
-  exports: [ScopeIds, ScopeNodes],
+  children: [ScopeNodesRepo],
+  exports: [ScopeNodes],
 })
 export class ScopeStoreModule {}
 

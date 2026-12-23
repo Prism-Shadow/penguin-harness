@@ -74,7 +74,7 @@ import type { Instance, Json, AnyIface, AnyImpl, Park } from "@prismshadow/pengu
 import { boot, initialDoc, upgrade } from "@prismshadow/penguin-core/kernel";
 import { HotResources } from "./resources.js";
 import type { Manifest } from "./manifest.js";
-import { MATERIALIZED, sameStoreSelection } from "./manifest.js";
+import { filesDigest, MATERIALIZED, sameStoreSelection } from "./manifest.js";
 
 /**
  * The contract every platform bundle must satisfy — packaged or pushed. `context` is the
@@ -206,6 +206,7 @@ export class HmrHost<Api extends Park = Park> {
   constructor(
     private readonly root: string,
     private readonly packaged: PlatformBundle,
+    private readonly admitRestore?: (instance: Instance<Api>) => string | null,
   ) {
     this.current = packaged;
     this.hmrDir = path.join(root, "hmr");
@@ -311,9 +312,11 @@ export class HmrHost<Api extends Park = Park> {
       );
       return;
     }
-    if (manifest.platform === undefined && manifest.web === undefined) {
-      return; // nothing committed yet
+    if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
+      this.warn("harness.json is not an object; booting the packaged platform");
+      return;
     }
+    if (Object.keys(manifest).length === 0) return;
     try {
       const loaded = await this.loadVersion(manifest);
       this.publishAssets(loaded.assetsDir);
@@ -325,16 +328,26 @@ export class HmrHost<Api extends Park = Park> {
         initialDoc(loaded.bundle.iface, loaded.bundle.context),
         this.resources,
       )) as Instance<Api>;
+      try {
+        const refusal = this.admitRestore?.(instance);
+        if (refusal) throw new Error(refusal);
+      } catch (err) {
+        // Release the restored app before the packaged one claims the same resources.
+        instance.dispose();
+        await (instance.api as { drained?: () => Promise<void> | undefined }).drained?.();
+        throw err;
+      }
       this.instance = instance;
       this.current = loaded.bundle;
       this.webMem = loaded.webMem;
       this.webRev = filesDigest(loaded.files).slice(0, 12);
       this.live = loaded.manifest;
     } catch (err) {
+      // A rejected platform must not supply plugins or native assets to the packaged one.
       this.publishAssets(null);
       this.warn(
         `persisted version failed to restore (platform+cli+web are committed as one unit); ` +
-          `using the packaged default: ${errMsg(err)}`,
+          `using the packaged default without changing harness.json: ${errMsg(err)}`,
       );
     }
   }
@@ -654,12 +667,12 @@ export class HmrHost<Api extends Park = Park> {
       files[rel] = await this.storeBlob(Buffer.from(b64, "base64"));
     }
 
-    const sha = recordDigest(files).slice(0, 16);
+    const exec = new Set(assets.exec);
+    const sha = filesDigest(files, exec).slice(0, 16);
     const dir = path.join(this.storeDir, "assets", sha);
     const marker = path.join(dir, MATERIALIZED);
     if (fs.existsSync(marker)) return dir;
 
-    const exec = new Set(assets.exec ?? []);
     for (const [rel, blob] of Object.entries(files)) {
       const file = path.join(dir, rel);
       await fsp.mkdir(path.dirname(file), { recursive: true });
@@ -735,7 +748,7 @@ export class HmrHost<Api extends Park = Park> {
     return this.assets;
   }
 
-  /** The manifest behind the currently running platform, or null for the packaged default. */
+  /** The version serving requests, which can differ from a failed or stale disk selection. */
   liveManifest(): Manifest | null {
     return this.live;
   }
@@ -797,8 +810,6 @@ export class HmrHost<Api extends Park = Park> {
       await writeStoreFile(path.join(webDir, `${webSha}.webz`), webGz);
 
       await this.commitManifest(manifest);
-      // A sweep must never turn an already committed rename into a failure.
-      await this.pruneStore(manifest).catch(() => undefined);
       return true;
     } catch (err) {
       this.warn(`update not persisted (filesystem unavailable?): ${errMsg(err)}`);
@@ -848,6 +859,8 @@ export class HmrHost<Api extends Park = Park> {
       // Atomic within the same directory/filesystem (libuv maps this to
       // MoveFileEx REPLACE_EXISTING on Windows, rename(2) on POSIX).
       await fsp.rename(tmp, this.manifestPath);
+      // Both pushes and local activations use the same bounded store.
+      await this.pruneStore(manifest).catch(() => undefined);
     } catch (err) {
       await fsp.rm(tmp, { force: true }).catch(() => undefined);
       throw err;
@@ -1000,24 +1013,6 @@ function sha256(content: Buffer): string {
 
 function sha1(content: string): string {
   return crypto.createHash("sha1").update(content).digest("hex");
-}
-
-/**
- * The name of a materialized assets directory: a hash over relPath → sha256, so the same
- * files name the same directory whether they arrived inline or by manifest, and a set is
- * never written twice.
- */
-function recordDigest(files: Record<string, string>): string {
-  const hash = crypto.createHash("sha1");
-  for (const rel of Object.keys(files).sort()) hash.update(rel).update("\0").update(files[rel]!);
-  return hash.digest("hex");
-}
-
-/** Content hash over a web dist manifest: stable across re-pushes of identical content. */
-function filesDigest(files: Record<string, string>): string {
-  const hash = crypto.createHash("sha1");
-  for (const rel of Object.keys(files).sort()) hash.update(rel).update("\0").update(files[rel]!);
-  return hash.digest("hex");
 }
 
 /**

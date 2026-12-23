@@ -1,16 +1,16 @@
-# 按 Home 统一唯一激活版本与 Manifest 显式激活
+# 安装和启动时保留 Home 选定的版本
 
 - **Date:** 2026-12-18
 - **Type:** feature
-- **Scope:** `installer`, `server`, `machine`
+- **Scope:** `bootstrap`, `installer`, `server`, `machine`, `plugin`
+- **PR:** [#2325](https://github.com/Prism-Shadow/penguin-harness/pull/2325)
 
 [English](2026-12-18-activate-home-release.md)
 
-为每个 Home 统一单一权威激活版本选择（`<root>/hmr/harness.json`），使普通服务端启动与可选的固定 manifest 安装共用同一套 carried-store 校验与原子提交逻辑。
+普通启动只初始化空的 Home。换一个启动器，不会改变已有 Home 选定的版本。如果选定版本的文件缺失，启动器可以从同一份发行镜像补回文件，不改写版本选择和安装回执。
 
-## 细节
+如果选定的版本启动失败，Server 会告警，本次使用随包提供的应用和 Web UI。下次启动仍会尝试原版本。你也可以登录后通过 HMR 更新。指向不安全位置的存储路径仍会被拒绝。
 
-- 普通启动路径（`packages/server/src/boot.ts` 与 `packages/server/src/carried-image.ts` 中的 `syncCarriedImage`）仅在空 Home 上初始化一次，遇到已有有效选择时无论载体新旧均保持现状；遇到损坏或包含符号链接的 Home 存储时直接 fail-closed，拒绝静默回退到内置构建。
-- 使用对应平台打包的 `install.sh --manifest <path|url> --registry <url>` 时，脚本用校验过的 runtime 中的 Node 运行 `installer.mjs`，无需系统预装 Node。`library/bootstrap` 按 manifest 准备文件。安装器只能在目标 Home 停止时切换版本。
-- 显式激活通过 `<root>/server.owner`（`acquireRootOwner`）加锁互斥，拒绝覆写运行中的 Home；在单一原子重命名 `harness.json` 之前校验实际暂存内容及已有 carried 命名空间，对符号链接严格 fail-closed。
-- `install.sh` 将 Home 激活记录到 `.swap-journal`，在中断或重启恢复时通过 `verify-committed` 判定提交状态：明确未提交则回滚旧安装，已提交则保留切换结果且不误报失败，状态不确定时保留备份与日志不作破坏性修改。
+要切换版本，先停止目标 Home 的 Server，再运行对应平台的 `install.sh --manifest <path|url> --registry <url>`。安装器使用校验过的 runtime 自带的 Node，无需系统预装 Node。它先检查暂存文件，再提交 `hmr/harness.json`。安装中断后，只有确认尚未提交才会回滚；无法确定时保留备份和日志。
+
+安装器直接读取 `npm pack` 生成的 library 包。Host 只列出所需的 library，不再内嵌第二份文件。普通插件安装仍检查整个包。

@@ -16,10 +16,23 @@
  * partial record (e.g. `platform` present but `web` or `cli` missing) is never
  * trusted — the whole version is treated as absent instead of partially applied.
  */
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import type { HarnessInfo } from "@prismshadow/penguin-core";
+
+/** Store identity for a web file map or materialized assets, including executable mode. */
+export function filesDigest(files: Record<string, string>, exec?: ReadonlySet<string>): string {
+  const hash = createHash("sha1");
+  for (const rel of Object.keys(files).sort()) {
+    hash
+      .update(rel)
+      .update(exec?.has(rel) ? "\0x\0" : "\0")
+      .update(files[rel]!);
+  }
+  return hash.digest("hex");
+}
 
 /**
  * The committed on-disk record: a runtime restart resumes exactly this CODE (platform,

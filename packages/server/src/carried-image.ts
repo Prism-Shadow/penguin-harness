@@ -2,7 +2,7 @@
  * Unified Home active selection (`<root>/hmr`): one authoritative selection per Home.
  *
  * - Ordinary launch (`syncCarriedImage`): seeds an empty Home once, keeps any valid existing
- *   selection regardless of carrier, and fails closed on broken or symlinked storage.
+ *   selection regardless of carrier, and repairs missing files only from the same image.
  * - Explicit activation (`activateCarriedImage` / `runCarriedImageCli`): single TS authority
  *   invoked by `install.sh --manifest` with bundled Node via `dist/carried-image.js`, serialized
  *   on `<root>/server.owner` (`acquireRootOwner`) and backed by `layCarriedStore`.
@@ -16,6 +16,7 @@ import {
   CarriedStoreInvalidError,
   carriedStore,
   carriedStorePointers,
+  isLocalAssets,
   inspectCarriedSelection,
   layCarriedStore,
   readCarriedStore,
@@ -28,7 +29,7 @@ export { carriedStore as carriedBody };
 
 export type SyncOutcome =
   | { kind: "copied"; source: CarriedSource }
-  | { kind: "kept"; reason: "existing" | "unreadable-body" }
+  | { kind: "kept"; reason: "existing" }
   | { kind: "broken"; reason: string }
   | { kind: "absent"; reason: "no-body" }
   | { kind: "failed"; detail: string };
@@ -43,21 +44,22 @@ export type ActivateOutcome =
 /** Exit code from `verify-committed` when Home has not committed the target carried image. */
 export const CLI_EXIT_UNCOMMITTED = 10;
 
-function errMsg(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
+const errMsg = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 async function assertSafeHomePaths(
   normalizedRoot: string,
   includeLocks: boolean,
 ): Promise<ValidationResult> {
-  const checks: Array<[readonly string[], "file" | "dir"]> = [
+  const checks: Array<readonly [readonly string[], "file" | "dir"]> = [
+    ...(includeLocks
+      ? ([
+          [["server.owner"], "file"],
+          [["server.lock"], "file"],
+        ] as const)
+      : []),
     [["hmr", "harness.json"], "file"],
     [["hmr", "store", "carried"], "dir"],
   ];
-  if (includeLocks) {
-    checks.unshift([["server.owner"], "file"], [["server.lock"], "file"]);
-  }
   for (const [chain, leafKind] of checks) {
     const check = await assertNoSymlinkChain(normalizedRoot, chain, leafKind);
     if (!check.ok) return check;
@@ -65,28 +67,23 @@ async function assertSafeHomePaths(
   return { ok: true };
 }
 
-async function inspectActiveSelection(normalizedRoot: string) {
-  return inspectCarriedSelection(normalizedRoot, { checkCarriedDir: true });
-}
-
-/** Ordinary launch reconciliation: keep valid selection, seed empty Home once, fail closed on broken/linked state. */
+/** Ordinary launch may fill an empty Home or repair its files, never choose another release. */
 export async function syncCarriedImage(root: string, dir: string | null): Promise<SyncOutcome> {
-  const normalizedRoot = path.resolve(root);
-  const existing = await inspectActiveSelection(normalizedRoot);
-  if (existing.kind === "broken") return existing;
-  if (existing.kind === "existing") return { kind: "kept", reason: "existing" };
-
+  const home = path.resolve(root);
+  const selection = await inspectCarriedSelection(home, { checkCarriedDir: true });
+  if (selection.kind === "broken") return selection;
+  const repair = selection.kind === "incomplete" ? selection.manifest : undefined;
+  const selected = repair?.source as Partial<CarriedSource> | undefined;
+  if (selection.kind !== "none" && selected?.channel !== "shipped-image") {
+    return { kind: "kept", reason: "existing" };
+  }
   if (dir === null || !fs.existsSync(dir)) return { kind: "absent", reason: "no-body" };
   try {
-    await readCarriedStore(dir);
-  } catch {
-    return { kind: "kept", reason: "unreadable-body" };
-  }
-  try {
-    const source = await layCarriedStore(dir, path.join(normalizedRoot, "hmr"));
-    return { kind: "copied", source };
+    return {
+      kind: "copied",
+      source: await layCarriedStore(dir, path.join(home, "hmr"), { repair }),
+    };
   } catch (err) {
-    if (err instanceof CarriedStoreInvalidError) return { kind: "broken", reason: err.message };
     return { kind: "failed", detail: errMsg(err) };
   }
 }
@@ -105,10 +102,9 @@ async function runCarriedActivation(
   try {
     await fsp.lstat(resolvedDir);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") {
-      return { kind: "absent", reason: "no-body" };
-    }
-    return { kind: "broken", reason: `carried store could not be inspected: ${errMsg(err)}` };
+    return (err as NodeJS.ErrnoException).code === "ENOENT"
+      ? { kind: "absent", reason: "no-body" }
+      : { kind: "broken", reason: `carried store could not be inspected: ${errMsg(err)}` };
   }
 
   // Preflight probes lock ownership only if lock files exist so an unused Home stays untouched.
@@ -133,21 +129,18 @@ async function runCarriedActivation(
       const lockedSafe = await assertSafeHomePaths(normalizedRoot, true);
       if (!lockedSafe.ok) return { kind: "broken", reason: lockedSafe.reason };
     }
-    const layOptions =
-      dryRun || options?.activation
-        ? {
-            ...(options?.activation ? { activation: options.activation } : {}),
-            ...(dryRun ? { dryRun: true } : {}),
-          }
-        : undefined;
-    const source = await layCarriedStore(resolvedDir, path.join(normalizedRoot, "hmr"), layOptions);
+    const source = await layCarriedStore(resolvedDir, path.join(normalizedRoot, "hmr"), {
+      ...(options?.activation ? { activation: options.activation } : {}),
+      ...(dryRun ? { dryRun: true } : {}),
+    });
     if (!dryRun && options?.commitMarker) {
       await fsp.writeFile(options.commitMarker, "1\n", { flag: "wx", flush: true }).catch(() => {});
     }
     return { kind: "activated", source };
   } catch (err) {
-    if (err instanceof CarriedStoreInvalidError) return { kind: "broken", reason: err.message };
-    return { kind: "failed", detail: errMsg(err) };
+    return err instanceof CarriedStoreInvalidError
+      ? { kind: "broken", reason: err.message }
+      : { kind: "failed", detail: errMsg(err) };
   } finally {
     try {
       owner?.release();
@@ -155,11 +148,7 @@ async function runCarriedActivation(
   }
 }
 
-/**
- * Explicit carried-image activation onto a stopped Home: checks Home path safety before opening
- * `server.owner`, acquires exclusive root ownership, and delegates staged validation and the single
- * atomic `harness.json` rename to `layCarriedStore`.
- */
+/** Explicit carried-image activation onto a stopped Home, serialized on `server.owner`. */
 export function activateCarriedImage(
   root: string,
   dir: string | null,
@@ -168,7 +157,6 @@ export function activateCarriedImage(
   return runCarriedActivation(root, dir, false, options);
 }
 
-/** Restart-verifiable commit check: reports whether `<root>/hmr/harness.json` committed this install. */
 type VerifyCommitted =
   { kind: "committed" } | { kind: "uncommitted" } | { kind: "broken"; reason: string };
 
@@ -193,26 +181,21 @@ async function verifyCommittedCarriedImage(
 
   const hmrDir = path.join(normalizedRoot, "hmr");
   const file = path.join(hmrDir, "harness.json");
-  let raw: string;
-  try {
-    raw = await fsp.readFile(file, "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return { kind: "uncommitted" };
-    return { kind: "broken", reason: `${file} could not be read: ${errMsg(err)}` };
-  }
-
-  // Match this activation receipt before validating storage pointers so an old broken or
-  // symlinked selection does not turn a pre-rename failure into indeterminate.
   let parsed: unknown;
   try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return { kind: "uncommitted" };
+    parsed = JSON.parse(await fsp.readFile(file, "utf8"));
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT" || err instanceof SyntaxError) {
+      return { kind: "uncommitted" };
+    }
+    return { kind: "broken", reason: `${file} could not be read: ${errMsg(err)}` };
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     return { kind: "uncommitted" };
   }
 
+  // Match this activation receipt before validating storage pointers so an old broken or
+  // symlinked selection does not turn a pre-rename failure into indeterminate.
   const manifest = parsed as Manifest;
   const receipt = manifest.installActivation as { image?: unknown; id?: unknown } | undefined;
   if (
@@ -232,7 +215,9 @@ async function verifyCommittedCarriedImage(
       typeof image !== "string" ||
       !/^[0-9a-f]{16}$/.test(image) ||
       !carriedStorePointers(manifest).every(
-        (p) => typeof p === "string" && p.startsWith(`store/carried/${image}/`),
+        (p, i) =>
+          typeof p === "string" &&
+          (p.startsWith(`store/carried/${image}/`) || (i === 3 && isLocalAssets(p))),
       )
     ) {
       return { kind: "broken", reason: `${file} pointers do not match the active carried image` };
@@ -265,18 +250,24 @@ export async function runCarriedImageCli(argv: readonly string[]): Promise<numbe
     argv.length === 3 ||
     (argv.length === 4 && Boolean(arg3)) ||
     (argv.length === 5 && Boolean(arg3) && Boolean(arg4));
-  const validArgs = (cmd === "check" && argv.length === 3) || (cmd === "activate" && okActivate);
-  if (!validArgs || !rawRoot || !rawDir) {
+  if (
+    !rawRoot ||
+    !rawDir ||
+    !((cmd === "check" && argv.length === 3) || (cmd === "activate" && okActivate))
+  ) {
     console.error(
       "error: usage: carried-image <check|activate> <home-dir> <carried-store-dir> [commit-marker] [activation-id]",
     );
     return 1;
   }
-  const actOptions = arg3 || arg4 ? { commitMarker: arg3, activation: arg4 } : undefined;
   const outcome =
     cmd === "check"
       ? await runCarriedActivation(rawRoot, rawDir, true)
-      : await activateCarriedImage(rawRoot, rawDir, actOptions);
+      : await activateCarriedImage(
+          rawRoot,
+          rawDir,
+          arg3 || arg4 ? { commitMarker: arg3, activation: arg4 } : undefined,
+        );
 
   if (outcome.kind === "activated") return 0;
   if (outcome.kind === "busy") {

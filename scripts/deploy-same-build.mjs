@@ -34,10 +34,15 @@ import { createHash } from "node:crypto";
 const sha1 = (data) => createHash("sha1").update(data).digest("hex");
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
-/** A `relPath → value` map hashed in sorted order, as host.ts's filesDigest / recordDigest do. */
-function mapDigest(files) {
+/** A `relPath → value` map hashed in sorted order, matching the store's filesDigest. */
+function mapDigest(files, exec) {
   const hash = createHash("sha1");
-  for (const rel of Object.keys(files).sort()) hash.update(rel).update("\0").update(files[rel]);
+  for (const rel of Object.keys(files).sort()) {
+    hash
+      .update(rel)
+      .update(exec?.has(rel) ? "\0x\0" : "\0")
+      .update(files[rel]);
+  }
   return hash.digest("hex");
 }
 
@@ -47,10 +52,9 @@ function mapDigest(files) {
  * - platform, cli: sha1 of the bundle text.
  * - web: sha1 over `rel \0 base64(content)` in sorted order — the body carries web files as
  *   base64 and the runtime hashes the strings it receives.
- * - assets: sha1 over `rel \0 sha256(content)` in sorted order — the runtime names an assets
- *   directory by the blob names of its files. Null when the push carries no assets.
+ * - assets: sorted paths, executable flags and blob names. Null for an empty set.
  *
- * @param {{ platform: Buffer, cli: Buffer, web: Record<string, Buffer>, assets?: Record<string, Buffer> }} build
+ * @param {{ platform: Buffer, cli: Buffer, web: Record<string, Buffer>, assets?: Record<string, Buffer>, exec?: string[] }} build
  */
 export function buildPointers(build) {
   const short = (hex) => hex.slice(0, 16);
@@ -66,7 +70,9 @@ export function buildPointers(build) {
     cli: `store/cli/${short(sha1(build.cli.toString("utf8")))}.mjs`,
     web: `store/web/${short(mapDigest(web))}.webz`,
     assets:
-      Object.keys(assetFiles).length === 0 ? null : `store/assets/${short(mapDigest(assets))}`,
+      Object.keys(assetFiles).length === 0
+        ? null
+        : `store/assets/${short(mapDigest(assets, new Set(build.exec)))}`,
   };
 }
 

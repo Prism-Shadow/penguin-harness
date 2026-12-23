@@ -1,9 +1,14 @@
-# 用已有的包组合 Harness 发行版
+# 组合固定版本的 Harness 发行清单
+
+- **Date:** 2026-12-18
+- **Type:** process
+- **Scope:** `scripts`
+- **PR:** [#2299](https://github.com/Prism-Shadow/penguin-harness/pull/2299)
 
 [English](2026-12-18-harness-release.md)
 
-每个目标平台运行一次 `node scripts/pack-harness-release.mjs RELEASE.json INDEX.json OUT_DIR`，分别写入不同的输出目录。目标平台由选定的 Node runtime 包决定，而不是打包机的操作系统。如果指定 `target`，它必须与 runtime 及带平台标识的 host 一致。
+新增 `node scripts/pack-harness-release.mjs RELEASE.json INDEX.json OUT_DIR`，从已有的包生成不可变的 `manifest.json`。首次使用前在仓库根目录运行 `pnpm install --frozen-lockfile`，无需构建。
 
-把 `main` 设为启动应用的 host、library 或 plugin 的完整包名，而不是常驻的 HMR host。打包脚本将选择写入 `manifest.json`，不运行应用。
+目标平台由选定的 Node runtime 决定，与打包机无关。每个目标平台使用不同的输出目录。`main` 指定负责启动应用的包，而不是常驻的 HMR host。
 
-发行版指定精确版本，本地索引提供各个包的 SHA-512。同一版本有多个摘要时，用 `integrity` 选定其中一个。脚本不扫描安装目录，也不重新打包。相同的选择可以重复生成，不同的清单不能覆盖原文件。
+发行脚本使用 `semver` 校验精确版本并保留构建元数据。本地索引提供 SHA-512 摘要。同一版本对应多个摘要时，用 `integrity` 指定其中一个。重复生成相同的清单是安全的，不同的选择不能覆盖已发布的清单。

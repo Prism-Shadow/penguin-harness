@@ -15,6 +15,7 @@ export declare function buildPointers(build: {
   cli: Buffer;
   web: Record<string, Buffer>;
   assets?: Record<string, Buffer>;
+  exec?: string[];
 }): BuildPointers;
 
 export declare function committedBuildMatches(

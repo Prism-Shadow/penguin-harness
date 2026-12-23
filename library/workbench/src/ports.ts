@@ -159,6 +159,9 @@ export abstract class WorkbenchChannels {
 // Vocabulary shared with the server, declared here as data
 // ---------------------------------------------------------------------------
 
+/** Default preferred Agent State Git engine contribution name when no explicit preference is set. */
+export const DEFAULT_PREFERRED_ENGINE = "agent-state-gix";
+
 /** The records a workbench subscription follows: AMSP records, nothing shaped like a server event. */
 export function isAmspRecord(evt: ChannelEvent): boolean {
   return evt.event === undefined;

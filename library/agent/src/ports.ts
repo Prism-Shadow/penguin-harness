@@ -108,7 +108,8 @@ export abstract class AgentPluginModules {
 /** The one-time steps an Agent's workbenches need before what they hold is counted, listed or installed (the server's workbenches migration; the assembly binds it). */
 @Interface()
 export abstract class AgentWorkbenches {
-  abstract migrate(agentDir: string): Promise<void>;
+  abstract migrate(agentDir: string): Promise<string[]>;
+  abstract serialize(agentDir: string, run: () => Promise<void>): Promise<void>;
 }
 
 /** The Skills a creator picked from a directory, resolved to what `installSkill` writes (the server's directory-skills resolver; the assembly binds it). */

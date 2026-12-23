@@ -1783,6 +1783,7 @@ export class MachinesService {
     // What the machine is, before anything below asks it again: the hand-over and the
     // restart both probe, and they should already speak its dialect.
     this.#record(address, { platform: outcome.identity.platform });
+    let alreadyInstalled = outcome.kind === "already-installed";
     // A server that carries no pushed state of its own — a packaged install, a release
     // from a tarball — has nothing to hand over: what is on that machine is what this
     // server would have sent. The hand-over is for the machine whose PROCESS may be
@@ -1790,18 +1791,13 @@ export class MachinesService {
     if (outcome.kind !== "installed" && plan.harness === null) {
       say("Nothing pushed here to hand over; the machine already carries this release.");
     } else if (outcome.kind === "state-only") {
-      // The PROGRAM over there is already this release, its pushed state is not this one: a
-      // hot update. A server runs the code it loaded at start, so the update channel is what
-      // brings the process along, and it asks the machine itself, so a runtime that cannot
-      // claim this platform refuses in words rather than restarting into a silent fallback.
-      //
-      // Not for `already-installed`: that disk already holds this very build, and what may
-      // be behind is only the process — handled below, by a restart onto the disk
-      // (#ontoItsDisk). Sending the build again would cross the link for nothing: the
-      // machine's store already has every byte of it.
-      say("Handing this build to its own update channel…", "handover");
+      // A carried build and an HMR push can have different store paths for the same bytes.
+      say("Checking its update channel…", "handover");
       const pushed = await this.#handOverBuild(address, target, plan, say);
-      if (pushed.kind === "no-server") {
+      if (pushed.kind === "current") {
+        alreadyInstalled = true;
+        say("It already runs this build and has it on disk.");
+      } else if (pushed.kind === "no-server") {
         // state-only wrote nothing to the peer's disk; a stopped server cannot accept a hot update.
         return {
           ok: false,
@@ -1864,7 +1860,7 @@ export class MachinesService {
     }
     return {
       ok: true,
-      installed: outcome.kind === "state-only" ? "installed" : outcome.kind,
+      installed: alreadyInstalled ? "already-installed" : "installed",
       version,
     };
   }
@@ -2432,6 +2428,7 @@ export class MachinesService {
     const outcome = await (this.#checkout?.holding(expected, handOver) ?? handOver());
     // Cut meanwhile: whatever the machine took, the record is written by the work that runs next.
     if (target.signal?.aborted === true) return { ok: false, message: "it was stopped." };
+    if (outcome.kind === "current") return { ok: true, port };
     if (outcome.kind === "upgraded" && outcome.persisted) {
       this.#record(address, {
         version: expected.version,
@@ -2461,7 +2458,7 @@ export class MachinesService {
     plan: PushPlan | null,
   ): Promise<
     | { ok: true; build: RunningBuild; matches: boolean }
-    | { ok: false; detail: string; mismatch?: boolean }
+    | { ok: false; detail: string; mismatch?: boolean; retryInstall?: boolean }
   > {
     const session = await this.#sessionOn(target);
     if (!("cookie" in session)) return { ok: false, detail: session.detail };
@@ -2484,6 +2481,14 @@ export class MachinesService {
           ok: false,
           mismatch: true,
           detail: "cold install required: runtime/host mismatch",
+        };
+      }
+      if (report.persisted === false) {
+        return {
+          ok: false,
+          retryInstall: matches && !build.foreign,
+          detail:
+            "its live build is not on disk; check disk space and permissions, then retry Install",
         };
       }
       if (!matches) return { ok: true, build, matches: false };
@@ -3452,7 +3457,7 @@ export class MachinesService {
     plan: PushPlan,
     say: Say,
     verifiedPort?: number,
-  ): Promise<UpgradeOutcome> {
+  ): Promise<UpgradeOutcome | { kind: "current" }> {
     const probed = await this.#effects.probe(
       target,
       this.#layout,
@@ -3478,7 +3483,16 @@ export class MachinesService {
     const pinned = this.#pinned(plan);
     if (pinned && verifiedPort !== port) {
       const before = await this.#askBuild(target, port, plan);
-      if (!before.ok) return { kind: "refused", detail: before.detail };
+      if (!before.ok) {
+        // Only an explicit Install may retry a write. A sweep must not keep sending the build.
+        if (!before.retryInstall || verifiedPort !== undefined) {
+          return { kind: "refused", detail: before.detail };
+        }
+      } else if (before.build.foreign) {
+        return { kind: "refused", detail: mustUpdate(before.build) };
+      } else if (before.matches && !target.signal?.aborted) {
+        return { kind: "current" };
+      }
     }
     if (pinned && this.#planAssets(plan) === undefined) return { kind: "no-build" };
     if (target.signal?.aborted) return { kind: "no-build" };

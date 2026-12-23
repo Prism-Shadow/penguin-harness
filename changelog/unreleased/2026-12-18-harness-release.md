@@ -1,9 +1,14 @@
-# Compose a Harness release from existing packages
+# Compose a pinned Harness release
+
+- **Date:** 2026-12-18
+- **Type:** process
+- **Scope:** `scripts`
+- **PR:** [#2299](https://github.com/Prism-Shadow/penguin-harness/pull/2299)
 
 [Chinese](2026-12-18-harness-release.zh.md)
 
-Run `node scripts/pack-harness-release.mjs RELEASE.json INDEX.json OUT_DIR` once per target, with a separate output directory for each. The selected Node runtime package determines the target. If you set `target`, it must agree with the runtime and any platform-specific host. The machine running the command does not determine the target.
+Added `node scripts/pack-harness-release.mjs RELEASE.json INDEX.json OUT_DIR` to write an immutable `manifest.json` from existing packages. Run `pnpm install --frozen-lockfile` once at the repository root; no build is required.
 
-Set `main` to the exact name of the selected host, library or plugin that starts the application, not the resident HMR host. The composer writes the choice to `manifest.json` without running the application.
+The pinned Node runtime selects the target, not the build machine. Use a separate output directory per target. Set `main` to the selected package that starts the application, not the resident HMR host.
 
-The release selects exact versions. The local index supplies the SHA-512 of each archive. If a version has multiple digests, select one with `integrity`. No installation is scanned and no package is repacked. Repeating the same selection is safe; a different manifest cannot overwrite the first one.
+The composer checks exact versions with `semver` and preserves build metadata. The index supplies the SHA-512 digests. If a version has multiple digests, choose one with `integrity`. Repeating the same selection is safe; a different selection cannot overwrite the published manifest.

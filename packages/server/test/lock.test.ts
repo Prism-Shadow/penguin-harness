@@ -16,8 +16,11 @@ import {
   releaseServerLock,
   serverLockPath,
 } from "../src/lock.js";
+import { activateCarriedImage, runCarriedImageCli } from "../src/carried-image.js";
+import { writePushedBuild } from "../src/hmr/pushed-build.js";
 import { makeTempRoot } from "./helpers.js";
 
+const ADMIN_PASSWORD = "lock-test-password-1234";
 const SERVER_DIR = fileURLToPath(new URL("..", import.meta.url));
 
 function deadPid(): number {
@@ -58,7 +61,7 @@ function runServer(
       HOST: host,
       PORT: "0",
       PENGUIN_PORT_FILE: portFile,
-      PENGUIN_SEED_ADMIN_PASSWORD: "lock-test-password-1234",
+      PENGUIN_SEED_ADMIN_PASSWORD: ADMIN_PASSWORD,
     },
     stdio: ["ignore", "ignore", "pipe"],
   });
@@ -157,6 +160,54 @@ describe("server lock", () => {
     releaseServerLock(root, successor);
     expect(readServerLock(root)).toBeNull();
   });
+
+  it("keeps Home locked and HMR reachable when a restored platform provides no server app", async () => {
+    const root = await makeTempRoot();
+    const body = path.join(await makeTempRoot(), "hmr");
+    const fixture = new URL("./fixtures/platform-http.bundle.mjs", import.meta.url);
+    await writePushedBuild(
+      body,
+      {
+        platform: fs.readFileSync(fixture, "utf8"),
+        cli: "export function cli() {}",
+        web: { files: { "index.html": "b2s=" } },
+      },
+      new Date(0),
+    );
+    await activateCarriedImage(root, body, { activation: "first" });
+    const record = path.join(root, "hmr", "harness.json");
+    const before = fs.readFileSync(record);
+    const children: ChildHandle[] = [];
+    try {
+      const server = await runServer(root, "127.0.0.1", "port", children);
+      if (server.status !== "started") throw new Error(server.stderr);
+      // localhost serves the App; 127.0.0.1 is reserved for previews.
+      const origin = `http://localhost:${server.port}`;
+      const probe = (cookie = "") =>
+        fetch(origin + "/api/hmr/assets/probe", {
+          method: "POST",
+          headers: { "content-type": "application/json", cookie },
+          body: JSON.stringify({ hashes: [] }),
+        });
+      expect((await probe()).status).toBe(401);
+      const login = await fetch(origin + "/api/auth/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ userId: "admin", password: ADMIN_PASSWORD }),
+      });
+      expect(login.status).toBe(200);
+      expect((await probe(login.headers.get("set-cookie")!.split(";")[0])).status).toBe(200);
+      expect(await runCarriedImageCli(["check", root, body])).toBe(1);
+      expect((await activateCarriedImage(root, body, { activation: "next" })).kind).toBe("busy");
+      expect(fs.readFileSync(record)).toEqual(before);
+      expect(await server.stop()).toBe(0);
+    } finally {
+      for (const { child, closed } of children) {
+        if (child.exitCode === null) child.kill("SIGKILL");
+        await closed;
+      }
+    }
+  }, 30_000);
 
   it("refuses a second server on the same root across addresses or missing discovery, then allows reuse after stop", async () => {
     const root = await makeTempRoot();

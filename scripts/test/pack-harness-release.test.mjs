@@ -6,11 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { it } from "node:test";
-import {
-  appPluginsContainerManifest,
-  libraryPluginPackages,
-  stageAppPlugins,
-} from "../lib/app-plugins.mjs";
+import { libraryPluginPackages, stageAppPlugins } from "../lib/app-plugins.mjs";
 import { composeManifest, packHarnessRelease } from "../pack-harness-release.mjs";
 
 const sri = (seed) => `sha512-${createHash("sha512").update(seed).digest("base64")}`;
@@ -60,6 +56,22 @@ it("composes deterministic JSON with distinct main, exact SRI, and local Setting
     packages.filter((p, i) => JSON.stringify(p) !== JSON.stringify(bumped.packages[i])),
     [{ role: "library", name: SETTING, version: "0.2.23", integrity: sri(`${SETTING}@0.2.23`) }],
   );
+});
+
+it("requires exact semver and preserves build metadata on releases and package pins", () => {
+  const indexWith = (version) => [...INDEX, { name: SETTING, version, integrity: sri(version) }];
+  const version = "0.2.24-rc.1+build.007";
+  const release = { ...swap(SETTING, { version }), version };
+  const doc = JSON.parse(composeManifest(release, indexWith(version)));
+  assert.equal(doc.version, version);
+  assert.equal(doc.packages.find((p) => p.name === SETTING).version, version);
+
+  const tooLong = "1.2.3+".padEnd(257, "a");
+  for (const bad of ["v1.2.3", "1.2.3+build ", "9007199254740992.0.0", tooLong]) {
+    const pin = swap(SETTING, { version: bad });
+    assert.throws(() => composeManifest({ ...RELEASE, version: bad }, INDEX), /exact semver/);
+    assert.throws(() => composeManifest(pin, indexWith(bad)), /invalid semver/);
+  }
 });
 
 it("rejects invalid main or digests and publishes immutable manifest.json", () => {
@@ -117,7 +129,7 @@ it("packs unmodified npm library tarballs via stock npm pack --json with verifia
           type: "module",
           main: "./dist/index.js",
           exports: { ".": { import: "./dist/index.js" } },
-            dependencies: { hono: "^4.0.0" },
+          dependencies: { hono: "^4.0.0" },
         },
         null,
         2,
@@ -137,52 +149,6 @@ it("packs unmodified npm library tarballs via stock npm pack --json with verifia
     assert.equal(meta.version, "0.2.23");
     const tgz = fs.readFileSync(path.join(outDir, meta.filename));
     assert.equal(`sha512-${createHash("sha512").update(tgz).digest("base64")}`, meta.integrity);
-  } finally {
-    fs.rmSync(work, { recursive: true, force: true });
-  }
-});
-
-it("stages body-free app-plugins container manifest while wiping prior bodies", async () => {
-  const work = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-app-plugins-container-test-"));
-  try {
-    const mkLib = (slug) => {
-      const name = `@prismshadow/penguin-library-${slug}`;
-      const dir = path.join(work, "libs", slug);
-      fs.mkdirSync(path.join(dir, "dist"), { recursive: true });
-      fs.writeFileSync(
-        path.join(dir, "package.json"),
-        `${JSON.stringify({ name, version: "0.2.23", type: "module", main: "./dist/index.js", exports: { ".": { import: "./dist/index.js" } }, files: ["dist", "ifaces.json"] }, null, 2)}\n`,
-      );
-      fs.writeFileSync(
-        path.join(dir, "dist", "index.js"),
-        `export default { slug: "${slug}" };\n`,
-      );
-      fs.writeFileSync(path.join(dir, "ifaces.json"), JSON.stringify({ ifaces: {}, modules: {} }));
-      return {
-        name,
-        version: "0.2.23",
-        dir,
-        entry: "dist/index.js",
-        files: ["dist", "ifaces.json"],
-      };
-    };
-    const libs = [mkLib("setting"), mkLib("db")];
-    const dest = path.join(work, "dist", "app-plugins");
-
-    await stageAppPlugins(dest, libs);
-    assert.ok(
-      fs.existsSync(path.join(dest, "@prismshadow", "penguin-library-setting", "dist", "index.js")),
-    );
-
-    await stageAppPlugins(dest, libs, { bodies: false });
-    assert.deepEqual(fs.readdirSync(dest), ["package.json"]);
-    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(dest, "package.json"), "utf8")), {
-      private: true,
-      dependencies: {
-        "@prismshadow/penguin-library-db": "0.2.23",
-        "@prismshadow/penguin-library-setting": "0.2.23",
-      },
-    });
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
   }
@@ -275,10 +241,18 @@ it("discriminates library module plugins via generated ifaces.json and preserves
       modules: {},
       plugin: { modules: [], replaces: [] },
     });
-    writeLib("plain", ["dist"], undefined);
+    writeLib("plain", ["dist"], {
+      ifaces: {},
+      types: {},
+      modules: {},
+      plugin: { modules: ["StaleModule"], replaces: [] },
+    });
 
     const found = libraryPluginPackages(work);
-    assert.deepEqual(found.map((x) => x.name), ["@prismshadow/penguin-library-mod"]);
+    assert.deepEqual(
+      found.map((x) => x.name),
+      ["@prismshadow/penguin-library-mod"],
+    );
 
     const dest = path.join(work, "staged");
     fs.mkdirSync(dest, { recursive: true });

@@ -1,4 +1,4 @@
-/** The server package beside this store supplies app-plugins when bootstrap lays it into Home. */
+/** The server package beside this store supplies app-plugins (dist/app-plugins/). */
 import path from "node:path";
 import { writePushedBuild } from "../packages/server/dist/pushed-build.js";
 import { buildImage } from "./deploy.mjs";

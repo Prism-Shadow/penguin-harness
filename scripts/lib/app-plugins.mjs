@@ -13,7 +13,6 @@ import path from "node:path";
 
 export const APP_PLUGINS_DIR = "app-plugins";
 export const APP_PLUGINS_MANIFEST = path.join("packages", "server", "package.json");
-export const APP_PLUGINS_HOST_REL = "lib/node_modules/@prismshadow/penguin-server/dist/app-plugins";
 export const REQUIRED_APP_PLUGINS_DEFINE = "__PENGUIN_REQUIRED_APP_PLUGINS__";
 
 const LIBRARY_PREFIX = "@prismshadow/penguin-library-";
@@ -21,6 +20,9 @@ const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 /** Whether `dir/ifaces.json` declares Penguin Modules (matches `core/src/plugin/kinds.ts`). */
 function declaresRuntimeModules(dir, { name, files }) {
+  const shipsTable =
+    files === undefined || files.includes("ifaces.json") || files.includes("./ifaces.json");
+  if (!shipsTable) return false;
   const tablePath = path.join(dir, "ifaces.json");
   let raw;
   try {
@@ -28,7 +30,7 @@ function declaresRuntimeModules(dir, { name, files }) {
   } catch (err) {
     if (err?.code !== "ENOENT") throw err;
     // The pack list promises an artifact; only its contents can declare modules.
-    if (!files?.includes("ifaces.json") && !files?.includes("./ifaces.json")) return false;
+    if (files === undefined) return false;
     throw new Error(
       `${name} is missing generated ifaces.json (${tablePath}): run pnpm --filter ${name} build first`,
     );

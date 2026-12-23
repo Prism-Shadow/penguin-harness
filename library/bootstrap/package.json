@@ -16,7 +16,6 @@
     "dist"
   ],
   "type": "module",
-  "sideEffects": false,
   "main": "./dist/index.js",
   "exports": {
     "./package.json": "./package.json",
@@ -44,15 +43,18 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "build": "tsc src/index.ts src/manifest.ts src/stage.ts src/carried-store.ts src/tarball.ts src/npm-requirement.ts --target ES2022 --module ESNext --moduleResolution Bundler --lib ES2023 --types node --strict --noUncheckedIndexedAccess --esModuleInterop --isolatedModules --skipLibCheck --declaration --sourceMap --rootDir src --outDir dist"
+    "build": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@prismshadow/penguin-core": "workspace:*",
     "es-module-lexer": "^2.3.2",
+    "semver": "^7.8.6",
     "tar": "^8.1.6"
   },
   "devDependencies": {
     "@prismshadow/penguin-hmr": "workspace:*",
     "@types/node": "^24.0.0",
+    "@types/semver": "^7.8.0",
     "typescript": "^5.6.0",
     "vitest": "^4.1.12"
   },

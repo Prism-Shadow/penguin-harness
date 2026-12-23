@@ -18,7 +18,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import zlib from "node:zlib";
 import { isStrippedCarriedImage } from "@prismshadow/penguin-library-bootstrap/carried-store";
-import { MATERIALIZED } from "./manifest.js";
+import { filesDigest, MATERIALIZED } from "./manifest.js";
 import { UNPACKED_DIR } from "./asset-archives.js";
 
 /** An upgrade body with every part inline: what deploy.mjs pushes, and what readPushedBuild returns once gunzipped. */
@@ -206,8 +206,12 @@ export function pushedAssetsKey(dir: string): string {
   const direct = /(?:^|\/)store\/assets\/([0-9a-f]{16})$/.exec(dir.split(path.sep).join("/"));
   if (direct) return direct[1]!;
   const files: Record<string, string> = {};
-  for (const { abs, rel } of assetFiles(dir)) files[rel] = sha256(fs.readFileSync(abs));
-  return digest(files).slice(0, 16);
+  const exec = new Set<string>();
+  for (const { abs, rel } of assetFiles(dir)) {
+    files[rel] = sha256(fs.readFileSync(abs));
+    if (isExecutable(abs, rel)) exec.add(rel);
+  }
+  return filesDigest(files, exec).slice(0, 16);
 }
 
 /** The files of a materialized assets directory that belong to the build, in directory order. */
@@ -262,7 +266,7 @@ export async function writePushedBuild(
   }
   const platformSha = sha1(build.platform).slice(0, 16);
   const cliSha = sha1(build.cli).slice(0, 16);
-  const webSha = digest(web).slice(0, 16);
+  const webSha = filesDigest(web).slice(0, 16);
   await writeFile(path.join(hmrDir, "store", "platform", `${platformSha}.mjs`), build.platform);
   await writeFile(path.join(hmrDir, "store", "cli", `${cliSha}.mjs`), build.cli);
   await writeFile(
@@ -275,11 +279,12 @@ export async function writePushedBuild(
     const contents = Object.entries(build.assets.files).map(
       ([rel, b64]) => [rel, Buffer.from(b64, "base64")] as const,
     );
-    const name = digest(
+    const exec = new Set(build.assets.exec);
+    const name = filesDigest(
       Object.fromEntries(contents.map(([rel, bytes]) => [rel, sha256(bytes)])),
+      exec,
     ).slice(0, 16);
     assetsDir = `store/assets/${name}`;
-    const exec = new Set(build.assets.exec ?? []);
     for (const [rel, bytes] of contents) {
       const file = path.join(hmrDir, ...assetsDir.split("/"), ...rel.split("/"));
       await writeFile(file, bytes);
@@ -317,13 +322,6 @@ function sha1(content: string): string {
 
 function sha256(content: Buffer): string {
   return crypto.createHash("sha256").update(content).digest("hex");
-}
-
-/** The layer's name for a set of files: a sha1 over its sorted `relPath → value` pairs. */
-function digest(files: Record<string, string>): string {
-  const hash = crypto.createHash("sha1");
-  for (const rel of Object.keys(files).sort()) hash.update(rel).update("\0").update(files[rel]!);
-  return hash.digest("hex");
 }
 
 /** No absolute paths, no `..`: the paths become files, and must stay under the store. */

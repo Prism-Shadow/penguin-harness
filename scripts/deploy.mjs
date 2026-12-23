@@ -59,10 +59,10 @@ import { checkoutFacts, originUrl } from "./build-git-stamp.mjs";
 import { compilePushBundle, pushBundleOptions } from "./push-bundle.mjs";
 import { FAR_SIDE_SCRIPTS } from "./far-side-scripts.mjs";
 import { DOCS_BUNDLE_NAME, DOCS_BUNDLE_SOURCE, ensureDocsBundle } from "./docs-bundle.mjs";
-import { libraryPluginPackages, stageAppPlugins } from "./lib/app-plugins.mjs";
+import { APP_PLUGINS_DIR, libraryPluginPackages, stageAppPlugins } from "./lib/app-plugins.mjs";
 import { buildBuiltinPlugins } from "./build-plugins.mjs";
 import { shippedCliPackages } from "./gen-cli-modules.mjs";
-import { archiveName, packArchive, prefixPackages } from "./asset-archives.mjs";
+import { archiveName, packArchive, packStagedArchive, prefixPackages } from "./asset-archives.mjs";
 import { nodeTypesPayload, typescriptPayload } from "./typescript-payload.mjs";
 import { deployRipgrepArchiveEntries } from "./ripgrep-payload.mjs";
 import { libraryPayload } from "./library-payload.mjs";
@@ -479,17 +479,23 @@ function ask(question) {
 async function standaloneAppPlugins() {
   execFileSync(
     process.execPath,
-    [path.join(ROOT, "scripts", "ci-build.mjs"), "@prismshadow/penguin-library-*"],
+    [path.join(ROOT, "scripts", "ci-build.mjs"), "@prismshadow/penguin-library-*..."],
     { cwd: ROOT, stdio: "inherit" },
   );
-  const { packAppPluginsArchive } = await import("../library/bootstrap/dist/carried-store.js");
   const temp = await fsp.mkdtemp(path.join(os.tmpdir(), "penguin-app-plugins-"));
   try {
-    const dir = path.join(temp, "app-plugins");
-    const archive = path.join(temp, "app-plugins.tgz");
+    const dir = path.join(temp, "plugins", APP_PLUGINS_DIR);
     await stageAppPlugins(dir, libraryPluginPackages(ROOT));
-    packAppPluginsArchive(dir, archive);
-    return await fsp.readFile(archive);
+    const files = [];
+    for (const entry of await fsp.readdir(dir, { recursive: true, withFileTypes: true })) {
+      if (entry.isDirectory()) continue;
+      const file = path.join(entry.parentPath, entry.name);
+      const rel = path.relative(temp, file).split(path.sep);
+      if (rel.some((part) => part === "node_modules" || part.endsWith(".tmp"))) continue;
+      if (!entry.isFile()) throw new Error(`Expected a regular app plugin file: ${file}`);
+      files.push(rel.join("/"));
+    }
+    return await packStagedArchive(temp, files.sort());
   } finally {
     await fsp.rm(temp, { recursive: true, force: true });
   }
@@ -580,6 +586,7 @@ async function main() {
       cli,
       web: files,
       assets: assets.files,
+      exec: assets.exec,
     });
     if (running.same) {
       log(

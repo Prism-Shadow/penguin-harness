@@ -43,6 +43,9 @@ export async function versionReport(
   return {
     ...buildInfo(),
     ...(resident ? { resident } : {}),
+    ...(resident && manifest && !persisted && loadedAssets !== undefined
+      ? { persisted: false }
+      : {}),
     ...(persisted && loadedAssets !== undefined && (harness || resident) ? { loadedAssets } : {}),
     harness:
       harness === null

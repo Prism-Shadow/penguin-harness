@@ -172,6 +172,8 @@ export interface VersionReport extends BuildInfo {
   harness: HarnessInfo | null;
   /** Live receiver-format digest. Null means explicitly absent; omitted is unknown. */
   loadedAssets?: string | null;
+  /** The live selection differs from the store. Omission alone does not attest durability. */
+  persisted?: false;
   /** Opaque runtime/host pin pair captured at process boot, absent if unverified. */
   resident?: string;
 }

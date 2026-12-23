@@ -124,6 +124,12 @@ export default defineConfig({
         ),
       },
       {
+        find: "@prismshadow/penguin-core/package-entry",
+        replacement: fileURLToPath(
+          new URL("../../packages/core/src/plugin/package-entry.ts", import.meta.url),
+        ),
+      },
+      {
         find: "@prismshadow/penguin-core/atomic-write",
         replacement: fileURLToPath(
           new URL("../../packages/core/src/internal/atomic-write.ts", import.meta.url),

@@ -796,6 +796,7 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     opts: {
       systemPrompt?: string;
       projectConfig?: ProjectConfig;
+      /** Legacy SDK Sessions keep their connection snapshot when policy is re-read from disk. */
       connectionConfig?: ProjectConfig;
     } = {},
   ): Promise<AssembledContext> {
@@ -1054,10 +1055,13 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     // object's load-time snapshot — a long-lived Agent, a self-spawned subagent's for
     // instance, would otherwise start Sessions on stale configuration). When opened with a
     // dynamic ProjectConfig reader, reuse this createSession call's single local result.
-    const context = await this.assembleContext(spec, modelEntry, {
-      ...(this.readProjectConfig !== undefined ? { projectConfig } : {}),
-      connectionConfig: projectConfig,
-    });
+    const context = await this.assembleContext(
+      spec,
+      modelEntry,
+      this.readProjectConfig !== undefined
+        ? { projectConfig }
+        : { connectionConfig: projectConfig },
+    );
     // The level is written at creation, never left to resolve later: the config default read
     // now, or the level asked for, as it applies on this model — so the Session holds what its
     // requests go out at, and its host stores and shows exactly that (Session.thinkingLevel).
@@ -1234,8 +1238,9 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
     // of the history). The thinking level is a per-request parameter, not part of the
     // recorded prefix: it resolves from the pin and the config like on any other open.
     const context = await this.assembleContext(spec, modelEntry, {
-      ...(this.readProjectConfig !== undefined ? { projectConfig } : {}),
-      connectionConfig: projectConfig,
+      ...(this.readProjectConfig !== undefined
+        ? { projectConfig }
+        : { connectionConfig: projectConfig }),
       ...(resumed.contextClosed
         ? {}
         : {
@@ -1959,9 +1964,9 @@ export class Agent<S extends ExistingAgentDirState = AgentState> {
           entry,
           target
             ? { projectConfig: target.projectConfig }
-            : this.readProjectConfig === undefined
-              ? { connectionConfig: sessionProjectConfig }
-              : {},
+            : this.readProjectConfig !== undefined
+              ? {}
+              : { connectionConfig: sessionProjectConfig },
         );
         if (target !== null || this.readProjectConfig !== undefined) {
           nextConfig = next.projectConfig;

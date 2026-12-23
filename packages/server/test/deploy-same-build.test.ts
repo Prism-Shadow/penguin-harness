@@ -56,6 +56,7 @@ interface Build {
   cli: Buffer;
   web: Record<string, Buffer>;
   assets: Record<string, Buffer>;
+  exec?: string[];
 }
 
 function build(id: string, plugin = "v1"): Build {
@@ -93,7 +94,7 @@ async function push(app: Hono<AppEnv>, cookie: string, b: Build): Promise<number
     platform: await name(b.platform),
     cli: await name(b.cli),
     web: { files: await names(b.web) },
-    assets: { files: await names(b.assets), exec: [] },
+    assets: { files: await names(b.assets), exec: b.exec ?? [] },
   };
   const res = await app.request("/api/hmr/upgrade", {
     method: "POST",
@@ -108,6 +109,19 @@ describe("deploy's same-build check against a real push", () => {
   afterEach(async () => {
     if (t) await t.cleanup();
     t = undefined;
+  });
+
+  it("does not skip an executable-mode change with identical bytes", async () => {
+    t = await createTestApp();
+    const cookie = (await loginAdmin(t.app)).cookie;
+    const b = { ...build("first"), assets: { helper: Buffer.from("helper") } };
+    expect(await push(t.app, cookie, b)).toBe(200);
+    const before = await versionReport(t.root);
+    const next = { ...b, exec: ["helper"] };
+    const pointers = buildPointers(next);
+    expect(committedBuildMatches(before, pointers).same).toBe(false);
+    expect(await push(t.app, cookie, next)).toBe(200);
+    expect((await versionReport(t.root)).harness?.assets).toBe(pointers.assets);
   });
 
   it("names the pushed build exactly as the target's version report does", async () => {

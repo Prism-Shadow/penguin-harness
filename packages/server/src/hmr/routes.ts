@@ -132,10 +132,13 @@ export function hmrRoutes(deps: HmrRouteDeps): Hono<AppEnv> {
     const resident = deps.resources.claim<ResidentHostSnapshot>(RESIDENT_HOST_RESOURCE_ID) ?? null;
 
     let outcome: UpgradeOutcome;
+    let discard: (() => Promise<void>) | undefined;
     try {
       // Validate and pre-warm before entering the host queue.
       const { root } = deps.config;
-      const { manifest, baseImage } = await consumePreparedSelection(root, selection, resident);
+      const prepared = await consumePreparedSelection(root, selection, resident);
+      const { manifest, base } = prepared;
+      discard = prepared.discard;
       if (manifest.assets) {
         const dir = path.join(root, "hmr", manifest.assets.dir);
         if (dir !== deps.assetsDir?.()) unpackedAssetsDir(dir);
@@ -145,20 +148,22 @@ export function hmrRoutes(deps: HmrRouteDeps): Hono<AppEnv> {
         const active = await inspectCarriedSelection(root);
         if (active.kind === "broken") throw new Error(active.reason);
         const disk = active.kind === "existing" ? active.manifest : null;
-        const base = resident && residentCarriedImageOf(disk, resident);
         const running = resident && residentCarriedImageOf(live, resident);
-        if ((disk && !base) || (live && !running)) {
+        if (live && !running) {
           throw new Error("cannot hot-activate over a non-resident version");
         }
         const committed = sameStoreSelection(disk, manifest);
-        if (!committed && base !== baseImage) {
+        if (!committed && !sameStoreSelection(disk, base)) {
           throw new Error("stale prepared selection: Home changed since preparation; retry update");
         }
         return !sameStoreSelection(live, manifest) || !committed ? manifest : null;
       });
+      if (outcome.status === "ok") discard = undefined;
     } catch (err) {
       // A refused boot may have recorded a plugin conflict for answerPush.
       return handleError(badRequest(err instanceof Error ? err.message : String(err)), c);
+    } finally {
+      await discard?.();
     }
     if (outcome.status === "ok" && outcome.mode !== "unchanged") onLanded(outcome);
     return c.json(outcome);

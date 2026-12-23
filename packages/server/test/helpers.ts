@@ -67,10 +67,10 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { ADMIN_USER_ID } from "../src/auth/service.js";
 import type { ServerConfig } from "../src/config.js";
 import type { UserInfo } from "@prismshadow/penguin-library-auth";
-import { wire } from "@prismshadow/penguin-core/kernel";
+import { parseManifest, wire } from "@prismshadow/penguin-core/kernel";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { FakeLinkSocket } from "./helpers/fake-link-socket.js";
-import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
+import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import type { ReassemblyChange, Replacements, ShellFrames } from "../src/hmr/capabilities.js";
 import { ConsoleLog, SystemClock } from "../src/hmr/capabilities.js";
 import { hashPassword, ScryptHasher } from "@prismshadow/penguin-library-auth/password";
@@ -96,6 +96,8 @@ import type { WeChatTransport } from "@prismshadow/penguin-library-messaging/wec
 import { WeChatScanTransportProvider } from "@prismshadow/penguin-library-messaging/wechat-scan";
 import type { WeChatScanTransport } from "@prismshadow/penguin-library-messaging/wechat-scan";
 import { MachinesModule, machinesServerProxyRoutes } from "../src/machines/service.js";
+import type { GitEngine } from "@prismshadow/penguin-core/plugin";
+import { gitclGitEngine, probeGit } from "@penguinharness/agent-state-gitcl";
 import { OrganizationModule } from "../src/runtime/organization/module.js";
 import { machinesRoutes } from "@prismshadow/penguin-library-machine/routes";
 import { MachineEventHub } from "@prismshadow/penguin-library-machine/event-hub";
@@ -106,6 +108,50 @@ import type { HistorySync } from "@prismshadow/penguin-library-machine/history-s
 import { TraceCache } from "@prismshadow/penguin-library-machine/trace-cache";
 import type { Access } from "@prismshadow/penguin-library-project";
 import { docsSyncSettled } from "../src/services/docs-sync.js";
+
+let testGitEngine: Promise<GitEngine | null> | undefined;
+
+/**
+ * A real `GitEngine` for server tests: the pure-plumbing Git CLI engine over this host's `git`
+ * program. Null when the host has no `git`, and suites that need an engine skip.
+ */
+export function gitEngineForTests(): Promise<GitEngine | null> {
+  testGitEngine ??= (async () => {
+    const found = await probeGit();
+    if (found === null) return null;
+    return gitclGitEngine(found.git, found.version);
+  })();
+  return testGitEngine;
+}
+
+/**
+ * PluginHost contributing the real Git CLI engine to `AgentStateHistoryModule.engines` through
+ * the existing plugin contribution slot (used by workbench/history tests without touching HMR).
+ */
+export async function testGitEnginePlugins(): Promise<PluginHost | undefined> {
+  const engine = await gitEngineForTests();
+  if (engine === null) return undefined;
+  const host = new PluginHost();
+  host.use({
+    specifier: "@penguin-test/agent-state-gitcl",
+    modules: [
+      {
+        manifest: parseManifest({
+          name: "TestAgentStateEngine",
+          requires: {},
+          provides: {},
+          contributes: {
+            "AgentStateHistoryModule.engines": [{ id: "test.gitcl", name: "agent-state-gitcl" }],
+          },
+          children: [],
+        }),
+        create: () => ({ api: {}, bind: { "test.gitcl": () => engine } }),
+      },
+    ],
+    replaces: [],
+  });
+  return host;
+}
 
 /** The roots {@link makeTempRoot} handed out that nothing has removed yet. */
 const tempRoots = new Set<string>();
@@ -585,22 +631,25 @@ async function bootTestApp(
         reload = run;
       }),
   };
-  const host = new HmrHost<PlatformApi>(config.root, { ...packagedPlatform, impl });
   let boot: ServerBoot | undefined;
+  const replacements: Array<readonly [ModuleClass, object]> = [
+    ...replacementsFor(
+      {
+        log: () => {},
+        passwordHashCost: TEST_PASSWORD_HASH_COST,
+        // The bridge's per-line pace is a real wait in production; every test but the one
+        // about the pacing itself collapses it to nothing.
+        messagingLineDelayMs: 0,
+        ...overrides,
+      },
+      config.root,
+    ),
+  ];
+  const host = new HmrHost<PlatformApi>(config.root, { ...packagedPlatform, impl });
   try {
     boot = await bootAppDeps(
       config,
-      replacementsFor(
-        {
-          log: () => {},
-          passwordHashCost: TEST_PASSWORD_HASH_COST,
-          // The bridge's per-line pace is a real wait in production; every test but the one
-          // about the pacing itself collapses it to nothing.
-          messagingLineDelayMs: 0,
-          ...overrides,
-        },
-        config.root,
-      ),
+      replacements,
       undefined,
       plugins,
       host,

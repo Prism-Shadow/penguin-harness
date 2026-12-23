@@ -109,14 +109,15 @@ case "$cmd" in
     pnpm --filter @prismshadow/penguin-cli test
     ;;
   test-smoke)
-    # These cover the release/source build identity, the embedded plugin index matching the
-    # stamped package versions, and the HTTP/CLI version reports. Other behaviour is already
+    # These cover the release/source build identity, the stamped plugin index, the published
+    # plugin declarations, and the HTTP/CLI version reports. Other behaviour is already
     # checked by the affected-package jobs; the release still runs every suite above.
     pnpm --filter @prismshadow/penguin-core exec vitest run test/build-info.test.ts
     # `exec vitest` does not run the server's script, which normally generates this table.
     pnpm --filter @prismshadow/penguin-server gen:ifaces
     pnpm --filter @prismshadow/penguin-server exec vitest run \
-      test/plugin-registry.test.ts test/version.test.ts test/deploy-same-build.test.ts
+      test/plugin-registry.test.ts test/version.test.ts test/deploy-same-build.test.ts \
+      test/plugin-distribution.test.ts
     # The same for the CLI's table, which its command module imports.
     pnpm --filter @prismshadow/penguin-cli gen:ifaces
     pnpm --filter @prismshadow/penguin-cli exec vitest run test/version.test.ts

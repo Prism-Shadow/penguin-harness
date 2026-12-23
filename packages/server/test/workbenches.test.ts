@@ -89,7 +89,6 @@ import {
   type PluginTables,
 } from "@prismshadow/penguin-core";
 import { parseManifest } from "@prismshadow/penguin-core/kernel";
-import { parsePageId, serverIdPath } from "@prismshadow/penguin-library-scope";
 import type { IfaceTable, ModuleDef } from "@prismshadow/penguin-core/kernel";
 import type {
   WorkbenchInfo,
@@ -101,13 +100,13 @@ import type {
 } from "../src/api/types.js";
 import nodeFs from "node:fs";
 import git from "isomorphic-git";
-import type { AgentStateEngine, AgentStateEngineSource } from "@prismshadow/penguin-core/plugin";
+import type { GitEngine, GitEngineSource } from "@prismshadow/penguin-core/plugin";
 import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
-import { builtinEngine } from "@prismshadow/penguin-library-workbench/repo";
-import type { Workbenches } from "@prismshadow/penguin-library-workbench";
 import {
   apiClient,
   createTestApp,
+  gitEngineForTests,
+  testGitEnginePlugins,
   loginAdmin,
   pageAsWritten,
   PRESET_WORKBENCH_HOOK_MS,
@@ -116,6 +115,9 @@ import {
   waitFor,
 } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
+
+/** The engine every default test app records versions with (see helpers.ts). */
+const liveEngine = await gitEngineForTests();
 import { MOCK_MODEL_ID, requestText, startMockLLM } from "./live-session.js";
 
 const PROJECT = "owner-wf";
@@ -313,7 +315,10 @@ function packageJsonWithPenguinIcon(): string {
 
 /** An app with the owner's Project and the demo workbench written into its default Agent. */
 async function workbenchApp() {
-  const t = await createTestApp({ preinstallRsiWorkbench: true });
+  const t = await createTestApp({
+    preinstallRsiWorkbench: true,
+    plugins: await testGitEnginePlugins(),
+  });
   const a = await provisionUser(t.app, "owner");
   const owner = apiClient(t.app, a.cookie);
   const created = await owner.post("/api/projects", { projectId: PROJECT, name: "wf" });
@@ -425,14 +430,20 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
       revision: wf.revision,
       error: null,
     });
-    for (const workbench of [wf, preset!]) {
-      const history = await owner.get(`${BASE}/${workbench.id}/history`);
-      expect(history.status).toBe(200);
-      expect(await history.json()).toMatchObject({ versions: [{ revision: workbench.revision }] });
+    if (liveEngine !== null) {
+      for (const workbench of [wf, preset!]) {
+        const history = await owner.get(`${BASE}/${workbench.id}/history`);
+        expect(history.status).toBe(200);
+        expect(await history.json()).toMatchObject({
+          versions: [{ revision: workbench.revision }],
+        });
+      }
+      const otherRevision = await owner.post(`${BASE}/demo/rollback`, {
+        revision: preset!.revision,
+      });
+      expect(otherRevision.status).toBe(404);
+      expect((await demoOf(owner)).revision).toBe(wf.revision);
     }
-    const otherRevision = await owner.post(`${BASE}/demo/rollback`, { revision: preset!.revision });
-    expect(otherRevision.status).toBe(404);
-    expect((await demoOf(owner)).revision).toBe(wf.revision);
   });
 
   it("does not treat its own state write as an edit: the revision holds and nothing is staged", async () => {
@@ -621,9 +632,7 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
     // mode, rather than the arguments of an internal service or a missing ambient key. The
     // source is the page's own id: the page is what opened it, and its id is what tells this
     // page's Sessions from another page's.
-    expect(wf.pageId).toMatch(/^page-\d{4}-\d{2}-\d{2}-[1-9A-HJ-NP-Za-km-z]{14}$/);
-    const expectedServerId = (await fs.readFile(serverIdPath(t.root), "utf8")).trim();
-    expect(parsePageId(wf.pageId!)?.serverId).toBe(expectedServerId);
+    expect(wf.pageId).toMatch(/^page-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-[0-9a-f]{8}$/);
     expect(own).toMatchObject({
       pageId: wf.pageId,
       hostPageId: wf.pageId,
@@ -960,16 +969,16 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
 
   beforeAll(async () => {
     const log = (line: string) => logged.push(line);
-    t = await createTestApp({ durableDatabase: true, log });
+    t = await createTestApp({ durableDatabase: true, log, plugins: await testGitEnginePlugins() });
     const { cookie } = await provisionUser(t.app, "owner");
     owner = apiClient(t.app, cookie);
     const created = await owner.post("/api/projects", { projectId: PROJECT, name: "wf" });
     expect(created.status, await created.text()).toBe(201);
     existingPlugins = await t.deps.projectConfigService.getPluginTables(PROJECT);
     const tables = [existingPlugins.all, ...Object.values(existingPlugins.machines)];
-    expect(tables.every((table) => !("@penguinharness/agent-state-git" in table))).toBe(true);
+    expect(tables.every((table) => !("@penguinharness/agent-state-gix" in table))).toBe(true);
     // Agents created after this cold boot inherit the existing Project's history configuration.
-    t = await restartTestApp(t, { log });
+    t = await restartTestApp(t, { log, plugins: await testGitEnginePlugins() });
     owner = apiClient(t.app, cookie);
   });
   afterAll(async () => {
@@ -1054,83 +1063,91 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     expect(res.status, await res.text()).toBe(200);
   });
 
-  it("commits each loaded revision once and rolls back to any of them exactly", async () => {
-    const [v1] = await list();
-    // The first load made the repository beside the Agent State, and put nothing inside it.
-    const agent = agentDir(t.root, PROJECT, agentId);
-    expect((await fs.stat(path.join(agent, "agent_state.git", "HEAD"))).isFile()).toBe(true);
-    const inside = await fs.readdir(path.join(agent, "agent_state"));
-    expect(inside.filter((name) => name.startsWith(".git"))).toEqual([]);
-    expect((await versions()).map((v) => v.revision)).toEqual([v1!.revision]);
+  it(
+    "commits each loaded revision once and rolls back to any of them exactly",
+    { skip: liveEngine === null },
+    async () => {
+      const [v1] = await list();
+      // The first load made the repository beside the Agent State, and put nothing inside it.
+      const agent = agentDir(t.root, PROJECT, agentId);
+      expect((await fs.stat(path.join(agent, "agent_state.git", "HEAD"))).isFile()).toBe(true);
+      const inside = await fs.readdir(path.join(agent, "agent_state"));
+      expect(inside.filter((name) => name.startsWith(".git"))).toEqual([]);
+      expect((await versions()).map((v) => v.revision)).toEqual([v1!.revision]);
 
-    await fs.writeFile(path.join(dir, "index.ts"), indexSource("bonjour"));
-    await fs.writeFile(path.join(dir, "ui", "index.html"), "<h1>demo v2</h1>");
-    await fs.writeFile(path.join(dir, "ui", "extra.html"), "<p>new in v2</p>");
-    await fs.writeFile(path.join(dir, "state.json"), '{"count":5}');
-    const v2 = await reload();
-    expect(v2.revision).not.toBe(v1!.revision);
-    expect(v2.uiRev).not.toBe(v1!.uiRev);
-    const gitdir = path.join(agent, "agent_state.git");
-    const [latest, initial] = await git.log({ fs: nodeFs, gitdir, depth: 2 });
-    expect(latest!.commit.parent).toContain(initial!.oid);
-    expect(latest!.commit.message).toContain("workbench demo");
-    const { blob } = await git.readBlob({
-      fs: nodeFs,
-      gitdir,
-      oid: latest!.oid,
-      filepath: "workbenches/demo/ui/index.html",
-    });
-    expect(Buffer.from(blob).toString("utf8")).toBe("<h1>demo v2</h1>");
-    expect(await t.deps.projectConfigService.getPluginTables(PROJECT)).toEqual(existingPlugins);
-    expect(
-      (await (await owner.get(`${base}/demo/api/`)).json()) as { greeting: string },
-    ).toMatchObject({
-      greeting: "bonjour",
-    });
-    // Loading the same files again records nothing.
-    await reload();
-    expect((await versions()).map((v) => v.revision)).toEqual([v2.revision, v1!.revision]);
+      await fs.writeFile(path.join(dir, "index.ts"), indexSource("bonjour"));
+      await fs.writeFile(path.join(dir, "ui", "index.html"), "<h1>demo v2</h1>");
+      await fs.writeFile(path.join(dir, "ui", "extra.html"), "<p>new in v2</p>");
+      await fs.writeFile(path.join(dir, "state.json"), '{"count":5}');
+      const v2 = await reload();
+      expect(v2.revision).not.toBe(v1!.revision);
+      expect(v2.uiRev).not.toBe(v1!.uiRev);
+      const gitdir = path.join(agent, "agent_state.git");
+      const [latest, initial] = await git.log({ fs: nodeFs, gitdir, depth: 2 });
+      expect(latest!.commit.parent).toContain(initial!.oid);
+      expect(latest!.commit.message).toContain("workbench demo");
+      const { blob } = await git.readBlob({
+        fs: nodeFs,
+        gitdir,
+        oid: latest!.oid,
+        filepath: "workbenches/demo/ui/index.html",
+      });
+      expect(Buffer.from(blob).toString("utf8")).toBe("<h1>demo v2</h1>");
+      expect(await t.deps.projectConfigService.getPluginTables(PROJECT)).toEqual(existingPlugins);
+      expect(
+        (await (await owner.get(`${base}/demo/api/`)).json()) as { greeting: string },
+      ).toMatchObject({
+        greeting: "bonjour",
+      });
+      // Loading the same files again records nothing.
+      await reload();
+      expect((await versions()).map((v) => v.revision)).toEqual([v2.revision, v1!.revision]);
 
-    const back = await owner.post(`${base}/demo/rollback`, { revision: v1!.revision });
-    expect(back.status).toBe(200);
-    expect(((await back.json()) as { workbench: WorkbenchInfo }).workbench.revision).toBe(
-      v1!.revision,
-    );
-    expect(pageAsWritten(await (await owner.get(`${base}/demo/ui/index.html`)).text())).toBe(
-      "<h1>demo v1</h1>",
-    );
-    // Exactly that version: the page added since is gone, the workbench's state is not.
-    await expect(fs.stat(path.join(dir, "ui", "extra.html"))).rejects.toMatchObject({
-      code: "ENOENT",
-    });
-    expect(await fs.readFile(path.join(dir, "state.json"), "utf8")).toBe('{"count":5}');
-    // Only the serving revision keeps its emitted code.
-    expect((await fs.readdir(path.join(dir, ".build"))).sort()).toEqual(
-      [v1!.revision, "status.json"].sort(),
-    );
-    expect(
-      (await (await owner.get(`${base}/demo/api/`)).json()) as { greeting: string },
-    ).toMatchObject({
-      greeting: "hello",
-    });
-    // A rollback is a load like any other: the newest version, in a commit of its own.
-    const after = await versions();
-    expect(after.map((v) => v.revision)).toEqual([v1!.revision, v2.revision, v1!.revision]);
-    expect(after[0]!.commit).not.toBe(after[2]!.commit);
-    expect((await owner.post(`${base}/demo/rollback`, { revision: "000000000000" })).status).toBe(
-      404,
-    );
-  });
+      const back = await owner.post(`${base}/demo/rollback`, { revision: v1!.revision });
+      expect(back.status).toBe(200);
+      expect(((await back.json()) as { workbench: WorkbenchInfo }).workbench.revision).toBe(
+        v1!.revision,
+      );
+      expect(pageAsWritten(await (await owner.get(`${base}/demo/ui/index.html`)).text())).toBe(
+        "<h1>demo v1</h1>",
+      );
+      // Exactly that version: the page added since is gone, the workbench's state is not.
+      await expect(fs.stat(path.join(dir, "ui", "extra.html"))).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+      expect(await fs.readFile(path.join(dir, "state.json"), "utf8")).toBe('{"count":5}');
+      // Only the serving revision keeps its emitted code.
+      expect((await fs.readdir(path.join(dir, ".build"))).sort()).toEqual(
+        [v1!.revision, "status.json"].sort(),
+      );
+      expect(
+        (await (await owner.get(`${base}/demo/api/`)).json()) as { greeting: string },
+      ).toMatchObject({
+        greeting: "hello",
+      });
+      // A rollback is a load like any other: the newest version, in a commit of its own.
+      const after = await versions();
+      expect(after.map((v) => v.revision)).toEqual([v1!.revision, v2.revision, v1!.revision]);
+      expect(after[0]!.commit).not.toBe(after[2]!.commit);
+      expect((await owner.post(`${base}/demo/rollback`, { revision: "000000000000" })).status).toBe(
+        404,
+      );
+    },
+  );
 
-  it("a file under a name git refuses loads, is named in the log, and stays out of the versions", async () => {
-    await fs.writeFile(path.join(dir, "git~1"), "kept on disk, not in history");
+  it(
+    "a file under a name git refuses loads, is named in the log, and stays out of the versions",
+    { skip: liveEngine === null },
+    async () => {
+      await fs.writeFile(path.join(dir, "git~1"), "kept on disk, not in history");
 
-    const [listed] = await list();
+      const [listed] = await list();
 
-    expect(listed!.error).toBe(null);
-    expect(logged.some((line) => line.includes("git refuses the name: git~1"))).toBe(true);
-    expect((await versions()).map((v) => v.revision)).toEqual([listed!.revision]);
-  });
+      expect(listed!.error).toBe(null);
+      expect(logged.some((line) => line.includes("git refuses the name: git~1"))).toBe(true);
+      expect((await versions()).map((v) => v.revision)).toEqual([listed!.revision]);
+    },
+  );
 
   it("a repository it cannot read never stops a load: the version is not recorded, history is an error", async () => {
     const repo = path.join(agentDir(t.root, PROJECT, agentId), "agent_state.git");
@@ -1175,7 +1192,9 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
       greeting: "hello",
     });
     // Only what loaded is a version.
-    expect((await versions()).map((v) => v.revision)).toEqual([loaded!.revision]);
+    if (liveEngine !== null) {
+      expect((await versions()).map((v) => v.revision)).toEqual([loaded!.revision]);
+    }
   });
 
   it("refuses source that does not type-check, with the compiler's file, line and reason", async () => {
@@ -1507,80 +1526,103 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     expect((await owner.get(`${base}/demo/api/`)).status).toBe(404);
     expect((await owner.delete(`${base}/demo`)).status).toBe(404);
     // The removal is a commit of its own: the history walk stops there.
-    expect(await versions()).toEqual([]);
+    if (liveEngine !== null) expect(await versions()).toEqual([]);
   });
 });
 
 describe("an engine a plugin contributes", { timeout: 30_000 }, () => {
-  it("writes a load's version, reads the history and a restore, and the member's restore is under their name", async () => {
-    const calls: string[] = [];
-    const engine: AgentStateEngine = {
-      name: "recording",
-      fasterFrom: { commit: 40, read: 40 },
-      commit: (c) => {
-        calls.push("commit");
-        return builtinEngine.commit(c);
-      },
-      readBlobs: (at, oids) => {
-        calls.push("readBlobs");
-        return builtinEngine.readBlobs(at, oids);
-      },
-    };
-    let cacheDir = "";
-    const source: AgentStateEngineSource = (host) => {
-      cacheDir = host.cacheDir;
-      return engine;
-    };
-    const module: ModuleDef = {
-      manifest: parseManifest({
-        name: "RecordingEngine",
-        requires: {},
-        provides: {},
-        contributes: {
-          "AgentStateHistoryModule.engines": [{ id: "recording.engine", name: "recording" }],
+  it(
+    "writes a load's version, reads the history and a restore, and the member's restore is under their name",
+    { skip: liveEngine === null },
+    async () => {
+      const calls: string[] = [];
+      const engine: GitEngine = {
+        name: "recording",
+        open: async (gitdir) => {
+          const inner = await liveEngine!.open(gitdir);
+          return {
+            resolveHead: () => {
+              calls.push("resolveHead");
+              return inner.resolveHead();
+            },
+            listTree: (cid, pfx, opts) => {
+              calls.push("listTree");
+              return inner.listTree(cid, pfx, opts);
+            },
+            walkHistory: (opts) => {
+              calls.push("walkHistory");
+              return inner.walkHistory(opts);
+            },
+            extractTree: (opts) => {
+              calls.push("extractTree");
+              return inner.extractTree(opts);
+            },
+            commit: (c) => {
+              calls.push("commit");
+              return inner.commit(c);
+            },
+            close: () => inner.close(),
+          };
         },
-        children: [],
-      }),
-      create: () => ({ api: {}, bind: { "recording.engine": source } }),
-    };
-    const plugins = new PluginHost();
-    plugins.use({ specifier: "recording-engine", modules: [module], replaces: [] });
-    const logged: string[] = [];
-    const t = await createTestApp({ plugins, log: (line) => logged.push(line) });
-    try {
-      const owner = apiClient(t.app, (await provisionUser(t.app, "owner")).cookie);
-      expect((await owner.post("/api/projects", { projectId: PROJECT, name: "wf" })).status).toBe(
-        201,
-      );
-      const dir = path.join(agentStateDir(t.root, PROJECT, AGENT), "workbenches", "demo");
-      await writeDemo(dir);
-      // Large enough that a commit and a restore are worth handing to this engine (`fasterFrom`).
-      for (let i = 0; i < 40; i++) {
-        await fs.writeFile(path.join(dir, "ui", `page-${i}.html`), `<p>${i}</p>`);
+      };
+      let cacheDir = "";
+      const source: GitEngineSource = (host) => {
+        cacheDir = host.cacheDir;
+        return engine;
+      };
+      const module: ModuleDef = {
+        manifest: parseManifest({
+          name: "RecordingEngine",
+          requires: {},
+          provides: {},
+          contributes: {
+            "AgentStateHistoryModule.engines": [{ id: "recording.engine", name: "recording" }],
+          },
+          children: [],
+        }),
+        create: () => ({ api: {}, bind: { "recording.engine": source } }),
+      };
+      const plugins = new PluginHost();
+      plugins.use({ specifier: "recording-engine", modules: [module], replaces: [] });
+      const logged: string[] = [];
+      const t = await createTestApp({ plugins, log: (line) => logged.push(line) });
+      try {
+        const owner = apiClient(t.app, (await provisionUser(t.app, "owner")).cookie);
+        expect((await owner.post("/api/projects", { projectId: PROJECT, name: "wf" })).status).toBe(
+          201,
+        );
+        const dir = path.join(agentStateDir(t.root, PROJECT, AGENT), "workbenches", "demo");
+        await writeDemo(dir);
+        expect(cacheDir).toBe(path.join(t.root, "cache", "recording.engine"));
+        await waitFor(() => logged.some((line) => line.includes("recording records Agent State")));
+
+        const demo = await demoOf(owner);
+        expect(calls.filter((c) => c === "commit")).toEqual(["commit"]);
+        await fs.writeFile(path.join(dir, "ui", "index.html"), "<h1>demo v2</h1>");
+        await owner.post(`${BASE}/demo/reload`);
+        expect(
+          (await owner.put("/api/me/profile", { displayName: "Ada Lovelace" })).status,
+        ).toBeLessThan(300);
+        const back = await owner.post(`${BASE}/demo/rollback`, { revision: demo.revision });
+        expect(back.status, await back.text()).toBe(200);
+
+        // Three writes (the load, the reload, the restore), each reading the repository's
+        // objects back through the engine; how many reads a write or a walk takes is the
+        // repository's business, not the contract.
+        expect(calls.filter((c) => c === "commit")).toEqual(["commit", "commit", "commit"]);
+        expect(calls[calls.length - 1]).toBe("commit");
+        expect(calls).toContain("extractTree");
+        expect(calls).toContain("walkHistory");
+        const gitdir = path.join(agentDir(t.root, PROJECT, AGENT), "agent_state.git");
+        const tip = await git.resolveRef({ fs: nodeFs, gitdir, ref: "HEAD" });
+        const { commit } = await git.readCommit({ fs: nodeFs, gitdir, oid: tip });
+        expect(commit.author.name).toBe("Ada Lovelace");
+        expect(commit.message).toBe(`workbench demo @${demo.revision}\n`);
+      } finally {
+        await t.cleanup();
       }
-      expect(cacheDir).toBe(path.join(t.root, "cache", "recording.engine"));
-      await waitFor(() => logged.some((line) => line.includes("recording records Agent State")));
-
-      const demo = await demoOf(owner);
-      expect(calls).toEqual(["commit"]);
-      await fs.writeFile(path.join(dir, "ui", "index.html"), "<h1>demo v2</h1>");
-      await owner.post(`${BASE}/demo/reload`);
-      expect(
-        (await owner.put("/api/me/profile", { displayName: "Ada Lovelace" })).status,
-      ).toBeLessThan(300);
-      const back = await owner.post(`${BASE}/demo/rollback`, { revision: demo.revision });
-      expect(back.status, await back.text()).toBe(200);
-
-      expect(calls).toEqual(["commit", "commit", "readBlobs", "commit"]);
-      const gitdir = path.join(agentDir(t.root, PROJECT, AGENT), "agent_state.git");
-      const tip = await git.resolveRef({ fs: nodeFs, gitdir, ref: "HEAD" });
-      const { commit } = await git.readCommit({ fs: nodeFs, gitdir, oid: tip });
-      expect(commit.author.name).toBe("Ada Lovelace");
-      expect(commit.message).toBe(`workbench demo @${demo.revision}\n`);
-    } finally {
-      await t.cleanup();
-    }
-  });
+    },
+  );
 
   it("drops a workbench's in-memory page id when its Agent is deleted and recreated via HTTP", async () => {
     const t = await createTestApp();
@@ -1608,10 +1650,8 @@ describe("an engine a plugin contributes", { timeout: 30_000 }, () => {
         ((await (await owner.get(base)).json()) as { workbenches: Array<{ pageId?: string }> })
           .workbenches;
 
-      const expectedServerId = (await fs.readFile(serverIdPath(t.root), "utf8")).trim();
       const [before] = await list();
-      expect(before?.pageId).toMatch(/^page-\d{4}-\d{2}-\d{2}-[1-9A-HJ-NP-Za-km-z]{14}$/);
-      expect(parsePageId(before!.pageId!)?.serverId).toBe(expectedServerId);
+      expect(before?.pageId).toMatch(/^page-/);
       const firstId = before!.pageId!;
 
       const delAgent = await owner.delete("/api/projects/owner_page_id-wb/agents/helper");
@@ -1624,122 +1664,10 @@ describe("an engine a plugin contributes", { timeout: 30_000 }, () => {
       await writeDemo(dir);
 
       const [after] = await list();
-      expect(after?.pageId).toMatch(/^page-\d{4}-\d{2}-\d{2}-[1-9A-HJ-NP-Za-km-z]{14}$/);
-      expect(parsePageId(after!.pageId!)?.serverId).toBe(expectedServerId);
+      expect(after?.pageId).toMatch(/^page-/);
       expect(after?.pageId).not.toBe(firstId);
     } finally {
       await t.cleanup();
     }
   });
-
-  it("reserves Page IDs only on live Page creation, preserves them across reloads while live, and drops bindings on external removal, delete, or restart without recycling", async () => {
-    let t = await createTestApp({ durableDatabase: true });
-    const wb = (app: TestApp) => app.deps.tree.api<Workbenches>("WorkbenchesModule", "Workbenches");
-    const countReservations = (app: TestApp): number =>
-      Number(
-        (
-          app.deps.db.prepare("SELECT COUNT(*) AS n FROM scope_id_reservations").get() as {
-            n: number;
-          }
-        ).n,
-      );
-    try {
-      const login = await provisionUser(t.app, "owner_lifetime");
-      let owner = apiClient(t.app, login.cookie);
-      expect(
-        (
-          await owner.post("/api/projects", {
-            projectId: "owner_lifetime-wb",
-            name: "owner_lifetime-wb",
-          })
-        ).status,
-      ).toBe(201);
-      expect(
-        (
-          await owner.post("/api/projects/owner_lifetime-wb/agents", {
-            agentId: "helper",
-            name: "Helper",
-          })
-        ).status,
-      ).toBe(201);
-
-      const dir = path.join(
-        agentStateDir(t.root, "owner_lifetime-wb", "helper"),
-        "workbenches",
-        "demo",
-      );
-      const base = "/api/projects/owner_lifetime-wb/agents/helper/workbenches";
-      const expectedServerId = (await fs.readFile(serverIdPath(t.root), "utf8")).trim();
-
-      // 1. Disabled workbench descriptor: list/one/describe must NOT reserve any Page ID.
-      await writeDemo(dir);
-      await fs.writeFile(path.join(dir, ".disabled"), "");
-      const listOf = async (client: ReturnType<typeof apiClient>) =>
-        ((await (await client.get(base)).json()) as { workbenches: WorkbenchInfo[] }).workbenches;
-
-      const [idle1] = await listOf(owner);
-      expect(idle1?.loadedAt).toBeNull();
-      expect(idle1?.pageId).toBeUndefined();
-      expect((await wb(t).one("owner_lifetime-wb", "helper", "demo"))?.pageId).toBeUndefined();
-      expect((await wb(t).describe("owner_lifetime-wb", "helper", "demo")).pageId).toBeUndefined();
-      expect(countReservations(t)).toBe(0);
-
-      // 2. Restart on the same durable web.db: listing/looking up the disabled workbench still writes 0 reservations.
-      t = await restartTestApp(t);
-      owner = apiClient(t.app, login.cookie);
-      const [idleAfterRestart] = await listOf(owner);
-      expect(idleAfterRestart?.loadedAt).toBeNull();
-      expect(idleAfterRestart?.pageId).toBeUndefined();
-      expect((await wb(t).one("owner_lifetime-wb", "helper", "demo"))?.pageId).toBeUndefined();
-      expect(countReservations(t)).toBe(0);
-
-      // 3. Enabling creates a live Page: mints 1 durable reservation and keeps the same ID while live
-      //    across repeated list/one/describe and reload.
-      const enableRes = await owner.put(`${base}/demo/enabled`, { enabled: true });
-      expect(enableRes.status, await enableRes.clone().text()).toBe(200);
-      const firstId = ((await enableRes.json()) as { workbench: WorkbenchInfo }).workbench.pageId!;
-      expect(firstId).toMatch(/^page-\d{4}-\d{2}-\d{2}-[1-9A-HJ-NP-Za-km-z]{14}$/);
-      expect(parsePageId(firstId)?.serverId).toBe(expectedServerId);
-      expect(countReservations(t)).toBe(1);
-
-      expect((await listOf(owner))[0]?.pageId).toBe(firstId);
-      expect((await wb(t).one("owner_lifetime-wb", "helper", "demo"))?.pageId).toBe(firstId);
-      expect((await wb(t).describe("owner_lifetime-wb", "helper", "demo")).pageId).toBe(firstId);
-      const reloaded = await owner.post(`${base}/demo/reload`);
-      expect(reloaded.status, await reloaded.clone().text()).toBe(200);
-      expect(((await reloaded.json()) as { workbench: WorkbenchInfo }).workbench.pageId).toBe(
-        firstId,
-      );
-      expect(countReservations(t)).toBe(1);
-
-      // 4. External removal while live drops the binding so recreating mints a fresh ID.
-      await fs.rm(dir, { recursive: true, force: true });
-      expect(await listOf(owner)).toEqual([]);
-      await writeDemo(dir);
-      const [afterExternal] = await listOf(owner);
-      const secondId = afterExternal!.pageId!;
-      expect(secondId).toEqual(expect.any(String));
-      expect(secondId).not.toBe(firstId);
-
-      // 5. Explicit uninstall (DELETE) + recreate mints a fresh ID and keeps prior reservations intact.
-      expect((await owner.delete(`${base}/demo`)).status).toBe(204);
-      await writeDemo(dir);
-      const [afterDelete] = await listOf(owner);
-      const thirdId = afterDelete!.pageId!;
-      expect(thirdId).toEqual(expect.any(String));
-      expect(thirdId).not.toBe(firstId);
-      expect(thirdId).not.toBe(secondId);
-
-      // 6. Restarting with an enabled workbench mints a fresh ID on its new live load and retains all old reservations.
-      t = await restartTestApp(t);
-      owner = apiClient(t.app, login.cookie);
-      const [afterLiveRestart] = await listOf(owner);
-      const fourthId = afterLiveRestart!.pageId!;
-      expect(new Set([firstId, secondId, thirdId, fourthId]).size).toBe(4);
-      expect(parsePageId(fourthId)?.serverId).toBe(expectedServerId);
-      expect(countReservations(t)).toBe(4);
-    } finally {
-      await t.cleanup();
-    }
-  }, 60_000);
 });
