@@ -78,7 +78,7 @@ function copyOf(step: GuideStep): { description: string; action: string; run: ()
     case "messaging": {
       const sessionId = target?.sessionId;
       return sessionId === undefined
-        ? { ...S.steps.messagingFirst, run: () => navigate("/chat/new") }
+        ? { ...S.steps.messagingFirst, run: () => openPrompt(target) }
         : { ...S.steps.messaging, run: () => openMessaging(sessionId) };
     }
   }

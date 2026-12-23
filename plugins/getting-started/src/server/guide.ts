@@ -294,7 +294,8 @@ export class GuideService {
       }
       case "messaging": {
         const sessionId = latestConversation(deps, userId, projectId);
-        return sessionId === null ? {} : { sessionId };
+        // A binding needs a conversation: without one, the way in is a first message.
+        return sessionId === null ? { prompt: FIRST_MESSAGE } : { sessionId };
       }
       default:
         return undefined;

@@ -268,10 +268,11 @@ describe("the new-user guide", { timeout: 30_000 }, () => {
     });
   });
 
-  it("ticks messaging once an app is connected, and leads to the latest conversation", async () => {
+  it("ticks messaging once an app is connected, and leads to the latest conversation or a first message", async () => {
     const user = await account();
     await user.guide();
-    expect(stepOf(await user.guide(), "messaging")?.target).toEqual({});
+    const before = await user.guide();
+    expect(stepOf(before, "messaging")?.target).toEqual(stepOf(before, "message")?.target);
     const sessionId = conversation(user.projectId, true);
     expect(stepOf(await user.guide(), "messaging")?.target).toEqual({ sessionId });
     const repo = t.deps.messagingRepo;
