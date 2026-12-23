@@ -404,6 +404,7 @@ describe("the install as one run", () => {
     // Not read yet, so the guide asks where it goes.
     await install();
     expect(runSteps()).toEqual(["fetch:current", "agent:helper:pending", "apps:pending"]);
+    expect(dialog()!.textContent).toContain(guide.stepOf(1, 3));
     server.settle(true);
     const installs = new Map([
       [
@@ -814,7 +815,8 @@ describe("a plugin on the server", () => {
     await click(installControl(en.skills.install)!);
     await install();
     expect(runSteps()).toEqual(["agent:default_agent:current"]);
-    expect(dialog()!.textContent).toContain(guide.stepOf(1, 1));
+    // One step needs no count.
+    expect(dialog()!.textContent).not.toContain(guide.stepOf(1, 1));
     await click(buttonWithText(words.background, dialog()!)!);
     const busy = () => container.querySelector<HTMLElement>('[data-market-action="busy"]');
     expect(busy()!.textContent).toBe(words.stepShort.installing);
