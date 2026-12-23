@@ -22,12 +22,13 @@ import type { Stats } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import * as tar from "tar";
-import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { stringify as stringifyYaml } from "yaml";
 import {
   agentDir,
   agentStateDir,
   agentStateVersion,
   agentVaultPath,
+  parseSystemConfigYaml,
   snapshotsDir,
   systemConfigPath,
 } from "@prismshadow/penguin-core";
@@ -133,7 +134,7 @@ export class SnapshotService implements Snapshots {
     } catch {
       throw new HttpError(404, "agent_not_found", "Agent does not exist.");
     }
-    const parsed = parseYaml(raw) as { version?: unknown } | null;
+    const parsed = parseSystemConfigYaml(raw) as { version?: unknown } | null;
     return agentStateVersion({
       version: typeof parsed?.version === "number" ? parsed.version : undefined,
     });
@@ -238,7 +239,7 @@ export class SnapshotService implements Snapshots {
       const configPath = path.join(extractDir, "agent_state", "system_config.yaml");
       let parsed: unknown;
       try {
-        parsed = parseYaml(await fs.readFile(configPath, "utf8"));
+        parsed = parseSystemConfigYaml(await fs.readFile(configPath, "utf8"));
       } catch {
         throw badRequest("Import failed: the package is missing agent_state/system_config.yaml.");
       }

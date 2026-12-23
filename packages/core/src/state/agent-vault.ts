@@ -13,7 +13,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { stringify as stringifyToml } from "smol-toml";
 import { atomicWriteFile } from "../internal/atomic-write.js";
-import { parseKeyFileToml } from "./key-file-toml.js";
+import { parseKeyFileToml } from "./key-file.js";
 import { agentVaultPath } from "./paths.js";
 import { assertValidId } from "./agent-state.js";
 

@@ -13,7 +13,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { isMap, isSeq, parseDocument, parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { isMap, isSeq, parseDocument, stringify as stringifyYaml } from "yaml";
 import type { YAMLSeq } from "yaml";
 import { libraryPluginPackage, loadPreinstalledPlugins } from "../plugin/library-reader.js";
 import type { HookManifest, LibraryPlugin } from "../plugin/library-reader.js";
@@ -38,6 +38,7 @@ import {
 } from "./plugin-workbenches.js";
 import type { ThinkingLevelName } from "../interfaces/shared.js";
 import { loadAgentVault } from "./agent-vault.js";
+import { parseSystemConfigYaml } from "./key-file.js";
 import { loadProjectConfig } from "./project-config.js";
 import { SEED_THINKING_LEVEL, seedThinkingLevel } from "../llm/entry-thinking-level.js";
 import { assertValidId, isValidId } from "./ids.js";
@@ -184,8 +185,8 @@ export async function loadAgentState(opts?: {
 
   if (await fileExists(configPath)) {
     // Load path: the State as it is on disk.
-    const parsed = parseYaml(await fs.readFile(configPath, "utf8")) as unknown;
-    // Defensive check: if the file is empty/corrupted, parseYaml may return null/a non-object,
+    const parsed = parseSystemConfigYaml(await fs.readFile(configPath, "utf8"));
+    // Defensive check: if the file is empty/corrupted, it may hold null/a non-object,
     // or system_prompt may be missing — otherwise "undefined" would get spliced into the system
     // Prompt. Throw a clear error when validation fails.
     if (
@@ -361,7 +362,7 @@ export async function resetSystemConfigToDefaults(
   if (!(await fileExists(configPath))) {
     throw new Error(`Agent State config not found: ${configPath} (the Agent does not exist).`);
   }
-  const parsed = parseYaml(await fs.readFile(configPath, "utf8")) as unknown;
+  const parsed = parseSystemConfigYaml(await fs.readFile(configPath, "utf8"));
   const prev = (
     parsed !== null && typeof parsed === "object" ? parsed : {}
   ) as Partial<SystemConfig>;
@@ -833,9 +834,9 @@ function withPluginMcpServers(
 
 /** An Agent's `tools.mcpServers` as stored; anything but a list reads as none. */
 async function storedMcpServers(root: string, projectId: string, agentId: string) {
-  const parsed = parseYaml(
+  const parsed = parseSystemConfigYaml(
     await fs.readFile(systemConfigPath(root, projectId, agentId), "utf8"),
-  ) as unknown;
+  );
   const list = isRecord(parsed) && isRecord(parsed.tools) ? parsed.tools.mcpServers : undefined;
   return Array.isArray(list) ? (list as unknown[]) : [];
 }

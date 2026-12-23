@@ -49,4 +49,4 @@ export type { PluginRequirement, PluginTables } from "../state/plugin-tables.js"
 export { listProjectDirs } from "../state/project-dirs.js";
 export type { ProjectDirEntry } from "../state/project-dirs.js";
 export { projectConfigPath } from "../state/paths.js";
-export { parseKeyFileToml } from "../state/key-file-toml.js";
+export { parseKeyFileToml } from "../state/key-file.js";

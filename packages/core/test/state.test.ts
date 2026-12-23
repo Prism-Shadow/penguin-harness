@@ -2228,26 +2228,39 @@ describe("single hidden config file (.project_config.toml, credentials inlined)"
 });
 
 /**
- * Given a file that holds keys and is not valid TOML, when it is loaded, then the error says where
- * it breaks and quotes nothing of it.
+ * Given a file that holds keys and does not parse, when it is loaded, then the error says where it
+ * breaks and quotes nothing of it.
  */
 describe("a file holding keys that does not parse", () => {
-  const broken = 'name = "Lab"\nAPI_KEY = "sk-invented-0123456789\n';
+  const toml = 'name = "Lab"\nAPI_KEY = "sk-invented-0123456789\n';
+  const yaml = "name: Lab\nAuthorization: Bearer sk-invented-0123456789: x\n";
   it.each([
-    ["the Project config", () => projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID), loadProjectConfig],
+    [
+      "the Project config",
+      () => projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID),
+      toml,
+      () => loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID),
+    ],
     [
       "an Agent's vault",
       () => agentVaultPath(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID),
-      (root: string, projectId: string) => loadAgentVault(root, projectId, DEFAULT_AGENT_ID),
+      toml,
+      () => loadAgentVault(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID),
     ],
-  ])("%s", async (_what, file, load) => {
+    [
+      "an Agent's config, whose MCP servers can hold a token",
+      () => systemConfigPath(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID),
+      yaml,
+      () => loadAgentState({ root: tmpRoot }),
+    ],
+  ])("%s", async (_what, file, broken, load) => {
     await fs.mkdir(path.dirname(file()), { recursive: true });
     await fs.writeFile(file(), broken, "utf8");
-    const err = await load(tmpRoot, DEFAULT_PROJECT_ID).then(
+    const err = await load().then(
       () => undefined,
       (e: unknown) => e as Error,
     );
-    expect(err?.message).toMatch(/not valid TOML \(line 2, column \d+\)/);
+    expect(err?.message).toMatch(/not valid (TOML|YAML) \(line 2, column \d+\)/);
     // The cause and the stack are logged with an error too.
     expect(`${err?.stack}${String(err?.cause)}`).not.toContain("sk-invented");
   });

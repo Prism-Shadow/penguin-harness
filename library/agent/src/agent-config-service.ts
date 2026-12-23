@@ -8,7 +8,7 @@
  * plaintext values only ever hit disk, and are always masked in responses.
  */
 import fs from "node:fs/promises";
-import { isMap, isScalar, parseDocument, parse as parseYaml } from "yaml";
+import { isMap, isScalar, parseDocument } from "yaml";
 import type { Document } from "yaml";
 import {
   AGENT_AUTHORS,
@@ -42,6 +42,7 @@ import {
   VAULT_VALUE_MAX_LENGTH,
   isValidVaultKey,
   loadAgentVault,
+  parseSystemConfigYaml,
   resetSystemConfigToDefaults,
   resolveMCPServer,
   saveAgentVault,
@@ -175,7 +176,7 @@ export class AgentConfigService implements AgentConfig {
   }> {
     try {
       const raw = await fs.readFile(systemConfigPath(this.root, projectId, agentId), "utf8");
-      const parsed = asRecord(parseYaml(raw));
+      const parsed = asRecord(parseSystemConfigYaml(raw));
       const tools = asRecord(parsed.tools);
       const countOf = (v: unknown): number => (Array.isArray(v) ? v.length : 0);
       return {
@@ -212,7 +213,7 @@ export class AgentConfigService implements AgentConfig {
     await this.requireExists(projectId, agentId);
     const yamlPath = systemConfigPath(this.root, projectId, agentId);
     const systemConfigYaml = await fs.readFile(yamlPath, "utf8");
-    const parsed = asRecord(parseYaml(systemConfigYaml));
+    const parsed = asRecord(parseSystemConfigYaml(systemConfigYaml));
     const model = asRecord(parsed.model);
     const compaction = asRecord(parsed.compaction);
     const memory = asRecord(parsed.memory);
