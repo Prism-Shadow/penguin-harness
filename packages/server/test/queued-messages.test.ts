@@ -25,6 +25,9 @@
  *   well.
  * - Given several runs stopped before their first request, one after the other, and a server that
  *   dies while the next one waits, only that one comes back: the others are in the transcript.
+ * - Given a message one member of a Project sent, whether its run was stopped or the server was, it
+ *   is there for that member to take back and for no other, and its sender still hears that it
+ *   arrived.
  * - Given a message the harness queued for itself, it is nobody's to take back.
  * - Given a Session that is deleted, its queued messages go with it.
  */
@@ -38,7 +41,15 @@ import type {
   SentMessageResponse,
   SessionCreateResponse,
 } from "../src/api/types.js";
-import { apiClient, createTestApp, loginAdmin, restartTestApp, waitFor } from "./helpers.js";
+import {
+  apiClient,
+  createTestApp,
+  loginAdmin,
+  loginUser,
+  provisionUser,
+  restartTestApp,
+  waitFor,
+} from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { MOCK_MODEL_ID, requestText, startMockLLM, userTexts } from "./live-session.js";
 import type { MockLLM } from "./live-session.js";
@@ -377,6 +388,51 @@ describe("messages no run has recorded, across the end of the server", () => {
 
     expect(await transcript(next.api)).toEqual(stopped);
     expect((await snapshot(next.api)).returnedSteering).toMatchObject([{ text: "epsilon" }]);
+  });
+
+  it("they come back to the person who sent them, and to nobody else of the Project", async () => {
+    let anna = apiClient(t.app, (await provisionUser(t.app, "anna")).cookie);
+    const added = await api.post(`/api/projects/${PROJECT}/members`, { userId: "anna" });
+    expect(added.status, await added.text()).toBeLessThan(300);
+    const one = (id: string) => `/api/sessions/${sid}/steer/${id}`;
+    const words = async (client: typeof api, id: string) =>
+      ((await (await client.get(one(id))).json()) as { text?: string }).text;
+
+    // Her steering, and somebody else stops the run.
+    const steered = await anna.post(`/api/sessions/${sid}/steer`, { text: "anna steers" });
+    expect(steered.status).toBe(202);
+    expect((await api.post(`/api/sessions/${sid}/abort`, {})).status).toBeLessThan(300);
+    await waitFor(() => t.deps.manager.statusOf(sid) === "idle", 15_000);
+    const [stopped] = (await snapshot()).returnedSteering!;
+    expect((await api.get(one(stopped!.id))).status).toBe(409);
+    expect((await api.delete(one(stopped!.id))).status).toBe(409);
+    expect(await words(anna, stopped!.id)).toBe("anna steers");
+
+    // Her follow-up, and the server ends.
+    await send("the admin's question");
+    await waitFor(() => mock.requests.length === 2, 15_000);
+    const queued = await anna.post(`/api/sessions/${sid}/tasks`, {
+      input: [{ type: "text", text: "anna asks" }],
+      queueIfBusy: true,
+      messageKey: "hers",
+    });
+    expect(queued.status).toBe(202);
+    await send("the admin asks", { queueIfBusy: true });
+    await restart();
+    anna = apiClient(t.app, (await loginUser(t.app, "anna", "password-123")).cookie);
+
+    const [, hers, his] = (await snapshot()).returnedSteering!;
+    expect([hers!.text, his!.text]).toEqual(["anna asks", "the admin asks"]);
+    expect((await api.get(one(hers!.id))).status).toBe(409);
+    expect((await api.delete(one(hers!.id))).status).toBe(409);
+    expect((await anna.get(one(his!.id))).status).toBe(409);
+    expect(await sent("hers", anna)).toMatchObject({ taken: { sessionId: sid } });
+    expect(await words(anna, hers!.id)).toBe("anna asks");
+    expect(await takeBack(his!.id)).toMatchObject({
+      status: 200,
+      body: { text: "the admin asks" },
+    });
+    expect(await takeBack(hers!.id, anna)).toMatchObject({ status: 200 });
   });
 
   it("what the harness queued for itself is not handed to anybody", async () => {

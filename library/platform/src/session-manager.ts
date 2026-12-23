@@ -588,6 +588,11 @@ function waitingInfo(id: string, recall: RecallStore): PendingSteeringInfo {
   };
 }
 
+/** Whether `by` may take a message back that no run delivered: its sender, or anybody when it has none. */
+function belongsTo(message: PendingSteeringEntry, by: string | undefined): boolean {
+  return message.sender === null || message.sender === by;
+}
+
 /** The `task_state` display info of one queued follow-up (see PendingFollowUpInfo). */
 function followUpInfo(f: QueuedFollowUp): PendingFollowUpInfo {
   return {
@@ -1006,20 +1011,26 @@ export class SessionManager {
   private leftBehind(sessionId: string): PendingSteeringEntry[] {
     return (this.deps.queuedMessages?.listBySession(sessionId) ?? [])
       .filter((m) => m.takenAt === null)
-      .map((m) => ({ info: waitingInfo(m.id, m.recall), input: [], recall: m.recall }));
+      .map(({ id, recall, sender }) => ({
+        info: waitingInfo(id, recall),
+        input: [],
+        recall,
+        sender,
+      }));
   }
 
   /**
    * Writes a message down before it joins a queue or starts a run: the sender hears that it was
    * taken only about a message that outlives this process. A person's alone; what the harness
    * sends for itself (a schedule, an organization's trigger, a workbench) is not somebody's to
-   * take back into a composer.
+   * take back into a composer. `sender` is the person, where one is signed in: it is theirs only.
    *
    * One sent again after a server that stopped replaces what that server left of it.
    */
   private keepQueued(
     entry: RuntimeEntry,
     message: { id: string; input: readonly AmspRecord[]; recall: RecallStore },
+    sender: string | undefined,
   ): void {
     const { id, input, recall } = message;
     if (this.deps.queuedMessages === undefined || !isHumanInput(input)) return;
@@ -1028,6 +1039,7 @@ export class SessionManager {
     this.deps.queuedMessages.add({
       id,
       sessionId: entry.sessionId,
+      sender: sender ?? null,
       recall,
       sentAt: own?.timestamp ?? new Date().toISOString(),
     });
@@ -1889,7 +1901,7 @@ export class SessionManager {
         this.assertQueueRoom(entry);
         const withHooks =
           hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input;
-        this.keepQueued(entry, message);
+        this.keepQueued(entry, message, opts.driver);
         this.enqueueInterrupt(entry, {
           ...message,
           input: withHooks,
@@ -1904,7 +1916,7 @@ export class SessionManager {
         this.assertQueueRoom(entry);
         const withHooks =
           hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input;
-        this.keepQueued(entry, message);
+        this.keepQueued(entry, message, opts.driver);
         entry.followUps.push({
           ...message,
           input: withHooks,
@@ -1922,7 +1934,7 @@ export class SessionManager {
         hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input;
       // A run can take its time until its first request (an MCP server that is slow to connect).
       // Until it has recorded the message, the row is all that a server that dies leaves of it.
-      this.keepQueued(entry, message);
+      this.keepQueued(entry, message, opts?.driver);
       this.giveToRun(entry, message.id, new Date().toISOString());
       this.launchTask(entry, withHooks, opts?.driver ?? null);
       return { sessionId: entry.sessionId, queued: false };
@@ -1982,6 +1994,8 @@ export class SessionManager {
       /** The user's own objective text (leading marker blocks stripped): what the plugin records, the goal_started event and the title material. */
       objective: string;
       budget: number;
+      /** The signed-in person who set it. The goal itself runs for nobody. */
+      sender?: string;
       /** See startTask. */
       messageId?: string;
     },
@@ -2026,7 +2040,7 @@ export class SessionManager {
         input: args.messages,
         recall: { ...recallStoreOf(args.messages), text: args.objective },
       };
-      this.keepQueued(entry, message);
+      this.keepQueued(entry, message, args.sender);
       this.giveToRun(entry, message.id, new Date().toISOString());
       const ac = new AbortController();
       // A goal drives itself round after round: it runs for nobody (RuntimeEntry.runDriver).
@@ -2630,13 +2644,18 @@ export class SessionManager {
     if (entry.status !== "running") return false;
     const { id, input, recall } = message;
     // Written down before core holds it: a write that fails refuses a message nobody has yet.
-    this.keepQueued(entry, message);
+    this.keepQueued(entry, message, driver);
     if (!entry.session.steer(input)) {
       this.updateQueued((queued) => queued.remove(id));
       return false;
     }
     if ((driver ?? null) !== (entry.runDriver ?? null)) entry.runDriver = null;
-    entry.pendingSteering.push({ info: waitingInfo(id, recall), input, recall });
+    entry.pendingSteering.push({
+      info: waitingInfo(id, recall),
+      input,
+      recall,
+      sender: driver ?? null,
+    });
     entry.lastActivityMs = Date.now();
     this.publishState(entry, entry.status);
     return true;
@@ -2651,10 +2670,11 @@ export class SessionManager {
    * id is unknown — all the same outcome for the caller: nothing left to take back.
    *
    * A message its run never delivered is handed back the same way, whether that run ended in this
-   * process or in one before it (see `returnedSteeringOf`). Nothing else holds it from then on, so
-   * a composer reads it with `returnedMessage` first.
+   * process or in one before it (see `returnedSteeringOf`), and to its sender only: for `by`,
+   * anybody else, it is not there. Nothing else holds it from then on, so a composer reads it with
+   * `returnedMessage` first.
    */
-  recallSteering(sessionId: string, steerId: string): RecallStore {
+  recallSteering(sessionId: string, steerId: string, by?: string): RecallStore {
     const entry = this.entries.get(sessionId);
     if (entry) {
       const queued = entry.pendingSteering.findIndex((p) => p.info.id === steerId);
@@ -2673,7 +2693,9 @@ export class SessionManager {
       // Handed back when the run exited without delivering it: core's queue is gone, so there
       // is nothing to unsteer and the mirror is the only authority left — it holds exactly
       // what the drained stream never showed as delivered (see RuntimeEntry.returnedSteering).
-      const returned = entry.returnedSteering.findIndex((p) => p.info.id === steerId);
+      const returned = entry.returnedSteering.findIndex(
+        (p) => p.info.id === steerId && belongsTo(p, by),
+      );
       if (returned >= 0) {
         const [taken] = entry.returnedSteering.splice(returned, 1);
         this.updateQueued((kept) => kept.remove(steerId));
@@ -2682,7 +2704,9 @@ export class SessionManager {
         return taken!.recall;
       }
     } else {
-      const left = this.leftBehind(sessionId).find((p) => p.info.id === steerId);
+      const left = this.leftBehind(sessionId).find(
+        (p) => p.info.id === steerId && belongsTo(p, by),
+      );
       if (left) {
         this.updateQueued((kept) => kept.remove(steerId));
         return left.recall;
@@ -2697,11 +2721,11 @@ export class SessionManager {
 
   /**
    * What a message no run delivered says (`returnedSteeringOf`), left where it is; 409
-   * `not_pending` when it is not there to be taken back.
+   * `not_pending` when it is not there to be taken back by `by`, the signed-in person who asks.
    */
-  returnedMessage(sessionId: string, id: string): RecallStore {
+  returnedMessage(sessionId: string, id: string, by?: string): RecallStore {
     const returned = this.entries.get(sessionId)?.returnedSteering ?? this.leftBehind(sessionId);
-    const message = returned.find((p) => p.info.id === id);
+    const message = returned.find((p) => p.info.id === id && belongsTo(p, by));
     if (message !== undefined) return message.recall;
     throw new HttpError(409, "not_pending", "This message is no longer here to be taken back.");
   }
@@ -4404,6 +4428,8 @@ export abstract class Sessions {
       /** The user's own objective text (leading marker blocks stripped): what the plugin records, the goal_started event and the title material. */
       objective: string;
       budget: number;
+      /** The signed-in person who set it. The goal itself runs for nobody. */
+      sender?: string;
       /** See startTask. */
       messageId?: string;
     },
@@ -4496,12 +4522,12 @@ export abstract class Sessions {
    * until the `[user_steering]` message is observed on the stream), the run exited, or the
    * id is unknown — all the same outcome for the caller: nothing left to take back.
    */
-  abstract recallSteering(sessionId: string, steerId: string): RecallStore;
+  abstract recallSteering(sessionId: string, steerId: string, by?: string): RecallStore;
   /**
    * What a message no run delivered says (`returnedSteeringOf`), left where it is; 409
-   * `not_pending` when it is not there to be taken back.
+   * `not_pending` when it is not there to be taken back by `by`, the signed-in person who asks.
    */
-  abstract returnedMessage(sessionId: string, id: string): RecallStore;
+  abstract returnedMessage(sessionId: string, id: string, by?: string): RecallStore;
   /**
    * Recall a queued follow-up task (#287): remove it from the queue before it auto-starts,
    * re-broadcast state, and hand back its original content (plus the thinking level it was

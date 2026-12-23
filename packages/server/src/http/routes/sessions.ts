@@ -506,6 +506,10 @@ async function recalledResponse(recall: RecallStore): Promise<RecalledMessageRes
   return message;
 }
 
+/** Who asks, unless it is the local API token, which acts for nobody in particular. */
+const signedIn = (c: Context<AppEnv>): string | undefined =>
+  c.var.sessionVia === "token" ? undefined : c.var.user.userId;
+
 /** The message as the composer sent it, its files read from the disk and left there. */
 async function messageOf(recall: RecallStore): Promise<RecalledMessageResponse> {
   return { text: recall.text, images: recall.images, files: await readRecalledFiles(recall.files) };
@@ -1424,6 +1428,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         messages,
         objective,
         budget: goal.budget,
+        ...(driver !== null ? { sender: driver } : {}),
         ...messageId,
       });
       if (driver !== null && sessionId !== row.sessionId) deps.drivers?.note(sessionId, driver);
@@ -1540,7 +1545,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         row.sessionId,
         input,
         recallStore(text, images, files, written),
-        c.var.sessionVia === "token" ? undefined : c.var.user.userId,
+        signedIn(c),
         messageIdIn(c, body).messageId,
       );
     } catch (err) {
@@ -1558,7 +1563,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   // once it was delivered to the model (or the id is unknown) — nothing left to take back.
   app.delete("/:sessionId/steer/:steerId", async (c) => {
     const row = resolveSession(c);
-    const recall = deps.manager.recallSteering(row.sessionId, pathParam(c, "steerId"));
+    const recall = deps.manager.recallSteering(row.sessionId, pathParam(c, "steerId"), signedIn(c));
     // `read=1`: the caller has the content from the GET below, and is not sent it again.
     if (c.req.query("read") === "1") {
       await removeAttachments(recall.files.map((f) => f.path));
@@ -1569,10 +1574,14 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
 
   // A message no run delivered comes back into the composer in two steps, so that one that goes
   // away in between loses nothing: this reads it, and the DELETE above follows once the composer
-  // has it. 409 not_pending when it is not there any more.
+  // has it. 409 not_pending when it is not there any more, and for anybody but its sender.
   app.get("/:sessionId/steer/:steerId", async (c) => {
     const row = resolveSession(c);
-    const recall = deps.manager.returnedMessage(row.sessionId, pathParam(c, "steerId"));
+    const recall = deps.manager.returnedMessage(
+      row.sessionId,
+      pathParam(c, "steerId"),
+      signedIn(c),
+    );
     return c.json((await messageOf(recall)) satisfies RecalledMessageResponse);
   });
 

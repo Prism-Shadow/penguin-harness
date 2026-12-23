@@ -301,6 +301,8 @@ export interface RecallStore {
 export interface QueuedMessage {
   /** The recall handle: PendingSteeringInfo.id / PendingFollowUpInfo.id. */
   id: string;
+  /** The signed-in person who sent it, who alone gets it back; null when nobody signed in did. */
+  sender: string | null;
   recall: RecallStore;
   /** The timestamp of the message's own record: a Task's input keeps it in the Trace. */
   sentAt: string;
@@ -323,6 +325,7 @@ export abstract class QueuedMessages {
   abstract add(message: {
     id: string;
     sessionId: string;
+    sender: string | null;
     recall: RecallStore;
     sentAt: string;
   }): void;
@@ -359,6 +362,8 @@ export interface PendingSteeringEntry {
   info: PendingSteeringInfo;
   input: AmspRecord[];
   recall: RecallStore;
+  /** See QueuedMessage.sender. */
+  sender: string | null;
 }
 
 /** The background-task counts of one Session (see SessionInfo.backgroundTasks). */
@@ -818,8 +823,9 @@ export interface RuntimeEntry {
    */
   returnedSteering: PendingSteeringEntry[];
   /**
-   * Ids of the messages (QueuedMessages rows) given to a run that has not recorded them yet; the rows go once it has. A run cut off before its first request leaves them here, its
-   * input carried into the next one.
+   * Ids of the messages (QueuedMessages rows) given to a run that has not recorded them yet; the
+   * rows go once it has. A run cut off before its first request leaves them here, its input
+   * carried into the next one.
    */
   takenMessages: string[];
   /** Timestamp of last activity (refreshed on load / status flip / drive completion / background-task change), used for idle-eviction checks. */

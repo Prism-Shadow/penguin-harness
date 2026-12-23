@@ -6,7 +6,7 @@
 
 [中文版](2026-12-22-queued-messages-kept.zh.md)
 
-A message is on disk before the server says it has it. When the server stops before a run has recorded the message, quitting the desktop app included, it returns to the composer the next time the conversation is opened. Before, it was gone.
+A message is on disk before the server says it has it. When the server stops before a run has recorded the message, quitting the desktop app included, it returns to its sender's composer the next time they open the conversation. Before, it was gone.
 
 ## Details
 
@@ -14,6 +14,7 @@ A message is on disk before the server says it has it. When the server stops bef
 - After a restart nothing is sent by itself: the run the messages were for is over. All of them come back at once, in the order they were sent and with images and files. A goal's message comes back as plain words.
 - A message that a run was given just before the stop is looked up in the Trace, however many runs were stopped before it. It comes back only when the Trace does not hold it, so it is never sent twice.
 - Several messages that come back at once now keep their order in the composer. They used to be reversed.
+- A message comes back to the person who sent it, and to nobody else of the Project. This includes steering that a stopped run never delivered, which used to go to whoever had the conversation open.
 - The composer reads a returned message first (`GET /api/sessions/:id/steer/:steerId`) and has it deleted once its draft holds it. A page that closes in between used to lose it.
 - `GET /api/sessions/:id/sent/:messageKey` also finds such a message after a restart, so a page that never got the answer doesn't offer it a second time.
 - The desktop app's question before it quits says that waiting messages will be back in their message boxes. It counts a person's messages only.
