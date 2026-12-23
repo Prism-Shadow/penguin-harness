@@ -245,6 +245,30 @@ describe("what a self-evolution report says about its scores", () => {
     expect(page().textContent).toContain("Attempt 1It scored 17");
   });
 
+  it("explains blind judging in the details, only where versions were compared", async () => {
+    const run = (outcome: string) =>
+      `<Evolution phase="done" outcome="${outcome}" versions={["V1", "V2"]} scores={[{ name: "Total", values: [66, 100], max: 100, total: true }]} />`;
+    for (const outcome of ["improved", "rolled_back"]) {
+      await reply(run(outcome));
+      expect(page().textContent).not.toMatch(/blind|without knowing/i);
+      await openDetails();
+      expect(page().textContent).toContain("without knowing which version");
+      await unmountAll();
+    }
+    await reply(run("kept"));
+    await openDetails();
+    expect(page().textContent).not.toMatch(/blind|without knowing/i);
+  });
+
+  it("says a check that held at a low score is not worse, not that it passed", async () => {
+    await reply(
+      report(`check={{ name: "Other task", from: 33.3, to: 33.3, max: 100, kind: "sibling" }}`),
+    );
+    await openDetails();
+    expect(page().textContent).toContain("Not worse");
+    expect(page().textContent).not.toContain("Passed");
+  });
+
   it("keeps what trials measured apart from what judges decided", async () => {
     await reply(report(`trials={{ passed: [9, 12, 14], total: 16 }}`));
     expect(page().textContent).toContain("14 of 16 trials passed, 9 before");

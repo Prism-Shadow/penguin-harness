@@ -4,7 +4,7 @@
  * read by the language the host gives (`useFloeHost().lang`), so a page outside the Web App (the
  * public site's replays) draws the blocks without a dictionary of its own.
  */
-import type { FloeLang } from "@prismshadow/floe";
+import type { FloeCheckResult, FloeEvolutionCheck, FloeLang } from "@prismshadow/floe";
 
 export interface FloeStrings {
   source: string;
@@ -52,7 +52,7 @@ export interface FloeStrings {
       kept: string;
       noPointsLost: string;
       notHigher: (version?: string) => string;
-      checkWorse: (version?: string) => string;
+      checkWorse: (kind: FloeEvolutionCheck["kind"], version?: string) => string;
       notConfirmed: (version?: string) => string;
     };
     score: string;
@@ -88,8 +88,10 @@ export interface FloeStrings {
     opinion: (kept: boolean, testPossible: boolean) => string;
     sibling: string;
     retest: string;
-    checkPassed: string;
-    checkFailed: string;
+    /** What the check's two figures say. Not "passed": a low score that held is no pass. */
+    checkResult: Record<FloeEvolutionCheck["kind"], Record<FloeCheckResult, string>>;
+    /** How judges compared the versions, where they did. */
+    blind: string;
     causes: string;
     lesson: string;
     /** Beside a criterion nobody could look up or run, which therefore has no points. */
@@ -142,7 +144,7 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
         baseline: "Doing the task properly first",
         review: "Scoring the first answer and finding why points were lost",
         optimize: "Turning the causes into a lesson the Agent can reuse",
-        verify: "Redoing the task with the lesson, then scoring both blind",
+        verify: "Redoing the task with the lesson, then scoring both versions",
       },
       result: {
         improved: (v) =>
@@ -152,10 +154,11 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
         kept: "Nothing was changed",
         noPointsLost: "No points lost in this review, so nothing was changed",
         notHigher: (v) => `It did not score higher this time, so ${staysEn(v)}`,
-        checkWorse: (v) => `It scored higher here but did not pass the check, so ${staysEn(v)}`,
+        checkWorse: (kind, v) =>
+          `It scored higher here but ${kind === "retest" ? "not when tested again" : "lower on a similar task"}, so ${staysEn(v)}`,
         notConfirmed: (v) => `The gain was not confirmed, so ${staysEn(v)}`,
       },
-      score: "Blind score",
+      score: "Score",
       agent: "Agent version",
       unchanged: "not changed",
       skill: "Skill",
@@ -183,8 +186,11 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
         `All points are the ${kept ? "reviewers'" : "judges'"} opinion. ${testPossible ? "No test was run." : "No test could be run."}`,
       sibling: "Checked on another task",
       retest: "Second independent retest",
-      checkPassed: "Passed",
-      checkFailed: "Not passed",
+      checkResult: {
+        sibling: { higher: "Higher", same: "Not worse", lower: "Worse" },
+        retest: { higher: "Higher", same: "Not higher", lower: "Worse" },
+      },
+      blind: "The judges scored without knowing which version wrote each answer.",
       causes: "Why points were lost",
       lesson: "What it learned",
       unverified: "not verified",
@@ -232,7 +238,7 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
         baseline: "先认真完成一遍任务",
         review: "正在给初版打分，并找出丢分原因",
         optimize: "正在把丢分原因整理成可复用的经验",
-        verify: "正在带着新经验重做，并对两版盲评打分",
+        verify: "正在带着新经验重做，并给两个版本打分",
       },
       result: {
         improved: (v) =>
@@ -240,10 +246,11 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
         kept: "未作改动",
         noPointsLost: "这次评审没有丢分，未作改动",
         notHigher: (v) => `这次没有考得更好，${staysZh(v)}`,
-        checkWorse: (v) => `本题得分更高，但没有通过检查，${staysZh(v)}`,
+        checkWorse: (kind, v) =>
+          `本题得分更高，但${kind === "retest" ? "再测一次没有提高" : "同类题变差了"}，${staysZh(v)}`,
         notConfirmed: (v) => `提高没有得到确认，${staysZh(v)}`,
       },
-      score: "盲评总分",
+      score: "得分",
       agent: "智能体版本",
       unchanged: "未变",
       skill: "Skill",
@@ -269,8 +276,11 @@ export const FLOE_STRINGS: Readonly<Record<FloeLang, FloeStrings>> = {
         `得分全部是${kept ? "复核者" : "评委"}的判断，${testPossible ? "没有运行测试" : "没有可运行的测试"}。`,
       sibling: "换一道同类题检查",
       retest: "第二次独立复测",
-      checkPassed: "通过",
-      checkFailed: "未通过",
+      checkResult: {
+        sibling: { higher: "提高了", same: "没有变差", lower: "变差了" },
+        retest: { higher: "提高了", same: "没有提高", lower: "变差了" },
+      },
+      blind: "评委打分时不知道每份结果出自哪个版本。",
       causes: "丢分原因",
       lesson: "学到的经验",
       unverified: "未核实",

@@ -15,7 +15,7 @@
  * The report is a record: an upgrade that was taken back later (`undone`) is said beside it, and
  * nothing in it is rewritten.
  */
-import { formatChange } from "@prismshadow/floe";
+import { evolutionCheckResult, formatChange, judgedBlind } from "@prismshadow/floe";
 import type { FloeEvolutionProps } from "@prismshadow/floe";
 import type { ReactNode } from "react";
 import { Badge } from "../../../feedback/badge/badge";
@@ -27,7 +27,7 @@ import { useFloeHost, useFloeStrings } from "../host";
 import { Plate } from "../plate";
 import { Change } from "../stat";
 import type { FloeStrings } from "../strings";
-import { EVOLUTION_STAGES, checkHeld, evolutionView } from "./evolution-model";
+import { EVOLUTION_STAGES, evolutionView } from "./evolution-model";
 import type { EvolutionState, EvolutionView } from "./evolution-model";
 import { ScoreChart, figure, scoreSeries } from "./score-chart";
 import { ScoreTable } from "./score-table";
@@ -42,16 +42,12 @@ function sentenceOf(
   view: EvolutionView,
   t: FloeStrings["evolution"],
   version: string | undefined,
+  check: FloeEvolutionProps["check"],
 ): string {
   if (view.state === "running") return t.doing[view.stage ?? "baseline"];
   if (view.state === "rolled_back") {
-    const say =
-      view.reason === "not_higher"
-        ? t.result.notHigher
-        : view.reason === "check"
-          ? t.result.checkWorse
-          : t.result.notConfirmed;
-    return say(version);
+    if (view.reason === "check") return t.result.checkWorse(check?.kind ?? "sibling", version);
+    return (view.reason === "not_higher" ? t.result.notHigher : t.result.notConfirmed)(version);
   }
   if (view.state === "improved") return t.result.improved(version);
   // Full marks say what this review found, not that the answer is beyond question.
@@ -84,10 +80,7 @@ export function EvolutionCard({
       ? formatChange(total.from, total.to, {}, lang)
       : undefined;
   const { agent, lesson, check, causes, untested } = props;
-  // One judge may have turned the new version down on this check while the mean of both rose, and
-  // the report does not say so: a run that adopted nothing shows the scores and claims no pass.
-  const held = checkHeld(check);
-  const verdict = held === true && state === "rolled_back" ? undefined : held;
+  const found = evolutionCheckResult(props);
   // A lesson is something the Agent has: a version that was not adopted left nothing behind.
   const learned = state === "improved" ? lesson : undefined;
   const turnedDown = versions.filter(({ reason }) => reason !== undefined);
@@ -107,9 +100,17 @@ export function EvolutionCard({
             <span className="font-normal text-fg-muted">{e.outOf(figure(check.max))}</span>
           </span>
         )}
-        {verdict !== undefined && (
-          <Badge tone={verdict ? "success" : "attention"}>
-            {verdict ? e.checkPassed : e.checkFailed}
+        {found !== undefined && (
+          <Badge
+            tone={
+              found === "higher"
+                ? "success"
+                : found === "same" && check.kind === "sibling"
+                  ? "neutral"
+                  : "attention"
+            }
+          >
+            {e.checkResult[check.kind][found]}
           </Badge>
         )}
       </div>
@@ -145,7 +146,7 @@ export function EvolutionCard({
       {...(actions !== undefined ? { foot: actions } : {})}
     >
       <div data-outcome={state} className="floe-verdict">
-        {sentenceOf(view, e, agent && `v${agent.to}`)}
+        {sentenceOf(view, e, agent && `v${agent.to}`, check)}
       </div>
       {undone && <div>{e.undone}</div>}
       {decisive?.reason !== undefined && (
@@ -256,6 +257,7 @@ export function EvolutionCard({
               {...(props.trials !== undefined ? { trials: props.trials } : {})}
             />
           )}
+          {scored && judgedBlind(props) && <div className="floe-note">{e.blind}</div>}
           {reasons.length > 0 && (
             <Fact title={e.whyNot}>
               {reasons.map(({ name, reason }) => (
