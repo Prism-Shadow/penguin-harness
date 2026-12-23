@@ -208,7 +208,8 @@ export class SessionsRepo implements SessionIndex {
       this.db.exec("COMMIT");
       return forkRow;
     } catch (err) {
-      this.db.exec("ROLLBACK");
+      // A full disk has SQLite roll back by itself.
+      if (this.db.isTransaction) this.db.exec("ROLLBACK");
       throw err;
     }
   }
