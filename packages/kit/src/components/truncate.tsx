@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { textsAreWatchedBy } from "../lib/measure-order"
+import { overflowPx } from "../lib/text"
 import { cn } from "../lib/utils"
 
 /**
@@ -426,7 +427,7 @@ function Truncate({
           el.dataset.cut = mode
           if (keep !== undefined) el.dataset.keep = keep
         }
-        const cutAt = (mode: string) => (parts.some((p) => p.scrollWidth > p.clientWidth + 1) ? mode : "none")
+        const cutAt = (mode: string) => (parts.some((p) => overflowPx(p) > 0) ? mode : "none")
         if (!headPart || !tailPart) {
           const mode = cutAt("end")
           const only = parts[0]
