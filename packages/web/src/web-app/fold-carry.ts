@@ -77,6 +77,9 @@ function placeOf(el: HTMLElement): Place {
   return { x: left, y: top, width, height, text, reached: el.hasAttribute("data-fold-reach") };
 }
 
+/** Only for a screen reader (a word its row has no room for): it stands nowhere. */
+const unseen = ({ width, height }: Place) => width === 1 && height === 1;
+
 /** The children to look at; an icon is one part, not its paths. */
 function* partsOf(el: HTMLElement): Generator<HTMLElement> {
   if (el instanceof HTMLElement)
@@ -90,6 +93,7 @@ export function snapshot(shell: HTMLElement): Snapshot {
   const places = new Snapshot();
   const read = (el: HTMLElement) => {
     const at = placeOf(el);
+    if (unseen(at)) return;
     if (at.width > 0 || at.height > 0) {
       if (at.x > innerWidth || at.y > innerHeight || at.x + at.width < 0 || at.y + at.height < 0)
         return;
@@ -154,6 +158,7 @@ function compare(before: Snapshot, roots: HTMLElement[], resized: ReadonlySet<HT
     const was = before.get(el);
     if (was === undefined || !el.isConnected) return;
     const now = placeOf(el);
+    if (unseen(now)) return;
     const wider = Math.abs(now.width - was.width) >= STILL;
     let dx = was.x - now.x - x;
     let dy = was.y - now.y - y;
@@ -259,10 +264,10 @@ export function carry(before: Snapshot, edge: Edge): Carried {
         // Its place in the layout stays the final one: what the box lacks or has over is margin.
         const at = (fold: number) => {
           const wider = aside(was.width - now.width, fold);
+          // An item of a row has its final words, which show as far as it has opened.
+          if (words) return { clipPath: `inset(-4px ${-wider}px -4px -4px)` };
           const width = `${now.width + wider}px`;
           const across = {
-            // An item of a row shows its words as far as it has opened.
-            ...(words ? { overflow: "clip" } : null),
             minWidth: width,
             maxWidth: width,
             marginInlineEnd: `calc(${marginInlineEnd} - ${wider}px)`,

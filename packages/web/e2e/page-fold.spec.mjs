@@ -36,6 +36,12 @@ function partsOfPage(STILL) {
       const card = el.matches('[data-slot="card"], [data-slot="entity-card"]');
       if (!text && !card && !/^(svg|img|input|button|textarea|canvas)$/i.test(el.tagName)) continue;
       if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
+      // A word its row has no room for is left to a screen reader, and stands nowhere.
+      const box = el.getBoundingClientRect();
+      if (box.width <= 1 && box.height <= 1) {
+        found.set(el, null);
+        continue;
+      }
       const range = document.createRange();
       range.selectNodeContents(el);
       const { left, top, right, bottom } = (text ? range : el).getBoundingClientRect();
@@ -78,6 +84,7 @@ function partsOfPage(STILL) {
       const off = [];
       for (const [el, was] of before) {
         const is = now.get(el);
+        if (was === null || is === null) continue;
         if (is === undefined) off.push(`${nameOf(el)} is gone`);
         else if (Math.abs(is.left - was.left) > STILL || Math.abs(is.top - was.top) > STILL)
           off.push(`${nameOf(el)} by ${(is.left - was.left) | 0}, ${(is.top - was.top) | 0}`);
@@ -103,7 +110,8 @@ function partsOfPage(STILL) {
     async past(turnAt) {
       const ways = new Map();
       const note = () => {
-        for (const [el, { left }] of places()) ways.set(el, [...(ways.get(el) ?? []), left]);
+        for (const [el, at] of places())
+          if (at !== null) ways.set(el, [...(ways.get(el) ?? []), at.left]);
       };
       press();
       if (turnAt !== undefined) {
