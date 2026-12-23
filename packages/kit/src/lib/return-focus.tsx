@@ -173,10 +173,10 @@ function back(from: Stand | null) {
 }
 
 // A popover's button has the focus again, unless the mouse was the last to press: Space would open the
-// popover again.
-function backFromPopover() {
-  if (!mouse) return true
+// popover again. A window that an entry of it opened keeps what it has.
+function backFromPopover(popover: Element | null) {
   const at = document.activeElement
+  if (!mouse) return !at || at === document.body || !!popover?.contains(at)
   if (at instanceof HTMLElement && at.matches("[aria-haspopup]")) at.blur()
   return false
 }
