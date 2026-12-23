@@ -11,10 +11,10 @@
  *   has already asked that build's compiler whether the plugin's interfaces still fit.
  */
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { typescriptPayload } from "../../../scripts/typescript-payload.mjs";
 import type { TestApp } from "./helpers.js";
 
 let t: TestApp;
@@ -45,12 +45,15 @@ async function start(writeRoot: (root: string) => string): Promise<void> {
 
 const base64 = (content: string | Buffer) => Buffer.from(content).toString("base64");
 
-/** The compiler as a push carries it. */
+/** The compiler as a push carries it: its entry, and the libraries it reads beside that. */
+const compilerDir = path.dirname(createRequire(import.meta.url).resolve("typescript/package.json"));
 const compiler = Object.fromEntries(
-  typescriptPayload(path.resolve(import.meta.dirname, "..")).map(({ rel, abs }) => [
-    `node_modules/typescript/${rel}`,
-    base64(fs.readFileSync(abs)),
-  ]),
+  ["package.json", ...fs.readdirSync(path.join(compilerDir, "lib")).map((name) => `lib/${name}`)]
+    .filter((rel) => /^package\.json$|\/typescript\.js$|\/lib\..*\.d\.ts$/.test(rel))
+    .map((rel) => [
+      `node_modules/typescript/${rel}`,
+      base64(fs.readFileSync(path.join(compilerDir, rel))),
+    ]),
 );
 
 /** The least a pushed platform is: it boots, and leaves every route but the upgrade's to the program. */
