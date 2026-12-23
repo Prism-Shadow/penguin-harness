@@ -1344,7 +1344,8 @@ export const zh = {
       importTheme: "导入主题",
       importInfo: "一个小文件，只有颜色、尺寸和字体名，不含代码。",
       imported: (name: string) => `已导入“${name}”`,
-      importedPartly: (name: string, ignored: string) => `已导入“${name}”，没有用上：${ignored}`,
+      importedPartly: (name: string, count: number, parts: string) =>
+        `已导入“${name}”，有 ${count} 处没有用上：${parts}`,
       importFailed: "这不是主题文件。",
       full: (max: number) => `最多保存 ${max} 个主题，请先删除一个。`,
       preview: (base: string) => `正在编辑的主题，基于${base}`,

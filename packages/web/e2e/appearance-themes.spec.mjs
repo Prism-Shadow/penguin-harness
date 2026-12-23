@@ -6,6 +6,7 @@
  * - Given another theme is chosen, nothing of the own one stays on the page.
  * - Given text nobody could read, the app keeps the base's colours and the row offers a way out.
  * - Given a theme's file with more in it than values, only the values are taken and the rest named.
+ * - Given each built-in theme as the base, the own one's colours show in light and in dark.
  * - Given Alt+Shift+0, the default look is back and the own theme is still there.
  */
 import { readFile } from "node:fs/promises";
@@ -124,11 +125,29 @@ test("a theme is passed on as values, and only values are taken in", async ({ pa
       }),
     ),
   });
-  await expect(page.getByText(/Imported “Guest”.*css, light\.accent/)).toBeVisible();
+  await expect(
+    page.getByText(/Imported “Guest”\. 2 parts were left out: css, light\.accent/),
+  ).toBeVisible();
   await expect(themes(page).getByRole("radio", { name: /^Guest/ })).toBeChecked();
   await expect.poll(() => value(page, "--ui-shell-main-bg")).toBe("#fdf6e3");
   await expect(themes(page).getByRole("radio", { name: /^Moss/ })).toBeVisible();
 });
+
+// Primer writes its colours in another form (oklch) than the others.
+for (const [name, base] of [
+  ["Frost", "modern"],
+  ["Console", "geek"],
+  ["Primer", "github"],
+  ["Doodle", "doodle"],
+]) {
+  test(`a theme that starts from ${name} shows in both modes`, async ({ page }) => {
+    const own = { ...MOSS, base, dark: { accent: "#7fd6a4" } };
+    await open(page, { themeId: base, ownThemes: [own], ownTheme: own.id });
+    await expect.poll(() => value(page, "--ui-accent")).toBe("#1f7a4d");
+    await page.getByRole("radio", { name: "Dark", exact: true }).first().click({ force: true });
+    await expect.poll(() => value(page, "--ui-accent")).toBe("#7fd6a4");
+  });
+}
 
 test("Alt+Shift+0 brings the default look back and deletes nothing", async ({ page }) => {
   await open(page, { ownThemes: [MOSS], ownTheme: MOSS.id });

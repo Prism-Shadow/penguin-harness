@@ -1208,7 +1208,8 @@ export const en: Strings = {
       importTheme: "Import theme",
       importInfo: "A small file with colors, sizes and font names. It holds no code.",
       imported: (name: string) => `Imported “${name}”`,
-      importedPartly: (name: string, ignored: string) => `Imported “${name}”. Not used: ${ignored}`,
+      importedPartly: (name: string, count: number, parts: string) =>
+        `Imported “${name}”. ${count === 1 ? "1 part was" : `${count} parts were`} left out: ${parts}`,
       importFailed: "This is not a theme file.",
       full: (max: number) => `You can keep up to ${max} themes. Delete one first.`,
       preview: (base: string) => `The theme you are editing, based on ${base}`,

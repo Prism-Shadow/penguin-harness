@@ -98,7 +98,13 @@ export const OwnThemeRows = memo(function OwnThemeRows({
     // The words come from the file: a few, and short.
     const some = ignored.slice(0, 5).map((key) => key.slice(0, 40));
     toastSuccess(
-      some.length === 0 ? words.imported(name) : words.importedPartly(name, some.join(", ")),
+      some.length === 0
+        ? words.imported(name)
+        : words.importedPartly(
+            name,
+            ignored.length,
+            some.join(", ") + (ignored.length > 5 ? "…" : ""),
+          ),
     );
   }
 

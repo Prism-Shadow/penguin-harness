@@ -26,16 +26,18 @@ const COLORS: Readonly<Record<keyof BaseColors, string>> = {
   attention: "--ui-tone-attention-fg",
 };
 
-/** `rgb(1, 2, 3)` or `color(srgb 0.1 0.2 0.3)`, as a computed colour reads; null for another form. */
-export function hexOf(color: string): string | null {
-  const scale = /^rgba?\(/.test(color) ? 1 : color.startsWith("color(srgb ") ? 255 : null;
-  const numbers = color.match(/-?[\d.]+(?:e-?\d+)?/g)?.map(Number);
-  if (scale === null || numbers === undefined || numbers.length < 3) return null;
-  const byte = (n: number) =>
-    Math.min(255, Math.max(0, Math.round(n * scale)))
-      .toString(16)
-      .padStart(2, "0");
-  return `#${numbers.slice(0, 3).map(byte).join("")}`;
+/** Any colour CSS can name as `#rrggbb`: a theme may write oklch, which computes to no `rgb()`. */
+function colorReader(doc: Document): (color: string) => string | null {
+  const canvas = doc.createElement("canvas");
+  canvas.width = canvas.height = 1;
+  const pen = canvas.getContext("2d", { willReadFrequently: true });
+  return (color) => {
+    if (pen === null || color === "") return null;
+    pen.fillStyle = color;
+    pen.fillRect(0, 0, 1, 1);
+    const [r = 0, g = 0, b = 0] = pen.getImageData(0, 0, 1, 1).data;
+    return `#${[r, g, b].map((n) => n.toString(16).padStart(2, "0")).join("")}`;
+  };
 }
 
 /**
@@ -52,6 +54,7 @@ export function readBaseLook(doc: Document, themeId: string): BaseLook | null {
   ink.style.transition = "none";
   probe.append(ink);
   doc.body.append(probe);
+  const hexOf = colorReader(doc);
   try {
     const read = (mode: ModeName): BaseColors | null => {
       probe.classList.toggle("dark", mode === "dark");
