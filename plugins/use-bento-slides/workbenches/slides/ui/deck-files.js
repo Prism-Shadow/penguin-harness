@@ -4,7 +4,7 @@ import { S, locale } from "./strings.js";
 const labels =
   locale === "zh"
     ? {
-        title: "演示文稿",
+        title: "AI PPT",
         recent: "最近编辑",
         modified: "上次修改",
         name: "文稿名称",
@@ -27,7 +27,7 @@ const labels =
         openFailed: "无法打开文稿，请重试。",
       }
     : {
-        title: "Presentations",
+        title: "AI Slides",
         recent: "Recently edited",
         modified: "Last modified",
         name: "Presentation name",
