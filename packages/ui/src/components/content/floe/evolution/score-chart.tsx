@@ -285,6 +285,8 @@ export function ScoreChart({
                                 from.y + ((to.y - from.y) * (x - from.x)) / (to.x - from.x),
                             ),
                         )}
+                        // The compared criterion's stem runs down the same column.
+                        {...(rejected && added !== undefined ? { aside: true } : {})}
                         first={i === 0}
                         last={i === versions.length - 1}
                       >
@@ -303,23 +305,26 @@ export function ScoreChart({
           {lead.name}
         </span>
         {criteria.length > 0 && (
-          <div className="flex min-w-0 flex-1 basis-60 items-center gap-2">
+          <div className="flex min-w-0 flex-1 basis-80 flex-wrap items-center gap-2">
             <span className="shrink-0 text-fg-muted">{t.evolution.compare}</span>
-            {added !== undefined && <ScoreMark look={added.look} />}
-            <div className="max-w-72 min-w-0 flex-1">
-              <Select
-                aria-label={t.evolution.compare}
-                size="sm"
-                value={added?.name ?? ""}
-                onChange={(event) => setPicked(event.target.value || null)}
-              >
-                <option value="">{t.evolution.compareNone}</option>
-                {criteria.map(({ name }) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </Select>
+            {/* A line of its own in a narrow card, where a criterion's name needs the width. */}
+            <div className="flex max-w-80 min-w-0 flex-1 basis-64 items-center gap-2">
+              {added !== undefined && <ScoreMark look={added.look} />}
+              <div className="min-w-0 flex-1">
+                <Select
+                  aria-label={t.evolution.compare}
+                  size="sm"
+                  value={added?.name ?? ""}
+                  onChange={(event) => setPicked(event.target.value || null)}
+                >
+                  <option value="">{t.evolution.compareNone}</option>
+                  {criteria.map(({ name }) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
             </div>
           </div>
         )}

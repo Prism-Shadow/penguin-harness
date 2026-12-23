@@ -148,6 +148,9 @@
   .floe-stats[data-report]:has(> .floe-stat:nth-child(2)) {
     grid-template-columns: minmax(max-content, 1.4fr) minmax(max-content, 1fr);
   }
+  .floe-stats[data-report] .floe-figure {
+    font-size: 1.125rem;
+  }
 }
 .floe-stats[data-report] .floe-stat-change {
   width: 0;
