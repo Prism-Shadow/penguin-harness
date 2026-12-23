@@ -530,6 +530,15 @@ export abstract class ProjectConfigStore {
   ): Promise<number>;
   /** The group key (`[providers.<id>].api_key`), never a row's own. Server-side only. */
   abstract getGroupApiKey(projectId: string, provider: string): Promise<string | undefined>;
+  /**
+   * One row's own key (its override of the group's), or undefined. Server-side only; kept for
+   * plugins, as getGroupBalanceKey is.
+   */
+  abstract getModelApiKey(
+    projectId: string,
+    provider: string,
+    modelId: string,
+  ): Promise<string | undefined>;
   /** Whether one row is called with its group's key: it has none of its own, and the group's reaches it. */
   abstract usesGroupApiKey(projectId: string, provider: string, modelId: string): Promise<boolean>;
   /**
@@ -542,6 +551,11 @@ export abstract class ProjectConfigStore {
     projectId: string,
     provider: string,
   ): Promise<GroupBalanceConnection>;
+  /**
+   * The key of getGroupBalanceConnection without its address. Kept because plugins are checked
+   * against this interface: one built when it held this method is skipped by a server without it.
+   */
+  abstract getGroupBalanceKey(projectId: string, provider: string): Promise<string | undefined>;
   abstract setModelApiKeyResolver(
     resolver: (context: ModelRequestContext) => Promise<string | undefined>,
   ): void;
