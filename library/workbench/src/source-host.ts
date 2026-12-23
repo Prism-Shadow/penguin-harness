@@ -33,9 +33,9 @@ function textOf(body: Uint8Array): string {
 
 export interface SourceReads {
   /**
-   * Whether everything the authored files name was the source itself, a file under one of `own`
-   * (this server's declarations) or one of Node's modules: then the revision and the server
-   * decide the output, and nothing else on this computer does.
+   * Whether the program's root files and everything the authored files name were the source
+   * itself, a file under one of `own` (this server's) or one of Node's modules: then the revision
+   * and the server decide the output, and nothing else on this computer does.
    */
   closed(program: import("typescript").Program): boolean;
 }
@@ -95,6 +95,7 @@ export function serveSource(
   return {
     closed: (program) =>
       !outside &&
+      program.getRootFileNames().every(known) &&
       program
         .getSourceFiles()
         .filter((file) => bodyOf(file.fileName) !== undefined)

@@ -16,11 +16,16 @@
  * - Given an explicit reload, then it is compiled.
  * - Given a record that cannot be written, then the Workbench loads all the same.
  * - Given a removed Workbench, then its record is gone.
+ * - Given a file that can't be read for a moment, then it is read again, and the version holds it.
+ * - Given a package.json that stays away, then the load fails and no version or record is written;
+ *   given another file that can't be read, then the Workbench loads and no version deletes it.
  */
+import nodeFs from "node:fs";
 import fs from "node:fs/promises";
 import { createHash } from "node:crypto";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import git from "isomorphic-git";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { agentDir, agentStateDir } from "@prismshadow/penguin-core";
 import type { WorkbenchInfo } from "../src/api/types.js";
 import { webDistWithUiRuntime } from "./fixtures/workbench-runtime.js";
@@ -218,6 +223,88 @@ describe("a Workbench's compiled output", { timeout: 60_000 }, () => {
     await fs.rm(readmeOf("asked"));
     expect((await client.post(`${BASE}/asked/reload`)).status).toBe(200);
     expect(await compiled("asked")).toBe(true);
+  });
+
+  describe("when a file cannot be read", () => {
+    const notes = { "index.ts": index('"before"'), "notes.txt": "what I know\n" };
+    /** Runs `act` while the reads of `file` numbered by `fails` find nothing (the first is 1). */
+    async function away<T>(file: string, fails: (n: number) => boolean, act: () => Promise<T>) {
+      const readFile = fs.readFile;
+      let reads = 0;
+      const spy = vi
+        .spyOn(fs, "readFile")
+        .mockImplementation(((at: string, ...rest: []) =>
+          at === file && fails(++reads)
+            ? Promise.reject(Object.assign(new Error("ENOENT"), { code: "ENOENT" }))
+            : readFile(at, ...rest)) as typeof fs.readFile);
+      try {
+        return await act();
+      } finally {
+        spy.mockRestore();
+      }
+    }
+    async function edited(id: string) {
+      await loadedOnce(id, notes);
+      const client = await start();
+      await one(client, id);
+      await fs.writeFile(path.join(dirOf(id), "index.ts"), index('"after"'));
+      const repo = path.join(agentDir(root, PROJECT, AGENT), "agent_state.git");
+      const last = async () => {
+        const [head] = await git.log({ fs: nodeFs, gitdir: repo, depth: 1 });
+        const files = await git.listFiles({ fs: nodeFs, gitdir: repo, ref: head!.oid });
+        return { oid: head!.oid, files: files.filter((f) => f.startsWith(`workbenches/${id}/`)) };
+      };
+      return { client, last, reload: () => client.post(`${BASE}/${id}/reload`) };
+    }
+    const all = (id: string) =>
+      ["index.ts", "notes.txt", "package.json"].map((f) => `workbenches/${id}/${f}`);
+
+    it("reads it again, and the version holds every file", async () => {
+      for (const name of ["package.json", "notes.txt"]) {
+        const id = name === "notes.txt" ? "short-notes" : "short-package";
+        const { client, last, reload } = await edited(id);
+        const before = await last();
+        // The request looks at the folder first; the load's own read is the second.
+        const res = await away(path.join(dirOf(id), name), (n) => n === 2, reload);
+        expect(res.status).toBe(200);
+        expect(await answer(client, id)).toBe("after");
+        const after = await last();
+        expect(after.oid).not.toBe(before.oid);
+        expect(after.files).toEqual(all(id));
+        await stop();
+      }
+    });
+
+    it("writes no version and no record when package.json stays away", async () => {
+      const { client, last, reload } = await edited("no-package");
+      const before = await last();
+      const record = await fs.readFile(recordOf("no-package"), "utf8");
+      const file = path.join(dirOf("no-package"), "package.json");
+      expect((await away(file, (n) => n >= 2, reload)).status).toBe(404);
+      expect(await last()).toEqual(before);
+      expect(await fs.readFile(recordOf("no-package"), "utf8")).toBe(record);
+      expect((await reload()).status).toBe(200);
+      expect(await answer(client, "no-package")).toBe("after");
+      expect((await last()).files).toEqual(all("no-package"));
+    });
+
+    it("loads without another file, and writes no version that deletes it", async () => {
+      const { client, last, reload } = await edited("no-notes");
+      const before = await last();
+      const file = path.join(dirOf("no-notes"), "notes.txt");
+      await away(
+        file,
+        () => true,
+        async () => {
+          expect((await reload()).status).toBe(200);
+          expect(await answer(client, "no-notes")).toBe("after");
+          expect(await last()).toEqual(before);
+        },
+      );
+      // Readable again, the folder is recorded whole.
+      expect((await reload()).status).toBe(200);
+      expect((await last()).files).toEqual(all("no-notes"));
+    });
   });
 
   it("loads when the record cannot be written, and removes it with the Workbench", async () => {

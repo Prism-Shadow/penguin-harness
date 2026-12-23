@@ -85,19 +85,29 @@ export interface BuildsHost {
   log(line: string): void;
   /** The compiler as {@link compilerIdentity} names it. */
   compiler?(): string;
+  /** The file with this server's code; by default the one this module runs from. */
+  codeFile?: string;
 }
+
+/** Stands for code run from its sources: there is no one file, so it holds for this process only. */
+const unbuilt = randomUUID();
+const codes = new Map<string, Promise<string | null>>();
 
 /**
  * This server's code, as a text that differs when it does. A built server is one file (or names
- * its other files by their content), so that file's hash says it. Run from its sources there is
- * no such file, and the text holds for this process only.
+ * its other files by their content), so that file's hash says it. It is read once, when the
+ * server starts: an upgrade can replace the file under the running code. Null when it can't be
+ * read; nothing is kept then.
  */
-let code: Promise<string> | null = null;
-function codeIdentity(): Promise<string> {
-  return (code ??= (async () => {
-    const file = fileURLToPath(import.meta.url);
-    return /\.m?js$/.test(file) ? digest(await fs.readFile(file)) : randomUUID();
-  })());
+function codeIdentity(file: string): Promise<string | null> {
+  let code = codes.get(file);
+  if (code === undefined) {
+    code = /\.m?js$/.test(file)
+      ? fs.readFile(file).then(digest, () => null)
+      : Promise.resolve(unbuilt);
+    codes.set(file, code);
+  }
+  return code;
 }
 
 const tables = new WeakMap<object, string>();
@@ -108,7 +118,11 @@ function tableIdentity(table: IfaceTable): string {
 }
 
 export class WorkbenchBuilds {
-  constructor(private readonly host: BuildsHost) {}
+  private readonly code: Promise<string | null>;
+
+  constructor(private readonly host: BuildsHost) {
+    this.code = codeIdentity(host.codeFile ?? fileURLToPath(import.meta.url));
+  }
 
   /**
    * The output of `folder`: the kept one when it is still what compiling would give, else
@@ -125,7 +139,7 @@ export class WorkbenchBuilds {
     const web = this.host.web();
     // Everything but the types the workbench was written against, which a first build writes.
     const parts = [
-      await codeIdentity(),
+      await this.code,
       this.host.compiler?.() ?? compilerIdentity(this.host.assets()).id,
       nodeTypesIdentity(nodeTypes),
       tableIdentity(this.host.platform()),
@@ -148,7 +162,8 @@ export class WorkbenchBuilds {
       web,
       now: this.host.now(),
     });
-    return this.made(agentDir, folder, output, output.closed ? keyFor(output.harness) : null);
+    const whole = output.closed && folder.unread.length === 0;
+    return this.made(agentDir, folder, output, whole ? keyFor(output.harness) : null);
   }
 
   /** Drops the record of a workbench that is gone. */

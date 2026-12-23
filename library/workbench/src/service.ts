@@ -135,7 +135,8 @@ import {
   isWorkbenchId,
   listFolders,
   readFolder,
-  readFolderSource,
+  readLoadedSource,
+  readSettledSource,
   readState,
   restoreSource,
   STATE_FILE,
@@ -1271,13 +1272,14 @@ export class WorkbenchService implements Workbenches {
     const run = after
       .catch(() => undefined)
       .then(async () => {
-        const read = await readFolderSource(folder.dir, folder.id);
-        const current = read?.folder ?? folder;
+        const read = await readSettledSource(folder.dir, folder.id);
+        if (read === null) throw new WorkbenchNotFound("no such workbench");
+        const current = read.folder;
         // Checked in the queue, after the loads before it: a switch turned off since this was
         // asked for is what wins (setEnabled waits for every load queued before its marker).
         if (!(await this.runs(projectId, agentId, current))) throw new WorkbenchDisabled(folder.id);
         if (this.loading.get(k) === run) this.loadingRevision.set(k, current.revision);
-        return this.loadNow(projectId, agentId, current, read?.source ?? [], fresh, by);
+        return this.loadNow(projectId, agentId, current, read.source, fresh, by);
       });
     this.loading.set(k, run);
     if (fresh) this.loadingFresh.add(run);
@@ -1394,12 +1396,23 @@ export class WorkbenchService implements Workbenches {
           );
         }
         // Exactly the bytes that loaded: an edit since then is the next load's version.
-        await this.repo(projectId, agentId).commitPath(
-          repoPath(folder.id),
-          [...source],
-          `workbench ${folder.id} @${folder.revision}`,
-          { by },
-        );
+        const files = await readLoadedSource(folder);
+        if (files === null) {
+          this.log.line(
+            `[workbenches] ${k}@${folder.revision}: version not recorded: ${
+              folder.unread.length > 0
+                ? `could not read ${folder.unread.join(", ")}`
+                : "the files changed after they were read"
+            }`,
+          );
+        } else {
+          await this.repo(projectId, agentId).commitPath(
+            repoPath(folder.id),
+            files,
+            `workbench ${folder.id} @${folder.revision}`,
+            { by },
+          );
+        }
       } catch (err) {
         this.log.line(
           `[workbenches] ${k}@${folder.revision}: version not recorded: ${messageOf(err)}`,

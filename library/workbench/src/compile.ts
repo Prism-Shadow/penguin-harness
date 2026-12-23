@@ -66,6 +66,21 @@ export interface Emitted {
 }
 
 /**
+ * An entry the source holds none of may still be compiled from disk: a link, which is no source,
+ * or a name in another case on a disk that folds it. A plain file there now came after the source
+ * was read, and is the next load's.
+ */
+function readFromDisk(entry: string, source: Source): boolean {
+  const found = fs.lstatSync(entry, { throwIfNoEntry: false });
+  return (
+    found !== undefined &&
+    (found.isSymbolicLink()
+      ? fs.existsSync(entry)
+      : [...source.keys()].some((rel) => rel.toLowerCase() === ENTRY))
+  );
+}
+
+/**
  * Type-checks the workbench and emits it. The files read are `source`, the bytes the folder's
  * revision was taken from, so an edit made meanwhile never ends up under an older revision.
  * `nodeTypes` is the `@types` folder holding `@types/node`, or null when this installation
@@ -79,7 +94,7 @@ export function compileWorkbench(
 ): Emitted {
   const { dir, revision } = folder;
   const entry = path.join(dir, ENTRY);
-  if (!source.has(ENTRY) && !fs.existsSync(entry)) {
+  if (!source.has(ENTRY) && !readFromDisk(entry, source)) {
     const js = ["index.mjs", "index.js"].find((f) => fs.existsSync(path.join(dir, f)));
     throw new WorkbenchCompileError(
       js === undefined
@@ -133,7 +148,7 @@ export function compileWorkbench(
     );
 
   keepDeclarationFiles(ts, host, options);
-  const reads = serveSource(ts, host, dir, source, [harnessTypesFile(dir)]);
+  const reads = serveSource(ts, host, dir, source, [harnessTypesFile(dir), checkFile]);
 
   const program = ts.createProgram([entry, checkFile], options, host);
   const all = ts.getPreEmitDiagnostics(program);
