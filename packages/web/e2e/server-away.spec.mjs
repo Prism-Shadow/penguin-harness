@@ -15,11 +15,21 @@
  *   header nor the message box; a side panel beside the conversation stays clear of it.
  * - Given another page, then the strip hangs under that page's header, one line high at every
  *   width, over none of its words, and its buttons stay put.
+ * - Given a notice stands under the top row, then the strip hangs under that.
+ * - Given an app's own page, which has no room under a title, then the strip is the first row under
+ *   the top row or the notice, and the page starts right under it; the card stays as it is. On a
+ *   new conversation, which has no title either, it stands there too, and nothing moves.
+ * - Given somebody scrolls a page whose title goes with it, then the strip goes up to the page's
+ *   top edge, and the page keeps its place.
+ * - Given the sidebar folds or unfolds meanwhile, then the strip starts where the card does, in
+ *   every frame, and not over the sidebar.
  * - Given the server is back within a second, then nothing is said at all.
  */
 import net from "node:net";
 import { test, expect } from "@playwright/test";
+import { setAccountPrefs } from "./account-prefs.mjs";
 import { provisionAndLogin } from "./auth.mjs";
+import { foldSidebar } from "./shell-pages.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -218,24 +228,194 @@ for (const width of [1200, 820, 390]) {
       expect.soft(start.moved, "at the start").toEqual([]);
       expect.soft(start.under, "the first message").toEqual([]);
 
-      for (const at of ["/agents", "/apps", "/models", "/settings/general"]) {
+      // With the notice about the first password under the top row, and without it.
+      const pages = ["/agents", "/apps", "/models", "/settings/general"];
+      for (const [at, dismissed] of pages.flatMap((path) => [
+        [path, false],
+        [path, true],
+      ])) {
+        await setAccountPrefs(page.request, { initialPasswordBannerDismissed: dismissed });
         await page.goto(`${relay.origin}${at}`);
         const header = page.locator(
           'main :is([data-slot="page-header"], [data-slot="settings-hero"])',
         );
         await expect(header).toBeVisible();
+        await expect(page.locator("[data-banner]")).toHaveCount(dismissed ? 0 : 1);
         const other = await outage(page, relay);
-        expect.soft(other.moved, at).toEqual([]);
-        expect.soft(other.under, at).toEqual([]);
+        const where = `${at}${dismissed ? "" : ", under a notice"}`;
+        expect.soft(other.moved, where).toEqual([]);
+        expect.soft(other.under, where).toEqual([]);
         const [, top, , bottom] = other.strip;
-        expect.soft(bottom - top, at).toBeLessThanOrEqual(28);
-        expect.soft(top, at).toBeGreaterThanOrEqual(Math.round((await box(header)).top) + 20);
+        expect.soft(bottom - top, where).toBeLessThanOrEqual(28);
+        expect.soft(top, where).toBeGreaterThanOrEqual(Math.round((await box(header)).top) + 20);
       }
     } finally {
       await relay.shut();
     }
   });
 }
+
+test("where a page has no title the line is under the top row or the notice", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 760 });
+  await setUp(page);
+  const relay = await door();
+  const edges = () =>
+    page.evaluate((strip) => {
+      const at = (selector) => {
+        const seen = [...document.querySelectorAll(selector)].find((el) =>
+          el.checkVisibility({ visibilityProperty: true }),
+        );
+        const { left, top, right, bottom } = seen.getBoundingClientRect();
+        return { left, top, right, bottom };
+      };
+      return {
+        card: at('[data-slot="shell-card"]'),
+        notices: at("[data-shell-notices]"),
+        page: at('[data-slot="page-bar"] > .pk-page-bar-content'),
+        strip: document.querySelector(strip) && at(strip),
+      };
+    }, STRIP);
+  try {
+    for (const [at, ready, dismissed] of [
+      ["/benchmark", "main iframe", false],
+      ["/benchmark", "main iframe", true],
+      ["/chat/new", "main textarea", false],
+      ["/chat/new", "main textarea", true],
+    ]) {
+      await setAccountPrefs(page.request, { initialPasswordBannerDismissed: dismissed });
+      await page.goto(`${relay.origin}${at}`);
+      await expect(page.locator(ready).first()).toBeVisible();
+      await expect(page.locator("[data-banner]")).toHaveCount(dismissed ? 0 : 1);
+      for (const folded of [false, true]) {
+        await foldSidebar(page, folded);
+        const before = await edges();
+        await relay.shut();
+        await expect(page.locator(STRIP)).toBeVisible();
+        await page.waitForTimeout(600);
+        const { card, notices, page: own, strip } = await edges();
+        const where = `${at}, ${dismissed ? "no notice" : "a notice"}, folded: ${folded}`;
+        expect.soft(card, where).toEqual(before.card);
+        expect.soft(Math.abs(strip.top - notices.bottom), where).toBeLessThanOrEqual(1);
+        if (at === "/chat/new") expect.soft(own, where).toEqual(before.page);
+        else expect.soft(Math.abs(own.top - strip.bottom), where).toBeLessThanOrEqual(1);
+        expect.soft(Math.abs(strip.left - card.left), where).toBeLessThanOrEqual(1);
+        expect.soft(Math.abs(strip.right - card.right), where).toBeLessThanOrEqual(1);
+        await relay.open();
+        await expect(page.locator(STRIP)).toHaveCount(0, { timeout: 30_000 });
+        expect.soft((await edges()).page, where).toEqual(before.page);
+      }
+    }
+  } finally {
+    await relay.shut();
+  }
+});
+
+test("a page that is scrolled under the line keeps its place", async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 480 });
+  await setUp(page);
+  const relay = await door();
+  try {
+    // One title goes with the page, the other is on the top row.
+    for (const [at, title] of [
+      ["/settings/general", "settings-hero"],
+      ["/agents", "page-header"],
+    ]) {
+      await page.goto(`${relay.origin}${at}`);
+      await expect(page.locator(`main [data-slot="${title}"]`)).toBeVisible();
+      await page.waitForTimeout(800);
+      await relay.shut();
+      await expect(page.locator(STRIP)).toBeVisible();
+      const seen = await page.evaluate(async (strip) => {
+        const scroller = [...document.querySelectorAll('[data-slot="page-bar-content"] *')].find(
+          (el) =>
+            el.scrollHeight > el.clientHeight + 1 &&
+            /auto|scroll/.test(getComputedStyle(el).overflowY) &&
+            el.checkVisibility(),
+        );
+        const { bottom } = document.querySelector("[data-shell-notices]").getBoundingClientRect();
+        const steps = [];
+        for (let top = 0; top <= scroller.scrollHeight - scroller.clientHeight; top += 6) {
+          scroller.scrollTop = top;
+          await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+          const line = document.querySelector(strip).getBoundingClientRect().top;
+          steps.push({
+            top,
+            page: Math.round(scroller.getBoundingClientRect().top),
+            under: Math.round(line - bottom),
+          });
+        }
+        return steps;
+      }, STRIP);
+      expect(seen.length, at).toBeGreaterThan(10);
+      expect
+        .soft(
+          seen.filter((step) => step.page !== seen[0].page),
+          at,
+        )
+        .toEqual([]);
+      expect
+        .soft(
+          seen.filter((step) => step.under < -1),
+          at,
+        )
+        .toEqual([]);
+      expect.soft(Math.abs(seen.at(-1).under), `${at} at its end`).toBeLessThanOrEqual(1);
+      await relay.open();
+      await expect(page.locator(STRIP)).toHaveCount(0, { timeout: 30_000 });
+    }
+  } finally {
+    await relay.shut();
+  }
+});
+
+test("the line stays beside the sidebar while that folds and unfolds", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 760 });
+  const id = await conversation(page, await setUp(page), 2, 40);
+  const relay = await door();
+  try {
+    for (const at of [`/chat/${id}`, "/agents", "/settings/general"]) {
+      await page.goto(`${relay.origin}${at}`);
+      await expect(page.locator("main :is(h1, [data-stream-block])").first()).toBeVisible();
+      await page.waitForTimeout(800);
+      await relay.shut();
+      await expect(page.locator(STRIP)).toBeVisible();
+      // How far the line starts from the card's edge in every painted frame, read once all of the
+      // page's own work for the frame is done.
+      await page.evaluate((strip) => {
+        const off = (window.__off = []);
+        const probe = document.body.appendChild(document.createElement("div"));
+        probe.style.cssText = "position: fixed; visibility: hidden; width: 1px; height: 1px";
+        new ResizeObserver(() => {
+          const [line, card] = [strip, '[data-slot="shell-card"]'].map(
+            (selector) => document.querySelector(selector)?.getBoundingClientRect().left,
+          );
+          off.push(Math.round(line - card));
+        }).observe(probe);
+        const tick = () => {
+          probe.style.width = probe.style.width === "1px" ? "2px" : "1px";
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }, STRIP);
+      for (const folded of [true, false]) {
+        await foldSidebar(page, folded);
+        await page.waitForTimeout(700);
+        const off = await page.evaluate(() => window.__off.splice(0));
+        expect(off.length).toBeGreaterThan(5);
+        expect
+          .soft(
+            off.filter((px) => Math.abs(px) > 2),
+            `${at} ${folded ? "folding" : "unfolding"}`,
+          )
+          .toEqual([]);
+      }
+      await relay.open();
+      await expect(page.locator(STRIP)).toHaveCount(0, { timeout: 30_000 });
+    }
+  } finally {
+    await relay.shut();
+  }
+});
 
 test("a server that is back within a second is not mentioned", async ({ page }) => {
   const id = await conversation(page, await setUp(page), 1, 5);

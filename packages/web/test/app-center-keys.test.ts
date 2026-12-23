@@ -32,7 +32,7 @@
  */
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest";
-import { Toaster } from "@prismshadow/penguin-kit";
+import { toast, Toaster } from "@prismshadow/penguin-kit";
 import type { AppCenterLayout, WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { setActiveStrings, zh } from "../src/lib/strings";
@@ -78,10 +78,13 @@ const GROUPED: AppCenterLayout = {
 };
 
 let server: ReturnType<typeof agentServer>;
-async function open(layout: AppCenterLayout | null = null) {
+async function open(
+  layout: AppCenterLayout | null = null,
+  apps = ["alpha", "beta", "gamma", "delta"],
+) {
   setActiveStrings(en);
   server = agentServer(undefined, {
-    workbenches: ["alpha", "beta", "gamma", "delta"].map(workbench),
+    workbenches: apps.map(workbench),
     unavailable: { agents: [], apps: [] },
     ...(layout !== null ? { appCenterLayout: layout } : {}),
   });
@@ -96,7 +99,8 @@ async function open(layout: AppCenterLayout | null = null) {
 
 const item = (id: string) => document.querySelector<HTMLLIElement>(`li[data-app="${key(id)}"]`)!;
 const card = (id: string) => item(id).querySelector<HTMLElement>("button")!;
-const group = () => document.querySelector<HTMLElement>('li[data-folder="f1"] > button')!;
+const group = (id = "f1") =>
+  document.querySelector<HTMLElement>(`li[data-folder="${id}"] > button`)!;
 /** The grid's own items, in order: a group as its name. */
 const shown = () =>
   [
@@ -162,6 +166,8 @@ beforeEach(() => {
 });
 afterEach(async () => {
   vi.restoreAllMocks();
+  // What can be undone outlives the page.
+  await act(async () => toast.dismiss());
   await unmountAll();
   localStorage.clear();
   setActiveStrings(zh);
@@ -231,6 +237,89 @@ it("keeps the group when a card is moved before the server refuses the hiding", 
   slow.release();
   await waitFor(() => shown().includes("Work"));
   expect(server.appCenterLayout()).toEqual(GROUPED);
+  // The move went with it, and so did its Undo, which would store the page without the group.
+  await waitForMotion(() => !says(en.appCenter.done.moved("delta")));
+});
+
+it("keeps the group when the server refuses to hide either of its two apps", async () => {
+  await open(GROUPED);
+  await click(group());
+  const slow = ["beta", "gamma"].map((id) =>
+    server.holdNext(null, new RegExp(`/${id}/app-center$`)),
+  );
+  await pressOn(card("beta"), "Delete");
+  await waitFor(() => !shown().includes("Work"));
+  await pressOn(card("gamma"), "Delete");
+  expect(shown()).toEqual(["alpha", "delta"]);
+  for (const answer of slow) {
+    server.refuseNext(500, "internal", "disk full");
+    answer.release();
+    await settle();
+  }
+  await waitFor(() => shown().includes("Work"));
+  expect(shown()).toEqual(["alpha", "Work", "delta"]);
+  expect(server.appCenterLayout()).toEqual(GROUPED);
+});
+
+it("keeps the group when the default order is restored before the server refuses the hiding", async () => {
+  await open(GROUPED);
+  await click(group());
+  const slow = server.holdNext(null, /\/beta\/app-center$/);
+  await pressOn(card("beta"), "Delete");
+  await waitFor(() => !shown().includes("Work"));
+  // The empty space of the grid has a menu of its own.
+  await fromMenu(item("delta").closest("ul")!.parentElement!, en.appCenter.menu.restoreDefault);
+  await click(button(en.appCenter.restoreConfirm));
+  await settle();
+  server.refuseNext(500, "internal", "disk full");
+  slow.release();
+  await waitFor(() => shown().includes("Work"));
+  expect(server.appCenterLayout()).toEqual(GROUPED);
+  // Its Undo went too: it would store the page without the group.
+  await waitForMotion(() => !says(en.appCenter.done.restored));
+});
+
+it("keeps a refused hiding's group when a later hiding is undone", async () => {
+  const [alpha, work, delta] = GROUPED.items;
+  const both: AppCenterLayout = {
+    v: 1,
+    items: [
+      alpha!,
+      work!,
+      delta!,
+      { type: "folder", id: "f2", name: "Play", apps: [key("eps"), key("zeta")] },
+    ],
+  };
+  await open(both, ["alpha", "beta", "gamma", "delta", "eps", "zeta"]);
+  await click(group());
+  const slow = server.holdNext(null, /\/beta\/app-center$/);
+  await pressOn(card("beta"), "Delete");
+  await waitFor(() => group() === null);
+  await fromMenu(card("delta"), en.appCenter.menu.moveForward);
+  await click(group("f2"));
+  await pressOn(card("eps"), "Delete");
+  server.refuseNext(500, "internal", "disk full");
+  slow.release();
+  await settle();
+  await undo();
+  await waitFor(() => group("f2") !== null);
+  expect(server.appCenterLayout()).toEqual(both);
+});
+
+it("keeps a move made after a hiding was undone, when that hiding is refused in the end", async () => {
+  await open(GROUPED);
+  await click(group());
+  const slow = server.holdNext(null, /\/beta\/app-center$/);
+  await pressOn(card("beta"), "Delete");
+  await undo();
+  await fromMenu(card("delta"), en.appCenter.menu.moveForward);
+  server.refuseNext(500, "internal", "disk full");
+  slow.release();
+  await settle();
+  expect(shown()).toEqual(["alpha", "delta", "Work"]);
+  expect(says(en.appCenter.done.moved("delta"))).toBe(true);
+  const [alpha, work, delta] = GROUPED.items;
+  expect(server.appCenterLayout()?.items.slice(0, 3)).toEqual([alpha, delta, work]);
 });
 
 it("brings back two apps hidden in a row, the last one first", async () => {
