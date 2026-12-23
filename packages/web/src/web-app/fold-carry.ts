@@ -62,8 +62,10 @@ const SMALL = 400;
 /** How many boxes deep the ones that keep their old width may stand. */
 const ROUNDS = 3;
 const STILL = 0.5;
-/** A line that comes in is there within this many px of the fold's way. */
-const LINE_IN = 0.01;
+/** A line comes in when no more than this many px of its room are missing: the last one of a spring
+ * takes many frames. `AT_ONCE` is how far the fold goes on while it does. */
+const LINE_IN = 1;
+const AT_ONCE = 0.01;
 /** The browser paints all of what it moves, off screen too: what is taller than this many windows (a
  * transcript, a turn with all its steps) stays, and what it holds on screen is moved. */
 const TALL = 1.5;
@@ -351,14 +353,14 @@ export function carry(before: Snapshot, edge: Edge): Carried {
         translate: `calc(${ownX} + ${aside(x, fold)}px) calc(${ownY} + ${aside(y, fold)}px)`,
         // Lines it did not have before show once what is under them has made room, each as a whole.
         ...(more >= STILL && {
-          clipPath: `inset(-4px -100vw ${line * Math.ceil((aside(more, fold) - LINE_IN / 2) / line)}px)`,
+          clipPath: `inset(-4px -100vw ${line * Math.ceil((aside(more, fold) - LINE_IN - AT_ONCE / 2) / line)}px)`,
         }),
       });
       const bends: number[] = [];
       // Turned back, the fold can go on past where this one began.
       if (more >= STILL)
-        for (let cut = 0; cut < Math.max(aside(more, 0), aside(more, 1)); cut += line)
-          for (const hidden of [cut, cut + LINE_IN])
+        for (let cut = LINE_IN; cut < Math.max(aside(more, 0), aside(more, 1)); cut += line)
+          for (const hidden of [cut, cut + AT_ONCE])
             bends.push(rest + ((now - rest) * hidden) / more);
       go(el, at, bends);
     });
