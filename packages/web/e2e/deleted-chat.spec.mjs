@@ -167,15 +167,17 @@ test("a queued message, the words in the box and a file go along into the new ch
   expect(res.ok(), await res.text()).toBeTruthy();
 
   await expect(gone(page)).toBeVisible();
-  await expect(kept(page)).toHaveValue("After that the buoys\n\nand the lamps");
+  // The end of the run can bring the queued message back into the box first, a line above the words.
+  await expect(kept(page)).toHaveValue(/^After that the buoys\n{1,2}and the lamps$/);
+  const words = await kept(page).inputValue();
   await expect(page.getByText("lamps.csv")).toBeVisible();
   // This browser keeps all of it for a reload.
   await page.reload();
-  await expect(kept(page)).toHaveValue("After that the buoys\n\nand the lamps");
+  await expect(kept(page)).toHaveValue(words);
   await expect(page.getByText("lamps.csv")).toBeVisible();
   await page.getByRole("button", { name: "Start a new chat with it" }).click();
   await expect(page).toHaveURL(/\/chat\/new$/);
-  await expect(box(page)).toHaveValue("After that the buoys\n\nand the lamps");
+  await expect(box(page)).toHaveValue(words);
   await expect(page.getByText("lamps.csv")).toBeVisible();
   expect(sent).toEqual(before);
 });
