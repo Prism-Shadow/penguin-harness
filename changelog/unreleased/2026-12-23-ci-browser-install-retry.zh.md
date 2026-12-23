@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** process
 - **Scope:** `ci`, `tooling`
+- **PR:** [#2341](https://github.com/Prism-Shadow/penguin-harness/pull/2341)
 
 [English](2026-12-23-ci-browser-install-retry.md)
 
