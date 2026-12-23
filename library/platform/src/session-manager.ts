@@ -3309,9 +3309,14 @@ export class SessionManager {
       currentId = session.sessionId;
     }
     const retired = existing?.retired ?? new Map<RuntimeSession, Promise<void> | null>();
-    // The runtime this load replaces: kept while background work it owns still runs (see
-    // sweepIdle), disposed now otherwise. One idle eviction already let go of is its own.
-    if (existing && hasBackgroundWork(existing.session)) retired.set(existing.session, null);
+    // The runtime this load replaces: kept while background work it owns still runs or has a
+    // report nobody has read (see sweepIdle), disposed now otherwise. One idle eviction already
+    // let go of is its own.
+    if (
+      existing &&
+      (hasBackgroundWork(existing.session) || existing.session.hasPendingBackgroundNotices?.())
+    )
+      retired.set(existing.session, null);
     else if (existing && this.entries.get(sessionId) === existing) {
       this.release(existing, existing.session);
     }

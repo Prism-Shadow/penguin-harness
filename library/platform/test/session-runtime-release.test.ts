@@ -171,6 +171,50 @@ describe("a runtime dropped from the active table", () => {
     expect(disposed).toEqual(["working"]);
   });
 
+  it("hands over a report that comes while the runtime replacing it is loading", async () => {
+    const row = sessionRow(uniqueSessionId());
+    sessions.insert(row);
+    const report = userText("[background_task_done] the build is through", "harness");
+    let running = true;
+    let queue: AmspRecord[] = [];
+    let tell = (): void => {};
+    manager.adopt(
+      row,
+      fakeSession(row.sessionId, {
+        hasRunningBackgroundSubagents: () => running,
+        onBackgroundNotice: (listener) => (tell = listener),
+        hasPendingBackgroundNotices: () => queue.length > 0,
+        takeBackgroundNotices: () => queue.splice(0),
+      }),
+    );
+    const heard: AmspRecord[][] = [];
+    const loading = gate();
+    const proceed = gate();
+    loader = {
+      load: async (loaded) => {
+        loading.resolve();
+        await proceed.promise;
+        return fakeSession(loaded.sessionId, {
+          async *run(input) {
+            heard.push(input);
+          },
+        });
+      },
+    };
+    manager.invalidateProjectRuntimes(row.projectId);
+    const go = userText("go on");
+    const started = manager.startTask(row.sessionId, [go]);
+    await loading.promise;
+    queue = [report];
+    running = false;
+    tell();
+    proceed.resolve();
+    await started;
+    await waitFor(() => heard.length === 2);
+
+    expect(heard).toEqual([[go], [report]]);
+  });
+
   it("is disposed when a deletion overtakes the load that produced it", async () => {
     const row = sessionRow(uniqueSessionId());
     sessions.insert(row);
