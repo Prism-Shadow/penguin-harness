@@ -58,6 +58,8 @@ export function usePointedRow<T extends HTMLElement>() {
     const over = (event: PointerEvent) => {
       if (event.pointerType === "touch") return
       under = event.target as Element
+      // The list took the lit row away: it goes out where the pointer left it, and doesn't travel on.
+      if (lit && !lit.contains(under)) light(null)
       if (timer) return
       seen = null
       timer = window.setTimeout(look, REST)

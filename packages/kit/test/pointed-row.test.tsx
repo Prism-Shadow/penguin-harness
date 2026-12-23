@@ -79,21 +79,36 @@ describe.each(Object.entries(SCROLLERS))("%s", (_name, scroller) => {
       expect(lit()).toEqual([])
     })
 
-    it("stays lit while the list slides under a resting pointer, and no row on the way lights up", () => {
+    it("goes out as the list takes it away from a resting pointer, and no row on the way lights up", () => {
       let top = 0
       vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(() => ({ top }) as DOMRect)
       point(0, [10, 10])
       for (let frame = 0; frame < 60; frame++) {
         top -= 20
         pass(1 + (frame % 2), [10, 10])
+        expect(lit()).toEqual([])
         vi.advanceTimersByTime(16)
-        expect(lit()).toEqual([0])
+        expect(lit()).toEqual([])
       }
       // The list has come to rest: the row that is there now lights up.
       pass(2, [10, 10])
       vi.advanceTimersByTime(200)
       expect(lit()).toEqual([2])
       expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it("stays lit while the list slides and the row is still under the pointer", () => {
+      let top = 0
+      vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(() => ({ top }) as DOMRect)
+      point(0, [10, 10])
+      for (const part of [rows()[0], titles()[0], rows()[0]]) {
+        top -= 4
+        fire(part, "pointerover", [10, 10])
+        expect(lit()).toEqual([0])
+        vi.advanceTimersByTime(16)
+      }
+      vi.runAllTimers()
+      expect(lit()).toEqual([0])
     })
 
     it("does not take a row that still slides under the pointer for one that has come to rest", () => {
@@ -104,7 +119,7 @@ describe.each(Object.entries(SCROLLERS))("%s", (_name, scroller) => {
       for (let i = 0; i < 20; i++) {
         top -= 1
         vi.advanceTimersByTime(60)
-        expect(lit()).toEqual([0])
+        expect(lit()).toEqual([])
       }
       vi.advanceTimersByTime(200)
       expect(lit()).toEqual([1])
