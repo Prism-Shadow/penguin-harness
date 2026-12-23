@@ -56,6 +56,8 @@ describe("the composer's switches on a Task", () => {
   /** Every hook package the Session was asked to run, with the prompt it was given. */
   let asked: Array<[string, string]>;
   let steered: AmspRecord[][];
+  /** What the hooks wait for before they answer. */
+  let hookGate: Promise<void>;
 
   beforeAll(async () => {
     t = await createTestApp();
@@ -72,9 +74,11 @@ describe("the composer's switches on a Task", () => {
     runs = [];
     asked = [];
     steered = [];
+    hookGate = Promise.resolve();
     const session = fakeSession(SID, {
       runUserPromptHook: async (name: string, prompt: string) => {
         asked.push([name, prompt]);
+        await hookGate;
         if (name === "failing") throw new Error("the script exited with code 1");
         return name === "plan" || name === "style" ? { context: `${name} on: ${prompt}` } : null;
       },
@@ -133,6 +137,28 @@ describe("the composer's switches on a Task", () => {
     expect(runs[1]).toEqual(["next", "harness: plan on: next"]);
     await allow();
   });
+
+  it.each(["queueIfBusy", "interrupt"])(
+    "starts a message sent with %s when the run ends while its hook is still at work",
+    async (mode) => {
+      await post("task 1");
+      await waitFor(() => t.deps.manager.pendingApprovalCount(SID) === 1);
+
+      let answer = () => {};
+      hookGate = new Promise((resolve) => (answer = resolve));
+      const sent = post("next", { [mode]: true, promptHooks: ["plan"] });
+      await waitFor(() => asked.length === 1);
+      await allow();
+      await waitFor(() => t.deps.manager.statusOf(SID) === "idle");
+      answer();
+      expect((await sent).status).toBe(202);
+
+      await waitFor(() => runs.length === 2);
+      expect(runs[1]).toEqual(["next", "harness: plan on: next"]);
+      expect(t.deps.manager.pendingFollowUpCount(SID)).toBe(0);
+      await allow();
+    },
+  );
 
   it("gives a steered message no context", async () => {
     await post("task 1");
