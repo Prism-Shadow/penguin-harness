@@ -247,7 +247,7 @@ test("/agent entered before the Agents are there opens their list and is not sen
   await page.keyboard.press("Escape");
   await text.click();
   await page.keyboard.type("/agent");
-  await page.locator('[data-pane] [data-slot="prompt-input-submit"]').click();
+  await page.locator("[data-pane]").getByRole("button", { name: "发送", exact: true }).click();
   await expect(page.getByPlaceholder("搜索 Agent")).toBeFocused();
   await expect(text).toHaveValue("");
   expect(socket.calls.filter((c) => c.method === "POST" && /\/tasks$/.test(c.path))).toEqual([]);
@@ -411,7 +411,7 @@ test('in a low window the "/" list scrolls, and the text and Send stay in view',
   await page.keyboard.type("/");
   const list = page.locator('[data-pane] [data-slot="command-list"]');
   const row = page.locator('[data-pane] [data-slot="prompt-input-details"]');
-  const send = page.locator('[data-pane] [data-slot="prompt-input-submit"]');
+  const send = page.locator("[data-pane]").getByRole("button", { name: "发送", exact: true });
   await expect(list).toBeVisible();
   const whole = (await list.boundingBox()).height;
   for (let height = 720; height >= 344; height -= 8) {
