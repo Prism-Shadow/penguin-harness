@@ -652,7 +652,8 @@ test("Apps and Workspaces share the desktop and phone sidebar scroll area", asyn
     await notebook.click({ button: "right" });
     await page.getByRole("menuitem", { name: "Move to…" }).click();
     const menu = page.getByRole("menu", { name: "Move to…" });
-    await expect(menu.getByRole("menuitem")).toHaveCount(2);
+    // No group yet to move to: only the row that makes one.
+    await expect(menu.getByRole("menuitem")).toHaveText(["New group…"]);
     expect(await menu.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
     // Escape closes the inner menu, then the outer one.
     await page.keyboard.press("Escape");
