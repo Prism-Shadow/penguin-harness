@@ -6,8 +6,9 @@
  *
  *   - an `inline_data` user record with an `audio/*` MIME and base64 `data` is written as
  *     `upload-<8hex>.<ext>` (wav / mp3, else bin);
- *   - one already spelled as a `penguin-file:` reference (a retried or resumed input) names its
- *     file in the scratchpad and is not written again.
+ *   - one already spelled as a `penguin-file:` reference (a retried or resumed input, or one the
+ *     host had saved ahead of the run) names its file in the scratchpad and is not written again,
+ *     and gets no second line when a user text already carries it.
  *
  * `keepAudio` is whether the model hears audio itself. With it each record stays, as a
  * `penguin-file:<name>` reference (resolved back into bytes when the record is sent, see
@@ -49,6 +50,12 @@ async function writeUpload(dir: string, ext: string, bytes: Buffer): Promise<str
   }
 }
 
+/** Whether `msg` is a user text with `line` as one of its lines. */
+function userTextHasLine(msg: AmspRecord, line: string): boolean {
+  const p = msg.payload as { type?: string; role?: string; text?: string };
+  return p.type === "text" && p.role === "user" && (p.text ?? "").split("\n").includes(line);
+}
+
 export async function audioToScratchpadPaths(
   input: AmspRecord[],
   dir: string,
@@ -69,7 +76,8 @@ export async function audioToScratchpadPaths(
       }
       name = await writeUpload(dir, inputAudioExtension(mime_type), Buffer.from(data, "base64"));
     }
-    lines.push(attachedFileLine(modelVisiblePath(path.join(dir, name))));
+    const line = attachedFileLine(modelVisiblePath(path.join(dir, name)));
+    if (!input.some((m) => userTextHasLine(m, line))) lines.push(line);
     kept.push({ ...msg, payload: { ...msg.payload, data: imageFileReference(name) } });
   }
 

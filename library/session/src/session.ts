@@ -589,6 +589,12 @@ export interface RuntimeSession {
    */
   hasPendingInput?(): boolean;
   /**
+   * The input with its audio clips saved to the Session's scratchpad (core
+   * `Session.saveAudioInput`): named in the text and kept by reference, as the run records it.
+   * Optional: test fakes may omit it, in which case a clip is echoed as it was sent.
+   */
+  saveAudioInput?(input: AmspRecord[]): Promise<AmspRecord[]>;
+  /**
    * Whether the next Task opens a new Trace file (core `Session.contextOpenPending`): a
    * compaction left the next context's file to its first write, so that Task streams the new
    * `session_meta` behind its `task_begin`, and the input echo waits for it (see InputEcho).

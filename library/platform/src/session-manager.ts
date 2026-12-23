@@ -79,6 +79,7 @@ import {
   isHookContinue,
   isHookInput,
   isSessionMeta,
+  isUserAudioRecord,
   ModelSwitchRefusedError,
   normalizeSessionSource,
   parseInPlaceModelSwitch,
@@ -2326,7 +2327,7 @@ export class SessionManager {
         signal: ac.signal,
       });
       // The objective doubles as the title material (same role as a task's input text).
-      entry.running = this.drive(entry, gen, { userExcerpt: objective, echo: input });
+      entry.running = this.drive(entry, gen, { userExcerpt: objective, echo: () => input });
       return { sessionId: entry.sessionId };
     });
   }
@@ -2454,10 +2455,11 @@ export class SessionManager {
     this.publishState(entry, "running");
 
     const approve = this.entryApprove(entry);
-    const gen = entry.session.run(input, {
-      approve,
-      signal: ac.signal,
-    });
+    const opts = { approve, signal: ac.signal };
+    let echo = input;
+    const gen = input.some(isUserAudioRecord)
+      ? this.runWithSavedAudio(entry, input, opts, (saved) => (echo = saved))
+      : entry.session.run(input, opts);
     // This call's input user text is the whole title source: drive persists its first
     // words as the immediate fallback and hands it to the LLM as the generation material
     // (user input only — generation never waits for model output; a switch's context from
@@ -2467,7 +2469,33 @@ export class SessionManager {
       .filter((m) => m.payload.sender !== "harness")
       .map((m) => m.payload.text)
       .join("\n");
-    entry.running = this.drive(entry, gen, { userExcerpt, echo: input });
+    entry.running = this.drive(entry, gen, { userExcerpt, echo: () => echo });
+  }
+
+  /**
+   * A run whose input carries audio clips: they are saved to the scratchpad first, so that the
+   * echo and the held input are the message as the Trace will have it — a text that names the
+   * saved files, which is what the Web App draws — and carry no bytes. When they cannot be saved
+   * the run gets the input as it came, and reports the failure itself.
+   */
+  private async *runWithSavedAudio(
+    entry: RuntimeEntry,
+    input: AmspRecord[],
+    opts: { approve: ApproveFn; signal: AbortSignal },
+    saved: (input: AmspRecord[]) => void,
+  ): AsyncGenerator<AmspRecord> {
+    let recorded = input;
+    try {
+      recorded = (await entry.session.saveAudioInput?.(input)) ?? input;
+    } catch (err) {
+      this.log(`[audio] ${entry.sessionId} not saved ahead of its run: ${String(err)}`);
+    }
+    if (recorded !== input) {
+      const own = new Set(input);
+      entry.pendingInputs = [...entry.pendingInputs.filter((m) => !own.has(m)), ...recorded];
+      saved(recorded);
+    }
+    yield* entry.session.run(recorded, opts);
   }
 
   /**
@@ -3938,7 +3966,7 @@ export class SessionManager {
   private async drive(
     entry: RuntimeEntry,
     gen: AsyncGenerator<AmspRecord>,
-    titleSource?: { userExcerpt: string; echo?: readonly AmspRecord[] },
+    titleSource?: { userExcerpt: string; echo?: () => readonly AmspRecord[] },
   ): Promise<void> {
     // The run's log opens before anything of it is published: the input echo included, which
     // is the run's as much as what the generator yields. Every caller flips the status in the
@@ -4008,7 +4036,7 @@ export class SessionManager {
     // logs the echo in the run's records in the same tick. Read before the run's first step:
     // the generator has not started, so this is the state the run opens on.
     const echo = new InputEcho(
-      titleSource?.echo ?? [],
+      titleSource?.echo ?? (() => []),
       (m) => {
         const published = this.deps.channels.get(entry.sessionId).publish(m);
         this.liveTail.observe(entry.sessionId, m, published);

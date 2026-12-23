@@ -1477,6 +1477,17 @@ export class Session {
   }
 
   /**
+   * Saves the audio clips of `input` to this Session's scratchpad and returns the input as a run
+   * records it: each clip named by an `[attached file: …]` line and kept by reference. `run` does
+   * the same by itself; a host that shows the input while the run starts calls this first and
+   * hands the result to `run`, which then saves nothing twice. Rejects when the scratchpad cannot
+   * be written to.
+   */
+  saveAudioInput(input: AmspRecord[]): Promise<AmspRecord[]> {
+    return audioToScratchpadPaths(input, this.imagesDir, true);
+  }
+
+  /**
    * Whether the next Task opens a new Trace file: a compaction (in this process, or the one a
    * resumed Trace ended on) left the next context's file to its first write. That Task's stream
    * then carries the new file's `session_meta` right behind its `task_begin` and ahead of its
