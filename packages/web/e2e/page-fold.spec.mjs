@@ -11,6 +11,8 @@
  * - And in a conversation the message box keeps to the messages' edge in every frame.
  * - And where a grid takes another number of columns its cards keep to their cells, none across
  *   another, and in a grid of a few cards no place ever shows two names.
+ * - And its title goes with the card's edge and ends before what stands beside it on its line, in a
+ *   browser window too, whether the find bar is shut, on a line of its own or beside the title.
  * - And its title bar shows the run's figures by the room it has: as soon beside the folded sidebar
  *   as beside the open one.
  */
@@ -376,6 +378,74 @@ test("the message box keeps to the messages' edge in every frame", async ({ page
       const apart = await page.evaluate(() => window.__page.apart());
       expect(apart.length, "frames").toBeGreaterThan(20);
       expect(Math.max(...apart) - Math.min(...apart), `${way} at ${width}`).toBeLessThan(1);
+    }
+  }
+});
+
+test("a conversation's title goes with the card's edge in a browser window, the find bar shut or open", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  const pages = await shellPages(page, "still_title", "password123");
+  const talk = pages.find(({ name }) => name === "conversation");
+  const title = "Letters to the lighthouse keeper about the lamp that was replaced last winter";
+  const renamed = await page.request.patch(
+    `${process.env.BASE_URL}${talk.path.replace("/chat/", "/api/sessions/")}`,
+    { data: { title } },
+  );
+  expect(renamed.ok()).toBe(true);
+  await openShellPage(page, talk);
+  /** Presses the sidebar's button and reads, in every frame drawn, where the title stands. */
+  const turn = () =>
+    page.evaluate(async () => {
+      const row = [...document.querySelectorAll("[data-session-toolbar]")].find((el) =>
+        el.checkVisibility({ visibilityProperty: true }),
+      );
+      const box = (el) => el.getBoundingClientRect();
+      const edge = document.querySelector(".shell-card");
+      const [from, over] = [[], []];
+      const drawn = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+      const read = () => {
+        const at = box(row.querySelector("h1"));
+        const beside = [
+          ...row.querySelectorAll('[data-slot="chat-header-actions"] button, [role="search"]'),
+        ]
+          .filter((el) => el.checkVisibility({ visibilityProperty: true }))
+          .map(box)
+          .filter(({ width, top, bottom }) => width > 0 && top < at.bottom && bottom > at.top);
+        from.push(at.left - box(edge).left);
+        over.push(at.right - Math.min(...beside.map(({ left }) => left)));
+      };
+      read();
+      document.querySelector('[data-slot="window-nav"] button').click();
+      const until = performance.now() + 1200;
+      while (performance.now() < until) {
+        await drawn();
+        read();
+      }
+      return {
+        frames: from.length,
+        off: Math.max(...from) - Math.min(...from),
+        over: Math.max(...over),
+      };
+    });
+  for (const find of ["shut", "open"]) {
+    if (find === "open") {
+      await page.getByPlaceholder(/输入消息|Message/).focus();
+      await page.keyboard.press("ControlOrMeta+f");
+      await expect(page.getByRole("search")).toBeVisible();
+    }
+    for (const width of [820, 1000, 1300]) {
+      await page.setViewportSize({ width, height: 860 });
+      await foldSidebar(page, false);
+      await page.waitForTimeout(400);
+      for (const way of ["folding", "unfolding"]) {
+        const { frames, off, over } = await turn();
+        const where = `${way} at ${width}, find bar ${find}`;
+        expect(frames, where).toBeGreaterThan(10);
+        expect.soft(off, `${where}: off the card's edge`).toBeLessThanOrEqual(STILL);
+        expect.soft(over, `${where}: over what is beside it`).toBeLessThanOrEqual(STILL);
+      }
     }
   }
 });

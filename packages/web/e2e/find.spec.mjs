@@ -14,6 +14,11 @@
  * - With earlier turns not loaded, "load and keep searching" backfills them and lands on the
  *   nearest hit above the one the reader was on, not on the first hit of the conversation.
  *
+ * - The bar stands in the conversation's header, off its title and buttons: beside them, or on a
+ *   line under them in a narrow window. Neither the buttons nor the text being read move for it.
+ * - A run that waits for approval says so beside the open bar at every width, the empty field shows
+ *   its whole hint, and under a finger the bar's buttons are 40px.
+ *
  * The replies come from mock-llm.mjs: the "find marker test" branch writes `findmarker` four
  * times across two paragraphs (a token nothing else in the app writes, so counts are exact), and
  * any other first message takes the default path, a work group with one exec_command step.
@@ -23,6 +28,8 @@
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
+import { setAccountPrefs } from "./account-prefs.mjs";
+import { writtenOut } from "./shell-pages.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -54,10 +61,10 @@ async function setup(page, userId = U) {
     },
   });
   expect(put.ok(), "put models").toBeTruthy();
-  return async () => {
+  return async (approvalMode = "allow-all") => {
     const sess = await (
       await page.request.post(`${BASE}/api/projects/${projectId}/agents/default_agent/sessions`, {
-        data: { provider: "custom", modelId: "claude-4-8", approvalMode: "allow-all" },
+        data: { provider: "custom", modelId: "claude-4-8", approvalMode },
       })
     ).json();
     return sess.session.sessionId;
@@ -286,14 +293,16 @@ test("load and keep searching backfills earlier turns and lands on the nearest h
   await page.keyboard.press("ControlOrMeta+f");
   await input.fill("zebracorn");
   await expect(bar.getByText("1/1", { exact: true })).toBeVisible();
-  await expect(page.getByText("更早的内容尚未加载")).toBeVisible();
+  // It stands beside the field, not in it.
+  const more = page.getByRole("button", { name: "加载并继续搜索" });
+  await expect(more).toBeVisible();
 
   // The backfill brings turns 1 and 2. The reader was on turn 3's hit, so the search goes on to
   // the nearest one above it (turn 2), not to the top of the conversation.
-  await page.getByRole("button", { name: "加载并继续搜索" }).click();
+  await more.click();
   await expect(bar.getByText("2/3", { exact: true })).toBeVisible();
   await expect(page.getByText("zebracorn two")).toBeInViewport();
-  await expect(page.getByText("更早的内容尚未加载")).toHaveCount(0);
+  await expect(more).toHaveCount(0);
 });
 
 test("the sidebar shortcut works while composing and leaves rich-text formatting to its editor", async ({
@@ -323,3 +332,172 @@ test("the sidebar shortcut works while composing and leaves rich-text formatting
   await page.keyboard.type("Bold");
   await expect(editor.locator("b,strong")).toHaveText("Bold");
 });
+
+test("the bar stands in the header at every width, and nothing moves for it", async ({ page }) => {
+  const newSession = await setup(page, "findplace");
+  await page.goto(`${BASE}/chat/${await newSession()}`);
+  const ta = page.getByPlaceholder(/输入消息/);
+  await ta.waitFor();
+  const send = sender(page, ta);
+  for (let n = 1; n <= 6; n++) await send(`place question ${n}`);
+  const bar = page.getByRole("search");
+  const DOCK = '[data-testid="dock"][data-position="bottom"][data-open="true"]';
+  /**
+   * Where the header's controls and the rows on screen are, and what the bar lies over, once a
+   * frame has been drawn: the page puts the text back in its place just before that.
+   */
+  const read = () =>
+    page.evaluate(async () => {
+      await new Promise((drawn) => requestAnimationFrame(() => setTimeout(drawn)));
+      const header = document.querySelector("[data-session-toolbar]");
+      const region = document.querySelector('[data-find-region="conversation"]');
+      const edge = region.getBoundingClientRect();
+      const box = (el) => el.getBoundingClientRect();
+      const buttons = [...header.querySelectorAll('[data-slot="chat-header-actions"] button')];
+      const rows = [...region.querySelectorAll("[data-stream-block]")];
+      const find = document.querySelector('[role="search"]');
+      const over = (el) => {
+        const [a, b] = [box(find), box(el)];
+        return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      };
+      return {
+        buttons: buttons.map((el) => Math.round(box(el).top)),
+        rows: rows.map((el) => box(el).bottom).filter((y) => y > edge.top + 100 && y < edge.bottom),
+        covered: find ? [header.querySelector("h1"), ...buttons].filter(over).length : 0,
+        line: Math.round(box(header).height),
+        end: Math.round(edge.bottom),
+      };
+    });
+  /** The widest a row has moved, among those on screen in both readings (matched from the last). */
+  const moved = (a, b) => {
+    const [x, y] = [[...a.rows].reverse(), [...b.rows].reverse()];
+    return Math.max(0, ...x.slice(0, y.length).map((row, i) => Math.abs(row - y[i])));
+  };
+  await writtenOut(page);
+  // With the bottom panel open too: its height is a share of the page, so it hears of the line.
+  for (const at of [
+    "1280",
+    "1000",
+    "820",
+    "560",
+    "390",
+    "1000 with the panel",
+    "390 with the panel",
+  ]) {
+    const width = parseInt(at, 10);
+    const panel = at.endsWith("panel");
+    if (panel && (await page.locator(DOCK).count()) === 0) {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.getByTestId("dock-toggle-bottom").first().click();
+      await expect(page.locator(DOCK)).toBeVisible();
+    }
+    await page.setViewportSize({ width, height: 800 });
+    for (const place of ["end", "middle", "top"]) {
+      await page.locator('[data-find-region="conversation"]').evaluate((el, to) => {
+        el.scrollTop = { end: el.scrollHeight, middle: el.scrollHeight / 2, top: 0 }[to];
+      }, place);
+      await page.waitForTimeout(500);
+      const before = await read();
+      await ta.focus();
+      await page.keyboard.press("ControlOrMeta+f");
+      await expect(bar).toBeVisible();
+      const open = await read();
+      expect.soft(open.covered, `${at} ${place}: covered`).toBe(0);
+      expect.soft(open.buttons, `${at} ${place}: buttons`).toEqual(before.buttons);
+      expect.soft(moved(before, open), `${at} ${place}: opened`).toBeLessThanOrEqual(1);
+      expect.soft(open.end, `${at} ${place}: the transcript's end`).toBe(before.end);
+      if (width <= 820) expect.soft(open.line, `${at}: a second line`).toBeGreaterThan(before.line);
+      await page.keyboard.press("Escape");
+      await expect(bar).toHaveCount(0);
+      const closed = await read();
+      expect.soft(moved(before, closed), `${at} ${place}: closed`).toBeLessThanOrEqual(1);
+      expect.soft(closed.line, `${at} ${place}: the header's height`).toBe(before.line);
+    }
+  }
+});
+
+test("an open bar goes back into the header after a visit to another page", async ({ page }) => {
+  const newSession = await setup(page, "findreturn");
+  await page.goto(`${BASE}/chat/${await newSession()}`);
+  const ta = page.getByPlaceholder(/输入消息/);
+  await ta.waitFor();
+  // With no message there is nothing to search, and the key is the browser's own.
+  await sender(page, ta)("list the workspace");
+  const bar = page.getByRole("search");
+  const inHeader = page.locator('[data-session-toolbar] [role="search"]');
+  await page.keyboard.press("ControlOrMeta+f");
+  await expect(inHeader).toBeVisible();
+  // Off the conversation the bar floats, wide enough to lie over the header's middle on the way back.
+  await page.setViewportSize({ width: 1000, height: 800 });
+  await page.locator('[data-slot="sidebar"] a[href^="/agents"]').first().click();
+  await expect(bar).toBeVisible();
+  await expect(inHeader).toHaveCount(0);
+  await page.goBack();
+  await expect(inHeader).toBeVisible();
+});
+
+/** What is wrong with the open bar and the header around it at this width, in words. */
+const crowded = () => {
+  const header = document.querySelector("[data-session-toolbar]");
+  const bar = header.querySelector('[role="search"]');
+  const input = bar.querySelector("input");
+  const box = (el) => el.getBoundingClientRect();
+  const over = (a, b) =>
+    a.left < b.right - 0.5 &&
+    b.left < a.right - 0.5 &&
+    a.top < b.bottom - 0.5 &&
+    b.top < a.bottom - 0.5;
+  const said = [];
+  const state = header.querySelector(".ui-run");
+  const mark = state?.querySelector("[data-slot=mark]");
+  if (!mark || !mark.checkVisibility() || box(mark).width < 8) said.push("no run state");
+  else if (over(box(state), box(bar))) said.push("the bar lies over the run state");
+  else if (box(state).right > box(header).right) said.push("the run state is outside the header");
+  const style = getComputedStyle(input);
+  const pen = document.createElement("canvas").getContext("2d");
+  pen.font = style.font;
+  const room = input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  const cut = pen.measureText(input.placeholder).width - room;
+  if (cut > 0.5) said.push(`the hint is cut by ${Math.ceil(cut)}px`);
+  if (matchMedia("(pointer: coarse)").matches)
+    for (const button of bar.querySelectorAll("button"))
+      if (Math.min(box(button).width, box(button).height) < 39.5)
+        said.push(`"${button.ariaLabel}" is ${box(button).width}px`);
+  if (box(bar).right > box(header).right) said.push("the bar is outside the header");
+  return said.length === 0 ? null : `${innerWidth}px: ${said.join(", ")}`;
+};
+
+for (const lang of ["zh", "en"]) {
+  for (const fontSize of ["m", "xl"]) {
+    test(`beside the open bar the run state and the whole hint show at every width (${lang}, ${fontSize})`, async ({
+      page,
+    }) => {
+      test.setTimeout(300_000);
+      const newSession = await setup(page, `findstate${lang}${fontSize}`);
+      await setAccountPrefs(page.request, { lang, fontSize });
+      await page.goto(`${BASE}/chat/${await newSession("always-ask")}`);
+      const composer = page.locator('[data-slot="composer"] textarea, textarea').first();
+      await composer.fill("Help me set up @theme");
+      await page.keyboard.press("Enter");
+      await expect(page.locator('.ui-run[data-state="waiting"]')).toBeVisible();
+      await page.keyboard.press("ControlOrMeta+f");
+      await expect(page.locator('[data-session-toolbar] [role="search"]')).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      const sweep = async (from) => {
+        const wrong = [];
+        for (let width = 360; width <= from; width += 32) {
+          await page.setViewportSize({ width, height: 800 });
+          await page.waitForTimeout(150);
+          const said = await page.evaluate(crowded);
+          if (said !== null) wrong.push(said);
+        }
+        return wrong;
+      };
+      expect(await sweep(1512)).toEqual([]);
+      const touch = await page.context().newCDPSession(page);
+      await touch.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+      expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+      expect(await sweep(840)).toEqual([]);
+    });
+  }
+}

@@ -33,6 +33,8 @@ const PAGE = '[data-slot="page-bar-content"], [data-shell-notices]';
 const OWN =
   '[data-top-row] > :first-child, [data-fullscreen] [data-slot="dock-header"], [data-slot="floating-ball-wrapper"]';
 const TITLES = "[data-fold-title]";
+/** A page's top row. It rests where the stylesheet says, and its rule goes a way of its own (fold-parts.ts). */
+const ROW = "[data-top-row]";
 const TRANSCRIPT = '[data-slot="message-scroller-content"]';
 const TRANSCRIPT_SCROLLER = '[data-slot="message-scroller-viewport"]';
 /** A conversation, beside its right dock. */
@@ -141,14 +143,17 @@ export function snapshot(shell: HTMLElement): Snapshot {
   return places;
 }
 
-/** Where a title's room ends: at the first of what stands after it. */
+/** Where a title's room ends: at the first of what stands after it on its line. The find bar's place
+ * comes first there; it is empty while the bar is closed, and can be a line of its own. */
 function roomEnd(title: HTMLElement): number {
-  const after = [...(title.nextElementSibling?.children ?? [])]
-    .map((el) => el.getBoundingClientRect())
-    .filter(({ width }) => width > 0);
-  return after.length > 0
-    ? Math.min(...after.map(({ left }) => left))
-    : title.getBoundingClientRect().right;
+  const { top, bottom, right } = title.getBoundingClientRect();
+  const after: number[] = [];
+  for (let next = title.nextElementSibling; next !== null; next = next.nextElementSibling)
+    for (const el of next.children) {
+      const at = el.getBoundingClientRect();
+      if (at.width > 0 && at.top < bottom && at.bottom > top) after.push(at.left);
+    }
+  return after.length > 0 ? Math.min(...after) : right;
 }
 
 /** Whether a box can be laid out on every frame. */
@@ -308,7 +313,7 @@ function compare(
       }
       if (ends !== null) bring(away, last, ends.last.x - x, ends.last.y - y, false);
     }
-    if (cuts || stays) {
+    if ((cuts || stays) && !el.matches(ROW)) {
       const back = stays ? now.x - was.x : startNow - startWas;
       const style = getComputedStyle(el);
       const seen = Math.abs(back) >= STILL && painted(style);
@@ -490,7 +495,7 @@ export function carry(before: Snapshot, edge: Edge): Carried {
   const keepTitles = () => {
     const titles = [...before.titles]
       .map(([el, end]) => ({ el, lost: end - roomEnd(el) }))
-      .filter(({ el, lost }) => el.isConnected && Math.abs(lost) >= STILL)
+      .filter(({ el, lost }) => el.checkVisibility() && Math.abs(lost) >= STILL)
       .map((title) => ({ ...title, own: getComputedStyle(title.el).marginInlineEnd }));
     for (const { el, lost, own } of titles)
       go(el, (fold) => ({ marginInlineEnd: `calc(${own} - ${aside(lost, fold)}px)` }));
