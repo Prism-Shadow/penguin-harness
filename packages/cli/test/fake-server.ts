@@ -588,6 +588,11 @@ export class FakeServer {
     }
   }
 
+  /** Its streams end, and it goes on answering. */
+  dropStreams(): void {
+    this.closeStreams();
+  }
+
   /** The server is gone, as after a crash: its streams end, and no request reaches it any more. */
   vanish(): void {
     this.gone = true;

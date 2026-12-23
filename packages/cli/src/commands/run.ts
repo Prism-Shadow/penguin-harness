@@ -73,7 +73,7 @@ import {
 } from "../server-session.js";
 import { SessionStream, watchTask } from "../server-task.js";
 import type { TaskEnd } from "../task-outcome.js";
-import { printsJson, type JsonProgress } from "../json-failure.js";
+import { printsJson, sendMessage, type JsonProgress } from "../json-failure.js";
 import { hasTerminal, leaveBehind, modeAsks, UnaskedApproval } from "../unasked-approval.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
@@ -243,9 +243,12 @@ export function registerRunCommand(run: Command, t: Messages): void {
         ...(goalBudget !== null ? { goal: { budget: goalBudget } } : {}),
       };
 
+      const post = () =>
+        sendMessage(progress, () =>
+          client.request("POST", `/api/sessions/${session.sessionId}/tasks`, taskBody),
+        );
       const postAndLeave = async () => {
-        progress.sent = true;
-        await client.request("POST", `/api/sessions/${session.sessionId}/tasks`, taskBody);
+        await post();
         return leaveBehind(client, session.sessionId, t, { waited: false });
       };
       if (opts.background === true) {
@@ -329,8 +332,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
       const unasked = new UnaskedApproval(client, session.sessionId, t);
       try {
         await stream.waitReady();
-        progress.sent = true;
-        await client.request("POST", `/api/sessions/${session.sessionId}/tasks`, taskBody);
+        await post();
         // The soft-yield clock starts once the task is actually posted: the budget bounds
         // the wait for THIS turn, never the connection setup.
         const result = await watchTask(stream, {
