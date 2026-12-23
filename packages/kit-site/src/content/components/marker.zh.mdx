@@ -85,7 +85,9 @@ Marker
 
 给 `MarkerContent` 加上 `shimmer` 工具类，得到流式文字的动画效果。这个类随组件库的样式一起提供，无需另外安装。
 
-用在自己的元素上时，把文字放进 `ShimmerText`：`<p className="shimmer"><ShimmerText>Thinking…</ShimmerText></p>`。微光由两个相对移动的图层组成，运行时不用重绘；没有 `ShimmerText`，这个类只显示普通文字。微光沿用文字的颜色：在深色背景上，次要文字会变亮，其他颜色的文字会略微变暗。这个元素要是块级元素或弹性布局的子项。
+用在自己的元素上时，把文字放进 `ShimmerText`：`<p className="shimmer"><ShimmerText>Thinking…</ShimmerText></p>`。微光由两个相对移动的图层组成，运行时不用重绘；没有 `ShimmerText`，这个类只显示普通文字。这个元素要是块级元素或弹性布局的子项。
+
+微光沿用文字的颜色：在深色背景上，次要文字会变亮，其他颜色的文字会略微变暗。
 
 <ComponentPreview
   name="marker-shimmer"
