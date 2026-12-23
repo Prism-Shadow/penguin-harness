@@ -264,14 +264,19 @@ it("a parent that is in a Task by then has the report in its next request", asyn
   expect(begun, "LAUNCH, BUSY and the last one: the report started none").toHaveLength(3);
 });
 
-it("the Task a report starts goes out with the settings saved meanwhile", async () => {
-  const work = WORK["a subagent completes"];
-  await launch(work);
-  await saveModels("second-key");
-  work.end();
-  await expectReportedOnce(work);
-  const reported = model.requests.find((r) =>
-    JSON.stringify(r.messages.at(-1)).includes("background_task_done"),
-  );
-  expect(JSON.stringify(reported!.headers)).toContain("second-key");
-});
+it.each([
+  ["a subagent completes", WORK["a subagent completes"]],
+  ["a command finishes", WORK["a command finishes"]],
+])(
+  "%s: the Task its report starts goes out with the settings saved meanwhile",
+  async (_n, work) => {
+    await launch(work);
+    await saveModels("second-key");
+    await work.end();
+    await expectReportedOnce(work);
+    const reported = model.requests.find((r) =>
+      JSON.stringify(r.messages.at(-1)).includes("background_task_done"),
+    );
+    expect(JSON.stringify(reported!.headers)).toContain("second-key");
+  },
+);
