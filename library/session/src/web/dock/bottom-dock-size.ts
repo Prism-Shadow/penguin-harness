@@ -86,6 +86,8 @@ export function bottomDockHeightCss(
 export interface FootSpace {
   /** What the conversation row and the dock share. */
   room: number;
+  /** The foot's own room, while the dock stands still beside it whatever the foot asks for. */
+  own?: number;
   /** The foot without its text: notices, queued messages, the buttons, the row under the box. */
   around: number;
   /** The text with every line in view, up to its own greatest height. */
@@ -103,15 +105,15 @@ export interface FootSpace {
  * minimum held back, down to the dock's row of tabs (its minimum, for a finger). Past that the foot
  * scrolls. In a very short column it keeps half of it, even when that means a shorter dock.
  */
-export function footLimits({ room, around, text, line, touch }: FootSpace): {
+export function footLimits({ room, own, around, text, line, touch }: FootSpace): {
   text: number | null;
   foot: number | null;
 } {
   const half = Math.min(text, room / 2);
-  const share = Math.max(room - DOCK_MIN_HEIGHT_PX, half);
+  const share = own ?? Math.max(room - DOCK_MIN_HEIGHT_PX, half);
   if (around + text <= share) return { text: null, foot: null };
   const least = touch ? DOCK_MIN_HEIGHT_PX : DOCK_BAR_HEIGHT_PX;
   const shown = Math.max(Math.floor(share - around), Math.ceil(Math.min(line, text)));
-  const most = Math.floor(Math.max(room - least, half));
+  const most = Math.floor(own ?? Math.max(room - least, half));
   return { text: shown < text ? shown : null, foot: around + shown > most ? most : null };
 }

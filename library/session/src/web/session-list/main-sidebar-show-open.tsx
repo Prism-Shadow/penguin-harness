@@ -32,6 +32,7 @@ export function useMainSidebarShowOpen(scope: ReturnType<typeof useMainSidebarOp
     toggleGroup,
     setBroughtIn,
     clickedRowRef,
+    heldRef,
   } = scope;
   /** The conversation whose row is still to be shown: it may not be loaded or drawn yet. */
   const wanted = useRef<{ id: string; unfold: boolean; since: number } | null>(null);
@@ -91,7 +92,7 @@ export function useMainSidebarShowOpen(scope: ReturnType<typeof useMainSidebarOp
     bringIntoView(
       () => rootRef.current?.querySelector<HTMLElement>(row) ?? null,
       () => open.current !== want.id || movedAt.current > want.since - STILL_MOVING_MS,
-      first,
+      { arriving: first, keep: () => heldRef.current?.hold() },
     );
   });
   return scope;
