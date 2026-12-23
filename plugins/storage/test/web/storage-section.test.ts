@@ -11,6 +11,8 @@
  *   that Project's folder.
  * - Each cleanup is a row that opens its own page; the archived chats, which have their own row at
  *   the top of the category, are not listed again.
+ * - Before a first measurement has ended the page has every card and row it will have, with bars
+ *   for what is not known: no name in an order that would change, no size, no "0 B".
  * - Coming back to the page shows the usage at once, with what was opened on it still open.
  */
 // The face's host first: the page calls the app's `apiFetch` and toasts through it.
@@ -124,7 +126,7 @@ afterEach(async () => {
 });
 
 describe("the Storage page", () => {
-  it("labels the first measurement and only shows totals after a completed result", async () => {
+  it("labels the first measurement and only shows numbers after a completed result", async () => {
     const initial = Promise.withResolvers<StorageUsage>();
     fetch = stubFetch(async () => json(await initial.promise));
     const { container } = await mount(page());
@@ -134,13 +136,61 @@ describe("the Storage page", () => {
     initial.resolve({ ...MEMBER, measuredAt: null, measuring: true, bytes: 0, categories: ZERO });
     await waitFor(() => headings(container).includes(S.storage.cleanup));
     expect(status()).toBe(S.storage.firstMeasurement);
-    expect(headings(container)).not.toContain(S.storage.byProject);
+    expect(text(container)).not.toContain("0 B");
+    expect(text(container)).not.toContain("docs");
     await unmountAll();
     kept = new Map();
     const zero = await open({ ...MEMBER, measuring: true, bytes: 0, categories: ZERO });
     expect(text(zero.container)).toContain(S.storage.used("0 B"));
     expect(headings(zero.container)).toContain(S.storage.byProject);
     expect(text(zero.container)).not.toContain(S.storage.firstMeasurement);
+  });
+
+  it("has every heading and every Project's row before the sizes, and puts them in place", async () => {
+    const sizes = Promise.withResolvers<StorageUsage>();
+    const unmeasured = {
+      ...ADMIN,
+      measuredAt: null,
+      measuring: true,
+      server: { ...ADMIN.server!, entries: [] },
+    };
+    fetch = stubFetch((request) => {
+      if (request.path === "/api/me") return json({ sessionVia: "password" });
+      return request.query.has("wait")
+        ? sizes.promise.then((usage) => json(usage))
+        : json(unmeasured);
+    });
+    const { container } = await mount(page());
+    await waitFor(() => headings(container).includes(S.storage.cleanup));
+    const before = headings(container);
+    const cleanup = [...container.querySelectorAll(SECTION_HEADING)].at(-1);
+    expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
+    // Two Projects and the row of the others, which is known by its count alone.
+    expect(text(container)).toContain(S.storage.otherProjects(2));
+    sizes.resolve(ADMIN);
+    await waitFor(() => text(container).includes("docs"));
+    expect(headings(container)).toEqual(before);
+    expect([...container.querySelectorAll(SECTION_HEADING)].at(-1)).toBe(cleanup);
+    expect(container.querySelector('[aria-busy="true"]')).toBeNull();
+    expect(container.querySelector('[data-slot="skeleton"]')).toBeNull();
+  });
+
+  it("says why there is no number in the place of the numbers, and measures again on Refresh", async () => {
+    let refreshed = false;
+    fetch = stubFetch((request) => {
+      if (request.path === "/api/me") return json({ sessionVia: "password" });
+      if (request.path === "/api/me/storage/refresh") refreshed = true;
+      return json(refreshed ? MEMBER : { ...MEMBER, measuredAt: null, error: "disk gone" });
+    });
+    const { container } = await mount(page());
+    await waitFor(() => container.querySelector('[role="alert"]') !== null);
+    expect(container.querySelector('[role="alert"]')!.textContent).toBe(
+      S.storage.measureFailed("disk gone"),
+    );
+    expect(headings(container)).toContain(S.storage.cleanup);
+    await click(button(S.storage.refresh));
+    await waitFor(() => text(container).includes("docs"));
+    expect(container.querySelector('[role="alert"]')).toBeNull();
   });
 
   it("lets a failed first read retry in the panel", async () => {

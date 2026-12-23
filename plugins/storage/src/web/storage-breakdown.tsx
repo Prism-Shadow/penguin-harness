@@ -16,6 +16,10 @@
  *   the desktop shell's own window a button that shows the folder in the file manager. An admin
  *   also gets a row that opens onto the data root's top-level entries that are not Projects,
  *   largest first.
+ *
+ * Until a first measurement has ended the server knows the Projects and not their sizes. Each row
+ * then stands in its place with quiet bars for its name, its bar and its size: the order comes with
+ * the sizes, so a name shown sooner would jump.
  */
 import type { ReactNode } from "react";
 import {
@@ -29,6 +33,7 @@ import {
   Item,
   ItemActions,
   ItemContent,
+  Skeleton,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -58,6 +63,8 @@ const SIZE = "text-end tabular-nums";
  */
 const NAME = "ms-px flex min-w-0 items-center gap-2";
 const GUTTER = "size-4 shrink-0";
+/** A Project's name is as tall as the button of one that opens, so every Project's row is one height. */
+const PROJECT = "min-h-8";
 /** A row one level in: the gutter and the name move one step. */
 const CHILD = "ps-4";
 
@@ -70,6 +77,23 @@ function RowName({ children, className }: { children: string; className?: string
     </span>
   );
 }
+
+/** A row whose size is on its way: bars where the name, the bar and the size will be. */
+function RowSkeleton() {
+  return (
+    <div aria-hidden className={ROW}>
+      <span className={`${NAME} ${PROJECT}`}>
+        <span className={GUTTER} />
+        <Skeleton className="h-4 w-28 max-w-full" />
+      </span>
+      <Skeleton className={`h-1.5 rounded-full ${BAR}`} />
+      <SizeSkeleton />
+    </div>
+  );
+}
+
+/** Where a size will be, at the end of its cell. */
+const SizeSkeleton = () => <Skeleton aria-hidden className="ms-auto h-4 w-12" />;
 
 /**
  * The name of a row that opens: the kit's Collapsible trigger as a ghost Button in the row's own
@@ -113,6 +137,7 @@ export function ProjectBreakdown({
     else next.delete(projectId);
     setOpen(next);
   };
+  const measured = usage.measuredAt !== null;
   const projects = [...usage.projects].sort(bySize);
   const others = usage.server?.otherProjects;
   const scale = Math.max(0, ...projects.map((p) => p.bytes));
@@ -125,6 +150,7 @@ export function ProjectBreakdown({
             <p className="py-2 text-sm text-muted-foreground">{S.storage.noProjects}</p>
           )}
           {projects.map((project) => {
+            if (!measured) return <RowSkeleton key={project.projectId} />;
             const bar = (
               <UsageBar
                 items={categorySegments(project.categories)}
@@ -138,7 +164,7 @@ export function ProjectBreakdown({
             if (project.agents.length === 0) {
               return (
                 <div key={project.projectId} className={ROW}>
-                  <RowName>{project.name}</RowName>
+                  <RowName className={PROJECT}>{project.name}</RowName>
                   {bar}
                   {size}
                 </div>
@@ -178,7 +204,11 @@ export function ProjectBreakdown({
           {others !== undefined && others.count > 0 && (
             <div className={ROW}>
               <RowName className="@md:col-span-2">{S.storage.otherProjects(others.count)}</RowName>
-              <span className={SIZE}>{formatSize(others.bytes)}</span>
+              {measured ? (
+                <span className={SIZE}>{formatSize(others.bytes)}</span>
+              ) : (
+                <SizeSkeleton />
+              )}
             </div>
           )}
         </div>
@@ -199,6 +229,7 @@ export function FolderBreakdown({
   canReveal: boolean;
   onReveal: (body: StorageRevealRequest) => void;
 }) {
+  const measured = usage.measuredAt !== null;
   const server = usage.server;
   const folders: { key: string; path: string; bytes: number; reveal: StorageRevealRequest }[] =
     server !== undefined
@@ -209,6 +240,8 @@ export function FolderBreakdown({
           bytes: project.bytes,
           reveal: { projectId: project.projectId },
         }));
+  // One folder has its place already; several take theirs by size.
+  const ordered = measured || folders.length === 1;
   return (
     <InsetGroup>
       <InsetGroupLabel>{S.storage.byFolder}</InsetGroupLabel>
@@ -216,13 +249,21 @@ export function FolderBreakdown({
         {folders.map((folder) => (
           <Item key={folder.key} size="xs">
             <ItemContent className="min-w-0">
-              <Truncate position="middle" className="min-w-0 font-mono text-sm">
-                {folder.path}
-              </Truncate>
+              {ordered ? (
+                <Truncate position="middle" className="min-w-0 font-mono text-sm">
+                  {folder.path}
+                </Truncate>
+              ) : (
+                <div aria-hidden className="flex h-[1lh] items-center font-mono text-sm">
+                  <Skeleton className="h-4 w-56 max-w-full" />
+                </div>
+              )}
             </ItemContent>
-            <ItemActions>
+            <ItemActions className={ordered ? undefined : "invisible"}>
               <CopyButton value={folder.path} aria-label={S.storage.copyPath} />
-              <span className="w-18 text-end text-sm tabular-nums">{formatSize(folder.bytes)}</span>
+              <span className="flex w-18 justify-end text-sm tabular-nums">
+                {measured ? formatSize(folder.bytes) : <SizeSkeleton />}
+              </span>
               {canReveal && (
                 <Tooltip>
                   <TooltipTrigger
@@ -243,9 +284,16 @@ export function FolderBreakdown({
             </ItemActions>
           </Item>
         ))}
-        {server !== undefined && server.entries.length > 0 && (
+        {server !== undefined && (!measured || server.entries.length > 0) && (
           <div className="px-4 py-2">
-            <ServerFiles entries={server.entries} kept={kept} />
+            {measured ? (
+              <ServerFiles entries={server.entries} kept={kept} />
+            ) : (
+              <div aria-hidden className={`${NAME} min-h-8`}>
+                <span className={GUTTER} />
+                <Skeleton className="h-4 w-32" />
+              </div>
+            )}
           </div>
         )}
       </InsetGroupContent>
