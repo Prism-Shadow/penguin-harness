@@ -119,7 +119,10 @@ test("a dragged colour shows in the preview, then everywhere", async ({ page }) 
 test("corners held under the pointer show in the preview, then everywhere", async ({ page }) => {
   await open(page);
   await customize(page);
-  const slider = page.locator("[data-slot=slider]").first();
+  // By its name: the page before has a slider too.
+  const slider = page
+    .locator("[data-slot=slider]")
+    .filter({ has: page.getByRole("slider", { name: "Corners" }) });
   await slider.scrollIntoViewIfNeeded();
   const box = await slider.boundingBox();
   const before = await value(page, "--ui-radius-md");
