@@ -481,7 +481,6 @@ const FontRow = memo(function FontRow({
       aria-selected={selected}
       aria-posinset={place}
       aria-setsize={of}
-      aria-label={name ?? label}
       onClick={() => onPick(row.font)}
       className={cn(
         // A row out of sight is not drawn, so its font is not read either.
