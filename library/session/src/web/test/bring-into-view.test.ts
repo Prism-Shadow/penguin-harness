@@ -71,11 +71,17 @@ describe("bringIntoView", () => {
     panel.dataset.slot = "collapsible-content";
     panel.append(item);
     // jsdom has no transitions: these are the ones a real browser would name.
-    const running = { height: false };
+    const running: { height: number | null } = { height: null };
     panel.getAnimations = () =>
-      (running.height
-        ? [{ playState: "running", transitionProperty: "height" }]
-        : [{ playState: "running" }]) as unknown as Animation[];
+      (running.height === null
+        ? [{ playState: "running" }]
+        : [
+            {
+              playState: "running",
+              transitionProperty: "height",
+              effect: { getComputedTiming: () => ({ progress: running.height }) },
+            },
+          ]) as unknown as Animation[];
     return { list, panel, item, running, frame, waiting: () => due.length };
   };
   afterEach(() => {
@@ -84,21 +90,110 @@ describe("bringIntoView", () => {
   });
   const never = () => false;
 
-  it("scrolls once, when the folder stands open, however long a busy machine's frames take", () => {
+  // The list's end less the 2.5 rem of its fade.
+  const PLACE = 900 + 26 - (600 - 40);
+
+  it("goes as far as the folder is open, however long a busy machine's frames take", () => {
     const { list, panel, item, running, frame, waiting } = inFolder();
     panel.setAttribute("data-starting-style", "");
     bringIntoView(() => item, never);
     frame(980);
+    expect(list.scrollTop, "still closed").toBe(0);
     panel.removeAttribute("data-starting-style");
-    running.height = true;
-    frame(2600);
-    frame(4200);
-    expect(list.scrollTop).toBe(0);
-    running.height = false;
+    for (const [at, open] of [
+      [2600, 0.25],
+      [2700, 0.75],
+    ] as const) {
+      running.height = open;
+      frame(at);
+      expect(list.scrollTop, `${open} open`).toBeCloseTo(PLACE * open, 5);
+    }
+    running.height = null;
     frame(4900);
-    // The list's end less the 2.5 rem of its fade.
-    expect(list.scrollTop).toBe(900 + 26 - (600 - 40));
+    expect(list.scrollTop).toBe(PLACE);
     expect(waiting()).toBe(0);
+  });
+
+  it("keeps its gap under the pinned heading to the end, coming from below", () => {
+    const { list, item, running, frame } = inFolder();
+    // The row is 3 px over the list's top edge, less than the gap: on the way it is past the edge.
+    list.scrollTop = 903;
+    bringIntoView(() => item, never);
+    for (const [at, open] of [
+      [16, 0.5],
+      [32, 0.9],
+      [48, null],
+    ] as const) {
+      running.height = open;
+      frame(at);
+    }
+    expect(item.getBoundingClientRect().top).toBe(4);
+  });
+
+  it("makes up on the way for what the list was too short for", () => {
+    const { list, item, running, frame } = inFolder();
+    let top = 0;
+    let end = 40;
+    Object.defineProperty(list, "scrollTop", {
+      get: () => top,
+      set: (to: number) => (top = Math.min(to, end)),
+    });
+    running.height = 0.5;
+    bringIntoView(() => item, never);
+    frame(16);
+    expect(list.scrollTop).toBe(end);
+    end = 1000;
+    running.height = 0.75;
+    frame(32);
+    expect(list.scrollTop, "half of what is left").toBeCloseTo(40 + (PLACE - 40) / 2, 5);
+    running.height = 1;
+    frame(48);
+    expect(list.scrollTop).toBe(PLACE);
+  });
+
+  it("stays where a hand takes it on the way", () => {
+    const { list, item, running, frame, waiting } = inFolder();
+    let taken = false;
+    running.height = 0.5;
+    bringIntoView(
+      () => item,
+      () => taken,
+    );
+    frame(16);
+    list.scrollTop = 10;
+    taken = true;
+    frame(32);
+    expect(list.scrollTop).toBe(10);
+    expect(waiting()).toBe(0);
+  });
+
+  it("lets go of a folder that is closed again on the way", () => {
+    const { list, panel, item, running, frame, waiting } = inFolder();
+    running.height = 0.5;
+    bringIntoView(() => item, never);
+    frame(16);
+    const there = list.scrollTop;
+    expect(there).toBeGreaterThan(0);
+    // Its way back is an animation of the height as well.
+    panel.setAttribute("data-closed", "");
+    running.height = 0.9;
+    frame(32);
+    expect(list.scrollTop).toBe(there);
+    expect(waiting()).toBe(0);
+  });
+
+  it("has the list's place kept before it measures, each time it scrolls", () => {
+    const { list, item, running, frame } = inFolder();
+    // What the folder has grown by above the view, made up for.
+    const keep = vi.fn(() => (list.scrollTop += 100));
+    running.height = 0.5;
+    bringIntoView(() => item, never, { keep });
+    frame(16);
+    expect(list.scrollTop).toBe(100 + (PLACE - 100) / 2);
+    running.height = null;
+    frame(32);
+    expect(keep).toHaveBeenCalledTimes(2);
+    expect(list.scrollTop).toBe(PLACE);
   });
 
   it("is over at once in an open folder, whatever else runs in it", () => {
@@ -123,7 +218,7 @@ describe("bringIntoView", () => {
     bringIntoView(
       () => item,
       () => false,
-      true,
+      { arriving: true },
     );
     expect(list.scrollTop).toBeGreaterThan(0);
   });
@@ -150,7 +245,7 @@ describe("bringIntoView", () => {
     bringIntoView(
       () => item,
       () => false,
-      true,
+      { arriving: true },
     );
     expect(list.scrollTop).toBe(0);
     expect(observe, "not the row, which is skipped a frame longer").toHaveBeenCalledWith(rows);

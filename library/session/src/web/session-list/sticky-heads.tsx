@@ -82,10 +82,11 @@ function stickyTop(head: HTMLElement): number {
 
 /**
  * Marks the lowest pinned head of the list it is rendered in, and keeps the list's place as it
- * changes (hold-place.ts). Draws nothing. `letGoRef` is given what to call once the reader's hand is
- * gone from the list (main-sidebar-settled-rows.tsx).
+ * changes (hold-place.ts). Draws nothing. `heldRef` is given that place, for what knows when the
+ * reader's hand is gone from the list (main-sidebar-settled-rows.tsx) and what scrolls the list
+ * (main-sidebar-show-open.tsx).
  */
-export function StickyHeads({ letGoRef }: { letGoRef: RefObject<HeldPlace["letGo"] | null> }) {
+export function StickyHeads({ heldRef }: { heldRef: RefObject<HeldPlace | null> }) {
   const ref = useRef<HTMLSpanElement>(null);
   const held = useRef<HeldPlace | null>(null);
   // It stands ahead of the rows, so its effect runs before theirs: they measure how far they are to
@@ -138,9 +139,9 @@ export function StickyHeads({ letGoRef }: { letGoRef: RefObject<HeldPlace["letGo
       const row = list.querySelector<HTMLElement>("[data-session-group-head]");
       return row === null ? 0 : stickyTop(row) + row.offsetHeight;
     });
-    letGoRef.current = held.current.letGo;
+    heldRef.current = held.current;
     return () => {
-      letGoRef.current = null;
+      heldRef.current = null;
       scroller.removeEventListener("scroll", schedule);
       resize?.disconnect();
       held.current?.stop();
@@ -148,6 +149,6 @@ export function StickyHeads({ letGoRef }: { letGoRef: RefObject<HeldPlace["letGo
       if (frame !== 0) cancelAnimationFrame(frame);
       mark(null);
     };
-  }, [letGoRef]);
+  }, [heldRef]);
   return <span ref={ref} hidden />;
 }
