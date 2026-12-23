@@ -109,7 +109,7 @@ export function turnOf(run) {
         : []),
       said || result
         ? "Then end your turn without another word to the user. You are called when there is something new."
-        : "Then end your turn. There is nothing to tell the user yet.",
+        : "Then end your turn and write nothing to the user, not even that something runs in the background: he knows, and you are called when there is something new.",
     ].join("\n"),
   };
 }

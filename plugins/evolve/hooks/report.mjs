@@ -28,8 +28,8 @@ const TEXT = {
     harder: ({ total, title }) =>
       `On the harder task “${title}” the Agent scored ${total} of ${FULL}. That is where it is being improved now.`,
     helped: ({ n, from, to }) => `Round ${n}: ${from} → ${to} points.`,
-    noGain: ({ n, best }) =>
-      `Round ${n} brought no gain; the best result so far stays at ${best} points. The next round goes about it in another way.`,
+    noGain: ({ n, best, refused }) =>
+      `Round ${n} brought no gain; ${refused ? `the result with the most points so far (${best}) is still the one the fresh judges did not confirm` : `the best result so far stays at ${best} points`}. The next round goes about it in another way.`,
     refuted: () =>
       "Two fresh judges did not both find the improved result better, so the search goes on in another way.",
     confirmed: ({ from, to }) =>
@@ -102,8 +102,8 @@ const TEXT = {
     harder: ({ total, title }) =>
       `在更难的同类题「${title}」上，智能体得 ${total} 分（满分 ${FULL}），接下来就在这里改进。`,
     helped: ({ n, from, to }) => `第 ${n} 轮：${from} 分 → ${to} 分。`,
-    noGain: ({ n, best }) =>
-      `第 ${n} 轮没有提高，目前最好的一版仍是 ${best} 分，下一轮换一种做法。`,
+    noGain: ({ n, best, refused }) =>
+      `第 ${n} 轮没有提高，${refused ? `目前分数最高的一版（${best} 分）没有得到新评委确认` : `目前最好的一版仍是 ${best} 分`}，下一轮换一种做法。`,
     refuted: () => "两名新评委没有一致认为改进后的更好，换一种做法继续找。",
     confirmed: ({ from, to }) =>
       `两名新评委确认了提高：${from} 分 → ${to} 分。正在把有效的做法写成经验，并拿另一道题检验。`,
@@ -228,7 +228,15 @@ export function newsOf(run) {
       if (r.refuted) news.push({ id: `${id}-refuted`, text: t.refuted() });
       else if (r.helped)
         news.push({ id, text: t.helped({ n: r.n, from: r.from_total, to: r.total }) });
-      else news.push({ id, text: t.noGain({ n: r.n, best: c.best.score.total }) });
+      else
+        news.push({
+          id,
+          text: t.noGain({
+            n: r.n,
+            best: c.best.score.total,
+            refused: c.refuted?.includes(c.best.step),
+          }),
+        });
     }
     if (c.full && k === 0)
       news.push({ id: "already", text: t.already({ total: c.best.score.total }) });

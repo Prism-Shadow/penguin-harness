@@ -166,11 +166,9 @@ describe("a task whose result can be made better", () => {
   });
 
   it("is not asked for again for a result that was refused, even when it is handed in anew", () => {
-    const report = stage.session().evolve(TASK, {
-      ...BETTER,
-      rounds: [16, 16, 16, 16, 16, 16, 16],
-      confirms: [0, -10, 0, 0],
-    });
+    const chat = stage.session();
+    const report = chat.evolve(TASK, { ...BETTER, rounds: [16], confirms: [0, -10, 0, 0] });
+    expect(chat.heard).toContain("still the one the fresh judges did not confirm");
     expect(prop(report, "outcome")).toBe("rolled_back");
     expect(report).toContain("looked into a gain 1 time in this run");
   });
