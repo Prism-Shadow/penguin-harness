@@ -4,6 +4,7 @@ import * as React from "react"
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import { hasChildElement } from "../lib/dom-flag"
 import { initialFocusInPopover } from "../lib/focus"
+import { closesWithPage, closingPopupOfPage, portalOfPage } from "../lib/page-overlays"
 import { useHeightTween } from "../lib/presence"
 import { backFromPopover } from "../lib/return-focus"
 import { useComposedRefs } from "../lib/text"
@@ -110,6 +111,10 @@ function usePopupPlacement(
 const NOOP_SUBSCRIBE = () => () => {}
 const EMPTY_ID = () => undefined
 
+const PopoverRoot = closesWithPage(PopoverPrimitive.Root)
+const PagePortal = portalOfPage(PopoverPrimitive.Portal)
+const PagePopup = closingPopupOfPage(PopoverPrimitive.Popup)
+
 function Popover({ ...props }: PopoverPrimitive.Root.Props) {
   const storeRef = React.useRef<PopoverNamingStore | null>(null)
   if (!storeRef.current) {
@@ -139,7 +144,7 @@ function Popover({ ...props }: PopoverPrimitive.Root.Props) {
   }
   return (
     <PopoverNaming.Provider value={storeRef.current}>
-      <PopoverPrimitive.Root data-slot="popover" {...props} />
+      <PopoverRoot data-slot="popover" {...props} />
     </PopoverNaming.Provider>
   )
 }
@@ -196,7 +201,7 @@ function PopoverContent({
   const fallbackName = fallbackId !== undefined ? { "aria-labelledby": fallbackId } : null
   const position = usePopupPlacement({ align, alignOffset, side }, collisionPadding)
   return (
-    <PopoverPrimitive.Portal>
+    <PagePortal>
       <PopoverPrimitive.Positioner
         {...position.placement}
         sideOffset={sideOffset}
@@ -205,7 +210,7 @@ function PopoverContent({
         anchor={position.anchor ?? anchor}
         className="isolate z-50"
       >
-        <PopoverPrimitive.Popup
+        <PagePopup
           ref={composedRef}
           data-slot="popover-content"
           data-anchor-footprint={position.footprint}
@@ -219,9 +224,9 @@ function PopoverContent({
           {...props}
         >
           <PopupAnchorReset>{children}</PopupAnchorReset>
-        </PopoverPrimitive.Popup>
+        </PagePopup>
       </PopoverPrimitive.Positioner>
-    </PopoverPrimitive.Portal>
+    </PagePortal>
   )
 }
 

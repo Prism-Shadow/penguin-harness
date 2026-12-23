@@ -1,8 +1,6 @@
-/**
- * Date and time values as the native inputs write them: `YYYY-MM-DD`, `HH:mm` and
- * `YYYY-MM-DDTHH:mm`, local and without a zone. The DatePicker's values are these strings, so a
- * form posts them as a native input would and comparing two of them as text compares them in time.
- */
+// Date and time values as the native inputs write them: `YYYY-MM-DD`, `HH:mm` and
+// `YYYY-MM-DDTHH:mm`, local and without a zone. The DatePicker's values are these strings, so a
+// form posts them as a native input would and comparing two of them as text compares them in time.
 
 const pad = (n: number) => String(n).padStart(2, "0")
 
@@ -41,14 +39,14 @@ export function parseDateTime(value: string | undefined) {
   return date && time ? { date, time } : undefined
 }
 
-/** The clock now, moved down onto the minute step. */
+// The clock now, moved down onto the minute step.
 export function nowOnStep(step: number): ClockTime {
   const now = new Date()
   const every = Math.max(1, Math.floor(step))
   return { hour: now.getHours(), minute: Math.floor(now.getMinutes() / every) * every }
 }
 
-/** `value` held inside `[min, max]`; the zero-padded formats compare as text. */
+// `value` held inside `[min, max]`; the zero-padded formats compare as text.
 export function clampValue(value: string, min?: string, max?: string) {
   if (min && value < min) return min
   if (max && value > max) return max
@@ -66,19 +64,17 @@ export function hourCycleOf(locale: string): HourCycle {
   return cycle === "h11" || cycle === "h12" ? "h12" : "h23"
 }
 
-/** One day: "Jun 30, 2026"; Chinese with a space between each digit run and its character, as the
- * calendar caption writes it ("2026 年 6 月 30 日"). */
+// One day: "Jun 30, 2026"; Chinese with a space between each digit run and its character, as the
+// calendar caption writes it ("2026 年 6 月 30 日").
 export function formatDate(date: Date, locale: string) {
   if (locale.startsWith("zh")) return `${date.getFullYear()} 年 ${date.getMonth() + 1} 月 ${date.getDate()} 日`
   return date.toLocaleDateString(locale, { year: "numeric", month: "short", day: "numeric" })
 }
 
-/**
- * A span of days with the parts both ends share written once: "Jun 24 – 30, 2026",
- * "Jun 30 – Jul 7, 2026", "2026 年 6 月 24 日至 30 日", "2026 年 6 月 30 日至 7 月 7 日". One day reads as
- * `formatDate`. Chinese is composed here: ICU's zh interval format writes both ends in full
- * ("2026/6/24 – 2026/6/30").
- */
+// A span of days with the parts both ends share written once: "Jun 24 – 30, 2026",
+// "Jun 30 – Jul 7, 2026", "2026 年 6 月 24 日至 30 日", "2026 年 6 月 30 日至 7 月 7 日". One day reads as
+// `formatDate`. Chinese is composed here: ICU's zh interval format writes both ends in full
+// ("2026/6/24 – 2026/6/30").
 export function formatDateRange(from: Date, to: Date, locale: string) {
   const [y1, m1, d1] = [from.getFullYear(), from.getMonth() + 1, from.getDate()]
   const [y2, m2, d2] = [to.getFullYear(), to.getMonth() + 1, to.getDate()]
@@ -101,7 +97,7 @@ export function formatTime({ hour, minute }: ClockTime, locale: string, cycle: H
   })
 }
 
-/** The locale's names for the morning and afternoon periods ("AM" / "PM", "上午" / "下午"). */
+// The locale's names for the morning and afternoon periods ("AM" / "PM", "上午" / "下午").
 export function dayPeriodNames(locale: string): [string, string] {
   const name = (hour: number) =>
     new Intl.DateTimeFormat(locale, { hour: "numeric", hourCycle: "h12" })
@@ -110,7 +106,7 @@ export function dayPeriodNames(locale: string): [string, string] {
   return [name(9), name(15)]
 }
 
-/** Whether the locale writes the day period before the hour (下午2:30). */
+// Whether the locale writes the day period before the hour (下午2:30).
 export function periodFirst(locale: string) {
   const parts = new Intl.DateTimeFormat(locale, { hour: "numeric", hourCycle: "h12" }).formatToParts(
     new Date(2000, 0, 1, 15)

@@ -6,7 +6,7 @@
 type Fields = Record<string, unknown>;
 
 /** Whether two values as JSON has them say the same: every key of both, nested ones included. */
-function saysTheSame(a: unknown, b: unknown): boolean {
+export function saysTheSame(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
   const kind: unknown = Object.getPrototypeOf(a);
@@ -22,11 +22,16 @@ function saysTheSame(a: unknown, b: unknown): boolean {
   return more === 0;
 }
 
+/** `next`, or `held` where the two say the same: a list made anew that is still the old one. */
+export function keepSame<T>(held: T, next: T): T {
+  return saysTheSame(held, next) ? held : next;
+}
+
 /** `rows`, each as the object `held` has for it where the two say the same in every field. */
 export function keepRows<T>(held: readonly T[], rows: readonly T[], idOf: (row: T) => string): T[] {
   const before = new Map(held.map((row) => [idOf(row), row]));
   return rows.map((row) => {
     const old = before.get(idOf(row));
-    return old !== undefined && saysTheSame(old, row) ? old : row;
+    return old === undefined ? row : keepSame(old, row);
   });
 }

@@ -1,5 +1,6 @@
 import * as React from "react"
 import type { Dialog } from "@base-ui/react/dialog"
+import { usePageLeft } from "./page-overlays"
 
 // Plain comments in this file: a doc comment would go into the kit's declarations, which have a limit.
 
@@ -178,6 +179,8 @@ function taken(leaving?: Element | null) {
 function back(from: Stand | null) {
   const tried = new Set<Stand>()
   for (let to = from; to && !tried.has(to); to = (to.popup && origins.get(to.popup)?.()) ?? null) {
+    // What had it is on a page that was left: the page on screen has it now.
+    if (to.path[0]?.closest("[inert]")) return
     if (to.path.some((el, i) => focusOn(el, i > 0))) return to.pressed && giveFocus(to)
     tried.add(to)
   }
@@ -190,7 +193,7 @@ function backFromPopover(popover: Element | null) {
   const at = document.activeElement
   const lost = !at || at === document.body || !!popover?.contains(at)
   const from = popover && origins.get(popover)?.()?.path[0]
-  if (lost && from?.isConnected && from.matches(FIELD)) return from
+  if (lost && from?.isConnected && !from.closest("[inert]") && from.matches(FIELD)) return from
   if (!mouse) return lost
   if (at instanceof HTMLElement && at.matches("[aria-haspopup]")) at.blur()
   return false
@@ -255,23 +258,29 @@ function useFieldReturnFocus() {
 // `initial` is where the window's focus starts. It is there in the step that opens the window; Base UI
 // waits a frame, and a letter typed by then lands in the message box.
 //
+// A window that goes with its page (page-overlays.tsx) gives the focus to nothing: the page that comes
+// has it. Back with its page, it remembers what had the focus before it, and gives it back as it closes.
+// One of no page, such as the question about unsaved words, gives nothing back to a page that was left.
+//
 // `render` and `finalFocus` are the popup's.
 function useReturnFocus(
   popup: React.RefObject<HTMLElement | null>,
   initial?: Dialog.Popup.Props["initialFocus"]
 ) {
   const before = React.useRef<Stand | null>(null)
+  const isPageLeft = usePageLeft()
   const giveBack = React.useCallback(() => {
     const el = popup.current
     // A menu or a question opened from this window is in its portal.
     const portal = el?.closest(PORTAL)
     // After the commit: in it, the next window's field may get the focus.
     queueMicrotask(() => {
+      if (isPageLeft()) return
       // Asked also when a window's trigger is drawn anew while the window stays open.
       if (el?.isConnected && !el.hasAttribute("data-closed")) return
       if (!taken(portal)) back(before.current)
     })
-  }, [popup])
+  }, [popup, isPageLeft])
   return {
     render: (props: React.ComponentProps<"div">, state: { open: boolean }) => (
       <WindowPopup {...props} open={state.open} {...{ popup, before, giveBack, initial }} />
@@ -312,9 +321,13 @@ function WindowPopup({
   React.useInsertionEffect(() => {
     first.current = initial
   })
+  // Once per opening: these effects also run as the window comes back with its page, to its own caret.
+  const wasOpen = React.useRef(false)
   React.useLayoutEffect(() => {
     const el = popup.current
-    if (!open || !el || el.contains(document.activeElement)) return
+    const opens = open && !wasOpen.current
+    wasOpen.current = open
+    if (!opens || !el || el.contains(document.activeElement)) return
     const { current } = first
     const to = typeof current === "function" ? current("") : typeof current === "object" ? current?.current : null
     if (to instanceof HTMLElement) to.focus({ preventScroll: to === el })

@@ -1,15 +1,7 @@
 import type { ReactNode } from "react";
-import { FolderIcon, FolderOpenIcon } from "kubai-icons-react/line";
-import {
-  LineIcon,
-  S,
-  copyAndSay,
-  nameOnMachine,
-  sessionWork,
-} from "@prismshadow/penguin-web/internal";
+import { S, nameOnMachine } from "@prismshadow/penguin-web/internal";
 
-import { GroupBlock } from "./main-group-block";
-import { folderMenu } from "./menus";
+import { Folder } from "./main-folder";
 import { ListNote, ListWaiting } from "./list-parts";
 import type { MainSidebarState } from "./main-sidebar-controller";
 import { spansMachines, workspaceSections } from "./workspace-sections";
@@ -33,20 +25,16 @@ export function renderMainGroupByWorkspace(scope: MainSidebarState): ListSection
     sessions,
     collapsedGroups,
     pinnedGroups,
-    setDeletingWorkspace,
     workspaceGroupCounts,
     orderedWorkspaceGroups,
     workspaceGroupSequence,
-    toggleGroup,
-    togglePin,
     searching,
     filterRows,
     groupDragProps,
-    newChat,
     machineNameOf,
-    openRenameWorkspace,
-    renderGroupBody,
-    onNavigate,
+    groupBody,
+    rowsFrom,
+    folderActs,
   } = scope;
   const whole = (body: ReactNode): ListSection[] => [
     { key: "all", label: S.chat.sessionListByMode.workspace, body },
@@ -72,75 +60,39 @@ export function renderMainGroupByWorkspace(scope: MainSidebarState): ListSection
     body: section.groups.map((group) => {
       const groupRows = filterRows(group.sessions);
       const collapsed = !searching && collapsedGroups.has(group.key);
-      const pinned = pinnedGroups.has(group.key);
       /** Hover hint: the full Workspace path, named on its machine. */
       const qualifiedPath =
         group.fullPath !== null
           ? nameOnMachine(group.fullPath, machineNameOf(group.machineId))
           : null;
-      const drag = groupDragProps(group.key, workspaceGroupSequence);
+      const { header, dropEdge } = groupDragProps(group.key, workspaceGroupSequence);
       /** This group's exact server share (per-Workspace fold) and its fetch fan-out. */
       const counts = workspaceGroupCounts.get(group.key);
-      /** Read once so the registry actions below keep the narrowing (null = the merged temp group, which has no single path). */
-      const fullPath = group.fullPath;
+      // A workspace group can span Agents: opening it whole asks the Agents whose share of THIS
+      // group is non-zero (plus those already contributing loaded rows).
       const activeAgents = [
         ...new Set([...(counts?.agents.active ?? []), ...group.sessions.map((s) => s.agentId)]),
       ];
       return (
-        <GroupBlock
+        <Folder
           key={group.key}
-          groupKey={group.key}
-          open={!collapsed}
-          onToggle={() => toggleGroup(group.key)}
-          // The folder opens and closes with the group, in one step: two icons fading into each
-          // other are both pale half way.
-          icon={<LineIcon icon={collapsed ? FolderIcon : FolderOpenIcon} />}
-          label={group.temp ? S.chat.tempWorkspaces : group.label}
-          {...(qualifiedPath !== null ? { title: qualifiedPath } : {})}
-          pinned={pinned}
-          header={drag.header}
-          dropEdge={drag.dropEdge}
-          menuLabel={S.chat.workspaceMenu}
-          menu={(contributed) =>
-            folderMenu({
-              pinned,
-              target: fullPath !== null ? { path: fullPath, machineId: group.machineId } : null,
-              host: { newChat, ...(onNavigate ? { onNavigate } : {}) },
-              entries: contributed.workspaceEntries,
-              // A new chat in this Workspace: pre-fills the group's path ("" = a temporary
-              // workspace) and its machine, where the same path is a different directory (or
-              // none); the Agent is the Project's new-chat default.
-              onNewChat: () =>
-                newChat({
-                  workspace: fullPath ?? "",
-                  ...(group.machineId ? { machineId: group.machineId } : {}),
-                }),
-              onTogglePin: () => togglePin(group.key),
-              onRename: () => fullPath !== null && openRenameWorkspace(fullPath, group.machineId),
-              onCopyPath: () => void copyAndSay(fullPath ?? ""),
-              // The count the delete confirmation names is the group's whole active share, never
-              // the search-filtered rows.
-              onDelete: () => {
-                if (fullPath === null) return;
-                const going = group.sessions.flatMap((s) => sessionWork(s)?.kind ?? []);
-                const waiting = going.filter((kind) => kind === "approvals").length;
-                setDeletingWorkspace({
-                  path: fullPath,
-                  machineId: group.machineId,
-                  label: group.label,
-                  key: group.key,
-                  count: Math.max(counts?.totals.active ?? 0, group.sessions.length),
-                  running: going.length - waiting,
-                  waiting,
-                });
-              },
-            })
-          }
-        >
-          {/* A workspace group can span Agents: opening it whole asks the Agents whose share of
-              THIS group is non-zero (plus those already contributing loaded rows). */}
-          {() => renderGroupBody(group.key, groupRows, true, counts?.totals.active, activeAgents)}
-        </GroupBlock>
+          from={rowsFrom}
+          acts={folderActs}
+          shown={{
+            key: group.key,
+            open: !collapsed,
+            label: group.temp ? S.chat.tempWorkspaces : group.label,
+            title: qualifiedPath,
+            agent: null,
+            pinned: pinnedGroups.has(group.key),
+            draggable: header.draggable === true,
+            dropEdge,
+            menuLabel: S.chat.workspaceMenu,
+            body: collapsed
+              ? null
+              : groupBody(group.key, groupRows, true, counts?.totals.active, activeAgents),
+          }}
+        />
       );
     }),
   }));
