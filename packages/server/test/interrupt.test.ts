@@ -154,7 +154,9 @@ describe("interrupt, then send", () => {
 
     await waitFor(() => runs.length === 2);
     expect(runs[1]).toEqual(["now"]);
-    expect(t.deps.manager.returnedSteeringOf(SID)).toMatchObject([{ text: "steer 1" }]);
+    expect(t.deps.manager.returnedSteeringOf(SID, "interrupter")).toMatchObject([
+      { text: "steer 1" },
+    ]);
     await finish();
   });
 
@@ -267,7 +269,9 @@ describe("interrupt, then send", () => {
     await waitFor(() => runs.length === 2);
     expect(aborted).toBe(1);
     expect(runs[1]).toEqual(["steer 2"]);
-    expect(t.deps.manager.returnedSteeringOf(SID)).toMatchObject([{ text: "steer 1" }]);
+    expect(t.deps.manager.returnedSteeringOf(SID, "interrupter")).toMatchObject([
+      { text: "steer 1" },
+    ]);
     await finish();
   });
 

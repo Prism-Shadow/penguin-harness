@@ -254,6 +254,7 @@ export {
   AttachmentTray,
   forgetKeptFiles,
   forgetSentFiles,
+  filesSettled,
   forgetSessionFiles,
   keepFiles,
   leftFilesDraft,
