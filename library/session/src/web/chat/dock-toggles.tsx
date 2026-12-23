@@ -14,7 +14,7 @@ import { useSyncExternalStore, type ComponentType, type SVGProps } from "react";
 import { PanelBottomIcon, PanelRightIcon } from "lucide-react";
 import { Toggle, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
 
-import { S, useShortcutTitle } from "@prismshadow/penguin-web/internal";
+import { CornerStatus, S, useShortcutTitle } from "@prismshadow/penguin-web/internal";
 
 import {
   dockVersion,
@@ -34,7 +34,7 @@ import {
  * One panel toggle: an icon-only kit Toggle, pressed while its panel is on screen, named by its
  * label and hinted by its tooltip (the label with its shortcut, or why it cannot open). An
  * unavailable one stays focusable and hoverable, so the reason can be read, and does nothing.
- * The pending dot is the warning tone, with the same words for screen readers.
+ * What waits behind it is an hourglass on its corner, and its name and tooltip say so.
  */
 function PanelToggle({
   testId,
@@ -55,13 +55,14 @@ function PanelToggle({
   unavailable?: boolean;
   onToggle: () => void;
 }) {
+  const waits = pending ? ` · ${S.dock.launcherPending}` : "";
   return (
     <Tooltip>
       <TooltipTrigger
         render={
           <Toggle
             size="sm"
-            aria-label={label}
+            aria-label={`${label}${waits}`}
             data-testid={testId}
             pressed={active}
             aria-disabled={unavailable || undefined}
@@ -74,26 +75,21 @@ function PanelToggle({
         }
       >
         <Icon aria-hidden />
-        {pending && (
-          <>
-            <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-warning" />
-            <span className="sr-only">{S.dock.launcherPending}</span>
-          </>
-        )}
+        {pending && <CornerStatus status="pending" />}
       </TooltipTrigger>
-      <TooltipContent>{tooltip}</TooltipContent>
+      <TooltipContent>{`${tooltip}${waits}`}</TooltipContent>
     </Tooltip>
   );
 }
 
 export interface DockTogglesProps {
-  /** A pending approval inside a subagent: amber dot beside the agents tab's dock toggle. */
+  /** A pending approval inside a subagent: an hourglass on the agents tab's dock toggle. */
   agentsPending: boolean;
 }
 
 export function DockToggles({ agentsPending }: DockTogglesProps) {
   useSyncExternalStore(subscribeDock, dockVersion);
-  // The dot follows the agents tab's dock; with the panel closed it sits on the right
+  // The mark follows the agents tab's dock; with the panel closed it sits on the right
   // toggle — the edge the panel opens on.
   const pendingDock: DockPosition = panelDock("agents") ?? "right";
   const rightOpen = useOwnDocks(isDockVisible("right"));
@@ -104,7 +100,7 @@ export function DockToggles({ agentsPending }: DockTogglesProps) {
   const rightTitle = useShortcutTitle(S.dock.rightDock, "dock.toggleRight");
 
   // Below the breakpoint both docks are one bottom surface: one toggle for it, pressed while
-  // that surface is up, carrying the dot wherever the agents tab lives.
+  // that surface is up, carrying the mark wherever the agents tab lives.
   if (isNarrow()) {
     return (
       <div data-testid="panels-toolbar" className="flex shrink-0 items-center gap-1">

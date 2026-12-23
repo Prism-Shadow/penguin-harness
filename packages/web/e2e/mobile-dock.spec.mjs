@@ -127,7 +127,7 @@ test("mobile merged dock: workspace opens at the bottom → nested dir → md re
 
   // Closing the tool's tab leaves the surface open on its start page; the dock's × puts the
   // surface away, and the toolbar toggle reads closed again.
-  await files.getByTestId("dock-tab-close").click();
+  await files.locator('xpath=../*[@data-slot="dock-tab-close"]').click();
   await expect(dock.getByTestId("dock-picker")).toBeVisible();
   await dock.getByTestId("dock-close").click();
   await expect(dock).toBeHidden();

@@ -19,7 +19,7 @@
  *   shell is started for the other conversation, also when the answer it waited for comes late.
  */
 import { createElement as h, useSyncExternalStore } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as dock from "@prismshadow/penguin-library-session/web/dock/dock-state";
 import * as terminal from "@prismshadow/penguin-library-session/web/dock/dock-terminal";
 import { DockOwnerProvider } from "@prismshadow/penguin-library-session/web/dock";
@@ -156,8 +156,12 @@ const screenId = () =>
 const writes = (fake: { requests: FetchRequest[] }) =>
   fake.requests.filter((request) => request.method !== "GET").map((r) => r.method);
 
+beforeEach(() => void vi.spyOn(globalThis, "setTimeout"));
+
 afterEach(async () => {
   await unmountAll();
+  // A closed shell has the list read again 300 ms and 1.5 s later, which is another test's time.
+  for (const timer of vi.mocked(setTimeout).mock.results) clearTimeout(timer.value);
   silent.clear();
   spawnFails = false;
   vi.restoreAllMocks();

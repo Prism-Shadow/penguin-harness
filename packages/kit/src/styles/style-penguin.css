@@ -2,13 +2,19 @@
   /* MARK: Scroll edges */
   /* The scroll-fade and scroll-hint utilities (base.css), applied once for every recipe that uses
      them: an @apply in each recipe repeated the whole utility, its focus and @supports branches
-     included, per recipe. First in the file, so a recipe's own rules still override it. */
-  :is(.pk-dialog-body, .pk-drawer-body, .pk-sheet-body, .pk-sidebar-content, .pk-floating-panel-body) {
-    @apply scroll-fade-y;
-  }
-
+     included, per recipe. First in the file, so a recipe's own rules still override it.
+     Every selector of a list weighs one class (put a condition in :where): the utility's nested
+     rules compile to :is(<the whole list>):focus-visible, which weighs as much as the heaviest
+     selector, for all of them. A wrapped code block takes both lists, and the later one counts. */
+  .pk-code-block-content,
+  .pk-tabs-list:is(:where(.group\/tabs[data-orientation="horizontal"]) *),
   :is(.pk-table-container, .pk-page-frame-bleed, .pk-dock-tab-list) {
     @apply scroll-fade-x;
+  }
+
+  .pk-code-block-content:where([data-wrap]),
+  :is(.pk-dialog-body, .pk-drawer-body, .pk-sheet-body, .pk-sidebar-content, .pk-floating-panel-body) {
+    @apply scroll-fade-y;
   }
 
   :is(.pk-alert-dialog-content, .pk-combobox-list, .pk-command-list, .pk-context-menu-content, .pk-context-menu-sub-content, .pk-dialog-content, .pk-dropdown-menu-content, .pk-dropdown-menu-sub-content, .pk-menubar-content, .pk-menubar-sub-content, .pk-sheet-content, .pk-model-selector-list) {
@@ -2561,7 +2567,7 @@
   /* A horizontal list never widens the page: past its container it scrolls sideways, without a bar.
      It never shrinks either: while the tabs' box glides to a new panel's height, the panel gives. */
   .pk-tabs-list {
-    @apply relative inline-flex w-fit items-center justify-center text-muted-foreground group-data-horizontal/tabs:max-w-full group-data-horizontal/tabs:justify-start group-data-horizontal/tabs:overflow-x-auto group-data-horizontal/tabs:overflow-y-hidden group-data-horizontal/tabs:scroll-fade-x group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col no-scrollbar shrink-0 rounded-lg p-[3px] group-data-horizontal/tabs:h-8 data-[variant=line]:rounded-none;
+    @apply relative inline-flex w-fit items-center justify-center text-muted-foreground group-data-horizontal/tabs:max-w-full group-data-horizontal/tabs:justify-start group-data-horizontal/tabs:overflow-x-auto group-data-horizontal/tabs:overflow-y-hidden group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col no-scrollbar shrink-0 rounded-lg p-[3px] group-data-horizontal/tabs:h-8 data-[variant=line]:rounded-none;
   }
 
   /* In the pill list the tabs share its width; line tabs keep their label width from the leading
@@ -3227,14 +3233,27 @@
   }
 
   /* MARK: Message Scroller */
+  /* The column is drawn relative to itself: dragging the panel or the sidebar beside it, which moves
+     it a little on every step, then moves what is drawn and draws none of it again. The clip that
+     comes with it lies a window's width out, past what rows draw beyond the column (a stuck head's
+     band, focus rings, marks in the margin). */
   .pk-message-scroller-content {
     @apply gap-6;
+
+    @supports (overflow-clip-margin: 1px) {
+      contain: layout paint;
+      overflow-clip-margin: 100vw;
+    }
   }
 
-  /* The transcript scrolls by keyboard too, so it takes focus: its ring is the kit's inset outline
-     (as MessageScrollerFrame's), never the browser's own. */
+  /* The transcript scrolls by keyboard too, so it takes focus. Its ring is the kit's inset outline,
+     drawn over the frame: the viewport's own would lie under the column and what fills it. */
   .pk-message-scroller-viewport {
-    @apply outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
+    @apply outline-none;
+  }
+
+  .pk-message-scroller:has(> .pk-message-scroller-viewport:focus-visible)::after {
+    @apply pointer-events-none absolute inset-0 z-2 outline-2 outline-solid -outline-offset-2 outline-ring content-[''];
   }
 
   /* While a row's head is stuck at the top (MARK: Trace), the top edge does not fade: the head
@@ -3262,9 +3281,9 @@
     @apply inset-x-0 mx-auto z-3 rounded-full border-border bg-popover text-popover-foreground shadow-sm hover:bg-muted hover:text-foreground dark:border-border dark:bg-popover dark:hover:bg-muted;
   }
 
-  /* As wide as its label ("2 new messages"), never the column it is centred on; an icon button's
-     own size outranks this. */
-  :where(.pk-message-scroller-button) {
+  /* As wide as its label ("2 new messages"), never the column it is centred on. Not by
+     specificity: a build that flattens selectors would then give the round one this width too. */
+  .pk-message-scroller-button:not([data-size^="icon"]) {
     @apply w-fit;
   }
 

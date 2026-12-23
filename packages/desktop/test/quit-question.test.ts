@@ -33,7 +33,7 @@ import { serverWork } from "../src/server-work.js";
 describe("what a quit would cut off", () => {
   it("is nothing when the server counts nothing, or does not count", () => {
     for (const answer of [
-      { chats: 0, messages: 0, commands: 0 },
+      { chats: 0, messages: 0, commands: 0, terminals: 0, programs: [] },
       {},
       null,
       "chats",
@@ -48,6 +48,8 @@ describe("what a quit would cut off", () => {
       chats: 0,
       messages: 1,
       commands: 0,
+      terminals: 0,
+      programs: [],
     });
   });
 });
@@ -60,7 +62,7 @@ describe("asking the server", () => {
   };
 
   it("takes a count for what it says", async () => {
-    const chats = { chats: 1, messages: 0, commands: 0 };
+    const chats = { chats: 1, messages: 0, commands: 0, terminals: 0, programs: [] };
     expect(await asked(async () => Response.json(chats))).toEqual(chats);
     expect(await asked(async () => Response.json({ ...chats, chats: 0 }))).toBeNull();
   });
@@ -83,23 +85,78 @@ describe("the question", () => {
     const box = quitQuestion("en", "App", "unknown", "quit");
     expect(box.detail).toBe("App doesn't answer right now. A chat may still be working.");
     expect(box.message).not.toBe(
-      quitQuestion("en", "App", { chats: 1, messages: 0, commands: 0 }, "quit").message,
+      quitQuestion(
+        "en",
+        "App",
+        { chats: 1, messages: 0, commands: 0, terminals: 0, programs: [] },
+        "quit",
+      ).message,
     );
     expect(box.defaultId).toBe(QUIT_STAY);
   });
 
   it("names what stops, and only that", () => {
-    const box = quitQuestion("en", "App", { chats: 1, messages: 2, commands: 0 }, "quit");
+    const box = quitQuestion(
+      "en",
+      "App",
+      { chats: 1, messages: 2, commands: 0, terminals: 0, programs: [] },
+      "quit",
+    );
     expect(box.detail?.split("\n")).toHaveLength(2);
     expect(box.detail).toMatch(/1 chat is .*\n2 messages are /);
-    expect(quitQuestion("zh", "App", { chats: 3, messages: 0, commands: 0 }, "quit").detail).toBe(
-      "3 个对话仍在运行，会停在当前位置。",
+    expect(
+      quitQuestion(
+        "zh",
+        "App",
+        { chats: 3, messages: 0, commands: 0, terminals: 0, programs: [] },
+        "quit",
+      ).detail,
+    ).toBe("3 个对话仍在运行，会停在当前位置。");
+  });
+
+  it("names the programs running in terminals, two at most", () => {
+    const detail = (locale: "en" | "zh", terminals: number, ...programs: string[]) =>
+      quitQuestion(
+        locale,
+        "App",
+        { chats: 0, messages: 0, commands: 0, terminals, programs },
+        "quit",
+      ).detail;
+    expect(detail("en", 1, "node")).toBe(
+      "A program is running in a terminal: node. The terminal will be closed.",
     );
+    expect(detail("en", 1, "node", "vim")).toBe(
+      "Programs are running in a terminal: node and vim. The terminal will be closed.",
+    );
+    expect(detail("en", 2, "node", "node", "vim", "top")).toBe(
+      "Programs are running in 2 terminals: node, vim and 2 more. The terminals will be closed.",
+    );
+    expect(detail("zh", 1, "node")).toBe("1 个终端里还有程序在运行（node），终端会被关闭。");
+    expect(detail("zh", 2, "node", "vim", "top")).toBe(
+      "2 个终端里还有程序在运行（node、vim 等 3 个），终端会被关闭。",
+    );
+    expect(detail("en", 1, `a\u0007${"b".repeat(60)}`)).toContain(`: a${"b".repeat(39)}…. `);
+  });
+
+  it("takes the server's answer, and an older server's, which counts no terminals", () => {
+    expect(workInProgress({ chats: 0, messages: 0, commands: 0 })).toBeNull();
+    expect(workInProgress({ terminals: 1, programs: ["node"] })).toEqual({
+      chats: 0,
+      messages: 0,
+      commands: 0,
+      terminals: 1,
+      programs: ["node"],
+    });
   });
 
   it("stays unless leaving is chosen", () => {
     for (const leaving of ["quit", "update"] as const) {
-      const box = quitQuestion("en", "App", { chats: 1, messages: 0, commands: 0 }, leaving);
+      const box = quitQuestion(
+        "en",
+        "App",
+        { chats: 1, messages: 0, commands: 0, terminals: 0, programs: [] },
+        leaving,
+      );
       expect([box.defaultId, box.cancelId]).toEqual([QUIT_STAY, QUIT_STAY]);
       expect(box.buttons).toHaveLength(2);
       expect(box.buttons?.[QUIT_LEAVE]).toMatch(leaving === "quit" ? /^Quit$/ : /^Restart/);
@@ -108,7 +165,7 @@ describe("the question", () => {
 });
 
 describe("leaving", () => {
-  const running = { chats: 1, messages: 0, commands: 0 };
+  const running = { chats: 1, messages: 0, commands: 0, terminals: 0, programs: [] };
   /** One app's leavings: what the server says, and the box, which stays open until it is answered. */
   function app(work: Work) {
     const seen = { asked: [] as Work[], now: 0 };

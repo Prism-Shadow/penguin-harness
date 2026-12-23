@@ -102,11 +102,13 @@ Use `DropdownMenuSub` to nest secondary actions.
 
 ## Shortcuts
 
-Add `DropdownMenuShortcut` to show keyboard hints.
+Add `DropdownMenuShortcut` to show a shortcut that works anywhere. A menu of actions on a thing gives each `DropdownMenuItem` a `hotkey` instead: one letter that runs the entry while the menu is open, as in a [context menu](/docs/components/context-menu#keys).
 
 <ComponentPreview name="dropdown-menu-shortcuts" />
 
 ## Icons
+
+A menu of actions on a thing has words, groups and keys, no icons. Use icons where they tell things apart rather than decorate.
 
 <ComponentPreview name="dropdown-menu-icons" />
 
@@ -150,6 +152,6 @@ Use `variant="destructive"` for irreversible actions.
 
 ## API Reference
 
-`DropdownMenuContent` accepts an element or a virtual `anchor` with `getBoundingClientRect()`. To open a menu beside a text selection, return its rectangle from that method and control the menu with `open` and `onOpenChange`.
+`DropdownMenuContent` accepts an element or a virtual `anchor` with `getBoundingClientRect()`. To open a menu beside a text selection, return its rectangle from that method and control the menu with `open` and `onOpenChange`. Set `fromKey` when a key opened it, such as Shift+F10: it then stands on its first entry.
 
 See the [Base UI documentation](https://base-ui.com/react/components/menu) for the full API reference.

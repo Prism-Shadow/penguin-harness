@@ -77,15 +77,18 @@ function supported(emojis: EmojiData["emojis"]) {
 const kitEmojiDataResolver: EmojiDataResolver = async (locale, options) => {
   const load = bundled[locale]
   if (!load) return defaultEmojiDataResolver(locale, options)
-  const data = (await load()).default as EmojiData
+  // What an emoji is stands once; each language's file has only its words for it, in the same order.
+  const [shared, words] = await Promise.all([import("../data/emoji.json"), load()])
   options.signal?.throwIfAborted()
-  const { version, flags } = supported(data.emojis)
+  const data = words.default as EmojiData
+  const emojis = data.emojis.map((word, i) => ({ ...shared.default.emojis[i], ...word }))
+  const { version, flags } = supported(emojis)
   const max = options.emojiVersion ?? version
   return {
     locale: data.locale,
     categories: data.categories,
     skinTones: data.skinTones,
-    emojis: data.emojis.filter((emoji) => emoji.version <= max && (!emoji.countryFlag || flags)),
+    emojis: emojis.filter((emoji) => emoji.version <= max && (!emoji.countryFlag || flags)),
   }
 }
 
