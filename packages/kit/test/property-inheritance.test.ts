@@ -27,8 +27,6 @@ const ALLOWED_NON_INHERITED = new Set([
   "--scroll-fade-mask",
   "--scroll-fade-block",
   "--scroll-fade-inline",
-  "--shimmer-image",
-  "--shimmer-text-fill",
   "--scroll-hint-surface",
   "--scroll-hint-gap",
   "--scroll-hint-pad",

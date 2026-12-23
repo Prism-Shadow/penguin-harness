@@ -227,6 +227,8 @@ import {
   useAuth,
   useKeepCornerClear,
   useLocale,
+  rememberRecentModel,
+  useProjectIfAny,
 } from "@prismshadow/penguin-web/internal";
 import {
   ModelCatalogSelect,
@@ -418,7 +420,8 @@ function AgentMenuList({
       // Inline in the composer's header band, so no popup ring: the kit Command's own look.
       className="h-auto"
       onKeyDown={(e) => {
-        if (e.key === "Escape") {
+        // An input method's own Escape puts back what it was composing, and the list stays.
+        if (e.key === "Escape" && !e.nativeEvent.isComposing) {
           e.preventDefault();
           e.stopPropagation();
           onDismiss();
@@ -1268,7 +1271,7 @@ export function ChatInput({
    * window and the notice cannot be raised at all.
    */
   compactionLimit?: number;
-  /** Writes a new compaction threshold to the Session's Agent and re-reads `compactionLimit` from it: what the context panel's threshold menu commits through. Absent wherever no Agent config is at hand, leaving the cutter a readout. */
+  /** Writes a new compaction threshold to the Session's Agent and re-reads `compactionLimit` from it: what the context panel's threshold menu commits through. Absent wherever no Agent config is at hand, leaving the threshold a readout. */
   onChangeCompactionLimit?: (maxContextLength: number) => Promise<void>;
   /** Opens the Session Agent's settings, where the compaction threshold is edited: the attention notice's action. */
   onOpenAgentSettings?: () => void;
@@ -1811,6 +1814,7 @@ export function ChatInput({
   // Display-only model badge text (see the badge below): the catalog's display name when the
   // model is known, the raw id otherwise.
   const modelRow = models?.find((x) => sameModelRef(x, modelRef));
+  const projectId = useProjectIfAny()?.currentProject?.projectId ?? null;
   const lockedModelLabel = modelRow ? modelLabel(modelRow) : (modelRef?.modelId ?? "…");
   // Read from the module set at every render, so a dismissal survives a trip away and back and
   // never suppresses another Session's or model's notice; a dismissal bumps the counter to render.
@@ -2557,6 +2561,7 @@ export function ChatInput({
         }
         const ok = await onSend(goalInput, { budget: goalBudget! }, sent);
         if (ok) {
+          rememberRecentModel(projectId, modelRef);
           setSteeringSkills([]);
           toggleGoal(false);
           clearSent(sent, machineId);
@@ -2613,6 +2618,8 @@ export function ChatInput({
           : await post(input, null, sent);
       // Only clear the draft after a successful send: on failure (network / conflict / server error) keep the user's input and attachments.
       if (ok) {
+        // A hand-off goes to another Agent, on a model of its own.
+        if (!target) rememberRecentModel(projectId, switchModel ?? modelRef);
         setTarget(null);
         setPendingModel(null);
         setSteeringSkills([]);
@@ -3687,6 +3694,7 @@ export function ChatInput({
   const lockedModel = (
     <ModelWords
       provider={modelRef?.provider ?? "custom"}
+      modelId={modelRef?.modelId ?? ""}
       label={lockedModelLabel}
       {...(effortSuffix !== undefined ? { level: effortSuffix } : {})}
     />
@@ -3897,7 +3905,7 @@ export function ChatInput({
             : {})}
           {...(hasChangeModel ? { emptyLabel: S.chat.chooseModel } : {})}
           {...(effortSuffix !== undefined ? { suffix: effortSuffix } : {})}
-          {...(effortChoices !== null ? { header: effortChoices } : {})}
+          {...(effortChoices !== null ? { foot: effortChoices } : {})}
         />
       ) : effortChoices !== null ? (
         <Popover>
@@ -3916,7 +3924,7 @@ export function ChatInput({
               {lockedModel}
             </PopoverTrigger>
           </DetailTip>
-          <PopoverContent side="top" align="end" className="w-auto p-0">
+          <PopoverContent side="top" align="end" className="w-auto p-1.5">
             {effortChoices(() => undefined)}
           </PopoverContent>
         </Popover>
