@@ -94,7 +94,7 @@ export const DESK_ICON = DoorOpenIcon;
 const INVITE_ON_ROW = "@max-[18rem]/channel:hidden";
 const MEMBERS_ON_ROW = "@max-[14.5rem]/channel:hidden";
 const MARK =
-  "w-[clamp(0px,100cqi-10.5rem+--spacing(4),--spacing(4))] me-[clamp(--spacing(-2),100cqi-10.5rem+--spacing(4),0px)] @max-[10.5rem]/channel:opacity-0";
+  "w-[clamp(0px,100cqi-11rem+--spacing(4),--spacing(4))] me-[clamp(--spacing(-2),100cqi-11rem+--spacing(4),0px)] @max-[11rem]/channel:opacity-0";
 
 type ButtonRef = RefObject<HTMLButtonElement | null>;
 
