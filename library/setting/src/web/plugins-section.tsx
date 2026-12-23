@@ -30,7 +30,7 @@
  * sandbox page (`host: "sandbox"`) and a plugin's own page (`plugin`, plugin-page.tsx). Which page
  * draws which group is plugin-config-groups.ts, so each group is drawn in exactly one place.
  */
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PluginConfigEntry } from "@prismshadow/penguin-library-plugin/types";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -64,6 +64,7 @@ import {
   AlertAction,
   AlertDescription,
   Button,
+  Spinner,
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -72,6 +73,7 @@ import {
 import { ServerIcon } from "kubai-icons-react/line";
 import { PackageIcon, TriangleAlertIcon } from "lucide-react";
 import { guardLeave, toastSuccess, toastError } from "@prismshadow/penguin-ui";
+import { focusControl } from "./settings-anchor";
 import { ConfirmDialog, SettingsCard, SettingsRow, SettingsSection } from "./settings-kit";
 
 /**
@@ -146,20 +148,51 @@ export function SettingsUnread({
   /** The machine asked. */
   name: string;
   reason: string;
-  onRetry: () => void;
+  /** Resolves with the answer; the notice stays until the settings are there. */
+  onRetry: () => Promise<unknown>;
 }) {
+  const [asking, setAsking] = useState(false);
+  const notice = useRef<HTMLDivElement>(null);
+  // The settings that take the notice's place take the focus of its button too.
+  useLayoutEffect(() => {
+    const el = notice.current!;
+    return () => {
+      const place = el.parentElement;
+      if (place === null || !el.contains(document.activeElement)) return;
+      queueMicrotask(() => {
+        if (!el.isConnected) focusControl(place, place);
+      });
+    };
+  }, []);
+  const ask = async () => {
+    setAsking(true);
+    // The same answer comes back within a frame or two: it is seen to have been asked for.
+    await Promise.all([onRetry(), new Promise((done) => setTimeout(done, ASKING_MS))]);
+    setAsking(false);
+  };
   return (
-    <Alert variant="warning">
+    <Alert ref={notice} variant="warning">
       <TriangleAlertIcon />
       <AlertDescription>{S.plugins.machineUnreadable(name, reason)}</AlertDescription>
       <AlertAction>
-        <Button size="sm" variant="outline" onClick={onRetry}>
-          {S.common.retry}
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={asking}
+          focusableWhenDisabled
+          onClick={() => void ask()}
+        >
+          {/* The spinner stands over the word, so the button keeps its width. */}
+          <span className={asking ? "opacity-0" : undefined}>{S.common.retry}</span>
+          {asking && <Spinner className="absolute" />}
         </Button>
       </AlertAction>
     </Alert>
   );
 }
+
+/** How long Retry is seen to ask, at least. */
+const ASKING_MS = 400;
 
 export function PluginsSection({
   focus,
@@ -182,7 +215,7 @@ export function PluginsSection({
   /** Guarded close of the parent Settings dialog; returns false if cancelled by unsaved-changes guard. */
   onCloseDialog?: () => boolean | void | Promise<boolean | void>;
   /** The settings that could not be read are asked for again: what the page read beside them too. */
-  onRetry?: () => void;
+  onRetry?: () => Promise<unknown>;
 } = {}) {
   const page: GroupPage =
     plugin !== undefined
@@ -221,7 +254,6 @@ export function PluginsSection({
   }, [initialMachine]);
   /** Why the picked machine's settings could not be read, when they could not. */
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [asked, setAsked] = useState(0);
   const nameOf = (id: string) => machineLabels.get(id) ?? id;
   const projectCtx = useProjectIfAny();
   const projectId = projectCtx?.currentProject?.projectId ?? null;
@@ -250,37 +282,42 @@ export function PluginsSection({
     requestAiChat(request);
   };
 
-  /** The machine's answer becomes what every card shows; a card with unsaved edits keeps them. */
-  const adopt = (list: PluginConfigEntry[]) => setEntries(list);
-
   /** One entry's stored state changed; every other entry stays as it is. */
   const adoptOne = (stored: PluginConfigEntry) =>
     setEntries((prev) => (prev ?? []).map((e) => (e.name === stored.name ? stored : e)));
 
+  const reading = useRef(0);
+  /**
+   * Reads a machine's settings, which become what every card shows (a card with unsaved edits keeps
+   * them); an answer that a later question has overtaken is dropped.
+   */
+  const read = useCallback(async (from: string | null) => {
+    const turn = ++reading.current;
+    let list: PluginConfigEntry[] = [];
+    let failed: string | null = null;
+    try {
+      list = (await api.adminGetPluginConfig(from)).plugins;
+    } catch (e) {
+      // A machine that cannot answer — no connection, or a build without these routes —
+      // shows an empty page with the reason, not this server's settings under its name; this
+      // server too, so what is missing is said for as long as it is missing.
+      failed = apiErrorText(e);
+    }
+    if (turn !== reading.current) return;
+    setEntries(list);
+    setLoadError(failed);
+  }, []);
   useEffect(() => {
-    let cancelled = false;
     setEntries(null);
     setLoadError(null);
     // Discard any unconfirmed backend offer from the previous machine so it can never be
     // relabeled or submitted to the newly picked machine.
     setOffered((prev) => (offeredRunningRef.current ? prev : null));
-    void api.adminGetPluginConfig(machine).then(
-      (config) => {
-        if (!cancelled) adopt(config.plugins);
-      },
-      (e: unknown) => {
-        if (cancelled) return;
-        // A machine that cannot answer — no connection, or a build without these routes —
-        // shows an empty page with the reason, not this server's settings under its name; this
-        // server too, so what is missing is said for as long as it is missing.
-        adopt([]);
-        setLoadError(apiErrorText(e));
-      },
-    );
+    void read(machine);
     return () => {
-      cancelled = true;
+      reading.current++;
     };
-  }, [machine, asked]);
+  }, [machine, read]);
 
   /**
    * While any group reports work in progress (an install it started), its notices and actions
@@ -361,7 +398,7 @@ export function PluginsSection({
     setBusy(`${entry.name}\0${action}`);
     try {
       const res = await api.adminRunPluginConfigAction({ name: entry.name, action }, machine);
-      adopt(res.plugins);
+      setEntries(res.plugins);
       const message = localized(res.message, res.messageZh) ?? res.message;
       if (res.ok) toastSuccess(message);
       else
@@ -497,10 +534,7 @@ export function PluginsSection({
             <SettingsUnread
               name={machine === null ? S.plugins.thisServer : nameOf(machine)}
               reason={loadError}
-              onRetry={() => {
-                setAsked((n) => n + 1);
-                onRetry?.();
-              }}
+              onRetry={() => Promise.all([read(machine), onRetry?.()])}
             />
           )}
           <FocusCard focus={focus} ready={entries.length > 0} />
@@ -550,7 +584,7 @@ export function PluginsSection({
               setBusy={setBusy}
               locale={locale}
               onStored={adoptOne}
-              onStoredAll={adopt}
+              onStoredAll={setEntries}
               onAction={askAction}
               onSwitchedOn={offerBackend}
             />

@@ -48,7 +48,7 @@ type Page = PluginPage<SettingsSectionCode>;
 function usePluginPages(model: SettingsModel): {
   pages: Page[] | null;
   failed?: string | undefined;
-  retry?: (() => void) | undefined;
+  retry?: (() => Promise<void>) | undefined;
 } {
   const locale = webLocale();
   const isAdmin = model.viewer.isAdmin;
