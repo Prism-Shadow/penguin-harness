@@ -39,8 +39,11 @@ const HEIGHT = 720;
 
 const TITLES = { panel: "Harbour notes", plain: "Meadow notes" };
 
-/** Two short conversations of a new account; answers their ids by name, and how to `start` more. */
-async function setUp(page, account) {
+/**
+ * Two short conversations of a new account, after so many `older` ones; answers their ids by name,
+ * and how to `start` more.
+ */
+async function setUp(page, account, older = 0) {
   await provisionAndLogin(page.request, `${account}${process.pid}`, "password123");
   const { projects } = await (await page.request.get(`${BASE}/api/projects`)).json();
   const project = `${BASE}/api/projects/${projects[0].projectId}`;
@@ -64,6 +67,7 @@ async function setUp(page, account) {
     await page.request.patch(`${BASE}/api/sessions/${id}`, { data: { title } });
     return id;
   };
+  for (let i = 1; i <= older; i++) await start(`Older notes ${i}`, "Older words", "allow-all");
   const ids = { start };
   for (const [name, title] of Object.entries(TITLES))
     ids[name] = await start(title, `${title}, some words to read here`, "allow-all");
@@ -274,9 +278,9 @@ test("a docked app leaves from where it stood, and is kept back on the way back"
   page,
 }) => {
   test.setTimeout(480_000);
-  // Low enough for the list to scroll.
-  await page.setViewportSize({ width: 1080, height: 330 });
-  const { panel, plain } = await setUp(page, "stepdocked");
+  // Low enough for the list to scroll, and to have room for one row under its headings.
+  await page.setViewportSize({ width: 1080, height: 361 });
+  const { panel, plain } = await setUp(page, "stepdocked", 2);
   await page.goto(chat(plain));
   await expect(row(page, panel)).toBeVisible();
   const list = page.locator('[data-sidebar-layout="expanded"] [data-slot="sidebar-content"]');
@@ -314,9 +318,10 @@ test("a docked app leaves from where it stood, and is kept back on the way back"
   expect(moved, "the list, after it").toEqual([]);
 
   await page
-    .locator('[data-sidebar-layout="expanded"]')
-    .getByRole("button", { name: "设置", exact: true })
+    .locator('[data-sidebar-layout="expanded"] [data-slot="sidebar-footer"] button')
+    .last()
     .click();
+  await page.getByRole("menuitem", { name: "设置", exact: true }).click();
   await expect(page).toHaveURL(/\/settings/);
   await expect(row(page, plain)).toHaveCount(0);
   await page.waitForTimeout(900);
