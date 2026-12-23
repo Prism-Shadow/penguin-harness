@@ -5005,6 +5005,8 @@ export const zh = {
     interruptAlreadySent: "这条消息已经发出，无需打断。",
     followUpPlaceholder: "排队为下一条消息，本轮结束后自动发送",
     followUpPlaceholderShort: "排队为下一条消息…",
+    /** Placeholder while the context is being compacted: a message queues, whatever the mid-run send mode. */
+    compactingPlaceholder: "排队为下一条消息，压缩结束后自动发送",
     followUpSend: "排队为下一条消息",
     /** Server-side queued follow-up count (auto-sent once the current run finishes). */
     followUpQueuedChip: (n: number) => `${n} 条跟进消息已排队，本轮结束后自动发送`,

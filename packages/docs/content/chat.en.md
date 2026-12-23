@@ -90,7 +90,7 @@ Only the chat area attaches. Dropping a file on the sidebar, the top bar, anothe
 
 ### Use slash commands
 
-Type `/` to open the slash menu. Press Enter or Tab to run the highlighted entry. The menu does not open while a Task runs or compacts.
+Type `/` to open the slash menu. Press Enter or Tab to run the highlighted entry. While a Task runs or the context is being compacted, the menu lists only Skills.
 
 | Command | What it does |
 | --- | --- |
@@ -129,6 +129,12 @@ Some drafts cannot be steered:
 - Selected Skills with no text, image or file go to the queue.
 - With a staged `/agent` pick, sending opens the new conversation right away.
 - With a staged `/model` pick, sending waits until the turn finishes. The button stays **Stop**, and a line above the composer explains the wait.
+
+### While the context is being compacted
+
+A `/compact` or a [model switch](#in-this-conversation) compacts the context with no Task under way. You can go on typing. With an empty composer the button is **Stop**, which stops the compaction. With a message in it, the button reads **Queue as the next message**, whatever the mid-run send mode is: there is no run to steer, and an interrupt would throw the compaction away.
+
+Queued messages show above the composer as they do behind a run, and can be recalled in the same way. They are sent in order once the compaction ends, also when it failed or you stopped it.
 
 ### Recall a message or send it now
 

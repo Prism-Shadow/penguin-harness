@@ -4808,6 +4808,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     interruptAlreadySent: "That message already went out; there is nothing to interrupt.",
     followUpPlaceholder: "Queue as the next message — sent automatically when this run finishes",
     followUpPlaceholderShort: "Queue as the next message…",
+    /** Placeholder while the context is being compacted: a message queues, whatever the mid-run send mode. */
+    compactingPlaceholder:
+      "Queue as the next message — sent automatically when the compaction ends",
     followUpSend: "Queue as the next message",
     /** Server-side queued follow-up count (auto-sent once the current run finishes). */
     followUpQueuedChip: (n: number) =>

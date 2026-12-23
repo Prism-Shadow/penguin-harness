@@ -27,6 +27,9 @@
  *    (reload-midstream.spec reloads while the TEXT streams)
  *  - "scroll bounce test" -> a three-line paragraph every 50ms for ~4s, for every request of
  *    that conversation (scroll-follow-bounce.spec wheels up while each reply streams)
+ *  - "held summary test" -> every message is answered "Answer to: <message>", and the request
+ *    for a compaction summary stays open until POST /release-summary
+ *    (queue-while-compacting.spec sends messages while the compaction is under way)
  *  - "sticky rows test" -> thinking + three tool_use(exec_command) printing long runs of numbers
  *    (sticky-rows.spec scrolls an open output under the pinned group head and tool row)
  *  - last message has tool_result -> final text (turn 2)
@@ -49,6 +52,9 @@ let malformedTurns = 0;
 
 /** Count of requests seen in the "quota retry" conversation: the first 5 are rejected 403 (insufficient_user_quota), the 6th streams normally. */
 let quotaTurns = 0;
+
+/** Answers the compaction requests the "held summary test" conversations are waiting on. */
+let heldSummaries = [];
 
 function sse(res, event, data) {
   res.write(`event: ${event}\n`);
@@ -102,6 +108,13 @@ function block(res, index, start, deltas, extra) {
 const server = http.createServer((req, res) => {
   if (req.method !== "POST") {
     res.writeHead(404).end();
+    return;
+  }
+  if (req.url === "/release-summary") {
+    const held = heldSummaries;
+    heldSummaries = [];
+    for (const answer of held) answer();
+    res.writeHead(200).end(String(held.length));
     return;
   }
   let body = "";
@@ -704,6 +717,26 @@ const server = http.createServer((req, res) => {
         );
       }
       messageStop(res, "tool_use", 40);
+      return;
+    }
+
+    // Held-summary test case (queue-while-compacting.spec): the wording of core's compaction
+    // Prompt in the last message tells a request for a summary from a message to answer.
+    if (flat.includes("held summary test") && !isTitle) {
+      const content = messages.at(-1)?.content;
+      const said =
+        typeof content === "string"
+          ? content
+          : (content ?? []).filter((part) => part.type === "text").at(-1)?.text;
+      const reply = (text) => {
+        block(res, 0, { type: "text", text: "" }, [{ type: "text_delta", text }]);
+        messageStop(res, "end_turn", 20);
+      };
+      if (said?.includes("[/summary]")) {
+        heldSummaries.push(() => reply("[summary]\nThis is the held summary test.\n[/summary]"));
+      } else {
+        reply(`Answer to: ${said}`);
+      }
       return;
     }
 
