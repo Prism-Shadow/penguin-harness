@@ -1267,10 +1267,11 @@ export const MessageStream = memo(function MessageStream({
     }
     const prevTop = lastTopRef.current;
     // Moved by the reader, or to a hit: the line the groups open and fold around is let go. Not when
-    // the view is where it was put to hold that line: the groups have gone on folding since.
+    // the view is where it was put to hold that line: the groups have gone on folding since. Their
+    // last step is a little over a pixel, and the browser may answer it by itself.
     const line = heldLineRef.current;
     const isMoved = prevTop === null || Math.abs(el.scrollTop - prevTop) > 1;
-    if (line !== null && isMoved && Math.abs(driftOnScreen(el, line) ?? Infinity) > 1)
+    if (line !== null && isMoved && Math.abs(driftOnScreen(el, line) ?? Infinity) > 2)
       heldLineRef.current = null;
     lastTopRef.current = el.scrollTop;
     placeRef.current = scrolledPlace(el, placeRef.current);
