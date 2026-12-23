@@ -60,10 +60,14 @@ async function seed(page, name) {
     await page.request.patch(`${BASE}/api/sessions/${sessionId}`, { data: { title } });
     return sessionId;
   };
+  // The page calls the API over its socket, so a sent message is a frame, not a request.
   const sent = [];
-  page.on("request", (r) => {
-    if (r.method() === "POST" && /\/tasks$/.test(new URL(r.url()).pathname)) sent.push(r.url());
-  });
+  page.on("websocket", (socket) =>
+    socket.on("framesent", ({ payload }) => {
+      const task = /"method":"POST","path":"([^"]+\/tasks)"/.exec(String(payload));
+      if (task) sent.push(task[1]);
+    }),
+  );
   return {
     project,
     sent,
@@ -114,6 +118,11 @@ test("what is typed while another window deletes the conversation never reaches 
   await row(page, other).click();
   await expect(page).toHaveURL(new RegExp(`/chat/${other}$`));
   await expect(box(page)).toHaveValue("");
+
+  // What the person does send is seen, so the empty lists above say something.
+  await box(page).fill("for the lighthouse");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => sent).toEqual([`/api/sessions/${other}/tasks`]);
 });
 
 test("the page of a conversation whose Agent was deleted says so", async ({ page }) => {
@@ -135,6 +144,7 @@ test("deleting the open conversation beside a tool opens the next one, without i
   await page.goto(`${BASE}/chat/${open}`);
   await expect(box(page)).toBeFocused();
   await page.keyboard.type(WORDS);
+  await page.getByRole("button", { name: "Shortcuts", exact: true }).click();
   await page.getByTestId("dock-launcher-open-app-center").click();
   await expect(page).toHaveURL(/beside=/);
   await deleteFromList(page, open);
