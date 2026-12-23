@@ -13,7 +13,8 @@
  * - **Keyboard**: the search box keeps the focus and ↑/↓ walk the lines, Enter chooses; ← at its
  *   start goes to the providers, → or Enter comes back. ⌥1–9 (Alt off macOS) go to a provider;
  *   while ⌥ is held each shows its digit. Escape empties the search, then closes.
- * - **The foot** holds the way to the Models page and what the host adds (the thinking level).
+ * - **The foot** holds what the host adds (the thinking level) and, under the providers, the way to
+ *   the Models page; without the left side that way stands beside the search box.
  */
 import {
   Fragment,
@@ -23,6 +24,7 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
+  type Ref,
 } from "react";
 import { useNavigate } from "react-router";
 import { KeyRoundIcon, LayoutGridIcon, Settings2Icon } from "lucide-react";
@@ -38,6 +40,7 @@ import {
   Kbd,
   SearchInput,
   cn,
+  useScrollFade,
 } from "@prismshadow/penguin-kit";
 import { S, rememberProject } from "@prismshadow/penguin-web/internal";
 import { ProviderMark } from "../brand-mark";
@@ -213,14 +216,6 @@ export function ModelPickerPanel({
 
   const manage = !stay;
   const total = countOf(catalog.groups);
-  const manageWord = (
-    <>
-      <span className="grid size-4.5 shrink-0 place-items-center">
-        <Settings2Icon />
-      </span>
-      {S.modelPicker.manage}
-    </>
-  );
   return (
     <div
       className="flex min-h-0 flex-1 flex-col"
@@ -248,10 +243,11 @@ export function ModelPickerPanel({
           onKeyDown={onSearchKey}
           className={cn(
             "flex-1 rounded-none! border-0! bg-transparent! ps-2 shadow-none! ring-0! ring-offset-0!",
+            "[&_input]:text-ellipsis",
             sheet ? "h-12!" : "h-11!",
           )}
         />
-        {sheet && manage && (
+        {(sheet || solo) && manage && (
           <Button
             variant="ghost"
             size="sm"
@@ -280,21 +276,7 @@ export function ModelPickerPanel({
         )}
       >
         {!solo && (
-          <div
-            ref={rail}
-            // kit-native: the kit's Tabs own their panels; these choose what one list shows.
-            role="tablist"
-            aria-label={S.modelPicker.providers}
-            aria-orientation={sheet ? "horizontal" : "vertical"}
-            onKeyDown={onRailKey}
-            className={cn(
-              GROUND,
-              "flex p-1.5 [--scroll-fade-size:--spacing(6)]",
-              sheet
-                ? "no-scrollbar gap-1 overflow-x-auto overscroll-x-contain border-b scroll-fade-x"
-                : "no-scrollbar min-h-0 flex-col gap-px overflow-y-auto overscroll-contain border-e scroll-fade-y",
-            )}
-          >
+          <Rail ref={rail} sheet={sheet} onKeyDown={onRailKey}>
             {views.map((id, index) => (
               <RailEntry
                 key={id}
@@ -316,7 +298,7 @@ export function ModelPickerPanel({
                 onChoose={() => picker.setView(id)}
               />
             ))}
-          </div>
+          </Rail>
         )}
         <PickerList
           ref={list}
@@ -331,23 +313,13 @@ export function ModelPickerPanel({
           onChoose={choose}
           {...(stay || onOpenModels !== undefined ? {} : { onSetKey: openModels })}
         />
-        {(solo || sheet) && ((manage && !sheet) || foot) ? (
+        {(solo || sheet) && foot ? (
           <div
             className={cn(
-              "flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-t px-1.5 py-1.5",
+              "flex min-h-11 flex-wrap items-center border-t px-1.5 py-1.5",
               sheet && "pb-[max(--spacing(1.5),env(safe-area-inset-bottom))]",
             )}
           >
-            {manage && !sheet && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => openModels()}
-                className="text-muted-foreground"
-              >
-                {manageWord}
-              </Button>
-            )}
             {foot}
           </div>
         ) : null}
@@ -361,7 +333,10 @@ export function ModelPickerPanel({
                   onClick={() => openModels()}
                   className="w-full justify-start gap-2 px-2.5 text-muted-foreground hover:bg-sidebar-accent/30"
                 >
-                  {manageWord}
+                  <span className="grid size-4.5 shrink-0 place-items-center">
+                    <Settings2Icon />
+                  </span>
+                  {S.modelPicker.manage}
                 </Button>
               )}
             </div>
@@ -370,6 +345,41 @@ export function ModelPickerPanel({
             </div>
           </Fragment>
         ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** The left side: its ground stays whole while its entries fade at an edge they go on past. */
+function Rail({
+  ref,
+  sheet,
+  onKeyDown,
+  children,
+}: {
+  ref: Ref<HTMLDivElement>;
+  sheet: boolean;
+  onKeyDown: (e: ReactKeyboardEvent<HTMLElement>) => void;
+  children: ReactNode;
+}) {
+  const scroller = useScrollFade<HTMLDivElement>(sheet ? "x" : "y");
+  return (
+    <div ref={ref} className={cn(GROUND, "grid min-h-0 min-w-0", sheet ? "border-b" : "border-e")}>
+      <div
+        ref={scroller}
+        // kit-native: the kit's Tabs own their panels; these choose what one list shows.
+        role="tablist"
+        aria-label={S.modelPicker.providers}
+        aria-orientation={sheet ? "horizontal" : "vertical"}
+        onKeyDown={onKeyDown}
+        className={cn(
+          "no-scrollbar flex p-1.5 [--scroll-fade-size:--spacing(6)]",
+          sheet
+            ? "scroll-px-8 gap-1 overflow-x-auto overscroll-x-contain scroll-fade-x"
+            : "min-h-0 scroll-py-8 flex-col gap-px overflow-y-auto overscroll-contain scroll-fade-y",
+        )}
+      >
+        {children}
       </div>
     </div>
   );

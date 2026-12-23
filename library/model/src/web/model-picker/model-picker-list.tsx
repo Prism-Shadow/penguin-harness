@@ -30,7 +30,14 @@ import {
   ZapIcon,
 } from "lucide-react";
 import type { ModelInfo, ModelRefDto } from "@prismshadow/penguin-server/api";
-import { Badge, Button, Tooltip, TooltipContent, cn } from "@prismshadow/penguin-kit";
+import {
+  Badge,
+  Button,
+  Tooltip,
+  TooltipContent,
+  cn,
+  useScrollFade,
+} from "@prismshadow/penguin-kit";
 import {
   S,
   hasConfiguredKey,
@@ -89,7 +96,7 @@ export function PickerList({
   onSetKey?: (provider: string) => void;
 }) {
   const { items, active, reveal, query, searching } = picker;
-  const scroller = useRef<HTMLDivElement>(null);
+  const scroller = useScrollFade<HTMLDivElement>("y");
   const sized = useRef<HTMLDivElement>(null);
   const { tops, heights, height } = useMemo(() => layOut(items, row), [items, row]);
   const shared = useMemo(() => sharedNames(items), [items]);
@@ -507,48 +514,51 @@ const Line = memo(function Line({
       ...(m.fastMode === true ? [S.modelPicker.fastMode] : []),
       ...(keyed ? [] : [S.models.noKey]),
     ].join(", ");
+    // Too narrow for two names on one line: under the model's go the provider and the small words.
+    const under = sheet && item.mixed;
+    const small = under && "@max-sm/list:order-1";
     body = (
       <>
         <ModelMark provider={item.group.id} modelId={m.modelId} name={name} className={MARK_TILE} />
         <span
           className={cn(
-            "flex min-w-0 flex-1 items-center gap-x-3",
-            // Too narrow for two names on one line: the provider goes under the model's.
-            sheet &&
-              item.mixed &&
-              "@max-sm/list:flex-col @max-sm/list:items-start @max-sm/list:gap-0",
+            "flex min-w-0 flex-1 items-center gap-x-2",
+            under && "@max-sm/list:flex-wrap",
           )}
         >
-          <span className="flex min-w-0 max-w-full shrink items-center gap-2">
-            <span
-              className={cn(
-                "min-w-0",
-                sheet && !item.mixed ? "line-clamp-2 leading-4.5 wrap-anywhere" : "truncate",
-                current && "font-medium",
-              )}
-            >
-              <Found text={name} words={words} />
-            </span>
-            {byId && (
-              <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
-                <Found text={m.modelId} words={words} />
-              </span>
+          <span
+            className={cn(
+              "min-w-0",
+              sheet && !item.mixed ? "line-clamp-2 leading-4.5 wrap-anywhere" : "truncate",
+              under && "@max-sm/list:w-full",
+              current && "font-medium",
             )}
-            {spelled.map((tag) => (
-              <Badge key={tag.key} variant={tagVariant(tag)}>
-                {tag.label}
-              </Badge>
-            ))}
-            {m.fastMode === true && <ZapIcon className="size-3.5 shrink-0 text-muted-foreground" />}
+          >
+            <Found text={name} words={words} />
           </span>
+          {byId && (
+            <span className={cn("min-w-0 truncate font-mono text-xs text-muted-foreground", small)}>
+              <Found text={m.modelId} words={words} />
+            </span>
+          )}
+          {spelled.map((tag) => (
+            <Badge key={tag.key} variant={tagVariant(tag)} className={cn(small)}>
+              {tag.label}
+            </Badge>
+          ))}
+          {m.fastMode === true && (
+            <ZapIcon className={cn("size-3.5 shrink-0 text-muted-foreground", small)} />
+          )}
           {item.mixed && (
             <span
               className={cn(
-                "ms-auto line-clamp-1 text-end text-xs break-all text-muted-foreground",
+                "ms-auto line-clamp-1 ps-1 text-end text-xs break-all text-muted-foreground",
                 shared || widthInEm(provider) <= 5.5
                   ? "max-w-3/5 shrink-0"
                   : "min-w-[5.5em] shrink-99",
-                sheet && "@max-sm/list:ms-0 @max-sm/list:max-w-full @max-sm/list:text-start",
+                // As wide as it is, up to what the small words after it leave.
+                under &&
+                  "@max-sm/list:ms-0 @max-sm/list:max-w-max @max-sm/list:min-w-0 @max-sm/list:flex-1 @max-sm/list:ps-0 @max-sm/list:text-start",
               )}
             >
               {provider}

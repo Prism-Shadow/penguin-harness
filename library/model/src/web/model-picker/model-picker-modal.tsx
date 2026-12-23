@@ -86,15 +86,17 @@ export function ModelPickerPopup({
       onClose={() => onOpenChange(false)}
     />
   );
-  // The search box, and at the foot the way to the Models page or what the host adds.
-  const around = 11 + (foot || (options.stay !== true && !narrow) ? 11 : 0);
+  // The search box, and at the foot what the host adds or, under the providers, the way to the
+  // Models page.
+  const around = 11 + (foot || (options.stay !== true && !narrow && !picker.solo) ? 11 : 0);
   const sheet = (
     <Sheet open={open && narrow} onOpenChange={onOpenChange} onOpenChangeComplete={closed}>
       <SheetContent
         side="bottom"
         showCloseButton={false}
-        className="gap-0 overflow-hidden rounded-t-xl p-0"
-        style={heightOf(picker, layout, around + 12, "88dvh")}
+        // The list says what it hides, so the sheet's own hint for that goes.
+        className="gap-0 overflow-hidden rounded-t-xl p-0 after:hidden"
+        style={heightOf(picker, layout, around + (picker.solo ? 1 : 12), "88dvh")}
         initialFocus={() => firstFocus("sheet-content")}
       >
         <SheetTitle className="sr-only">{title}</SheetTitle>
@@ -110,7 +112,7 @@ export function ModelPickerPopup({
             showCloseButton={false}
             // Opened many times a day, it only fades, as the command palette does.
             className={cn(
-              "gap-0 overflow-hidden p-0 [--motion-from-scale:1] sm:max-w-none",
+              "gap-0 overflow-hidden p-0 [--motion-from-scale:1] after:hidden sm:max-w-none",
               widthOf(picker),
             )}
             style={heightOf(picker, layout, around, "100dvh - 2rem")}
