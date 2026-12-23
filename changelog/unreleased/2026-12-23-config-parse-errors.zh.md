@@ -3,7 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** fix
 - **Scope:** `core`, `library/plugin`
-- **PR:** PRLINK
+- **PR:** [#2433](https://github.com/Prism-Shadow/penguin-harness/pull/2433)
 
 [English](2026-12-23-config-parse-errors.md)
 
