@@ -27,6 +27,8 @@ import {
 import { useTheme } from "../state/theme";
 import { requestSettingsPage } from "../lib/settings-request";
 import { toastApiError } from "../lib/toast-api-error";
+import { inEditable } from "../lib/selection-copy";
+import { writesText } from "../lib/shortcuts/plain-key";
 import { toneDot, toneInk, toneSurface } from "../lib/tone";
 import {
   currentDockScope,
@@ -44,20 +46,15 @@ import { navigateApp } from "./page-transitions";
  */
 let press = { at: -Infinity, scope: "" };
 const PRESS_ASKS_FOR_MS = 1000;
-for (const kind of ["pointerdown", "pointerup", "click", "keydown", "submit", "drop"])
-  window.addEventListener(
-    kind,
-    (event) => {
-      const { target } = event;
-      const typed =
-        event instanceof KeyboardEvent &&
-        !(event.metaKey || event.ctrlKey || event.altKey) &&
-        target instanceof HTMLElement &&
-        (target.isContentEditable || target.matches("input, textarea"));
-      if (!typed) press = { at: performance.now(), scope: currentDockScope() };
-    },
-    true,
-  );
+function notePress(event: Event) {
+  const { target } = event;
+  if (event instanceof KeyboardEvent && writesText(event))
+    if (target instanceof Node && inEditable(target)) return;
+  press = { at: performance.now(), scope: currentDockScope() };
+}
+if (typeof window !== "undefined")
+  for (const kind of ["pointerdown", "pointerup", "click", "keydown", "submit", "drop"])
+    window.addEventListener(kind, notePress, true);
 const pressed = () =>
   performance.now() - press.at < PRESS_ASKS_FOR_MS && press.scope === currentDockScope();
 
