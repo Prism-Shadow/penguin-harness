@@ -47,6 +47,22 @@ describe("useLastingWait", () => {
     expect(new Set(said)).toEqual(new Set([true]));
   });
 
+  it("waits on over an allowed command of 600 ms, and not over one of 1.5 s", async () => {
+    const show = await start(true);
+    await show(false);
+    await pass(600);
+    expect(shown()).toBe("waits");
+    await show(true);
+    await show(false);
+    await pass(999);
+    expect(shown()).toBe("waits");
+    await pass(1);
+    expect(shown()).toBe("goes on");
+    await pass(500);
+    await show(true);
+    expect(shown()).toBe("waits");
+  });
+
   it("stops once the run has gone on for a moment, counted from the last answer", async () => {
     const show = await start(true);
     await show(false);

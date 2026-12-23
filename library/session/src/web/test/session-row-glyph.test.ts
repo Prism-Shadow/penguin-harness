@@ -124,7 +124,9 @@ describe("the session row", () => {
       for (let i = 0; i < 3; i++) {
         await show(answered);
         expect(box.getAttribute("data-glyph")).toBe("approvals");
-        await pass(160);
+        // An allowed command runs before the next question.
+        await pass(600);
+        expect(box.getAttribute("data-glyph")).toBe("approvals");
         await show(asked);
         await pass(500);
       }
@@ -134,7 +136,7 @@ describe("the session row", () => {
       expect(box.querySelector("svg")).toBe(drawn);
 
       await show(answered);
-      await pass(500);
+      await pass(1000);
       expect(box.getAttribute("data-glyph")).toBe("running");
       // Asked while a command goes on in the background, the run itself over.
       await show({ s: session({ pendingApprovalCount: 1 }), background: 1 });
