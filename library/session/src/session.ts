@@ -311,7 +311,8 @@ export interface QueuedMessage {
   /** The timestamp of the message's own record: a Task's input keeps it in the Trace. */
   sentAt: string;
   /**
-   * When a run was given the message; null while it waits. A row left behind with a time set
+   * When a run was given the message; null while it waits. Steering has "steering" until it is
+   * delivered, and its record's time from then on. A row left behind with a value set
    * belongs to a run the process did not outlive: whether the message counts as sent is the
    * Trace's to say (SessionManager.settleQueued).
    */
@@ -332,6 +333,7 @@ export abstract class QueuedMessages {
     sender: string | null;
     recall: RecallStore;
     sentAt: string;
+    takenAt: string | null;
   }): void;
   /** Oldest first. */
   abstract listBySession(sessionId: string): QueuedMessage[];

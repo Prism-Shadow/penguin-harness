@@ -652,14 +652,21 @@ function isInPlaceHandoff(msg: AmspRecord, sessionId: string): boolean {
 }
 
 /**
+ * `takenAt` of steering its run has not delivered yet: that run may record it at any moment. No
+ * time compares with it, so a server that does not know it offers the message again.
+ */
+const WAITS_AS_STEERING = "steering";
+
+/**
  * Whether these main-session records hold a message a run was given (see QueuedMessage). A Task's
  * input keeps the record it was sent as, timestamp included. Steering is recorded as a new text
  * around the same words when it is delivered, and so is a message of attachments alone, as the
  * paths they were stored under: those two are known by the time the run was given them.
  *
- * Steering can be delivered on a full disk, and its row then still says that it waits. Such a one
- * is known by its exact words, sent before they were recorded. Each record of steering stands for
- * one message (`claimed`): the same words sent twice and recorded once leave one waiting.
+ * Steering can be delivered on a full disk, and its row then still says WAITS_AS_STEERING. Such a
+ * one is known by its exact words, before the lines of its attachments. Each record of steering
+ * stands for one message (`claimed`): the same words sent twice and recorded once leave one waiting.
+ * A follow-up that waits is never looked up by its words: somebody else may have said the same.
  */
 function recordsMessage(
   records: readonly AmspRecord[],
@@ -671,12 +678,18 @@ function recordsMessage(
     const p = m.payload as { type?: string; role?: string; text?: string };
     if (m.type !== "model_msg" || p.role !== "user") return false;
     if (m.timestamp === sentAt) return true;
-    if (p.type !== "text" || m.timestamp < (takenAt ?? sentAt)) return false;
-    if (recall.text === "") return takenAt !== null;
+    if (p.type !== "text" || takenAt === null) return false;
+    const waits = takenAt === WAITS_AS_STEERING;
+    if (m.timestamp < (waits ? sentAt : takenAt)) return false;
     const words = parseUserSteeringText(p.text ?? "");
+    if (!waits && recall.text === "") {
+      if (words !== null) claimed.add(m);
+      return true;
+    }
     if (words === null || claimed.has(m)) return false;
-    const same =
-      takenAt !== null ? words.includes(recall.text) : words.trim() === recall.text.trim();
+    const same = waits
+      ? words.split(/\n*^\[attached (?:file|image): /m)[0]!.trim() === recall.text.trim()
+      : words.includes(recall.text);
     if (same) claimed.add(m);
     return same;
   });
@@ -1106,6 +1119,7 @@ export class SessionManager {
     entry: RuntimeEntry,
     message: { id: string; input: readonly AmspRecord[]; recall: RecallStore },
     sender: string | undefined,
+    takenAt: string | null = null,
   ): void {
     const { id, input, recall } = message;
     if (this.deps.queuedMessages === undefined || !isHumanInput(input)) return;
@@ -1118,6 +1132,7 @@ export class SessionManager {
       sender: sender ?? null,
       recall,
       sentAt: own?.timestamp ?? new Date().toISOString(),
+      takenAt,
     });
     this.settled.add(id);
     // The row is new: what was still to be done to one of the same message is not for it.
@@ -2884,7 +2899,7 @@ export class SessionManager {
     if (entry.status !== "running") return false;
     const { id, input, recall } = message;
     // Written down before core holds it: a write that fails refuses a message nobody has yet.
-    this.keepQueued(entry, message, sender);
+    this.keepQueued(entry, message, sender, WAITS_AS_STEERING);
     if (!entry.session.steer(input)) {
       this.updateQueued(id, "gone");
       return false;
@@ -3046,6 +3061,7 @@ export class SessionManager {
       );
     }
     entry.pendingSteering.splice(i, 1);
+    this.updateQueued(pending.info.id, { takenAt: null });
     this.enqueueInterrupt(entry, {
       id: pending.info.id,
       input: pending.input,
@@ -4111,6 +4127,7 @@ export class SessionManager {
       // ordinary way to get here, and the typed message must survive it. A server that is closing
       // hands nothing back: it would be some of what waits, to a page that is losing its line. The
       // next one finds all of it on the disk, in the order it was sent.
+      for (const { info } of entry.pendingSteering) this.updateQueued(info.id, { takenAt: null });
       if (entry.pendingSteering.length > 0 && !this.closed) {
         entry.returnedSteering = [...entry.returnedSteering, ...entry.pendingSteering];
         entry.pendingSteering = [];
