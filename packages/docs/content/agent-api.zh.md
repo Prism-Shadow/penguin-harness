@@ -247,7 +247,7 @@ console.log(second.text, second.usage.total);
 
 ### 审批
 
-当审批模式让某次调用等待时，客户端替你回答，无论你是在迭代还是只等待结果。只要流上有已完成、尚无 `approval_decision` 的 `tool_call`，客户端就保持一个对 `GET …/sessions/:sessionId/approvals?wait=30` 的请求，把它返回的每次调用交给 `onApproval` 一次，再提交回答。没有回调或回调抛出异常时，回答 `deny`。每次调用都有了决定或运行结束时，它即停止。
+当审批模式让某次调用等待时，客户端替你回答，无论你是在迭代还是只等待结果。只要流上有已完成、尚无 `approval_decision` 的 `tool_call`，客户端就保持一个对 `GET …/sessions/:sessionId/approvals?wait=30` 的请求，把它返回的每次调用交给 `onApproval`，再提交回答。回答之后，如果调用中的某个路径此时已指向工作区之外，同一次调用会再次询问。没有回调或回调抛出异常时，回答 `deny`。每次调用都有了决定或运行结束时，它即停止。
 
 ```ts
 import { parseArguments } from "@prismshadow/amsp";

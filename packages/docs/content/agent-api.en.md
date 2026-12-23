@@ -247,7 +247,7 @@ console.log(second.text, second.usage.total);
 
 ### Approvals
 
-When the approval mode makes a call wait, the client answers it for you, whether you iterate or only await the result. While a completed `tool_call` on the stream has no `approval_decision` yet, the client keeps one request open on `GET …/sessions/:sessionId/approvals?wait=30`, hands each call it returns to `onApproval` once, and posts the answer. Without a callback, or when the callback throws, it answers `deny`. It stops once every call has its decision or the run ends.
+When the approval mode makes a call wait, the client answers it for you, whether you iterate or only await the result. While a completed `tool_call` on the stream has no `approval_decision` yet, the client keeps one request open on `GET …/sessions/:sessionId/approvals?wait=30`, hands each call it returns to `onApproval`, and posts the answer. A call can be asked about again after its answer, when one of its paths leads outside the workspace by then. Without a callback, or when the callback throws, it answers `deny`. It stops once every call has its decision or the run ends.
 
 ```ts
 import { parseArguments } from "@prismshadow/amsp";
