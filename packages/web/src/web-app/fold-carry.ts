@@ -487,6 +487,13 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       .map((title) => ({ ...title, own: getComputedStyle(title.el).marginInlineEnd }));
     for (const { el, lost, own } of titles)
       go(el, (fold) => ({ marginInlineEnd: `calc(${own} - ${aside(lost, fold)}px)` }));
+    // Beside the open sidebar an open find bar can have the title's place. The title is back once
+    // that bar is out of it, which is so for the last 60th of its way.
+    const come = [rest + (now - rest) / 60];
+    for (const root of roots)
+      for (const el of root.querySelectorAll<HTMLElement>(TITLES))
+        if (!before.titles.has(el) && el.checkVisibility())
+          go(el, (fold) => ({ opacity: Math.max(0, 1 - aside(60, fold)) }), come);
   };
   const start = () => {
     keepTitles();
