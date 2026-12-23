@@ -254,6 +254,17 @@ test("layout: en draft + context gauge + mobile models", async ({ page }) => {
     dialogFields.filter((f) => f.type === "password"),
     "the API-key box opts out as new-password",
   ).toEqual([{ type: "password", autocomplete: "new-password", ignored: true }]);
+
+  // Showing the key and hiding it again leaves the caret where it was, so the reader types on.
+  const key = page.locator('[data-slot="password-input"] input');
+  await key.fill("sk-abc");
+  await key.press("ArrowLeft");
+  for (const shown of ["text", "password"]) {
+    await page.locator('[data-slot="password-input-toggle"]').click();
+    await expect(key).toHaveAttribute("type", shown);
+    expect(await key.evaluate((i) => [i.selectionStart, i.selectionEnd]), shown).toEqual([5, 5]);
+    await expect(key).toBeFocused();
+  }
   expect(
     dialogFields.filter((f) => f.autocomplete !== "off" && f.type !== "password"),
     "no other field declares an autofill role",

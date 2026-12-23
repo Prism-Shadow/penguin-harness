@@ -1281,7 +1281,7 @@ export function ChatInput({
    * window and the notice cannot be raised at all.
    */
   compactionLimit?: number;
-  /** Writes a new compaction threshold to the Session's Agent and re-reads `compactionLimit` from it: what the context panel's threshold cutter commits through. Absent wherever no Agent config is at hand, leaving the cutter a readout. */
+  /** Writes a new compaction threshold to the Session's Agent and re-reads `compactionLimit` from it: what the context panel's threshold menu commits through. Absent wherever no Agent config is at hand, leaving the cutter a readout. */
   onChangeCompactionLimit?: (maxContextLength: number) => Promise<void>;
   /** Opens the Session Agent's settings, where the compaction threshold is edited: the attention notice's action. */
   onOpenAgentSettings?: () => void;
@@ -4103,8 +4103,8 @@ export function ChatInput({
 
       {/* The hidden inputs behind the "+" menu's upload entries: kept mounted here (outside the
           menu, which unmounts its items on select) and clicked by those entries. The file picker
-          has no `accept` — an attachment can be any type, the model reads it from disk. */}
-      {/* kit-native: clicked by the "+" menu's entries after the menu unmounts; a FileUpload root here would claim the drops the chat column's drop zone (drop-zone.tsx) handles */}
+          has no `accept` — an attachment can be any type, the model reads it from disk. A FileUpload
+          root here would claim the drops the chat column's drop zone handles. */}
       <input
         ref={imageInputRef}
         type="file"
@@ -4113,7 +4113,6 @@ export function ChatInput({
         className="hidden"
         onChange={onPickFiles}
       />
-      {/* kit-native: clicked by the "+" menu's entries after the menu unmounts; a FileUpload root here would claim the drops the chat column's drop zone (drop-zone.tsx) handles */}
       <input
         ref={attachmentInputRef}
         type="file"

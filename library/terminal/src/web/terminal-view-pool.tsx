@@ -9,16 +9,27 @@
  * remounts xterm and never drops the WebSocket; the dock chrome around it is all that
  * re-renders.
  *
- * Which terminals have a view is the bodies' to say: a body showing a shell claims its view
- * (claimTerminalView) while it is on screen and releases it when it is not, so the pool needs to
- * know nothing about docks, tabs or conversations.
+ * Which terminals are on screen is the bodies' to say: a body shows a shell's view
+ * (showTerminalView) for as long as it is there itself, so the pool needs to know nothing about
+ * docks, tabs or conversations.
+ *
+ * A view that leaves the screen is kept, parked at the size it had, with its screen, its place in
+ * the scrollback and its connection: coming back shows it in the first frame, and output that ran
+ * on meanwhile is in it. Only the KEPT_VIEWS that left last are; an older one is let go and
+ * attaches again when it is shown, and one whose conversation is archived or deleted goes with it.
+ * A shell that ends while its view is parked is not dropped unsaid: the view stays with its last
+ * screen, which says so, until it has been looked at.
  *
  * The pool also owns the per-terminal view state (status/info) consumers display.
  */
 import { useEffect, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import {
+  getSessionReleaseGen,
+  onSessionCacheRelease,
+} from "@prismshadow/penguin-library-session/web/lib/session-cache-release";
 import { TerminalView, probeJson, type TerminalInfo, type TerminalStatus } from "./terminal-view";
-import { noteTerminalTitle, refreshTerminals } from "./terminal-list";
+import { liveTerminals, noteTerminalTitle, refreshTerminals, wasKilledHere } from "./terminal-list";
 
 export interface TerminalViewState {
   status: TerminalStatus;
@@ -78,6 +89,70 @@ function setViewState(id: string, patch: Partial<TerminalViewState>): void {
   notifyViewStates();
 }
 
+/**
+ * How many shells keep their view after leaving the screen. One costs 2 to 13 MB, by how much of
+ * its scrollback is full, and its socket; it draws nothing while it is parked.
+ */
+export const KEPT_VIEWS = 5;
+
+/** Each view's size as its body last had it: a parked view keeps it, so nothing is laid out anew. */
+const sizes = new Map<Element, { width: number; height: number }>();
+let sizeObserver: ResizeObserver | null = null;
+/** Where views stand off screen: in the document, or their scroll position would be lost. */
+let parking: HTMLDivElement | null = null;
+
+/** Moves a view with its scroll position where the browser can; it never leaves the document then. */
+function moveInto(place: HTMLElement, container: HTMLElement): void {
+  const to = place as HTMLElement & { moveBefore?: (node: Node, before: Node | null) => void };
+  if (to.moveBefore && to.isConnected && container.isConnected) to.moveBefore(container, null);
+  else place.appendChild(container);
+}
+
+function park(container: HTMLElement): void {
+  if (!parking) {
+    parking = document.createElement("div");
+    parking.dataset.terminalParking = "";
+    parking.inert = true;
+    parking.className = "pointer-events-none invisible fixed top-0 left-0 size-0 overflow-hidden";
+  }
+  if (!parking.isConnected) document.body.appendChild(parking);
+  sizeObserver?.unobserve(container);
+  const size = sizes.get(container);
+  if (size) {
+    container.style.width = `${size.width}px`;
+    container.style.height = `${size.height}px`;
+  }
+  moveInto(parking, container);
+}
+
+/** Gives terminal `id` the keyboard; a view still opening takes it by itself. */
+export function focusTerminalView(id: string): void {
+  terminalViewContainer(id)
+    .querySelector<HTMLTextAreaElement>(".xterm-helper-textarea")
+    ?.focus({ preventScroll: true });
+}
+
+/** Puts terminal `id`'s view into `body` until the returned function is called. */
+export function showTerminalView(id: string, body: HTMLElement): () => void {
+  const release = claimTerminalView(id);
+  const container = terminalViewContainer(id);
+  container.style.width = "";
+  container.style.height = "";
+  moveInto(body, container);
+  if (typeof ResizeObserver === "function") {
+    sizeObserver ??= new ResizeObserver((entries) => {
+      for (const { target, contentRect } of entries)
+        if (contentRect.width > 0 && contentRect.height > 0) sizes.set(target, contentRect);
+    });
+    sizeObserver.observe(container);
+  }
+  focusTerminalView(id);
+  return () => {
+    if (container.parentElement === body) park(container);
+    release();
+  };
+}
+
 /** Attach-only ensure: pane logic creates terminals; the pool only ever attaches by id. */
 function attachById(id: string) {
   return async (): Promise<TerminalInfo> => {
@@ -88,33 +163,98 @@ function attachById(id: string) {
 }
 
 /**
- * The terminals that should have a live view right now, each claimed by the body showing it:
- * a shell behind another tab has no view — switching to it reattaches (server-side restore) —
- * and hiding its dock releases the view the same way. A count per id, so a body handing over to
- * another in the same commit (the dock moving) keeps the view alive in between.
+ * The terminals on screen right now, each claimed by the body showing it: a shell behind another
+ * tab is not, nor one whose dock is hidden. A count per id, so a body handing over to another in
+ * the same commit (the dock moving) keeps the view on screen in between.
  */
 const claims = new Map<string, number>();
+/** Those that left the screen and are kept, the latest first. */
+let kept: string[] = [];
 const claimListeners = new Set<() => void>();
-let claimedSnapshot: string[] = [];
+interface PooledView {
+  id: string;
+  shown: boolean;
+}
+let views: PooledView[] = [];
 
 function publishClaims(): void {
-  claimedSnapshot = [...claims.keys()];
+  // In the order they came: a view that changes its place in the list is one React moves.
+  const ids = new Set([...claims.keys(), ...kept]);
+  const order = new Set([...views.map(({ id }) => id).filter((id) => ids.has(id)), ...ids]);
+  views = [...order].map((id) => ({ id, shown: claims.has(id) }));
   for (const listener of [...claimListeners]) listener();
 }
 
+/** Lets a parked view go. */
+function letGo(id: string): void {
+  if (!kept.includes(id)) return;
+  kept = kept.filter((other) => other !== id);
+  publishClaims();
+}
+
+/** The shells that ended while their view was parked, as the list had them last. */
+let ended: TerminalInfo[] = [];
+
+/** What subscribeTerminalViewStates reports: the ended shells still to be looked at. */
+export function endedTerminals(): TerminalInfo[] {
+  return ended;
+}
+
+/** An ended shell has been looked at, or closed: its view goes with it. */
+export function dismissEndedTerminal(id: string): void {
+  if (!ended.some((shell) => shell.id === id)) return;
+  ended = ended.filter((shell) => shell.id !== id);
+  letGo(id);
+  notifyViewStates();
+}
+
+/** The conversation a shell is filed under. */
+function sessionOf(id: string): string | null {
+  const shell = liveTerminals().find((other) => other.id === id) ?? terminalViewState(id).info;
+  return shell?.sessionId ?? null;
+}
+
+/** A conversation was archived or deleted: nobody comes back to its views. */
+onSessionCacheRelease((session) => {
+  ended = ended.filter((shell) => shell.sessionId !== session);
+  for (const id of kept) if (sessionOf(id) === session) letGo(id);
+});
+
+function noteExit(id: string): void {
+  const shell = liveTerminals().find((other) => other.id === id) ?? terminalViewState(id).info;
+  if (kept.includes(id) && shell !== null && !wasKilledHere(id)) ended = [...ended, shell];
+  else letGo(id);
+  setViewState(id, { status: "exited" });
+  void refreshTerminals();
+}
+
 /** A body shows terminal `id`; the returned function releases the claim. */
-export function claimTerminalView(id: string): () => void {
+function claimTerminalView(id: string): () => void {
+  const released = getSessionReleaseGen(sessionOf(id));
   claims.set(id, (claims.get(id) ?? 0) + 1);
-  if (claims.get(id) === 1) publishClaims();
-  let released = false;
+  if (claims.get(id) === 1) {
+    kept = kept.filter((other) => other !== id);
+    publishClaims();
+  }
+  let done = false;
   return () => {
-    if (released) return;
-    released = true;
+    if (done) return;
+    done = true;
     const left = (claims.get(id) ?? 1) - 1;
     if (left > 0) claims.set(id, left);
     else {
       claims.delete(id);
+      const { status } = terminalViewState(id);
+      const lookedAt = ended.some((shell) => shell.id === id);
+      const lives = status !== "exited" && status !== "error" && !wasKilledHere(id);
+      const gone = getSessionReleaseGen(sessionOf(id)) !== released;
+      if ((lookedAt || lives) && !gone) kept = [id, ...kept];
       publishClaims();
+      // Not at once: the body that takes over from this one claims its view only after this.
+      setTimeout(() => {
+        if (lookedAt && !claims.has(id)) dismissEndedTerminal(id);
+        for (const oldest of kept.slice(KEPT_VIEWS)) letGo(oldest);
+      });
     }
   };
 }
@@ -124,39 +264,53 @@ function subscribeClaims(listener: () => void): () => void {
   return () => claimListeners.delete(listener);
 }
 
-function claimedIds(): string[] {
-  return claimedSnapshot;
+function pooledViews(): PooledView[] {
+  return views;
 }
 
 export function TerminalDockRuntime() {
-  const ids = useSyncExternalStore(subscribeClaims, claimedIds);
+  const pooled = useSyncExternalStore(subscribeClaims, pooledViews);
 
   // (The terminal toggle is a module-scope command handler in dock-terminal.ts — binding it
   // in an effect here left a post-paint window where the shortcut was dead.)
 
-  // Containers and view state of terminals that are no longer shown can go; a re-shown
-  // terminal reattaches cleanly (server-side restore) with a fresh container.
+  // Containers and view state of terminals that are neither shown nor kept can go; one shown
+  // again later attaches anew (server-side restore) with a fresh container.
   useEffect(() => {
-    for (const id of [...containers.keys()]) {
-      if (!ids.includes(id)) {
-        containers.get(id)?.remove();
+    for (const [id, container] of [...containers]) {
+      if (!pooled.some((view) => view.id === id)) {
+        container.remove();
+        sizeObserver?.unobserve(container);
+        sizes.delete(container);
         containers.delete(id);
         viewStates.delete(id);
+        dismissEndedTerminal(id);
       }
     }
     notifyViewStates();
-  }, [ids]);
+  }, [pooled]);
+  // What is kept is kept for the person signed in: it goes with the app shell.
+  useEffect(
+    () => () => {
+      kept = [];
+      ended = [];
+      publishClaims();
+    },
+    [],
+  );
 
   return (
     <>
-      {ids.map((id) =>
+      {pooled.map(({ id, shown }) =>
         createPortal(
           <TerminalView
             key={id}
+            shown={shown}
             ensure={attachById(id)}
             onStatus={(status) => {
+              if (status === "exited") return noteExit(id);
               setViewState(id, { status });
-              if (status === "exited") void refreshTerminals();
+              if (status === "error") letGo(id);
             }}
             onInfo={(info) => {
               setViewState(id, { info });

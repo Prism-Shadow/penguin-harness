@@ -83,6 +83,7 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
   /** The last message a conversation took from this page. */
   const lastTaken = useRef<{ id: string; mark: SendingMark } | null>(null);
 
+  const { error: historyError, retry: readHistory } = stream;
   /**
    * A message goes out. Its draft is marked before anything is asked for (sent-draft.ts), and a
    * page this conversation is opened in meanwhile knows that it is on its way.
@@ -214,6 +215,8 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
           }),
         );
         await syncHealedSessionId(selected.sessionId, res.sessionId);
+        // Under a history that could not be read, what was sent shows once it is read again.
+        if (historyError !== null) readHistory();
         return true;
       } catch (e) {
         // The error copy includes the session model's upstream id.
@@ -222,7 +225,15 @@ export function useMainChatSends(scope: ReturnType<typeof useMainChatLifecycle>)
         return false;
       }
     },
-    [selected, sendHere, sayNotSent, syncHealedSessionId, refusedForFolder],
+    [
+      selected,
+      sendHere,
+      sayNotSent,
+      syncHealedSessionId,
+      refusedForFolder,
+      historyError,
+      readHistory,
+    ],
   );
 
   const onSend = useCallback(

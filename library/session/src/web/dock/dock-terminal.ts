@@ -39,6 +39,7 @@ import {
   docksOnScreen,
   openPanel,
   panelBroughtBack,
+  panelInUse,
   setShownShell,
   shownShell,
   subscribeDock,
@@ -149,20 +150,31 @@ export function selectTerminal(id: string, group?: SessionWorkbenchScope): void 
  * The shell the panel shows: the one last shown here while it is still one of the
  * conversation's live shells, else the newest; null when it has none. With `docked`, `group` is
  * the Session the docks on screen belong to, and their arrangement keeps which shell was shown.
+ * `ended` are shells of it that are gone but still listed; one is shown when it was shown last, or
+ * when no other is left.
  */
-export function shownTerminalId(group?: SessionWorkbenchScope, docked = false): string | null {
+export function shownTerminalId(
+  group?: SessionWorkbenchScope,
+  docked = false,
+  ended: TerminalInfo[] = [],
+): string | null {
   const own = ownTerminals(group);
   const kept = shownShell(group && !docked ? terminalSelectionScope(group) : undefined);
-  if (kept !== null && own.some((t) => t.id === kept)) return kept;
-  return own.at(-1)?.id ?? null;
+  if (kept !== null && [...own, ...ended].some((t) => t.id === kept)) return kept;
+  return (own.at(-1) ?? ended.at(-1))?.id ?? null;
 }
 
 /**
- * Whether the panel came back with the window and its shells did not (a restart ends them all): it
- * then says so, where one just opened starts a shell.
+ * Whether the panel came back with its conversation or the window, and its shells did not (a restart
+ * ends them all): it then says so, where one just opened starts a shell.
  */
 export function shellEndedAway(group?: SessionWorkbenchScope, docked = false): boolean {
   return panelBroughtBack(TERMINAL_PANEL) && shownTerminalId(group, docked) === null;
+}
+
+/** A shell shows in the panel: once it goes, it was ended here, and by nobody's restart. */
+export function shellShown(): void {
+  panelInUse(TERMINAL_PANEL);
 }
 
 /** Whether the panel is offered here: a server with terminals, and a Session to own them. */

@@ -14,8 +14,8 @@ import { buttonVariants, type Button } from "./button"
 /*
  * The primitive shows and hides its items, error and buttons with `hidden`. These keep a part
  * that is being hidden on screen while it fades out on effects.fast, and fade a part that is shown
- * in on effects.default (DESIGN.md §Motion, presence). `through`: what comes in waits half the
- * fast fade, so it never shows over what is leaving the same place (fade-through). `height`: the
+ * in on effects.default (DESIGN.md §Motion, presence). `through`: another part takes the place, so
+ * the exit is the much shorter effects.through and the two never show together. `height`: the
  * part also opens and closes on its height, so what follows it glides. Under reduced motion only
  * the fades stay, on effects.fast. The first render never animates.
  */
@@ -34,7 +34,6 @@ function useToggleFade(own: React.RefObject<HTMLElement | null>, shown: boolean 
     if (shown == null || was === shown) return
     if (!el || typeof el.animate !== "function") return void (!shown && onLeft.current?.())
     const reduce = el.ownerDocument.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches
-    const fast = timingOf(el, "effects-fast")
     const anims: Animation[] = []
     const h = `${el.getBoundingClientRect().height}px`
     const size = timingOf(el, shown ? "spatial-default" : "spatial-fast")
@@ -46,11 +45,11 @@ function useToggleFade(own: React.RefObject<HTMLElement | null>, shown: boolean 
     }
     let cancelled = false
     if (shown) {
-      const t = reduce ? fast : timingOf(el, "effects-default")
-      const wait = through ? Number(fast.duration) / 2 : 0
-      if (t.duration) anims.push(el.animate({ opacity: [0, 1] }, { ...t, delay: wait, fill: "backwards" }))
+      const t = timingOf(el, reduce ? "effects-fast" : "effects-default")
+      if (t.duration) anims.push(el.animate({ opacity: [0, 1] }, t))
     } else {
-      if (fast.duration) anims.push(el.animate({ opacity: [1, 0] }, { ...fast, fill: "forwards" }))
+      const t = timingOf(el, through ? "effects-through" : "effects-fast")
+      if (t.duration) anims.push(el.animate({ opacity: [1, 0] }, { ...t, fill: "forwards" }))
       Promise.all(anims.map((a) => a.finished)).then(
         () => !cancelled && onLeft.current?.(),
         () => {}

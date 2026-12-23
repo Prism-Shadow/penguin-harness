@@ -8,6 +8,7 @@
 import { contributedErrorText } from "@prismshadow/penguin-web-plugin/host";
 import { ApiError } from "../api/client";
 import { S } from "./strings";
+import { HttpStatusError } from "./terminal-http";
 
 /**
  * ctx supplies context needed for localized text (e.g. the model id for a
@@ -15,6 +16,13 @@ import { S } from "./strings";
  * by the caller: the model used by the current session/draft when sending).
  */
 export function apiErrorText(err: unknown, ctx?: { modelId?: string }): string {
+  // A terminal's own requests (terminal-http.ts) carry the same body under another class.
+  if (err instanceof HttpStatusError) {
+    return err.code === undefined
+      ? (err.serverMessage ?? S.common.unknownError)
+      : apiErrorText(new ApiError(err.status, err.code, err.serverMessage ?? ""), ctx) ||
+          S.common.unknownError;
+  }
   if (!(err instanceof ApiError)) return S.common.unknownError;
   // These need context the error body doesn't carry (the model id) / their own phrasing.
   if (err.code === "model_credential_missing") {

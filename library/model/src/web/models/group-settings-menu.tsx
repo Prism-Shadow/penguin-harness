@@ -13,15 +13,7 @@
  * The header shows no sort label: the checked row is the indication. The menu hands focus back
  * to its trigger when it closes, so a dialog opened from it returns focus there too.
  */
-import type { ReactNode } from "react";
-import {
-  CircleStopIcon,
-  EllipsisIcon,
-  GaugeIcon,
-  PlusIcon,
-  StarIcon,
-  Trash2Icon,
-} from "lucide-react";
+import { EllipsisIcon } from "lucide-react";
 import type { ModelProviderInfo } from "../../model-catalog/index";
 import {
   Button,
@@ -38,7 +30,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
-import { S } from "@prismshadow/penguin-web/internal";
+import { S, MENU_KEY } from "@prismshadow/penguin-web/internal";
 import { MODEL_GROUP_SORTS, type ModelGroupSort } from "./model-sort";
 
 /** The trigger's name: the menu and the group it acts on. */
@@ -78,9 +70,13 @@ export function GroupSettingsMenu({
   actions?: GroupMenuActions;
 }) {
   const { addModel, speedTest, deleteGroup } = actions;
-  const item = (action: GroupMenuAction, icon: ReactNode, label: string, slot: string) => (
-    <DropdownMenuItem data-action={slot} disabled={action.disabled} onClick={action.onClick}>
-      {icon}
+  const item = (action: GroupMenuAction, hotkey: string, label: string, slot: string) => (
+    <DropdownMenuItem
+      data-action={slot}
+      hotkey={hotkey}
+      disabled={action.disabled}
+      onClick={action.onClick}
+    >
       {label}
     </DropdownMenuItem>
   );
@@ -88,8 +84,7 @@ export function GroupSettingsMenu({
     <DropdownMenuContent align="end" className="w-52">
       {pin !== undefined && (
         <>
-          <DropdownMenuItem data-action="pin" onClick={pin.onToggle}>
-            <StarIcon className={pin.pinned ? "fill-current" : undefined} />
+          <DropdownMenuItem data-action="pin" hotkey={MENU_KEY.pin} onClick={pin.onToggle}>
             {pin.pinned ? S.models.unpinGroup : S.models.pinGroup}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
@@ -99,11 +94,11 @@ export function GroupSettingsMenu({
         <>
           <DropdownMenuGroup>
             {addModel !== undefined &&
-              item(addModel, <PlusIcon />, S.models.addToGroup, "add-model")}
+              item(addModel, MENU_KEY.new, S.models.addToGroup, "add-model")}
             {speedTest !== undefined &&
               item(
                 speedTest,
-                speedTest.running ? <CircleStopIcon /> : <GaugeIcon />,
+                MENU_KEY.test,
                 speedTest.running ? S.models.speedTestStop : S.models.speedTest,
                 "speed-test",
               )}
@@ -129,7 +124,11 @@ export function GroupSettingsMenu({
       {settings !== undefined && (
         <>
           <DropdownMenuSeparator />
-          <DropdownMenuItem disabled={settings.disabled} onClick={settings.onOpen}>
+          <DropdownMenuItem
+            hotkey={MENU_KEY.settings}
+            disabled={settings.disabled}
+            onClick={settings.onOpen}
+          >
             {S.models.groupSettingsEntry}
           </DropdownMenuItem>
         </>
@@ -138,10 +137,10 @@ export function GroupSettingsMenu({
         <DropdownMenuItem
           variant="destructive"
           data-action="delete-group"
+          hotkey={MENU_KEY.remove}
           disabled={deleteGroup.disabled}
           onClick={deleteGroup.onClick}
         >
-          <Trash2Icon />
           {S.models.deleteGroup}
         </DropdownMenuItem>
       )}

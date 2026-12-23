@@ -102,10 +102,12 @@ import {
   RefreshCwIcon,
   RotateCcwIcon,
   SearchIcon,
+  SlidersHorizontalIcon,
   StarIcon,
   TriangleAlertIcon,
   XIcon,
   ZapIcon,
+  CopyIcon,
 } from "lucide-react";
 import {
   Alert,
@@ -185,6 +187,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  MotionItem,
+  MotionList,
   Skeleton,
   Spinner,
   Switch,
@@ -230,12 +234,14 @@ import {
   useToolBindings,
   notifyModelsChanged,
   requestDefaultModels,
-  toneInk,
   toastApiError,
   toastFailure,
   failureNode,
   toldFailure,
   toldNode,
+  MENU_KEY,
+  ThingMenu,
+  copyAndSay,
 } from "@prismshadow/penguin-web/internal";
 import {
   AiCreateModal,
@@ -2060,8 +2066,14 @@ export function ModelsPage() {
         </Empty>
       ) : (
         // The model library: the favourite groups, the bar folding the rest away, Add group.
-        <div className="flex flex-col gap-3">
-          {layout.shown.map(renderGroup)}
+        // A group favourited, unfavourited, added or removed enters and leaves as a list row, and
+        // the groups around it close up (the kit's MotionList); a search filters at once.
+        <div className="relative flex flex-col gap-3">
+          <MotionList animate={!searching}>
+            {layout.shown.map((group) => (
+              <MotionItem key={group.provider.id}>{renderGroup(group)}</MotionItem>
+            ))}
+          </MotionList>
           {layout.fold !== null && (
             // The fold stands above the groups it holds, so it stays put while they open and
             // close. They stay mounted while folded (hidden), so a group a keyboard user just
@@ -2085,7 +2097,13 @@ export function ModelsPage() {
                 />
               </CollapsibleTrigger>
               <CollapsibleContent keepMounted>
-                <div className="flex flex-col gap-3">{layout.fold.groups.map(renderGroup)}</div>
+                <div className="relative flex flex-col gap-3">
+                  <MotionList animate={!searching}>
+                    {layout.fold.groups.map((group) => (
+                      <MotionItem key={group.provider.id}>{renderGroup(group)}</MotionItem>
+                    ))}
+                  </MotionList>
+                </div>
               </CollapsibleContent>
             </Collapsible>
           )}
@@ -2232,7 +2250,9 @@ export function ModelsPage() {
 
       {/* The add, confirm-first from both entries — the header button and the notice: the
           body is what an add does and leaves alone, over the list of exactly what it adds. */}
-      <DialogPresence when={presetDelta && syncConfirmOpen && presetHost ? { presetDelta, presetHost } : null}>
+      <DialogPresence
+        when={presetDelta && syncConfirmOpen && presetHost ? { presetDelta, presetHost } : null}
+      >
         {({ presetDelta, presetHost }, presence) => (
           <AddNewModelsConfirm
             {...presence}
@@ -3196,12 +3216,31 @@ export function ModelCard({
     ) : null;
 
   return (
-    <EntityCard data-model={`${row.provider}/${row.modelId}`}>
+    <ThingMenu
+      getItems={() => [
+        {
+          id: "open",
+          label: S.common.open,
+          icon: <SlidersHorizontalIcon />,
+          group: "open",
+          hotkey: MENU_KEY.open,
+          onSelect: onOpen,
+        },
+        {
+          id: "copy-id",
+          label: S.models.copyModelId,
+          icon: <CopyIcon />,
+          group: "copy",
+          hotkey: MENU_KEY.copy,
+          onSelect: () => void copyAndSay(row.modelId),
+        },
+      ]}
+      render={<EntityCard data-model={`${row.provider}/${row.modelId}`} />}
+    >
       <EntityCardContent className="gap-1 self-stretch">
         <div className="flex min-w-0 items-baseline gap-2">
           <EntityCardTitle
             className="min-w-0 flex-1 text-left"
-            // kit-native: the kit renders a card's title as its own button (EntityCard docs)
             render={<button type="button" onClick={onOpen} />}
           >
             {modelLabelOf(row.displayName, row.modelId)}
@@ -3297,7 +3336,7 @@ export function ModelCard({
           </EntityCardActions>
         )}
       </EntityCardContent>
-    </EntityCard>
+    </ThingMenu>
   );
 }
 
@@ -4686,9 +4725,7 @@ function ModelDialog({
                   key={level}
                   value={level}
                   disabled={
-                    !optInByOverride &&
-                    chosenThinking.length <= 2 &&
-                    chosenThinking.includes(level)
+                    !optInByOverride && chosenThinking.length <= 2 && chosenThinking.includes(level)
                   }
                 >
                   {thinkingLevelName(chipRow, level)}

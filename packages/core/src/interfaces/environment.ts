@@ -293,7 +293,8 @@ export interface BackgroundTaskDoneEvent {
   label: string;
   /**
    * Terminal status of the run. `stopped` is a command somebody ended on purpose (a stop
-   * signal from outside, a capacity eviction) — settled, but not a failure to react to;
+   * signal from outside, a capacity eviction), or a round on another Session's subagent that a
+   * person stopped there — settled, but not a failure to react to;
    * `failed` stays for outcomes nobody asked for (a spawn error, a non-zero exit, a fault
    * signal).
    */
@@ -520,14 +521,29 @@ export interface BackgroundSubagentInfo {
  * live child and no way to resume (resume not requested/available, or the session's record
  * is unrecoverable).
  */
+/** How a round ended that ran on another runtime, for the Session that started it. */
+export type HostedRoundEnd = Pick<BackgroundTaskDoneEvent, "status" | "detail"> & {
+  /** The child's latest complete answer; empty when it gave none. */
+  text: string;
+};
+
 /** A host can deliver to a child already driven by another runtime in the same authorized Project. */
 export interface HostedSubagentAccess {
+  /**
+   * `ended` is there when this access started a round that still runs: it resolves once that
+   * round is over, and to null when the caller stopped it itself.
+   */
   access(options: {
     prompt: string;
     abort: boolean;
     yieldMs: number;
     signal?: AbortSignal;
-  }): Promise<{ action?: string; text?: string; running: boolean }>;
+  }): Promise<{
+    action?: string;
+    text?: string;
+    running: boolean;
+    ended?: Promise<HostedRoundEnd | null>;
+  }>;
 }
 
 export type SubagentResolver = (handle: string) => Promise<{

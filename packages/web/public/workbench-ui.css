@@ -412,10 +412,12 @@ button.wb-primary:where(:hover:not(:disabled)) {
   --_wb-badge-line: var(--wb-tone-info-line);
 }
 
+/* An animation jumps to its end instead of not running: what fades in from nothing still shows. */
 @media (prefers-reduced-motion: reduce) {
   * {
-    transition: none !important;
-    animation: none !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
   }
 }
 
