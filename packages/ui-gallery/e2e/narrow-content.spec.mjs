@@ -200,6 +200,44 @@ test("the bottom panel stands still as the find bar opens at the largest text si
   expect(await edge()).toBe(last);
 });
 
+test("the text stands still as the find bar opens and closes over a panel at its greatest height", async ({
+  page,
+}) => {
+  await open(page, "/chat/s-hooks-index", 1280, "xl");
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await page.getByTestId("dock-toggle-bottom").first().click();
+  const panel = page.locator('[data-testid="dock"][data-position="bottom"]');
+  await expect(panel).toBeVisible();
+  await page.waitForTimeout(800);
+  const region = page.locator('[data-find-region="conversation"]');
+  await region.evaluate((el) => {
+    el.dispatchEvent(new WheelEvent("wheel", { deltaY: -10 }));
+    el.scrollTop = 200;
+  });
+  await page.waitForTimeout(300);
+  const at = () =>
+    region.evaluate((el) => {
+      const line = el.querySelector("[data-stream-block]").getBoundingClientRect().top;
+      const dock = document.querySelector('[data-testid="dock"][data-position="bottom"]');
+      return { line, dock: dock.getBoundingClientRect().top };
+    });
+  const before = await at();
+  const search = page.locator("[data-session-toolbar]").getByRole("search");
+  for (let i = 0; i < 2; i += 1) {
+    await page.locator("textarea").first().focus();
+    await page.keyboard.press("ControlOrMeta+f");
+    await expect(search).toBeVisible();
+    await page.waitForTimeout(400);
+    const open = await at();
+    expect(Math.abs(open.line - before.line)).toBeLessThanOrEqual(0.5);
+    expect(open.dock).toBe(before.dock);
+    await page.keyboard.press("Escape");
+    await expect(search).toHaveCount(0);
+    await page.waitForTimeout(400);
+    expect(Math.abs((await at()).line - before.line)).toBeLessThanOrEqual(0.5);
+  }
+});
+
 test("an employee's card holds its last line at the largest text size", async ({ page }) => {
   await open(page, "/org/demo/docs-team/chart&company=1", 1280, "xl");
   const cards = page.locator("article", { has: page.locator('[data-slot="meta-line"]') });

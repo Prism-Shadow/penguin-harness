@@ -465,11 +465,14 @@ export function DockPanel({
     const area = rootRef.current?.closest<HTMLElement>("[data-dock-bottom-area]");
     if (!host || !area) return;
     const measure = () => {
-      const toolbar = host.clientHeight - area.clientHeight;
+      // In parts of a pixel: rounded, a find bar's line would move the dock's edge by one.
+      const whole = host.getBoundingClientRect().height;
+      const below = area.getBoundingClientRect().height;
+      const toolbar = whole - below;
       if (host.querySelector("[data-session-toolbar][data-find-open]") === null)
         toolbarRest.current = toolbar;
       const find = Math.max(0, toolbar - (toolbarRest.current ?? toolbar));
-      const next = { host: host.clientHeight, area: area.clientHeight, find };
+      const next = { host: whole, area: below, find };
       setColumn((last) =>
         next.host === last.host && next.area === last.area && next.find === last.find ? last : next,
       );

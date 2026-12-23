@@ -462,11 +462,11 @@ describe("holdPlace", () => {
       el,
       /** Where on the screen the transcript's first line stands. */
       line: () => box.top - position,
-      to: (next: { top?: number; bottom?: number }) => {
+      to: (next: { top?: number; bottom?: number }, frame?: number) => {
         Object.assign(box, next);
         // The layout limits the position before the page hears that the box changed.
         position = Math.min(position, 2000 - (box.bottom - box.top));
-        place = holdPlace(el, follow, box, place);
+        place = holdPlace(el, follow, box, place, frame);
       },
       scrolled: () =>
         follow.scrolled({ scrollTop: position, scrollHeight: 2000, clientHeight: el.clientHeight }),
@@ -494,6 +494,33 @@ describe("holdPlace", () => {
     t.to({ top: 60, bottom: 442 });
     t.to({ bottom: 460 });
     expect(t.line()).toBe(before);
+  });
+
+  it("keeps the line where it is when the panel gives way by all of it and takes it back", () => {
+    const t = transcript({ top: 60, bottom: 260 }, 800);
+    const before = t.line();
+    // Both layouts are of one frame: the reader sees neither the first nor a jump.
+    t.to({ top: 105, bottom: 305 }, 1);
+    t.to({ bottom: 260 }, 1);
+    expect(t.line()).toBe(before);
+    t.to({ top: 60, bottom: 215 }, 2);
+    t.to({ bottom: 260 }, 2);
+    expect(t.line()).toBe(before);
+    // Laid out once more at the same place, and back again: nothing is moved twice.
+    t.to({ top: 105 }, 3);
+    t.to({}, 3);
+    t.to({ top: 60 }, 3);
+    expect(t.line()).toBe(before);
+  });
+
+  it("leaves a container alone that moved as a whole, however many layouts that took", () => {
+    const t = transcript({ top: 60, bottom: 460 }, 800);
+    t.to({ top: 105, bottom: 480 }, 1);
+    t.to({ bottom: 505 }, 1);
+    expect(t.el.scrollTop).toBe(800);
+    // Drawn there, it is where the next change starts from.
+    t.to({ bottom: 460 }, 2);
+    expect(t.el.scrollTop).toBe(800);
   });
 
   it("goes on from where the reader scrolled in the meantime", () => {
