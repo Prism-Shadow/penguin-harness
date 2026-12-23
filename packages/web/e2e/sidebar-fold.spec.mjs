@@ -681,12 +681,47 @@ test("the row that has the focus keeps it as the sidebar folds and unfolds", asy
     for (const state of ["collapsed", "expanded"]) {
       // As the keyboard shortcut does: the focus stays where it is.
       await page.evaluate(() => document.querySelector('[data-slot="window-nav"] button').click());
-      await expect(page.locator(`.ui-shell[data-sidebar="${state}"]`)).toBeVisible();
+      // At rest: while the fold runs, the rows of the other state are in the page as well.
+      await expect(
+        page.locator(`.ui-shell[data-sidebar="${state}"]:not([data-folding])`),
+      ).toBeVisible();
       const held = await page.evaluate(() => document.activeElement?.dataset.held);
       expect(held, `row ${i}, ${state}`).toBe("");
     }
     await row.evaluate((el) => delete el.dataset.held);
   }
+});
+
+test("the focus on a button of the sidebar's foot is on the same button folded and open", async ({
+  page,
+}) => {
+  await provisionAndLogin(page.request, "fold_focus_foot", P);
+  await prepare(page, {});
+  await page.goto(`${BASE}/agents`);
+  const foot = page.locator('[data-slot="sidebar-container"] [data-slot="sidebar-footer"]');
+  const fold = async (state) => {
+    await page.evaluate(() => document.querySelector('[data-slot="window-nav"] button').click());
+    await expect(
+      page.locator(`.ui-shell[data-sidebar="${state}"]:not([data-folding])`),
+    ).toBeVisible();
+  };
+  for (const name of ["帮助", "已归档对话", "设置"]) {
+    const button = foot.locator(`button[aria-label="${name}"]:visible`);
+    // From the open sidebar, and from the folded one.
+    for (const from of ["expanded", "collapsed"]) {
+      if (from === "collapsed") await fold("collapsed");
+      await button.focus();
+      for (const state of from === "expanded" ? ["collapsed", "expanded"] : ["expanded"]) {
+        await fold(state);
+        await expect(button, `${name}, ${state}`).toBeFocused();
+      }
+    }
+  }
+  // The rail's way back to a conversation has no other half: the focus stays in the sidebar.
+  await fold("collapsed");
+  await page.getByRole("button", { name: "最近一次对话" }).focus();
+  await fold("expanded");
+  await expect(page.locator('[data-slot="sidebar-container"] button:focus')).toBeVisible();
 });
 
 test("the focus on a conversation waits on the rail and comes back", async ({ page }) => {
