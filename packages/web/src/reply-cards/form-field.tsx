@@ -1,7 +1,7 @@
 /** One field of a form card: its label, the kit's control for its kind, its hint and its error. */
 import { useId } from "react";
 import type { KeyboardEvent, ReactElement } from "react";
-import { A2UI_LIMITS } from "@prismshadow/a2ui";
+import { A2UI_LIMITS, fieldRule } from "@prismshadow/a2ui";
 import type { A2uiFieldKind, A2uiFormAnswer, A2uiFormField, A2uiOption } from "@prismshadow/a2ui";
 import {
   Checkbox,
@@ -334,7 +334,12 @@ const GROUPS: ReadonlySet<A2uiFieldKind> = new Set(["single", "multiple"]);
 export function FormField(props: FieldProps) {
   const { field, answer, onChange, disabled, error } = props;
   const id = useId();
-  const hint = field.hint;
+  const words = useWords();
+  // What a number may be is in sight before anyone breaks it.
+  const rule = field.kind === "number" ? fieldRule(field) : undefined;
+  const range = rule !== undefined && field.unit !== undefined ? `${rule} ${field.unit}` : rule;
+  const hint =
+    [field.hint, range].filter(Boolean).join(words.lang === "zh" ? "，" : ", ") || undefined;
   const notes = (
     <>
       {hint !== undefined && error === undefined && (
@@ -373,7 +378,7 @@ export function FormField(props: FieldProps) {
   if (GROUPS.has(field.kind)) {
     return (
       <FieldSet data-form-field disabled={disabled} className="gap-2">
-        <FieldLegend variant="label" id={`${id}-label`} optional={optional} className="mb-0">
+        <FieldLegend variant="label" id={`${id}-label`} optional={optional}>
           {label}
         </FieldLegend>
         {control}

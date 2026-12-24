@@ -72,7 +72,7 @@ const FORM = {
   title: "Nightly check",
   fields: [
     { id: "name", label: "Name", kind: "text", required: true },
-    { id: "count", label: "Runs", kind: "number", min: 1, max: 9, default: 3 },
+    { id: "count", label: "Runs", kind: "number", min: 1, max: 9, unit: "times", default: 3 },
     { id: "tell", label: "Tell me", kind: "switch" },
   ],
   submitLabel: "Schedule",
@@ -85,7 +85,7 @@ describe("every type", () => {
       CHOICE,
       () => ["Which store?", "SQLite", "One file", words().recommended, words().other],
     ],
-    ["form", FORM, () => ["Nightly check", "Name", "Runs", "Tell me", "Schedule"]],
+    ["form", FORM, () => ["Nightly check", "Name", "Runs", "1–9 times", "Tell me", "Schedule"]],
     [
       "steps",
       {
@@ -224,7 +224,7 @@ describe("answers", () => {
       name.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await press("Schedule");
-    expect(fill).toHaveBeenCalledWith("Name: Harbour\nRuns: 3\nTell me: No");
+    expect(fill).toHaveBeenCalledWith("Name: Harbour\nRuns: 3 times\nTell me: No");
   });
 });
 

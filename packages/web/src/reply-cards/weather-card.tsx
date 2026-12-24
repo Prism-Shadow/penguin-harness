@@ -24,6 +24,7 @@ import {
   ScrollArea,
   ScrollBar,
   Separator,
+  Sparkline,
   StatUnit,
   StatValue,
 } from "@prismshadow/penguin-kit";
@@ -77,41 +78,63 @@ interface Column {
   rain: number | undefined;
 }
 
-/** A strip of moments, the columns spread over the card; more than fit scroll sideways. */
-function Strip({ label, columns }: { label: string; columns: readonly Column[] }) {
+/**
+ * A strip of moments in equal columns; more than fit scroll sideways. `course` draws the figures
+ * as a line over them, each point above the middle of its column; a screen reader has the figures.
+ */
+function Strip({
+  label,
+  columns,
+  course,
+}: {
+  label: string;
+  columns: readonly Column[];
+  course?: readonly number[];
+}) {
   const words = useWords();
   const rains = columns.some((column) => column.rain !== undefined);
   return (
     <CardContent>
       <Separator />
-      <ScrollArea className="pt-3">
-        <ul aria-label={label} className="flex justify-between gap-1 text-xs">
-          {columns.map((column) => (
-            <li key={column.key} className="flex min-w-11 flex-col items-center gap-1 tabular-nums">
-              <span className="text-muted-foreground">{column.time}</span>
-              {column.condition !== undefined && (
-                <>
-                  <Sky condition={column.condition} night={column.night} size={20} />
-                  <span className="sr-only">{words.conditions[column.condition]}</span>
-                </>
-              )}
-              <span className="text-sm">{column.temp}</span>
-              {column.low !== undefined && (
-                <span className="text-muted-foreground">{column.low}</span>
-              )}
-              {rains && (
-                <span className="text-muted-foreground">
-                  {column.rain !== undefined && column.rain > 0 && (
-                    <>
-                      <span className="sr-only">{words.precipitation} </span>
-                      {column.rain}%
-                    </>
-                  )}
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
+      <ScrollArea className="group/strip pt-3">
+        {/* Room for the bar under the figures, only when there is one. */}
+        <div className="min-w-max group-data-has-overflow-x/strip:pb-4">
+          {course !== undefined && course.length > 1 && (
+            <div className="pb-2" style={{ paddingInline: `${50 / columns.length}%` }}>
+              <Sparkline values={course} label={label} aria-hidden className="h-8" />
+            </div>
+          )}
+          <ul aria-label={label} className="flex text-xs">
+            {columns.map((column) => (
+              <li
+                key={column.key}
+                className="relative flex min-w-12 flex-1 flex-col items-center gap-1 tabular-nums"
+              >
+                <span className="text-muted-foreground">{column.time}</span>
+                {column.condition !== undefined && (
+                  <>
+                    <Sky condition={column.condition} night={column.night} size={20} />
+                    <span className="sr-only">{words.conditions[column.condition]}</span>
+                  </>
+                )}
+                <span className="text-sm">{column.temp}</span>
+                {column.low !== undefined && (
+                  <span className="text-muted-foreground">{column.low}</span>
+                )}
+                {rains && (
+                  <span className="text-muted-foreground">
+                    {column.rain !== undefined && column.rain > 0 && (
+                      <>
+                        <span className="sr-only">{words.precipitation} </span>
+                        {column.rain}%
+                      </>
+                    )}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
         <ScrollBar orientation="horizontal" />
       </ScrollArea>
     </CardContent>
@@ -172,6 +195,7 @@ export function WeatherCard({ spec }: { spec: A2uiWeather }) {
       {spec.hourly !== undefined && (
         <Strip
           label={words.hourly}
+          course={spec.hourly.map((hour) => hour.temp)}
           columns={spec.hourly.map((hour, i) => ({
             key: `${i}`,
             time: hourLabel(hour.time),
