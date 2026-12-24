@@ -564,9 +564,21 @@ export function MachinesPage() {
         </div>
         <div>
           {state === null ? (
-            // A refusal (the page is an admin's) or a failed read says so above, with nothing
-            // below pretending to load.
-            shownError === null && <MachineListLoading />
+            // A failed read says so above, with nothing below pretending to load. Whoever is no
+            // admin has no list to wait for: nothing was asked.
+            shownError === null &&
+            (account.settled ? (
+              <Empty className="border border-dashed">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <ServerIcon />
+                  </EmptyMedia>
+                  <EmptyTitle>{S.machines.adminOnly}</EmptyTitle>
+                </EmptyHeader>
+              </Empty>
+            ) : (
+              <MachineListLoading />
+            ))
           ) : (
             <div className="flex flex-col gap-3">
               {/* A machine added or deleted enters and leaves as a list row, and the cards around
