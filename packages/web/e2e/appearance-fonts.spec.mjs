@@ -33,9 +33,11 @@ async function open(page) {
   await page.goto(`${BASE}/settings/appearance`);
   await unfold(page);
 }
-/** The three choices are behind the fonts' one line. */
+/** The three choices are behind the fonts' one line, which stays open over a reload. */
 async function unfold(page) {
-  await page.getByRole("button", { name: "Change fonts" }).click({ timeout: 60_000 });
+  const change = page.getByRole("button", { name: "Change fonts" });
+  await expect(change).toBeVisible({ timeout: 60_000 });
+  if ((await change.getAttribute("aria-expanded")) === "false") await change.click();
   await expect(page.getByRole("radiogroup", { name: "Latin font" })).toBeVisible();
 }
 const row = (page) => page.locator("[data-settings-anchor=latin-font]");
