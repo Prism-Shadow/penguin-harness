@@ -20,6 +20,7 @@
  * draft, the list follows the account (lib/account-sync): writes go through the synced storage,
  * and the in-memory copy is dropped whenever the account's drafts are written into the cache.
  */
+import { useEffect } from "react";
 import { useStore } from "zustand/react";
 import { createStore } from "zustand/vanilla";
 import {
@@ -29,13 +30,16 @@ import {
   randomHex,
   subscribeAccountApplied,
   syncedStorage,
+  watchCached,
 } from "@prismshadow/penguin-web/internal";
 
 import {
+  asStored,
   clearDraft,
   draftFromUnknown,
   draftKey,
   loadDraft,
+  noteDraftMark,
   saveDraft,
   type DraftCache,
   type DraftStorage,
@@ -118,40 +122,62 @@ function storageOf(injected?: DraftStorage): DraftStorage {
   return injected ?? syncedStorage;
 }
 
+/** Lists the browser had no room for: the in-memory copy is all there is of them. */
+const unstored = new Set<string>();
+
 function readEntries(key: string, storage?: DraftStorage): DraftSessionEntry[] {
   const { cache } = draftsStore.getState();
   const hit = cache.get(key);
   if (hit) return hit;
-  const s = storageOf(storage);
-  let entries: DraftSessionEntry[] = EMPTY;
-  try {
-    entries = parseEntries(s.getItem(key));
-  } catch {
-    entries = EMPTY;
-  }
+  const entries = storedEntries(key, storage);
   cache.set(key, entries);
   return entries;
 }
 
+/** The list to change: as it is stored now, or another window's changes since would be undone. */
+function storedEntries(key: string, storage?: DraftStorage): DraftSessionEntry[] {
+  if (unstored.has(key)) return draftsStore.getState().cache.get(key) ?? EMPTY;
+  try {
+    return parseEntries(storageOf(storage).getItem(key));
+  } catch {
+    return EMPTY;
+  }
+}
+
 function writeEntries(key: string, entries: DraftSessionEntry[], storage?: DraftStorage): void {
   const s = storageOf(storage);
+  unstored.delete(key);
   try {
     if (entries.length === 0) s.removeItem(key);
-    else s.setItem(key, JSON.stringify(entries));
+    else
+      s.setItem(
+        key,
+        JSON.stringify(entries.map((entry) => ({ ...entry, draft: asStored(entry.draft) }))),
+      );
   } catch {
     // Quota/private mode: the in-memory copy still serves this tab.
+    unstored.add(key);
   }
   draftsStore.setState((prev) => ({ cache: new Map(prev.cache).set(key, entries) }));
 }
+
+/** The next reader reads the list again. */
+const dropList = (key: string): void =>
+  draftsStore.setState(({ cache }) => {
+    const others = new Map(cache);
+    others.delete(key);
+    return { cache: others };
+  });
 
 /** Reactive list of a user × Project's parked drafts, newest first (EMPTY constant when signed out / none). */
 export function useDraftSessions(
   userId: string | null,
   projectId: string | null,
 ): DraftSessionEntry[] {
-  return useStore(draftsStore, () =>
-    userId && projectId ? readEntries(draftSessionsKey(userId, projectId)) : EMPTY,
-  );
+  const key = userId && projectId ? draftSessionsKey(userId, projectId) : null;
+  // Another window parked, sent or deleted one.
+  useEffect(() => (key === null ? undefined : watchCached(key, () => dropList(key))), [key]);
+  return useStore(draftsStore, () => (key === null ? EMPTY : readEntries(key)));
 }
 
 const randomDraftId = (): string => `draft-${randomHex(8)}`;
@@ -196,7 +222,7 @@ export function parkActiveDraft(
     savedAt: new Date().toISOString(),
     draft,
   };
-  const entries = [entry, ...readEntries(key, storage)];
+  const entries = [entry, ...storedEntries(key, storage)];
   parkDraftUploads(userId, projectId, entry.id);
   for (const dropped of entries.slice(MAX_DRAFTS))
     forgetDraftUploads(userId, projectId, dropped.id);
@@ -213,7 +239,13 @@ export function findDraftSession(
   test: (entry: DraftSessionEntry) => boolean,
   storage?: DraftStorage,
 ): DraftSessionEntry | null {
-  return readEntries(draftSessionsKey(userId, projectId), storage).find(test) ?? null;
+  return storedEntries(draftSessionsKey(userId, projectId), storage).find(test) ?? null;
+}
+
+/** What stands of a parked draft, as JSON text; null for nothing. */
+export function storedDraftSession(userId: string, projectId: string, id: string): string | null {
+  const entry = storedEntries(draftSessionsKey(userId, projectId)).find((e) => e.id === id);
+  return entry === undefined ? null : JSON.stringify(asStored(entry.draft));
 }
 
 /** One parked entry by id, or null. */
@@ -226,7 +258,11 @@ export function getDraftSession(
   return findDraftSession(userId, projectId, (e) => e.id === id, storage);
 }
 
-/** Replaces a parked entry's content in place (savedAt untouched — edits don't reorder the list). Unknown ids are a no-op: the entry was deleted elsewhere. */
+/**
+ * Replaces a parked entry's content in place (savedAt untouched — edits don't reorder the list). An
+ * unknown id was sent or deleted elsewhere: a no-op without words, else its box holds some that
+ * nobody took away, and it is listed again.
+ */
 export function saveDraftSession(
   userId: string,
   projectId: string,
@@ -234,9 +270,27 @@ export function saveDraftSession(
   draft: DraftCache,
   storage?: DraftStorage,
 ): void {
+  noteDraftMark(draft);
+  storeDraftSession(userId, projectId, id, draft, storage);
+}
+
+/** The same without a word about the message that is leaving it. */
+export function storeDraftSession(
+  userId: string,
+  projectId: string,
+  id: string,
+  next: DraftCache,
+  storage?: DraftStorage,
+): void {
   const key = draftSessionsKey(userId, projectId);
-  const entries = readEntries(key, storage);
-  if (!entries.some((e) => e.id === id)) return;
+  const entries = storedEntries(key, storage);
+  const draft = draftFromUnknown(next);
+  if (!entries.some((e) => e.id === id)) {
+    if (!draft.text?.trim()) return;
+    const entry = { id, savedAt: new Date().toISOString(), draft };
+    writeEntries(key, [entry, ...entries].slice(0, MAX_DRAFTS), storage);
+    return;
+  }
   writeEntries(
     key,
     entries.map((e) => (e.id === id ? { ...e, draft } : e)),
@@ -253,7 +307,7 @@ export function removeDraftSession(
 ): void {
   forgetDraftUploads(userId, projectId, id);
   const key = draftSessionsKey(userId, projectId);
-  const entries = readEntries(key, storage);
+  const entries = storedEntries(key, storage);
   if (!entries.some((e) => e.id === id)) return;
   writeEntries(
     key,

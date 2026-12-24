@@ -51,6 +51,7 @@ export {
   parkActiveDraft,
   prepareNewChatDraft,
   saveDraft,
+  storedDraft,
   stickToBottom,
   useMachineReach,
   useNewChat,

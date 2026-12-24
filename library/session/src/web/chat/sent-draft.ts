@@ -3,25 +3,31 @@
  * can take a while to go (its Agent still loading, the server slow), and what is typed or attached
  * meanwhile belongs to the next one: once it is accepted, only this leaves the draft.
  *
- * Until then the draft it leaves is marked (`DraftCache.sending`). The page can be loaded again
- * in between, or lose its connection, and would offer the text of a message the server already
+ * Until then this page knows the draft as marked (`DraftCache.sending`). It can be left and opened
+ * again in between, or lose its connection, and would offer the text of a message the server already
  * has. Two things keep it from going twice. Each message has a key (`messageKey`), under which
  * the server takes it once. And the mark says which message to ask for before the text can be
  * sent again (`whereArrived`): the server by that key, or, when it has started since and no
  * longer knows, the transcript of the conversation it was written in or began.
+ *
+ * The account takes the words out of its own draft when it accepts the message (`leaveDraft`), so a
+ * page that is loaded again finds them gone, or still there, without a mark.
  */
 import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
 import type {
   AttachmentTray,
   ChatItem,
   ComposerReference,
+  Leaving,
 } from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
   api,
   createStreamModel,
   forgetSentFiles,
+  joinText,
   keepFiles,
+  leaveDraft,
   pushMessages,
   randomHex,
   sessionFilesDraft,
@@ -30,6 +36,7 @@ import {
   clearDraft,
   draftKey,
   loadDraft,
+  ownMark,
   saveDraft,
   sessionDraftKey,
   type DraftCache,
@@ -175,14 +182,15 @@ export function passOn(
 export const sendingMark = (
   { sentAt, text, skills, attachments, goal }: Omit<SentDraft, "box" | "left" | "handOver">,
   at: Pick<SendingMark, "to" | "machineId" | "key" | "body" | "after" | "already"> = {},
-): SendingMark => ({
-  sentAt,
-  text: rewritten.has(sentAt) ? "" : text,
-  ...(skills.length > 0 ? { skills: [...skills] } : {}),
-  ...(attachments.length > 0 ? { attachments: [...attachments] } : {}),
-  ...(goal ? { goal } : {}),
-  ...at,
-});
+): SendingMark =>
+  ownMark({
+    sentAt,
+    text: rewritten.has(sentAt) ? "" : text,
+    ...(skills.length > 0 ? { skills: [...skills] } : {}),
+    ...(attachments.length > 0 ? { attachments: [...attachments] } : {}),
+    ...(goal ? { goal } : {}),
+    ...at,
+  });
 
 /** A short stand-in for a text (cyrb53): enough to tell the messages of one draft apart. */
 function digest(text: string): string {
@@ -281,21 +289,24 @@ export function notePosted(
 
 /**
  * Takes a sent message out of the stored draft it was written in (storedSent). What was written
- * after it stays, unless it went along (`all`); an entry with nothing left goes, and the slot
- * keeps its model alone. False when no stored draft holds it.
+ * after it stays, but for what went along: all that its box `held`. An entry with nothing left goes,
+ * and the slot keeps its model alone. False when no stored draft holds it.
  */
 export function takeSentFromDraft(
   userId: string,
   projectId: string,
   draftId: string | undefined,
   sent: Sent,
-  { all = false, storage }: { all?: boolean; storage?: DraftStorage } = {},
+  { held, storage }: { held?: string; storage?: DraftStorage } = {},
 ): boolean {
   const stored = storedSent(userId, projectId, draftId, sent, storage);
   if (stored === null) return false;
   forgetSentFiles(sent.attachments ?? []);
   const { id: _id, sending: _sent, skills, ...draft } = stored.draft;
-  const text = all ? "" : textAfterSend(draft.text ?? "", sent);
+  const { text: before = "" } = draft;
+  // Another window can have written beside it, which this box has not shown yet.
+  const text =
+    held === undefined ? textAfterSend(before, sent) : joinText(held, before, "").text.trim();
   const key = draftKey(userId, projectId);
   if (text.trim() !== "") {
     const more = skills?.filter((name) => !sent.skills?.includes(name)) ?? [];
@@ -396,8 +407,16 @@ export interface Landed {
 /** The messages being sent from here, by their mark's time. */
 const underWay = new Map<string, { ended: Promise<Landed | null>; followers: number }>();
 
-/** Announces a message on its way. */
-export function sendUnderWay({ sentAt }: Pick<SentDraft, "sentAt">): {
+/** Announces a message on its way out of the draft stored under `cacheKey` (of a list: `entryId`). */
+export function sendUnderWay(
+  { sentAt, text }: Pick<SentDraft, "sentAt" | "text">,
+  cacheKey: string | null,
+  entryId?: string,
+): {
+  /** What its request names the draft by, for the account to take the words out. */
+  draft: Leaving["saved"];
+  /** The request goes to that Session, under that key. */
+  postedTo: Leaving["postedTo"];
   /**
    * Whether the page it was written in was left and opened again meanwhile (Back, then Forward):
    * the one on screen (followSend) then goes on to a Session it began, not the one that sent it.
@@ -412,10 +431,14 @@ export function sendUnderWay({ sentAt }: Pick<SentDraft, "sentAt">): {
     followers: 0,
   };
   underWay.set(sentAt, sending);
+  const leaving = cacheKey === null ? null : leaveDraft(cacheKey, text, entryId);
   return {
+    draft: leaving?.saved ?? Promise.resolve(""),
+    postedTo: (to) => leaving?.postedTo(to),
     followed: () => sending.followers > 0,
     end: (landed) => {
       underWay.delete(sentAt);
+      leaving?.end();
       settle(landed);
     },
   };
