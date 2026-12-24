@@ -8414,6 +8414,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
         "This agent is still an employee of an organization: make it leave in company mode, then delete it.",
       agent_folder_busy:
         "Another program has a file in this agent's folder open, so the folder could not be moved and nothing was deleted. Close that program and try again.",
+      ticket_changed: "The ticket has changed since it was moved, so the move stays.",
       ticket_not_found: "That ticket no longer exists.",
       ticket_invalid: "This ticket file needs repair; it accepts no changes until then.",
       ticket_session_failed: "The ticket session could not be started.",

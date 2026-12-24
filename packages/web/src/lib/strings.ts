@@ -8757,6 +8757,7 @@ export const zh = {
       agent_employed: "该 Agent 仍是组织的员工：先在公司模式让其离任，再删除。",
       agent_folder_busy:
         "其他程序正占用该 Agent 目录中的文件，目录无法移走，未删除任何内容。关闭该程序后重试。",
+      ticket_changed: "工单在移动之后又有改动，没有撤销。",
       ticket_not_found: "该工单已不存在。",
       ticket_invalid: "该工单文件需要修复，修好前不接受改动。",
       ticket_session_failed: "无法发起工单会话。",

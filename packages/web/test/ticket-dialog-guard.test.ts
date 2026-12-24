@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 /**
- * A ticket's detail dialog (library/organization/src/web/company/ticket-dialog.tsx): its sections edit in place,
- * under the settings commit model, against a fake of the ticket routes.
+ * A ticket's detail dialog (library/organization/src/web/company/ticket-dialog.tsx): one Edit opens all its
+ * fields and texts in place, under the settings commit model, against a fake of the ticket routes.
  *
- * - A section's Save waits for an edit and writes it at once, with no second question.
- * - An emptied title is named under it when the summary's Save is pressed, and nothing is sent.
- * - Leaving a section with unsaved edits asks first — its Cancel, and the dialog's close —
- *   "keep editing" keeps the text; an untouched section closes without a question.
- * - Escape leaves the open section first, and the ticket only on the next press.
+ * - Save waits for an edit and writes it at once, with no second question.
+ * - An emptied title is named under it when Save is pressed, and nothing is sent.
+ * - Leaving with unsaved edits asks first — its Cancel, and the dialog's close —
+ *   "keep editing" keeps the text; an untouched form closes without a question.
+ * - Escape leaves the form first, and the ticket only on the next press.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h, useEffect } from "react";
@@ -139,14 +139,10 @@ async function openTicket() {
   return network;
 }
 
-/** The section's own Edit button: the summary's comes first, then the goal's. */
-const editGoal = () =>
-  click(
-    [...document.querySelectorAll("button")].filter((b) => b.textContent === en.common.edit)[1]!,
-  );
+const edit = () => click(button(en.common.edit));
 const promptOpen = () => hasButton(en.common.discard);
 
-describe("a ticket's sections", () => {
+describe("editing a ticket", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
   beforeEach(() => {
@@ -161,9 +157,9 @@ describe("a ticket's sections", () => {
     await unmountAll();
   });
 
-  it("writes an edited section at once on Save, and only once it changed", async () => {
+  it("writes what changed at once on Save, and nothing else", async () => {
     const network = await openTicket();
-    await editGoal();
+    await edit();
     expect(button(en.common.save).disabled).toBe(true);
     await type(field(en.company.tickets.goal), "Ship the guide and the FAQ");
     await click(button(en.common.save));
@@ -174,9 +170,9 @@ describe("a ticket's sections", () => {
     });
   });
 
-  it("names an emptied title on the summary's Save, and sends nothing", async () => {
+  it("names an emptied title on Save, and sends nothing", async () => {
     const network = await openTicket();
-    await click(button(en.common.edit));
+    await edit();
     await type(field(en.company.tickets.ticketTitle), " ");
     expect(document.body.textContent).not.toContain(en.company.tickets.titleMissing);
     await click(button(en.common.save));
@@ -185,9 +181,9 @@ describe("a ticket's sections", () => {
     expect(network.requests.filter((r) => r.method !== "GET")).toEqual([]);
   });
 
-  it("asks before Cancel or the dialog's close drop an edited section", async () => {
+  it("asks before Cancel or the dialog's close drop an edit", async () => {
     await openTicket();
-    await editGoal();
+    await edit();
     await type(field(en.company.tickets.goal), "Ship the guide and the FAQ");
     await click(button(en.common.cancel));
     expect(promptOpen()).toBe(true);
@@ -199,7 +195,7 @@ describe("a ticket's sections", () => {
     await waitFor(promptOpen);
     expect(promptOpen()).toBe(true);
     await click(button(en.common.discard));
-    // Escape left the section; the ticket is still there, as it was.
+    // Escape left the form; the ticket is still there, as it was.
     expect(dialogs()).toHaveLength(1);
     expect(hasButton(en.common.save)).toBe(false);
     expect(document.body.textContent).toContain("Ship the guide");
@@ -208,18 +204,18 @@ describe("a ticket's sections", () => {
     expect(dialogs()).toEqual([]);
   });
 
-  it("Escape in an untouched section closes the section alone", async () => {
+  it("Escape in an untouched form closes the form alone", async () => {
     await openTicket();
-    await editGoal();
+    await edit();
     await pressEscape();
     expect(promptOpen()).toBe(false);
     expect(hasButton(en.common.save)).toBe(false);
     expect(dialogs()).toHaveLength(1);
   });
 
-  it("closes an untouched section without a question", async () => {
+  it("closes an untouched form without a question", async () => {
     await openTicket();
-    await editGoal();
+    await edit();
     await click(button(en.common.cancel));
     expect(promptOpen()).toBe(false);
     expect(hasButton(en.common.save)).toBe(false);

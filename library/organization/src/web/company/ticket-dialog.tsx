@@ -604,7 +604,7 @@ function TicketDialog({
                     size="sm"
                     variant="ghost"
                     className="ms-auto"
-                    disabled={busy}
+                    disabled={busy || !contextReady}
                     onClick={startEdit}
                   >
                     <PencilIcon />
