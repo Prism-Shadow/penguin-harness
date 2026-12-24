@@ -46,7 +46,6 @@ import {
   BubbleContent,
   Button,
   Empty,
-  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyTitle,
@@ -76,7 +75,6 @@ import {
   ArchiveIcon,
   ArrowDownIcon,
   BellDotIcon,
-  CircleAlertIcon,
   InfoIcon,
   SquareKanbanIcon,
   UserPlusIcon,
@@ -91,7 +89,7 @@ import {
   useAuth,
   orgKey,
   toastApiError,
-  failureNode,
+  ReadFailed,
 } from "@prismshadow/penguin-web/internal";
 
 import { useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
@@ -180,10 +178,10 @@ export function ChannelView() {
   const company = useCompany();
   const { user } = useAuth();
   const [detail, setDetail] = useState<OrgChannelDetail | null>(null);
-  const [detailError, setDetailError] = useState<ReactNode>(null);
+  const [detailFailed, setDetailFailed] = useState<{ cause: unknown } | null>(null);
   const [days, setDays] = useState<ChannelDay[] | null>(null);
   const [meta, setMeta] = useState<StreamMeta | null>(null);
-  const [error, setError] = useState<ReactNode>(null);
+  const [failed, setFailed] = useState<{ cause: unknown } | null>(null);
   const [employees, setEmployees] = useState<
     ReadonlyArray<{ agentId: string; name: string; title: string }>
   >([]);
@@ -226,9 +224,9 @@ export function ChannelView() {
   useEffect(() => {
     setDays(null);
     setMeta(null);
-    setError(null);
+    setFailed(null);
     setDetail(null);
-    setDetailError(null);
+    setDetailFailed(null);
     setPendingNew(0);
     setConfirmJoin(false);
     markedRef.current = null;
@@ -239,9 +237,9 @@ export function ChannelView() {
     try {
       const res = await api.getOrgChannel(projectId, orgId, channelId);
       setDetail(res);
-      setDetailError(null);
+      setDetailFailed(null);
     } catch (e) {
-      setDetailError(failureNode(e, { what: "a channel's details could not be read" }));
+      setDetailFailed({ cause: e });
     }
   }, [projectId, orgId, channelId]);
 
@@ -290,10 +288,10 @@ export function ChannelView() {
         // from under the reader.
         unreadAfterId: prev?.unreadAfterId ?? res.lastReadId ?? null,
       }));
-      setError(null);
+      setFailed(null);
     } catch (e) {
       if (!current()) return;
-      setError(failureNode(e, { what: "a channel's messages could not be loaded" }));
+      setFailed({ cause: e });
     }
   }, [projectId, orgId, channelId, loadDetail]);
   useEffect(() => {
@@ -633,7 +631,7 @@ export function ChannelView() {
   useSwapFade(
     streamBox,
     days === null
-      ? error !== null
+      ? failed !== null
         ? "error"
         : "loading"
       : messageCount(days) === 0 && earlier === null
@@ -659,14 +657,15 @@ export function ChannelView() {
               void company.reloadChannels();
             }}
           />
-          {detailError !== null && detail === null && (
+          {detailFailed !== null && detail === null && !(days === null && failed !== null) && (
             // A card of the page, clear of the content card's corners.
-            <Alert variant="destructive" role="alert" className="mx-3 mt-3 w-auto shrink-0 md:mx-4">
-              <CircleAlertIcon />
-              <AlertDescription>
-                {S.company.channels.channelLoadFailed} · {detailError}
-              </AlertDescription>
-            </Alert>
+            <ReadFailed
+              className="mx-3 mt-3 w-auto shrink-0 md:mx-4"
+              title={S.readFailed.channel}
+              cause={detailFailed.cause}
+              context={{ what: "a channel's details could not be read" }}
+              onRetry={loadDetail}
+            />
           )}
           <div className="relative flex min-h-0 flex-1">
             <div
@@ -677,17 +676,14 @@ export function ChannelView() {
                 ref={streamBox}
                 className="relative mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col"
               >
-                {days === null && error !== null ? (
-                  <Empty>
-                    <EmptyHeader>
-                      <EmptyTitle>{error}</EmptyTitle>
-                    </EmptyHeader>
-                    <EmptyContent>
-                      <Button variant="outline" onClick={() => void load()}>
-                        {S.common.retry}
-                      </Button>
-                    </EmptyContent>
-                  </Empty>
+                {days === null && failed !== null ? (
+                  <ReadFailed
+                    whole
+                    title={S.readFailed.channelMessages}
+                    cause={failed.cause}
+                    context={{ what: "a channel's messages could not be loaded" }}
+                    onRetry={load}
+                  />
                 ) : days === null ? (
                   <StreamSkeleton />
                 ) : messageCount(days) === 0 && earlier === null ? (

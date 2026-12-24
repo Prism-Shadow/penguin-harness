@@ -30,8 +30,8 @@ import {
 const BASE: BaseLook = {
   light: {
     accent: "#232527",
-    main: "#fafafa",
-    sidebar: "#dfe1e5",
+    main: "#ffffff",
+    sidebar: "#efefef",
     text: "#232527",
     success: "#007a3a",
     info: "#2f66c4",

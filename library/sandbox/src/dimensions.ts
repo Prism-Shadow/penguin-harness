@@ -40,3 +40,21 @@ export function requestedDimensions(settings: SandboxSettings): SandboxDimension
   }
   return dims;
 }
+
+/** Whether `settings` confine nothing: full access with no network cut and no path hidden. */
+export function confinesNothing(settings: SandboxSettings): boolean {
+  return settings.mode === "danger-full-access" && requestedDimensions(settings).length === 1;
+}
+
+/**
+ * Whether commands run under `settings` here: they confine nothing, or one of `backends` covers
+ * all they ask for by itself. Otherwise every command is refused.
+ */
+export function enforceable(
+  settings: SandboxSettings,
+  backends: ReadonlyArray<{ dimensions: readonly SandboxDimension[] }>,
+): boolean {
+  if (confinesNothing(settings)) return true;
+  const required = requestedDimensions(settings);
+  return backends.some((b) => required.every((d) => b.dimensions.includes(d)));
+}

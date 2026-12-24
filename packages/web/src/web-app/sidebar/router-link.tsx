@@ -1,5 +1,5 @@
 /**
- * Which link is the current page: the sidebar's rows render as the router's
+ * Which link is the current page: the sidebar's rows and the rail's entries render as the router's
  * `Link` (through the kit's `render` prop), so a click navigates in place, and each asks this which
  * one to light.
  */

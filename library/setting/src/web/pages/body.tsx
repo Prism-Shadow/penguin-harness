@@ -6,6 +6,7 @@
 import type { ComponentType, ReactNode } from "react";
 import type { SettingsPageKey } from "@prismshadow/penguin-web/internal";
 import { CategoryHero } from "../settings-heroes";
+import { contributedIn } from "../settings-model";
 import * as access from "./access/page";
 import * as account from "./account/page";
 import * as appearance from "./appearance/page";
@@ -41,7 +42,10 @@ const PAGES: Readonly<Record<SettingsPageKey, Entry>> = {
     file: access,
     SubPage: access.AccessSubPage,
     // A sandbox backend's package; which ones there are is known once the plugin library is read.
-    isSubPage: (_, { model }) => model.viewer.isAdmin,
+    // A contributed part's sub-page starts with the part's key.
+    isSubPage: ([first], { model: { contributed, viewer } }) =>
+      viewer.isAdmin &&
+      !contributedIn("access", contributed, viewer).some(({ data }) => data.key === first),
   },
   storage: {
     Page: storage.StoragePage,

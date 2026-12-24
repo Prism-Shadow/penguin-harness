@@ -207,12 +207,12 @@ export function UserInputRow() {
   );
 }
 
-export function BrowserSection() {
-  const linksChoosable = useLinksChoosable();
+/** The paired Chromes as a card, with the row that connects another, and what each of them asks. */
+export function PairedCard() {
   const [list, setList] = useState<BrowserExtensionsResponse | null>(null);
   const [revoking, setRevoking] = useState<BrowserExtensionRecord | null>(null);
   const [pairing, setPairing] = useState(false);
-  // The server's word on the user's Chrome, and the backend as this window follows it.
+  // The server's word on the user's Chrome.
   const readNews = () => browserState().extension.seq;
   const news = useSyncExternalStore(subscribeBrowser, readNews, readNews);
 
@@ -227,15 +227,7 @@ export function BrowserSection() {
   useEffect(() => loadList(), [loadList, news]);
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* Not drawn while it holds no row yet (the switch is still being read). */}
-      <InsetGroup className="has-[[data-slot=inset-group-content]:empty]:hidden">
-        <InsetGroupLabel>{S.browserSettings.prefsTitle}</InsetGroupLabel>
-        <InsetGroupContent className="empty:hidden">
-          {linksChoosable && <LinksRow />}
-          <UserInputRow />
-        </InsetGroupContent>
-      </InsetGroup>
+    <>
       <InsetGroup>
         <InsetGroupLabel>{S.browserSettings.paired}</InsetGroupLabel>
         <InsetGroupContent data-settings-anchor="browser-paired">
@@ -280,6 +272,23 @@ export function BrowserSection() {
           loadList();
         }}
       />
+    </>
+  );
+}
+
+export function BrowserSection() {
+  const linksChoosable = useLinksChoosable();
+  return (
+    <div className="flex flex-col gap-6">
+      {/* Not drawn while it holds no row yet (the switch is still being read). */}
+      <InsetGroup className="has-[[data-slot=inset-group-content]:empty]:hidden">
+        <InsetGroupLabel>{S.browserSettings.prefsTitle}</InsetGroupLabel>
+        <InsetGroupContent className="empty:hidden">
+          {linksChoosable && <LinksRow />}
+          <UserInputRow />
+        </InsetGroupContent>
+      </InsetGroup>
+      <PairedCard />
     </div>
   );
 }

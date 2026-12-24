@@ -24,7 +24,7 @@
  * being read can be linked to and survives a reload. No other page writes it — the sheet is
  * shell state, not a route.
  */
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   DialogPresence,
   type DialogPresenceProps,
@@ -89,18 +89,16 @@ import {
   api,
   S,
   orgKey,
-  apiErrorText,
   useDocumentTitle,
   useAuth,
   toastApiError,
-  failureNode,
+  ReadFailed,
 } from "@prismshadow/penguin-web/internal";
 
 import { useCompany } from "./company-state";
 import { OrgPage, useOrg } from "./org-layout";
 import {
   BlockedBadge,
-  ErrorLine,
   InvalidIcon,
   PrincipalChip,
   PriorityBadge,
@@ -142,7 +140,7 @@ export function TicketsPage() {
   useDocumentTitle(org ? `${org.name} · ${S.nav.org.tickets}` : S.nav.org.tickets);
   const [board, setBoard] = useState<OrgTicketsResponse | null>(null);
   const [chart, setChart] = useState<OrgChartResponse | null>(null);
-  const [error, setError] = useState<ReactNode>(null);
+  const [failed, setFailed] = useState<{ cause: unknown } | null>(null);
   const [blockedOnly, setBlockedOnly] = useState(params.get("blocked") === "1");
   const [query, setQuery] = useState("");
   const [move, setMove] = useState<{ ticket: OrgTicketItem; to: OrgTicketStatus } | null>(null);
@@ -159,22 +157,15 @@ export function TicketsPage() {
   }, [emptyHintKey]);
 
   const load = useCallback(async () => {
-    try {
-      const [b, c] = await Promise.all([
-        api.listOrgTickets(projectId, orgId),
-        api.getOrgChart(projectId, orgId),
-      ]);
-      setBoard(b);
-      setChart(c);
-      setError(null);
-    } catch (e) {
-      setError(
-        failureNode(e, {
-          text: S.company.tickets.loadFailed(apiErrorText(e)),
-          what: "an organization's tickets could not be loaded",
-        }),
-      );
-    }
+    // Each half stands without the other: the board with ids for names, the names for a new ticket.
+    const [b, c] = await Promise.allSettled([
+      api.listOrgTickets(projectId, orgId),
+      api.getOrgChart(projectId, orgId),
+    ]);
+    if (b.status === "fulfilled") setBoard(b.value);
+    if (c.status === "fulfilled") setChart(c.value);
+    const refused = [b, c].find((half) => half.status === "rejected");
+    setFailed(refused === undefined ? null : { cause: refused.reason });
   }, [projectId, orgId]);
   const { tickets: ticketsVersion, runs } = company.versions;
   useEffect(() => {
@@ -421,7 +412,20 @@ export function TicketsPage() {
       }
     >
       <div ref={boardBox} className="flex flex-col gap-4">
-        {error !== null && <ErrorLine message={error} onRetry={() => void load()} />}
+        {failed !== null && (
+          <ReadFailed
+            title={
+              board === null
+                ? S.readFailed.orgBoard
+                : chart === null
+                  ? S.readFailed.orgEmployees
+                  : S.readFailed.stale
+            }
+            cause={failed.cause}
+            context={{ what: "an organization's tickets could not be loaded" }}
+            onRetry={load}
+          />
+        )}
 
         {board !== null &&
           allTickets(board).length === 0 &&
@@ -488,7 +492,8 @@ export function TicketsPage() {
         >
           <div className="grid min-w-[60rem] grid-cols-5 gap-4">
             {columns === null
-              ? TICKET_COLUMNS.map((status) => <ColumnSkeleton key={status} status={status} />)
+              ? failed === null &&
+                TICKET_COLUMNS.map((status) => <ColumnSkeleton key={status} status={status} />)
               : columns.map((col) => {
                   const label = S.company.tickets.columns[col.status] ?? col.status;
                   const target = lifted !== null && canMove(lifted.ticket.status, col.status);

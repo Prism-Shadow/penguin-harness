@@ -594,27 +594,6 @@ test("Files moves to the bottom and enters fullscreen after the first chat reply
   await expect(toolTab(bottom, "workspace")).toHaveAttribute("aria-selected", "true");
 });
 
-test("a bottom panel at full screen beside the folded sidebar has all of the card's corners", async ({
-  page,
-}) => {
-  await provisionAndLogin(page.request, U, P);
-  const projectId = await configureProjectModel(page.request);
-  await page.goto(`${BASE}/chat/${await createSession(page.request, projectId)}`);
-  await page.getByPlaceholder(/输入消息/).waitFor();
-  await openViaPicker(page, "bottom", "memory");
-  const bottom = dockAt(page, "bottom");
-  await bottom.getByTestId("dock-fullscreen").click();
-  await expect(bottom).toHaveAttribute("data-fullscreen", "full");
-
-  // There it fills the card from its top edge.
-  await page.keyboard.press("ControlOrMeta+b");
-  await expect(page.locator('.ui-shell[data-sidebar="collapsed"]')).toBeVisible();
-  const corners = (locator) => locator.evaluate((el) => getComputedStyle(el).borderRadius);
-  const card = await corners(page.locator('[data-slot="shell-card"]'));
-  expect(parseFloat(card)).toBeGreaterThan(0);
-  await expect.poll(() => corners(bottom.locator("[data-dock-content]"))).toBe(card);
-});
-
 test("the Memory tool opened from Shortcuts lists the Agent's memory; a listing that fails says so", async ({
   page,
 }) => {

@@ -433,6 +433,13 @@ describe("MessageStream first-screen-first progressive fill", () => {
 describe("B2: ConversationOutline keyboard focus stability", () => {
   it("keeps focus on the exact same tick button DOM node across HoverCard open and close", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    // The rail is for a pointer that can hover.
+    vi.stubGlobal("matchMedia", (media: string) => ({
+      media,
+      matches: media.includes("hover: hover"),
+      addEventListener() {},
+      removeEventListener() {},
+    }));
     const entries = [
       { anchorId: 1, question: "First question", answer: "First answer" },
       { anchorId: 3, question: "Second question", answer: "Second answer" },
@@ -441,7 +448,7 @@ describe("B2: ConversationOutline keyboard focus stability", () => {
       { anchorId: 9, question: "Fifth question", answer: "Fifth answer" },
       { anchorId: 11, question: "Sixth question", answer: "Sixth answer" },
     ];
-    const railHeight = new LiveSize(600);
+    const fit = { gutter: new LiveSize(200), height: new LiveSize(600) };
     function Harness() {
       const scrollRef = useRef<HTMLDivElement>(null);
       return h(
@@ -456,7 +463,7 @@ describe("B2: ConversationOutline keyboard focus stability", () => {
             version: 1,
             scrollRef,
             running: false,
-            fit: { shown: true, height: railHeight },
+            fit,
           }),
         ),
       );

@@ -91,7 +91,6 @@ let handed: string[] = [];
 function Page({ entry, locale = "en" }: { entry: PluginConfigEntry; locale?: "en" | "zh" }) {
   const [busy, setBusy] = useState<string | null>(null);
   return h(PluginCard, {
-    layout: "page",
     members: [entry],
     machine: null,
     busy,

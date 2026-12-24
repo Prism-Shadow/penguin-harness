@@ -39,11 +39,11 @@ export const signalTaskProcess = (
   );
 
 /**
- * Turns on CPU and memory collection: the plugin's own settings group, saved through the admin
- * plugin-configuration endpoint the Settings dialog uses (admins only, a person's sign-in).
+ * Turns CPU and memory collection on or off: the plugin's own settings group, saved through the
+ * admin plugin-configuration endpoint Settings uses (admins only, a person's sign-in).
  */
-export const enableSystemUsage = () =>
+export const setSystemUsage = (collect: boolean) =>
   apiFetch<unknown>("/api/admin/plugin-config", {
     method: "PUT",
-    body: { name: TASK_MANAGER_SETTINGS_GROUP, values: { [COLLECT_SYSTEM_USAGE_FIELD]: true } },
+    body: { name: TASK_MANAGER_SETTINGS_GROUP, values: { [COLLECT_SYSTEM_USAGE_FIELD]: collect } },
   });
