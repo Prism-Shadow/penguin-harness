@@ -1,7 +1,7 @@
 ---
 name: web-design
 description: 'Design, build and improve web pages and browser apps, including existing UI, narrow panels, dashboards, forms, chat and marketing sites. Use when a user wants a working interface, a redesign or a fix for an awkward workflow. Ground the design in the task, learn from a comparable product and verify the result in the space people use. Excludes backend-only, CLI and non-visual work, and apps inside PenguinHarness itself, which the penguin-plugin Skill builds.'
-version: 2026.12.25.1
+version: 2026.12.25.2
 ---
 
 # Web design

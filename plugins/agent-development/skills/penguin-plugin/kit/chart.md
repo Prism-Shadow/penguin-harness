@@ -2,13 +2,15 @@
 
 Charts built on Recharts, styled by the kit.
 
-Import from `@prismshadow/penguin-kit`: `ChartContainer`, `ChartTooltip`, `ChartTooltipContent`, `ChartLegend`, `ChartLegendContent`, `ChartStyle`, `useChartTween`.
+Import from `@prismshadow/penguin-kit`: `ChartContainer`, `ChartTooltip`, `ChartTooltipContent`, `ChartLegend`, `ChartLegendContent`, `ChartKey`, `ChartSwatch`, `ChartStyle`, `useChartTween`.
 
 ## Props
 
 - **ChartContainer** `config: ChartConfig`, `initialDimension?: { width: number; height: number; }`
 - **ChartTooltipContent** `hideLabel?: boolean`, `hideIndicator?: boolean`, `indicator?: "dashed" | "dot" | "line"`, `nameKey?: string`, `labelKey?: string`, `valueFormatter?: (value: ValueType, name: TooltipNameType | undefined) => ReactNode`
 - **ChartLegendContent** `hideIcon?: boolean`, `nameKey?: string`, `activeKey?: string`, `onItemEnter?: (key: string) => void`, `onItemLeave?: (key: string) => void`
+- **ChartKey** `items: readonly ChartKeyItem[]`, `activeKey?: string`, `onItemEnter?: (key: string) => void`, `onItemLeave?: (key: string) => void`
+- **ChartSwatch** `color: string`, `shape?: "dash" | "square"`
 - **ChartStyle** `id: string`, `config: ChartConfig`
 
 ## Component
@@ -53,38 +55,27 @@ Pass `isAnimationActive={false}` to every series, as the examples here do, so ch
 ## A whole example
 
 ```tsx
-import { Bar, BarChart } from "recharts"
+import * as React from "react"
 
-import { ChartContainer, type ChartConfig } from "@prismshadow/penguin-kit"
+import { ChartKey, type ChartKeyItem } from "@prismshadow/penguin-kit"
 
-const chartData = [
-  { month: "January", desktop: 186, web: 80 },
-  { month: "February", desktop: 305, web: 200 },
-  { month: "March", desktop: 237, web: 120 },
-  { month: "April", desktop: 73, web: 190 },
-  { month: "May", desktop: 209, web: 130 },
-  { month: "June", desktop: 214, web: 140 },
+const items: ChartKeyItem[] = [
+  { key: "thinking", label: "Thinking", color: "var(--kind-1)" },
+  { key: "reply", label: "Reply", color: "var(--kind-2)" },
+  { key: "tools", label: "Tool calls", color: "var(--kind-3)" },
+  { key: "rate", label: "Success rate", color: "var(--foreground)", shape: "dash" },
 ]
 
-const chartConfig = {
-  desktop: {
-    label: "Desktop",
-    color: "var(--kind-1)",
-  },
-  web: {
-    label: "Web",
-    color: "var(--kind-2)",
-  },
-} satisfies ChartConfig
-
-export function ChartExample() {
+export default function ChartKeyDemo() {
+  const [active, setActive] = React.useState<string | null>(null)
   return (
-    <ChartContainer config={chartConfig} className="min-h-[200px] w-full">
-      <BarChart accessibilityLayer data={chartData}>
-        <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
-        <Bar isAnimationActive={false} dataKey="web" fill="var(--color-web)" radius={4} />
-      </BarChart>
-    </ChartContainer>
+    <ChartKey
+      aria-label="What the colors stand for"
+      items={items}
+      activeKey={active}
+      onItemEnter={setActive}
+      onItemLeave={() => setActive(null)}
+    />
   )
 }
 ```

@@ -271,7 +271,7 @@ export function PageSlot({
       data-workspace-page={id}
       data-pane={shown ? (docked ? "right" : pair ? "left" : "full") : undefined}
       ref={slotRef}
-      className={`absolute inset-0 min-w-0 ${shown ? SLOT_ENTER : SLOT_LEAVE} ${SLOT_AT_ONCE} ${hidden ? "invisible" : ""}`}
+      className={`absolute inset-0 min-w-0 outline-none ${shown ? SLOT_ENTER : SLOT_LEAVE} ${SLOT_AT_ONCE} ${hidden ? "invisible" : ""}`}
       inert={!shown}
       style={style}
       onPointerDownCapture={({ target }) => {

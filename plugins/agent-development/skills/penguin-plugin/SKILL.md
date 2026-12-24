@@ -132,6 +132,7 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 
 - a press: button, link, copy: button, button-group, link, copy-button, toggle
 - deleting something: alert-dialog, toast; flow `destructive-actions`
+- several ways to make one new thing: create-menu
 - more actions on one thing: dropdown-menu, context-menu; flow `choosing-a-surface`
 - a short task over the page: dialog, sheet, drawer, popover; flow `choosing-a-surface`
 - loading, a long wait: spinner, skeleton, progress, staged-progress, elapsed-time; flow `loading`

@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `FloatingBall`, `FloatingBallTrigger`.
 
 ## Props
 
-- **FloatingBall** `value?: FloatingBallValue`, `defaultValue?: FloatingBallValue`, `onValueChange?: (value: FloatingBallValue) => void`, `hideBelow?: number`, `showLabel?: string`
+- **FloatingBall** `value?: FloatingBallValue`, `defaultValue?: FloatingBallValue`, `onValueChange?: (value: FloatingBallValue) => void`, `tuckable?: boolean`, `hideBelow?: number`, `showLabel?: string`
 
 ## Usage
 

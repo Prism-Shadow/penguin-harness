@@ -59,6 +59,7 @@
       "rows": [
         { "meet": "a press: button, link, copy", "parts": ["button", "button-group", "link", "copy-button", "toggle"] },
         { "meet": "deleting something", "parts": ["alert-dialog", "toast"], "flow": "destructive-actions" },
+        { "meet": "several ways to make one new thing", "parts": ["create-menu"] },
         { "meet": "more actions on one thing", "parts": ["dropdown-menu", "context-menu"], "flow": "choosing-a-surface" },
         { "meet": "a short task over the page", "parts": ["dialog", "sheet", "drawer", "popover"], "flow": "choosing-a-surface" },
         { "meet": "loading, a long wait", "parts": ["spinner", "skeleton", "progress", "staged-progress", "elapsed-time"], "flow": "loading" },

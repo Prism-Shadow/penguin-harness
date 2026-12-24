@@ -32,8 +32,8 @@ const RADII: { token: string; px: string; use: L }[] = [
 const SHADOWS: { token: string; ring?: boolean; use: L }[] = [
   { token: "shadow-sheet", use: { en: "The main pane", zh: "主面板" } },
   { token: "shadow-2", use: { en: "Tab pill, switch thumb", zh: "标签页胶囊、开关滑块" } },
-  { token: "shadow-4", ring: true, use: { en: "Interactive card, composer", zh: "可操作的卡片、输入框" } },
-  { token: "shadow-8", ring: true, use: { en: "Tooltip, toast; a card on hover", zh: "工具提示、Toast；悬停的卡片" } },
+  { token: "shadow-4", ring: true, use: { en: "Small floating control, never a card", zh: "浮在内容上的小控件，不用于卡片" } },
+  { token: "shadow-8", ring: true, use: { en: "Tooltip, toast", zh: "工具提示、Toast" } },
   { token: "shadow-16", ring: true, use: { en: "Popover, menu, select list", zh: "弹出层、菜单、选择列表" } },
   { token: "shadow-28", ring: true, use: { en: "Sheet, drawer", zh: "侧边面板、抽屉" } },
   { token: "shadow-64", ring: true, use: { en: "Dialog, command palette", zh: "对话框、命令面板" } },

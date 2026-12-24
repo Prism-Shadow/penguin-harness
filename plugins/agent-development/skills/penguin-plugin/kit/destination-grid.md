@@ -2,11 +2,12 @@
 
 Large cards for the places a person goes to, an app library’s grid.
 
-Import from `@prismshadow/penguin-kit`: `DestinationGrid`, `DestinationItem`, `DestinationCard`, `DestinationCardTitle`, `DestinationCardIcon`, `DestinationCardBadge`.
+Import from `@prismshadow/penguin-kit`: `DestinationGrid`, `DestinationItem`, `DestinationCard`, `DestinationCardTitle`, `DestinationCardIcon`, `DestinationCardBadge`, `DestinationCardNote`, `DestinationCardSkeleton`.
 
 ## Props
 
 - **DestinationCard** `hint?: string`
+- **DestinationCardSkeleton** `iconSize?: number`
 
 ## Usage
 
@@ -42,6 +43,7 @@ DestinationGrid
     └── DestinationCard
         ├── DestinationCardTitle
         ├── DestinationCardIcon
+        ├── DestinationCardNote
         └── DestinationCardBadge
 ```
 
@@ -55,8 +57,8 @@ The grid shows a cut name whole in a tooltip, so do not wrap a card in a `Toolti
 import {
   AppIcon,
   DestinationCard,
-  DestinationCardBadge,
   DestinationCardIcon,
+  DestinationCardNote,
   DestinationCardTitle,
   DestinationGrid,
   DestinationItem,
@@ -64,7 +66,7 @@ import {
 
 const places = [
   { app: "models", title: "Models" },
-  { app: "plugins", title: "Plugins", update: true },
+  { app: "plugins", title: "Plugins", note: "3 updates" },
   { app: "machines", title: "Machines" },
   { app: "usage", title: "Cost Center" },
   { app: "terminal", title: "Terminal" },
@@ -76,16 +78,12 @@ export function DestinationGridDemo() {
     <DestinationGrid aria-label="Apps" className="w-full max-w-2xl">
       {places.map((place) => (
         <DestinationItem key={place.app}>
-          <DestinationCard aria-label={place.update ? `${place.title}, update available` : undefined}>
+          <DestinationCard aria-label={place.note ? `${place.title}, ${place.note}` : undefined}>
             <DestinationCardTitle>{place.title}</DestinationCardTitle>
             <DestinationCardIcon>
-              <AppIcon app={place.app} size={40} />
+              <AppIcon app={place.app} size={28} />
             </DestinationCardIcon>
-            {place.update && (
-              <DestinationCardBadge>
-                <span className="bg-info size-2 rounded-full" />
-              </DestinationCardBadge>
-            )}
+            {place.note && <DestinationCardNote>{place.note}</DestinationCardNote>}
           </DestinationCard>
         </DestinationItem>
       ))}

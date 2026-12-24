@@ -136,12 +136,18 @@ test("what a build has left is packed, and nothing else", () => {
   git("commit", "-qm", "four");
   for (const file of [
     "packages/web/dist/a.js",
+    "packages/web/dist/runtime/types/node_modules/react/index.d.ts",
     "packages/web/node_modules/b/dist/b.js",
+    "packages/web/node_modules/b/dist/types/node_modules/e.d.ts",
     "library/session/dist/c.js",
     "node_modules/d.js",
   ])
     write(file, "built");
   const files = (kind) => built(kind, cwd).split("\0").filter(Boolean).sort();
-  assert.deepEqual(files("a..."), ["library/session/dist/c.js", "packages/web/dist/a.js"]);
-  assert.deepEqual(files("web"), ["packages/web/dist/a.js"]);
+  const web = [
+    "packages/web/dist/a.js",
+    "packages/web/dist/runtime/types/node_modules/react/index.d.ts",
+  ];
+  assert.deepEqual(files("a..."), ["library/session/dist/c.js", ...web]);
+  assert.deepEqual(files("web"), web);
 });

@@ -2,11 +2,12 @@
 
 An app’s or a plugin’s full-colour icon, the same in every theme.
 
-Import from `@prismshadow/penguin-kit`: `AppIcon`, `APP_ICON_FILES`.
+Import from `@prismshadow/penguin-kit`: `AppIcon`, `AppIconOwned`, `APP_ICON_FILES`.
 
 ## Props
 
 - **AppIcon** `app?: string`, `plugin?: string`, `image?: string`, `mark?: ComponentClass<SVGProps<SVGSVGElement>, any> | FunctionComponent<SVGProps<SVGSVGElement>>`, `hue?: "blue" | "graphite" | "green" | "orange" | "purple" | "red" | "sky" | "teal"`, `size?: number`
+- **AppIconOwned** `owner`
 
 ## Usage
 

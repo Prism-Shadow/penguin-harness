@@ -34,8 +34,8 @@ loads, speaks and is checked. About looks, `packages/kit/DESIGN.md` wins.
    (`library/workbench/src/web/app-center/app-tile.tsx`).
 3. Import components from `@prismshadow/penguin-kit`, icons from `lucide-react` (the sidebar and the
    Settings pages draw with `kubai-icons-react`: take the set of the part you are in), and compose
-   classes with the kit's `cn`. From `@prismshadow/penguin-ui` import only helpers that draw nothing;
-   `docs/ui-rewrite/p4.md` lists them.
+   classes with the kit's `cn`. The app is leaving `@prismshadow/penguin-ui`: import
+   nothing new from it, the check counts every name.
 4. Use a part as it is: nothing reaches into it (`[&…]`, `!`, CSS over it). What the kit lacks, a part
    or a prop, is added to the kit first, with its page and test, in a commit of its own; a feature
    never draws it by hand. The same composition in two places is such a part. `AGENTS.md`, "Two
