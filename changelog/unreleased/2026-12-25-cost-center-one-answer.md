@@ -13,7 +13,7 @@ The Cost Center opens with one figure, what the chosen time cost, over one chart
 - Beside the figure stands how it compares with the time before: "20% more than the 7 days before". A week that is still running is held against the same part of the week before.
 - While a model has no price, the page shows Tokens instead of dashes, names the model and links to that model's price field. The reason used to stand in a footnote at the end of the page.
 - One chart takes the place of four. Two switches say what it counts (cost, Tokens or requests) and how it is split: by Agent, by model, and for Tokens by kind. With requests, the success rate is drawn too.
-- The chart shows every day of the range, also those without use.
+- The chart shows every day of the range, also those without use. How wide a bar is goes by the number of bars and no longer by the room: 24 hours in a wide window are fuller than before, 14 days on a phone thinner.
 - Under it, Agents or models stand in order of cost, with their requests, success rate and Tokens. A line marks where those begin that the chart draws together as "others".
 - When the filters hide all use, one button clears them. A project that was never used says so.
 - Errors appear only when there are any.
