@@ -18,19 +18,32 @@ function atBar(scroller: HTMLElement): boolean {
   return Math.abs(scroller.getBoundingClientRect().top - edge) < NEAR;
 }
 
+/** Scrollers that stand elsewhere, until they rest: each is measured once as it starts to scroll. */
+const elsewhere = new WeakSet<HTMLElement>();
+
 function mark({ target }: Event): void {
   if (!(target instanceof HTMLElement)) return;
   const scrolled = target.scrollTop > 0;
   if (scrolled === target.hasAttribute(MARK)) return;
-  // Read only as a scroll starts or is back at the top: nothing is measured on the way.
   if (!scrolled) target.removeAttribute(MARK);
+  else if (elsewhere.has(target)) return;
   else if (atBar(target)) target.setAttribute(MARK, "");
+  else elsewhere.add(target);
+}
+
+function rest({ target }: Event): void {
+  if (target instanceof HTMLElement) elsewhere.delete(target);
 }
 
 export function useUnderBar(): void {
   useEffect(() => {
     // A scroll does not bubble, so it is caught on its way down.
-    document.addEventListener("scroll", mark, { capture: true, passive: true });
-    return () => document.removeEventListener("scroll", mark, { capture: true });
+    const way = { capture: true, passive: true };
+    document.addEventListener("scroll", mark, way);
+    document.addEventListener("scrollend", rest, way);
+    return () => {
+      document.removeEventListener("scroll", mark, way);
+      document.removeEventListener("scrollend", rest, way);
+    };
   }, []);
 }

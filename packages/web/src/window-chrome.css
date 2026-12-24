@@ -39,6 +39,13 @@
   inherits: true;
   initial-value: 0px;
 }
+/* The room at the end of a page that scrolls to the window's edge. Not inherited, so the sidebar's
+   state styles the page's last part and not all it holds. */
+@property --page-foot {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
 /* Where the page's header starts while the sidebar is open. Set on the parts that read it and not
    inherited: it follows the sidebar's width, which changes on every move of a drag. */
 @property --shell-bar-start {
@@ -350,7 +357,9 @@ body {
   }
   /* On its way it lies under the page's surface, out of which its headings' own fills would stand as
      bands. */
-  .ui-shell:is([data-sidebar="collapsed"], [data-folding]) [data-slot="sidebar"] {
+  .ui-shell:is([data-sidebar="collapsed"], [data-folding])
+    > .pk-app-shell-body
+    > [data-collapsible] {
     z-index: auto;
     isolation: isolate;
   }
@@ -461,6 +470,52 @@ body {
   .ui-shell
     [data-dock-row]:not(:has(> .pk-dock[data-side="right"][data-state="open"]))
     .pk-dock[data-side="bottom"][data-state="open"]:not([data-fullscreen])::after {
+    content: "";
+  }
+  /* So does the rule under a panel's own bar, through the boxes that cut the panel. Those also cut
+     its content to the card's round corners, so they open only once the fold is over, and the
+     rule's last bit fades in then. */
+  .ui-shell[data-sidebar="collapsed"]:not([data-folding])
+    .pk-dock[data-state="open"]:not([data-fullscreen]) {
+    &[data-side="right"] {
+      clip-path: inset(0 calc(var(--card-gap) * -1) calc(var(--card-gap) * -1) -3px);
+    }
+    & :is([data-dock-content], [data-dock-body], [data-dock-panel]) {
+      overflow: clip;
+      overflow-clip-margin: var(--card-gap);
+    }
+    & .pk-dock-sub-bar::before,
+    & .pk-dock-sub-bar::after {
+      opacity: 1;
+    }
+  }
+  .ui-shell .pk-dock[data-state="open"]:not([data-fullscreen]) .pk-dock-sub-bar {
+    position: relative;
+
+    &::before,
+    &::after {
+      position: absolute;
+      pointer-events: none;
+      inset-block-end: -1px;
+      width: var(--card-gap);
+      height: 1px;
+      background-color: var(--shell-line, var(--border));
+      opacity: 0;
+      transition: opacity var(--duration-spring-effects-fast) var(--ease-spring-effects-fast);
+    }
+    &::before {
+      inset-inline-end: 100%;
+    }
+    &::after {
+      inset-inline-start: 100%;
+    }
+  }
+  .ui-shell .pk-dock[data-side="bottom"] .pk-dock-sub-bar::before,
+  .ui-shell .pk-dock[data-side="right"] .pk-dock-sub-bar::after,
+  .ui-shell
+    [data-dock-row]:not(:has(> .pk-dock[data-side="right"][data-state="open"]))
+    .pk-dock[data-side="bottom"]
+    .pk-dock-sub-bar::after {
     content: "";
   }
   .ui-shell[data-sidebar="collapsed"] .pk-dock[data-state="open"]:not([data-fullscreen]) {
@@ -615,10 +670,30 @@ body {
     > .pk-page-bar-content:not(:has(> [data-page-top], > * > [data-page-top])) {
     border-end-end-radius: var(--card-radius);
   }
+  /* The tucked launcher's tab hangs on the window's edge then, as wide again as the gap: its other
+     edge and its chevron stay where they are. */
+  .ui-shell[data-sidebar="collapsed"]
+    [data-dock-row]:not(:has(> .pk-dock[data-side="right"][data-state="open"]))
+    .pk-floating-ball {
+    overflow: visible;
+
+    & > .pk-floating-ball-handle[data-side="right"] {
+      width: calc(max(var(--spacing) * 5, 24px) + var(--card-gap));
+      margin-inline-end: calc(var(--card-gap) * -1);
+      padding-inline-end: var(--card-gap);
+    }
+  }
+  .ui-shell [data-pane-scroller] > :last-child {
+    --page-foot: inherit;
+    margin-block-end: var(--page-foot);
+  }
   /* With no card a page scrolls down to the window's edge, not to a line above it. The room it gains
      is empty room at its end, so nothing in it stands elsewhere. */
+  .ui-shell[data-sidebar="collapsed"] [data-page-viewport] > [data-pane="right"] {
+    overflow-clip-margin: var(--card-gap);
+  }
   .ui-shell[data-sidebar="collapsed"]
-    [data-slot="page-bar"]:not([data-disabled])
+    :is([data-slot="page-bar"]:not([data-disabled]), [data-pane="right"] [data-slot="page-bar"])
     > .pk-page-bar-content:has(.pk-page-frame, [data-pane-scroller]) {
     border-radius: 0;
     overflow-clip-margin: var(--card-gap);
@@ -630,8 +705,8 @@ body {
     & .pk-page-frame:not(.pk-dock *) {
       padding-block-end: var(--card-gap);
     }
-    & [data-pane-scroller]:not(.pk-dock *) > :last-child {
-      margin-block-end: var(--card-gap);
+    & [data-pane-scroller]:not(.pk-dock *) {
+      --page-foot: var(--card-gap);
     }
   }
 
