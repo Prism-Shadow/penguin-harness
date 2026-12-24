@@ -38,7 +38,7 @@ import { en } from "../src/lib/strings-en";
 import { publishMachinesChanged } from "../src/state/machines";
 import { AGENT_ID, PROJECT_ID, agentConfig, agentServer, mountAgentApp } from "./helpers/agent-app";
 import type { AgentServer } from "./helpers/agent-app";
-import { button, click, run, unmountAll, waitFor } from "./helpers/dom";
+import { button, hasButton, click, run, unmountAll, waitFor } from "./helpers/dom";
 import { stubLocalStorage } from "./helpers/storage";
 
 const MACHINE = "QS7J4YVgSovi-Z2c";
@@ -104,7 +104,7 @@ function connectionSwitch(): HTMLElement {
     l.textContent?.includes(en.messaging.enabled),
   );
   const control = label
-    ?.closest('[data-slot="field"]')
+    ?.closest('[data-slot="item"]')
     ?.querySelector<HTMLElement>('[role="switch"]');
   if (control == null) throw new Error("no connection switch on screen");
   return control;
@@ -116,7 +116,8 @@ const switchDisabled = () => connectionSwitch().hasAttribute("data-disabled");
 const screenText = () => document.body.textContent ?? "";
 
 /** The connection's section: the switch row, then the connection state's label and word. */
-const statusRow = () => connectionSwitch().closest('[data-slot="field-group"]')?.textContent ?? "";
+const statusRow = () =>
+  connectionSwitch().closest("[data-messaging-connection]")?.textContent ?? "";
 
 /** The notice over the editor, read as a status by assistive technology. */
 const noticeText = () => document.querySelector('[role="status"]')?.textContent ?? "";
@@ -191,7 +192,7 @@ describe("the messaging editor of a conversation on a machine", () => {
     expect(statusRow()).toContain(en.messaging.statusLastKnown);
     expect(statusRow()).not.toContain(en.messaging.statusLabel);
     expect(switchDisabled()).toBe(true);
-    expect(button(en.common.save).disabled).toBe(true);
+    expect(hasButton(en.common.save)).toBe(false);
     expect(button(en.messaging.test).disabled).toBe(true);
     expect(messagingCalls(server)).toEqual([]);
   });

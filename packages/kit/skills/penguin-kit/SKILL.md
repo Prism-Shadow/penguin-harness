@@ -390,6 +390,7 @@ Reference: [references/chat.md](references/chat.md)
 - **Message Scroller** ([message-scroller](references/chat.md#message-scroller)): A chat scroll container that keeps the reader’s place while replies stream.
 - **Message** ([message](references/chat.md#message)): Lays out one turn of a chat: the avatar, the side and the sender’s name around a Bubble.
 - **Bubble** ([bubble](references/chat.md#bubble)): One message in a conversation, aligned to the side of who sent it.
+- **Mention** ([mention](references/chat.md#mention)): A name in a sentence that calls somebody: a colleague, an Agent, everyone.
 - **Prompt Input** ([prompt-input](references/chat.md#prompt-input)): A message field with attachments and a toolbar, whose send button turns into stop.
 - **Attachment** ([attachment](references/chat.md#attachment)): A file on a message, during upload and after, with its preview, size and actions.
 - **Reasoning** ([reasoning](references/chat.md#reasoning)): The model’s thinking, streamed with a clock, then folded to “Thought” and its duration.

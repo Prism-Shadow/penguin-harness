@@ -97,6 +97,29 @@ import type { MessagingBindings } from "./messaging.js";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Access } from "@prismshadow/penguin-library-project";
 
+/**
+ * Whether a save has to restart the live connection: the connector holds its credentials, so new
+ * ones (typed again included) take a restart to reach it. The delivery preferences are read from
+ * the row at every delivery, so a save that changed only those leaves the connection alone, unless
+ * it has failed: then any save tries it again.
+ */
+function needsReconnect(
+  messaging: Pick<MessagingBridge, "statusOf">,
+  before: MessagingBindingRow | null,
+  saved: MessagingBindingRow,
+  body: unknown,
+): boolean {
+  if (!saved.enabled) return false;
+  const typed = body as { appSecret?: unknown; botToken?: unknown };
+  return (
+    before === null ||
+    typed.appSecret !== undefined ||
+    typed.botToken !== undefined ||
+    JSON.stringify(before.config) !== JSON.stringify(saved.config) ||
+    messaging.statusOf(saved.sessionId, saved.channel).state === "error"
+  );
+}
+
 /** What this route group reaches — bound by its module (src/modules). */
 export interface MessagingRouteDeps {
   messaging: Pick<
@@ -538,7 +561,8 @@ export function sessionMessagingRoutes(deps: MessagingRouteDeps): Hono<AppEnv> {
     // exception: an ENABLED binding's connector restarts with the new credentials, so the
     // stored config and the live connection never diverge. A disabled binding stays dark,
     // whoever else has the same app saved or even connected: only the enable is exclusive.
-    if (saved.enabled) await deps.messaging.sync(row.sessionId);
+    if (needsReconnect(deps.messaging, existing, saved, body))
+      await deps.messaging.sync(row.sessionId);
     return c.json(feishuResponse(row.sessionId));
   });
 
@@ -624,7 +648,8 @@ export function sessionMessagingRoutes(deps: MessagingRouteDeps): Hono<AppEnv> {
       ...deliveryPatchOf(body),
     });
     // Same save/enable split as Feishu: only an enabled binding restarts its connector.
-    if (saved.enabled) await deps.messaging.sync(row.sessionId);
+    if (needsReconnect(deps.messaging, existing, saved, body))
+      await deps.messaging.sync(row.sessionId);
     return c.json(telegramResponse(row.sessionId));
   });
 
@@ -681,7 +706,8 @@ export function sessionMessagingRoutes(deps: MessagingRouteDeps): Hono<AppEnv> {
       config: { appId, appSecret },
       ...deliveryPatchOf(body),
     });
-    if (saved.enabled) await deps.messaging.sync(row.sessionId);
+    if (needsReconnect(deps.messaging, existing, saved, body))
+      await deps.messaging.sync(row.sessionId);
     return c.json(qqResponse(row.sessionId));
   });
 
@@ -754,7 +780,8 @@ export function sessionMessagingRoutes(deps: MessagingRouteDeps): Hono<AppEnv> {
     });
     // Same save/enable split as every other channel: only an enabled binding restarts its
     // connector, so the stored config and the live connection never diverge.
-    if (saved.enabled) await deps.messaging.sync(row.sessionId);
+    if (needsReconnect(deps.messaging, existing, saved, body))
+      await deps.messaging.sync(row.sessionId);
     return c.json(wechatResponse(row.sessionId));
   });
 
