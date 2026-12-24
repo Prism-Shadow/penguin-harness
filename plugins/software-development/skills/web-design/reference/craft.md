@@ -79,7 +79,7 @@ Start with the [task and space budget](layout.md). For an embedded view, apply t
 ## Charts and data
 
 - Choose the chart by the question: bars to compare, lines for change over time, a table when the reader needs exact values; pies only for two or three parts of a whole, never 3D.
-- A chart's title states what it shows or finds; label lines and bars directly instead of a legend where they fit; a bar axis starts at zero.
+- A chart's title states what it shows or finds; label lines and bars directly instead of a legend where they fit; a bar axis starts at zero, and the bars of one list are equally long when full, whatever stands beside them.
 - One highlight colour against greys says what matters; a categorical palette only when the categories are the point.
 - Hover or focus shows the exact value and its date; an empty chart says why it is empty; a sparkline in a table row is often worth more than a chart of its own.
 
@@ -105,6 +105,7 @@ Read the page as someone who never saw the build instructions. If a demo ends wi
 - A placeholder says what to type or what leaving it blank does; it never repeats the label and never replaces it.
 - No filler ("seamless", "elevate", "unlock", "supercharge", "revolutionize", "cutting-edge", "built for the modern team"), no stacks of adjectives, no invented testimonials, customer logos or statistics. Numbers in a demo are plausible and agree with each other across the page.
 - Sample data looks real: names of varied length (one very long, one in Chinese), amounts of different magnitudes, an item with no image, dates from last week and last year.
+- Read each sentence that names a condition or a place against the code and the page: “below 6” is wrong when 6 counts too, and “the list below” when it stands beside.
 - Write in the user's language. Chinese copy uses full-width punctuation and a space between Chinese and Latin words or numbers.
 
 ## When a result goes missing
@@ -122,7 +123,7 @@ Try deleting the wrong item. Name the object in a confirmation or offer an undo 
 - **Forms**: a label above each field (or beside it in a dense settings list), never a placeholder in its place; validate on submit, then live while the user fixes; the message under the field says how to fix it, and a long form adds a summary at the top that links to each field; everything typed survives an error and a dismissal, and nothing typed is changed or cut without a word (take `-5` or a text too long as it is, and refuse it under the field); the right `type`, `inputmode` and `autocomplete`; one primary button, disabled while its request is in flight so nothing is sent twice.
 - **Settings**: a switch applies at once; typed fields save with a Save button that is enabled only once something changed; leaving with unsaved changes asks once.
 - **Overlays**: menus and popovers are positioned against the viewport (`position: fixed` in a top layer, or the `popover` attribute), so no scrolling ancestor clips them, and they flip at the screen's edge. A dialog traps focus while open, returns it on close, and closes with Esc, a visible ×, and a click on the backdrop that starts and ends outside it (dragging a text selection out of the dialog must not close it); the page behind it does not scroll. Stacking comes from a named scale (sticky, dropdown, modal, popover, toast, tooltip), never from ad-hoc numbers.
-- **Rows and buttons**: a button's label stays on one line (`white-space: nowrap`) and the row makes room for it, by wrapping or by truncating the text beside it; in a row the text gives way and the actions never do. Truncated text shows whole on hover or focus; no ellipsis hides text for good.
+- **Rows and buttons**: a button's label stays on one line (`white-space: nowrap`) and the row makes room for it, by wrapping or by truncating the text beside it; in a row the text gives way and the actions never do. Truncated text shows whole on hover or focus; no ellipsis hides text for good. A number stays with its unit, and a date in one piece (`white-space: nowrap`).
 - **Tooltips** only where the words are not on screen: an icon-only control, truncated text, the exact time behind "3 min ago". Never the only home of essential information.
 - **Status** is a labelled badge or an icon whose shape says the state, never a bare coloured dot.
 - **No layout shift**: reserve the space of images, async content and scrollbars (`scrollbar-gutter: stable` on the part that scrolls, not on the page's root: there it stays as a bright strip beside a dialog's dimmed ground); hover never changes size or weight; content arriving above the reader never pushes what they are reading.

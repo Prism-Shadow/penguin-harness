@@ -1,12 +1,21 @@
 ---
 name: penguin-testing-electron
 description: "Drive a real harness desktop shell (Electron) end to end from the shell: launch the current checkout or a given build, set the instance up from the current harness's config and vault, install the plugin under test, run its test-unit modules inside the shell, and remove them afterwards. Use it to verify that a plugin's UI contributions and registered capabilities actually work in a real shell."
-version: 2026.12.09.1
+version: 2026.12.24.1
 ---
 
 # Penguin testing (Electron)
 
 `penguin-testing-electron` turns "does my plugin really work in the desktop shell" into one repeatable step: launch a real harness instance, install the plugin under test, run its test-unit modules in the shell, and put the instance back to a clean state.
+
+## Before you start
+
+If the user's message only invokes this skill without naming a plugin, ask which plugin to test, and stop.
+
+This skill is for developing PenguinHarness plugins. Check two things first, and tell the user which one is missing instead of working around it:
+
+- A PenguinHarness source checkout. The driver is imported from it, and the instance keeps its data under it.
+- Playwright (`@playwright/test`) installed in that checkout.
 
 ## What it does
 

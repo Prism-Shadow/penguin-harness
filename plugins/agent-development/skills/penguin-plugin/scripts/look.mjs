@@ -10,14 +10,15 @@ import { inflateSync } from "node:zlib";
 import { inPage } from "./look-in-page.mjs";
 
 const USAGE =
-  "Usage: node look.mjs <agent_id> <workbench_id> [--do <file.js>] [--picture wide|narrow|low|dark <file.png>], inside a PenguinHarness Session, or node look.mjs --url <address> for any other page. Takes about half a minute. --do runs a script of yours in the page first: fill it with real records, a very long name among them, or open a dialog. It may use await.";
+  "Usage: node look.mjs <agent_id> <workbench_id> [--do <fill.js>] [--dialog <open.js>] [--pictures <folder>], inside a PenguinHarness Session, or node look.mjs --url <address> for any other page. Takes about half a minute. --do runs a script of yours in the page first: fill it with real records, a very long name among them, or whatever an empty page can't show. --dialog runs one at the end that opens the app's main form, which is looked at too. Both may use await. --pictures saves wide.png, phone.png, dark.png and dialog.png in the same run, small enough to open all four at once.";
 const argv = process.argv.slice(2);
 const option = (name, count = 1) => {
   const i = argv.indexOf(name);
   return i < 0 ? undefined : argv.splice(i, count + 1).slice(1);
 };
 const script = option("--do")?.[0];
-const picture = option("--picture", 2);
+const dialogScript = option("--dialog")?.[0];
+const pictures = option("--pictures")?.[0];
 // For a page the app doesn't frame: a screen of this repository, a page of its own.
 const plainUrl = option("--url")?.[0];
 const {
@@ -431,9 +432,18 @@ async function look() {
   const frame = plainUrl ? "window" : 'document.querySelector("iframe").contentWindow';
   const inFrame = (expression) =>
     evaluate(`${frame}.eval(${JSON.stringify(`(async () => (${expression}))()`)})`);
-  const capture = async () => {
-    const { data } = await page("Page.captureScreenshot", { format: "png" });
+  const capture = async (clip) => {
+    const { data } = await page("Page.captureScreenshot", { format: "png", clip });
     return Buffer.from(data, "base64");
+  };
+  /** Saves a state for the Agent to open. A wide page is made smaller; a phone's stays as it is. */
+  const save = async (name, width, height) => {
+    if (!pictures) return;
+    fs.mkdirSync(pictures, { recursive: true });
+    const scale = width > 1000 ? 0.75 : 1;
+    const file = path.join(pictures, `${name}.png`);
+    fs.writeFileSync(file, await capture({ x: 0, y: 0, width, height, scale }));
+    saved.push(file);
   };
   const dark = async (on) => {
     await page("Emulation.setEmulatedMedia", {
@@ -484,16 +494,17 @@ async function look() {
     );
   await wait(800);
   await inFrame(`(${inPage})(), 0`);
-  if (script) {
+  const run = async (file) => {
     const ran = await Promise.race([
       evaluate(
-        `${frame}.eval(${JSON.stringify(`(async () => {${fs.readFileSync(script, "utf8")}\n})()`)}).then(() => 0)`,
+        `${frame}.eval(${JSON.stringify(`(async () => {${fs.readFileSync(file, "utf8")}\n})()`)}).then(() => 0)`,
       ),
       limit(30_000, "stuck"),
     ]);
-    if (ran === "stuck") throw new Error(`${script} didn't finish within 30 seconds`);
+    if (ran === "stuck") throw new Error(`${file} didn't finish within 30 seconds`);
     await wait(800);
-  }
+  };
+  if (script) await run(script);
 
   await inFrame("__look.atOnce()");
 
@@ -538,7 +549,7 @@ async function look() {
     await size(width, height);
     await wait(200);
     await inFrame("__look.still()");
-    if (picture?.[0] === state) fs.writeFileSync(picture[1], await capture());
+    if (state !== "low") await save(state === "narrow" ? "phone" : state, width, height);
     for (const { key, text } of await inFrame(`__look.layout(${JSON.stringify(state)})`))
       add(state, key, text);
     if (state === "narrow") {
@@ -615,18 +626,43 @@ async function look() {
   }
   if (errors.length) add("wide", "error", `The page throws an error: ${errors[0].slice(0, 200)}`);
   // What is typed must stay as typed, or the page must say why not.
-  typing = true;
-  for (let i = 0; i < 12; i++) {
-    const typed = await inFrame(`__look.typeInto(${i})`);
-    if (typed === null) break;
-    if (!typed) continue;
-    await page("Input.insertText", { text: typed });
-    await wait(200);
-    const problem = await inFrame(`__look.typed(${i}, ${JSON.stringify(typed)})`);
-    if (problem) add("typing", problem.key, problem.text);
+  const type = async () => {
+    typing = true;
+    for (let i = 0; i < 12; i++) {
+      const typed = await inFrame(`__look.typeInto(${i})`);
+      if (typed === null) break;
+      if (!typed) continue;
+      await page("Input.insertText", { text: typed });
+      await wait(200);
+      const problem = await inFrame(`__look.typed(${i}, ${JSON.stringify(typed)})`);
+      if (problem) add("typing", problem.key, problem.text);
+    }
+    typing = false;
+  };
+  await type();
+  // The app's main form comes last: nothing has to close it again.
+  if (!dialogScript) return;
+  try {
+    await run(dialogScript);
+    await inFrame("__look.still()");
+    if (!(await inFrame("__look.dialogOpen()")))
+      note =
+        'The form was looked at as a part of the page: it is no real dialog. If it covers the page, open it with `<dialog>` and `showModal()`, or give it `role="dialog"` and `aria-modal="true"`; else Tab goes on behind it.';
+  } catch (e) {
+    noDialog = `${dialogScript} opened none (${e.message.split("\n")[0]})`;
+    return;
   }
+  await save("dialog", 1440, 900);
+  for (const { key, text } of await inFrame('__look.layout("dialog")')) add("dialog", key, text);
+  await paint("dialog");
+  await type();
 }
 
+const saved = [];
+let note = "";
+let noDialog = dialogScript
+  ? ""
+  : "no --dialog <open.js> was given, a script that opens the app's main form";
 let code = 2;
 try {
   const ended = await Promise.race([look(), limit(300_000, "late")]);
@@ -644,9 +680,23 @@ try {
       `${i + 1}. [${[...states].join("; ")}] ${text}${all.size > 1 ? ` The same for ${all.size - 1} more like it.` : ""}`,
     ),
   );
+  if (note) console.log(note);
+  if (noDialog && dialogScript) console.log(`The dialog was not looked at: ${noDialog}.`);
+  if (pictures)
+    console.log(
+      `Pictures, to be opened together: ${saved.join(", ") || "none"}.${[
+        "wide",
+        "phone",
+        "dark",
+        "dialog",
+      ]
+        .filter((name) => !saved.some((file) => path.basename(file) === `${name}.png`))
+        .map((name) => ` No ${name}.png${name === "dialog" && noDialog ? `: ${noDialog}` : ""}.`)
+        .join("")}`,
+    );
   if (!script && !problems.has("empty"))
     console.log(
-      "Seen only as it opens. With --do <file.js> it is filled or a dialog opened first: most faults show with real records.",
+      "Seen only as it opens. With --do <fill.js> it is filled first: most faults show with real records.",
     );
   code = found.length === 0 ? 0 : 1;
 } catch (e) {

@@ -171,7 +171,7 @@ test("what search finds is on screen once opened", async ({ page }) => {
     ["代理地址", "proxy-address"],
     ["每位用户运行的终端数", "limit-terminals"],
     ["单条消息附件合计", "upload-total"],
-    ["导入 Trace", "import-trace"],
+    ["导入对话记录", "import-trace"],
     ["GitHub", "links"],
     ["更新日志", "release-notes"],
     ["允许 Chrome 扩展连接", "chrome-extension"],
@@ -199,7 +199,9 @@ test("a storage cleanup is a page: linked to, left and come back to as it was", 
   page,
 }) => {
   await page.goto(`${BASE}/settings/conversations#storage`);
-  const row = page.locator('[data-settings-anchor="all-chats"]');
+  const row = page
+    .locator('[data-settings-anchor="all-chats"]')
+    .getByRole("button", { name: /^(管理全部对话|Manage all chats)$/ });
   await row.scrollIntoViewIfNeeded();
   const frame = frameOf(page);
   const before = await frame.evaluate((e) => e.scrollTop);

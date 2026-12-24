@@ -10,7 +10,9 @@
  *   names the vault's keys; the system Agent is not backed up.
  * - Given conversations, their backup holds the Trace files as they are.
  * - Given «all», the file holds the four parts, the manifest first and the summary last.
- * - Given a part the module does not know, the answer is 404.
+ * - Given two parts, the file holds those two, in their order, whatever order they were named in,
+ *   and is named a backup.
+ * - Given a part the module does not know, alone or beside one it knows, the answer is 404.
  * - Given a member, every route is 403 `admin_required`; given the local API token an Agent's
  *   shell holds, every route — the downloads included — is 403 `human_required`.
  */
@@ -127,8 +129,22 @@ describe("Backup & move: backing up", () => {
     expect(summary.counts.sessions).toBe(1);
   });
 
+  it("backs up the parts chosen, in their order", async () => {
+    const entries = await backup("traces,projects");
+    const names = [...entries.keys()];
+    const manifest = JSON.parse(text(entries.get("backup.json"))) as BackupManifest;
+    expect(manifest).toMatchObject({ format: 1, parts: ["projects", "traces"] });
+    expect(names.at(-1)).toBe("summary.json");
+    const tops = names.slice(1, -1).map((n) => n.split("/")[0]);
+    expect([...new Set(tops)]).toEqual(["projects", "traces"]);
+    const res = await client.get("/api/admin/backup/traces,projects");
+    expect(res.headers.get("content-disposition")).toMatch(/PenguinHarness-backup-[\d-]+\.tar\.gz/);
+    await res.arrayBuffer();
+  });
+
   it("answers a part it does not know with 404", async () => {
     expect(await code(client.get("/api/admin/backup/workspaces"), 404)).toBe("not_found");
+    expect(await code(client.get("/api/admin/backup/projects,workspaces"), 404)).toBe("not_found");
   });
 
   it("is an admin's, and a person's", async () => {

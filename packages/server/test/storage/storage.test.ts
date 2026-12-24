@@ -47,6 +47,7 @@ import {
 import type {
   StorageCleanupResult,
   StorageCleanupReview,
+  StorageFreeable,
   StorageSessionsResponse,
   StorageUsage,
 } from "./plugin.js";
@@ -572,6 +573,28 @@ describe("the Storage page", () => {
     expect(admins).toEqual(expect.arrayContaining([id, "serverCache/.cache/market"]));
     expect((await clean(owner.client, [id])).removed).toBe(1);
     expect(await exists(pad)).toBe(false);
+  });
+
+  it("says what can be freed by the last measurement, measuring nothing for it", async () => {
+    const client = await admin();
+    const old = await seed({ daysAgo: 40, prompt: "x".repeat(5_000) });
+    await seed({ daysAgo: 2, prompt: "new" });
+    await put(path.join(scratchpad(), old, "upload.png"), 1000);
+    await put(path.join(t.root, ".cache", "market", "cover.webp"), 64);
+    await measured(client);
+    const freeable = () => json<StorageFreeable>(client.get("/api/me/storage/freeable"));
+    const { items } = await review(client);
+    const answer = await freeable();
+    expect(answer.temporary).toEqual({
+      count: items.length,
+      bytes: items.reduce((n, item) => n + item.bytes, 0),
+    });
+    const listed = await list(client, "?olderThanDays=30");
+    expect(listed.total).toBe(1);
+    expect(answer.oldChats).toEqual({ olderThanDays: 30, count: 1, bytes: listed.totalBytes });
+    // What was written since is seen by the next measurement, not by this answer.
+    await put(path.join(t.root, ".cache", "market", "more.webp"), 4096);
+    expect((await freeable()).temporary).toEqual(answer.temporary);
   });
 
   it("lists Sessions by size and age, and deleting chosen ones takes their files with them", async () => {
