@@ -781,6 +781,13 @@
 @source inline("text-destructive");
 @source inline("text-end");
 @source inline("text-foreground");
+@source inline("text-kind-1");
+@source inline("text-kind-2");
+@source inline("text-kind-3");
+@source inline("text-kind-4");
+@source inline("text-kind-5");
+@source inline("text-kind-6");
+@source inline("text-kind-7");
 @source inline("text-left");
 @source inline("text-lg");
 @source inline("text-muted-foreground");

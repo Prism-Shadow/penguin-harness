@@ -257,6 +257,15 @@ Put rows that sit next to each other in a `Trace`. It also styles any trigger or
   previewClassName="h-auto"
 />
 
+## Kinds
+
+Where a chart or a legend beside the rows names their kinds by color, give each row's `TraceIcon` the same one with `kind`, a number from 1 to 7. The words name the kind; the color only links the row to its bar. Without such a chart leave the icons grey. A row that failed keeps its red mark.
+
+<ComponentPreview
+  name="trace-kinds"
+  previewClassName="h-auto"
+/>
+
 ## Sources
 
 A collapsible row whose detail is a `Trace` of link rows.
@@ -445,6 +454,7 @@ A decorative icon slot, hidden from assistive tech. Before the title it names th
 
 | Prop        | Type     | Default | Description                                   |
 | ----------- | -------- | ------- | --------------------------------------------- |
+| `kind` | `1` to `7` | - | The color for kinds the icon wears, matching a chart or legend beside the rows. |
 | `className` | `string` | -       | Additional classes to apply to the icon slot. |
 
 ### TraceTitle

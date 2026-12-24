@@ -260,6 +260,15 @@ export function StreamingStep({ running, text }: { running: boolean; text: strin
   previewClassName="h-auto"
 />
 
+## 种类 \{#kinds\}
+
+旁边的图表或图例用颜色区分种类时，用 `kind`（1 到 7）给每行的 `TraceIcon` 同一种颜色。种类由文字说明，颜色只是把这一行和它的色块对应起来。旁边没有这样的图表时，图标保持灰色。失败的行仍然用红色标记。
+
+<ComponentPreview
+  name="trace-kinds"
+  previewClassName="h-auto"
+/>
+
 ## 来源 \{#sources\}
 
 一个可折叠的行，细节是由链接行组成的 `Trace`。
@@ -448,6 +457,7 @@ Agent 运行的命令，以及流式输出的结果。
 
 | 属性        | 类型     | 默认值 | 说明                                   |
 | ----------- | -------- | ------- | --------------------------------------------- |
+| `kind` | `1` 到 `7` | - | 图标使用的种类颜色，与旁边图表或图例的颜色一致。 |
 | `className` | `string` | -       | 加在图标位上的额外 class。 |
 
 ### TraceTitle

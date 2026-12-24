@@ -303,7 +303,28 @@ function TraceLine({
   )
 }
 
-function TraceIcon({ className, ref, ...props }: React.ComponentProps<"span">) {
+/** The inks of the colors for kinds, spelled out so their utilities are generated. */
+const traceKindInk = {
+  1: "text-kind-1",
+  2: "text-kind-2",
+  3: "text-kind-3",
+  4: "text-kind-4",
+  5: "text-kind-5",
+  6: "text-kind-6",
+  7: "text-kind-7",
+} as const
+
+/**
+ * The mark at a line's start or end. `kind` draws it in one of the colors for kinds
+ * (`kind-1`…`kind-7`), for rows a chart or a legend beside them names in the same color. An error
+ * keeps its own color.
+ */
+function TraceIcon({
+  className,
+  kind,
+  ref,
+  ...props
+}: React.ComponentProps<"span"> & { kind?: keyof typeof traceKindInk }) {
   const localRef = React.useRef<HTMLSpanElement>(null)
   const composedRef = useComposedRefs(localRef, ref)
   React.useLayoutEffect(() => {
@@ -321,6 +342,7 @@ function TraceIcon({ className, ref, ...props }: React.ComponentProps<"span">) {
       aria-hidden="true"
       className={cn(
         "pk-trace-icon flex shrink-0 items-center justify-center [&_svg]:pointer-events-none",
+        kind && traceKindInk[kind],
         className
       )}
       {...props}
