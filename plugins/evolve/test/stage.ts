@@ -792,6 +792,8 @@ export class Chat {
 
   /** The descriptions of the subagents started so far, as the user reads them. */
   readonly started: string[] = [];
+  /** What each of them was told in the call that started him. */
+  readonly briefed: string[] = [];
 
   /** The main Agent starts what a text of the mode asks for. */
   private launch(text: string) {
@@ -799,6 +801,7 @@ export class Chat {
     for (const [line] of text.matchAll(/^\{"description".*\}$/gm)) {
       const call = JSON.parse(line);
       this.started.push(call.description);
+      this.briefed.push(call.prompt);
       this.startSubagent(call.prompt);
     }
   }

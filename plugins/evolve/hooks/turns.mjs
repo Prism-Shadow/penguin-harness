@@ -5,8 +5,48 @@ import { allHome, hire, lostWork } from "./crew.mjs";
 import { answerText, evolutionBlock, newsOf, reportText, standardText } from "./report.mjs";
 import { figures } from "./score.mjs";
 
-/** What each kind of subagent is there for, as the user reads it in the list of subagents. */
+/** What the user sees a subagent is there for: a few words, true as well while it still waits. */
 const TITLES = {
+  en: {
+    base: () => "Do the task",
+    trials: () => "Write tests for the result",
+    solve: () => "Work the tests out again",
+    key: () => "Work out what a right answer says",
+    agree: () => "Settle what a right answer says",
+    case: () => "Write another task of this kind",
+    review: () => "Score the first answer",
+    settle: () => "Score the first answer",
+    round: (n) => `Round ${n}: improve the answer`,
+    score: (n) => `Round ${n}: score the answer`,
+    confirm: () => "Confirm the gain",
+    lesson: () => "Write down what worked",
+    without: () => "Try a task the usual way",
+    with: () => "Try a task the new way",
+    try: () => "Check whether the new way helps",
+  },
+  zh: {
+    base: () => "完成任务",
+    trials: () => "为结果编写测试",
+    solve: () => "重新核算测试答案",
+    key: () => "独立算出正确结论",
+    agree: () => "裁定正确结论",
+    case: () => "另出一道同类题",
+    review: () => "给第一版打分",
+    settle: () => "给第一版打分",
+    round: (n) => `第 ${n} 轮：改进结果`,
+    score: (n) => `第 ${n} 轮：给结果打分`,
+    confirm: () => "确认是否真的提高",
+    lesson: () => "写下有效的做法",
+    without: () => "用原来的做法试做一道题",
+    with: () => "用新做法试做一道题",
+    try: () => "检验新做法是否有帮助",
+  },
+};
+/**
+ * How the subagent's own instructions begin. A judge must not learn that a result is the improved
+ * one, nor a worker that he is given a lesson, so this says less than the title.
+ */
+const PARTS = {
   en: {
     work: "Do the task",
     trials: "Write tests for the result",
@@ -48,18 +88,31 @@ const KINDS = {
   confirm: "judge",
   try: "judge",
 };
-const kindOf = (step) => {
-  const [kind] = step.replace(/^case-\d+-(?=.)|^kept-|again-/g, "").split("-");
-  return KINDS[kind] ?? kind;
-};
+/** `case-1-round-2` is the second `round`, whichever task it belongs to. */
+const partOf = (step) => step.replace(/^case-\d+-(?=.)|^kept-|again-/g, "").split("-");
 
-/** The arguments that start one subagent: a sentence the user can read first, the path after it. */
+/** What somebody is there for; whoever has several parts is named after the first two kinds. */
+function titleOf(run, w) {
+  const of = (step) => {
+    const [name, n] = partOf(step.replace("*", ""));
+    return TITLES[run.language][name](n);
+  };
+  const first = of(w.for);
+  const later = w.turns.filter((turn) => !turn.some((step) => step.replace("*", "") === w.for));
+  const second = later.map(([step]) => of(step)).find((title) => title !== first);
+  if (!second) return first;
+  return run.language === "zh"
+    ? `${first}，再${second}`
+    : `${first}, then ${second[0].toLowerCase()}${second.slice(1)}`;
+}
+
+/** The arguments that start one subagent. */
 function startOf(run, w) {
-  const title = TITLES[run.language][kindOf(w.for)];
+  const [name] = partOf(w.for);
   const stop = run.language === "zh" ? "。" : ". ";
   return {
-    description: title,
-    prompt: `${title}${stop}${SEE[run.language](w.brief)}`,
+    description: titleOf(run, w),
+    prompt: `${PARTS[run.language][KINDS[name] ?? name]}${stop}${SEE[run.language](w.brief)}`,
     run_in_background: true,
   };
 }

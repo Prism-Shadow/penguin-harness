@@ -1470,12 +1470,31 @@ describe("the main Agent's part in a run", () => {
     ["顾客退三件商品，一共退多少钱？", "完成任务", "具体要求见：/"],
   ])("is to start subagents the user can tell apart, in his language: %s", (task, name, more) => {
     const chat = stage.session();
-    const prompts: string[] = [];
-    chat.onStart = (_, prompt) => prompts.push(prompt);
     chat.evolve(task, BETTER);
     expect(chat.started[0]).toBe(name);
-    expect(prompts[0]!.startsWith(name)).toBe(true);
-    expect(prompts[0]).toContain(more);
+    expect(chat.briefed[0]!.startsWith(name)).toBe(true);
+    expect(chat.briefed[0]).toContain(more);
+  });
+
+  it("names each subagent for the user by its part, but does not tell a judge which result is new", () => {
+    const found = [{ words: "What do we refund", what: "the refund", value: "60" }];
+    const chat = stage.session();
+    chat.evolve(
+      TASK,
+      { ...BETTER, rounds: [8, 12], key: [found, found], concludes: () => "60" },
+      { context: "", criteria: factual },
+    );
+    expect(chat.started).toEqual(
+      expect.arrayContaining([
+        "Work out what a right answer says, then score the first answer",
+        "Round 2: improve the answer",
+        "Round 2: score the answer",
+        "Confirm the gain",
+        "Try a task the new way",
+      ]),
+    );
+    const judges = chat.briefed.filter((_, i) => /score|gain|new way/i.test(chat.started[i]!));
+    expect(judges.join()).not.toMatch(/Round|Confirm|new way/);
   });
 
   it("is to answer another message at once; that starts no second run and does not hold up the first", () => {
