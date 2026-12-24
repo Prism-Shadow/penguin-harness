@@ -72,7 +72,9 @@ export function parsePeriod(raw: string): number | null {
 function parseInstant(value: unknown): { ms: number; raw: string } | null {
   if (value instanceof Date) {
     const ms = value.getTime();
-    return Number.isNaN(ms) ? null : { ms, raw: value.toISOString() };
+    // A TOML date and time without an offset was read as UTC: its text says so from here on.
+    const raw = value.toISOString().replace(/(T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)$/, "$1Z");
+    return Number.isNaN(ms) ? null : { ms, raw };
   }
   if (typeof value !== "string") return null;
   const ms = Date.parse(value);
@@ -223,6 +225,31 @@ function offsetMs(def: ScheduleDefinition): number {
   if (m === null) return -new Date(def.startAtMs).getTimezoneOffset() * 60_000;
   if (m[1] === undefined) return 0;
   return (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) * 60_000;
+}
+
+/**
+ * What a save writes for `days`. An empty list takes them away. A save that leaves them out comes
+ * from a page or a tool that doesn't know them: a task that is still daily keeps the stored ones,
+ * and its start keeps the offset they are counted at.
+ */
+export function savedDays<T extends { startAt: string; period?: string; days?: ScheduleDay[] }>(
+  sent: T,
+  stored: ScheduleDefinition | undefined,
+): T {
+  const { days, ...rest } = sent;
+  if (days !== undefined) return days.length > 0 ? sent : (rest as T);
+  const startAtMs = Date.parse(sent.startAt);
+  if (
+    stored?.days === undefined ||
+    Number.isNaN(startAtMs) ||
+    parsePeriod(sent.period ?? "") !== DAY_MS
+  )
+    return sent;
+  const minutes = offsetMs(stored) / 60_000;
+  const two = (n: number) => String(Math.floor(n)).padStart(2, "0");
+  const wall = new Date(startAtMs + minutes * 60_000).toISOString().replace(/(\.000)?Z$/, "");
+  const offset = `${minutes < 0 ? "-" : "+"}${two(Math.abs(minutes) / 60)}:${two(Math.abs(minutes) % 60)}`;
+  return { ...sent, startAt: `${wall}${offset}`, days: stored.days };
 }
 
 /** The nearest slot on one of the task's days, from `slotMs` on in steps of `stepMs` (a day either way). */

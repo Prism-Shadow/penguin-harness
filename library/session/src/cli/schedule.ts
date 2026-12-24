@@ -299,7 +299,11 @@ export const dayList = (written: unknown): string[] =>
     .map((day) => day.trim())
     .filter((day) => day !== "");
 
-/** The days an update leaves a task with: those named, else the stored ones, which go with another period. */
+/**
+ * The days an update leaves a task with: those named (`--days ""` takes them
+ * away), else the stored ones, which go
+ * with another period.
+ */
 export function nextDays(
   opts: { period?: unknown; days?: unknown },
   stored: { period?: string; days?: string[] },

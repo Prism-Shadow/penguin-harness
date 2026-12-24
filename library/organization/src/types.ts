@@ -621,7 +621,7 @@ export interface OrgCalendarUpsertRequest {
   enabled: boolean;
   startAt: string;
   period?: string;
-  /** The days of the week an event with `period: "1d"` is kept to. */
+  /** Only with `period: "1d"`. `[]` takes the stored days away; left out, a daily event keeps them. */
   days?: ScheduleDay[];
   endAt?: string;
 }

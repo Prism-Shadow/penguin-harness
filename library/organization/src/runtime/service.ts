@@ -93,6 +93,7 @@ import type { CitedFileLocation } from "../cited-file.js";
 import {
   latestSlotAt,
   nextSlotAfter,
+  savedDays,
   slotInWindow,
 } from "@prismshadow/penguin-library-session/schedule-file";
 import type { ScheduleDefinition } from "@prismshadow/penguin-library-session/schedule-file";
@@ -1370,15 +1371,9 @@ export class OrganizationService {
           `Calendar event does not exist: ${agentId}/${name}`,
         );
       }
-      const raw = serializeCalendarEvent({
-        ...(fields.title !== undefined ? { title: fields.title } : {}),
-        prompt: fields.prompt,
-        enabled: fields.enabled,
-        startAt: fields.startAt,
-        ...(fields.period !== undefined ? { period: fields.period } : {}),
-        ...(fields.days !== undefined ? { days: fields.days } : {}),
-        ...(fields.endAt !== undefined ? { endAt: fields.endAt } : {}),
-      });
+      const raw = serializeCalendarEvent(
+        savedDays(fields, existing?.parsed.ok ? existing.parsed.value : undefined),
+      );
       const parsed = parseCalendarEvent(name, raw);
       if (!parsed.ok) throw badRequest(`Invalid calendar event: ${parsed.error}`);
       await this.deps.store.writeCalendarEvent(org.dir, agentId, name, raw);

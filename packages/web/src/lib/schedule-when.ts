@@ -97,7 +97,8 @@ export function storedWhen(when: When): WhenStored {
   return {
     startAt: toInstant(when.startAt),
     ...(when.period !== "" ? { period: when.period } : {}),
-    ...(when.days.length > 0 ? { days: when.days } : {}),
+    // Sent when empty too: left out, the server would keep the days it has.
+    ...(periodMinutes(when.period) === DAY ? { days: when.days } : {}),
     ...(when.period !== "" && when.endAt !== "" ? { endAt: toInstant(when.endAt) } : {}),
   };
 }

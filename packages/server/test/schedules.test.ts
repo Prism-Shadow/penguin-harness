@@ -214,7 +214,18 @@ describe("schedules api", () => {
     expect(raw).toContain('days = [ "fri", "mon" ]');
     const list = (await (await member.get(base)).json()) as SchedulesResponse;
     expect(list.knowsDays).toBe(true);
-    for (const days of ["mon", ["monday"], [], [1]])
+    const save = async (more: object) => {
+      const { days: _, ...unaware } = body;
+      const res = await owner.put(`${base}/workdays`, { ...unaware, ...more });
+      return (await res.json()) as ScheduleItem;
+    };
+    // A page that doesn't know days sends none, and the start in UTC: the task stays as it is.
+    expect(await save({ startAt: "2098-12-31T23:00:00.000Z" })).toMatchObject({
+      startAt: body.startAt,
+      days: ["mon", "fri"],
+    });
+    expect((await save({ days: [] })).days).toBeUndefined();
+    for (const days of ["mon", ["monday"], [1]])
       expect((await owner.put(`${base}/workdays`, { ...body, days })).status).toBe(400);
   });
 

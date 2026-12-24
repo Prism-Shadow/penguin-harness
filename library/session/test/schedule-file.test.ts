@@ -7,6 +7,7 @@ import {
   nextSlotAfter,
   parsePeriod,
   parseScheduleFile,
+  savedDays,
   slotInWindow,
 } from "../src/schedule-file.js";
 
@@ -139,6 +140,30 @@ describe("latestSlotAt / slotInWindow", () => {
       `prompt = "p"\nperiod = "1d"\nstart_at = 2026-07-16T07:00:00+08:00\ndays = ["fri"]\n`,
     );
     expect(nextSlotAfter(def, at(16))).toBe(at(17));
+  });
+
+  it("counts the days in UTC where a TOML date or a bare date was read as UTC", () => {
+    for (const start of ["2026-07-16T20:00:00", '"2026-07-16"']) {
+      const def = defOf(`prompt = "p"\nperiod = "1d"\nstart_at = ${start}\ndays = ["fri"]\n`);
+      const next = new Date(nextSlotAfter(def, def.startAtMs)!);
+      expect([next.getUTCDay(), next.getUTCDate()]).toEqual([5, 17]);
+      expect(Date.parse(def.startAt)).toBe(def.startAtMs);
+    }
+  });
+
+  it("keeps the days when a save leaves them out, with the clock they are counted at", () => {
+    const stored = defOf(`${DAILY}days = ["mon", "fri"]\n`);
+    // The same seven o'clock, as a page that doesn't know days writes it: a day earlier in UTC.
+    const sent = { startAt: "2026-07-15T23:00:00.000Z", period: "1d" };
+    expect(savedDays(sent, stored)).toEqual({
+      startAt: "2026-07-16T07:00:00+08:00",
+      period: "1d",
+      days: ["mon", "fri"],
+    });
+    // Taken away by an empty list, and gone with the daily period.
+    expect(savedDays({ ...sent, days: [] }, stored)).toEqual(sent);
+    expect(savedDays({ ...sent, period: "12h" }, stored)).toEqual({ ...sent, period: "12h" });
+    expect(savedDays(sent, undefined)).toEqual(sent);
   });
 
   it("counts the days on this machine's clock where the start names no offset", () => {

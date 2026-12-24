@@ -44,6 +44,7 @@ import {
   latestSlotAt,
   nextSlotAfter,
   parseScheduleFile,
+  savedDays,
   slotInWindow,
   type ScheduleDay,
 } from "./schedule-file.js";
@@ -119,7 +120,7 @@ export interface ScheduleUpsertRequest {
   enabled: boolean;
   startAt: string;
   period?: string;
-  /** Only with `period: "1d"`. */
+  /** Only with `period: "1d"`. `[]` takes the stored days away; left out, a daily task keeps them. */
   days?: ScheduleDay[];
   endAt?: string;
   sessionId?: string;
@@ -277,7 +278,11 @@ async function upsert(
   name: string,
   body: Record<string, unknown>,
 ): Promise<void> {
-  const fields = parseUpsertBody(body);
+  const stored = await readScheduleFile(deps.config.root, projectId, agentId, name);
+  const fields = savedDays(
+    parseUpsertBody(body),
+    stored?.parsed.ok ? stored.parsed.def : undefined,
+  );
   const raw = serializeSchedule(fields);
   const parsed = parseScheduleFile(name, raw);
   if (!parsed.ok) throw badRequest(`Invalid schedule configuration: ${parsed.error}`);

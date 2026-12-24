@@ -16,6 +16,10 @@ it("drops them with the daily period they belong to", () => {
   expect(nextDays({ period: "12h" }, stored)).toBeUndefined();
 });
 
+it("takes the days away for an empty list", () => {
+  expect(nextDays({ days: "" }, stored)).toEqual([]);
+});
+
 it("takes the days as they are typed", () => {
   expect(nextDays({ days: "Mon, tue," }, stored)).toEqual(["mon", "tue"]);
 });
