@@ -611,7 +611,7 @@ function OverviewTab({
     void saveWith(
       setSaving,
       () => onSave({ config }),
-      (res) => form.adopt(overviewDraftOf(res.config)),
+      (res) => form.adopt(overviewDraftOf(res.config), form.draft),
     );
   };
 
@@ -838,7 +838,7 @@ function PromptTab({ data, onSave }: FormTabProps) {
     void saveWith(
       setSaving,
       () => onSave(update),
-      (res) => form.adopt(promptDraftOf(res)),
+      (res) => form.adopt(promptDraftOf(res), form.draft),
     );
   };
 
@@ -966,7 +966,7 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
     void saveWith(
       setSaving,
       () => onSave({ config }),
-      (res) => form.adopt(runtimeDraftOf(res.config)),
+      (res) => form.adopt(runtimeDraftOf(res.config), form.draft),
     );
   };
 

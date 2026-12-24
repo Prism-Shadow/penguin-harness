@@ -394,7 +394,7 @@ export function MemoryTab({
         workspace: res.config.memory.workspacePrompt,
       };
       setStoredPrompts(stored);
-      prompts.adopt(stored);
+      prompts.adopt(stored, prompts.draft);
       toastSuccess(S.agent.savedTakesEffect);
       onConfigChanged?.();
     } catch (e) {

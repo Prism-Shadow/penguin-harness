@@ -89,8 +89,12 @@ export interface FormDraft<T> {
   dirty: boolean;
   /** Back to the baseline: the page's Reset, and what 「放弃修改」 runs. */
   reset: () => void;
-  /** A successful save: the server's answer becomes both the baseline and the draft. */
-  adopt: (next: T) => void;
+  /**
+   * A successful save: the server's answer becomes both the baseline and the draft. `sent` is the
+   * draft the save took: when the user has typed since, only the baseline moves, and what they
+   * typed stays, dirty. A form whose fields stay open while it saves has to pass it.
+   */
+  adopt: (next: T, sent?: T) => void;
   /** The scope the form registered under: pass it to `useGuardedClose`. */
   scope: string;
 }
@@ -143,8 +147,11 @@ export function useFormDraft<T>(initial: T, options: FormDraftOptions<T> = {}): 
   }, []);
   // `seen` stays: it tracks the caller's `initial`, and a caller that never reloads after a save
   // must not have its old `initial` read as a reload over the adopted answer.
-  const adopt = useCallback((next: T) => {
-    setState((s) => ({ ...s, draft: next, baseline: next }));
+  const adopt = useCallback((next: T, sent?: T) => {
+    setState((s) => {
+      const typedSince = sent !== undefined && !sameDraft(s.draft, sent);
+      return { ...s, draft: typedSince ? s.draft : next, baseline: next };
+    });
   }, []);
 
   useUnsavedChanges(dirty, { scope, discard: reset });

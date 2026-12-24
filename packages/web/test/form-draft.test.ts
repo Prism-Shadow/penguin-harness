@@ -9,6 +9,7 @@
  * - A cleared number is a different value from the stored one: dirty.
  * - Reset puts the stored value back; a successful save's adopt makes the answer the new
  *   baseline, clean.
+ * - A save's answer leaves what was typed since it was sent, dirty against the new baseline.
  * - A reload of the stored value re-seeds a clean draft, and keeps a dirty one while moving
  *   its baseline.
  * - A dirty form is registered for every leave to find, and only while dirty.
@@ -106,6 +107,22 @@ describe("a form's draft", () => {
     expect(field("Limit").value).toBe("150");
     expect(baseline()).toBe("150");
     expect(state()).toBe("clean");
+  });
+
+  it("keeps what was typed while a save ran, and takes the answer when nothing was", async () => {
+    let form!: ReturnType<typeof useFormDraft<string>>;
+    const Form = () => {
+      form = useFormDraft("a");
+      return null;
+    };
+    await mount(h(Form));
+    await run(() => form.setDraft("sent"));
+    const sent = form.draft;
+    await run(() => form.setDraft("sent, and more"));
+    await run(() => form.adopt("Sent", sent));
+    expect([form.draft, form.baseline, form.dirty]).toEqual(["sent, and more", "Sent", true]);
+    await run(() => form.adopt("Sent, and more", form.draft));
+    expect([form.draft, form.dirty]).toEqual(["Sent, and more", false]);
   });
 
   it("follows a reload while clean, and keeps the typed text while dirty", async () => {

@@ -222,7 +222,7 @@ export function usePromptInjection({
       );
       applyConfig(res.config);
       const dto = res.config[feature];
-      prompt.adopt("prompt" in dto ? dto.prompt : "");
+      prompt.adopt("prompt" in dto ? dto.prompt : "", prompt.draft);
       toastSuccess(S.agent.savedTakesEffect);
       onConfigChanged?.();
     } catch (e) {

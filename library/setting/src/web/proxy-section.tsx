@@ -158,7 +158,7 @@ export function ProxySection() {
     try {
       const res = await api.adminPutSettings({ proxyUrl: address.draft });
       adopt(res.settings);
-      address.adopt(res.settings.proxyUrl ?? "");
+      address.adopt(res.settings.proxyUrl ?? "", address.draft);
       toastSuccess(S.common.saved);
     } catch (e) {
       // The address is the only validated field: its rejection renders inline;

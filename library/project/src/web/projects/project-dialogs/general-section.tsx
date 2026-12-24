@@ -48,7 +48,7 @@ export function GeneralSection({
     setNameError(undefined);
     try {
       await api.updateProject(projectId, { name: next });
-      form.adopt(next);
+      form.adopt(next, form.draft);
       await reloadProjects();
     } catch (e) {
       setNameError(failureNode(e, { what: "a Project could not be renamed" }));
