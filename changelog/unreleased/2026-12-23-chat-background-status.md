@@ -8,7 +8,7 @@
 [中文版](2026-12-23-chat-background-status.zh.md)
 
 - While a subagent runs in the background, a line on the composer's top edge shows its title, what it is doing now, how long it has been at work, and a Stop button. Clicking the line opens the agents panel on that subagent.
-- Several background subagents fold into one line with their number and a "Stop all" button; clicking it lists them one per line, all of them where the window has the room; a list that scrolls always ends in a half row. Each line tells running, waiting, awaiting approval, done, failed and stopped apart.
+- Several background subagents fold into one line with their number and a "Stop all" button; clicking it lists them one per line, all of them where the window has the room; a list that scrolls shows half a row at its foot while there is more below. Each line tells running, waiting, awaiting approval, done, failed and stopped apart.
 - The line stays in view while the conversation scrolls, comes back after a reload, and leaves when the last subagent is over.
 - The title is the `description` of the `run_subagent` call, or the Agent's name if there is none. The prompt is never shown there.
 - The agents panel no longer opens by itself for a background subagent. For one the reply waits for, it still does, but not on narrow windows and not over the file panel.
