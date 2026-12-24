@@ -165,6 +165,7 @@ describe("a step of a Trace round", () => {
       output("aborted"),
     ]);
     expect(refused!.textContent).not.toContain("0ms");
+    await unmountAll();
     const [request] = await rows([
       record("event_msg", { type: "request_begin" }),
       record("event_msg", {
