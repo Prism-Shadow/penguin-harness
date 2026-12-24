@@ -5080,6 +5080,14 @@ Example: Optimize the current app's interface so complete beginners with no tech
           : "Messages can't be sent until it's back."),
       dockNote: "The panels resume once it's back.",
     },
+    unsaved: {
+      disk_full:
+        "Part of this conversation isn't saved: the disk is full on the computer PenguinHarness runs on. Keep PenguinHarness running and free some space, and it is saved by itself.",
+      no_permission:
+        "Part of this conversation isn't saved: PenguinHarness isn't allowed to write to its data folder. Keep it running until it is, and the rest is saved by itself.",
+      other:
+        "Part of this conversation isn't saved: PenguinHarness can't write to its data folder. Keep it running; its log says why.",
+    },
     machineRestartNeeded: {
       body: (alias: string) =>
         `${alias} is on a different version, so this conversation won't update by itself. Go to Machines and restart it.`,
@@ -5298,6 +5306,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     compactionHandover: "Hand-off note",
     compactionHandoverTrace: (tracePath: string): string => `Trace file: ${tracePath}`,
     compactionHandoverUnasked: "the previous model was unavailable, so no summary was requested",
+    partMissing: "Part of this conversation is missing here because it isn't saved.",
     modelChanged: (from: string, to: string): string => `Model switched · ${from} → ${to}`,
     modelChangedByTrace: (from: string, to: string): string =>
       `Model switched · ${from} → ${to} · handed over by Trace`,
@@ -7109,6 +7118,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       machine_answered: "The machine's answer could not be used; try again.",
       trace_changed: "The conversation's Trace kept changing while it was read; try again.",
       internal: "The server hit an internal error. Please try again shortly.",
+      disk_full:
+        "The disk is full on the computer PenguinHarness runs on. Free some space and try again.",
       agent_not_found: "This agent no longer exists.",
       job_running: "A job is running on that machine; wait for it to finish.",
       password_refused:

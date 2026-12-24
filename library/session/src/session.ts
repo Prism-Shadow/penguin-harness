@@ -21,6 +21,8 @@ import type {
   ToolCallListing,
   ToolCallPayload,
   ToolDetachResult,
+  UnsavedReason,
+  UnsavedTrace,
 } from "@prismshadow/penguin-core";
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { ScheduleStateRow } from "./repos/schedules.js";
@@ -320,6 +322,13 @@ export interface PendingSteeringEntry {
   recall: RecallStore;
 }
 
+/** Why part of a Session is not on disk, and since when (see SessionInfo.unsaved). */
+export interface SessionUnsaved {
+  reason: UnsavedReason;
+  /** ISO time of the first write the disk refused. */
+  since: string;
+}
+
 /** The background-task counts of one Session (see SessionInfo.backgroundTasks). */
 export interface SessionBackgroundTasks {
   /** Background command sessions whose process is still running. */
@@ -461,6 +470,12 @@ export interface SessionInfo {
    * channel; list rows and the single-session GET carry the same field.
    */
   backgroundTasks?: SessionBackgroundTasks;
+  /**
+   * Present while the disk refuses some of this Session's Trace (full, or not writable): those
+   * records are in the server's memory alone, are tried again every few seconds, and are gone if
+   * the server ends before they land. Changes are pushed as `session_unsaved` on the user channel.
+   */
+  unsaved?: SessionUnsaved;
 }
 
 /** The single-session GET's response: one Session (the server's api/types.ts re-exports it so the API contract keeps spelling it). */
@@ -607,7 +622,11 @@ export interface RuntimeSession {
   onSubagentState?(listener: () => void): void;
   /** Subscribes background-task state changes (core `Session.onBackgroundState`): the manager re-counts the live registries and publishes `session_background` when the counts moved. Optional. */
   onBackgroundState?(listener: () => void): void;
-  /** Releases environment resources — kills the remaining background processes (core `Session.dispose`). Optional, idempotent. */
+  /** Trace records the disk refused, held in memory (core `Session.unsavedTrace`); null when all of it is saved. Pins the entry: they go with the runtime. Optional: test fakes may omit it. */
+  unsavedTrace?(): UnsavedTrace | null;
+  /** Subscribes the moments `unsavedTrace` begins, changes its reason and ends; `filled`: missing records are in the Trace now (core `Session.onUnsavedTrace`). Optional, like unsavedTrace. */
+  onUnsavedTrace?(listener: (filled: boolean) => void): void;
+  /** Releases environment resources — kills the remaining background processes — and tries unsaved Trace records one last time (core `Session.dispose`). Optional, idempotent. */
   dispose?(): void | Promise<void>;
 }
 

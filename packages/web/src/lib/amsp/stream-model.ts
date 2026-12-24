@@ -82,7 +82,7 @@ import type {
   TokenUsagePayload,
   ToolStatus,
 } from "@prismshadow/amsp";
-import { elideHistoryRecord } from "@prismshadow/penguin-core/interfaces";
+import { elideHistoryRecord, isRecordUnsaved } from "@prismshadow/penguin-core/interfaces";
 import type { ElidedBody, HistoryRecordLike } from "@prismshadow/penguin-core/interfaces";
 import type { MessagesPageInfo, TracePosition } from "@prismshadow/penguin-server/api";
 import {
@@ -616,6 +616,16 @@ export interface TaskStatsItem {
   model?: { provider: string; modelId: string };
 }
 
+/**
+ * Something is missing here: the Trace holds only the mark of a record that the disk refused. It
+ * goes when the record is saved; in a fork made before that, and after PenguinHarness ended
+ * before that, it stays.
+ */
+export interface MissingPartItem {
+  kind: "missing_part";
+  id: number;
+}
+
 export type ChatItem =
   | UserTextItem
   | UserSteeringItem
@@ -630,6 +640,7 @@ export type ChatItem =
   | ReconnectItem
   | CompactionItem
   | ModelChangeItem
+  | MissingPartItem
   | McpConnectItem
   | TaskStatsItem;
 
@@ -997,6 +1008,14 @@ export function pushMessage(model: StreamModel, msg: AmspRecord, nowMs: number =
     return;
   }
   if (isEventMessage(msg)) {
+    // The mark is no part of a Task either: it opens, touches and times none. One line does for
+    // several in a row.
+    if (isRecordUnsaved(msg)) {
+      if (model.items.at(-1)?.kind !== "missing_part") {
+        model.items.push({ kind: "missing_part", id: nextId(model) });
+      }
+      return;
+    }
     // session_update: a Session-level setting changed. Like session_meta it is no part of a
     // Task — the Session writes it at a Task boundary, possibly long before the next Task — so
     // it opens, touches and times none, and renders nothing of its own. The one setting it
@@ -1382,8 +1401,10 @@ function finalizeOpenTask(model: StreamModel): void {
   // (see isWrapUpCompaction), so this loop is what still places the row correctly in the
   // cases that test declines to judge — a mid-stream join, or a round whose reply never
   // landed as an item.
+  // A missing part at the end is ahead of what comes next, not between a reply and its footer.
+  const after = ["compaction", "model_change", "missing_part"];
   let at = model.items.length;
-  while (at > 0 && ["compaction", "model_change"].includes(model.items[at - 1]!.kind)) at--;
+  while (at > 0 && after.includes(model.items[at - 1]!.kind)) at--;
   model.items.splice(at, 0, statsItem);
 }
 

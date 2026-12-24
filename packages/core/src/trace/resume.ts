@@ -190,11 +190,15 @@ const SKIPPED_LINES_SHOWN = 20;
  * Read and parse a Trace file, best-effort: tolerates a truncated last line, and skips
  * malformed middle lines (files damaged by the pre-fix concurrent-append bug, #215) while
  * keeping every parseable record. Skipped lines are diagnosed once per read on stderr, with
- * the spelled-out line-number list capped (a heavily damaged file can skip thousands).
+ * the spelled-out line-number list capped (a heavily damaged file can skip thousands). `text`
+ * stands in for the file's own where the caller knows more of it (`Writer.contents`).
  */
-export async function readTraceTolerant(path: string): Promise<AmspRecord[]> {
+export async function readTraceTolerant(
+  path: string,
+  text: Promise<string> = readFile(path, "utf8"),
+): Promise<AmspRecord[]> {
   const skipped: number[] = [];
-  const messages = parseTraceLines(await readFile(path, "utf8"), {
+  const messages = parseTraceLines(await text, {
     onSkip: (lineNumber) => skipped.push(lineNumber),
   });
   if (skipped.length > 0) {

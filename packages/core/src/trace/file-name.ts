@@ -18,6 +18,14 @@ export function formatTraceFileName(sessionId: string, index: number): string {
 }
 
 /**
+ * The name of the copy that takes a shard's place when a record goes into its middle (Writer).
+ * One per Session and no shard to any reader: a copy that a crash left is found by it.
+ */
+export function traceCopyFileName(sessionId: string): string {
+  return `.${sessionId}.jsonl.tmp`;
+}
+
+/**
  * The Session and shard index a filename names; null for any other name, and for a spelling
  * the Writer never produces (`_0001.jsonl`). A Session id may itself contain `_` and digits:
  * the index is the last `_<digits>` before `.jsonl`.
