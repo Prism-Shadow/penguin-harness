@@ -420,6 +420,7 @@ export { focusFirstInvalid, inOpenDialog, kitLayerOpen } from "./lib/kit-layers"
 export * from "./lib/shortcuts/platform";
 export * from "./lib/shortcuts/use-keymap";
 export { saysTheSame } from "./lib/keep-rows";
+export { isAtWork, stillRows, type LaidOutSession } from "./lib/still-rows";
 export * from "./lib/shortcuts/types";
 export { currentModeIndex, sectionsIn } from "./lib/sidebar-modes";
 export { stripAnsi } from "./lib/strip-ansi";

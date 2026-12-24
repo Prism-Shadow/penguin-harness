@@ -13,15 +13,22 @@
  * - A run that ends in a conversation on screen is one render, with the new state and the reply
  *   read; the page that then marks it read draws nothing more. In one that is not on screen the
  *   same render has it unread.
+ * - A list (useSessionList) is not drawn for a request that waits or a task in the background, nor
+ *   for a list read again that says the same; the row it holds (useSessionRow) is, with the mark, and
+ *   the other rows are not. A run's start and its end draw the list with the row, in one render.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Fragment, createElement as h } from "react";
+import { Fragment, createElement as h, memo } from "react";
 import { MemoryRouter } from "react-router";
 import type { AgentSummary, ServerEvent, SessionInfo } from "@prismshadow/penguin-server/api";
+import type { LaidOutSession } from "../src/lib/still-rows";
 import { AuthProvider } from "../src/state/auth";
 import { ProjectProvider } from "../src/state/project";
 import {
   SessionsProvider,
+  useSessionList,
+  useSessionRow,
+  useSessionRowNow,
   useSessionRows,
   useSessions,
   useSessionsBase,
@@ -123,6 +130,22 @@ function OnePage() {
   shown.push({ row, loading });
   return null;
 }
+/** A list with its rows, as the sidebar holds them: each render of the list and of a row. */
+let drawn: string[];
+const ListRow = memo(function ListRow({ laidOut }: { laidOut: LaidOutSession }) {
+  const s = useSessionRow(laidOut);
+  drawn.push(`${s.sessionId} ${s.status} ${s.pendingApprovalCount}`);
+  return null;
+});
+/** What a press on the list as it was drawn last says of a conversation. */
+let pressed: (sessionId: string) => SessionInfo;
+function List() {
+  const { sessions } = useSessionList();
+  const rowNow = useSessionRowNow();
+  pressed = (sessionId) => rowNow(sessions.find((s) => s.sessionId === sessionId)!);
+  drawn.push("list");
+  return sessions.map((s) => h(ListRow, { key: s.sessionId, laidOut: s }));
+}
 function Notices() {
   useCompletionNotifications();
   return null;
@@ -145,6 +168,7 @@ async function open() {
             h(Page),
             h(OnePage),
             h(Marks),
+            h(List),
             h(Notices),
           ),
         ),
@@ -157,6 +181,8 @@ async function open() {
   renders.length = 0;
   shown.length = 0;
   marks.length = 0;
+  expect(drawn).toContain("list");
+  drawn.length = 0;
 }
 
 beforeEach(() => {
@@ -166,6 +192,7 @@ beforeEach(() => {
   renders = [];
   shown = [];
   marks = [];
+  drawn = [];
   localStorage.clear();
   localStorage.setItem("penguin.lastProjectId", P);
   let id = 0;
@@ -304,5 +331,50 @@ describe("a page that shows one conversation", () => {
     await open();
     await click(button("delete a"));
     expect(shown).toEqual([{ row: undefined, loading: false }]);
+  });
+});
+
+describe("a list of the conversations", () => {
+  const waits = (sessionId: string, count: number): ServerEvent =>
+    ({ type: "session_approvals", sessionId, projectId: P, count }) as ServerEvent;
+
+  it("is not drawn for a request that waits: its row alone is, with the mark", async () => {
+    await open();
+    await says(waits("b", 1));
+    await frame();
+    expect(drawn).toEqual(["b idle 1"]);
+  });
+
+  it("tells a press what goes on now, though it was not drawn for it", async () => {
+    await open();
+    await says(waits("b", 1));
+    expect(pressed("b").pendingApprovalCount).toBe(1);
+    await frame();
+    expect(pressed("b").pendingApprovalCount).toBe(1);
+    expect(drawn).not.toContain("list");
+  });
+
+  it("is drawn once with the row as a run starts, and once as it ends", async () => {
+    await open();
+    await says(state("b", "running", 1));
+    await frame();
+    expect(drawn).toEqual(["list", "b running 0"]);
+    drawn.length = 0;
+    await says(waits("b", 1));
+    await frame();
+    expect(drawn).toEqual(["b running 1"]);
+    drawn.length = 0;
+    await says(waits("b", 0));
+    await says(state("b", "idle", 2));
+    await frame();
+    expect(drawn).toEqual(["list", "b idle 0"]);
+  });
+
+  it("is not drawn for a list read again that says the same", async () => {
+    await open();
+    await says({ type: "session_created", projectId: P, source: "user" } as ServerEvent);
+    await settle();
+    await frame();
+    expect(drawn).toEqual([]);
   });
 });
