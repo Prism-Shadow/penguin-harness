@@ -9,6 +9,7 @@ import { useScrollFocusable } from "../lib/scroll"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { pathTitleRow, usePathTitle } from "../lib/path-title"
 import { cn } from "../lib/utils"
+import { part } from "../lib/part"
 import { useKitStrings } from "./kit-provider"
 
 import { Button } from "./button"
@@ -271,6 +272,13 @@ function CodeBlockFooter(allProps: React.ComponentProps<"div">) {
   )
 }
 
+/** The name of a character that can't be seen as itself, in its place in a line: it is not of the text. */
+const CodeBlockMark = part(
+  "span",
+  "pk-code-block-mark",
+  "mx-px rounded-sm bg-warning/12 px-0.5 font-medium whitespace-nowrap text-warning-ink"
+)
+
 export {
   CodeBlock,
   CodeBlockHeader,
@@ -280,6 +288,7 @@ export {
   CodeBlockContent,
   CodeBlockLine,
   CodeBlockFooter,
+  CodeBlockMark,
   codeBlockVariants,
   codeBlockLineVariants,
 }
