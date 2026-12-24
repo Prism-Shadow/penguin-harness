@@ -160,6 +160,8 @@ The main component for displaying content with media, title, description, and ac
 | `interactive` | `boolean`                       | `false`     |
 | `render`  | `React.ReactElement`                |             |
 
+`data-disabled` dims the row's text. Set `data-highlight` for a moment to ring the row that a link or a search result led to.
+
 ### ItemGroup
 
 A container that groups related items together with consistent styling.
@@ -237,6 +239,8 @@ Displays the description of the item.
 ### ItemActions
 
 Container for action buttons or other interactive elements. When the actions wrap under the text, they keep the trailing edge.
+
+In a narrow [Inset Group](/docs/components/inset-group) the controls go under the text. Set `beside` on a short button to keep it at the row's end.
 
 ```tsx
 <ItemActions>

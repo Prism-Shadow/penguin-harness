@@ -70,6 +70,7 @@ function Slider({
       {...props}
     >
       <SliderPrimitive.Control
+        // A finger that starts on it may still scroll the page, across the slider's own direction.
         {...pressHandlers}
         onFocusCapture={(e) => {
           try {
@@ -83,7 +84,7 @@ function Slider({
             e.currentTarget.removeAttribute("data-focus-visible")
           }
         }}
-        className="pk-slider relative flex w-full touch-none items-center select-none data-disabled:opacity-50 data-vertical:h-full data-vertical:w-auto data-vertical:flex-col"
+        className="pk-slider relative flex w-full touch-pan-y items-center select-none data-disabled:opacity-50 data-vertical:h-full data-vertical:w-auto data-vertical:touch-pan-x data-vertical:flex-col"
       >
         <SliderPrimitive.Track
           data-slot="slider-track"

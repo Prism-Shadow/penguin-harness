@@ -100,6 +100,10 @@ You can use the `<Table />` component to build more complex data tables. Combine
 
 See the [Data Table](/docs/components/data-table) documentation for more information.
 
+### Row dragging \{#row-dragging\}
+
+While a row is dragged, set `drop="before"` or `drop="after"` on the `TableRow` beside which it would land. The line is drawn over the rule between the rows, so no row moves.
+
 ### Scroll labels \{#scroll-labels\}
 
 `Table` calls `getScrollLabel(container)` when the table overflows. Return the caption or column names so people can distinguish several wide tables. The label and tab stop disappear when the table fits.
