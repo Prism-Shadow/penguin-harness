@@ -11,8 +11,8 @@ import {
   TOKEN_NAMES,
   TONES,
 } from "@prismshadow/penguin-kit/themes";
-import { contrastRatio, parseColor } from "../../ui/src/testing/color";
-import { analyzePack, resolveThemeValue } from "../../ui/src/testing/theme-tokens";
+import { contrastRatio, parseColor } from "../../theme-pack/src/testing/color";
+import { analyzePack, resolveThemeValue } from "../../theme-pack/src/testing/theme-tokens";
 
 const css = readFileSync(new URL("../public/workbench-ui.css", import.meta.url), "utf8").replace(
   /\/\*[\s\S]*?\*\//g,

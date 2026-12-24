@@ -135,7 +135,7 @@ Mona Sans Variable, latin and latin-ext. The web build copies the files unmodifi
 
 **License: SIL Open Font License 1.1.** The full text ships in every build as
 `fonts-licenses/mona-sans.txt`, mirrored from the package's `LICENSE` into
-`packages/ui/src/fonts/LICENSES/mona-sans.txt`.
+`packages/kit/src/fonts/LICENSES/mona-sans.txt`.
 
 Source: <https://fontsource.org/fonts/mona-sans> — the `@fontsource-variable/mona-sans` version
 resolved in `pnpm-lock.yaml`.
@@ -150,7 +150,7 @@ JetBrains Mono Variable, latin and latin-ext. The web build copies the files unm
 
 **License: SIL Open Font License 1.1.** The full text ships in every build as
 `fonts-licenses/jetbrains-mono.txt`, mirrored from the package's `LICENSE` into
-`packages/ui/src/fonts/LICENSES/jetbrains-mono.txt`.
+`packages/kit/src/fonts/LICENSES/jetbrains-mono.txt`.
 
 Source: <https://fontsource.org/fonts/jetbrains-mono> — the `@fontsource-variable/jetbrains-mono`
 version resolved in `pnpm-lock.yaml`.
@@ -165,7 +165,7 @@ IBM Plex Sans Variable, latin and latin-ext. The web build copies the files unmo
 
 **License: SIL Open Font License 1.1.** The full text ships in every build as
 `fonts-licenses/ibm-plex-sans.txt`, mirrored from the package's `LICENSE` into
-`packages/ui/src/fonts/LICENSES/ibm-plex-sans.txt`.
+`packages/kit/src/fonts/LICENSES/ibm-plex-sans.txt`.
 
 Source: <https://fontsource.org/fonts/ibm-plex-sans> — the `@fontsource-variable/ibm-plex-sans`
 version resolved in `pnpm-lock.yaml`.
@@ -180,7 +180,7 @@ unmodified out of the `@fontsource/ibm-plex-sans-condensed` npm package.
 
 **License: SIL Open Font License 1.1.** The full text ships in every build as
 `fonts-licenses/ibm-plex-sans-condensed.txt`, mirrored from the package's `LICENSE` into
-`packages/ui/src/fonts/LICENSES/ibm-plex-sans-condensed.txt`.
+`packages/kit/src/fonts/LICENSES/ibm-plex-sans-condensed.txt`.
 
 Source: <https://fontsource.org/fonts/ibm-plex-sans-condensed> — the
 `@fontsource/ibm-plex-sans-condensed` version resolved in `pnpm-lock.yaml`.
@@ -195,7 +195,7 @@ build copies the files unmodified out of the `@fontsource-variable/noto-sans-sc`
 
 **License: SIL Open Font License 1.1.** The full text ships in every build as
 `fonts-licenses/noto-sans-sc.txt`, mirrored from the package's `LICENSE` into
-`packages/ui/src/fonts/LICENSES/noto-sans-sc.txt`.
+`packages/kit/src/fonts/LICENSES/noto-sans-sc.txt`.
 
 Source: <https://fontsource.org/fonts/noto-sans-sc> — the `@fontsource-variable/noto-sans-sc`
 version resolved in `pnpm-lock.yaml`.
@@ -224,7 +224,7 @@ Copyright © 2020-2025 Beijing Xiaomi Mobile Software Co.,Ltd. All Rights Reserv
 **License: MiSans Font Intellectual Property License Agreement (MiSans 字体知识产权许可协议).** The
 full text, in Chinese and English, ships beside the fonts in every build as
 `fonts-licenses/misans.txt`, so every copy keeps both the copyright notice and the Agreement
-(condition 4). The canonical copy of the text is `packages/ui/src/fonts/LICENSES/misans.txt`,
+(condition 4). The canonical copy of the text is `packages/kit/src/fonts/LICENSES/misans.txt`,
 transcribed from the licensor's PDF; the text below repeats it, and the two must be updated
 together.
 

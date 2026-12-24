@@ -31,7 +31,7 @@ const exported = (code: string) => {
 const workbench = variables(
   readFileSync(resolve(root, "packages/web/public/workbench-ui.css"), "utf8"),
 );
-const ui = variables(sources("packages/ui/src/themes/modern/*.css"));
+const ui = variables(sources("packages/kit/src/themes/modern/*.css"));
 const kit = variables(sources("packages/kit/src/styles/*.css"));
 const uiExports = exported(sources("packages/ui/src/**/*.{ts,tsx}"));
 const kitExports = exported(sources("packages/kit/src/**/*.{ts,tsx}"));
