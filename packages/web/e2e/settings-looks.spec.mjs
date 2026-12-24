@@ -924,9 +924,14 @@ for (const [who, looks, categories] of [
       const alert = page.locator(`${PAGE} [role=alert]`);
       await expect(alert).toContainText("EACCES");
       expect(await alert.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
-    } else await expect(page.getByRole("button", { name: "website", exact: true })).toBeVisible();
+    }
     await page.waitForTimeout(500);
     expect(await boxes()).toEqual(before);
+    if (categories !== FAILS) {
+      // Folded at the end of the page: what each Project takes.
+      await page.getByRole("button", { name: "按 Project 和文件夹看" }).click();
+      await expect(page.getByRole("button", { name: "website", exact: true })).toBeVisible();
+    }
   });
 }
 
