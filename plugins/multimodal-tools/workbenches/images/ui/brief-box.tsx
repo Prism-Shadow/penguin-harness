@@ -164,13 +164,7 @@ export function BriefBox({
           </PromptInputTools>
           {model && (
             <PromptInputButton size="sm" title={S.model} onClick={onModel}>
-              <ModelSelectorLogo provider={model.provider}>
-                {model.mark && (
-                  <svg viewBox="0 0 24 24" fill={model.mark.color ?? "currentColor"}>
-                    <path d={model.mark.path} />
-                  </svg>
-                )}
-              </ModelSelectorLogo>
+              <ModelSelectorLogo provider={model.provider} mark={model.mark} />
               <ModelSelectorName>{model.label}</ModelSelectorName>
             </PromptInputButton>
           )}
