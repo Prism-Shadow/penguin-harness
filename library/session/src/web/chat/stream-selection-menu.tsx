@@ -314,14 +314,12 @@ export function useStreamSelectionMenu(
   items: readonly ChatItem[],
   ctx: StreamRenderContext,
 ): StreamSelectionMenu {
-  // The anchor the menu hangs from, and the stream it belongs to: a scroll of the stream moves
-  // the point the menu hangs off, so it closes the menu. One that leaves the text where it is does
-  // not: the rest of a long reply was drawn above it, for the menu's own Copy.
+  // The anchor the menu hangs from, and the stream it belongs to. A person who goes to scroll closes
+  // the menu, which lies over the page and takes the wheel from the stream. A scroll of the page's
+  // own doesn't: it keeps the text where it is while a reply grows, or is the last step after its end.
   const host = useRef<HTMLElement | null>(null);
   const [anchor, setAnchor] = useState<AnchorRect | null>(null);
   const [captured, setCaptured] = useState<CapturedMenu | null>(null);
-  /** What the menu was opened on, and where that stood. */
-  const openedOn = useRef<{ at: Element; top: number } | null>(null);
   const menu = {
     open: anchor !== null,
     anchorOwner: () => host.current,
@@ -329,15 +327,18 @@ export function useStreamSelectionMenu(
     close: () => setAnchor(null),
   };
   useEffect(() => {
-    const el = host.current;
-    if (anchor === null || el === null) return;
-    const close = () => {
-      const { at, top } = openedOn.current ?? {};
-      if (at?.isConnected && Math.abs(at.getBoundingClientRect().top - top!) <= 1) return;
-      setAnchor(null);
+    if (anchor === null) return;
+    const controller = new AbortController();
+    const close = ({ target }: Event) => {
+      if (!(target instanceof Element && target.closest('[role="menu"]'))) setAnchor(null);
     };
-    el.addEventListener("scroll", close, { passive: true });
-    return () => el.removeEventListener("scroll", close);
+    for (const type of ["wheel", "touchmove"])
+      document.addEventListener(type, close, {
+        capture: true,
+        passive: true,
+        signal: controller.signal,
+      });
+    return () => controller.abort();
   }, [anchor]);
   // On the elements themselves: the stream renders nothing for its menu.
   useLayoutEffect(() => {
@@ -449,7 +450,6 @@ export function useStreamSelectionMenu(
     if (kept !== null) restoreSelection(kept.range);
     // The word the press selected, or text selected elsewhere, would read as what the menu acts on.
     else if (!picked) selection?.removeAllRanges();
-    openedOn.current = { at: element, top: element.getBoundingClientRect().top };
     menu.openAt(contextMenuAnchor(gesture, keyboardAnchor));
     return true;
   };
