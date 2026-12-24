@@ -11,21 +11,21 @@ Import from `@prismshadow/penguin-kit`: `AppTitleRow`.
 ## Usage
 
 ```tsx
-import { AppTitleRow } from "@prismshadow/penguin-kit"
+import { AppTitleRow, toast } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx
 <AppTitleRow
-  title={deck.title}
+  title="Fourth quarter plan"
   status="Saved"
-  back={{ id: "all", label: "All decks", onPress: showAll }}
+  back={{ id: "all", label: "All decks", onPress: () => history.back() }}
   buttons={[
     {
       id: "file",
       label: "File",
-      menu: [[{ id: "save", label: "Save", shortcut: "⌘S", onPress: save }]],
+      menu: [[{ id: "save", label: "Save", shortcut: "⌘S", onPress: () => toast("Saved") }]],
     },
-    { id: "present", label: "Present", icon: "play", primary: true, onPress: present },
+    { id: "present", label: "Present", icon: "play", primary: true, onPress: () => toast("Present") },
   ]}
 />
 ```
