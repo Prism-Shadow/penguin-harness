@@ -1,0 +1,110 @@
+---
+title: Board
+description: Cards in columns, one column for each stage of a piece of work.
+descriptionZh: "分列的卡片，工作的每个阶段一列。"
+base: base
+component: true
+---
+
+{/* en: sha256:1edd58eed776 */}
+
+<ComponentPreview name="board-demo" />
+
+列的底色已经把扁平的卡片区分开，卡片不需要自己的描边。把卡片拖到另一列，或点一下打开它。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Board,
+  BoardCard,
+  BoardCardFooter,
+  BoardCardTitle,
+  BoardColumn,
+  BoardColumnContent,
+  BoardColumnCount,
+  BoardColumnHeader,
+  BoardColumnTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Board>
+  <BoardColumn aria-label="In progress">
+    <BoardColumnHeader>
+      <BoardColumnTitle>In progress</BoardColumnTitle>
+      <BoardColumnCount>1</BoardColumnCount>
+    </BoardColumnHeader>
+    <BoardColumnContent>
+      <BoardCard>
+        <BoardCardTitle>Write the release notes</BoardCardTitle>
+        <BoardCardFooter>Mina</BoardCardFooter>
+      </BoardCard>
+    </BoardColumnContent>
+  </BoardColumn>
+</Board>
+```
+
+给看板一个高度：每一列在自己的标题下各自滚动。放在页面里时，外面套一层 [PageFrameBleed](/docs/components/page-header)，列放不下时可以横向滚动。
+
+## 组合 \{#composition\}
+
+```text
+Board
+└── BoardColumn
+    ├── BoardColumnHeader
+    │   ├── BoardColumnTitle
+    │   └── BoardColumnCount
+    └── BoardColumnContent
+        └── BoardCard
+            ├── BoardCardNotice
+            ├── BoardCardTitle
+            ├── BoardCardDescription
+            └── BoardCardFooter
+                ├── BoardCardAsk
+                └── BoardCardMeta
+                    └── BoardCardFact
+```
+
+## 卡片写什么 \{#what-a-card-says\}
+
+卡片只写与别的卡片不同的地方：
+
+- `BoardCardNotice` 放在被卡住的卡片最前面：一个图标和用文字写明的原因。
+- `BoardCardMeta` 放几项简短的信息，只有需要人处理的那一项用 `urgent`。
+- `BoardCardAsk` 在卡片等读者本人时放在负责人的位置。
+
+这样的卡片排在本列最前面。
+
+## 拖动 \{#dragging\}
+
+看板负责画出位置，`useDrag` 负责移动卡片。拿着卡片时，给能接收它的列设 `drop="can"`，给指针下的那一列设 `drop="over"`。同一个移动也要能不用指针完成，例如放在卡片的菜单里，或它打开的页面上。
+
+## API 参考 \{#api-reference\}
+
+### Board
+
+接受 `div` 的 props，占满给它的高度。
+
+### BoardColumn
+
+| 属性    | 类型              | 默认值  |
+| ------- | ----------------- | ------- |
+| `empty` | `boolean`         | `false` |
+| `drop`  | `"can" \| "over"` |         |
+
+`empty` 的列只有标题那么宽，在可以放下卡片之前没有底色。空列里不放 `BoardColumnContent`。
+
+### BoardCard
+
+一个 `button`。用 `render` 更换元素。卡片被拿起时，`useDrag` 用 `data-lifted` 标出它原来的位置。
+
+### BoardCardFact
+
+| 属性     | 类型      | 默认值  |
+| -------- | --------- | ------- |
+| `urgent` | `boolean` | `false` |
