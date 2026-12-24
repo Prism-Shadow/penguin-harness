@@ -10,6 +10,8 @@
  * - And of the content card only the start edge moves: its top, its end and its bottom never do.
  * - And the page's surface comes up over the whole window with that edge, on every frame, and goes
  *   with it: hidden, the window is one surface, and open, a card on the chrome.
+ * - And hidden, what the card's edge said is still seen: a hairline under the bar while something is
+ *   scrolled under it, the panels' lines out to the window's edges, and a page down to its bottom.
  * - And every control on screen can be pressed where it stands, in both states, from the frame in
  *   which the card arrives; hidden, nothing of the sidebar is left, and what waits in it is a dot on
  *   its button, in whose name it is said.
@@ -270,6 +272,23 @@ async function holdStill(page, { expected, title = true }) {
   // The card begins under the row.
   expect(Math.abs(rest.card.top - rest.contentTop)).toBeLessThan(1);
   return Math.max(...Object.values(moved));
+}
+
+/** The colours on screen at some points of the window, read off a picture of it. */
+async function colours(page, points) {
+  const picture = (await page.screenshot()).toString("base64");
+  return page.evaluate(
+    async ([picture, points]) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${picture}`;
+      await image.decode();
+      const canvas = new OffscreenCanvas(image.width, image.height).getContext("2d");
+      canvas.drawImage(image, 0, 0);
+      const px = image.width / innerWidth;
+      return points.map(([x, y]) => canvas.getImageData(x * px, y * px, 1, 1).data.join());
+    },
+    [picture, points],
+  );
 }
 
 /** A user of its own, in Chinese, in one theme pack; the last browser choices apply on load. */
@@ -570,6 +589,94 @@ test("a full page has its title on the row, after the traffic lights", async ({ 
   expect(title.x).toBeLessThan(100);
   expect(Math.abs(title.y + title.height / 2 - box.y - box.height / 2)).toBeLessThan(1);
   expect(box.x).toBeCloseTo(card.x, 0);
+});
+
+test("with the sidebar hidden a page runs to the window's bottom, with a hairline under the bar once it is scrolled", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await provisionAndLogin(page.request, "fold_scroll", P);
+  await prepare(page, {});
+  await page.goto(`${BASE}/models`);
+  const frame = page.locator(".pk-page-frame:visible");
+  await expect(frame.locator("button").first()).toBeVisible();
+  await page.waitForTimeout(600);
+  // Long enough to scroll, whatever the page holds here.
+  await frame.evaluate((el) => {
+    const more = document.createElement("div");
+    more.style.height = "900px";
+    el.firstElementChild.append(more);
+  });
+  const row = await page.evaluate(() => window.__fold.sample().contentTop);
+  /** The line's pixel in the window's first column, over the gap beside the page, and one above it. */
+  const line = async () => {
+    const [on, over] = await colours(page, [
+      [0, row - 0.5],
+      [0, row - 8],
+    ]);
+    return on !== over;
+  };
+  const top = () =>
+    frame.evaluate((el) => {
+      const first = el.firstElementChild.getBoundingClientRect().top;
+      return [
+        first,
+        el.scrollTop,
+        el.scrollHeight - el.clientHeight,
+        el.getBoundingClientRect().bottom,
+      ];
+    });
+  const open = await top();
+  await page.evaluate(() => window.__fold.record(null));
+  const hidden = await top();
+  expect(hidden.slice(0, 3)).toEqual(open.slice(0, 3));
+  expect(hidden[3]).toBe(420);
+  expect(open[3]).toBeLessThan(420);
+  expect(await line(), "at the top").toBe(false);
+  await frame.evaluate((el) => el.scrollTo(0, 1e6));
+  await page.waitForTimeout(100);
+  expect(await line(), "scrolled").toBe(true);
+  const end = await top();
+  await page.evaluate(() => window.__fold.record(null));
+  // Nothing moves at the end of the scroll either, and beside the open sidebar the card's edge is
+  // the only line.
+  expect((await top()).slice(0, 3)).toEqual(end.slice(0, 3));
+  expect(await line(), "open").toBe(false);
+});
+
+test("with the sidebar hidden the panels' lines run to the window's edges", async ({ page }) => {
+  await provisionAndLogin(page.request, "fold_lines", P);
+  await prepare(page, {});
+  const chat = await conversation(page);
+  await page.goto(`${BASE}${chat}`);
+  await page.getByTestId("dock-toggle-bottom").click();
+  await page.waitForTimeout(800);
+  const at = (side) =>
+    page
+      .locator(`.pk-dock[data-side="${side}"]`)
+      .evaluate((el) => [el.getBoundingClientRect().left, el.getBoundingClientRect().top]);
+  /** Whether a line is there at the first point and not at the second. */
+  const drawn = async (on, beside) => {
+    const [a, b] = await colours(page, [on, beside]);
+    return a !== b;
+  };
+  const [, bottom] = await at("bottom");
+  const sides = async () => [
+    await drawn([1, bottom + 0.5], [1, bottom - 6]),
+    await drawn([1278, bottom + 0.5], [1278, bottom - 6]),
+  ];
+  expect(await sides(), "open").toEqual([false, false]);
+  await page.evaluate(() => window.__fold.record(null));
+  expect(await sides(), "hidden").toEqual([true, true]);
+  expect((await at("bottom"))[1]).toBe(bottom);
+  await page.getByTestId("dock-toggle-right").click();
+  await page.waitForTimeout(800);
+  const [right] = await at("right");
+  const foot = () => drawn([right + 0.5, 798], [right - 6, 798]);
+  expect(await foot(), "hidden").toBe(true);
+  await page.evaluate(() => window.__fold.record(null));
+  const [beside] = await at("right");
+  expect(await drawn([beside + 0.5, 798], [beside - 6, 798]), "open").toBe(false);
 });
 
 test("a notice stands under the row, and the page's title and actions stay on it", async ({

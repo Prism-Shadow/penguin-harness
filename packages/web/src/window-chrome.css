@@ -315,7 +315,8 @@ body {
     & [data-page-viewport] {
       timeline-scope: --side-scroll;
     }
-    & .pk-page-bar:not([data-disabled])
+    &
+      .pk-page-bar:not([data-disabled])
       :is(
         .pk-message-scroller-viewport,
         .pk-page-frame,
@@ -324,7 +325,8 @@ body {
       ):not(.pk-dock *) {
       scroll-timeline: --page-scroll block;
     }
-    & :is(.pk-dock[data-side="right"], [data-pane="right"])
+    &
+      :is(.pk-dock[data-side="right"], [data-pane="right"])
       :is(
         .pk-message-scroller-viewport,
         .pk-page-frame,
