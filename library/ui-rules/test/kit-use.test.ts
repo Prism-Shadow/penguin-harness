@@ -1,0 +1,139 @@
+import { describe, expect, it } from "vitest";
+import { kitUse, type HandKind, type LibraryParts } from "../src/kit-use.js";
+
+const KIT: LibraryParts = {
+  from: "@prismshadow/penguin-kit",
+  components: new Set(["Badge", "Button", "Card", "Item"]),
+  slots: new Set(["item-content"]),
+  before: "@prismshadow/penguin-ui",
+};
+const IMPORT = 'import { Button, Card, Item as Row } from "@prismshadow/penguin-kit";\n';
+const use = (body: string, path = "library/x/src/web/a.tsx") =>
+  kitUse([{ path, text: IMPORT + body }], KIT);
+const kinds = (body: string): HandKind[] => use(body).hands.map((h) => h.kind);
+const wrap = (jsx: string) => `export const View = () => (\n  ${jsx}\n);\n`;
+
+describe("what is made by hand", () => {
+  it.each<[string, HandKind, string]>([
+    ["a raw button", "raw-control", "<button>Save</button>"],
+    ["a control from a role", "role", '<div role="switch" />'],
+    ["a picture drawn in place", "svg", '<svg viewBox="0 0 1 1"><path d="M0 0" /></svg>'],
+    ["a box", "box", '<div className="rounded-lg border" />'],
+    ["a one-off size", "size", '<div className="w-[13px]" />'],
+    ["a one-off size in a style", "size", "<div style={{ width: 13 }} />"],
+    ["a one-off colour", "color", '<div className="text-[#123456]" />'],
+    ["a one-off shadow", "shadow", '<div className="shadow-[0_1px_2px_black]" />'],
+    ["an own turning width", "width", '<div className="@max-[31rem]:hidden" />'],
+    ["reaching into a part", "reach", '<Card className="[&_svg]:size-4" />'],
+    ["a forced class", "forced", '<Card className="p-0!" />'],
+    ["a frame put on a part", "frame", '<Card className="border bg-card" />'],
+    ["a frame under the pointer", "frame", '<Card className="hover:shadow-lg" />'],
+  ])("finds %s", (_, kind, jsx) => {
+    expect(kinds(wrap(jsx))).toEqual([kind]);
+  });
+
+  it.each([
+    ["parts of the library", '<Card className="p-4"><Button>Save</Button></Card>'],
+    ["a tag a part is told to be", '<Row render={<button type="button" />}>Open</Row>'],
+    ["a size the theme or a variable gives", '<div className="w-64 h-[var(--row-height)]" />'],
+    ["a state of the element itself", '<Card className="[&:hover]:underline" />'],
+    ["an alert that only speaks", '<div role="alert">Lost</div>'],
+    ["a part's own corner and place", '<Card className="mt-4 rounded-lg" />'],
+    ["a rounded box without a ground", '<div className="rounded-lg p-2" />'],
+  ])("leaves alone %s", (_, jsx) => {
+    expect(kinds(wrap(jsx))).toEqual([]);
+  });
+
+  it("finds a box whose classes stand in a constant or a table", () => {
+    const text =
+      'const BOX = "rounded-lg border bg-card p-2";\nconst LOOK = { box: "rounded-md border px-2" };\n';
+    expect(kinds(text)).toEqual(["box", "box"]);
+  });
+
+  it("finds own CSS over a part, and leaves other CSS alone", () => {
+    const css = '[data-slot="item-content"] { color: red }\n.mine { color: red }\n';
+    const { hands } = kitUse([{ path: "library/x/src/web/a.css", text: css }], KIT);
+    expect(hands.map((h) => [h.kind, h.beside])).toEqual([["css", "item-content"]]);
+  });
+
+  it("finds the same composition in two places, the outer one only", () => {
+    const row =
+      '<li className="flex min-w-0 items-center gap-2 px-3 py-1"><p className="truncate" /></li>';
+    const { hands } = kitUse(
+      ["a", "b"].map((n) => ({ path: `library/${n}/src/web/${n}.tsx`, text: wrap(row) })),
+      KIT,
+    );
+    expect(hands.map((h) => [h.kind, h.path, h.beside])).toEqual([
+      ["repeat", "library/a/src/web/a.tsx", "library/b/src/web/b.tsx:2"],
+      ["repeat", "library/b/src/web/b.tsx", "library/a/src/web/a.tsx:2"],
+    ]);
+  });
+
+  it("calls a component a twin only while it leaves the library's part out", () => {
+    const own = 'function PlanBadge() {\n  return <span className="text-xs">Pro</span>;\n}\n';
+    const made =
+      'function SaveButton() {\n  return <Button className="mt-1"><b className="font-medium">Save</b></Button>;\n}\n';
+    expect(use(own + made).hands.map((h) => [h.found, h.beside])).toEqual([["PlanBadge", "Badge"]]);
+  });
+});
+
+describe("the library of before", () => {
+  const found = (text: string, path = "library/x/src/web/a.tsx") =>
+    kitUse([{ path, text }], KIT).hands.map((h) => [h.kind, h.beside]);
+  it.each([
+    ['import { Button, toastError } from "@prismshadow/penguin-ui";', "Button"],
+    ['import type { Failure } from "@prismshadow/penguin-ui";', undefined],
+    ['export { boot } from "@prismshadow/penguin-ui/boot";', undefined],
+    ['const ui = await import("@prismshadow/penguin-ui/a2ui");', undefined],
+  ])("counts each import: %s", (line, beside) => {
+    expect(found(`${line}\n`)).toEqual([["before", beside]]);
+  });
+  it("counts its sheet and its classes in a plain page", () => {
+    const page = '<link rel="stylesheet" href="/workbench-ui.css" />\n<p class="wb-muted">Hi</p>\n';
+    expect(found(page, "a.html")).toHaveLength(2);
+  });
+  it("leaves a comment about it alone", () => {
+    expect(found('// was: import { Button } from "@prismshadow/penguin-ui";\n')).toEqual([]);
+  });
+});
+
+it("counts, inside the library, what is off its own scale, and not what makes a part", () => {
+  const text =
+    'import { Button } from "./button";\nexport const Box = () => (\n  <div className="rounded-lg border w-[13px]"><Button /><button /></div>\n);\n';
+  const { files, hands } = kitUse([{ path: "packages/kit/src/box.tsx", text }], {
+    ...KIT,
+    inside: true,
+  });
+  expect(files[0]!.parts).toBe(1);
+  expect(hands.map((h) => h.kind)).toEqual(["size"]);
+});
+
+describe("a place that stays", () => {
+  const box = (comment: string) =>
+    `export const View = () => (\n  // ${comment}\n  <div className="rounded-lg border" />\n);\n`;
+  it("carries the reason of the line above it", () => {
+    expect(use(box("ui-allow hand-box: the frame of a photograph")).hands).toMatchObject([
+      { kind: "box", reason: "the frame of a photograph" },
+    ]);
+  });
+  it.each(["ui-allow hand-box: ok", "ui-allow hand-size: the frame of a photograph"])(
+    "needs a reason, for its own kind: %s",
+    (comment) => {
+      expect(use(box(comment)).hands[0]!.reason).toBeUndefined();
+    },
+  );
+});
+
+it("names an excuse that excuses nothing", () => {
+  const text = `export const View = () => (\n  // ui-allow hand-box, hand-size: the frame of a photograph\n  <div className="rounded-lg border" />\n);\n`;
+  expect(use(text).unused).toEqual([
+    { path: "library/x/src/web/a.tsx", line: 3, kind: "hand-size" },
+  ]);
+});
+
+it("counts parts, what is drawn by hand and what only places things", () => {
+  const { files } = use(
+    wrap('<div className="flex"><Card /><Row /><p className="text-sm">Hi</p></div>'),
+  );
+  expect(files).toEqual([{ path: "library/x/src/web/a.tsx", parts: 2, byHand: 1, plain: 1 }]);
+});
