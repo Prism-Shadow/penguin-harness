@@ -50,7 +50,8 @@ jobs:
   verify:
     needs: same-hash
     if: >-
-      github.repository == 'mizorewww/penguin-harness' && github.event_name == 'push' && !cancelled() &&
+      github.repository == 'mizorewww/penguin-harness' && !cancelled() &&
+      (github.event_name == 'push' || github.ref_name == 'ui-rewrite' || github.ref_name == 'kit/next') &&
       needs.same-hash.result != 'cancelled' && needs.same-hash.outputs.green != 'true'
     name: ${{ matrix.suite }}
     runs-on: ubuntu-latest
@@ -161,8 +162,6 @@ jobs:
           pnpm --no-bail --filter @prismshadow/penguin-ui-gallery --filter @prismshadow/penguin-desktop --filter @prismshadow/penguin-docs --filter @prismshadow/penguin-landing --filter @prismshadow/penguin-theme-pack --filter @penguinharness/task-manager test
           pnpm --filter @prismshadow/penguin-server exec vitest run test/themes.test.ts
 
-      # Its last step refuses CSS it cannot place; only the production build takes it, and
-      # the browser specs below use it.
       - name: Build Gallery
         if: env.SUITE != 'none' && matrix.suite == 'Gallery'
         run: pnpm --filter @prismshadow/penguin-ui-gallery build
@@ -183,8 +182,8 @@ jobs:
           retention-days: 7
 
   # Half of a run's minutes. A topic branch has it for the commit its author names final: `Final: yes`
-  # in that commit's message, or started by hand (Run workflow), which runs only this. Any other
-  # push says in its summary that nobody has looked. The line always has it.
+  # in that commit's message, or started by hand (Run workflow), which runs only this there. Any other
+  # push says in its summary that nobody has looked. The line always has it, and by hand everything.
   sees:
     needs: same-hash
     if: >-
@@ -215,8 +214,18 @@ jobs:
       - name: Which specs run here
         run: |
           specs=$(node packages/web/e2e/owner-sees.mjs ${{ matrix.machine }}/2 $SPECS_ONLY)
+          # Only a branch of a few specs may leave a machine without any.
+          [ -n "$specs$SPECS_ONLY" ] || exit 1
           echo "SPECS=$specs" >> "$GITHUB_ENV"
-          [ -z "$SPECS_ONLY" ] || echo "What the owner sees ${{ matrix.machine }}: the branch changes only browser specs, so it ran ${specs:-none of them here}" | tee -a "$GITHUB_STEP_SUMMARY"
+      # Said here as well: each job asks for itself, and the others may have had another answer.
+      - name: "Left out: the other specs"
+        if: env.SPECS_ONLY != ''
+        run: |
+          echo "What the owner sees ${{ matrix.machine }}: the branch changes only browser specs, so it runs ${SPECS:-none of them here}" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: "Left out: every other job"
+        if: github.event_name == 'workflow_dispatch' && !(github.ref_name == 'ui-rewrite' || github.ref_name == 'kit/next')
+        run: |
+          echo "**Started by hand: only What the owner sees ran.** Types, Web, Gallery, kit and Pictures did not: look for them in the run of the push." | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: ./.github/actions/setup
         if: env.SPECS != ''
         with:
@@ -224,6 +233,8 @@ jobs:
           # They download while the build runs.
           alongside: bash scripts/install-playwright-browsers.sh @prismshadow/penguin-web chromium webkit
 
+      # Its last step refuses CSS it cannot place; only the production build takes it, and
+      # the browser specs below use it.
       - name: Build the Web App for production
         if: env.SPECS != ''
         run: pnpm --filter @prismshadow/penguin-web build
@@ -255,7 +266,8 @@ jobs:
   pictures:
     needs: same-hash
     if: >-
-      github.repository == 'mizorewww/penguin-harness' && github.event_name == 'push' && !cancelled() &&
+      github.repository == 'mizorewww/penguin-harness' && !cancelled() &&
+      (github.event_name == 'push' || github.ref_name == 'ui-rewrite' || github.ref_name == 'kit/next') &&
       needs.same-hash.result != 'cancelled' && needs.same-hash.outputs.pictures != 'true'
     name: Pictures
     # Named, since another system draws text a little differently.

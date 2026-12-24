@@ -146,6 +146,14 @@ test("a job that ran nothing, or a run that was itself left out, counts for noth
     ...ALL_RUNS,
     waits: 0,
   });
+  // The specs of one branch in the place of all, though every other job ran in full.
+  const few = JOBS.map((name) =>
+    job(name, "success", SEES.includes(name) ? said("the other specs") : []),
+  );
+  assert.deepEqual(await asked([[mine, done(10, "success", { jobs: few })]]), {
+    ...ALL_RUNS,
+    waits: 0,
+  });
   const second = done(11, "success", { jobs: [job("Checked already?"), job("Pictures")] });
   assert.deepEqual(await asked([[mine, second]]), { ...ALL_RUNS, waits: 0 });
   // The one that did the work is behind it.
@@ -182,7 +190,7 @@ test("the workflow has the jobs and the steps that are asked for", () => {
   assert.match(text, /\n {8}machine: \[1, 2\]\n/);
   assert.match(text, /\n {4}name: Pictures\n/);
   assert.deepEqual([...suites, ...SEES, "Pictures"].sort(), [...JOBS].sort());
-  assert.equal(text.split(`name: "${LEFT_OUT} `).length - 1, 3);
+  assert.equal(text.split(`name: "${LEFT_OUT} `).length - 1, 5);
   // No other job but the one that asks.
   assert.equal(text.match(/^ {4}runs-on:/gm).length, 4);
 });
