@@ -49,7 +49,7 @@ export function MyChart() {
 }
 ```
 
-The kit doesn't wrap Recharts, so the Recharts docs apply as they are.
+The kit doesn't wrap Recharts, so the Recharts docs apply as they are. The one part that takes a Recharts part's place is `ChartBar`, for charts with many bars.
 
 Pass `isAnimationActive={false}` to every series, as the examples here do, so charts don't animate in when the page loads. When what a series shows changes later (a series toggle, new figures), spread `useChartTween(key)` on it instead: it draws settled on load and tweens each change of `key` from the old marks on the kit's enter duration, as the interactive bar chart at the top does.
 
@@ -533,6 +533,17 @@ This will use `This machine` and `build-box-02` for the legend names.
 | `onItemEnter`, `onItemLeave` | `(key: string) => void` | - | Called on hover and focus. |
 
 `ChartSwatch` is its mark alone, for a row of a tooltip you write yourself.
+
+## Many Bars
+
+`ChartBar` is Recharts' `Bar`, drawn as one path for each series. Recharts builds every single bar as components of its own, and builds them all anew for each width, so a stacked month misses frames while a panel slides. Write `ChartBar` in place of `Bar`: the props are the same, and so are the picture, the tooltip, the legend and the keyboard.
+
+<ComponentPreview name="chart-bar" />
+
+- `onMouseEnter` and `onMouseLeave` are the series', not one bar's, and get the event alone.
+- `useChartTween` works as on a `Bar`.
+- It draws bar by bar, as `Bar` does, when each bar needs its own element: with children such as `Cell` or `LabelList`, `onClick`, `shape`, `label`, `background`, `activeBar` or `minPointSize`. So it does with a `barSize`, a `stackOffset`, or an axis of numbers.
+- The chart stands directly in the `ChartContainer`, which reads its `data`.
 
 ## Sparklines
 
