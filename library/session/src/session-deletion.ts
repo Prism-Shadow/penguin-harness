@@ -69,12 +69,21 @@ const RUN_SETTLE_MS = 5000;
 /** Recursion backstop for the child walk (a tampered Trace could point at an ancestor). */
 const MAX_CHILD_DEPTH = 4;
 
+/** The deletions under way, by Session: a second one asked for meanwhile waits for the first. */
+const underWay = new Map<string, Promise<void>>();
+
+/** Whether a deletion of this Session is under way: asking for it again joins that one. */
+export function deletionUnderWay(sessionId: string): boolean {
+  return underWay.has(sessionId);
+}
+
 /**
  * Deletes `row` and every subagent child below it: each one's running work is aborted first
  * (new Tasks are refused with 409 meanwhile, so nothing recreates the Trace under the deletion),
  * then its scratchpad, its Trace files, its index row, its messaging bindings, its source entry
  * and every user's drafts of it go. Children are deleted before their parent. `onDeleted` hears
- * each id as it goes, so a failure part-way still announces what is already gone.
+ * each id as it goes, so a failure part-way still announces what is already gone. Asked for a
+ * Session whose deletion is under way, it waits for that one and ends, or fails, as that does.
  *
  * Resolves with the entries the OS refused to remove, across the whole tree (empty when nothing
  * stayed); when there are any, one error is recorded for them against `row`.
@@ -84,6 +93,9 @@ export async function deleteSessionTree(
   row: DeletedSession,
   onDeleted: (sessionId: string) => void,
 ): Promise<SkippedPath[]> {
+  const first = underWay.get(row.sessionId);
+  // What the OS refused is that deletion's to report.
+  if (first !== undefined) return first.then(() => []);
   const skipped: SkippedPath[] = [];
   await deleteOne(deps, row, onDeleted, new Set([row.sessionId]), 0, skipped);
   recordSkipped(deps.errors, {
@@ -95,7 +107,14 @@ export async function deleteSessionTree(
   return skipped;
 }
 
-async function deleteOne(
+function deleteOne(...args: Parameters<typeof deleteNow>): Promise<void> {
+  const { sessionId } = args[1];
+  const done = deleteNow(...args).finally(() => underWay.delete(sessionId));
+  underWay.set(sessionId, done);
+  return done;
+}
+
+async function deleteNow(
   deps: SessionDeletionDeps,
   row: DeletedSession,
   onDeleted: (sessionId: string) => void,
@@ -120,7 +139,9 @@ async function deleteOne(
         row.sessionId,
       );
       for (const child of children) {
-        if (visited.has(child.sessionId)) continue;
+        // One already on its way out needs no second deletion; waiting for it could be waiting for
+        // one that waits for this.
+        if (visited.has(child.sessionId) || underWay.has(child.sessionId)) continue;
         // A pointer older than this Session came in with a fork's copy of its source's
         // history: the child is the source's. An unreadable time proves nothing either way,
         // and a child left behind costs less than one deleted from under another Session.

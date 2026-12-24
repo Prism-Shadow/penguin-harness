@@ -27,7 +27,8 @@
  * - Given a group's batch pinned to the time its count was read, it acts on the Sessions that
  *   count saw: one archived or created after it is left alone, and so is a running one, which a
  *   group's delete never aborts (deleting it by id still does); a row it excludes — unticked
- *   after Select all — stays where it is.
+ *   after Select all — stays where it is. One used or unarchived while the batch goes on is left
+ *   alone too.
  * - Given a running archived Session, delete aborts its run before the files go.
  * - Given a subagent or company Session, archiving or unarchiving it is a 409 that changes
  *   nothing.
@@ -445,6 +446,35 @@ describe("the archive page", () => {
       missing: [],
     });
     expect(t.deps.sessionsRepo.findById(running)).toBeNull();
+  });
+
+  it("leaves alone what is used or unarchived while a group's delete goes on", async () => {
+    const w = await world();
+    const ws = "/tmp/arch-ws-meanwhile";
+    const ago = (seconds: number) => new Date(Date.now() - seconds * 1000).toISOString();
+    const [one, two, three] = [
+      await seed(w.p1, { source: "cli", workspace: ws, at: ago(60) }),
+      await seed(w.p1, { source: "cli", workspace: ws, at: ago(50) }),
+      await seed(w.p1, { source: "cli", workspace: ws, at: ago(40) }),
+    ];
+    const snapshot = await groups(w.owner, `?projectId=${w.p1}`);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    const { sessionsRepo } = t.deps;
+    const deleteById = sessionsRepo.deleteById.bind(sessionsRepo);
+    let gone: string | undefined;
+    vi.spyOn(sessionsRepo, "deleteById").mockImplementation((id) => {
+      deleteById(id);
+      if (gone !== undefined) return;
+      gone = id;
+      const [used, restored] = [one, two, three].filter((s) => s !== id);
+      const now = new Date().toISOString();
+      sessionsRepo.touchLastActive(used!, now);
+      sessionsRepo.setListing([restored!], "kept", now);
+    });
+    const filter = { projectId: w.p1, workspace: ws, until: snapshot.asOf };
+    expect(await batch(w.owner, "delete", { filter })).toEqual({ done: 1, missing: [] });
+    const left = [one, two, three].filter((id) => sessionsRepo.findById(id) !== null);
+    expect(left).toEqual([one, two, three].filter((id) => id !== gone));
   });
 
   it("leaves out the rows a group's batch excludes: the ones unticked after Select all", async () => {
