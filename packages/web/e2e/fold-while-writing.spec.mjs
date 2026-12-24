@@ -191,14 +191,15 @@ for (const [name, folded] of [
     await page.addStyleTag({
       content: ":root { --duration-spring-spatial-default: 600s !important; }",
     });
-    const { x, y } = await page.evaluate(async (folded) => {
+    const { x, y, mask } = await page.evaluate(async (folded) => {
       const column = document.querySelector('[data-pane] [data-slot="markdown"][data-reveal]');
       const carried = () => column.getAnimations({ subtree: true }).some(({ id }) => id === "fold");
       document.querySelector('[data-slot="window-nav"] button').click();
       while (!carried()) await new Promise((done) => requestAnimationFrame(done));
       const { left, right } = column.getBoundingClientRect();
       const view = column.closest('[data-slot="message-scroller-viewport"]');
-      return { x: folded ? left - 60 : right + 4, y: view.getBoundingClientRect().top + 60 };
+      const { maskImage: mask } = getComputedStyle(column);
+      return { x: folded ? left - 60 : right + 4, y: view.getBoundingClientRect().top + 60, mask };
     }, folded);
     const strip = await page.screenshot({ clip: { x, y, width: 56, height: 400 } });
     await stop();
@@ -218,53 +219,10 @@ for (const [name, folded] of [
       },
       `data:image/png;base64,${strip.toString("base64")}`,
     );
+    // One without an edge would cut nothing off, but its tiles join there, in the letters.
+    expect(mask, "the veil over the fresh text, on the way").toBe("none");
     expect(ink, "dark pixels in the strip beside the column").toBeGreaterThan(200);
   });
-
-test("text beside its column is as dark at the column's edge as elsewhere", async ({ page }) => {
-  test.setTimeout(120_000);
-  const project = await setUp(page, 1440);
-  const stop = await startWriting(page, project, false);
-  await stop();
-  await expect(page.getByRole("button", { name: "停止", exact: true })).toHaveCount(0);
-  // Written out, and marked as still being written: the two pictures then differ by the veil alone.
-  const clip = await page.evaluate((scroller) => {
-    const view = document.querySelector(scroller).getBoundingClientRect();
-    const column = document.querySelector(`${scroller} [data-slot="markdown"]`);
-    Object.assign(column.dataset, { reveal: "fade", state: "streaming" });
-    document.querySelector(".ui-shell").setAttribute("data-page-folding", "");
-    // On a layer of its own in both, or its letters are smoothed another way without the veil.
-    column.style.willChange = "opacity";
-    for (const el of column.children) el.style.translate = "68.4px";
-    return { x: view.left, y: view.top + 40, width: view.width, height: 400 };
-  }, SCROLLER);
-  const veiled = await page.screenshot({ clip, animations: "disabled" });
-  await page.evaluate((scroller) => {
-    document.querySelector(`${scroller} [data-slot="markdown"]`).style.maskImage = "none";
-  }, SCROLLER);
-  const plain = await page.screenshot({ clip, animations: "disabled" });
-  const paler = await page.evaluate(
-    async (pictures) => {
-      const [a, b] = await Promise.all(
-        pictures.map(async (png) => {
-          const image = await createImageBitmap(await (await fetch(png)).blob());
-          const pen = new OffscreenCanvas(image.width, image.height).getContext("2d");
-          pen.drawImage(image, 0, 0);
-          return pen.getImageData(0, 0, image.width, image.height);
-        }),
-      );
-      const columns = new Set();
-      for (let i = 0; i < a.data.length; i += 4)
-        if (Math.abs(a.data[i] - b.data[i]) > 24) columns.add((i / 4) % a.width);
-      return [...columns].sort((x, y) => x - y);
-    },
-    [veiled, plain].map((png) => `data:image/png;base64,${png.toString("base64")}`),
-  );
-  await page.evaluate(() => {
-    document.querySelector(".ui-shell").removeAttribute("data-page-folding");
-  });
-  expect(paler, "where the veil takes from the letters, px from the left").toEqual([]);
-});
 
 test("a reader keeps the place as the sidebar folds and is turned back", async ({ page }) => {
   test.setTimeout(180_000);
