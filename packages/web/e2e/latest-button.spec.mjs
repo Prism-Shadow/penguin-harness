@@ -206,22 +206,25 @@ test("the button leads to an approval and never lies on its answers", async ({ p
   await expect(answers).toBeInViewport({ ratio: 1 });
   await expect(button).toHaveCount(0);
 
-  /** Scrolls until the answers end `above` px over the foot (under it when negative). */
-  const stand = async (above) => {
-    await view.evaluate((el, px) => {
-      const row = el.querySelector('[data-slot="confirmation-actions"]').getBoundingClientRect();
-      el.scrollBy(0, row.bottom - el.getBoundingClientRect().bottom + px);
-    }, above);
-    await page.waitForTimeout(500);
-    return view.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight > 1);
-  };
-  for (const above of [20, 0, -16]) {
-    // Away from the end, or the button would be gone for that alone.
-    expect(await stand(above), `answers ${above} px above the foot: more below`).toBe(true);
-    await expect(button, `answers ${above} px above the foot`).toHaveCount(0);
+  // Up from the end by the wheel, a little at a time: the answers go under the foot step by step.
+  await view.hover();
+  let inSight = 0;
+  for (;;) {
+    await page.mouse.wheel(0, -20);
+    await page.waitForTimeout(400);
+    const { left, under } = await view.evaluate((el) => ({
+      left: el.scrollHeight - el.scrollTop - el.clientHeight,
+      under:
+        el.querySelector('[data-slot="confirmation-actions"]').getBoundingClientRect().top -
+        el.getBoundingClientRect().bottom,
+    }));
+    expect(left, "away from the end").toBeGreaterThan(1);
+    if (under >= 0) break;
+    inSight++;
+    await expect(button, `${left} px from the end, the answers in sight`).toHaveCount(0);
   }
-  await stand(-90);
-  await expect(button, "answers below the foot").toBeVisible();
+  expect(inSight, "positions with the answers at the foot").toBeGreaterThanOrEqual(3);
+  await expect(button, "answers under the foot").toBeVisible();
 });
 
 test("in a channel too, only the button covers the messages, and it is as wide as its label", async ({
