@@ -70,7 +70,7 @@ function BoardCard({ className, render, ...props }: useRender.ComponentProps<"bu
       "data-slot": "board-card",
       className: cn(
         "flex w-full cursor-pointer flex-col gap-1.5 rounded-lg bg-card px-3 py-2.5 text-start text-sm text-card-foreground outline-none select-none",
-        "transition-shadow hover:shadow-[0_4px_20px_color-mix(in_srgb,var(--shadow-key)_36%,transparent)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-lifted:opacity-40",
+        "transition-shadow hover:shadow-lift focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset data-lifted:opacity-40",
         className
       ),
       ...(render === undefined ? { type: "button" as const } : {}),

@@ -524,7 +524,7 @@
 @source inline("hidden");
 @source inline("hover:bg-muted");
 @source inline("hover:group-data-[collapsible=offcanvas]:bg-sidebar");
-@source inline("hover:shadow-[0_4px_20px_color-mix(in_srgb,var(--shadow-key)_36%,transparent)]");
+@source inline("hover:shadow-lift");
 @source inline("hover:text-foreground");
 @source inline("in-[a]:cursor-pointer");
 @source inline("in-data-[placement$=left]:right-0");
