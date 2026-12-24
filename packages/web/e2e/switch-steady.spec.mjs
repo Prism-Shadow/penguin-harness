@@ -412,8 +412,17 @@ test("a conversation left in the middle with words in its box comes back as it w
   await words.fill("half a thought");
   await watch(page, middle);
   const left = (await frames(page)).at(-1);
-  for (const visit of ["first", "second"]) {
+  // On a slow machine the rows above come in long after they were asked for.
+  const cdp = await page.context().newCDPSession(page);
+  const slowed = (rate) => cdp.send("Emulation.setCPUThrottlingRate", { rate });
+  for (const [visit, rate] of [
+    ["first", 1],
+    ["second", 1],
+    ["slow", 4],
+    ["slowest", 12],
+  ]) {
     await open(page, other);
+    await slowed(rate);
     const back = await open(page, middle);
     const at = (rows) => Object.entries(rows).map(([key, { bottom }]) => [key, bottom]);
     expect(at(back.last.rows), `the rows, ${visit} return`).toEqual(at(left.rows));
@@ -425,6 +434,25 @@ test("a conversation left in the middle with words in its box comes back as it w
     expect(back.last.box, `the message box, ${visit} return`).toBe(left.box);
     expect(back.moved, `${visit} return`).toEqual([]);
     await expect(words).toHaveValue("half a thought");
+  }
+
+  // Held for the rows that come in, not against the reader: who scrolls meanwhile gets there.
+  const region = page.locator("[data-pane] [data-find-region=conversation]");
+  const line = region.locator('[data-stream-block="turn-17"]');
+  const drawn = region.locator("[data-stream-block]");
+  const bottom = async () => (await line.boundingBox()).y + (await line.boundingBox()).height;
+  const all = await drawn.count();
+  for (const by of [-60, 60]) {
+    await slowed(1);
+    await open(page, other);
+    await slowed(12);
+    await row(page, middle).click();
+    await expect(line).toBeVisible();
+    const from = await bottom();
+    await region.hover();
+    await page.mouse.wheel(0, by);
+    await expect(drawn).toHaveCount(all);
+    await expect.poll(async () => Math.abs(from - by - (await bottom()))).toBeLessThanOrEqual(1);
   }
 });
 
