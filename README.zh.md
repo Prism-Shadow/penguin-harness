@@ -4,7 +4,7 @@
 
 <h1 align="center">PenguinHarness</h1>
 
-<p align="center"><strong>Self-Evolving Harness OS for RSI</strong><br />Agent 应用的统一自进化底座，成本降低几十倍</p>
+<p align="center"><strong>用 RSI 改进你的智能体！人人可用的多模型自进化 Agent Harness，成本只要 1/10。</strong><br />Agent 应用的统一自进化底座</p>
 
 <p align="center">
   <a href="https://penguin.ooo/download">
