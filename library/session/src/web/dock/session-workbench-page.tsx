@@ -566,7 +566,7 @@ function SessionPicker({
   /** A row may be older than what it names: one whose terminals or pages are gone says so. */
   function openRow(row: Row) {
     // Asked first: the panel that opens starts a new one where there is none.
-    if (resource !== null)
+    if (resource !== null && project !== null)
       void listSessionResourceCounts(resource, project, row.machineId).then(
         (counts) => {
           if (!counts[row.session.sessionId])
