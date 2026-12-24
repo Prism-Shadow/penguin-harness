@@ -22,7 +22,7 @@ import { S } from "../../lib/strings";
 import { latestConversation, withoutOrgSessions } from "../../lib/session-grouping";
 import { useAuth } from "../../state/auth";
 import { useProject } from "../../state/project";
-import { useSessions } from "../../state/sessions";
+import { useSessionList } from "../../state/sessions";
 import { sidebarDeps } from "./deps";
 import { SIDEBAR_ROW, RailOnly, RowIcon } from "./fold-row";
 import { currentModeIndex, sectionsIn } from "./modes";
@@ -32,7 +32,7 @@ import { ControlIcon } from "./nav-icon";
 function LastConversation() {
   const navigate = useNavigate();
   const { setCurrentAgentId } = useProject();
-  const { sessions, loading } = useSessions();
+  const { sessions, loading } = useSessionList();
   const { sessionVia } = useAuth();
   const activeSessionId = useConversationId();
   /** The newest loaded conversation of the current Project (an organization's are not of this list). */

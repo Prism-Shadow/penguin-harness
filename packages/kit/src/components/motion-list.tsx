@@ -133,8 +133,8 @@ function MotionList({ children, initial = false, animate = true }: MotionListPro
   return (
     <LazyMotion features={loadFeatures} strict>
       <TransitionsContext.Provider value={t}>
-        {/* Lifting a leaving row out of the flow measures it and gives it a style sheet of its own,
-            which restyles the page once per row. A row that leaves at once has no fade to lift. */}
+        {/* Lifting a leaving row out of the flow measures it. A row that leaves at once has no
+            fade to lift. */}
         <AnimatePresence initial={initial} mode={animate ? "popLayout" : "sync"}>
           {children}
         </AnimatePresence>
@@ -166,14 +166,32 @@ type MotionItemProps = Omit<React.HTMLAttributes<HTMLElement>, "onAnimationStart
    * it is there at once. Defaults to `true`. Leaving and moving animate either way.
    */
   fadeIn?: boolean
+  /**
+   * What the row's place in the list depends on, the order of the rows for example: the row is
+   * measured for a move only as this changes. Without it, every render of the row measures it.
+   */
+  layoutDependency?: unknown
 }
 
 /** One row of a `MotionList`. Give it a stable `key`. */
-function MotionItem({ render, className, children, fadeIn = true, ...props }: MotionItemProps) {
+function MotionItem({ render, className, children, fadeIn = true, layoutDependency, ...props }: MotionItemProps) {
   const listed = React.useContext(TransitionsContext)
   // A row outside any MotionList times itself.
   const fallback = useListTransitions(listed == null)
   const t = listed ?? fallback
+  // In a still list the row is told that nothing changed: `motion` would measure it twice, only to
+  // put it in its new place in no time. `told` is what it was told last. The next change that is
+  // shown is measured from there, also one that brings back the rows `motion` last heard of: it is
+  // told of an object of its own then.
+  const told = React.useRef({ of: layoutDependency, as: layoutDependency, missed: false })
+  let as = layoutDependency
+  if (t === still) as = told.current.as ?? "still"
+  else if (told.current.missed) as = { of: layoutDependency }
+  else if (layoutDependency === told.current.of) as = told.current.as
+  React.useLayoutEffect(() => {
+    if (t !== still) told.current = { of: layoutDependency, as, missed: false }
+    else if (layoutDependency !== told.current.of) told.current.missed = true
+  })
   const element = render ?? <div />
   const Comp = motionOf(element.type as React.ElementType)
   const own = element.props as { className?: string; children?: React.ReactNode }
@@ -184,6 +202,7 @@ function MotionItem({ render, className, children, fadeIn = true, ...props }: Mo
       data-slot={(own as Record<string, unknown>)["data-slot"] ?? "motion-item"}
       className={cn(own.className, className)}
       layout="position"
+      layoutDependency={as}
       initial={fadeIn ? { opacity: 0 } : false}
       animate={{ opacity: 1, transition: t.enter }}
       exit={{ opacity: 0, transition: t.exit }}
