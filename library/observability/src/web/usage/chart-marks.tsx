@@ -155,7 +155,10 @@ export function PointedLine({
   const [x, y] = [i < 0 ? undefined : xOf?.(buckets[i], { position: "middle" }), yOf?.(values[i])];
   return (
     <g className="usage-line" pointerEvents="none">
-      {area !== undefined && <path data-mark="area" d={ground} fill={area} />}
+      {area !== undefined && (
+        // As faint as Recharts draws an area.
+        <path data-mark="area" d={ground} fill={area} fillOpacity={0.6} />
+      )}
       <path
         data-mark="line"
         d={line}
