@@ -92,23 +92,9 @@ function ways({
         }),
       },
     ],
-    // The page's surface comes up over the chrome and the card; over a wallpaper the card goes.
+    // The page's surface comes up over the sidebar's and the line; over a wallpaper the sidebar's goes.
     [".shell-ground", { at: (fold) => ({ opacity: 1 - fold }) }],
     ['[data-variant="flat"] .shell-card', { at: (fold) => ({ opacity: fold }) }],
-    // The bar's hairline (its opacity says whether anything is scrolled under it), and the docks' lines out to the edges.
-    ...[".pk-page-bar:not([data-disabled])", "[data-page-viewport]"].map(
-      (selector): [string, Path] => [
-        selector,
-        { at: (fold) => ({ scale: `1 ${1 - fold}` }), pseudoElement: "::after" },
-      ],
-    ),
-    ...[
-      ['.pk-dock[data-side="right"]', "::after"],
-      ['.pk-dock[data-side="bottom"]', "::after"],
-    ].map(([dock, pseudoElement]): [string, Path] => [
-      `${dock}[data-state="open"]:not([data-fullscreen])`,
-      { at: (fold) => ({ opacity: 1 - fold }), pseudoElement: pseudoElement! },
-    ]),
     [
       ".pk-page-bar-row > .pk-page-header > :is(.pk-page-header-media, .pk-page-header-content)",
       { at: (fold) => ({ insetInlineStart: title(fold) }), bends: titleBends },

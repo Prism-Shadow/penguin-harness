@@ -601,9 +601,9 @@
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
-  /* The current row's light: white in some strength, so it is lighter than any ground (a pack's,
-     the window's material, a picture). Hover and pressed are parts of it (style-penguin.css). */
-  --sidebar-accent: oklch(1 0 0 / 0.9);
+  /* The current row's fill: a part of the ink, so it is told from any ground (a pack's, the window's
+     material, a picture). Hover and pressed are parts of it (style-penguin.css). */
+  --sidebar-accent: oklch(0 0 0 / 0.088);
   --sidebar-accent-foreground: var(--accent-foreground);
   /* Secondary text on the sidebar's ground, 4.5:1 there. */
   --sidebar-muted-foreground: color-mix(in oklab, var(--muted-foreground) 85%, var(--foreground));
@@ -710,7 +710,7 @@
   --kind-7: oklch(0.695 0.17 147);
 
   --sidebar: var(--chrome);
-  --sidebar-accent: oklch(1 0 0 / 0.14);
+  --sidebar-accent: oklch(1 0 0 / 0.1);
   --sidebar-muted-foreground: color-mix(in oklab, var(--muted-foreground) 85%, var(--foreground));
   --sidebar-accent-foreground: var(--accent-foreground);
 

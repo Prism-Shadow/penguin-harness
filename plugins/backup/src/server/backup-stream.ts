@@ -5,8 +5,7 @@
  * as incomplete; a client that goes away ends the writing.
  */
 import { PassThrough, Readable } from "node:stream";
-import type { BackupManifest, BackupPart, BackupScope, BackupSummary } from "../types.js";
-import { BACKUP_PARTS } from "../types.js";
+import type { BackupManifest, BackupPart, BackupSummary } from "../types.js";
 import { BACKUP_FORMAT, MANIFEST_ENTRY, SUMMARY_ENTRY } from "../format/format.js";
 import { TarGzWriter } from "../format/tar-write.js";
 
@@ -22,9 +21,8 @@ export interface BackupStreamDeps {
 
 export function backupStream(
   deps: BackupStreamDeps,
-  scope: BackupScope,
+  parts: BackupPart[],
 ): ReadableStream<Uint8Array> {
-  const parts = scope === "all" ? [...BACKUP_PARTS] : [scope];
   const out = new PassThrough();
   const tar = new TarGzWriter(out);
   const manifest: BackupManifest = {
@@ -43,7 +41,7 @@ export function backupStream(
       await tar.close();
     } catch (err) {
       const error = err instanceof Error ? err : new Error(String(err));
-      deps.log(`[backup] the ${scope} backup did not finish: ${error.message}`);
+      deps.log(`[backup] the backup of ${parts.join(", ")} did not finish: ${error.message}`);
       tar.abort(error);
     }
   })();

@@ -84,10 +84,8 @@ import { ProjectConfigNotice, useConfigMended, useConfigNotice } from "./project
 import { FindBar } from "../components/find/find-bar";
 import { ShellPalette } from "./palette/shell-palette";
 import { useDownloadsPalette } from "../components/downloads/downloads-panel";
-import { useRouteSidebar } from "../lib/route-sidebar";
 import { fadeIn, leaveInPlace, usePresence } from "../lib/swap-fade";
 import { ShellCard, ShellGround } from "./shell-fold";
-import { useUnderBar } from "./under-bar";
 import { useTrafficLightsGrowth, WindowNav } from "./window-chrome";
 import { useWindowMaterial } from "./window-material";
 import { CornerCount } from "../components/ui/corner-mark";
@@ -241,7 +239,6 @@ let shellLeft = false;
 
 function ShellLayout({ renderRoute }: LayoutProps) {
   const fullScreen = !!usePageWorkspace()?.exitFullScreen;
-  const recessed = useRouteSidebar()?.recessed === true;
   // Going full screen (or back) drops or restores the shell around the page. The router plays
   // the theme's page transition for it (lib/page-workspace.tsx); where none is playing (a router
   // with no window to run one in), the shell fades through instead, on effects.default.
@@ -271,7 +268,6 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   const { openAiChat } = useAiBridge();
   useEffect(() => onAiChatRequested(openAiChat), [openAiChat]);
   useCodeFontEarly();
-  useUnderBar();
   const background = useBackground();
   const { user, sessionVia } = useAuth();
   const { sidebar, drafts } = webAppDeps.useDeps();
@@ -408,7 +404,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
       )}
       {!fullScreen && <WindowNav note={column.hiddenNote} />}
       <AppShellBody>
-        <ShellCard recessed={recessed} alone={fullScreen} />
+        <ShellCard alone={fullScreen} />
         {!fullScreen && (
           <KitSidebar collapsible="icon" layout="expanded">
             <SidebarColumn />
@@ -423,7 +419,7 @@ function ShellLayout({ renderRoute }: LayoutProps) {
             />
           </KitSidebar>
         )}
-        <ShellGround recessed={recessed} />
+        <ShellGround />
         {/* Clear over a wallpaper, so the image shows behind the page (the UI package's
               wallpaper rules, keyed on `.ui-shell[data-wallpaper]`, clear the surfaces inside). */}
         <SidebarInset

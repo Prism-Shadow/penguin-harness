@@ -136,10 +136,13 @@ export function typedDraftOf(entry: PluginConfigEntry): Draft {
   return out;
 }
 
-/** What a field's saved value is compared with, in the terms a save sends. */
+/**
+ * What a field's saved value is compared with, in the terms a save sends: a stored list that has an
+ * entry twice is no change by itself.
+ */
 export function baselineOf(field: PluginConfigField, stored: unknown): unknown {
   if (field.type === "table") return tableValueOf(field, tableDraftOf(field, stored));
-  if (field.type === "list") return Array.isArray(stored) ? stored : [];
+  if (field.type === "list") return valueOf(field, stored);
   return stored;
 }
 

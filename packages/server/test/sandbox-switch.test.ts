@@ -283,6 +283,43 @@ describe("the sandbox switch", () => {
     expect(((await picked.json()) as Created).session).toMatchObject(pick);
   });
 
+  it("tells everyone when what a new Session starts with is refused here, and when temp is closed", async () => {
+    const { t, save } = await boot();
+    const { owner, draft } = await ownerProject(t, "owner-refused");
+    // Off, nothing is confined: no backend is needed.
+    expect(await draft()).not.toHaveProperty("refusesCommands");
+
+    // On, with no backend: each command is refused until one is there.
+    await save({ enabled: true, defaultPreset: "read-only", writableTemp: false });
+    expect(await draft()).toMatchObject({ refusesCommands: true, closedTemp: true });
+    await save({ defaultPreset: "full-access" });
+    const open = await draft();
+    expect(open).not.toHaveProperty("refusesCommands");
+    expect(open).not.toHaveProperty("closedTemp");
+
+    // Someone who is no administrator reads it, and can't change it by any way of asking.
+    const change = { name: "sandbox", values: { enabled: false } };
+    for (const res of [
+      await owner.put("/api/admin/plugin-config", change),
+      await owner.get("/api/admin/plugin-config"),
+      await owner.put("/api/admin/settings", { browserExtensionsEnabled: false }),
+    ]) {
+      expect(res.status).toBe(403);
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe("admin_required");
+    }
+    expect((await draft()).switchOn).toBe(true);
+  });
+
+  it("weighs a policy against each backend by itself", async () => {
+    // This one confines files and the network; neither it nor another masks a path or closes temp.
+    const { t, save } = await boot({ plugins: fakeBackend() });
+    const { draft } = await ownerProject(t, "owner-short");
+    await save({ enabled: true, defaultPreset: "workspace-write" });
+    expect(await draft()).not.toHaveProperty("refusesCommands");
+    await save({ maskPaths: ["/private/keys"] });
+    expect(await draft()).toMatchObject({ refusesCommands: true, masksPaths: true });
+  });
+
   it("reports no backend for this OS, the OS's default packages, and names its switch", async () => {
     const entry = await (await boot()).card();
     expect(entry.backend).toEqual({ installed: false, ...(recommended ? { recommended } : {}) });

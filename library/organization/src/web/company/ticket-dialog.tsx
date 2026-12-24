@@ -143,9 +143,9 @@ import {
   useProject,
   useTheme,
   toastApiError,
-  failureNode,
   focusFirstInvalid,
   inOpenDialog,
+  ReadFailed,
 } from "@prismshadow/penguin-web/internal";
 
 import { formatOrgMoney } from "./budget-input";
@@ -155,7 +155,6 @@ import { PathMarkdown, PathText } from "./path-capsule";
 import { EmployeeAvatar } from "./employee-avatar";
 import {
   BlockedBadge,
-  ErrorLine,
   PrincipalChip,
   PriorityBadge,
   QuietLine,
@@ -312,7 +311,7 @@ function TicketDialog({
   const { user } = useAuth();
   const me = user?.userId ?? null;
   const [detail, setDetail] = useState<OrgTicketDetail | null>(null);
-  const [error, setError] = useState<ReactNode>(null);
+  const [failed, setFailed] = useState<{ cause: unknown } | null>(null);
   /** The organization's board and roster: the parent picker, the child titles, the owner options. */
   const [tickets, setTickets] = useState<readonly OrgTicketItem[]>([]);
   const [employees, setEmployees] = useState<readonly OrgEmployeeItem[]>([]);
@@ -378,16 +377,16 @@ function TicketDialog({
   const load = useCallback(async () => {
     try {
       setDetail(await api.getOrgTicket(projectId, orgId, ticketId));
-      setError(null);
+      setFailed(null);
     } catch (e) {
-      setError(failureNode(e, { what: "a ticket could not be loaded" }));
+      setFailed({ cause: e });
     }
   }, [projectId, orgId, ticketId]);
   // Another ticket: start blank. A version bump on the same ticket refetches in place, so a
   // board event under an open dialog never flashes the skeleton or drops an edit in progress.
   useEffect(() => {
     setDetail(null);
-    setError(null);
+    setFailed(null);
     setEditing(null);
     setMoveTarget("");
   }, [ticketId]);
@@ -683,8 +682,13 @@ function TicketDialog({
           />
         )}
         <SheetBody className="flex flex-col gap-6 pt-2 pb-4">
-          {error !== null && detail === null ? (
-            <ErrorLine message={error} onRetry={() => void load()} />
+          {failed !== null && detail === null ? (
+            <ReadFailed
+              title={S.readFailed.orgTicket}
+              cause={failed.cause}
+              context={{ what: "a ticket could not be loaded" }}
+              onRetry={load}
+            />
           ) : detail === null || !contextReady ? (
             <div className="flex flex-col gap-6" aria-busy="true">
               <Skeleton className="h-5 w-40" />

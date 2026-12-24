@@ -16,11 +16,12 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
         title: "Electron Testing",
         titleZh: "Electron 测试",
         descriptionZh:
-          "在真实的 PenguinHarness 桌面应用里测试插件：启动你的源码或指定版本，用你的设置和密钥完成配置，装入插件，运行它的测试，最后清理干净。",
-        shortDescription: "Test a plugin in the real desktop app.",
-        shortDescriptionZh: "在真实的桌面应用里测试插件。",
+          "用于开发 PenguinHarness 插件，需要 PenguinHarness 源码仓库和 Playwright。在真实的桌面应用里测试插件：启动你的源码或指定版本，用你的设置和密钥完成配置，装入插件，运行它的测试，最后清理干净。",
+        shortDescription: "Test plugins you develop. Needs the source code and Playwright.",
+        shortDescriptionZh: "测试你开发的插件，需要源码和 Playwright。",
         category: "software-development",
         icon: "icon.svg",
+        preinstall: false,
         quickStart: {
           prompt:
             "Launch a harness instance and run the test units of the plugin in plugins/sandbox-dsh.",

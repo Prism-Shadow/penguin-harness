@@ -72,6 +72,8 @@ const MIN_SHARE = { default: 0.75, sm: 2 }
 
 type UsageBarContextValue = {
   label: string
+  /** Every part given, with its color; `listed` are those that take room. */
+  every: (UsageBarItem & { color: string })[]
   listed: (UsageBarItem & { color: string })[]
   places: UsageBarPlace[]
   active: string | null
@@ -121,12 +123,13 @@ function UsageBar({
   const scale = Math.max(total, max ?? 0)
   const places = usageBarPlaces(items, MIN_SHARE[size ?? "default"], scale > 0 ? (total / scale) * 100 : 0)
   // A color goes with a part's place among all of them, so it stays when another part falls to zero.
-  const listed = places.map((p) => {
-    const i = items.findIndex((c) => c.key === p.key)
-    return { ...items[i], color: items[i].color ?? (i < 7 ? `var(--kind-${i + 1})` : "var(--muted-foreground)") }
-  })
+  const every = items.map((item, i) => ({
+    ...item,
+    color: item.color ?? (i < 7 ? `var(--kind-${i + 1})` : "var(--muted-foreground)"),
+  }))
+  const listed = places.map((p) => every.find((c) => c.key === p.key)!)
   return (
-    <UsageBarContext.Provider value={{ label, listed, places, active, setActive, hasLegend, setHasLegend }}>
+    <UsageBarContext.Provider value={{ label, every, listed, places, active, setActive, hasLegend, setHasLegend }}>
       <div
         data-slot="usage-bar"
         data-size={size}
@@ -173,8 +176,15 @@ function UsageBarTrack({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-function UsageBarLegend({ className, ...props }: React.ComponentProps<"ul">) {
-  const { listed, active, setActive, setHasLegend } = useUsageBar("UsageBarLegend")
+function UsageBarLegend({
+  showEmpty = false,
+  className,
+  ...props
+}: React.ComponentProps<"ul"> & {
+  /** Lists the parts of zero too, so the list keeps its length whatever the values are. */
+  showEmpty?: boolean
+}) {
+  const { every, listed, active, setActive, setHasLegend } = useUsageBar("UsageBarLegend")
   React.useLayoutEffect(() => {
     setHasLegend(true)
     return () => setHasLegend(false)
@@ -186,7 +196,7 @@ function UsageBarLegend({ className, ...props }: React.ComponentProps<"ul">) {
       onPointerLeave={() => setActive(null)}
       {...props}
     >
-      {listed.map((item) => (
+      {(showEmpty ? every : listed).map((item) => (
         <li
           key={item.key}
           data-slot="usage-bar-legend-item"

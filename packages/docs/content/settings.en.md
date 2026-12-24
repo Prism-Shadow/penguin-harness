@@ -91,25 +91,26 @@ The **General** page is personal.
 | **Currency** | USD $ / CNY ¥ / Follow language (default) | Follow language shows prices and costs in USD in English and CNY in Chinese. With System selected, the currency follows the language you see. Choose USD or CNY to keep it fixed. Amounts are stored in USD. |
 | **Task completion notifications** | On / Off (off by default) | Shows a system notification when a Task finishes while the window is hidden or unfocused. Clicking the notification opens that Session. Only conversations in the sidebar notify; archived ones stay silent. |
 | **Company mode** | On / Off (on by default) | Shown only while an admin has turned company mode on for the server. Off hides your own **Development** / **Company** switch and nothing else; organizations keep running. See [Company mode](/company-mode). |
-| **Import Trace** | — | Turns a Trace file into a conversation. The row is there only if you own a Project. See [Import a Trace](#import-a-trace). |
+| **Import a conversation** | — | Turns a Trace file into a conversation. The row is there only if you own a Project. See [Import a Trace](#import-a-trace). |
 
 > [!NOTE]
 > Turning on **Task completion notifications** asks the system for permission on the spot. The system asks only once: after a refusal the switch stays off with a hint, and the only way back is the system's own notification settings. A browser without system notifications shows the switch disabled. The switch is saved to your account, but each browser has to allow notifications on its own. If you turned them on elsewhere and this browser can't show them yet, the switch shows as off with a note: turn it on, then choose **Allow** when your browser asks.
 
 ### Import a Trace
 
-**Import Trace** turns a `.jsonl` Trace file into a conversation of an agent.
+**Import a conversation** turns a `.jsonl` Trace file into a conversation of an agent.
 
 **Before you begin**
 
 - A `.jsonl` Trace exported from another install, at most 14MB.
 - You must be an owner of the destination Project.
 
-You choose both the destination Project and the destination agent. The agent is asked for because a Trace file cannot name a local agent of its own. The Project is asked for because this dialog does not show which Project is open, which also means a Trace can go to a Project other than the open one. The picker lists only the Projects you own, since importing is an owner's action; with none owned, the row is absent.
+The file is chosen first, then a dialog asks for the Project and the agent it goes to. The agent is asked for because a Trace file cannot name a local agent of its own; the Project because it need not be the open one. Only the Projects you own are listed, since importing is an owner's action; with none owned, the row is absent.
 
-1. On the **General** page, in **Import Trace**, select the destination Project. It defaults to the open Project when you own it, and otherwise to the first Project you own.
-2. Select the destination agent. It defaults to the open Project's `default_agent`.
-3. Select **Choose file** and pick your `.jsonl` file. The import starts at once.
+1. In **Import a conversation**, select **Choose file…** and pick your `.jsonl` file.
+2. Select the **Project**. It defaults to the open Project when you own it, and otherwise to the first Project you own.
+3. Select the **Agent**. It defaults to the Project's `default_agent`.
+4. Select **Import**.
 
 The Trace becomes a new conversation of that agent. An import is refused when that agent already has a Session with the same id.
 
@@ -179,7 +180,7 @@ With no archived conversations the page reads **No archived chats**; when the se
 - To act on several, select their rows: a row's box shows when you point at the row or tab to the box, and always on a touch screen. A bar above the list then reads **N selected**, with **Unarchive**, **Delete** and **Clear selection**; it stays in view, with the search and the filters, while the list scrolls.
 - **Select all** in a group's header selects every chat in the group, including the ones not shown yet, and reads **Deselect all** while they all are. Unticking one row afterwards leaves the rest selected. What **Select all** chose covers the chats its header counted, and no other: a chat archived or opened after the count, or one that ran since, is left alone, and **Delete** skips a chat that is running. A row you ticked yourself is protected the same way: **Delete** leaves a chat that was used after you ticked it or is in use, and a message says how many stayed. A row's own **Delete** also leaves a chat that was used since the page read it; one the page shows running is stopped and deleted.
 
-Unarchiving does not ask. Deleting always asks first, and a batch delete names how many chats it removes. Deleting removes the conversations' messages and Traces for good, along with their subagent Sessions.
+Unarchiving does not ask. Deleting always asks first, and a batch delete names how many chats it removes. While more than ten are deleted, the dialog counts them and has a **Stop** button: what is deleted by then is gone, and the rest stays, still selected. Deleting removes the conversations' messages and Traces for good, along with their subagent Sessions.
 
 The page keeps up with changes made elsewhere: it updates when a conversation is archived, unarchived or deleted, or when a program opens a new one, and a row's running mark comes and goes with its run.
 
@@ -189,7 +190,7 @@ The **Storage** page shows how much space this server's data root takes, and cle
 
 The page comes from the preinstalled `storage` plugin, whose server module every Project lists. While an admin keeps that module stopped (Settings › Plugins), the page is not there. The same figures and cleanup are in the shell as [`penguin storage`](/cli#penguin-storage).
 
-The first section, **This server** for an admin and **My Projects** for a member, shows the space used, when it was measured, and **Refresh**. The server measures in the background and keeps the figures in memory, so they describe the time shown: a chat deleted elsewhere changes them only at the next measurement. Under the total is a bar of the categories, with each one's size in the legend:
+At the top is the space used, when it was measured, and **Measure again**; a member's line says **Your Projects**. The server measures in the background and keeps the figures in memory, so they describe the time shown: a chat deleted elsewhere changes them only at the next measurement. Under the total is a bar of the categories, with each one's size in the legend:
 
 | Category | What it holds |
 | --- | --- |
@@ -204,9 +205,19 @@ The first section, **This server** for an admin and **My Projects** for a member
 
 **By Project** lists each Project with its size, largest first; expand one to see its agents. **By folder** shows the data root's path (an admin) or each Project's folder (a member), with **Copy path** and, in the desktop app's own window, **Show in folder**. An admin also has **Server files**, which lists the data root's top-level entries that are not Projects.
 
+### Free up space
+
+**Free up space** has a row for each way to make room, with the most it can give back:
+
+- **Caches and temporary files**: see [Clean up temporary files](#clean-up-temporary-files).
+- **Manage chats**: **Idle 30 days**, with how many chats that is, and **All**. See [Clean up old chats and manage chats](#clean-up-old-chats-and-manage-chats).
+- **Archived chats** › **Open**: the [Archived chats](#archived-chats) page, where chats can also be restored.
+
+The amounts come from the last measurement. Nothing is deleted from here: each row opens a page where you check what goes.
+
 ### Clean up temporary files
 
-**Clean up temporary files** › **Review** measures again and lists what can be removed safely right now, grouped by kind. Groups with nothing in them are hidden:
+**Caches and temporary files** › **Review** measures again and lists what can be removed safely right now, grouped by kind. Groups with nothing in them are hidden:
 
 | Group | What it lists | Ticked to begin with |
 | --- | --- | --- |
@@ -220,9 +231,9 @@ Tick what to remove and select **Delete**; the confirmation names how many items
 
 ### Clean up old chats and manage chats
 
-**Manage chats** › **Review** lists the chats of your Projects by size or by last activity. Filter by agent, by **Archived** or **Not archived**, and by **Last active more than N days ago**. A chat's size is its Trace plus its scratchpad as last measured. A running chat is marked and cannot be chosen. The list shows up to 500 chats.
+**Manage chats** › **All** lists the chats of your Projects by size or by last activity. Filter by agent, by **Archived** or **Not archived**, and by **Last active more than N days ago**. A chat's size is its Trace plus its scratchpad as last measured. A running chat is marked and cannot be chosen. The list shows up to 500 chats.
 
-**Clean up old chats** opens the same list with the chats last active more than 30 days ago, archived or not. Nothing is ticked to begin with: tick the chats to delete, or select **Select all … listed** above the list, which leaves out running chats and the ones pinned in your sidebar. The button at the bottom names how many go and how much space they free, and a confirmation follows; for more than ten chats you type their number first. While more than ten are deleted, the dialog counts them and has a **Stop** button: what is deleted by then is gone, and the rest stays, still ticked. Deleting also goes on when you leave the page, and a message says at the end how many went and how many stayed. Deleting removes the chats for good, with their Traces, scratchpads and subagent Sessions. A chat that was used, archived or unarchived after you ticked it, or is in use, stays: the list unticks it when it is read again, and the message at the end counts it. The chats go the same way the [Archived chats](#archived-chats) page deletes them. **Archived chats** › **Open** switches to that page, where archived chats can also be restored.
+**Manage chats** › **Idle 30 days** opens the same list with the chats last active more than 30 days ago, archived or not. Nothing is ticked to begin with: tick the chats to delete, or select **Select all … listed** above the list, which leaves out running chats and the ones pinned in your sidebar. The button at the bottom names how many go and how much space they free, and a confirmation follows; for more than ten chats you type their number first. While more than ten are deleted, the dialog counts them and has a **Stop** button: what is deleted by then is gone, and the rest stays, still ticked. Deleting also goes on when you leave the page, and a message says at the end how many went and how many stayed. Deleting removes the chats for good, with their Traces, scratchpads and subagent Sessions, the same way the [Archived chats](#archived-chats) page deletes them. A chat that was used, archived or unarchived after you ticked it, or is in use, stays: the list unticks it when it is read again, and the message at the end counts it.
 
 ## Account
 

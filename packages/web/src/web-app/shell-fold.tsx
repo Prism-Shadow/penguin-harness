@@ -240,7 +240,7 @@ class Fold {
 /**
  * The content card's surface: the page is laid over it, so its edges move without the page's.
  */
-export function ShellCard({ recessed, alone }: { recessed: boolean; alone: boolean }) {
+export function ShellCard({ alone }: { alone: boolean }) {
   const folded = useSidebar().state === "collapsed";
   const ref = useRef<HTMLDivElement>(null);
   const fold = useRef<Fold | null>(null);
@@ -267,8 +267,7 @@ export function ShellCard({ recessed, alone }: { recessed: boolean; alone: boole
       aria-hidden="true"
       data-slot="shell-card"
       data-beside-sidebar=""
-      data-recessed={recessed ? "" : undefined}
-      className="shell-card rounded-xl bg-background shadow-sheet ring-1 ring-edge-soft"
+      className="shell-card bg-background"
     />
   );
 }
@@ -277,13 +276,6 @@ export function ShellCard({ recessed, alone }: { recessed: boolean; alone: boole
  * The surface the whole window has while the sidebar is hidden. After the sidebar and before the
  * page: it comes up over the card and the leaving sidebar, whose own fills would stand out of it.
  */
-export function ShellGround({ recessed }: { recessed: boolean }) {
-  return (
-    <div
-      aria-hidden="true"
-      data-slot="shell-ground"
-      data-recessed={recessed ? "" : undefined}
-      className="shell-ground"
-    />
-  );
+export function ShellGround() {
+  return <div aria-hidden="true" data-slot="shell-ground" className="shell-ground" />;
 }

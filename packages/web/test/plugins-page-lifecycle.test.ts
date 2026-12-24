@@ -116,6 +116,8 @@ vi.mock("../src/api/endpoints", () => ({
   uninstallPlugin: vi.fn(),
   getPluginLibrary: vi.fn(),
   getPluginIndex: vi.fn(),
+  // Which plugins have options of their own: none here.
+  adminGetPluginConfig: vi.fn(() => Promise.resolve({ plugins: [] })),
   // A server without the market's curation: generated covers, no carousel.
   getPluginMarket: vi.fn(() => Promise.reject(new Error("not found"))),
   // models-page's auth table reads its two endpoint bundles as the module loads.

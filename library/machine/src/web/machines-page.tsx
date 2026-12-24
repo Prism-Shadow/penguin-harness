@@ -96,6 +96,7 @@ import {
   useDocumentTitle,
   toastApiError,
   failureNode,
+  ReadFailed,
   toldNode,
 } from "@prismshadow/penguin-web/internal";
 import {
@@ -504,11 +505,19 @@ export function MachinesPage() {
             </PageHeaderActions>
           </PageHeader>
           <div className="flex flex-col gap-3 empty:hidden">
-            {shownError !== null && (
+            {error !== null && (
               <Alert variant="destructive">
                 <CircleAlertIcon />
-                <AlertDescription>{shownError}</AlertDescription>
+                <AlertDescription>{error}</AlertDescription>
               </Alert>
+            )}
+            {account.error !== null && (
+              <ReadFailed
+                title={state === null ? S.readFailed.machines : S.readFailed.stale}
+                cause={account.cause}
+                context={{ what: "the machines could not be read", mask: { hosts: true } }}
+                onRetry={refresh}
+              />
             )}
             {/* Machines on another build than this server's, in the one notice shape every page's
               "update all" takes: the count, the update behind a confirmation, and a way to put it
@@ -555,9 +564,21 @@ export function MachinesPage() {
         </div>
         <div>
           {state === null ? (
-            // A refusal (the page is an admin's) or a failed read says so above, with nothing
-            // below pretending to load.
-            error === null && <MachineListLoading />
+            // A failed read says so above, with nothing below pretending to load. Whoever is no
+            // admin has no list to wait for: nothing was asked.
+            shownError === null &&
+            (account.settled ? (
+              <Empty className="border border-dashed">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <ServerIcon />
+                  </EmptyMedia>
+                  <EmptyTitle>{S.machines.adminOnly}</EmptyTitle>
+                </EmptyHeader>
+              </Empty>
+            ) : (
+              <MachineListLoading />
+            ))
           ) : (
             <div className="flex flex-col gap-3">
               {/* A machine added or deleted enters and leaves as a list row, and the cards around
