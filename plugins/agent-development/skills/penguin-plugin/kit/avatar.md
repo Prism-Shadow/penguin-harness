@@ -58,20 +58,34 @@ AvatarGroup
 ## A whole example
 
 ```tsx
-import {
-  Avatar,
-  AvatarBadge,
-  AvatarFallback,
-  AvatarImage,
-} from "@prismshadow/penguin-kit"
+import { Avatar, AvatarFallback } from "@prismshadow/penguin-kit"
 
-export function AvatarWithBadge() {
+export function AvatarFallbackDemo() {
   return (
-    <Avatar>
-      <AvatarImage src={`${import.meta.env.BASE_URL}avatars/02.png`} alt="Mia Lin" />
-      <AvatarFallback />
-      <AvatarBadge className="bg-success" />
-    </Avatar>
+    <div className="flex flex-col gap-4">
+      <div className="flex items-center gap-3">
+        <Avatar size="sm">
+          <AvatarFallback />
+        </Avatar>
+        <Avatar>
+          <AvatarFallback />
+        </Avatar>
+        <Avatar size="lg">
+          <AvatarFallback />
+        </Avatar>
+      </div>
+      <div className="flex items-center gap-3">
+        <Avatar size="sm">
+          <AvatarFallback kind="group" />
+        </Avatar>
+        <Avatar>
+          <AvatarFallback kind="group" />
+        </Avatar>
+        <Avatar size="lg">
+          <AvatarFallback kind="group" />
+        </Avatar>
+      </div>
+    </div>
   )
 }
 ```

@@ -10,7 +10,7 @@ An Agent that builds an app now finds an index in its guide: for each thing peop
 
 ## Details
 
-- The index has 73 lines and leads to one short file for each component and each flow. All of it is on the disk, without a network, and is generated from the component library's own documentation.
+- The index has 75 lines and leads to one short file for each component and each flow. All of it is on the disk, without a network, and is generated from the component library's own documentation.
 - The four apps to start from: a list with a form, a dashboard, one item in detail, and a document to print.
 - New app pages are written with Penguin Kit. Apps that exist keep running as they are.
 - One command makes the whole package from such an app, with its name and titles in English and Chinese.

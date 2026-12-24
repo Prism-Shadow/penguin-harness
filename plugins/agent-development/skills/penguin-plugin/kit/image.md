@@ -24,15 +24,14 @@ import { Image } from "@prismshadow/penguin-kit"
 ## A whole example
 
 ```tsx
-import { Image } from "@prismshadow/penguin-kit"
+import { AspectRatio, Image } from "@prismshadow/penguin-kit"
 
-export function ImageDemo() {
+/** A picture that keeps its room while it loads. The file lies in the app's `ui/` folder. */
+export function Cover() {
   return (
-    <Image
-      src={`${import.meta.env.BASE_URL}images/ice-shelf.svg`}
-      alt="An ice shelf under a low sun, with two penguins at the water’s edge"
-      className="aspect-video w-full max-w-md"
-    />
+    <AspectRatio ratio={16 / 9} className="w-full max-w-md">
+      <Image src="harbour.webp" alt="The harbour at low tide" className="size-full object-cover" />
+    </AspectRatio>
   )
 }
 ```

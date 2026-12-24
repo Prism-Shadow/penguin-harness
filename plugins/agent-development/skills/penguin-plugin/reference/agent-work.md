@@ -50,11 +50,8 @@ model selection and turn progress.
   preview while waiting. If a queue uses a new-question dialog, ask for the question only.
   Keep drafts when people dismiss and reopen the dialog. Persist the list and its Session IDs
   with `host.setState`.
-- Dialogs need an obvious close button, Escape, and dismissal by clicking the surrounding blank
-  backdrop. Only dismiss when the pointer starts and ends outside the dialog; dragging selected
-  text out of it must not close it. Trap focus while open and restore focus to the opener on close.
-  Native `<dialog>.showModal()` provides the keyboard and focus foundation, but implement and test
-  backdrop dismissal yourself.
+- A dialog is the kit's `Dialog`: it closes by its button, Escape and the backdrop, keeps the focus
+  inside and gives it back. Ask before it drops something typed, as the form of the `list` start does.
 - To print, call `window.print()` in the page itself and write the paper's layout under
   `@media print`: the app prints a light copy of the page as it stands. A window the page opens
   can't print.

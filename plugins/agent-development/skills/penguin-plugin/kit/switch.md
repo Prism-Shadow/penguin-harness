@@ -23,15 +23,18 @@ On is the stronger of the two at a glance: a solid track far from the surface it
 ## A whole example
 
 ```tsx
-import { Field, FieldLabel, Switch } from "@prismshadow/penguin-kit"
+import { Field, FieldContent, FieldDescription, FieldLabel, Switch } from "@prismshadow/penguin-kit"
 
-export function SwitchDisabled() {
+export function SwitchDescription() {
   return (
-    <Field orientation="horizontal" data-disabled className="w-fit">
-      <Switch id="switch-disabled-unchecked" disabled />
-      <FieldLabel htmlFor="switch-disabled-unchecked">
-        Run on gpu-runner (offline)
-      </FieldLabel>
+    <Field orientation="horizontal" className="max-w-sm">
+      <FieldContent>
+        <FieldLabel htmlFor="switch-install-deps">
+          Install dependencies
+        </FieldLabel>
+        <FieldDescription>Asks every time when off.</FieldDescription>
+      </FieldContent>
+      <Switch id="switch-install-deps" />
     </Field>
   )
 }

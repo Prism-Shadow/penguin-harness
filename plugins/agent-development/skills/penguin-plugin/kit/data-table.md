@@ -1,34 +1,113 @@
 # Data Table
 
-Sortable, filterable tables built with TanStack Table.
+Many rows to sort, filter and page through. It is no component of its own: `Table` with a `Button` in the heads that sort, `SearchInput` above and `Pagination` below. A table wider than its place scrolls sideways in its own frame; where a row has one main name and few facts, rows of `Item` read better on a phone.
 
-Import from `@prismshadow/penguin-kit`: .
-
-## Prerequisites
-
-The table shows chats. The data looks like this:
+## A whole example
 
 ```tsx
-type Session = {
-  id: string
-  cost: number
-  status: "running" | "waiting" | "done" | "failed"
-  title: string
-}
+import { useState } from "react"
+import { ArrowDownIcon, ArrowUpIcon } from "lucide-react"
+import {
+  Button,
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationNext,
+  PaginationPageField,
+  PaginationPrevious,
+  SearchInput,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@prismshadow/penguin-kit"
 
-export const sessions: Session[] = [
-  {
-    id: "ses_7q4n2",
-    cost: 3.71,
-    status: "running",
-    title: "Migrate settings forms to Field",
-  },
-  {
-    id: "ses_3m9x7",
-    cost: 0.71,
-    status: "waiting",
-    title: "Fix flaky e2e in session list",
-  },
-  // ...
-]
+type Part = { id: string; name: string; count: number }
+const PER_PAGE = 25
+
+export function PartsTable({ parts }: { parts: Part[] }) {
+  const [query, setQuery] = useState("")
+  const [by, setBy] = useState<"name" | "count">("name")
+  const [down, setDown] = useState(false)
+  const [page, setPage] = useState(1)
+
+  const found = parts
+    .filter((part) => part.name.toLowerCase().includes(query.trim().toLowerCase()))
+    .sort((a, b) => (by === "name" ? a.name.localeCompare(b.name) : a.count - b.count) * (down ? -1 : 1))
+  const pages = Math.max(1, Math.ceil(found.length / PER_PAGE))
+  const shown = found.slice((page - 1) * PER_PAGE, page * PER_PAGE)
+
+  /** A column's title that sorts: pressed again, it turns the order round. */
+  const sorter = (column: typeof by, title: string) => (
+    <Button
+      variant="ghost"
+      size="sm"
+      onClick={() => {
+        setDown(by === column && !down)
+        setBy(column)
+        setPage(1)
+      }}
+    >
+      {title}
+      {by === column ? down ? <ArrowDownIcon /> : <ArrowUpIcon /> : null}
+    </Button>
+  )
+  const sorted = (column: typeof by) => (by !== column ? undefined : down ? "descending" : "ascending")
+
+  return (
+    <div className="flex flex-col gap-4">
+      <SearchInput
+        placeholder="Search parts"
+        value={query}
+        onValueChange={(text) => {
+          setQuery(text)
+          setPage(1)
+        }}
+      />
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead aria-sort={sorted("name")}>{sorter("name", "Part")}</TableHead>
+            <TableHead aria-sort={sorted("count")} className="text-right">
+              {sorter("count", "In stock")}
+            </TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {shown.map((part) => (
+            <TableRow key={part.id}>
+              <TableCell>{part.name}</TableCell>
+              <TableCell className="text-right tabular-nums">{part.count}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+      {pages > 1 ? (
+        <Pagination aria-label="Pages of parts">
+          <PaginationContent>
+            <PaginationItem>
+              <PaginationPrevious
+                render={<button type="button" />}
+                disabled={page === 1}
+                onClick={() => setPage(page - 1)}
+              />
+            </PaginationItem>
+            <PaginationItem>
+              <PaginationPageField page={page} pageCount={pages} onPageChange={setPage} />
+            </PaginationItem>
+            <PaginationItem>
+              <PaginationNext
+                render={<button type="button" />}
+                disabled={page === pages}
+                onClick={() => setPage(page + 1)}
+              />
+            </PaginationItem>
+          </PaginationContent>
+        </Pagination>
+      ) : null}
+    </div>
+  )
+}
 ```

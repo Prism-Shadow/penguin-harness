@@ -19,7 +19,7 @@ This page is all you need before you write the first file. Everything else stand
 
 ## Build an app
 
-`<skill>` is this Skill's directory. `<name>` holds letters, digits, `-` and `_`.
+`<skill>` is this Skill's directory. `<name>` holds letters, digits, `-` and `_`, and isn't the name of a plugin that is there already. The app already runs inside PenguinHarness: it needs no `penguin-sdk`, and the user isn't asked about an SDK, an API or keys.
 
 1. **Make it from a start**, a finished app that loads as it is, and take the nearest one: `list` for things people add to, change and search; `dashboard` for figures; `detail` for many things and one of them in full; `document` for a sheet to fill in and print.
    ```bash
@@ -36,7 +36,7 @@ This page is all you need before you write the first file. Everything else stand
    ```bash
    node "<skill>/scripts/look.mjs" <agent_id> <name> --do <fill.js> --dialog <open.js> --pictures <folder>
    ```
-   It draws the page wide, narrow, low, light and dark, uses it, names each fault with its repair and saves four small pictures. Both scripts are yours and run in the page: `<fill.js>` adds records, one with a very long name; `<open.js>` opens the main form without saving. Open the four pictures in one message, make all repairs together, check, and run it once more. Then take your trial records out again.
+   It draws the page wide, narrow, low, light and dark, uses it, names each fault with its repair and saves four small pictures. Both scripts are yours and run in the page: `<fill.js>` adds records, one with a very long name; `<open.js>` opens the main form without saving. Open the four pictures in one message, make all repairs together, check, and run it once more; after that repair only what is broken or hidden. Write no browser scripts of your own. Then take your trial records out again.
 6. **Hand it over**: its title, that it is on the App Center (**Apps** in the sidebar), its full page `/app/<project>/<agent_id>/<name>`, and that the package is in `<Workspace>/<name>/`.
 
 A server the check can't link to, no package at all, or every field of the manifest: [package.md](reference/package.md).
@@ -75,6 +75,8 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 - more tabs, the manifest, exact types, a workbench without a package: [package.md](reference/package.md)
 - undoing, going back a version, removing: [undo-and-remove.md](reference/undo-and-remove.md)
 - tests of a package: [testing.md](reference/testing.md); giving it to others: [sharing.md](reference/sharing.md)
+- words on buttons and errors, which chart, pictures for the app: [any-page.md](reference/any-page.md)
+- the page refreshes while somebody types; it stands in a narrow pane beside the chat: [any-page.md](reference/any-page.md)
 - changing an app that exists: [old-pages.md](reference/old-pages.md)
 
 **The page.** Each name is a file: `kit/<part>.md`, `kit/flows/<flow>.md`, `starts/<start>/`.
@@ -94,7 +96,8 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 - a number, an amount, a count: number-input
 - a day, a span of days, a time: date-picker, calendar
 - one of 2 to 5, in sight: segmented, radio-group
-- one of many: select, combobox, native-select
+- one of up to about ten: select, native-select
+- one of many, found by typing: a customer, a product: combobox
 - yes or no: switch, checkbox
 - several labels or tags: tag-input, toggle-group
 - a value on a scale, stars, a color: slider, rating, color-picker
@@ -107,7 +110,7 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 **Things people see**
 
 - rows with a title and a line under it: item, motion-list, glide-highlight
-- columns of data: table
+- columns of data, wider than a phone too: table; flow `long-content`
 - many rows to sort, filter and page through: data-table, pagination; flow `search-and-filter`
 - label and value pairs, short facts: description-list, meta-line
 - one figure with its change: stat, animated-number
@@ -132,7 +135,8 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 - a short task over the page: dialog, sheet, drawer, popover; flow `choosing-a-surface`
 - loading, a long wait: spinner, skeleton, progress, staged-progress, elapsed-time; flow `loading`
 - nothing there yet, no hit: empty; flow `empty-states`
-- something failed, a part is down: alert, empty; flow `degraded-service`
+- a save or an action failed: alert, toast; flow `forms`, `notification-hierarchy`
+- a part of the page is down: alert, empty; flow `degraded-service`
 - telling that something worked or did not: toast, alert; flow `notification-hierarchy`
 - a hint, an explanation: tooltip, info-popover, hover-card; flow `onboarding`
 - shortcuts, a list of commands: kbd, command, menubar; flow `keyboard-shortcuts`

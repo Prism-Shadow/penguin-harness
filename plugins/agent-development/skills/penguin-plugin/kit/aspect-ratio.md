@@ -23,16 +23,13 @@ import { AspectRatio } from "@prismshadow/penguin-kit"
 ## A whole example
 
 ```tsx
-import { AspectRatio } from "@prismshadow/penguin-kit"
+import { AspectRatio, Image } from "@prismshadow/penguin-kit"
 
-export default function AspectRatioDemo() {
+/** A picture that keeps its room while it loads. The file lies in the app's `ui/` folder. */
+export function Cover() {
   return (
-    <AspectRatio ratio={16 / 9} className="w-full max-w-sm rounded-lg bg-muted">
-      <img
-        src={`${import.meta.env.BASE_URL}images/ice-shelf.svg`}
-        alt="An ice shelf at dusk"
-        className="absolute inset-0 size-full rounded-lg object-cover dark:brightness-75"
-      />
+    <AspectRatio ratio={16 / 9} className="w-full max-w-md">
+      <Image src="harbour.webp" alt="The harbour at low tide" className="size-full object-cover" />
     </AspectRatio>
   )
 }

@@ -6,6 +6,7 @@
  *   plugins/agent-development/skills/penguin-plugin/kit/
  *     index.md            what somebody meets, and what to read then (content/agent-index.json)
  *     <component>.md      one component: what it is for, its props, how to write it, one example
+ *                         (content/agent-examples/<component>.tsx where the site's own don't fit a page)
  *     flows/<flow>.md     one flow with its rules (src/content/patterns), references left out
  *   …/penguin-plugin/SKILL.md, between `<!-- generated:kit-index -->` and its end: the index again.
  *     Every Agent that builds an app opens that file, so the index can't be missed there.
@@ -34,7 +35,11 @@ const IMPORTS = new Set(["@prismshadow/penguin-kit", "lucide-react", "recharts",
 
 const site = await loadSite()
 const kitStrings = readKitStrings()
-const { groups } = JSON.parse(fs.readFileSync(path.join(siteDir, "content/agent-index.json"), "utf8"))
+const { groups, instead } = JSON.parse(fs.readFileSync(path.join(siteDir, "content/agent-index.json"), "utf8"))
+
+/** Examples written for a page of an app, where the site's own ones show something else. */
+const forPages = path.join(siteDir, "content/agent-examples")
+const written = fs.readdirSync(forPages).map((f) => f.replace(/\.tsx$/, ""))
 
 // The index names only what is there, and everything that is there.
 const rows = groups.flatMap((g) => g.rows)
@@ -44,7 +49,7 @@ const sameNames = (what, named, real) => {
   for (const n of real) if (!named.has(n)) wrong.push(`The ${what} "${n}" stands in no line of agent-index.json. Add it where somebody meets it.`)
 }
 const starts = new Set(fs.readdirSync(path.join(skillDir, "starts")))
-sameNames("component", new Set(rows.flatMap((r) => r.parts)), new Set(site.components.map((c) => c.slug)))
+sameNames("component", new Set([...rows.flatMap((r) => r.parts), ...written, ...Object.keys(instead)]), new Set(site.components.map((c) => c.slug)))
 sameNames("flow", new Set(rows.flatMap((r) => r.flow ?? [])), new Set(site.patterns.map((p) => p.slug)))
 sameNames("start", new Set(rows.flatMap((r) => r.start ?? [])), starts)
 if (wrong.length) {
@@ -109,8 +114,14 @@ function propsOf(name) {
   return [...seen.values()].join(", ")
 }
 
+/** Whether code runs in a page as it stands: only what a page may import, and no build of its own. */
+const runs = (src) => [...src.matchAll(/from "([^"]+)"/g)].every((m) => IMPORTS.has(m[1])) && !src.includes("import.meta")
+/** A part that is off or wrong is one state of it, and no example to start from. */
+const ONE_STATE = /-(?:invalid|disabled|error|loading|rsc)$/
+
 /** The shortest whole example a page can copy as it is: the demo first, else another of its own. */
 function exampleOf(slug) {
+  if (written.includes(slug)) return { src: fs.readFileSync(path.join(forPages, `${slug}.tsx`), "utf8") }
   const dir = path.join(siteDir, "src/examples")
   const longer = site.components.map((c) => c.slug).filter((s) => s !== slug && s.startsWith(`${slug}-`))
   const names = fs
@@ -120,7 +131,7 @@ function exampleOf(slug) {
   const fits = names
     .map((name) => ({ name, src: exampleSource(name).replace(/^"use client"\n+/, "") }))
     .map((e) => ({ ...e, lines: e.src.split("\n").length }))
-    .filter((e) => e.lines <= EXAMPLE_LINES && [...e.src.matchAll(/from "([^"]+)"/g)].every((m) => IMPORTS.has(m[1])))
+    .filter((e) => e.lines <= EXAMPLE_LINES && runs(e.src) && !ONE_STATE.test(e.name))
     // An example that reaches into a part teaches the wrong thing.
     .filter((e) => !/\[&|[\w\]]!["\s]/.test([...e.src.matchAll(/className="([^"]*)"/g)].map((m) => `${m[1]} `).join("")))
     .sort((a, b) => Number(b.name === `${slug}-demo`) - Number(a.name === `${slug}-demo`) || a.lines - b.lines)
@@ -137,9 +148,17 @@ for (const p of site.components) {
   const all = sections(body)
   const keep = all.filter((s) => s.heading === "Usage" || s.heading === "Composition" || /differs from shadcn\/ui/.test(s.text))
   if (!keep.some((s) => s.heading === "Usage")) keep.unshift(...all.filter((s) => s.heading && !keep.includes(s) && /```tsx/.test(s.text)).slice(0, 1))
-  const names = kitExportsOf(p.slug).filter((e) => !e.type).map((e) => e.name)
-  const props = names.map((n) => [n, propsOf(n)]).filter(([, text]) => text)
   const example = exampleOf(p.slug)
+  if (instead[p.slug]) {
+    files.set(path.join(outDir, `${p.slug}.md`), tidy([`# ${p.title}`, "", instead[p.slug], "", "## A whole example", "", "```tsx", example.src.trim(), "```"].join("\n")))
+    continue
+  }
+  const usage = keep.map((k) => k.text).join("\n")
+  const listed = kitExportsOf(p.slug).filter((e) => !e.type).map((e) => e.name)
+  const names = listed.length ? listed : [...new Set([...usage.matchAll(/import \{([^}]+)\} from "@prismshadow\/penguin-kit"/g)].flatMap((m) => m[1].split(",").map((n) => n.trim()).filter(Boolean)))]
+  const props = names.map((n) => [n, propsOf(n)]).filter(([, text]) => text)
+  // A block that needs a file or a build that a page doesn't have.
+  const fits = (text) => text.replace(/```tsx[^\n]*\n[\s\S]*?```\n?/g, (block) => (runs(block) ? block : ""))
   files.set(
     path.join(outDir, `${p.slug}.md`),
     tidy(
@@ -152,7 +171,7 @@ for (const p of site.components) {
         "",
         ...(/<(KitProvider|Toaster|TooltipProvider)\b/.test(keep.map((k) => k.text).join("") + (example?.src ?? "")) ? [SET_UP, ""] : []),
         ...(props.length ? ["## Props", "", ...props.map(([n, text]) => `- **${n}** ${text}`), ""] : []),
-        ...keep.flatMap((s) => [`## ${s.heading}`, "", mdxToMarkdown(s.text, { examples: "omit", kitStrings, link: linkFrom("") }), ""]),
+        ...keep.flatMap((s) => [`## ${s.heading}`, "", mdxToMarkdown(fits(s.text), { examples: "omit", kitStrings, link: linkFrom("") }), ""]),
         ...(example ? ["## A whole example", "", "```tsx", example.src.trim(), "```", ""] : []),
       ].join("\n")
     )
@@ -166,7 +185,7 @@ for (const p of site.patterns) {
   files.set(path.join(outDir, "flows", `${p.slug}.md`), tidy([`# ${p.title}`, "", p.description, "", mdxToMarkdown(body, { examples: "omit", kitStrings, link }), "", notes].join("\n")))
 }
 
-const line = (r) => `- ${r.meet}: ${[r.start && `**start \`${r.start}\`**`, r.parts.join(", "), r.flow && `flow \`${r.flow}\``].filter(Boolean).join("; ")}`
+const line = (r) => `- ${r.meet}: ${[r.start && `**start \`${r.start}\`**`, r.parts.join(", "), r.flow && `flow ${[].concat(r.flow).map((f) => `\`${f}\``).join(", ")}`].filter(Boolean).join("; ")}`
 const indexText = groups.flatMap((g) => [`**${g.title}**`, "", ...g.rows.map(line), ""]).join("\n").trim()
 files.set(
   path.join(outDir, "index.md"),
@@ -190,7 +209,7 @@ files.set(skillFile, skill.replace(block, () => `<!-- generated:kit-index -->\n$
 // handlers are checked where the server loads them.
 if (check) {
   const modules = (name) => path.join(kitDir, "node_modules", name)
-  const all = [...starts].map((s) => path.join(skillDir, "starts", s, "ui/app.tsx"))
+  const all = [...[...starts].map((s) => path.join(skillDir, "starts", s, "ui/app.tsx")), ...written.map((s) => path.join(forPages, `${s}.tsx`))]
   const pages = ts.createProgram(all, {
     ...options,
     noEmit: true,
@@ -208,6 +227,11 @@ if (check) {
     console.error(`${path.relative(repo, d.file.fileName)}:${d.file.getLineAndCharacterOfPosition(d.start).line + 1} ${ts.flattenDiagnosticMessageText(d.messageText, " ")}`)
   if (bad.length) process.exit(1)
 }
+
+for (const [file, content] of files)
+  for (const [block] of content.matchAll(/```tsx[^\n]*\n[\s\S]*?```/g))
+    if (file !== skillFile && !runs(block)) throw new Error(`${path.relative(repo, file)} shows code that can't run in a page:\n${block.slice(0, 400)}`)
+for (const [file, content] of files) if (/penguin-kit`: \./.test(content)) throw new Error(`${path.relative(repo, file)} names nothing to import.`)
 
 const stale = []
 for (const [file, content] of files) {

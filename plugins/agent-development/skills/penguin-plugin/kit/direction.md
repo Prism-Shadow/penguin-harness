@@ -2,7 +2,11 @@
 
 Sets left-to-right or right-to-left for the kit’s components in a subtree.
 
-Import from `@prismshadow/penguin-kit`: .
+Import from `@prismshadow/penguin-kit`: `DirectionProvider`.
+
+## Props
+
+- **DirectionProvider** `direction?: "ltr" | "rtl"`
 
 ## Usage
 

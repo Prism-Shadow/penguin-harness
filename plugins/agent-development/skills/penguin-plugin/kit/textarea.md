@@ -17,18 +17,9 @@ import { Textarea } from "@prismshadow/penguin-kit"
 ## A whole example
 
 ```tsx
-import { Field, FieldLabel, Textarea } from "@prismshadow/penguin-kit"
+import { Textarea } from "@prismshadow/penguin-kit"
 
-export function TextareaDisabled() {
-  return (
-    <Field data-disabled>
-      <FieldLabel htmlFor="textarea-disabled">Message</FieldLabel>
-      <Textarea
-        id="textarea-disabled"
-        placeholder="Reply to the agent…"
-        disabled
-      />
-    </Field>
-  )
+export default function TextareaDemo() {
+  return <Textarea placeholder="Reply to the agent…" />
 }
 ```

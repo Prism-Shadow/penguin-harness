@@ -1,4 +1,7 @@
 {
+  "instead": {
+    "data-table": "Many rows to sort, filter and page through. It is no component of its own: `Table` with a `Button` in the heads that sort, `SearchInput` above and `Pagination` below. A table wider than its place scrolls sideways in its own frame; where a row has one main name and few facts, rows of `Item` read better on a phone."
+  },
   "groups": [
     {
       "title": "A whole page",
@@ -17,7 +20,8 @@
         { "meet": "a number, an amount, a count", "parts": ["number-input"] },
         { "meet": "a day, a span of days, a time", "parts": ["date-picker", "calendar"] },
         { "meet": "one of 2 to 5, in sight", "parts": ["segmented", "radio-group"] },
-        { "meet": "one of many", "parts": ["select", "combobox", "native-select"] },
+        { "meet": "one of up to about ten", "parts": ["select", "native-select"] },
+        { "meet": "one of many, found by typing: a customer, a product", "parts": ["combobox"] },
         { "meet": "yes or no", "parts": ["switch", "checkbox"] },
         { "meet": "several labels or tags", "parts": ["tag-input", "toggle-group"] },
         { "meet": "a value on a scale, stars, a color", "parts": ["slider", "rating", "color-picker"] },
@@ -32,7 +36,7 @@
       "title": "Things people see",
       "rows": [
         { "meet": "rows with a title and a line under it", "parts": ["item", "motion-list", "glide-highlight"] },
-        { "meet": "columns of data", "parts": ["table"] },
+        { "meet": "columns of data, wider than a phone too", "parts": ["table"], "flow": "long-content" },
         { "meet": "many rows to sort, filter and page through", "parts": ["data-table", "pagination"], "flow": "search-and-filter" },
         { "meet": "label and value pairs, short facts", "parts": ["description-list", "meta-line"] },
         { "meet": "one figure with its change", "parts": ["stat", "animated-number"] },
@@ -59,7 +63,8 @@
         { "meet": "a short task over the page", "parts": ["dialog", "sheet", "drawer", "popover"], "flow": "choosing-a-surface" },
         { "meet": "loading, a long wait", "parts": ["spinner", "skeleton", "progress", "staged-progress", "elapsed-time"], "flow": "loading" },
         { "meet": "nothing there yet, no hit", "parts": ["empty"], "flow": "empty-states" },
-        { "meet": "something failed, a part is down", "parts": ["alert", "empty"], "flow": "degraded-service" },
+        { "meet": "a save or an action failed", "parts": ["alert", "toast"], "flow": ["forms", "notification-hierarchy"] },
+        { "meet": "a part of the page is down", "parts": ["alert", "empty"], "flow": "degraded-service" },
         { "meet": "telling that something worked or did not", "parts": ["toast", "alert"], "flow": "notification-hierarchy" },
         { "meet": "a hint, an explanation", "parts": ["tooltip", "info-popover", "hover-card"], "flow": "onboarding" },
         { "meet": "shortcuts, a list of commands", "parts": ["kbd", "command", "menubar"], "flow": "keyboard-shortcuts" },

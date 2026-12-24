@@ -112,6 +112,7 @@ Combobox
 ## A whole example
 
 ```tsx
+import { useState } from "react"
 import {
   Combobox,
   ComboboxContent,
@@ -119,31 +120,38 @@ import {
   ComboboxInput,
   ComboboxItem,
   ComboboxList,
+  Field,
+  FieldLabel,
 } from "@prismshadow/penguin-kit"
 
-const models = [
-  "Claude Sonnet 5.5",
-  "Claude Opus 5.5",
-  "Claude Haiku 5.5",
-  "GPT-5",
-  "Gemini 2.5 Pro",
-] as const
+type Customer = { id: string; name: string }
 
-export function ComboboxInvalid() {
+/** One customer of many, found by typing. The value is the whole object, or null. */
+export function CustomerField({ customers }: { customers: Customer[] }) {
+  const [customer, setCustomer] = useState<Customer | null>(null)
   return (
-    <Combobox items={models}>
-      <ComboboxInput placeholder="Select a model" aria-invalid="true" />
-      <ComboboxContent>
-        <ComboboxEmpty>No models found.</ComboboxEmpty>
-        <ComboboxList>
-          {(item) => (
-            <ComboboxItem key={item} value={item}>
-              {item}
-            </ComboboxItem>
-          )}
-        </ComboboxList>
-      </ComboboxContent>
-    </Combobox>
+    <Field>
+      <FieldLabel htmlFor="customer">Customer</FieldLabel>
+      <Combobox
+        items={customers}
+        value={customer}
+        onValueChange={setCustomer}
+        itemToStringLabel={(one) => one.name}
+        isItemEqualToValue={(one, other) => one.id === other.id}
+      >
+        <ComboboxInput id="customer" placeholder="Search customers" />
+        <ComboboxContent>
+          <ComboboxEmpty>No customer matches</ComboboxEmpty>
+          <ComboboxList>
+            {(one: Customer) => (
+              <ComboboxItem key={one.id} value={one}>
+                {one.name}
+              </ComboboxItem>
+            )}
+          </ComboboxList>
+        </ComboboxContent>
+      </Combobox>
+    </Field>
   )
 }
 ```

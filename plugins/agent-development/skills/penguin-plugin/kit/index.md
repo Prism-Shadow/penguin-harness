@@ -18,7 +18,8 @@ and copy `../starts/<start>/` for a whole page.
 - a number, an amount, a count: number-input
 - a day, a span of days, a time: date-picker, calendar
 - one of 2 to 5, in sight: segmented, radio-group
-- one of many: select, combobox, native-select
+- one of up to about ten: select, native-select
+- one of many, found by typing: a customer, a product: combobox
 - yes or no: switch, checkbox
 - several labels or tags: tag-input, toggle-group
 - a value on a scale, stars, a color: slider, rating, color-picker
@@ -31,7 +32,7 @@ and copy `../starts/<start>/` for a whole page.
 **Things people see**
 
 - rows with a title and a line under it: item, motion-list, glide-highlight
-- columns of data: table
+- columns of data, wider than a phone too: table; flow `long-content`
 - many rows to sort, filter and page through: data-table, pagination; flow `search-and-filter`
 - label and value pairs, short facts: description-list, meta-line
 - one figure with its change: stat, animated-number
@@ -56,7 +57,8 @@ and copy `../starts/<start>/` for a whole page.
 - a short task over the page: dialog, sheet, drawer, popover; flow `choosing-a-surface`
 - loading, a long wait: spinner, skeleton, progress, staged-progress, elapsed-time; flow `loading`
 - nothing there yet, no hit: empty; flow `empty-states`
-- something failed, a part is down: alert, empty; flow `degraded-service`
+- a save or an action failed: alert, toast; flow `forms`, `notification-hierarchy`
+- a part of the page is down: alert, empty; flow `degraded-service`
 - telling that something worked or did not: toast, alert; flow `notification-hierarchy`
 - a hint, an explanation: tooltip, info-popover, hover-card; flow `onboarding`
 - shortcuts, a list of commands: kbd, command, menubar; flow `keyboard-shortcuts`
