@@ -728,6 +728,11 @@ export const zh = {
     running: "运行中",
     loadFailed: (reason: string): string => `无法读取已归档对话：${reason}`,
     actionFailed: (reason: string): string => `操作没有完成：${reason}`,
+    /** A delete nobody answered: how far it came is not known, and it may still be under way. */
+    deleteUnanswered: (reason: string): string =>
+      `没有等到删除的结果，可能已经删掉一部分，也可能还在删除：${reason}`,
+    /** After a delete that left some: used since they were picked. */
+    kept: (n: number): string => `${n} 个对话在勾选之后又用过或正在使用，已保留`,
     /** The confirm before a batch or group delete (a single row uses the chat's own confirm). */
     deleteTitle: (n: number): string => (n === 1 ? "删除对话" : `删除 ${n} 个对话`),
     deleteConfirm: (n: number): string =>

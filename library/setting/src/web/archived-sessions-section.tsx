@@ -87,8 +87,14 @@ interface PendingDelete {
 export function ArchivedSessionsSection() {
   const { projects } = useProject();
   const [store] = useState<ArchiveStore>(() =>
-    createArchiveStore((reason, err) =>
-      toastApiError(err, { text: S.archivedSessions.actionFailed(reason) }),
+    createArchiveStore(
+      (reason, err, mayGoOn) =>
+        toastApiError(err, {
+          text: mayGoOn
+            ? S.archivedSessions.deleteUnanswered(reason)
+            : S.archivedSessions.actionFailed(reason),
+        }),
+      (count) => toastInfo(S.archivedSessions.kept(count)),
     ),
   );
   const state = useStore(store);
