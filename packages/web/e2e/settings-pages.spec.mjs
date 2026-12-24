@@ -272,7 +272,8 @@ function watchRows() {
     for (const [key, top] of known) {
       const next = now.get(key);
       if (next === undefined) window.__rows.faults.push(`${key} went away`);
-      else if (Math.abs(next - top) > 1)
+      // Up to 2 px is the line of a font's sample, which is as tall as the face that draws it.
+      else if (Math.abs(next - top) > 2)
         window.__rows.faults.push(`${key} moved by ${Math.round(next - top)}`);
       if (next === undefined) known.delete(key);
     }
