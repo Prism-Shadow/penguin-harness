@@ -54,7 +54,7 @@ export class AuthCommand {
 
 ### CLI 自有命令：由构建固定的一张表
 
-CLI 自有的二十条命令各是这样一个 `@Component` 类，贡献给 `CliCommandsModule.commands` 槽；CLI 入口每次调用静态 boot 这个模块一次。CLI bundle 就是启动 server 的代码，所以这张表在 CLI 进程与 server 进程里是同一张，serve 组——`server`、`web`、`server status`、`server stop`、`server reset-admin-password`——作为一组 CLI 命令留在 CLI 包。表面原封不动：`penguin --help` 打印的一如既往。
+CLI 自有的二十条命令各是这样一个 `@Component` 类，贡献给 `CliCommandsModule.commands` 槽；CLI 入口每次调用从这些类上读出命令。CLI bundle 就是启动 server 的代码，所以这张表在 CLI 进程与 server 进程里是同一张，serve 组——`server`、`web`、`server status`、`server stop`、`server reset-admin-password`——作为一组 CLI 命令留在 CLI 包。表面原封不动：`penguin --help` 打印的一如既往。
 
 ### 插件的命令：server 树上的贡献
 
@@ -104,7 +104,7 @@ export default {
 } satisfies CliModule;
 ```
 
-CLI 的构建列出 CLI 包依赖中所有导出 `./cli` 的插件——即插件库宿主所认的 `@penguinharness/*` 包——并把这些模块编译进 CLI；启动时 CLI 逐个 boot，把它们的命令接在自有命令之后。它们出现在 `penguin --help` 里，自己解析参数，读写调用方的终端。之后才装到 server 上的插件永远进不了这张列表：它的命令归 server，见上文。
+CLI 的构建列出 CLI 包依赖中所有导出 `./cli` 的插件——即插件库宿主所认的 `@penguinharness/*` 包——并把这些模块编译进 CLI；CLI 从每个模块的类上读出命令，接在自有命令之后；若这次调用点名的是 CLI 自有的命令，则一个这样的模块都不加载。它们出现在 `penguin --help` 里，自己解析参数，读写调用方的终端。之后才装到 server 上的插件永远进不了这张列表：它的命令归 server，见上文。
 
 CLI 模块的代码只经一个库包 `@prismshadow/penguin-library-cli` 使用宿主——连接解析、server 客户端及其错误、终端输入、文本工具，以及这些文字所出自的宿主消息组。它从不 import server 包或 CLI 包：二者都依赖自己发布的插件，反向 import 就成环。
 
@@ -126,7 +126,7 @@ CLI 模块的代码只经一个库包 `@prismshadow/penguin-library-cli` 使用�
 
 ### CLI 宿主
 
-CLI 每次调用 boot `CliCommandsModule` 一次，从槽上读贡献，把每个 key 变成 program 上的命令节点、以 summary 作节点描述，再对那个节点调用绑定的 register。CLI 把本次调用的 locale 解析一次（`PENGUIN_LANG`，默认英文），把它的消息包经上下文交给每个 register——没有任何命令自己去解析 locale。help、version、`exec`、`update`、`auth`、`plugin` 与 serve 组归宿主所有，如同任何节点拥有自己的表面——给命令命名的另有其处是不允许的。
+CLI 从生成表的类上读出自有命令：一条命令的两半都在它的类上，即装饰器记下的 `contributes` 条目与 `setup()` 赋值的 `@Bind` 字段。它把每个 key 变成 program 上的命令节点、以 summary 作节点描述，再对那个节点调用绑定的 register。调用的第一个词是自有命令时，只注册这个词之下的命令。这里不 boot 模块树：命令类对其他模块没有任何依赖，而一棵树每次调用都要加载 schema 检查器与接口表。树所检查的内容，即每个类对照其 manifest、每个条目对照槽的数据类型，由构建固定，因此由该构建的测试检查一次即可。一条命令的动作除了与 server 的连接之外还需要什么，首先是 SDK，由它在运行时加载。CLI 把本次调用的 locale 解析一次（`PENGUIN_LANG`，默认英文），把它的消息包经上下文交给每个 register——没有任何命令自己去解析 locale。help、version、`exec`、`update`、`auth`、`plugin` 与 serve 组归宿主所有，如同任何节点拥有自己的表面——给命令命名的另有其处是不允许的。
 
 这张表与其他一切 manifest 一样是生成产物：`gen:ifaces` 把两个槽——CLI 包的 `CliCommandsModule.commands` 与 server 包的 `PluginCliCommandsProvider.commands`——投影进 `ifaces.json`，同几条再生路径（`typecheck`、build、test、`deploy.mjs`、`release-npm.sh`）让它与代码保持同步。
 
@@ -157,12 +157,13 @@ CLI 的隐式分派是 argv 与列表的一个纯函数。**命令词**是 argv 
 
 - **契约。** `@prismshadow/penguin-core/cli` 的 `CliModule`：`{ modules, ifaces, messages? }`——命令类、包自己为它们生成的表，以及可选的消息组 `{ en, zh }`。命令类贡献给 `ShippedCommandsModule.commands`，其数据半是 `CliCommandData`、代码半是 `CliCommandCode`，与 CLI 自己的槽相同。随包发布的命令贡献给这个槽而不是 `CliCommandsModule.commands`，所以 CLI 自有命令的生成表从不列出它。
 - **列表。** CLI 包的 `gen:ifaces` 另写 `cli-modules.gen.ts`：包 `dependencies` 中 `package.json` 的 `exports` 含 `./cli` 的每个 `@penguinharness/*` 项，按包名排序，每项在 CLI 需要时才 import 自己的模块，所以求值时抛错的模块只坏它自己。插件加上 `exports` 时要把 `./package.json` 留在其中，插件库宿主要解析它。依赖未安装是错误，而不是漏掉一个模块。CLI 的 tsup 构建把列出的 `./cli` 模块打包进去，推送的编译本就内联一切，所以产物自带它运行的代码。
-- **启动。** 每次调用、每个模块一棵树：根是 CLI 的 `ShippedCommandsModule`，模块的类是它的额外子节点，各与模块自己表里的 manifest 配对。这棵树对照 CLI 的表并折入模块的表来检查，两者都有的键以 CLI 的条目为准——与 server 折入插件表的方式相同。启动失败的模块（类不在它的表里、检查不通过）什么都不贡献，CLI 向 stderr 写一条点名其包的警告；CLI 其余部分照常运行。
+- **何时加载。** 第一个词不是 CLI 自有命令的调用，以及没有命令词的调用（`penguin`、`penguin --help`）。`penguin run` 一个都不加载。
+- **读取。** 与 CLI 自有命令一样，从模块的类上读出命令。含有不是命令类的类（没有装饰器、带 `@Use` 字段，或有条目没有绑定代码）的模块整个不贡献，CLI 向 stderr 写一条点名其包的警告；CLI 其余部分照常运行。构建的测试对照模块自己的表检查这些类，并折入 CLI 的表：两者都有的键以 CLI 的条目为准，与 server 折入插件表的方式相同。
 - **命令。** 接在 CLI 自有命令与 server 包的命令之后，按列表顺序注册，各在其 key 定位的节点上。每条命令轮到时对照程序当时的样子检查：key 不过 `cliCommandKeyFault`、与本模块已贡献的 key 重复，或某一段已是程序上某条命令的名称或别名（CLI 自有的或之前的模块加的，`help` 也算），带警告剔除：随包发布的模块只增加命令，从不扩展或替换 CLI 已有的命令。
 - **消息。** register 收到宿主的消息包，外加该模块在本次调用语言下的消息组；宿主已有的组仍归宿主，并给出警告。语言由 CLI 解析，模块从不自己解析。
-- **哪些在运行时拦下，哪些只有构建拦得住。** 运行时，下列情形只损失相关的模块或命令，向 stderr 写一条点名其包的警告，CLI 其余部分照常运行：求值时抛错的模块、类 boot 不起来的模块、被上述检查剔除的命令，以及 register 抛错的命令——它的节点连同它的 key 新建后又空出来的组都从程序上撤下。随包发布的命令在执行中途失败，与任何命令一样：一行错误、退出码 1，只影响那一次调用。其余只有构建拦得住：列出的插件未安装（生成器拒绝）、模块编译或打包失败、默认导出不是 `CliModule`（生成列表的类型检查）。
+- **哪些在运行时拦下，哪些只有构建拦得住。** 运行时，下列情形只损失相关的模块或命令，向 stderr 写一条点名其包的警告，CLI 其余部分照常运行：求值时抛错的模块、含有不是命令类的类的模块、被上述检查剔除的命令，以及 register 抛错的命令——它的节点连同它的 key 新建后又空出来的组都从程序上撤下。随包发布的命令在执行中途失败，与任何命令一样：一行错误、退出码 1，只影响那一次调用。其余只有构建及其测试拦得住：类与模块的生成表对不上、条目不合槽的数据类型、列出的插件未安装（生成器拒绝）、模块编译或打包失败、默认导出不是 `CliModule`（生成列表的类型检查）。
 - **访问层。** `@prismshadow/penguin-library-cli` 是位于 server、CLI 与各插件之下的私有库包：server 的 `cli` 子路径为 server 包自己的命令重新导出它，插件的 CLI 模块把它打包进去。
-- **原地阶段。** 迁入插件之前，`penguin browser` 就是这样一个模块：它仍在 server 包里，对照 server 的表启动，CLI 把它手写在生成列表之后。
+- **原地阶段。** 迁入插件之前，`penguin browser` 就是这样一个模块：它仍在 server 包里，CLI 把它手写在生成列表之后。
 
 ## Invariants
 [invariants]: #invariants
@@ -190,9 +191,9 @@ manifest 里的 key 是命令路径的唯一来源；help 打印的 summary 与�
 ## Drawbacks
 [drawbacks]: #drawbacks
 
-二十个命令组件静态 boot，单文件拼装没有这个代价：实测 `penguin version` 慢了约 60 ms，这是入口 boot 的价钱。一条命令现在是一个类加一条 manifest 条目——对贡献者比一次函数调用更繁，换来的是一张能列出、能校验、能对外服务的表。隐式分派要有在跑的 server 才看得见插件命令；离线时 CLI 只认识自己。输出缓冲把一次运行的 stdout 与 stderr 整个握在内存里，无上限；而且一次运行在途时，server 自己的 stdout 与 stderr 也被重定向进那份回复，窗口内 server 打印的任何东西都会被一并捕获。回退把「问不到 server」与「没有插件命中」混为一谈——列表取不到时报的是未知命令，而点破降级会更诚实。退出码 2 成为 CLI 公开契约的一部分，脚本从此可见。
+一条命令现在是一个类加一条 manifest 条目——对贡献者比一次函数调用更繁，换来的是一张能列出、能校验、能对外服务的表。隐式分派要有在跑的 server 才看得见插件命令；离线时 CLI 只认识自己。输出缓冲把一次运行的 stdout 与 stderr 整个握在内存里，无上限；而且一次运行在途时，server 自己的 stdout 与 stderr 也被重定向进那份回复，窗口内 server 打印的任何东西都会被一并捕获。回退把「问不到 server」与「没有插件命中」混为一谈——列表取不到时报的是未知命令，而点破降级会更诚实。退出码 2 成为 CLI 公开契约的一部分，脚本从此可见。
 
-每个随包发布的 CLI 模块在每次调用时各 boot 一棵树，各自加在 CLI 自有命令表已付的启动代价之上。而且这类模块的命令只随 CLI 的构建变化：经 server 送达的插件更新到不了它们。
+`penguin --help`，以及 CLI 自己没有对应命令的词，会加载每一个随包发布的 CLI 模块。而且这类模块的命令只随 CLI 的构建变化：经 server 送达的插件更新到不了它们。
 
 ## Rationale and alternatives
 [rationale-and-alternatives]: #rationale-and-alternatives
@@ -228,6 +229,12 @@ manifest 里的 key 是命令路径的唯一来源；help 打印的 summary 与�
 ---
 
 ## Changes
+
+### v1.3.0
+
+- 变更：CLI 从类上读出命令，不再 boot 模块树（「Guide-level」，「Reference-level」的「CLI 宿主」与「随 CLI 发布的插件的 CLI 模块」）；「Drawbacks」去掉启动模块树的代价。
+- 变更：点名 CLI 自有命令的调用只注册这个词之下的命令，不加载任何随包模块。
+- 变更：类与其模块生成表对不上、或条目不合槽的数据类型，由构建的测试拦下，不再在运行时拦下。
 
 ### v1.2.0
 
