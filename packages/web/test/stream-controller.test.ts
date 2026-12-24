@@ -667,6 +667,24 @@ describe("resync rebuild", () => {
     expect(h.controller.pendingApprovals.size).toBe(0);
   });
 
+  it.each([[[]], [["c1"]]])(
+    "an approval kept through such a rebuild has its card, though the history lacks its call (origin %j)",
+    async (origin) => {
+      const h = createHarness();
+      const p = h.controller.load();
+      h.resolveLoad([]);
+      await p;
+      const tc = toolCall({ name: "x", arguments: "{}", toolCallId: "t1" });
+      const asked: ServerEvent = { type: "approval_request", toolCall: tc, origin };
+      h.controller.handleServer(asked);
+      h.controller.handleServer({ type: "resync_required", filled: true });
+      h.resolveLoad([]);
+      await flush();
+      expect(h.controller.pendingApprovals.size).toBe(1);
+      expect(findToolCard(h.controller.model, origin, "t1")).not.toBeNull();
+    },
+  );
+
   it("rebuild keeps localDecisions: approvals clicked locally still show as manual after replay (#22)", async () => {
     const h = createHarness();
     const p = h.controller.load();

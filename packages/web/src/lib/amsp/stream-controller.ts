@@ -1094,6 +1094,11 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
           return;
         }
       }
+      // An open question keeps its card, also when the history read lacks its call: a full disk can
+      // have left that record out, and the server says no question again for it.
+      for (const entry of [...pending.values()]) {
+        handleServer({ type: "approval_request", ...entry });
+      }
       phase = "live";
       // Values fetched before a rebuild go back into the items it built folded again.
       putHeldBodies();
