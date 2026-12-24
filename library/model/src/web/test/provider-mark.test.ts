@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { siAnthropic, siNvidia, siQwen } from "simple-icons";
-import { ModelMark, ProviderMark, brandColor, modelMarkData } from "../brand-mark";
+import { ModelMark, ModelName, ProviderMark, brandColor, modelMarkData } from "../brand-mark";
 import { ModelWords } from "../model-picker/model-select";
 
 function logo(id: string, label: string) {
@@ -69,6 +69,29 @@ describe("the provider mark shared by chat and the model picker", () => {
       expect(html.indexOf(mark)).toBeLessThan(html.indexOf('data-leave="7"'));
       expect(html).not.toMatch(/ hidden|fill:(?!currentColor)/);
     }
+  });
+
+  it("stands before a model's name in a line of facts, in the ink of the text", () => {
+    const html = renderToStaticMarkup(
+      createElement(ModelName, { provider: "openrouter", modelId: "q", name: "Qwen3 Max" }),
+    );
+    expect(html).toContain(`d="${siQwen.path}"`);
+    expect(html).toContain("fill:currentColor");
+    expect(html.endsWith("Qwen3 Max")).toBe(true);
+    // A group's name beside the model's never chooses the mark.
+    const grouped = createElement(
+      ModelName,
+      { provider: "my-proxy", modelId: "llm-x", name: "llm-x" },
+      "llm-x (My GPT proxy)",
+    );
+    const neutral = createElement(ModelName, {
+      provider: "my-proxy",
+      modelId: "llm-x",
+      name: "llm-x",
+    });
+    expect(renderToStaticMarkup(grouped)).toBe(
+      renderToStaticMarkup(neutral).replace(/llm-x$/, "llm-x (My GPT proxy)"),
+    );
   });
 
   it("shifts a colour that is too faint on one theme, and leaves a near-black one to the text", () => {

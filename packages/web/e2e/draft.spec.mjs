@@ -22,7 +22,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { test, expect } from "@playwright/test";
-import { provisionAndLogin } from "./auth.mjs";
+import { provisionAndLogin, userFor } from "./auth.mjs";
 import { watchSocket } from "./api-socket.mjs";
 
 const BASE = process.env.BASE_URL;
@@ -34,7 +34,7 @@ test("draft: pick model/approval -> reload restores them -> send creates the ses
   page,
 }) => {
   // Draft keys are isolated by user x Project/Session (#68); building the key needs userId (i.e. the username).
-  const userId = (await provisionAndLogin(page.request, U, P)).userId;
+  const userId = (await provisionAndLogin(page.request, userFor(U), P)).userId;
 
   const projects = await (await page.request.get(`${BASE}/api/projects`)).json();
   const projectId = projects.projects[0].projectId;

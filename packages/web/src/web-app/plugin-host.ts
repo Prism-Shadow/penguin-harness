@@ -33,6 +33,7 @@ import { toneDot, toneInk, toneSurface } from "../lib/tone";
 import {
   currentDockScope,
   isTabShown,
+  loadPinnedSessions,
   offerPanel,
   openPanel,
 } from "@prismshadow/penguin-library-session/web";
@@ -92,6 +93,7 @@ provideWebHost({
   useDownload,
   retryDownload,
   revealDownload,
+  pinnedSessions: (projectId) => loadPinnedSessions(projectId),
   toneInk,
   toneSurface,
   toneDot,

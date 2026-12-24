@@ -1413,6 +1413,9 @@ describe("organization runtime", () => {
         alice,
       );
 
+      // The list tells a board of closed tickets from an empty one.
+      expect(await service.list(P)).toMatchObject([{ openTickets: 2, ticketCount: 3 }]);
+
       const inbox = (await service.detail(P, ORG, "alice")).inbox!;
       // Newest first, and only the lines that name this person (the ticket changes the
       // scheduler writes name them too, so the assertion is over what a colleague wrote).

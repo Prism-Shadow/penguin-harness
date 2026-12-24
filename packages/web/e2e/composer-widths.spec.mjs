@@ -336,27 +336,35 @@ test("the row gives way in the frame that first narrows it, when the panel opens
   await page.setViewportSize({ width: 1600, height: 800 });
   await conversation(page, "en");
   const gone = () => page.locator(`${ROW} [data-gone]`).count();
-  // Every painted frame until the row has kept its width for 20 of them.
+  // Every painted frame until the row has kept its width for 20 of them, once it has another than at
+  // first; ready once the first is read. An IntersectionObserver says what stood in the frame. A
+  // timer after it is too late: to ask the page there lays out the next width before the row has
+  // fitted itself to it, a state that nobody sees.
   const watch = () =>
     page.evaluate((selector) => {
       const row = document.querySelector(selector);
       window.widths = [];
       window.cut = [];
       let still = 0;
-      const frame = () =>
-        requestAnimationFrame(() =>
-          setTimeout(() => {
-            const width = row.clientWidth;
+      return new Promise((ready) => {
+        const frame = () => {
+          // In every frame, also while the last one's answer is still on its way.
+          if (still < 20 || new Set(window.widths).size === 1) requestAnimationFrame(frame);
+          const painted = new IntersectionObserver((entries) => {
+            painted.disconnect();
+            const at = (el) => entries.find(({ target }) => target === el).boundingClientRect;
+            const { width, right } = at(row);
             still = width === window.widths.at(-1) ? still + 1 : 0;
             window.widths.push(width);
-            const edge = row.getBoundingClientRect().right;
-            const items = [...row.children].filter((el) => el.getBoundingClientRect().width > 1);
-            const over = Math.max(...items.map((el) => el.getBoundingClientRect().right)) - edge;
-            if (row.scrollWidth > width || over > 0.5) window.cut.push([width, over]);
-            if (still < 20 || new Set(window.widths).size === 1) frame();
-          }),
-        );
-      frame();
+            const items = entries.filter((e) => e.target !== row && e.boundingClientRect.width > 1);
+            const over = Math.max(...items.map((e) => e.boundingClientRect.right)) - right;
+            if (over > 0.5) window.cut.push([width, over]);
+            ready();
+          });
+          for (const el of [row, ...row.children]) painted.observe(el);
+        };
+        requestAnimationFrame(frame);
+      });
     }, ROW);
   const seen = async () => {
     await expect
