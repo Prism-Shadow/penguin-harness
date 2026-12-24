@@ -18,6 +18,7 @@ import { run, type Edge, type Path } from "./fold-edge";
 import { readSeen, type Fade, type Place, type Seen } from "./fold-copy";
 import { readForms, reform, type Forms } from "./fold-forms";
 import { letGo, readColumns, regrid } from "./fold-grid";
+import { holdLines } from "./fold-place";
 import { rerow } from "./fold-rows";
 
 /** Where every part stood. */
@@ -26,6 +27,8 @@ export class Snapshot extends Map<HTMLElement, Place> {
   readonly away = new Map<HTMLElement, Place>();
   /** The transcripts that were read to their end. */
   readonly atEnd: HTMLElement[] = [];
+  /** Puts the others back on the line they were read at. */
+  holdPlace: () => void = () => undefined;
   /** The titles that find their place by the fold's rules, and where their room ended. */
   readonly titles = new Map<HTMLElement, number>();
   /** How many columns each grid of cards had. */
@@ -146,9 +149,11 @@ export function snapshot(shell: HTMLElement): Snapshot {
   for (const page of pages) read(page);
   for (const el of shell.querySelectorAll<HTMLElement>(TITLES))
     if (el.checkVisibility()) places.titles.set(el, roomEnd(el));
+  const between: HTMLElement[] = [];
   for (const el of shell.querySelectorAll<HTMLElement>(TRANSCRIPT_SCROLLER))
-    if (places.has(el) && el.scrollHeight - el.scrollTop - el.clientHeight <= 1)
-      if (el.querySelector(HELD) === null) places.atEnd.push(el);
+    if (places.has(el) && el.querySelector(HELD) === null)
+      (el.scrollHeight - el.scrollTop - el.clientHeight <= 1 ? places.atEnd : between).push(el);
+  places.holdPlace = holdLines(between);
   places.columns = readColumns(shell);
   places.forms = readForms(pages, places);
   places.seen = readSeen(shell);
@@ -451,9 +456,11 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       });
     const resized = new Set<HTMLElement>();
     // A transcript stays at its end when its box or its lines change, as its scroller sees to a
-    // frame later: what is on screen is compared where it will stand.
+    // frame later, and elsewhere on the line being read: what is on screen is compared where it
+    // will stand.
     const look = () => {
       for (const el of before.atEnd) el.scrollTop = el.scrollHeight;
+      before.holdPlace();
       return compare(before, roots, resized, grids, tables);
     };
     let found = look();
