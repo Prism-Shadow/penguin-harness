@@ -1850,9 +1850,12 @@
 
   /* A Table is a group's one child: its columns stand on the lines the rows of a group keep, and its
      rows are of one height, whatever stands in them. */
+  .pk-inset-group-content :is(.pk-table-head, .pk-table-cell) {
+    padding-block: var(--spacing);
+  }
+
   .pk-inset-group-content .pk-table-cell {
     height: calc(var(--spacing) * 10);
-    padding-block: calc(var(--spacing));
   }
 
   .pk-inset-group-content :is(.pk-table-head, .pk-table-cell):first-child {

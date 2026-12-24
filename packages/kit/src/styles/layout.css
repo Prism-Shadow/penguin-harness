@@ -46,6 +46,7 @@
 @source inline("@3xl/list-detail:max-h-[calc(100dvh-6rem)]");
 @source inline("@3xl/list-detail:overflow-y-auto");
 @source inline("@3xl/list-detail:p-0.5");
+@source inline("@3xl/list-detail:scroll-fade-y");
 @source inline("@3xl/list-detail:sticky");
 @source inline("@3xl/list-detail:top-0");
 @source inline("@3xl/list-detail:w-53");
