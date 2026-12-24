@@ -290,7 +290,7 @@ const COMMON_ROWS: readonly SearchRow[] = [
     id: "tool-aliases",
     category: "general",
     label: (d) => d.settings.toolAliases,
-    also: ["工具", "tools"],
+    also: ["工具", "短工具名", "tools"],
   },
   {
     id: "launcher",

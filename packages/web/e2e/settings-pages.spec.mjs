@@ -17,11 +17,9 @@
 import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
 import { mixedIconLists } from "./one-icon-kind.mjs";
+import { BACKEND, withSandboxBackend } from "./sandbox-backend.mjs";
 
 const BASE = process.env.BASE_URL;
-/** A plugin with a page of its own, which the App Center opens. */
-const PLUGIN = "@penguinharness/computer-use";
-
 const PAGES = [
   "appearance",
   "appearance/customize",
@@ -29,6 +27,7 @@ const PAGES = [
   "keyboard",
   "account",
   "access",
+  `access/${encodeURIComponent(BACKEND)}`,
   "storage",
   "storage/archived",
   "storage/storage/temporary-files",
@@ -36,7 +35,6 @@ const PAGES = [
   "storage/storage/all-chats",
   "server",
   "general",
-  `plugins/${encodeURIComponent(PLUGIN)}`,
 ];
 
 test.use({
@@ -46,6 +44,7 @@ test.use({
 
 test.beforeEach(async ({ page }) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+  await withSandboxBackend(page);
 });
 
 /** The title of the page on screen; one that is leaving is marked or inert until it is gone. */
@@ -172,6 +171,7 @@ test("what search finds is on screen once opened", async ({ page }) => {
     ["存储空间", "storage"],
     ["自定义主题", "customize"],
     // Behind a fold, which opens for it.
+    ["工具短名", "tool-aliases"],
     ["短工具名", "tool-aliases"],
     ["中文字体", "cjk-font"],
     ["代码字体", "code-font"],

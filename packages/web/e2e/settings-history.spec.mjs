@@ -147,7 +147,7 @@ for (const platform of ["darwin", "win32"]) {
     await forward.click();
     await expect(page).toHaveURL(/\/settings\/general$/);
 
-    // Folded, WindowNav is where it was, on the chrome, and the content card starts below it.
+    // Folded, WindowNav is where it was, and the page is drawn under its buttons, not behind them.
     const pane = page.locator(".shell-card");
     const open = await nav
       .getByRole("button")
@@ -156,7 +156,8 @@ for (const platform of ["darwin", "win32"]) {
     expect((await pane.boundingBox()).x).toBeGreaterThan(last.right);
     await fold.click();
     await expect(page.locator('[data-slot="app-shell"][data-sidebar="collapsed"]')).toHaveCount(1);
-    await expect.poll(async () => (await pane.boundingBox()).y).toBeGreaterThan(last.bottom);
+    const title = page.locator("h1:not(:is([inert], [data-leaving]) *)");
+    await expect.poll(async () => (await title.boundingBox()).y).toBeGreaterThan(last.bottom);
     expect(
       await nav
         .getByRole("button")
@@ -179,7 +180,9 @@ const inView = (page, selector) =>
     return r !== undefined && r.top >= 0 && r.bottom <= window.innerHeight;
   }, selector);
 
-test("a link to a card in a fold, under cards that load late, still lands on it", async ({ page }) => {
+test("a link to a card in a fold, under cards that load late, still lands on it", async ({
+  page,
+}) => {
   await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
   await setAccountPrefs(page.request, { lang: "zh" });
   // The proxy's rows arrive after the page draws, above the fold that has the limits.
