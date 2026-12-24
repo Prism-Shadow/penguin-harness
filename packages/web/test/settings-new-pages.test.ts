@@ -7,6 +7,8 @@
  *   list has the eight.
  * - Given a member, the server's page is not there: its address opens their first page.
  * - Given an old address in the bar, the page that has the setting now opens, at its row.
+ * - Given a part an unknown plugin added to an old page, the page's address with the part's key and
+ *   the key alone open the page it stands on now, and wait until the parts are known.
  * - Given an address of a row in a fold, the fold opens; the address of the page alone leaves it
  *   folded, and its toggle says what is inside.
  */
@@ -17,12 +19,15 @@ vi.hoisted(() => vi.stubEnv("VITE_NEW_SETTINGS", "1"));
 import { createElement as h } from "react";
 import { RouterProvider, createMemoryRouter, type DataRouter } from "react-router";
 import type { MeResponse } from "@prismshadow/penguin-server/api";
+import { setContributedSections } from "@prismshadow/penguin-library-setting/web/contributed-sections";
+import { setRunningServerModules } from "../src/lib/module-gate";
 import { SETTINGS_PAGES } from "../src/lib/settings-map";
 import { setActiveStrings } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { ADMIN_ME, adminSettingsServer } from "./helpers/admin-settings";
 import { apiError, json, stubFetch } from "./helpers/fetch";
 import { mount, run, settle, unmountAll, waitFor } from "./helpers/dom";
+import { section } from "./helpers/settings-search-rows";
 import { settingsTree, stubMatchMedia } from "./helpers/settings-tree";
 
 const MEMBER_ME: MeResponse = {
@@ -90,6 +95,42 @@ describe("an old address with a query", () => {
     await open("/settings/sandbox?machine=m1&x=1&x=2");
     await waitFor(() => here() === "/settings/access");
     expect(router.state.location.search).toBe("?machine=m1&x=1&x=2");
+  });
+});
+
+describe("a part an unknown plugin added to an old page", () => {
+  afterEach(() => setContributedSections([]));
+
+  for (const [old, page] of [
+    ["usage", "general"],
+    ["plugins", "general"],
+    ["network", "server"],
+  ]) {
+    it(`is found from ${old} by its row and by its key, on ${page}`, async () => {
+      setContributedSections([
+        section(
+          "gauge",
+          { label: () => "Gauge", Body: () => h("p", null, "Dial") },
+          { category: old },
+        ),
+      ]);
+      for (const address of [`/settings/${old}#gauge`, "/settings?section=gauge"]) {
+        await open(address);
+        await waitFor(() => here() === `/settings/${page}#gauge`);
+        await waitFor(() => document.body.textContent!.includes("Dial"));
+        await unmountAll();
+      }
+    });
+  }
+
+  it("waits for the parts to be known before a row leads out of Settings", async () => {
+    setRunningServerModules(null);
+    try {
+      await open("/settings/usage#gauge");
+      expect(here()).toBe("/settings/usage#gauge");
+    } finally {
+      setRunningServerModules([]);
+    }
   });
 });
 

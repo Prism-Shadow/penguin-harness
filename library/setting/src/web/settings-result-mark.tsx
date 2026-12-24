@@ -11,6 +11,5 @@ export function ResultMark({ row, line }: { row: SearchRow; line?: boolean }) {
   if (row.plugin !== undefined) return <PluginIcon plugin={row.plugin} size={16} />;
   const app = row.outside?.startsWith("/") ? pageApp(row.outside.slice(1)) : undefined;
   if (app !== undefined) return <DestinationIcon name={undefined} app={app} />;
-  const name = iconOf(row);
-  return <PageIconMark name={name} line={line ?? false} />;
+  return <PageIconMark name={iconOf(row)} line={line ?? false} />;
 }

@@ -13,9 +13,11 @@
  * - Given a row that explains itself behind a mark before its control, then the control is focused,
  *   not the mark.
  * - Given a control that takes no focus (its part not on screen), then the next one is focused.
+ * - Given a page that grows once the setting has landed (its fold is still opening), then the
+ *   setting is placed again though it has not moved.
  * - Given focus in a live field outside Settings, when the setting lands, then it stays there.
  */
-import { afterEach, expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { createElement as h, useState } from "react";
 import { mount, run, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 import { useSettingsAnchor } from "@prismshadow/penguin-library-setting/web/settings-anchor";
@@ -146,4 +148,16 @@ it("leaves focus in a field that stays on screen", async () => {
   await inTheOtherPage(false);
   await run(() => setStage("ready"));
   expect(focused()).toBe("TEXTAREA");
+});
+
+it("places a row again while the page around it grows", async () => {
+  const placed = vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => {});
+  let height = 100;
+  const grows = vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => height);
+  await mount(h(Limits, { read: true }));
+  const landed = placed.mock.calls.length;
+  height = 900;
+  await waitFor(() => placed.mock.calls.length > landed, 60);
+  placed.mockRestore();
+  grows.mockRestore();
 });

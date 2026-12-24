@@ -17,6 +17,8 @@ import { useEffect, useRef } from "react";
 const LIT_MS = 1600;
 const WAIT_MS = 4000;
 const SETTLE_MS = 2000;
+/** By when a fold opened for a row is at its height; after that it moves by hand as always. */
+const OPENED_MS = 300;
 
 /** The page's height less what lies over its edges (its `scroll-padding`: a pinned head, a fade). */
 function roomIn(scroller: HTMLElement): number {
@@ -138,14 +140,22 @@ function focusWhenDrawn(target: HTMLElement, scroller: HTMLElement): () => void 
   return stop;
 }
 
-/** Opens the folds a row is in, the outermost first: folded, it is in the page but not on screen. */
+/**
+ * Opens the folds a row is in, the outermost first: folded, it is in the page but not on screen.
+ * They open at once, without the kit's movement, so that the page goes to the row a single time,
+ * with everything at its final height.
+ */
 function openFold(target: HTMLElement): void {
   const fold = target.closest<HTMLElement>('[data-slot="fold"]');
   if (fold === null) return;
   if (fold.parentElement !== null) openFold(fold.parentElement);
   // The fold's own toggle is the first in it; one of a fold inside comes later.
   const toggle = fold.querySelector<HTMLElement>('[data-slot="fold-trigger"]');
-  if (toggle?.getAttribute("aria-expanded") === "false") toggle.click();
+  if (toggle?.getAttribute("aria-expanded") !== "false") return;
+  const content = fold.querySelector<HTMLElement>('[data-slot="fold-content"]');
+  content?.style.setProperty("transition-duration", "0s");
+  window.setTimeout(() => content?.style.removeProperty("transition-duration"), OPENED_MS);
+  toggle.click();
 }
 
 export function useSettingsAnchor(anchor: string, key: string) {
