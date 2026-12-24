@@ -11,6 +11,7 @@
  * answers. Their fields are values, and two halves of a value make none.
  */
 import { joinText, joinUnknown, type JoinedText } from "@prismshadow/penguin-server/api";
+import { randomHex } from "../random-id";
 
 export type Fields = Record<string, unknown>;
 
@@ -50,15 +51,29 @@ const isGone = (stored: unknown, mark: unknown): boolean => {
   return text === "" && sentAt === fieldsOf(mark).sentAt;
 };
 
+const isAnother = (was: Fields, mine: Fields): boolean =>
+  was.id !== undefined && mine.id !== undefined && mine.id !== was.id;
+
 /** The words of a box, by what both sides did since `was`. */
 function joinWords(was: Fields | undefined, theirs: Fields, mine: Fields): JoinedText {
   if (was === undefined) return joinUnknown(textOf(theirs), textOf(mine));
-  const isAnother = was.id !== undefined && mine.id !== undefined && mine.id !== was.id;
-  if (!isAnother) return joinText(textOf(was), textOf(theirs), textOf(mine));
+  if (!isAnother(was, mine)) return joinText(textOf(was), textOf(theirs), textOf(mine));
   const added = joinText(textOf(was), textOf(theirs), "").text.trim();
   return theirs.id === mine.id
     ? joinUnknown(added, textOf(mine))
     : joinText("", added, textOf(mine));
+}
+
+/**
+ * A draft is named as it is there by now, for both send it under one name. Is none there any more,
+ * what the box began since keeps its id, and what is left of the one that went gets a new one.
+ * Words without an id would be compared with a message that has gone.
+ */
+function idOf(was: Fields, theirs: Fields, mine: Fields, text: string): unknown {
+  if (isSame(theirs.id, was.id)) return mine.id;
+  if (theirs.id !== undefined || text === "") return theirs.id;
+  const isNew = isAnother(was, mine) || textOf(was) === "";
+  return (isNew ? mine.id : undefined) ?? randomHex(16);
 }
 
 /** A message box's draft. `was` is undefined when nobody can say where the two began. */
@@ -69,9 +84,7 @@ export function joinBox(
 ): { draft: Fields; place: JoinedText["place"] } {
   const before = was ?? {};
   const { text, place } = joinWords(was, theirs, mine);
-  // Named as it is there by now, for both send it under one name. What is left of one that was
-  // sent there is another draft, and is named so there, or by the box.
-  const id = isSame(theirs.id, before.id) ? mine.id : theirs.id;
+  const id = idOf(before, theirs, mine, text);
   const joined: Fields = id === undefined ? { text } : { id, text };
   // A path names a folder on its machine only: the two are one value.
   const folder = (box: Fields) => [box.workspace, box.machineId];

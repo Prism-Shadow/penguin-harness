@@ -12,6 +12,9 @@
  * A message can wait for seconds to be accepted, and its page be closed by then; the next one often
  * says most of its words again, over it or in the emptied box. Every other word is typed once. At
  * rest each word that was not taken away must be on the account once, and each that was, nowhere.
+ * On every other day New chat's box is as a conversation's: it stays when its message has gone, and
+ * leaves nothing when it is empty. On half of those the second window is a tablet: another window
+ * on the same box would set much right that it does wrong alone.
  */
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -347,9 +350,12 @@ export async function day(
     const mount = (draftId?: string) => {
       const cached: Draft = (draftId === undefined ? app.loadDraft(slot) : entry(draftId)) ?? {};
       const id = cached.id ?? app.randomHex(16);
+      const model = seed % 2 === 0 ? { modelRef: { modelId: "m" } } : {};
+      const write = (d: Draft) =>
+        d.text || d.sending || d.modelRef ? app.saveDraft(slot, d) : app.clearDraft(slot);
       const box = new app.BoxDraft(
         draftId === undefined
-          ? { read: () => app.storedDraft(slot), write: (d: Draft) => app.saveDraft(slot, d) }
+          ? { read: () => app.storedDraft(slot), write }
           : {
               read: () => app.storedDraftSession("u", PROJECT, draftId),
               write: (d: Draft) => app.saveDraftSession("u", PROJECT, draftId, d),
@@ -365,7 +371,7 @@ export async function day(
         save: () => {
           if (one.timer !== null) cancel(one.timer);
           one.timer = null;
-          const mine = { id: one.id, text: one.text, workspace: "", modelRef: { modelId: "m" } };
+          const mine = { id: one.id, text: one.text, workspace: "", ...model };
           const marked = { ...mine, ...(one.mark === null ? {} : { sending: one.mark }) };
           const both = box.save(marked, () => true);
           one.id = both?.id ?? app.randomHex(16);
@@ -408,7 +414,8 @@ export async function day(
         one.id = app.randomHex(16);
       }
       app.takeSentFromDraft("u", PROJECT, one.draftId, sent);
-      if (view === one && one.text !== "") one.save();
+      const isKept = seed % 2 === 1 && one.draftId === undefined;
+      if (view === one && (one.text !== "" || isKept)) one.save();
       else if (view === one) go();
     };
     const go = (draftId?: string) => {
@@ -566,7 +573,7 @@ export async function day(
   if (isUsed) for (const word of leaveUsed(rows, computer, phone)) live.set(word, -1);
   const devices = [
     await open(computer, "one"),
-    await open(computer, "two"),
+    seed % 4 === 1 ? await open(new Map(), "tablet") : await open(computer, "two"),
     await open(phone, "phone"),
   ];
   let here = 0;
