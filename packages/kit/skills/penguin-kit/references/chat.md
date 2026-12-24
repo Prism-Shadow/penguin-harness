@@ -207,6 +207,27 @@ BubbleGroup
     └── BubbleContent
 ```
 
+## Mention
+
+A name in a sentence that calls somebody: a colleague, an Agent, everyone.
+
+- Exports: `Mention`, `mentionVariants`
+- Full page, every example's source inline: `/docs/components/mention.md` on the kit site
+
+### Usage
+
+```tsx
+import { Mention } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<p>
+  <Mention>@Ada</Mention> can you look at the invoice?
+</p>
+```
+
+Write the `@` with the name. A mention sits on the line of the text around it, at that text’s size, also inside a [Bubble](chat.md#bubble).
+
 ## Prompt Input
 
 A message field with attachments and a toolbar, whose send button turns into stop.

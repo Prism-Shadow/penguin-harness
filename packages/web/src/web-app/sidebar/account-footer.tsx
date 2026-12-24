@@ -53,7 +53,7 @@ import { useAuth } from "../../state/auth";
 import { useArchivedWaiting } from "../../state/sessions";
 import { archivedLabel } from "./deps";
 import { AccountAvatar } from "./account-avatar";
-import { OpenOnly, RailOnly, RowFill, RowIcon, SIDEBAR_ROW, useSidebarFolded } from "./fold-row";
+import { OpenOnly, RailOnly, useSidebarFolded } from "./fold-row";
 import { ControlIcon } from "./nav-icon";
 import { SidebarUpdate } from "./update-button";
 import { DOCS_URL, UserMenu, useAccountAlone } from "./user-menu";
@@ -80,7 +80,17 @@ function FootButton({
 }) {
   const press = onClick ? { onClick } : {};
   const button = rail ? (
-    <SidebarMenuButton size="compact" className={SIDEBAR_ROW} aria-label={label} {...press} />
+    <SidebarMenuButton
+      icon={
+        <>
+          <ControlIcon icon={icon} />
+          {mark}
+        </>
+      }
+      size="compact"
+      aria-label={label}
+      {...press}
+    />
   ) : (
     <Button
       variant="ghost"
@@ -93,12 +103,7 @@ function FootButton({
   return (
     <Tooltip>
       <TooltipTrigger render={menu ? <DropdownMenuTrigger render={button} /> : button}>
-        {rail ? (
-          <RowIcon>
-            <ControlIcon icon={icon} />
-            {mark}
-          </RowIcon>
-        ) : (
+        {!rail && (
           <>
             <ControlIcon icon={icon} />
             {mark}
@@ -227,8 +232,8 @@ export const SidebarAccountFooter = memo(function SidebarAccountFooter({
           trigger={({ open }) => (
             // The hint below says what the row does; no native title over it.
             <SidebarMenuButton
+              icon={<AccountAvatar user={user} />}
               size="compact"
-              className={SIDEBAR_ROW}
               title=""
               isActive={open}
               aria-label={say(accountName, role, note, leads)}
@@ -236,16 +241,14 @@ export const SidebarAccountFooter = memo(function SidebarAccountFooter({
           )}
           {...(hint === "" ? {} : { tooltip: hint })}
         >
-          <RowFill icon={<AccountAvatar user={user} />}>
-            {/* One line: a role that does not fit beside the whole name wraps under it, unseen. */}
-            <span className="flex h-lh min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 overflow-clip text-start">
-              <span className="max-w-full min-w-0 truncate font-medium">{accountName}</span>
-              <span className="shrink-0 text-xs text-muted-foreground">{role}</span>
-            </span>
-            {marksFor(badges, "account").map(({ id, Mark }) => (
-              <Mark key={id} />
-            ))}
-          </RowFill>
+          {/* One line: a role that does not fit beside the whole name wraps under it, unseen. */}
+          <span className="flex h-lh min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 overflow-clip text-start">
+            <span className="max-w-full min-w-0 truncate font-medium">{accountName}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">{role}</span>
+          </span>
+          {marksFor(badges, "account").map(({ id, Mark }) => (
+            <Mark key={id} />
+          ))}
         </UserMenu>
         <OpenOnly>{footButtons(false, waiting)}</OpenOnly>
       </div>

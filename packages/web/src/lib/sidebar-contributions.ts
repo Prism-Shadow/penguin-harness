@@ -35,7 +35,7 @@ export interface SidebarSection {
   Full: ComponentType<{ onNavigate?: () => void; modes?: ReactNode }>;
   /**
    * The `body` section's own rows stay on screen folded, as their icons, where they stand open: they
-   * are `SIDEBAR_ROW`s, and everything else in the section is an `OpenOnly`, whose place is kept
+   * have an `icon`, and everything else in the section is an `OpenOnly`, whose place is kept
    * empty (web-app/sidebar/fold-row.tsx). Without it the whole section goes as the sidebar folds.
    */
   foldsInPlace?: boolean;

@@ -34,7 +34,7 @@
 }
 /* The length of a row in the open sidebar, for what it holds once the card's edge has passed over
    its end: `--sidebar-width` itself stops at the row (styles.css). None while the edge is dragged, so they are not restyled. */
-@property --row-open {
+@property --sidebar-row-width {
   syntax: "<length>";
   inherits: true;
   initial-value: 0px;
@@ -713,10 +713,10 @@ body {
     width: var(--sidebar-width);
   }
   .ui-shell [data-slot="sidebar-container"] [data-slot="sidebar-inner"] {
-    --row-open: calc(var(--sidebar-width) - var(--spacing) * 4);
+    --sidebar-row-width: calc(var(--sidebar-width) - var(--spacing) * 4);
   }
   [data-resizing] > .ui-shell [data-slot="sidebar-container"] [data-slot="sidebar-inner"] {
-    --row-open: 0px;
+    --sidebar-row-width: 0px;
   }
   /* Lists whose rows stay: laid out once at the open width, each row as long as the edge leaves it,
      so its fill and its focus ring are the rail's when folded. */
@@ -726,15 +726,15 @@ body {
   /* Conversations have no such rows, and there can be thousands of elements: the length stops here,
      or the start and the end of a drag of the edge would restyle them all. */
   .ui-shell [data-slot="sidebar-container"] [data-list] {
-    --row-open: 0px;
+    --sidebar-row-width: 0px;
   }
-  .ui-shell [data-fold-rows] .sidebar-row {
+  .ui-shell [data-fold-rows] [data-icon-cell] {
     width: 100%;
     transition-property: color, background-color;
     transition-duration: var(--duration-spring-effects-fast);
     transition-timing-function: var(--ease-spring-effects-fast);
   }
-  .ui-shell[data-sidebar="collapsed"] [data-fold-rows] .sidebar-row {
+  .ui-shell[data-sidebar="collapsed"] [data-fold-rows] [data-icon-cell] {
     width: calc(var(--sidebar-width-icon) - var(--spacing) * 4);
   }
   .ui-shell [data-slot="sidebar-container"] [data-fold-rows] [data-only="open"] {
@@ -815,45 +815,12 @@ body {
     --shell-strip: 0px;
   }
 }
-/* A row both states show (sidebar/fold-row.tsx): its icon in a square cell at its start, the rest
-   laid out at the open width, all of it cut at the row's end. The lists' rows put their icons and
-   labels on the same two lines. */
-.sidebar-row {
-  overflow: clip;
-  /* A mark on a folded row's icon (a desk that runs) hangs over its corner. */
-  overflow-clip-margin: calc(var(--spacing) * 0.5);
-  padding: 0;
-  /* A right-click on a Mac selects the word under it. */
-  user-select: none;
-}
-.sidebar-row-fill {
-  display: flex;
-  flex: 1 0 100%;
-  align-items: center;
-  min-width: 0;
-  height: 100%;
-  padding-inline-end: calc(var(--spacing) * 2);
-}
-.sidebar-row-icon {
-  position: relative;
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: calc(var(--spacing) * 6.5);
-  height: 100%;
-}
-.sidebar-row-fill > .sidebar-row-icon {
-  margin-inline-end: var(--spacing);
-}
-.ui-shell [data-slot="sidebar-container"] .sidebar-row-fill {
-  flex-basis: max(100%, var(--row-open));
-}
 /* The account's row ends where the three buttons after it begin, and the edge passes over both. */
 .sidebar-foot {
   --foot-buttons: calc(var(--spacing) * 24);
   position: relative;
 }
-.sidebar-foot > .sidebar-row {
+.sidebar-foot > [data-icon-cell] {
   width: calc(100% - var(--foot-buttons));
 }
 .sidebar-foot > [data-only="open"] {
@@ -866,11 +833,9 @@ body {
 }
 .ui-shell [data-slot="sidebar-container"] .sidebar-foot {
   --foot-row: calc(var(--sidebar-width) - var(--spacing) * 4 - var(--foot-buttons));
-  > .sidebar-row {
+  > [data-icon-cell] {
+    --sidebar-row-width: var(--foot-row);
     width: min(100%, var(--foot-row));
-  }
-  .sidebar-row-fill {
-    flex-basis: var(--foot-row);
   }
   > [data-only="open"] {
     inset-inline: calc(var(--foot-row) + var(--spacing)) auto;
@@ -879,17 +844,10 @@ body {
 }
 /* What stands at such a row's end beside it, an action or a count, in a wrapper of its own that
    goes when the sidebar folds: on the row's line, with the row's text kept clear of it. */
-.sidebar-row ~ [data-only="open"] > :is([data-sidebar="menu-action"], [data-sidebar="menu-badge"]) {
+[data-icon-cell]
+  ~ [data-only="open"]
+  > :is([data-sidebar="menu-action"], [data-sidebar="menu-badge"]) {
   inset-block-start: calc(var(--spacing) * 0.75);
-}
-[data-has-action] > .sidebar-row > .sidebar-row-fill {
-  padding-inline-end: calc(var(--spacing) * 7);
-}
-[data-has-badge] > .sidebar-row > .sidebar-row-fill {
-  padding-inline-end: max(
-    var(--spacing) * 7,
-    var(--sidebar-menu-badge-width, 0px) + var(--spacing) * 2
-  );
 }
 /* A search field as such a row: the field fades as the edge comes over it, and its magnifier, in
    the icon column, is a row's icon that stays. */
@@ -906,17 +864,7 @@ body {
 .sidebar-search [data-slot="input-group-control"] {
   padding-inline-start: calc(var(--spacing) * 7.5 - 1px);
 }
-.sidebar-search > .sidebar-row-icon {
-  position: absolute;
-  inset-block-start: 0;
-  inset-inline-start: 0;
-  color: var(--muted-foreground);
-  pointer-events: none;
-}
-.sidebar-search > button:hover ~ .sidebar-row-icon {
-  color: inherit;
-}
-[data-sidebar-layout="expanded"] .pk-sidebar-menu-button-size-compact:not(.sidebar-row) {
+[data-sidebar-layout="expanded"] .pk-sidebar-menu-button-size-compact:not([data-icon-cell]) {
   gap: calc(var(--spacing) * 4.25 - 0.5rem);
   padding-inline-start: calc(var(--spacing) * 3.25 - 0.5rem);
 }
@@ -930,13 +878,6 @@ body {
   }
 }
 @media (width < 48rem) {
-  /* In the sheet the icon stands where the lists' own do. */
-  .sidebar-row-icon {
-    width: calc(var(--spacing) * 4 + 1rem);
-  }
-  .sidebar-row-fill > .sidebar-row-icon {
-    margin-inline-end: 0;
-  }
   .sidebar-search [data-slot="input-group-control"] {
     padding-inline-start: calc(var(--spacing) * 4 + 1rem - 1px);
   }

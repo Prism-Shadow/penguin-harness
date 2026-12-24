@@ -57,8 +57,6 @@ import {
   LineIcon,
   ListIconButton,
   OpenOnly,
-  RowFill,
-  SIDEBAR_ROW,
   MENU_KEY,
   ROW_MENU_MARK,
   PAGE_DRAG_TYPE,
@@ -401,9 +399,38 @@ function AppMenuRow({
   };
   const button = (
     <SidebarMenuButton
+      icon={
+        <span
+          aria-hidden
+          className="relative flex h-4 shrink-0 items-center justify-center"
+          style={ICON_BOX}
+        >
+          <span
+            className={cn(
+              "flex size-full items-center justify-center transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
+              (building || failed) && "opacity-50",
+              failed && ROOM_FOR_WARNING,
+            )}
+          >
+            <TileIcon shortcut={shortcut} size={TILE_PX} />
+          </span>
+          {/* The build's marks fade in and out over the tile. */}
+          <FadeMark show={building} className="absolute flex">
+            <Spinner className="size-3" />
+          </FadeMark>
+          <FadeMark show={failed} className="absolute -end-1 -top-1 flex">
+            {/* The waiting mark's colour (web's WorkMark): the tone alone is too pale on a light ground. */}
+            <LineIcon
+              icon={TriangleAlertIcon}
+              box={10}
+              className="text-[color-mix(in_oklab,var(--warning)_50%,var(--foreground))]"
+            />
+          </FadeMark>
+        </span>
+      }
       size="compact"
       isActive={active}
-      className={cn(SIDEBAR_ROW, ROW_MENU_MARK)}
+      className={ROW_MENU_MARK}
       tooltip={name}
       data-app-row={row.key}
       aria-current={active ? "page" : undefined}
@@ -415,47 +442,15 @@ function AppMenuRow({
       }}
       onClick={onOpen}
     >
-      <RowFill
-        icon={
-          <span
-            aria-hidden
-            className="relative flex h-4 shrink-0 items-center justify-center"
-            style={ICON_BOX}
-          >
-            <span
-              className={cn(
-                "flex size-full items-center justify-center transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",
-                (building || failed) && "opacity-50",
-                failed && ROOM_FOR_WARNING,
-              )}
-            >
-              <TileIcon shortcut={shortcut} size={TILE_PX} />
-            </span>
-            {/* The build's marks fade in and out over the tile. */}
-            <FadeMark show={building} className="absolute flex">
-              <Spinner className="size-3" />
-            </FadeMark>
-            <FadeMark show={failed} className="absolute -end-1 -top-1 flex">
-              {/* The waiting mark's colour (web's WorkMark): the tone alone is too pale on a light ground. */}
-              <LineIcon
-                icon={TriangleAlertIcon}
-                box={10}
-                className="text-[color-mix(in_oklab,var(--warning)_50%,var(--foreground))]"
-              />
-            </FadeMark>
-          </span>
-        }
+      {/* Room for the ×, the speaker and "more" (a row's own fits one action). */}
+      <span
+        className={cn(
+          "min-w-0 flex-1 truncate",
+          audio !== null ? "mr-12 pointer-coarse:mr-23" : "mr-6 pointer-coarse:mr-13",
+        )}
       >
-        {/* Room for the ×, the speaker and "more" (a row's own fits one action). */}
-        <span
-          className={cn(
-            "min-w-0 flex-1 truncate",
-            audio !== null ? "mr-12 pointer-coarse:mr-23" : "mr-6 pointer-coarse:mr-13",
-          )}
-        >
-          {row.title}
-        </span>
-      </RowFill>
+        {row.title}
+      </span>
     </SidebarMenuButton>
   );
   return (
