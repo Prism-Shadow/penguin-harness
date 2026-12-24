@@ -6402,7 +6402,7 @@ export const zh = {
     memoryOpenList: "打开记忆列表",
     memoryBack: "返回列表",
     memoryBackToTopic: "返回这条记忆",
-    memoryEmptyAll: "还没有任何记忆——在对话里说「记住……」即可让 agent 保存",
+    memoryEmptyAll: "还没有任何记忆——在对话里说「记住……」即可让 Agent 保存",
     /** Visible label on the Memory panel's header link (not a tooltip-only glyph): says what the click does and where it lands. */
     openAgentMemory: "在 Agent 设置中管理",
     memoryShowMore: (n: number) => `显示其余 ${n} 条`,

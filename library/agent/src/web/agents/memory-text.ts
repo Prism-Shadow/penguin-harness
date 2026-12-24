@@ -24,9 +24,11 @@ export function memorySentence(file: Pick<MemoryFileInfo, "title" | "description
 /** The names of the two labels: as the prompt asks for them, and as an Agent that writes Chinese puts them. */
 const WHY = "why|原因|为什么";
 const APPLY = "how to apply|如何应用|怎么用|如何使用";
+/** What may stand before a label at the start of its line: a list's bullet or number, a quote's mark. */
+const MARK = "^[ \\t]*(?:(?:[-*+]|\\d+[.)])[ \\t]+|>[ \\t]?)*";
 /** A label at the start of a line, or in bold anywhere: a word in a sentence is no label. */
 const LABEL = new RegExp(
-  `(?:^[ \\t]*(${WHY}|${APPLY})[ \\t]*[:：]|\\*\\*(${WHY}|${APPLY})[ \\t]*(?:[:：]\\*\\*|\\*\\*[ \\t]*[:：]))[ \\t]*`,
+  `(?:${MARK}(${WHY}|${APPLY})[ \\t]*[:：]|(?:${MARK})?\\*\\*(${WHY}|${APPLY})[ \\t]*(?:[:：]\\*\\*|\\*\\*[ \\t]*[:：]))[ \\t]*`,
   "gimu",
 );
 /** The second label on the line of the first, unmarked: "Why: … How to apply: …". */
@@ -52,13 +54,15 @@ export function memoryParts(content: string, sentence: string): MemoryPart[] {
   };
 
   // A fenced block holds whatever it holds: a memory with one is read as it was written.
-  const labels = body.includes("```") ? [] : [...body.matchAll(LABEL)];
+  const labels = /```|~~~/.test(body) ? [] : [...body.matchAll(LABEL)];
   const lead = labels.length === 0 ? body : body.slice(0, labels[0]!.index);
   const [first = "", ...rest] = lead.trim().split(/\n\s*\n/);
   add(plain(first) === plain(sentence) ? rest.join("\n\n") : lead);
 
   labels.forEach((match, i) => {
-    const text = body.slice(match.index + match[0].length, labels[i + 1]?.index);
+    const after = body.slice(match.index + match[0].length, labels[i + 1]?.index);
+    // The label left the quote, and so do the lines that went on in it.
+    const text = /^[ \t]*>/.test(match[0]) ? after.replace(/^[ \t]*>[ \t]?/gm, "") : after;
     const label = new RegExp(`^(?:${APPLY})$`, "iu").test(match[1] ?? match[2]!) ? "apply" : "why";
     const inline = label === "why" ? APPLY_INLINE.exec(text) : null;
     if (inline === null) return add(text, label);

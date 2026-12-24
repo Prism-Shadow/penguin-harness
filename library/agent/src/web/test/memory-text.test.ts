@@ -43,6 +43,22 @@ describe("a memory's text", () => {
     }
   });
 
+  it("takes a list's or a quote's mark along with its label", () => {
+    const apart = [
+      { text: "Fact." },
+      { label: "why", text: "It was late." },
+      { label: "apply", text: "Ask again.\nTwice." },
+    ];
+    for (const body of [
+      "Fact.\n\n- **Why:** It was late.\n- **How to apply:** Ask again.\nTwice.",
+      "Fact.\n\n* Why: It was late.\n* How to apply: Ask again.\nTwice.",
+      "Fact.\n\n1. **Why:** It was late.\n2. **How to apply:** Ask again.\nTwice.",
+      "Fact.\n\n> **Why:** It was late.\n>\n> **How to apply:** Ask again.\n> Twice.",
+    ]) {
+      expect(memoryParts(FRONT + body, "x")).toEqual(apart);
+    }
+  });
+
   it("keeps the order, and loses nothing", () => {
     expect(memoryParts("Fact.\n\n**How to apply:** Do.\n**Why:** Because.", "x")).toEqual([
       { text: "Fact." },
@@ -56,6 +72,8 @@ describe("a memory's text", () => {
     expect(memoryParts(plain, "x")).toEqual([{ text: plain }]);
     const code = "```yaml\nwhy: 1\n```";
     expect(memoryParts(code, "x")).toEqual([{ text: code }]);
+    const tildes = "~~~sh\nwhy: 1\n~~~";
+    expect(memoryParts(tildes, "x")).toEqual([{ text: tildes }]);
   });
 
   it("goes by its sentence, and by its name only without one", () => {

@@ -14,12 +14,13 @@
  */
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import type { MemoryFolderFile } from "@prismshadow/penguin-library-agent/types";
+import type { MemoryFileInfo, MemoryFolderFile } from "@prismshadow/penguin-library-agent/types";
 import { ArrowLeftIcon, PencilLineIcon, SquareArrowOutUpRightIcon, Trash2Icon } from "lucide-react";
 import {
   Button,
   DockSubBar,
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   InsetGroup,
@@ -135,6 +136,8 @@ export function ChatMemoryView({
     failure?: ReactNode;
     /** The files a topic keeps; empty for a kept file's own detail. */
     files: MemoryFolderFile[];
+    /** The file as its read answered: its sentence and date, before the list is there. */
+    file?: MemoryFileInfo;
   } | null>(null);
   useEffect(() => {
     if (!active || mode.kind !== "detail") return;
@@ -148,7 +151,13 @@ export function ChatMemoryView({
       .getMemoryFile(session.projectId, session.agentId, scopeKey, target.file, machineId)
       .then((res) => {
         if (!cancelled) {
-          setDetail({ key, content: res.content, files: res.file.files, failed: false });
+          setDetail({
+            key,
+            content: res.content,
+            files: res.file.files,
+            file: res.file,
+            failed: false,
+          });
         }
       })
       .catch((err: unknown) => {
@@ -285,8 +294,8 @@ export function ChatMemoryView({
             <MemoryDetail
               memory={{
                 name: target.file,
-                title: row?.title ?? target.file,
-                description: row?.memory?.description ?? "",
+                title: detail.file?.title ?? target.file,
+                description: detail.file?.description ?? "",
                 files: detail.files,
               }}
               content={detail.content ?? ""}
@@ -294,7 +303,7 @@ export function ChatMemoryView({
                 target.scope === "user" || group === undefined
                   ? scopeTitle(target.scope, target.scopeKey)
                   : S.chat.memoryScopeWorkspace(groupTitle(group)),
-                row ? memoryDate(row, locale) : null,
+                detail.file ? memoryDate(detail.file, locale) : null,
               ]}
               onOpenFile={(file) =>
                 setMode({ kind: "detail", target: { ...target, file: file.path } })
@@ -328,6 +337,12 @@ export function ChatMemoryView({
   };
 
   // ---- list level ----
+  const manage = onOpenSettings && (
+    <Button variant="ghost" size="sm" onClick={onOpenSettings}>
+      <SquareArrowOutUpRightIcon />
+      {S.chat.openAgentMemory}
+    </Button>
+  );
   return (
     <div className="h-full min-h-0 overflow-y-auto px-(--dock-gutter) py-4">
       <div ref={listRef} className="flex flex-col gap-6">
@@ -340,6 +355,7 @@ export function ChatMemoryView({
             <EmptyHeader>
               <EmptyDescription>{S.chat.memoryEmptyAll}</EmptyDescription>
             </EmptyHeader>
+            {manage && <EmptyContent>{manage}</EmptyContent>}
           </Empty>
         ) : (
           groups.map((group) => (
@@ -366,12 +382,7 @@ export function ChatMemoryView({
             </Fragment>
           ))
         )}
-        {onOpenSettings && listPhase !== "waiting" && (
-          <Button variant="ghost" size="sm" onClick={onOpenSettings} className="self-start">
-            <SquareArrowOutUpRightIcon />
-            {S.chat.openAgentMemory}
-          </Button>
-        )}
+        {listPhase !== "waiting" && listPhase !== "empty" && <div>{manage}</div>}
       </div>
       {actions.dialogs}
     </div>

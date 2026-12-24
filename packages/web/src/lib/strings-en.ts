@@ -6086,7 +6086,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     memoryOpenList: "Open memory list",
     memoryBack: "Back to the list",
     memoryBackToTopic: "Back to the memory",
-    memoryEmptyAll: "No memory yet — say “remember …” in a chat to have the agent save one",
+    memoryEmptyAll: "No memory yet — say “remember …” in a chat to have the Agent save one",
     /** Visible label on the Memory panel's header link (not a tooltip-only glyph): says what the click does and where it lands. */
     openAgentMemory: "Manage in agent settings",
     memoryShowMore: (n: number) => `Show ${n} more`,
