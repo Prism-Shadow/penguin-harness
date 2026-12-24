@@ -166,7 +166,7 @@ export function registerConfigModelCommand(model: Command, t: ConfigMessages): v
       }
       // The route's second rule, enforced here for the same reason: only the groups that take
       // hand-added models (custom, vLLM, OpenRouter, TokenDance, SiliconFlow, Atlas Cloud,
-      // Runcrate and user-defined groups) do, and every other built-in group carries its
+      // Runcrate, Hopscotch and user-defined groups) do, and every other built-in group carries its
       // catalog presets. A preset may be added back; an entry already stored is left alone.
       if (!existed && unaddableModel(provider, modelId)) {
         refuse(t, t.modelNotAddable(formatModelRef(ref), pInfo?.label ?? provider));

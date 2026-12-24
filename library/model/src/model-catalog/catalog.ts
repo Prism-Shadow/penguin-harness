@@ -40,7 +40,8 @@
  * 2026-11-19; and MiniMax M4 (MiniMax, OpenRouter and TokenDance), GLM-5.4 (Z.AI and
  * OpenRouter), Qwen 4 35B A3B (OpenRouter) and Gemini Nano Banana 3 (Google and OpenRouter), per
  * the registry MMSP 0.5.13 is to ship: 2026-12-09; and GPT-6.3 Astra (OpenAI and OpenRouter),
- * per MMSP 0.6.0's registry: 2026-12-11).
+ * per MMSP 0.6.0's registry: 2026-12-11; and the Hopscotch group, from its catalog API:
+ * 2026-12-18).
  * Docs: packages/docs/content/models.{zh,en}.md (site path /docs/models) documents the
  * provider groups and credential resolution described here.
  *
@@ -67,8 +68,8 @@
  * inclusionai/ling-3.0-flash:free listing (delisted from OpenRouter, removed 2026-08-18),
  * embedding models and Bedrock. Direct-vendor ids are
  * auto-routed by MMSP and leave client_type unset; gateway groups (OpenRouter,
- * Fireworks AI, SiliconFlow, JellyToken, Atlas Cloud, Runcrate, TokenDance, OpenCode Go, Qwen
- * Pay-As-You-Go and Qwen Token Plan) can't be auto-routed, so every gateway row **always
+ * Fireworks AI, SiliconFlow, JellyToken, Atlas Cloud, Runcrate, Hopscotch, TokenDance, OpenCode
+ * Go, Qwen Pay-As-You-Go and Qwen Token Plan) can't be auto-routed, so every gateway row **always
  * pins an explicit client_type** and names its preset base URL. ModelScope's rows pin one
  * protocol too (see below).
  * These are reference values, never runtime fallbacks: a new Project's file receives them
@@ -76,11 +77,11 @@
  * (presetProviderTable), a row's own only where it differs from its group's
  * (catalogModelEntry) — as do "Add new models" and "Restore defaults"; from then on the file
  * alone says where a request goes (effectiveConnection reads no catalog).
- * Six groups pin at GROUP level as well (ModelProviderInfo.clientType, read
+ * Seven groups pin at GROUP level as well (ModelProviderInfo.clientType, read
  * through providerClientType), so that a model the user adds there speaks the same protocol
  * as the presets: vLLM, whose added models inherit the local server's address its table is
- * seeded with, and OpenRouter, TokenDance, SiliconFlow, Atlas Cloud and Runcrate, whose inherit
- * the gateway's — see each group's own block comment.
+ * seeded with, and OpenRouter, TokenDance, SiliconFlow, Atlas Cloud, Runcrate and Hopscotch,
+ * whose inherit the gateway's (see each group's own block comment).
  * That pin is load-bearing, not decoration: MMSP's AutoLLMClient routes an unpinned id by
  * the family its spelling begins with and never looks at base_url (MMSP's routedClientType), so
  * an unpinned gateway id would be placed by its own spelling — `deepseek-ai/DeepSeek-V4` would
@@ -216,12 +217,12 @@ export interface ModelProviderInfo {
   balance?: ModelProviderBalance;
   /**
    * The group takes models the user adds by hand: `custom` and vLLM, whose rows point at an
-   * endpoint the catalog cannot know, and the five gateways whose catalogs list a fraction of
-   * what they serve — OpenRouter, TokenDance, SiliconFlow, Atlas Cloud and Runcrate — where an
-   * added model follows the group's connection (its endpoint, key and protocol) exactly as the
-   * presets do. Every other built-in group carries its catalog presets and the rows it already
-   * stores, and nothing else. Read it through isAddableGroup, which also answers for
-   * user-defined groups.
+   * endpoint the catalog cannot know, and the six gateways whose catalogs list a fraction of
+   * what they serve (OpenRouter, TokenDance, SiliconFlow, Atlas Cloud, Runcrate and Hopscotch),
+   * where an added model follows the group's connection (its endpoint, key and protocol)
+   * exactly as the presets do. Every other built-in group carries its catalog presets and the
+   * rows it already stores, and nothing else. Read it through isAddableGroup, which also
+   * answers for user-defined groups.
    */
   addable?: boolean;
   /**
@@ -229,8 +230,8 @@ export interface ModelProviderInfo {
    *
    * Set it where the group itself decides the answer for a row the catalog does not list:
    * every group that takes hand-added models and speaks one protocol (vLLM, OpenRouter,
-   * TokenDance, SiliconFlow, Atlas Cloud, Runcrate). The other gateways hold catalog rows only,
-   * each carrying its own pin, and `custom` / user-defined groups deliberately declare
+   * TokenDance, SiliconFlow, Atlas Cloud, Runcrate, Hopscotch). The other gateways hold catalog
+   * rows only, each carrying its own pin, and `custom` / user-defined groups deliberately declare
    * nothing — their whole point is that the protocol is detected from the endpoint or picked
    * by hand, and a pin here would take that choice away.
    *
@@ -375,6 +376,7 @@ const DEEPSEEK_BASE_URL = "https://api.deepseek.com";
 const MODELSCOPE_BASE_URL = "https://api-inference.modelscope.cn/v1";
 const ATLASCLOUD_BASE_URL = "https://api.atlascloud.ai/v1";
 const RUNCRATE_BASE_URL = "https://api.runcrate.ai/v1";
+const HOPSCOTCH_BASE_URL = "https://api.hopscotchlabs.ai/v1";
 export const PENGUIN_GO_BASE_URL = "https://go.penguin.ooo/api/v1";
 
 /** OpenCode Go's OpenAI-protocol base: the clients append /chat/completions or /responses. */
@@ -445,8 +447,8 @@ const DEEPSEEK_CONNECT_TOOLS = {
  * moves when the curation changes: a Project that has ever reordered its groups has every
  * key stored already, so it keeps the arrangement its user built.
  *
- * The nine gateway groups — OpenRouter, Fireworks AI, SiliconFlow, Atlas Cloud, Runcrate,
- * TokenDance, OpenCode Go, Qwen Pay-As-You-Go and Qwen Token Plan — reach their models
+ * The ten gateway groups (OpenRouter, Fireworks AI, SiliconFlow, Atlas Cloud, Runcrate,
+ * Hopscotch, TokenDance, OpenCode Go, Qwen Pay-As-You-Go and Qwen Token Plan) reach their models
  * through MMSP's generic protocol clients (`openai-responses` for OpenRouter, `openai-chat`
  * for the rest, and all three generic clients within OpenCode Go). Those clients read the
  * vendor variables (**OPENAI_API_KEY / OPENAI_BASE_URL**, and ANTHROPIC_* for OpenCode Go's `ant-messages`
@@ -623,6 +625,20 @@ export const MODEL_PROVIDERS: ModelProviderInfo[] = [
     // As Atlas Cloud: Chat Completions throughout, and the catalog lists a fraction of the
     // open-weight models the gateway serves, so the group takes models added by hand, which
     // follow the group.
+    clientType: "openai-chat",
+    addable: true,
+  },
+  {
+    id: "hopscotch",
+    label: "Hopscotch",
+    envKey: "OPENAI_API_KEY",
+    envBaseUrlKey: "OPENAI_BASE_URL",
+    apiKeyUrl: "https://platform.hopscotchlabs.ai/keys",
+    modelsUrl: "https://hopscotchlabs.ai/models",
+    gatewayBaseUrl: HOPSCOTCH_BASE_URL,
+    // As Runcrate: Chat Completions throughout, and the catalog lists a fraction of the
+    // 500+ models the router serves (ids pinned as provider/model), so the group takes models
+    // added by hand, which follow the group.
     clientType: "openai-chat",
     addable: true,
   },
@@ -2363,6 +2379,36 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     supportsVision: false,
     clientType: "openai-chat",
     baseUrl: RUNCRATE_BASE_URL,
+  },
+  // -- Hopscotch (gateway: OpenAI-compatible protocol, preset base URL). Read 2026-12-18 from
+  // the catalog API (GET https://api.hopscotchlabs.ai/v1/models, which needs a key): the ids
+  // exactly as listed (pinned provider/model), context windows, input modalities and prices.
+  // The API's rates are thousandths of a USD per million tokens (`input_rate_thousandths`,
+  // `output_rate_thousandths`, `cache_read_rate_thousandths`); the rows divide them by 1000.
+  // Where the API says a cache price is "not priced separately", that bucket carries the
+  // input price, as with the Atlas Cloud and Runcrate rows. The presets are GLM-5.3, which the
+  // other gateway groups preset, and its Flash sibling. Rows run in dictionary order by
+  // upstream id, case ignored.
+  {
+    modelId: "z-ai/glm-5.3",
+    displayName: "GLM-5.3",
+    provider: "hopscotch",
+    contextWindow: 1000000,
+    pricing: usd(1.4, 1.4, 4.4),
+    supportsVision: false,
+    clientType: "openai-chat",
+    baseUrl: HOPSCOTCH_BASE_URL,
+  },
+  {
+    // Text only here: the listing names image input, but the API marks vision as unknown.
+    modelId: "z-ai/glm-5.3-flash",
+    displayName: "GLM 5.3 Flash",
+    provider: "hopscotch",
+    contextWindow: 262144,
+    pricing: usd(0.03, 0.15, 0.5),
+    supportsVision: false,
+    clientType: "openai-chat",
+    baseUrl: HOPSCOTCH_BASE_URL,
   },
   // -- TokenDance (gateway: OpenAI-compatible protocol, preset base URL). Re-read in full on
   // 2026-10-10 from two public APIs that need no credential: the gateway's catalog (GET
@@ -4778,10 +4824,10 @@ export function providerInfo(providerId: string): ModelProviderInfo | undefined 
  * The protocol a group pins on every one of its entries (ModelProviderInfo.clientType), or
  * undefined when the group pins none — an unknown id (a user-defined group) included.
  *
- * Six groups pin: vLLM, whose models are served by the user's own vLLM adapter,
+ * Seven groups pin: vLLM, whose models are served by the user's own vLLM adapter,
  * OpenRouter, whose chat models speak the Responses API at its preset base
- * URL, and TokenDance, SiliconFlow, Atlas Cloud and Runcrate, whose models all speak Chat
- * Completions (TokenDance's presets pin their own client where the gateway serves one that
+ * URL, and TokenDance, SiliconFlow, Atlas Cloud, Runcrate and Hopscotch, whose models all speak
+ * Chat Completions (TokenDance's presets pin their own client where the gateway serves one that
  * carries the thinking level).
  *
  * A reference value, read when a file is written from the catalog (catalogGroupConnection:
@@ -4859,11 +4905,11 @@ export function vendorClientType(providerId: string): string | undefined {
 
 /**
  * Whether models may be added to this group by hand: `custom`, vLLM, OpenRouter, TokenDance,
- * SiliconFlow, Atlas Cloud, Runcrate (ModelProviderInfo.addable) and every user-defined group,
- * i.e. an id this catalog does not know. Every other built-in group — the first-party vendors
- * and the other gateways — carries its catalog presets and the rows it already stores: the
- * models page offers no add-model entry point there, and the models PUT and the CLI's
- * `config model add` refuse a new row that is not a preset (unaddableModel).
+ * SiliconFlow, Atlas Cloud, Runcrate, Hopscotch (ModelProviderInfo.addable) and every
+ * user-defined group, i.e. an id this catalog does not know. Every other built-in group (the
+ * first-party vendors and the other gateways) carries its catalog presets and the rows it
+ * already stores: the models page offers no add-model entry point there, and the models PUT
+ * and the CLI's `config model add` refuse a new row that is not a preset (unaddableModel).
  */
 export function isAddableGroup(providerId: string): boolean {
   const info = providerInfo(providerId);

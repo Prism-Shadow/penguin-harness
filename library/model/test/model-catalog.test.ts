@@ -1195,6 +1195,7 @@ describe("MMSP's clients as the catalog reads them", () => {
       "siliconflow",
       "atlascloud",
       "runcrate",
+      "hopscotch",
       "my-own-group",
     ]) {
       expect(unaddableModel(id, "someone/new-model"), id).toBe(false);
