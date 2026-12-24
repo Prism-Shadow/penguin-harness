@@ -78,10 +78,9 @@ test("new-chat click parks typed text as a sendable draft conversation", async (
 
   // Park another one and delete it from the row (confirm dialog).
   await page.getByRole("button", { name: "新建对话" }).first().click();
-  await page
-    .getByPlaceholder(/输入消息/)
-    .filter({ visible: true })
-    .fill("second parked draft");
+  await expect(page).toHaveURL(/\/chat\/new/);
+  await expect(visibleComposer).toHaveCount(1); // the conversation has faded out
+  await ta.fill("second parked draft");
   await page.getByRole("button", { name: "新建对话" }).first().click();
   const row2 = page.getByText("second parked draft").first();
   await expect(row2).toBeVisible();
