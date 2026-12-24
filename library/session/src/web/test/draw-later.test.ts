@@ -117,6 +117,51 @@ describe("drawQueue", () => {
       expect(drawn.length).toBeLessThan(400);
     });
 
+    it("hands out the rows evenly to a view that goes to its end, and not one more for its speed", () => {
+      const queue = drawQueue(8);
+      let end = 0;
+      let stands = () => 0;
+      queue.rest(600, () => end - stands());
+      const { scroller } = rows(queue, 400);
+      stands = () => scroller.scrollTop;
+      frames(1);
+      const perFrame: number[] = [];
+      // The spring starts slowly, gets fast and slows down: 28px is a row.
+      for (const grown of [20, 60, 120, 200, 280, 280, 200, 120, 60, 20]) {
+        const before = drawn.length;
+        end += grown;
+        frames(1);
+        const last = Math.floor((end + innerHeight) / 28);
+        expect(missing(Math.ceil(end / 28), last)).toEqual([]);
+        // The transcript scrolls to its end, which the queue hears of as it does of any scroll.
+        scroller.scrollTop = end;
+        scroller.dispatchEvent(new Event("scroll"));
+        perFrame.push(drawn.length - before);
+      }
+      expect(perFrame).toEqual([8, 8, 8, 8, 8, 8, 8, 8, 8, 8]);
+    });
+
+    it("reads the speed again once the reader scrolls back from the end", () => {
+      const queue = drawQueue(1);
+      let end = 0;
+      let stands = () => 0;
+      queue.rest(10_000, () => Math.max(0, end - stands()));
+      const { scroller, scrollTo } = rows(queue, 4000);
+      stands = () => scroller.scrollTop;
+      frames(1);
+      end = 28_000;
+      frames(1);
+      scrollTo(28_000);
+      frames(1);
+      end = 0;
+      scrollTo(27_000);
+      frames(1);
+      scrollTo(29_000);
+      frames(1);
+      // The next picture shows the view another 2000px on.
+      expect(missing(Math.ceil(31_000 / 28), Math.floor((31_000 + innerHeight) / 28))).toEqual([]);
+    });
+
     it("draws what comes into view as the rows move without a scroll, as long as they move", () => {
       const queue = drawQueue(1);
       // A conversation shorter than its window: what opens takes the free space above it first.
