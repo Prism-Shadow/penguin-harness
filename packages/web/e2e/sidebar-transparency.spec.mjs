@@ -186,6 +186,9 @@ test("a theme with its own sidebar colour has both sides", async ({ page }) => {
   await expect.poll(() => tint(page)).toBeCloseTo(0.45, 2);
   await knob.press("ArrowRight");
   await expect(knob).toHaveAttribute("aria-valuetext", "51%");
+  await hold(page, 0.9);
+  await page.mouse.up();
+  await expect(knob).not.toHaveAttribute("aria-valuetext", "51%");
   await hold(page, 0.51);
   await page.mouse.up();
   await expect(knob).toHaveAttribute("aria-valuetext", "Default");
@@ -200,8 +203,13 @@ test("another theme reads the same value its own way and rewrites nothing", asyn
   await open(page, { themeMode: "light", own: MOSS });
   const knob = page.getByRole("slider", { name: "Sidebar transparency" });
   const themes = page.getByRole("radiogroup", { name: "Theme", exact: true });
+  // A click while the last theme still fades in is not taken.
   const wear = (name) =>
-    themes.getByRole("radio", { name: new RegExp(`^${name}`) }).click({ force: true });
+    expect(async () => {
+      const tile = themes.getByRole("radio", { name: new RegExp(`^${name}`) });
+      await tile.click({ force: true });
+      await expect(tile).toBeChecked({ timeout: 1000 });
+    }).toPass();
   await knob.press("Home");
   await expect.poll(() => kept(page)).toBe("0");
 
