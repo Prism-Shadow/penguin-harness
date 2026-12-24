@@ -202,7 +202,8 @@ for (const [where, size] of [
       rest[name] = (await during(page, async () => {})).at(-1);
     };
     const agents = page.locator('[data-slot=sidebar] a[href="/agents"]').first();
-    await agents.click();
+    // The panel beside it, the sidebar is hidden where there is no room for both.
+    await goTo(page, "/agents");
     await read("agents");
     await row(page, plain).click();
     await read("plain");
@@ -258,7 +259,8 @@ for (const [where, size] of [
       expect(last.sidebar, what).toBe(rest[at].sidebar);
     };
     await byHand("the panel by its button", () => toggle.click(), "panel");
-    await check("from the panel to a page without docks", () => agents.click(), "panel", "agents");
+    const toAgents = () => goTo(page, "/agents");
+    await check("from the panel to a page without docks", toAgents, "panel", "agents");
     await check("back from it", () => move(page, -1), "agents", "chosen");
     await page.setViewportSize({ width: 1440, height: HEIGHT });
     await expect(dock, "a wider window brings it").toBeVisible();
@@ -267,14 +269,12 @@ for (const [where, size] of [
     await byHand("the window narrower, with both open", narrower, "panel");
     const unfold = page.getByRole("button", { name: "展开侧栏" });
     await byHand("unfolded by hand", () => unfold.click(), "plain");
-    // Held open together, they are so again there.
-    await read("both");
-    expect(width(rest.both), "the list beside the panel").toBe(width(rest.plain));
-    await check("from both", () => row(page, plain).click(), "both", "plain");
-    await check("back to both", () => row(page, panel).click(), "plain", "both");
-    await toggle.click();
+    // The panel went for it, and is away there still after a visit elsewhere.
+    await expect(toggle).toHaveAccessibleName(/此对话已打开/);
     await page.waitForTimeout(900);
-    await byHand("the panel opened by hand", () => toggle.click(), "panel");
+    await check("from the sidebar's turn", () => row(page, plain).click(), "chosen", "plain");
+    await check("back to it", () => row(page, panel).click(), "plain", "chosen");
+    await byHand("the panel by its button again", () => toggle.click(), "panel");
     await byHand("the panel closed by hand", () => toggle.click(), "plain");
   });
 
