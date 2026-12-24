@@ -127,11 +127,37 @@ interface Summary {
   cover: object | null;
 }
 
-/** A deck's first slide; null where there is none, or it holds a file of its own. */
+/** The named fields of `from` that hold text or a number, each of the kind it should be. */
+function fields(from: unknown, texts: string, numbers = ""): Record<string, unknown> {
+  const has = (from ?? {}) as Record<string, unknown>;
+  const kept = (names: string, kind: string) =>
+    names.split(" ").flatMap((name) => (typeof has[name] === kind ? [[name, has[name]]] : []));
+  return Object.fromEntries([...kept(texts, "string"), ...kept(numbers, "number")]);
+}
+
+/**
+ * A deck's first slide, with only what its picture is drawn from: an Agent writes these files, and
+ * one bad value must not take the list down. Null where there is no slide, or it is too big.
+ */
 function coverOf(doc: Record<string, unknown> | null): object | null {
   const slide = Array.isArray(doc?.["slides"]) ? (doc["slides"][0] as unknown) : null;
   if (slide === null || typeof slide !== "object") return null;
-  const cover = { size: doc?.["size"], theme: doc?.["theme"], slide };
+  const { elements } = slide as { elements?: unknown };
+  const size = fields(doc?.["size"], "", "width height");
+  const cover = {
+    ...(Number(size["width"]) > 0 && Number(size["height"]) > 0 && { size }),
+    theme: fields(doc?.["theme"], "background color accent fontFamily"),
+    slide: {
+      ...fields(slide, "id background"),
+      elements: (Array.isArray(elements) ? elements : []).map((element) =>
+        fields(
+          element,
+          "type html fill color fontFamily fontWeight align shape",
+          "x y w h opacity radius fontSize fontWeight lineHeight",
+        ),
+      ),
+    },
+  };
   return JSON.stringify(cover).length > MAX_COVER ? null : cover;
 }
 

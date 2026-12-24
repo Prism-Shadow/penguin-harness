@@ -456,20 +456,29 @@ describe("the list of decks", () => {
   it("has each deck's first slide, and none where that is too big to list", async () => {
     const { host, agentWrites } = await fakeHost();
     const { call } = mount(host);
-    const size = { w: 1280, h: 720 };
-    const deck = (title: string, html: string) =>
-      JSON.stringify({ title, size, theme: {}, slides: [{ id: "a", html }, { id: "b" }] });
-    await agentWrites("decks/small.bento.json", deck("Small", "Tides"));
-    await agentWrites("decks/photo.bento.json", deck("Photo", "x".repeat(30_000)));
+    const size = { width: 1280, height: 720 };
+    const deck = (title: string, slide: unknown, more = {}) =>
+      JSON.stringify({ title, size, theme: {}, slides: [slide, { id: "b" }], ...more });
+    const words = (html: unknown) => ({ id: "t", type: "text", x: 10, html });
+    const slide = (html: string) => ({ id: "a", notes: "Mine", elements: [words(html)] });
+    await agentWrites("decks/small.bento.json", deck("Small", slide("Tides")));
+    await agentWrites("decks/photo.bento.json", deck("Photo", slide("x".repeat(30_000))));
     await agentWrites("decks/none.bento.json", deckText("None"));
+    // Written badly: what isn't of its kind is left out, and the rest is still a picture.
+    const odd = { id: "a", background: 7, elements: [null, "words", words(12), words("Tides")] };
+    await agentWrites("decks/odd.bento.json", deck("Odd", odd, { size: "wide", theme: [1] }));
+    await agentWrites("decks/object.bento.json", deck("Object", { id: "a", elements: { t: 1 } }));
     const { decks } = (await call("GET", "/decks")).body;
     const covers = Object.fromEntries(
       decks.map((row: { id: string; cover: unknown }) => [row.id, row.cover]),
     );
+    const tides = { type: "text", x: 10, html: "Tides" };
     expect(covers).toEqual({
-      small: { size, theme: {}, slide: { id: "a", html: "Tides" } },
+      small: { size, theme: {}, slide: { id: "a", elements: [tides] } },
       photo: null,
       none: null,
+      odd: { theme: {}, slide: { id: "a", elements: [{}, {}, { type: "text", x: 10 }, tides] } },
+      object: { size, theme: {}, slide: { id: "a", elements: [] } },
     });
   });
 });

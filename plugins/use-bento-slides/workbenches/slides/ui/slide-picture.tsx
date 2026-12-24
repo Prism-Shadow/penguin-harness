@@ -77,8 +77,8 @@ export const SlidePicture = memo(function SlidePicture({ cover }: { cover: Cover
             backgroundColor: cover.slide.background ?? cover.theme?.background ?? "#FFFFFF",
           }}
         >
-          {cover.slide.elements?.map((item) => (
-            <Element key={item.id} item={item} cover={cover} />
+          {cover.slide.elements?.map((item, at) => (
+            <Element key={at} item={item} cover={cover} />
           ))}
         </span>
       )}
