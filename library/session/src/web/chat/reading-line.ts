@@ -71,22 +71,28 @@ export function readingLine(scroller: Element, at?: Element | null): ReadingLine
   return { line, top: topIn(scroller, line), groups };
 }
 
-/** How often the next row is looked for below one that the top edge cuts. */
-const ROWS_TRIED = 5;
+/** How often the next row is looked for below one that the top edge cuts, or below a picture. */
+const PLACES_TRIED = 12;
+const PICTURE_STEP_PX = 40;
 
 /** The first line on screen with the word that begins its first whole row, to be found again at another width. */
 export function readingWord(scroller: Element): ReadingLine | null {
   const at = readingLine(scroller);
   if (at === null) return null;
   const words = at.line.closest('[data-slot="markdown"]') ?? at.line;
+  const end = scroller.getBoundingClientRect().bottom;
   const { left, top } = words.getBoundingClientRect();
   let y = Math.max(scroller.getBoundingClientRect().top, top) + 2;
   let word: ReadingLine["word"];
-  for (let i = 0; i < ROWS_TRIED && (word === undefined || word.top < 0); i += 1) {
+  for (let i = 0; i < PLACES_TRIED && (word === undefined || word.top < 0) && y < end; i += 1) {
     const caret = document.caretPositionFromPoint?.(left + 2, y);
-    const text = caret?.offsetNode;
-    if (!(text instanceof Text) || !words.contains(text)) break;
-    const letter = Math.max(0, Math.min(caret!.offset, text.length - 1));
+    if (!caret) break;
+    const text = caret.offsetNode;
+    if (!(text instanceof Text) || !words.contains(text)) {
+      y += PICTURE_STEP_PX;
+      continue;
+    }
+    const letter = Math.max(0, Math.min(caret.offset, text.length - 1));
     const row = rowOf(scroller, text, letter);
     if (row === null) break;
     word = { text, at: letter, top: row.top };

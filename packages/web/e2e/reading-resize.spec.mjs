@@ -67,15 +67,17 @@ async function placesAt(page, width) {
     window.__places = [];
     const until = performance.now() + 20_000;
     let end = until;
-    const read = () => {
-      if (innerWidth === to) {
+    // The next width may be in already, laid out but neither painted nor heard of by the page: a
+    // reading at another width than the frame began with is of no frame.
+    const read = (began) => {
+      if (began === to && innerWidth === to) {
         window.__places.push(window.__word());
         end = Math.min(end, performance.now() + 1500);
       }
       if (performance.now() < end) next();
       else window.__done = true;
     };
-    const next = () => requestAnimationFrame(() => setTimeout(read));
+    const next = () => requestAnimationFrame(() => setTimeout(read, 0, innerWidth));
     window.__done = false;
     next();
   }, width);
