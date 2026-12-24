@@ -118,6 +118,20 @@ function kindTitle(kind: MentionKind): string {
   return S.company.channels.mentionAll;
 }
 
+/** What the empty box says, longest first: with the whole name, then with ever less of it. */
+export function channelHints(channel: string): string[] {
+  const name = [...channel];
+  const lengths = name.map((_, cut) =>
+    name
+      .slice(0, name.length - cut)
+      .join("")
+      .trimEnd(),
+  );
+  return [...new Set(lengths)].map((part, i) =>
+    S.company.channels.placeholder(i === 0 ? channel : `${part}…`),
+  );
+}
+
 export function ChannelComposer({
   channel,
   candidates,
@@ -127,7 +141,7 @@ export function ChannelComposer({
   outsideWords,
   onSend,
 }: {
-  /** The channel's name, which the box's placeholder addresses. */
+  /** The channel's name, which the box's hint addresses. */
   channel: string;
   candidates: readonly MentionCandidate[];
   names: ReadonlyMap<string, string>;
@@ -160,6 +174,7 @@ export function ChannelComposer({
   /** The composer's text frame: what the mention list is anchored to. */
   const anchorRef = useRef<HTMLDivElement>(null);
   const listId = useId();
+  const hints = useMemo(() => channelHints(channel), [channel]);
   const segments = useMemo(() => draftSegments(draft), [draft]);
   /** The rendered draft, for the native beforeinput listener. */
   const draftRef = useRef(draft);
@@ -421,7 +436,7 @@ export function ChannelComposer({
           <PromptInputTextarea
             ref={inputRef}
             value={text}
-            placeholder={S.company.channels.placeholder(channel)}
+            hints={hints}
             aria-label={S.company.channels.placeholder(channel)}
             // The kit has no mention autocomplete for PromptInput. The box stays a textbox (a
             // textarea may not take role=combobox) and names the list below while it is open.

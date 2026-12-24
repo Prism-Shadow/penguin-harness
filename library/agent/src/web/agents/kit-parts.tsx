@@ -381,7 +381,10 @@ export function PickerField({
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        className={cn("w-(--anchor-width) min-w-72 gap-0 p-1", contentClassName)}
+        className={cn(
+          "w-(--anchor-width) min-w-[min(18rem,var(--available-width))] gap-0 p-1",
+          contentClassName,
+        )}
       >
         {children}
       </PopoverContent>

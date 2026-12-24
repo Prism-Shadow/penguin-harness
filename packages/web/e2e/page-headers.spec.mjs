@@ -15,11 +15,17 @@
  *   one row of the "…" menu, where they can be chosen, and a channel's Invite is in the channel's
  *   menu, as its members are: its list opens from there, and Escape gives the focus back to the
  *   menu's button. When the window gets wide or narrow under an open one, the menu closes for good
- *   and the focus is on what came out of it, and the list goes to the button that is there.
+ *   and the focus is on what came out of it, and the list goes to the button that is there. A
+ *   channel's button that goes into its menu gives it the focus, the lists stay in a phone's window,
+ *   and the name moves no faster than the window as the channel's mark goes.
+ * - Given a channel with a long name on a phone or beside the sidebar, at that size, then the hint in
+ *   its box ends before the send button, with an ellipsis; a short name is there whole.
  * - Given the Agents page in a window of 1440 px, then every action is on the row and there is no
  *   "…" menu; at 900 px the grouping still fits and stays there, and the menu has the two that
  *   don't, each a row from the menu's one edge to the other that starts at its leading edge; and
  *   at 1440 px again they are back on the row.
+ * - Given any page's "…" menu at 768 px, then each of its rows has the same gap between icon and
+ *   word, the same icon size and the same text size, also one that is an icon alone on the bar.
  */
 import { test, expect } from "@playwright/test";
 import {
@@ -243,6 +249,77 @@ test("what a company's page has no room for is in a menu that works", async ({ p
   await expect.poll(() => from(menu)).toBeLessThan(16);
   await page.keyboard.press("Escape");
   await expect(menu).toBeFocused();
+  // One that has the focus as its button goes into the menu gives it to the menu's.
+  const members = page.getByRole("button", { name: /^Channel members ·/ });
+  for (const button of [invite, members]) {
+    await size(1300);
+    await button.focus();
+    await size(768);
+    await expect(menu).toBeFocused();
+  }
+  // On a phone the lists stay in the window; the members' button is still on the row there.
+  await size(390);
+  for (const button of [members, menu]) {
+    await press(button);
+    if (button === menu) await page.getByRole("menuitem", { name: /^Invite/ }).press("Enter");
+    await expect(popup).toBeVisible();
+    const { x, width } = await popup.boundingBox();
+    expect(x).toBeGreaterThanOrEqual(0);
+    expect(x + width).toBeLessThanOrEqual(390);
+    await page.keyboard.press("Escape");
+    await expect(popup).toHaveCount(0);
+  }
+  // The name moves with the row as the channel's mark goes, and never by more than the window did.
+  const left = () =>
+    page
+      .locator('[data-top-row] [aria-level="1"]')
+      .filter({ visible: true })
+      .evaluate((el) => el.getBoundingClientRect().left);
+  await size(830);
+  let last = await left();
+  for (let width = 828; width >= 768; width -= 2) {
+    await size(width);
+    const now = await left();
+    expect(Math.abs(now - last), `the name's step at ${width} px`).toBeLessThan(4);
+    last = now;
+  }
+});
+
+test("the hint in a channel's box ends before the send button, with an ellipsis", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const pages = await shellPages(page, "heads_hint", "password123");
+  await setAccountPrefs(page.request, { lang: "en", textSize: "xl" });
+  const box = page.locator('[data-slot="prompt-input-textarea"]').filter({ visible: true });
+  /** The hint, and by how much it goes over the end of the text's line. */
+  const hint = () =>
+    box.evaluate((el) => {
+      const { font, paddingLeft, paddingRight } = getComputedStyle(el);
+      const pen = document.createElement("canvas").getContext("2d");
+      pen.font = font;
+      const line =
+        el.clientWidth - Number.parseFloat(paddingLeft) - Number.parseFloat(paddingRight);
+      return {
+        words: el.placeholder,
+        over: Math.max(0, pen.measureText(el.placeholder).width - line),
+      };
+    });
+  await openShellPage(page, await longChannel(page, pages));
+  for (const width of [390, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(async () => (await hint()).words).toMatch(/^Message #Rel.*…$/);
+    expect((await hint()).over).toBeLessThan(1);
+    // The browser itself draws no ellipsis in a box that has the focus.
+    await box.focus();
+    expect((await hint()).words).toMatch(/…$/);
+  }
+  await page.setViewportSize({ width: 390, height: 900 });
+  await openShellPage(
+    page,
+    pages.find((one) => one.name === "company channels/release"),
+  );
+  await expect.poll(async () => (await hint()).words).toBe("Message #发布");
 });
 
 test("the Agents page's actions are on its row while they fit, and rows of the menu otherwise", async ({
@@ -285,6 +362,51 @@ test("the Agents page's actions are on its row while they fit, and rows of the m
   await expect(row.getByRole("combobox")).toBeVisible();
   await page.setViewportSize({ width: 1440, height: 900 });
   await wide();
+});
+
+test("every row of every page's menu has one gap, one icon size and one text size", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const pages = await shellPages(page, "heads_rows", "password123");
+  await setAccountPrefs(page.request, { lang: "en" });
+  await page.setViewportSize({ width: 768, height: 800 });
+  const looks = {};
+  let mode = "dev";
+  for (const { name, path, mode: wanted, ready } of pages) {
+    // A conversation's bar has a menu of its own, of ordinary entries.
+    if (!ready.includes("page-bar-row")) continue;
+    if (wanted !== mode) await setAccountPrefs(page.request, { workMode: wanted });
+    mode = wanted;
+    await page.goto(path);
+    await expect(page.locator(ready).first()).toBeVisible();
+    const more = page.locator('[data-slot="page-header-actions"]').getByRole("button", {
+      name: "More actions",
+      exact: true,
+    });
+    await page.waitForTimeout(400);
+    if ((await more.count()) === 0) continue;
+    await more.first().click();
+    const menu = page.locator(".pk-page-header-menu");
+    await expect(menu).toBeVisible();
+    const rows = await menu
+      .locator("> .pk-button, > div > .pk-button:only-child")
+      .evaluateAll((all) =>
+        all.flatMap((el) => {
+          const icon = el.querySelector("svg");
+          const { columnGap, fontSize } = getComputedStyle(el);
+          if (icon === null || el.getAttribute("role") === "combobox") return [];
+          const look = `gap ${columnGap}, icon ${getComputedStyle(icon).width}, text ${fontSize}`;
+          return [[el.ariaLabel ?? el.textContent, look]];
+        }),
+      );
+    for (const [row, look] of rows) (looks[look] ??= []).push(`${name}: ${row}`);
+    await page.keyboard.press("Escape");
+  }
+  const seen = Object.values(looks).flat();
+  expect(seen).toContain("tasks: Refresh");
+  expect(seen).toContain("agents: Import Agent");
+  expect(Object.keys(looks), JSON.stringify(looks, null, 1)).toHaveLength(1);
 });
 
 /** The page's header at every width, open and folded: what is wrong and the widths it is wrong at. */

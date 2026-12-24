@@ -8,13 +8,16 @@
  * - Given another conversation has come on screen, the one before keeps the docks it had, open
  *   ones and none alike. So it does when a page without docks takes over.
  * - Given a conversation on screen, opening and closing a dock there plays the motion.
+ * - Given a conversation kept hidden while a page without docks was there, when it is back, then
+ *   its docks are its own again, and the first press on one plays the motion.
  */
-import { act, createElement as h } from "react";
+import { Activity, act, createElement as h, useLayoutEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useMainChatDock } from "../chat/session/main-chat-dock";
 import { openPanel, setDockScope, toggleDock } from "../dock/dock-state";
+import { useDockChanges } from "../dock/use-dock-mount";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -103,4 +106,41 @@ it("plays the motion for a dock closed and opened there, once", () => {
   show("plain");
   show("files");
   expect(docks.files).toMatchObject({ open: true, animateEntrance: false });
+});
+
+it("knows its docks once it is back from being hidden, and plays the first motion there", () => {
+  let dock!: ReturnType<typeof useMainChatDock>;
+  const Page = ({ shown }: { shown: boolean }) => {
+    useDockChanges();
+    dock = useMainChatDock({
+      routeSessionId: "files",
+      projectId: "p",
+      paneFocused: shown,
+      navigate() {},
+    } as never);
+    return null;
+  };
+  /** As DockScope does: the store follows the route in a layout effect. */
+  const Route = ({ id }: { id: string | null }) => {
+    useLayoutEffect(() => setDockScope(id), [id]);
+    return null;
+  };
+  const go = (shown: boolean) =>
+    act(() =>
+      root.render(
+        h(
+          MemoryRouter,
+          null,
+          h(Route, { id: shown ? "files" : null }),
+          h(Activity, { mode: shown ? "visible" : "hidden", children: h(Page, { shown }) }),
+        ),
+      ),
+    );
+  go(true);
+  go(false);
+  go(true);
+  expect(dock.dockOwner.live).toBe(true);
+  expect(dock.rightMount).toMatchObject({ open: true, animateEntrance: false });
+  act(() => toggleDock("right"));
+  expect(dock.rightMount).toMatchObject({ open: false, animateEntrance: true });
 });
