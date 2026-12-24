@@ -450,10 +450,12 @@ export function PluginCard({
       // Pages showing what the card configures (the composer's permission menu) read it again.
       dispatchPluginConfigSaved({ group: entry.name, card: card.name });
     } catch (e) {
-      // A rejected field is named in the message as `"field" …`; it renders under that field.
+      // The refusal names its field, and it renders under that field. A machine's older server names
+      // it only in the message, as `"field" …`.
       const named =
-        e instanceof ApiError && e.code === "plugin_config_invalid"
-          ? /^"([^"]+)"/.exec(e.message)?.[1]
+        e instanceof ApiError
+          ? (e.details?.field ??
+            (e.code === "plugin_config_invalid" ? /^"([^"]+)"/.exec(e.message)?.[1] : undefined))
           : undefined;
       if (named !== undefined) {
         setRefused((prev) => ({ ...prev, [keyOf(entry.name, named)]: apiErrorText(e) }));
@@ -465,8 +467,11 @@ export function PluginCard({
             (line) => line.trim() !== "" && message.endsWith(line.trim()),
           ),
         };
-      } else toastApiError(e);
-      if (guard !== null) void readAgain(entry);
+      } else {
+        toastApiError(e);
+        // A named field is a no: nothing was stored. Anything else may have been, all the same.
+        if (guard !== null) void readAgain(entry);
+      }
     } finally {
       storing.current = false;
       free(entry.name);

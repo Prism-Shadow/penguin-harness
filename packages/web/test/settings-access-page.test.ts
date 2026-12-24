@@ -361,6 +361,8 @@ describe("the page's own settings", () => {
     await mask([...PATHS, "made-up/c"]);
     expect(puts).toHaveLength(1);
     expect(document.activeElement).toBe(boxes()[2]);
+    // Read once, for the question: a reading after the refusal would take the focus away again.
+    expect(settingsReads).toBe(1);
     expect(boxes().map((box) => box.value)).toEqual([...PATHS, "made-up/c"]);
     expect(stored.maskPaths).toEqual(PATHS);
   });
