@@ -334,10 +334,9 @@ export const zh = {
     connect: "连接",
     backendInfo:
       "内置浏览器在桌面应用里，有自己的登录状态；系统 Chrome 是你自己的 Chrome，Agent 只操作它打开的标签页和你交给它的标签页。Agent 自己不能切换。",
-    /** Where a plain click on a conversation's web link opens; only in the desktop app, with the built-in browser in use. */
+    /** Where a plain click on a conversation’s web link opens; only in the desktop app, with the built-in browser in use. */
     links: "打开链接的方式",
-    linksInfo:
-      "单击对话里的网页链接时在哪里打开。在链接上右键可以选择其他打开方式；按住 Ctrl 或 ⌘ 单击总是在系统浏览器中打开。",
+    linksInfo: "单击对话里的网页链接时在哪里打开。按住 Ctrl 或 ⌘ 单击总是用系统浏览器。",
     linksBuiltin: "应用内浏览器",
     linksSystem: "系统浏览器",
     linksFailed: (reason: string): string => `无法保存打开链接的方式：${reason}`,
@@ -667,7 +666,7 @@ export const en: BrowserStrings = {
       "The built-in browser lives in the desktop app and keeps its own sign-ins. System Chrome is your own Chrome, where agents act only in the tabs they open and the tabs you hand them. Agents cannot switch it themselves.",
     links: "Open links in",
     linksInfo:
-      "Where a web link in a conversation opens when you click it. Right-click a link for the other ways to open it; Ctrl- or ⌘-click always opens it in the system browser.",
+      "Where a click on a conversation’s web link opens it. Ctrl- or ⌘-click always uses the system browser.",
     linksBuiltin: "In-app browser",
     linksSystem: "System browser",
     linksFailed: (reason: string): string => `Could not save where links open: ${reason}`,
