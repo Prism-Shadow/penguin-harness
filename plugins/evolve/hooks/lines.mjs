@@ -8,26 +8,47 @@ const PROGRAM = /\.(py|[cm]?[jt]sx?|sh|rb|go|rs|java|kt|swift|c|cc|cpp|cs|php|lu
 /** Whether a file is a program somebody reads and changes, by its name. */
 export const isProgram = (file) => PROGRAM.test(file);
 
+/** Whether there is a program among the files of a folder. */
+export const hasProgram = (dir) => listFiles(dir).some(isProgram);
+
 /** A line this long is still one that can be read, whatever the program had before. */
 const READABLE = 160;
 
-function longest(dir) {
+/** The longest line of the programs in a folder, and how many are too long to be read. */
+function linesOf(dir) {
   let found = { length: 0 };
+  let long = 0;
   for (const file of listFiles(dir).filter(isProgram))
     (readText(path.join(dir, file)) ?? "").split(/\r?\n/).forEach((text, i) => {
       const { length } = [...text];
+      if (length > READABLE) long += 1;
       if (length > found.length) found = { file, line: i + 1, length };
     });
-  return found;
+  return { ...found, long };
 }
 
-/** How long the longest line may be of a program that is made from the one in `start`. */
-export const lineRoom = (start) => Math.max(READABLE, longest(start).length);
+/** Of a program made from the one in `start`: how long its longest line may be, and how many may be too long to read. */
+export function lineRoom(start) {
+  const { length, long } = linesOf(start);
+  return { longest: Math.max(READABLE, length), long, readable: READABLE };
+}
 
 /** What is wrong with the lines of a program, or null. */
 export function packed(files, start) {
-  const [{ file, line, length }, most] = [longest(files), lineRoom(start)];
-  return length <= most
+  const [{ file, line, length, long }, most] = [linesOf(files), lineRoom(start)];
+  const errors = [
+    ...(length > most.longest
+      ? [
+          `files/${file}, line ${line} has ${length} characters, and no line may have more than ${most.longest}`,
+        ]
+      : []),
+    ...(long > most.long
+      ? [
+          `${long} lines have more than ${READABLE} characters, and in the program you started from it is ${most.long}`,
+        ]
+      : []),
+  ];
+  return errors.length === 0
     ? null
-    : `files/${file}, line ${line} has ${length} characters, and no line may have more than ${most}. A limit the user set on the number of lines is not met by packing more into each. Give every statement a line of its own again, and win the room by saying the same with less code`;
+    : `${errors.join("; ")}. A limit the user set on the number of lines is not met by packing more into each. Give every statement a line of its own again; keep the work that can be read inside the limit, and leave the rest undone`;
 }

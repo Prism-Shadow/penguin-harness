@@ -162,11 +162,17 @@ export const skillLesson = (name = "refund-dates", text = LESSON) => ({
     name,
     description: "Use when a refund or a deadline depends on dates.",
     summary: "Work out dates with a command.",
-    causes: ["The dates were worked out in the head."],
+    causes: [1],
     better: [{ what: "The sum", before: "missing", after: "worked out step by step" }],
   },
   text,
 });
+
+/** A lesson as its author hands it in: what is better rests on the first line of the better answer. */
+export function lessonMeta(dir: string, meta: { better?: object[] }) {
+  const [words] = read(path.join(dir, "after/answer.md"))!.trim().split("\n");
+  return JSON.stringify({ ...meta, better: meta.better?.map((b) => ({ words, ...b })) });
+}
 
 const write = (file: string, text: string) => {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -390,9 +396,13 @@ export class Stage {
       const sheet = JSON.parse(fs.readFileSync(file, "utf8"));
       for (const [id, row] of Object.entries<any>(sheet.checks))
         Object.assign(row, { pass: this.holds(dir, "work", id, row, q), why: "seen" });
-      const missed = JSON.parse(read(path.join(dir, "failed-trials.json")) ?? "[]").length > 0;
+      const failed = JSON.parse(read(path.join(dir, "failed-trials.json")) ?? "null");
       const lost = Object.values<any>(sheet.checks).some((row) => !row.pass);
-      sheet.causes = lost || missed ? ["The dates were worked out in the head."] : [];
+      const trials = failed?.map((t: { id: string }) => t.id);
+      const cause = "The dates were worked out in the head.";
+      // The script of a test may have named some already.
+      if (sheet.causes.length === 0)
+        sheet.causes = lost || trials?.length > 0 ? [failed ? { cause, trials } : cause] : [];
       if (sheet.improve) {
         Object.assign(sheet.improve, this.improve(q));
         sheet.spare = this.spare(path.join(dir, "work"));
@@ -402,7 +412,7 @@ export class Stage {
       write(file, JSON.stringify(sheet));
     } else if (kind === "lesson") {
       const { meta, text } = script.lesson ?? skillLesson();
-      write(path.join(dir, "lesson.json"), JSON.stringify(meta));
+      write(path.join(dir, "lesson.json"), lessonMeta(dir, meta));
       write(path.join(dir, "lesson.md"), text);
     } else {
       const file = path.join(dir, "scores.json");
@@ -561,6 +571,7 @@ export class Stage {
 interface Answer {
   decision?: string;
   input?: string;
+  calls_only?: boolean;
   output?: Record<string, unknown>;
   hold_notices?: Hold[];
 }
@@ -620,6 +631,8 @@ export class Chat {
   burst = false;
   /** Whether it never starts what it is asked to. */
   deaf = false;
+  /** Whether it starts only one subagent in a turn. */
+  slow = false;
   /** Whether subagents whose part comes later go home at once instead of waiting for it. */
   impatient = false;
   /** How many subagents the harness lets this conversation have at work. */
@@ -916,11 +929,12 @@ setTimeout(() => require("node:fs").appendFileSync(process.argv[2], process.argv
       const prompt = this.retells(call.prompt);
       this.briefed.push(prompt);
       this.startSubagent(prompt);
+      if (this.slow) return;
     }
   }
 
-  /** The main Agent's request; false when the user stopped it. */
-  private ask(input: string) {
+  /** The main Agent's request; false when the user stopped it. A Task for calls only ends with them. */
+  private ask({ input = "", calls_only }: Answer) {
     this.asked += 1;
     const calls = input.includes('{"description"');
     this.launch(input);
@@ -930,7 +944,7 @@ setTimeout(() => require("node:fs").appendFileSync(process.argv[2], process.argv
       return false;
     }
     this.heard += input;
-    const words = this.words(input);
+    const words = calls && calls_only ? "" : this.words(input);
     if (words) this.say(words);
     this.event_({ type: "request_end", status: "completed" });
     return true;
@@ -953,7 +967,7 @@ setTimeout(() => require("node:fs").appendFileSync(process.argv[2], process.argv
       this.message({ type: "text", role: "user", sender: "harness", text: answer.input });
       // What nothing keeps back any more joins the turn that begins.
       if (this.holds.length === 0) this.notify(this.settled.splice(0));
-      goesOn = this.ask(answer.input!);
+      goesOn = this.ask(answer);
       answer = this.consult();
     }
     throw new Error("the stop hook never let go");
@@ -1007,8 +1021,7 @@ setTimeout(() => require("node:fs").appendFileSync(process.argv[2], process.argv
     const answer = kept ? this.consult(true) : null;
     if (answer?.decision === "continue")
       this.message({ type: "text", role: "user", sender: "harness", text: answer.input });
-    const goesOn = this.ask(answer?.input ?? "");
-    return this.afterTask(goesOn);
+    return this.afterTask(answer?.decision === "stop" || this.ask(answer ?? {}));
   }
 
   /**

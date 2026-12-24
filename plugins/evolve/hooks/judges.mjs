@@ -118,6 +118,8 @@ export function judge(run, c, prefix, steps, { count, confirming, ranking, cause
       ]),
     ),
     passed,
+    /** The passages of a result this judge could not hold against anything, or found wrong. */
+    doubted: (step) => s.unsupported?.[s.at(step)] ?? [],
     unsure: s.open,
     ...(ranking
       ? { ranking: s.ranking.map((l) => placed(sheets.indexOf(s))[LETTERS.indexOf(l)]) }

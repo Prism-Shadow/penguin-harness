@@ -221,6 +221,11 @@ describe("script hooks", () => {
     expect(parseStopHookResult({ hold_notices: groups })).toEqual({
       holds: [{ notices: ["a", "b"], until: ["a"] }],
     });
+    expect(parseStopHookResult({ decision: "continue", input: "x", calls_only: true })).toEqual({
+      decision: "continue",
+      input: "x",
+      callsOnly: true,
+    });
     expect(parseStopHookResult("nope")).toBeUndefined();
     expect(parseStopHookResult(null)).toBeUndefined();
   });

@@ -147,6 +147,7 @@ stdout  nothing = no opinion; otherwise
           "reason": "one line for people",
           "output": { "…": scalars },        // the hook's own record
           "subagent": { "prompt": "…", "agent_id": "…" },    // ask for a detached background subagent
+          "calls_only": true,                         // with "continue": the next Task ends with its first tool calls
           "hold_notices": [{ "notices": ["<id>", …], "until": ["<id>", …] }] }   // deliver these completion notices together
 exit    non-zero = failure (stderr's tail becomes the reason); a timeout (default 60 s) kills it
 ```
@@ -160,8 +161,9 @@ The rules:
 - The first `continue` wins. Its input is stamped [`sender: "harness"`](/amsp-records#modelmsg-complete-payloads) and yielded onto the stream, and it drives the next Task inside the same `run` call. A plain run never yields its own input; hosts render the injected one from the stream, and the stamp — not the text — is what says the harness sent it. With no `continue`, the call returns.
 - After a cutoff, or once the signal is aborted, a `continue` is recorded but never run. A user's interruption outranks every hook.
 - A `subagent` answer makes the Session spawn a detached background child Session. It runs the same agent, or the `agent_id` from the answer, and its first user message is the prompt. The child inherits the run's approval callback. Its stream is dropped; its own Trace is the record. Its Session id is recorded on the event as `output.session_id`.
+- `calls_only` is for a turn that has something to start and nothing to say. The next Task ends once the tools its first reply called have run: the model is not asked again, and their outputs reach it with its next request. Steering that arrives meanwhile is answered as usual, and a first reply without a tool call ends the Task as ever.
 - `hold_notices` is for a flow that runs several background tasks and can go on only when some of them are over. The ids are those a completion notice carries (`subagent_id`, `process_id`). Each entry is a group of its own: the Session keeps its `notices` back until every task in its `until` has settled, then delivers them together, in one turn. Other tasks' notices come through as usual. A hold stands until the hooks run again after the next Task, and ends early when no background work is left that could report. When the user stops one of its subagents by hand, the group is delivered at once, with a notice of `status: stopped` for that subagent. An answer with nothing but a hold leaves no event.
-- Notices a hook kept back open a Task of their own: they join neither a running Task nor the notice of another task. That hook is asked **before** the model, with `"notices": true` on stdin and the notices already in the Trace. The `input` of a `continue` goes to the model behind them, in the same request; without one the model gets them as they are. After a restart nothing is held any more, and a recovered notice goes to the model.
+- Notices a hook kept back open a Task of their own: they join neither a running Task nor the notice of another task. That hook is asked **before** the model, with `"notices": true` on stdin and the notices already in the Trace. The `input` of a `continue` goes to the model behind them, in the same request; with `stop` the model is not asked, and the notices reach it with its next request; without an answer the model gets them as they are. After a restart nothing is held any more, and a recovered notice goes to the model.
 - A hook that fails — it crashes, prints something that is not JSON, or times out — is recorded with the error as its `reason` and treated as having no opinion. It never takes the run down.
 
 Two hook packages ship in the plugin library:

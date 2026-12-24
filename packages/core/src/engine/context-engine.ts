@@ -212,6 +212,8 @@ interface Task {
   preToolUse?: PreToolUseFn | undefined;
   /** Refusals this Task answered by a hand-off (at most `MAX_REFUSAL_HANDOFFS`). */
   handOffs: number;
+  /** See TaskEnding. */
+  callsOnly: boolean;
 }
 
 /**
@@ -585,8 +587,9 @@ export class ContextEngine {
         approve: opts?.approve ?? DENY_ALL,
         preToolUse: opts?.preToolUse,
         handOffs: 0,
+        callsOnly: opts?.callsOnly ?? false,
       };
-      const first = yield* this.startTask(prompt, opts?.userPrompt, task.signal);
+      const first = yield* this.startTask(prompt, opts?.userPrompt, task);
       if (!Array.isArray(first)) return first;
 
       let turn = newTurn(first);
@@ -613,6 +616,11 @@ export class ContextEngine {
           case "commit": {
             const next = yield* this.afterTurn(reply, task);
             if (!Array.isArray(next)) return next;
+            // Nothing but the calls was wanted: their outputs are held like those of the turn cap.
+            if (task.callsOnly && this.steeringQueue.length === 0 && next.every(isToolOutput)) {
+              this.carryOver = next;
+              return null;
+            }
             // The turn cap. The input the next turn would send answers calls MMSP has
             // committed: dropped, the next message would be rejected for an unanswered
             // tool_use (issue #33), so it is held and sent with the next run.
@@ -706,8 +714,9 @@ export class ContextEngine {
   private async *startTask(
     prompt: AmspRecord[],
     userPrompt: UserPromptFn | undefined,
-    signal: AbortSignal | undefined,
+    task: Task,
   ): AsyncGenerator<AmspRecord, AmspRecord[] | RunCutoff | null> {
+    const { signal } = task;
     // What the engine holds for the model goes first: the context's opening, then the
     // carry-over, then the Prompt.
     const held = this.takePendingInput();
@@ -741,6 +750,11 @@ export class ContextEngine {
         if (isModelMessage(record)) added.push(record);
       }
       if (added.length > 0) input = [...input, ...added];
+      if (answer?.callsOnly) task.callsOnly = true;
+      if (answer?.held && this.steeringQueue.length === 0 && !signal?.aborted) {
+        this.carryOver = input;
+        return null;
+      }
     }
 
     // The first run only: the MCP connect pair, then the toolset, follow the input into the

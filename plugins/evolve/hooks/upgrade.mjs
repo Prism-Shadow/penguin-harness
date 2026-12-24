@@ -9,6 +9,7 @@ import { lengthOf, readText, visiblePath, writeJson, writeText } from "./files.m
 import { copyWork, roomFor } from "./jobs.mjs";
 import { skillFile } from "./lesson.mjs";
 import { answerOf, judge } from "./judges.mjs";
+import { hasProgram } from "./lines.mjs";
 import { harmless } from "./score.mjs";
 import { doneJob, frozenWork, need, resultOf, wantTask } from "./steps.mjs";
 
@@ -46,8 +47,11 @@ export function lessonOf(run, c) {
       ? { step: c.asked, from: c.first.score }
       : { step: c.best.step, from: c.start_score, to: c.best.score });
   const own = all.filter((name) => isOwnSkill(run.agent_dir, name) && skillText(run, name));
+  // Of a program the tests say what became better and why it lost points, not whoever learns from it.
+  const made = [c.base, gain.step].some((s) => hasProgram(path.join(frozenWork(run, s), "files")));
   const spec = {
     task_text: textOf(c),
+    ...(made ? {} : { causes_known: c.first.causes }),
     checks: c.standard.flatMap((k) => [...k.checks, ...(k.levels ?? [])]),
     secrets: (c.key?.conclusions ?? []).flatMap((k) => (k.value ? [k.value] : [])),
     taken: all.filter((name) => !own.includes(name)),
@@ -76,6 +80,8 @@ export function lessonOf(run, c) {
       dir,
       check,
       longer,
+      program: made,
+      known: c.first.causes.length,
       length: {
         first: lengthOf(answerOf(run, c.base)),
         better: lengthOf(answerOf(run, gain.step)),

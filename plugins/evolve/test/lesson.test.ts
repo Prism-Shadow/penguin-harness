@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { BETTER, SKILL, SLOW, TASK, above, onStage, prop, row, stage } from "./play";
-import { factual, skillLesson, type Script } from "./stage";
+import { factual, lessonMeta, skillLesson, type Script } from "./stage";
 
 vi.setConfig(SLOW);
 onStage();
@@ -38,7 +38,7 @@ describe("a lesson", () => {
         if (kind === "judge" && task === 0) judged += 1;
         if (kind === "lesson") {
           const nth = seen.push(fs.readFileSync(path.join(dir, "after", "answer.md"), "utf8"));
-          fs.writeFileSync(path.join(dir, "lesson.json"), JSON.stringify(meta));
+          fs.writeFileSync(path.join(dir, "lesson.json"), lessonMeta(dir, meta));
           fs.writeFileSync(path.join(dir, "lesson.md"), `${text} Lesson number ${nth}.`);
           expect(stage.check(dir).text).toContain("OK");
           return true;
@@ -127,10 +127,9 @@ describe("a lesson", () => {
   });
 
   it("that names more causes than the card has room for is sent back", () => {
-    const causes = ["One.", "Two.", "Three.", "Four.", "Five."];
-    const { told, report } = handedIn({ meta: { causes } });
+    const { told, report } = handedIn({ meta: { causes: [1, 2, 3, 4, 5] } });
     expect(told).toContain("needs 1 to 4");
-    expect(prop(report, "causes")).toEqual(skillLesson().meta.causes);
+    expect(prop(report, "causes")).toEqual(["The dates were worked out in the head."]);
   });
 
   /** A run whose author first hands in a lesson that is wrong somewhere. */
@@ -141,7 +140,7 @@ describe("a lesson", () => {
       act: ({ kind, dir }) => {
         if (kind !== "lesson" || told) return;
         const { meta, text } = skillLesson();
-        const lesson = JSON.stringify({ ...meta, ...wrong.meta });
+        const lesson = lessonMeta(dir, { ...meta, ...wrong.meta });
         fs.writeFileSync(path.join(dir, "lesson.json"), lesson);
         fs.writeFileSync(path.join(dir, "lesson.md"), `${text}${wrong.more ?? ""}`);
         told = stage.check(dir).text;

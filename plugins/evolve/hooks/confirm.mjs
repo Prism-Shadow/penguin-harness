@@ -1,10 +1,10 @@
 // When a gain counts. The judge of a round has picked its winner himself, so two fresh ones look at
 // it again. Whoever asks often enough hears yes by chance: a run
 // may ask only a few times, never twice about the same result, and keeps every answer it got.
-import { measureOf } from "./cases.mjs";
+import { measureOf, trialsNamed } from "./cases.mjs";
 import { judge, names } from "./judges.mjs";
 import { FULL, gained, LITTLE, mean } from "./score.mjs";
-import { proven, tally } from "./tally.mjs";
+import { byKind, proven, tally } from "./tally.mjs";
 
 /** A gain this large is worth confirming at once; a smaller one gets another round first. */
 const CLEAR = 15;
@@ -124,7 +124,10 @@ export function confirm(run, c, { step = c.best.step, early = false } = {}) {
     step,
     passed: better && !small,
     ...(small ? { small } : {}),
-    ...(counted ? { tally: counted } : {}),
+    ...(counted
+      ? { tally: counted, kinds: byKind(trialsNamed(run, trials), passed(c.base), passed(step)) }
+      : {}),
+    doubted: Object.fromEntries(steps.map((s) => [s, sheets.flatMap((x) => x.doubted(s))])),
     judges: c.confirmed.judges,
     scores: c.confirmed.scores,
   });

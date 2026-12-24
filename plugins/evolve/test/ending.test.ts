@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { BETTER, SKILL, SLOW, TASK, above, onStage, sends, stage } from "./play";
+import { BETTER, SKILL, SLOW, TASK, above, elsewhere, onStage, sends, stage } from "./play";
 import { type Chat, type Script } from "./stage";
 
 vi.setConfig(SLOW);
@@ -149,6 +149,26 @@ describe("stopping", () => {
     expect(chat.said.at(-1)).toMatch(/quality 9 improved[^]*best result so far/);
     expect(chat.started).toHaveLength(started);
     expect(chat.event).toMatchObject({ status: "stopped" });
+  });
+});
+
+describe("the limit of a run", () => {
+  /** A run whose first gain is refused, with so many Tokens to use; how many rounds it had. */
+  const rounds = (tokens: number) =>
+    elsewhere((chat) => {
+      chat.send(TASK);
+      chat.start();
+      const file = path.join(chat.scratchpad, "EVOLVE.json");
+      const run = JSON.parse(fs.readFileSync(file, "utf8"));
+      fs.writeFileSync(file, JSON.stringify({ ...run, limit: { minutes: 600, tokens } }));
+      chat.play({ ...BETTER, rounds: [12, 14], confirms: [0, -10, 0, 0] });
+      return chat.current().cases[0].rounds.length;
+    });
+
+  it("leaves room for the lesson and its trial: a further round begins only if all of it still fits", () => {
+    // As a rule a round takes 330,000 of them, and the lesson with its trial 290,000.
+    expect(rounds(700_000)).toBe(2);
+    expect(rounds(500_000)).toBe(1);
   });
 });
 

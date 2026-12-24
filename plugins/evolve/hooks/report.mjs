@@ -4,7 +4,9 @@
 import path from "node:path";
 import { listFiles, readText, visiblePath } from "./files.mjs";
 import { FULL, LITTLE, trialsPassed } from "./score.mjs";
-import { doneJob, frozenDir, runDir } from "./steps.mjs";
+import { hasProgram } from "./lines.mjs";
+import { programAnswer } from "./shown.mjs";
+import { doneJob, frozenDir, frozenWork, runDir } from "./steps.mjs";
 import { proven } from "./tally.mjs";
 
 const TEXT = {
@@ -22,7 +24,7 @@ const TEXT = {
       `The first result I showed you above stands.${files.length > 0 ? ` Its files are in your Workspace now: ${files.join(", ")}.` : ""}`,
     started: "The first result is on its way in the background; the user can keep talking to you.",
     first: ({ total, causes, begins }) =>
-      `The first result scored ${total} of ${FULL}. Points were lost mainly because: ${causes}.${begins ? " It is being improved now." : ""}`,
+      `The first result scored ${total} of ${FULL}.${causes ? ` Points were lost mainly because: ${causes}.` : ""}${begins ? " It is being improved now." : ""}`,
     already: ({ total }) =>
       `The first result scored ${total} of ${FULL}, so there is next to nothing to win on it. The Agent is now being tried on a harder task of the same kind.`,
     harder: ({ total, title }) =>
@@ -133,6 +135,15 @@ const TEXT = {
     undo: "Undo this upgrade",
     which: (r) => ` (v${r.agent.from} → v${r.agent.to}, ${r.run})`,
     point: (k) => `${k.what}: ${k.value}`,
+    cause: ({ cause, tests }) => `${cause} (in ${tests} test ${tests === 1 ? "input" : "inputs"})`,
+    kinds: {
+      several: "with several different things at once",
+      later: "where something said before is changed or completed",
+      limit: "right at a limit or where two rules meet",
+      plain: "of the ordinary kind",
+    },
+    inKind: ({ of, kind }) => `In the ${of} test inputs${kind ? ` ${kind}` : ""}`,
+    right: (n) => `${n} right`,
     stop: ".",
     join: " ",
     list: "; ",
@@ -151,7 +162,7 @@ const TEXT = {
     stands: (files) =>
       `上面给出的第一版结果就是最终结果。${files.length > 0 ? `它的文件已放进你的 Workspace：${files.join("、")}。` : ""}`,
     first: ({ total, causes, begins }) =>
-      `第一版得 ${total} 分（满分 ${FULL}）。失分主要因为：${causes}。${begins ? "现在开始改进。" : ""}`,
+      `第一版得 ${total} 分（满分 ${FULL}）。${causes ? `失分主要因为：${causes}。` : ""}${begins ? "现在开始改进。" : ""}`,
     already: ({ total }) =>
       `第一版得 ${total} 分（满分 ${FULL}），几乎没有可以再提高的地方，现在换一道更难的同类题来考这个智能体。`,
     harder: ({ total, title }) =>
@@ -242,6 +253,15 @@ const TEXT = {
     undo: "撤销这次升级",
     which: (r) => `（v${r.agent.from} → v${r.agent.to}，${r.run}）`,
     point: (k) => `${k.what}：${k.value}`,
+    cause: ({ cause, tests }) => `${cause}（${tests} 道测试输入）`,
+    kinds: {
+      several: "一次说到几件不同事情",
+      later: "后来改口或补充",
+      limit: "刚好在界限上或几条规则同时起作用",
+      plain: "普通",
+    },
+    inKind: ({ of, kind }) => `在 ${of} 道${kind ? `${kind}的` : ""}测试输入里`,
+    right: (n) => `做对 ${n} 道`,
     stop: "。",
     join: "",
     list: "；",
@@ -317,7 +337,7 @@ export function newsOf(run) {
   run.cases.forEach((c, k) => {
     if (!c.first) return;
     const { total } = c.first.score;
-    const causes = c.first.causes.slice(0, 2).map((x) => x.replace(/[.。]$/, ""));
+    const causes = causesOf(c, t).slice(0, 2).map(bare);
     if (FULL - total <= LITTLE) {
       if (k === 0) news.push({ id: "already", text: t.already({ total }) });
     } else if (k === 0)
@@ -380,6 +400,30 @@ export const phaseOf = (run) =>
   newsOf(run)
     .filter((n) => !n.result)
     .at(-1).text;
+
+const bare = (sentence) => sentence.replace(/[.。]$/, "");
+/** Why the first result lost points; of one that was run only what tests show. */
+const causesOf = (c, t) =>
+  c.first.told.map(({ cause, tests }) => (tests ? t.cause({ cause: bare(cause), tests }) : cause));
+
+/** The fewest test inputs of a kind that are told as a kind of their own. */
+const KIND = 5;
+/** What is better: of a program the kinds of test input it gets more of right, else in words. */
+function betterOf(run, c, t) {
+  const { kinds } = c.confirmations?.findLast((x) => x.step === c.gain.step) ?? {};
+  if (!kinds) return run.better;
+  const only = Object.keys(kinds).length === 1;
+  return Object.entries(kinds)
+    .filter(([, k]) => k.of >= KIND && k.after > k.before)
+    .sort(([, a], [, b]) => b.after - b.before - (a.after - a.before))
+    .slice(0, 3)
+    .map(([kind, { of, before, after }]) => ({
+      what: t.inKind({ of, kind: only ? "" : t.kinds[kind] }),
+      before: t.right(before),
+      after: t.right(after),
+    }));
+}
+const orNone = (list) => (list?.length > 0 ? list : undefined);
 
 const attr = (name, value) =>
   value === undefined
@@ -497,8 +541,8 @@ export function evolutionOf(run, part = "whole") {
           }
         : undefined,
     rejected: rejected.length > 0 ? rejected : undefined,
-    better: c.gain ? run.better : undefined,
-    causes: (c.causes ?? c.first.causes).slice(0, 4),
+    better: c.gain ? orNone(betterOf(run, c, t)) : undefined,
+    causes: orNone((c.causes ?? causesOf(c, t)).slice(0, 4)),
     ...(handover ? {} : verdict),
   };
 }
@@ -694,8 +738,16 @@ export function stoppedText(run) {
 
 const answerOf = (run, step) => readText(path.join(frozenDir(run, step), "answer.md")).trim();
 
-/** The result for a message; one the user has read already is not shown again. */
-export const answerText = (run) =>
-  run.best === "base" && run.told?.includes("result")
-    ? TEXT[run.language].stands(run.delivered.files)
-    : answerOf(run, run.best);
+/**
+ * The result for a message; one the user has read already is not shown again. The words that come
+ * with a better program are held against what tests and judges found.
+ */
+export function answerText(run) {
+  const t = TEXT[run.language];
+  if (run.best === "base" && run.told?.includes("result")) return t.stands(run.delivered.files);
+  const answer = answerOf(run, run.best);
+  if (!hasProgram(path.join(frozenWork(run, run.best), "files"))) return answer;
+  const passages = run.cases[0].confirmations?.flatMap((x) => x.doubted[run.best] ?? []) ?? [];
+  const wrong = passages.filter((p) => p.wrong);
+  return programAnswer(answer, wrong) || t.placed(run.delivered.files);
+}

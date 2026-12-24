@@ -6,7 +6,9 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { toolCall, toolCallOutput } from "@prismshadow/amsp/records";
 import { assistantText, Session, tokenUsage, userText } from "../src/index.js";
+import { resumeTrace } from "../src/trace/resume.js";
 import type {
   AmspRecord,
   BackgroundTaskDoneEvent,
@@ -26,6 +28,7 @@ const read = (records: AmspRecord[]) =>
     const p = r.payload as unknown as Record<string, string>;
     if (r.type !== "model_msg") return [];
     if (p.type === "text") return [`${p.role}: ${firstLine(p.text!)}`];
+    if (p.type === "tool_call_output") return [`output: ${p.tool_call_id}`];
     return [];
   });
 /** A notice by the task it is about; any other text by its first line. */
@@ -33,7 +36,7 @@ const firstLine = (text: string) => /^id: (.+)$/m.exec(text)?.[1] ?? text.split(
 
 interface Stage {
   session: Session;
-  /** What the model was asked, one entry per request. */
+  /** What the model was asked, one entry per request. It calls a tool when the last text says "start". */
   asked: string[][];
   trace: AmspRecord[];
   consults: StopHookInput[];
@@ -50,6 +53,8 @@ interface Stage {
 async function stage(
   answer: (input: StopHookInput) => StopHookResult | void,
   others: StopHook[] = [],
+  /** What happens while a tool runs. */
+  during: () => void = () => {},
 ): Promise<Stage> {
   const asked: string[][] = [];
   const trace: AmspRecord[] = [];
@@ -57,7 +62,10 @@ async function stage(
   const llm: LLMInterface = {
     async *streamGenerate({ newMessages }) {
       asked.push(read(newMessages));
-      yield assistantText(`model ${asked.length}`);
+      const id = `c${asked.length}`;
+      yield asked.at(-1)!.at(-1)!.includes("start")
+        ? toolCall({ name: "run_subagent", arguments: "{}", toolCallId: id })
+        : assistantText(`model ${asked.length}`);
       yield tokenUsage(usage(10), usage(10));
       return { status: "completed" };
     },
@@ -72,7 +80,14 @@ async function stage(
     listBackgroundSubagents: () =>
       [...working].map((id) => ({ subagentId: id, sessionId: `session-${id}`, running: true })),
     abortBackgroundSubagentRun: (sessionId) => working.delete(sessionId.slice("session-".length)),
-    async *executeTool() {},
+    async *executeTool({ toolCall: { payload } }) {
+      during();
+      yield toolCallOutput({
+        output: "started",
+        toolCallId: payload.tool_call_id,
+        status: "completed",
+      });
+    },
   };
   const dir = await mkdtemp(path.join(tmpdir(), "penguin-notices-"));
   const meta: SessionMetaPayload = {
@@ -108,7 +123,8 @@ async function stage(
   session.onBackgroundNotice(() => {});
   const run = async (input: AmspRecord[]) => {
     const streamed: AmspRecord[] = [];
-    for await (const record of session.run(input)) streamed.push(record);
+    const approve = async () => "allow" as const;
+    for await (const record of session.run(input, { approve })) streamed.push(record);
     return streamed;
   };
   return {
@@ -202,5 +218,59 @@ describe("notices a stop hook kept back", () => {
     flow.settle("a");
     await flow.deliver();
     expect(others).not.toContain("before");
+  });
+
+  it("wait for the next request when the hook has nothing for the model to do", async () => {
+    const flow = await stage((input) =>
+      input.notices ? { decision: "stop" } : { holds: [hold("a")] },
+    );
+    await flow.run([userText("go")]);
+    flow.settle("a");
+    const streamed = await flow.deliver();
+    expect(read(streamed).filter((line) => line.startsWith("assistant"))).toEqual([]);
+    await flow.run([userText("what now?")]);
+    expect(flow.asked).toEqual([["user: go"], ["user: a", "user: what now?"]]);
+  });
+});
+
+describe("a Task a stop hook opened for tool calls only", () => {
+  const starting: StopHookResult = { decision: "continue", input: "start one", callsOnly: true };
+
+  it("ends with the calls: their results go with the next request", async () => {
+    const flow = await stage((input) => (input.notices ? starting : { holds: [hold("a")] }));
+    await flow.run([userText("go")]);
+    flow.settle("a");
+    await flow.deliver();
+    expect(flow.consults).toHaveLength(3);
+    // A restart in between loses nothing of them.
+    expect(read(resumeTrace(flow.trace).carryOver)).toEqual(["output: c2"]);
+    await flow.run([userText("what now?")]);
+    expect(flow.asked).toEqual([
+      ["user: go"],
+      ["user: a", "user: start one"],
+      ["output: c2", "user: what now?"],
+    ]);
+  });
+
+  it("does so behind another Task as well, and only once", async () => {
+    let asked = 0;
+    const flow = await stage(() => (asked++ === 0 ? starting : undefined));
+    await flow.run([userText("go")]);
+    expect(flow.asked).toEqual([["user: go"], ["user: start one"]]);
+    await flow.run([userText("start two")]);
+    expect(flow.asked.slice(2)).toEqual([["output: c2", "user: start two"], ["output: c3"]]);
+  });
+
+  it("goes on when the user wrote meanwhile", async () => {
+    let flow: Stage | undefined;
+    let asked = 0;
+    flow = await stage(
+      () => (asked++ === 0 ? starting : undefined),
+      [],
+      () => void flow!.session.steer([userText("wait")]),
+    );
+    await flow.run([userText("go")]);
+    expect(flow.asked[2]?.[0]).toBe("output: c2");
+    expect(flow.asked[2]).toHaveLength(2);
   });
 });

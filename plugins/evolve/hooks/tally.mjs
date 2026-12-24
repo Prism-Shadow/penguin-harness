@@ -15,6 +15,18 @@ export function tally(ids, was, is) {
   return { won: count(is, was), lost: count(was, is), of: ids.length };
 }
 
+/** The same trials by the kind of input they are: how many were right before, and how many now. */
+export function byKind(trials, was, is) {
+  const kinds = {};
+  for (const { id, hard = "plain" } of trials) {
+    const row = (kinds[hard] ??= { of: 0, before: 0, after: 0 });
+    row.of += 1;
+    if (was[id] === true) row.before += 1;
+    if (is[id] === true) row.after += 1;
+  }
+  return kinds;
+}
+
 /** Whether that is a gain, and not the difference there is between any two. */
 export const proven = ({ won, lost, of }) =>
   of >= LEAST_SEALED && won - lost >= AHEAD && won >= TIMES * lost;

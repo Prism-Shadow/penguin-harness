@@ -195,6 +195,26 @@ describe("a program that is improved", () => {
     expect(told).not.toContain("characters, and no line");
   });
 
+  it("may not have more lines too long to read than the one it began with", () => {
+    // Shorter than the longest there was, but one more of them.
+    const long = (n: number) => `${"#".repeat(n)}\n`;
+    let told = "";
+    evolve({
+      files: (kind) => {
+        const { "calc.awk": code } = program(kind === "work" ? "yes" : "n < 10");
+        return { "calc.awk": long(300) + code };
+      },
+      act: ({ kind, dir }, cast) => {
+        if (kind !== "optimize" || told) return;
+        improve(dir, "n < 10");
+        const file = path.join(dir, "files", "calc.awk");
+        fs.writeFileSync(file, long(200) + long(200) + fs.readFileSync(file, "utf8"));
+        told = cast.check(dir).text;
+      },
+    });
+    expect(told).toMatch(/2 lines have more than 160 characters[^]* it is 1/);
+  });
+
   it("goes back when fewer of the inputs nobody shows its author come out right, whatever the open tests say", () => {
     const told: string[] = [];
     const shown: string[] = [];

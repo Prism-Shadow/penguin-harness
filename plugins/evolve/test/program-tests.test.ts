@@ -195,9 +195,10 @@ describe("the tests a program is held against", () => {
         const sheet = JSON.parse(fs.readFileSync(file, "utf8"));
         for (const check of Object.values<any>(sheet.checks))
           Object.assign(check, { pass: true, why: "ok" });
-        sheet.causes = Array.from({ length: 50 }, (_, i) => i + 10).map(
-          (n) => `For the input ${n} it should print ${n * 4}.`,
-        );
+        sheet.causes = Array.from({ length: 50 }, (_, i) => i + 10).map((n) => ({
+          cause: `For the input ${n} it should print ${n * 4}.`,
+          trials: [],
+        }));
         Object.assign(sheet.improve, { criterion: 3, what: "x", evidence: "y", matters: false });
         sheet.spare = [];
         sheet.unsupported = [];

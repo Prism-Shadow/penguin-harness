@@ -22,6 +22,7 @@ import { READBACK, readBack } from "./readback.mjs";
 import { readAgreed, readConclusions, readSays, readStandard, standardSheet } from "./key.mjs";
 import { isProgram } from "./lines.mjs";
 import { checkList, keyLost, readCriteria } from "./score.mjs";
+import { behaviour, wordsIn } from "./shown.mjs";
 import { alikeIn } from "./variety.mjs";
 import {
   disputeSheet,
@@ -420,6 +421,7 @@ async function openAnswers(dir, job) {
     writeJson(
       path.join(dir, job.labels ? `failed-trials-${label}.json` : "failed-trials.json"),
       failed.map((t) => ({
+        id: t.id,
         criterion: job.criteria[t.criterion].name,
         ...input(t),
         expected: t.expect,
@@ -582,6 +584,31 @@ function tooLong(dir, first) {
       ];
 }
 
+/**
+ * Why an answer lost points, in sentences. What was run is not believed on a reviewer's word: with
+ * each cause he names the trials that fail for it (`tests`, in the same order).
+ */
+function readCauses(dir, job, value) {
+  const rows = Array.isArray(value) ? value : [];
+  if (!job.trials) return { causes: rows.filter(isText).map((c) => c.trim()), errors: [] };
+  const failed = Object.entries(readJson(measuredFile(dir, job))?.pass ?? {}).flatMap(([id, t]) =>
+    t.pass === false ? [id] : [],
+  );
+  const errors = rows.flatMap((row, i) => {
+    if (!isText(row?.cause) || !Array.isArray(row.trials))
+      return [
+        `causes[${i}] needs \`cause\` and \`trials\`, a list that is empty when no trial shows it`,
+      ];
+    const wrong = row.trials.filter((id) => !failed.includes(id));
+    return wrong.length > 0
+      ? [`causes[${i}].trials: ${wrong.join(", ")} is not in failed-trials.json`]
+      : [];
+  });
+  return errors.length > 0
+    ? { causes: [], errors }
+    : { causes: rows.map((r) => r.cause.trim()), tests: rows.map((r) => r.trials), errors };
+}
+
 const readers = {
   work(dir) {
     const text = (readText(path.join(dir, "answer.md")) ?? "").trim();
@@ -607,6 +634,17 @@ const readers = {
     // Said together with the rest: once only the log was named, and he wrote an empty one and stopped.
     const open = job.open && openRun(dir, inRun(dir), job, { ended });
     if (open) errors.push(...open.errors);
+    // The user is not shown such sentences anyway, so work that is over is not refused for them.
+    const praise = open && !ended ? behaviour(readText(path.join(dir, "answer.md")) ?? "") : [];
+    if (praise.length > 0)
+      errors.push(
+        `answer.md says how the program behaves or that it was tested: ${praise
+          .slice(0, 3)
+          .map((s) => `"${s.slice(0, 80)}"`)
+          .join(
+            ", ",
+          )}. The user is told that in numbers, from tests. Say where the program is, how to start it and what it does not do, and take the rest out`,
+      );
     if (!Array.isArray(faults)) return { errors: [...errors, "log.json needs a list `faults`"] };
     const rows = faults.filter((f) => isText(f?.fault) && isText(f.change));
     if (rows.length < faults.length)
@@ -685,9 +723,8 @@ const readers = {
     const value = readJson(path.join(dir, "review.json"));
     if (!value) return { errors: ["review.json is missing or is not valid JSON"] };
     const { errors, verdicts } = readSheet(dir, job, value);
-    const causes = Array.isArray(value.causes)
-      ? value.causes.filter(isText).map((c) => c.trim())
-      : [];
+    const { causes, tests, errors: untold } = readCauses(dir, job, value.causes);
+    errors.push(...untold);
     const lost = job.lost || Object.values(verdicts.pass).includes(false);
     const { errors: more, improve } = readImprove(job, value.improve, verdicts);
     const { errors: padded, spare } = readPassages(job, value.spare, verdicts, SPARE);
@@ -707,6 +744,7 @@ const readers = {
         asked: column("check"),
         why: column("why"),
         causes: lost ? causes.slice(0, 4) : [],
+        ...(tests ? { tests: lost ? tests.slice(0, 4) : [] } : {}),
         ...(improve ? { improve, spare, unsupported } : {}),
         ...(steps === undefined ? {} : { steps }),
       },
@@ -720,6 +758,8 @@ const readers = {
         taskText: [job.task_text, ...(job.secrets ?? [])].join("\n"),
         checks: job.checks,
         taken: (name) => job.taken.includes(name),
+        causes: job.causes_known,
+        after: job.causes_known && wordsIn(path.join(dir, "after")),
       },
     );
     return errors ? { errors } : { result: lesson };

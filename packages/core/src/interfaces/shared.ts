@@ -115,8 +115,20 @@ export type PreToolUseFn = (
  * engine yields and writes them right behind the Prompt; the user texts join the Task's
  * first request input.
  */
-export interface UserPromptOutcome {
+export interface UserPromptOutcome extends TaskEnding {
   records: AmspRecord[];
+  /** The model is not asked: the Task ends here, and its input goes with the next request. */
+  held?: true;
+}
+
+/** How a Task that whoever opened it has no reply to wait for ends. */
+export interface TaskEnding {
+  /**
+   * The Task ends with the tool calls of its first reply: what they return goes with the next
+   * request, and the model says nothing about them. Input that arrived meanwhile keeps the Task
+   * going.
+   */
+  callsOnly?: true;
 }
 
 /**

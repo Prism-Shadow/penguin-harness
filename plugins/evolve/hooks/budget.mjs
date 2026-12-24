@@ -1,19 +1,45 @@
-// What a run has used and what it may use. The limit is for the whole run: a round starts only
-// while there is room for it, for having its gain confirmed, and for the lesson and its trial.
+// What a run has used and what it may use. The share of the lesson and its trial is kept from the
+// start: a further round begins only while there is room for it, for having its gain confirmed,
+// and for all that a gain brings after it. So whatever a run finds it can also finish.
+import { isMeasured } from "./cases.mjs";
 import { addTokens, modelOf, readSession, tokensOf } from "./trace.mjs";
 
 /** Real time and the new Tokens of the subagents, whichever is reached first. */
-export const LIMIT = { minutes: 60, tokens: 1_500_000 };
+const MINUTES = 60;
+/** A program is made four times before the first round and four times to try the lesson. */
+const TOKENS = { program: 3_400_000, other: 2_000_000 };
+export const limitFor = (criteria) => ({
+  minutes: MINUTES,
+  tokens: criteria.some((k) => k.run) ? TOKENS.program : TOKENS.other,
+});
 
-/** How long each kind of job on the way from a new round to a new version takes, in minutes. */
-const USUAL = { optimize: 5, judge: 2, work: 5 };
-/**
- * That way, one job after the other: the round, its score, the confirmation, the tries, their
- * judges. The lesson is written while the gain is being confirmed.
- */
-const AHEAD = ["optimize", "judge", "judge", "work", "judge"];
-/** How many subagents it takes: the confirmation, the tries and their judges are two each. */
-const SUBAGENTS_AHEAD = 9;
+/** What each kind of job takes as a rule, in minutes and in thousands of new Tokens; in recorded runs. */
+const USUAL = {
+  program: {
+    optimize: [5, 200],
+    judge: [2, 80],
+    work: [5, 140],
+    lesson: [2, 25],
+    trials: [3, 33],
+    solve: [2, 13],
+  },
+  other: { optimize: [5, 90], judge: [2, 80], work: [5, 55], lesson: [2, 20] },
+};
+/** One more round: the work, whoever scores it and confirms its gain, and new sealed trials for a program. */
+const ROUND = {
+  program: { optimize: 1, judge: 2, trials: 4, solve: 4 },
+  other: { optimize: 1, judge: 3 },
+};
+/** What a gain brings: the lesson and its trial. Of anything else the two tries without it are there by then. */
+const UPGRADE = {
+  program: { lesson: 1, work: 4, judge: 1 },
+  other: { lesson: 1, work: 2, judge: 2 },
+};
+/** The longest way through both, one job after the other; the lesson is written beside the judges. */
+const IN_TURN = {
+  program: ["optimize", "judge", "work", "judge"],
+  other: ["optimize", "judge", "judge", "work", "judge"],
+};
 
 const sessionsOf = (run) => [...new Set(run.jobs.map((j) => j.session).filter(Boolean))];
 
@@ -39,24 +65,59 @@ export function usage(run) {
 }
 
 /** The Tokens that make up nearly all of the price: what was read from the cache is left out. */
-export const spentTokens = ({ tokens: { subagents } }) => subagents.cache_write + subagents.output;
+export const spentTokens = ({ tokens: { subagents } }) => fresh(subagents);
 
-/** The longest a kind of job has taken in this run, or what it usually takes when that is more. */
-const minutesFor = (run, kind) =>
+/** The new Tokens each job of a kind has taken in this run. */
+function takenBy(run, kind) {
+  const spent = [];
+  for (const id of sessionsOf(run)) {
+    const jobs = run.jobs
+      .filter((j) => j.session === id && j.started_at)
+      .sort((a, b) => a.started_at.localeCompare(b.started_at));
+    if (!jobs.some((j) => j.kind === kind)) continue;
+    const records = readSession(run.agent_dir, id);
+    // Of a Session that did several jobs, each has what came after its start and before the next.
+    const from = [...jobs.map((j) => tokensOf(records, j.started_at)), tokensOf([])];
+    jobs.forEach((j, i) => {
+      if (j.kind === kind && j.done_at) spent.push(fresh(from[i]) - fresh(from[i + 1]));
+    });
+  }
+  return spent;
+}
+const fresh = (t) => t.cache_write + t.output;
+
+/** What a kind of job is counted with: what it takes as a rule, or the mean of this run when that is more. */
+function costOf(run, kind, [, usual]) {
+  const spent = takenBy(run, kind);
+  const mean = spent.length > 0 ? spent.reduce((a, b) => a + b, 0) / spent.length : 0;
+  return Math.max(usual * 1000, mean);
+}
+/** The longest a kind of job has taken in this run, or what it takes as a rule when that is more. */
+const minutesFor = (run, kind, [usual]) =>
   Math.max(
-    USUAL[kind],
+    usual,
     ...run.jobs
       .filter((j) => j.kind === kind && j.done_at && j.started_at)
       .map((j) => (Date.parse(j.done_at) - Date.parse(j.started_at)) / 60_000),
   );
 
-/** Whether another round still fits, with everything a gain would bring after it. */
-export function roundFits(run) {
+/** What has to be left before another round on a case begins, `{ minutes, tokens }`. */
+export function neededFor(run, c) {
+  const of = isMeasured(c) ? "program" : "other";
+  const usual = USUAL[of];
+  const jobs = [ROUND[of], UPGRADE[of]].flatMap(Object.entries);
+  return {
+    minutes: IN_TURN[of].reduce((sum, kind) => sum + minutesFor(run, kind, usual[kind]), 0),
+    tokens: jobs.reduce((sum, [kind, n]) => sum + n * costOf(run, kind, usual[kind]), 0),
+  };
+}
+
+/** Whether another round on a case still fits, with everything a gain would bring after it. */
+export function roundFits(run, c) {
   const used = usage(run);
-  const minutes = AHEAD.reduce((sum, kind) => sum + minutesFor(run, kind), 0);
-  const each = used.subagents > 0 ? spentTokens(used) / used.subagents : 0;
+  const { minutes, tokens } = neededFor(run, c);
   return (
     used.duration_s / 60 + minutes <= run.limit.minutes &&
-    spentTokens(used) + each * SUBAGENTS_AHEAD <= run.limit.tokens
+    spentTokens(used) + tokens <= run.limit.tokens
   );
 }

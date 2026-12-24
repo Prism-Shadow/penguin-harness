@@ -71,7 +71,7 @@ ${task.context ? `\n${task.context.trim()}\n` : ""}
 ---
 ${addition}
 - Put the files you make or change under ${dir}/files/, at the path they would have in the Workspace ${workspace}. Change nothing in the Workspace itself, in memory or in Skills, and leave the folders beside yours alone.${closed.length > 0 ? ` ${closed.map((f) => `\`${f}\``).join(", ")} there belongs to somebody else's work: do not open it.` : ""}
-- Your last message is your answer; that is what the user reads. He cannot answer questions meanwhile.
+- Your last message is your answer; that is what the user reads. He cannot answer questions meanwhile, and he knows nothing of the folders here: not a word about them or about what was left unchanged.
 `;
 }
 
@@ -132,7 +132,7 @@ ${taskSection(task)}
 7. Go on until your checks find nothing and nothing on the list is worth its points any more. If you find nothing to improve, leave the result as it is. That is an honest answer.
 
 ## How to hand it in
-- ${dir}/answer.md: the whole answer as the user should read it. It is the result, no account of what was changed, and it mentions neither an earlier one nor this file. ${languageRule(lang)}
+- ${dir}/answer.md: the whole answer as the user should read it. It is the result, no account of what was changed, and it mentions neither an earlier one nor this file, nor folders, nor what was left unchanged. ${languageRule(lang)}
 - ${dir}/files/: every file of the result, those you left alone included.
 - ${dir}/log.json: what you found and did, for whoever learns from it, the most important first, at most 6:
 \`\`\`json
@@ -473,7 +473,7 @@ The answer is nowhere on this machine until this part is done, so do not look fo
 
 const causesPart = (criteria, several = false) =>
   criteria.some((c) => c.trials)
-    ? ` For a measured criterion, ${several ? "`failed-trials-<letter>.json`" : "`failed-trials.json`"} in your folder has the trials that failed, with what came out. Find the place in the result that makes each fail, and name what the author did not think of. Do not make a cause up: when a trial demands something the task does not say, write just that. Never repeat the input or a figure of a trial: say what KIND of input went wrong.`
+    ? `${several ? "" : ' Each cause is an entry `{ "cause": "", "trials": ["t0"] }`; `trials` are the ids of all the failed trials that fail because of it, empty when you know it from the files alone.'} For a measured criterion, ${several ? "`failed-trials-<letter>.json`" : "`failed-trials.json`"} in your folder has the trials that failed, with what came out. Find the place in the result that makes each fail, and name what the author did not think of. Do not make a cause up: when a trial demands something the task does not say, write just that. Never repeat the input or a figure of a trial: say what KIND of input went wrong.`
     : "";
 
 /** Whether there is anything to look up, or all of it was settled before. */
@@ -570,7 +570,7 @@ Read ${dir}/work/answer.md and the files beside it, and run what can be run. Nei
 
 ## How to hand it in
 Fill in ${dir}/review.json, which part 1 leaves in your folder: \`pass\` and \`why\` for every point, and \`causes\`: why the answer lost points, one short sentence each, at most 4, an empty list when it lost none. The reviewers named these; keep the ones your decision bears out, in their own words where they are right:
-${causes.map((c) => `- ${c}`).join("\n") || "- (none)"}${causesPart(criteria)}
+${causes.map((c) => `- ${c.cause ?? c}${c.trials?.length > 0 ? ` (${c.trials.join(", ")})` : ""}`).join("\n") || "- (none)"}${causesPart(criteria)}
 ${languageRule(lang)}
 ${RULES}
 
@@ -578,7 +578,7 @@ ${closing(check, "that every point is decided")}`;
 }
 
 /** Put into words what made the better result better, for the next task of the kind. */
-export function lessonBrief({ dir, check, task, lang, own, length, longer }) {
+export function lessonBrief({ dir, check, task, lang, own, length, longer, program, known }) {
   const existing =
     own.length === 0
       ? ""
@@ -616,16 +616,24 @@ ${existing}${again}
   "kind": "skill",
   "name": "monthly-figures",
   "description": "Use when … (what kind of task, so that the Agent knows when to read it)",
-  "summary": "Do this, in this way, before that.",
-  "better": [{ "what": "", "before": "", "after": "" }],
-  "causes": ["why the first result lost points, one short sentence"]
+  "summary": "Do this, in this way, before that."${
+    program
+      ? ""
+      : `,
+  "better": [{ "what": "", "before": "", "after": "", "words": "" }],
+  "causes": [1]`
+  }
 }
 \`\`\`
    \`kind\` is "skill" for a method for one kind of task, which is nearly always right, or "agents_md" for one habit that helps in every task; then leave out \`name\` and \`description\`.
    \`summary\` stands in the report under "What it learned": one sentence for the user, an instruction that begins with what to do, in the imperative in every language. So not "Learned to …" and not "The Agent …".
-   \`better\`: what is better about the result now, for the user to read: 1 to 3 things, the one he will notice most first, each in a few plain words and as it really stands in the two results. \`what\` names the thing, \`before\` and \`after\` how it was and is.
-   \`causes\`: at most 4, each once, the most costly first.
-   \`summary\`, \`better\` and \`causes\` in the user's language.
+${
+  program
+    ? "   \`summary\` in the user's language."
+    : `   \`better\`: what is better about the result now, for the user to read: 1 to 3 things, the one he will notice most first, each in a few plain words and as it really stands in the two results. \`what\` names the thing, \`before\` and \`after\` how it was and is, \`words\` the first words of the place in ${dir}/after/ that shows it, copied exactly.
+   \`causes\`: why the first result lost points: the numbers of 1 to ${Math.min(known, 4)} of the ${known} entries of \`causes\` in gained.json, the most costly first, none that says the same as another.
+   \`summary\` and \`better\` in the user's language.`
+}
 2. ${dir}/lesson.md: the text itself, without front matter. For "agents_md" at most a few sentences. ${languageRule(lang)}
 ${RULES}
 

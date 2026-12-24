@@ -28,6 +28,35 @@ const MAX_ROUNDS = 7;
 /** Whether a reviewer's sheet lets a check or a trial stand. */
 const holds = (r, id) => r.verdicts[id] === true && !r.open.includes(id);
 
+/** The most causes the user is told. */
+const TOLD = 4;
+/**
+ * Why a result lost points, as the user is told: `{ cause }`, and for one that was run only what
+ * tests show, with their number. Two reviewers often name the same one, so of those whose tests
+ * another already accounts for the shorter list is left out.
+ */
+function told(sheets, failed) {
+  if (!sheets.some((r) => r.tests))
+    return [...new Set(sheets.flatMap((r) => r.causes))].map((cause) => ({ cause }));
+  let rows = sheets.flatMap((r) =>
+    r.causes.map((cause, i) => ({
+      cause,
+      trials: new Set((r.tests?.[i] ?? []).filter((id) => failed.has(id))),
+    })),
+  );
+  const list = [];
+  const seen = new Set();
+  const fresh = (row) => [...row.trials].filter((id) => !seen.has(id)).length;
+  while (list.length < TOLD) {
+    rows = rows.filter((row) => fresh(row) * 2 > row.trials.size);
+    if (rows.length === 0) break;
+    const next = rows.reduce((a, b) => (fresh(b) > fresh(a) ? b : a));
+    list.push({ cause: next.cause, tests: next.trials.size });
+    next.trials.forEach((id) => seen.add(id));
+  }
+  return list;
+}
+
 /**
  * Scores the baseline of a case; true once `c.first` is there. Two reviewers work side by side. A
  * third settles what they do not agree on where it is a matter of fact; how far a level is reached
@@ -59,7 +88,7 @@ export function review(run, c) {
     ids.filter((id) => !levels.has(id)).map((id) => [id, holds(a, id) && holds(b, id)]),
   );
   let unsure = a.open.filter((id) => b.open.includes(id));
-  let causes = [...new Set([...b.causes, ...a.causes])];
+  let named = [b, a];
   if (disputed.length > 0) {
     const step = `${c.at}settle`;
     const lost = ids.some((id) => facts[id] === false && !disputed.includes(id));
@@ -69,7 +98,7 @@ export function review(run, c) {
         dir,
         check,
         ...brief,
-        causes,
+        causes: named.flatMap((r) => r.causes.map((cause, i) => ({ cause, trials: r.tests?.[i] }))),
         disputed: disputed.map((id) => ({
           id,
           text: a.asked[id],
@@ -82,12 +111,13 @@ export function review(run, c) {
     const last = resultOf(run, step);
     for (const id of disputed) facts[id] = holds(last, id);
     unsure = [...unsure, ...last.open];
-    causes = [...new Set([...last.causes, ...causes])];
+    named = [last, ...named];
   }
   const sheets = [a, b].map((r) => ({ ...r.verdicts, ...facts }));
   c.first = {
     score: mean(sheets.map((s) => score(criteria, s, unsure))),
-    causes,
+    causes: [...new Set(named.flatMap((r) => r.causes))],
+    told: told(named, new Set(ids.filter((id) => facts[id] === false))),
     ...missing(run, c, criteria, sheets, (id) => [a.why[id], b.why[id]], [a, b]),
   };
   c.open = names(criteria, unsure);

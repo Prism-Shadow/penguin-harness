@@ -24,7 +24,7 @@
  */
 import { hookEvent } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
-import type { ApproveFn } from "../interfaces/index.js";
+import type { ApproveFn, TaskEnding } from "../interfaces/index.js";
 import { errorMessage, failedAnswer } from "./answer.js";
 import type { PreToolUseHook } from "./tool-hook.js";
 import type { UserPromptHook } from "./prompt-hook.js";
@@ -40,7 +40,8 @@ export interface StopHookInput {
   /**
    * The hook is asked before the model: the Task that just opened holds nothing but completion
    * notices this hook had kept back (see NoticeHold), already in the Trace. The `input` of a
-   * `continue` goes to the model behind them; without one the model gets them as they are.
+   * `continue` goes to the model behind them; with `stop` the model is not asked, and gets them
+   * with its next request; without a decision it gets them as they are.
    */
   notices?: true;
   /** The run's abort signal. */
@@ -74,6 +75,8 @@ export interface StopHookResult {
   decision?: "continue" | "stop";
   /** With `continue`: the next Task's user input text (a `continue` without one cannot continue and is recorded as-is). */
   input?: string;
+  /** With `continue`: the next Task is over as soon as the tool calls of its first reply are answered, so the model says nothing about them (see TaskEnding). */
+  callsOnly?: true;
   /** One line for people — the `hook` event carries it (hosts render it). */
   reason?: string;
   /** The hook's own structured record, scalars only — the `hook` event carries it for hosts and the Trace. */
@@ -130,6 +133,10 @@ export interface SessionHooks {
 export interface StopHooksOutcome {
   events: AmspRecord[];
   next: string | null;
+  /** How the Task that `next` opens ends. */
+  ending: TaskEnding;
+  /** Whether a hook answered `stop`. */
+  stopped: boolean;
   holds: StandingHold[];
 }
 
@@ -153,6 +160,8 @@ export async function runStopHooks(
 ): Promise<StopHooksOutcome> {
   const events: AmspRecord[] = [];
   let next: string | null = null;
+  let ending: TaskEnding = {};
+  let stopped = false;
   const holds: StandingHold[] = [];
   for (const hook of hooks) {
     let result: StopHookResult | void;
@@ -166,7 +175,11 @@ export async function runStopHooks(
     holds.push(...(kept ?? []).map((hold) => ({ ...hold, hook })));
     // Keeping notices back is alone nothing to record.
     if (kept && Object.keys(said).length === 0) continue;
-    if (result.decision === "continue" && next === null && result.input) next = result.input;
+    if (result.decision === "stop") stopped = true;
+    if (result.decision === "continue" && next === null && result.input) {
+      next = result.input;
+      ending = result.callsOnly ? { callsOnly: true } : {};
+    }
     let output = result.output;
     let reason = result.reason;
     const childRecords: AmspRecord[] = [];
@@ -194,5 +207,5 @@ export async function runStopHooks(
       ...childRecords,
     );
   }
-  return { events, next, holds };
+  return { events, next, ending, stopped, holds };
 }

@@ -26,13 +26,14 @@ import {
   versionOf,
   writeRecord,
 } from "./agent-state.mjs";
-import { LIMIT, roundFits, spentTokens, usage } from "./budget.mjs";
+import { limitFor, roundFits, spentTokens, usage } from "./budget.mjs";
 import { caseOf, frozenTrials, guarded, isMeasured, ownCase, untouched } from "./cases.mjs";
 import { follow, letGo, nobodyWaits, observe, rest } from "./crew.mjs";
 import { listFiles, randomId, readJson, readText, sha256, writeJson } from "./files.mjs";
 import { inVain } from "./confirm.mjs";
 import { improve, review, searchOn } from "./rounds.mjs";
 import { askInputs, improveProgram, makeOthers } from "./programs.mjs";
+import { doubted, sentencesWith, wordsIn } from "./shown.mjs";
 import { evolutionOf, firstFiles, partsOf, reportText, stoppedByUser } from "./report.mjs";
 import { figures, FULL, LITTLE, readCriteria, withTop } from "./score.mjs";
 import {
@@ -182,7 +183,7 @@ export function beginRun(run, setup) {
   run.rubric = { criteria: standard, hash: sha256(JSON.stringify(standard)) };
   run.jobs = [];
   run.cases = [ownCase(run)];
-  run.limit = { ...LIMIT };
+  run.limit = limitFor(standard);
   saveRun(run);
 }
 
@@ -214,10 +215,11 @@ export function goOn(run) {
     throw new RunError("another conversation is evolving this Agent right now; try again later.");
   recover(run.agent_dir);
   const spent = usage(run);
+  const more = limitFor(run.rubric.criteria);
   run.idle_s = (run.idle_s ?? 0) + (Date.now() - Date.parse(run.finished_at)) / 1000;
   run.limit = {
-    minutes: Math.ceil(spent.duration_s / 60) + LIMIT.minutes,
-    tokens: spentTokens(spent) + LIMIT.tokens,
+    minutes: Math.ceil(spent.duration_s / 60) + more.minutes,
+    tokens: spentTokens(spent) + more.tokens,
   };
   for (const key of [
     "outcome",
@@ -326,7 +328,7 @@ function step(run) {
     if (!c) return;
     if (c.none) return finish(run, "kept");
     run.phase = "optimize";
-    const over = (isMeasured(c) ? improveProgram : improve)(run, c, (r) => !roundFits(r));
+    const over = (isMeasured(c) ? improveProgram : improve)(run, c, (r) => !roundFits(r, c));
     if (inVain(c) > (c.thrown ?? 0)) throwAway(run, c);
     if (c.asking) ahead(run, c);
     if (!over) return;
@@ -412,14 +414,24 @@ function throwAway(run, c) {
   c.thrown = inVain(c);
 }
 
+/** What the author says is better, without what a judge doubted in the place it rests on. */
+function borneOut(run, c, better) {
+  const { doubted: passages } = c.confirmations.findLast((x) => x.step === c.gain.step);
+  const text = wordsIn(frozenWork(run, c.gain.step));
+  const open = (sentence) => doubted(sentence, passages[c.gain.step]);
+  return better.flatMap(({ words, ...row }) =>
+    (sentencesWith(text, words) ?? []).concat(words).some(open) ? [] : [row],
+  );
+}
+
 /** From a confirmed gain to the new version, if the lesson does no harm on another task. */
 function upgrade(run, c) {
   run.phase = "lesson";
   const lesson = learn(run, c);
   if (!lesson) return;
   // The user has read these; a second text about the same result changes nothing about them.
-  if (!run.longer) Object.assign(run, { better: lesson.better });
-  if (!run.longer) c.causes = lesson.causes;
+  if (!run.longer) Object.assign(run, { better: borneOut(run, c, lesson.better ?? []) });
+  if (!run.longer && lesson.causes) c.causes = lesson.causes;
   // Better work on a harder task is nothing the user has asked for.
   if (ending && c === run.cases[0] && !run.handover) {
     run.best = c.gain.step;

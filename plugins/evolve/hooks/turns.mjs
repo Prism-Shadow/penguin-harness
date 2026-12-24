@@ -176,9 +176,9 @@ const MOST_ASKED = 3;
  * asked several times and a subagent never started. What is asked for counts as asked. `also` is
  * something more to tell.
  *
- * A model says something after every tool result, so there are no calls without a message. That is
- * why a turn is due only when there is something to tell, and why the calls stand before the news:
- * the one message a turn has is then the news itself.
+ * A model says something after every tool result, however it is told not to. So the calls stand
+ * before the news, which makes that the one message of the turn; and a turn that has none is
+ * `silent`: it ends with its calls.
  */
 export function turnOf(run, also = "") {
   run.told ??= [];
@@ -191,6 +191,10 @@ export function turnOf(run, also = "") {
     delete run.due;
   }
   const called = (run.crew ?? []).filter((w) => w.state === "called");
+  // One call after the other is slow, but no refusal.
+  const begun = run.crew?.filter((w) => w.subagent).length ?? 0;
+  if (begun > (run.begun ?? 0)) for (const w of called) w.asked = 0;
+  run.begun = begun;
   if (called.some((w) => w.asked >= MOST_ASKED)) return { gaveUp: true };
   for (const w of called) w.asked += 1;
   const news = open ? untold : [];
@@ -219,6 +223,7 @@ export function turnOf(run, also = "") {
     .join(" ");
   const tell = opening || result || said;
   return {
+    silent: !tell,
     text: [
       "Self-Evolution Mode: the next step.",
       ...(calls.length > 0
@@ -253,7 +258,7 @@ export function turnOf(run, also = "") {
         : []),
       tell
         ? "That is your only message: nothing before the calls, nothing about them, nothing after it. End your turn with it. You are called when there is something new."
-        : "Then end your turn and write nothing to the user, not even that something runs in the background: he knows, and you are called when there is something new.",
+        : "Write nothing to the user, before the calls or after them: your turn ends with them, and you are called when there is something new.",
     ].join("\n"),
   };
 }

@@ -6,7 +6,10 @@
 //
 // stdin:  { "hook": "stop", "session_id", "trace_path", "notices": true when asked before the model }
 // stdout: nothing without a run; otherwise one JSON object with
-//         "decision": "continue", "input" when the main Agent has something to do;
+//         "decision": "continue", "input" when the main Agent has something to do, with
+//         "calls_only" when that is only starting subagents, so that the user reads nothing of it;
+//         "decision": "stop" to a question asked before the model when nothing is due: the model
+//         is not asked at all;
 //         "hold_notices": which notices wait for which subagents, so that no turn opens
 //         before there is something to do;
 //         "decision": "stop", "reason", "output": { run, outcome, from, to, … } once, when a run
@@ -48,7 +51,11 @@ function answer(result = {}, last = false) {
   if (Object.keys(full).length > 0) process.stdout.write(`${JSON.stringify(full)}\n`);
   process.exit(0);
 }
-const goOn = (text, reason, last) => answer({ decision: "continue", input: text, reason }, last);
+const goOn = (text, reason, { last = false, silent = false } = {}) =>
+  answer(
+    { decision: "continue", input: text, reason, ...(silent ? { calls_only: true } : {}) },
+    last,
+  );
 
 /** How long the last turn waits for those who are on their way home. */
 const HOME_MS = 20_000;
@@ -92,9 +99,7 @@ function conclude() {
 
 observe(run, records);
 if (run.reported) {
-  if (before)
-    goOn("Self-Evolution Mode: this run is over and the user knows. Write nothing.", "over");
-  answer();
+  answer(before ? { decision: "stop" } : {});
 }
 const end = before ? "completed" : endOf(task);
 if (run.status === "running" && end === "aborted") {
@@ -121,16 +126,14 @@ if (run.status === "running" && missed) goOn(missed, "handover");
 if (run.status === "running") {
   const turn = turnOf(run);
   if (turn?.gaveUp) stopRun(run, "one of its subagents could not be started");
-  else if (turn) goOn(turn.text, run.phase);
-  // The notices are in front of the model already; it has nothing to do with them.
-  else if (before) goOn("Self-Evolution Mode: nothing is due yet. End your turn.", run.phase);
-  else answer();
+  else if (turn) goOn(turn.text, run.phase, turn);
+  else answer(before ? { decision: "stop" } : {});
 }
 if (run.status === "done") {
   if (!run.asked_report) {
     run.asked_report = true;
     await allGone();
-    goOn(lastTurn(run), run.outcome, true);
+    goOn(lastTurn(run), run.outcome, { last: true });
   }
   // A correction is a turn of its own; it only completes what the user was given before it.
   run.passed_on = `${run.passed_on ?? ""}\n${saidIn(task)}`;
@@ -150,6 +153,6 @@ if (run.status === "done") {
 } else if (!run.explained) {
   run.explained = true;
   await allGone();
-  goOn(overText(run), run.status, true);
+  goOn(overText(run), run.status, { last: true });
 }
 conclude();

@@ -64,6 +64,7 @@ import { abortCodeOf } from "./internal/server-lifecycle.js";
 import type {
   ApproveFn,
   RunCutoff,
+  TaskEnding,
   BackgroundCommandInfo,
   BackgroundSubagentInfo,
   SubagentMessageOptions,
@@ -769,8 +770,10 @@ export class Session {
           ? (prompt, signal) => this.consultUserPromptHooks(prompt, signal)
           : async () => {
               const outcome = await this.consultStopHooks(holders, opts, true);
-              const { events, next } = outcome;
-              return { records: next === null ? events : [...events, userText(next, "harness")] };
+              const { events, next, ending, stopped } = outcome;
+              if (next !== null)
+                return { records: [...events, userText(next, "harness")], ...ending };
+              return { records: events, ...(stopped ? { held: true } : {}) };
             },
     };
     let input = newMessages;
@@ -791,6 +794,7 @@ export class Session {
       let sawAbort = false;
       let cutoff: RunCutoff | null = null;
       let next: string | null = null;
+      let ending: TaskEnding = {};
       let it: AsyncGenerator<AmspRecord, RunCutoff | null> | null = null;
       try {
         yield* this.sessionRecord(taskBegin());
@@ -803,7 +807,6 @@ export class Session {
         // Manual iteration (not for-await) so the engine's return value — how the Task ended —
         // is read: a cutoff means the model never finished, which no `continue` may override.
         it = this.runTask(input, taskOpts);
-        taskOpts = opts;
         for (;;) {
           const res = await it.next();
           if (res.done) {
@@ -819,7 +822,7 @@ export class Session {
             await this.writeTrace(ev, "hook event");
             yield ev;
           }
-          next = outcome.next;
+          ({ next, ending } = outcome);
           this.noticeHolds = outcome.holds;
         }
         // Reached when the Task returned, however it ended; a throw or an abandoned run closes
@@ -858,6 +861,7 @@ export class Session {
       // user's next message.
       if (next === null || cutoff !== null || opts?.signal?.aborted) return cutoff;
       input = [userText(next, "harness")];
+      taskOpts = { ...opts, ...ending };
       continued = true;
     }
   }

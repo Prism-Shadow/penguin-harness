@@ -15,6 +15,7 @@ import {
   writeText,
 } from "./files.mjs";
 import { lastSaid, lastWrite, readSession, toolCalls } from "./trace.mjs";
+import { withoutFolders } from "./shown.mjs";
 import { trespassed } from "./trespass.mjs";
 
 export class RunError extends Error {}
@@ -128,7 +129,9 @@ export function collect(run) {
       job.done_at = passed.at;
       if (job.kind === "work" || job.kind === "optimize") {
         const at = job.kind === "work" ? taskDir(run, job.id) : job.dir;
-        copyWork(job.dir, frozenDir(run, job.step), outside(at));
+        const tasks = run.cases.map((c) => `${c.task?.request ?? ""}\n${c.task?.context ?? ""}`);
+        const clean = (text) => withoutFolders(outside(at)(text), tasks.join("\n"));
+        copyWork(job.dir, frozenDir(run, job.step), clean);
         job.hash = hashTree(frozenDir(run, job.step));
       }
       if (job.kind !== "work") {

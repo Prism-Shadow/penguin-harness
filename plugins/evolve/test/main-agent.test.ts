@@ -3,7 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { BETTER, SLOW, TASK, onStage, prop, stage, total } from "./play";
-import { factual, skillLesson, type Script } from "./stage";
+import { RUNS, standard } from "./program";
+import { factual, lessonMeta, skillLesson, type Script } from "./stage";
 
 vi.setConfig(SLOW);
 onStage();
@@ -204,6 +205,23 @@ describe("the main Agent's part in a run", () => {
     expect(chat.event).toMatchObject({ outcome: "improved" });
   });
 
+  it("shows nothing of a turn that only starts subagents, however much the model likes to talk", () => {
+    const talk = "More checks are running; I'll report back.";
+    const chat = stage.session();
+    const { words } = chat;
+    chat.words = (input) => words(input) || talk;
+    const report = chat.evolve(TASK, { ...RUNS, alone: false }, standard);
+    expect(prop(report, "outcome")).toBe("improved");
+    expect(chat.heard).toContain("Write nothing to the user");
+    expect(chat.said).not.toContain(talk);
+  });
+
+  it("starts subagents one by one if it must", () => {
+    const chat = stage.session();
+    chat.slow = true;
+    expect(prop(chat.evolve(TASK, BETTER), "outcome")).toBe("improved");
+  });
+
   it("is asked for again when it did not start the subagents, and then given up", () => {
     const chat = stage.session();
     chat.deaf = true;
@@ -271,7 +289,7 @@ describe("what weaker models get wrong", () => {
       act: ({ kind, dir }) => {
         if (kind !== "lesson") return;
         const { meta, text } = skillLesson();
-        const json = JSON.stringify(meta, null, 2)
+        const json = JSON.stringify(JSON.parse(lessonMeta(dir, meta)), null, 2)
           .replace("Work out dates with a command.", 'Work out "due" dates\nwith a command.')
           .replace(/\n\}$/, ",\n}");
         fs.writeFileSync(path.join(dir, "lesson.json"), `\`\`\`json\n${json}\n\`\`\`\n`);

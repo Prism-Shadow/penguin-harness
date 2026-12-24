@@ -2,6 +2,7 @@
 // standing habit), general enough to be worth keeping. The author writes the text; the front
 // matter, the limits and the check for leaked case data are here.
 import { readText } from "./files.mjs";
+import { sentencesWith } from "./shown.mjs";
 
 const NAME = /^[a-z][a-z0-9-]{2,48}$/;
 /** How many causes a report names. */
@@ -31,9 +32,10 @@ const squash = (text) => text.toLowerCase().replace(/[\s\p{P}]+/gu, "");
  * Reads an author's folder: `lesson.json` (`{ kind, name?, description?, summary, better, causes }`) and
  * `lesson.md`. Returns `{ lesson }` or `{ errors }` written for the author to act on.
  * `taskText` is the user's task, `checks` the rubric's statements, `taken(name)` whether a Skill
- * of that name belongs to someone else.
+ * of that name belongs to someone else. `causes` are the reviewers' own, of which he picks by number,
+ * and `after` is the better answer his `better` has to stand in; a lesson from a program has neither.
  */
-export function readLesson(meta, bodyFile, { taskText, checks, taken }) {
+export function readLesson(meta, bodyFile, { taskText, checks, taken, causes, after }) {
   const errors = [];
   if (!meta) return { errors: ["lesson.json is missing or is not a JSON object"] };
   if (meta.kind !== "skill" && meta.kind !== "agents_md") {
@@ -70,19 +72,10 @@ export function readLesson(meta, bodyFile, { taskText, checks, taken }) {
       );
     }
   }
-  const merged = (Array.isArray(meta.causes) ? meta.causes : [])
-    .filter((c) => typeof c === "string" && c.trim())
-    .map((c) => c.trim());
-  if (merged.length === 0 || merged.length > MAX_CAUSES)
-    errors.push(`lesson.json: \`causes\` needs 1 to ${MAX_CAUSES} short sentences`);
-  const isText = (v) => typeof v === "string" && v.trim() !== "";
-  const better = (Array.isArray(meta.better) ? meta.better : []).filter(
-    (b) => isText(b?.what) && isText(b.before) && isText(b.after),
-  );
-  if (better.length === 0 || better.length > MAX_BETTER)
-    errors.push(
-      `lesson.json: \`better\` needs 1 to ${MAX_BETTER} entries, each with \`what\`, \`before\` and \`after\``,
-    );
+  const { errors: untold, told } = causes
+    ? readTold(meta, causes, after)
+    : { errors: [], told: {} };
+  errors.push(...untold);
   const all = `${description}\n${text}`;
   const figures = [...caseFigures(all)].filter((f) => caseFigures(taskText).has(f));
   if (figures.length > 0) {
@@ -103,11 +96,43 @@ export function readLesson(meta, bodyFile, { taskText, checks, taken }) {
       ...(meta.kind === "skill" ? { name: meta.name, description } : {}),
       summary,
       text,
-      causes: merged,
-      better: better.map(({ what, before, after }) => ({
+      ...told,
+    },
+  };
+}
+
+/** What the user is told of the result: why the first one lost points, and what is better now. */
+function readTold(meta, causes, after) {
+  const errors = [];
+  const picked = [...new Set(Array.isArray(meta.causes) ? meta.causes : [])];
+  if (
+    (picked.length === 0 && causes.length > 0) ||
+    picked.length > MAX_CAUSES ||
+    !picked.every((n) => Number.isInteger(n) && causes[n - 1])
+  )
+    errors.push(
+      `lesson.json: \`causes\` needs 1 to ${MAX_CAUSES} numbers from 1 to ${causes.length}, of the entries of \`causes\` in gained.json`,
+    );
+  const isText = (v) => typeof v === "string" && v.trim() !== "";
+  const better = (Array.isArray(meta.better) ? meta.better : []).filter(
+    (b) => isText(b?.what) && isText(b.before) && isText(b.after) && isText(b.words),
+  );
+  if (better.length === 0 || better.length > MAX_BETTER)
+    errors.push(
+      `lesson.json: \`better\` needs 1 to ${MAX_BETTER} entries, each with \`what\`, \`before\`, \`after\` and \`words\``,
+    );
+  for (const { what, words } of better)
+    if (!sentencesWith(after ?? "", words))
+      errors.push(`lesson.json, \`better\`, "${what}": its \`words\` do not stand in after/`);
+  return {
+    errors,
+    told: {
+      causes: picked.map((n) => causes[n - 1]),
+      better: better.map(({ what, before, after, words }) => ({
         what: what.trim(),
         before: before.trim(),
         after: after.trim(),
+        words: words.trim(),
       })),
     },
   };

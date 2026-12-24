@@ -12,7 +12,7 @@
  *         JSON string); a user_prompt hook additionally gets `scratchpad_dir` and `prompt`,
  *         plus the host's flow extras when the host started it by name.
  * stdout: empty = no opinion; otherwise the point's result as JSON — a StopHookResult
- *         (`decision` continue/stop, `input`, `reason`, `output`, `subagent`,
+ *         (`decision` continue/stop, `input`, `calls_only`, `reason`, `output`, `subagent`,
  *         `hold_notices`: a list of `{ notices, until }`), a PreToolUseHookResult (`decision` allow/deny, `reason`, `output`) or a
  *         UserPromptHookResult (`context`).
  * exit:   non-zero = failure (stderr's tail becomes the reason).
@@ -182,7 +182,8 @@ function scalarRecord(value: unknown): Record<string, string | number | boolean>
 
 /**
  * Narrows a script's answer to a StopHookResult: unknown fields are dropped, wrong-typed
- * ones ignored, `output` kept to scalars, `subagent.agent_id` mapped to `agentId`, and
+ * ones ignored, `output` kept to scalars, `subagent.agent_id` mapped to `agentId`,
+ * `calls_only` to `callsOnly`, and
  * `hold_notices` read as a list of {@link NoticeHold}, an entry without either list left out.
  */
 export function parseStopHookResult(value: unknown): StopHookResult | undefined {
@@ -191,6 +192,7 @@ export function parseStopHookResult(value: unknown): StopHookResult | undefined 
   const result: StopHookResult = {};
   if (v.decision === "continue" || v.decision === "stop") result.decision = v.decision;
   if (typeof v.input === "string") result.input = v.input;
+  if (v.calls_only === true) result.callsOnly = true;
   if (typeof v.reason === "string") result.reason = v.reason;
   const output = scalarRecord(v.output);
   if (output) result.output = output;
