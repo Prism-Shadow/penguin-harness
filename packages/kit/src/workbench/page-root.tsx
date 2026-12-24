@@ -4,9 +4,10 @@
  * its language, its tooltips' shared delay, the toasts and the class its sheet starts from, stands
  * here, so a page is `createRoot(element).render(<App />)` and nothing else.
  *
- * The language is the page's own (`<html lang>`), else the app's around the frame.
+ * The language is the page's own (`<html lang>`), which may change while the page is open, else the
+ * app's around the frame.
  */
-import type { ReactNode } from "react"
+import { useSyncExternalStore, type ReactNode } from "react"
 import {
   createRoot as createReactRoot,
   hydrateRoot as hydrateReactRoot,
@@ -32,12 +33,19 @@ function pageLocale(): KitLocale {
   return /^zh\b/i.test(language) ? "zh" : "en"
 }
 
+function onLanguageChange(changed: () => void) {
+  const language = new MutationObserver(changed)
+  language.observe(document.documentElement, { attributeFilter: ["lang"] })
+  return () => language.disconnect()
+}
+
 /** One root shows the toasts, or each toast would be there once for every root of the page. */
 let toasts: Root | undefined
 
 function KitPage({ toaster, children }: { toaster: boolean; children?: ReactNode }) {
+  const locale = useSyncExternalStore(onLanguageChange, pageLocale)
   return (
-    <KitProvider locale={pageLocale()}>
+    <KitProvider locale={locale}>
       <TooltipProvider>
         {children}
         {toaster && <Toaster />}
