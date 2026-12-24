@@ -123,7 +123,7 @@ function queryOf(c: Context<AppEnv>): Record<string, unknown> {
 }
 
 /** A list's snapshot time: an ISO time, as the answer that held the list gives it (`asOf`). */
-function parseUntil(raw: unknown): string {
+export function parseUntil(raw: unknown): string {
   if (typeof raw !== "string" || !Number.isFinite(Date.parse(raw))) {
     throw badRequest("until must be an ISO time.");
   }
