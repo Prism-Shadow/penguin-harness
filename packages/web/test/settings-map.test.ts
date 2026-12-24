@@ -35,6 +35,7 @@ import {
   searchSettings,
   type SearchContext,
 } from "@prismshadow/penguin-library-setting/web/settings-search";
+import { rowsFor, viewer } from "./helpers/settings-search-rows";
 
 const admin: SettingsViewer = { isAdmin: true, sessionVia: "desktop" };
 const member: SettingsViewer = { isAdmin: false, sessionVia: "password" };
@@ -86,6 +87,7 @@ describe("the table of what moved", () => {
     device: "/settings/general#tray-icon",
     "device#cli": "/settings/general#cli",
     "device#browserBackend": "/settings/access#browserBackend",
+    "device#agent-browser": "/settings/access#agent-browser",
     users: "/settings/account#users",
     "users#company": "/settings/account#company",
     sandbox: "/settings/access",
@@ -97,6 +99,7 @@ describe("the table of what moved", () => {
     "plugins/sources": "/plugins?view=sources",
     "plugins/requests": "/plugins?view=requests",
     "plugins/@penguinharness/browser-automation": "/settings/access#browser",
+    "plugins/@penguinharness/browser-automation#browser-links": "/settings/chat#browser-links",
     "plugins/@penguinharness/browser-automation#chromeExtension":
       "/settings/access#chromeExtension",
     "plugins/@penguinharness/task-manager": "/tasks",
@@ -178,6 +181,34 @@ describe("the search", () => {
     expect(first("备份")).toBe("/settings/storage#backup");
     expect(first("币种")).toBe("/usage#currency");
     expect(first("插件源")).toBe("/plugins?view=sources");
+  });
+
+  it("opens what plugins contribute, and their options, where they are now", () => {
+    const here = viewer(true, "desktop");
+    const at = Object.fromEntries(
+      rowsFor(here).flatMap((row) => {
+        const label = typeof row.label === "function" ? row.label(zh) : row.label.zh;
+        const found = searchSettings(label, here, rowsFor(here)).find((r) => r.row.id === row.id);
+        return found === undefined ? [] : [[row.id, found.to]];
+      }),
+    );
+    expect(at).toMatchObject({
+      "storage:0": "/settings/storage#storage",
+      "storage:temporary-files": "/settings/storage/storage/temporary-files",
+      "backup:backup-traces": "/settings/storage#backup-traces",
+      "browser:browser-input": "/settings/access#browser-input",
+      "chromeExtension:chrome-extension": "/settings/access#chrome-extension",
+      "plugin:@penguinharness/browser-automation": "/settings/access#browser",
+      "plugin:@penguinharness/computer-use": "/settings/plugins/@penguinharness/computer-use",
+      "field:plugin-mirrors.mirrors": "/plugins?view=sources#field:plugin-mirrors.mirrors",
+    });
+    const stray = Object.entries(at).filter(
+      ([, to]) =>
+        /^\/settings\//.test(to) &&
+        !SETTINGS_PAGES.some((p) => to.startsWith(`/settings/${p}`)) &&
+        !to.startsWith("/settings/plugins/@"),
+    );
+    expect(stray).toEqual([]);
   });
 
   it("finds nothing of the server's for a member", () => {

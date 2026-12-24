@@ -79,6 +79,7 @@ export const MOVED: Readonly<Record<string, Moved>> = {
   // This device, About
   device: { page: "general", anchor: "tray-icon" },
   "device#browserBackend": { page: "access" },
+  "device#agent-browser": { page: "access" },
   about: { page: "general", anchor: "version" },
   // Conversations & storage, Backup & move
   conversations: { page: "storage" },
@@ -95,6 +96,7 @@ export const MOVED: Readonly<Record<string, Moved>> = {
   "plugins#module-requests": { outside: "/plugins?view=requests" },
   "plugins/sources": { outside: "/plugins?view=sources" },
   "plugins/requests": { outside: "/plugins?view=requests" },
+  "plugins/@penguinharness/browser-automation#browser-links": { page: "chat" },
   "plugins/@penguinharness/browser-automation": { page: "access", anchor: "browser" },
   "plugins/@penguinharness/task-manager": { outside: "/tasks" },
   // Usage & costs
