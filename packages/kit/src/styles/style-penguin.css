@@ -573,7 +573,7 @@
 
   .pk-button-variant-destructive {
     /* The deeper the fill, the further the label steps toward ink (snow in dark), so that it keeps
-       4.5:1 on every plane and in every pack (packages/web/test/danger-words.test.ts). */
+       4.5:1 on a page, card, dialog, muted fill and popup in every pack (packages/web/test/danger-words.test.ts). */
     @apply bg-destructive/10 hover:bg-destructive/20 dark:bg-destructive/15 text-[color-mix(in_oklab,var(--destructive)_90%,var(--foreground))] dark:text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))] hover:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] dark:hover:bg-destructive/24 dark:hover:text-[color-mix(in_oklab,var(--destructive)_60%,var(--foreground))];
   }
 
@@ -972,7 +972,7 @@
 
 
   .pk-context-menu-item {
-    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))] data-[variant=destructive]:*:[svg]:text-destructive focus:*:[svg]:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))] data-[variant=destructive]:*:[svg]:text-current focus:*:[svg]:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-context-menu-checkbox-item,
@@ -1204,7 +1204,99 @@
 
 
   .pk-drawer-popup {
-    @apply bg-popover text-popover-foreground text-sm shadow-28 dark:shadow-64 data-[swipe-direction=down]:rounded-t-xl data-[swipe-direction=down]:border-t data-[swipe-direction=up]:rounded-b-xl data-[swipe-direction=up]:border-b data-[swipe-axis=x]:[--drawer-inset:--spacing(2)] data-[swipe-axis=x]:rounded-[calc(var(--radius)*2.4)] data-[swipe-axis=x]:border data-[swipe-axis=x]:after:hidden;
+    @apply bg-popover text-popover-foreground text-sm shadow-28 dark:shadow-64;
+    interpolate-size: allow-keywords;
+    transition-property: transform, height, opacity, filter;
+    transform: translate3d(var(--translate-x, 0px), var(--translate-y, 0px), 0) scale(var(--stack-scale));
+
+    /* Size. A caller sets these, or a height or width of its own. */
+    --drawer-content-height: var(--drawer-height, auto);
+
+    /* The stack: drawers opened from this one push it back and make it smaller. */
+    --bleed: 3rem;
+    --peek: 1rem;
+    --stack-step: 0.05;
+    --stack-height: var(--drawer-frontmost-height, var(--drawer-height, 0px));
+    --stack-progress: clamp(0, var(--drawer-swipe-progress), 1);
+    --stack-peek-offset: max(0px, calc((var(--nested-drawers) - var(--stack-progress)) * var(--peek)));
+    --stack-scale-base: max(0, calc(1 - (var(--nested-drawers) * var(--stack-step))));
+    --stack-scale: clamp(0, calc(var(--stack-scale-base) + (var(--stack-step) * var(--stack-progress))), 1);
+    --stack-shrink: calc(1 - var(--stack-scale));
+
+    &[data-nested-drawer-open] {
+      filter: brightness(95%);
+    }
+
+    &[data-swipe-axis="y"] {
+      --drawer-content-max-height: calc(100dvh - 6rem);
+
+      &[data-snap-points] {
+        --drawer-content-height: 100dvh;
+      }
+
+      /* The bleed fills the gap behind the drawer when a swipe goes past its end. */
+      &::after {
+        content: "";
+        position: absolute;
+        inset-inline: 0;
+        height: var(--bleed);
+        background-color: var(--drawer-bleed-background, var(--color-popover));
+        pointer-events: none;
+      }
+    }
+
+    &[data-swipe-axis="x"] {
+      @apply border rounded-[calc(var(--radius)*2.4)];
+      --drawer-inset: --spacing(2);
+      --drawer-content-width: 75%;
+      transition-property: transform, opacity, filter;
+
+      @variant sm {
+        --drawer-content-width: 24rem;
+      }
+    }
+
+    &[data-swipe-direction="down"] {
+      @apply rounded-t-xl border-t;
+      transform-origin: bottom;
+      --closed-transform: translate3d(0, calc(100% + var(--drawer-inset, 0px) + 2px), 0);
+      --translate-y: calc(var(--drawer-snap-point-offset, 0px) + var(--drawer-swipe-movement-y) - var(--stack-peek-offset) - (var(--stack-shrink) * var(--stack-height)));
+
+      &::after {
+        top: 100%;
+      }
+    }
+
+    &[data-swipe-direction="up"] {
+      @apply rounded-b-xl border-b;
+      transform-origin: top;
+      --closed-transform: translate3d(0, calc(-100% - var(--drawer-inset, 0px) - 2px), 0);
+      --translate-y: calc(var(--drawer-snap-point-offset, 0px) + var(--drawer-swipe-movement-y) + var(--stack-peek-offset) + (var(--stack-shrink) * var(--stack-height)));
+
+      &::after {
+        bottom: 100%;
+      }
+    }
+
+    &[data-swipe-direction="left"] {
+      transform-origin: left;
+      --closed-transform: translate3d(calc(-100% - var(--drawer-inset, 0px) - 2px), 0, 0);
+      --translate-x: calc(var(--drawer-swipe-movement-x) + var(--stack-peek-offset) + (var(--stack-shrink) * 100%));
+    }
+
+    &[data-swipe-direction="right"] {
+      transform-origin: right;
+      --closed-transform: translate3d(calc(100% + var(--drawer-inset, 0px) + 2px), 0, 0);
+      --translate-x: calc(var(--drawer-swipe-movement-x) - var(--stack-peek-offset) - (var(--stack-shrink) * 100%));
+    }
+
+    &:is([data-starting-style], [data-ending-style]) {
+      transform: var(--closed-transform);
+    }
+
+    &[data-ending-style] {
+      opacity: 0.9999;
+    }
   }
 
 
@@ -1252,7 +1344,7 @@
   /* Menu items wrap a label that does not fit the menu instead of clipping it; shortcuts and
      indicators keep their space. */
   .pk-dropdown-menu-item {
-    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))] data-[variant=destructive]:*:[svg]:text-destructive not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))] data-[variant=destructive]:*:[svg]:text-current not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-dropdown-menu-checkbox-item,
@@ -1776,7 +1868,7 @@
 
 
   .pk-menubar-item {
-    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))] data-[variant=destructive]:*:[svg]:text-destructive! not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-disabled:opacity-50 data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))] data-[variant=destructive]:*:[svg]:text-current! not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-disabled:opacity-50 data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-menubar-checkbox-item {

@@ -8,7 +8,8 @@
  * - Given no thread file, or one that does not start, then it is compiled here, and the log says so.
  * - Given a thread that dies at work, then that load fails, and the next one gets a new thread.
  * - Given several jobs, when one of them kills the thread or never ends, then it fails alone and
- *   says so, and the others are done on a new thread, in the order they were asked for.
+ *   says so, and the others are done on a new thread, in the order they were asked for. A thread
+ *   that dies after its answer costs the next job nothing.
  * - Given a process that does not start, then a thread is taken; given a server that is killed,
  *   then the process ends, also in the middle of a compile that never would.
  * - Given a thread with nothing to do for a while, then it ends, and the next job gets another.
@@ -139,8 +140,11 @@ await import("./${COMPILE_WORKER_FILE}");
     // Another server with the same code: what the first one built is there.
     const again = new WorkbenchBuilds(hostFor(first.root, { thread: () => file }));
     await again.warm(it);
-    // One never opened beside one that was is not waited for.
-    await again.warm([...it, { agentDir: first.root, id: "other" }]);
+    // One never opened, or not since an update, beside one that was is not waited for.
+    const old = path.join(buildRecordsDir(first.root), "old.json");
+    await fs.writeFile(old, JSON.stringify({ key: "", code: "older", pages: false, files: {} }));
+    await fs.utimes(old, new Date(0), new Date(0));
+    await again.warm([...it, ...["other", "old"].map((id) => ({ agentDir: first.root, id }))]);
     const none = new WorkbenchBuilds(hostFor(first.root, { thread: () => null }));
     await none.warm([{ agentDir: first.root, id: "other" }]);
     await new Promise((resolve) => setTimeout(resolve, 1_000));
@@ -216,7 +220,12 @@ import { parentPort } from "node:worker_threads";
 if (fs.existsSync(${JSON.stringify(flag)})) await import("./${COMPILE_WORKER_FILE}");
 else {
   parentPort.postMessage({ ready: true });
-  parentPort.on("message", () => { fs.writeFileSync(${JSON.stringify(flag)}, ""); process.exit(3); });
+  parentPort.on("message", ({ id, job }) => {
+    if (!job) return;
+    parentPort.postMessage({ taken: id });
+    fs.writeFileSync(${JSON.stringify(flag)}, "");
+    setTimeout(() => process.exit(3), 50);
+  });
 }
 `,
     );
@@ -241,7 +250,12 @@ appendFileSync(new URL("./starts", import.meta.url), "s");
 const who = parentPort ? threadId : process.pid;
 (parentPort ?? process).on("message", ({ id, job }) => {
   if (!job) return;
-  if (job.folder === "dies") process.exit(3);
+  answer({ taken: id });
+  if (job.folder === "dies") return setTimeout(() => process.exit(3), 50);
+  if (job.folder === "last") {
+    answer({ id, output: { name: job.folder, threadId: who } });
+    process.exit(4);
+  }
   if (job.folder === "hangs") for (;;);
   answer({ id, output: { name: job.folder, threadId: who } });
 });
@@ -285,6 +299,30 @@ answer({ ready: true });
     );
     expect([a, b, c]).toMatchObject([{ name: "a" }, { name: "b" }, { name: "c" }]);
     expect(order).toEqual(["a", "dies", "b", "c"]);
+  });
+
+  it("asks no job to pay for the one before it", async () => {
+    const { run, order } = compiler();
+    const done = await Promise.all(["last", "b", "last", "c"].map(run));
+    expect(done).toMatchObject([{ name: "last" }, { name: "b" }, { name: "last" }, { name: "c" }]);
+    expect(order).toEqual(["last", "b", "last", "c"]);
+  });
+
+  it("tells of a thread that dies before it takes any", async () => {
+    const file = path.join(dir, "short.mjs");
+    await fs.writeFile(
+      file,
+      `import { parentPort } from "node:worker_threads";
+const up = { ready: true };
+if (parentPort) parentPort.postMessage(up);
+else process.send(up);
+(parentPort ?? process).on("message", ({ job }) => job && process.exit(5));
+`,
+    );
+    const thread = new CompilerThread(file, () => ({}) as never, { apart });
+    threads.push(thread);
+    const job = { folder: "a", web: { kind: "dir", dir } } as unknown as ThreadJob;
+    await expect(thread.run(job)).rejects.toThrow("the compiler stopped before it was done");
   });
 
   it("gives up only the job that never ends", async () => {
