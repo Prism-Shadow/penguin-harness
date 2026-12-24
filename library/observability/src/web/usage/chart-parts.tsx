@@ -371,7 +371,7 @@ export function SettledWidth({ children }: { children: ReactNode }) {
       follow();
       window.clearTimeout(quiet);
       if (el.closest("[data-page-folding]") !== null) queue();
-      else quiet = window.setTimeout(queue, fast.duration);
+      else quiet = window.setTimeout(queue, fast?.duration);
     });
     observer.observe(card);
     return () => {
