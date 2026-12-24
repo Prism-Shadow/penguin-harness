@@ -3,6 +3,7 @@
  * `input` is a string, or text, `image_url` and audio `inline_data` items, and becomes the run's
  * user messages — texts first, then images, then audio, as the composer submits them.
  */
+import { isAbsolute } from "node:path";
 import {
   imageUrlMessage,
   inlineData,
@@ -13,11 +14,27 @@ import {
 } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { audioBase64 } from "./audio-input.js";
-import { badRequest } from "../http/validate.js";
+import { badRequest, optionalString } from "../http/validate.js";
 import {
   INLINE_IMAGE_MAX_BYTES,
   INLINE_IMAGE_MAX_MB,
 } from "@prismshadow/penguin-library-setting/attachment-limits";
+
+/** Both routes can continue a Session. Only a new Session can choose its workspace. */
+export function parseRunRequest(
+  body: Record<string, unknown>,
+  sessionId: string | undefined,
+  totalImageBytes: number,
+): { input: AmspRecord[]; workspace: string | undefined } {
+  if (sessionId !== undefined && body.workspace !== undefined) {
+    throw badRequest("workspace can only be set when starting a new Session.");
+  }
+  const workspace = optionalString(body, "workspace", { minLen: 1, maxLen: 4096 });
+  if (workspace !== undefined && !isAbsolute(workspace)) {
+    throw badRequest("workspace must be an absolute path on the server.");
+  }
+  return { input: parseRunInput(body.input, totalImageBytes), workspace };
+}
 
 /**
  * A base64 `data:` URL of an image: an `image/*` MIME, the `;base64,` marker, a non-empty body.
@@ -37,7 +54,7 @@ function dataUrlBytes(url: string): number {
  * the inline-image cap, and all of them together within the admin's per-message total; an
  * http(s) URL is passed on untouched (the server does not fetch it).
  */
-export function parseRunInput(input: unknown, totalImageBytes: number): AmspRecord[] {
+function parseRunInput(input: unknown, totalImageBytes: number): AmspRecord[] {
   const empty = () =>
     badRequest(
       "input must be a non-empty string, or an array of text, image_url and audio inline_data items.",

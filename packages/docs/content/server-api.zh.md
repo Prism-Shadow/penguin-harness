@@ -651,7 +651,8 @@ interface AgentApiKeyInfo {
 
 - 从未配置过的 Agent 读作：关闭、需要密钥、`allow-all`、没有密钥。
 - `PUT …/api` 接受 `{enabled?, open?, approvalMode?, model?, thinkingLevel?, workspace?, maxConcurrentRuns?}`，返回完整的 `AgentApiResponse`。省略的字段保持原值；所有字段校验通过后才会写入任何一项。每个 API Session 在创建时复制 `approvalMode`，所以修改只影响之后新建的 API Session。
-- `model`、`thinkingLevel` 和 `workspace` 只作用于之后新建的 API Session。`model: null` 使用 Project 默认模型，`thinkingLevel: null` 使用 Agent／Project 配置，`workspace: null` 创建临时工作区。模型必须是已配置的 `(provider, modelId)` 对，工作区必须是已有目录。
+- `model`、`thinkingLevel` 和 `workspace` 是新 API Session 的默认设置。`model: null` 使用 Project 默认模型，`thinkingLevel: null` 使用 Agent／Project 配置。模型必须是已配置的 `(provider, modelId)` 对。
+- 工作区必须是已有目录。[运行请求](/agent-api#运行请求)可以为单个 Session 指定目录。请求省略该字段且保存的 `workspace` 为 `null` 时，服务器创建临时目录。
 - `maxConcurrentRuns` 为正的安全整数，默认 4。保存后作用于后续 API 运行请求（含试一试），不停止已有运行。正在运行的 Agent 会话和正在启动的 API 请求都计入上限；达到上限时返回 `429` `too_many_runs` 及 `Retry-After: 2`。
 - `POST …/api/keys` 接受 `{name}`，返回 201 `{key, secret}`。`secret` 形如 `penguin_` 加 43 个字符，只出现在这一次响应里：服务器只保存它的 SHA-256，列表中以 `prefix` 区分密钥。
 - `DELETE …/api/keys/:keyId` 返回 204，该密钥从下一个请求起即被拒绝。密钥不存在时返回 `404` `key_not_found`。

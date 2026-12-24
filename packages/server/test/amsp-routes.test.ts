@@ -31,6 +31,10 @@
  * - Given API model, thinking and workspace defaults, new public and Try-it Sessions use them;
  *   continuing a Session preserves its choices, clearing defaults restores normal creation,
  *   and a removed workspace refuses creation without leaving a Session behind.
+ * - Given concurrent runs with their own workspaces, each Session reports and keeps its
+ *   resolved directory. The next run without a workspace still uses the API tab's default.
+ * - Given an existing Session, passing a workspace to either runs or tasks is a 400.
+ * - Given a missing directory or a file, the run fails before creation and releases its slot.
  * - Given a run without session_id, a Session is created with client `api` and source `api`
  *   and the stream's first record, its session_meta, names it; the stream ends with [DONE] and
  *   its records read completed.
@@ -68,6 +72,7 @@
  * - Given a malformed body, the answer is the public route's 400 `bad_request`, byte for byte.
  * - Given a caller that disconnects from the try stream, the run is aborted.
  */
+import fs from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   abortEvent,
@@ -495,7 +500,6 @@ describe("Agent API: runs", () => {
   });
 
   it("new runs use the API defaults, existing sessions keep theirs, and clearing restores defaults", async () => {
-    const fs = await import("node:fs/promises");
     const workspace = await fs.realpath(await fs.mkdtemp(`${t.root}/api-workspace-`));
     const tab = `/api/projects/${P}/agents/${A}/api`;
     const model = { provider: "custom", modelId: "claude-api-model" };
@@ -539,6 +543,71 @@ describe("Agent API: runs", () => {
         workspace: null,
         maxConcurrentRuns: 4,
       });
+    }
+  });
+
+  it("concurrent runs choose separate workspaces and leave the API default intact", async () => {
+    const tab = `/api/projects/${P}/agents/${A}/api`;
+    const directory = async () => fs.realpath(await fs.mkdtemp(`${t.root}/worktree-`));
+    const [configured, first, second] = await Promise.all([directory(), directory(), directory()]);
+    const start = async (workspace?: string) => {
+      const res = await amsp(t, `/agents/${P}/${A}/runs`, {
+        key,
+        body: { input: "hi", workspace },
+      });
+      expect(res.status).toBe(200);
+      const frames = await stream(res).rest();
+      expect(resultOf(frames).status).toBe("completed");
+      const id = sessionOf(frames);
+      const saved = await session(id);
+      expect(recordsOf(frames)[0]).toMatchObject({
+        type: "session_meta",
+        payload: { workspace: saved.workspace },
+      });
+      return saved.workspace;
+    };
+    try {
+      expect((await admin.put(tab, { workspace: configured })).status).toBe(200);
+      expect(await Promise.all([start(`${first}/.`), start(second)])).toEqual([first, second]);
+      expect(await start()).toBe(configured);
+    } finally {
+      await admin.put(tab, { workspace: null });
+    }
+  });
+
+  it("runs and tasks refuse a workspace on an existing Session before starting work", async () => {
+    const workspace = await fs.realpath(await fs.mkdtemp(`${t.root}/worktree-`));
+    const runs = `/agents/${P}/${A}/runs`;
+    const first = await amsp(t, runs, { key, body: { input: "one", workspace } });
+    const id = sessionOf(await stream(first).rest());
+    const change = { input: "switch", workspace: t.root };
+    const run = await amsp(t, runs, { key, body: { ...change, session_id: id } });
+    expect(await errorOf(run)).toMatchObject({ status: 400, code: "bad_request" });
+    const task = await amsp(t, `/sessions/${id}/tasks`, { key, body: change });
+    expect(await errorOf(task)).toMatchObject({ status: 400, code: "bad_request" });
+
+    expect((await session(id)).workspace).toBe(workspace);
+  });
+
+  it("unavailable workspaces create no Session and release the run slot", async () => {
+    const tab = `/api/projects/${P}/agents/${A}/api`;
+    const file = `${t.root}/file.txt`;
+    await fs.writeFile(file, "text");
+    const count = t.deps.sessionsRepo.listByAgent(P, A).length;
+    const start = (workspace: string) =>
+      amsp(t, `/agents/${P}/${A}/runs`, { key, body: { input: "hi", workspace } });
+    try {
+      expect((await admin.put(tab, { maxConcurrentRuns: 1 })).status).toBe(200);
+      for (const path of [`${t.root}/missing`, file]) {
+        expect(await errorOf(await start(path))).toMatchObject({
+          status: 400,
+          code: "workspace_not_found",
+        });
+      }
+      expect(t.deps.sessionsRepo.listByAgent(P, A)).toHaveLength(count);
+      expect(resultOf(await stream(await start(t.root)).rest()).status).toBe("completed");
+    } finally {
+      await admin.put(tab, { maxConcurrentRuns: 4 });
     }
   });
 
@@ -889,6 +958,10 @@ describe("Agent API: runs", () => {
     ["no input", {}, "input"],
     ["an empty text item", { input: [{ type: "text", text: " " }] }, "input[0].text"],
     ["a session_id that is not an id", { input: "hi", session_id: "../x" }, "session_id"],
+    ["a relative workspace", { input: "hi", workspace: "." }, "workspace"],
+    ["an empty workspace", { input: "hi", workspace: "" }, "workspace"],
+    ["a null workspace", { input: "hi", workspace: null }, "workspace"],
+    ["an overlong workspace", { input: "hi", workspace: "/".repeat(4097) }, "workspace"],
     [
       "a file item",
       { input: [{ type: "file", fileName: "a.txt", dataBase64: "aGk=" }] },

@@ -4,9 +4,9 @@
  *
  * 1. The gate (gate.ts) has resolved the Agent and the key before anything here runs.
  * 2. The body is read and validated: `input` becomes the run's user messages (run-input.ts).
- * 3. The Session: without `session_id` a new one is created — source `api`, client `api`, the
- *    Agent's API model, thinking, workspace and approval defaults, and the server's sandbox;
- *    with one, it must be an API Session of this Agent. A busy Session (409) and an Agent at its
+ * 3. Without `session_id`, a new Session uses source and client `api`, the Agent's API defaults
+ *    and the server's sandbox. A request can override the default workspace at creation.
+ *    A supplied id must name an API Session of this Agent. A busy Session (409) and an Agent at its
  *    limit of running Sessions (429) are refused before anything starts (admission.ts).
  * 4. The handler subscribes to the Session's channel BEFORE the Task starts, so nothing of the
  *    run can be published unseen; a start that fails answers JSON, and nothing is streamed.
@@ -55,7 +55,7 @@ import { assertWorkspaceAllowed } from "@prismshadow/penguin-library-workspace/w
 import { reserveStart } from "./admission.js";
 import { sessionNotFound } from "./gate.js";
 import type { AmspEnv } from "./gate.js";
-import { parseRunInput } from "./run-input.js";
+import { parseRunRequest } from "./run-input.js";
 import { scratchpadImageUrlsInFrame } from "./image-urls.js";
 
 /** What the run handler reaches: the seams the messaging bridge and the web routes use. */
@@ -167,8 +167,9 @@ export async function runStream(
   ) {
     throw badRequest("session_id must be a Session id.");
   }
-  const input = parseRunInput(
-    body.input,
+  const { input, workspace: requestedWorkspace } = parseRunRequest(
+    body,
+    sessionField,
     toAttachmentLimits(deps.settings.getAttachmentLimitsMb()).totalBytes,
   );
   const settings = deps.agentApi.get(projectId, agentId);
@@ -191,10 +192,9 @@ export async function runStream(
   let unsubscribe = () => {};
   try {
     if (sessionId === undefined) {
+      const directory = requestedWorkspace ?? settings?.workspace;
       const workspace =
-        settings?.workspace == null
-          ? undefined
-          : await assertWorkspaceAllowed({ workspace: settings.workspace });
+        directory == null ? undefined : await assertWorkspaceAllowed({ workspace: directory });
       const created = await deps.sessionService.createSession({
         projectId,
         agentId,

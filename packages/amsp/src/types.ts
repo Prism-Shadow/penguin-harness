@@ -51,6 +51,8 @@ export type InputItem =
 /** `POST …/agents/:projectId/:agentId/runs`: one run, streamed. */
 export interface RunRequest {
   session_id?: string;
+  /** Absolute directory on the server for a new Session. Omit when sending session_id. */
+  workspace?: string;
   input: string | InputItem[];
 }
 

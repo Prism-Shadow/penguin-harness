@@ -25,7 +25,7 @@ Where to go:
 
 1. Open the agent's settings (see [Agent settings](/agents#agent-settings)) and select the **API** tab, at `/agents/<agentId>?tab=api`.
 2. Turn on **Enable API access**.
-3. Under **New session settings**, choose the model, thinking level and workspace. Each choice saves immediately and applies to new API conversations. Leave them unset to use the Project default model, the Agent/Project thinking configuration and a temporary workspace. Choose the **Approval mode for API conversations** below; see [Approval mode](#approval-mode).
+3. Under **New session settings**, choose the default model, thinking level and workspace for new API conversations. Each choice saves immediately. Leave them unset to use the Project default model, the Agent/Project thinking configuration and a temporary workspace. Choose the [approval mode](#approval-mode) below.
 4. Under **Run settings**, enter a positive **Maximum concurrent runs** and select **Save**. The default is 4.
 5. Under **Keys**, select **New key**, name it and copy the key. It is shown once.
 6. Copy the **Base URL** and the **Agent ID** under **Connection**. **Examples** holds a curl command and a TypeScript snippet with both filled in and `$PENGUIN_AGENT_KEY` in place of the key.
@@ -67,10 +67,12 @@ The two buttons above the examples open this usage guide and copy a prompt for a
 
 ### Keyless access
 
-**Allow keyless access** lets a request without a key run the agent. It is off by default, and a request that presents a key is still checked while it is on. Switching it on asks first, with the warning below; `penguin agent api enable --open` and `set --open` print the same warning on stderr once it is on.
+**Allow keyless access** lets a request without a key run the agent. It is off by default. The server still checks any key a caller sends.
+
+The Web App asks for confirmation first. In `penguin agent api`, pass `--open` to `enable` or `set`. The CLI prints a warning to stderr after enabling keyless access.
 
 > [!WARNING]
-> With keyless access on, anything that can reach the server's address can talk to the agent, with the Project's models and credentials. Turn it on only for a server that listens on loopback (`127.0.0.1`).
+> With keyless access on, any program that can reach the server can run the agent and choose its workspace. Runs use the Project's models and credentials. Enable this only on a server that listens on loopback (`127.0.0.1`).
 
 A browser page on another origin cannot use keyless access: the server sends no CORS header on a request without `Authorization`. See [In a browser](#in-a-browser).
 
@@ -150,6 +152,7 @@ The API tab and `penguin agent api` manage the settings through `/api/projects/:
 ```ts
 interface RunRequest {
   session_id?: string;        // continue this conversation; omit to start one
+  workspace?: string;         // absolute directory on the server, new conversations only
   input: string | InputItem[];
 }
 type InputItem =
@@ -163,6 +166,23 @@ type InputItem =
 - An audio clip is WAV or MP3 in base64 (`audio/x-wav`, `audio/wave`, `audio/vnd.wave` and `audio/mp3` are accepted as aliases), within 20 MB and the same attachment total. It is saved to the conversation's scratchpad and named in the message text; a model without audio input is still sent the input, with the clip as a file only. A `penguin-file:` value is refused with `400`.
 - The run's input is recorded as its texts, then its images, then its audio clips.
 - Without `session_id`, the run starts a new conversation, and its `session_meta`, the stream's first record, names it. With it, the run continues that conversation, which must be an API conversation of the same agent; any other id is `404` `session_not_found`.
+
+To start a conversation in a specific Git worktree, send a body like this to `POST /agents/:projectId/:agentId/runs`.
+
+```json
+{
+  "input": "Summarize README.md",
+  "workspace": "/srv/worktrees/feature"
+}
+```
+
+`workspace` must be the absolute path of an existing directory on the server. The server applies the same checks as the API tab and reports the resolved path in `payload.workspace` of the first `session_meta` record. Only give API access to callers you trust to choose a directory the server can reach.
+
+Omit `workspace` to use the API tab's default or, if unset, a temporary directory. The conversation keeps its directory for its lifetime.
+
+Sending `workspace` with `session_id` returns `400` before the run starts. `POST /sessions/:sessionId/tasks` also rejects `workspace`.
+
+Older servers ignore `workspace` and start in the default directory. Upgrade the server before relying on this field for file edits.
 
 ### Run without holding the connection
 
@@ -178,7 +198,7 @@ type InputItem =
 
 ### Conversations
 
-- A new API conversation uses the model, thinking level, workspace and approval mode chosen on the agent's API tab, plus the server's new-chat sandbox. Its title is generated from the first input, and its usage and cost count toward the Project, as for any conversation.
+- A new API conversation uses the model, thinking level and approval mode chosen on the agent's API tab, plus the server's new-chat sandbox. Its title is generated from the first input, and its usage and cost count toward the Project, as for any conversation.
 - API conversations are archived by rule, so they are listed under [Settings › Archived chats](/settings#archived-chats) rather than in the sidebar. Unarchive one to read it, answer its approvals and type into it; it then stays in the sidebar through later runs, marked with the API icon. A program can continue an archived conversation, and it stays archived.
 - A conversation runs one thing at a time: a run on a conversation that is still working is refused with `409`, and nothing is queued. The owner sets **Maximum concurrent runs** under **Run settings** on the API tab (default: 4, a positive integer). Running conversations, including those started in the Web App, and API conversations still starting count toward it. At the limit, a new API run or a run on an idle conversation is refused with `429` and `Retry-After: 2` before another conversation is created. Saving a new limit takes effect for subsequent requests and does not interrupt running conversations.
 - A run returns the agent's final answer. When the agent ends a Task while work it started in the background is still running, with only a status of what it is waiting for, the run waits: the work's report starts the conversation's next Task on the same stream, and the run ends once nothing is left to report. `client.run()` returns the last Task's text. Work the agent leaves running that never reports, such as a dev server, does not hold the run.
@@ -191,6 +211,8 @@ A request refused before the stream starts gets an HTTP status and one envelope,
 | Status | `code` | When |
 | --- | --- | --- |
 | 400 | `bad_request` | The body is not a JSON object; `input` is missing or empty; an item has an unknown `type`; `session_id` is not a valid id; an image is too large or not an image; `decision` is not `allow` or `deny`; `wait` is not a whole number; a history page's parameters are malformed |
+| 400 | `bad_request` | `workspace` is present on a continuation, or is not an absolute path of 1 to 4096 characters |
+| 400 | `workspace_not_found` | The requested or default workspace is missing, inaccessible or a file |
 | 401 | `unauthorized` | The agent needs a key and none, or an unknown one, was presented. Checked before the body is read |
 | 403 | `agent_api_disabled` | The administrator turned the Agent API off |
 | 404 | `agent_not_found` | No such agent, its API is off, or the key belongs to another agent |
@@ -364,6 +386,7 @@ class AgentClient {
 interface RunOptions {
   input: string | InputItem[];
   sessionId?: string;
+  workspace?: string;         // omit when continuing with sessionId
   signal?: AbortSignal;
   onApproval?: (
     toolCall: ToolCallPayload,
@@ -470,6 +493,8 @@ A program written against the client of 0.2.16 or earlier changes as follows. Pi
 | `penguin agent api keys create --agent-id <id> --name <name>` | Mints a key. The key alone goes to stdout, everything else to stderr, so `$(…)` captures just the key |
 | `penguin agent api keys rm <keyId> --agent-id <id>` | Deletes a key |
 | `penguin agent api server on\|off` | The admin switch |
+
+Run `penguin agent api status --agent-id <id> --json` to check the default. If `api.workspace` is `null`, each new conversation that omits `workspace` gets its own temporary directory. Choosing a path for one conversation leaves the saved default unchanged.
 
 Each command also takes `--project-id`, `--server` and `--json`. `--approve` takes the four modes: `allow-all`, `read-only`, `always-ask`, `deny-all`. See the [CLI Reference](/cli).
 

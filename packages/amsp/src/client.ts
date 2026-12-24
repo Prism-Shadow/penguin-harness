@@ -54,6 +54,8 @@ export interface RunOptions {
   input: string | InputItem[];
   /** Continues this Session; omitted, the run starts a new one, named by its `session_meta`. */
   sessionId?: string;
+  /** Existing absolute directory on the server for a new Session. Omit when continuing one. */
+  workspace?: string;
   /** Aborting it closes the connection, which aborts the run on the server, and rejects the run with the signal's reason. */
   signal?: AbortSignal;
   /**
@@ -371,6 +373,7 @@ class AgentRun implements Run {
     try {
       const request: RunRequest = {
         ...(opts.sessionId !== undefined ? { session_id: opts.sessionId } : {}),
+        ...(opts.workspace !== undefined ? { workspace: opts.workspace } : {}),
         input: opts.input,
       };
       let end: "done" | "closed";
