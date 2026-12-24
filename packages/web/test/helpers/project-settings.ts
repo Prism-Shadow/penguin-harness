@@ -10,6 +10,7 @@ import type {
   ChatDefaultsDto,
   CommandPolicyDto,
   CommandPolicyRuleDto,
+  ModelsResponse,
   ProjectSummary,
 } from "@prismshadow/penguin-server/api";
 import { ADMIN_ME } from "./admin-settings";
@@ -50,6 +51,7 @@ export function projectSettingsServer(
     unreadPolicy?: CommandPolicyDto["unread"];
     unknownPolicyKeys?: string[];
     chatDefaults?: ChatDefaultsDto;
+    models?: ModelsResponse;
   } = {},
 ): ProjectSettingsServer {
   let policy: CommandPolicyDto = {
@@ -87,7 +89,12 @@ export function projectSettingsServer(
       }
       return json(chatDefaults);
     }
-    if (req.path === "/api/projects/p1/models") return json({ providers: {}, models: [] });
+    if (req.path === "/api/projects/p1/models") {
+      return json(stored.models ?? { providers: {}, models: [] });
+    }
+    if (req.path === "/api/projects/p1/models/default" && req.method === "PUT") {
+      return json({ defaultModel: req.body });
+    }
     if (req.path === "/api/projects/p1/command-policy" && req.method === "GET") {
       return json(policy);
     }

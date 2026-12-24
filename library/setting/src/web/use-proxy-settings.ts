@@ -134,10 +134,12 @@ export function useProxySettings() {
     setBusy(true);
     setAddressError(null);
     try {
-      const res = await api.adminPutSettings({ proxyUrl });
-      adopt(res.settings);
-      lastPassword.current = "";
-      address.adopt(typedAddress(res.settings.proxyUrl ?? ""), address.draft);
+      await address.save(async () => {
+        const res = await api.adminPutSettings({ proxyUrl });
+        adopt(res.settings);
+        lastPassword.current = "";
+        return typedAddress(res.settings.proxyUrl ?? "");
+      });
       toastSuccess(S.common.saved);
     } catch (e) {
       // The address is the only validated field: its rejection renders inline;

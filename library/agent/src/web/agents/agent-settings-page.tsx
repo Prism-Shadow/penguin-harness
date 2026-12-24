@@ -106,6 +106,7 @@ import {
   EmptyTitle,
   InfoPopover,
   useFormDraft,
+  type FormDraft,
 } from "@prismshadow/penguin-kit";
 import { ArrowLeftIcon, BotOffIcon, Trash2Icon } from "lucide-react";
 import { toastSuccess } from "@prismshadow/penguin-ui";
@@ -765,16 +766,19 @@ function MenuSelect<T extends string>({
   );
 }
 
-/** Runs one tab save with its busy flag, adopting the stored answer when there is one. */
-async function saveWith(
+/** Runs one tab save with its busy flag; the form takes the stored answer when there is one. */
+async function saveWith<T>(
   setBusy: (busy: boolean) => void,
+  form: Pick<FormDraft<T>, "save">,
   run: () => Promise<AgentConfigResponse | null>,
-  adopt: (res: AgentConfigResponse) => void,
+  draftOf: (res: AgentConfigResponse) => T,
 ): Promise<void> {
   setBusy(true);
   try {
-    const res = await run();
-    if (res !== null) adopt(res);
+    await form.save(async () => {
+      const res = await run();
+      return res === null ? null : draftOf(res);
+    });
   } finally {
     setBusy(false);
   }
@@ -876,8 +880,9 @@ function OverviewTab({
     if (draft.author !== stored.author) config.author = draft.author;
     void saveWith(
       setSaving,
+      form,
       () => onSave({ config }),
-      (res) => form.adopt(overviewDraftOf(res.config), form.draft),
+      (res) => overviewDraftOf(res.config),
     );
   };
 
@@ -1089,8 +1094,9 @@ function PromptTab({ data, onSave }: FormTabProps) {
     }
     void saveWith(
       setSaving,
+      form,
       () => onSave(update),
-      (res) => form.adopt(promptDraftOf(res), form.draft),
+      promptDraftOf,
     );
   };
 
@@ -1231,8 +1237,9 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
     const config = runtimeUpdateOf(form.draft, form.baseline);
     void saveWith(
       setSaving,
+      form,
       () => onSave({ config }),
-      (res) => form.adopt(runtimeDraftOf(res.config), form.draft),
+      (res) => runtimeDraftOf(res.config),
     );
   };
 
@@ -1512,8 +1519,9 @@ function ToolsTab({ data, onSave }: FormTabProps) {
     }
     void saveWith(
       setSaving,
+      form,
       () => onSave({ config: { toolsBuiltin: toolsUpdateOf(stored, form.draft) } }),
-      (res) => form.adopt(toolsDraftOf(res.config.toolsBuiltin)),
+      (res) => toolsDraftOf(res.config.toolsBuiltin),
     );
   };
 

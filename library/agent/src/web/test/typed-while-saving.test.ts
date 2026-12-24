@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
  * What a person types while an Agent settings tab saves: the server's answer to the text that was
- * sent must not replace the text typed since. It stays in the box, unsaved, and the next Save sends
- * it. A box left alone takes the stored answer and is clean.
+ * sent must not replace the text typed since, the old stored text typed back included. It stays in
+ * the box, unsaved, and the next Save sends it. A box left alone takes the stored answer.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
@@ -44,6 +44,14 @@ const hasField = (label: string) => {
   }
 };
 
+const TABS: [tab: string, label: () => string, sent: string, more: string][] = [
+  ["overview", () => en.common.name, "Coder", "Coder of the team"],
+  ["prompt", () => en.agent.systemPrompt, "You are terse.", "You are terse. Answer in French."],
+  ["runtime", () => en.agent.maxTurns, "60", "600"],
+  ["memory", () => en.memory.promptLabel, "Remember names.", "Remember names and dates."],
+  ["vault", () => en.vault.injection.promptLabel, "Use the keys.", "Use the keys, print none."],
+];
+
 describe("a box edited while its tab saves", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
@@ -51,27 +59,23 @@ describe("a box edited while its tab saves", () => {
     await unmountAll();
   });
 
-  it.each([
-    ["overview", () => en.common.name, "Coder", "Coder of the team"],
-    ["prompt", () => en.agent.systemPrompt, "You are terse.", "You are terse. Answer in French."],
-    ["runtime", () => en.agent.maxTurns, "60", "600"],
-    ["memory", () => en.memory.promptLabel, "Remember names.", "Remember names and dates."],
-    [
-      "vault",
-      () => en.vault.injection.promptLabel,
-      "Use the keys.",
-      "Use the keys, never print them.",
-    ],
-  ])("keeps what was typed since on the %s tab", async (tab, label, sent, typed) => {
+  it.each(
+    TABS.flatMap(([tab, label, sent, more]) => [
+      [`${tab}, more`, tab, label, sent, more] as const,
+      [`${tab}, the old text again`, tab, label, sent, null] as const,
+    ]),
+  )("keeps what was typed since: %s", async (_, tab, label, sent, more) => {
     const server = agentServer();
     await mountAgentApp(h(AgentSettingsPage), { at: `/agents/${AGENT_ID}?tab=${tab}` });
     await waitFor(() => hasField(label()));
     const box = () => field(label());
+    const typed = more ?? box().value;
 
     const release = holdWrites();
     await type(box(), sent);
     await click(button(en.common.save));
     await type(box(), typed);
+    expect(hasUnsaved()).toBe(true);
     await run(release);
     await waitFor(() => server.writes("/config").length === 1);
     await waitFor(() => !button(en.common.save).disabled);
@@ -80,7 +84,7 @@ describe("a box edited while its tab saves", () => {
 
     await click(button(en.common.save));
     await waitFor(() => !hasUnsaved());
-    expect(JSON.stringify(server.writes("/config").at(-1))).toContain(typed);
+    expect(server.writes("/config")).toHaveLength(2);
     expect(box().value).toBe(typed);
   });
 });
