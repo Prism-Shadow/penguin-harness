@@ -447,7 +447,7 @@ export function FinancePage() {
       >
         <BudgetAlert paused alerts={alerts.paused} names={names} />
         <BudgetAlert alerts={alerts.warned} names={names} />
-        <Stat>
+        <Stat size="lg">
           <StatLabel>{S.company.finance.kpiTotal}</StatLabel>
           <StatValue className="tabular-nums">
             {formatOrgMoney(kpis.total, currency, { compact: true })}
