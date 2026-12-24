@@ -2181,7 +2181,7 @@ export const en: Strings = {
     /** Heading of the confirmation's list of exactly what the batch would write to. */
     willTouch: "This will touch:",
     /** Bulk kernel update confirmation; the body reuses agent.kernelUpdateConfirmBody verbatim. */
-    agentsConfirmTitle: (n: number): string => `Update the kernel of ${n} agent(s)`,
+    agentsConfirmTitle: (n: number): string => `Update the default configuration of ${n} agent(s)`,
     /** Bulk plugin update confirmation. Same warning as the per-plugin confirm, with no single subject. */
     pluginsConfirmTitle: (n: number): string => `Update ${n} plugin(s)`,
     pluginsConfirmBody:
@@ -2765,12 +2765,9 @@ export const en: Strings = {
     scheduleRowActions: (name: string): string => `More actions for ${name}`,
     scheduleLastFired: (when: string): string => `Last fired ${when}`,
     tabApi: "API",
-    stateDir: "State path",
-    copyStateDir: "Copy State path",
     agentsMd: "AGENTS.md",
     systemPrompt: "System prompt",
     placeholdersTitle: "Available placeholders (click to insert)",
-    insertPlaceholder: "Insert at the system prompt cursor",
     /** Order must match the default system prompt (core default-config.ts DEFAULT_SYSTEM_PROMPT). Inner tokens ({{VAULT_KEYS}} etc.) live in each feature tab's promptPlaceholders instead. */
     placeholders: [
       ["{{AGENTS_MD}}", "Injects the AGENTS.md content"],
@@ -2855,10 +2852,7 @@ export const en: Strings = {
       `After deleting ${name}, this Agent can no longer use it. New conversations apply the change immediately; existing conversations apply it when their context is next rebuilt. Other unsaved settings are not submitted.`,
     toolPermission: "Permission",
     permissionReadLabel: "Read-only",
-    permissionReadDescription: "Only reads. Auto-approved when the approval mode is read-only.",
     permissionReadWriteLabel: "Read & write",
-    permissionReadWriteDescription:
-      "Can modify things. Needs manual confirmation when the approval mode is read-only.",
     toolTimeout: "Timeout (ms)",
     toolMaxOutput: "Max output (chars)",
     toolDefaultValue: (value: number): string => `Default ${value}`,
@@ -2963,9 +2957,8 @@ export const en: Strings = {
       updated: "Default configuration updated",
       keptParts: (parts: string): string => `Left as you changed them: ${parts}`,
       can: "Abilities",
-      instructionsHint: "AGENTS.md and the system prompt",
-      toolsHint: (n: number, writing: number, mcp: number): string =>
-        `${n}, of which ${writing} can make changes${mcp > 0 ? `; ${mcp} MCP servers` : ""}`,
+      toolsHint: (n: number, mcp: number): string =>
+        `${n}${mcp > 0 ? `, ${mcp} MCP ${mcp === 1 ? "server" : "servers"}` : ""}`,
       pluginsHint: (p: number | undefined, s: number, h: number, w: number): string =>
         [
           p === undefined ? "" : `${p} plugins`,
@@ -2975,7 +2968,6 @@ export const en: Strings = {
         ]
           .filter(Boolean)
           .join(", "),
-      limits: "Runtime",
       limitsHint: (thinking: string | undefined, turns: number | undefined): string =>
         [
           thinking ? `Thinking level ${thinking}` : "",
@@ -2984,17 +2976,18 @@ export const en: Strings = {
           .filter(Boolean)
           .join(", "),
       holds: "Memory and keys",
-      memoryHint: (n: number): string => (n === 0 ? "No memories yet" : `${n}`),
+      memoryHint: (n: number): string => (n === 0 ? "None" : `${n}`),
       off: "Off",
-      keysHint: (n: number): string => (n === 0 ? "No keys yet" : `${n}`),
+      keysHint: (n: number): string => (n === 0 ? "None" : `${n}`),
       runs: "Automatic runs and access",
-      schedulesHint: (n: number): string => (n === 0 ? "No schedules yet" : `${n}`),
-      apiOn: "On, other programs can call it",
-      apiOff: "Off",
-      recent: "Conversations and cost",
-      noRecent: "No conversations yet",
+      schedulesHint: (n: number): string => (n === 0 ? "None" : `${n}`),
+      on: "On",
+      allConversations: "All conversations",
+      moreConversations: "Show more",
+      conversations: "Conversations",
+      noConversations: "No conversations yet",
       cost: "Cost",
-      costHint: (n: number): string => `${n} requests in the last 30 days`,
+      costHint: (days: number, n: number): string => `${n} requests in the last ${days} days`,
       advancedHolds: "Author, export, restore",
       authorHint: "The Agent list can group by author",
       exportTitle: (v: number): string => `Export this Agent (version ${v})`,
@@ -3005,6 +2998,8 @@ export const en: Strings = {
       folder: "Folder",
       copyFolder: "Copy path",
       copyId: "Copy id",
+      toolsFootnote:
+        "With the approval mode “Read-only”, a read-only tool runs at once and a read-write one asks first.",
       builtinTools: "Built-in tools",
       noTools: "No built-in tools",
       toolLimits: (ms: number | undefined, max: number | undefined): string | undefined =>
@@ -3064,8 +3059,6 @@ export const en: Strings = {
       `${total.toLocaleString("en-US")} ${total === 1 ? "item" : "items"} removed`,
     deleteRetryOnRestart: (error: string): string =>
       `${error}. The rest is removed when the server next starts.`,
-    stateTitle: "Agent State",
-    stateVersion: "Agent State version",
     transferDesc:
       "Export… packs the Agent into a zip. Replace from file… replaces its Agent State from an exported file; its conversations, vault and API keys stay, and a backup snapshot is written first.",
     exportOpen: "Export…",
@@ -3133,22 +3126,16 @@ export const en: Strings = {
     resetConfigConfirmBody:
       "This overwrites the Agent's existing configuration with the current defaults: the custom system prompt, tool list, model/compaction settings and MCP servers are all replaced, keeping only name, description and author. Like a skill update this cannot be undone. Continue?",
     resetConfigDone: "Configuration restored to the current defaults",
-    kernelTitle: "Kernel",
-    kernelLegacy: "predates kernel versioning",
-    kernelOutdatedHint: "Kernel update available",
-    kernelUpdateNeeded: "Kernel update needed",
-    kernelUpToDate: "Up to date",
-    kernelUpdateTitle: "Update kernel",
-    kernelCurrent: "current",
-    kernelLatest: "latest",
-    kernelUpdateAction: "Update kernel",
+    kernelOutdatedHint: "New default configuration",
+    kernelUpdateNeeded: "Default configuration needs an update",
+    kernelUpdateTitle: "Update the default configuration",
+    kernelUpdateAction: "Update",
     kernelUpdateConfirmBody:
-      "Settings tabs you have not customized will be updated to the current built-in defaults; a tab you have edited stays unchanged in full and is listed in the result. Name, description, author, the State version and MCP servers are unaffected. Continue?",
+      "The parts you haven’t changed move to the current defaults. The parts you changed stay as they are and are listed in the result. Name, description, author, version and MCP servers are not affected.",
     kernelUpdateDone: (version: string, advanced: number): string =>
       advanced > 0
-        ? `Kernel updated to ${version}; ${advanced} tab(s) now follow the new defaults`
-        : `Kernel updated to ${version}; every tab was already current or kept as customized`,
-    kernelUpdateKeptIntro: "Kept whole because customized:",
+        ? `Default configuration updated to ${version}; ${advanced} part(s) changed`
+        : `Default configuration updated to ${version}; every part was current or kept as you changed it`,
     kernelListSeparator: ", ",
     apiEnable: "Enable API access",
     apiEnableHint:

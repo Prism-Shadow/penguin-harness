@@ -2330,7 +2330,7 @@ export const zh = {
     /** Heading of the confirmation's list of exactly what the batch would write to. */
     willTouch: "将影响以下对象：",
     /** Bulk kernel update confirmation; the body reuses agent.kernelUpdateConfirmBody verbatim. */
-    agentsConfirmTitle: (n: number): string => `更新 ${n} 个 Agent 的内核`,
+    agentsConfirmTitle: (n: number): string => `更新 ${n} 个 Agent 的默认配置`,
     /** Bulk plugin update confirmation. Same warning as the per-plugin confirm, with no single subject. */
     pluginsConfirmTitle: (n: number): string => `更新 ${n} 个插件`,
     pluginsConfirmBody:
@@ -2956,12 +2956,9 @@ export const zh = {
     scheduleRowActions: (name: string): string => `${name} 的更多操作`,
     scheduleLastFired: (when: string): string => `上次触发 ${when}`,
     tabApi: "API",
-    stateDir: "State 路径",
-    copyStateDir: "复制 State 路径",
     agentsMd: "AGENTS.md",
     systemPrompt: "系统提示词",
     placeholdersTitle: "可用占位符（点击插入）",
-    insertPlaceholder: "插入到系统提示词光标处",
     /** Order must match the default system prompt (core default-config.ts DEFAULT_SYSTEM_PROMPT). Inner tokens ({{VAULT_KEYS}} 等) live in each feature tab's promptPlaceholders instead. */
     placeholders: [
       ["{{AGENTS_MD}}", "注入 AGENTS.md 内容"],
@@ -3029,9 +3026,7 @@ export const zh = {
       `删除「${name}」后，此 Agent 将无法使用该工具。新会话立即采用，已有会话在下一次重建上下文后采用。其他未保存的设置不会一并提交。`,
     toolPermission: "权限",
     permissionReadLabel: "只读",
-    permissionReadDescription: "仅读取。审批模式为「只读」时自动放行，无需确认。",
     permissionReadWriteLabel: "可读写",
-    permissionReadWriteDescription: "可修改。审批模式为「只读」时需人工确认。",
     toolTimeout: "超时（毫秒）",
     toolMaxOutput: "最大输出（字符）",
     toolDefaultValue: (value: number): string => `默认 ${value}`,
@@ -3188,9 +3183,8 @@ export const zh = {
       updated: "默认配置已更新",
       keptParts: (parts: string): string => `你改过的部分没有变：${parts}`,
       can: "能力",
-      instructionsHint: "AGENTS.md 和系统提示词",
-      toolsHint: (n: number, writing: number, mcp: number): string =>
-        `${n} 个，其中 ${writing} 个可以改动内容${mcp > 0 ? `；${mcp} 个 MCP Server` : ""}`,
+      toolsHint: (n: number, mcp: number): string =>
+        `${n} 个${mcp > 0 ? `，${mcp} 个 MCP Server` : ""}`,
       pluginsHint: (p: number | undefined, s: number, h: number, w: number): string =>
         [
           p === undefined ? "" : `${p} 个插件`,
@@ -3200,7 +3194,6 @@ export const zh = {
         ]
           .filter(Boolean)
           .join("、"),
-      limits: "运行参数",
       limitsHint: (thinking: string | undefined, turns: number | undefined): string =>
         [
           thinking ? `思考等级 ${thinking}` : "",
@@ -3209,17 +3202,18 @@ export const zh = {
           .filter(Boolean)
           .join("，"),
       holds: "记忆与密钥",
-      memoryHint: (n: number): string => (n === 0 ? "还没有记忆" : `${n} 条`),
+      memoryHint: (n: number): string => (n === 0 ? "还没有" : `${n} 条`),
       off: "已关闭",
-      keysHint: (n: number): string => (n === 0 ? "还没有密钥" : `${n} 个`),
+      keysHint: (n: number): string => (n === 0 ? "还没有" : `${n} 个`),
       runs: "自动运行与外部访问",
-      schedulesHint: (n: number): string => (n === 0 ? "还没有定时任务" : `${n} 个`),
-      apiOn: "已开启，外部程序可以调用",
-      apiOff: "已关闭",
-      recent: "对话与费用",
-      noRecent: "还没有对话",
+      schedulesHint: (n: number): string => (n === 0 ? "还没有" : `${n} 个`),
+      on: "已开启",
+      allConversations: "全部对话",
+      moreConversations: "显示更多",
+      conversations: "对话",
+      noConversations: "还没有对话",
       cost: "费用",
-      costHint: (n: number): string => `近 30 天 ${n} 次请求`,
+      costHint: (days: number, n: number): string => `近 ${days} 天 ${n} 次请求`,
       advancedHolds: "作者、导出、还原",
       authorHint: "Agent 列表可以按作者分组",
       exportTitle: (v: number): string => `导出这个 Agent（版本 ${v}）`,
@@ -3230,6 +3224,7 @@ export const zh = {
       folder: "文件夹",
       copyFolder: "复制路径",
       copyId: "复制 id",
+      toolsFootnote: "审批模式为「只读」时，只读的工具直接运行，可读写的先询问。",
       builtinTools: "内置工具",
       noTools: "没有内置工具",
       toolLimits: (ms: number | undefined, max: number | undefined): string | undefined =>
@@ -3249,9 +3244,6 @@ export const zh = {
       resetHint: "提示词、工具、运行参数和 MCP Server 全部恢复默认，不能撤销",
       resetAction: "还原…",
     },
-    /** Agent State section: the State version with the export / replace actions, plus the copyable State path. */
-    stateTitle: "Agent State",
-    stateVersion: "Agent State 版本",
     transferDesc:
       "「导出…」把该 Agent 打成一个 zip；「从文件替换…」用导出的文件替换它的 Agent State，对话、保险柜与 API 密钥保留，替换前先写一份备份快照。",
     exportOpen: "导出…",
@@ -3323,25 +3315,17 @@ export const zh = {
     resetConfigConfirmBody:
       "此操作会用当前默认值覆盖该 Agent 的现有配置：自定义系统提示词、工具列表、模型/压缩参数与 MCP Server 全部被替换，仅保留名称、描述与作者。与 Skill 更新一样不可撤销，确认继续？",
     resetConfigDone: "配置已还原为当前默认值",
-    /** Kernel section: which defaults generation the config is based on (dates; unrelated to the optimization counter shown as stateVersion), with the update / restore actions. */
-    kernelTitle: "内核",
-    kernelLegacy: "早于内核版本机制",
-    kernelOutdatedHint: "内核有更新",
+    kernelOutdatedHint: "默认配置有新版本",
     /** The Agents-list card's dark-red capsule on an outdated Agent — a control, not a label: it opens the settings overview where the update runs. */
-    kernelUpdateNeeded: "内核需要更新",
-    kernelUpToDate: "已是最新",
-    kernelUpdateTitle: "更新内核",
-    /** Inline labels around the outdated line's two generation values (the values themselves render dark and semibold). */
-    kernelCurrent: "当前",
-    kernelLatest: "最新",
-    kernelUpdateAction: "更新内核",
+    kernelUpdateNeeded: "默认配置需要更新",
+    kernelUpdateTitle: "更新默认配置",
+    kernelUpdateAction: "更新",
     kernelUpdateConfirmBody:
-      "将把未自定义的设置页更新为当前内置默认值；改动过的设置页整页保持不变，并在结果中列出。名称、描述、作者、版本号与 MCP Server 不受影响。确认继续？",
+      "你没有改过的部分会更新到当前的默认值；改过的部分保持不变，并在结果中列出。名称、描述、作者、版本号与 MCP Server 不受影响。",
     kernelUpdateDone: (version: string, advanced: number): string =>
       advanced > 0
-        ? `内核已更新至 ${version}，${advanced} 个设置页跟进新默认`
-        : `内核已更新至 ${version}，设置页均已是当前默认或保持自定义`,
-    kernelUpdateKeptIntro: "以下设置页因自定义被整体保留：",
+        ? `默认配置已更新到 ${version}，${advanced} 个部分有变化`
+        : `默认配置已更新到 ${version}，各部分已是最新或保持你的改动`,
     kernelListSeparator: "、",
     /** The API tab: this server's switch for the Agent's public API, its approval mode, keys and examples. */
     apiEnable: "开启 API 访问",

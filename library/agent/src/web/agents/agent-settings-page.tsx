@@ -121,6 +121,7 @@ import { ConfirmDialog, Loading, PageColumn } from "./kit-parts";
 
 import { PluginsTab } from "./plugins-tab";
 
+import { AgentConversations } from "./agent-conversations";
 import { AgentHome } from "./agent-home";
 import { AgentInstructions } from "./agent-instructions";
 import { AgentRuntime } from "./agent-runtime";
@@ -150,7 +151,8 @@ type TabKey =
   | "memory"
   | "vault"
   | "schedules"
-  | "api";
+  | "api"
+  | "conversations";
 
 /**
  * Narrow an untrusted `?tab=` query value to a known tab key (exported for unit tests):
@@ -180,6 +182,7 @@ export function AgentSettingsPage() {
     { key: "vault", label: S.agent.tabVault },
     { key: "schedules", label: S.agent.tabSchedules },
     { key: "api", label: S.agent.tabApi },
+    { key: "conversations", label: S.agent.home.conversations },
   ] as const;
   const navigate = useNavigate();
   const params = useParams<{ agentId: string }>();
@@ -397,24 +400,6 @@ export function AgentSettingsPage() {
   // the navigation above takes the page to the Agents list.
   if (switchedAway) return null;
   if (noProjects) return <NoProjectState />;
-  const back = (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="-ms-2 self-start text-muted-foreground"
-      onClick={() => navigate("/agents")}
-    >
-      <ArrowLeftIcon aria-hidden />
-      {S.agent.backToList}
-    </Button>
-  );
-  /** The id under the title: data, in the code face. A machine's Agent names the machine after it. */
-  const idLine = (
-    <PageHeaderDescription className="font-mono text-xs">
-      {agentId}
-      {machineLabel !== null && ` ${S.chat.machineTag(machineLabel)}`}
-    </PageHeaderDescription>
-  );
   const partPath = (part: string) => {
     const p = new URLSearchParams(searchParams);
     p.set("tab", part);
@@ -592,6 +577,9 @@ export function AgentSettingsPage() {
               {tab === "vault" && <VaultTab agentId={agentId} onConfigChanged={refreshConfig} />}
               {tab === "schedules" && (
                 <SchedulesTab agentId={agentId} onConfigChanged={refreshConfig} />
+              )}
+              {tab === "conversations" && (
+                <AgentConversations projectId={projectId} agentId={agentId} />
               )}
               {tab === "api" && (
                 <ApiTab

@@ -58,14 +58,14 @@ export function SystemAgentOverview({
           label={S.agent.tabPlugins}
           description={summary && T.pluginsHint(summary.pluginCount, summary.skillCount, 0, 0)}
           to={partPath("plugins")}
-          action={S.common.open}
+          chevron
         />
         <SettingsLinkRow
           icon={AppWindowIcon}
           label={S.agentPlugins.subPages.workbenches}
           description={S.agent.systemAppCount(apps)}
           to={partPath("workbenches")}
-          action={S.common.open}
+          chevron
         />
       </SettingsCard>
       <AgentIdentityCard data={data} agentId={agentId} />

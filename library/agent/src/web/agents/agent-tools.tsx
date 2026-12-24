@@ -38,10 +38,10 @@ import {
   SettingsCard,
   SettingsRow,
   ChoiceSelect,
-  ConfirmDialog,
   type RowIcon,
 } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import type { SaveConfig } from "./agent-runtime";
+import { ConfirmDialog } from "./kit-parts";
 import { RowMenu } from "./row-menu";
 import {
   TOOL_NUMBER_DEFAULTS,
@@ -98,7 +98,7 @@ export function AgentTools({ data, onSave }: { data: AgentConfigResponse; onSave
 
   return (
     <>
-      <SettingsCard title={T.builtinTools}>
+      <SettingsCard title={T.builtinTools} footnote={T.toolsFootnote}>
         {stored.length === 0 && <SettingsRow label={T.noTools} />}
         {stored.map((tool) => {
           const permission =

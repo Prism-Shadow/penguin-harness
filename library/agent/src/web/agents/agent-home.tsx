@@ -13,6 +13,7 @@ import type {
 import {
   Button,
   SettingsHero,
+  SettingsHeroActions,
   SettingsHeroDescription,
   SettingsHeroMedia,
   SettingsHeroTitle,
@@ -28,7 +29,6 @@ import {
   FileTextIcon,
   GaugeIcon,
   KeyRoundIcon,
-  MessageSquareIcon,
   PackageIcon,
   RotateCcwIcon,
   CoinsIcon,
@@ -37,14 +37,7 @@ import {
   WrenchIcon,
 } from "kubai-icons-react/line";
 import * as api from "@prismshadow/penguin-web/internal";
-import {
-  S,
-  formatMoney,
-  formatRelativeShort,
-  useAgentLocation,
-  useLocale,
-  useTheme,
-} from "@prismshadow/penguin-web/internal";
+import { S, formatMoney, useAgentLocation, useTheme } from "@prismshadow/penguin-web/internal";
 import {
   SettingsCard,
   SettingsLinkRow,
@@ -54,13 +47,22 @@ import {
 } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import { SettingsFold } from "@prismshadow/penguin-library-setting/web/pages/fold";
 import { AgentIdentityCard } from "./agent-overview-fields";
+import { ConversationRow, readConversations, type Conversation } from "./agent-conversations";
 import { AGENT_AUTHORS } from "./agent-groups";
 import { kernelTabLabel } from "./kernel-labels";
 
 /** The rows of the last conversations. */
 const RECENT = 3;
 
-type Recent = Awaited<ReturnType<typeof api.listSessions>>["sessions"][number];
+/** The days the cost counts, today included, as the row's line says. */
+const COST_DAYS = 30;
+
+/** The calendar day `ago` days back, as YYYY-MM-DD where the person is. */
+const day = (ago: number): string => {
+  const at = new Date();
+  at.setDate(at.getDate() - ago);
+  return at.toLocaleDateString("sv-SE");
+};
 
 export function AgentHome({
   data,
@@ -99,26 +101,20 @@ export function AgentHome({
 }) {
   const T = S.agent.home;
   const { config } = data;
-  const { locale } = useLocale();
   const { currency } = useTheme();
   const machineId = useAgentLocation();
-  const [recent, setRecent] = useState<Recent[] | null>(null);
+  const [recent, setRecent] = useState<Conversation[] | null>(null);
   const [cost, setCost] = useState<{ cost: number | null; requests: number } | null>(null);
 
   useEffect(() => {
     let on = true;
-    api
-      .listSessions(
-        projectId,
-        agentId,
-        { limit: RECENT, order: "activity", category: "active" },
-        machineId,
-      )
-      .then((res) => on && setRecent(res.sessions.slice(0, RECENT)))
+    readConversations(projectId, agentId, machineId, RECENT)
+      .then((sessions) => on && setRecent(sessions))
       .catch(() => on && setRecent([]));
+    // The usage of a machine's Agent is that machine's own.
     if (machineId === null)
       api
-        .getUsage(projectId, { groupBy: "date", agentId })
+        .getUsage(projectId, { groupBy: "date", agentId, from: day(COST_DAYS - 1), to: day(0) })
         .then((res) => on && setCost(res.summary.total))
         .catch(() => undefined);
     return () => {
@@ -126,30 +122,28 @@ export function AgentHome({
     };
   }, [projectId, agentId, machineId]);
 
-  const tools = config.toolsBuiltin;
-  const writing = tools.filter((t) => t.permission !== "r").length;
   const updates = summary?.pluginUpdates.length ?? 0;
   const thinking = config.model?.thinkingLevel;
   const row = (
     tab: string,
     icon: RowIcon,
     label: string,
-    description: ReactNode,
     value?: ReactNode,
+    description?: ReactNode,
   ) => (
     <SettingsLinkRow
+      chevron
       icon={icon}
       label={label}
-      description={description}
       value={value}
+      description={description}
       to={partPath(tab)}
-      action={S.common.open}
     />
   );
 
   return (
     <div className="flex flex-col gap-6">
-      <SettingsHero className="pb-1">
+      <SettingsHero>
         <SettingsHeroMedia>
           <AgentAvatar id={agentId} src={picture} size="lg" />
         </SettingsHeroMedia>
@@ -157,14 +151,14 @@ export function AgentHome({
         {config.description && (
           <SettingsHeroDescription>{config.description}</SettingsHeroDescription>
         )}
-        <div className="flex flex-wrap gap-2 pt-1">
+        <SettingsHeroActions>
           <Button size="sm" onClick={onNewChat}>
             {S.chat.newSessionMenu}
           </Button>
           <Button size="sm" variant="outline" onClick={onEdit}>
             {T.edit}
           </Button>
-        </div>
+        </SettingsHeroActions>
       </SettingsHero>
       {config.kernelOutdated && (
         <SettingsCard>
@@ -189,17 +183,18 @@ export function AgentHome({
         </SettingsCard>
       )}
       <SettingsCard title={T.can}>
-        {row("prompt", FileTextIcon, S.agent.tabPrompt, T.instructionsHint)}
+        {row("prompt", FileTextIcon, S.agent.tabPrompt)}
         {row(
           "tools",
           WrenchIcon,
           S.agent.tabTools,
-          T.toolsHint(tools.length, writing, config.mcpServers.length),
+          T.toolsHint(config.toolsBuiltin.length, config.mcpServers.length),
         )}
         {row(
           "plugins",
           BlocksIcon,
           S.agent.tabPlugins,
+          updates > 0 ? S.todo.countUpdates(updates) : undefined,
           summary &&
             T.pluginsHint(
               summary.pluginCount,
@@ -207,12 +202,11 @@ export function AgentHome({
               summary.hookCount,
               summary.workbenchCount,
             ),
-          updates > 0 ? S.todo.countUpdates(updates) : undefined,
         )}
         {row(
           "runtime",
           GaugeIcon,
-          T.limits,
+          S.agent.tabRuntime,
           T.limitsHint(thinking && S.chat.thinkingLevelNames[thinking], config.maxTurns),
         )}
       </SettingsCard>
@@ -232,31 +226,30 @@ export function AgentHome({
           S.agent.tabSchedules,
           T.schedulesHint(summary?.scheduleCount ?? 0),
         )}
-        {row("api", CodeIcon, "API", summary?.apiEnabled ? T.apiOn : T.apiOff)}
+        {row("api", CodeIcon, S.agent.tabApi, summary?.apiEnabled ? T.on : T.off)}
       </SettingsCard>
-      <SettingsCard title={T.recent}>
-        {recent?.map((s) => (
-          <SettingsLinkRow
-            key={s.sessionId}
-            icon={MessageSquareIcon}
-            label={s.title ?? S.chat.newSessionMenu}
-            value={formatRelativeShort(s.lastActiveAt, locale)}
-            to={`/chat/${s.sessionId}`}
-            action={S.common.open}
-          />
+      <SettingsCard title={T.conversations}>
+        {recent?.map((session) => (
+          <ConversationRow key={session.sessionId} session={session} />
         ))}
-        {recent?.length === 0 && <SettingsRow label={T.noRecent} />}
-        {machineId === null && (
-          <SettingsLinkRow
-            icon={CoinsIcon}
-            label={T.cost}
-            description={cost ? T.costHint(cost.requests) : undefined}
-            value={cost ? formatMoney(cost.cost, currency) : undefined}
-            to={`/usage?agentId=${encodeURIComponent(agentId)}`}
-            action={S.common.open}
-          />
+        {recent?.length === 0 ? (
+          <SettingsRow label={T.noConversations} />
+        ) : (
+          <SettingsLinkRow chevron label={T.allConversations} to={partPath("conversations")} />
         )}
       </SettingsCard>
+      {machineId === null && (
+        <SettingsCard>
+          <SettingsLinkRow
+            chevron
+            icon={CoinsIcon}
+            label={T.cost}
+            description={cost ? T.costHint(COST_DAYS, cost.requests) : undefined}
+            value={cost ? formatMoney(cost.cost, currency) : undefined}
+            to={`/usage?agentId=${encodeURIComponent(agentId)}`}
+          />
+        </SettingsCard>
+      )}
       <SettingsFold id="agent-advanced" title={S.settingsPage.advanced} holds={T.advancedHolds}>
         <AgentIdentityCard data={data} agentId={agentId}>
           <SettingsSelectRow<AgentAuthor>
