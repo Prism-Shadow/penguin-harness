@@ -7,7 +7,7 @@
  * a typed one shows there once it is saved. The test goes by the saved address too, and asks
  * nobody before it is pressed. A password in the address is in neither the box nor the picture.
  */
-import { Button, InfoPopover, Spinner, Status } from "@prismshadow/penguin-kit";
+import { Button, InfoPopover, Spinner } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 import type { ProxyProbeProvider } from "@prismshadow/penguin-server/api";
 import { BotIcon, GaugeIcon, LinkIcon, ServerIcon } from "kubai-icons-react/line";
@@ -26,35 +26,6 @@ import { T } from "./strings";
 
 /** The providers there will be, until the server has named them. */
 const KNOWN = Object.keys(PROVIDER_LABEL) as ProxyProbeProvider[];
-
-/** What the test has found out about `provider`: nothing to say yet, that it is under way, or the result. */
-function Result({
-  provider,
-  probe: { results, probing },
-}: {
-  provider: ProxyProbeProvider;
-  probe: ProxySettingsState["probe"];
-}) {
-  const answer = results?.get(provider);
-  if (answer === undefined) {
-    return (
-      probing && (
-        <Status status="running" className="text-xs">
-          {T.probe.running}
-        </Status>
-      )
-    );
-  }
-  return answer.outcome === "reachable" ? (
-    <Status status="success" className="text-xs tabular-nums">
-      {S.settings.proxyProbeLatency(answer.ms)}
-    </Status>
-  ) : (
-    <Status status="error" className="text-xs">
-      {S.settings.proxyProbeFailure[answer.outcome]}
-    </Status>
-  );
-}
 
 /** How the last whole test went, in one line that is always there, so a result moves nothing. */
 function summary({ results, probing, targets }: ProxySettingsState["probe"]): string {
@@ -79,7 +50,8 @@ export function ServerProxy() {
           through={hydrated ? { app: forApp.value, agents: forAgent.value } : null}
           proxy={settings?.proxyUrl ? proxyPlace(settings.proxyUrl) : null}
           providers={providers}
-          resultOf={(provider) => <Result provider={provider} probe={probe} />}
+          results={probe.results}
+          probing={probing}
         />
         <SettingsRow
           anchor="proxy-probe"

@@ -4,7 +4,7 @@
  * goes through the proxy is solid; one that goes past it is dashed; the words under each name say
  * the same. It follows the switches (`through`), so a flip is seen at once.
  *
- * A provider's test result stands beside its mark, and only what was measured (`resultOf`).
+ * A provider's test result stands beside its mark, and only what was measured (`results`).
  *
  * It is a drawing while the card is 36rem wide or more. Below that it is a plain list in the same
  * words: how each of the two goes out, then the providers with their results. The lines are drawn
@@ -12,11 +12,11 @@
  * nothing is measured; they run on behind the proxy's box, which covers them. To the providers
  * goes one trunk that branches, and the two trunks never cross.
  */
-import type { CSSProperties, ReactNode } from "react";
-import { cn } from "@prismshadow/penguin-kit";
-import { ControlIcon } from "@prismshadow/penguin-web/internal";
+import { memo, type CSSProperties, type ReactNode } from "react";
+import { Status, cn } from "@prismshadow/penguin-kit";
+import { ControlIcon, S } from "@prismshadow/penguin-web/internal";
 import { ProviderMark } from "@prismshadow/penguin-web/internal-hub";
-import type { ProxyProbeProvider } from "@prismshadow/penguin-server/api";
+import type { ProxyProbeDto, ProxyProbeProvider } from "@prismshadow/penguin-server/api";
 import { BotIcon, GlobeIcon, ServerIcon } from "kubai-icons-react/line";
 import { MODEL_GROUP, PROVIDER_LABEL } from "../../proxy-providers";
 import type { RowIcon } from "../../settings-kit";
@@ -152,18 +152,67 @@ function Place({
   );
 }
 
+/** What the test has found out about a provider: nothing yet, that it is under way, or the result. */
+function Result({ answer, probing }: { answer: ProxyProbeDto | undefined; probing: boolean }) {
+  if (answer === undefined) {
+    return (
+      probing && (
+        <Status status="running" className="text-xs">
+          {T.probe.running}
+        </Status>
+      )
+    );
+  }
+  return answer.outcome === "reachable" ? (
+    <Status status="success" className="text-xs tabular-nums">
+      {S.settings.proxyProbeLatency(answer.ms)}
+    </Status>
+  ) : (
+    <Status status="error" className="text-xs">
+      {S.settings.proxyProbeFailure[answer.outcome]}
+    </Status>
+  );
+}
+
+/** A provider's place. Memoised: a flipped switch draws none of them, a result only its own. */
+const ProviderPlace = memo(function ProviderPlace({
+  id,
+  answer,
+  probing,
+}: {
+  id: ProxyProbeProvider;
+  answer: ProxyProbeDto | undefined;
+  /** Its answer is still to come. */
+  probing: boolean;
+}) {
+  return (
+    <li className="flex items-center @xl:py-0.75">
+      <Place
+        mark={<ProviderMark id={MODEL_GROUP[id]} label={PROVIDER_LABEL[id]} />}
+        name={PROVIDER_LABEL[id]}
+        className={BOX}
+      >
+        <Result answer={answer} probing={probing} />
+      </Place>
+    </li>
+  );
+});
+
 export function RoutePicture({
   through,
   proxy,
   providers,
-  resultOf,
+  results,
+  probing,
 }: {
   /** Who goes through the proxy; null until the settings have arrived: no line is drawn yet. */
   through: Through | null;
   /** Where the proxy is, without any password; null follows the system's. */
   proxy: string | null;
   providers: readonly ProxyProbeProvider[];
-  resultOf: (provider: ProxyProbeProvider) => ReactNode;
+  /** What the test has found out so far, null until it is first run, and whether it runs. */
+  results: ReadonlyMap<ProxyProbeProvider, ProxyProbeDto> | null;
+  probing: boolean;
 }) {
   const words = T.route;
   const way = (proxied: boolean | undefined) => {
@@ -225,17 +274,17 @@ export function RoutePicture({
             {words.providers}
           </p>
           <ul aria-label={words.providers} className="grid auto-rows-fr">
-            {providers.map((id) => (
-              <li key={id} className="flex items-center @xl:py-0.75">
-                <Place
-                  mark={<ProviderMark id={MODEL_GROUP[id]} label={PROVIDER_LABEL[id]} />}
-                  name={PROVIDER_LABEL[id]}
-                  className={BOX}
-                >
-                  {resultOf(id)}
-                </Place>
-              </li>
-            ))}
+            {providers.map((id) => {
+              const answer = results?.get(id);
+              return (
+                <ProviderPlace
+                  key={id}
+                  id={id}
+                  answer={answer}
+                  probing={probing && answer === undefined}
+                />
+              );
+            })}
           </ul>
           <div className="hidden items-center py-0.75 @xl:flex">
             <Place mark={<ControlIcon icon={GlobeIcon} />} name={words.sites} className={BOX} />
