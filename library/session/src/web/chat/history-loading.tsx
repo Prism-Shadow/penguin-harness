@@ -39,6 +39,7 @@ import {
   useMachines,
 } from "@prismshadow/penguin-web/internal";
 
+import { QUIET_MS } from "../quiet-time";
 import { machineAway } from "./machine-away";
 import {
   RetryRow,
@@ -51,9 +52,6 @@ import {
 
 /** How long a read may take before its progress replaces the skeleton. */
 const SKELETON_MS = 1_000;
-
-/** How long the page waits before it shows bars: gone again after a few frames, they only flash. */
-const QUIET_MS = 150;
 
 const WaitingSince = createContext<number | null>(null);
 

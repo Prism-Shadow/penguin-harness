@@ -3,23 +3,37 @@
  * (./compiler-thread.ts starts it and speaks to it). A file of its own beside the server's bundle:
  * scripts/workbench-compiler.mjs builds it for every form the server ships in.
  *
- * It keeps the compiler and the declarations it parsed between jobs, and ends with the thread.
+ * It keeps the compiler and the declarations it parsed between jobs, and ends with the thread. The
+ * desktop app on macOS runs it as a process, which speaks the same over its channel and ends with
+ * the server.
  */
-import { parentPort, workerData } from "node:worker_threads";
+import { parentPort, Worker } from "node:worker_threads";
 import { pathToFileURL } from "node:url";
 import type { TypeScript } from "@prismshadow/penguin-library-http/typescript";
-import { buildWorkbench } from "./build.js";
-import type { ThreadAnswer, ThreadData, ThreadJob } from "./compiler-thread.js";
+import { buildWorkbench, parseDeclarations } from "./build.js";
+import type { ThreadAnswer, ThreadData, ThreadOrder } from "./compiler-thread.js";
 
-const { compiler, platform, keys } = workerData as ThreadData;
+let data: ThreadData | null = null;
 let ts: Promise<TypeScript> | null = null;
 
-const answer = (message: ThreadAnswer) => parentPort!.postMessage(message);
+const answer = (message: ThreadAnswer) =>
+  parentPort === null ? process.send!(message) : parentPort.postMessage(message);
 
-parentPort!.on("message", ({ id, job }: { id: number; job: ThreadJob }) => {
+const onOrder = (order: ThreadOrder) => {
+  if ("data" in order) {
+    data = order.data;
+    return;
+  }
+  const { compiler, platform, keys } = data!;
   ts ??= import(pathToFileURL(compiler).href).then(
     (mod: { default?: TypeScript } & TypeScript) => mod.default ?? mod,
   );
+  if ("nodeTypes" in order) {
+    // What goes wrong here goes wrong again, and is told, in the job that needs it.
+    ts.then((loaded) => parseDeclarations(loaded, order.nodeTypes)).catch(() => undefined);
+    return;
+  }
+  const { id, job } = order;
   ts.then((loaded) => {
     // Buffers arrive as plain byte arrays; the page runtime is read as Buffers.
     const web = job.web;
@@ -30,5 +44,18 @@ parentPort!.on("message", ({ id, job }: { id: number; job: ThreadJob }) => {
   }).catch((err: unknown) => {
     answer({ id, error: err instanceof Error ? err.message : String(err) });
   });
-});
+};
+/**
+ * Ends this process once the server that started it is gone. A compile holds the thread it runs on,
+ * so another one looks: a server that is killed can't end the compile it was waiting for.
+ */
+const WATCH = `const server = require("node:worker_threads").workerData;
+setInterval(() => {
+  if (process.ppid !== server) process.kill(process.pid, "SIGKILL");
+}, 1000);`;
+if (parentPort === null) {
+  new Worker(WATCH, { eval: true, workerData: Number(process.argv[2]) }).unref();
+  process.on("message", (order) => onOrder(order as ThreadOrder));
+  process.on("disconnect", () => process.exit(0));
+} else parentPort.on("message", onOrder);
 answer({ ready: true });
