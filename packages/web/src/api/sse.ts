@@ -66,22 +66,11 @@ export interface StreamHandlers {
   /** Connection established (including a successful auto-reconnect, and a reopen after silence). */
   onOpen?: () => void;
   /**
-   * The request was answered with a status instead of a stream, and will be asked again (a fatal
-   * status is `onError(true)` alone). A caller that shows a failure closes the stream here.
-   */
-  onAnswer?: (answer: StreamAnswer) => void;
-  /**
    * Connection error. `closed` is true when the stream is over for good — the endpoint
    * answered with a fatal status (401, 403, 404…) — and false when it is being retried,
    * which is this module's own doing: the caller needs no reconnection of its own.
    */
   onError?: (closed: boolean) => void;
-}
-
-/** An answer that was no stream: its HTTP status, and its body (the server's `{error}`). */
-export interface StreamAnswer {
-  status: number;
-  body: unknown;
 }
 
 export interface StreamConnection {
@@ -248,27 +237,10 @@ export interface HistoryStreamHandlers {
   onFilled?: () => void;
   /**
    * The read is over and failed: the server's `error` event, or the stream refused for good (it
-   * answered 401, 403 or 404 — reported as `not_found`), or answered with an error twice in a
-   * row before it began. A stream that dropped is not an error, and neither is a machine that
-   * can't be reached now: the socket re-issues it from its last event id by itself.
+   * answered 401, 403 or 404 — reported as `not_found`). A stream that dropped is not an error:
+   * the socket re-issues it from its last event id by itself.
    */
   onError: (error: HistoryStreamError) => void;
-}
-
-/** Answers that pass by themselves: too busy, or the way to the machine is closed for now. */
-const PASSING = new Set([408, 425, 429, 502, 503, 504]);
-
-/** So many errors in a row before a stream began, and its read has failed. */
-const REFUSALS = 2;
-
-/** The error in an answer that was no stream, as the server's own error event says it. */
-function answeredError({ status, body }: StreamAnswer): HistoryStreamError {
-  const error = (body as { error?: Partial<HistoryStreamError> } | null)?.error;
-  return {
-    code: error?.code ?? "internal",
-    message: error?.message ?? `HTTP ${status}`,
-    ...(error?.details !== undefined ? { details: error.details } : {}),
-  };
 }
 
 /**
@@ -278,7 +250,6 @@ function answeredError({ status, body }: StreamAnswer): HistoryStreamError {
  * is the socket's own business.
  */
 function subscribeHistory(path: string, handlers: HistoryStreamHandlers): StreamConnection {
-  let refusals = 0;
   return subscribe(
     path,
     {
@@ -307,14 +278,6 @@ function subscribeHistory(path: string, handlers: HistoryStreamHandlers): Stream
             handlers.onError(data as HistoryStreamError);
             return;
         }
-      },
-      onOpen: () => {
-        refusals = 0;
-      },
-      onAnswer: (answer) => {
-        if (PASSING.has(answer.status)) return;
-        refusals += 1;
-        if (refusals === REFUSALS) handlers.onError(answeredError(answer));
       },
       onError: (closed) => {
         if (closed) handlers.onError({ code: "not_found", message: "the stream was refused" });
