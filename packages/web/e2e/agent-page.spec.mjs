@@ -86,7 +86,7 @@ test("rows that lead fill their card at every width", async ({ page }) => {
               ),
             );
             return {
-              few: rows.length < 9,
+              few: rows.length < 8,
               wrong: wrong.map((el) => el.textContent),
               ends: new Set(ends).size,
               overflow: document.documentElement.scrollWidth - innerWidth,

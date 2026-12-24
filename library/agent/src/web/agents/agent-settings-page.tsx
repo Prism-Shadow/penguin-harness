@@ -416,8 +416,13 @@ export function AgentSettingsPage() {
                 </BreadcrumbList>
               </Breadcrumb>
             </PageHeaderTitle>
-            {machineLabel !== null && (
-              <PageHeaderDescription>{S.chat.machineTag(machineLabel)}</PageHeaderDescription>
+            {/* An Agent that can't be opened may have no name to show: its id says which one. */}
+            {(machineLabel !== null || (error && !data)) && (
+              <PageHeaderDescription>
+                {[error && !data && agentId, machineLabel && S.chat.machineTag(machineLabel)]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </PageHeaderDescription>
             )}
           </PageHeaderContent>
         </PageHeader>

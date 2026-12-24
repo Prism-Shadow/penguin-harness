@@ -9,10 +9,10 @@
  * - Given a brand-new organization on a phone, when the list comes, then its mission stands in one place from its first
  *   frame on.
  * - Given an organization at work, when its details come, then nothing above or among the tiles moves, at any width.
- * - Given an Agent before the list and the config say who it is, then its title and tabs are only kept places.
+ * - Given an Agent before the list and the config say who it is, then it has no name and no parts yet.
  * - Given Terminals before the Project is known, then the page says it is loading, not that the tool is missing,
  *   and the heading, the search field and what was typed into it stay as the Project comes.
- * - Given an Agent's settings whose config is late, then the Agent's name and the tabs stand already, and stay.
+ * - Given an Agent's settings whose config is late, then the Agent's name and the trail stand already, and stay.
  * - Given an Agent whose config fails before the list is read, then the title is the page's, then the Agent's name, and
  *   the way back and the lines beside it stay. An Agent that doesn't exist isn't called by its id twice.
  * - Given that failure, when Retry is pressed from the keyboard, then it keeps the focus and the message stands while it
@@ -224,7 +224,7 @@ test("the overview's Retry hands the focus to the page that comes", async ({ pag
   await expect(page.locator("[data-slot=page-frame] [tabindex='-1']:focus")).toHaveCount(1);
 });
 
-test("an Agent that is not known yet has no name and no tabs", async ({ page }) => {
+test("an Agent that is not known yet has no name and no parts", async ({ page }) => {
   await pageCalled(page, "first_system", "agent");
   const list = Promise.withResolvers();
   const config = Promise.withResolvers();
@@ -241,17 +241,19 @@ test("an Agent that is not known yet has no name and no tabs", async ({ page }) 
   const heading = page.locator("h1").filter({ visible: true });
   await expect(heading).toContainText("加载中");
   await expect(heading).not.toContainText("system_agent");
-  await expect(page.getByRole("tab")).toHaveCount(0);
-  const place = page.locator('[data-slot="skeleton"]:has([data-slot="tabs"])');
-  const stood = await place.boundingBox();
+  const parts = page.locator('main a[href*="tab="]');
+  await expect(parts).toHaveCount(0);
+  const trail = page.getByRole("navigation", { name: "面包屑" });
+  const top = async () => Math.round((await trail.boundingBox()).y);
+  const stood = await top();
   list.resolve();
-  await expect(page.getByRole("tab")).toHaveCount(2);
   await expect(heading).toHaveText("系统");
-  const came = await page.locator('[data-slot="tabs"]').first().boundingBox();
-  expect([came.y, came.height].map(Math.round)).toEqual([stood.y, stood.height].map(Math.round));
+  expect(await top()).toBe(stood);
   config.resolve();
   await expect(page.locator('[data-slot="skeleton"]').filter({ visible: true })).toHaveCount(0);
-  await expect(page.getByRole("tab")).toHaveCount(2);
+  await expect(parts).toHaveCount(2);
+  await expect(heading).toHaveText("系统");
+  expect(await top()).toBe(stood);
 });
 
 test("Terminals says nothing false before the Project is known", async ({ page }) => {
@@ -274,7 +276,7 @@ test("Terminals says nothing false before the Project is known", async ({ page }
   await expect(search.first()).toHaveValue("harbour");
 });
 
-test("an Agent's settings have their heading and tabs before the config", async ({ page }) => {
+test("an Agent's page has its name and its trail before the config", async ({ page }) => {
   const entry = await pageCalled(page, "first_agent", "agent");
   const go = await holdBack(
     page,
@@ -283,20 +285,18 @@ test("an Agent's settings have their heading and tabs before the config", async 
   await page.goto(entry.path);
   const heading = page.locator("h1").filter({ visible: true });
   await expect(heading).toBeVisible();
-  const tabs = page.getByRole("tablist").first();
-  await expect(tabs).toBeVisible();
+  const trail = page.getByRole("navigation", { name: "面包屑" });
+  await expect(trail).toBeVisible();
   // The Project's list of Agents knows the name.
   const name = "General Agent";
   await expect(heading).toHaveText(name);
-  expect(await mark(page, { heading: "h1", tabs: '[role="tablist"]' })).toEqual([
-    "heading",
-    "tabs",
-  ]);
-  const at = async () => Math.round((await tabs.boundingBox()).y);
+  await expect(trail).toContainText(name);
+  expect(await mark(page, { trail: '[data-slot="breadcrumb"]' })).toEqual(["trail"]);
+  const at = async () => Math.round((await trail.boundingBox()).y);
   const stood = await at();
   go();
   await expect(page.locator('[data-slot="skeleton"]').filter({ visible: true })).toHaveCount(0);
-  expect(await kept(page)).toEqual(["heading", "tabs"]);
+  expect(await kept(page)).toEqual(["trail"]);
   await expect(heading).toHaveText(name);
   expect(await at()).toBe(stood);
 });
@@ -307,7 +307,6 @@ test("an Agent whose settings can't be read keeps its header", async ({ page }) 
   const idLine = page.locator('[data-slot="page-header-description"]').filter({ visible: true });
   await page.goto("/agents/default_agent");
   await expect(heading).toHaveText("General Agent");
-  const stood = (await idLine.boundingBox()).y;
 
   const list = Promise.withResolvers();
   const socket = await watchSocket(page);
@@ -323,13 +322,15 @@ test("an Agent whose settings can't be read keeps its header", async ({ page }) 
   await expect(page.getByText("无法打开这个 Agent")).toBeVisible();
   await expect(heading).toHaveText("Agent 设置");
   await expect(greyInPage(page)).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "返回 Agent 列表" })).toHaveCount(1);
-  expect((await idLine.boundingBox()).y).toBe(stood);
+  const back = page.getByRole("navigation", { name: "面包屑" }).getByRole("link");
+  await expect(back).toHaveCount(1);
+  await expect(idLine).toHaveText("default_agent");
+  const stood = (await idLine.boundingBox()).y;
   list.resolve();
   await expect(heading).toHaveText("General Agent");
   expect((await idLine.boundingBox()).y).toBe(stood);
 
-  // One that doesn't exist: its id is on the line under the title, not in it.
+  // One that doesn't exist: its id is on the line under the trail, not in the title.
   await page.goto("/agents/nobody");
   await expect(page.getByText("找不到这个 Agent")).toBeVisible();
   await expect(heading).toHaveText("Agent 设置");
@@ -366,12 +367,11 @@ test("an Agent's Retry keeps the message and the focus until the answer comes", 
   expect(await page.evaluate(() => (cancelAnimationFrame(window.looking), window.gone))).toBe(0);
   works();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("tablist").first()).toBeVisible();
+  await expect(page.locator('main a[href$="tab=tools"]')).toBeVisible();
   await expect(failed).toHaveCount(0);
   const top = page.locator("[tabindex='-1']:focus");
   await expect(top).toHaveCount(1);
-  // The way back and the id under the title: the title itself stands in the top bar at this width.
-  await expect(top).toContainText("default_agent");
+  await expect(top).toContainText("General Agent");
 });
 
 test("an Agent's Retry that finds the Agent gone leaves the focus in the header", async ({
