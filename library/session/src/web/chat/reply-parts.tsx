@@ -308,24 +308,20 @@ export function useReplyParts({
   useEffect(() => {
     const scroller = host.current?.closest(VIEWPORT);
     if (!partly || !scroller) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== "a" || !(event.metaKey || event.ctrlKey)) return;
-      const at = event.target as Element | null;
-      if (at?.closest?.("input, textarea, [contenteditable]") == null) drawAll();
-    };
-    const onCopy = () => {
+    // Select all (its key, the Edit menu), a selection drawn over the gap, and a copy of either.
+    const onPicked = () => {
       const picked = document.getSelection();
       const spacers = host.current?.querySelectorAll(`:scope > ${SPACER}`) ?? [];
       if (picked !== null && [...spacers].some((spacer) => picked.containsNode(spacer, true)))
         drawAll();
     };
-    window.addEventListener("keydown", onKey, true);
-    window.addEventListener("copy", onCopy, true);
+    document.addEventListener("selectionchange", onPicked);
+    document.addEventListener("copy", onPicked, true);
     window.addEventListener("beforeprint", drawAll);
     scroller.addEventListener("penguin:outline-jump", drawAll, true);
     return () => {
-      window.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("copy", onCopy, true);
+      document.removeEventListener("selectionchange", onPicked);
+      document.removeEventListener("copy", onPicked, true);
       window.removeEventListener("beforeprint", drawAll);
       scroller.removeEventListener("penguin:outline-jump", drawAll, true);
     };
