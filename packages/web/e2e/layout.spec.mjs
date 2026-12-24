@@ -977,13 +977,19 @@ test("a press beside the open budget field reaches the x it is on", async ({ pag
   const skillX = box.getByRole("button", { name: "Remove skill agent-initialization" });
   const budget = page.getByRole("textbox", { name: "Token budget" });
 
-  /** Goal mode with 500k, its field open with `words` in it; then a press on `x`, held a moment. */
+  /**
+   * Goal mode with 500k, its field open with `words` in it; then a press on `x`, held a moment. The
+   * menu, and the field Enter closed, are gone before the field opens: each hands the caret back to
+   * the message as it goes, and a press saves the field as it goes down only if the field has it.
+   */
   const pressWith = async (words, x) => {
     await box.getByRole("button", { name: "More input options" }).click();
     await page.getByRole("menuitemcheckbox", { name: /Goal mode/ }).click();
+    await expect(page.getByRole("menu")).toHaveCount(0);
     await box.getByRole("button", { name: "Budget unlimited" }).click();
     await budget.fill("500k");
     await budget.press("Enter");
+    await expect(budget).toHaveCount(0);
     await box.getByRole("button", { name: "Budget 500k" }).click();
     await budget.fill(words);
     await x.hover();
