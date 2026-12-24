@@ -363,19 +363,6 @@
     opacity: 0.4;
   }
 
-  /* A drag's landing line over or under a row of the sidebar's. */
-  [data-slot="sidebar-menu-item"][data-drop]::before {
-    content: "";
-    position: absolute;
-    inset: -2px 0 auto;
-    height: 2px;
-    background: var(--primary);
-  }
-
-  [data-slot="sidebar-menu-item"][data-drop=after]::before {
-    inset-block: auto -2px;
-  }
-
   /* A drag's landing line, in the middle of the gap beside the item. */
   .pk-destination-item:is([data-drop=before], [data-drop=after])::before {
     content: "";
@@ -1857,7 +1844,13 @@
     }
   }
 
-  /* A Table is a group's one child: its columns stand on the lines the rows of a group keep. */
+  /* A Table is a group's one child: its columns stand on the lines the rows of a group keep, and its
+     rows are of one height, whatever stands in them. */
+  .pk-inset-group-content .pk-table-cell {
+    height: calc(var(--spacing) * 10);
+    padding-block: calc(var(--spacing));
+  }
+
   .pk-inset-group-content :is(.pk-table-head, .pk-table-cell):first-child {
     padding-inline-start: calc(var(--spacing) * 4);
   }

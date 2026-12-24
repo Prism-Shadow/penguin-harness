@@ -5,6 +5,14 @@ import { cn } from "../lib/utils"
 /** A settings section: its heading and line, a rounded card of Item rows with hairlines, a footnote. */
 const InsetGroup = part("div", "pk-inset-group")
 
+/**
+ * The heading with controls at its end: InsetGroupLabel and InsetGroupDescription at the start, an
+ * InsetGroupAction at the end. The controls go under the words where both don't fit on one line.
+ */
+const InsetGroupHeader = part("div", "pk-inset-group-header", "flex min-w-0 flex-wrap items-center gap-2")
+
+const InsetGroupAction = part("div", "pk-inset-group-action", "ms-auto flex min-w-0 flex-wrap items-center gap-2")
+
 /** The section's heading over the card: an h2, the level under a settings page's h1 title. */
 const InsetGroupLabel = part("h2", "pk-inset-group-label")
 
@@ -33,4 +41,4 @@ function InsetGroupFooter({ open = true, className, children, ...props }: React.
   )
 }
 
-export { InsetGroup, InsetGroupLabel, InsetGroupDescription, InsetGroupContent, InsetGroupFootnote, InsetGroupFooter }
+export { InsetGroup, InsetGroupHeader, InsetGroupAction, InsetGroupLabel, InsetGroupDescription, InsetGroupContent, InsetGroupFootnote, InsetGroupFooter }
