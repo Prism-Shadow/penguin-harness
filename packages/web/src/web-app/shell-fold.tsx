@@ -21,6 +21,9 @@ import { runParts } from "./fold-parts";
 const LATE = 0.5;
 /** The top row's button that shows and hides the sidebar. */
 const TOGGLE = ".shell-nav-line [data-sidebar-toggle]";
+/** The foot's buttons, which stand in another place in each state. */
+const FOOT = ".sidebar-foot > [data-only], .sidebar-foot-rail";
+const LISTS = '.pk-sidebar-container [data-slot="sidebar-content"]';
 
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -37,8 +40,9 @@ class Fold {
   private beforeWidth = 0;
   private frame = 0;
   private task = 0;
-  /** What had the focus in the sidebar before it was hidden. */
+  /** What had the focus before the sidebar folded, and what has it since. */
   private left: HTMLElement | null = null;
+  private kept: HTMLElement | null = null;
   /** Counts the turns, so what an earlier one still waits for is known to be over. */
   private turns = 0;
 
@@ -68,6 +72,7 @@ class Fold {
     const turn = ++this.turns;
     this.folded = folded;
     this.stop();
+    if (!folded) this.listPlace();
     // At once with the page that brings the sidebar back (app-layout.tsx), too.
     const atOnce = this.shell.hasAttribute("data-column-at-once");
     if (atOnce || reducedMotion()) {
@@ -78,6 +83,7 @@ class Fold {
       return;
     }
     this.shell.setAttribute("data-folding", "");
+    this.oneFoot(folded ? "open" : "rail");
     const edge = (this.edge = edgeOf(this.card));
     const before = this.parts;
     this.parts = edge === null ? [] : runParts(this.shell, this.card, edge);
@@ -138,27 +144,80 @@ class Fold {
   }
 
   /**
-   * The keyboard's focus is in a column that is about to be hidden: it waits on the button that
-   * brings the column back, and returns with it.
+   * The keyboard's focus is in a part that is about to be hidden. It goes on to the row that part
+   * belongs to, or to the same control where the other state has it too (the foot's buttons). From
+   * the list of conversations, which only the open sidebar has, it waits on the button that brings
+   * the list back, and returns with it.
    */
   private passFocus(): void {
     const at = document.activeElement as HTMLElement | null;
-    const toggle = this.shell.querySelector<HTMLElement>(TOGGLE);
-    if (this.folded) {
-      if (at?.closest(".pk-sidebar-container") == null || !this.shell.contains(at)) return;
-      this.left = at;
-      toggle?.focus({ preventScroll: true });
-    } else {
-      // The row may have left the list by now: the button keeps the focus then.
-      if (at !== null && at === toggle) this.left?.focus({ preventScroll: true });
-      this.left = null;
+    const back = this.folded ? null : this.left;
+    const waited = at !== null && at === this.kept;
+    if (!this.folded) this.left = this.kept = null;
+    // The row may have left the list by now, or stand in it as a deleted one (inert): it takes no
+    // focus then.
+    if (back !== null && waited) {
+      back.focus({ preventScroll: true });
+      if (document.activeElement === back) return;
+    }
+    const [hides, shows] = this.folded ? ["open", "rail"] : ["rail", "open"];
+    const going = at?.closest(`.pk-sidebar-container [data-only="${hides}"]`);
+    if (!at || !going || !this.shell.contains(going)) return;
+    const name = at.getAttribute("aria-label");
+    const row = at
+      .closest('[data-sidebar="menu-item"]')
+      ?.querySelector<HTMLElement>(".sidebar-row");
+    const twin = [
+      ...this.shell.querySelectorAll<HTMLElement>(
+        `.pk-sidebar-container [data-only="${shows}"] button`,
+      ),
+    ].find((other) => name !== null && other.getAttribute("aria-label") === name);
+    const next =
+      (row && !going.contains(row) ? row : undefined) ??
+      twin ??
+      this.shell.querySelector<HTMLElement>(TOGGLE);
+    if (next === null) return;
+    if (this.folded) [this.left, this.kept] = [at, next];
+    next.focus({ preventScroll: true });
+  }
+
+  /**
+   * On the way the foot's buttons are seen in both their places, and either takes a press. The
+   * keyboard and a screen reader have those that stay, not those that are `going`.
+   */
+  private oneFoot(going: "open" | "rail" | null): void {
+    for (const set of this.shell.querySelectorAll<HTMLElement>(FOOT)) {
+      const goes = set.dataset.only === going;
+      if (goes) set.setAttribute("aria-hidden", "true");
+      else set.removeAttribute("aria-hidden");
+      for (const button of set.querySelectorAll("button")) button.tabIndex = goes ? -1 : 0;
+    }
+  }
+
+  /**
+   * The conversations scroll in one box with the open apps, whose icons stay. Folded, the box is at
+   * its top, where they are; its place in the list is kept on it (sidebar/main-frame.tsx reads it
+   * too) and is there again before the open sidebar's first frame.
+   */
+  private listPlace(): void {
+    const box = this.shell.querySelector<HTMLElement>(LISTS);
+    if (box?.querySelector("[data-list]") == null) return;
+    const { place } = box.dataset;
+    if (this.folded && place === undefined) {
+      box.dataset.place = String(box.scrollTop);
+      box.scrollTop = 0;
+    } else if (!this.folded && place !== undefined) {
+      box.scrollTop = Number(place);
+      delete box.dataset.place;
     }
   }
 
   /** Everything is where it belongs. */
   private rest(): void {
     this.passFocus();
+    if (this.folded) this.listPlace();
     this.shell.removeAttribute("data-folding");
+    this.oneFoot(null);
     this.shell.removeAttribute("data-page-folding");
     for (const part of this.parts) part.cancel();
     this.parts = [];
@@ -177,9 +236,8 @@ class Fold {
 
 /**
  * The content card's surface: the page is laid over it, so its edges move without the page's.
- * `alone`: a full page, with no sidebar beside it.
  */
-export function ShellCard({ recessed, alone }: { recessed: boolean; alone: boolean }) {
+export function ShellCard({ alone }: { alone: boolean }) {
   const folded = useSidebar().state === "collapsed";
   const ref = useRef<HTMLDivElement>(null);
   const fold = useRef<Fold | null>(null);
@@ -206,8 +264,15 @@ export function ShellCard({ recessed, alone }: { recessed: boolean; alone: boole
       aria-hidden="true"
       data-slot="shell-card"
       data-beside-sidebar=""
-      data-recessed={recessed ? "" : undefined}
-      className="shell-card rounded-xl bg-background shadow-sheet ring-1 ring-edge-soft"
+      className="shell-card bg-background"
     />
   );
+}
+
+/**
+ * The surface the whole window has while the sidebar is hidden. After the sidebar and before the
+ * page: it comes up over the card and the leaving sidebar, whose own fills would stand out of it.
+ */
+export function ShellGround() {
+  return <div aria-hidden="true" data-slot="shell-ground" className="shell-ground" />;
 }

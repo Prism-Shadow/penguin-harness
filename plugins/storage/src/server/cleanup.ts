@@ -250,9 +250,16 @@ export class StorageCleanupService {
     return { forms: await StorageCleanupService.forms(abs), holders };
   }
 
-  /** The figures of the units in the caller's scope, measured at most a minute ago. */
-  async review(caller: StorageCaller, idleDays: number): Promise<StorageCleanupReview> {
-    const snapshot = await this.deps.usage.fresh(caller, REVIEW_MAX_AGE_MS);
+  /**
+   * What can go now, by figures of the units in the caller's scope measured at most `maxAgeMs` ago:
+   * a minute for a review, any age where only the sum is said.
+   */
+  async review(
+    caller: StorageCaller,
+    idleDays: number,
+    maxAgeMs = REVIEW_MAX_AGE_MS,
+  ): Promise<StorageCleanupReview> {
+    const snapshot = await this.deps.usage.fresh(caller, maxAgeMs);
     const now = this.deps.now();
     const refs = this.workspaceRefs();
     const items: StorageCleanupItem[] = [];

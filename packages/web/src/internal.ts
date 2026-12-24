@@ -75,7 +75,13 @@ export * from "./lib/model-onboarding";
 export * from "./lib/model-tags";
 export * from "./lib/nav-icons";
 export { ControlIcon, DestinationIcon, pageApp } from "./web-app/sidebar/nav-icon";
-export { SIDEBAR_ROW, RowFill, RowIcon } from "./web-app/sidebar/fold-row";
+export {
+  OpenOnly,
+  SIDEBAR_ROW,
+  RowFill,
+  RowIcon,
+  useSidebarFolded,
+} from "./web-app/sidebar/fold-row";
 export * from "./lib/keep-equal";
 export * from "./lib/plugin-modules";
 export * from "./lib/project-change-events";
@@ -85,6 +91,7 @@ export * from "./lib/project-create-location";
 export { NoProjectState } from "./components/ui/no-project-state";
 export { mayPass, useAskAgain } from "./lib/use-ask-again";
 export { ListFailedAlert, ListFailedState } from "./components/ui/list-failed";
+export { ReadFailed, useFocusAround } from "./components/ui/read-failed";
 export * from "./lib/protocol-client-types";
 export * from "./lib/read-store";
 export * from "./lib/running-apps";
@@ -361,6 +368,7 @@ export {
   withPick,
 } from "./lib/permission-level";
 export type {
+  LevelBlock,
   PermissionLevel,
   PermissionMenuRow,
   PermissionPick,

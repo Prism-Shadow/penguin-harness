@@ -15,6 +15,7 @@
  * - Given a control that takes no focus (its part not on screen), then the next one is focused.
  * - Given a picker that is invisible while its choices are on their way, when they are there, then
  *   it is focused.
+ * - Given a slider whose handle is hidden until it is measured, when it is shown, then it is focused.
  * - Given a page that grows once the setting has landed (its fold is still opening), then the
  *   setting is placed again though it has not moved.
  * - Given focus in a live field outside Settings, when the setting lands, then it stays there.
@@ -170,6 +171,36 @@ it("takes it when a picker is shown whose choices were on their way", async () =
   expect(document.activeElement).toBe(document.body);
   await row.rerender(h(Row, { choices: true }));
   await waitFor(() => focused() === "BUTTON");
+});
+
+it("takes it when a slider shows its handle, hidden until it is measured", async () => {
+  // What is invisible takes no focus in a browser; jsdom does not know that.
+  const asShown = (el: HTMLElement | null) => {
+    if (el === null) return;
+    el.focus = () => {
+      if (el.parentElement?.style.visibility !== "hidden") HTMLElement.prototype.focus.call(el);
+    };
+  };
+  function Row({ measured }: { measured: boolean }) {
+    const root = useSettingsAnchor("row", "visit");
+    return h(
+      "div",
+      { ref: root },
+      h(
+        "section",
+        { "data-settings-anchor": "row" },
+        h(
+          "div",
+          { style: measured ? {} : { visibility: "hidden" } },
+          h("input", { ref: asShown, type: "range" }),
+        ),
+      ),
+    );
+  }
+  const row = await mount(h(Row, { measured: false }));
+  expect(document.activeElement).toBe(document.body);
+  await row.rerender(h(Row, { measured: true }));
+  await waitFor(() => focused() === "INPUT");
 });
 
 it("leaves focus in a field that stays on screen", async () => {

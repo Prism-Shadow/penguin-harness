@@ -40,6 +40,8 @@ const HELD = "--sidebar-held";
 const INK = "--sidebar-clarity";
 const SIDEBAR = '[data-slot="sidebar"]';
 const SHELL = ".pk-app-shell";
+/** What stands on the same ground beside the sidebar and mixes its quiet ink itself (window-chrome.css). */
+const BAR = ':is(.pk-page-bar-row, [data-top-row], .pk-dock[data-side="right"] .pk-dock-header)';
 
 function wear(selector: string, name: string, clarity: number): void {
   for (const el of document.querySelectorAll<HTMLElement>(selector)) {
@@ -56,7 +58,7 @@ function keepForLater(clarity: number): void {
     sheet.setAttribute("data-sidebar-clarity", "");
   }
   const value = sidebarClarityValue(clarity);
-  sheet.textContent = `${SHELL}{${HELD}:${value}}${SIDEBAR}{${INK}:${value}}`;
+  sheet.textContent = `${SHELL}{${HELD}:${value}}${SIDEBAR},${BAR}{${INK}:${value}}`;
   if (!sheet.isConnected) document.head.append(sheet);
 }
 
@@ -135,7 +137,7 @@ function ink(clarity: number): void {
   cancelAnimationFrame(walk);
   if (document.hidden) {
     // No frame comes, and nobody sees a long one.
-    wear(SIDEBAR, INK, clarity);
+    wear(`${SIDEBAR},${BAR}`, INK, clarity);
     unmark();
     keepForLater(clarity);
     return;
@@ -158,8 +160,11 @@ function ink(clarity: number): void {
     }
     walk = requestAnimationFrame(step);
   };
-  // What it read above has taken its share of this frame.
-  walk = requestAnimationFrame(step);
+  // What it read above has taken its share of this frame. The bar is a few words: they come first.
+  walk = requestAnimationFrame(() => {
+    wear(BAR, INK, clarity);
+    walk = requestAnimationFrame(step);
+  });
 }
 
 function take(clarity: number): void {

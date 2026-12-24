@@ -38,8 +38,6 @@ import {
   memo,
   useEffect,
   useLayoutEffect,
-  useMemo,
-  useRef,
   useState,
   useSyncExternalStore,
   type RefObject,
@@ -93,10 +91,14 @@ const COLUMN_MAX_REM = 48;
 /** The rail's hover-preview interaction needs a pointer that can hover. */
 const HOVER_QUERY = "(hover: hover) and (pointer: fine)";
 
+/**
+ * What the page measures for the two shapes, outside React: only they render when the rail comes or
+ * goes (`useRailShown`), not the page, which would do it in the sidebar's fold or a panel's drag.
+ */
 export interface OutlineRailFit {
-  /** Whether the rail can show: hover-capable pointer AND a wide-enough measured gutter. */
-  shown: boolean;
-  /** The stream container's height, live: the rail takes its tick count and pitch from it. */
+  /** The free margin left of the column. */
+  gutter: LiveSize;
+  /** The stream container's height: the rail takes its tick count and pitch from it. */
   height: LiveSize;
 }
 
@@ -173,8 +175,16 @@ function getSharedOutlineRO(): ResizeObserver | null {
   return sharedOutlineRO;
 }
 
+const wideEnough = (gutter: number | null) => gutter !== null && gutter >= GUTTER_MIN_PX;
+
+/** Whether the rail can show: hover-capable pointer AND a wide-enough measured gutter. */
+function useRailShown(fit: OutlineRailFit): boolean {
+  const pointerFine = useSyncExternalStore(subscribeHoverQuery, matchesHoverQuery, () => false);
+  return useLiveSize(fit.gutter, wideEnough) && pointerFine;
+}
+
 /** What the last page measured, for the next one to start from. */
-let lastGutterOk = false;
+let lastGutter: number | null = null;
 
 /**
  * Live rail-fit measurement, owned by the page so the toolbar fallback can render exactly
@@ -187,13 +197,7 @@ export function useOutlineRailFit(
   version: number,
   loading: boolean,
 ): OutlineRailFit {
-  const pointerFine = useSyncExternalStore(subscribeHoverQuery, matchesHoverQuery, () => false);
-  const [gutterOk, setGutterOk] = useState(() => lastGutterOk);
-  const drawnRef = useRef(gutterOk);
-  drawnRef.current = gutterOk;
-  // Outside React: the page renders when the rail comes or goes, not on every frame in which the
-  // composer folds or a panel is dragged and the stream's height follows.
-  const [height] = useState(() => new LiveSize());
+  const [fit] = useState(() => ({ gutter: new LiveSize(lastGutter), height: new LiveSize() }));
 
   useLayoutEffect(() => {
     const el = scrollRef.current;
@@ -216,12 +220,13 @@ export function useOutlineRailFit(
         ? entry.contentRect.width
         : el.clientWidth - padLeft - (parseFloat(style.paddingRight) || 0);
       if (inner <= 0 && tall === 0) return;
-      height.set(tall);
-      const ok = padLeft + Math.max(0, inner - COLUMN_MAX_REM * rem) / 2 >= GUTTER_MIN_PX;
-      lastGutterOk = ok;
+      fit.height.set(tall);
+      const gutter = padLeft + Math.max(0, inner - COLUMN_MAX_REM * rem) / 2;
+      lastGutter = gutter;
       // Drawn in the frame it is measured in: the rail and the toolbar's button change places by it.
-      if (entry && ok !== drawnRef.current) flushSync(() => setGutterOk(ok));
-      else setGutterOk(ok);
+      if (entry && wideEnough(gutter) !== wideEnough(fit.gutter.value))
+        flushSync(() => fit.gutter.set(gutter));
+      else fit.gutter.set(gutter);
     };
     const hasNativeRO =
       typeof ResizeObserver !== "undefined" && String(ResizeObserver).includes("[native code]");
@@ -242,10 +247,9 @@ export function useOutlineRailFit(
     };
     // The element is read from the ref per run; `version` and `loading` are the remount signals.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scrollRef, version, loading, height]);
+  }, [scrollRef, version, loading, fit]);
 
-  const shown = pointerFine && gutterOk;
-  return useMemo(() => ({ shown, height }), [shown, height]);
+  return fit;
 }
 
 /**
@@ -455,13 +459,14 @@ export const ConversationOutline = memo(function ConversationOutline({
   fit: OutlineRailFit;
 }) {
   const [activeId, setActiveId] = useState<number | null>(null);
+  const shown = useRailShown(fit);
 
   // Scrollspy: recomputed on scroll (rAF-throttled) and on every version bump — streaming
   // growth moves anchors without firing a scroll event. Always defer the initial read to rAF so
   // mounting/switching never forces synchronous layout inside commit/effect.
   useEffect(() => {
     const el = scrollRef.current;
-    if (!fit.shown || !el || !outlineVisible(turnOffset, entries.length)) return;
+    if (!shown || !el || !outlineVisible(turnOffset, entries.length)) return;
     const ids = new Set(entries.map((entry) => entry.anchorId));
     let raf: number | null = null;
     const compute = () => {
@@ -480,7 +485,7 @@ export const ConversationOutline = memo(function ConversationOutline({
     };
     // `entries` is rebuilt per version; length + version cover it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fit.shown, scrollRef, entries.length, turnOffset, version]);
+  }, [shown, scrollRef, entries.length, turnOffset, version]);
 
   // The rail renders a sliding window around the reading position, not every turn: an
   // unbounded stack would outgrow the rail (and creep over the toolbar and composer) no
@@ -502,7 +507,7 @@ export const ConversationOutline = memo(function ConversationOutline({
 
   // The gate counts the WHOLE conversation (loaded + unloaded turns): a long session
   // whose tail window happens to hold few entries still deserves its index.
-  if (!fit.shown || !outlineVisible(turnOffset, entries.length)) return null;
+  if (!shown || !outlineVisible(turnOffset, entries.length)) return null;
 
   return (
     // Hit-transparent overlay (pointer events only on the tick buttons): the wheel keeps
@@ -545,12 +550,19 @@ export const ConversationOutline = memo(function ConversationOutline({
 });
 
 /**
- * Toolbar fallback (rendered by the page exactly when the rail cannot show): an icon
+ * Toolbar fallback, there exactly when the rail cannot show: an icon
  * button opening a kit DropdownMenu index of the exchanges — question bold, truncated reply
  * preview under it, the exchange at the reading position highlighted (computed once per
  * open; the list isn't live while a dropdown covers the stream) — tap to jump and close.
  */
 export function OutlineMenuButton({
+  fit,
+  ...menu
+}: Parameters<typeof OutlineMenu>[0] & { fit: OutlineRailFit }) {
+  return useRailShown(fit) ? null : <OutlineMenu {...menu} />;
+}
+
+function OutlineMenu({
   entries,
   turnOffset = 0,
   scrollRef,

@@ -38,9 +38,24 @@ const footOf = (at: Place, grid: Place, ...lacks: [number, number]): [number, nu
   return [lacks[0] - under, lacks[1] - under];
 };
 
-/** A card, or a picture with its name under it. */
+/** What stands in the grid's cells: a group that draws no box (`display: contents`) is no cell, what
+ * it holds is. */
+const itemsOf = (grid: Element): HTMLElement[] =>
+  [...grid.children].flatMap((el) =>
+    !(el instanceof HTMLElement) || el.hasAttribute(COPY)
+      ? []
+      : getComputedStyle(el).display === "contents"
+        ? itemsOf(el)
+        : [el],
+  );
+
+/** A card, or a picture with its name under it, also inside a place to drop a file on. */
 const isCard = (el: HTMLElement) =>
-  [el, ...el.children].some((box) => {
+  [
+    el,
+    ...el.children,
+    ...(el.matches('[data-slot="file-upload"]') ? el.querySelectorAll(":scope > * > *") : []),
+  ].some((box) => {
     const { borderTopWidth, boxShadow } = getComputedStyle(box);
     return borderTopWidth !== "0px" || boxShadow !== "none";
   });
@@ -64,9 +79,7 @@ export function rerow(
   for (const grid of root.querySelectorAll<HTMLElement>(GRIDS)) {
     const gridWas = before.get(grid);
     if (gridWas === undefined || grid.children.length < 2 || grid.matches(CELLS)) continue;
-    const items = [...grid.children].filter(
-      (el): el is HTMLElement => el instanceof HTMLElement && !el.hasAttribute(COPY),
-    );
+    const items = itemsOf(grid);
     const was = items.map(stood);
     if (!was.every((at) => at !== undefined)) continue;
     const old = rowsOf(was);

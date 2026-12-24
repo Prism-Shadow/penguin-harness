@@ -41,7 +41,6 @@ import {
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
-  type ReactNode,
 } from "react";
 
 import { useNavigate } from "react-router";
@@ -51,7 +50,6 @@ import type {
 } from "@prismshadow/penguin-library-organization/types";
 import {
   Alert,
-  AlertAction,
   AlertDescription,
   AlertDialog,
   AlertDialogAction,
@@ -65,7 +63,6 @@ import {
   Button,
   ButtonGroup,
   Empty,
-  EmptyContent,
   EmptyHeader,
   EmptyTitle,
   Spinner,
@@ -75,7 +72,6 @@ import {
   toast,
 } from "@prismshadow/penguin-kit";
 import {
-  CircleAlertIcon,
   CircleDollarSignIcon,
   DoorOpenIcon,
   LogOutIcon,
@@ -91,14 +87,13 @@ import {
 import {
   api,
   S,
-  apiErrorText,
   useDocumentTitle,
   useProject,
   useLiveSessionStatuses,
   useTheme,
   orgKey,
   toastApiError,
-  failureNode,
+  ReadFailed,
   ZOOM_MAX,
   ZOOM_STEP,
   clampView,
@@ -146,12 +141,6 @@ const MENU_ICONS = {
   reportsTo: NetworkIcon,
   renewDesk: RotateCwIcon,
 } as const;
-
-/** A read's failure as the page draws it: alone on an empty page, and as a refresh above a chart. */
-interface ChartFailure {
-  first: ReactNode;
-  refresh: ReactNode;
-}
 
 /** The canvas never collapses below this, however little of the window the rows above it leave. */
 const CANVAS_MIN_H = 240;
@@ -204,8 +193,8 @@ export function OrgChartPage() {
   const { currency } = useTheme();
   useDocumentTitle(org ? `${org.name} · ${S.nav.org.chart}` : S.nav.org.chart);
   const [chart, setChart] = useState<OrgChartResponse | null>(null);
-  /** The last read's failure: its words, and its report when it offers one. */
-  const [error, setError] = useState<ChartFailure | null>(null);
+  /** Why the last read failed; it stands until one succeeds. */
+  const [failed, setFailed] = useState<{ cause: unknown } | null>(null);
   const [hireFor, setHireFor] = useState<OrgEmployeeItem | null>(null);
   const [profileFor, setProfileFor] = useState<OrgEmployeeItem | null>(null);
   const [editFor, setEditFor] = useState<{ employee: OrgEmployeeItem; edit: EmployeeEdit } | null>(
@@ -236,13 +225,9 @@ export function OrgChartPage() {
   const load = useCallback(async () => {
     try {
       setChart(await api.getOrgChart(projectId, orgId));
-      setError(null);
+      setFailed(null);
     } catch (e) {
-      const what = "an organization's chart could not be read";
-      setError({
-        first: failureNode(e, { what }),
-        refresh: failureNode(e, { what, text: S.company.chart.refreshFailed(apiErrorText(e)) }),
-      });
+      setFailed({ cause: e });
     }
   }, [projectId, orgId]);
   // A run starting moves a state dot, a ticket change can attach a session to an employee, and
@@ -486,19 +471,16 @@ export function OrgChartPage() {
     }
   };
 
-  if (error !== null && chart === null) {
+  if (failed !== null && chart === null) {
     return (
       <OrgPage title={S.nav.org.chart} state="error">
-        <Empty>
-          <EmptyHeader>
-            <EmptyTitle>{error.first}</EmptyTitle>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button variant="outline" onClick={() => void load()}>
-              {S.common.retry}
-            </Button>
-          </EmptyContent>
-        </Empty>
+        <ReadFailed
+          whole
+          title={S.readFailed.orgChart}
+          cause={failed.cause}
+          context={{ what: "an organization's chart could not be read" }}
+          onRetry={load}
+        />
       </OrgPage>
     );
   }
@@ -625,16 +607,14 @@ export function OrgChartPage() {
       {...(layout.nodes.length > 0 ? { actions: zoomControl } : {})}
     >
       {/* A refresh that failed while a chart is on screen: say so above it, keep the chart. */}
-      {error !== null && (
-        <Alert variant="destructive" className="mb-3">
-          <CircleAlertIcon />
-          <AlertDescription>{error.refresh}</AlertDescription>
-          <AlertAction>
-            <Button size="sm" variant="outline" onClick={() => void load()}>
-              {S.common.retry}
-            </Button>
-          </AlertAction>
-        </Alert>
+      {failed !== null && (
+        <ReadFailed
+          className="mb-3"
+          title={S.readFailed.stale}
+          cause={failed.cause}
+          context={{ what: "an organization's chart could not be read" }}
+          onRetry={load}
+        />
       )}
       {ceoMissing && (
         <Alert variant="warning" role="status" className="mb-3">

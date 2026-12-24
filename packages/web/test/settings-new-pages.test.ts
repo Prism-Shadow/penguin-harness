@@ -6,9 +6,12 @@
  * - Given an administrator, each of the eight pages is drawn under its own name, and the sidebar's
  *   list has the eight.
  * - Given a member, the server's page is not there: its address opens their first page.
+ * - Given a window whose sidebar lets the desktop through, Appearance has the slider for it.
  * - Given an old address in the bar, the page that has the setting now opens, at its row.
  * - Given a part an unknown plugin added to an old page, the page's address with the part's key and
  *   the key alone open the page it stands on now, and wait until the parts are known.
+ * - Given a part with a sub-page of its own on Agent access, whose sub-pages are the sandbox's, its
+ *   address opens it.
  * - Given an address of a row in a fold, the fold opens; the address of the page alone leaves it
  *   folded, and its toggle says what is inside.
  */
@@ -82,6 +85,22 @@ describe("the eight pages", () => {
   });
 });
 
+describe("Appearance", () => {
+  it("has the sidebar's transparency where the search and its address say", async () => {
+    const root = document.documentElement;
+    root.setAttribute("data-vibrancy", "");
+    try {
+      await open("/settings/appearance#sidebar-transparency");
+      const row = () => document.querySelector('[data-settings-anchor="sidebar-transparency"]');
+      await waitFor(() => row() !== null);
+      expect(row()!.querySelector('input[type="range"]')).not.toBeNull();
+      expect(here()).toBe("/settings/appearance#sidebar-transparency");
+    } finally {
+      root.removeAttribute("data-vibrancy");
+    }
+  });
+});
+
 describe("an old address", () => {
   it("opens the page that has the setting now, at its row", async () => {
     await open("/settings/general#send-shortcut");
@@ -122,6 +141,21 @@ describe("a part an unknown plugin added to an old page", () => {
       }
     });
   }
+
+  it("opens its own sub-page on Agent access, beside the sandbox's", async () => {
+    const Body = () => h("p", null, "Dial");
+    const Review = () => h("p", null, "Dial review");
+    setContributedSections([
+      section(
+        "gauge",
+        { label: () => "Gauge", Body, pages: { review: { label: () => "Review", Body: Review } } },
+        { category: "sandbox" },
+      ),
+    ]);
+    await open("/settings/access/gauge/review");
+    await waitFor(() => document.body.textContent!.includes("Dial review"));
+    expect(here()).toBe("/settings/access/gauge/review");
+  });
 
   it("waits for the parts to be known before a row leads out of Settings", async () => {
     setRunningServerModules(null);

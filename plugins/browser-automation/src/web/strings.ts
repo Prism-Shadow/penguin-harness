@@ -369,6 +369,23 @@ export const zh = {
     offBody:
       "所有用户的扩展会立即断开，整个服务器上的 Agent 都不能再使用 Chrome。配对会保留，重新开启后扩展会自行重连。",
     off: "关闭",
+    /** Before it goes on: what opens, for every user. */
+    onTitle: "允许 Chrome 扩展连接？",
+    onBody: "这台服务器的每个用户都能连接自己的 Chrome，让 Agent 使用其中已登录的网站。",
+    on: "允许",
+    /** Before the user's own Chrome is chosen for their Agents. */
+    ownTitle: "让 Agent 使用你的 Chrome？",
+    ownBody: "Agent 能以你的身份使用你在 Chrome 里已登录的网站。只影响你自己的 Agent。",
+    ownYes: "使用我的 Chrome",
+    /** Settings › Agent permissions: each browser, and what choosing it means. */
+    choice: {
+      builtin: "内置浏览器",
+      builtinNote: "在这个应用里，有自己的登录状态，碰不到你的 Chrome。",
+      chrome: "你的 Chrome",
+      chromeNote: "用你已经登录的网站，只操作它打开的和你交给它的标签页。",
+      /** The one browser there is, where there is nothing to choose. */
+      alone: (note: string): string => `${note}这里只能用这一个。`,
+    },
   },
 
   /** The two Settings pages' names on the rail, and the server page's explanation. */
@@ -697,6 +714,22 @@ export const en: BrowserStrings = {
     offBody:
       "Every user's extension disconnects at once, and no agent on this server can use a Chrome. Pairings are kept: turn it back on and the extensions reconnect.",
     off: "Turn off",
+    onTitle: "Allow Chrome extension connections?",
+    onBody:
+      "Every user of this server can connect their own Chrome and let agents use the sites they are signed in to there.",
+    on: "Allow",
+    ownTitle: "Let agents use your Chrome?",
+    ownBody:
+      "Agents can act as you on the sites you are signed in to in Chrome. This is only for your own agents.",
+    ownYes: "Use my Chrome",
+    choice: {
+      builtin: "Built-in browser",
+      builtinNote: "Lives in this app, signed in separately, and can't touch your Chrome.",
+      chrome: "Your Chrome",
+      chromeNote:
+        "Uses the sites you are signed in to, only in tabs it opens and tabs you hand it.",
+      alone: (note) => `${note} It is the only one here.`,
+    },
   },
 
   settings: {

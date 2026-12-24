@@ -16,7 +16,7 @@
  * A vanilla store with its async actions, so its behaviour runs in Node against the fetch fake.
  */
 import { createStore } from "zustand/vanilla";
-import type { StorageRevealRequest, StorageUsage } from "../types";
+import type { StorageFreeable, StorageRevealRequest, StorageUsage } from "../types";
 import { apiErrorText } from "@prismshadow/penguin-web-plugin";
 import * as api from "./api";
 
@@ -35,6 +35,10 @@ export interface StorageState {
   refreshing: boolean;
   /** This window may show a folder in the file manager: the desktop app's own. */
   canReveal: boolean;
+  /** What can be freed, as last answered; null until the first answer. */
+  freeable: StorageFreeable | null;
+  /** The last read of it failed: no amount is on its way. */
+  freeableFailed: boolean;
 }
 
 export interface StorageStoreState extends StorageState {
@@ -42,6 +46,11 @@ export interface StorageStoreState extends StorageState {
   load: () => Promise<void>;
   /** Reads whether this window may show a folder (the page opening); a failure leaves it off. */
   loadSessionKind: () => Promise<void>;
+  /**
+   * Reads what can be freed by the last measurement. The amounts before it stay until it answers; a
+   * failure is quiet, since the rows work without an amount.
+   */
+  loadFreeable: () => Promise<void>;
   /** Asks the server to measure again. */
   refresh: () => Promise<void>;
   /** Shows a Project's folder, or the data root, in the desktop's file manager. */
@@ -55,6 +64,7 @@ export function createStorageStore(
 ) {
   /** Invalidates the answers of requests a newer one replaced. */
   let gen = 0;
+  let freeableGen = 0;
   let canStartFirstMeasurement = true;
   let timer: ReturnType<typeof setTimeout> | null = null;
 
@@ -115,6 +125,8 @@ export function createStorageStore(
       loadError: null,
       refreshing: false,
       canReveal: false,
+      freeable: null,
+      freeableFailed: false,
 
       load: () => ask(() => api.getStorageUsage(), false),
 
@@ -123,6 +135,16 @@ export function createStorageStore(
           (kind) => set({ canReveal: kind === "desktop" }),
           () => undefined,
         ),
+
+      loadFreeable: async () => {
+        const g = ++freeableGen;
+        try {
+          const freeable = await api.getStorageFreeable();
+          if (g === freeableGen) set({ freeable, freeableFailed: false });
+        } catch {
+          if (g === freeableGen) set({ freeableFailed: true });
+        }
+      },
 
       refresh: async () => {
         canStartFirstMeasurement = false;
@@ -145,6 +167,7 @@ export function createStorageStore(
       // Not final: a page mounted again (React's development double mount) reads again.
       dispose: () => {
         gen += 1;
+        freeableGen += 1;
         canStartFirstMeasurement = true;
         stopPolling();
       },

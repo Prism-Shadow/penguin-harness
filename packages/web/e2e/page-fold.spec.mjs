@@ -431,6 +431,37 @@ function partsOfPage(STILL) {
   };
 }
 
+/** Folds, unfolds and turns back at each of these widths: nothing jumps, and nothing lies over another. */
+async function turnAtWidths(tab, name, widths) {
+  for (const width of widths) {
+    await tab.setViewportSize({ width, height: 860 });
+    // Beside a right dock the sidebar may fold by itself at the new width: not while it is pressed.
+    await tab.waitForTimeout(400);
+    await foldSidebar(tab, false);
+    await tab.waitForTimeout(400);
+    const turn = async (what) => {
+      const { parts, off } = await tab.evaluate(() => window.__page.turn());
+      const where = `${name} at ${width}, ${what}`;
+      // An app's window shows its name and a frame of its own, a page of machines that has none three parts.
+      expect.soft(parts, where).toBeGreaterThan(0);
+      expect.soft(off, where).toEqual([]);
+      for (const part of [0.15, 0.45, 0.8]) {
+        await tab.evaluate((at) => window.__page.at(at), part);
+        const over = await tab.evaluate(() => window.__page.over());
+        expect.soft(over, `${where}, ${part} of the way`).toEqual([]);
+      }
+    };
+    await turn("folding");
+    await tab.evaluate(() => window.__page.finish());
+    await foldSidebar(tab, true);
+    await turn("unfolding");
+    await tab.evaluate(() => window.__page.at(0.4));
+    await turn("turned back halfway");
+    await tab.evaluate(() => window.__page.finish());
+    await tab.waitForTimeout(200);
+  }
+}
+
 test("nothing on a page jumps as the sidebar folds", async ({ page }) => {
   test.setTimeout(900_000);
   await page.setViewportSize({ width: 1440, height: 860 });
@@ -445,34 +476,26 @@ test("nothing on a page jumps as the sidebar folds", async ({ page }) => {
     await expect(loading.filter({ visible: true }))
       .toHaveCount(0, { timeout: 15_000 })
       .catch(() => {});
-    for (const width of [1440, 1280, 1024, 900]) {
-      await tab.setViewportSize({ width, height: 860 });
-      // Beside a right dock the sidebar may fold by itself at the new width: not while it is pressed.
-      await tab.waitForTimeout(400);
-      await foldSidebar(tab, false);
-      await tab.waitForTimeout(400);
-      const turn = async (what) => {
-        const { parts, off } = await tab.evaluate(() => window.__page.turn());
-        const where = `${entry.name} at ${width}, ${what}`;
-        // An app's window shows its name and a frame of its own, a page of machines that has none three parts.
-        expect.soft(parts, where).toBeGreaterThan(0);
-        expect.soft(off, where).toEqual([]);
-        for (const part of [0.15, 0.45, 0.8]) {
-          await tab.evaluate((at) => window.__page.at(at), part);
-          const over = await tab.evaluate(() => window.__page.over());
-          expect.soft(over, `${where}, ${part} of the way`).toEqual([]);
-        }
-      };
-      await turn("folding");
-      await tab.evaluate(() => window.__page.finish());
-      await foldSidebar(tab, true);
-      await turn("unfolding");
-      await tab.evaluate(() => window.__page.at(0.4));
-      await turn("turned back halfway");
-      await tab.evaluate(() => window.__page.finish());
-      await tab.waitForTimeout(200);
-    }
+    await turnAtWidths(tab, entry.name, [1440, 1280, 1024, 900]);
   });
+});
+
+test("a panel below and one beside the conversation keep to each other as the sidebar folds", async ({
+  page,
+}) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize({ width: 1440, height: 860 });
+  await page.addInitScript(standInBridge, "darwin");
+  await page.addInitScript(partsOfPage, STILL);
+  const pages = await shellPages(page, "still_docks", "password123");
+  await openShellPage(
+    page,
+    pages.find(({ name }) => name === "right dock"),
+  );
+  await page.getByTestId("dock-toggle-bottom").click();
+  await expect(page.locator('.pk-dock[data-side="bottom"][data-state="open"]')).toBeVisible();
+  await page.waitForTimeout(600);
+  await turnAtWidths(page, "both docks", [1440, 1280, 1024]);
 });
 
 test("what a conversation shows goes to its place once, with no way back", async ({ page }) => {

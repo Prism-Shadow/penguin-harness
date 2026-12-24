@@ -9,6 +9,7 @@
  * - Given any choices, Undo in the top row puts the look back as it was when the page was opened.
  * - Given the keyboard, every control on the page stops whole inside it, and the arrow keys
  *   change the theme by its pictures.
+ * - Given a link to a setting that is folded away, or to the packs' old page, it is opened and shown.
  */
 import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
@@ -266,4 +267,30 @@ test("by the keyboard every control stops whole inside the page, and arrows choo
   }
   expect(seen.length).toBeGreaterThan(12);
   expect(seen.filter((at) => at.inside || at.above > 0 || at.past > 0)).toEqual([]);
+});
+
+test("what is folded opens for a link to it, and the packs' old address leads there", async ({
+  page,
+}) => {
+  await open(page);
+  await expect(page.getByRole("radiogroup", { name: "Code font" })).toBeHidden();
+  await expect(page.getByRole("radiogroup", { name: "Terminal theme" })).toBeHidden();
+  await page.goto(`${BASE}/settings/appearance#code-font`);
+  const codeFont = page.locator('[data-settings-anchor="code-font"]');
+  await expect(codeFont).toBeInViewport();
+  await expect(codeFont.getByRole("radio", { checked: true })).toBeFocused();
+  // A reload finds it open, at the place it was left.
+  await page.reload();
+  await expect(codeFont).toBeInViewport();
+  // Closed again by hand, the same row asked for a second time opens it again.
+  const fonts = page.locator("[data-settings-anchor=fonts]").getByRole("button");
+  await fonts.click();
+  await expect(codeFont).toBeHidden();
+  await page.locator("[data-sidebar] input").first().fill("Code font");
+  await page.locator('a[href$="#code-font"]').first().click();
+  await expect(codeFont).toBeInViewport();
+  await page.goto(`${BASE}/settings/account`);
+  await page.goto(`${BASE}/settings/appearance/theme-packs`);
+  await expect(page).toHaveURL(/\/settings\/appearance#theme-packs$/);
+  await expect(page.locator("[data-pack-id]").first()).toBeInViewport();
 });

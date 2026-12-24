@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
 import {
   Button,
@@ -18,6 +18,7 @@ import {
   type VoicePolishSettings,
   type VoicePolishUpdate,
   apiErrorText,
+  ReadFailed,
   S,
 } from "@prismshadow/penguin-web/internal";
 import { PROJECT_SETTINGS_SCOPE } from "./shared";
@@ -43,13 +44,26 @@ export function DictationPolishSettings({
 }) {
   const [settings, setSettings] = useState<VoicePolishSettings | null>(null);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
+  const [failed, setFailed] = useState<{ cause: unknown } | null>(null);
+  /** The newest read: it ends the one before it. */
+  const reading = useRef<AbortController | null>(null);
+  const load = useCallback(async () => {
+    reading.current?.abort();
     const job = new AbortController();
-    getVoicePolish(projectId, null, job.signal).then(setSettings, (e: unknown) => {
-      if (!job.signal.aborted) toastError(apiErrorText(e));
-    });
-    return () => job.abort();
-  }, [projectId, refreshKey]);
+    reading.current = job;
+    try {
+      const read = await getVoicePolish(projectId, null, job.signal);
+      if (job.signal.aborted) return;
+      setSettings(read);
+      setFailed(null);
+    } catch (e) {
+      if (!job.signal.aborted) setFailed({ cause: e });
+    }
+  }, [projectId]);
+  useEffect(() => {
+    void load();
+    return () => reading.current?.abort();
+  }, [load, refreshKey]);
   const save = async (patch: VoicePolishUpdate): Promise<boolean> => {
     setBusy(true);
     try {
@@ -62,9 +76,21 @@ export function DictationPolishSettings({
       setBusy(false);
     }
   };
-  if (!settings) return <Skeleton className="h-12 w-full" aria-label={S.common.loading} />;
+  const failure = failed !== null && (
+    <ReadFailed
+      title={S.readFailed.dictation}
+      cause={failed.cause}
+      context={{ what: "dictation's settings could not be loaded" }}
+      onRetry={load}
+    />
+  );
+  if (!settings)
+    return failure || <Skeleton className="h-12 w-full" aria-label={S.common.loading} />;
   return (
-    <PolishForm settings={settings} owner={owner} busy={busy} labelOf={labelOf} onSave={save} />
+    <>
+      {failure}
+      <PolishForm settings={settings} owner={owner} busy={busy} labelOf={labelOf} onSave={save} />
+    </>
   );
 }
 

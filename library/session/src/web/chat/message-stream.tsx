@@ -83,6 +83,7 @@ import {
   followToBottom,
   holdPlace,
   placeOf,
+  scrollToFraction,
   scrolledPlace,
   stickToBottom,
 } from "./stream-follow";
@@ -142,6 +143,7 @@ const VirtualScrollContext = createContext<{
   hasPendingAnchorRestore: () => boolean;
   restoreEpoch: number;
   preparePrependAnchor: () => void;
+  filledAbove: () => void;
   evenOutRef: RefObject<(() => void) | null>;
 } | null>(null);
 
@@ -684,6 +686,7 @@ export function MessageItems({ items, ctx }: { items: ChatItem[]; ctx: StreamRen
         hasPendingAnchorRestore={virtualCtx.hasPendingAnchorRestore}
         restoreEpoch={virtualCtx.restoreEpoch}
         preparePrependAnchor={virtualCtx.preparePrependAnchor}
+        filledAbove={virtualCtx.filledAbove}
         evenOutRef={virtualCtx.evenOutRef}
       />
     );
@@ -826,12 +829,13 @@ export const MessageStream = memo(function MessageStream({
   // page table — a conversation, /org…, a workbench) is one the Router made, with its history
   // entry and its unsaved-form guard.
   const navigate = useNavigate();
-  // A search of this region opens its collapsed work groups (lib/find-expand.ts), around the line
-  // the reader is at.
+  // The line the reader is at, held while the page changes around it: a search of this region opens
+  // its collapsed work groups (lib/find-expand.ts), or the rest of a transcript come back to is
+  // mounted above it (`filling`), slice by slice.
   // `put`: the position the view was given to hold it.
-  const heldLineRef = useRef<(ReadingLine & { until: number; edges: Edges; put: number }) | null>(
-    null,
-  );
+  const heldLineRef = useRef<
+    (ReadingLine & { until: number; edges: Edges; put: number; filling?: boolean }) | null
+  >(null);
   const revealed = useRegionRevealed(scrollRef, findRegion, (at) => {
     const el = scrollRef.current;
     const line = el === null || followRef.current?.snaps ? null : readingLine(el, at);
@@ -919,9 +923,6 @@ export const MessageStream = memo(function MessageStream({
     items.length > 0 && pendingAnchorKey !== null && !hasTopLevelBlockKey(items, pendingAnchorKey);
   const anchorMissingRef = useRef(anchorMissingInLoadedItems);
   anchorMissingRef.current = anchorMissingInLoadedItems;
-  const pendingSliceAnchorRef = useRef<{ anchorBlockKey: string; anchorOffsetPx: number } | null>(
-    null,
-  );
   const lastSavedScrollRef = useRef<SessionScrollUiState | null>(savedScrollOnMountRef.current);
   const hasPendingAnchorRestore = useCallback(
     () => pendingRestoreAnchorRef.current !== null && !anchorMissingRef.current,
@@ -941,7 +942,22 @@ export const MessageStream = memo(function MessageStream({
   const preparePrependAnchor = useCallback(() => {
     const el = scrollRef.current;
     if (!el || followRef.current?.snaps) return;
-    pendingSliceAnchorRef.current = captureAnchorBlock(el);
+    // One line for all the slices: each is drawn some time after it was asked for, and what is read
+    // in between is where the browser put the text, to a whole pixel.
+    const line = heldLineRef.current ?? readingLine(el);
+    if (line === null) return;
+    const { top, bottom } = placeRef.current ?? edgesOf(el);
+    heldLineRef.current = {
+      until: 0,
+      edges: { top, bottom },
+      put: el.scrollTop,
+      ...line,
+      filling: true,
+    };
+  }, []);
+  /** The last rows above are in: held once more, for them, and then let go. */
+  const filledAbove = useCallback(() => {
+    if (heldLineRef.current?.filling) heldLineRef.current.filling = false;
   }, []);
   /** Set by the rows: makes up for the part of a pixel that a scroll position can't have. */
   const evenOutRef = useRef<(() => void) | null>(null);
@@ -961,6 +977,7 @@ export const MessageStream = memo(function MessageStream({
       hasPendingAnchorRestore,
       restoreEpoch,
       preparePrependAnchor,
+      filledAbove,
       evenOutRef,
     }),
     [
@@ -1179,6 +1196,7 @@ export const MessageStream = memo(function MessageStream({
     }
   };
   const dropPendingAnchorRestore = (fallbackToBottom: boolean) => {
+    if (heldLineRef.current?.filling) heldLineRef.current = null;
     if (pendingRestoreAnchorRef.current === null) return;
     pendingRestoreAnchorRef.current = null;
     clearRestoreTimeout();
@@ -1240,8 +1258,8 @@ export const MessageStream = memo(function MessageStream({
     // is never misclassified as user scroll cancelling a pending restore.
     pendingRestoreAnchorRef.current = null;
     clearRestoreTimeout();
-    el.scrollTop = targetTop;
-    lastTopRef.current = targetTop;
+    scrollToFraction(el, el.firstElementChild as HTMLElement, targetTop);
+    lastTopRef.current = el.scrollTop;
     placeRef.current = placeOf(el, now);
     // Seed stream-follow's previous position and immediately keep follow paused so the async
     // scroll event for this programmatic assignment cannot re-engage follow near the bottom.
@@ -1616,25 +1634,14 @@ export const MessageStream = memo(function MessageStream({
       if (drift === null) heldLineRef.current = null;
       if (pendingRestoreAnchorRef.current !== null && !follow.snaps) {
         applyPendingAnchorRestore(el);
-      } else if (pendingSliceAnchorRef.current !== null && !follow.snaps) {
-        const sliceAnchor = pendingSliceAnchorRef.current;
-        pendingSliceAnchorRef.current = null;
-        const node = el.querySelector<HTMLElement>(
-          `[data-stream-block="${CSS.escape(sliceAnchor.anchorBlockKey)}"]`,
-        );
-        if (node) {
-          const rel = measureBlockRelativeTop(el, node);
-          const drift = rel.top - sliceAnchor.anchorOffsetPx;
-          if (Math.abs(drift) >= 0.5) {
-            el.scrollTop = Math.max(0, el.scrollTop + drift);
-            lastTopRef.current = el.scrollTop;
-          }
-        }
       } else if (line !== null && drift !== null && !follow.snaps) {
         const now = performance.now();
         if (line.until === Infinity) line.until = now + GROUPS_SETTLE_MS;
-        if (Math.abs(drift) >= 0.5) {
-          el.scrollTop = Math.max(0, el.scrollTop + drift);
+        // Groups fold in every frame, and the last one counts. Rows come in once, and what is left
+        // over then stays: the layout itself counts in 64ths of a px.
+        if (Math.abs(drift) >= (line.filling === undefined ? 0.5 : 1 / 64)) {
+          const content = el.firstElementChild as HTMLElement;
+          scrollToFraction(el, content, Math.max(0, el.scrollTop + drift));
           follow.placed({
             scrollTop: el.scrollTop,
             scrollHeight: el.scrollHeight,
@@ -1645,7 +1652,7 @@ export const MessageStream = memo(function MessageStream({
         // Also where the browser itself has taken the view along with the text.
         lastTopRef.current = el.scrollTop;
         line.put = el.scrollTop;
-        if (now > line.until) heldLineRef.current = null;
+        if (!line.filling && now > line.until) heldLineRef.current = null;
       } else if (pendingRestoreTopRef.current !== null && !follow.snaps) {
         const { top, edges: left } = pendingRestoreTopRef.current;
         pendingRestoreTopRef.current = null;
@@ -1667,7 +1674,8 @@ export const MessageStream = memo(function MessageStream({
           });
         } else {
           if (contentHeight !== null && !writingRef.current) {
-            fillUpToPixel(el.firstElementChild as HTMLElement, contentHeight);
+            const content = el.firstElementChild as HTMLElement;
+            fillUpToPixel(content, contentHeight, el.clientHeight);
           }
           followToBottom(el, follow);
         }

@@ -13,8 +13,8 @@
  * 3. the group's notices, as the card draws them, for a plugin that has not moved to the report;
  * 4. Options — the switches and fields as rows, what the group is under its heading; those the
  *    group marks `security` in a Security card, the `advanced` ones in a card in their fold; then
- *    the nested groups' cards. The group's Reset and Save are the footer of its last card outside the fold, else they
- *    follow everything.
+ *    the nested groups' cards, each with a Reset and a Save of its own. The group's are the footer
+ *    of its last card outside the fold, else they follow everything.
  *
  * While the group's switch is off (as drafted) the page draws the switch alone: the status, the
  * checks and the notices concern the group in use. Every word a plugin sends comes in both
@@ -23,7 +23,7 @@
  * plugin's own value and draws as not known. Whether an action asks before it runs is the
  * settings page's decision (plugins-section.tsx), not this layout's.
  */
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import type {
   PluginConfigEntry,
   PluginConfigField,
@@ -279,23 +279,16 @@ export function placedActions(report: PluginStatusReport | undefined): Set<strin
   return placed;
 }
 
-export function PluginGroupPage({
-  entry,
-  live,
-  titled,
-  drawn,
-  control,
-  disabled,
-  onAction,
-  locale,
-  nested,
-  footer,
-}: {
+export interface PluginGroupPageProps {
+  /** The element that holds the group's fields: where a refused one is looked for. */
+  ref?: Ref<HTMLDivElement>;
   entry: PluginConfigEntry;
   /** The group is in use: its switch, as drafted, is on (or it has none). */
   live: boolean;
   /** The page holds more than one group: this one is headed by its own title. */
   titled: boolean;
+  /** False when the page is about this group's options alone, and says at its top what they are. */
+  headed?: boolean;
   /** The fields drawn now, in declaration order (the switch alone while it is off). */
   drawn: ReadonlyArray<[string, PluginConfigField]>;
   /** One field's control, as the card draws it. */
@@ -307,7 +300,22 @@ export function PluginGroupPage({
   nested: ReactNode;
   /** The group's Reset and Save (an inset card's footer), or nothing when it has nothing typed. */
   footer: ReactNode;
-}) {
+}
+
+export function PluginGroupPage({
+  ref,
+  entry,
+  live,
+  titled,
+  headed: withHeading = true,
+  drawn,
+  control,
+  disabled,
+  onAction,
+  locale,
+  nested,
+  footer,
+}: PluginGroupPageProps) {
   const localized = (en: string | undefined, zh: string | undefined) =>
     en === undefined ? undefined : localizedText(locale, en, zh);
   const say = (en: string, zh: string | undefined) => localizedText(locale, en, zh);
@@ -401,7 +409,7 @@ export function PluginGroupPage({
           : "none";
 
   return (
-    <div data-plugin-config={entry.name} className="flex flex-col gap-6">
+    <div ref={ref} data-plugin-config={entry.name} className="flex flex-col gap-6">
       {titled && <h2 className="text-lg font-semibold">{title}</h2>}
       {strip && (
         <SettingsCard title={S.settingsPage.sections.status}>
@@ -499,11 +507,13 @@ export function PluginGroupPage({
       )}
       {basic.length > 0 && (
         <SettingsCard
-          title={headed(
-            words.options,
-            loose.length > 0 ? loose.map((a) => button(a.id)) : undefined,
-          )}
-          description={description}
+          {...((withHeading || loose.length > 0) && {
+            title: headed(
+              words.options,
+              loose.length > 0 ? loose.map((a) => button(a.id)) : undefined,
+            ),
+            description,
+          })}
           footer={footerOn === "options" ? footer : undefined}
         >
           {basic.map(([name, field]) => control(name, field))}

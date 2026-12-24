@@ -147,6 +147,7 @@ import {
 } from "../lib/project-scope";
 import { onServerBack } from "../lib/read-until-listed";
 import { AWAY_GRACE_MS, unlessServerAway } from "../lib/server-reach";
+import { useAuth } from "./auth";
 import { useProject, type ListFailure } from "./project";
 
 /** A reload this server answered nothing to is tried again after this, doubling up to the ceiling. */
@@ -2361,6 +2362,7 @@ export function SessionsProvider({
   const projectId = currentProject?.projectId ?? null;
   /** Whether this window's own content is on screen: what the machines' reads below wait for. */
   const shown = useLocalShown();
+  const admin = useAuth().user?.isAdmin === true;
   // Stable key for the Agent set: the list object is a new reference on every reload,
   // so join the ids to avoid unnecessary reloads.
   const agentIdsKey = agents.map((a) => a.agentId).join(",");
@@ -2573,9 +2575,10 @@ export function SessionsProvider({
   // events (resync_required after a replay the buffer could not honour) are this server's: the
   // list facts missed are this list's. Reconnects on Project switches; the stream is per Project.
   // Opened once this window's own content is on screen: it is what sets the hub dialling the
-  // machines.
+  // machines. An administrator's only, as the machines are (state/machines.tsx): the server
+  // refuses anyone else, and each refusal would stand among that person's errors in the Cost Center.
   useEffect(() => {
-    if (projectId === null || !shown) return;
+    if (projectId === null || !shown || !admin) return;
     const conn = openMachineEvents(projectId, {
       onMachineEvent: (machineId, event) => {
         gather(() =>
@@ -2588,7 +2591,7 @@ export function SessionsProvider({
       },
     });
     return () => conn.close();
-  }, [store, gather, projectId, shown, userEvents]);
+  }, [store, gather, projectId, shown, admin, userEvents]);
 
   // What the disk refused of a conversation is on this page and in the server's memory: closing
   // or reloading the page asks first, and in the desktop app so does quitting, which ends both.
