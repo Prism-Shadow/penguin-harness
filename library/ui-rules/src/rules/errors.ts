@@ -208,10 +208,13 @@ interface Written {
   readonly open: boolean;
 }
 
-/** The small functions of a file: one that words an error is not long. */
+/**
+ * The small functions of a file: one that words an error is not long. A string stands here as a
+ * gap as long as itself, so no two parts of the pattern may both take blanks.
+ */
 function* functions(part: CodePart): Iterable<Written> {
   for (const m of part.code.matchAll(
-    /\b(export\s+)?(?:async\s+)?(?:function\s+([\w$]+)\s*(?:<[^>()]*>)?\(\s*([\w$]+)?[^)]*\)\s*(?::[^{;]*)?(?=\{)|const\s+([\w$]+)\s*(?::[^=]*)?=\s*(?:async\s*)?\(?\s*([\w$]+)\s*(?::[^)=]*)?[^)=]*\)?\s*(?::[^=]*)?=>)/g,
+    /\b(export\s+)?(?:async\s+)?(?:function\s+([\w$]+)\s*(?:<[^>()]*>)?\(\s*([\w$]+)?[^)]*\)\s*(?::[^{;]*)?(?=\{)|const\s+([\w$]+)\s*(?::[^=]*)?=\s*(?=[\w$(])(?:async\b\s*)?(?:\(\s*([\w$]+)(?:[^()=]|\([^()=]*\))*\)\s*(?::[^=]*)?|([\w$]+)\s*)=>)/g,
   )) {
     const from = m.index + m[0].length;
     const brace = from + /^\s*/.exec(part.code.slice(from, from + 80))![0].length;
@@ -227,7 +230,7 @@ function* functions(part: CodePart): Iterable<Written> {
       }
     yield {
       name: (m[2] ?? m[4])!,
-      parameter: m[3] ?? m[5],
+      parameter: m[3] ?? m[5] ?? m[6],
       bodies,
       open: m[1] !== undefined,
     };
