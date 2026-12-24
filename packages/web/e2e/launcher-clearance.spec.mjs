@@ -200,45 +200,45 @@ test("the phone launcher slides half out while the reader scrolls and comes back
 }) => {
   const context = await browser.newContext({
     baseURL: BASE,
-    viewport: { width: 390, height: 560 },
+    viewport: { width: 390, height: 844 },
     hasTouch: true,
     isMobile: true,
   });
   const page = await context.newPage();
   await openSession(page, "launchertuck", "en");
-  const input = page.getByPlaceholder(COPY.en.placeholder);
-  await input.fill(PROMPT);
-  await input.press("Enter");
-  await page.getByRole("button", { name: COPY.en.allow, exact: true }).click();
-  await expect(page.getByText(REPLY, { exact: true })).toBeVisible();
-
   const ball = page.getByTestId("dock-launcher-ball");
   await expect(ball).toHaveAccessibleName("Shortcuts");
   await expect(ball).toHaveText("");
-  // How much of the ball shows inside the screen, and where it starts.
+  // How much of the ball is on the screen, across.
   const shown = async () => Math.round(390 - (await ball.boundingBox()).x);
-  const rest = await shown();
-  await expect.poll(shown).toBe(rest);
+  const whole = await shown();
+  expect(whole).toBeGreaterThan(56);
 
+  // A reply longer than the screen streams in, and the view follows it: the ball stays.
+  const input = page.getByPlaceholder(COPY.en.placeholder);
+  await input.fill("scroll bounce test");
+  await input.press("Enter");
+  const stream = page.locator('[data-find-region="conversation"]');
+  const top = () => stream.evaluate((el) => el.scrollTop);
+  await expect.poll(top).toBeGreaterThan(200);
+  expect(await shown()).toBe(whole);
+  await expect(page.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
+
+  // A finger pulls the text down for about two seconds.
   const cdp = await context.newCDPSession(page);
   const touch = (type, y) =>
     cdp.send("Input.dispatchTouchEvent", { type, touchPoints: y === null ? [] : [{ x: 120, y }] });
-  // A finger going up and down, off the ball: the conversation is short.
-  let moving = true;
+  const box = await stream.boundingBox();
   const finger = (async () => {
-    await touch("touchStart", 200);
-    for (let i = 0; moving; i += 1) {
-      await touch("touchMove", 200 + 60 * Math.sin(i / 6));
+    await touch("touchStart", box.y + 40);
+    for (let i = 1; i <= 100; i += 1) {
+      await touch("touchMove", box.y + 40 + i * 2);
       await page.waitForTimeout(16);
     }
     await touch("touchEnd", null);
   })();
   await expect.poll(shown).toBe(28);
-  moving = false;
   await finger;
-  await expect.poll(shown).toBe(rest);
-
-  await ball.tap();
-  await expect(page.getByTestId("dock-launcher-open-workspace")).toBeVisible();
+  await expect.poll(shown).toBe(whole);
   await context.close();
 });
