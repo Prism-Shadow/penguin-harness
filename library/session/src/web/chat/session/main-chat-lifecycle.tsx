@@ -606,7 +606,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // previous run state (whose total would misalign with the live buckets it is snapshotted
   // against — see applyUsageFetch).
   // infoOpen is a refresh trigger on top of the original conditions: opening the details
-  // popover mid-run re-fetches once, so its token breakdown isn't a whole Task stale
+  // popover re-fetches once, so its token breakdown isn't a whole Task stale
   // (applyUsageFetch is designed for mid-run reconciles — see header-stats.ts). The row is read
   // from the server that records the Session's usage: its machine, for a Session on one
   // (session-usage-read.ts). Keyed on the Session's identity, not on the row object: the row is
@@ -616,44 +616,52 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   const usageAgentId = selected?.agentId ?? null;
   useEffect(() => {
     if (!projectId || usageSessionId === null || usageAgentId === null) return;
-    if (usageAppliedRef.current === usageSessionId && stream.taskState !== "idle" && !infoOpen)
-      return;
-    let cancelled = false;
-    readSessionUsage(projectId, { sessionId: usageSessionId, agentId: usageAgentId })
-      .then((row) => {
-        if (cancelled) return;
-        usageAppliedRef.current = usageSessionId;
-        const news = applyUsageFetch(costHoldRef.current, usageSessionId, row);
-        if (row) lastUsage.set(user?.userId, usageSessionId, row);
-        const nextBuckets = row
-          ? { cacheRead: row.cacheRead, cacheWrite: row.cacheWrite, output: row.output }
-          : null;
-        setUsageBuckets((prev) =>
-          prev === nextBuckets ||
-          (prev !== null &&
-            nextBuckets !== null &&
-            prev.cacheRead === nextBuckets.cacheRead &&
-            prev.cacheWrite === nextBuckets.cacheWrite &&
-            prev.output === nextBuckets.output)
-            ? prev
-            : nextBuckets,
-        );
-        const nextParts = row?.costParts ?? null;
-        setUsageCostParts((prev) =>
-          prev === nextParts ||
-          (prev !== null &&
-            nextParts !== null &&
-            prev.cacheRead === nextParts.cacheRead &&
-            prev.cacheWrite === nextParts.cacheWrite &&
-            prev.output === nextParts.output)
-            ? prev
-            : nextParts,
-        );
-        if (news) bumpUsageStamp((n) => n + 1);
-      })
-      .catch(() => undefined);
+    /** The newest read: one asked for before it changes nothing any more. */
+    let latest = 0;
+    const read = () => {
+      const mine = ++latest;
+      readSessionUsage(projectId, { sessionId: usageSessionId, agentId: usageAgentId })
+        .then((row) => {
+          if (mine !== latest) return;
+          usageAppliedRef.current = usageSessionId;
+          const news = applyUsageFetch(costHoldRef.current, usageSessionId, row);
+          if (row) lastUsage.set(user?.userId, usageSessionId, row);
+          const nextBuckets = row
+            ? { cacheRead: row.cacheRead, cacheWrite: row.cacheWrite, output: row.output }
+            : null;
+          setUsageBuckets((prev) =>
+            prev === nextBuckets ||
+            (prev !== null &&
+              nextBuckets !== null &&
+              prev.cacheRead === nextBuckets.cacheRead &&
+              prev.cacheWrite === nextBuckets.cacheWrite &&
+              prev.output === nextBuckets.output)
+              ? prev
+              : nextBuckets,
+          );
+          const nextParts = row?.costParts ?? null;
+          setUsageCostParts((prev) =>
+            prev === nextParts ||
+            (prev !== null &&
+              nextParts !== null &&
+              prev.cacheRead === nextParts.cacheRead &&
+              prev.cacheWrite === nextParts.cacheWrite &&
+              prev.output === nextParts.output)
+              ? prev
+              : nextParts,
+          );
+          if (news) bumpUsageStamp((n) => n + 1);
+        })
+        .catch(() => undefined);
+    };
+    const applied = usageAppliedRef.current === usageSessionId && stream.taskState !== "idle";
+    if (!applied || infoOpen.get()) read();
+    const stop = infoOpen.subscribe(() => {
+      if (infoOpen.get()) read();
+    });
     return () => {
-      cancelled = true;
+      stop();
+      latest += 1;
     };
   }, [projectId, usageSessionId, usageAgentId, stream.taskState, infoOpen]);
 
@@ -671,8 +679,9 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // details popover shows the list. Otherwise no timer runs: an idle session with no
   // processes has nothing to poll for. Fail-soft — a failed poll keeps the last list.
   const runningProcessCount = processes.filter((p) => p.running).length;
-  const processesCanChange =
-    stream.taskState !== "idle" || runningProcessCount > 0 || (infoOpen && processes.length > 0);
+  const processesCanChange = stream.taskState !== "idle" || runningProcessCount > 0;
+  const hasProcessesRef = useRef(false);
+  hasProcessesRef.current = processes.length > 0;
   // The row's own count moves the moment the server sees a process promoted or gone (the
   // user channel's session_background), so a change there re-reads the list at once instead
   // of a poll interval later — the popover stays in step with the header's count.
@@ -691,17 +700,26 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         .catch(() => undefined);
     };
     refresh();
-    if (!processesCanChange) {
-      return () => {
-        cancelled = true;
-      };
-    }
-    const timer = window.setInterval(refresh, PROCESS_POLL_MS);
+    let timer: number | undefined;
+    const poll = () => {
+      window.clearInterval(timer);
+      if (!processesCanChange && !infoOpen.get()) return;
+      timer = window.setInterval(() => {
+        if (processesCanChange || hasProcessesRef.current) refresh();
+      }, PROCESS_POLL_MS);
+    };
+    poll();
+    const stop = infoOpen.subscribe(() => {
+      if (processesCanChange) return;
+      if (infoOpen.get() && hasProcessesRef.current) refresh();
+      poll();
+    });
     return () => {
       cancelled = true;
+      stop();
       window.clearInterval(timer);
     };
-  }, [selectedSessionId, stream.taskState, processesCanChange, backgroundProcessCount]);
+  }, [selectedSessionId, stream.taskState, processesCanChange, backgroundProcessCount, infoOpen]);
 
   /**
    * Shared body of the process actions (a row's Stop / Remove, the list's "clear exited"):
