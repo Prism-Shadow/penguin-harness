@@ -298,4 +298,33 @@ describe("the details under the box", () => {
     resize(400)
     expect([laidOut, gone()]).toEqual([5, 0])
   })
+
+  it("are not laid out again for the guards a popup puts beside its trigger", async () => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} })
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(400)
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(28)
+    show(
+      <PromptInputDetails>
+        <span data-leave="1">Word</span>
+      </PromptInputDetails>
+    )
+    const row = host!.querySelector<HTMLElement>('[data-slot="prompt-input-details"]')!
+    const laidOut = vi.spyOn(row, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 120, 28))
+    const guard = document.createElement("span")
+    guard.setAttribute("data-base-ui-focus-guard", "")
+    const owner = document.createElement("span")
+    owner.setAttribute("aria-owns", "popup")
+    row.append(guard, owner)
+    await Promise.resolve()
+    guard.remove()
+    owner.remove()
+    await Promise.resolve()
+    expect(laidOut).toHaveBeenCalledTimes(0)
+    row.firstElementChild!.textContent = "Longer word"
+    await Promise.resolve()
+    expect(laidOut).toHaveBeenCalledTimes(1)
+    row.append(document.createElement("span"))
+    await Promise.resolve()
+    expect(laidOut).toHaveBeenCalledTimes(2)
+  })
 })
