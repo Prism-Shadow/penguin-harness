@@ -25,8 +25,6 @@ import { prefersReducedMotion, timingOf } from "./presence"
 const SLOP = 6
 /** How long, in ms, a finger holds a thing still before it lifts. */
 const HOLD = 350
-/** How long, in ms, the click of a release is waited for. */
-const GUARD = 600
 /** The band along a scroller's edge that scrolls it, and the most it scrolls in a frame, in px. */
 const BAND = 48
 const STEP = 16
@@ -424,11 +422,15 @@ class Drag<T> {
     })
   }
 
-  /** The click the browser makes of the release is no click on what lies there, however late that is. */
+  /**
+   * The click the browser makes of the release is no click on what lies there, however late the
+   * release is. It comes in the release's own task, so any later one is meant, also one that no
+   * press or key goes before: a screen reader's.
+   */
   private swallowClick(released: boolean) {
     const hear = new AbortController()
     const quiet = { capture: true, signal: hear.signal }
-    const release = () => setTimeout(() => hear.abort(), GUARD)
+    const release = () => setTimeout(() => hear.abort())
     window.addEventListener("click", (e) => (e.preventDefault(), e.stopPropagation(), hear.abort()), quiet)
     window.addEventListener("pointerdown", () => hear.abort(), quiet)
     // A key's click is meant, but Escape, held down, still belongs to the drag it ended.

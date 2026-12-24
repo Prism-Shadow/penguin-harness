@@ -181,6 +181,16 @@ describe("useDrag", () => {
     expect(heard.click).toHaveBeenCalledOnce()
   })
 
+  it("hears a click that nothing goes before, as a screen reader's, right after a drop", () => {
+    vi.useFakeTimers()
+    lift()
+    fire(window, "pointerup", 30, 60)
+    // The release's own click never came.
+    act(() => vi.advanceTimersByTime(1))
+    act(() => el("a").click())
+    expect(heard.click).toHaveBeenCalledOnce()
+  })
+
   it("hears a key's click right after a drag", () => {
     lift()
     act(() => void window.dispatchEvent(new Event("blur")))
