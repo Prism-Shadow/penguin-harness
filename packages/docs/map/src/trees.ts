@@ -106,7 +106,7 @@ export function buildTrees(
     const inside = skills.length > 0 ? "/skills" : "";
     return {
       ...entryOf(node, `${argumentOf(node)}${inside}/`),
-      ...(skills.length > 0 && { children: skills }),
+      ...(skills.length > 0 && { children: skills, count: skills.length }),
     };
   });
   const plugins = of("plugin");
