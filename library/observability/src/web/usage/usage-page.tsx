@@ -1,58 +1,31 @@
 /**
- * Cost and usage center:
- * top filters for Agent / Model + a date-range preset (trailing last hour /
- * last 24 hours, calendar 7/30/90 days, or a custom range, whose two dates are picked in the
- * range picker that shows beside it only then);
- * the range alone decides the time-series precision, so there is no second
- * control for it (controls have no external title — the explanation is
- * written into the dropdown options themselves);
- * three summary cards (today / last 7 days / cumulative, each stat on its own row);
- * the Token figures count chat turns only: a tool request a plugin made (an image, a
- * transcription, a search) is a request and a cost like any other, but its Tokens are MMSP's
- * units, so a "Tool requests" section below the charts (tool-requests.tsx) opens with their count
- * and cost in all and lists them by what they were for — only while the range has any; the
- * cards' Requests and Cost still include them, without breaking them out;
- * a 2x2 grid of time-series charts over the shared range and precision —
- * requests + success rate broken down by Agent and, beside it, the same by
- * Model (requests stacked on the left axis, one rate line per entity on a
- * right 0–100% axis), then Token buckets (stacked bars + a dashed
- * cache-hit-rate curve in front) and cost (line + points + area). Charts
- * always fit their card — nothing scrolls; below them is a full-width
- * "errors" panel (stats + a paged errors table). The currency is chosen at the
- * end of the filters' row, over the totals (currency-select.tsx).
+ * The Cost Center: what the Agents' work cost in a range of time, and what it went to.
  *
- * Every chart draws the same buckets: compactSeries runs **once**, here, and
- * all four are fed its result, so the grid keeps one shared x axis. It drops
- * only the buckets where nothing at all was recorded — emptiness is a
- * property of the interval, not of one entity in it, so a bucket any entity
- * ran in stays and the idle entities show their zeros and dashes there. The
- * per-entity counts arrive index-aligned with `series`, so they are
- * re-indexed through the same `kept` list (compactCounts); one list for all
- * of them is what keeps an entity's history from sliding onto the wrong
- * intervals. Each chart marks the skipped intervals on its own axis.
+ * - The toolbar: the range (a trailing hour or day, 7/30/90 days, or two dates of one's own, whose
+ *   picker shows beside it only then), the Agent and the model it is narrowed to, and at its end
+ *   the currency. The range alone decides the precision of the chart.
+ * - One card: the answer (cost-answer.tsx) over one chart of every bucket in the range. Two
+ *   switches say what its bars count (cost, Tokens, requests) and what they are split by (Agent,
+ *   model; Tokens also by kind). It opens on the cost, or on the Tokens while nothing has a price.
+ * - What it went to, most first (cost-ranking.tsx), by the same two switches and in the same hues.
+ * - The tool requests, while there were any, and the errors, while there were any.
+ *
+ * The Token figures count chat turns only: a tool request a plugin made (an image, a
+ * transcription, a search) is a request and a cost like any other, but its Tokens are MMSP's units.
+ *
+ * Settings › Usage & costs shows the same overview (`UsageOverview`) under its currency row.
  */
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
-import type { ModelRefDto, UsageBucket, UsageResponse } from "@prismshadow/penguin-server/api";
+import type { ModelRefDto, UsageResponse } from "@prismshadow/penguin-server/api";
 import {
   Alert,
   AlertAction,
   AlertTitle,
   Button,
+  AgentAvatar,
   Card,
   CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
   DatePicker,
   Empty,
   EmptyDescription,
@@ -67,13 +40,13 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Section,
+  SectionContent,
+  SectionHeader,
+  SectionTitle,
+  Segmented,
+  SegmentedItem,
   Skeleton,
-  Stat,
-  StatDescription,
-  StatGroup,
-  StatLabel,
-  StatUnit,
-  StatValue,
 } from "@prismshadow/penguin-kit";
 import { ChartColumnIcon, CircleAlertIcon } from "lucide-react";
 import * as api from "@prismshadow/penguin-web/internal";
@@ -92,8 +65,10 @@ import {
   useProject,
   agentDisplayName,
   useTheme,
-  compactCounts,
-  compactSeries,
+  cacheHitRate,
+  formatPercent,
+  rateSeries,
+  useAgentAvatarSrc,
   entitySlots,
   MAX_NAMED_SERIES,
   isoDate,
@@ -110,48 +85,21 @@ import {
   catalogEntryFor,
   providerInfo,
 } from "@prismshadow/penguin-library-model/model-catalog/catalog";
-import { TrendChart } from "./trend-chart";
-import { RequestsChart, TokenBarChart } from "./usage-charts";
+import {
+  RequestsChart,
+  TOKEN_COLOR,
+  TOKEN_KEYS,
+  TokenBarChart,
+  bucketLabel,
+  entityColor,
+  type UsageMeasure,
+} from "./usage-charts";
+import { CostAnswer } from "./cost-answer";
+import { CostRanking, type RankedRow } from "./cost-ranking";
 import { ErrorsPanel } from "./errors-panel";
-import { SettledHeight } from "./chart-parts";
+import { SettledHeight, formatRate } from "./chart-parts";
 import { ToolRequests } from "./tool-requests";
 import { CurrencySelect } from "./currency-select";
-
-/**
- * One period's reading (today / the last 7 days / all time) as a kit Stat: its cost, then its
- * Tokens and requests on the line under it. Requests and cost include the tool requests; their
- * own count and cost are in the "Tool requests" section below the charts. The unpriced-records
- * asterisk follows the cost, and the note at the foot of the page explains it.
- */
-function SummaryStat({
-  title,
-  bucket,
-  currency,
-}: {
-  title: string;
-  bucket: UsageBucket;
-  currency: "USD" | "CNY";
-}) {
-  return (
-    <Stat variant="outline">
-      <StatLabel>{title}</StatLabel>
-      <StatValue className="tabular-nums">
-        {formatMoney(bucket.cost, currency)}
-        {bucket.hasUncosted && <StatUnit>*</StatUnit>}
-      </StatValue>
-      {/* The period's other figures as one wrapping line of facts, so a tile is as tall as its
-          content and three of them read as a row of readings, not three cards. */}
-      <StatDescription className="flex flex-wrap gap-x-3 gap-y-1 tabular-nums">
-        <span>
-          {S.usage.tokens} {humanizeTokens(bucket.total)}
-        </span>
-        <span>
-          {S.usage.requests} {bucket.requests}
-        </span>
-      </StatDescription>
-    </Stat>
-  );
-}
 
 /**
  * The value of a filter's "all" item. Base UI's Select reads an empty value as no selection and
@@ -160,26 +108,11 @@ function SummaryStat({
  */
 const ALL = "\u0000all";
 
-/** A chart in its card: the title, a line on what its axes read, and the chart. */
-function ChartCard({
-  title,
-  description,
-  children,
-}: {
-  title: string;
-  description?: string;
-  children: ReactNode;
-}) {
-  return (
-    <Card className="min-w-0">
-      <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        {description !== undefined && <CardDescription>{description}</CardDescription>}
-      </CardHeader>
-      <CardContent className="min-w-0">{children}</CardContent>
-    </Card>
-  );
-}
+/** What the chart's bars are split by; Tokens also by their kind. */
+type Split = "agent" | "model" | "kind";
+
+const total = (values: readonly (number | null)[]) =>
+  values.reduce<number | null>((sum, v) => (v === null ? sum : (sum ?? 0) + v), null);
 
 /**
  * The range the dashboard last read: the preset and the bounds it resolved to at load time —
@@ -203,11 +136,15 @@ function linkedAgentFilter(
     : scoped(projectId, agentId);
 }
 
-export function UsagePage() {
-  useDocumentTitle(S.usage.title);
+/** The overview by itself, for the page and for Settings, which chooses the currency in a row. */
+export function UsageOverview({ currencyRow = false }: { currencyRow?: boolean }) {
   const rangeNameId = useId();
   const rangeFieldId = useId();
   const { currency } = useTheme();
+  const avatarSrc = useAgentAvatarSrc();
+  /** The measure the person pressed; until then it follows whether there is a cost to show. */
+  const [pickedMeasure, setMeasure] = useState<UsageMeasure | null>(null);
+  const [pickedSplit, setSplit] = useState<Split>("agent");
   const { currentProject, agents } = useProject();
   /**
    * An Agent as the page names it: its display name, as the Agents page and Tasks write it, in
@@ -374,46 +311,103 @@ export function UsagePage() {
     : -1;
   const modelFilterIndex = selectedModelIndex >= 0 ? String(selectedModelIndex) : ALL;
 
-  const summary = data?.summary;
-  const hasUncostedRows =
-    (summary?.today.hasUncosted ?? false) ||
-    (summary?.last7d.hasUncosted ?? false) ||
-    (summary?.total.hasUncosted ?? false) ||
-    (data?.tools ?? []).some((t) => t.hasUncosted);
-
-  // One compaction for the whole page (see the file header): every chart draws
-  // these buckets, and every per-entity series is re-indexed through the same
-  // kept list, so nothing can drift out of alignment with the axis.
-  const plotted = compactSeries(data?.series ?? []);
-  // The two requests charts each get one dimension's entity list, already
-  // sorted by total requests descending and arriving index-aligned with the
-  // full `series` (the server's contract) — compactCounts moves it onto the
-  // drawn buckets; the charts fold their own tails.
-  //
-  // Each named entity's colour slot comes from the Project-wide lists (`agentIds`, `models`:
-  // distinct over the Project, never filtered), not from its place among the drawn ones, so a
-  // filter that removes one entity leaves every other entity's colour where it was.
+  const measure: UsageMeasure =
+    pickedMeasure ?? (data !== null && data.summary.total.cost === null ? "tokens" : "cost");
+  // Only Tokens have kinds: another measure falls back to the Agents.
+  const split: Split = pickedSplit === "kind" && measure !== "tokens" ? "agent" : pickedSplit;
   const refKey = (ref: ModelRefDto) => `${ref.provider}\u0000${ref.modelId}`;
-  const agentSeries = data?.byAgentSeries ?? [];
-  const modelSeries = data?.byModelSeries ?? [];
-  const agentSlots = entitySlots(
-    agentSeries.slice(0, MAX_NAMED_SERIES).map((s) => s.agentId),
-    data?.agentIds ?? [],
+  const isFiltered = (ref: ModelRefDto) =>
+    modelFilter === null || refKey(ref) === refKey(modelFilter);
+  // The two series ignore their own dimension's filter; the page shows what the filter leaves.
+  const agentSeries = (data?.byAgentSeries ?? []).filter(
+    (s) => agentFilter === "" || s.agentId === agentFilter,
   );
-  const modelSlots = entitySlots(
-    modelSeries.slice(0, MAX_NAMED_SERIES).map(refKey),
-    (data?.models ?? []).map(refKey),
+  const modelSeries = (data?.byModelSeries ?? []).filter(isFiltered);
+  const unpriced = modelSeries.filter((s) => s.hasUncosted).map(modelLabel);
+
+  // One list for the chart and for the ranking, most first by what is counted. A named entity's
+  // colour slot comes from the Project-wide lists (never filtered), so a filter that removes one
+  // leaves every other one's colour where it was.
+  const entries = (
+    split === "model"
+      ? modelSeries.map((s) => ({
+          key: refKey(s),
+          label: modelLabel(s),
+          mark: <ModelMark provider={s.provider} modelId={s.modelId} name={modelName(s)} />,
+          series: s,
+        }))
+      : agentSeries.map((s) => ({
+          key: s.agentId,
+          label: agentName(s.agentId),
+          mark: <AgentAvatar id={s.agentId} src={avatarSrc(s.agentId)} size={16} />,
+          series: s,
+        }))
+  )
+    .map((e) => ({ ...e, amount: total(e.series[measure]) }))
+    .sort((a, b) => (b.amount ?? -1) - (a.amount ?? -1));
+  const slots = entitySlots(
+    entries.slice(0, MAX_NAMED_SERIES).map((e) => e.key),
+    split === "model" ? (data?.models ?? []).map(refKey) : (data?.agentIds ?? []),
   );
-  const agentEntities: EntityCounts[] = agentSeries.map((s, i) => ({
-    label: agentName(s.agentId),
-    ...(i < agentSlots.length ? { slot: agentSlots[i] } : {}),
-    ...compactCounts(s, plotted.kept),
+  const entities: EntityCounts[] = entries.map((e, i) => ({
+    label: e.label,
+    ...(i < slots.length ? { slot: slots[i] } : {}),
+    requests: e.series.requests,
+    completed: e.series.completed,
+    denominator: e.series.denominator,
+    ...(measure === "requests" ? {} : { values: e.series[measure] }),
   }));
-  const modelEntities: EntityCounts[] = modelSeries.map((s, i) => ({
-    label: modelLabel(s),
-    ...(i < modelSlots.length ? { slot: modelSlots[i] } : {}),
-    ...compactCounts(s, plotted.kept),
-  }));
+
+  const measureName = { cost: S.common.cost, tokens: S.usage.tokens, requests: S.usage.requests };
+  const splitName = { agent: S.usage.byAgent, model: S.usage.byModel, kind: S.usage.byKind };
+  // The ranked figure stands last, over the bars' scale; the others lead up to it.
+  const order = (["requests", "tokens", "cost"] as const).filter((m) => m !== measure);
+  const rankedColumns = [
+    S.usage.successRate,
+    ...order.map((m) => measureName[m]),
+    measureName[measure],
+  ];
+  const ranked: RankedRow[] = entries.map((e, i) => {
+    const figure = {
+      requests: String(total(e.series.requests) ?? 0),
+      tokens: humanizeTokens(total(e.series.tokens) ?? 0),
+      cost: (() => {
+        const cost = total(e.series.cost);
+        return cost === null ? S.usage.noPrice : formatMoney(cost, currency);
+      })(),
+    };
+    const rate = rateSeries({
+      completed: [total(e.series.completed) ?? 0],
+      denominator: [total(e.series.denominator) ?? 0],
+    })[0];
+    return {
+      key: e.key,
+      name: e.label,
+      mark: e.mark,
+      color: entityColor({ slot: slots[i], other: i >= slots.length }, i),
+      value: e.amount ?? 0,
+      figures: [formatRate(rate), ...order.map((m) => figure[m]), figure[measure]],
+    };
+  });
+  const series = data?.series ?? [];
+  const kindTotal = (kind: (typeof TOKEN_KEYS)[number]) => total(series.map((p) => p[kind])) ?? 0;
+  const kinds = {
+    columns: [S.usage.legendHitRate, S.usage.tokens],
+    rows: TOKEN_KEYS.map((kind) => ({
+      key: kind,
+      name: bucketLabel(kind),
+      color: TOKEN_COLOR[kind],
+      value: kindTotal(kind),
+      // The one rate of the range belongs to what was read from the cache.
+      figures: [
+        kind === "cacheRead"
+          ? formatPercent(cacheHitRate(kindTotal("cacheRead"), kindTotal("cacheWrite")))
+          : "",
+        humanizeTokens(kindTotal(kind)),
+      ],
+    })),
+  };
+  const chartName = S.usage.chartName(measureName[measure], splitName[split]);
   const rangeItems: { value: RangePreset; label: string }[] = [
     { value: "1h", label: S.usage.rangeHour },
     { value: "1d", label: S.usage.rangeDay },
@@ -465,18 +459,7 @@ export function UsagePage() {
   );
 
   return (
-    // The dashboard block's frame: the page scrolls (its rows keep their height), and they
-    // answer the width they are given.
-    <div
-      data-pane-scroller
-      className="@container/main flex h-full flex-col gap-4 overflow-y-auto p-4 *:shrink-0 md:gap-6 lg:p-6"
-    >
-      <PageHeader>
-        <PageHeaderContent>
-          <PageHeaderTitle>{S.usage.title}</PageHeaderTitle>
-        </PageHeaderContent>
-      </PageHeader>
-
+    <>
       {/* The toolbar: the range (and, for a custom one, its two dates), then the two filters.
           The filters carry no outside label: the "all …" item names what each one picks.
           The currency is at the other end. */}
@@ -556,9 +539,11 @@ export function UsagePage() {
           </SelectContent>
         </Select>
         {/* Not a filter: it stands at the row's end, over the totals it is read in. */}
-        <div className="ms-auto flex max-sm:flex-1">
-          <CurrencySelect />
-        </div>
+        {!currencyRow && (
+          <div className="ms-auto flex max-sm:flex-1">
+            <CurrencySelect />
+          </div>
+        )}
       </div>
 
       {/* Last stop on the Cost Center trail, in the shape all four dismissible trails use:
@@ -595,30 +580,7 @@ export function UsagePage() {
         />
       )}
 
-      {/* The three periods: today, the last 7 days, all time. Their descriptions rewrap as the page
-          widens or narrows (a sidebar fold): the block follows its height so the charts glide. */}
-      <SettledHeight swapKey={data ? "data" : failed ? "failed" : "loading"}>
-        {data ? (
-          <StatGroup columns={3} style={{ "--stat-min": "14rem" } as CSSProperties}>
-            <SummaryStat title={S.usage.today} bucket={data.summary.today} currency={currency} />
-            <SummaryStat title={S.usage.last7d} bucket={data.summary.last7d} currency={currency} />
-            <SummaryStat title={S.usage.total} bucket={data.summary.total} currency={currency} />
-          </StatGroup>
-        ) : failed === null ? (
-          <StatGroup aria-busy columns={3} style={{ "--stat-min": "14rem" } as CSSProperties}>
-            <Skeleton className="h-28" />
-            <Skeleton className="h-28" />
-            <Skeleton className="h-28" />
-          </StatGroup>
-        ) : null}
-      </SettledHeight>
-
-      {/* Time-series charts over the shared range and precision: requests and success rate by
-          Agent and by model, then Tokens with the cache hit rate, and cost. */}
-      {data && plotted.points.length === 0 ? (
-        // Nothing at all was recorded in the range: one empty state for the chart area, not four
-        // cards each saying so under an axis caption with no axis. (A chart still falls back to its
-        // own line when only its dimension is empty.)
+      {data !== null && data.summary.total.requests === 0 ? (
         <Card>
           <CardContent>
             <Empty>
@@ -632,62 +594,108 @@ export function UsagePage() {
             </Empty>
           </CardContent>
         </Card>
-      ) : data ? (
-        <div className="grid grid-cols-1 gap-4 @4xl/main:grid-cols-2">
-          <ChartCard title={S.usage.chartRequestsByAgent} description={S.usage.legendRequestCount}>
-            <RequestsChart
-              label={S.usage.chartRequestsByAgent}
-              series={plotted.points}
-              entities={agentEntities}
-              granularity={data.granularity}
-              breaks={plotted.breaks}
-            />
-          </ChartCard>
-          <ChartCard title={S.usage.chartRequestsByModel} description={S.usage.legendRequestCount}>
-            <RequestsChart
-              label={S.usage.chartRequestsByModel}
-              series={plotted.points}
-              entities={modelEntities}
-              granularity={data.granularity}
-              breaks={plotted.breaks}
-            />
-          </ChartCard>
-          <ChartCard title={S.usage.chartTokenTrend}>
-            <TokenBarChart
-              label={S.usage.chartTokenTrend}
-              series={plotted.points}
-              granularity={data.granularity}
-              breaks={plotted.breaks}
-            />
-          </ChartCard>
-          <ChartCard title={S.usage.chartCostTrend}>
-            <TrendChart
-              label={S.usage.chartCostTrend}
-              series={plotted.points}
-              granularity={data.granularity}
-              currency={currency}
-              breaks={plotted.breaks}
-              paired
-            />
-          </ChartCard>
-        </div>
+      ) : data !== null ? (
+        <>
+          <Card className="min-w-0">
+            <CardContent className="flex min-w-0 flex-col gap-4">
+              {/* Its figures rewrap as the page widens or narrows (a sidebar fold): the block
+                  follows its height, so the chart under it glides. */}
+              <SettledHeight swapKey="answer">
+                <div className="flex flex-wrap items-start justify-between gap-4">
+                  <CostAnswer
+                    range={
+                      loaded.preset === "custom"
+                        ? `${loaded.from} – ${loaded.to}`
+                        : rangeItems.find((item) => item.value === loaded.preset)!.label
+                    }
+                    total={data.summary.total}
+                    before={
+                      data.summary.before === undefined
+                        ? null
+                        : {
+                            bucket: data.summary.before,
+                            name:
+                              loaded.preset === "1h"
+                                ? S.usage.hourBefore
+                                : S.usage.daysBefore(
+                                    loaded.preset === "1d" ? 1 : rangeDays(loaded.from, loaded.to),
+                                  ),
+                          }
+                    }
+                    today={data.summary.today}
+                    series={series}
+                    unpriced={unpriced}
+                    currency={currency}
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    <Segmented
+                      size="sm"
+                      aria-label={S.usage.measureLabel}
+                      value={measure}
+                      onValueChange={(v) => setMeasure(v as UsageMeasure)}
+                    >
+                      {(["cost", "tokens", "requests"] as const).map((m) => (
+                        <SegmentedItem key={m} value={m}>
+                          {measureName[m]}
+                        </SegmentedItem>
+                      ))}
+                    </Segmented>
+                    <Segmented
+                      size="sm"
+                      aria-label={S.usage.splitLabel}
+                      value={split}
+                      onValueChange={(v) => setSplit(v as Split)}
+                    >
+                      {(measure === "tokens"
+                        ? (["agent", "model", "kind"] as const)
+                        : (["agent", "model"] as const)
+                      ).map((by) => (
+                        <SegmentedItem key={by} value={by}>
+                          {splitName[by]}
+                        </SegmentedItem>
+                      ))}
+                    </Segmented>
+                  </div>
+                </div>
+              </SettledHeight>
+              {split === "kind" ? (
+                <TokenBarChart label={chartName} series={series} granularity={data.granularity} />
+              ) : (
+                <RequestsChart
+                  label={chartName}
+                  series={series}
+                  entities={entities}
+                  granularity={data.granularity}
+                  measure={measure}
+                  currency={currency}
+                />
+              )}
+            </CardContent>
+          </Card>
+          <CostRanking
+            title={S.usage.rankTitle(splitName[split])}
+            head={splitName[split]}
+            columns={split === "kind" ? kinds.columns : rankedColumns}
+            rows={split === "kind" ? kinds.rows : ranked}
+          />
+        </>
       ) : failed === null ? (
-        <Skeleton aria-busy className="h-72" />
+        <Skeleton aria-busy className="h-96" />
       ) : null}
 
       {/* Tool requests over the range, by what they were for (only while there are any). */}
       {data && data.tools.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle>{S.usage.toolRequests}</CardTitle>
-          </CardHeader>
-          <CardContent>
+        <Section>
+          <SectionHeader>
+            <SectionTitle>{S.usage.toolRequests}</SectionTitle>
+          </SectionHeader>
+          <SectionContent>
             <ToolRequests tools={data.tools} currency={currency} />
-          </CardContent>
-        </Card>
+          </SectionContent>
+        </Section>
       )}
 
-      {data && (
+      {data && data.errors.total > 0 && (
         <ErrorsPanel
           errors={data.errors}
           projectId={projectId}
@@ -703,8 +711,25 @@ export function UsagePage() {
           }}
         />
       )}
+    </>
+  );
+}
 
-      {hasUncostedRows && <p className="text-sm text-muted-foreground">{S.usage.uncostedNote}</p>}
+export function UsagePage() {
+  useDocumentTitle(S.usage.title);
+  return (
+    // The dashboard block's frame: the page scrolls (its rows keep their height), and they
+    // answer the width they are given.
+    <div
+      data-pane-scroller
+      className="@container/main flex h-full flex-col gap-4 overflow-y-auto p-4 *:shrink-0 md:gap-6 lg:p-6"
+    >
+      <PageHeader>
+        <PageHeaderContent>
+          <PageHeaderTitle>{S.usage.title}</PageHeaderTitle>
+        </PageHeaderContent>
+      </PageHeader>
+      <UsageOverview />
     </div>
   );
 }

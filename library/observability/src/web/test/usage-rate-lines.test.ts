@@ -9,6 +9,10 @@
  * - Given idle buckets and a skipped interval, a success-rate line joins only neighbouring rates
  *   and leaves the rest open, with a point on every rate it measured; an entity whose every request was aborted draws its bars and no
  *   line at all.
+ * - Given a bucket's three token counts, its bars stand on one another in proportion.
+ * - Given a card that changes its width, the drawn plot is stretched to it and the axis words stay
+ *   undistorted, each at the place it names. The legend stands outside the plot, so it can wrap to
+ *   any number of lines without meeting the dates.
  * - Given a bucket with no cache traffic, the cache hit-rate curve breaks there instead of
  *   crossing it at the top of the axis.
  * - Given the keyboard, the Token chart opens a whole bucket's bubble, which prints a dash for a
@@ -26,20 +30,17 @@ import { mount, run, unmountAll } from "@prismshadow/penguin-web/test-helpers/do
 
 const CARD = { width: 480, height: 240 };
 const LABEL = { width: 24, height: 12 };
-const LEGEND = { width: 480, height: 20 };
+
+/** Has an element's observers told that it is `width` px wide. */
+let resized: ((target: Element, width: number) => void)[] = [];
 
 beforeEach(() => {
+  resized = [];
   // The provider reads the language from here; the bubble's head is asserted in English.
   localStorage.setItem("penguin.lang", "en");
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-    // Recharts measures a tick label in a span and the legend under the plot; everything else
-    // is the card.
-    const { width, height } =
-      this.tagName === "SPAN"
-        ? LABEL
-        : this.closest(".recharts-legend-wrapper") !== null
-          ? LEGEND
-          : CARD;
+    // Recharts measures a tick label in a span; everything else is the card.
+    const { width, height } = this.tagName === "SPAN" ? LABEL : CARD;
     return { x: 0, y: 0, left: 0, top: 0, right: width, bottom: height, width, height } as DOMRect;
   });
   vi.stubGlobal(
@@ -47,10 +48,15 @@ beforeEach(() => {
     class {
       constructor(private readonly done: ResizeObserverCallback) {}
       observe(target: Element) {
-        this.done(
-          [{ target, contentRect: CARD } as unknown as ResizeObserverEntry],
-          this as unknown as ResizeObserver,
-        );
+        const tell = (width: number) =>
+          this.done(
+            [{ target, contentRect: { ...CARD, width } } as unknown as ResizeObserverEntry],
+            this as unknown as ResizeObserver,
+          );
+        resized.push((el, width) => {
+          if (el === target) tell(width);
+        });
+        tell(CARD.width);
       }
       unobserve() {}
       disconnect() {}
@@ -63,6 +69,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   localStorage.clear();
+  document.documentElement.removeAttribute("style");
 });
 
 /** The charts write their dates in the UI language (useLocale), so they mount inside the provider. */
@@ -102,15 +109,26 @@ async function requests(completed: number[], denominator: number[], breaks: numb
   return container;
 }
 
-/** A lone rate draws as its point alone; a run of rates as a stroke through its points. */
-const marks = (root: Element, part: "point" | "series") =>
-  [
-    ...root.querySelectorAll(part === "point" ? ".usage-rate-point" : ".usage-rate-run"),
-  ] as SVGElement[];
+/** The places a path visits, one list for each stroke it begins. */
+const strokes = (path: Element | null) =>
+  (path?.getAttribute("d") ?? "")
+    .split("M")
+    .slice(1)
+    .map((stroke) => stroke.split("L").map((at) => at.split(",").map((n) => parseFloat(n))));
 
-/** Where the chart's one rate dot sits: Recharts draws a line's dots in a layer of their own. */
-const dotY = (root: Element) =>
-  Number(root.querySelector(".recharts-line-dot")!.getAttribute("cy"));
+/** What the chart's rate lines draw: the runs a stroke joins, and the middle of every point. */
+function rates(root: Element) {
+  const lines = [...root.querySelectorAll(".usage-line")];
+  return {
+    runs: lines.flatMap((line) => strokes(line.querySelector('[data-mark="line"]'))),
+    points: lines.flatMap((line) =>
+      strokes(line.querySelector('[data-mark="points"]')).map(([start]) => start!),
+    ),
+  };
+}
+
+/** The bars' paths, bottom-up, one for each series. */
+const bars = (root: Element) => [...root.querySelectorAll<SVGPathElement>(".usage-bars path")];
 
 /** The right-hand axis tick whose label sits closest to `y`. */
 function nearestRightTick(root: Element, y: number): string | undefined {
@@ -129,25 +147,25 @@ describe("the success-rate lines", () => {
     [2, "100%"],
   ])("draws %i successes out of two in a lone bucket as a point at %s", async (ok, tick) => {
     const chart = await requests([ok], [2]);
-    expect(marks(chart, "point")).toHaveLength(1);
-    expect(marks(chart, "series")).toHaveLength(0);
-    expect(nearestRightTick(chart, dotY(chart))).toBe(tick);
+    const { runs, points } = rates(chart);
+    expect(runs).toHaveLength(0);
+    expect(points).toHaveLength(1);
+    expect(nearestRightTick(chart, points[0]![1]!)).toBe(tick);
   });
 
   it("joins only neighbouring rates, leaving idle buckets and skipped intervals open", async () => {
     // Rated, nothing to rate, rated | skipped | rated, rated.
     const chart = await requests([2, 0, 0, 1, 2], [2, 0, 2, 2, 2], [2]);
-    expect(marks(chart, "point")).toHaveLength(2);
-    expect(marks(chart, "series")).toHaveLength(1);
-    // A point on every measured rate, joined or alone: four rates, four points.
-    expect(chart.querySelectorAll(".recharts-line-dot")).toHaveLength(4);
+    const { runs, points } = rates(chart);
+    // One stroke, over the last two; a point on every measured rate, joined or alone.
+    expect(runs.map((run) => run.length)).toEqual([2]);
+    expect(points).toHaveLength(4);
   });
 
   it("draws no line for an entity whose every request was aborted", async () => {
     const chart = await requests([0, 0], [0, 0]);
-    expect(chart.querySelector(".recharts-bar-rectangle")).not.toBeNull();
-    expect(marks(chart, "point")).toHaveLength(0);
-    expect(marks(chart, "series")).toHaveLength(0);
+    expect(bars(chart)[0]!.getAttribute("d")).not.toBe("");
+    expect(rates(chart)).toEqual({ runs: [], points: [] });
   });
 });
 
@@ -169,44 +187,108 @@ describe("the cache hit-rate curve", () => {
 
   it("links bars to the legend and dims every unrelated rate segment until leave", async () => {
     const chart = await tokens();
-    const items = chart.querySelectorAll<HTMLElement>(".recharts-legend-wrapper [tabindex]");
-    const bars = chart.querySelectorAll(".recharts-bar");
-    const opacity = () =>
-      [...bars].map((bar) =>
-        bar.querySelector(".recharts-bar-rectangle path")?.getAttribute("fill-opacity"),
-      );
-    const rates = () =>
-      marks(chart, "series").map((line) =>
-        line.querySelector("path")?.getAttribute("stroke-opacity"),
-      );
+    const items = chart.querySelectorAll<HTMLElement>('[data-slot="chart-key"] li');
+    const opacity = () => bars(chart).map((bar) => bar.getAttribute("fill-opacity"));
+    const rate = () =>
+      chart.querySelector('.usage-line [data-mark="line"]')!.getAttribute("stroke-opacity");
     const mouse = (node: Element, event: string) =>
       run(() => node.dispatchEvent(new MouseEvent(event, { bubbles: true })));
 
     expect(items).toHaveLength(4);
     await mouse(items[0]!, "mouseover");
     expect(opacity()).toEqual(["1", "0.25", "0.25"]);
-    expect(rates()).toEqual(["0.25", "0.25"]);
+    expect(rate()).toBe("0.25");
     await mouse(items[0]!, "mouseout");
     expect(opacity()).toEqual(["1", "1", "1"]);
-    expect(rates()).toEqual(["1", "1"]);
+    expect(rate()).toBe("1");
 
-    await mouse(bars[1]!.querySelector(".recharts-bar-rectangle path")!, "mouseover");
+    await mouse(bars(chart)[1]!, "mouseover");
     expect(items[1]!.hasAttribute("data-active")).toBe(true);
     expect(opacity()).toEqual(["0.25", "1", "0.25"]);
-    await mouse(bars[1]!.querySelector(".recharts-bar-rectangle path")!, "mouseout");
+    await mouse(bars(chart)[1]!, "mouseout");
     expect(chart.querySelector("[data-dimmed]")).toBeNull();
 
     await run(() => items[3]!.focus());
     expect(opacity()).toEqual(["0.25", "0.25", "0.25"]);
-    expect(rates()).toEqual(["1", "1"]);
+    expect(rate()).toBe("1");
     await run(() => items[3]!.blur());
     expect(opacity()).toEqual(["1", "1", "1"]);
   });
 
+  it("has its legend after the plot, not in it", async () => {
+    const chart = await tokens();
+    const key = chart.querySelector('[data-slot="chart-key"]')!;
+    const plot = chart.querySelector("[data-settled-width]")!;
+    expect(plot.contains(key)).toBe(false);
+    expect(plot.compareDocumentPosition(key)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(chart.querySelector(".recharts-legend-wrapper")).toBeNull();
+  });
+
   it("breaks at a bucket with no cache traffic instead of crossing it at the top", async () => {
     const chart = await tokens();
-    expect(marks(chart, "series")).toHaveLength(2);
-    expect(marks(chart, "point")).toHaveLength(0);
+    const { runs, points } = rates(chart);
+    expect(runs.map((run) => run.length)).toEqual([2, 2]);
+    expect(points).toHaveLength(4);
+  });
+
+  it("follows its card's width: the plot is stretched, the words around it are only moved", async () => {
+    // Long enough that the chart is not drawn anew in the middle of the check.
+    document.documentElement.style.setProperty("--duration-spring-effects-fast", "60s");
+    const chart = await tokens();
+    const grid = chart.querySelector(".recharts-cartesian-grid-horizontal line")!;
+    const [start, end] = ["x1", "x2"].map((name) => Number(grid.getAttribute(name))) as [
+      number,
+      number,
+    ];
+    const style = (el: Element | undefined | null) => (el as HTMLElement | SVGElement).style;
+    const axis = (word: (el: Element) => boolean) =>
+      [...chart.querySelectorAll(".recharts-yAxis-tick-labels text")]
+        .find(word)!
+        .closest(".recharts-yAxis-tick-labels");
+    const right = axis((el) => el.textContent === "100%");
+    const left = axis((el) => Number(el.getAttribute("x")) < start);
+    const dates = [...chart.querySelectorAll(".recharts-xAxis-tick-labels > g")];
+    const card = chart.querySelector("[data-settled-width]")!.parentElement!;
+
+    await run(() => resized.forEach((tell) => tell(card, CARD.width + 60)));
+    const wide = 1 + 60 / (end - start);
+    for (const part of [".usage-marks", ".recharts-cartesian-grid"])
+      expect(style(chart.querySelector(part)).transform).toBe(
+        `translateX(${start * (1 - wide)}px) scaleX(${wide})`,
+      );
+    expect(style(right).transform).toBe("translateX(60px)");
+    expect(style(left).transform).toBe("");
+    expect(dates).not.toHaveLength(0);
+    for (const date of dates) {
+      const share = (Number(date.querySelector("text")!.getAttribute("x")) - start) / (end - start);
+      expect(style(date).transform).toBe(`translateX(${60 * share}px)`);
+    }
+
+    await run(() => resized.forEach((tell) => tell(card, CARD.width)));
+    expect(style(chart.querySelector(".usage-marks")).transform).toBe("");
+    expect(style(right).transform).toBe("");
+  });
+
+  it("stacks a bucket's bars without a gap, each as high as its share", async () => {
+    const chart = await tokens();
+    // output 20, cache write 10, cache read 30: top and foot of each one's first bar.
+    const edges = bars(chart).map((bar) => {
+      const d = bar.getAttribute("d")!.split("Z")[0]!;
+      const foot = Number(/V([\d.]+)H/.exec(d)![1]);
+      const tops = [...d.matchAll(/[M,]([\d.]+)(?=[HA])/g)].map((m) => Number(m[1]));
+      return { top: Math.min(...tops), foot };
+    });
+    const [output, write, read] = edges as [
+      { top: number; foot: number },
+      { top: number; foot: number },
+      { top: number; foot: number },
+    ];
+    expect(write.foot).toBe(output.top);
+    expect(read.foot).toBe(write.top);
+    const unit = (output.foot - output.top) / 20;
+    expect(unit).toBeGreaterThan(0);
+    expect((write.foot - write.top) / unit).toBeCloseTo(10, 1);
+    expect((read.foot - read.top) / unit).toBeCloseTo(30, 1);
   });
 
   it("opens a bucket's bubble from the keyboard, with a dash where there is no hit rate", async () => {
