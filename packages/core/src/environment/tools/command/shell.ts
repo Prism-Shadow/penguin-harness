@@ -15,9 +15,10 @@
  *    shell, then `sh`. The probe is a PATH walk, not a subprocess.
  * 3. On Windows, probe PATH for `bash` (a full Git for Windows install — best compatibility
  *    with the skill/prompt ecosystem, which is written for a POSIX shell). A `bash` that
- *    resolves into the Windows system directory is ignored: that is the WSL launcher, which
- *    runs commands inside a Linux distro with a different filesystem view (and fails outright
- *    when no distro is configured).
+ *    resolves into the Windows system directory, or to the per-user app alias the Microsoft
+ *    Store's WSL adds, is ignored: that is the WSL launcher, which runs commands inside a
+ *    Linux distro with a different filesystem view (and fails outright when no distro is
+ *    configured).
  * 4. Then `PENGUIN_BUNDLED_SHELL` — the MinGit bash the Windows package ships (see the
  *    release workflow), advertised by the launcher shims as an absolute path. It comes
  *    *after* the PATH probe on purpose: a user's own Git for Windows carries the full MSYS
@@ -183,6 +184,20 @@ function defaultWhichAll(cmd: string): string[] {
 }
 
 /**
+ * Is this resolved `bash` the WSL launcher? Windows' own copy lives in <SystemRoot>\System32
+ * (or Sysnative under WOW64). WSL installed from the Microsoft Store has none there: its
+ * launcher is an app execution alias in %LOCALAPPDATA%\Microsoft\WindowsApps, a directory
+ * Windows puts on every user's PATH. A Git for Windows bash lives under the Git install dir.
+ */
+function isWslLauncher(bash: string, systemRoot: string): boolean {
+  const resolved = bash.toLowerCase();
+  return (
+    resolved.startsWith(systemRoot.toLowerCase() + path.win32.sep) ||
+    resolved.endsWith("\\microsoft\\windowsapps\\bash.exe")
+  );
+}
+
+/**
  * Resolves the shell for command sessions (pure given its options; see the module comment
  * for the order). Exported for unit tests; runtime code uses the cached `sessionShell()`.
  */
@@ -203,11 +218,9 @@ export function resolveShell(opts: ResolveShellOptions = {}): ShellInvocation {
 
   const whichAll = opts.whichAll ?? defaultWhichAll;
   const systemRoot = opts.systemRoot ?? env.SystemRoot ?? "C:\\Windows";
-  // The WSL launcher lives in <SystemRoot>\System32 (or Sysnative under WOW64); a Git for
-  // Windows bash lives under the Git install dir. Only the first PATH match counts — that
-  // is the one spawn("bash") would run.
+  // Only the first PATH match counts — that is the one spawn("bash") would run.
   const bash = whichAll("bash")[0];
-  if (bash && !bash.toLowerCase().startsWith(systemRoot.toLowerCase() + path.win32.sep)) {
+  if (bash && !isWslLauncher(bash, systemRoot)) {
     return { command: "bash", args: ["-lc"], name: "bash" };
   }
   // The bundled MinGit bash (installed-package layout only; absent for npm installs). Reported
