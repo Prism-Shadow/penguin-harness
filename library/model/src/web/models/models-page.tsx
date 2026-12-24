@@ -130,6 +130,7 @@ import {
   InputGroupInput,
   InputGroupText,
   InsetGroup,
+  InsetGroupDescription,
   InsetGroupLabel,
   Link,
   ListDetail,
@@ -1757,7 +1758,10 @@ export function ModelsPage() {
     );
   };
   const matches = groups.reduce((sum, group) => sum + group.rows.length, 0);
-  const found = searchIn === null ? groups : groups.filter((g) => g.provider.id === searchIn);
+  /** A search's answer, in the list's order: what can be used first. */
+  const found = [...sections.usable, ...sections.open].filter(
+    (group) => searchIn === null || group.provider.id === searchIn,
+  );
 
   return (
     <PageFrame>
@@ -1937,6 +1941,9 @@ export function ModelsPage() {
                 {found.map((group) => (
                   <InsetGroup key={group.provider.id}>
                     <InsetGroupLabel>{group.provider.label}</InsetGroupLabel>
+                    {!sections.usable.includes(group) && (
+                      <InsetGroupDescription>{S.models.notConnectedYet}</InsetGroupDescription>
+                    )}
                     {table(group)}
                   </InsetGroup>
                 ))}
