@@ -108,7 +108,10 @@ export function TraceReadings({
 }) {
   const r = traceReadings(f, currency);
   return (
-    <section aria-label={S.traces.roundReadings} data-slot="readings">
+    <section
+      aria-label={f.rounds === undefined ? S.traces.roundReadings : S.traces.globalSummary}
+      data-slot="readings"
+    >
       <StatGroup style={{ "--stat-min": "7.5rem" } as CSSProperties}>
         {r.rounds && <ReadingStat {...r.rounds} />}
         <ReadingStat
