@@ -13,7 +13,8 @@
  *   at the same time; given one an Agent wrote or changed, then its output is its own; given shared
  *   output that does not read or is of another compiler, or an app that does not compile, then each
  *   Agent's load finds that out; given output that lies beside the server's code, as in the packed
- *   app, then nothing is compiled.
+ *   app, then nothing is compiled; given a folder with types of before an update, then it loads
+ *   what was checked against the present ones, and what it compiles itself is not shared.
  * - Given a server file that an upgrade replaces before the first compile, then the upgraded
  *   server compiles again; given one that is gone, then the Workbench loads and is not kept.
  */
@@ -180,6 +181,29 @@ describe("the kept output of a Workbench", { timeout: 60_000 }, () => {
     const installed = server(two.root, "5.9", codeFile);
     expect(await open(installed.builds, two)).toBe("packed");
     expect(installed.count()).toBe(0);
+  });
+
+  it("serves an Agent whose folder has types of before an update, and is never made of them", async () => {
+    const [old, one, two] = [await agent("types"), await agent("types"), await agent("types")];
+    const { builds, shared, count } = server(one.root);
+    await open(builds, old);
+    // As an earlier version of the server wrote them.
+    const types = path.join(old.dir, ".harness", "plugin.d.ts");
+    await fs.appendFile(types, "// earlier\n");
+    await fs.rm(shared, { recursive: true });
+    await fs.rm(path.join(old.root, "workbench-builds"), { recursive: true });
+    await open(builds, old);
+    expect(count()).toBe(2);
+    await expect(fs.access(shared)).rejects.toThrow();
+
+    await open(builds, one);
+    expect(count()).toBe(3);
+    await fs.rm(path.join(old.root, "workbench-builds"), { recursive: true });
+    expect(await open(builds, old)).toBe("types");
+    expect(await open(builds, old)).toBe("types");
+    expect(await open(builds, two)).toBe("types");
+    expect(count()).toBe(3);
+    expect(await fs.readFile(types, "utf8")).toContain("// earlier");
   });
 
   it("of an app that does not compile fails for each Agent, and keeps nothing", async () => {

@@ -21,9 +21,11 @@
  * were hashed, so what is imported is what was checked and not a file that changed since.
  *
  * An app a plugin brought is the same source for every Agent that has it, so its output is kept
- * for the whole server as well, by the same key: one JSON file with the output in it. The first
- * Agent to open the app compiles it, and the others load what that made. It lies in the data
- * root, outside every Agent's directory, and only of a plugin's apps: nobody's own code gets there.
+ * for the whole server as well: one JSON file with the output in it. The first Agent to open the
+ * app compiles it, and the others load what that made. Its key names this server's own types where
+ * the other has the folder's: a source that passed against what the platform is now fits it,
+ * whatever an Agent's folder was given before an update, so that Agent loads it too. Output checked
+ * against older types is never shared. It lies in the data root, outside every Agent's directory, and only of a plugin's apps: nobody's own code gets there.
  *
  *   <root>/workbench-builds/<server's code>/<key>.json   { files: { <path>: <text> }, pages }
  *
@@ -51,7 +53,7 @@ import {
 import { buildWorkbench, type BuildJob, type BuildOutput } from "./build.js";
 import { BUILD_DIR } from "./compile.js";
 import { commitPages, discardPages, hasTsxPages, stagePages } from "./compile-ui.js";
-import { harnessIdentity, installHarnessTypes } from "./harness-types.js";
+import { harnessIdentity, installHarnessTypes, ownHarnessIdentity } from "./harness-types.js";
 import { COMPILE_WORKER_FILE, CompilerThread, ThreadUnavailable } from "./compiler-thread.js";
 import { digest } from "./source-host.js";
 import type { SourceFile } from "./repo.js";
@@ -162,6 +164,7 @@ export class WorkbenchBuilds {
   /** Set once this server has found that it cannot compile on a thread. */
   private here = false;
   private closed = false;
+  private own: { table: object; id: string } | null = null;
   /** Output being made for every Agent, by its key: whoever needs the same one waits for it. */
   private readonly sharing = new Map<string, Promise<unknown>>();
 
@@ -208,6 +211,7 @@ export class WorkbenchBuilds {
       const kept = await this.kept(agentDir, folder, keyFor(harnessIdentity(folder.dir)));
       if (kept !== null) return kept;
     }
+    const own = shipped ? this.ownHarness() : null;
     const compile = async (): Promise<Build> => {
       const output = await this.compile({
         folder,
@@ -218,29 +222,41 @@ export class WorkbenchBuilds {
         now: this.host.now(),
       });
       const whole = output.closed && folder.unread.length === 0;
-      const key = whole ? keyFor(output.harness) : null;
-      if (shipped && key !== null) await this.share(key, output);
-      return this.made(agentDir, folder, output, key);
+      if (shipped && whole && output.harness === own) await this.share(keyFor(own)!, output);
+      return this.made(agentDir, folder, output, whole ? keyFor(output.harness) : null);
     };
     if (!shipped || fresh || this.host.shared === undefined || folder.unread.length > 0) {
       return compile();
     }
-    // The types are part of the key, and a new Agent's folder has none before its first build.
-    installHarnessTypes(folder.dir, this.host.platform(), this.host.keys, this.host.now());
-    const key = keyFor(harnessIdentity(folder.dir));
+    const key = keyFor(own);
     if (key === null) return compile();
+    // A build would write them, and the Agent's record goes by them.
+    installHarnessTypes(folder.dir, this.host.platform(), this.host.keys, this.host.now());
+    const harness = harnessIdentity(folder.dir);
+    const shared = () => this.fromShared(agentDir, folder, key, keyFor(harness));
     for (let making = this.sharing.get(key); making; making = this.sharing.get(key)) {
       await making.catch(() => undefined);
-      const made = await this.fromShared(agentDir, folder, key);
+      const made = await shared();
       if (made !== null) return made;
     }
-    const run = this.fromShared(agentDir, folder, key).then((made) => made ?? compile());
+    // Checked against older types it serves this folder alone, so nobody waits for it.
+    if (harness !== own) return (await shared()) ?? compile();
+    const run = shared().then((made) => made ?? compile());
     this.sharing.set(key, run);
     try {
       return await run;
     } finally {
       this.sharing.delete(key);
     }
+  }
+
+  /** The types this server gives a new workbench, as {@link harnessIdentity} names them. */
+  private ownHarness(): string {
+    const table = this.host.platform();
+    if (this.own?.table !== table) {
+      this.own = { table, id: ownHarnessIdentity(table, this.host.keys) };
+    }
+    return this.own.id;
   }
 
   /** Where output for every Agent lies in `base`, a folder for each version of the server. */
@@ -251,20 +267,24 @@ export class WorkbenchBuilds {
       : path.join(base, digest(code), `${key}.json`);
   }
 
-  /** What another Agent's build of the same source left, or the app came with, put in place here. */
+  /**
+   * What another Agent's build of the same source left, or the app came with, put in place here;
+   * `ownKey` is what this Agent's record keeps it by.
+   */
   private async fromShared(
     agentDir: string,
     folder: WorkbenchFolder,
     key: string,
+    ownKey: string | null,
   ): Promise<Build | null> {
     const shipped = path.join(path.dirname(this.codeFile), SHIPPED_BUILDS_DIR);
     return (
-      (await this.readShared(await this.sharedFile(shipped, key), agentDir, folder, key)) ??
+      (await this.readShared(await this.sharedFile(shipped, key), agentDir, folder, ownKey)) ??
       (await this.readShared(
         await this.sharedFile(this.host.shared?.(), key),
         agentDir,
         folder,
-        key,
+        ownKey,
       ))
     );
   }
@@ -273,7 +293,7 @@ export class WorkbenchBuilds {
     file: string | null,
     agentDir: string,
     folder: WorkbenchFolder,
-    key: string,
+    key: string | null,
   ): Promise<Build | null> {
     if (file === null) return null;
     try {
