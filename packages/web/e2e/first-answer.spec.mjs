@@ -3,6 +3,8 @@
  *
  * - Given a company's overview whose details are late, when they come, then the heading and the scroller are the
  *   ones that stood there, and the tiles come where their places were.
+ *   What stood there already doesn't fade. After Retry from the keyboard the page has the focus.
+ * - Given an Agent before the list and the config say who it is, then its title and tabs are only kept places.
  * - Given Terminals before the Project is known, then the page says it is loading, not that the tool is missing,
  *   and the heading, the search field and what was typed into it stay as the Project comes.
  * - Given an Agent's settings whose config is late, then the Agent's name and the tabs stand already, and stay.
@@ -69,10 +71,72 @@ test("a company's overview keeps its heading and scroller as its details come", 
   };
   const places = await tiles();
   expect(await mark(page)).toEqual(["heading", "scroller"]);
+  // What stood there already doesn't fade: the mission is drawn in full in every frame.
+  await page.evaluate(() => {
+    const mission = document.querySelector('[data-slot="clamped-text"]');
+    window.faintest = 1;
+    const look = () => {
+      let seen = mission.isConnected ? 1 : 0;
+      for (let el = mission; el !== null; el = el.parentElement)
+        seen *= Number(getComputedStyle(el).opacity);
+      window.faintest = Math.min(window.faintest, seen);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
   go();
   await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.faintest)).toBe(1);
   expect(await kept(page)).toEqual(["heading", "scroller"]);
   expect(await tiles()).toEqual(places);
+});
+
+test("the overview's Retry hands the focus to the page that comes", async ({ page }) => {
+  const entry = await pageCalled(page, "first_org_retry", "company overview");
+  const socket = await watchSocket(page);
+  const works = socket.answer("GET", /\/organizations\/[^/]+\/chart$/, {
+    status: 500,
+    body: { error: { code: "internal", message: "out of order" } },
+  });
+  await page.goto(entry.path);
+  const retry = page.locator('[data-slot="page-frame"]').getByRole("button", { name: "重试" });
+  await expect(retry).toBeVisible();
+  works();
+  await retry.focus();
+  await page.keyboard.press("Enter");
+  await expect(retry).toHaveCount(0);
+  await expect(page.locator("[data-slot=page-frame] [tabindex='-1']:focus")).toHaveCount(1);
+});
+
+test("an Agent that is not known yet has no name and no tabs", async ({ page }) => {
+  await pageCalled(page, "first_system", "agent");
+  const list = Promise.withResolvers();
+  const config = Promise.withResolvers();
+  const socket = await watchSocket(page);
+  socket.answerLate(
+    ({ path }) => /\/agents(\?.*)?$/.test(path),
+    () => list.promise,
+  );
+  socket.answerLate(
+    ({ path }) => /\/agents\/[^/]+\/config$/.test(path),
+    () => config.promise,
+  );
+  await page.goto("/agents/system_agent");
+  const heading = page.locator("h1").filter({ visible: true });
+  await expect(heading).toContainText("加载中");
+  await expect(heading).not.toContainText("system_agent");
+  await expect(page.getByRole("tab")).toHaveCount(0);
+  const place = page.locator('[data-slot="skeleton"]:has([data-slot="tabs"])');
+  const stood = await place.boundingBox();
+  list.resolve();
+  await expect(page.getByRole("tab")).toHaveCount(2);
+  await expect(heading).toHaveText("系统");
+  const came = await page.locator('[data-slot="tabs"]').first().boundingBox();
+  expect([came.y, came.height].map(Math.round)).toEqual([stood.y, stood.height].map(Math.round));
+  config.resolve();
+  await expect(page.locator('[data-slot="skeleton"]').filter({ visible: true })).toHaveCount(0);
+  await expect(page.getByRole("tab")).toHaveCount(2);
 });
 
 test("Terminals says nothing false before the Project is known", async ({ page }) => {
