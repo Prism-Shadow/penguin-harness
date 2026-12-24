@@ -8,7 +8,7 @@ const t = (zh: string, en: string): Text => ({ zh, en });
 const NOTES: Record<string, Text> = {
   platform: t("运行 Task，按时触发", "runs Tasks, on time"),
   session: t("对话和聊天页面", "chats and their page"),
-  agent: t("Agent 的设置与导出", "settings, memory, export"),
+  agent: t("设置、记忆、导出", "settings, memory, export"),
   project: t("Project 与成员", "Projects and members"),
   model: t("模型目录与账号", "catalog and accounts"),
   plugin: t("插件的下载与加载", "gets and loads plugins"),
