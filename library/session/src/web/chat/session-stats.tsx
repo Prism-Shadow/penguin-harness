@@ -8,7 +8,7 @@
  * reading of its own, not a part of the total — and puts its three usage parts behind the "?";
  * Cost puts its priced parts there, Elapsed its model API and tool components.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { CostParts } from "@prismshadow/penguin-server/api";
 import {
@@ -32,20 +32,27 @@ const SUBAGENTS_ONLY_MIN_MS = 1000;
 
 /**
  * The time work was going on in the conversation (session-work.ts): while it or any subagent of
- * its runs it ticks once per second; when idle no timer runs and it is the settled figure.
+ * its runs it ticks as each second of it is full; when idle no timer runs and it is the settled figure.
  */
 function useSessionWork(model: StreamModel) {
   const working = sessionWorking(model);
   const [now, setNow] = useState(() => Date.now());
+  const latest = useRef(model);
+  latest.current = model;
   useEffect(() => {
     if (!working) return;
     // Load-bearing, not redundant: `now` still holds whatever the state last saw (mount time,
-    // or the final tick of a previous Task), and the first interval callback is a full second
+    // or the final tick of a previous Task), and the first timer can be a full second
     // away. The first live render after a Task starts must not compute from that stale clock,
     // so re-anchor immediately on entering the running state.
-    setNow(Date.now());
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
+    let id: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const at = Date.now();
+      setNow(at);
+      id = setTimeout(tick, 1000 - (sessionWork(latest.current, at).totalMs % 1000));
+    };
+    tick();
+    return () => clearTimeout(id);
   }, [working]);
   return { ...sessionWork(model, now), working };
 }

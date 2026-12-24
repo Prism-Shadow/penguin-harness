@@ -61,7 +61,7 @@ import { addRunning, addSpans, foldWork, noWork } from "./work-spans.js";
 import type { MessageCursor, WindowPriorStats, WorkBefore } from "./trace.js";
 
 /** Bump when any counting/boundary rule changes: cached page_stats records with an older version are recomputed. */
-export const CACHE_VERSION = 6;
+export const CACHE_VERSION = 7;
 
 /** Open-Task bookkeeping carried across messages (mirrors StreamModel.task* fields). */
 interface TaskCarry {
@@ -69,8 +69,10 @@ interface TaskCarry {
   /** Task first/latest message timestamps (ms; the degenerate-round elapsed fallback). */
   firstTsMs: number;
   lastTsMs: number;
-  /** Last non-compaction request_end (ms); the Task's true end when present. */
-  lastReqEndMs: number | null;
+  /** Last non-compaction request_end or the abort that cut the Task short (ms); its true end when present (mirrors StreamModel.taskWorkEndMs). */
+  workEndMs: number | null;
+  /** The run ended short of its answer, so the next request is a Retry's and opens a Task of its own (mirrors StreamModel.runEnded). */
+  runEnded: boolean;
   /** Whether this Task saw main usage / non-blank assistant text — decides whether a stats row would be emitted at its close (which breaks a user-item run). */
   sawUsage: boolean;
   sawReply: boolean;
@@ -157,7 +159,8 @@ export function initialScanState(): ScanState {
       open: false,
       firstTsMs: 0,
       lastTsMs: 0,
-      lastReqEndMs: null,
+      workEndMs: null,
+      runEnded: false,
       sawUsage: false,
       sawReply: false,
       pendingCompactionUsage: false,
@@ -252,7 +255,7 @@ function finalizeTask(state: ScanState): void {
   const t = state.task;
   if (!t.open) return;
   t.open = false;
-  const endMs = t.lastReqEndMs ?? t.lastTsMs;
+  const endMs = t.workEndMs ?? t.lastTsMs;
   state.totals.elapsedMs += Math.max(0, endMs - t.firstTsMs);
   if (t.firstTsMs > 0) addSpans(state.totals.work, [[t.firstTsMs, endMs]]);
   // The elapsed breakdown folds on the same boundary as the total (mirrors task-stats endTask).
@@ -269,7 +272,8 @@ function startTask(state: ScanState, ms: number | null): void {
   t.open = true;
   t.firstTsMs = ms ?? 0;
   t.lastTsMs = t.firstTsMs;
-  t.lastReqEndMs = null;
+  t.workEndMs = null;
+  t.runEnded = false;
   t.sawUsage = false;
   t.sawReply = false;
   t.pendingCompactionUsage = false;
@@ -483,6 +487,12 @@ export async function scanMessages(
 
     if (msg.type === "event_msg") {
       const t = p.type;
+      // A Retry sends the held input with no new message: its first request opens its Task
+      // (mirrors stream-model startsRetryRun). It is no window boundary.
+      if (t === "request_begin" && state.task.runEnded && !state.compactionActive) {
+        if (state.task.sawUsage || state.task.sawReply) breakRuns(state);
+        startTask(state, ms);
+      }
       // The abort a restarted server writes for a Task its exit cut short (TraceService.
       // sealInterruptedTask) is stamped when it was found, not when the work stopped.
       if (t !== "abort" || p.error_code !== "server_shutdown") touchTask(state, ms);
@@ -501,6 +511,8 @@ export async function scanMessages(
       }
       if (t === "abort") {
         breakRuns(state); // the interruption marker is an item
+        if (ms !== null && p.error_code !== "server_shutdown") state.task.workEndMs = ms;
+        state.task.runEnded = true;
         continue;
       }
       if (t === "request_end") {
@@ -516,7 +528,7 @@ export async function scanMessages(
           state.task.apiMs += Math.max(0, ms - reqBeginMs - reqWaitMs);
         }
         if (state.compactionActive) continue; // compaction requests render nothing
-        if (ms !== null) state.task.lastReqEndMs = ms;
+        if (ms !== null) state.task.workEndMs = ms;
         // Pending compaction usage commits at a later non-compaction request_end
         // (compaction mid-Task) — from then on the Task WILL show a stats row.
         if (state.task.pendingCompactionUsage) {
@@ -524,6 +536,8 @@ export async function scanMessages(
           state.task.pendingCompactionUsage = false;
         }
         const status = p.status;
+        state.task.runEnded =
+          status === "fatal" || (status === "retryable" && p.retry_in_ms === undefined);
         // A retryable end renders a reconnect-hint item. The legacy spellings
         // (failed/timeout/malformed) keep pre-convergence Traces rendering the same way.
         if (

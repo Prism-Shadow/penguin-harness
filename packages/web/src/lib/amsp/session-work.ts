@@ -5,8 +5,9 @@
  * It is the length of the union of every Task span, the conversation's own and each subagent's at
  * any depth: what ran side by side counts once, and time in which nothing ran not at all. A span
  * is a Task as the stream model opens and closes it, from its first message to its last request's
- * end, in server time from the records' own timestamps, so a reload finds the same figure. The
- * part before a history window comes from the server (`MessagesPageInfo.prior.work`).
+ * end or the stop that cut it short, in server time from the records' own timestamps, so a reload
+ * finds the same figure. The part before a history window comes from the server
+ * (`MessagesPageInfo.prior.work`).
  *
  * The local clock only moves what is still running, and is read as server time to do so.
  */
@@ -63,7 +64,7 @@ function addSubagentSpans(
     if (sub.taskOpen) {
       // Nothing closes a subagent's last Task here but its next one; its own records say
       // whether it still runs.
-      const end = sessionRunning(sub) ? nowServerMs : (sub.taskLastReqEndMs ?? sub.taskLastTsMs);
+      const end = sessionRunning(sub) ? nowServerMs : (sub.taskWorkEndMs ?? sub.taskLastTsMs);
       spans.push([sub.taskFirstTsMs, end]);
     }
     addSubagentSpans(sub, nowServerMs, spans);
