@@ -18,6 +18,8 @@ export const documentGrammar: MarkdownPipeline = {
 
 export const renderDocumentFence: MarkdownFence = (language, code, streaming) => {
   if (language === "a2ui") return <ReplyCardBlock source={code} streaming={streaming} />;
+  // The first letters of "a2ui": what follows may be a card, so no code block stands there first.
+  if (streaming && code === "" && "a2ui".startsWith(language)) return null;
   if (language === "math" && streaming) return <pre>{code}</pre>;
   return undefined;
 };

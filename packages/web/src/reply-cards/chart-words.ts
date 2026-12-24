@@ -11,6 +11,13 @@ export function axisName(label: string | undefined, unit: string | undefined, la
   return lang === "zh" ? `${label}（${unit}）` : `${label} (${unit})`;
 }
 
+/** The name of the upright axis: what lying bars stand for, else what is measured. */
+export function uprightName(spec: A2uiChart, lang: A2uiLang) {
+  if (spec.kind === "pie") return undefined;
+  if (spec.kind === "bar" && spec.horizontal === true) return spec.xLabel;
+  return axisName(spec.yLabel, spec.yUnit, lang);
+}
+
 /** "0–10 ms", or the one value when the two ends meet. */
 export function span(
   min: number,

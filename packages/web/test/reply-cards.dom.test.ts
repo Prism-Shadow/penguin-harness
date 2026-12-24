@@ -12,6 +12,7 @@ import { ReplyCardBlock } from "../src/reply-cards/reply-card";
 import { chartSummary } from "../src/reply-cards/chart-words";
 import { S } from "../src/lib/strings";
 import { LocaleProvider } from "../src/state/locale";
+import { renderDocumentFence } from "../src/lib/document-grammar";
 
 let host: HTMLElement;
 let root: Root;
@@ -245,5 +246,14 @@ describe("what can't be drawn", () => {
   it("waits as a line while the reply streams", async () => {
     await draw('{"type":"cho', {}, true);
     expect(host.textContent).toBe(words().composing);
+  });
+
+  it("shows no code block while the fence's own name is being written", () => {
+    for (const begun of ["", "a", "a2", "a2u"])
+      expect(renderDocumentFence(begun, "", true)).toBeNull();
+    // Any other fence, one with code in it, and one that stays like this are the document's.
+    expect(renderDocumentFence("ts", "", true)).toBeUndefined();
+    expect(renderDocumentFence("", "ls", true)).toBeUndefined();
+    expect(renderDocumentFence("a", "", false)).toBeUndefined();
   });
 });
