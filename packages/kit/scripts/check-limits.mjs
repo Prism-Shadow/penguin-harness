@@ -44,17 +44,17 @@ function budget(label, actual, limit) {
   process.exitCode = 1;
 }
 // The three limits are what is in use and 3 %, since the parts that the app's screens drew by hand
-// moved in here (12-25): 265,699 of JavaScript, 73,280 of styles, 347,630 of declarations, Board and
-// useDrag included.
+// moved in here (12-25): 266,980 of JavaScript, 73,305 of styles, 350,996 of declarations, Board,
+// useDrag and the approval card's parts included.
 budget(
   "Kit JS (gzip)",
   js.reduce((sum, f) => sum + size(f.contents), 0),
-  273_670,
+  274_989,
 );
-budget("Kit CSS (gzip)", size(css), 75_478);
+budget("Kit CSS (gzip)", size(css), 75_504);
 // No page loads the declarations: the type check does, and an agent that writes an app.
 budget(
   "Kit declarations",
   declarations.reduce((sum, f) => sum + readFileSync(join(declRoot, f)).length, 0),
-  358_059,
+  361_526,
 );
