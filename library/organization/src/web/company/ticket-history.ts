@@ -37,3 +37,24 @@ export function historyMoveTarget(note: string | undefined): OrgTicketStatus | n
   const status = (note ?? "").split(":")[0]!.trim();
   return isTicketStatus(status) ? status : null;
 }
+
+/**
+ * The history as the drawer lists it: newest first. A move keeps the column it went to and an
+ * assignment the owner it named, because those verbs need an object; every other entry's
+ * `note` is left unread, so the history stays a log of operations rather than a second copy of
+ * the progress, the block reason and the fields an edit touched.
+ */
+export function ticketHistoryRows(history: readonly OrgTicketHistoryEntry[]): TicketHistoryRow[] {
+  return history
+    .map((entry, i): TicketHistoryRow => {
+      const base = { key: `${i}-${entry.at}-${entry.action}`, at: entry.at, by: entry.by };
+      if (entry.action === "moved")
+        return { ...base, action: "moved", to: historyMoveTarget(entry.note) };
+      if (entry.action === "assigned") {
+        const owner = (entry.note ?? "").trim();
+        return { ...base, action: "assigned", owner: owner === "" ? null : owner };
+      }
+      return { ...base, action: entry.action };
+    })
+    .reverse();
+}
