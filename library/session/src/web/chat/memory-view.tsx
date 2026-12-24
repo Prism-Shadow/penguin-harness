@@ -23,6 +23,7 @@ import {
   EmptyContent,
   EmptyDescription,
   EmptyHeader,
+  EmptyTitle,
   InsetGroup,
   InsetGroupContent,
   InsetGroupDescription,
@@ -353,7 +354,8 @@ export function ChatMemoryView({
         ) : listPhase === "empty" ? (
           <Empty>
             <EmptyHeader>
-              <EmptyDescription>{S.chat.memoryEmptyAll}</EmptyDescription>
+              <EmptyTitle>{S.chat.memoryEmptyAll}</EmptyTitle>
+              <EmptyDescription>{S.chat.memoryEmptyHow}</EmptyDescription>
             </EmptyHeader>
             {manage && <EmptyContent>{manage}</EmptyContent>}
           </Empty>

@@ -6086,9 +6086,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
     memoryOpenList: "Open memory list",
     memoryBack: "Back to the list",
     memoryBackToTopic: "Back to the memory",
-    memoryEmptyAll: "No memory yet — say “remember …” in a chat to have the Agent save one",
+    memoryEmptyAll: "No memories yet",
+    memoryEmptyHow: "Say “remember …” in a chat and the Agent saves it",
     /** Visible label on the Memory panel's header link (not a tooltip-only glyph): says what the click does and where it lands. */
-    openAgentMemory: "Manage in agent settings",
+    openAgentMemory: "Manage in Agent settings",
     memoryShowMore: (n: number) => `Show ${n} more`,
     /** A pager's "2/5" readout, as its accessible name. */
     groupPagePosition: (page: number, total: number) => `Page ${page} of ${total}`,
