@@ -52,15 +52,7 @@ export const chromeExtensionSettingsPage: SettingsSectionCode = {
 export const browserLinksSettingsPage: SettingsSectionCode = {
   label: () => S.browserSettings.links,
   Body: BrowserLinksSection,
-  search: [
-    {
-      label: bilingual((d) => d.browserSettings.links),
-      anchor: "browser-links",
-      also: ["link", "open", "链接", "打开"],
-      // On the page only where this window shows the built-in browser and the user drives it.
-      shown: () => browserState().supported && browserState().backend === "builtin",
-    },
-  ],
+  // The search has its row from `browserSettingsPage`, whose address leads here.
 };
 
 /** Settings › This device: which browser the Agents drive (the desktop app only). */

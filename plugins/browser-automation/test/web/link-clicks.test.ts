@@ -50,6 +50,12 @@ const desktopStatus = (over: Partial<BuiltinBrowserStatus> = {}): BuiltinBrowser
 });
 
 beforeEach(() => {
+  // The desktop shell defines `<webview>`, a hyphenless name `define` refuses.
+  const get = customElements.get.bind(customElements);
+  vi.spyOn(customElements, "get").mockImplementation((name) =>
+    name === "webview" ? HTMLElement : get(name),
+  );
+  localStorage.clear();
   toasts.length = 0;
   setDockScope("conversation-a");
   dispatchBrowser({ type: "scope", scope: "conversation-a", projectId: "p" });
@@ -61,6 +67,7 @@ beforeEach(() => {
 afterEach(() => {
   setDockScope(null);
   dispatchBrowser({ type: "supported", supported: false });
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -128,8 +135,9 @@ it("puts the stored choice back and says why when the write is refused", async (
   expect(toasts[0]).toMatch(/^error: /);
 });
 
-it("offers the choice in the first frame, and only where the app can open the link", () => {
-  const drawn = () => renderToStaticMarkup(createElement(BrowserLinksSection));
+const drawn = () => renderToStaticMarkup(createElement(BrowserLinksSection));
+
+it("offers the choice only where the app can open the link", () => {
   expect(drawn()).toContain('data-settings-anchor="browser-links"');
   dispatchBrowser({
     type: "status",
@@ -143,6 +151,15 @@ it("offers the choice in the first frame, and only where the app can open the li
   });
   expect(drawn()).toBe("");
   dispatchBrowser({ type: "status", status: desktopStatus() });
-  dispatchBrowser({ type: "supported", supported: false });
+  vi.restoreAllMocks();
   expect(drawn()).toBe("");
+});
+
+it("has the choice before the server names the browser in use, unless it was Chrome last time", async () => {
+  vi.resetModules();
+  const fresh = await import("../../src/web/browser-links-section");
+  const first = () => renderToStaticMarkup(createElement(fresh.BrowserLinksSection));
+  expect(first()).toContain('data-settings-anchor="browser-links"');
+  localStorage.setItem("penguin-links-choosable", "0");
+  expect(first()).toBe("");
 });
