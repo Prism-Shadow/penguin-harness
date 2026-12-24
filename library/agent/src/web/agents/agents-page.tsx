@@ -1,11 +1,11 @@
 /**
  * Agents list page: entry point for creating, deleting and editing Agents. An Item list: each row
- * is the avatar, the name (the link to the Agent's settings) with its tags, the description, and
- * one meta line of labelled facts (id, sessions, last modified). Its actions are New chat and one
- * menu: Settings, what the Agent holds as labelled counts (each opening the settings tab or
- * Plugins sub-page that lists it: tools, plugins, Skills, hooks, workbenches, memory, vault keys,
- * schedules), Usage (?agentId= on the usage center), Export (agent-export-dialog.tsx) and Delete
- * (with confirmation; off with its reason for a built-in Agent or an employee). A click anywhere
+ * is the avatar, the name (the link to the Agent's settings) with its tags, and the description. Its
+ * id stands after the name only where two Agents have the same one. Its actions are New chat and one
+ * menu of what no button on the row offers: Settings, Usage (?agentId= on the usage center), Export
+ * (agent-export-dialog.tsx) and Delete (with confirmation; off with its reason for an organization's
+ * employee). What the person can never do with an Agent is not in its menu, and an Agent with
+ * nothing left has none. What it holds (tools, plugins, memory) is on its settings page. A click anywhere
  * on a row's body goes to the Agent's settings page (lib/card-open.ts), and every control inside
  * it acts on its own. "Create Agent" (create-agent-dialog.tsx) fills in name + description and
  * picks what the new Agent starts with.
@@ -44,6 +44,7 @@ import {
   AlertTitle,
   Badge,
   Button,
+  CreateMenu,
   Item,
   ItemActions,
   ItemContent,
@@ -52,8 +53,6 @@ import {
   ItemMedia,
   ItemSeparator,
   ItemTitle,
-  MetaLine,
-  MetaLineItem,
   Empty,
   EmptyContent,
   EmptyDescription,
@@ -63,7 +62,6 @@ import {
   PageHeader,
   PageHeaderActions,
   PageHeaderContent,
-  PageHeaderSecondary,
   PageHeaderTitle,
   SearchInput,
   Section,
@@ -81,30 +79,18 @@ import {
   InfoPopover,
 } from "@prismshadow/penguin-kit";
 import {
-  AlarmClockIcon,
-  AnvilIcon,
-  BookOpenIcon,
-  BrainIcon,
   Building2Icon,
   ChartColumnIcon,
   DownloadIcon,
-  FishingHookIcon,
-  HandIcon,
-  KeyRoundIcon,
-  LayoutGridIcon,
   PlugIcon,
   PlusIcon,
-  PuzzleIcon,
   RefreshCwIcon,
   ServerIcon,
   SettingsIcon,
   Trash2Icon,
   TriangleAlertIcon,
   UnplugIcon,
-  UploadIcon,
-  WrenchIcon,
   XIcon,
-  type LucideIcon,
 } from "lucide-react";
 import { toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
@@ -117,14 +103,11 @@ import {
   cardBodyClick,
   failedList,
   firstFailure,
-  formatDateTime,
-  formatRelativeDays,
   noticeCounts,
   useDocumentTitle,
   useUpdateBadges,
   dismissTodo,
   useAuth,
-  useLocale,
   agentDisplayName,
   useProject,
   agentKey,
@@ -137,7 +120,6 @@ import {
   holdsSystemAgentId,
   isBuiltinAgent,
   isSystemAgent,
-  useSystemApps,
   followAgentDeletion,
   toastApiError,
   failureNode,
@@ -289,13 +271,10 @@ export function AgentNameLink({
 export function AgentsPage() {
   const navigate = useNavigate();
   useDocumentTitle(S.nav.agents);
-  const { locale } = useLocale();
   const { user } = useAuth();
   const { currentProject, agents, agentsLoading, agentsFailure, reloadAgents, setCurrentAgentId } =
     useProject();
   const avatarSrc = useAgentAvatarSrc();
-  /** The system apps the viewer sees: the system Agent's card counts them. */
-  const systemAppCount = useSystemApps().length;
   /**
    * An Agent of the user's holding the id reserved for the system Agent, which the Project then
    * lacks: its owner is asked to move it, the only way the system Agent can be added.
@@ -482,35 +461,20 @@ export function AgentsPage() {
    */
   const agentsIn = (rows: ReadonlyArray<{ agent: AgentSummary }>): number =>
     new Set(rows.map((row) => row.agent.agentId)).size;
+  /** The names two Agents on the list share: their ids tell them apart. */
+  const sharedNames = useMemo(() => {
+    const ids = new Map<string, Set<string>>();
+    for (const { agent } of listedAgents) {
+      const name = agentDisplayName(agent);
+      ids.set(name, (ids.get(name) ?? new Set()).add(agent.agentId));
+    }
+    return new Set([...ids].flatMap(([name, of]) => (of.size > 1 ? [name] : [])));
+  }, [listedAgents]);
   /** The same Agents by who made them, for the grouping by author: employees go with their author. */
   const authorGroups = useMemo(
     () => groupByAuthor(listedAgents, (row) => row.agent),
     [listedAgents],
   );
-
-  /**
-   * Stat icon click: same navigation as the "Settings" button plus `?tab=` so the settings
-   * page lands directly on the matching tab — the Skill, hook package and workbench counts on
-   * the Plugins tab's sub-page that lists them.
-   */
-  const openSettingsTab = (
-    agentId: string,
-    tab:
-      | "overview"
-      | "tools"
-      | "vault"
-      | "schedules"
-      | "plugins"
-      | "skills"
-      | "hooks"
-      | "workbenches"
-      | "memory",
-    machineId: string | null = null,
-  ) => {
-    // The current Agent is one of THIS server's: a machine's Agent never becomes it.
-    if (machineId === null) setCurrentAgentId(agentId);
-    navigate(agentSettingsPath(agentId, machineId, tab));
-  };
 
   /** Where a click on a card's body goes: the page its "Settings" button opens. */
   const openSettings = (agentId: string, machineId: string | null = null) => {
@@ -608,8 +572,6 @@ export function AgentsPage() {
     // The system Agent holds no conversation and no data of its own to export: its row keeps
     // only its settings, and its words come from the dictionary.
     const system = isSystemAgent(a);
-    const pluginCount =
-      "pluginCount" in a && typeof a.pluginCount === "number" ? a.pluginCount : undefined;
     const machineId = on?.machine.machineId ?? null;
     /** Whether the server holding the Agent can be acted on right now (this one always can). */
     const reachable = on === null || on.live;
@@ -631,45 +593,6 @@ export function AgentsPage() {
      * a sentence on the page: the row's text does not change when the machine answers.
      */
     const offProps = offReason !== null ? { "aria-description": offReason } : {};
-    /**
-     * What the Agent holds, each count a way into the settings tab (or Plugins sub-page) that
-     * lists it, in the tabs' order. They live in the row's menu, labelled: the row itself keeps
-     * the few facts a person scans for.
-     */
-    const contents: ReadonlyArray<
-      readonly [
-        "tools" | "plugins" | "skills" | "hooks" | "workbenches" | "memory" | "vault" | "schedules",
-        LucideIcon,
-        string,
-      ]
-    > = system
-      ? [
-          [
-            "plugins",
-            PuzzleIcon,
-            pluginCount === undefined
-              ? S.agent.pluginCountUnknown
-              : S.plugins.pluginCount(pluginCount),
-          ],
-          ["skills", BookOpenIcon, S.skills.skillCount(a.skillCount)],
-          ["workbenches", LayoutGridIcon, S.agent.systemAppCount(systemAppCount)],
-        ]
-      : [
-          ["tools", WrenchIcon, S.agent.toolCount(a.toolCount)],
-          [
-            "plugins",
-            PuzzleIcon,
-            pluginCount === undefined
-              ? S.agent.pluginCountUnknown
-              : S.plugins.pluginCount(pluginCount),
-          ],
-          ["skills", BookOpenIcon, S.skills.skillCount(a.skillCount)],
-          ["hooks", FishingHookIcon, S.hooks.hookCount(a.hookCount)],
-          ["workbenches", AnvilIcon, S.workbenches.count(a.workbenchCount ?? 0)],
-          ["memory", BrainIcon, S.agent.memoryCount(a.memoryCount)],
-          ["vault", KeyRoundIcon, S.agent.vaultKeyCount(a.vaultKeyCount)],
-          ["schedules", AlarmClockIcon, S.agent.scheduleCount(a.scheduleCount)],
-        ];
     const follow = () => {
       if (machineId === null) setCurrentAgentId(a.agentId);
     };
@@ -682,21 +605,12 @@ export function AgentsPage() {
           </span>
         </Tip>
       ) : null;
-    const updated = `${S.agent.updatedAt} ${a.updatedAt ? formatRelativeDays(a.updatedAt, locale) : "—"}`;
 
-    /** The Agent's one menu: a chat with it, its settings and what it holds, usage, export, delete. */
+    /** The Agent's one menu. New chat is the button beside it, so it is not said again here. */
     const menu = (): RowActionItem[] => {
       if (!reachable) return [];
       const items: (RowActionItem | false)[] = [
         !system && {
-          id: "new",
-          label: S.chat.newSessionMenu,
-          icon: <PlusIcon aria-hidden />,
-          group: "open",
-          hotkey: MENU_KEY.new,
-          onSelect: () => newChat(a.agentId, machineId),
-        },
-        {
           id: "settings",
           label: S.common.settings,
           icon: <SettingsIcon aria-hidden />,
@@ -704,44 +618,33 @@ export function AgentsPage() {
           hotkey: MENU_KEY.settings,
           onSelect: () => openSettings(a.agentId, machineId),
         },
-        // What it holds, by count. No keys: they are the settings' own pages.
-        ...contents.map(([tab, Icon, label]): RowActionItem => ({
-          id: tab,
-          label,
-          icon: <Icon aria-hidden />,
-          group: "change",
-          onSelect: () => openSettingsTab(a.agentId, tab, machineId),
-        })),
-        !system && {
-          id: "usage",
-          label: S.nav.usage,
-          icon: <ChartColumnIcon aria-hidden />,
-          group: "copy",
-          hotkey: MENU_KEY.usage,
-          ...(machineId !== null ? { disabled: S.agent.usageThisServerOnly } : {}),
-          onSelect: () => navigate(`/usage?agentId=${encodeURIComponent(a.agentId)}`),
-        },
+        // The cost center knows this server's Agents only.
+        !system &&
+          machineId === null && {
+            id: "usage",
+            label: S.nav.usage,
+            icon: <ChartColumnIcon aria-hidden />,
+            group: "open",
+            hotkey: MENU_KEY.usage,
+            onSelect: () => navigate(`/usage?agentId=${encodeURIComponent(a.agentId)}`),
+          },
         !system && {
           id: "export",
           label: S.agent.exportAgent,
           icon: <DownloadIcon aria-hidden />,
-          group: "copy",
+          group: "open",
           hotkey: MENU_KEY.download,
           onSelect: () => setExporting({ agent: a, on }),
         },
-        {
+        !builtin && {
           id: "delete",
           label: S.agent.deleteAgent,
           icon: <Trash2Icon aria-hidden />,
           group: "remove",
           hotkey: MENU_KEY.remove,
           danger: true,
-          // A built-in Agent, or an employee, who must leave first.
-          ...(builtin
-            ? { disabled: S.agent.builtinUndeletable }
-            : employedTitle !== null
-              ? { disabled: employedTitle }
-              : {}),
+          // An employee must leave first.
+          ...(employedTitle !== null ? { disabled: employedTitle } : {}),
           onSelect: () =>
             setDeleting({
               agentId: a.agentId,
@@ -787,13 +690,15 @@ export function AgentsPage() {
             )}
           </Tip>
         )}
-        <Tip label={offReason} wrap>
-          <ThingMenuButton
-            label={S.agent.actionsFor(agentDisplayName(a))}
-            disabled={!reachable}
-            {...offProps}
-          />
-        </Tip>
+        {!system && (
+          <Tip label={offReason} wrap>
+            <ThingMenuButton
+              label={S.agent.actionsFor(agentDisplayName(a))}
+              disabled={!reachable}
+              {...offProps}
+            />
+          </Tip>
+        )}
       </ItemActions>
     );
 
@@ -823,9 +728,6 @@ export function AgentsPage() {
               />
               {plug}
             </ItemTitle>
-            <MetaLine className="text-xs">
-              <MetaLineItem>{S.agent.sessionCount(a.sessionCount)}</MetaLineItem>
-            </MetaLine>
           </ItemContent>
           {actions(true)}
         </AgentCard>
@@ -851,6 +753,11 @@ export function AgentsPage() {
               machineId={machineId}
               onFollow={!reachable ? null : machineId === null ? follow : () => {}}
             />
+            {sharedNames.has(agentDisplayName(a)) && (
+              <span className="font-mono text-xs font-normal text-muted-foreground">
+                {a.agentId}
+              </span>
+            )}
             {/* The machine the Agent lives on: its icon and name, muted. */}
             {on !== null && (
               <Tip label={S.agent.onMachineHint(on.machine.label)}>
@@ -859,14 +766,10 @@ export function AgentsPage() {
             )}
             {plug}
             <AgentApiMark enabled={a.apiEnabled} />
-            {system ? (
-              <Tip label={S.agent.systemTagHint}>
-                <Badge variant="secondary">{S.agent.systemTag}</Badge>
-              </Tip>
-            ) : null}
-            {/* Behind the defaults: the state in words, opening the overview where the update
-                action lives. Not on a row that cannot open it. */}
-            {a.kernelOutdated && reachable && !system && (
+            {/* Behind the defaults, on a machine: this server's Agents are named by the notice above
+                the list, which updates them all. Opens the overview, where the update action lives.
+                Not on a row that cannot open it. */}
+            {a.kernelOutdated && reachable && !system && machineId !== null && (
               <Badge
                 variant="info"
                 render={
@@ -890,23 +793,6 @@ export function AgentsPage() {
               <span className="min-w-0 truncate">{S.agent.employmentLine(e.orgName, e.title)}</span>
             </p>
           ))}
-          {/* The facts a person scans the list for, each in words. A MetaLine never wraps, so
-              the last-modified fact is a line of its own that drops below on a phone. */}
-          <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
-            <MetaLine className="text-xs">
-              <MetaLineItem className="font-mono">{a.agentId}</MetaLineItem>
-              {!system && <MetaLineItem>{S.agent.sessionCount(a.sessionCount)}</MetaLineItem>}
-            </MetaLine>
-            {!system && (
-              <MetaLine className="text-xs">
-                <MetaLineItem>
-                  <Tip label={a.updatedAt ? formatDateTime(a.updatedAt) : "—"}>
-                    <span>{updated}</span>
-                  </Tip>
-                </MetaLineItem>
-              </MetaLine>
-            )}
-          </div>
         </ItemContent>
         {actions(false)}
       </AgentCard>
@@ -965,9 +851,8 @@ export function AgentsPage() {
     <PageFrame>
       {/* The title row and the notices under it share one header block, so the gap below it (to
           the list) is the same whether or not a notice is showing. Every control is the toolbar
-          size. The search, the grouping and the three ways to add an Agent share the title's row;
-          where they don't fit the search has a line of its own, and of the others the manual and
-          import paths go into the more menu first. */}
+          size. The search, the grouping and the one button for a new Agent, whose menu holds the ways
+          to make one, share the title's row; where they don't fit the search has a line of its own. */}
       <div className="flex flex-col gap-3">
         <PageHeader>
           {/* The title keeps its own width, so the actions fit beside it in both languages. */}
@@ -1000,22 +885,34 @@ export function AgentsPage() {
                 ))}
               </SelectContent>
             </Select>
-            <PageHeaderSecondary>
-              <Button size="sm" variant="outline" onClick={openCreate}>
-                <HandIcon aria-hidden />
-                {S.aiCreate.manual}
-              </Button>
-              <Button size="sm" variant="outline" onClick={() => setImportOpen(true)}>
-                <UploadIcon aria-hidden />
-                {S.agent.importAgent}
-              </Button>
-            </PageHeaderSecondary>
-            <AiCreateButtons size="sm" onAi={() => setAiOpen(true)} />
+            <CreateMenu
+              label={S.agent.newAgent}
+              ways={[
+                {
+                  key: "ai",
+                  title: S.agent.ways.ai,
+                  hint: S.agent.ways.aiHint,
+                  hotkey: MENU_KEY.withAi,
+                  onSelect: () => setAiOpen(true),
+                },
+                {
+                  key: "manual",
+                  title: S.agent.ways.manual,
+                  hint: S.agent.ways.manualHint,
+                  hotkey: MENU_KEY.new,
+                  onSelect: openCreate,
+                },
+                {
+                  key: "import",
+                  title: S.agent.ways.import,
+                  hint: S.agent.ways.importHint,
+                  hotkey: MENU_KEY.upload,
+                  onSelect: () => setImportOpen(true),
+                },
+              ]}
+            />
           </PageHeaderActions>
         </PageHeader>
-        {/* An Agent's kernel is never NEW — the Agent exists and its config is behind the
-            defaults generation — so the line states the upgradable count alone. The per-card
-            capsule below and the per-Agent update in settings are untouched. */}
         {heldSystemId !== null && (
           <Alert variant="warning">
             <TriangleAlertIcon aria-hidden />
@@ -1024,13 +921,13 @@ export function AgentsPage() {
             </AlertTitle>
           </Alert>
         )}
-        {/* An Agent's kernel is never NEW — the Agent exists and its config is behind the
-            defaults generation — so the line states the upgradable count alone. */}
+        {/* The one place that says it for this server's Agents, with the button that updates
+            them all; the rows don't repeat it. */}
         {kernelNoticeShown && kernelNotice && (
           <Alert ref={kernelNoticeRef} variant="info">
             <RefreshCwIcon aria-hidden />
             <AlertTitle className="font-normal">
-              {S.todo.changesUpgradable(noticeCounts(kernelNotice).updated)}
+              {S.todo.agentsOutdated(noticeCounts(kernelNotice).updated)}
             </AlertTitle>
             <AlertAction className="flex items-center gap-1">
               <Button
@@ -1066,7 +963,7 @@ export function AgentsPage() {
       )}
 
       {agentsLoading ? (
-        /* The list's own shape while it is read: rows of an avatar and three lines. */
+        /* The list's own shape while it is read: rows of an avatar and two lines. */
         <Loading className="gap-0 overflow-hidden rounded-xl border">
           {Array.from({ length: 4 }, (_, i) => (
             <div key={i} className="flex items-center gap-4 border-b p-4 last:border-b-0">
@@ -1074,7 +971,6 @@ export function AgentsPage() {
               <div className="flex min-w-0 flex-1 flex-col gap-2">
                 <Skeleton className="h-4 w-40" />
                 <Skeleton className="h-3 w-2/3" />
-                <Skeleton className="h-3 w-48" />
               </div>
               <Skeleton className="h-8 w-24" />
             </div>

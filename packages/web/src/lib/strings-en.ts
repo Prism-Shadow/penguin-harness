@@ -2175,7 +2175,10 @@ export const en: Strings = {
     // —— The page notice's own line and its bulk action (the UI package's TodoNotice) ——
 
     /** The notice line on the trails whose objects are updated in place (Agents, Plugins). */
-    changesUpgradable: (updated: number): string => `Changes detected: ${updated} to update`,
+    agentsOutdated: (n: number): string =>
+      n === 1
+        ? "The kernel of 1 Agent needs an update"
+        : `The kernels of ${n} Agents need an update`,
     /** Updates every object the notice counts, behind the page's own confirmation. */
     updateNow: "Update now",
     /** Heading of the confirmation's list of exactly what the batch would write to. */
@@ -2742,9 +2745,6 @@ export const en: Strings = {
     firstAgentDesc: "Describe the Agent you want and let AI create it — or set one up manually.",
     sessionCount: (n: number): string => `${n} chat${n === 1 ? "" : "s"}`,
     toolCount: (n: number): string => `${n} tool${n === 1 ? "" : "s"}`,
-    vaultKeyCount: (n: number): string => `${n} vault key${n === 1 ? "" : "s"}`,
-    scheduleCount: (n: number): string => `${n} scheduled task${n === 1 ? "" : "s"}`,
-    memoryCount: (n: number): string => (n === 1 ? "1 memory" : `${n} memories`),
     updatedAt: "Last modified",
     activity: (days: number): string => `${days}-day session activity`,
     settings: "Agent settings",
@@ -2947,25 +2947,27 @@ export const en: Strings = {
     defaultValue: "(default)",
     onMachineHint: (machine: string) =>
       `This Agent lives on ${machine}: its settings, chats and deletion all happen on that machine, apart from this server's Agents of the same ID.`,
-    usageThisServerOnly: "The usage center counts this server's Agents only",
     readingMachineAgents: (machine: string): string => `Reading the Agents on ${machine}…`,
     deleteConfirmOnMachine: (name: string, machine: string): string =>
       `Delete Agent "${name}" on ${machine}? Its directory there (including all Traces) will be removed recursively and cannot be recovered.`,
     deleteAgent: "Delete Agent",
     /** A list row's menu of its other actions (settings, usage, export, delete). */
     actionsFor: (name: string) => `More actions for ${name}`,
-    builtinUndeletable: "Built-in Agents cannot be deleted",
+    newAgent: "New Agent",
+    ways: {
+      ai: "Have AI create it",
+      aiHint: "Say what it is for, and AI writes it",
+      manual: "Fill it in yourself",
+      manualHint: "Name, description and plugins",
+      import: "Import a file",
+      importHint: "An Agent exported elsewhere",
+    },
     systemName: "System",
     systemDescription: "Owns the Models, Plugins, Machines and Cost Center apps.",
-    systemTag: "System",
-    systemTagHint:
-      "The system Agent owns the system apps. It does not chat or take plugins, and cannot be deleted or exported.",
     systemAppsDesc:
       "The system apps this Agent owns. They come with the platform and open from the App Center.",
     systemAppsEmpty: "No system apps yet.",
     systemInventoryHint: "Installed components on the system Agent are read-only.",
-    pluginCountUnknown: "Plugin count unavailable from this server",
-    systemAppCount: (n: number) => `${n} ${n === 1 ? "system app" : "system apps"}`,
     systemIdHeld: (name: string): string =>
       `Agent "${name}" holds the ID reserved for the system Agent. Export it, import it under another ID, then delete it; the system Agent is added the next time the Agents load.`,
     employeesSection: "Company employees",
@@ -7597,7 +7599,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
         "What people call this employee here, in any language — it works after @ like the id. Empty: the Agent's own name.",
       renewDesk: "New desk session",
       leave: "Leave the organization",
-      ceoCannotLeave: "The CEO cannot leave",
       setThinkingLevel: "Set thinking level",
       agentMissing: "Agent deleted",
       ceoMissing: (ceoId: string): string =>
@@ -8025,7 +8026,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       allHandsInfo: "Everyone in the organization is in it; it can’t be left or archived.",
       channelInfo:
         "Invitation-only: an employee joins when a member invites it. People can join and read any channel.",
-      allHandsNoArchive: "The all-hands channel cannot be archived",
       createTitle: "New channel",
       creating: "Creating…",
       created: "Channel created",
