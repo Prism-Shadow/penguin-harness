@@ -143,6 +143,7 @@
 @source inline("after:border-foreground/10");
 @source inline("after:content-['']");
 @source inline("after:h-[calc(var(--gap)+1px)]");
+@source inline("after:hidden");
 @source inline("after:inset-0");
 @source inline("after:inset-[calc(50%-12px)]");
 @source inline("after:inset-y-0");
@@ -171,11 +172,13 @@
 @source inline("aria-[orientation=vertical]:flex-col");
 @source inline("aria-disabled:opacity-50");
 @source inline("aria-disabled:pointer-events-none");
+@source inline("aria-expanded:bg-transparent");
 @source inline("aria-expanded:opacity-100");
 @source inline("aria-invalid:border-destructive");
 @source inline("aria-pressed:[&_svg]:fill-current");
 @source inline("aria-selected:text-muted-foreground");
 @source inline("aspect-(--ratio)");
+@source inline("aspect-auto");
 @source inline("aspect-square");
 @source inline("aspect-video");
 @source inline("auto-cols-[minmax(0,max-content)]");
@@ -192,6 +195,7 @@
 @source inline("bg-current");
 @source inline("bg-foreground");
 @source inline("bg-muted");
+@source inline("bg-muted-foreground");
 @source inline("bg-popover");
 @source inline("bg-sidebar");
 @source inline("bg-sidebar-border");
@@ -356,6 +360,7 @@
 @source inline("data-wrap:wrap-anywhere");
 @source inline("disabled:cursor-default");
 @source inline("disabled:cursor-not-allowed");
+@source inline("disabled:opacity-0");
 @source inline("disabled:opacity-100");
 @source inline("disabled:opacity-50");
 @source inline("disabled:pointer-events-none");
@@ -409,6 +414,7 @@
 @source inline("font-normal");
 @source inline("font-sans");
 @source inline("font-semibold");
+@source inline("gap-0");
 @source inline("gap-0.5");
 @source inline("gap-1");
 @source inline("gap-1.5");
@@ -418,6 +424,7 @@
 @source inline("gap-[--spacing(var(--gap))]");
 @source inline("gap-[inherit]");
 @source inline("grid");
+@source inline("grid-cols-3");
 @source inline("grid-cols-[auto_auto_auto_1fr]");
 @source inline("grid-cols-[auto_auto_auto_minmax(0,1fr)]");
 @source inline("grid-cols-[auto_auto_minmax(14rem,1fr)_auto_auto_minmax(14rem,1fr)]");
@@ -493,6 +500,7 @@
 @source inline("group-data-vertical/toggle-group:data-[spacing=0]:data-[variant=outline]:first:border-t");
 @source inline("group-has-[:focus-visible]/menu-item:opacity-100");
 @source inline("group-hover/menu-item:opacity-100");
+@source inline("group-hover/point:bg-foreground");
 @source inline("grow");
 @source inline("grow-0");
 @source inline("h-(--cell-size)");
@@ -505,6 +513,7 @@
 @source inline("h-2");
 @source inline("h-2.5");
 @source inline("h-40");
+@source inline("h-6");
 @source inline("h-80");
 @source inline("h-9");
 @source inline("h-auto");
@@ -523,6 +532,7 @@
 @source inline("has-disabled:pointer-events-none");
 @source inline("hidden");
 @source inline("hover:bg-muted");
+@source inline("hover:bg-transparent");
 @source inline("hover:group-data-[collapsible=offcanvas]:bg-sidebar");
 @source inline("hover:text-foreground");
 @source inline("in-[a]:cursor-pointer");
@@ -657,6 +667,7 @@
 @source inline("origin-left");
 @source inline("outline-hidden");
 @source inline("outline-none");
+@source inline("outline-ring");
 @source inline("overflow-auto");
 @source inline("overflow-hidden");
 @source inline("overflow-visible");
@@ -677,13 +688,21 @@
 @source inline("pb-1.5");
 @source inline("pb-3");
 @source inline("peer-data-active/menu-button:text-sidebar-accent-foreground");
+@source inline("peer-data-checked:bg-primary");
+@source inline("peer-data-checked:font-medium");
+@source inline("peer-data-checked:size-3");
+@source inline("peer-data-checked:text-foreground");
 @source inline("peer-disabled:cursor-not-allowed");
+@source inline("peer-disabled:opacity-50");
+@source inline("peer-focus-visible:outline-2");
+@source inline("peer-focus-visible:outline-offset-4");
 @source inline("pl-4");
 @source inline("place-content-center");
 @source inline("place-items-center");
 @source inline("placeholder-shown:text-ellipsis");
 @source inline("placeholder:text-muted-foreground");
 @source inline("pointed:text-foreground");
+@source inline("pointer-coarse:h-8");
 @source inline("pointer-coarse:opacity-100");
 @source inline("pointer-events-auto");
 @source inline("pointer-events-none");
@@ -714,6 +733,7 @@
 @source inline("rounded-[inherit]");
 @source inline("rounded-full");
 @source inline("rounded-l-(--cell-radius)");
+@source inline("rounded-lg");
 @source inline("rounded-md");
 @source inline("rounded-none");
 @source inline("rounded-r-(--cell-radius)");
@@ -751,9 +771,11 @@
 @source inline("sidebar-icon:overflow-hidden");
 @source inline("size-(--cell-size)");
 @source inline("size-0");
+@source inline("size-1.5");
 @source inline("size-2.5");
 @source inline("size-4");
 @source inline("size-40");
+@source inline("size-5");
 @source inline("size-7");
 @source inline("size-8");
 @source inline("size-auto");
@@ -839,6 +861,7 @@
 @source inline("w-60");
 @source inline("w-64");
 @source inline("w-72");
+@source inline("w-8");
 @source inline("w-80");
 @source inline("w-[calc(100%+--spacing(3))]");
 @source inline("w-auto");

@@ -266,6 +266,8 @@ Reference: [references/forms.md](references/forms.md)
 - **Combobox** ([combobox](references/forms.md#combobox)): A field that filters a long list as the person types, such as models or machines.
 - **Checkbox** ([checkbox](references/forms.md#checkbox)): Turns one option on or off, or picks several from a list.
 - **Radio Group** ([radio-group](references/forms.md#radio-group)): Pick exactly one of a few options that should all stay in view.
+- **Picture Choice** ([picture-choice](references/forms.md#picture-choice)): A choice made by its picture, such as a theme, a typeface or a background.
+- **Alignment Picker** ([alignment-picker](references/forms.md#alignment-picker)): Nine points to choose where a picture stands in its box.
 - **Switch** ([switch](references/forms.md#switch)): Turns a setting on or off, and the change takes effect at once.
 - **Slider** ([slider](references/forms.md#slider)): Set a number in a range by dragging, such as volume or temperature.
 - **Input OTP** ([input-otp](references/forms.md#input-otp)): One box per character for a code, with paste.

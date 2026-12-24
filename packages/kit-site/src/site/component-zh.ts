@@ -96,6 +96,8 @@ export const componentZh: Record<string, string> = {
   "prompt-input": "提示词输入框",
   "qr-code": "二维码",
   questionnaire: "问卷",
+  "picture-choice": "图片选择",
+  "alignment-picker": "对齐位置选择器",
   "radio-group": "单选组",
   rating: "评分",
   reasoning: "推理过程",

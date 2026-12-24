@@ -21,6 +21,8 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
       "combobox",
       "checkbox",
       "radio-group",
+      "picture-choice",
+      "alignment-picker",
       "switch",
       "slider",
       "input-otp",

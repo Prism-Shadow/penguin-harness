@@ -1656,7 +1656,7 @@
 
   /* A link or a search result led here: the focus ring's colour for a moment, inset, where the
      card's clip can't cut it. */
-  :is(.pk-item, .pk-inset-group-content)[data-highlight] {
+  :is(.pk-item, .pk-inset-group-content, .pk-inset-group-content > *)[data-highlight] {
     @apply ring-2 ring-ring ring-inset;
   }
 
@@ -2234,6 +2234,20 @@
 
   .pk-radio-group-indicator-icon {
     @apply bg-primary-foreground absolute top-1/2 left-1/2 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full;
+  }
+
+  /* MARK: Picture Choice */
+  /* The picture says which one is chosen by its ring; under the pointer it keeps it. */
+  .pk-picture-choice-media {
+    @apply relative block overflow-hidden bg-background ring-1 ring-foreground/15 outline-ring transition-shadow duration-(--duration-state) ease-(--ease-out) group-hover/picture:ring-foreground/30 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-6 peer-disabled:opacity-50;
+
+    .peer[data-checked] ~ & {
+      @apply ring-2 ring-primary ring-offset-2 ring-offset-card;
+    }
+  }
+
+  .pk-picture-choice-empty {
+    @apply flex items-center justify-center border border-dashed border-foreground/25 outline-ring group-hover/picture:border-foreground/40 group-aria-expanded/picture:border-foreground/40 group-focus-visible/picture:outline-2 group-focus-visible/picture:outline-offset-2;
   }
 
   /* MARK: Resizable */
