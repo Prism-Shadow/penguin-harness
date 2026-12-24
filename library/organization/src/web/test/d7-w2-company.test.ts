@@ -8,7 +8,7 @@
  *   as its text.
  * - W2-03 (DM): a ticket is the kit's interactive Item on the card fill with a pointer; the drag
  *   props, the dimmed lifted source and the unselectable face stay (d3 W5).
- * - K1-01 wells: the org chart canvas and the ticket columns' drop-target highlight are the
+ * - K1-01 wells: the ticket columns' drop-target highlight is the
  *   recessed surface, so cards keep their step in dark; the drop column keeps the kit's accent
  *   wash (text-accent-foreground opts out of the Web App's brand-accent rule).
  */
@@ -20,7 +20,6 @@ const read = (name: string) =>
   readFileSync(fileURLToPath(new URL(`../company/${name}`, import.meta.url)), "utf8");
 const composer = read("channel-composer.tsx");
 const tickets = read("tickets-page.tsx");
-const chart = read("org-chart-page.tsx");
 
 describe("channel composer", () => {
   it("adds no top padding over the kit's border inset", () => {
@@ -52,12 +51,5 @@ describe("ticket card", () => {
     expect(tickets).toContain('"bg-accent text-accent-foreground ring-2 ring-ring"');
     expect(tickets).not.toContain('"bg-muted/50"');
     expect(tickets.match(/"bg-surface"/g)).toHaveLength(2);
-  });
-});
-
-describe("org chart canvas", () => {
-  it("is the recessed well", () => {
-    expect(chart).toContain("rounded-xl bg-surface outline-none");
-    expect(chart).not.toContain("bg-muted/40");
   });
 });

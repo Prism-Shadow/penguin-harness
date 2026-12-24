@@ -439,6 +439,7 @@ interface HireDraft {
   /** What the organization calls the employee; for a new Agent its name stands in when empty. */
   employeeName: string;
   title: string;
+  reportsTo: string;
   duties: string;
   workspace: string;
   budget: string;
@@ -448,8 +449,10 @@ interface HireDialogProps extends DialogPresenceProps {
   open: boolean;
   projectId: string;
   orgId: string;
-  /** The employee the new hire reports to. */
+  /** The employee the new hire reports to; with `chooseManager`, the one the form opens on. */
   manager: OrgEmployeeItem;
+  /** Opened for the whole company rather than from one person: the form asks whom to report to. */
+  chooseManager?: boolean;
   employees: readonly OrgEmployeeItem[];
   onClose: () => void;
   onHired: () => void;
@@ -489,6 +492,7 @@ function HireForm({
   projectId,
   orgId,
   manager,
+  chooseManager = false,
   employees,
   onClose,
   onHired,
@@ -515,6 +519,7 @@ function HireForm({
     plugins: DEFAULT_EMPLOYEE_PLUGINS,
     employeeName: "",
     title: "",
+    reportsTo: manager.agentId,
     duties: "",
     workspace: "",
     budget: "",
@@ -598,7 +603,7 @@ function HireForm({
       const body: OrgHireRequest = {
         ...(employeeName.trim() ? { name: employeeName.trim() } : {}),
         title: title.trim(),
-        reportsTo: manager.agentId,
+        reportsTo: form.draft.reportsTo,
         ...(source === "existing"
           ? { agentId }
           : {
@@ -637,9 +642,11 @@ function HireForm({
       <FormDialog
         open={open}
         onOpenChangeComplete={onOpenChangeComplete}
-        title={S.company.chart.hireTitle(manager.name)}
+        title={
+          chooseManager ? S.company.chart.hireEmployee : S.company.chart.hireTitle(manager.name)
+        }
         onRequestClose={requestClose}
-        action={S.company.chart.hire}
+        action={chooseManager ? S.company.chart.hireAction : S.company.chart.hire}
         actionDisabled={busy}
         onAction={() => void hire()}
         busy={busy}
@@ -780,6 +787,17 @@ function HireForm({
                 {...(shown.title !== undefined ? { error: shown.title } : {})}
                 onChange={(next) => form.patch({ title: next })}
               />
+              {chooseManager && (
+                <SelectField
+                  label={S.company.chart.manager}
+                  value={form.draft.reportsTo}
+                  items={employees.map((e) => ({
+                    value: e.agentId,
+                    label: `${e.name} · ${e.title}`,
+                  }))}
+                  onChange={(next) => form.patch({ reportsTo: next })}
+                />
+              )}
               <TextField
                 label={S.company.chart.duties}
                 optional

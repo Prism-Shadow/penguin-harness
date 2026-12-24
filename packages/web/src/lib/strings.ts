@@ -7951,6 +7951,12 @@ export const zh = {
       empty: "组织图为空",
       nodeMenu: "员工操作",
       hire: "招募下属",
+      /** The page's own button: a hire for the company, whoever it reports to. */
+      hireEmployee: "招募员工",
+      hireAction: "招募",
+      /** A person's details: the tickets in progress. */
+      workingOn: "正在处理",
+      workingOnTicket: (title: string): string => `正在处理：${title}`,
       setBudget: "设预算",
       changeReportsTo: "调整汇报线",
       nameAndAvatar: "名字与头像",
@@ -7968,8 +7974,6 @@ export const zh = {
       agentMissing: "Agent 已删除",
       ceoMissing: (ceoId: string): string =>
         `CEO 的 Agent 已删除，组织无法运行：重新创建 id 为 ${ceoId} 的 Agent 即可恢复。`,
-      invalidEntry: "该条目无效",
-      workspaceTail: "工作区",
       /** Hire dialog. */
       hireTitle: (manager: string): string => `为 ${manager} 招募下属`,
       hireSource: "来源",
@@ -8019,13 +8023,6 @@ export const zh = {
       left: (name: string): string => `${name} 已离任`,
       saved: "组织图已更新",
       /** The page: the canvas and its zoom control, the legend, counts, a failed refresh, the detached row. */
-      canvas: "组织图画布",
-      zoom: "缩放",
-      zoomIn: "放大",
-      zoomOut: "缩小",
-      zoomFit: "适应窗口",
-      legend: "运行态图例",
-      employeeCount: (n: number): string => `${n} 位员工`,
       spend: "本周期支出",
       detached: "上级不在组织图中",
       detachedNotice: (n: number): string =>

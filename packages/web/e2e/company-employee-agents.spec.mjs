@@ -164,8 +164,13 @@ test("an employee's Agent cannot be deleted, and a deleted one never opens anoth
   await ghostRow.click({ force: true });
   await expect(page).toHaveURL(new RegExp(`/org/${projectId}/${ORG}/chart$`));
 
-  // The card's menu has no desk to open, and 离任 is how the entry goes.
-  await page.getByRole("button", { name: `${GHOST} · 员工操作` }).click();
+  // The person has no desk to open, and 离任 is how the entry goes.
+  const ghost = page.locator("[data-org-person]", { hasText: GHOST });
+  await ghost.click();
+  await expect(page.getByRole("dialog").getByRole("button", { name: "打开工位会话" })).toHaveCount(
+    0,
+  );
+  await page.getByRole("dialog").getByRole("button", { name: "员工操作" }).click();
   const menu = page.getByRole("menu");
   await expect(menu.getByRole("menuitem", { name: "离任" })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "打开工位会话" })).toHaveCount(0);
@@ -181,7 +186,8 @@ test("an employee's Agent cannot be deleted, and a deleted one never opens anoth
 
   // 离任 removes the entry; nothing else did.
   await page.goto(`/org/${projectId}/${ORG}/chart`);
-  await page.getByRole("button", { name: `${GHOST} · 员工操作` }).click();
+  await ghost.click();
+  await page.getByRole("dialog").getByRole("button", { name: "员工操作" }).click();
   await page.getByRole("menu").getByRole("menuitem", { name: "离任" }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: "离任" }).click();
   await expect(page.getByText("Agent 已删除")).toHaveCount(0);

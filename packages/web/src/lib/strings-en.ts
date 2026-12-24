@@ -7586,6 +7586,12 @@ Example: Optimize the current app's interface so complete beginners with no tech
       empty: "The chart is empty",
       nodeMenu: "Employee actions",
       hire: "Hire a subordinate",
+      /** The page's own button: a hire for the company, whoever it reports to. */
+      hireEmployee: "Hire an employee",
+      hireAction: "Hire",
+      /** A person's details: the tickets in progress. */
+      workingOn: "Working on",
+      workingOnTicket: (title: string): string => `Working on ${title}`,
       setBudget: "Set budget",
       changeReportsTo: "Change reporting line",
       nameAndAvatar: "Name and avatar",
@@ -7602,8 +7608,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       agentMissing: "Agent deleted",
       ceoMissing: (ceoId: string): string =>
         `The CEO's Agent was deleted, so the organization cannot run: create an Agent with the id ${ceoId} again to restore it.`,
-      invalidEntry: "This entry is invalid",
-      workspaceTail: "Workspace",
       /** Hire dialog. */
       hireTitle: (manager: string): string => `Hire a subordinate for ${manager}`,
       hireSource: "Source",
@@ -7658,13 +7662,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       left: (name: string): string => `${name} has left`,
       saved: "Chart updated",
       /** The page: the canvas and its zoom control, the legend, counts, a failed refresh, the detached row. */
-      canvas: "Org chart canvas",
-      zoom: "Zoom",
-      zoomIn: "Zoom in",
-      zoomOut: "Zoom out",
-      zoomFit: "Fit to window",
-      legend: "State legend",
-      employeeCount: (n: number): string => `${n} employee${n === 1 ? "" : "s"}`,
       spend: "This period's spend",
       detached: "Manager not in the chart",
       detachedNotice: (n: number): string =>
