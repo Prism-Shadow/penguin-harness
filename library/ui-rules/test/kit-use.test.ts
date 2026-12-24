@@ -41,6 +41,7 @@ describe("what is made by hand", () => {
     ["a state of the element itself", '<Card className="[&:hover]:underline" />'],
     ["an alert that only speaks", '<p role="alert" className="text-sm">Lost</p>'],
     ["a height or a gap by the text", '<span className="h-[1lh] px-[0.3em]" />'],
+    ["the middle of a line", '<span className="mt-[calc((1lh-100%)/2)]" />'],
     ["a part's place and width", '<Button className="mt-2 w-full self-end" />'],
     ["the room a card fills", '<Card className="h-112" />'],
     ["a rounded box without a ground", '<div className="rounded-lg p-2" />'],
