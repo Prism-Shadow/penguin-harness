@@ -13,6 +13,8 @@
  * - A number box holding no finite number is named, and holds Save (the browser's own number
  *   box never hands one over, so the rule is checked on the draft directly).
  * - Save sends only the typed fields that changed, and the card is clean afterwards.
+ * - Where a group holds others, each in a card of its own, Save and Reset stand in the card that was
+ *   edited and are for that card alone; what is typed in another stays typed.
  * - A field the server refuses is named under that field, and the card keeps its draft.
  * - When the page reads the entries again, a clean card follows them and a dirty one keeps the
  *   typing.
@@ -81,8 +83,14 @@ const puts = (fetch: FakeFetch) =>
 /** The page around one card: its entries and busy flag, and a way to hand it a reload. */
 const page: { reload: (entries: PluginConfigEntry[]) => void } = { reload: () => {} };
 
-function Page({ onSwitchedOn = () => {} }: { onSwitchedOn?: (e: PluginConfigEntry) => void }) {
-  const [entries, setEntries] = useState<PluginConfigEntry[]>([ENTRY]);
+function Page({
+  onSwitchedOn = () => {},
+  entries: first = [ENTRY],
+}: {
+  onSwitchedOn?: (e: PluginConfigEntry) => void;
+  entries?: PluginConfigEntry[];
+}) {
+  const [entries, setEntries] = useState<PluginConfigEntry[]>(first);
   const [busy, setBusy] = useState<string | null>(null);
   page.reload = setEntries;
   return h(PluginCard, {
@@ -215,6 +223,53 @@ describe("a plugin settings card", () => {
     expect(button("Save").disabled).toBe(false);
   });
 
+  it("offers Save and Reset in the card that was edited, for that card alone", async () => {
+    const group = (name: string, title: string, parent?: string): PluginConfigEntry => ({
+      name,
+      ...(parent !== undefined ? { parent } : {}),
+      configuration: { properties: { [name]: { type: "string", title } } },
+      values: { [name]: "first" },
+    });
+    let stored = [
+      group("registry", "Registry"),
+      group("index", "Index", "registry"),
+      group("mirrors", "Mirrors", "registry"),
+    ];
+    const fetch = stubFetch((request) => {
+      if (request.method !== "PUT") return apiError(404, "not_found");
+      const { name, values } = request.body as { name: string; values: Record<string, unknown> };
+      stored = stored.map((e) => (e.name === name ? { ...e, values } : e));
+      return json({ plugins: stored });
+    });
+    await mount(h(Page, { entries: stored }));
+    const cardOf = (name: string) => field(name).closest('[data-slot="inset-group-content"]')!;
+    const offered = (label: string) =>
+      ["Registry", "Index", "Mirrors"].filter((name) =>
+        [...cardOf(name).querySelectorAll("button")].some(
+          (b) => b.textContent?.trim() === label && !b.disabled,
+        ),
+      );
+    const press = (label: string, name: string) =>
+      click([...cardOf(name).querySelectorAll("button")].find((b) => b.textContent === label)!);
+    expect(offered("Save")).toEqual([]);
+    await type(field("Mirrors"), "second");
+    expect(offered("Save")).toEqual(["Mirrors"]);
+    await type(field("Registry"), "other");
+    expect(offered("Save")).toEqual(["Registry", "Mirrors"]);
+
+    await press("Save", "Mirrors");
+    expect(puts(fetch)).toEqual([{ name: "mirrors", values: { mirrors: "second" } }]);
+    expect(offered("Save")).toEqual(["Registry"]);
+    expect((field("Registry") as HTMLInputElement).value).toBe("other");
+    expect(hasUnsaved()).toBe(true);
+
+    await press("Reset", "Registry");
+    expect((field("Registry") as HTMLInputElement).value).toBe("first");
+    expect((field("Mirrors") as HTMLInputElement).value).toBe("second");
+    expect(offered("Reset")).toEqual([]);
+    expect(hasUnsaved()).toBe(false);
+  });
+
   it("draws untitled child entries flat inside the card and adds rows to an empty list", async () => {
     const members: PluginConfigEntry[] = [
       {
@@ -302,10 +357,15 @@ describe("a plugin settings card", () => {
       (b) => b.textContent?.trim() === "Add",
     );
     expect(addButtons).toHaveLength(2);
-    // Adding to the empty mirrors list picks the first available option and enables Save.
+    // Adding to the empty mirrors list picks the first available option and enables its Save.
     await click(addButtons[1]!);
-    expect(button("Save").disabled).toBe(false);
-    await click(button("Save"));
+    const save = [
+      ...root.container.querySelectorAll<HTMLButtonElement>(
+        '[data-plugin-config="plugin-mirrors"] button',
+      ),
+    ].find((b) => b.textContent?.trim() === "Save")!;
+    expect(save.disabled).toBe(false);
+    await click(save);
     expect(puts(fetch)).toEqual([
       { name: "plugin-mirrors", values: { mirrors: ["npm-registry"] } },
     ]);

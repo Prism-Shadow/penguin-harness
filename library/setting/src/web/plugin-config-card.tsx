@@ -12,9 +12,10 @@
  *   the next Save), numbers, choices, lists and tables, a table's boolean cells included (its
  *   added rows exist only in the draft). Save is live while the card differs from what is
  *   stored; pressing it checks that every number parses (the kit's Forms pattern: a box that
- *   does not says so under it, and nothing is sent until it does); it sends each
- *   changed entry in its own PUT, only the fields that changed. Reset puts the stored values
- *   back. A rejected field renders under that field; a save that fails keeps the draft.
+ *   does not says so under it, and nothing is sent until it does); it sends only the fields
+ *   that changed. Reset puts the stored values back. A rejected field renders under that field; a
+ *   save that fails keeps the draft. Where the group holds others, each has a Save and a Reset of
+ *   its own at the foot of its card, there while something typed in that card is unsaved.
  * - **A reload keeps the typing.** When the page re-reads the entries (a group action, a
  *   finished install), a clean card follows the new values and a dirty one keeps its draft
  *   against the new baseline (`useFormDraft`).
@@ -24,7 +25,7 @@
  * the dialog does not close.
  *
  * It is laid out as the Settings route's sections (plugin-group-page.tsx): the group's cards of
- * rows, a nested group as a card of its own, Reset and Save as a card's footer.
+ * rows, a nested group as a card of its own, Reset and Save as the footer of what they save.
  */
 import { useState } from "react";
 import type {
@@ -69,6 +70,9 @@ export interface CardDraft {
 }
 
 const keyOf = (entry: string, field: string) => `${entry}\0${field}`;
+
+/** Whether a `keyOf` key is one of the entry's. */
+const isOf = (entry: string, key: string) => key.startsWith(`${entry}\0`);
 
 const typedFields = (entry: PluginConfigEntry): Array<[string, PluginConfigField]> =>
   Object.entries(entry.configuration.properties).filter(([, field]) => field.type !== "boolean");
@@ -143,7 +147,7 @@ function updateOf(entry: PluginConfigEntry, draft: CardDraft): Record<string, un
 function withSaved(draft: CardDraft, saved: readonly PluginConfigEntry[]): CardDraft {
   return {
     drafts: { ...draft.drafts, ...cardDraftOf(saved).drafts },
-    clearing: draft.clearing.filter((k) => !saved.some((e) => k.startsWith(`${e.name}\0`))),
+    clearing: draft.clearing.filter((k) => !saved.some((e) => isOf(e.name, k))),
   };
 }
 
@@ -187,18 +191,23 @@ export function PluginCard({
     scope: SETTINGS_SCOPE,
     normalize: (draft) => sentForm(members, draft),
   });
-  // The card's Save holds the dialog's close until it answers; a switch's write does not.
-  useSaving(busy === card.name, SETTINGS_SCOPE);
+  // A Save holds the dialog's close until it answers; a switch's write does not.
+  useSaving(
+    members.some((m) => busy === m.name),
+    SETTINGS_SCOPE,
+  );
   /** Fields the server refused at the last save, by `<plugin>\0<field>` (a table's cells by `.row.column`). */
   const [refused, setRefused] = useState<Record<string, string>>({});
   /** Switches mid-write, at the position they were flipped to. */
   const [flipping, setFlipping] = useState<Record<string, boolean>>({});
 
   const unparsed = unparsedNumbers(members, form.draft);
-  // Checked on Save; after the first press, as the boxes change. Reset clears it.
-  const [submitted, setSubmitted] = useState(false);
+  // Checked on Save, by entry; after the first press, as the boxes change. Reset clears it.
+  const [submitted, setSubmitted] = useState<readonly string[]>([]);
   const errors: Record<string, string> = { ...refused };
-  if (submitted) for (const key of unparsed) errors[key] = S.settings.pluginFieldNotNumber;
+  for (const key of unparsed) {
+    if (submitted.some((name) => isOf(name, key))) errors[key] = S.settings.pluginFieldNotNumber;
+  }
 
   /** A boolean field as it stands: the position it is being flipped to, else the stored one. */
   const switchValue = (entry: PluginConfigEntry, name: string) =>
@@ -259,51 +268,75 @@ export function PluginCard({
     }
   };
 
-  /** Saves the card: each changed entry in its own PUT, stopping at the first refusal. */
-  const save = async () => {
-    if (busy !== null || !form.dirty) return;
-    setSubmitted(true);
-    if (unparsed.length > 0) return;
+  /** Whether something typed in the entry's own fields is unsaved. */
+  const changed = (entry: PluginConfigEntry) => updateOf(entry, form.draft) !== null;
+
+  /** Forgets what was said about the entry's fields. */
+  const clearErrors = (entry: PluginConfigEntry) => {
+    setRefused((prev) =>
+      Object.fromEntries(Object.entries(prev).filter(([key]) => !isOf(entry.name, key))),
+    );
+  };
+
+  /** Saves what is typed in one entry; what is typed in the card's others stays as it is. */
+  const save = async (entry: PluginConfigEntry) => {
     const draft = form.draft;
-    const updates = members.flatMap((entry) => {
-      const update = updateOf(entry, draft);
-      return update === null ? [] : [[entry, update] as const];
-    });
-    setBusy(card.name);
-    setRefused({});
-    const saved: PluginConfigEntry[] = [];
+    const values = updateOf(entry, draft);
+    if (busy !== null || values === null) return;
+    setSubmitted((prev) => [...new Set([...prev, entry.name])]);
+    if (unparsed.some((key) => isOf(entry.name, key))) return;
+    setBusy(entry.name);
+    clearErrors(entry);
     try {
-      for (const [entry, values] of updates) {
-        try {
-          const res = await api.adminPutPluginConfig({ name: entry.name, values }, machine);
-          const stored = res.plugins.find((e) => e.name === entry.name);
-          if (stored !== undefined) {
-            onStored(stored);
-            saved.push(stored);
-          } else onStoredAll(res.plugins);
-        } catch (e) {
-          // A rejected field is named in the message as `"field" …`; it renders under that field.
-          const named =
-            e instanceof ApiError && e.code === "plugin_config_invalid"
-              ? /^"([^"]+)"/.exec(e.message)?.[1]
-              : undefined;
-          if (named !== undefined) setRefused({ [keyOf(entry.name, named)]: apiErrorText(e) });
-          else toastApiError(e);
-          // What did land is stored now; the rest of the draft stays, still unsaved.
-          if (saved.length > 0) form.setDraft((prev) => withSaved(prev, saved));
-          return;
-        }
-      }
-      form.adopt(withSaved(draft, saved));
+      const res = await api.adminPutPluginConfig({ name: entry.name, values }, machine);
+      const stored = res.plugins.find((e) => e.name === entry.name);
+      if (stored !== undefined) onStored(stored);
+      else onStoredAll(res.plugins);
+      const saved = stored === undefined ? [] : [stored];
+      // The draft is clean as a whole only when this was all of it.
+      if (members.some((other) => other !== entry && changed(other))) {
+        form.setDraft((prev) => withSaved(prev, saved));
+      } else form.adopt(withSaved(draft, saved));
       toastSuccess(S.common.saved);
       // Pages showing what the card configures (the composer's permission menu) read it again.
-      for (const [entry] of updates) {
-        dispatchPluginConfigSaved({ group: entry.name, card: card.name });
-      }
+      dispatchPluginConfigSaved({ group: entry.name, card: card.name });
+    } catch (e) {
+      // A rejected field is named in the message as `"field" …`; it renders under that field.
+      const named =
+        e instanceof ApiError && e.code === "plugin_config_invalid"
+          ? /^"([^"]+)"/.exec(e.message)?.[1]
+          : undefined;
+      if (named !== undefined) {
+        setRefused((prev) => ({ ...prev, [keyOf(entry.name, named)]: apiErrorText(e) }));
+      } else toastApiError(e);
     } finally {
       setBusy(null);
     }
   };
+
+  /** Puts back what is stored in one entry. */
+  const reset = (entry: PluginConfigEntry) => {
+    form.setDraft((prev) => withSaved(prev, [entry]));
+    clearErrors(entry);
+    setSubmitted((prev) => prev.filter((name) => name !== entry.name));
+  };
+
+  /**
+   * An entry's Reset and Save, the foot of its card: open only while something typed in it is
+   * unsaved (or its save is in flight). None where there is nothing to type (switches only, or a
+   * status alone).
+   */
+  const footerOf = (entry: PluginConfigEntry) =>
+    typedFields(entry).length === 0 ? null : (
+      <SettingsFormFooter
+        dirty={changed(entry)}
+        busy={busy === entry.name}
+        onReset={() => reset(entry)}
+        onSave={() => void save(entry)}
+        saveLabel={busy === entry.name ? S.common.saving : S.common.save}
+        resetLabel={S.common.reset}
+      />
+    );
 
   const control = (entry: PluginConfigEntry, name: string, field: PluginConfigField) => {
     const key = keyOf(entry.name, name);
@@ -351,7 +384,7 @@ export function PluginCard({
     const advanced = all.filter(([, field]) => field.advanced === true);
     return (
       <>
-        <SettingsCard>
+        <SettingsCard footer={footerOf(entry)}>
           {all.filter(([, field]) => field.advanced !== true).map(([n, f]) => control(entry, n, f))}
         </SettingsCard>
         {advanced.length > 0 && (
@@ -380,6 +413,7 @@ export function PluginCard({
             child.configuration.description,
             child.configuration.descriptionZh,
           )}
+          footer={footerOf(child)}
         >
           {basic.map(([n, f]) => control(child, n, f))}
           {live &&
@@ -423,24 +457,6 @@ export function PluginCard({
       nestedCard(child)
     ),
   );
-  // A group with nothing to type (switches only, or a status alone) has nothing to save. Its
-  // Reset and Save show only while it has unsaved edits (or its save is in flight).
-  const typed = members.some((m) => typedFields(m).length > 0);
-  const footer = typed ? (
-    <SettingsFormFooter
-      dirty={form.dirty}
-      busy={busy === card.name}
-      onReset={() => {
-        form.reset();
-        setRefused({});
-        setSubmitted(false);
-      }}
-      onSave={() => void save()}
-      saveLabel={busy === card.name ? S.common.saving : S.common.save}
-      resetLabel={S.common.reset}
-    />
-  ) : null;
-
   return (
     <PluginGroupPage
       entry={card}
@@ -452,7 +468,7 @@ export function PluginCard({
       onAction={(action) => onAction(card, action)}
       locale={locale}
       nested={nested.length > 0 ? nested : null}
-      footer={footer}
+      footer={footerOf(card)}
     />
   );
 }
