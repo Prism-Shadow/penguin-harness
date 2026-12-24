@@ -241,6 +241,7 @@ import {
   unregisterMountedFilesScope,
 } from "./files/files-prefetch";
 import { useDrawnInSteps } from "./files/draw-in-steps";
+import { afterSeenFor } from "./page-waits";
 import { forgetPanel, keepPanel, keptPanelKey, readKeptPanel } from "./files/files-kept-panel";
 import { FileEditor } from "./files/source";
 import { ReaderFind, ReaderFindBar, ReaderOutline } from "./files/reader-tools";
@@ -1009,10 +1010,10 @@ export function WorkspaceBrowser({
   const reread = useCallback(
     (opts?: { dedupe: boolean; prefetchToken: object | null | undefined }) => {
       const slow = listingsRef.current.has("")
-        ? setTimeout(() => setRereading(true), QUIET_MS)
+        ? afterSeenFor(QUIET_MS, () => setRereading(true))
         : undefined;
       const over = () => {
-        clearTimeout(slow);
+        slow?.();
         setRereading(false);
       };
       setRereadFailed(false);

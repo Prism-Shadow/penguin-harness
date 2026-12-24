@@ -20,3 +20,18 @@ export function subscribePageWaits(onChange: () => void): () => void {
   listeners.add(onChange);
   return () => listeners.delete(onChange);
 }
+
+/** Calls `run` once what is arriving has been seen for `ms`, not laid out for it. Answers its end. */
+export function afterSeenFor(ms: number, run: () => void): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const count = () => {
+    if (waiting || timer !== undefined) return;
+    timer = setTimeout(run, ms);
+  };
+  const stop = subscribePageWaits(count);
+  count();
+  return () => {
+    stop();
+    clearTimeout(timer);
+  };
+}
