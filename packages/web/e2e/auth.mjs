@@ -52,5 +52,5 @@ export async function provisionAndLogin(ctx, userId, password) {
  */
 export function userFor(base) {
   const { repeatEachIndex, retry } = test.info();
-  return `${base}${repeatEachIndex || ""}${retry ? `-retry${retry}` : ""}`;
+  return `${base}${repeatEachIndex || ""}${retry ? `_retry${retry}` : ""}`;
 }
