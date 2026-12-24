@@ -48,6 +48,8 @@ function useSettingsRows(
         title: result.label,
         ...(result.where !== undefined ? { detail: result.where } : {}),
         icon: <ResultMark row={result.row} />,
+        // A screen outside Settings is offered as the app or page it is, when that is found too.
+        ...(result.row.outside !== undefined ? { place: result.to } : {}),
         run: () => void navigate(result.to),
       })),
     };
