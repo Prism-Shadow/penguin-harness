@@ -15,6 +15,12 @@ describe("corner marks", () => {
     expect(cappedCount(100)).toBe("99+")
   })
 
+  it("start a count at the icon's corner, so that a longer one grows away from the icon", () => {
+    const html = renderToStaticMarkup(<CornerCount count={120} />)
+    expect(html).toContain("start-[calc(50%+var(--spacing))]")
+    expect(html).not.toMatch(/[ "]-?end-/)
+  })
+
   it("sit in the corner that is asked for", () => {
     expect(renderToStaticMarkup(<CornerMark corner="bottom-start" />)).toMatch(/start-0 bottom-0/)
   })

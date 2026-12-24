@@ -1848,7 +1848,7 @@
 
   /* One frame round the whole list, ruled between its rows. */
   .pk-item-group-variant-outline {
-    @apply overflow-y-auto rounded-xl border bg-card *:rounded-none *:not-last:border-b *:not-last:border-b-border **:data-[slot=item]:focus-visible:ring-inset **:data-[slot=item]:focus-visible:ring-offset-0;
+    @apply overflow-y-auto rounded-xl border bg-card outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring *:rounded-none *:not-last:border-b *:not-last:border-b-border **:data-[slot=item]:focus-visible:ring-inset **:data-[slot=item]:focus-visible:ring-offset-0;
   }
 
   /* MARK: Inset Group */

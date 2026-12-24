@@ -22,7 +22,6 @@
 @source inline("*:w-full");
 @source inline("-bottom-12");
 @source inline("-bottom-px");
-@source inline("-end-1");
 @source inline("-left-12");
 @source inline("-ml-4");
 @source inline("-mt-1");
@@ -842,6 +841,7 @@
 @source inline("snap-x");
 @source inline("sr-only");
 @source inline("start-0");
+@source inline("start-[calc(50%+var(--spacing))]");
 @source inline("start-[calc(50%+var(--spacing)*0.875)]");
 @source inline("sticky");
 @source inline("supports-[-webkit-touch-callout:none]:absolute");
