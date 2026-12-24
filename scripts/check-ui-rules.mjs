@@ -23,7 +23,9 @@
  *
  * Held by library/ui-rules/hand-limits.json, by folder and kind: what is made by hand everywhere,
  * and the rules in all other files (the kit's site, guides, the extension, pages in strings). More
- * than the number fails, and no option raises one.
+ * than the number fails, and no option raises one. A place excused with a reason (`ui-allow
+ * hand-<kind>: <reason>`) is printed and counted too, as `excused-<kind>`: whoever keeps the limits
+ * reads the reason and raises that number by hand.
  *
  * What the app still takes from the old component library (packages/ui) is counted by name instead;
  * library/ui-rules/old-library-limits.json holds how often each may be, and no option raises one.
@@ -67,7 +69,14 @@ const surfaceOf = (path) =>
 /** Code without any of these draws nothing a rule could be about. */
 const MARKUP = /<\/[a-z]|\/>|\bclassName\b|\bcssText\b|\.style\b|@keyframes/i;
 const elsewhere = (path) => !SHARED.test(path) && !PRODUCT.test(path) && !PAGE.test(path);
-const says = (kind) => HAND_KINDS[kind] ?? "a problem named by a UI rule";
+const says = (kind) =>
+  kind.startsWith(EXCUSED)
+    ? `excused: ${HAND_KINDS[kind.slice(EXCUSED.length)]}`
+    : (HAND_KINDS[kind] ?? "a problem named by a UI rule");
+/** An excuse is counted like what it excuses, under a name of its own: a new one has to be agreed to. */
+const asPlace = (hand) =>
+  hand.reason === undefined ? hand : { ...hand, kind: `${EXCUSED}${hand.kind}` };
+const EXCUSED = "excused-";
 const COMMAND = "node scripts/check-ui-rules.mjs";
 const WRITE =
   "Use the library's part; if a part or a prop is missing, put it into the library first, in a commit of its own. What has to stay says why on the line above it: ui-allow hand-<kind>: <reason>";
@@ -120,7 +129,7 @@ function checkSome(paths) {
   const open = (groups) =>
     countHands(groups)
       .flatMap((g) => g.hands)
-      .filter((h) => h.reason === undefined);
+      .map(asPlace);
   const hands = open(groups);
   const before = counted(open(readSome(root, paths, "HEAD").groups), (path) => path);
   const now = counted(hands, (path) => path);
@@ -128,7 +137,7 @@ function checkSome(paths) {
     console.log(`${path}, made by hand:`);
     for (const h of hands.filter((h) => h.path === path))
       console.log(
-        `  ${h.line}  ${says(h.kind)} (${h.kind}): ${h.found}${h.beside ? `  → ${h.beside}` : ""}`,
+        `  ${h.line}  ${says(h.kind)} (${h.kind}): ${h.found}${h.beside ? `  → ${h.beside}` : ""}${h.reason ? `  (${h.reason})` : ""}`,
       );
     for (const [kind, n] of Object.entries(kinds)) {
       const was = before[path]?.[kind] ?? 0;
@@ -136,6 +145,10 @@ function checkSome(paths) {
       failed++;
       console.log(`  More than in the last commit: ${kind}, ${n} instead of ${was}`);
     }
+  }
+  for (const { path, line, kind } of countHands(groups).flatMap((g) => g.unused)) {
+    failed++;
+    console.log(`${path}:${line}  ui-allow ${kind} excuses nothing; take it out`);
   }
   if (hands.length > 0) console.log(WRITE);
   console.log(failed > 0 ? "Not good yet." : `Nothing new in ${paths.length} files.`);
@@ -323,11 +336,13 @@ const others = Map.groupBy(
     .filter(({ path, text }) => elsewhere(path) && (path.endsWith(".css") || MARKUP.test(text))),
   ({ path }) => areaOf(path),
 );
+const counts = countHands(screens.groups);
 const places = [
-  ...countHands(screens.groups)
+  ...counts
     .flatMap((g) => g.hands)
     // By name, above: a file of the app that is split or moved takes no more than before.
-    .filter((h) => h.reason === undefined && (h.kind !== "before" || NOT_THE_APP.test(h.path))),
+    .filter((h) => h.kind !== "before" || NOT_THE_APP.test(h.path))
+    .map(asPlace),
   ...[...others.values()].flatMap((files) =>
     scan(files, { surface: surfaceOf(files[0].path) })
       .findings.filter((f) => f.level !== "advice")
@@ -349,9 +364,17 @@ const more = Object.entries(areas).flatMap(([area, kinds]) =>
     .map(([kind, n]) => ({ area, kind, n, limit: limits[area]?.[kind] ?? 0 }))
     .filter(({ n, limit }) => n > limit),
 );
+const excuses = places.filter((p) => p.reason !== undefined);
+const idle = counts.flatMap((g) => g.unused);
 console.log(
-  `\nMade by hand, and rules broken outside the product: ${sum(areas)} places, at most ${sum(limits)}`,
+  `\nMade by hand, and rules broken outside the product: ${sum(areas) - excuses.length} places and ${excuses.length} excused with a reason, at most ${sum(limits)} together`,
 );
+for (const p of excuses)
+  console.log(`  excused ${p.path}:${p.line} ${p.kind.slice(EXCUSED.length)}: ${p.reason}`);
+if (idle.length > 0) {
+  console.log("Excuses for something by hand that excuse nothing; take the comment out:");
+  for (const { path, line, kind } of idle) console.log(`  ${path}:${line} ${kind}`);
+}
 if (more.length > 0) {
   console.log(`More than before. ${WRITE}`);
   for (const { area, kind, n, limit } of more) {
@@ -385,6 +408,7 @@ process.exitCode =
     unused.length +
     more.length +
     moreOfOld.length +
+    idle.length +
     screens.unknown.length >
   0
     ? 1

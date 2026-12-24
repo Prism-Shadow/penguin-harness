@@ -27,6 +27,7 @@ describe("what is made by hand", () => {
     ["reaching into a part", "reach", '<Card className="[&_svg]:size-4" />'],
     ["a forced class", "forced", '<Card className="p-0!" />'],
     ["a frame put on a part", "frame", '<Card className="border bg-card" />'],
+    ["a frame under the pointer", "frame", '<Card className="hover:shadow-lg" />'],
   ])("finds %s", (_, kind, jsx) => {
     expect(kinds(wrap(jsx))).toEqual([kind]);
   });
@@ -35,12 +36,18 @@ describe("what is made by hand", () => {
     ["parts of the library", '<Card className="p-4"><Button>Save</Button></Card>'],
     ["a tag a part is told to be", '<Row render={<button type="button" />}>Open</Row>'],
     ["a size the theme or a variable gives", '<div className="w-64 h-[var(--row-height)]" />'],
-    ["a state of the element itself", '<Card className="[&:hover]:bg-accent" />'],
+    ["a state of the element itself", '<Card className="[&:hover]:underline" />'],
     ["an alert that only speaks", '<div role="alert">Lost</div>'],
     ["a part's own corner and place", '<Card className="mt-4 rounded-lg" />'],
     ["a rounded box without a ground", '<div className="rounded-lg p-2" />'],
   ])("leaves alone %s", (_, jsx) => {
     expect(kinds(wrap(jsx))).toEqual([]);
+  });
+
+  it("finds a box whose classes stand in a constant or a table", () => {
+    const text =
+      'const BOX = "rounded-lg border bg-card p-2";\nconst LOOK = { box: "rounded-md border px-2" };\n';
+    expect(kinds(text)).toEqual(["box", "box"]);
   });
 
   it("finds own CSS over a part, and leaves other CSS alone", () => {
@@ -115,6 +122,13 @@ describe("a place that stays", () => {
       expect(use(box(comment)).hands[0]!.reason).toBeUndefined();
     },
   );
+});
+
+it("names an excuse that excuses nothing", () => {
+  const text = `export const View = () => (\n  // ui-allow hand-box, hand-size: the frame of a photograph\n  <div className="rounded-lg border" />\n);\n`;
+  expect(use(text).unused).toEqual([
+    { path: "library/x/src/web/a.tsx", line: 3, kind: "hand-size" },
+  ]);
 });
 
 it("counts parts, what is drawn by hand and what only places things", () => {

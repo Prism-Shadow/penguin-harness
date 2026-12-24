@@ -214,7 +214,7 @@ interface Written {
  */
 function* functions(part: CodePart): Iterable<Written> {
   for (const m of part.code.matchAll(
-    /\b(export\s+)?(?:async\s+)?(?:function\s+([\w$]+)\s*(?:<[^>()]*>)?\(\s*([\w$]+)?[^)]*\)\s*(?::[^{;]*)?(?=\{)|const\s+([\w$]+)\s*(?::[^=]*)?=\s*(?=[\w$(])(?:async\b\s*)?(?:\(\s*([\w$]+)[^)=]*\)\s*(?::[^=]*)?|([\w$]+)\s*)=>)/g,
+    /\b(export\s+)?(?:async\s+)?(?:function\s+([\w$]+)\s*(?:<[^>()]*>)?\(\s*([\w$]+)?[^)]*\)\s*(?::[^{;]*)?(?=\{)|const\s+([\w$]+)\s*(?::[^=]*)?=\s*(?=[\w$(])(?:async\b\s*)?(?:\(\s*([\w$]+)(?:[^()=]|\([^()=]*\))*\)\s*(?::[^=]*)?|([\w$]+)\s*)=>)/g,
   )) {
     const from = m.index + m[0].length;
     const brace = from + /^\s*/.exec(part.code.slice(from, from + 80))![0].length;

@@ -31,7 +31,7 @@ const NOT_READ = [
     /^\.agents\/skills\/(?!penguin-|artspec-)/,
     "third-party skills for reviews, kept as they came; our own guides win over them",
   ],
-  [/^library\/ui-rules\/src\/rules\//, "the rules themselves, with an example of each fault"],
+  [/^library\/ui-rules\//, "the check itself, with an example of each fault"],
   [/(^|\/)scripts\//, "programs that run in a terminal"],
 ];
 const OWN = {
@@ -170,10 +170,16 @@ function grouped(files, kit) {
   });
 }
 
+/** The kit's site names a demo after its file: `ItemImage` in item-image.tsx is no part of its own. */
+const isNoDemo = ({ kind, path, found }) =>
+  kind !== "twin" ||
+  !/^packages\/kit-site\/src\/(blocks|cards|charts|examples)\//.test(path) ||
+  basename(path, extname(path)).replaceAll("-", "") !== found.toLowerCase();
+
 /** The groups of `readScreens` or `readSome` with what each draws by hand. */
 export const countHands = (groups) =>
   groups.map(({ name, surface, library, inside, files, drawn }) => {
-    const { files: read, hands } = kitUse(drawn, library, surface);
+    const { files: read, hands, unused } = kitUse(drawn, library, surface);
     const sum = new Map(files.map(({ path }) => [path, { path, parts: 0, byHand: 0, plain: 0 }]));
     for (const file of read)
       for (const what of ["parts", "byHand", "plain"])
@@ -182,7 +188,8 @@ export const countHands = (groups) =>
       name,
       inside,
       files: [...sum.values()],
-      hands: hands.map((hand) => ({
+      unused: unused.map((u) => ({ ...u, path: sampleOf(u.path) })),
+      hands: hands.filter(isNoDemo).map((hand) => ({
         ...hand,
         path: sampleOf(hand.path),
         ...(hand.beside && { beside: hand.beside.replace(/#\d+\.\w+(?=:)/g, "") }),

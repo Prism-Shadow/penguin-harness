@@ -2,7 +2,7 @@
   "library/agent": {
     "box": 3,
     "forced": 1,
-    "frame": 20,
+    "frame": 21,
     "reach": 8,
     "role": 2,
     "size": 3,
@@ -17,11 +17,12 @@
     "twin": 1
   },
   "library/model": {
-    "box": 5,
+    "box": 6,
     "color": 1,
     "css": 7,
+    "excused-role": 5,
     "forced": 10,
-    "frame": 5,
+    "frame": 6,
     "reach": 6,
     "size": 6,
     "svg": 1,
@@ -29,13 +30,16 @@
     "width": 1
   },
   "library/observability": {
+    "box": 1,
+    "frame": 1,
     "reach": 1,
     "size": 1
   },
   "library/organization": {
     "box": 10,
+    "excused-raw-control": 1,
     "forced": 6,
-    "frame": 6,
+    "frame": 8,
     "reach": 16,
     "repeat": 2,
     "size": 14,
@@ -59,8 +63,9 @@
   "library/session": {
     "box": 14,
     "color": 2,
+    "excused-raw-control": 1,
     "forced": 5,
-    "frame": 9,
+    "frame": 17,
     "reach": 26,
     "size": 28,
     "svg": 2,
@@ -68,10 +73,11 @@
     "width": 27
   },
   "library/setting": {
-    "box": 17,
+    "box": 19,
     "color": 2,
+    "excused-role": 2,
     "forced": 5,
-    "frame": 13,
+    "frame": 16,
     "reach": 30,
     "role": 5,
     "size": 27,
@@ -84,8 +90,11 @@
     "size": 3
   },
   "library/trace": {
-    "frame": 2,
+    "frame": 3,
     "size": 3
+  },
+  "library/ui-rules": {
+    "box": 1
   },
   "library/workbench": {
     "before": 1,
@@ -98,9 +107,9 @@
     "width": 2
   },
   "library/workspace": {
-    "box": 9,
+    "box": 10,
     "forced": 9,
-    "frame": 5,
+    "frame": 6,
     "reach": 14,
     "size": 14,
     "width": 11
@@ -126,10 +135,10 @@
     "width": 24
   },
   "packages/kit-site": {
-    "box": 164,
+    "box": 165,
     "fixed-color": 23,
     "forced": 10,
-    "frame": 13,
+    "frame": 14,
     "kit-class": 6,
     "page-background": 5,
     "px-text": 48,
@@ -174,7 +183,7 @@
     "size": 14
   },
   "packages/kit-site/src/content": {
-    "box": 10,
+    "box": 12,
     "fixed-color": 56,
     "forced": 4,
     "image-alt": 4,
@@ -191,7 +200,7 @@
     "fixed-color": 47,
     "fixed-font": 3,
     "forced": 12,
-    "frame": 96,
+    "frame": 109,
     "kit-class": 9,
     "page-background": 1,
     "px-text": 27,
@@ -213,8 +222,10 @@
     "box": 11,
     "color": 8,
     "css": 103,
+    "excused-raw-control": 1,
+    "excused-role": 1,
     "forced": 8,
-    "frame": 10,
+    "frame": 13,
     "reach": 1,
     "size": 20,
     "svg": 1,
@@ -259,7 +270,7 @@
     "width": 3
   },
   "plugins/task-manager": {
-    "frame": 2,
+    "frame": 3,
     "reach": 1,
     "twin": 1
   },

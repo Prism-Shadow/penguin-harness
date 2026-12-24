@@ -49,7 +49,9 @@ for (const { name, inside, files: read, hands } of results) {
     (h) => h.path.includes(part) && (only === undefined || only.includes(h.kind)),
   );
   const open = shown.filter((h) => h.reason === undefined);
-  console.log(`  ${open.length} places by hand, ${shown.length - open.length} more justified`);
+  console.log(
+    `  ${open.length} places by hand, ${shown.length - open.length} more excused with a reason`,
+  );
   if (inside)
     console.log(
       `  Not counted here, because it is what makes a part: ${[...MAKES_A_PART].map((k) => HAND_KINDS[k]).join("; ")}`,
@@ -60,7 +62,7 @@ for (const { name, inside, files: read, hands } of results) {
     const left = own.filter((h) => h.reason === undefined);
     const kept = own.length - left.length;
     console.log(
-      `  ${String(left.length).padStart(5)}  ${kind}: ${says}, in ${new Set(left.map((h) => h.path)).size} files${kept > 0 ? `; ${kept} justified` : ""}`,
+      `  ${String(left.length).padStart(5)}  ${kind}: ${says}, in ${new Set(left.map((h) => h.path)).size} files${kept > 0 ? `; ${kept} excused` : ""}`,
     );
     if (all || only !== undefined)
       for (const h of own)
