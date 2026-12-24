@@ -4751,6 +4751,25 @@ Example: Optimize the current app's interface so complete beginners with no tech
     statusCompletedUnread: "Done, unread",
     /** The background-task mark on a session row and the chat header's count: background processes plus background subagents still running. */
     backgroundTasks: (n: number) => (n === 1 ? "1 background task" : `${n} background tasks`),
+    backgroundTray: {
+      label: "Background tasks",
+      count: (n: number): string => (n === 1 ? "1 background task" : `${n} background tasks`),
+      titles: (titles: readonly string[], waiting: number): string =>
+        `${waiting > 0 ? `${waiting} waiting · ` : ""}${titles.join(", ")}`,
+      state: {
+        running: "Running",
+        waiting: "Awaiting approval",
+        queued: "Waiting",
+        done: "Done",
+        failed: "Failed",
+        stopped: "Stopped",
+      },
+      stopAll: "Stop all",
+      stopAllTitle: (n: number): string =>
+        n === 1 ? "Stop the background task?" : `Stop ${n} background tasks?`,
+      stopAllBody:
+        "They stop at once. Their sessions are kept: send one a message in the agents panel and it goes on.",
+    },
     /** The session row's alarm clock: at least one enabled scheduled task is bound to this conversation (a paused one draws no mark). */
     sessionScheduled: "Has a scheduled task still to fire",
     /** The tool row's marker for the ONE call whose work went to the background — launched with `run_in_background`, or moved there by the user — rather than for a count. Bracketed, like the row's other outcome markers. */
@@ -4783,6 +4802,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
       `Type a message or paste an image. ${send} to send, ${newline} for a new line`,
     resizeDraft: "Alt+Shift+Up shortens the input. Alt+Shift+Down makes it taller.",
     inputPlaceholderShort: "Type a message…",
+    /** Placeholder while the conversation is idle and background subagents run: sending does not disturb them. */
+    backgroundPlaceholder: "Type a message. The background tasks keep going",
+    backgroundPlaceholderShort: "Type a message, work goes on…",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
     steerPlaceholder: "Message the running agent — delivered with the next turn",
     steerPlaceholderShort: "Message the running agent…",

@@ -4951,6 +4951,25 @@ export const zh = {
     statusCompletedUnread: "运行完毕，未读",
     /** The background-task mark on a session row and the chat header's count: background processes plus background subagents still running. */
     backgroundTasks: (n: number) => `${n} 个后台任务`,
+    /** The background subagents on the composer's top edge: what runs, waits for its turn, or has ended. */
+    backgroundTray: {
+      label: "后台任务",
+      count: (n: number): string => `${n} 个后台任务`,
+      /** Beside the count: how many wait while others run, then the titles of those that run. */
+      titles: (titles: readonly string[], waiting: number): string =>
+        `${waiting > 0 ? `${waiting} 个等待中 · ` : ""}${titles.join("、")}`,
+      state: {
+        running: "运行中",
+        waiting: "待审批",
+        queued: "等待中",
+        done: "已完成",
+        failed: "失败",
+        stopped: "已停止",
+      },
+      stopAll: "全部停止",
+      stopAllTitle: (n: number): string => `停止 ${n} 个后台任务？`,
+      stopAllBody: "它们会立即停止。各自的会话会保留，之后可以在智能体面板里发消息让它继续。",
+    },
     /** The session row's alarm clock: at least one enabled scheduled task is bound to this conversation (a paused one draws no mark). */
     sessionScheduled: "有待触发的定时任务",
     /** The tool row's marker for the ONE call whose work went to the background — launched with `run_in_background`, or moved there by the user — rather than for a count. Bracketed, like the row's other outcome markers. */
@@ -4981,6 +5000,9 @@ export const zh = {
       `输入消息，${send} 发送，${newline} 换行，可粘贴图片`,
     resizeDraft: "按 Alt+Shift+上方向键调低输入框，按 Alt+Shift+下方向键调高。",
     inputPlaceholderShort: "输入消息…",
+    /** Placeholder while the conversation is idle and background subagents run: sending does not disturb them. */
+    backgroundPlaceholder: "输入消息，后台任务会继续进行",
+    backgroundPlaceholderShort: "输入消息，后台任务会继续…",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
     steerPlaceholder: "给运行中的 Agent 留言，随下一轮对话送达",
     steerPlaceholderShort: "给运行中的 Agent 留言…",

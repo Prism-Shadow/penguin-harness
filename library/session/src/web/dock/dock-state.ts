@@ -701,6 +701,18 @@ export function isTabShown(key: string): boolean {
   return narrow ? mergedActiveKey(isDockVisible) === key : area(home).active === key;
 }
 
+/**
+ * Whether a panel is on screen, as its own tab or through a Session workbench page standing in
+ * for it (see `isPanelOpen`).
+ */
+export function isPanelShown(id: PanelId): boolean {
+  if (isTabShown(id)) return true;
+  for (const [key, panel] of contextualPanels.get(layout) ?? []) {
+    if (panel.id === id && isTabShown(key)) return true;
+  }
+  return false;
+}
+
 /** Whether a tab sits in a visible dock at all (shown or behind another tab). */
 export function isTabOnScreen(key: string): boolean {
   const home = tabHome(key);

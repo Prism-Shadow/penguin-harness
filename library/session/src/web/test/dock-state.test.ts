@@ -12,6 +12,8 @@
  * - A panel with no tab yet lands in the dock asked for, else at its own default edge (the
  *   terminal's is the bottom), and stays one tab; the shell the terminal panel shows is kept per
  *   conversation.
+ * - A panel is shown while its own tab, or the Session tool in its place, is the one in front of a
+ *   dock on screen.
  * - The whole arrangement switches with the Session and comes back on return; a placeholder
  *   scope's arrangement passes to the first Session chosen (a draft's to the Session it becomes,
  *   never clobbering, and only the draft's own even when the send finishes after the user moved
@@ -783,6 +785,18 @@ it("counts a Session tool standing in for a panel as that panel open, in its con
   expect(dock.isPanelOpen("memory")).toBe(false);
   dock.openPanel("memory");
   expect(dock.isPanelOpen("memory")).toBe(true);
+});
+
+it("reads a panel as shown through its own tab or a Session tool's, while that is in front", () => {
+  const key = ":app:session-tool/workspace/in-front";
+  dock.openDockPage(key, "workspace");
+  expect(dock.isPanelShown("workspace")).toBe(true);
+  dock.openPanel("agents");
+  expect(dock.isPanelShown("agents")).toBe(true);
+  expect(dock.isPanelShown("workspace")).toBe(false);
+  dock.activateTab(key);
+  dock.toggleDock("right");
+  expect(dock.isPanelShown("workspace")).toBe(false);
 });
 
 describe("a dock the user put away", () => {

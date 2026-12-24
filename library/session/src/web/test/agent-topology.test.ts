@@ -71,7 +71,7 @@ import {
   extractTopologyForChild,
   GAP_X,
   GAP_Y,
-  latestTaskHasSubagent,
+  latestTaskHasForegroundSubagent,
   latestTaskStart,
   layoutTopology,
   modelAtOrigin,
@@ -700,23 +700,49 @@ describe("extractTopologyForChild (historical Task slice)", () => {
   });
 });
 
-describe("latestTaskHasSubagent (auto-open trigger)", () => {
+describe("latestTaskHasForegroundSubagent (auto-open trigger)", () => {
   it("true only while the LATEST Task references a spawn; a plain follow-up Task resets it", () => {
     const m = createStreamModel();
     pushMessage(m, userText("task 1"));
-    expect(latestTaskHasSubagent(m)).toBe(false);
+    expect(latestTaskHasForegroundSubagent(m)).toBe(false);
     spawnChild(m, "t1", "child1");
-    expect(latestTaskHasSubagent(m)).toBe(true);
+    expect(latestTaskHasForegroundSubagent(m)).toBe(true);
     // A new Task without spawns: the earlier child must not keep the trigger armed.
     pushMessage(m, userText("task 2, no spawns"));
-    expect(latestTaskHasSubagent(m)).toBe(false);
+    expect(latestTaskHasForegroundSubagent(m)).toBe(false);
   });
 
   it("counts a standalone SubagentItem (unbindable spawn) too", () => {
     const m = createStreamModel();
     pushMessage(m, userText("go"));
     pushMessage(m, withOrigin(meta("childX"), "childX")); // no bindable card -> standalone item
-    expect(latestTaskHasSubagent(m)).toBe(true);
+    expect(latestTaskHasForegroundSubagent(m)).toBe(true);
+  });
+
+  it("does not count a child launched in the background, and still counts one beside it", () => {
+    const m = createStreamModel();
+    pushMessage(m, userText("go"));
+    spawnChild(m, "t1", "behind", '{"prompt":"p","run_in_background":true}');
+    expect(latestTaskHasForegroundSubagent(m)).toBe(false);
+    spawnChild(m, "t2", "awaited", '{"prompt":"p"}');
+    expect(latestTaskHasForegroundSubagent(m)).toBe(true);
+  });
+
+  it("does not count background children whose records arrive after their calls returned", () => {
+    const m = createStreamModel();
+    pushMessage(m, userText("go"));
+    for (const id of ["one", "two"]) {
+      const args = `{"prompt":"prompt ${id}","run_in_background":true}`;
+      pushMessage(m, toolCall({ name: "run_subagent", arguments: args, toolCallId: id }));
+      pushMessage(m, approvalDecision("allow", id));
+      pushMessage(m, toolCallOutput({ output: "ok", toolCallId: id, status: "completed" }));
+    }
+    for (const id of ["one", "two"]) {
+      pushMessage(m, withOrigin(meta(`child-${id}`), `child-${id}`));
+      expect(latestTaskHasForegroundSubagent(m)).toBe(false);
+      pushMessage(m, withOrigin(userText(`prompt ${id}`), `child-${id}`));
+      expect(latestTaskHasForegroundSubagent(m)).toBe(false);
+    }
   });
 });
 

@@ -4,10 +4,8 @@
  * they are not part of the conversation until they are delivered, and then they appear there as
  * the person's own message bubbles.
  *
- * - `QueuedTray` is the frame: inset from the composer card's sides on a muted surface, its open
- *   bottom meeting the card's top border, so it reads as part of the composer rather than as a
- *   notice. Place it directly above the card. Its width is the composer's, never its text's: a
- *   one-line text would otherwise widen a grid or flex parent and push the page sideways.
+ * - `QueuedTray` is the list, in the frame every tray on the composer shares (composer-tray.ts),
+ *   so it reads as part of the composer rather than as a notice. Place it directly above the card.
  * - `QueuedRow` is one message on one line: its status word as plain text (no pill), its text cut
  *   to one line, what the text cannot show (its images and files, counted) and its actions,
  *   always in view. On a narrow screen the text gives way first, then the counts; the status
@@ -16,6 +14,7 @@
  *   the actions stay quieter than the message they act on.
  */
 import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { COMPOSER_TRAY_CLASS } from "../composer-tray";
 
 export function QueuedTray({
   label,
@@ -30,7 +29,8 @@ export function QueuedTray({
   return (
     <ul
       aria-label={label}
-      className={`anim-fade relative mx-3 -mb-px flex min-w-0 flex-col [contain:inline-size] rounded-t-lg border border-b-0 border-line-muted bg-surface-muted px-3 py-1 ${className}`}
+      data-composer-tray=""
+      className={`${COMPOSER_TRAY_CLASS} px-3 py-1 ${className}`}
     >
       {children}
     </ul>

@@ -23,6 +23,7 @@
 import { sessionRunning } from "@prismshadow/penguin-web/internal";
 import type { ChatItem, StreamModel } from "@prismshadow/penguin-web/internal";
 import { parseBackgroundTaskDoneMessage } from "./agent-handoff";
+import { isBackgroundCall } from "./background-call";
 
 /** Marker tag of a harness completion notice; the cheap prefilter before the marker parse. */
 const BACKGROUND_DONE_TAG = "background_task_done";
@@ -368,20 +369,26 @@ function extractFromSlice(
 }
 
 /**
- * Whether the LATEST Task's slice references any spawned child (a bound run_subagent card or a
- * standalone SubagentItem). The chat page's auto-open trigger: combined with the running task
- * state, it fires only for a LIVE spawn in the current turn — children from earlier Tasks (or a
- * finished conversation opened from history) never pop the panel open.
+ * Whether the LATEST Task's slice references a child the parent waits for (a bound run_subagent
+ * card or a standalone SubagentItem). The chat page's auto-open trigger: combined with the running
+ * task state, it fires only for a LIVE spawn in the current turn — children from earlier Tasks (or
+ * a finished conversation opened from history) never pop the panel open, and neither does a child
+ * launched with `run_in_background`, which the composer's background tray shows. Such a call
+ * returns at once, so its child's records can arrive with no open card to bind to and stand alone
+ * until their first message names the card: while a background call has no child yet, a standalone
+ * child is taken for that call's.
  */
-export function latestTaskHasSubagent(model: StreamModel): boolean {
-  const items = model.items;
-  for (let i = latestTaskStart(items); i < items.length; i++) {
-    const item = items[i]!;
-    if ((item.kind === "tool_call" && item.subagent !== undefined) || item.kind === "subagent") {
-      return true;
-    }
+export function latestTaskHasForegroundSubagent(model: StreamModel): boolean {
+  let standalone = false;
+  let launching = false;
+  for (const item of model.items.slice(latestTaskStart(model.items))) {
+    if (item.kind === "subagent") standalone = true;
+    if (item.kind !== "tool_call" || item.name !== "run_subagent") continue;
+    const background = isBackgroundCall(item.argumentsText);
+    if (item.subagent !== undefined && !background) return true;
+    if (item.subagent === undefined && background) launching = true;
   }
-  return false;
+  return standalone && !launching;
 }
 
 /** Walk the nested-model chain (`origin` ends with the target's own session id); null when a hop is missing or the chain is empty. */

@@ -2707,6 +2707,29 @@ export const en: GalleryStrings = {
       sent: "Sent message",
       sentHint:
         "The same tiles as the composer, above the text bubble: a row of images, a row of files, one time footer.",
+      background: "Background tasks",
+      backgroundHint:
+        "Background subagents sit on the composer's top edge and never scroll away: one task is one row (its state, title, latest step, time and Stop), several fold into one line that opens. Awaiting approval, waiting, done, failed and stopped each have a mark, and a row that ends keeps its place.",
+      backgroundPlaceholder: "Type a message. The background tasks keep going",
+      backgroundCount: "2 background tasks",
+      backgroundDetail: "1 waiting · Do the task",
+      backgroundTitles: [
+        "Do the task",
+        "Work out what a right answer says, then score the first answer",
+        "Write tests for the result",
+        "Check the quoted clauses",
+        "Tidy up the meeting notes",
+      ],
+      backgroundStep: "Reads the contract",
+      backgroundStop: "Stop",
+      backgroundState: {
+        running: "Running",
+        waiting: "Awaiting approval",
+        queued: "Waiting",
+        done: "Done",
+        failed: "Failed",
+        stopped: "Stopped",
+      },
       steer: "Queued steering",
       steerHint:
         "A steer not yet delivered waits in the tray on the composer's top edge: one row each, “Queued”, its text cut to one line, the attachment count (the tiles show once it is delivered) and its actions in view. Delivered, the row leaves and the message appears in the conversation as an ordinary bubble.",

@@ -23,7 +23,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SessionInfo, SessionStatus } from "@prismshadow/penguin-server/api";
 import { toastSuccess } from "@prismshadow/penguin-ui";
 
-import { latestTaskHasSubagent, taskStartCount } from "../agent-topology";
+import { latestTaskHasForegroundSubagent, taskStartCount } from "../agent-topology";
 import { DRAFT_SESSION_ID } from "../draft-sessions";
 import { routeSessionOutcome, sessionForProject } from "../session-project";
 import { RouteProbe } from "../route-probe";
@@ -37,7 +37,8 @@ import { applyUsageFetch } from "../header-stats";
 import {
   adoptDockScope,
   currentDockScope,
-  isTabShown,
+  isNarrow,
+  isPanelShown,
   openPanel,
   reownTerminals,
 } from "../../dock";
@@ -191,14 +192,16 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   // (advancePanelTaskScope, unit-tested) brings the agents tab to the front on the CURRENT
   // task's first live spawn, re-armed at every task boundary so a manual close is respected
   // until the next one. It never re-triggers an already-shown tab (that would yank a pinned
-  // historical graph back to the latest Task); the tracker consumes the attempt regardless.
+  // historical graph back to the latest Task), and it takes no room the user is using: not on
+  // the narrow layout, whose docks cover the conversation, and not over files being read. The
+  // tracker consumes the attempt regardless.
   const panelTaskScopeRef = useRef(createPanelTaskScope());
   // Deliberately the LIVE model's items only (never the backfilled prefix): the tracker
   // reads an INCREASE as "the user started a new Task", and a scroll-up backfill growing
   // the count would spuriously re-arm the auto-open mid-conversation. The latest Task
   // always lives in the live tail window, so live-only loses nothing.
   const taskCount = taskStartCount(stream.model.items);
-  const liveSpawn = stream.taskState !== "idle" && latestTaskHasSubagent(stream.model);
+  const liveSpawn = stream.taskState !== "idle" && latestTaskHasForegroundSubagent(stream.model);
   // The stream trails a switch by one render (still the previous Session's model and state), so
   // the tracker is told whose data it is looking at; the panel opens only in this conversation's
   // own docks, the ones on screen when the effect runs.
@@ -210,7 +213,13 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
       taskCount,
       liveSpawn,
     });
-    if (action === "autoOpen" && currentDockScope() === selectedSessionId && !isTabShown("agents"))
+    if (
+      action === "autoOpen" &&
+      currentDockScope() === selectedSessionId &&
+      !isNarrow() &&
+      !isPanelShown("agents") &&
+      !isPanelShown("workspace")
+    )
       openPanel("agents");
     // The tracker only acts on real transitions of these observed values.
     // eslint-disable-next-line react-hooks/exhaustive-deps

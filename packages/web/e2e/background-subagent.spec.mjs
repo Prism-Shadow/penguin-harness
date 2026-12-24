@@ -1,8 +1,9 @@
 /**
  * Background subagent, end to end in the real app: the parent launches run_subagent with
  * run_in_background and closes its task while the child still works (its exec_command
- * sleeps ~1s). With no interaction after that: the subagents panel must show the child
- * (live, then settled), the child's streamed activity must be visible, the completion
+ * sleeps for some seconds). The composer's background tray must show the child under its
+ * description, with no panel opening by itself, and its row must open the subagents panel. With
+ * no interaction after that: the tray must leave once the child is over, the completion
  * report must arrive as the collapsed notice, and the child's own trace must contain a
  * successfully completed exec_command — not an aborted or denied one.
  * Mock branches: "background subagent test" in mock-llm.mjs.
@@ -57,19 +58,15 @@ test("a run_in_background subagent runs to completion and reports back unprompte
     timeout: 30_000,
   });
 
-  // The subagents panel knows the child exists (auto-open on spawn, or via the toggle).
-  // Auto-open should have brought the tab up; fall back to the right-dock picker if not.
-  if (
-    (await page.getByRole("tab", { name: "智能体面板", exact: true, selected: true }).count()) === 0
-  ) {
-    await page.getByTestId("dock-toggle-right").click();
-    const picker = page.getByTestId("dock-pick-agents");
-    if (await picker.isVisible().catch(() => false)) await picker.click();
-    else await page.getByRole("tab", { name: "智能体面板", exact: true }).click();
-  }
-  await expect(
-    page.getByRole("tab", { name: "智能体面板", exact: true, selected: true }),
-  ).toBeVisible();
+  // The composer's background tray shows it, and nothing else opened by itself.
+  const tray = page.getByRole("region", { name: "后台任务" });
+  await expect(tray).toContainText("Count the TODOs");
+  const panel = page.getByRole("tab", { name: "智能体面板", exact: true, selected: true });
+  await expect(panel).toHaveCount(0);
+
+  // Its row opens the subagents panel on the child.
+  await tray.getByText("Count the TODOs").click();
+  await expect(panel).toBeVisible();
 
   // No interaction from here: the child's live activity streams in (its exec_command call
   // is visible without any poll), then the completion notice and the model's follow-up.
@@ -77,6 +74,7 @@ test("a run_in_background subagent runs to completion and reports back unprompte
   await expect(
     page.getByText("Acknowledged: the background command finished (bg-ack)."),
   ).toBeVisible({ timeout: 30_000 });
+  await expect(tray).toHaveCount(0);
 });
 
 test("a failing background subagent still reports back with the failed state", async ({ page }) => {

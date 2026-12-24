@@ -4,15 +4,17 @@
  * of the transcript's other collapsed rows — the work group's header, the thinking row: a ruled
  * box on the muted ground, content left-aligned — holding the agent's avatar, its name and a short
  * session id, the spinner while the child runs, and an attention dot while an approval is pending
- * anywhere under it, so a nested approval stays discoverable with the panel closed. Pressing it
+ * anywhere under it, so a nested approval stays discoverable with the panel closed. A child that
+ * failed or was stopped keeps a mark that says so; one that finished keeps none. Pressing the row
  * opens the child.
  *
- * The row's accessible name is the caller's (it folds in the waiting state the dot shows); the
- * spinner and the dot are decoration beside it.
+ * The row's accessible name is the caller's (it folds in the state the dot or the mark shows); the
+ * spinner, the dot and the mark are decoration beside it.
  */
 import { AgentAvatar } from "../../icons/avatars/agent-avatar";
 import { Dot } from "../../icons/dot/dot";
 import { Spinner } from "../../icons/spinner/spinner";
+import { StatusIcon } from "../../icons/status-icon/status-icon";
 
 export interface SubagentChipProps {
   /** The child's agent, by name. */
@@ -29,6 +31,8 @@ export interface SubagentChipProps {
   running: boolean;
   /** An approval waits somewhere under the child: the attention dot shows. */
   pending: boolean;
+  /** How the child ended, when that was not by finishing: the mark shows. */
+  ended?: "failed" | "stopped" | undefined;
   onOpen?: () => void;
 }
 
@@ -40,6 +44,7 @@ export function SubagentChip({
   tag,
   running,
   pending,
+  ended,
   onOpen,
 }: SubagentChipProps) {
   return (
@@ -61,6 +66,7 @@ export function SubagentChip({
         </span>
       )}
       {pending && <Dot tone="attention" />}
+      {ended !== undefined && <StatusIcon state={ended} size="sm" />}
       <span className="min-w-0 flex-1" />
     </button>
   );
