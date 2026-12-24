@@ -815,9 +815,9 @@ import { Button, CoveredPane } from "@prismshadow/penguin-kit"
 ```tsx
 <CoveredPane
   className="h-64"
-  cover={offline ? <Button variant="outline">Reconnect</Button> : null}
+  cover={<Button variant="outline">Reconnect</Button>}
 >
-  <Terminal />
+  <p>3 files changed.</p>
 </CoveredPane>
 ```
 

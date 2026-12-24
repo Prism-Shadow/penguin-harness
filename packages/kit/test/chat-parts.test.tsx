@@ -80,6 +80,8 @@ it("a picture's upload says its label, and shows no number before there is one",
 })
 
 it("an item that is never checked has no check mark", () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} })
+  Element.prototype.scrollIntoView ??= () => {}
   draw(
     <Command>
       <CommandList>
