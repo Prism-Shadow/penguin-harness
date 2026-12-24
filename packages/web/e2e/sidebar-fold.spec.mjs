@@ -1165,6 +1165,13 @@ test("in a low window a company's lists take the room of the foot's icons", asyn
     await page.keyboard.press("Escape");
     await page.setViewportSize({ width: 1280, height: 800 });
     await expect(icons, size).toBeVisible();
+    // Outside a company the column has the room for them.
+    await page.setViewportSize({ width: 1280, height: 480 });
+    await setAccountPrefs(page.request, { textSize: size, workMode: "dev" });
+    await page.goto(`${BASE}/apps`);
+    await expect(page.locator(".main-lists")).toBeAttached();
+    await expect(icons, size).toBeVisible();
+    await setAccountPrefs(page.request, { textSize: size, workMode: "company" });
   }
 });
 

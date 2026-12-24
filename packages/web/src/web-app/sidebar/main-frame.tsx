@@ -89,16 +89,24 @@ function useListPlace(rootRef: RefObject<HTMLDivElement | null>, modeKey: string
 function ModeFrame({
   rootRef,
   modeKey,
+  inCompany,
   children,
 }: {
   rootRef: RefObject<HTMLDivElement | null>;
   modeKey: string;
+  inCompany: boolean;
   children: ReactNode;
 }) {
   useSwapFade(rootRef, modeKey);
   useListPlace(rootRef, modeKey);
   return (
-    <div ref={rootRef} className="flex min-h-0 w-full flex-1 flex-col">
+    <div
+      ref={rootRef}
+      // Folded, a company's channels and desks stay as icons: a low window gives them the room of
+      // the foot's (window-chrome.css).
+      data-company-column={inCompany ? "" : undefined}
+      className="flex min-h-0 w-full flex-1 flex-col"
+    >
       {children}
     </div>
   );
@@ -263,7 +271,7 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
     );
   });
   const frame = (
-    <ModeFrame rootRef={rootRef} modeKey={modeKey}>
+    <ModeFrame rootRef={rootRef} modeKey={modeKey} inCompany={inCompany}>
       {headerSections.length > 0 && (
         <SidebarHeader className="min-h-0! gap-0 pb-0 md:pt-0">
           {headerSections.map(({ id, section: { Full } }) => (

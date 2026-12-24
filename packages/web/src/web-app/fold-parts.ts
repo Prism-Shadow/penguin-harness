@@ -16,8 +16,8 @@ interface Lengths {
   gap: number;
   /** The page's surface, a colour. */
   ground: string;
-  /** How high the foot's column of icons stands over the account's picture; nothing in a low window,
-   * which does without them. */
+  /** How high the foot's column of icons stands over the account's picture; nothing in a
+   * company's low window, which does without them. */
   foot: number;
 }
 

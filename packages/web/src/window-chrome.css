@@ -1000,12 +1000,12 @@ body {
     inset-inline-start: calc(var(--spacing) * 2);
     width: calc(var(--sidebar-width-icon) - var(--spacing) * 4);
   }
-  /* In a low window the column's lists need the room of the three icons, which the account's menu
-     has as well. In `rem`, so it follows the text's size. */
-  .ui-shell .pk-sidebar-container {
-    container: sidebar-box / size;
+  /* In a low window a company's channels and desks need the room of the three icons, which the
+     account's menu has as well. In `rem`, so it follows the text's size. */
+  .pk-sidebar-container [data-company-column] {
+    container: company-column / size;
   }
-  @container sidebar-box (height < 32rem) {
+  @container company-column (height < 32rem) {
     .ui-shell .pk-sidebar-container .sidebar-foot-rail {
       display: none;
     }
