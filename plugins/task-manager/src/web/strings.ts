@@ -64,7 +64,6 @@ const zh = {
     /** One Session's row and context menu actions. */
     untitledSession: "新对话",
     running: "运行中",
-    compacting: "压缩上下文",
     idle: "空闲",
     openSession: "打开会话",
     openInNewTab: "在新标签页中打开",
@@ -183,7 +182,6 @@ const en: typeof zh = {
     fromApp: (app: string): string => `From ${app}`,
     untitledSession: "New chat",
     running: "Running",
-    compacting: "Compacting",
     idle: "Idle",
     openSession: "Open session",
     openInNewTab: "Open in new tab",

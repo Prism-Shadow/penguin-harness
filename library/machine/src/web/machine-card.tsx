@@ -3,7 +3,7 @@
  * page's rows.
  *
  * - `ItemMedia`: the server icon. `ItemTitle`: the alias, this server's "local" tag, the state as
- *   a kit `Status` (a dot and a word, the Status pattern's list form): running quiet, colour only
+ *   a kit `Status` (an icon and a word): running quiet, colour only
  *   where the machine needs someone; and an "Update needed" badge while it carries another build.
  *   The order is the same on every row: name, state, badges.
  * - `ItemDescription`: the facts on a kit `MetaLine` — how this server reaches the machine, the
@@ -156,13 +156,13 @@ export const STATE_STATUS: Readonly<Record<MachineState, RunStatus>> = {
 };
 
 /**
- * A machine's state as a kit `Status`: a dot in a list (`dot`), the icon on the Machine sheet.
+ * A machine's state as a kit `Status`, its icon and its word.
  * `data-machine-state` names the state for whatever reads the markup.
  */
 export function MachineStatus({
   state,
   word,
-  variant = "dot",
+  variant = "icon",
   className,
 }: {
   state: MachineState;
@@ -177,7 +177,7 @@ export function MachineStatus({
       <span
         data-slot="status"
         data-machine-state={state}
-        className={cn("text-muted-foreground", className)}
+        className={cn("text-xs text-muted-foreground", className)}
       >
         {word}
       </span>

@@ -308,10 +308,7 @@ export const en: Strings = {
       /** A connected machine on another build than this server's (the update is in its sheet). */
       updateNeeded: "Update needed",
       why: {
-        stopped: "Server stopped",
         notConnected: "Not connected",
-        notInstalled: "Not installed yet",
-        failed: "The last job failed",
         windows: "Windows machines cannot be connected yet",
       },
     },

@@ -123,7 +123,6 @@ import {
   GaugeIcon,
   MessagesSquareIcon,
   RefreshCwIcon,
-  SquareIcon,
   UserIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -137,6 +136,7 @@ import {
   useFormatMoney,
 } from "@prismshadow/penguin-web-plugin";
 import type {
+  TaskAppInfo,
   TaskProcessInfo,
   TaskProcessSignal,
   TaskSessionInfo,
@@ -252,10 +252,12 @@ function OpenRowAction({
   label,
   shown,
   onOpen,
+  className,
 }: {
   label: string;
   shown: boolean;
   onOpen: () => void;
+  className?: string;
 }) {
   return (
     <span
@@ -263,6 +265,7 @@ function OpenRowAction({
       className={cn(
         "inline-flex shrink-0 transition-opacity duration-(--duration-state) group-hover/row:opacity-100 group-focus-within/row:opacity-100 [@media(hover:none)]:opacity-100",
         shown ? "opacity-100" : "opacity-0",
+        className,
       )}
     >
       <Tooltip>
@@ -625,7 +628,6 @@ function runStatus(
 function statusWord(status: TaskSessionInfo["status"] | TaskProcessInfo["status"]): string {
   const words = S.tasks;
   if (status === "running") return words.running;
-  if (status === "compacting") return words.compacting;
   if (status === "pending") return words.pending;
   if (status === "exited") return words.exited;
   return words.idle;
@@ -893,7 +895,7 @@ function Readings({ tree }: { tree: TaskTreeResponse }) {
   return (
     <div
       data-testid="task-readings"
-      className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground tabular-nums"
+      className="flex flex-wrap gap-x-4 gap-y-1 px-4 text-sm text-muted-foreground tabular-nums"
     >
       {readings.map((reading) => (
         <span key={reading} className="min-w-0 wrap-anywhere">
@@ -1058,7 +1060,7 @@ export function TaskManagerPage() {
 
   return page(
     <AgentsDiffer.Provider value={agentsDiffer}>
-      <Readings tree={tree} />
+      {allShownSessions.length > 0 && <Readings tree={tree} />}
       {allShownSessions.length === 0 ? (
         <Empty>
           <EmptyHeader>
@@ -1270,7 +1272,7 @@ function RowFigures({
     <span
       data-testid="row-figures"
       className={cn(
-        "block truncate text-xs text-muted-foreground tabular-nums",
+        "block min-w-0 truncate text-xs text-muted-foreground tabular-nums",
         STACKED,
         className,
       )}
@@ -1280,28 +1282,35 @@ function RowFigures({
   );
 }
 
-/** A row's state at the end of its first line, shown only while the rows are stacked. */
-function RowStatus({ children }: { children: ReactNode }) {
-  return <span className={cn("ms-auto shrink-0 text-xs", STACKED)}>{children}</span>;
+/** A stacked row's last line: its state, then its figures. */
+function RowReadings({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <span
+      className={cn(
+        "flex min-w-0 flex-wrap items-center gap-x-3 text-xs text-muted-foreground",
+        STACKED,
+        className,
+      )}
+    >
+      {children}
+    </span>
+  );
 }
 
-/** What a session is at: the word for what runs, or, idle, when it last did something. */
-function SessionState({ session }: { session: TaskSessionInfo }) {
+/**
+ * What a session is at: waiting for an approval, or running (what it does stands under its title);
+ * idle, when it last did something.
+ */
+function SessionState({ session, className }: { session: TaskSessionInfo; className?: string }) {
   if (!isActive(session)) {
     return (
-      <span className="text-muted-foreground">{formatRelativeShort(session.lastActiveAt)}</span>
+      <span className={cn("text-muted-foreground", className)}>
+        {formatRelativeShort(session.lastActiveAt)}
+      </span>
     );
   }
   const waits = session.processes.some((p) => p.status === "pending");
-  if (waits) return <StateMark status="pending" />;
-  return session.status === "idle" ? (
-    <Status status="running">
-      <StatusIcon className="size-3.5" />
-      <StatusLabel>{S.tasks.background}</StatusLabel>
-    </Status>
-  ) : (
-    <StateMark status={session.status} />
-  );
+  return <StateMark status={waits ? "pending" : "running"} className={className} />;
 }
 
 /** Stops what a session does now; the conversation stays. */
@@ -1354,11 +1363,7 @@ function StopCell({
             onStop();
           }}
         >
-          {stopping ? (
-            <Spinner data-icon="inline-start" />
-          ) : (
-            <SquareIcon data-icon="inline-start" />
-          )}
+          {stopping && <Spinner data-icon="inline-start" />}
           {words.stop}
         </Button>
       )}
@@ -1432,6 +1437,16 @@ function IdleMore({
   );
 }
 
+/** Whether another page of the same app stands beside this one. */
+const sameApp = (apps: readonly TaskAppInfo[], app: TaskAppInfo): boolean =>
+  apps.some(
+    (other) =>
+      other.pageId !== app.pageId &&
+      other.workbenchName === app.workbenchName &&
+      other.projectId === app.projectId &&
+      other.agentId === app.agentId,
+  );
+
 /**
  * One user's card of the tree view: its apps and its direct sessions, each a group row
  * that folds the sessions under it.
@@ -1475,7 +1490,7 @@ function UserCard({
                 meta={words.appMeta(app.projectName ?? app.projectId, app.agentName)}
                 inApp
                 // Two pages of one app share its name, Project and Agent: the page tells them apart.
-                id={app.pageId}
+                {...(sameApp(user.apps, app) ? { id: app.pageId } : {})}
                 tokens={app.tokens}
                 sessions={sorted(app.sessions)}
                 onRefresh={onRefresh}
@@ -1726,9 +1741,6 @@ function SessionRows({
                   <Truncate>{sessionTitle}</Truncate>
                 </span>
                 <OpenRowAction label={words.openSession} shown={isSelected} onOpen={openSession} />
-                <RowStatus>
-                  <SessionState session={session} />
-                </RowStatus>
               </div>
               <SessionFacts
                 facts={[
@@ -1738,17 +1750,19 @@ function SessionRows({
                   origin,
                 ]}
               />
-              <RowFigures
-                className="col-start-2"
-                tokens={formatTokens(session.tokens.total)}
-                cpu={formatCpu(session.cpu, words.unmeasured)}
-                memory={formatMemory(session.memory, formatBytes, words.unmeasured)}
-              />
+              <RowReadings className="col-start-2">
+                <SessionState session={session} className="text-xs" />
+                <RowFigures
+                  tokens={formatTokens(session.tokens.total)}
+                  cpu={formatCpu(session.cpu, words.unmeasured)}
+                  memory={formatMemory(session.memory, formatBytes, words.unmeasured)}
+                />
+              </RowReadings>
             </div>
           </TableCell>
           {/* The status in the figures' own size, so its word sits on their line. */}
           <TableCell className={WIDE}>
-            <SessionState session={session} />
+            <SessionState session={session} className="flex text-sm" />
           </TableCell>
           <TableCell className={cn("text-end tabular-nums", WIDE)}>
             {formatTokens(session.tokens.total)}
@@ -1855,7 +1869,7 @@ function SessionFacts({ facts }: { facts: readonly (string | false | null)[] }) 
   const shown = facts.filter((fact): fact is string => typeof fact === "string");
   if (shown.length === 0) return null;
   return (
-    <span className="col-start-2 flex min-w-0 gap-x-3 text-xs text-muted-foreground">
+    <span className="col-start-2 flex min-w-0 gap-x-3 text-xs text-muted-foreground @max-2xl/page-frame:flex-wrap">
       {shown.map((fact, i) => (
         <Truncate key={i} className={i === 0 ? "min-w-0" : "min-w-0 shrink-0 max-w-1/2"}>
           {fact}
@@ -1991,15 +2005,13 @@ function ProcessRow({
                   label={words.openSession}
                   shown={isSelected}
                   onOpen={openSubagentSession}
+                  className="@2xl/page-frame:order-last"
                 />
               )}
-              <RowStatus>
-                <StateMark status={process.status} />
-              </RowStatus>
               <Tooltip>
                 <TooltipTrigger
                   render={
-                    <span className="flex min-w-0 flex-1 items-center gap-2 @max-2xl/page-frame:basis-full" />
+                    <span className="flex min-w-0 items-center gap-2 @max-2xl/page-frame:basis-full" />
                   }
                 >
                   <code className="flex min-w-0 font-mono text-sm text-foreground">
@@ -2019,25 +2031,24 @@ function ProcessRow({
                 </TooltipContent>
               </Tooltip>
             </div>
-            <RowFigures
-              className="mt-1 ps-8"
-              tokens={words.unmeasured}
-              cpu={formatCpu(process.cpu, words.unmeasured)}
-              memory={formatMemory(process.memory, formatBytes, words.unmeasured)}
-            />
+            <RowReadings className="mt-1 ps-8">
+              <StateMark status={process.status} className="text-xs" />
+              <RowFigures
+                tokens={words.unmeasured}
+                cpu={formatCpu(process.cpu, words.unmeasured)}
+                memory={formatMemory(process.memory, formatBytes, words.unmeasured)}
+              />
+            </RowReadings>
           </TableCell>
           <TableCell className={WIDE}>
-            <StateMark status={process.status} />
+            <StateMark status={process.status} className="flex text-sm" />
           </TableCell>
           <TableCell className={cn("text-end text-muted-foreground", WIDE)}>
             {words.unmeasured}
           </TableCell>
           <UsageCells cpu={process.cpu} memory={process.memory} />
-          <StopCell
-            title={display.code}
-            stopping={false}
-            onStop={process.status === "exited" ? null : () => sendSignal("SIGTERM")}
-          />
+          {/* Its session's row has the Stop for all of them; ending one alone is in the menu. */}
+          <StopCell title={display.code} stopping={false} onStop={null} />
         </ContextMenuTrigger>
         <ContextMenuContent>
           {subagentSessionPath !== null && (

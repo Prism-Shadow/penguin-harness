@@ -373,8 +373,9 @@ export function canSyncConfig(machine: MachineInfo, imageVersion: string | null)
 
 /**
  * Why Use waits, said in the card's middle while no job moves there; null when it does not
- * wait, or when something else in the middle already says what is happening — the job's stepper,
- * or the retry status while the server brings the machine back or stopped trying (retryReading).
+ * wait, or when something else on the card already says it — the state's own word, the job's
+ * stepper, or the retry status while the server brings the machine back or stopped trying
+ * (retryReading).
  */
 export function useWaitsBecause(
   machine: MachineInfo,
@@ -390,18 +391,18 @@ export function useWaitsBecause(
     case "reconnectFailed":
     case "reconnectStopped":
     case "signInRefused":
-      return null;
+    // The word beside the name already says it.
     case "failed":
-      return why.failed;
     case "notInstalled":
-      return why.notInstalled;
+    case "stopped":
+    case "notConnected":
+    case "unreachable":
+      return null;
     case "installedOnly":
       return why.windows;
-    case "stopped":
-      return why.stopped;
     default:
-      // Not connected — out of reach, never checked or on another build included: nothing says
-      // its server is stopped, only that nothing holds a connection to it.
+      // Never checked, or on another build: nothing says its server is stopped, only that nothing
+      // holds a connection to it.
       return why.notConnected;
   }
 }

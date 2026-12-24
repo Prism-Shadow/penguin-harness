@@ -496,13 +496,16 @@ describe("a machine's card", () => {
     expect(waits).toBeNull();
   });
 
-  it("Use waits on a machine that is not connected, and the card says why in words", () => {
+  it("Use waits on a machine that is not connected, and the card says why once", () => {
     const why = S.machines.card.why;
-    const cases: [MachineInfo, MachineJob | null, string][] = [
-      [stopped, null, why.stopped],
-      [unreachable, null, why.notConnected],
-      [added, null, why.notInstalled],
-      [stopped, failedJob(stopped, true), why.failed],
+    const cases: [MachineInfo, MachineJob | null, string | null][] = [
+      // The word beside the name says it.
+      [stopped, null, null],
+      [unreachable, null, null],
+      [added, null, null],
+      [stopped, failedJob(stopped, true), null],
+      // "New version" does not say that nothing is connected.
+      [behind, null, why.notConnected],
     ];
     for (const [machine, job, line] of cases) {
       const shown = card(machine, job);
