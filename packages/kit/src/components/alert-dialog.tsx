@@ -148,7 +148,7 @@ function AlertDialogMedia(allProps: React.ComponentProps<"div"> & { variant?: "d
       ref={composedRef}
       data-slot="alert-dialog-media"
       data-variant={variant}
-      className={cn("pk-alert-dialog-media", variant === "destructive" && "bg-destructive/10 text-destructive", className)}
+      className={cn("pk-alert-dialog-media", variant === "destructive" && "bg-destructive/10 text-destructive dark:bg-destructive/20", className)}
       {...props}
     />
   )
