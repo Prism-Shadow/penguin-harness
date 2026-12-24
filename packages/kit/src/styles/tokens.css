@@ -147,6 +147,12 @@
   --color-brand-foreground: var(--brand-foreground);
   --color-brand-ink: var(--brand-ink);
   --color-success: var(--success);
+  /* A status hue as text on its own pale ground: pulled 30% toward ink, 4.5:1 and more on the page,
+     the card and a popover in both modes. */
+  --color-success-ink: color-mix(in oklab, var(--success) 70%, var(--foreground));
+  --color-warning-ink: var(--warning-ink);
+  --color-info-ink: color-mix(in oklab, var(--info) 70%, var(--foreground));
+  --color-destructive-ink: color-mix(in oklab, var(--destructive) 70%, var(--foreground));
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);

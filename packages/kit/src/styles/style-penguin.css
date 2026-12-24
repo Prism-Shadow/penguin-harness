@@ -490,21 +490,21 @@
 
   .pk-badge-variant-destructive {
     /* As the button below: the deeper the fill, the further the text steps toward ink. */
-    @apply bg-destructive/10 [a]:hover:bg-destructive/20 text-[color-mix(in_oklab,var(--destructive)_90%,var(--foreground))] [a]:hover:text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))] dark:bg-destructive/15 dark:text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))];
+    @apply bg-destructive/10 [a]:hover:bg-destructive/20 text-[color-mix(in_oklab,var(--destructive)_90%,var(--foreground))] [a]:hover:text-destructive-ink dark:bg-destructive/15 dark:text-destructive-ink;
   }
 
   /* Status badges: a 12% tint of the status hue with text pulled 30% toward ink, so every pair
      stays above 4.5:1 on the canvas, card and popover in both modes (warning included). */
   .pk-badge-variant-success {
-    @apply bg-success/12 text-[color-mix(in_oklab,var(--success)_70%,var(--foreground))] [a]:hover:bg-success/20;
+    @apply bg-success/12 text-success-ink [a]:hover:bg-success/20;
   }
 
   .pk-badge-variant-warning {
-    @apply bg-warning/12 text-(--warning-ink) [a]:hover:bg-warning/20;
+    @apply bg-warning/12 text-warning-ink [a]:hover:bg-warning/20;
   }
 
   .pk-badge-variant-info {
-    @apply bg-info/12 text-[color-mix(in_oklab,var(--info)_70%,var(--foreground))] [a]:hover:bg-info/20;
+    @apply bg-info/12 text-info-ink [a]:hover:bg-info/20;
   }
 
   .pk-badge-variant-ghost {
@@ -596,7 +596,7 @@
   .pk-button-variant-destructive {
     /* The deeper the fill, the further the label steps toward ink (snow in dark), so that it keeps
        4.5:1 on a page, card, dialog, muted fill and popup in every pack (packages/web/test/danger-words.test.ts). */
-    @apply bg-destructive/10 hover:bg-destructive/20 dark:bg-destructive/15 text-[color-mix(in_oklab,var(--destructive)_90%,var(--foreground))] dark:text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))] hover:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] dark:hover:bg-destructive/24 dark:hover:text-[color-mix(in_oklab,var(--destructive)_60%,var(--foreground))];
+    @apply bg-destructive/10 hover:bg-destructive/20 dark:bg-destructive/15 text-[color-mix(in_oklab,var(--destructive)_90%,var(--foreground))] dark:text-destructive-ink hover:text-[color-mix(in_oklab,var(--destructive)_80%,var(--foreground))] dark:hover:bg-destructive/24 dark:hover:text-[color-mix(in_oklab,var(--destructive)_60%,var(--foreground))];
   }
 
   .pk-button-variant-link {
@@ -994,7 +994,7 @@
 
 
   .pk-context-menu-item {
-    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))] data-[variant=destructive]:*:[svg]:text-current focus:*:[svg]:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:text-destructive-ink data-[variant=destructive]:*:[svg]:text-current focus:*:[svg]:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-context-menu-checkbox-item,
@@ -1366,7 +1366,7 @@
   /* Menu items wrap a label that does not fit the menu instead of clipping it; shortcuts and
      indicators keep their space. */
   .pk-dropdown-menu-item {
-    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))] data-[variant=destructive]:*:[svg]:text-current not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:text-destructive-ink data-[variant=destructive]:*:[svg]:text-current not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-dropdown-menu-checkbox-item,
@@ -1890,7 +1890,7 @@
 
 
   .pk-menubar-item {
-    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))] data-[variant=destructive]:*:[svg]:text-current! not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-disabled:opacity-50 data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
+    @apply wrap-anywhere focus:bg-accent focus:text-accent-foreground data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 dark:data-[variant=destructive]:focus:bg-destructive/15 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:text-destructive-ink data-[variant=destructive]:*:[svg]:text-current! not-data-[variant=destructive]:focus:**:text-accent-foreground gap-1.5 rounded-md px-1.5 py-1 text-sm data-disabled:opacity-50 data-inset:pl-7 [&_svg:not([class*='size-'])]:size-4;
   }
 
   .pk-menubar-checkbox-item {
@@ -4533,11 +4533,11 @@
   }
 
   .pk-context-trigger[data-tone=warning] :is(.pk-context-trigger-percent, .pk-context-ring) {
-    @apply text-(--warning-ink);
+    @apply text-warning-ink;
   }
 
   .pk-context-trigger[data-tone=destructive] .pk-context-trigger-percent {
-    @apply text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))];
+    @apply text-destructive-ink;
   }
 
   .pk-context-ring {
@@ -5013,11 +5013,11 @@
   }
 
   .pk-changes-stat-added {
-    @apply text-[color-mix(in_oklab,var(--success)_70%,var(--foreground))];
+    @apply text-success-ink;
   }
 
   .pk-changes-stat-removed {
-    @apply text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))];
+    @apply text-destructive-ink;
   }
 
   /* The row's verb ("Preview") takes no column: it lies over the row's end, on the row's own
