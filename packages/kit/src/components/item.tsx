@@ -103,8 +103,8 @@ const itemVariants = cva(
 
 /**
  * A row of media, content and actions. `interactive` is for an Item that is one target as a whole
- * and reads as a card (a ticket on a board): it takes Card's interactive recipe, shadow-4 at rest
- * and shadow-8 with the hover wash under the pointer.
+ * and reads as a card (a ticket on a board): it takes Card's interactive recipe, the ring
+ * at rest and the hover wash under the pointer.
  */
 function Item({
   className,

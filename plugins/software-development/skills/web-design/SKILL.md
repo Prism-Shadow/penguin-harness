@@ -1,7 +1,7 @@
 ---
 name: web-design
 description: 'Design, build and improve web pages and browser apps, including existing UI, Workbenches, narrow panels, dashboards, forms, chat and marketing sites. Use when a user wants a working interface, a redesign or a fix for an awkward workflow. Ground the design in the task, learn from a comparable product and verify the result in the space people use. Excludes backend-only, CLI and non-visual work.'
-version: 2026.12.24.5
+version: 2026.12.25.1
 ---
 
 # Web design
