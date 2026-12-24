@@ -111,8 +111,11 @@ const short = (text: string, most = 90) => {
   return one.length > most ? `${one.slice(0, most)}…` : one;
 };
 
-/** What is made by hand wherever a library is made: its controls, their boxes and pictures, its own sheet. */
-const MAKES_A_PART: ReadonlySet<HandKind> = new Set([
+/**
+ * What is made by hand wherever a library is made: its controls, their boxes and pictures, its own
+ * sheet, and a part that places what is inside it.
+ */
+export const MAKES_A_PART: ReadonlySet<HandKind> = new Set([
   "raw-control",
   "role",
   "svg",
@@ -120,6 +123,7 @@ const MAKES_A_PART: ReadonlySet<HandKind> = new Set([
   "css",
   "twin",
   "frame",
+  "reach",
 ]);
 
 /** The part a box by hand most looks like, from its tag and what it wears. */

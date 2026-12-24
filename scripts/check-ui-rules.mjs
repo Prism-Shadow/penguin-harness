@@ -1,29 +1,31 @@
 #!/usr/bin/env node
 /**
- * The UI rules (library/ui-rules) over what this repository draws in the app. It reads sources
- * only, so it needs no build.
+ * The one check of what this repository draws: the UI rules, and what is made by hand beside the
+ * component library (both in library/ui-rules). It reads sources only, so it needs no build.
  *
+ *   node scripts/check-ui-rules.mjs                     everything, as CI runs it
+ *   node scripts/check-ui-rules.mjs <file> [<file> …]   only these, right after an edit: every
+ *                                                       place by hand in them, and it fails on
+ *                                                       what the last commit did not have
+ *
+ * What is read: every file git knows, apart from what is named at the end with the reason
+ * (scripts/lib/kit-use.mjs holds that list).
+ *
+ * Held by library/ui-rules/baseline.json, place by place:
  * - The product (packages/web, the web halves of the libraries and of the bundled plugins) and the
  *   pages of the bundled plugins' workbenches: every rule of their surface.
- * - The component kit (packages/kit) and the shared UI package (packages/ui): the rules that hold
- *   on any page, those of the `standalone` surface. The others ask a page to use what these two
- *   define, so there they would forbid the definition: the theme's colours, fonts, sizes, times
- *   and layers, the raw controls inside each component, the kit's own `pk-` classes.
- * - Left out: the public sites (packages/landing, packages/docs, packages/kit-site,
- *   packages/ui-gallery) and the browser extension, which are not drawn in the app and have looks
- *   of their own; and packages/web/public/workbench-ui.css, the sheet the rules for plain pages
- *   start from, which its own tests hold.
+ * - The component kit and the shared UI package: the rules that hold on any page, those of the
+ *   `standalone` surface. The others would forbid what these two define: the theme's colours and
+ *   sizes, the raw controls inside each component, the kit's own `pk-` classes.
+ * The baseline knows a place by its line, so a new fault under an old comment, or in place of an
+ * old one, is found. Fails on a problem it does not hold, on an excused place it does not list and
+ * on an entry nothing has any more. Advice is printed and never fails.
  *
- * Fails on a problem the baseline (library/ui-rules/baseline.json) does not hold, on an excused
- * place it does not list, and on an entry nothing has any more. The baseline knows a place by its
- * line, so a new fault under an old comment, or in place of an old one, is found. Advice is printed
- * and never fails.
+ * Held by library/ui-rules/hand-limits.json, by folder and kind: what is made by hand everywhere,
+ * and the rules in all other files (the kit's site, guides, the extension, pages in strings). More
+ * than the number fails, and no option raises one.
  *
- * What the screens draw by hand beside the component library is counted too, by file and kind
- * (scripts/scan-kit-use.mjs shows the places). library/ui-rules/hand-limits.json says how many a
- * file may still have; more fails the check, and no option raises a number.
- *
- * Usage: node scripts/check-ui-rules.mjs [options]
+ * Options:
  *   --fix               applies the changes that need no judgement (px font sizes to rem)
  *   --all               one line per finding, advice included
  *   --allow             lists the exceptions the sources now claim, for a reviewer to agree to
@@ -31,9 +33,9 @@
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { tsImport } from "tsx/esm/api";
-import { HAND_KINDS, openHands, readKitUse } from "./lib/kit-use.mjs";
+import { areaOf, counted, countHands, HAND_KINDS, readScreens, readSome } from "./lib/kit-use.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const baselineFile = join(root, "library/ui-rules/baseline.json");
@@ -42,7 +44,8 @@ const { applyFixes, formatFindings, formatPlace, NOT_READ, pageSurface, readable
   await load("index.ts");
 const { baselineOf, compare, lowered } = await load("baseline.ts");
 
-const flags = new Set(process.argv.slice(2));
+const flags = new Set(process.argv.slice(2).filter((a) => a.startsWith("--")));
+const asked = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 for (const flag of flags)
   if (!["--fix", "--all", "--allow", "--update-baseline"].includes(flag)) {
     console.error(`Unknown option: ${flag}`);
@@ -53,6 +56,87 @@ const TEST = /(^|\/)(test|tests|__tests__|fixtures)\/|\.(test|spec)\.\w+$/;
 const SHARED = /^packages\/(kit|ui)\/src\/(?!testing\/)/;
 const PRODUCT = /^(packages\/web\/src|(library|plugins)\/[^/]+\/src\/web)\//;
 const PAGE = /^(plugins\/[^/]+\/workbenches\/[^/]+)\/ui\//;
+
+/** The surface whose rules a file outside the three groups below is held to. */
+const surfaceOf = (path) =>
+  /^packages\/kit-site\/|\.mdx?(#|$)/.test(path) ? "product" : "standalone";
+/** Code without any of these draws nothing a rule could be about. */
+const MARKUP = /<\/[a-z]|\/>|\bclassName\b|\bcssText\b|\.style\b|@keyframes/i;
+const elsewhere = (path) => !SHARED.test(path) && !PRODUCT.test(path) && !PAGE.test(path);
+const says = (kind) => HAND_KINDS[kind] ?? "a problem named by a UI rule";
+const COMMAND = "node scripts/check-ui-rules.mjs";
+const WRITE =
+  "Use the library's part; if a part or a prop is missing, put it into the library first, in a commit of its own. What has to stay says why on the line above it: ui-allow hand-<kind>: <reason>";
+
+if (asked.length > 0) {
+  checkSome(asked.map((path) => relative(root, resolve(path)).split(sep).join("/")));
+  process.exit();
+}
+
+/** What an editor or an Agent asks right after writing: these files alone, in a second. */
+function checkSome(paths) {
+  const gone = paths.filter((path) => path.startsWith("..") || !existsSync(join(root, path)));
+  if (gone.length > 0) {
+    console.error(`No such file here: ${gone.join(", ")}`);
+    process.exitCode = 2;
+    return;
+  }
+  const { groups, left } = readSome(root, paths);
+  for (const { why, paths } of left) console.log(`Not read: ${paths.join(", ")}: ${why}`);
+  const files = groups.flatMap((g) => g.drawn);
+  const held = JSON.parse(readFileSync(baselineFile, "utf8"));
+  let failed = 0;
+  for (const [surface, own] of Map.groupBy(files, ({ path }) =>
+    PRODUCT.test(path)
+      ? "product"
+      : PAGE.test(path)
+        ? path.endsWith(".tsx")
+          ? "app-tsx"
+          : pageSurface(files)
+        : SHARED.test(path)
+          ? "standalone"
+          : surfaceOf(path),
+  )) {
+    const result = scan(own, { surface });
+    const over = new Set(
+      compare({ ...held, allowed: {} }, baselineOf([result])).over.map(
+        (p) => `${p.path} ${p.line}`,
+      ),
+    );
+    const findings = result.findings.filter(
+      (f) => f.level === "advice" || over.has(`${f.path} ${f.lineText}`),
+    );
+    failed += findings.filter((f) => f.level !== "advice").length;
+    for (const line of formatFindings(
+      { ...result, surface, findings },
+      { fix: `${COMMAND} --fix`, all: `${COMMAND} --all` },
+    ))
+      console.log(line);
+  }
+  const open = (groups) =>
+    countHands(groups)
+      .flatMap((g) => g.hands)
+      .filter((h) => h.reason === undefined);
+  const hands = open(groups);
+  const before = counted(open(readSome(root, paths, "HEAD").groups), (path) => path);
+  const now = counted(hands, (path) => path);
+  for (const [path, kinds] of Object.entries(now)) {
+    console.log(`${path}, made by hand:`);
+    for (const h of hands.filter((h) => h.path === path))
+      console.log(
+        `  ${h.line}  ${says(h.kind)} (${h.kind}): ${h.found}${h.beside ? `  → ${h.beside}` : ""}`,
+      );
+    for (const [kind, n] of Object.entries(kinds)) {
+      const was = before[path]?.[kind] ?? 0;
+      if (n <= was) continue;
+      failed++;
+      console.log(`  More than in the last commit: ${kind}, ${n} instead of ${was}`);
+    }
+  }
+  if (hands.length > 0) console.log(WRITE);
+  console.log(failed > 0 ? "Not good yet." : `Nothing new in ${paths.length} files.`);
+  process.exitCode = failed > 0 ? 1 : 0;
+}
 
 const listed = execFileSync(
   "git",
@@ -141,10 +225,9 @@ groups.forEach(({ name, surface, files }, i) => {
     for (const f of [...problems, ...advice]) console.log(`  ${formatPlace(f)}`);
     return;
   }
-  const command = "node scripts/check-ui-rules.mjs";
   for (const line of formatFindings(
     { ...result, surface, findings: [...problems, ...advice] },
-    { fix: `${command} --fix`, all: `${command} --all` },
+    { fix: `${COMMAND} --fix`, all: `${COMMAND} --all` },
   ))
     console.log(`  ${line}`);
 });
@@ -179,34 +262,69 @@ if (unused.length > 0) {
 
 const limitsFile = join(root, "library/ui-rules/hand-limits.json");
 const limits = JSON.parse(readFileSync(limitsFile, "utf8"));
-const hands = openHands(readKitUse(root));
-const count = (files) =>
-  Object.values(files)
+const screens = readScreens(root);
+/** Rules that ask what else a page has look around in one folder, as a page has no more. */
+const others = Map.groupBy(
+  screens.groups
+    .flatMap((g) => g.drawn)
+    .filter(({ path, text }) => elsewhere(path) && (path.endsWith(".css") || MARKUP.test(text))),
+  ({ path }) => areaOf(path),
+);
+const places = [
+  ...countHands(screens.groups)
+    .flatMap((g) => g.hands)
+    .filter((h) => h.reason === undefined),
+  ...[...others.values()].flatMap((files) =>
+    scan(files, { surface: surfaceOf(files[0].path) })
+      .findings.filter((f) => f.level !== "advice")
+      .map((f) => ({
+        path: f.path.replace(/#\d+\.\w+$/, ""),
+        line: f.line,
+        kind: f.rule,
+        found: f.found,
+      })),
+  ),
+];
+const sum = (areas) =>
+  Object.values(areas)
     .flatMap((kinds) => Object.values(kinds))
-    .reduce((sum, n) => sum + n, 0);
-const more = Object.entries(hands).flatMap(([path, kinds]) =>
+    .reduce((all, n) => all + n, 0);
+const areas = counted(places);
+const more = Object.entries(areas).flatMap(([area, kinds]) =>
   Object.entries(kinds)
-    .map(([kind, n]) => ({ path, kind, n, limit: limits[path]?.[kind] ?? 0 }))
+    .map(([kind, n]) => ({ area, kind, n, limit: limits[area]?.[kind] ?? 0 }))
     .filter(({ n, limit }) => n > limit),
 );
 console.log(
-  `Drawn by hand beside the component library: ${count(hands)} places, at most ${count(limits)}`,
+  `\nMade by hand, and rules broken outside the product: ${sum(areas)} places, at most ${sum(limits)}`,
 );
 if (more.length > 0) {
-  console.log(
-    "\nMore drawn by hand than before. Use the library's part, or put the missing part or prop into the library first. What has to stay says why on the line above it: ui-allow hand-<kind>: <reason>. To see the places: node scripts/scan-kit-use.mjs --kind=<kind> --file=<path>",
-  );
-  for (const { path, kind, n, limit } of more)
-    console.log(`  ${path}: ${kind} (${HAND_KINDS[kind]}), ${n} instead of ${limit}`);
+  console.log(`More than before. ${WRITE}`);
+  for (const { area, kind, n, limit } of more) {
+    console.log(`  ${area}: ${says(kind)} (${kind}), ${n} instead of ${limit}`);
+    const own = places.filter((p) => areaOf(p.path) === area && p.kind === kind);
+    for (const p of own.slice(0, flags.has("--all") ? undefined : 12))
+      console.log(`    ${p.path}:${p.line}  ${p.found.slice(0, 100)}`);
+    if (own.length > 12 && !flags.has("--all"))
+      console.log(`    and ${own.length - 12} more; which are yours: ${COMMAND} <your files>`);
+  }
 }
 if (flags.has("--update-baseline")) {
   const lower = {};
-  for (const [path, kinds] of Object.entries(limits))
+  for (const [area, kinds] of Object.entries(limits))
     for (const [kind, limit] of Object.entries(kinds)) {
-      const n = Math.min(limit, hands[path]?.[kind] ?? 0);
-      if (n > 0) (lower[path] ??= {})[kind] = n;
+      const n = Math.min(limit, areas[area]?.[kind] ?? 0);
+      if (n > 0) (lower[area] ??= {})[kind] = n;
     }
   writeFileSync(limitsFile, `${JSON.stringify(lower, null, 2)}\n`);
 }
+console.log(`Not read, of ${screens.listed} files:`);
+for (const { why, paths } of screens.left) console.log(`  ${paths.length}: ${why}`);
+if (screens.unknown.length > 0)
+  console.log(
+    `A kind of file nobody has decided about; put it into scripts/lib/kit-use.mjs: ${screens.unknown.join(", ")}`,
+  );
 process.exitCode =
-  failed + unlisted.length + stale.length + unused.length + more.length > 0 ? 1 : 0;
+  failed + unlisted.length + stale.length + unused.length + more.length + screens.unknown.length > 0
+    ? 1
+    : 0;

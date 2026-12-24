@@ -6,16 +6,16 @@
  * whoever calls this prints those lines: a new folder is read without anybody adding it here.
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, extname, join, resolve } from "node:path";
 import { tsImport } from "tsx/esm/api";
 
 const here = resolve(import.meta.dirname, "../..");
 const load = (file) => tsImport(join(here, "library/ui-rules/src", file), import.meta.url);
-const { HAND_KINDS, kitUse } = await load("kit-use.ts");
+const { HAND_KINDS, kitUse, MAKES_A_PART } = await load("kit-use.ts");
 const { sampleOf, samples } = await load("samples.ts");
 const { leftOut } = await load("read/source.ts");
-export { HAND_KINDS };
+export { HAND_KINDS, MAKES_A_PART };
 
 const NOT_READ = [
   [
@@ -31,6 +31,7 @@ const NOT_READ = [
     /^\.agents\/skills\/(?!penguin-|artspec-)/,
     "third-party skills for reviews, kept as they came; our own guides win over them",
   ],
+  [/^library\/ui-rules\/src\/rules\//, "the rules themselves, with an example of each fault"],
   [/(^|\/)scripts\//, "programs that run in a terminal"],
 ];
 const OWN = {
@@ -118,20 +119,26 @@ export function readScreens(root = here) {
   };
 }
 
-/** Only these files, for whoever has just changed them: what else there is stays unread. */
-export function readSome(root, paths) {
+/** Only these files, for whoever has just changed them; with `at`, as that commit has them. */
+export function readSome(root, paths, at) {
+  const git = (...args) =>
+    execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   const left = [];
-  const files = paths.flatMap((path) => {
-    const why = whyNot(path) ?? null;
-    const file = { path, text: readFileSync(join(root, path), "utf8") };
-    const out = why ?? OWN[leftOut(file)];
-    if (out !== undefined && out !== null) left.push({ why: out, paths: [path] });
-    return out === undefined || out === null ? [file] : [];
-  });
-  const kit = execFileSync("git", ["ls-files", "packages/kit/src"], {
-    cwd: root,
-    encoding: "utf8",
-  });
+  const files = [];
+  for (const path of paths) {
+    let text;
+    try {
+      text =
+        at === undefined ? readFileSync(join(root, path), "utf8") : git("show", `${at}:${path}`);
+    } catch {
+      // Not in that commit: the file is new.
+      continue;
+    }
+    const why = whyNot(path) ?? OWN[leftOut({ path, text })];
+    if (why) left.push({ why, paths: [path] });
+    else files.push({ path, text });
+  }
+  const kit = git("ls-files", "--cached", "--others", "--exclude-standard", "packages/kit/src");
   return { groups: grouped(files, kitOf(root, kit.split("\n"))), left };
 }
 
@@ -139,7 +146,7 @@ const kitOf = (root, listed) =>
   libraryOf(
     "@prismshadow/penguin-kit",
     listed
-      .filter((p) => /^packages\/kit\/src\/.*\.tsx?$/.test(p) && !/\.test\./.test(p))
+      .filter((p) => /^packages\/kit\/src\/.*\.tsx?$/.test(p) && existsSync(join(root, p)))
       .map((p) => ({ text: readFileSync(join(root, p), "utf8") })),
   );
 
@@ -159,13 +166,13 @@ function grouped(files, kit) {
     const drawn = own
       .filter(({ text }) => DRAWS.test(text))
       .flatMap((file) => (/\.mdx?$/.test(file.path) ? samples(file) : [file, ...samples(file)]));
-    return { name, surface, library, files: own, drawn };
+    return { name, surface, library, inside: library.inside === true, files: own, drawn };
   });
 }
 
 /** The groups of `readScreens` or `readSome` with what each draws by hand. */
 export const countHands = (groups) =>
-  groups.map(({ name, surface, library, files, drawn }) => {
+  groups.map(({ name, surface, library, inside, files, drawn }) => {
     const { files: read, hands } = kitUse(drawn, library, surface);
     const sum = new Map(files.map(({ path }) => [path, { path, parts: 0, byHand: 0, plain: 0 }]));
     for (const file of read)
@@ -173,6 +180,7 @@ export const countHands = (groups) =>
         sum.get(sampleOf(file.path))[what] += file[what];
     return {
       name,
+      inside,
       files: [...sum.values()],
       hands: hands.map((hand) => ({
         ...hand,
@@ -182,14 +190,20 @@ export const countHands = (groups) =>
     };
   });
 
-/** The places of each file without a reason, by kind: `{ "library/…/a.tsx": { box: 2 } }`. */
-export function openHands(groups) {
-  const open = {};
-  for (const hand of groups.flatMap((g) => g.hands)) {
-    if (hand.reason !== undefined) continue;
-    const kinds = (open[hand.path] ??= {});
-    kinds[hand.kind] = (kinds[hand.kind] ?? 0) + 1;
+/** The folder a limit belongs to: a library, a plugin, a package, else the first two steps. */
+export const areaOf = (path) => path.split("/").slice(0, 2).join("/");
+
+/**
+ * How many of each kind a folder has: `{ "library/session": { box: 14 } }`. `places` are what is
+ * made by hand without a reason, and the problems a rule finds outside the screens its baseline
+ * holds.
+ */
+export function counted(places, by = areaOf) {
+  const sums = {};
+  for (const { path, kind } of places) {
+    const own = (sums[by(path)] ??= {});
+    own[kind] = (own[kind] ?? 0) + 1;
   }
   const sorted = (o) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => (a < b ? -1 : 1)));
-  return sorted(Object.fromEntries(Object.entries(open).map(([p, kinds]) => [p, sorted(kinds)])));
+  return sorted(Object.fromEntries(Object.entries(sums).map(([k, kinds]) => [k, sorted(kinds)])));
 }

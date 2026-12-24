@@ -17,7 +17,7 @@
  */
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { countHands, HAND_KINDS, readScreens } from "./lib/kit-use.mjs";
+import { countHands, HAND_KINDS, MAKES_A_PART, readScreens } from "./lib/kit-use.mjs";
 
 const here = resolve(import.meta.dirname, "..");
 const flag = (name) => process.argv.find((a) => a === `--${name}` || a.startsWith(`--${name}=`));
@@ -35,7 +35,7 @@ if (flag("json")) {
   await new Promise((done) => process.stdout.write(`${JSON.stringify(results, null, 1)}\n`, done));
   process.exit(0);
 }
-for (const { name, files: read, hands } of results) {
+for (const { name, inside, files: read, hands } of results) {
   const files = read.filter((f) => f.path.includes(part));
   if (files.length === 0) continue;
   const [parts, byHand, plain] = ["parts", "byHand", "plain"].map((k) =>
@@ -50,6 +50,10 @@ for (const { name, files: read, hands } of results) {
   );
   const open = shown.filter((h) => h.reason === undefined);
   console.log(`  ${open.length} places by hand, ${shown.length - open.length} more justified`);
+  if (inside)
+    console.log(
+      `  Not counted here, because it is what makes a part: ${[...MAKES_A_PART].map((k) => HAND_KINDS[k]).join("; ")}`,
+    );
   for (const [kind, says] of Object.entries(HAND_KINDS)) {
     const own = shown.filter((h) => h.kind === kind);
     if (own.length === 0) continue;
