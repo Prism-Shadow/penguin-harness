@@ -79,7 +79,10 @@ function movedOn(
   if (!NEW_SETTINGS || !isSettingsCategory(category)) return null;
   const anchor = hash.slice(1);
   const at = { category, sub, ...(anchor === "" ? {} : { anchor }) };
-  return hasMoved(at) ? settingsPath(at, Object.fromEntries(query)) : null;
+  if (!hasMoved(at)) return null;
+  const to = new URL(settingsPath(at), location.origin);
+  for (const [name, value] of query) to.searchParams.append(name, value);
+  return `${to.pathname}${to.search}${to.hash}`;
 }
 
 /** Where a contributed page's key lands, once the contributions are known; null for none. */
