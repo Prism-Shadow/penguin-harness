@@ -44,8 +44,7 @@ export interface ModeNavItem {
   /** A name in the UI package's icon registry. */
   icon: string;
   /**
-   * The rows this one carries below it (a contributed page's `parent`), drawn indented — the
-   * expanded nav renders them; the collapsed rail draws no row for a child (its parent lights).
+   * The rows this one carries below it (a contributed page's `parent`), drawn indented.
    */
   children?: readonly ModeNavItem[];
 }
@@ -62,7 +61,7 @@ export interface ModeState {
 }
 
 export interface SidebarMode {
-  /** A React hook: the mode's state. Called on every render of the column, the rail and the layout. */
+  /** A React hook: the mode's state. Called on every render of the column and the layout. */
   useMode(): ModeState;
   /** What the column lists while the mode is current: the drawer button's name. */
   listName(): string;
@@ -73,6 +72,6 @@ export interface SidebarMode {
 export interface NavBadge {
   /** A React hook: what waits behind the anchor, which shows its count; null = nothing. */
   useNote?(): NavNote | null;
-  /** Drawn at the anchor's trailing edge in the pinned column (the rail has no room for it). */
+  /** Drawn at the anchor's trailing edge. */
   Mark?: ComponentType;
 }

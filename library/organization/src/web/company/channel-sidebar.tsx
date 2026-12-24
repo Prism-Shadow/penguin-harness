@@ -84,8 +84,7 @@ function useChannelActive(projectId: string, orgId: string, channelId: string): 
 /**
  * "New channel", the channel group's action beside its label: a channel is made rarely and
  * belongs beside the list it joins, so it is not a pinned row (development mode's pinned slot
- * holds "New chat" because a conversation is made several times a day). The folded sidebar
- * carries no counterpart for the same reason. Creating one opens it.
+ * holds "New chat" because a conversation is made several times a day). Creating one opens it.
  */
 function NewChannelButton({
   projectId,

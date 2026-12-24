@@ -121,7 +121,7 @@ export const en: Strings = {
     shortcuts: "Keyboard shortcuts",
     releaseNotes: "Release notes",
     archivedChats: "Archived chats",
-    /** The rail avatar's tooltip: what the control does; who is signed in stays in its accessible name. */
+    /** The account button's tooltip: what the control does; who is signed in stays in its accessible name. */
     account: "Account",
     resizeSidebar: "Resize sidebar",
     back: "Back",
@@ -7423,7 +7423,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       untitledSession: "Untitled session",
       loadFailed: "The employee list could not be loaded",
       temporary: "Temporary",
-      temporaryEntry: (title: string): string => `Temporary · ${title}`,
       closeTemporary: "Remove from Temporary",
       closeAllTemporary: "Close all",
       agentMissing: "Agent deleted; its desk cannot be opened",

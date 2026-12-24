@@ -10,7 +10,7 @@ description: Manage your profile, preferences, archived chats, storage and passw
 
 ## Open Settings
 
-1. At the bottom of the sidebar, select your user row, or your avatar when the sidebar is collapsed. The account menu opens.
+1. At the bottom of the sidebar, select your user row; if the sidebar is hidden, show it with its button in the top bar first. The account menu opens.
 2. Select **Settings**.
 
 ## How the dialog is organized
@@ -55,9 +55,9 @@ The **Profile** page holds your **Avatar** and **Nickname**. It is personal and 
 
 The page has no footer. Every control writes when it is used, and the button that writes a value stands next to that value.
 
-Both fields start unset. Until you set them, your account shows your user id and the default person avatar on the sidebar's bottom user row, on the collapsed rail's avatar, and at the head of the account menu they open.
+Both fields start unset. Until you set them, your account shows your user id and the default person avatar on the sidebar's bottom user row and at the head of the account menu they open.
 
-Once set, your avatar and nickname replace that pair in all three places. Your user id stays visible under the nickname at the head of the account menu. The nickname also shows under the id in the **Users** list.
+Once set, your avatar and nickname replace that pair in both places. Your user id stays visible under the nickname at the head of the account menu. The nickname also shows under the id in the **Users** list.
 
 ### Change your avatar
 

@@ -134,7 +134,7 @@ export const zh = {
     shortcuts: "键盘快捷键",
     releaseNotes: "更新日志",
     archivedChats: "已归档对话",
-    /** The rail avatar's tooltip: what the control does; who is signed in stays in its accessible name. */
+    /** The account button's tooltip: what the control does; who is signed in stays in its accessible name. */
     account: "账号",
     resizeSidebar: "调整侧栏宽度",
     /** The desktop window's title band: back and forward through the pages visited. */
@@ -7782,8 +7782,6 @@ export const zh = {
       loadFailed: "员工列表加载失败",
       /** The group below the desks listing the ticket sessions opened from a ticket, each kept until removed. */
       temporary: "临时",
-      /** A Temporary entry's name on the collapsed rail, where no group header says where it belongs. */
-      temporaryEntry: (title: string): string => `临时 · ${title}`,
       closeTemporary: "从「临时」中移除",
       /** The Temporary group header's action: removes every entry at once; the sessions themselves are kept. */
       closeAllTemporary: "全部关闭",

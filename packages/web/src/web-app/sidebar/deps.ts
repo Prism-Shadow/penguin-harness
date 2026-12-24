@@ -1,5 +1,5 @@
 /**
- * What the sidebar module binds into the column and the rail (lib/module-deps.tsx): its slots'
+ * What the sidebar module binds into the column (lib/module-deps.tsx): its slots'
  * contributions, read once at boot (modes.ts), and the chat drafts its New chat entries open.
  */
 import { S } from "../../lib/strings";

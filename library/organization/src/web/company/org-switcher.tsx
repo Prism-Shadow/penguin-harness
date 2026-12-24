@@ -7,7 +7,7 @@
  * entries that make and shape one — "New organization" (success makes the new organization
  * the shell's current one and lands in its CEO's desk session) and "Organization settings".
  * A kit DropdownMenu whose trigger is the sidebar's first row, as the Project switcher's is, so the
- * two modes read as one shell: its mark on the icon column, which is all a folded sidebar shows.
+ * two modes read as one shell.
  *
  * Beside it lives what the sidebar shows in place of a channel list while the user has no
  * organization at all — the same create dialog, reached from the slot where the list would be.
