@@ -5,7 +5,7 @@
  * following their Sessions; failed/foreign jobs never receive an older or another Project's
  * answer. Reload preserves the ticket history.
  * Given a running question, its answer is saved when the task ends, with no GET to reconcile it; a
- * question a person stops is marked stopped from the abort record. Where the host has no
+ * new until it was opened; a question a person stops is marked stopped from the abort record. Where the host has no
  * subscribe (an older server), the workbench still loads and GET alone answers its questions.
  * Given an ordinary Agent, plugin install exposes a tab; update preserves records and uninstall removes it.
  * Given a conflicting workbench, plugin install returns 409 without installing its Skill.
@@ -61,6 +61,8 @@ interface Ticket {
   messages: Array<{ role: string; text: string }>;
   error: string | null;
   stopped?: boolean;
+  unread?: boolean;
+  updatedAt: string;
 }
 it("lets only the owner remove the preset Support Agent and keeps it removed after restart", async () => {
   let app = await createTestApp({ durableDatabase: true });
@@ -366,6 +368,12 @@ describe("support workbench following a question live", { timeout: 30000 }, () =
     expect((await saved(id))!.stopped).toBeUndefined();
     // Answered, the question no longer holds its Session's stream.
     expect(t.deps.channels.get(sessionId).subscriberCount).toBe(0);
+    // Its answer is new until it was opened, which is no change of the question.
+    const { updatedAt, unread } = (await saved(id))!;
+    expect(unread).toBe(true);
+    expect((await admin.post(`${BASE}/api/tickets/${id}`, { action: "read" })).status).toBe(200);
+    expect(await saved(id)).toMatchObject({ status: "answered", updatedAt });
+    expect(await saved(id)).not.toHaveProperty("unread");
   });
   it("marks a question a person stopped from the abort record, not from its error text", async () => {
     let release = () => {};
