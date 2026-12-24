@@ -123,7 +123,9 @@ jobs:
 
       - name: Verify the UI rules
         if: env.SUITE != 'none' && matrix.suite == 'Kit and docs'
-        run: node scripts/check-ui-rules.mjs
+        run: |
+          node scripts/check-ui-rules.mjs
+          pnpm --filter @prismshadow/penguin-outer-pages check
 
       - name: Test what a run may leave out or take from another
         if: env.SUITE != 'none' && matrix.suite == 'Kit and docs'

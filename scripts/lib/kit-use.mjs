@@ -34,7 +34,7 @@ const NOT_READ = [
   [/^library\/ui-rules\//, "the check itself, with an example of each fault"],
   [
     /^(packages\/desktop\/src\/start-window-page|packages\/server\/src\/hmr\/starting-page|library\/model\/src\/sign-in-page)\.generated\.ts$/,
-    "written by packages/outer-pages from the kit's own parts, whose source is read; its check fails when they are touched by hand",
+    "written by packages/outer-pages/scripts/generate.mjs from the kit's own parts, whose source is read; generate.mjs --check fails when they are touched by hand",
   ],
   [/(^|\/)scripts\//, "programs that run in a terminal"],
 ];
