@@ -81,6 +81,7 @@ import { Undo2Icon } from "lucide-react";
 import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 import { AppearancePreview } from "./appearance-preview";
 import { FontDialog } from "./font-dialog";
+import { useLetGo } from "./lib/let-go";
 import { newThemeId, wearOwnTheme } from "./lib/own-theme-names";
 import { IconAction, SettingsCard, SettingsRow, type RowIcon } from "./settings-kit";
 import { SettingsActions } from "./settings-trail";
@@ -176,12 +177,14 @@ function Reset({ name, onClick }: { name: string; onClick: () => void }) {
 
 /**
  * The corners' size. While the slider is held only this row and the preview follow it; letting go,
- * or an arrow key, sets it.
+ * or an arrow key, sets it, and Esc lets go of it with nothing changed. The slider is never shorter
+ * than is good to aim with: where the group is short, it takes a line of its own.
  */
 function RadiusRow({
   value,
   themes,
   onHold,
+  onDrop,
   onChange,
   onReset,
 }: {
@@ -189,34 +192,54 @@ function RadiusRow({
   /** The base theme's own size. */
   themes: number;
   onHold: (radius: number) => void;
+  /** It was let go of with nothing changed. */
+  onDrop: () => void;
   onChange: (radius: number) => void;
   onReset: () => void;
 }) {
   const words = S.settings.customize;
   const [held, setHeld] = useState<number | null>(null);
+  const group = useRef<HTMLDivElement>(null);
+  const { dropped, holding } = useLetGo(() => {
+    setHeld(null);
+    onDrop();
+  });
   const own = held ?? value;
   const radius = own ?? themes;
   const sizeOf = (next: number | readonly number[]) =>
     typeof next === "number" ? next : (next[0] ?? radius);
   return (
     <SettingsRow icon={SquareIcon} label={words.radius} labelId="customize-radius">
-      <div className="flex w-64 max-w-full min-w-0 flex-wrap items-center gap-3 @max-md:w-full">
+      <div
+        ref={group}
+        className="@container/corners flex w-80 max-w-full min-w-0 flex-wrap items-center gap-3 @max-md:w-full"
+        {...holding}
+      >
         {/* Its room is kept, so the slider stays as long when the first change brings it. */}
         <span className={cn("flex", value === undefined && "invisible")}>
-          <Reset name={words.radius} onClick={onReset} />
+          <Reset
+            name={words.radius}
+            onClick={() => {
+              onReset();
+              // The button goes with the change: the keyboard's place stays in the row.
+              group.current?.querySelector<HTMLElement>("input[type=range]")?.focus();
+            }}
+          />
         </span>
         <Slider
-          className="min-w-0 flex-1 @max-[18rem]:order-first @max-[18rem]:basis-full"
+          className="min-w-0 flex-1 @max-[17rem]/corners:order-first @max-[17rem]/corners:basis-full"
           min={0}
           max={OWN_RADIUS_MAX}
           step={1}
           value={[radius]}
           aria-label={words.radius}
           onValueChange={(next) => {
+            if (dropped.current) return;
             setHeld(sizeOf(next));
             onHold(sizeOf(next));
           }}
           onValueCommitted={(next) => {
+            if (dropped.current) return;
             setHeld(null);
             onChange(sizeOf(next));
           }}
@@ -420,6 +443,8 @@ export function OwnThemePage() {
   };
   /** Corners still held go straight to the preview: nothing else on the page is drawn for them. */
   const card = useRef<HTMLDivElement>(null);
+  /** What the held corners have written on the preview. */
+  const heldKeys = useRef(new Set<string>());
   const showRadius = (radius: number) => {
     if (baseLook === null || card.current === null) return;
     const { id, name, base } = draft;
@@ -427,7 +452,16 @@ export function OwnThemePage() {
     // Only some of the sizes say anything about these two.
     for (const key of ["--ui-radius-control", "--ui-radius-pill"])
       if (held[key] === undefined) card.current.style.removeProperty(key);
-    for (const [key, value] of Object.entries(held)) card.current.style.setProperty(key, value);
+    for (const [key, value] of Object.entries(held)) {
+      heldKeys.current.add(key);
+      card.current.style.setProperty(key, value);
+    }
+  };
+  /** The preview as it was before. */
+  const dropRadius = () => {
+    for (const key of [...heldKeys.current, "--ui-radius-control", "--ui-radius-pill"])
+      card.current?.style.setProperty(key, values?.[key] ?? "");
+    heldKeys.current.clear();
   };
   const baseName = themeName(baseTheme, locale);
   const full = start.name === "" && ownThemes.length >= OWN_THEMES_MAX;
@@ -582,6 +616,7 @@ export function OwnThemePage() {
           value={draft.radius}
           themes={Math.min(OWN_RADIUS_MAX, Math.round(baseLook?.radius ?? 0))}
           onHold={showRadius}
+          onDrop={dropRadius}
           onChange={(radius) => change({ ...draft, radius })}
           onReset={() => change(without(draft, "radius"))}
         />
