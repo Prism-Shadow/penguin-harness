@@ -262,10 +262,12 @@ function raise(li: HTMLElement, glide: Animation): void {
  * on effects.fast.
  *
  * `push` says that a row that comes or goes glides what stands under the list as well
- * (gliding-groups.ts): not while the list fills, and not for many rows at once.
+ * (gliding-groups.ts): not while the list fills, and not for many rows at once. Nothing glides for
+ * a change of a `still` list (out of view), and the next change that shows starts from its order.
  */
 interface GlidingRowsProps {
   order: readonly string[];
+  still: boolean;
   push: boolean;
   children: ReactNode;
 }
@@ -290,7 +292,7 @@ export class GlidingRows extends Component<GlidingRowsProps> {
 
   override getSnapshotBeforeUpdate(prev: GlidingRowsProps): Before | null {
     const next = this.props.order;
-    if (prev.order.join("\n") === next.join("\n")) return null;
+    if (this.props.still || prev.order.join("\n") === next.join("\n")) return null;
     const changed = rowSet(prev.order) !== rowSet(next);
     if (changed && (!this.props.push || prev.order.length === 0 || next.length === 0)) return null;
     if (changed && this.list.current) groupsWillMove(this.list.current);
