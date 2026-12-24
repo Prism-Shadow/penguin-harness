@@ -3,18 +3,15 @@
  * own conversation lives elsewhere, in the app's subagents panel). A full-width bar in the family
  * of the transcript's other collapsed rows — the work group's header, the thinking row: a ruled
  * box on the muted ground, content left-aligned — holding the agent's avatar, its name and a short
- * session id, the spinner while the child runs, and an attention dot while an approval is pending
- * anywhere under it, so a nested approval stays discoverable with the panel closed. A child that
- * failed or was stopped keeps a mark that says so; one that finished keeps none. Pressing the row
- * opens the child.
+ * session id, and its state while there is something to say: at work, waiting, waiting for an
+ * approval anywhere under it (so a nested approval stays discoverable with the panel closed),
+ * failed or stopped. One that finished shows no mark. Pressing the row opens the child.
  *
- * The row's accessible name is the caller's (it folds in the state the dot or the mark shows); the
- * spinner, the dot and the mark are decoration beside it.
+ * The row's accessible name is the caller's and says the state; the mark is decoration beside it.
  */
 import { AgentAvatar } from "../../icons/avatars/agent-avatar";
-import { Dot } from "../../icons/dot/dot";
-import { Spinner } from "../../icons/spinner/spinner";
-import { StatusIcon } from "../../icons/status-icon/status-icon";
+import { TaskStateIcon } from "../../icons/task-state/task-state";
+import type { TaskState } from "../../icons/task-state/task-state";
 
 export interface SubagentChipProps {
   /** The child's agent, by name. */
@@ -27,12 +24,7 @@ export interface SubagentChipProps {
   avatarSrc?: string | undefined;
   /** A short id after the name (the child session's), telling two runs of one agent apart. */
   tag?: string;
-  /** The child is running: the spinner shows. */
-  running: boolean;
-  /** An approval waits somewhere under the child: the attention dot shows. */
-  pending: boolean;
-  /** How the child ended, when that was not by finishing: the mark shows. */
-  ended?: "failed" | "stopped" | undefined;
+  state: TaskState;
   onOpen?: () => void;
 }
 
@@ -42,9 +34,7 @@ export function SubagentChip({
   avatarId,
   avatarSrc,
   tag,
-  running,
-  pending,
-  ended,
+  state,
   onOpen,
 }: SubagentChipProps) {
   return (
@@ -60,13 +50,7 @@ export function SubagentChip({
       {tag !== undefined && tag !== "" && (
         <span className="shrink-0 font-mono text-xs text-fg-subtle">{tag}</span>
       )}
-      {running && (
-        <span aria-hidden className="flex shrink-0 text-fg-subtle">
-          <Spinner size="xs" label="" />
-        </span>
-      )}
-      {pending && <Dot tone="attention" />}
-      {ended !== undefined && <StatusIcon state={ended} size="sm" />}
+      {state !== "done" && <TaskStateIcon state={state} size="sm" />}
       <span className="min-w-0 flex-1" />
     </button>
   );

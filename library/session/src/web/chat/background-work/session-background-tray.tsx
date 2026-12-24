@@ -10,7 +10,6 @@ import {
   S,
   Truncated,
   abortSubagent,
-  hasPendingWithinOrigin,
   toastApiError,
   toolDisplayName,
   useProject,
@@ -25,8 +24,8 @@ import type { StreamRenderContext } from "../message-stream";
 import { toolHeaderDetails } from "../tool-call-card";
 import { backgroundWork } from "./background-work";
 import type { BackgroundChild } from "./background-work";
-import { useSettledWaits } from "./use-settled-waits";
-import { workTime } from "./work-time";
+import { subagentOver } from "../subagent-state";
+import { workTime } from "../work-time";
 
 /** Conversations whose tray stands unfolded, until the page is reloaded. */
 const unfolded = new Set<string>();
@@ -61,9 +60,9 @@ export function SessionBackgroundTray({
   const [open, setOpen] = useState(() => unfolded.has(sessionId));
   const [stopping, setStopping] = useState<ReadonlySet<string>>(() => new Set());
   const [asking, setAsking] = useState(false);
-  const children = useSettledWaits(backgroundWork(model, subagents, Date.now()));
+  const children = backgroundWork(model, subagents, ctx, Date.now());
 
-  const live = children.filter((c) => c.state === "running" || c.state === "queued");
+  const live = children.filter((c) => !subagentOver(c.state));
   const nothingLeft = live.length === 0;
   useEffect(() => {
     if (nothingLeft) setAsking(false);
@@ -92,13 +91,10 @@ export function SessionBackgroundTray({
 
   const titleOf = (child: BackgroundChild) =>
     child.description ?? resolveAgentLabel(child, agents, sessions) ?? S.chat.subagent;
-  const asksPerson = (child: BackgroundChild) =>
-    hasPendingWithinOrigin(ctx.pendingApprovals.keys(), child.origin);
 
   const rows = children.map((child): BackgroundTaskRow => {
-    const ended = child.durationMs !== undefined;
-    const state = !ended && asksPerson(child) ? "waiting" : child.state;
-    const words = S.chat.backgroundTray.state[state];
+    const { state } = child;
+    const words = S.chat.subagentState[state];
     return {
       id: child.sessionId,
       state,
@@ -107,7 +103,8 @@ export function SessionBackgroundTray({
       detail: state === "running" ? stepWords(child.step, toolAliases) : words,
       ...(child.sinceMs !== undefined ? { sinceMs: child.sinceMs } : {}),
       ...(child.pausedMs !== undefined ? { pausedMs: child.pausedMs } : {}),
-      ...(ended ? { durationMs: child.durationMs } : { onStop: () => stop([child.sessionId]) }),
+      ...(child.durationMs !== undefined ? { durationMs: child.durationMs } : {}),
+      ...(subagentOver(state) ? {} : { onStop: () => stop([child.sessionId]) }),
       stopLabel: S.chat.stop,
       stopping: stopping.has(child.sessionId),
       onOpen: () => ctx.onOpenSubagent?.(child.sessionId, child.origin.slice(0, -1)),
@@ -115,19 +112,23 @@ export function SessionBackgroundTray({
   });
 
   const summary = (): BackgroundTaskLine => {
-    const working = live.filter((c) => c.state === "running" && !asksPerson(c));
-    const state = live.some(asksPerson) ? "waiting" : working.length > 0 ? "running" : "queued";
+    const working = live.filter((c) => c.state === "running");
+    const state = live.some((c) => c.state === "waiting")
+      ? "waiting"
+      : working.length > 0
+        ? "running"
+        : "queued";
     const words = S.chat.backgroundTray;
     const waiting = working.length > 0 ? live.length - working.length : 0;
     const titles = [...new Set((working.length > 0 ? working : live).map(titleOf))];
     const known = children.flatMap((c) => (c.model ? [c.model] : []));
     return {
       state,
-      stateLabel: words.state[state],
+      stateLabel: S.chat.subagentState[state],
       title: words.count(live.length),
       detail:
         state === "waiting" ? (
-          words.state.waiting
+          S.chat.subagentState.waiting
         ) : (
           <>
             {waiting > 0 && <span className="mr-2">{words.waiting(waiting)}</span>}

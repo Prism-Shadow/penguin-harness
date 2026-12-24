@@ -7,9 +7,7 @@
  *   its turn to wait for its own background work is still at its round, and only the runtime
  *   says so. The list comes with every `task_state`, a reconnect's snapshot included, so a
  *   restarted server leaves nothing behind that seems to run for ever.
- * - RUNNING OR QUEUED: while its round lasts, a child with no Task going on, its own or one under
- *   it, works at nothing: it waits for something. The records say so, by the reading the
- *   conversation's elapsed time goes by (session-work.ts).
+ * - STATE: the one its row in the reply and its node in the panel show too (subagent-state.ts).
  * - HOW LONG: the time it was at work, not the time since it was started, by the same spans as
  *   the conversation's figure in the header: a wait adds to neither, and no row reads more than
  *   the whole.
@@ -20,18 +18,17 @@
  * for the child, and may hold what the person should not read as a status.
  */
 import { taskRunState } from "@prismshadow/amsp/records";
-import { subagentsWorking } from "@prismshadow/penguin-web/internal";
 import type { StreamModel, ToolCallItem } from "@prismshadow/penguin-web/internal";
+import type { TaskState, TaskTimes } from "@prismshadow/penguin-ui";
 import type { SubagentRuntimeInfo } from "@prismshadow/penguin-server/api";
 
 import { parseBackgroundTaskDoneMessage } from "../agent-handoff";
 import { agentIdFromRunSubagentArgs, descriptionFromRunSubagentArgs } from "../agent-topology";
-import { subagentEnd } from "./subagent-end";
-import type { SubagentEnd } from "./subagent-end";
-import { workTime } from "./work-time";
-import type { WorkTime } from "./work-time";
+import { subagentOver, subagentState } from "../subagent-state";
+import type { StreamRenderContext } from "../message-stream";
+import { workTime } from "../work-time";
 
-export interface BackgroundChild extends WorkTime {
+export interface BackgroundChild extends TaskTimes {
   sessionId: string;
   /** Its records, when any of them is on the page. */
   model: StreamModel | null;
@@ -39,13 +36,9 @@ export interface BackgroundChild extends WorkTime {
   origin: string[];
   agentId: string | null;
   description: string | null;
-  state: "running" | "queued" | SubagentEnd;
+  state: TaskState;
   /** The step it is at, or was at last; null before its first tool call. */
   step: ToolCallItem | null;
-  /** `queued` only: when its last Task closed, on this machine's clock. */
-  idleSinceMs?: number;
-  /** How long it was at work, once its round is over. */
-  durationMs?: number;
 }
 
 interface Found {
@@ -100,6 +93,7 @@ function lastStep(model: StreamModel): ToolCallItem | null {
 export function backgroundWork(
   model: StreamModel,
   subagents: readonly SubagentRuntimeInfo[],
+  ctx: Pick<StreamRenderContext, "pendingApprovals" | "subagents">,
   nowMs: number,
 ): BackgroundChild[] {
   const background = new Map(
@@ -135,22 +129,21 @@ export function backgroundWork(
     const started = startedMs !== undefined ? { startedMs } : {};
     const ended = child ? Date.parse(taskRunState(child.taskRecords).lastTaskEnd ?? "") : NaN;
     const time = child ? workTime(model, [child], nowMs) : {};
+    const state = subagentState({ sessionId, model: child, origin }, ctx);
     if (running) {
-      const waits = child !== null && !Number.isNaN(ended) && !subagentsWorking([child]);
       rows.push({
         ...row,
         ...time,
         ...started,
-        state: waits ? "queued" : "running",
-        ...(waits ? { idleSinceMs: ended + (model.workClock.offsetMs ?? 0) } : {}),
+        state,
       });
       continue;
     }
-    if (child === null || startedMs === undefined || Number.isNaN(ended)) continue;
+    if (startedMs === undefined || Number.isNaN(ended) || !subagentOver(state)) continue;
     rows.push({
       ...row,
       startedMs,
-      state: subagentEnd(child),
+      state,
       durationMs: time.pausedMs ?? 0,
       endedMs: ended,
     });

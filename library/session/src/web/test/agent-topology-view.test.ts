@@ -31,6 +31,7 @@ import {
   layoutTopology,
   type TopologyNode,
 } from "@prismshadow/penguin-library-session/web";
+import type { NodeStatus } from "@prismshadow/penguin-library-session/web/chat/agent-topology-view";
 import {
   button,
   click,
@@ -60,7 +61,6 @@ const CHILD_1: TopologyNode = {
   spawnThinkingLevel: null,
   depth: 1,
   running: false,
-  elapsedMs: 4200,
 };
 
 const CHILD_2: TopologyNode = {
@@ -72,8 +72,13 @@ const CHILD_2: TopologyNode = {
   spawnThinkingLevel: null,
   depth: 2,
   running: true,
-  startedMs: 1_000,
 };
+
+/** As the panel reads them: the first child waits for its own work, the second runs. */
+const statusOf = (node: TopologyNode): NodeStatus =>
+  node === CHILD_1
+    ? { state: "queued", times: { pausedMs: 4200 } }
+    : { state: "running", ...(node === CHILD_2 ? { times: { sinceMs: Date.now() } } : {}) };
 
 function pointer(type: string, x: number, y: number): Event {
   const Ctor = (globalThis as { PointerEvent?: typeof MouseEvent }).PointerEvent ?? MouseEvent;
@@ -130,6 +135,7 @@ describe("AgentTopologyView canvas", () => {
   it("hides both the canvas and the zoom controls when only the root node is present", async () => {
     await mount(
       h(AgentTopologyView, {
+        statusOf,
         nodes: [ROOT],
         selectedId: null,
         labelFor: (n) => n.agentId ?? n.sessionId,
@@ -149,6 +155,7 @@ describe("AgentTopologyView canvas", () => {
     const nodes = [ROOT, CHILD_1, CHILD_2];
     await mount(
       h(AgentTopologyView, {
+        statusOf,
         nodes,
         selectedId: CHILD_1.sessionId,
         labelFor: (n) => n.agentId ?? n.sessionId,
@@ -175,6 +182,7 @@ describe("AgentTopologyView canvas", () => {
     const layout = layoutTopology(nodes);
     await mount(
       h(AgentTopologyView, {
+        statusOf,
         nodes,
         selectedId: CHILD_1.sessionId,
         labelFor: (n) => n.agentId ?? n.sessionId,
@@ -207,6 +215,7 @@ describe("AgentTopologyView canvas", () => {
     const nodes = [ROOT, CHILD_1];
     await mount(
       h(AgentTopologyView, {
+        statusOf,
         nodes,
         selectedId: CHILD_1.sessionId,
         labelFor: (n) => n.agentId ?? n.sessionId,
@@ -252,6 +261,7 @@ describe("AgentTopologyView canvas", () => {
     const nodes = [ROOT, CHILD_1];
     await mount(
       h(AgentTopologyView, {
+        statusOf,
         nodes,
         selectedId: CHILD_1.sessionId,
         labelFor: (n) => n.agentId ?? n.sessionId,
@@ -288,6 +298,7 @@ describe("AgentTopologyView canvas", () => {
   it("re-fits the canvas when switching to another Task turn or spawning additional subagents", async () => {
     const view = await mount(
       h(AgentTopologyView, {
+        statusOf,
         nodes: [ROOT, CHILD_1],
         selectedId: CHILD_1.sessionId,
         labelFor: (n) => n.agentId ?? n.sessionId,
@@ -313,6 +324,7 @@ describe("AgentTopologyView canvas", () => {
     const twoChildLayout = layoutTopology(twoChildNodes);
     await view.rerender(
       h(AgentTopologyView, {
+        statusOf,
         nodes: twoChildNodes,
         selectedId: CHILD_1.sessionId,
         labelFor: (n) => n.agentId ?? n.sessionId,
@@ -333,6 +345,7 @@ describe("AgentTopologyView canvas", () => {
     };
     await view.rerender(
       h(AgentTopologyView, {
+        statusOf,
         nodes: [ROOT, otherTurnChild],
         selectedId: otherTurnChild.sessionId,
         labelFor: (n) => n.agentId ?? n.sessionId,

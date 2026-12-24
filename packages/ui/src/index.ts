@@ -48,6 +48,8 @@ export * from "./components/icons/avatars/avatar-stack";
 // badges, loading placeholders and empty states.
 export * from "./components/icons/dot/dot";
 export * from "./components/icons/status-icon/status-icon";
+
+export * from "./components/icons/task-state/task-state";
 export * from "./components/icons/activity-icon/activity-icon";
 export * from "./components/icons/update-dot/update-dot";
 export * from "./components/feedback/badge/badge";

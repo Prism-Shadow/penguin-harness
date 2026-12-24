@@ -14,35 +14,21 @@
  */
 import type { ReactNode } from "react";
 import { InlineIconButton } from "../../actions/button/inline-icon-button";
-import {
-  DURATION_TEXT_CLASS,
-  DurationSlot,
-  formatDurationLive,
-} from "../../feedback/duration-slot/duration-slot";
 import { Chevron } from "../../icons/chevron/chevron";
 import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 import { ICONS } from "../../icons/icons";
-import { StatusIcon } from "../../icons/status-icon/status-icon";
-import type { RunState } from "../../icons/status-icon/status-icon";
+import { TaskStateIcon, TaskTime } from "../../icons/task-state/task-state";
+import type { TaskState, TaskTimes } from "../../icons/task-state/task-state";
 import { COMPOSER_TRAY_CLASS } from "../composer-tray";
 
-/** `waiting` waits for the person (an approval); `queued` waits for other work and asks nothing. */
-export type BackgroundTaskState = RunState | "queued";
-
 /** What a row and the summary line share. */
-export interface BackgroundTaskLine {
-  state: BackgroundTaskState;
+export interface BackgroundTaskLine extends TaskTimes {
+  state: TaskState;
   /** The state in words: the glyph's accessible name and tooltip. */
   stateLabel: string;
   title: ReactNode;
   /** What is going on, in the quieter ink: the first thing to be cut. */
   detail?: ReactNode;
-  /** While it works: the moment, on this machine's clock, from which the live time counts. */
-  sinceMs?: number;
-  /** While it waits: the time so far, which stands still in the live time's form; none below a second. */
-  pausedMs?: number;
-  /** The settled time of work that is over. */
-  durationMs?: number;
   /** Left out: there is nothing to stop, and Stop's place stays empty. */
   onStop?: () => void;
   /** Stop's accessible name and tooltip. */
@@ -61,20 +47,6 @@ export interface BackgroundTraySummary extends BackgroundTaskLine {
   onToggle: () => void;
 }
 
-function StateGlyph({ state, label }: { state: BackgroundTaskState; label: string }) {
-  if (state !== "queued") return <StatusIcon state={state} label={label} />;
-  return (
-    <span
-      role="img"
-      aria-label={label}
-      data-tooltip={label}
-      className="flex shrink-0 text-fg-subtle"
-    >
-      <GlyphIcon d={ICONS.hourglass} size={14} />
-    </span>
-  );
-}
-
 function Line({
   line,
   onPress,
@@ -85,8 +57,7 @@ function Line({
   /** The summary line's: whether its rows show. */
   open?: boolean;
 }) {
-  const { state, stateLabel, title, detail, sinceMs, pausedMs, durationMs, onStop, stopLabel } =
-    line;
+  const { state, stateLabel, title, detail, onStop, stopLabel } = line;
   return (
     <div className="flex h-8 min-w-0 items-center gap-1 px-3 text-sm">
       <button
@@ -95,7 +66,7 @@ function Line({
         {...(open !== undefined ? { "aria-expanded": open } : {})}
         className="group flex h-full min-w-0 flex-1 items-center gap-2 text-left"
       >
-        <StateGlyph state={state} label={stateLabel} />
+        <TaskStateIcon state={state} label={stateLabel} />
         {/* One line high: a detail with no room for a few words wraps out of sight, whole. */}
         <span className="flex h-5 min-w-0 flex-1 flex-wrap gap-x-2 overflow-hidden">
           <span className="flex min-w-0 max-w-full items-center gap-2">
@@ -112,19 +83,7 @@ function Line({
             {detail}
           </span>
         </span>
-        {pausedMs !== undefined ? (
-          pausedMs >= 1000 && (
-            <span className={`shrink-0 ${DURATION_TEXT_CLASS}`}>
-              {formatDurationLive(pausedMs)}
-            </span>
-          )
-        ) : (
-          <DurationSlot
-            running={durationMs === undefined}
-            {...(sinceMs !== undefined ? { sinceMs } : {})}
-            {...(durationMs !== undefined ? { durationMs } : {})}
-          />
-        )}
+        <TaskTime {...line} />
       </button>
       {onStop ? (
         <InlineIconButton label={stopLabel} disabled={line.stopping === true} onClick={onStop}>

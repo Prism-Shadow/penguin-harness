@@ -19,6 +19,7 @@ import {
   abortEvent,
   approvalDecision,
   assistantText,
+  requestEnd,
   sessionMeta,
   taskBegin,
   taskEnd,
@@ -33,7 +34,7 @@ import { createStreamModel, pushMessage, sessionWork } from "@prismshadow/pengui
 import type { StreamModel } from "@prismshadow/penguin-web/internal";
 import type { SubagentRuntimeInfo } from "@prismshadow/penguin-server/api";
 import { backgroundWork } from "@prismshadow/penguin-library-session/web/chat/background-work/background-work";
-import { workTime } from "@prismshadow/penguin-library-session/web/chat/background-work/work-time";
+import { workTime } from "@prismshadow/penguin-library-session/web/chat/work-time";
 
 const T0 = Date.parse("2026-12-23T10:00:00.000Z");
 const at = <M extends AmspRecord>(record: M, second: number): M => ({
@@ -94,7 +95,18 @@ const runs = (sessionId: string): SubagentRuntimeInfo => ({
 });
 const idle = (sessionId: string) => ({ ...runs(sessionId), running: false });
 const show = (model: StreamModel, list: SubagentRuntimeInfo[], second = 70) =>
-  backgroundWork(model, list, T0 + second * 1000);
+  backgroundWork(
+    model,
+    list,
+    {
+      pendingApprovals: new Map(),
+      subagents: {
+        live: new Set(list.filter((s) => s.running).map((s) => s.sessionId)),
+        nowServerMs: T0 + second * 1000,
+      },
+    },
+    T0 + second * 1000,
+  );
 
 describe("backgroundWork", () => {
   it("shows a background subagent under its description, and none its call still waits for", () => {
@@ -133,6 +145,17 @@ describe("backgroundWork", () => {
     expect(row).toMatchObject({ state: "running", sinceMs: T0 + 57_000 });
     expect(sessionWork(c.model, T0 + 70_000).totalMs).toBeGreaterThanOrEqual(13_000);
     expect(row!.step?.name).toBe("exec_command");
+  });
+
+  it("keeps the time a stopped one had, though its last request ended long before", () => {
+    const c = conversation();
+    c.spawn("one", { description: "d", prompt: "p" }, 5);
+    c.spawn("two", { description: "d", prompt: "p" }, 5);
+    c.push(requestEnd("completed"), 6, "one");
+    c.push(abortEvent("user_abort"), 45, "one");
+    c.push(taskEnd(), 45, "one");
+    const rows = show(c.model, [idle("one"), runs("two")]);
+    expect(rows[0]).toMatchObject({ state: "stopped", durationMs: 40_000 });
   });
 
   it("waits while its round lasts with no Task open, unless its own subagent works meanwhile", () => {

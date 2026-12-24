@@ -9,8 +9,8 @@
  * 100% — and from there the wheel zooms around the cursor, a drag pans, and the header's − / +
  * step around the frame's centre while the percent readout returns to the fit.
  *
- * Each child node shows its wall-clock elapsed time (ticking while it runs, frozen at its last
- * activity when done — never a sum of its items); the root carries no stamps and shows none.
+ * Each node shows its state and each child the time it was at work, both as the caller reads them:
+ * the same reading the background tray and the row in the reply show.
  */
 import {
   useCallback,
@@ -27,13 +27,14 @@ import {
 import {
   AgentAvatar,
   Button,
-  DurationSlot,
   GlyphIcon,
   ICONS,
   ICON_SIZE,
-  StatusIcon,
+  TaskStateIcon,
+  TaskTime,
   Text,
 } from "@prismshadow/penguin-ui";
+import type { TaskState, TaskTimes } from "@prismshadow/penguin-ui";
 import {
   S,
   ZOOM_MAX,
@@ -59,9 +60,16 @@ const CANVAS_KEY_PAN = 48;
 /** Pointer movement (px) that turns a press into a canvas pan rather than a node click. */
 const PAN_SLOP_PX = 4;
 
+/** What a node shows of its state; `times` is left out when no time is known (always for the root). */
+export interface NodeStatus {
+  state: TaskState;
+  times?: TaskTimes;
+}
+
 export function AgentTopologyView({
   nodes,
   selectedId,
+  statusOf,
   labelFor,
   avatarFor,
   onSelect,
@@ -71,6 +79,7 @@ export function AgentTopologyView({
   nodes: TopologyNode[];
   /** Session id of the highlighted node (null — e.g. a focused child from an older Task — highlights nothing). */
   selectedId: string | null;
+  statusOf: (node: TopologyNode) => NodeStatus;
   /** Resolved display label for a node (the view owns name resolution; the graph only renders it). */
   labelFor: (node: TopologyNode) => string;
   /** A node's Agent's own picture, when it has one (resolved by the view, like the label). */
@@ -373,9 +382,8 @@ export function AgentTopologyView({
             {layout.nodes.map(({ node, x, y }) => {
               const label = labelFor(node);
               const selected = node.sessionId === selectedId;
-              const stateLabel = node.running
-                ? S.subagentPanel.nodeRunning
-                : S.subagentPanel.nodeDone;
+              const { state, times } = statusOf(node);
+              const stateLabel = S.chat.subagentState[state];
               // The node renders the description truncated on its second line; the tooltip carries
               // the full sentence, which is the only place it appears untruncated.
               const tooltip =
@@ -410,20 +418,10 @@ export function AgentTopologyView({
                     <span className="min-w-0 flex-1 truncate text-sm font-medium text-gray-700 dark:text-gray-300">
                       {label}
                     </span>
-                    {/* Elapsed: ticking from first appearance while running, frozen at the settled
-                        span when done; omitted when the stamps are unknown (always for the root).
-                        Decorative next to the label — the aria-label pins the accessible name. */}
-                    {(node.running
-                      ? node.startedMs !== undefined
-                      : node.elapsedMs !== undefined) && (
-                      <DurationSlot
-                        running={node.running}
-                        sinceMs={node.startedMs}
-                        durationMs={node.elapsedMs}
-                      />
-                    )}
+                    {/* Decorative next to the label: the aria-label pins the accessible name. */}
+                    {times && <TaskTime {...times} />}
                     {/* Status is already part of the button's accessible name: keep the glyph decorative. */}
-                    <StatusIcon state={node.running ? "running" : "done"} size="xs" />
+                    <TaskStateIcon state={state} size="xs" />
                   </span>
                   {/* Second line: what this child was spawned to do. It sits a rung below the
                       name (small under body), so the node reads as who first and what second — CJK

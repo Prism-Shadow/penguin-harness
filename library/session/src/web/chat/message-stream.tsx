@@ -59,6 +59,7 @@ import type { StreamFollow } from "./stream-follow";
 import type { ForkTarget } from "./task-stats-line";
 import { useStreamSelectionMenu } from "./stream-selection-menu";
 import { openLinkByContributor } from "./link-actions";
+import type { SubagentSignals } from "./subagent-state";
 import { stoppedTurnMessage, type StoppedMessage } from "./stopped-turn";
 
 /**
@@ -133,12 +134,8 @@ export interface StreamRenderContext {
   onOpenFile?: (path: string) => void;
   /** Opens the subagents panel focused on this child session (subagent chip click); `origin` is the ctx.origin at the chip's render level — the child's ancestor chain, excluding its own id. */
   onOpenSubagent?: (sessionId: string, origin: string[]) => void;
-  /**
-   * The server's subagent listing of the open Session (session id → running, read from each
-   * child's Trace by the rule the page applies to the records it holds). A chip falls back to
-   * it only for a child whose records this page does not hold (agent-topology.ts childRunning).
-   */
-  listedSubagents?: ReadonlyMap<string, boolean>;
+  /** What the runtime and the server say of the subagents, read with their records (subagent-state.ts). */
+  subagents?: SubagentSignals;
   /** Opens the Memory panel on its list (memory-changes card header); the button doesn't render if this isn't wired up. */
   onOpenMemory?: () => void;
   /** Opens the Memory panel on this row's memory content (memory-changes card row click); rows render inert if this isn't wired up. */

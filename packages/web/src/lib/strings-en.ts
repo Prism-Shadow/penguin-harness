@@ -4751,19 +4751,20 @@ Example: Optimize the current app's interface so complete beginners with no tech
     statusCompletedUnread: "Done, unread",
     /** The background-task mark on a session row and the chat header's count: background processes plus background subagents still running. */
     backgroundTasks: (n: number) => (n === 1 ? "1 background task" : `${n} background tasks`),
+    /** A subagent's state, in the background tray, its row in the reply and the agents panel. */
+    subagentState: {
+      running: "Running",
+      waiting: "Awaiting approval",
+      queued: "Waiting",
+      done: "Done",
+      failed: "Failed",
+      stopped: "Stopped",
+    },
     backgroundTray: {
       label: "Background tasks",
       count: (n: number): string => (n === 1 ? "1 background task" : `${n} background tasks`),
       waiting: (n: number): string => `${n} waiting`,
       titles: (titles: readonly string[]): string => titles.join(", "),
-      state: {
-        running: "Running",
-        waiting: "Awaiting approval",
-        queued: "Waiting",
-        done: "Done",
-        failed: "Failed",
-        stopped: "Stopped",
-      },
       stopAll: "Stop all",
       stopAllTitle: (n: number): string =>
         n === 1 ? "Stop the background task?" : `Stop ${n} background tasks?`,
@@ -4867,7 +4868,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     decisionPolicy: "policy",
     thinking: "Thinking",
     subagent: "Subagent",
-    subagentRunning: "Running",
     /**
      * Abort banner (user interruptions, and the turn cap). The cause localizes from
      * `errorCode`; `errorMessage` (raw, untranslatable) rides verbatim. The turn cap's line is
@@ -5995,8 +5995,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     zoomFit: "Fit to window",
     mainSessionNote: "The main conversation stays in the chat area",
     empty: "No subagents in this conversation yet",
-    nodeRunning: "running",
-    nodeDone: "done",
     openAsSession: "Jump to this session",
     subagentGone: "This subagent session no longer exists and could not be revived",
   },

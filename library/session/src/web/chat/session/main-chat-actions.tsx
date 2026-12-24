@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import type { ModelRefDto } from "@prismshadow/penguin-server/api";
+import type { ModelRefDto, SubagentRuntimeInfo } from "@prismshadow/penguin-server/api";
 import {
   S,
   api,
@@ -21,10 +21,13 @@ import { prepareNewChatDraft } from "../new-chat";
 import type { StoppedMessage } from "../stopped-turn";
 import { readStoppedMessage } from "../stopped-turn-content";
 import { DRAFT_SESSION_ID } from "../draft-sessions";
+import { useSubagentSignals } from "../subagent-state";
 import { useListedSubagents } from "../use-listed-subagents";
 
 import { openPanel } from "../../dock";
 import type { useMainChatControls } from "./main-chat-controls";
+
+const NO_SUBAGENTS: readonly SubagentRuntimeInfo[] = [];
 
 /** Exact consecutive main ChatPage statements 159..164; called once, in original order. */
 export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>) {
@@ -44,6 +47,8 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     selected,
     activeModelRef,
     stream,
+    offlineHistory,
+    panelModel,
     deletedMemoryKeys,
     statFiles,
     onStop,
@@ -135,6 +140,12 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     stream.version,
     JSON.stringify([stream.taskState, stream.subagents.map((s) => [s.sessionId, s.running])]),
   );
+  const subagents = useSubagentSignals(
+    panelModel,
+    // What a machine out of reach last said about its subagents says nothing about now.
+    offlineHistory ? NO_SUBAGENTS : stream.subagents,
+    listedSubagents,
+  );
   const pricingOf = (ref: ModelRefDto | null) => turnPricing(models?.models, ref);
   const modelPricing = pricingOf(activeModelRef);
   const ctx: StreamRenderContext = {
@@ -164,7 +175,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     ...(selected && stream.taskState === "idle" ? { onRetry, onEditStopped } : {}),
     onShowFailure: setFailureShown,
     onOpenFile: openWorkspaceFile,
-    ...(listedSubagents ? { listedSubagents } : {}),
+    subagents,
     onOpenSubagent: (sessionId, origin) => {
       // Chip click: the agents tab focused on that child (the focus chain ends with the
       // child's own id), with the graph pinned to this chip's Task.

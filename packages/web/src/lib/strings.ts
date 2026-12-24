@@ -4951,6 +4951,15 @@ export const zh = {
     statusCompletedUnread: "运行完毕，未读",
     /** The background-task mark on a session row and the chat header's count: background processes plus background subagents still running. */
     backgroundTasks: (n: number) => `${n} 个后台任务`,
+    /** A subagent's state, in the background tray, its row in the reply and the agents panel. */
+    subagentState: {
+      running: "运行中",
+      waiting: "待审批",
+      queued: "等待中",
+      done: "已完成",
+      failed: "失败",
+      stopped: "已停止",
+    },
     /** The background subagents on the composer's top edge: what runs, waits for its turn, or has ended. */
     backgroundTray: {
       label: "后台任务",
@@ -4958,14 +4967,6 @@ export const zh = {
       /** Beside the count, before the titles of those that run: how many wait meanwhile. */
       waiting: (n: number): string => `${n} 个等待中`,
       titles: (titles: readonly string[]): string => titles.join("、"),
-      state: {
-        running: "运行中",
-        waiting: "待审批",
-        queued: "等待中",
-        done: "已完成",
-        failed: "失败",
-        stopped: "已停止",
-      },
       stopAll: "全部停止",
       stopAllTitle: (n: number): string => `停止 ${n} 个后台任务？`,
       stopAllBody: "它们会立即停止。各自的会话会保留，之后可以在智能体面板里发消息让它继续。",
@@ -5063,7 +5064,6 @@ export const zh = {
     decisionPolicy: "策略",
     thinking: "思考",
     subagent: "子会话",
-    subagentRunning: "运行中",
     /**
      * Abort banner (user interruptions, and the turn cap). The cause localizes from
      * `errorCode`; `errorMessage` (raw, untranslatable) rides verbatim. The turn cap's line is
@@ -6281,8 +6281,6 @@ export const zh = {
     zoomFit: "适应窗口",
     mainSessionNote: "主会话请在对话区查看",
     empty: "这个会话还没有子智能体",
-    nodeRunning: "运行中",
-    nodeDone: "已完成",
     /** Identity-strip jump: opens the selected subagent's own Session in the chat area. */
     openAsSession: "跳转到该会话",
     /** The child's session record no longer exists and could not be revived. */

@@ -35,7 +35,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import type { ToolCallItem } from "@prismshadow/penguin-web/internal";
 
-import { agentIdFromRunSubagentArgs, childRunning } from "./agent-topology";
+import { agentIdFromRunSubagentArgs } from "./agent-topology";
 import { isBackgroundCall } from "./background-call";
 import { ElidedBodyNote, hasElidedNote } from "./elided-body";
 import { toolActivity } from "./tool-activity";
@@ -432,12 +432,6 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
           <SessionSubagentChip
             sessionId={item.subagent ? (item.subagentSessionId ?? "") : item.subagentPointer!}
             model={item.subagent ?? null}
-            // Spinning while the child's own last Task is open (agent-topology.ts childRunning).
-            running={childRunning(
-              item.subagent ? (item.subagentSessionId ?? "") : item.subagentPointer!,
-              item.subagent,
-              ctx.listedSubagents,
-            )}
             agentId={agentIdFromRunSubagentArgs(item.argumentsText)}
             ctx={ctx}
           />
