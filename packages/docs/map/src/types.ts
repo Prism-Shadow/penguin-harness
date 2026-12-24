@@ -39,7 +39,10 @@ export type NodeKind =
   | "library"
   | "package"
   | "plugin"
+  | "skill"
   | "command"
+  | "folder"
+  | "file"
   | "default"
   | "standard"
   | "stage"
@@ -107,6 +110,8 @@ interface NodeBase {
   title: Text;
   /** One plain sentence for a person: zh at most 30 characters, en at most 80. */
   line: Text;
+  /** What a tree writes behind the name: zh at most 18 characters, en at most 44. Default: `line`. */
+  note?: Text;
   status: Status;
   /** 1 is visible from the parent's level, 2 one zoom deeper, 3 only in the detail panel. */
   weight: 1 | 2 | 3;
@@ -114,6 +119,11 @@ interface NodeBase {
   /** Markdown, a few short paragraphs at most; the detail panel only. */
   more?: Text;
   links?: MapLink[];
+  /**
+   * In a tree: shared by every capability, or needed to make the product at all, so it gets no
+   * wire. What has neither a wire nor this mark counts as serving no feature.
+   */
+  base?: true;
 }
 
 /** What a content file writes for a place the code does not name by itself. */
@@ -123,12 +133,22 @@ export interface WrittenNode extends NodeBase {
   stat?: FactRef;
   facts?: FactRef[];
   code?: CodeRef[];
+  /**
+   * A capability or a part of one: the tree entries made for it that its `code` does not show, by
+   * source (`command:config model`, `file:web.db`, `skill:goal/x`). See `Wire`.
+   */
+  wires?: string[];
 }
 
 /**
  * What a content file writes for something found in the code. `source` binds it, once:
- * `library:<dir>`, `package:<dir>`, `plugin:<dir>` or `command:<name>` (`command:agent`). Title,
- * line and the rest default to what the code says; `id` and `parent` place it.
+ *
+ * - `library:<dir>`, `package:<dir>`, `plugin:<dir>`, `folder:<dir>` (of the repository root)
+ * - `command:<name>`, the first word (`command:agent`)
+ * - `skill:<plugin>/<name>`, or `skill:.agents/<name>`
+ * - `file:<path>` in the data folder, a variable part in angle brackets: `projects/<project>`
+ *
+ * Title, line and the rest default to what the code says; `id` and `parent` place it.
  */
 export type SourcedNode = Pick<NodeBase, "id" | "parent"> &
   Partial<Omit<WrittenNode, "id" | "parent" | "source">> & { source: string };
@@ -174,7 +194,50 @@ export interface Journey {
   test?: string;
 }
 
-export type BudgetKey = "libraries" | "packages" | "commands" | "dependencies";
+/** One line of a tree. Entries stand in the order the content files write them. */
+export interface TreeEntry {
+  /** Unique across the trees; the id of the place it shows, unless `place` names that. */
+  id: string;
+  /** The name as it is typed or listed: `session`, `traces/`, `penguin-plugin`. */
+  name: string;
+  /** A few words behind the name. A subcommand has none: its name says it. */
+  note?: Text;
+  children?: TreeEntry[];
+  /** Lines of source, for code. */
+  size?: number;
+  /** Shared by every capability: it has no wire, and that is right. */
+  base?: true;
+  /** The place that explains it, where it has none of its own (a subcommand: its command). */
+  place?: string;
+  /** For a folder with a limit of its own: how many it holds, and how many it may. */
+  count?: number;
+  limit?: number;
+}
+
+export interface Tree {
+  id: "cli" | "repo" | "data" | "skills";
+  /** What the entries hang from: `penguin`, `~/.penguin/data/`. */
+  root: string;
+  entries: TreeEntry[];
+  /** Commands that can be typed; libraries and packages; files and folders; Skills. */
+  count: number;
+  limit?: number;
+  /** Ids of the entries that serve no feature: no wire at, above or below them, and not `base`. */
+  unserved: string[];
+}
+
+/**
+ * An entry is made for a feature. It holds for everything below the entry; a folded entry shows
+ * the wires of what it hides. Never written twice on one branch.
+ */
+export interface Wire {
+  /** A capability's id. */
+  feature: string;
+  /** A `TreeEntry`'s id. */
+  entry: string;
+}
+
+export type BudgetKey = "libraries" | "packages" | "commands" | "dependencies" | "skills";
 
 export interface Budget {
   key: BudgetKey;
@@ -199,13 +262,18 @@ export interface Atlas {
   edges: MapEdge[];
   journeys: Journey[];
   budgets: (Budget & { value: number })[];
+  trees: Tree[];
+  wires: Wire[];
 }
 
 /** A node without what only the detail panel shows. */
 export type NodeSummary = Omit<MapNode, "more" | "facts" | "code" | "links">;
 
-/** In the page's own chunk: the world level, every region and the nodes named on it. */
-export interface AtlasWorld extends Pick<Atlas, "commit" | "date" | "version" | "budgets"> {
+/** In the page's own chunk: the trees and their wires, every region and the nodes named on it. */
+export interface AtlasWorld extends Pick<
+  Atlas,
+  "commit" | "date" | "version" | "budgets" | "trees" | "wires"
+> {
   nodes: NodeSummary[];
 }
 

@@ -1,7 +1,9 @@
-/** What the code itself puts on the map: libraries, packages, plugins and CLI commands. */
+/** What the code itself puts on the map: code, plugins, Skills, commands, folders and files. */
 import type { ExtractedData } from "../../../references/src/types";
 import type { CodePlace, Fact, MapLink, MapNode, NodeKind, Text } from "../types";
 import type { CodeCount } from "./facts";
+import type { DataPaths } from "./files";
+import type { FoundSkill } from "./skills";
 import { layersOf, runsOn } from "./workspaces";
 import type { Workspace } from "./workspaces";
 
@@ -36,6 +38,11 @@ export const DEFAULT_GROUPS: Record<string, Pick<MapNode, "parent" | "title" | "
     parent: "extensions",
     title: { zh: "内置插件", en: "Built-in plugins" },
     line: { zh: "随产品一起发布的插件。", en: "The plugins that ship with the product." },
+  },
+  "engine/disk": {
+    parent: "engine",
+    title: { zh: "磁盘上的数据", en: "What is on disk" },
+    line: { zh: "数据目录里有什么。", en: "What the data folder holds." },
   },
   "entrances/cli": {
     parent: "entrances",
@@ -118,6 +125,7 @@ export function pluginSlots(data: ExtractedData): Map<string, Map<string, Contri
 export function codeCounts(
   data: ExtractedData,
   workspaces: readonly Workspace[],
+  skills: readonly FoundSkill[],
 ): Record<CodeCount, number> {
   const within = (root: string) => workspaces.filter((item) => item.root === root).length;
   return {
@@ -126,9 +134,7 @@ export function codeCounts(
     plugins: within("plugins"),
     commands: commandLeaves(data).length,
     dependencies: new Set(workspaces.flatMap((item) => item.external)).size,
-    skills: [...pluginSlots(data).values()].flatMap(
-      (slots) => slots.get("PluginLibraryModule.skills") ?? [],
-    ).length,
+    skills: skills.length,
   };
 }
 
@@ -354,10 +360,77 @@ function foundCommands(data: ExtractedData): FoundPlace[] {
   });
 }
 
-export function findPlaces(
-  data: ExtractedData,
-  workspaces: readonly Workspace[],
-): { places: FoundPlace[]; cycles: string[][] } {
+/** Root folders the map already shows by what is in them: libraries, packages, plugins. */
+export const SHOWN_BY_CONTENTS = ["library", "packages", "plugins"];
+
+const slug = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+
+const SKILL_FILE: Text = { zh: "Skill 的内容", en: "What the Skill says" };
+
+function foundSkill({ owner, name, dir, description }: FoundSkill): FoundPlace {
+  const ofPlugin = owner !== ".agents";
+  return {
+    source: `skill:${owner}/${name}`,
+    kind: "skill",
+    id: ofPlugin ? `extensions/skills/${owner}/${name}` : `libraries/folders/agents/${name}`,
+    parent: ofPlugin ? `extensions/plugins/${owner}` : "libraries/folders/agents",
+    title: same(name),
+    line: { zh: firstSentence(description, 30), en: firstSentence(description, 80) },
+    facts: [],
+    code: [{ path: `${dir}/SKILL.md`, role: SKILL_FILE }],
+    links: [],
+  };
+}
+
+const foundFolder = (name: string): FoundPlace => ({
+  source: `folder:${name}`,
+  kind: "folder",
+  id: `libraries/folders/${slug(name)}`,
+  parent: "libraries",
+  title: same(`${name}/`),
+  line: same(`${name}/`),
+  facts: [],
+  code: [{ path: name, role: { zh: "文件夹", en: "The folder" } }],
+  links: [],
+});
+
+const foundFile = ([file, code]: [string, CodePlace[]]): FoundPlace => ({
+  source: `file:${file}`,
+  kind: "file",
+  id: `engine/disk/${file.split("/").map(slug).filter(Boolean).join("/")}`,
+  parent: "engine/disk",
+  title: same(file.split("/").at(-1)!),
+  line: { zh: firstSentence(file, 30), en: firstSentence(file, 80) },
+  facts: [],
+  code,
+  links: [],
+});
+
+export interface CodeFindings {
+  data: ExtractedData;
+  workspaces: readonly Workspace[];
+  skills: readonly FoundSkill[];
+  folders: readonly string[];
+  files: DataPaths;
+}
+
+export function findPlaces({ data, workspaces, skills, folders, files }: CodeFindings): {
+  places: FoundPlace[];
+  cycles: string[][];
+} {
   const { places, cycles } = foundWorkspaces(data, workspaces);
-  return { places: [...places, ...foundCommands(data)], cycles };
+  return {
+    places: [
+      ...places,
+      ...foundCommands(data),
+      ...folders.filter((name) => !SHOWN_BY_CONTENTS.includes(name)).map(foundFolder),
+      ...skills.map(foundSkill),
+      ...[...files].map(foundFile),
+    ],
+    cycles,
+  };
 }
