@@ -24,7 +24,7 @@ import {
   ConfirmationTitle,
   ConfirmationWarning,
 } from "@prismshadow/penguin-kit";
-import { ArrowUpIcon } from "lucide-react";
+import { ArrowUpIcon, TriangleAlertIcon } from "lucide-react";
 import type { OutsidePath } from "@prismshadow/penguin-core/interfaces";
 import {
   ExactDiff,
@@ -132,7 +132,8 @@ export function ApprovalRequest({
           </div>
         ) : (
           <p className="text-xs text-muted-foreground">
-            {S.chat.approvalSaid} <ExactInline lines={said} />
+            {S.chat.approvalSaid}
+            <ExactInline lines={said} />
           </p>
         ))}
     </>
@@ -204,8 +205,11 @@ export function RequestStart({ card }: { card: RefObject<HTMLElement | null> }) 
         (box ?? window).scrollBy({ top: by - (box?.getBoundingClientRect().top ?? 0) });
       }}
     >
-      <ArrowUpIcon data-icon="inline-start" />
-      {warns ? S.chat.approvalStartWarns : S.chat.approvalStart}
+      {warns ? <TriangleAlertIcon className="text-warning" /> : <ArrowUpIcon />}
+      {/* A phone's card with large text has room for the mark alone: the two answers stay in one row. */}
+      <span className="@max-2xs:sr-only">
+        {warns ? S.chat.approvalStartWarns : S.chat.approvalStart}
+      </span>
     </Button>
   );
 }

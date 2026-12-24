@@ -5694,7 +5694,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     approvalRepeated: (names: string) =>
       `Unusual: given more than once, only the last counts: ${names}`,
     /** Before the model's own description of a waiting call: its word, not what runs. */
-    approvalSaid: "The agent says:",
+    approvalSaid: "The agent says: ",
     /** Under the question, when characters of the call are drawn as marks. */
     approvalHidden: (count: number) =>
       count === 1

@@ -9,12 +9,14 @@
  * - Given a text that fits, then no such line stands under it.
  * - Given a file's content longer than is drawn at once, then what is not drawn is counted too, and
  *   opening it draws every line; a command is drawn whole, however long.
+ * - Given a character nobody would see below the box's edge, then the box is open from the start, a
+ *   command's as well as a change's, and a person can fold it. Above the edge, it opens nothing.
  * - Given marks, then they are told apart from the text's own characters, and a tab keeps its width.
  */
 import { act, createElement as h } from "react";
-import type { VisibleLine } from "@prismshadow/penguin-core/interfaces";
+import { visibleLines, type VisibleLine } from "@prismshadow/penguin-core/interfaces";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { ExactText } from "../src/components/ui/exact-text";
+import { ExactDiff, ExactText } from "../src/components/ui/exact-text";
 import { setActiveStrings } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { button, click, hasButton, mount, unmountAll } from "./helpers/dom";
@@ -116,5 +118,29 @@ describe("text that can be checked", () => {
     expect(container.textContent).toBe("→\tcat xU+202Egpj.sh");
     const marks = [...container.querySelectorAll("[data-exact-mark]")].map((m) => m.textContent);
     expect(marks).toEqual(["U+202E"]);
+  });
+});
+
+describe("a character nobody would see", () => {
+  const lines = (marked: number) =>
+    Array.from({ length: 30 }, (_, i) => (i === marked ? "one\u200btwo" : `line ${i + 1}`)).join(
+      "\n",
+    );
+  const draw = {
+    command: (marked: number) => h(ExactText, { lines: visibleLines(lines(marked)), label: "cmd" }),
+    change: (marked: number) => h(ExactDiff, { before: "", after: lines(marked), label: "change" }),
+  };
+  const open = (container: Element) =>
+    container.querySelector("button[aria-expanded]")!.getAttribute("aria-expanded");
+
+  it.each(["command", "change"] as const)("below the edge opens a %s", async (kind) => {
+    Object.assign(rows, { full: 30, shown: 12 });
+    const { container } = await mount(draw[kind](25));
+    expect(container.querySelectorAll("[data-exact-mark]")).toHaveLength(1);
+    expect(open(container)).toBe("true");
+    await click(button(en.nav.collapseGroup));
+    expect(open(container)).toBe("false");
+    await unmountAll();
+    expect(open((await mount(draw[kind](3))).container)).toBe("false");
   });
 });

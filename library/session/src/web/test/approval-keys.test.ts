@@ -165,7 +165,7 @@ beforeEach(() => {
     class {
       constructor(private seen: (entries: unknown[]) => void) {}
       observe() {
-        this.seen([]);
+        this.seen([{ isIntersecting: true, intersectionRatio: 1, boundingClientRect: { top: 0 } }]);
       }
       disconnect() {}
     },

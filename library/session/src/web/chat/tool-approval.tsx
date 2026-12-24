@@ -67,7 +67,7 @@ export function ToolApproval({ item, ctx }: { item: ToolCallItem; ctx: StreamRen
     if (!waits) refreshApprovalKeys();
   }, [waits]);
   return (
-    <Presence show={waits} className="pt-1 pb-2" inert={!waits}>
+    <Presence show={waits} className="@container pt-1 pb-2" inert={!waits}>
       {pending && (
         <Question
           asked={pending.id ?? pending}
