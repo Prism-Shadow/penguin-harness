@@ -1,0 +1,1339 @@
+{
+  "library/agent/src/web/agents/agent-import-dialog.tsx": {
+    "role": 1
+  },
+  "library/agent/src/web/agents/agent-overview-fields.tsx": {
+    "forced": 1,
+    "twin": 2
+  },
+  "library/agent/src/web/agents/agent-plugin-detail.tsx": {
+    "reach": 2
+  },
+  "library/agent/src/web/agents/agent-select.tsx": {
+    "twin": 1
+  },
+  "library/agent/src/web/agents/agent-settings-page.tsx": {
+    "reach": 5,
+    "role": 1,
+    "width": 26
+  },
+  "library/agent/src/web/agents/agents-page.tsx": {
+    "box": 1,
+    "size": 1
+  },
+  "library/agent/src/web/agents/api-tab.tsx": {
+    "twin": 1
+  },
+  "library/agent/src/web/agents/api-try-panel.tsx": {
+    "twin": 1
+  },
+  "library/agent/src/web/agents/api-try-parts.tsx": {
+    "size": 1
+  },
+  "library/agent/src/web/agents/kit-parts.tsx": {
+    "twin": 1
+  },
+  "library/agent/src/web/agents/memory-tab.tsx": {
+    "twin": 1
+  },
+  "library/agent/src/web/ai-create/ai-create-panel.tsx": {
+    "box": 1,
+    "reach": 1,
+    "size": 1
+  },
+  "library/agent/src/web/skills/skill-icon-view.tsx": {
+    "box": 1,
+    "twin": 2
+  },
+  "library/machine/src/web/add-machine-dialog.tsx": {
+    "twin": 1
+  },
+  "library/machine/src/web/machine-card.tsx": {
+    "twin": 2
+  },
+  "library/machine/src/web/machine-detail-dialog.tsx": {
+    "reach": 1,
+    "repeat": 1,
+    "role": 1
+  },
+  "library/messaging/src/web/messaging-binding-editor.tsx": {
+    "twin": 1
+  },
+  "library/model/src/web/brand-mark.tsx": {
+    "reach": 1,
+    "size": 2,
+    "svg": 1
+  },
+  "library/model/src/web/model-picker/model-picker-list.tsx": {
+    "box": 2,
+    "forced": 2,
+    "reach": 2,
+    "size": 2
+  },
+  "library/model/src/web/model-picker/model-picker-modal.tsx": {
+    "size": 2
+  },
+  "library/model/src/web/model-picker/model-picker-panel.tsx": {
+    "color": 1,
+    "forced": 8,
+    "reach": 1,
+    "width": 1
+  },
+  "library/model/src/web/model-picker/model-select.tsx": {
+    "reach": 1
+  },
+  "library/model/src/web/models/group-balance.tsx": {
+    "twin": 1
+  },
+  "library/model/src/web/models/group-connection.tsx": {
+    "reach": 1
+  },
+  "library/model/src/web/models/group-import-picker.tsx": {
+    "box": 1
+  },
+  "library/model/src/web/models/models-page.tsx": {
+    "box": 1,
+    "twin": 1
+  },
+  "library/model/src/web/models/preset-sync.tsx": {
+    "box": 1
+  },
+  "library/observability/src/web/usage/chart-parts.tsx": {
+    "size": 1,
+    "twin": 1
+  },
+  "library/observability/src/web/usage/usage-page.tsx": {
+    "reach": 1
+  },
+  "library/organization/src/web/company/calendar-page.tsx": {
+    "box": 5,
+    "forced": 1,
+    "repeat": 2,
+    "size": 2,
+    "twin": 1,
+    "width": 7
+  },
+  "library/organization/src/web/company/channel-composer.tsx": {
+    "box": 1,
+    "reach": 1
+  },
+  "library/organization/src/web/company/channel-header.tsx": {
+    "reach": 3,
+    "size": 1,
+    "twin": 1,
+    "width": 8
+  },
+  "library/organization/src/web/company/channel-markdown.tsx": {
+    "box": 1,
+    "twin": 1
+  },
+  "library/organization/src/web/company/channel-view.tsx": {
+    "reach": 4,
+    "size": 3
+  },
+  "library/organization/src/web/company/chart-card.tsx": {
+    "reach": 2,
+    "twin": 1
+  },
+  "library/organization/src/web/company/employee-avatar.tsx": {
+    "forced": 2,
+    "reach": 1
+  },
+  "library/organization/src/web/company/employee-dialogs.tsx": {
+    "size": 1
+  },
+  "library/organization/src/web/company/finance-page.tsx": {
+    "forced": 3,
+    "reach": 1,
+    "size": 1
+  },
+  "library/organization/src/web/company/org-chart-page.tsx": {
+    "box": 1,
+    "svg": 1
+  },
+  "library/organization/src/web/company/org-session-groups.tsx": {
+    "size": 1
+  },
+  "library/organization/src/web/company/overview-page.tsx": {
+    "reach": 3,
+    "size": 1,
+    "width": 1
+  },
+  "library/organization/src/web/company/path-capsule.tsx": {
+    "box": 1,
+    "twin": 1
+  },
+  "library/organization/src/web/company/shared.tsx": {
+    "size": 1,
+    "twin": 1
+  },
+  "library/organization/src/web/company/ticket-dialog.tsx": {
+    "reach": 1,
+    "twin": 2
+  },
+  "library/organization/src/web/company/tickets-page.tsx": {
+    "box": 1,
+    "size": 3
+  },
+  "library/plugin/src/web/market-notice.tsx": {
+    "twin": 1
+  },
+  "library/plugin/src/web/market-view.tsx": {
+    "size": 1
+  },
+  "library/plugin/src/web/plugin-batch-install.tsx": {
+    "twin": 2
+  },
+  "library/plugin/src/web/plugin-card.tsx": {
+    "twin": 1
+  },
+  "library/plugin/src/web/plugin-cover.tsx": {
+    "svg": 1
+  },
+  "library/plugin/src/web/plugin-detail.tsx": {
+    "box": 1,
+    "reach": 3,
+    "size": 1,
+    "twin": 3
+  },
+  "library/plugin/src/web/plugin-install-flow.tsx": {
+    "box": 1
+  },
+  "library/plugin/src/web/plugin-install-guide.tsx": {
+    "box": 1,
+    "reach": 1,
+    "size": 1
+  },
+  "library/plugin/src/web/plugin-market-card.tsx": {
+    "twin": 1
+  },
+  "library/plugin/src/web/plugin-marks.tsx": {
+    "reach": 1
+  },
+  "library/plugin/src/web/plugin-mcp.tsx": {
+    "box": 3
+  },
+  "library/plugin/src/web/plugin-package-update.tsx": {
+    "twin": 1
+  },
+  "library/plugin/src/web/plugin-update-parts.tsx": {
+    "box": 1
+  },
+  "library/plugin/src/web/plugins-page.tsx": {
+    "box": 1,
+    "reach": 1
+  },
+  "library/plugin/src/web/run-parts.tsx": {
+    "repeat": 1
+  },
+  "library/project/src/web/projects/project-dialogs/command-policy-table.tsx": {
+    "twin": 1
+  },
+  "library/project/src/web/projects/project-dialogs/general-section.tsx": {
+    "twin": 1
+  },
+  "library/project/src/web/projects/project-dialogs/security-policy-section.tsx": {
+    "twin": 1
+  },
+  "library/session/src/web/chat/agent-topology-view.tsx": {
+    "box": 1,
+    "size": 1,
+    "svg": 1
+  },
+  "library/session/src/web/chat/agents-low-bar.tsx": {
+    "twin": 1
+  },
+  "library/session/src/web/chat/agents-low.ts": {
+    "reach": 5
+  },
+  "library/session/src/web/chat/approval-request.tsx": {
+    "reach": 1,
+    "width": 4
+  },
+  "library/session/src/web/chat/body/composer-footer.tsx": {
+    "size": 1
+  },
+  "library/session/src/web/chat/body/transcript-parts.tsx": {
+    "reach": 3,
+    "twin": 1
+  },
+  "library/session/src/web/chat/chat-input.tsx": {
+    "box": 2,
+    "reach": 2,
+    "size": 3,
+    "twin": 1
+  },
+  "library/session/src/web/chat/context-gauge.tsx": {
+    "size": 3,
+    "twin": 1
+  },
+  "library/session/src/web/chat/conversation-outline.tsx": {
+    "box": 2,
+    "size": 5
+  },
+  "library/session/src/web/chat/drop-zone.tsx": {
+    "box": 1
+  },
+  "library/session/src/web/chat/history-loading.tsx": {
+    "twin": 2
+  },
+  "library/session/src/web/chat/history-unread.tsx": {
+    "box": 1,
+    "size": 1
+  },
+  "library/session/src/web/chat/memory-changes-card.tsx": {
+    "reach": 1,
+    "twin": 1
+  },
+  "library/session/src/web/chat/message-files-card.tsx": {
+    "twin": 1
+  },
+  "library/session/src/web/chat/message-item.tsx": {
+    "reach": 1,
+    "size": 1
+  },
+  "library/session/src/web/chat/offline-session-history.tsx": {
+    "size": 1
+  },
+  "library/session/src/web/chat/permission-select.tsx": {
+    "color": 1,
+    "twin": 1
+  },
+  "library/session/src/web/chat/prompt-action-row.tsx": {
+    "size": 2
+  },
+  "library/session/src/web/chat/queued-steering.tsx": {
+    "forced": 2,
+    "reach": 1
+  },
+  "library/session/src/web/chat/reference-chip.tsx": {
+    "twin": 1
+  },
+  "library/session/src/web/chat/shortcut-dialog.tsx": {
+    "size": 1
+  },
+  "library/session/src/web/chat/start-brand.tsx": {
+    "size": 1
+  },
+  "library/session/src/web/chat/stream-menu.tsx": {
+    "svg": 1
+  },
+  "library/session/src/web/chat/stream-selection-menu.tsx": {
+    "size": 1
+  },
+  "library/session/src/web/chat/task-stats-line.tsx": {
+    "reach": 2
+  },
+  "library/session/src/web/chat/tool-call-card.tsx": {
+    "reach": 3
+  },
+  "library/session/src/web/chat/toolbar/main-chat-toolbar.tsx": {
+    "reach": 1,
+    "size": 3,
+    "width": 10
+  },
+  "library/session/src/web/chat/toolbar/main-session-details.tsx": {
+    "size": 1,
+    "width": 12
+  },
+  "library/session/src/web/chat/waiting-row.tsx": {
+    "size": 1,
+    "width": 1
+  },
+  "library/session/src/web/dock/dock-cover.tsx": {
+    "box": 1
+  },
+  "library/session/src/web/dock/dock-drag.tsx": {
+    "box": 3
+  },
+  "library/session/src/web/dock/dock-frame.tsx": {
+    "forced": 2
+  },
+  "library/session/src/web/dock/dock-launcher.tsx": {
+    "size": 1
+  },
+  "library/session/src/web/dock/dock-panel.tsx": {
+    "box": 1,
+    "reach": 3
+  },
+  "library/session/src/web/dock/session-workbench-page.tsx": {
+    "twin": 1
+  },
+  "library/session/src/web/dock/tool-icon.tsx": {
+    "reach": 1
+  },
+  "library/session/src/web/schedules/schedule-form-modal.tsx": {
+    "twin": 1
+  },
+  "library/session/src/web/schedules/schedule-suggestions.tsx": {
+    "twin": 1
+  },
+  "library/session/src/web/session-list/main-folder.tsx": {
+    "forced": 1,
+    "size": 1
+  },
+  "library/session/src/web/session-list/main-group-block.tsx": {
+    "box": 1,
+    "reach": 2
+  },
+  "library/session/src/web/session-list/main-session-list.tsx": {
+    "twin": 1
+  },
+  "library/session/src/web/session-list/main-session-row.tsx": {
+    "box": 1
+  },
+  "library/session/src/web/session-list/main-sidebar-apps.tsx": {
+    "color": 1
+  },
+  "library/setting/src/web/appearance-page.tsx": {
+    "forced": 1,
+    "reach": 3,
+    "role": 2,
+    "size": 6,
+    "width": 4
+  },
+  "library/setting/src/web/appearance-preview.tsx": {
+    "box": 1,
+    "reach": 2,
+    "size": 2,
+    "width": 3
+  },
+  "library/setting/src/web/archived-sessions-section.tsx": {
+    "color": 1,
+    "width": 2
+  },
+  "library/setting/src/web/background-controls.tsx": {
+    "box": 3,
+    "role": 1
+  },
+  "library/setting/src/web/font-dialog.tsx": {
+    "box": 2,
+    "role": 1,
+    "size": 1,
+    "twin": 1
+  },
+  "library/setting/src/web/keyboard-page.tsx": {
+    "box": 1,
+    "reach": 5
+  },
+  "library/setting/src/web/own-theme-page.tsx": {
+    "size": 1,
+    "width": 3
+  },
+  "library/setting/src/web/pages/access/permission-list.tsx": {
+    "size": 1,
+    "twin": 1
+  },
+  "library/setting/src/web/pages/access/start-card.tsx": {
+    "twin": 1
+  },
+  "library/setting/src/web/pages/chat/pictures.tsx": {
+    "box": 2,
+    "size": 1
+  },
+  "library/setting/src/web/pages/chat/preview.tsx": {
+    "size": 2,
+    "width": 1
+  },
+  "library/setting/src/web/picture-choice.tsx": {
+    "box": 2,
+    "twin": 1
+  },
+  "library/setting/src/web/plugin-config-field.tsx": {
+    "reach": 1,
+    "twin": 1
+  },
+  "library/setting/src/web/plugin-config-heading.tsx": {
+    "twin": 1
+  },
+  "library/setting/src/web/plugin-config-parts.tsx": {
+    "reach": 3
+  },
+  "library/setting/src/web/plugin-config-table-cells.tsx": {
+    "reach": 2
+  },
+  "library/setting/src/web/plugin-config-table.tsx": {
+    "reach": 4,
+    "size": 3
+  },
+  "library/setting/src/web/plugin-group-page.tsx": {
+    "box": 2,
+    "reach": 1
+  },
+  "library/setting/src/web/plugin-page.tsx": {
+    "twin": 1
+  },
+  "library/setting/src/web/proxy-section.tsx": {
+    "twin": 1
+  },
+  "library/setting/src/web/settings-kit.tsx": {
+    "reach": 6,
+    "role": 1,
+    "size": 2,
+    "twin": 2
+  },
+  "library/setting/src/web/settings-open-row.tsx": {
+    "forced": 3,
+    "reach": 3
+  },
+  "library/setting/src/web/settings-route.tsx": {
+    "size": 3
+  },
+  "library/setting/src/web/settings-sidebar.tsx": {
+    "forced": 1
+  },
+  "library/setting/src/web/settings-trail.tsx": {
+    "width": 2
+  },
+  "library/setting/src/web/theme-packs-section.tsx": {
+    "twin": 2
+  },
+  "library/setting/src/web/theme-pictures.tsx": {
+    "box": 4,
+    "color": 1,
+    "size": 5
+  },
+  "library/terminal/src/web/terminal-keybar.tsx": {
+    "role": 1,
+    "twin": 1
+  },
+  "library/terminal/src/web/terminal-page.tsx": {
+    "size": 2
+  },
+  "library/terminal/src/web/terminal-panel.tsx": {
+    "size": 1
+  },
+  "library/trace/src/web/traces/round-readings.tsx": {
+    "size": 1
+  },
+  "library/trace/src/web/traces/trace-panel.tsx": {
+    "size": 1
+  },
+  "library/trace/src/web/traces/trace-round-nav.tsx": {
+    "size": 1
+  },
+  "library/workbench/src/web/app-center/app-tile.tsx": {
+    "box": 3,
+    "reach": 3,
+    "size": 3,
+    "twin": 3,
+    "width": 2
+  },
+  "library/workbench/src/web/app-center/build-error-dialog.tsx": {
+    "size": 1
+  },
+  "library/workbench/src/web/app-center/new-folder-dialog.tsx": {
+    "size": 1
+  },
+  "library/workbench/src/web/app-center/remote-apps-folder.tsx": {
+    "twin": 1
+  },
+  "library/workspace/src/web/files/covers.tsx": {
+    "box": 2
+  },
+  "library/workspace/src/web/files/file-browser.tsx": {
+    "box": 2,
+    "size": 4
+  },
+  "library/workspace/src/web/files/frame.tsx": {
+    "forced": 7,
+    "reach": 8,
+    "twin": 1
+  },
+  "library/workspace/src/web/files/media-preview.tsx": {
+    "box": 1
+  },
+  "library/workspace/src/web/files/preview-pane.tsx": {
+    "box": 1,
+    "size": 1
+  },
+  "library/workspace/src/web/files/reader-tools.tsx": {
+    "size": 2
+  },
+  "library/workspace/src/web/files/tree-pane.tsx": {
+    "width": 10
+  },
+  "library/workspace/src/web/page-workspace/composer-hold.ts": {
+    "forced": 1,
+    "reach": 2
+  },
+  "library/workspace/src/web/page-workspace/page-area.tsx": {
+    "forced": 1,
+    "reach": 2
+  },
+  "library/workspace/src/web/workspace-browser.tsx": {
+    "box": 3,
+    "size": 4,
+    "width": 1
+  },
+  "library/workspace/src/web/workspace-finder.tsx": {
+    "size": 2
+  },
+  "library/workspace/src/web/workspace-select.tsx": {
+    "reach": 2,
+    "size": 1,
+    "twin": 1
+  },
+  "packages/kit-site/src/blocks/chat.tsx": {
+    "forced": 1,
+    "size": 2
+  },
+  "packages/kit-site/src/blocks/cleanup-review.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/blocks/dashboard.tsx": {
+    "box": 1,
+    "repeat": 3
+  },
+  "packages/kit-site/src/blocks/dock-start-page.tsx": {
+    "box": 3,
+    "raw-control": 1,
+    "reach": 2
+  },
+  "packages/kit-site/src/blocks/file-browser.tsx": {
+    "box": 1,
+    "size": 1
+  },
+  "packages/kit-site/src/blocks/filter-sidebar.tsx": {
+    "box": 1,
+    "raw-control": 1,
+    "reach": 3,
+    "size": 1
+  },
+  "packages/kit-site/src/blocks/landing-bento.tsx": {
+    "box": 1,
+    "repeat": 1
+  },
+  "packages/kit-site/src/blocks/landing-feature-grid.tsx": {
+    "box": 1,
+    "repeat": 1,
+    "size": 1
+  },
+  "packages/kit-site/src/blocks/landing-hero.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/blocks/login.tsx": {
+    "reach": 1
+  },
+  "packages/kit-site/src/blocks/session-list.tsx": {
+    "box": 1,
+    "forced": 1,
+    "size": 1
+  },
+  "packages/kit-site/src/blocks/settings-dialog.tsx": {
+    "box": 1,
+    "forced": 6,
+    "raw-control": 1,
+    "reach": 1,
+    "size": 2
+  },
+  "packages/kit-site/src/blocks/settings-page.tsx": {
+    "box": 1,
+    "reach": 2
+  },
+  "packages/kit-site/src/blocks/status-page.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/blocks/system-check.tsx": {
+    "box": 1,
+    "reach": 1
+  },
+  "packages/kit-site/src/examples/alert-banner.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/anatomy-sidebar-menu.tsx": {
+    "box": 4,
+    "size": 1,
+    "twin": 1
+  },
+  "packages/kit-site/src/examples/anatomy-sidebar.tsx": {
+    "box": 2,
+    "twin": 1
+  },
+  "packages/kit-site/src/examples/app-icon-fallbacks.tsx": {
+    "repeat": 4
+  },
+  "packages/kit-site/src/examples/app-shell-sheet.tsx": {
+    "twin": 1
+  },
+  "packages/kit-site/src/examples/aspect-ratio-portrait.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/aspect-ratio-square.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/attachment-image.tsx": {
+    "twin": 1
+  },
+  "packages/kit-site/src/examples/attachment-trigger.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/badge-count.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/breadcrumb-dropdown.tsx": {
+    "raw-control": 1
+  },
+  "packages/kit-site/src/examples/breadcrumb-trail.tsx": {
+    "box": 2
+  },
+  "packages/kit-site/src/examples/bubble-collapsible.tsx": {
+    "reach": 1
+  },
+  "packages/kit-site/src/examples/bubble-variants.tsx": {
+    "box": 3,
+    "size": 3
+  },
+  "packages/kit-site/src/examples/button-group-dropdown.tsx": {
+    "forced": 1
+  },
+  "packages/kit-site/src/examples/calendar-booked-dates.tsx": {
+    "reach": 1
+  },
+  "packages/kit-site/src/examples/calendar-presets.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/card-demo.tsx": {
+    "repeat": 1
+  },
+  "packages/kit-site/src/examples/card-image.tsx": {
+    "twin": 1
+  },
+  "packages/kit-site/src/examples/card-spacing.tsx": {
+    "repeat": 1
+  },
+  "packages/kit-site/src/examples/carousel-api.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/carousel-demo.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/carousel-multiple.tsx": {
+    "repeat": 1
+  },
+  "packages/kit-site/src/examples/carousel-orientation.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/carousel-plugin.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/carousel-size.tsx": {
+    "repeat": 1,
+    "size": 1
+  },
+  "packages/kit-site/src/examples/carousel-spacing.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/chart-demo.tsx": {
+    "forced": 4,
+    "raw-control": 1,
+    "reach": 2,
+    "size": 1
+  },
+  "packages/kit-site/src/examples/chart-example-axis.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/chart-example-grid.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/chart-example-legend.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/chart-example-tooltip.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/chart-example.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/chart-tooltip.tsx": {
+    "box": 1,
+    "forced": 4,
+    "reach": 10,
+    "size": 21,
+    "svg": 3
+  },
+  "packages/kit-site/src/examples/chat-header-demo.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/code-block-markdown.tsx": {
+    "box": 1,
+    "size": 1,
+    "twin": 2
+  },
+  "packages/kit-site/src/examples/code-block-typeset.tsx": {
+    "reach": 9,
+    "size": 1
+  },
+  "packages/kit-site/src/examples/collapsible-demo.tsx": {
+    "box": 4,
+    "repeat": 3,
+    "size": 1
+  },
+  "packages/kit-site/src/examples/collapsible-file-tree.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/confirmation-demo.tsx": {
+    "reach": 2
+  },
+  "packages/kit-site/src/examples/confirmation-queue.tsx": {
+    "raw-control": 1
+  },
+  "packages/kit-site/src/examples/confirmation-scope.tsx": {
+    "raw-control": 1
+  },
+  "packages/kit-site/src/examples/context-demo.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/copy-button-demo.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/data-table-demo.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/date-picker-demo.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/design-app-icon-do.tsx": {
+    "repeat": 1
+  },
+  "packages/kit-site/src/examples/design-app-icon-dont.tsx": {
+    "repeat": 1
+  },
+  "packages/kit-site/src/examples/design-app-icon-tiles.tsx": {
+    "repeat": 2
+  },
+  "packages/kit-site/src/examples/design-density-card.tsx": {
+    "box": 1,
+    "color": 1,
+    "size": 6,
+    "twin": 1
+  },
+  "packages/kit-site/src/examples/design-elevation-levels.tsx": {
+    "box": 2
+  },
+  "packages/kit-site/src/examples/design-focus-states.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/design-icon-sets.tsx": {
+    "box": 3
+  },
+  "packages/kit-site/src/examples/design-icons.tsx": {
+    "box": 1,
+    "reach": 2,
+    "size": 1
+  },
+  "packages/kit-site/src/examples/design-shape-radius.tsx": {
+    "box": 2,
+    "reach": 1,
+    "size": 12,
+    "twin": 1
+  },
+  "packages/kit-site/src/examples/design-state-rows.tsx": {
+    "twin": 1
+  },
+  "packages/kit-site/src/examples/design-type-scale.tsx": {
+    "reach": 1,
+    "size": 4
+  },
+  "packages/kit-site/src/examples/design-writing-redundant.tsx": {
+    "box": 1,
+    "repeat": 1
+  },
+  "packages/kit-site/src/examples/design-writing-useful.tsx": {
+    "box": 1,
+    "repeat": 1
+  },
+  "packages/kit-site/src/examples/destination-grid-demo.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/dialog-scrollable-content.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/dialog-sticky-footer.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/dock-demo.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/dock-side.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/dock-sub-bar-sm.tsx": {
+    "box": 1,
+    "repeat": 2
+  },
+  "packages/kit-site/src/examples/drawer-dialog.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/drawer-non-modal.tsx": {
+    "repeat": 1,
+    "twin": 1
+  },
+  "packages/kit-site/src/examples/drawer-snap-points.tsx": {
+    "repeat": 1
+  },
+  "packages/kit-site/src/examples/empty-avatar-group.tsx": {
+    "reach": 4,
+    "twin": 1
+  },
+  "packages/kit-site/src/examples/find-bar-demo.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/floating-ball-demo.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/floating-panel-demo.tsx": {
+    "box": 1,
+    "size": 2
+  },
+  "packages/kit-site/src/examples/floating-panel-placement.tsx": {
+    "box": 1,
+    "size": 2
+  },
+  "packages/kit-site/src/examples/glide-highlight-nav.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/html-preview-source.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/icon-demo.tsx": {
+    "repeat": 2
+  },
+  "packages/kit-site/src/examples/icon-image.tsx": {
+    "twin": 1
+  },
+  "packages/kit-site/src/examples/icon-set.tsx": {
+    "svg": 1,
+    "twin": 1
+  },
+  "packages/kit-site/src/examples/image-states.tsx": {
+    "reach": 1
+  },
+  "packages/kit-site/src/examples/inline-citation-demo.tsx": {
+    "twin": 1
+  },
+  "packages/kit-site/src/examples/input-group-dropdown.tsx": {
+    "forced": 1
+  },
+  "packages/kit-site/src/examples/input-group-in-card.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/input-group-text.tsx": {
+    "forced": 1
+  },
+  "packages/kit-site/src/examples/input-group-textarea-examples.tsx": {
+    "size": 2
+  },
+  "packages/kit-site/src/examples/input-group-textarea.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/input-group-with-kbd.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/input-otp-form.tsx": {
+    "reach": 12
+  },
+  "packages/kit-site/src/examples/item-avatar.tsx": {
+    "reach": 1
+  },
+  "packages/kit-site/src/examples/item-icon.tsx": {
+    "twin": 1
+  },
+  "packages/kit-site/src/examples/item-image.tsx": {
+    "twin": 1
+  },
+  "packages/kit-site/src/examples/link-standalone.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/markdown-components.tsx": {
+    "box": 1,
+    "raw-control": 1,
+    "size": 1
+  },
+  "packages/kit-site/src/examples/math-formula-demo.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/math-formula-inline.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/math-formula-invalid.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/message-scroller-demo.tsx": {
+    "repeat": 1
+  },
+  "packages/kit-site/src/examples/message-scroller-previous-context.tsx": {
+    "reach": 1,
+    "repeat": 1,
+    "twin": 1
+  },
+  "packages/kit-site/src/examples/message-scroller-state.tsx": {
+    "box": 1,
+    "twin": 1
+  },
+  "packages/kit-site/src/examples/message-scroller-streaming.tsx": {
+    "repeat": 1
+  },
+  "packages/kit-site/src/examples/message-scroller-visibility.tsx": {
+    "box": 2,
+    "raw-control": 1
+  },
+  "packages/kit-site/src/examples/meta-line-demo.tsx": {
+    "box": 2
+  },
+  "packages/kit-site/src/examples/motion-list.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/motion-streaming.tsx": {
+    "box": 1,
+    "size": 1
+  },
+  "packages/kit-site/src/examples/navigation-menu-demo.tsx": {
+    "size": 2,
+    "twin": 1
+  },
+  "packages/kit-site/src/examples/page-bar.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/page-frame-bleed.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/page-header-back.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/page-header-size.tsx": {
+    "box": 2
+  },
+  "packages/kit-site/src/examples/pagination-compact.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/pattern-approval-flow.tsx": {
+    "raw-control": 1
+  },
+  "packages/kit-site/src/examples/pattern-citations.tsx": {
+    "box": 1,
+    "size": 3,
+    "twin": 1
+  },
+  "packages/kit-site/src/examples/pattern-context-compaction.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/pattern-degraded-retry.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/pattern-disabled-reason.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/pattern-empty-search.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/pattern-loading-delay.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/pattern-long-paths.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/pattern-onboarding-tip.tsx": {
+    "twin": 1
+  },
+  "packages/kit-site/src/examples/pattern-plan-preview.tsx": {
+    "width": 4
+  },
+  "packages/kit-site/src/examples/pattern-reasoning-fold.tsx": {
+    "twin": 1
+  },
+  "packages/kit-site/src/examples/pattern-search-filter.tsx": {
+    "box": 2,
+    "size": 1
+  },
+  "packages/kit-site/src/examples/pattern-status-rollup.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/popover-demo.tsx": {
+    "repeat": 4
+  },
+  "packages/kit-site/src/examples/progress-demo.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/questionnaire-progress.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/radio-group-image.tsx": {
+    "box": 4,
+    "forced": 1,
+    "twin": 1
+  },
+  "packages/kit-site/src/examples/resizable-demo.tsx": {
+    "repeat": 2,
+    "size": 1
+  },
+  "packages/kit-site/src/examples/resizable-handle.tsx": {
+    "repeat": 2,
+    "size": 1
+  },
+  "packages/kit-site/src/examples/resizable-vertical.tsx": {
+    "repeat": 2,
+    "size": 1
+  },
+  "packages/kit-site/src/examples/scroll-area-fade.tsx": {
+    "reach": 1
+  },
+  "packages/kit-site/src/examples/scroll-area-horizontal-demo.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/scroll-fade-demo.tsx": {
+    "box": 2
+  },
+  "packages/kit-site/src/examples/scroll-fade-edge.tsx": {
+    "box": 6
+  },
+  "packages/kit-site/src/examples/scroll-fade-horizontal.tsx": {
+    "box": 2
+  },
+  "packages/kit-site/src/examples/scroll-fade-none.tsx": {
+    "box": 3
+  },
+  "packages/kit-site/src/examples/scroll-fade-overflow.tsx": {
+    "box": 2
+  },
+  "packages/kit-site/src/examples/scroll-fade-size.tsx": {
+    "box": 3
+  },
+  "packages/kit-site/src/examples/separator-menu.tsx": {
+    "repeat": 2
+  },
+  "packages/kit-site/src/examples/sheet-side.tsx": {
+    "size": 2
+  },
+  "packages/kit-site/src/examples/shimmer-angle.tsx": {
+    "repeat": 1
+  },
+  "packages/kit-site/src/examples/shimmer-duration.tsx": {
+    "repeat": 1
+  },
+  "packages/kit-site/src/examples/sidebar-demo.tsx": {
+    "box": 7,
+    "repeat": 4
+  },
+  "packages/kit-site/src/examples/skeleton-avatar.tsx": {
+    "size": 2
+  },
+  "packages/kit-site/src/examples/skeleton-demo.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/staged-progress-status.tsx": {
+    "twin": 1
+  },
+  "packages/kit-site/src/examples/subagent-chip-demo.tsx": {
+    "size": 2
+  },
+  "packages/kit-site/src/examples/switch-sizes.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/tab-bar-demo.tsx": {
+    "box": 1,
+    "size": 2
+  },
+  "packages/kit-site/src/examples/tabs-demo.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/title-bar-demo.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/title-bar-pinned-controls.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/title-bar-platforms.tsx": {
+    "box": 6
+  },
+  "packages/kit-site/src/examples/toc-demo.tsx": {
+    "box": 1
+  },
+  "packages/kit-site/src/examples/tool-approval.tsx": {
+    "raw-control": 1
+  },
+  "packages/kit-site/src/examples/trace-commit.tsx": {
+    "size": 1
+  },
+  "packages/kit-site/src/examples/trace-demo.tsx": {
+    "repeat": 1
+  },
+  "packages/kit-site/src/examples/trace-tool-calls.tsx": {
+    "repeat": 1
+  },
+  "packages/kit-site/src/examples/typography-demo.tsx": {
+    "box": 2,
+    "reach": 1,
+    "repeat": 2,
+    "size": 2
+  },
+  "packages/kit-site/src/examples/typography-inline-code.tsx": {
+    "box": 1,
+    "repeat": 1,
+    "size": 2,
+    "twin": 1
+  },
+  "packages/kit-site/src/examples/typography-list.tsx": {
+    "reach": 1
+  },
+  "packages/kit-site/src/examples/typography-table.tsx": {
+    "repeat": 1,
+    "twin": 1
+  },
+  "packages/web/src/components/account/app-info-dialog.tsx": {
+    "reach": 1
+  },
+  "packages/web/src/components/account/release-notes-list.tsx": {
+    "twin": 1
+  },
+  "packages/web/src/components/downloads/downloads-panel.tsx": {
+    "size": 2
+  },
+  "packages/web/src/components/find/find-bar.tsx": {
+    "forced": 2,
+    "size": 5,
+    "width": 17
+  },
+  "packages/web/src/components/palette/palette-dialog.tsx": {
+    "forced": 1,
+    "size": 9
+  },
+  "packages/web/src/components/palette/palette-rows.tsx": {
+    "box": 2
+  },
+  "packages/web/src/components/ui/avatar-crop-dialog.tsx": {
+    "box": 1
+  },
+  "packages/web/src/components/ui/corner-mark.tsx": {
+    "box": 3,
+    "color": 2,
+    "twin": 1
+  },
+  "packages/web/src/components/ui/exact-text.tsx": {
+    "box": 1,
+    "color": 1,
+    "twin": 1
+  },
+  "packages/web/src/components/ui/group-list.tsx": {
+    "svg": 1
+  },
+  "packages/web/src/components/ui/stat-hint.tsx": {
+    "twin": 1
+  },
+  "packages/web/src/components/ui/work-mark.tsx": {
+    "color": 1
+  },
+  "packages/web/src/lib/page-frame.tsx": {
+    "twin": 1
+  },
+  "packages/web/src/lib/page-slot.tsx": {
+    "forced": 4
+  },
+  "packages/web/src/lib/tone.ts": {
+    "color": 4
+  },
+  "packages/web/src/rescue/module-tree-view.tsx": {
+    "box": 3,
+    "size": 1
+  },
+  "packages/web/src/rescue/safe-mode-marker.tsx": {
+    "box": 1,
+    "size": 1,
+    "twin": 1
+  },
+  "packages/web/src/styles.css": {
+    "css": 6
+  },
+  "packages/web/src/web-app/app-layout.tsx": {
+    "twin": 1
+  },
+  "packages/web/src/web-app/palette/shell-palette.tsx": {
+    "size": 1
+  },
+  "packages/web/src/web-app/shell-fold.tsx": {
+    "twin": 1
+  },
+  "packages/web/src/web-app/sidebar/main-frame.tsx": {
+    "forced": 1
+  },
+  "packages/web/src/web-app/sidebar/main-navigation.tsx": {
+    "size": 1
+  },
+  "packages/web/src/window-chrome.css": {
+    "css": 98
+  },
+  "plugins/backup/src/web/backup-section.tsx": {
+    "reach": 1,
+    "size": 1,
+    "twin": 1
+  },
+  "plugins/backup/src/web/restore-dialog.tsx": {
+    "role": 1
+  },
+  "plugins/browser-automation/src/web/address-bar.tsx": {
+    "twin": 1
+  },
+  "plugins/browser-automation/src/web/agent-overlay.tsx": {
+    "svg": 1
+  },
+  "plugins/browser-automation/src/web/browser-access-section.tsx": {
+    "twin": 1
+  },
+  "plugins/browser-automation/src/web/browser-kit.tsx": {
+    "reach": 1,
+    "size": 1,
+    "twin": 1
+  },
+  "plugins/browser-automation/src/web/browser-section.tsx": {
+    "size": 1
+  },
+  "plugins/browser-automation/src/web/browser-tab-strip.tsx": {
+    "twin": 1
+  },
+  "plugins/browser-automation/src/web/new-tab-page.tsx": {
+    "box": 1,
+    "svg": 1,
+    "twin": 1
+  },
+  "plugins/browser-automation/src/web/pairing-dialog.tsx": {
+    "box": 1
+  },
+  "plugins/multimodal-tools/workbenches/images/ui/index.html": {
+    "svg": 1
+  },
+  "plugins/multimodal-tools/workbenches/images/ui/style.css": {
+    "css": 56
+  },
+  "plugins/penguin-support/workbenches/support/ui/style.css": {
+    "css": 60
+  },
+  "plugins/storage/src/web/storage-breakdown.tsx": {
+    "size": 2
+  },
+  "plugins/storage/src/web/storage-section.tsx": {
+    "reach": 3,
+    "role": 1,
+    "size": 5,
+    "width": 3
+  },
+  "plugins/task-manager/src/web/task-manager-page.tsx": {
+    "reach": 1,
+    "twin": 2
+  },
+  "plugins/use-bento-slides/workbenches/slides/ui/app.js": {
+    "css": 1
+  },
+  "plugins/use-bento-slides/workbenches/slides/ui/conversation.css": {
+    "css": 20
+  },
+  "plugins/use-bento-slides/workbenches/slides/ui/deck-files.css": {
+    "css": 53
+  },
+  "plugins/use-bento-slides/workbenches/slides/ui/index.html": {
+    "role": 2,
+    "svg": 4
+  },
+  "plugins/use-bento-slides/workbenches/slides/ui/style.css": {
+    "css": 84
+  }
+}

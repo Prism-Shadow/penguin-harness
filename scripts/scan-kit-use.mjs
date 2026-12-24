@@ -13,16 +13,11 @@
  *   --root=<folder>   another checkout than this script's own
  *   --json            the whole result as JSON
  */
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { tsImport } from "tsx/esm/api";
+import { HAND_KINDS, readKitUse } from "./lib/kit-use.mjs";
 
 const here = resolve(import.meta.dirname, "..");
-const { HAND_KINDS, kitUse } = await tsImport(
-  join(here, "library/ui-rules/src/kit-use.ts"),
-  import.meta.url,
-);
 const flag = (name) => process.argv.find((a) => a === `--${name}` || a.startsWith(`--${name}=`));
 const value = (name) => flag(name)?.split("=")[1];
 const root = resolve(value("root") ?? here);
@@ -30,72 +25,8 @@ const all = flag("all") !== undefined;
 const only = value("kind")?.split(",");
 const part = value("file") ?? "";
 
-const TEST = /(^|\/)(test|tests|__tests__|fixtures|testing)\/|\.(test|spec)\.\w+$/;
-const listed = execFileSync(
-  "git",
-  [
-    "ls-files",
-    "--deduplicate",
-    "--cached",
-    "--others",
-    "--exclude-standard",
-    "packages/web/src",
-    "packages/kit/src",
-    "packages/ui/src",
-    "library",
-    "plugins",
-  ],
-  { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
-)
-  .split("\n")
-  .filter(
-    (path) =>
-      /\.(tsx?|css|m?js|html)$/.test(path) && !TEST.test(path) && existsSync(join(root, path)),
-  );
-const read = (path) => ({ path, text: readFileSync(join(root, path), "utf8") });
-
-/** A library as its own sources show it: what it exports, and the names of its parts. */
-function libraryOf(from, folder) {
-  const own = listed.filter((path) => path.startsWith(folder)).map(read);
-  const components = new Set();
-  const slots = new Set();
-  for (const { text } of own) {
-    for (const m of text.matchAll(/^export\s*\{([^}]*)\}/gms))
-      for (const one of m[1].split(",")) {
-        const name = one
-          .trim()
-          .split(/\s+as\s+/)
-          .at(-1);
-        if (/^[A-Z][a-z]\w*$/.test(name)) components.add(name);
-      }
-    for (const m of text.matchAll(/^export\s+(?:function|const)\s+([A-Z][a-z]\w*)/gm))
-      components.add(m[1]);
-    for (const m of text.matchAll(/data-slot["']?[=:]\s*["']([\w-]+)["']/g)) slots.add(m[1]);
-  }
-  return { from, components, slots };
-}
-
-const PRODUCT = /^(packages\/web\/src|(library|plugins)\/[^/]+\/src\/web)\//;
-const PAGE = /^plugins\/[^/]+\/workbenches\/[^/]+\/ui\//;
-const groups = [
-  {
-    name: "Web App, on penguin-kit",
-    surface: "product",
-    files: listed.filter((p) => PRODUCT.test(p)),
-    library: libraryOf("@prismshadow/penguin-kit", "packages/kit/src/"),
-  },
-  {
-    name: "Workbench pages, on penguin-ui",
-    surface: "app-tsx",
-    files: listed.filter((p) => PAGE.test(p)),
-    library: libraryOf("@prismshadow/penguin-ui", "packages/ui/src/"),
-  },
-];
 const started = performance.now();
-const results = groups.map(({ name, surface, files, library }) => ({
-  name,
-  ...kitUse(files.map(read), library, surface),
-}));
+const results = readKitUse(root);
 if (flag("json")) {
   // A pipe would lose what is still on its way when the process ends.
   await new Promise((done) => process.stdout.write(`${JSON.stringify(results, null, 1)}\n`, done));

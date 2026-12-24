@@ -228,15 +228,16 @@ export function kitUse(
       const tag = bare(element.tag);
       if (STROKES.test(tag) && element.parent !== null) continue;
       const role = attribute(element, "role")?.value;
-      if (typeof role === "string" && Object.hasOwn(ROLES, role))
+      const own = wears.get(element) ?? [];
+      const looks = own.some((c) => LOOK.test(c.utility));
+      // A `role="alert"` that wears nothing only speaks: what is in it says how it looks.
+      if (typeof role === "string" && Object.hasOwn(ROLES, role) && (role !== "alert" || looks))
         put("role", element.at, `role="${role}"`, ROLES[role]);
       if (tag === "svg") put("svg", element.at, source.text.slice(element.at, element.open));
-      const own = wears.get(element) ?? [];
       const still = own.filter((c) => c.variants.length === 0);
       const box =
         still.some((c) => SHAPED.test(c.utility)) && own.some((c) => GROUND.test(c.utility));
       if (box) put("box", element.at, `<${element.tag}> ${own.map((c) => c.token).join(" ")}`);
-      const looks = own.some((c) => LOOK.test(c.utility));
       if (
         looks ||
         /^(svg|button|input|select|textarea|dialog|table|img|video|hr|kbd|code|pre|progress)$/.test(
