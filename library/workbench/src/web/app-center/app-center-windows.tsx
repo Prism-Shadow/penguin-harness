@@ -123,8 +123,10 @@ export function AppCenterWindows() {
                   workspace?.current?.id === "app:" + app.key ? workspace.exitFullScreen : undefined
                 }
                 onFullScreen={(path) => {
-                  if (docked?.id === "app:" + app.key) {
-                    if (!workspace?.exitFullScreen) workspace?.fullScreen(docked);
+                  if (workspace) {
+                    const page = docked?.id === "app:" + app.key ? docked : workspace.current;
+                    if (!workspace.exitFullScreen && page?.id === "app:" + app.key)
+                      workspace.fullScreen(page);
                     return;
                   }
                   openFullPage(

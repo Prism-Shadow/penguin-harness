@@ -8,8 +8,9 @@
  *   back.
  * - Given the full page reached with nothing to return to (a link, `penguin web --app`), the exit
  *   opens the app's window all the same.
- * - Given the full page opened from a tile of the App Center's grid, the exit goes back to the
- *   grid, and the palette says the App Center.
+ * - Given a full page that names the App Center's grid as the way back (an entry from before
+ *   2026-12-25), the exit opens the app's window: never a place without the app.
+ * - Escape leaves as the exit does.
  * - The page stands on the reader's wallpaper, as the shell's own pages do.
  */
 import { createElement as h } from "react";
@@ -98,13 +99,23 @@ it("opens the app's window when nothing opened the full page", async () => {
   await waitFor(() => appWindow()?.querySelector("iframe") != null);
 });
 
-it("goes back to the App Center's grid when a tile opened it", async () => {
+it("opens the app's window where the way back names only the App Center's grid", async () => {
   const router = await fullPage("/apps");
-  expect(exitLabel()).toBe(en.workbenches.exitToAppCenter);
+  expect(exitLabel()).toBe(en.workbenches.exitToWindow);
 
   await exit();
-  expect(whereIs(router)).toBe("/apps");
-  expect(appWindow()).toBeNull();
+  expect(whereIs(router)).toBe(WINDOW);
+  await waitFor(() => appWindow()?.querySelector("iframe") != null);
+});
+
+it("leaves on Escape", async () => {
+  const router = await fullPage(WINDOW);
+  await run(() => {
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    );
+  });
+  expect(whereIs(router)).toBe(WINDOW);
 });
 
 it("stands on the reader's wallpaper, and on the theme's canvas without one", async () => {
