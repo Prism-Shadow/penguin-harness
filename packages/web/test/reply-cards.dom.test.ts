@@ -159,7 +159,12 @@ describe("every type", () => {
     ],
   ])("%s", async (type, spec, texts) => {
     await draw(spec);
-    expect(host.querySelector(`[data-a2ui=${type}]`)).not.toBeNull();
+    const card = host.querySelector(`[data-a2ui=${type}]`);
+    expect(card).not.toBeNull();
+    if (card?.getAttribute("role") === "group") {
+      const named = document.getElementById(card.getAttribute("aria-labelledby") ?? "");
+      expect(card.getAttribute("aria-label") ?? named?.textContent).toBeTruthy();
+    }
     for (const text of texts()) expect(host.textContent).toContain(text);
   });
 

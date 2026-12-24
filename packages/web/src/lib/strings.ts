@@ -6712,6 +6712,7 @@ export const zh = {
       pickOne: "至少选一项",
       /** A form's name for a screen reader when the model gave it no title. */
       form: "表单",
+      steps: "步骤",
       /** A rendered Mermaid diagram's accessible name. */
       diagram: "图表",
       /** The toggle that shows a diagram's source. */

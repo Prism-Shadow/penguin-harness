@@ -1,6 +1,4 @@
 {
-  "A2uiActions": 1,
-  "A2uiDrafts": 1,
   "ACCENT_PRESET_IDS": 1,
   "AUDIO_EXTENSIONS": 1,
   "ActivityDisplayMode": 1,
@@ -63,8 +61,6 @@
   "UNKNOWN_ENVIRONMENT": 1,
   "UiStrings": 1,
   "UiStringsProvider": 1,
-  "a2ui A2uiActionsProvider": 1,
-  "a2ui A2uiBlock": 1,
   "bodyWithoutFrontmatter": 1,
   "boot AccentChoice": 4,
   "boot BACKGROUND_MODES": 1,

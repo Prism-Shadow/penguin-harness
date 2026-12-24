@@ -307,7 +307,7 @@ function Bars({ spec, lang, label, height }: ChartPlotProps) {
                   names.every((name) => name === ""),
                 )}
                 minTickGap={12}
-                interval="preserveStartEnd"
+                interval="equidistantPreserveStart"
               />
               <YAxis {...figures} width="auto" />
             </>

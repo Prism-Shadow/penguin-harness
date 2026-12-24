@@ -6346,6 +6346,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       fillOne: "Answer at least one",
       pickOne: "Pick at least one",
       form: "Form",
+      steps: "Steps",
       highLow: "High / low",
       ratherHigh: "High",
       tooHigh: "Too high",

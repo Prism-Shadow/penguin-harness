@@ -34,7 +34,7 @@ export function blockHash(source: string): string {
   return (hash >>> 0).toString(36);
 }
 
-/** The hash of the block being drawn, set by the dispatcher (a2ui-block.tsx); null outside one. */
+/** The hash of the block being drawn, set by the dispatcher (reply-card.tsx); null outside one. */
 export const A2uiBlockKey = createContext<string | null>(null);
 
 /** What the store holds under `key`; undefined when there is no entry, or the store fails. */

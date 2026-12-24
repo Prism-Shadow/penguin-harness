@@ -16,7 +16,7 @@ import {
   StepperItem,
   useHighlightedCode,
 } from "@prismshadow/penguin-kit";
-import { InlineText, ReplyCard, TONES, useWords, type Tone } from "./card";
+import { InlineText, plainText, ReplyCard, TONES, useWords, type Tone } from "./card";
 
 /** What a step warns of or explains, on a line of its own: the tone's icon, then the words. */
 function Remark({ tone, text }: { tone: Tone; text: string }) {
@@ -69,8 +69,13 @@ function Step({ step }: { step: A2uiStep }) {
 }
 
 export function StepsCard({ spec }: { spec: A2uiSteps }) {
+  const words = useWords();
   return (
-    <ReplyCard kind="steps" title={spec.title !== undefined && <InlineText text={spec.title} />}>
+    <ReplyCard
+      kind="steps"
+      label={spec.title === undefined ? words.steps : plainText(spec.title)}
+      title={spec.title !== undefined && <InlineText text={spec.title} />}
+    >
       <CardContent>
         {/* No step is the current one: the reader, not the reply, knows where they are. */}
         <Stepper value={-1} orientation="vertical">
