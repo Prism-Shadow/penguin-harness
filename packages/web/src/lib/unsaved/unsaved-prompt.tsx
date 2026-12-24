@@ -27,6 +27,7 @@ import {
 import { useEffect } from "react";
 import { useUnsavedPrompt } from "@prismshadow/penguin-ui";
 import { S } from "../strings";
+import "./join-forms";
 
 export function UnsavedPrompt() {
   const { asking, answer } = useUnsavedPrompt();
