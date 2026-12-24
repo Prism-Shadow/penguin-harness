@@ -1355,6 +1355,24 @@ test("what leaves from under a pinned name moves nothing on screen, and the rest
   // The pinned name comes off its line, two pixels above its own place.
   expect(Math.max(...up)).toBeLessThan(3);
 
+  // Near its end, a folder far above the view gets shorter. The browser moves the view to the new end
+  // as soon as something reads the list's size, and says so before the sizes are heard of.
+  const far = await add(top);
+  await rows(count + 1);
+  await list.evaluate((el) => {
+    window.__read = new MutationObserver(() => el.scrollHeight);
+    window.__read.observe(el, { subtree: true, childList: true, attributes: true });
+  });
+  await scrollTo(100_000);
+  await list.evaluate((el) => (el.scrollTop -= 8));
+  await page.waitForTimeout(300);
+  const above = await filmed(page, async () => {
+    await archive(far);
+    await rows(count);
+  });
+  expect(furthest(ways("far above, near the end", above, [far]))).toBeLessThan(1);
+  await page.evaluate(() => window.__read.disconnect());
+
   // At its end the list gets shorter under the view: what stands above comes down.
   await scrollTo(100_000);
   const last = await rowsOf(page).nth(-2).getAttribute("data-session-id");
