@@ -84,18 +84,19 @@ export function buildTrees(
   const of = (kind: string) => nodes.filter((node) => node.source?.startsWith(`${kind}:`));
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const budget = (key: Budget["key"]) => budgets.find((item) => item.key === key)!;
-  const holding = (id: string, name: string, key: Budget["key"], children: TreeEntry[]) => {
+  /** A folder of code, shown by the place that groups what is in it. */
+  const holding = (name: string, inside: readonly MapNode[], key: Budget["key"]): TreeEntry[] => {
     const { value, limit } = budget(key);
-    return { ...entryOf(byId.get(id)!, name), children, count: value, limit } satisfies TreeEntry;
+    const group = byId.get(inside[0]?.parent ?? "");
+    if (group === undefined) return [];
+    const children = inside.map((node) => entryOf(node, argumentOf(node)));
+    return [{ ...entryOf(group, name), children, count: value, limit }];
   };
-  const sum = (list: readonly MapNode[]) => list.reduce((all, node) => all + (node.size ?? 0), 0);
   const skillsIn = (id: string) =>
     nodes
       .filter((node) => node.kind === "skill" && node.parent === id)
       .map((node) => entryOf(node, node.title.en));
 
-  const libraries = of("library");
-  const packages = of("package");
   const folders = of("folder").map((node): TreeEntry => {
     const skills = skillsIn(node.id);
     const inside = skills.length > 0 ? "/skills" : "";
@@ -114,27 +115,24 @@ export function buildTrees(
       ...(children.length > 0 && { children }),
     };
   });
+  const ownPlugins = plugins.filter((node) => node.source);
+  const pluginGroup = byId.get(ownPlugins[0]?.parent ?? "");
   const repo: TreeEntry[] = [
-    holding(
-      "libraries/packages",
-      "packages/",
-      "packages",
-      packages.map((n) => entryOf(n, argumentOf(n))),
-    ),
-    holding(
-      "libraries",
-      "library/",
-      "libraries",
-      libraries.map((n) => entryOf(n, argumentOf(n))),
-    ),
-    {
-      ...entryOf(byId.get("extensions/plugins")!, "plugins/"),
-      size: sum(plugins),
-      count: plugins.filter((node) => node.source).length,
-      base: true,
-    },
+    ...holding("packages/", of("package"), "packages"),
+    ...holding("library/", of("library"), "libraries"),
+    // The Skill tree lists them one by one.
+    ...(pluginGroup === undefined
+      ? []
+      : [
+          {
+            ...entryOf(pluginGroup, "plugins/"),
+            size: ownPlugins.reduce((all, node) => all + (node.size ?? 0), 0),
+            count: ownPlugins.length,
+            base: true as const,
+          },
+        ]),
     ...folders,
-  ].filter((entry) => entry.children?.length !== 0);
+  ];
 
   const all = new Map(
     [...walk([...cli, ...repo, ...data, ...skills])].map((entry) => [entry.id, entry]),
