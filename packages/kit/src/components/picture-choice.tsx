@@ -7,7 +7,7 @@ import { Button } from "./button"
 import { RadioGroup, RadioGroupItem } from "./radio-group"
 import { Spinner } from "./spinner"
 
-/** The id a choice's words are named by; null in a PictureChoiceAdd, which its words name themselves. */
+/** In a PictureChoice the id its radio is named by; in a PictureChoiceAdd, which its words name, whether it is busy. */
 const PictureChoiceContext = React.createContext<{ id: string } | { busy: boolean }>({ busy: false })
 
 /**

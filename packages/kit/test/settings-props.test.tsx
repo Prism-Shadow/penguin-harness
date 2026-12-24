@@ -6,12 +6,14 @@
  * - Given actions that stay beside, they say so to the stylesheet; others don't.
  * - Given a table row where a dragged one would land, it says at which edge.
  * - Given the row in the hand, it follows by the distance it is told and keeps the caller's style.
+ * - Given a slider that scrolls the page, a finger may pan across it; without, it may not.
  * - Given a filled toggle, its icon fills while it is pressed; an ordinary one keeps its outline.
  */
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, it } from "vitest"
 import { Item, ItemActions } from "../src/components/item"
 import { Select, SelectTrigger, SelectValue } from "../src/components/select"
+import { Slider } from "../src/components/slider"
 import { Table, TableBody, TableCell, TableRow } from "../src/components/table"
 import { Toggle } from "../src/components/toggle"
 
@@ -64,3 +66,10 @@ it("fills a pressed icon only when asked", () => {
   expect(slot(<Toggle aria-label="Pin" />, "toggle").className).not.toContain("fill-current")
 })
 
+it("lets a finger scroll the page over a slider only when asked", () => {
+  const control = (scrollsPage: boolean) =>
+    slot(<Slider aria-label="Size" defaultValue={2} scrollsPage={scrollsPage} />, "slider").querySelector(".pk-slider")!
+  expect([...control(true).classList]).toContain("touch-pan-y")
+  expect([...control(true).classList]).not.toContain("touch-none")
+  expect([...control(false).classList]).toContain("touch-none")
+})
