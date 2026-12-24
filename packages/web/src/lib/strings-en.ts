@@ -1003,6 +1003,8 @@ export const en: Strings = {
     pluginPositionOn: "On",
     pluginPositionOff: "Off",
     pluginsInfo: "Server-global, like the plugins themselves; a save applies at once, no restart.",
+    pluginSourcesInfo:
+      "The npm registry that packages come from, the plugin catalogues to read, and the mirrors to try when one can't be reached. They apply to the whole server as soon as you save.",
     /** A plugin's page in the Plugins group: its parts, the status page's blocks and words. */
     pluginPage: {
       /** The heading over the preconditions; its other end holds the one "check again". */

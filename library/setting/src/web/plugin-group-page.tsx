@@ -283,6 +283,7 @@ export function PluginGroupPage({
   entry,
   live,
   titled,
+  headed: withHeading = true,
   drawn,
   control,
   disabled,
@@ -296,6 +297,8 @@ export function PluginGroupPage({
   live: boolean;
   /** The page holds more than one group: this one is headed by its own title. */
   titled: boolean;
+  /** False when the page is about this group's options alone, and says at its top what they are. */
+  headed?: boolean;
   /** The fields drawn now, in declaration order (the switch alone while it is off). */
   drawn: ReadonlyArray<[string, PluginConfigField]>;
   /** One field's control, as the card draws it. */
@@ -499,11 +502,13 @@ export function PluginGroupPage({
       )}
       {basic.length > 0 && (
         <SettingsCard
-          title={headed(
-            words.options,
-            loose.length > 0 ? loose.map((a) => button(a.id)) : undefined,
-          )}
-          description={description}
+          {...(withHeading && {
+            title: headed(
+              words.options,
+              loose.length > 0 ? loose.map((a) => button(a.id)) : undefined,
+            ),
+            description,
+          })}
           footer={footerOn === "options" ? footer : undefined}
         >
           {basic.map(([name, field]) => control(name, field))}

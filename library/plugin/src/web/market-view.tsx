@@ -70,7 +70,7 @@ export function MarketViewPage({ view, machine }: { view: MarketView; machine: s
   const root = useSettingsAnchor(location.hash.slice(1), location.key);
   const { title, info } =
     view === "sources"
-      ? { title: S.settings.pluginsTitle, info: S.settings.pluginsInfo }
+      ? { title: S.settings.pluginsTitle, info: S.settings.pluginSourcesInfo }
       : S.settings.moduleRequests;
   useDocumentTitle(title);
   return (

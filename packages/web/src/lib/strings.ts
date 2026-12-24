@@ -1126,6 +1126,9 @@ export const zh = {
     pluginPositionOn: "开启",
     pluginPositionOff: "关闭",
     pluginsInfo: "与插件本身一样是服务端全局的，保存即生效，无需重启。",
+    /** Under the title of the plugin sources page: what it holds, and whom a save reaches. */
+    pluginSourcesInfo:
+      "安装包的 npm registry、读取的插件目录，以及连接不上时尝试的镜像。对整个服务端生效，保存后立即使用。",
     /** A plugin's page in the Plugins group: its parts, the status page's blocks and words. */
     pluginPage: {
       /** The heading over the preconditions; its other end holds the one "check again". */

@@ -194,7 +194,7 @@ export function PluginsDirectory({
         <SubPageHero
           icon="pluginSources"
           title={S.settings.pluginsTitle}
-          description={S.settings.pluginsInfo}
+          description={S.settings.pluginSourcesInfo}
         />
         <PluginsSection host="sources" machine={machine} />
       </>

@@ -578,6 +578,7 @@ export function PluginsSection({
               key={card.name}
               layout="page"
               titled={cards.length > 1}
+              headed={!sourcesPage || cards.length > 1}
               members={[card, ...entries.filter((e) => e.parent === card.name)]}
               machine={machine}
               busy={busy}

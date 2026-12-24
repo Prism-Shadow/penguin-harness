@@ -168,10 +168,13 @@ export interface PluginCardProps {
   layout?: "page";
   /** On a plugin's page holding more than one group: each is headed by its own title. */
   titled?: boolean;
+  /** On a page: whether its options have a heading (plugin-group-page.tsx). */
+  headed?: boolean;
 }
 
 export function PluginCard({
   titled = false,
+  headed = true,
   members,
   machine,
   busy,
@@ -446,6 +449,7 @@ export function PluginCard({
       entry={card}
       live={!switchedOff(card, viewOf(card))}
       titled={titled}
+      headed={headed}
       drawn={drawnFields(card, viewOf(card))}
       control={(name, field) => control(card, name, field)}
       disabled={busy !== null}
