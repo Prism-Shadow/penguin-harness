@@ -7,6 +7,9 @@
  * - Given any control of the page used after any other, nothing is stored that holds an Agent less
  *   without a question, and what holds them more is stored without one; also while the server has
  *   not said yet what the last save made of new conversations, or can't.
+ * - Given a default that another window tightened, or a save whose answer got lost, the question
+ *   compares with what the server holds, and the page then shows it; a server that doesn't say is
+ *   asked about.
  * - Given a default no backend here holds, the warning stands above the list with the way out, the
  *   cells still say what the permission means, and the recommended one says what it waits for.
  * - Given someone who can't change it, there is one column, no control, and who decides.
@@ -191,6 +194,9 @@ describe("the page's own settings", () => {
   /** The server: what is stored, and whether it still says what conversations start with. */
   let stored: Values;
   let answers: "at once" | "never" | "fails";
+  /** What the server does with the next question for its settings, and the next save. */
+  let settingsRead: "answers" | "fails";
+  let loseAnswer: boolean;
   let puts: Values[];
 
   const entryOf = (): PluginConfigEntry => ({
@@ -242,12 +248,20 @@ describe("the page's own settings", () => {
     await unmountAll();
     stored = { enabled: true, writableTemp: true, maskPaths: [], ...values };
     answers = "at once";
+    settingsRead = "answers";
+    loseAnswer = false;
     puts = [];
     stubFetch(async (request) => {
+      if (request.path === "/api/admin/plugin-config" && request.method === "GET") {
+        return settingsRead === "fails"
+          ? apiError(500, "internal")
+          : json({ plugins: [entryOf()] });
+      }
       if (request.path === "/api/admin/plugin-config") {
         const { values: update } = request.body as { values: Values };
         puts.push(update);
         stored = { ...stored, ...update };
+        if (loseAnswer) return apiError(502, "gateway");
         return json({ plugins: [entryOf()] });
       }
       if (request.path.endsWith("/chat-defaults")) {
@@ -287,7 +301,7 @@ describe("the page's own settings", () => {
     expect(said.textContent).toContain("run commands");
     await click(button("Use Full access"));
     await settle();
-    expect(puts).toEqual([{ defaultPreset: "full-access" }]);
+    expect(puts).toEqual([{ enabled: true, defaultPreset: "full-access" }]);
     expect(isChosen("Full access")).toBe(true);
   });
 
@@ -331,6 +345,56 @@ describe("the page's own settings", () => {
     await click(button("Allow"));
     await settle();
     expect(puts).toEqual([{ writableTemp: true }]);
+  });
+
+  it("compares with what the server holds, not with what the page still shows", async () => {
+    await open({ defaultPreset: "full-access" });
+    // Another window has tightened it meanwhile.
+    stored = { ...stored, defaultPreset: "read-only" };
+    await click(radio("Workspace write"));
+    await settle();
+    expect(lines()).toEqual(["Allowed from now on: change files in the workspace"]);
+    await click(button("Cancel"));
+    await settle();
+    expect(puts).toEqual([]);
+    expect(isChosen("Read only")).toBe(true);
+  });
+
+  it("asks again when the default was tightened while the question stood open", async () => {
+    await open({ defaultPreset: "workspace-write" });
+    await click(radio("Full access"));
+    expect(lines()).toEqual(["Allowed from now on: change other files on the computer"]);
+    stored = { ...stored, defaultPreset: "read-only" };
+    await click(button("Use Full access"));
+    await settle();
+    expect(puts).toEqual([]);
+    expect(lines()[0]).toContain("change files in the workspace");
+    await click(button("Use Full access"));
+    await settle();
+    expect(puts).toHaveLength(1);
+  });
+
+  it("shows what was stored when a save's answer got lost", async () => {
+    await open({ defaultPreset: "full-access" });
+    loseAnswer = true;
+    await click(radio("Read only"));
+    await settle();
+    loseAnswer = false;
+    expect(isChosen("Read only")).toBe(true);
+    await click(radio("Full access"));
+    expect(question()).not.toBeNull();
+    expect(puts).toHaveLength(1);
+  });
+
+  it("asks when the server doesn't say what it holds", async () => {
+    await open({ defaultPreset: "workspace-write" });
+    settingsRead = "fails";
+    await click(radio("Read only"));
+    await settle();
+    expect(lines()).toEqual([
+      "The server's settings could not be read, so it can't be told whether this lets Agents do more.",
+    ]);
+    expect(puts).toEqual([]);
   });
 
   /** Every control the page stores something with: the columns, and what stands under them. */

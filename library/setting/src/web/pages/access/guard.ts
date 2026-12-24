@@ -4,8 +4,8 @@
  * the temporary folder, the hidden paths and a backend's own page all store through the settings
  * form, which asks here (permission-guard.tsx).
  *
- * What is in force is what the server answered to the last save, kept in the entry itself; not what
- * new conversations were last read to start with, which can still be on its way.
+ * What is in force is the entry as the server has it at that moment: permission-guard.tsx reads it
+ * again for each comparison.
  *
  * A field this file doesn't know counts as looser, so a new one is asked about until it is sorted
  * here (packages/server/test/agent-permissions.test.ts holds the list against the shipped ones).
@@ -30,7 +30,7 @@ export interface Looser {
   temp: boolean;
   /** Windows drives, hidden until now, can be read. */
   drives: boolean;
-  /** Another program is to do the holding. */
+  /** Another program is to do the holding; empty for the one the backend brings. */
   holder: string | null;
 }
 
@@ -120,8 +120,8 @@ export function looser(entry: Entry, update: Values): Looser | null {
   out.drives =
     kinds.has("drives") && was.exposeWindowsDrives !== true && now.exposeWindowsDrives === true;
   for (const [name, value] of Object.entries(update)) {
-    if (FIELDS[entry.name]?.[name] !== "holder" || value === (was[name] ?? null)) continue;
-    if (typeof value === "string" && value !== "") out.holder = value;
+    const next = typeof value === "string" ? value : "";
+    if (FIELDS[entry.name]?.[name] === "holder" && next !== (was[name] ?? "")) out.holder = next;
   }
   const { level, unmasked, temp, drives, holder } = out;
   return level === null && unmasked.length === 0 && !temp && !drives && holder === null

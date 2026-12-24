@@ -84,8 +84,16 @@ export const zh = {
       `不再屏蔽：${paths.join("、")}${more > 0 ? `，还有 ${more} 个` : ""}`,
     temp: "有限制的对话也能修改临时文件夹里的文件。",
     drives: "Agent 能读到工作区以外的 Windows 磁盘，包括你的用户目录。",
-    holder: (name: string): string => `改由「${name}」来限制 Agent。它不一定拦得住同样的事。`,
-    everyone: "对这台服务端上所有人的新对话生效，已有的对话不变。",
+    /** `name` is empty for the program the backend brings. */
+    holder: (name: string): string =>
+      `改由${name === "" ? "后端默认的程序" : `「${name}」`}来限制 Agent。它不一定拦得住同样的事。`,
+    /** The server's settings could not be read again. */
+    unread: "没能读到服务端现在的设置，看不出这样改会不会让 Agent 做得更多。",
+    /** Whom it reaches; `where` names another machine. */
+    newOnes: (where: string | null): string =>
+      `对${where === null ? "这台服务端" : `「${where}」`}上所有人的新对话生效，已有的对话不变。`,
+    allOfThem: (where: string | null): string =>
+      `对${where === null ? "这台服务端" : `「${where}」`}上所有人的对话生效，已有的对话也会变。`,
     yes: (level: string): string => `改为${level}`,
     offYes: "关闭沙箱",
     tempTitle: "允许修改临时文件夹？",
@@ -182,9 +190,14 @@ export const en: typeof zh = {
       `No longer masked: ${paths.join(", ")}${more > 0 ? ` and ${more} more` : ""}`,
     temp: "Conversations with limits can change files in the temporary folder too.",
     drives: "Agents can read the Windows drives outside the workspace, your user folder included.",
-    holder: (name) => `“${name}” will hold Agents instead. It may not stop the same things.`,
-    everyone:
-      "This is for everyone's new conversations on this server. Existing ones stay as they are.",
+    holder: (name) =>
+      `${name === "" ? "The backend's own program" : `“${name}”`} will hold Agents instead. It may not stop the same things.`,
+    unread:
+      "The server's settings could not be read, so it can't be told whether this lets Agents do more.",
+    newOnes: (where) =>
+      `This is for everyone's new conversations on ${where ?? "this server"}. Existing ones stay as they are.`,
+    allOfThem: (where) =>
+      `This is for everyone's conversations on ${where ?? "this server"}, existing ones too.`,
     yes: (level) => `Use ${level}`,
     offYes: "Turn off the sandbox",
     tempTitle: "Let Agents change the temporary folder?",

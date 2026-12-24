@@ -46,7 +46,8 @@ export function AccessSettings({
   const maskPaths = Array.isArray(values.maskPaths) ? values.maskPaths : [];
   const recheck = entry.report?.recheck;
   const choose = async (preset: Preset, named: string, onWrite: () => void) => {
-    const update = { ...(live ? {} : { [SWITCH]: true }), defaultPreset: preset.id };
+    // With the switch, which another window may have turned off.
+    const update = { [SWITCH]: true, defaultPreset: preset.id };
     // The list keeps the choice until the server says what it made of it.
     if (await apply(update, { named, onWrite })) await reload();
   };

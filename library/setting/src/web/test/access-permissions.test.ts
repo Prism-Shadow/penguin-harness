@@ -233,8 +233,9 @@ describe("a change to the settings", () => {
     const runner = (from: unknown, to: unknown) =>
       change("sandbox-bwrap", { runner: from }, { runner: to });
     expect(runner(undefined, "/made-up/tool")).toEqual({ ...NO_CHANGE, holder: "/made-up/tool" });
-    // Empty is the program the backend brings.
-    expect(runner("/made-up/tool", null)).toBeNull();
+    // Empty is the program the backend brings: another one too.
+    expect(runner("/made-up/tool", null)).toEqual({ ...NO_CHANGE, holder: "" });
+    expect(runner(undefined, "")).toBeNull();
   });
 
   it("asks where it can't tell: an unknown default, field or backend", () => {

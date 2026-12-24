@@ -26,7 +26,7 @@
  * It is laid out as the Settings route's sections (plugin-group-page.tsx): the group's cards of
  * rows, a nested group as a card of its own, Reset and Save as a card's footer.
  */
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 import type {
   PluginConfigEntry,
   PluginConfigField,
@@ -164,12 +164,20 @@ export interface GroupLayout extends PluginGroupPageProps {
  * Asked with every change before a card stores it, a switch, a Save or a page's own control alike:
  * false leaves it unstored. A page whose settings hold something back gives it to the cards inside.
  */
-export type AskBeforeSave = (
-  entry: PluginConfigEntry,
-  values: Record<string, unknown>,
-  named?: string,
-) => Promise<boolean>;
+export type AskBeforeSave = (change: {
+  entry: PluginConfigEntry;
+  values: Record<string, unknown>;
+  named?: string | undefined;
+  /** Where it is stored: null for this server. */
+  machine: string | null;
+  /** The entry as the server has it now; null when it doesn't say. */
+  read: () => Promise<PluginConfigEntry | null>;
+}) => Promise<boolean>;
 export const SaveGuard = createContext<AskBeforeSave | null>(null);
+
+/** So long the server has to say what it holds, and so long until the wait is shown. */
+const READ_MS = 5000;
+const SHOWN_MS = 300;
 
 export interface PluginCardProps {
   /** The card's own entry, then the entries drawn inside it. */
@@ -220,6 +228,8 @@ export function PluginCard({
   const [flipping, setFlipping] = useState<Record<string, boolean>>({});
 
   const guard = useContext(SaveGuard);
+  /** A change is being asked about: nothing else is stored meanwhile. */
+  const asking = useRef(false);
 
   const unparsed = unparsedNumbers(members, form.draft);
   // Checked on Save; after the first press, as the boxes change. Reset clears it.
@@ -258,6 +268,49 @@ export function PluginCard({
       clearing: on ? [...new Set([...prev.clearing, key])] : prev.clearing.filter((k) => k !== key),
     }));
 
+  /** Reads the entry again and shows it, for what another window or a lost answer changed. */
+  const readAgain = async (entry: PluginConfigEntry): Promise<PluginConfigEntry | null> => {
+    const shown = window.setTimeout(() => setBusy(keyOf(entry.name, "read")), SHOWN_MS);
+    let late = 0;
+    try {
+      const res = await Promise.race([
+        api.adminGetPluginConfig(machine),
+        new Promise<null>((done) => (late = window.setTimeout(() => done(null), READ_MS))),
+      ]);
+      const now = res?.plugins.find((e) => e.name === entry.name) ?? null;
+      if (now !== null && !sameValue(now.values, entry.values)) {
+        onStored(now);
+        dispatchPluginConfigSaved({ group: entry.name, card: card.name });
+      }
+      return now;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(shown);
+      clearTimeout(late);
+      setBusy(null);
+    }
+  };
+
+  /** Whether every one of `updates` may be stored: the page's guard is asked, where there is one. */
+  const mayStore = async (
+    updates: ReadonlyArray<readonly [PluginConfigEntry, Record<string, unknown>]>,
+    named?: string,
+  ): Promise<boolean> => {
+    if (guard === null) return true;
+    if (asking.current) return false;
+    asking.current = true;
+    try {
+      for (const [entry, values] of updates) {
+        const read = () => readAgain(entry);
+        if (!(await guard({ entry, values, named, machine, read }))) return false;
+      }
+      return true;
+    } finally {
+      asking.current = false;
+    }
+  };
+
   /** Writes `values` to their entry now; the answer is the new truth. Whether it was stored. */
   const write = async (
     entry: PluginConfigEntry,
@@ -265,7 +318,7 @@ export function PluginCard({
     values: Record<string, unknown>,
     on: { named?: string; onWrite?: () => void } = {},
   ): Promise<boolean> => {
-    if (guard !== null && !(await guard(entry, values, on.named))) return false;
+    if (!(await mayStore([[entry, values]], on.named))) return false;
     setBusy(key);
     on.onWrite?.();
     try {
@@ -279,6 +332,8 @@ export function PluginCard({
       return true;
     } catch (e) {
       toastApiError(e);
+      // It may have been stored all the same, and only the answer lost.
+      if (guard !== null) void readAgain(entry);
       return false;
     } finally {
       setBusy(null);
@@ -324,9 +379,7 @@ export function PluginCard({
       const update = updateOf(entry, draft);
       return update === null ? [] : [[entry, update] as const];
     });
-    if (guard !== null) {
-      for (const [entry, values] of updates) if (!(await guard(entry, values))) return;
-    }
+    if (!(await mayStore(updates))) return;
     setBusy(card.name);
     setRefused({});
     const saved: PluginConfigEntry[] = [];
@@ -349,6 +402,7 @@ export function PluginCard({
           else toastApiError(e);
           // What did land is stored now; the rest of the draft stays, still unsaved.
           if (saved.length > 0) form.setDraft((prev) => withSaved(prev, saved));
+          if (guard !== null) void readAgain(entry);
           return;
         }
       }

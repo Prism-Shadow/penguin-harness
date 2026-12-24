@@ -16,6 +16,8 @@ export interface LoosenQuestion {
   yes: string;
   /** What it lets through, a line each. */
   lines: readonly string[];
+  /** Whom it reaches, and where. */
+  reach: string;
   answer: (yes: boolean) => void;
 }
 
@@ -53,7 +55,7 @@ export function LoosenDialog({ question }: { question: LoosenQuestion | null }) 
   const [shown, setShown] = useState(question);
   if (question !== null && question !== shown) setShown(question);
   if (shown === null) return null;
-  const { title, yes, lines, answer } = shown;
+  const { title, yes, lines, reach, answer } = shown;
   return (
     <ConfirmDialog
       open={question !== null}
@@ -70,7 +72,7 @@ export function LoosenDialog({ question }: { question: LoosenQuestion | null }) 
             <li key={line}>{line}</li>
           ))}
         </ul>
-        <p>{T.loosen.everyone}</p>
+        <p>{reach}</p>
       </AlertDialogDescription>
     </ConfirmDialog>
   );
