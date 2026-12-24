@@ -78,6 +78,13 @@
   inherits: false;
   initial-value: 0px;
 }
+/* How much of the switches' room the conversation's toolbar leaves them: none beside an open right
+   dock, whose header has it. */
+@property --switches-share {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
 /* The left edge of a dock grown over the page (dock-frame.tsx), animated with it. */
 @property --dock-left {
   syntax: "<length>";
@@ -315,6 +322,34 @@ body {
     padding-inline-start: calc(
       max(0px, max(var(--fold-x), var(--shell-nav-end)) - var(--dock-left)) + var(--spacing) * 2
     );
+  }
+  /* It slides out from under the window's end, where the switches stand on the bar: its header ends
+     before them all the way, by a cut that goes with the dock's width (100% of it is the header's
+     width, which it has from the start). */
+  .ui-shell .pk-dock[data-side="right"] .pk-dock-header {
+    --cut: calc(var(--controls-room, 0px) + var(--switches));
+    clip-path: inset(-100vh var(--cut) -100vh -100vw);
+    transition:
+      --fold var(--duration-spring-spatial-default) var(--ease-spring-spatial-default),
+      clip-path var(--duration-spring-spatial-default) var(--ease-spring-spatial-default);
+  }
+  .ui-shell .pk-dock[data-side="right"][data-state="closed"] .pk-dock-header {
+    clip-path: inset(-100vh calc(100% + var(--cut)) -100vh -100vw);
+    transition:
+      --fold var(--duration-spring-spatial-default) var(--ease-spring-spatial-default),
+      clip-path var(--duration-spring-spatial-fast) var(--ease-spring-spatial-fast);
+  }
+  /* Put on the page as it opens (dock-frame.tsx). */
+  @starting-style {
+    .ui-shell .pk-dock[data-side="right"][class*="starting:w-0"] .pk-dock-header {
+      clip-path: inset(-100vh calc(100% + var(--cut)) -100vh -100vw);
+    }
+  }
+  .ui-shell .pk-dock[data-side="right"].transition-none .pk-dock-header {
+    transition-property: --fold;
+  }
+  .ui-shell[data-column-at-once] .pk-dock[data-side="right"] .pk-dock-header {
+    transition: none;
   }
   .ui-shell .pk-dock[data-side="right"][data-fullscreen]::before {
     display: none !important;
@@ -855,14 +890,21 @@ body {
 .ui-shell [data-session-toolbar]::after {
   content: "";
   flex: none;
-  width: calc(var(--controls-room, 0px) + var(--switches));
+  /* Only the share takes its time: where a wider window has a second switch, its room is there at
+     once, as the switch is. */
+  width: calc((var(--controls-room, 0px) + var(--switches)) * var(--switches-share));
   margin-inline-start: calc(var(--spacing) * -1);
-  transition: width var(--duration-spring-spatial-fast) var(--ease-spring-spatial-fast);
+}
+@media (width >= 64rem) {
+  /* In a narrower window the right dock has joined the bottom one: nothing opens beside the page. */
+  .ui-shell [data-session-toolbar]::after {
+    transition: --switches-share var(--duration-spring-spatial-fast) var(--ease-spring-spatial-fast);
+  }
 }
 .ui-shell
   [data-dock-row]:has(> .pk-dock[data-side="right"][data-state="open"])
   [data-session-toolbar]::after {
-  width: 0;
+  --switches-share: 0;
   transition-duration: var(--duration-spring-spatial-default);
   transition-timing-function: var(--ease-spring-spatial-default);
 }
