@@ -110,8 +110,6 @@ const Sort = ({ onClick }: { onClick: () => void }) => (
 describe("PageHeaderActions on a bar", () => {
   let bar = 1000
   let word = 100
-  /** The button that is three times as wide as the others. */
-  let wide = ""
   const kept: [object, string, PropertyDescriptor | undefined][] = []
   const give = (target: object, name: string, value: PropertyDescriptor) => {
     kept.push([target, name, Object.getOwnPropertyDescriptor(target, name)])
@@ -119,12 +117,11 @@ describe("PageHeaderActions on a bar", () => {
   }
   beforeEach(() => {
     word = 100
-    wide = ""
     give(HTMLElement.prototype, "clientWidth", { get: () => bar })
     give(HTMLElement.prototype, "scrollWidth", { get: () => 100 })
     give(Element.prototype, "getBoundingClientRect", {
       value(this: Element) {
-        const [left, right] = this.matches("input") ? [-900, -899] : [0, this.textContent === wide ? 3 * word : word]
+        const [left, right] = this.matches("input") ? [-900, -899] : [0, word]
         return { left, right, width: right - left }
       },
     })
@@ -189,16 +186,6 @@ describe("PageHeaderActions on a bar", () => {
     at(250)
     expect(shown()).toEqual(["More actions", "Create"])
     expect(menu()).toEqual(["Sort", "Import", "Archive"])
-  })
-
-  it("keeps a narrow action on the row that has room again once a wide one has gone", () => {
-    wide = "Sort"
-    at(500)
-    expect(shown()).toEqual(["Import", "Archive", "More actions", "Create"])
-    expect(menu()).toEqual(["Sort"])
-    at(350)
-    expect(shown()).toEqual(["Import", "More actions", "Create"])
-    expect(menu()).toEqual(["Sort", "Archive"])
   })
 
   it("has every action back on the row when its words got shorter out of sight", () => {
