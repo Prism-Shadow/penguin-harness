@@ -17,7 +17,7 @@
  * a strip above it. Two joins decorate the rows and are fetched best effort, so neither can hold
  * the page: the employees' live states come from the org chart, the ticket owners from the board.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useSearchParams } from "react-router";
 import type {

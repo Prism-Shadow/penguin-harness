@@ -8239,7 +8239,6 @@ export const zh = {
       warnedAt: (at: string): string => `${at} 达到预警比例`,
       pausedAt: (at: string): string => `${at} 达到暂停比例`,
       /** A refetch failed while the last good data is still on screen. */
-      refreshFailed: "刷新失败，显示的是上次加载的数据",
     },
     /**
      * Channels — company mode's home surface. The sidebar lists them where development mode

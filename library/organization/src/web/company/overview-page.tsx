@@ -830,7 +830,7 @@ export function OverviewPage() {
     </>,
     error !== null && (
       <ErrorLine
-        message={S.company.overview.refreshFailed}
+        message={S.readFailed.stale}
         detail={error}
         onRetry={() => void load()}
       />

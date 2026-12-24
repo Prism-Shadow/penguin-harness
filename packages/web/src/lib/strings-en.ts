@@ -7906,7 +7906,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       warnedAt: (at: string): string => `reached the warning ratio at ${at}`,
       pausedAt: (at: string): string => `reached the pause ratio at ${at}`,
       /** A refetch failed while the last good data is still on screen. */
-      refreshFailed: "Refresh failed; showing the last loaded data",
     },
     channels: {
       listTitle: "Channels",
