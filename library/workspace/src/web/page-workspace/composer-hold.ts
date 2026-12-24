@@ -17,6 +17,7 @@ const FOOT = ":is([data-slot=composer-footer], [data-slot=prompt-input-dock])";
  * browser then styles everything in the page again that has a `data-slot`, whatever its value.
  */
 export const HOLDING =
+  // ui-allow hand-reach: set by hand for a few frames, over whichever page arrives
   "[&[data-composer-held]_[data-workspace-page]_:is([data-slot=composer-footer],[data-slot=prompt-input-dock])]:opacity-0";
 
 /**
@@ -70,6 +71,7 @@ export function holdComposer(area: HTMLElement, draftId: string): () => void {
   for (const el of [still, ...still.querySelectorAll("[id]")]) el.removeAttribute("id");
   still.inert = true;
   still.setAttribute("aria-hidden", "true");
+  // ui-allow hand-reach, hand-forced: a copy of the page for a few frames: nothing in it may move
   still.className += " [&_*]:transition-none!";
   const [box, origin] = [foot.getBoundingClientRect(), area.getBoundingClientRect()];
   Object.assign(still.style, {

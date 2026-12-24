@@ -75,6 +75,7 @@ import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuTrigger,
+  DocumentFrame,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
@@ -82,6 +83,10 @@ import {
   FieldDescription,
   FieldLabel,
   Input,
+  Item,
+  ItemContent,
+  ItemGroup,
+  ItemTitle,
   Segmented,
   SegmentedItem,
   Spinner,
@@ -2622,7 +2627,7 @@ export function WorkspaceBrowser({
       {/* The row menu, or the New menu for the blank space under the rows, at the point the
           gesture landed. */}
       {treeMenuTarget !== null && (
-        <ContextMenuContent className={cn(ROW_MENU_WIDTH, "max-w-[calc(100vw-2rem)]")}>
+        <ContextMenuContent className={ROW_MENU_WIDTH}>
           <RowMenuItems
             kind="context"
             items={treeMenuTarget === "blank" ? newMenu(newInto("")) : entryMenu(treeMenuTarget)}
@@ -2650,7 +2655,7 @@ export function WorkspaceBrowser({
    * there), so nothing beside it moves — until the bar is too narrow for the draft's own words,
    * where these slots give their room up first.
    */
-  const reservedSlot = "@max-[48rem]/files-bar:hidden";
+  const reservedSlot = "@max-3xl/files-bar:hidden";
 
   /** The view switch: in the editor it stays where it was, on Source (what the editor edits), disabled. */
   const richToggle = preview !== null && (preview.kind === "html" || preview.kind === "md") && (
@@ -2839,13 +2844,12 @@ export function WorkspaceBrowser({
             // the page working, as they do in the new tab. The key remounts the iframe on
             // every previewPath call — its src alone wouldn't change when the same file is
             // re-opened after the agent rewrote it.
-            <iframe
+            <DocumentFrame
+              variant="page"
               key={p.nonce}
               src={files.previewUrl(p.path)}
               title={p.name}
               sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
-              // An HTML page is drawn on white, as a browser tab draws it.
-              className="h-full min-h-[60vh] w-full rounded-md border bg-white"
             />
           ),
         };
@@ -2864,12 +2868,11 @@ export function WorkspaceBrowser({
           // when a script accesses localStorage from an opaque origin. srcdoc has no real
           // base URL, so relative subresources cannot resolve here — that's what the
           // isolated branch above fixes.
-          <iframe
+          <DocumentFrame
+            variant="page"
             srcDoc={withStorageShim(html)}
             title={p.name}
             sandbox="allow-scripts"
-            // An HTML page is drawn on white, as a browser tab draws it.
-            className="h-full min-h-[60vh] w-full rounded-md border bg-white"
           />
         ),
       };
@@ -3076,7 +3079,7 @@ export function WorkspaceBrowser({
         )}
       />
       {shown !== null && (
-        <ContextMenuContent className={cn(ROW_MENU_WIDTH, "max-w-[calc(100vw-2rem)]")}>
+        <ContextMenuContent className={ROW_MENU_WIDTH}>
           <RowMenuItems
             kind="context"
             items={entryMenu(
@@ -3195,13 +3198,15 @@ export function WorkspaceBrowser({
             setPendingUpload(null);
           }}
         >
-          <ul className="max-h-40 overflow-y-auto rounded-md border px-3 py-1.5">
+          <ItemGroup variant="outline" className="max-h-40 text-foreground">
             {(pendingUpload?.clashes ?? []).map((name) => (
-              <li key={name} className="py-0.5 font-mono text-xs break-all">
-                {name}
-              </li>
+              <Item key={name} size="xs">
+                <ItemContent>
+                  <ItemTitle className="font-mono font-normal break-all">{name}</ItemTitle>
+                </ItemContent>
+              </Item>
             ))}
-          </ul>
+          </ItemGroup>
         </ConfirmDialog>
 
         {/* Rename or move: one field holding the whole Workspace-relative path, so a rename and a

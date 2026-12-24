@@ -11,7 +11,7 @@
  * still there. Focus anywhere else is never taken.
  */
 import { useLayoutEffect, useRef, type FocusEvent, type ReactNode, type RefObject } from "react";
-import { Badge, cn } from "@prismshadow/penguin-kit";
+import { FileUploadOverlay, cn } from "@prismshadow/penguin-kit";
 import { PaperclipIcon } from "lucide-react";
 import { useSwapFade } from "../motion";
 
@@ -129,17 +129,5 @@ export function CoveredPane({
  * folder row can be the target.
  */
 export function DropOverlay({ title }: { title: string }) {
-  return (
-    // Drawn last in the panel, so it paints over the panes without a layer of its own.
-    <div
-      aria-hidden
-      className="pointer-events-none absolute inset-0 flex items-end justify-center rounded-[inherit] p-3"
-    >
-      <div className="absolute inset-1 rounded-lg border-2 border-dashed border-ring bg-background/40" />
-      <Badge variant="outline" className="relative max-w-full bg-background">
-        <PaperclipIcon />
-        <span className="truncate">{title}</span>
-      </Badge>
-    </div>
-  );
+  return <FileUploadOverlay open variant="frame" icon={<PaperclipIcon />} title={title} />;
 }

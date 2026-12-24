@@ -236,6 +236,7 @@ export function PageArea({
       {...appDrop.events}
       // Clipped rather than hidden: hidden can still be scrolled, and focus going into a page that
       // stands a pixel over its panel's edge would move every page.
+      // ui-allow hand-reach: while an app is dragged, a frame under the pointer would take the drag
       className={`relative isolate min-h-0 min-w-0 flex-1 overflow-clip outline-none ${HOLDING} ${appDrop.draggingId ? "[&_iframe]:pointer-events-none" : ""}`}
     >
       {unread !== null && (
@@ -293,6 +294,7 @@ export function PageArea({
         <div
           ref={ballBox}
           inert={!exitFullScreen}
+          // ui-allow hand-reach, hand-forced: for the length of one change
           // Leaving, the ball fades where it stands: the page resizing under it does not slide it.
           className={`pointer-events-none absolute inset-0 ${exitFullScreen ? "" : "[&_*]:transition-none!"}`}
         >

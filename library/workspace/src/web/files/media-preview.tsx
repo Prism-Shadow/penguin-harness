@@ -1,5 +1,5 @@
 /**
- * A video or an audio file played in place, with the browser's own player — the Files panel's
+ * A video or an audio file played in place, video in the kit's player, audio in the browser's — the Files panel's
  * preview and the read-only file browser draw it.
  *
  * The player streams from `src` itself: nothing reads the file into the page first, so a long
@@ -14,7 +14,7 @@
  * is left on screen.
  */
 import { useState, type Key } from "react";
-import { cn } from "@prismshadow/penguin-kit";
+import { Video, VideoControls, VideoMedia, cn } from "@prismshadow/penguin-kit";
 
 export type MediaKind = "video" | "audio";
 
@@ -48,15 +48,16 @@ function Player({ kind, src, title, unplayable, className }: MediaPreviewProps) 
   // max-h-full: the preview body is a fixed-height scroll box, and a tall video should fit
   // inside it with its controls on screen rather than make the body scroll to reach them.
   return (
-    <video
-      controls
-      preload="metadata"
-      playsInline
-      src={src}
-      aria-label={title}
-      onError={onError}
-      className={cn("block max-h-full max-w-full rounded-lg border", className)}
-    />
+    <Video className={cn("max-h-full", className)}>
+      <VideoMedia
+        preload="metadata"
+        src={src}
+        aria-label={title}
+        onError={onError}
+        className="min-h-0"
+      />
+      <VideoControls />
+    </Video>
   );
 }
 

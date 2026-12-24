@@ -94,7 +94,6 @@ import {
   AlertTitle,
   BreadcrumbTrail,
   Button,
-  buttonVariants,
   Command,
   CommandEmpty,
   CommandGroup,
@@ -131,6 +130,7 @@ import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
+  buttonVariants,
   cn,
   toast,
 } from "@prismshadow/penguin-kit";
@@ -1859,10 +1859,7 @@ export function WorkspaceFinder({
       >
         {children}
       </ContextMenuTrigger>
-      <ContextMenuContent
-        ref={onMenuPopup}
-        className={cn(ROW_MENU_WIDTH, "max-w-[calc(100vw-2rem)]")}
-      >
+      <ContextMenuContent ref={onMenuPopup} className={ROW_MENU_WIDTH}>
         {menuTarget !== null && <RowMenuItems kind="context" items={menuEntries(menuTarget)} />}
       </ContextMenuContent>
     </ContextMenu>
@@ -1922,7 +1919,8 @@ export function WorkspaceFinder({
       }}
       label={title}
       onKeyDown={onListKeyDown}
-      className="min-h-0 min-w-0 flex-1 rounded-none bg-transparent"
+      variant="plain"
+      className="min-h-0 min-w-0 flex-1 p-1"
     >
       <CommandInput
         ref={filterRef}
@@ -1990,7 +1988,7 @@ export function WorkspaceFinder({
         finalFocus={finalFocus}
         // Full screen on a phone; a fixed-height window from sm up, so a long folder scrolls
         // inside the list instead of growing the dialog.
-        className="flex h-dvh max-h-dvh max-w-full flex-col gap-0 overflow-hidden rounded-none p-0 after:hidden sm:h-[min(40rem,calc(100dvh-2rem))] sm:max-w-4xl sm:rounded-xl"
+        className="flex h-dvh max-h-dvh max-w-full flex-col gap-0 overflow-hidden rounded-none p-0 after:hidden sm:h-160 sm:max-h-[calc(100dvh-2rem)] sm:max-w-4xl sm:rounded-xl"
       >
         {/* What the folder is being chosen for, in words: the toolbar under it is any file
             manager's, and says nothing about what the choice does. */}
