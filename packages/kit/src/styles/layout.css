@@ -111,6 +111,7 @@
 @source inline("[&_svg]:pointer-events-none");
 @source inline("[&_svg]:shrink-0");
 @source inline("[&_svg]:size-4");
+@source inline("[:root[data-title-row]_&]:hidden");
 @source inline("[[data-side=left][data-collapsible=offcanvas]_&]:-right-2");
 @source inline("[[data-side=left][data-state=collapsed]_&]:cursor-e-resize");
 @source inline("[[data-side=right][data-collapsible=offcanvas]_&]:-left-2");
@@ -176,6 +177,7 @@
 @source inline("aspect-video");
 @source inline("auto-cols-[minmax(0,max-content)]");
 @source inline("auto-rows-min");
+@source inline("basis-48");
 @source inline("basis-full");
 @source inline("bg-(--color-bg)");
 @source inline("bg-[Canvas]");
@@ -196,6 +198,7 @@
 @source inline("border-(--color-border)");
 @source inline("border-0");
 @source inline("border-[1.5px]");
+@source inline("border-b");
 @source inline("border-border");
 @source inline("border-collapse");
 @source inline("border-dashed");
@@ -410,6 +413,8 @@
 @source inline("gap-4");
 @source inline("gap-[--spacing(var(--gap))]");
 @source inline("gap-[inherit]");
+@source inline("gap-x-2");
+@source inline("gap-y-1");
 @source inline("grid");
 @source inline("grid-cols-[auto_auto_auto_1fr]");
 @source inline("grid-cols-[auto_auto_auto_minmax(0,1fr)]");
@@ -685,8 +690,10 @@
 @source inline("px-(--cell-size)");
 @source inline("px-1");
 @source inline("px-2");
+@source inline("px-3");
 @source inline("py-0.5");
 @source inline("py-1");
+@source inline("py-2");
 @source inline("py-3");
 @source inline("relative");
 @source inline("resize-none");
