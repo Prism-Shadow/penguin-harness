@@ -22,8 +22,8 @@ export const zh = {
   /** Between two sentences. */
   gap: "",
   also: {
-    commands: "命令受同样的限制：Agent 不能改的文件，它的命令也改不了。",
-    temp: "临时文件夹例外，总是可以写。",
+    commands: "命令也受同样的限制。",
+    commandsTemp: "命令也受同样的限制；临时文件夹始终可写。",
     hidden: "管理员屏蔽的路径，在有限制的权限下读不到。",
     policy: "Project 的安全策略仍可能先问，例如删除整个文件夹之前。",
     mcp: "通过网址连接的 MCP 服务器不受网络限制。",
@@ -39,11 +39,9 @@ export const zh = {
   recommended: "推荐",
   /** The column of a default that is no preset. */
   own: "现在的设置",
-  /** Presets only a backend can hold, where none is there yet. */
-  needsBackend: (names: readonly string[]): string =>
-    `${names.map((n) => `「${n}」`).join("")}要装了沙箱后端才能用。`,
   /** Under a preset that can't be chosen on this machine. */
   blocked: {
+    "no-backend": "需要沙箱后端",
     unavailable: "沙箱后端没有通过检查",
     "local-unsupported": "这里的沙箱不能限制网络",
     "none-unsupported": "这里的沙箱不能断开网络",
@@ -115,9 +113,8 @@ export const en: typeof zh = {
   asks: "Asks",
   gap: " ",
   also: {
-    commands:
-      "Commands have the same limits: a file an Agent can't change, its commands can't either.",
-    temp: "Temporary folders are the exception and can always be written.",
+    commands: "Commands have the same limits.",
+    commandsTemp: "Commands have the same limits; temporary folders can always be written.",
     hidden: "Masked paths can't be read wherever a permission has limits.",
     policy: "A Project's security policy may still ask, for example before deleting a folder.",
     mcp: "The network limit doesn't hold MCP servers reached by a web address.",
@@ -132,8 +129,8 @@ export const en: typeof zh = {
   level: "Default permission",
   recommended: "Recommended",
   own: "Current setting",
-  needsBackend: (names) => `Needs a sandbox backend first: ${names.join(", ")}.`,
   blocked: {
+    "no-backend": "Needs a sandbox backend",
     unavailable: "The sandbox backend failed its check",
     "local-unsupported": "The sandbox here can't limit the network",
     "none-unsupported": "The sandbox here can't cut the network",

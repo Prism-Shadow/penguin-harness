@@ -155,7 +155,6 @@ export function StartCard({
     else void choose(preset);
   };
 
-  // One not in use says what it gives where a backend holds it; choosing it offers one.
   const starts: { preset: Preset | null; start: Start }[] =
     editing === null
       ? [{ preset: chosen, start: held }]
@@ -163,44 +162,32 @@ export function StartCard({
           ...(chosen === null ? [{ preset: null, start }] : []),
           ...cardPresets(sandbox, chosen).map((preset) => ({
             preset,
-            start:
-              preset.id === chosen?.id
-                ? start
-                : { ...startWith(sandbox, preset, extras), refused: false },
+            start: preset.id === chosen?.id ? start : startWith(sandbox, preset, extras),
           })),
         ];
   const columns = starts.map(({ preset, start: from }): Column => {
     const may = permissionsOf(from);
     if (preset === null) return { id: OWN, name: editing === null ? T.level : T.own, may };
-    const block = editing === null ? null : cardBlock(sandbox, preset, extras.hidesPaths);
+    if (editing === null) return { id: preset.id, name: nameOf(preset), may };
+    // It says what the permission means all the same, and under its name what it waits for.
+    const block = startBlock(sandbox, preset, extras.hidesPaths);
     return {
       id: preset.id,
       name: nameOf(preset),
       note:
         block !== null
           ? T.blocked[block]
-          : editing !== null && preset.id === "workspace-write"
+          : preset.id === "workspace-write"
             ? T.recommended
             : undefined,
       may,
-      disabled: block !== null && preset.id !== chosen?.id,
+      disabled: cardBlock(sandbox, preset, extras.hidesPaths) !== null && preset.id !== chosen?.id,
     };
   });
 
   const notes: ReactNode[] = alsoOf(starts.map((s) => s.start)).map((key) => (
     <span key={key}>{T.also[key]}</span>
   ));
-  /** The columns that stand for more than this machine can hold yet. */
-  const backendless = starts.flatMap(({ preset }) =>
-    editing !== null &&
-    preset !== null &&
-    startBlock(sandbox, preset, extras.hidesPaths) === "no-backend"
-      ? [nameOf(preset)]
-      : [],
-  );
-  if (backendless.length > 0) {
-    notes.unshift(<span key="backend">{T.needsBackend(backendless)}</span>);
-  }
   if (pin !== undefined && pin !== start.approval) {
     notes.push(
       <span key="pin">

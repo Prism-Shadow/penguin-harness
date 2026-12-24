@@ -45,12 +45,19 @@ export type PermissionKey =
 export type Answer = "yes" | "no" | "ask";
 export type Permissions = Readonly<Record<PermissionKey, Answer>>;
 
-/** What a start answers to each of them. */
-export function permissionsOf({ mode, network, approval, refused }: Start): Permissions {
+/**
+ * What a start answers to each of them. It is what the permission means: that nothing here can hold
+ * it yet, so that all is refused, is for the page to say beside it.
+ */
+export function permissionsOf({
+  mode,
+  network,
+  approval,
+}: Pick<Start, "mode" | "network" | "approval">): Permissions {
   /** Reads, a web address among them, pass unasked in every mode but always-ask. */
   const read: Answer = approval === "always-ask" ? "ask" : "yes";
   const act: Answer = approval === "allow-all" ? "yes" : "ask";
-  const closed = refused || approval === "deny-all";
+  const closed = approval === "deny-all";
   const when = (open: boolean, answer: Answer): Answer => (closed || !open ? "no" : answer);
   return {
     readWorkspace: when(true, read),
@@ -79,15 +86,18 @@ export function permissionKeys(columns: readonly Permissions[]): PermissionKey[]
 }
 
 /** What the answers leave out, a line each under the list (`T.also`). */
-export type Also = "commands" | "temp" | "hidden" | "mcp" | "mcpAndBrowser" | "policy";
+export type Also = "commands" | "commandsTemp" | "hidden" | "mcp" | "mcpAndBrowser" | "policy";
 
 /** The lines a list of these starts needs: each only where one of its columns calls for it. */
 export function alsoOf(starts: readonly Start[]): Also[] {
-  const open = starts.filter((s) => !s.refused && s.approval !== "deny-all");
+  const open = starts.filter((s) => s.approval !== "deny-all");
   const held = open.filter((s) => s.mode !== "danger-full-access");
   return [
-    ...(held.length > 0 ? (["commands"] as const) : []),
-    ...(held.some((s) => !s.closedTemp) ? (["temp"] as const) : []),
+    ...(held.length === 0
+      ? []
+      : held.some((s) => !s.closedTemp)
+        ? (["commandsTemp"] as const)
+        : (["commands"] as const)),
     ...(open.some((s) => s.hidesPaths) ? (["hidden"] as const) : []),
     ...(open.some((s) => s.network === "none") ? (["mcp"] as const) : []),
     ...(open.some((s) => s.network === "local") ? (["mcpAndBrowser"] as const) : []),

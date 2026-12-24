@@ -18,6 +18,9 @@ import { LoosenedLines, StartCard, StartWaiting } from "./start-card";
 import { T } from "./strings";
 import { useStart } from "./use-start";
 
+/** The notices the page's own list and warning say already. */
+const SAID: readonly (string | undefined)[] = ["refused", "no-backend"];
+
 /** The switch's field in the sandbox's settings. */
 const SWITCH = "enabled";
 
@@ -99,6 +102,7 @@ export function AccessSettings({
         createPortal(
           <PluginGroupPage
             {...group}
+            entry={{ ...entry, notices: entry.notices?.filter((n) => !SAID.includes(n.about)) }}
             control={control}
             // The page's fold is the one fold: what the settings call advanced stands open in it.
             drawn={group.drawn.map(([name, spec]) => [name, { ...spec, advanced: false }])}

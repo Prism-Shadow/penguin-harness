@@ -3,7 +3,7 @@
  * (pages/access/permissions.ts, start.ts), from what the server reports.
  *
  * - Given each preset the server ships, every permission has the answer the server enforces.
- * - Given a level no backend here enforces, everything is refused, whichever of the server's own
+ * - Given a level no backend here enforces, the start is refused, whichever of the server's own
  *   word or its reported levels tells; full access with an open network runs without a backend.
  * - Given two defaults, the page knows what the second lets through that the first held.
  * - Given the switch is off, the card shown as chosen is the row that does the same.
@@ -92,7 +92,7 @@ describe("the permissions", () => {
       startWith(ABLE, { ...row(id), ...level }, extras);
     const held = { hidesPaths: true, closedTemp: true };
     expect(alsoOf([start("full-access")])).toEqual(["policy"]);
-    expect(alsoOf([start("workspace-write")])).toEqual(["commands", "temp", "policy"]);
+    expect(alsoOf([start("workspace-write")])).toEqual(["commandsTemp", "policy"]);
     // Full access confines nothing, the hidden paths included.
     expect(alsoOf([start("full-access", held)])).toEqual(["policy"]);
     expect(alsoOf([start("full-access", held), start("read-only", held)])).toEqual([
@@ -109,10 +109,11 @@ describe("the permissions", () => {
 });
 
 describe("a default nothing here can enforce", () => {
-  it("refuses everything, and full access needs no backend", () => {
+  it("is refused, and full access needs no backend", () => {
     const refused = startWith(BARE, row("workspace-write"), NONE);
     expect(refused.refused).toBe(true);
-    expect(new Set(Object.values(permissionsOf(refused)))).toEqual(new Set(["no"]));
+    // What the permission means is the same with a backend and without.
+    expect(permissionsOf(refused)).toEqual(may("workspace-write"));
     expect(startWith(BARE, row("full-access"), NONE).refused).toBe(false);
     // The network cut alone needs one too.
     expect(startWith(BARE, { ...row("full-access"), network: "none" }, NONE).refused).toBe(true);
