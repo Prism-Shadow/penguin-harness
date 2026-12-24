@@ -1,9 +1,12 @@
+// @vitest-environment jsdom
 import * as React from "react"
+import { act } from "react"
+import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 import remarkMath from "remark-math"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 
 import { Markdown } from "../src/index"
 
@@ -55,7 +58,8 @@ describe("a Markdown block that is one fence", () => {
     it(`gives the parser's own tree: ${name}`, () => {
       for (const streaming of [false, true]) {
         const { got, real } = trees(source, streaming)
-        expect(got.map((block) => block.source).join("\n").trimEnd()).toBe(source.trimEnd())
+        // While it streams, a block's open ends are closed first (repairTail).
+        if (!streaming) expect(got.map((block) => block.source).join("\n").trimEnd()).toBe(source.trimEnd())
         expect(got).toEqual(real)
       }
     })
@@ -68,6 +72,29 @@ describe("a Markdown block that is one fence", () => {
       const { got, real } = trees(part, true)
       expect(got, JSON.stringify(part.slice(-12))).toEqual(real)
     }
+  })
+
+  it("shows and copies the code as it was written", async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal("navigator", Object.create(navigator, { clipboard: { value: { writeText } } }))
+    const host = document.body.appendChild(document.createElement("div"))
+    const root = createRoot(host)
+    const lines = () => [...host.querySelectorAll('[data-slot="code-block-line"]')].map((line) => line.textContent)
+    const code = BODY.replace(/\n$/, "")
+    const shown = code.split("\n").map((line) => line || "\n")
+    await act(async () => root.render(<Markdown streaming>{'```ts title="a.ts"\n' + code}</Markdown>))
+    const block = host.querySelector('[data-slot="code-block"]')
+    expect(lines()).toEqual(shown)
+    await act(async () => root.render(<Markdown>{'```ts title="a.ts"\n' + code + "\n```"}</Markdown>))
+    expect(lines()).toEqual(shown)
+    expect(host.querySelector('[data-slot="code-block"]'), "the block stays the same one").toBe(block)
+    expect(host.querySelector('[data-slot="code-block-title"]')?.textContent).toBe("ts")
+    await act(async () => host.querySelector<HTMLElement>('[data-slot="code-block-copy-button"]')!.click())
+    expect(writeText).toHaveBeenCalledWith(code)
+    await act(async () => root.unmount())
+    host.remove()
+    vi.unstubAllGlobals()
   })
 
   it("goes through few lines however long the code is", () => {
