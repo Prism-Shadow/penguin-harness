@@ -14,6 +14,8 @@
  * - What runs stands first, each row with a Stop that keeps the conversation: it cuts off the reply,
  *   or, between two replies, ends the commands that still run. The idle ones are folded away while
  *   something runs, and open when nothing does.
+ *   Its word says which.
+ * - A row that waits for an approval opens with a click, at the question.
  * - Session and process ids are copied from the menu, never written on a row.
  */
 // The face's host first: the page reads the tree through the app's `apiFetch`.
@@ -26,11 +28,13 @@ import type {
   TaskTreeResponse,
 } from "../../../plugins/task-manager/src/types";
 import { TaskManagerPage } from "../../../plugins/task-manager/src/web/task-manager-page";
+import { S } from "../../../plugins/task-manager/src/web/strings";
 import { LocaleProvider } from "../src/state/locale";
 import { ThemeProvider } from "../src/state/theme";
 import { click, mount, run, unmountAll, waitFor } from "./helpers/dom";
 import { apiError, json, stubFetch, type FakeFetch } from "./helpers/fetch";
 
+const WORDS = S.tasks;
 const NO_TOKENS = { cacheRead: 0, cacheWrite: 0, output: 0, total: 0, requests: 0, cost: null };
 
 function session(id: string, processes: TaskProcessInfo[] = []): TaskSessionInfo {
@@ -255,7 +259,9 @@ describe("the Task Manager's rows", () => {
       ...tree,
       users: [{ ...tree.users[0]!, sessions: [replying] }],
     });
-    await click(sessionRow(page, "session-a").querySelector('[data-testid="task-stop"]')!);
+    const stop = sessionRow(page, "session-a").querySelector('[data-testid="task-stop"]')!;
+    expect(stop.textContent).toBe(WORDS.stop);
+    await click(stop);
     const posts = fetch.requests.filter((r) => r.method === "POST").map((r) => r.path);
     expect(posts).toEqual(["/api/sessions/session-a/abort"]);
     expect(window.location.pathname).toBe("/tasks");
@@ -281,9 +287,25 @@ describe("the Task Manager's rows", () => {
         },
       ],
     });
-    await click(sessionRow(page, "session-a").querySelector('[data-testid="task-stop"]')!);
+    const stop = sessionRow(page, "session-a").querySelector('[data-testid="task-stop"]')!;
+    expect(stop.textContent).toBe(WORDS.stopCommands(1));
+    await click(stop);
     const posts = fetch.requests.filter((r) => r.method === "POST").map((r) => r.path);
     expect(posts).toEqual(["/api/me/tasks/sessions/session-a/processes/b1/signal"]);
+  });
+
+  it("opens a row that waits for an approval at its question, with one click", async () => {
+    const asks: TaskProcessInfo = {
+      ...subagentCall,
+      name: "exec_command",
+      status: "pending",
+      startedAt: null,
+      subagentSessionId: undefined,
+    };
+    const waiting = { ...session("session-a", [asks]), status: "running" as const };
+    const { page } = await open({ ...tree, users: [{ ...tree.users[0]!, sessions: [waiting] }] });
+    await click(sessionRow(page, "session-a"));
+    expect(window.location.pathname + window.location.hash).toBe("/chat/session-a#question");
   });
 
   it("writes no id and no pid on a row", async () => {

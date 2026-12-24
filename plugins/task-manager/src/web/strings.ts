@@ -39,7 +39,9 @@ const zh = {
     nothingRuns: "现在没有任务在运行。",
     /** Stops what a session does now and keeps the conversation. */
     stop: "停止",
-    stopNamed: (title: string): string => `停止「${title}」`,
+    /** Between two replies: what Stop ends is the commands the conversation left running. */
+    stopCommands: (count: number): string => (count > 1 ? `停止 ${count} 个命令` : "停止命令"),
+    stopNamed: (word: string, title: string): string => `${word}：${title}`,
     stopFailed: (reason: string): string => `没能停止：${reason}`,
     /** The line under a running session's title, while it runs no command. */
     replyingNow: "正在回复",
@@ -162,7 +164,9 @@ const en: typeof zh = {
     idleCount: (n: number): string => `${n} idle`,
     nothingRuns: "Nothing is running right now.",
     stop: "Stop",
-    stopNamed: (title: string): string => `Stop “${title}”`,
+    stopCommands: (count: number): string =>
+      count > 1 ? `Stop ${count} commands` : "Stop command",
+    stopNamed: (word: string, title: string): string => `${word}: ${title}`,
     stopFailed: (reason: string): string => `Couldn't stop it: ${reason}`,
     replyingNow: "Replying",
     compactingNow: "Compacting the context",

@@ -1216,7 +1216,7 @@ function SessionTableHeader({ sort, onSort }: { sort: SortState; onSort: (key: S
           );
         })}
         {kind !== "idle" && (
-          <TableHead className="w-20">
+          <TableHead className="w-32">
             <span className="sr-only">{words.stop}</span>
           </TableHead>
         )}
@@ -1271,11 +1271,7 @@ function RowFigures({
   return (
     <span
       data-testid="row-figures"
-      className={cn(
-        "block min-w-0 text-xs text-muted-foreground tabular-nums",
-        STACKED,
-        className,
-      )}
+      className={cn("block min-w-0 text-xs text-muted-foreground tabular-nums", STACKED, className)}
     >
       {figures.join(" · ")}
     </span>
@@ -1309,9 +1305,14 @@ function SessionState({ session, className }: { session: TaskSessionInfo; classN
       </span>
     );
   }
-  const waits = session.processes.some((p) => p.status === "pending");
-  return <StateMark status={waits ? "pending" : "running"} className={className} />;
+  return (
+    <StateMark status={waitsForAnswer(session) ? "pending" : "running"} className={className} />
+  );
 }
+
+/** Whether a call of the session waits for its approval. */
+const waitsForAnswer = (session: TaskSessionInfo): boolean =>
+  session.processes.some((p) => p.status === "pending");
 
 /** Stops what a session does now; the conversation stays. */
 function useStopSession(session: TaskSessionInfo, onRefresh: () => void) {
@@ -1337,38 +1338,50 @@ function useStopSession(session: TaskSessionInfo, onRefresh: () => void) {
   return { stopping, stop };
 }
 
-/** The table's last cell: Stop, where something runs. */
-function StopCell({
+/** What Stop ends, in its own words: the reply, or between two replies the commands left running. */
+function stopWord(session: TaskSessionInfo): string {
+  if (session.status !== "idle") return S.tasks.stop;
+  return S.tasks.stopCommands(session.processes.filter((p) => p.status !== "exited").length);
+}
+
+function StopButton({
+  word,
   title,
   stopping,
   onStop,
+  className,
+  "data-testid": testId = "task-stop",
 }: {
+  word: string;
   title: string;
   stopping: boolean;
-  onStop: (() => void) | null;
+  onStop: () => void;
+  className?: string;
+  "data-testid"?: string;
 }) {
-  const words = S.tasks;
-  if (useContext(Kind) === "idle") return null;
   return (
-    <TableCell className="w-20 text-end">
-      {onStop !== null && (
-        <Button
-          variant="outline"
-          size="sm"
-          data-testid="task-stop"
-          aria-label={words.stopNamed(title)}
-          aria-busy={stopping || undefined}
-          onClick={(event) => {
-            event.stopPropagation();
-            onStop();
-          }}
-        >
-          {stopping && <Spinner data-icon="inline-start" />}
-          {words.stop}
-        </Button>
-      )}
-    </TableCell>
+    <Button
+      variant="outline"
+      size="sm"
+      data-testid={testId}
+      aria-label={S.tasks.stopNamed(word, title)}
+      aria-busy={stopping || undefined}
+      className={className}
+      onClick={(event) => {
+        event.stopPropagation();
+        onStop();
+      }}
+    >
+      {stopping && <Spinner data-icon="inline-start" />}
+      {word}
+    </Button>
   );
+}
+
+/** The table's last cell: Stop, where something runs. A stacked row has it beside its figures. */
+function StopCell({ children }: { children?: ReactNode }) {
+  if (useContext(Kind) === "idle") return null;
+  return <TableCell className={cn("w-32 text-end", WIDE)}>{children}</TableCell>;
 }
 
 /**
@@ -1592,7 +1605,7 @@ function SessionGroup({
           {formatTokens(tokens.total)}
         </TableCell>
         <UsageCells cpu={resources.cpu} memory={resources.memory} />
-        <StopCell title={title} stopping={false} onStop={null} />
+        <StopCell />
       </TableRow>
       {open &&
         sessions.map((session) => (
@@ -1623,7 +1636,8 @@ function originWords(
 
 /**
  * One session's row and, while unfolded, its processes' rows.
- * - Clicking or focusing the row selects it; it never navigates.
+ * - Clicking or focusing the row selects it. Only a click on one that waits for an approval also
+ *   opens it, at the question.
  * - The open button after the title, Enter on the row, or 「打开会话」 in the context menu opens
  *   `/chat/<sessionId>` in this window; the menu also opens it in a new tab.
  * - Right-click, Shift+F10, the ContextMenu key or a long press opens the session's menu.
@@ -1657,7 +1671,12 @@ function SessionRows({
   const { stopping, stop } = useStopSession(session, onRefresh);
   const sessionTitle = session.title ?? words.untitledSession;
   const origin = showAgent ? originWords(session.source, appNames) : null;
-  const sessionPath = `/chat/${encodeURIComponent(session.sessionId)}`;
+  const stopProps = active
+    ? { word: stopWord(session), title: sessionTitle, stopping, onStop: () => void stop() }
+    : null;
+  const waits = waitsForAnswer(session);
+  // One that waits opens at its question, wherever its transcript was left.
+  const sessionPath = `/chat/${encodeURIComponent(session.sessionId)}${waits ? "#question" : ""}`;
   const openSession = () => navigate(sessionPath);
 
   const setProcessesOpen = (next: boolean) => {
@@ -1689,13 +1708,14 @@ function SessionRows({
           data-session-id={session.sessionId}
           aria-current={isSelected || undefined}
           data-state={isSelected ? "selected" : undefined}
-          className="group/row cursor-default"
+          className={cn("group/row", waits ? "cursor-pointer" : "cursor-default")}
           onFocus={(e) => {
             if (e.target === e.currentTarget) select(rowKey);
           }}
           onClick={() => {
             if (longPress.consumed()) return;
             select(rowKey);
+            if (waits) openSession();
           }}
           onKeyDown={(e) => {
             if (e.defaultPrevented) return;
@@ -1757,6 +1777,9 @@ function SessionRows({
                   cpu={formatCpu(session.cpu, words.unmeasured)}
                   memory={formatMemory(session.memory, formatBytes, words.unmeasured)}
                 />
+                {stopProps !== null && (
+                  <StopButton {...stopProps} data-testid="task-stop-stacked" className="ms-auto" />
+                )}
               </RowReadings>
             </div>
           </TableCell>
@@ -1768,11 +1791,7 @@ function SessionRows({
             {formatTokens(session.tokens.total)}
           </TableCell>
           <UsageCells cpu={session.cpu} memory={session.memory} />
-          <StopCell
-            title={sessionTitle}
-            stopping={stopping}
-            onStop={active ? () => void stop() : null}
-          />
+          <StopCell>{stopProps !== null && <StopButton {...stopProps} />}</StopCell>
         </ContextMenuTrigger>
         <ContextMenuContent>
           <ContextMenuItem hotkey="o" onClick={openSession}>
@@ -1795,7 +1814,7 @@ function SessionRows({
           )}
           {active && (
             <ContextMenuItem hotkey="s" onClick={() => void stop()}>
-              {words.stop}
+              {stopWord(session)}
             </ContextMenuItem>
           )}
           <ContextMenuSeparator />
@@ -2048,7 +2067,7 @@ function ProcessRow({
           </TableCell>
           <UsageCells cpu={process.cpu} memory={process.memory} />
           {/* Its session's row has the Stop for all of them; ending one alone is in the menu. */}
-          <StopCell title={display.code} stopping={false} onStop={null} />
+          <StopCell />
         </ContextMenuTrigger>
         <ContextMenuContent>
           {subagentSessionPath !== null && (
