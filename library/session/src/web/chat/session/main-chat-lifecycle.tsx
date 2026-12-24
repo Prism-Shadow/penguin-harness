@@ -420,7 +420,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
           else addSession(session);
           // A Session of an Agent the list has not loaded (company mode creates Agents
           // server-side): fetch the list, or the page has no Agent to render under.
-          if (!agents.some((a) => a.agentId === session.agentId)) void reloadAgents();
+          if (!agents.some((a) => a.agentId === session.agentId)) void reloadAgents().catch(() => undefined);
         },
         // Only once the list has settled: a failure while it loads is not a verdict, and
         // this effect re-runs when it settles and asks again.
@@ -555,7 +555,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
     if (!sameSession || selectedSessionId === null) return;
     if (prev.state !== "idle" && stream.taskState === "idle") {
       void reloadSessions();
-      void reloadAgents();
+      void reloadAgents().catch(() => undefined);
       // The turn that just ended is when the Agent's file writes landed: the Files panel's
       // listing and whatever it has open are stale from this moment on (see the browser's
       // reloadSignal), and so are the Trace panel's file list and the file it is showing —

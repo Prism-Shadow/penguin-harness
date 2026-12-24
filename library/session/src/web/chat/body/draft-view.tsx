@@ -192,7 +192,7 @@ export function DraftView({
   const paneFocused = usePaneFocus();
   const navigate = useNavigate();
   const location = useLocation();
-  const { agents: localAgents, setCurrentAgentId, currentProject } = useProject();
+  const { agents: localAgents, agentsFailure, setCurrentAgentId, currentProject } = useProject();
   /**
    * Agents on the machine the workspace is on. They are per-server: a Session created on
    * another machine can only name an Agent that exists THERE, so offering this machine's
@@ -1109,10 +1109,16 @@ export function DraftView({
           selected={selectedAgent}
           onSelect={selectAgent}
           empty={
-            remoteLink === "connected" && remoteAgentsFailure !== null
-              ? remoteAgentsFailure
-              : remoteAgentsEmpty(remoteLink, null)
+            workspaceMachine === null && agentsFailure !== null
+              ? failureNode(agentsFailure.cause, {
+                  text: S.listFailed.agents,
+                  what: "the list of Agents could not be loaded",
+                })
+              : remoteLink === "connected" && remoteAgentsFailure !== null
+                ? remoteAgentsFailure
+                : remoteAgentsEmpty(remoteLink, null)
           }
+          failed={workspaceMachine === null && agentsFailure !== null}
           machineId={workspaceMachine}
         />
         <WorkspaceSelect
