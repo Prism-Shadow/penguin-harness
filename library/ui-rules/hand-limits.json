@@ -63,7 +63,10 @@
   "library/session": {
     "box": 14,
     "color": 2,
+    "excused-box": 2,
     "excused-raw-control": 1,
+    "excused-size": 1,
+    "excused-svg": 1,
     "forced": 5,
     "frame": 17,
     "reach": 27,
