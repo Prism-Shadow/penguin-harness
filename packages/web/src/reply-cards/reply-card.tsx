@@ -61,7 +61,7 @@ function NotDrawn({ source, reason }: { source: string; reason?: string }) {
   return (
     <Fold data-a2ui="invalid" className="not-prose my-3">
       <FoldTrigger>{words.notDrawn}</FoldTrigger>
-      <FoldContent className="flex flex-col gap-2 text-sm">
+      <FoldContent className="flex flex-col gap-2 pt-1 text-sm">
         <p>{words.notDrawnWhy}</p>
         <CodeBlock size="sm">
           <CodeBlockContent wrap>
