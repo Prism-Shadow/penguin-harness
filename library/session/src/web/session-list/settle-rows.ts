@@ -1,6 +1,6 @@
-import type { SessionInfo } from "@prismshadow/penguin-server/api";
+import { isAtWork, type LaidOutSession } from "@prismshadow/penguin-web/internal";
 
-type Row = Pick<SessionInfo, "sessionId" | "lastActiveAt" | "status">;
+type Row = Pick<LaidOutSession, "sessionId" | "lastActiveAt">;
 
 /** The last use each conversation is ordered by, which may be behind its own. */
 export type Places = ReadonlyMap<string, string>;
@@ -17,9 +17,10 @@ export const NOTHING_SETTLED: Places = new Map();
  */
 export function settleRows(rows: readonly Row[], before: Places, held: boolean): Places {
   const places = new Map<string, string>();
-  for (const { sessionId, lastActiveAt, status } of rows) {
+  for (const row of rows) {
+    const { sessionId, lastActiveAt } = row;
     const place = before.get(sessionId) ?? lastActiveAt;
-    places.set(sessionId, held || status !== "idle" ? place : lastActiveAt);
+    places.set(sessionId, held || isAtWork(row) ? place : lastActiveAt);
   }
   const same =
     places.size === before.size && [...places].every(([id, at]) => before.get(id) === at);
