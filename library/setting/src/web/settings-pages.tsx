@@ -29,7 +29,7 @@ import { useContributionsSettled } from "./contributions-settled";
 import { useSectionProps } from "./section-props";
 import { contributedIn, type SettingsModel } from "./settings-model";
 import { CategoryHero, SubPageHero } from "./settings-heroes";
-import { SettingsPageBody } from "./pages";
+import { SettingsPageBody } from "./pages/body";
 import { ContributedRest } from "./pages/contributed";
 import { ArchivedSubPage, CustomizeSubPage, ThemePacksSubPage } from "./pages/sub-pages";
 

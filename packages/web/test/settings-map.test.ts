@@ -27,14 +27,19 @@ import {
   SETTINGS_PAGES,
   isSettingsPage,
   newPlace,
+  pageOfPart,
 } from "../src/lib/settings-map";
 import { zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import {
   SEARCH_ROWS,
+  iconOf,
   searchSettings,
   type SearchContext,
 } from "@prismshadow/penguin-library-setting/web/settings-search";
+import { contributedIn } from "@prismshadow/penguin-library-setting/web/settings-model";
+import { contributedRows } from "@prismshadow/penguin-library-setting/web/settings-search-index";
+import { rowsFor, section, viewer } from "./helpers/settings-search-rows";
 
 const admin: SettingsViewer = { isAdmin: true, sessionVia: "desktop" };
 const member: SettingsViewer = { isAdmin: false, sessionVia: "password" };
@@ -86,6 +91,7 @@ describe("the table of what moved", () => {
     device: "/settings/general#tray-icon",
     "device#cli": "/settings/general#cli",
     "device#browserBackend": "/settings/access#browserBackend",
+    "device#agent-browser": "/settings/access#agent-browser",
     users: "/settings/account#users",
     "users#company": "/settings/account#company",
     sandbox: "/settings/access",
@@ -97,9 +103,11 @@ describe("the table of what moved", () => {
     "plugins/sources": "/plugins?view=sources",
     "plugins/requests": "/plugins?view=requests",
     "plugins/@penguinharness/browser-automation": "/settings/access#browser",
+    "plugins/@penguinharness/browser-automation#browser-links": "/settings/chat#browser-links",
     "plugins/@penguinharness/browser-automation#chromeExtension":
       "/settings/access#chromeExtension",
-    "plugins/@penguinharness/task-manager": "/tasks",
+    "plugins/@penguinharness/task-manager": "/tasks#collect",
+    "plugins/@penguinharness/task-manager#field:task-manager.collect": "/tasks#collect",
     "plugins/@penguinharness/computer-use": "/settings/plugins/@penguinharness/computer-use",
     developer: "/settings/server#agent-api",
     "developer#version-engine": "/settings/server#version-engine",
@@ -112,6 +120,23 @@ describe("the table of what moved", () => {
       expect(settingsPath(targetOf(address)), address).toBe(path);
     }
     for (const category of SETTINGS_CATEGORIES) expect(expected).toHaveProperty(category);
+  });
+
+  it("carries a sub-page nobody named here to the page its old one went to", () => {
+    const at = (address: string) => settingsPath(targetOf(address));
+    expect(at("network/part/review")).toBe("/settings/server/part/review");
+    expect(at("notifications/part/review")).toBe("/settings/chat/part/review");
+    expect(at("backup/part/review")).toBe("/settings/storage/part/review");
+    // Usage & costs is no page of Settings: what a plugin added to it stands on General.
+    expect(at("usage/part/review")).toBe("/settings/general/part/review");
+    expect(newPlace(targetOf("general/part/review"))).toEqual(targetOf("general/part/review"));
+  });
+
+  it("puts a plugin's part on the page its old one went to, or on the one that names it", () => {
+    expect(pageOfPart("network", "part")).toBe("server");
+    expect(pageOfPart("usage", "part")).toBe("general");
+    expect(pageOfPart("device", "part")).toBe("general");
+    expect(pageOfPart("device", "browserBackend")).toBe("access");
   });
 
   it("carries a machine along, outside Settings too", () => {
@@ -142,6 +167,50 @@ describe("the table of what moved", () => {
   });
 });
 
+describe("a part an unknown plugin adds", () => {
+  const Body = () => null;
+  const part = (category: string) =>
+    section(
+      "part",
+      {
+        label: () => "Gauge",
+        Body,
+        pages: { review: { label: () => "Review", Body } },
+        search: [
+          { label: { en: "Gauge", zh: "表盘" } },
+          { label: { en: "Dial review", zh: "刻度审阅" }, page: "review" },
+        ],
+      },
+      { category },
+    );
+  const on = (category: string, viewer: SettingsViewer) =>
+    pagesOf(viewer).filter((page) => contributedIn(page, [part(category)], viewer).length > 0);
+
+  it("stands on one page, whichever old page it asked for", () => {
+    for (const category of SETTINGS_CATEGORIES) {
+      if (category !== "plugins") expect(on(category, admin), category).toHaveLength(1);
+    }
+    expect(on("usage", admin)).toEqual(["general"]);
+  });
+
+  it("is no member's where its old page was not", () => {
+    for (const category of ["users", "sandbox", "network", "backup", "device", "developer"]) {
+      expect(on(category, member), category).toEqual([]);
+    }
+    expect(on("conversations", member)).toEqual(["storage"]);
+  });
+
+  it("is found with its sub-page, where the page draws it", () => {
+    for (const category of ["usage", "network", "notifications", "general"]) {
+      const rows = contributedRows({ viewer: admin, contributed: [part(category)] });
+      const [page] = on(category, admin);
+      const to = (query: string) => searchSettings(query, context(admin), rows).map((r) => r.to);
+      expect(to("Gauge"), category).toEqual([`/settings/${page}#part`]);
+      expect(to("Dial review"), category).toEqual([`/settings/${page}/part/review`]);
+    }
+  });
+});
+
 describe("the pages a viewer has", () => {
   it("lists all eight to an administrator, and a member's seven", () => {
     expect(visibleSettingsGroups(admin)).toEqual([
@@ -162,7 +231,10 @@ describe("the search", () => {
       if (row.when !== undefined && !row.when(here)) continue;
       const names = typeof row.label === "function" ? [row.label(zh), row.label(en)] : [];
       for (const word of [...names, ...(row.also ?? [])]) {
-        if (!searchSettings(word, here).some((found) => found.row.id === row.id)) {
+        // An old page's name gives way to the page that has its settings now (below).
+        const place = row.id.startsWith("category-") ? newPlace({ category: row.category }) : null;
+        const now = place === null || "outside" in place ? row.id : `category-${place.category}`;
+        if (!searchSettings(word, here).some(({ row: { id } }) => id === row.id || id === now)) {
           missed.push(`${row.id}: ${word}`);
         }
       }
@@ -175,9 +247,55 @@ describe("the search", () => {
     expect(first("网络与限制")).toBe("/settings/server");
     expect(first("Developer")).toBe("/settings/server#agent-api");
     expect(first("通知")).toBe("/settings/chat#notifications");
-    expect(first("备份")).toBe("/settings/storage#backup");
+    expect(first("备份")).toBe("/settings/storage");
+    expect(first("备份与迁移")).toBe("/settings/storage#backup");
     expect(first("币种")).toBe("/usage#currency");
     expect(first("插件源")).toBe("/plugins?view=sources");
+  });
+
+  it("opens what plugins contribute, and their options, where they are now", () => {
+    const here = viewer(true, "desktop");
+    const at = Object.fromEntries(
+      rowsFor(here).flatMap((row) => {
+        const label = typeof row.label === "function" ? row.label(zh) : row.label.zh;
+        const found = searchSettings(label, here, rowsFor(here)).find((r) => r.row.id === row.id);
+        return found === undefined ? [] : [[row.id, found.to]];
+      }),
+    );
+    expect(at).toMatchObject({
+      "storage:0": "/settings/storage#storage",
+      "storage:temporary-files": "/settings/storage/storage/temporary-files",
+      "backup:backup-traces": "/settings/storage#backup-traces",
+      "browser:browser-input": "/settings/access#browser-input",
+      "chromeExtension:chrome-extension": "/settings/access#chrome-extension",
+      "plugin:@penguinharness/browser-automation": "/settings/access#browser",
+      "plugin:@penguinharness/computer-use": "/settings/plugins/@penguinharness/computer-use",
+      "field:plugin-mirrors.mirrors": "/plugins?view=sources#field:plugin-mirrors.mirrors",
+    });
+    const stray = Object.entries(at).filter(
+      ([, to]) =>
+        /^\/settings\//.test(to) &&
+        !SETTINGS_PAGES.some((p) => to.startsWith(`/settings/${p}`)) &&
+        !to.startsWith("/settings/plugins/@"),
+    );
+    expect(stray).toEqual([]);
+  });
+
+  it("names an old page only where the page that has its settings now is not found", () => {
+    const here = viewer(true);
+    const pages = (query: string) =>
+      searchSettings(query, here, rowsFor(here))
+        .map((found) => found.row.id)
+        .filter((id) => id.startsWith("category-"));
+    expect(pages("备份")).toEqual(["category-storage"]);
+    expect(pages("网络与限制")).toEqual(["category-network"]);
+  });
+
+  it("marks a result with the icon of the page it opens", () => {
+    const marks = searchSettings("备份", viewer(true), rowsFor(viewer(true))).map((r) =>
+      iconOf(r.row),
+    );
+    expect(new Set(marks)).toEqual(new Set(["storage"]));
   });
 
   it("finds nothing of the server's for a member", () => {
