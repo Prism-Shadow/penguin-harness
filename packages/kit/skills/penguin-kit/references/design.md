@@ -129,7 +129,7 @@ A group of joined controls (ButtonGroup, a spacing-0 ToggleGroup) takes one radi
 Depth follows Microsoft Fluent 2. Two ideas, kept apart:
 
 - **Layering** is which plane a region belongs to, told by fill and a 1px edge. There are two layers: the **base layer** (`chrome`: the title bar and the sidebar, one plane, no rule between them) and the **content layer** (`background`: the main pane, a sheet on the chrome; with the sidebar hidden, the whole window). Recessed areas (`surface`: code wells) sit inside the content layer.
-- **Elevation** is how far a surface floats above its plane, told by shadow size. Only things that float are elevated: cards that act, flyouts, tooltips, toasts, sheets and dialogs.
+- **Elevation** is how far a surface floats above its plane, told by shadow size. Only things that float are elevated: flyouts, tooltips, toasts, sheets, dialogs, and a thing while it is dragged. A card lies on the page and has no shadow.
 
 The shadow ramp is Fluent's, named by the key shadow's blur. Each step is a sharp key shadow (y offset half the blur) over a soft ambient halo on all four sides; only the two colours (`shadow-ambient`, `shadow-key`) change by mode, and dark doubles them. No tinted shadows, no inner highlight.
 
@@ -153,7 +153,7 @@ Tailwind's names remain as aliases onto the ramp (`shadow-xs` → 2, `shadow-sm`
 | Flat card (stats, Changes, settings groups) | `card` | none | `ring-1 ring-foreground/10` |
 | InsetGroup card (a settings page) | `card` | none | `ring-1 ring-foreground/10` |
 | Destination card (a grid of places to open: the App Center, a dock’s start page) | `tile`, the brightest surface: `card` with 0.08 more OKLCH lightness (white in light), 0.12 more in dark, 0.17 more in dark over a picture; its chroma falls near white, so tiles on a cream page are near white, not yellow; 0.04 less when pressed | one wide, faint shadow, `0 14px 36px -14px` of the key colour at half; the same on hover | `edge-soft` |
-| Interactive or prominent card (Agent cards, quick starts, the pick-up row; an EntityCard with a stretched title, an `interactive` Item) | `card` | `shadow-4`, `shadow-8` on hover, back to 4 when pressed | the ring |
+| Interactive or prominent card (Agent cards, quick starts, the pick-up row; an EntityCard with a stretched title, an `interactive` Item) | `card`; under the pointer the `accent` wash, pressed the `accent-pressed` wash | none, at rest or under the pointer | the ring |
 | A conversation's composer (`PromptInput variant="raised"`), in every layout | `card`, on a ground a step darker | none at rest; while its text has focus one wide, faint shadow, `0 4px 20px` of the key colour at about a third (whole in dark), in 150ms | `edge-soft`; `edge` with focus (18% of the ink in dark). No focus ring: the caret, the edge and the shadow say it |
 | Segmented thumb, tabs' active pill, switch thumb | `background` / `card` | `shadow-2` | none |
 | Tooltip, toast | `popover` | `shadow-8` | ring + `border border-transparent` |
@@ -167,7 +167,7 @@ A floating surface carries `border border-transparent` as well as its ring (Flue
 
 **A destination card answers with its icon** (owner, 2026-12-24, of grey tiles darker than the page: 「这个页面的圆角矩形也有一种廉价感……这个应该视觉上更亮，体现层级更高。然后要有hover特效（不能是廉价的卡片版）」). A tile lies on the page, so it is lighter than whatever is under it, in dark and over a picture too. Under the pointer, with keyboard focus and while pressed, the icon’s own colour lights up softly behind it, under the name, and the icon grows by a tenth. The card does not lift, and its edge and shadow stay as they are. An icon whose colour is not known gets a faint grey light. The colour is written down once per drawing (`src/lib/app-icon-lights.ts`), never worked out on hover. A folder’s panel is the recessed `surface`, so the tiles in it still lie on something darker.
 
-Apart from that card, only interactive cards change elevation on hover, and the change is a cross-fade of a second shadow on a pseudo-element (`effects.fast`), never a `box-shadow` transition; instant under reduced motion. Lists, rows and menu items change fill, not elevation. Materials are Solid only: no Mica, no Acrylic, no frosted menus.
+**A card is a quiet fill or a hairline, never an edge with a small shadow** (owner, 2026-12-24 of the App Center’s tiles, 2026-12-25 of the model library: 「一看就完全没有设计过」). A shadow close under an outline looks cheap, and on every card of a page it says nothing. A card that acts answers with its ground: the `accent` wash under the pointer, the `accent-pressed` wash while pressed, faded on `effects.fast`; it does not lift. The destination card is the one named exception, and its shadow is wide and faint. Cards, lists, rows and menu items change fill, not elevation. Materials are Solid only: no Mica, no Acrylic, no frosted menus.
 
 A Changes card is a flat card: the ring alone, no border. An outline Stat is the same card (the ring, 16px padding). A chart tooltip is a level-16 surface (popover fill, 1px ring, `shadow-16`), with its figures in the UI face, tabular.
 
