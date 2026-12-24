@@ -10,7 +10,7 @@
  *   leaves its row, and its time stays on one line on a phone, in Chinese and in English.
  */
 import { expect, test } from "@playwright/test";
-import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
+import { ADMIN_ID, ADMIN_PASSWORD, login, provisionAndLogin, userFor } from "./auth.mjs";
 import { setAccountPrefs } from "./account-prefs.mjs";
 import { shortcutsButton } from "./shortcuts.mjs";
 
@@ -203,7 +203,10 @@ async function inkOnRow(row, text) {
   }, png);
 }
 
-/** The suggested schedules' rows; each says its name, its time and what it does. */
+/**
+ * The suggested schedules' rows; each says its name, its time and what it does. They stand where no
+ * task is, so these cases have a person of their own.
+ */
 const rows = (page) =>
   page
     .locator('button[data-slot="item"]')
@@ -213,7 +216,7 @@ test("a suggested schedule's text is readable on its row, hovered too, in every 
   page,
 }) => {
   test.setTimeout(240_000);
-  await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+  await provisionAndLogin(page.request, userFor("suggesttext"), "password123");
   for (const themeId of THEMES)
     for (const themeMode of ["light", "dark"]) {
       await setAccountPrefs(page.request, { lang: "en", themeId, themeMode });
@@ -234,7 +237,7 @@ for (const lang of ["zh", "en"])
   test(`the suggested schedules hold together on a phone and beside the sidebar, ${lang}`, async ({
     page,
   }) => {
-    await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+    await provisionAndLogin(page.request, userFor(`suggestrows${lang}`), "password123");
     await setAccountPrefs(page.request, { lang, themeId: "modern", themeMode: "light" });
     for (const width of [390, 1024, 1440]) {
       await page.setViewportSize({ width, height: 844 });

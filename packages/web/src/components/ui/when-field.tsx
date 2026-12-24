@@ -29,6 +29,7 @@ import {
   nextRun,
   repeatOf,
   weekdayName,
+  weeklyDaysFrom,
   whenProblem,
   withRepeat,
   type Repeat,
@@ -104,7 +105,10 @@ export function WhenField({
             onValueChange={(chosen) => {
               if (chosen === null) return;
               setRepeat(chosen);
-              change({ repeat: chosen });
+              change({
+                repeat: chosen,
+                ...(chosen === "weekly" ? { days: weeklyDaysFrom(value, now) } : {}),
+              });
             }}
           >
             <SelectTrigger id={uid} className="w-full">

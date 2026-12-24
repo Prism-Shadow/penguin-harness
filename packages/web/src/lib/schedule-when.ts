@@ -160,6 +160,16 @@ export function withRepeat(
   return { startAt: firstRun(time, kept, from, now), period: "1d", days: kept, endAt };
 }
 
+/**
+ * The days a weekly choice starts with, coming from another repeat: chosen days stay (the work
+ * week), anything else gives the one day of its next run. Every day is not seven chosen days.
+ */
+export function weeklyDaysFrom(when: When, now: Date): ScheduleDay[] {
+  if (when.days.length > 0) return when.days;
+  const start = new Date(when.startAt);
+  return [dayOf(nextRun(when, now) ?? (Number.isNaN(start.getTime()) ? now : start))];
+}
+
 export type WhenProblem = "start" | "past" | "period" | "end";
 
 /** What keeps a value from being saved: a missing or past start, an unreadable or short period, an end before the start. */
