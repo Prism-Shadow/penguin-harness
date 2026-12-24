@@ -1,0 +1,166 @@
+/**
+ * The drawn keyboard's data (library/setting/src/web/lib/shortcuts/key-map.ts).
+ *
+ * - A key names the command that fires on it with the held modifiers, and else whether it is free,
+ *   shared, kept or only types, by who really has it on this host.
+ * - The keys of a row fill the same width in every form, and a layout says which form it needs.
+ * - The sets of modifiers in use come with their counts, the simplest first.
+ */
+import { describe, expect, it } from "vitest";
+import {
+  NO_MODIFIERS,
+  ROW_SPAN,
+  drawnRows,
+  keyUse,
+  layerKey,
+  layersInUse,
+  looksIso,
+} from "@prismshadow/penguin-library-setting/web/lib/shortcuts/key-map";
+import { S, setActiveStrings, zh } from "../src/lib/strings";
+import { en } from "../src/lib/strings-en";
+import { parseChord } from "../src/lib/shortcuts/chord";
+import { SHORTCUT_COMMANDS, defaultChord } from "../src/lib/shortcuts/registry";
+import { browserReserved, systemReserved } from "../src/lib/shortcuts/reserved";
+import type { Chord, CommandId, HostKind, Platform } from "../src/lib/shortcuts/types";
+
+const PLATFORMS: Platform[] = ["mac", "windows", "linux"];
+
+function use(
+  chord: string,
+  platform: Platform = "mac",
+  host: HostKind = "browser",
+  own: Partial<Record<CommandId, string | null>> = {},
+) {
+  const keymap = new Map<CommandId, Chord | null>(
+    SHORTCUT_COMMANDS.map((cmd) => [cmd.id, defaultChord(cmd, platform, host)]),
+  );
+  for (const [id, text] of Object.entries(own)) {
+    keymap.set(id as CommandId, text === null ? null : parseChord(text));
+  }
+  return keyUse(parseChord(chord)!, {
+    keymap,
+    commands: SHORTCUT_COMMANDS,
+    platform,
+    host,
+    isOverride: (id) => id in own,
+  });
+}
+
+describe("what a key does", () => {
+  it("is the command bound to it with exactly the held modifiers", () => {
+    expect(use("Mod+KeyK")).toEqual({ kind: "command", id: "search.open" });
+    expect(use("Mod+KeyK", "windows")).toEqual({ kind: "command", id: "search.open" });
+    expect(use("Mod+Alt+Shift+KeyK").kind).toBe("free");
+    expect(use("Mod+Slash", "mac", "browser", { "search.open": "Mod+Slash" })).toEqual({
+      kind: "command",
+      id: "search.open",
+    });
+    expect(use("Mod+KeyK", "mac", "browser", { "search.open": null }).kind).toBe("shared");
+  });
+
+  it("of two commands is the one that fires, the person's own", () => {
+    expect(use("Mod+KeyB", "mac", "browser", { "chat.new": "Mod+KeyB" })).toEqual({
+      kind: "command",
+      id: "chat.new",
+    });
+  });
+
+  it("names only who has the key on this host", () => {
+    // A tab never receives it; in the desktop app nobody else has it.
+    expect(use("Mod+KeyT", "mac", "browser").kind).toBe("reserved");
+    expect(use("Mod+KeyT", "mac", "desktop").kind).toBe("free");
+    // The menu's Quit gives way to the page; the system's Spotlight never does.
+    expect(use("Mod+KeyQ", "mac", "desktop").kind).toBe("shared");
+    for (const host of ["browser", "desktop"] as const) {
+      expect(use("Mod+Space", "mac", host).kind, host).toBe("reserved");
+    }
+    expect(use("Mod+KeyD", "mac", "browser").kind).toBe("shared");
+    expect(use("Mod+KeyD", "mac", "desktop").kind).toBe("free");
+  });
+
+  it("is typing without a modifier that a shortcut needs, a function key aside", () => {
+    for (const chord of ["KeyA", "Shift+KeyA", "Alt+KeyA"]) {
+      expect(use(chord).kind, chord).toBe("typing");
+    }
+    expect(use("F2").kind).toBe("free");
+  });
+
+  it("calls kept by the system nothing that a browser tab could take", () => {
+    for (const platform of PLATFORMS) {
+      for (const text of ["Alt+F4", "Mod+Space", "Mod+Tab", "Ctrl+ArrowUp"]) {
+        const chord = parseChord(text)!;
+        if (systemReserved(chord, platform)) {
+          expect(browserReserved(chord, platform), `${platform} ${text}`).toBe(true);
+        }
+      }
+    }
+    expect(systemReserved(parseChord("Mod+KeyW")!, "mac")).toBe(false);
+  });
+});
+
+describe("the keys drawn", () => {
+  it("fill every row, each key once, in both forms", () => {
+    for (const platform of PLATFORMS) {
+      for (const iso of [false, true]) {
+        const rows = drawnRows(platform, iso);
+        const codes = rows.flat().map((key) => key.code);
+        expect(new Set(codes).size).toBe(codes.length);
+        expect(codes.includes("IntlBackslash")).toBe(iso);
+        rows.forEach((row, index) => {
+          let width = row.reduce((sum, key) => sum + (key.code === "ArrowUp" ? 0 : key.span), 0);
+          // The ISO Enter's foot stands in the row below it.
+          if (iso && index === 3) width += 5;
+          expect(width, `${platform} ${iso ? "ISO" : "ANSI"} row ${index}`).toBe(ROW_SPAN);
+        });
+      }
+    }
+  });
+
+  it("have a place for every key a command has by default", () => {
+    for (const platform of PLATFORMS) {
+      const codes = drawnRows(platform, false)
+        .flat()
+        .map((key) => key.code);
+      for (const host of ["browser", "desktop"] as const) {
+        for (const cmd of SHORTCUT_COMMANDS) {
+          const chord = defaultChord(cmd, platform, host);
+          if (chord !== null) expect(codes, cmd.id).toContain(chord.code);
+        }
+      }
+    }
+  });
+
+  it("take the European form from what the key beside Enter types", () => {
+    expect(looksIso(null)).toBe(false);
+    expect(looksIso(new Map([["KeyA", "a"]]))).toBe(false);
+    expect(looksIso(new Map([["Backslash", "\\"]]))).toBe(false);
+    expect(looksIso(new Map([["Backslash", "#"]]))).toBe(true);
+  });
+
+  it("carry a short name for every command, in both languages", () => {
+    for (const dict of [zh, en]) {
+      setActiveStrings(dict);
+      const names = SHORTCUT_COMMANDS.map(({ id }) => S.shortcuts.keyNames[id]);
+      expect(new Set(names).size).toBe(names.length);
+      for (const name of names) expect(name.length).toBeLessThanOrEqual(dict === zh ? 3 : 8);
+    }
+    setActiveStrings(zh);
+  });
+});
+
+describe("the modifiers in use", () => {
+  it("come with how many commands they hold, one modifier before two", () => {
+    const keymap = new Map<CommandId, Chord | null>([
+      ["palette.toggle", parseChord("Mod+Shift+KeyP")],
+      ["search.open", parseChord("Mod+KeyK")],
+      ["find.open", parseChord("Mod+KeyF")],
+      ["chat.new", parseChord("F2")],
+    ]);
+    const layers = layersInUse(keymap, SHORTCUT_COMMANDS);
+    expect(layers.map(({ layer, count }) => [layerKey(layer), count])).toEqual([
+      [layerKey(NO_MODIFIERS), 1],
+      ["mod", 2],
+      ["shift+mod", 1],
+    ]);
+  });
+});

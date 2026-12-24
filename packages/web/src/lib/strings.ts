@@ -1121,8 +1121,9 @@ export const zh = {
     archivedInfo:
       "你归档的对话，以及由程序开启的对话（API、定时任务、penguin run）。取消归档后，对话回到左侧列表并一直留在那里。",
     /** The Shortcuts page's "?": what follows the platform, where bindings live, and the browser's own claims. */
-    shortcutsInfo:
-      "按账号和平台分别保存。浏览器自己保留的组合（如 ⌘W）只在桌面应用里生效，列表中已标出。",
+    shortcutsInfo: "按账号和平台分别保存。",
+    /** After it in a browser tab only. */
+    shortcutsBrowserInfo: "浏览器自己保留的组合（如 ⌘W）只在桌面应用里生效，列表中已标出。",
     accountTitle: "账户",
     /** Trace import: the two pickers' accessible names, the pick-a-file action, and its outcomes. */
     importTrace: "导入 Trace",

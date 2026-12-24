@@ -1,0 +1,113 @@
+/**
+ * The drawn keyboard on Settings › Keyboard: the keys follow the modifiers really held, a free key
+ * clicked becomes a command's key and is undone again, and the page finds its folded rows.
+ *
+ * The browser is told it runs on a Mac with a German keyboard, so what the keys carry is known.
+ */
+import { test, expect } from "@playwright/test";
+import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
+import { setAccountPrefs } from "./account-prefs.mjs";
+
+const BASE = process.env.BASE_URL;
+const MAC =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
+test.use({ userAgent: MAC, viewport: { width: 1440, height: 1000 } });
+
+const drawing = (page) => page.locator("[data-slot=drawn-keyboard]");
+const key = (page, code) => drawing(page).locator(`[data-key=${code}]`);
+const line = (page) => page.locator("[data-slot=drawn-keyboard-line]");
+
+async function open(page, address = "") {
+  await page.goto(`${BASE}/settings/keyboard${address}`);
+  await expect(page.locator("[data-settings-page] h1").first()).toBeVisible({ timeout: 60_000 });
+}
+
+test.beforeEach(async ({ page }) => {
+  await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
+  await setAccountPrefs(page.request, { lang: "en", textSize: "m", keybindings: { v: 1 } });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "platform", { get: () => "MacIntel" });
+    Object.defineProperty(navigator, "userAgentData", { get: () => undefined });
+    const typed = { KeyY: "z", KeyZ: "y", KeyK: "k", KeyN: "n", Backslash: "#", Minus: "ß" };
+    Object.defineProperty(navigator, "keyboard", {
+      configurable: true,
+      get: () => ({ getLayoutMap: async () => new Map(Object.entries(typed)) }),
+    });
+  });
+});
+
+test.afterEach(async ({ page }) => {
+  await setAccountPrefs(page.request, { keybindings: { v: 1 } });
+});
+
+test("the keys show what they run with the modifiers held", async ({ page }) => {
+  await open(page);
+  await expect(key(page, "KeyK")).toHaveAttribute("data-look", "command");
+  // The layout's own letters, on its own form of keyboard.
+  await expect(key(page, "KeyY")).toHaveText("Z");
+  await expect(key(page, "Minus")).toHaveText("ß");
+  await expect(key(page, "IntlBackslash")).toBeVisible();
+
+  await page.keyboard.down("Alt");
+  await page.keyboard.down("Meta");
+  await expect(key(page, "KeyN")).toHaveAttribute("data-look", "command");
+  await expect(key(page, "KeyK")).not.toHaveAttribute("data-look", "command");
+  await expect(key(page, "AltLeft")).toHaveAttribute("data-look", "held");
+  await page.keyboard.up("Meta");
+  await page.keyboard.up("Alt");
+  await expect(key(page, "KeyK")).toHaveAttribute("data-look", "command");
+});
+
+test("a free key clicked is the command's new key, and Undo changes takes it back", async ({
+  page,
+}) => {
+  await open(page);
+  await key(page, "KeyK").click();
+  await expect(line(page)).toContainText("⌘K");
+  await line(page)
+    .getByRole("button", { name: /^Change: Search$/ })
+    .click();
+  await key(page, "AltLeft").click();
+  await key(page, "KeyL").click();
+  await expect(line(page)).toContainText("⌥⌘L");
+  await expect(key(page, "KeyL")).toHaveAttribute("data-look", "command");
+  await expect(page.getByRole("button", { name: "Search: ⌥⌘L", exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Undo changes" }).click();
+  await expect(page.getByRole("button", { name: "Search: ⌘K", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Undo changes" })).toBeDisabled();
+});
+
+test("Change works from the keyboard alone, and Esc leaves the key and the page as they were", async ({
+  page,
+}) => {
+  await open(page);
+  const change = line(page).getByRole("button");
+  await change.focus();
+  await page.keyboard.press("Enter");
+  await expect(change).toHaveText("Cancel");
+  await page.keyboard.press("Escape");
+  await expect(change).toHaveText("Change");
+  await expect(change).toBeFocused();
+  await expect(page).toHaveURL(/\/settings\/keyboard/);
+
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Alt+Meta+KeyL");
+  await expect(line(page)).toContainText("⌥⌘L");
+  await expect(change).toBeFocused();
+});
+
+test("a link to a folded row opens its group", async ({ page }) => {
+  await open(page);
+  const row = page.getByRole("button", { name: "Save: ⌘S", exact: true });
+  await expect(row).toBeHidden();
+  await open(page, "#shortcut-editor.save");
+  await expect(row).toBeVisible();
+});
+
+test("a narrow page has the list alone", async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 800 });
+  await open(page);
+  await expect(drawing(page)).toBeHidden();
+  await expect(page.getByRole("button", { name: "Search: ⌘K", exact: true })).toBeVisible();
+});

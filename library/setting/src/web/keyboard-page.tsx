@@ -275,6 +275,7 @@ export function KeyboardPage() {
               // The legend for the browser's mark, over the first card while some row carries it.
               description={sentences(
                 S.settings.shortcutsInfo,
+                currentHost() !== "desktop" && S.settings.shortcutsBrowserInfo,
                 sharedWithBrowser && S.shortcuts.browserCommonLegend,
               )}
             >
