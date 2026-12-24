@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:5d15d8a41bfd */}
+{/* en: sha256:0002811ea609 */}
 
 
 import { ExternalLinkIcon } from "lucide-react"
@@ -370,6 +370,8 @@ export function AppSidebar() {
 
 在触屏上，每一行和行上的按钮会变大，方便手指点按。
 
+打开菜单的按钮（`<DropdownMenuTrigger render={<SidebarMenuButton />}>`）在菜单打开期间保持填充色。
+
 ```tsx showLineNumbers
 <SidebarMenuButton render={<a href="#" />} isActive>
   <HomeIcon />
@@ -451,12 +453,12 @@ export function AppSidebar() {
 展开或收起侧边栏的按钮。要用自己的按钮，从 `useSidebar` 取 `toggleSidebar`：
 
 ```tsx showLineNumbers
-import { useSidebar } from "@prismshadow/penguin-kit"
+import { Button, useSidebar } from "@prismshadow/penguin-kit"
 
 export function CustomTrigger() {
   const { toggleSidebar } = useSidebar()
 
-  return <button onClick={toggleSidebar}>Toggle Sidebar</button>
+  return <Button onClick={toggleSidebar}>Toggle Sidebar</Button>
 }
 ```
 

@@ -368,6 +368,8 @@ The current item is darker than the sidebar in light and lighter in dark, and ho
 
 On a touch screen, every row and its action grow to a size a finger can hit.
 
+A button that opens a menu (`<DropdownMenuTrigger render={<SidebarMenuButton />}>`) keeps its fill while the menu is open.
+
 ```tsx showLineNumbers
 <SidebarMenuButton render={<a href="#" />} isActive>
   <HomeIcon />
@@ -449,12 +451,12 @@ A placeholder row while the menu loads.
 A button that toggles the sidebar. For your own button, call `toggleSidebar` from `useSidebar`:
 
 ```tsx showLineNumbers
-import { useSidebar } from "@prismshadow/penguin-kit"
+import { Button, useSidebar } from "@prismshadow/penguin-kit"
 
 export function CustomTrigger() {
   const { toggleSidebar } = useSidebar()
 
-  return <button onClick={toggleSidebar}>Toggle Sidebar</button>
+  return <Button onClick={toggleSidebar}>Toggle Sidebar</Button>
 }
 ```
 
