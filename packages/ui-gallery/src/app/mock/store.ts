@@ -367,6 +367,7 @@ export class DemoStore {
       agentId,
       sessionId: row.sessionId,
       source: row.source ?? "user",
+      session: row,
     });
     return row;
   }
