@@ -101,7 +101,8 @@ const SIZED =
   /^-?(w|h|size|min-w|max-w|min-h|max-h|p[xytrbles]?|m[xytrbles]?|gap(-[xy])?|space-[xy]|inset(-[xy])?|top|left|right|bottom|start|end|basis|text|leading|tracking|rounded(-[a-z]+)?|border(-[a-z])?|translate-[xy]|indent|scroll-[mp][xytrbl]?|outline-offset|ring|stroke)$/;
 const LENGTH = /^-?(\d*\.)?\d+(px|r?em|ch|vh|vw|dvh|svh|%)$|^(calc|min|max|clamp)\(/;
 /** A share of the letters or the line beside it: it follows the text, which is on the scale. (`1lh` is no length above.) */
-const BY_TEXT = /^-?(\d*\.)?\d+em$|^calc\((?=.*\dlh)([-+*/() _]|(\d*\.)?\d+(lh|em|%)?)+\)$/;
+const BY_TEXT =
+  /^-?(\d*\.)?\d+em$|^calc\((?=.*\dlh)(?:[-+*/() _]|(?:\d*\.)?\d+(?![\d.])(?:lh|em|%)?)+\)$/;
 const COLOR = /#[\da-f]{3,8}\b|\b(rgb|hsl|oklch|oklab|color-mix|lab|lch)a?\(/i;
 /** Read from the theme, the library or the element itself: the size is somebody's rule, not this line's. */
 const NAMED = /var\(--|--spacing\(|^--/;

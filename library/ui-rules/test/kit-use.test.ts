@@ -49,6 +49,13 @@ describe("what is made by hand", () => {
     expect(kinds(wrap(jsx))).toEqual([]);
   });
 
+  it("reads a long number once, however it ends", () => {
+    const started = performance.now();
+    const height = `h-[calc(1lh-${"1".repeat(2000)}px)]`;
+    expect(kinds(wrap(`<span className="${height}" />`))).toEqual(["size"]);
+    expect(performance.now() - started).toBeLessThan(2000);
+  });
+
   it("finds a box whose classes stand in a constant or a table", () => {
     const text =
       'const BOX = "rounded-lg border bg-card p-2";\nconst LOOK = { box: "rounded-md border px-2" };\n';
