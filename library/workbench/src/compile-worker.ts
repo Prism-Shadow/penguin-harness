@@ -34,6 +34,7 @@ const onOrder = (order: ThreadOrder) => {
     return;
   }
   const { id, job } = order;
+  answer({ taken: id });
   ts.then((loaded) => {
     // Buffers arrive as plain byte arrays; the page runtime is read as Buffers.
     const web = job.web;
