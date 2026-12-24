@@ -278,10 +278,9 @@ it("keeps what it showed when the reader comes back to it", async () => {
   );
   // Back and Forward keep a page in a hidden <Activity> (lib/page-slot.tsx).
   const page = (mode: "visible" | "hidden") =>
-    h(
-      Activity,
-      { mode },
-      h(
+    h(Activity, {
+      mode,
+      children: h(
         MemoryRouter,
         { initialEntries: ["/session-tools/terminal"] },
         h(
@@ -290,7 +289,7 @@ it("keeps what it showed when the reader comes back to it", async () => {
           h(Route, { path: "/session-tools/:kind", element: h(SessionWorkbenchPage) }),
         ),
       ),
-    );
+    });
   const shown = await mount(page("visible"));
   const text = () => document.body.textContent ?? "";
   await waitFor(() => text().includes("No open terminals"));
