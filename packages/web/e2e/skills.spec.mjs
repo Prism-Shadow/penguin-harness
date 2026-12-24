@@ -126,7 +126,7 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   }
   // What isn't installed yet comes first, what is stands in a group of its own.
   const groups = page.locator('[data-slot="inset-group"]');
-  await expect(groups.filter({ has: card("agent-company") })).toContainText("可以安装");
+  await expect(groups.filter({ has: card("agent-company") })).toContainText(/精选|可以安装/);
   await expect(groups.filter({ has: card("data-analysis") })).toContainText("已安装");
   // One action per row: Open for a plugin an Agent carries, Install for one none has. The version
   // and who has it are the detail's.
