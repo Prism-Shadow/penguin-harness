@@ -6,7 +6,7 @@
 
 [English](2026-12-25-report-on-kit.md)
 
-「反馈问题」打开的对话框，以及消息和通知里的这个操作，现在都用 `@prismshadow/penguin-kit` 的组件。
+「报告问题」打开的对话框，以及消息和通知里的这个操作，现在都用 `@prismshadow/penguin-kit` 的组件。
 
 ## 细节
 
