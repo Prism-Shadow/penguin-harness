@@ -746,7 +746,7 @@ export const zh = {
     /** The toolbar's two pull-open buttons (aria-expanded carries the open state). */
     rightDock: "右侧栏",
     /** Appended to it where this conversation has it open but the window has no room for it. */
-    rightDockKept: "此对话已打开，窗口较窄，暂时收起",
+    rightDockKept: "此对话已打开，窗口较窄时暂时收起",
     bottomDock: "下侧栏",
     /** A session-bound panel's body on the draft page, where no Session exists yet. */
     draftEmpty: "发送第一条消息后可用",
