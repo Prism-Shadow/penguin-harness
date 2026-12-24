@@ -3,6 +3,7 @@
 - **Date:** 2026-12-25
 - **Type:** fix
 - **Scope:** `storage`
+- **PR:** [#2487](https://github.com/Prism-Shadow/penguin-harness/pull/2487)
 
 [English](2026-12-25-storage-after-plugin.md)
 
