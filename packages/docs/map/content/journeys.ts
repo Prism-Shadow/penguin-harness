@@ -193,7 +193,7 @@ export const journeys: Journey[] = [
         ),
       ),
       step(
-        "extensions/delivery/index",
+        "capabilities/plugins",
         t(
           "回到新对话页，点「发布应用」。需要 GitHub 账号。",
           "On a new chat, select Publish App and pick it. You need a GitHub account.",
