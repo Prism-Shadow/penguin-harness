@@ -156,7 +156,7 @@ export const OWNER_SEES = [
   { spec: "open-pages-overflow", minutes: 0.4, breaks: "An open page can't be reached on a phone" },
   {
     spec: "server-away",
-    minutes: 5.2,
+    minutes: 4.4,
     breaks: "The line about a server that is away covers or moves something",
   },
   {

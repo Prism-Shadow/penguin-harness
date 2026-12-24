@@ -176,19 +176,29 @@ const wordsUnder = (page) =>
     return [...under];
   }, STRIP);
 
-/** The server goes, long enough to be told, and comes back; answers what moved meanwhile. */
-async function outage(page, relay) {
-  await page.waitForTimeout(800);
-  await watch(page);
+/** The server goes, long enough to be told, and comes back; answers what moved on each page meanwhile. */
+async function outage(pages, relay) {
+  const each = (look) => Promise.all(pages.map(look));
+  await each(async (page) => {
+    await page.waitForTimeout(800);
+    await watch(page);
+  });
   await relay.shut();
-  await expect(page.locator(STRIP)).toBeVisible();
-  await page.waitForTimeout(600);
-  await page.screenshot({ path: test.info().outputPath("away.png") });
-  const under = await wordsUnder(page);
+  const under = await each(async (page, i) => {
+    await expect(page.locator(STRIP)).toBeVisible();
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: test.info().outputPath(`away-${i}.png`) });
+    return wordsUnder(page);
+  });
   await relay.open();
-  await expect(page.locator(STRIP)).toHaveCount(0, { timeout: 30_000 });
-  await page.waitForTimeout(600);
-  return { ...(await places(page)), under };
+  return each(async (page, i) => {
+    await expect(page.locator(STRIP)).toHaveCount(0, { timeout: 30_000 });
+    await page.waitForTimeout(600);
+    const seen = await places(page);
+    // One that isn't painted would stand still whatever happens.
+    expect(seen.frames, `painted frames of ${page.url()}`).toBeGreaterThan(20);
+    return { ...seen, under: under[i] };
+  });
 }
 
 const box = async (locator) => {
@@ -197,7 +207,10 @@ const box = async (locator) => {
 };
 
 for (const width of [1200, 820, 390]) {
-  test(`nothing on the page moves while the server is away, at ${width} px`, async ({ page }) => {
+  test(`nothing on the page moves while the server is away, at ${width} px`, async ({
+    page,
+    browser,
+  }) => {
     test.setTimeout(240_000);
     await page.setViewportSize({ width, height: 760 });
     const projectId = await setUp(page);
@@ -208,12 +221,12 @@ for (const width of [1200, 820, 390]) {
     try {
       await page.goto(`${relay.origin}/chat/${id}`);
       await expect(rows.last()).toBeVisible();
-      const end = await outage(page, relay);
+      const [end] = await outage([page], relay);
       expect.soft(end.moved, "at the end").toEqual([]);
 
       await page.locator("[data-pane] [data-find-region=conversation]").hover();
       await page.mouse.wheel(0, -900);
-      const middle = await outage(page, relay);
+      const [middle] = await outage([page], relay);
       expect.soft(middle.moved, "in the middle").toEqual([]);
       const column = await box(region);
       const composer = await box(page.locator('[data-pane] [data-slot="composer"]'));
@@ -226,31 +239,47 @@ for (const width of [1200, 820, 390]) {
       const scroller = page.locator("[data-pane] [data-find-region=conversation]");
       await scroller.evaluate((el) => (el.scrollTop = 0));
       await expect(page.getByText("Turn 1.").first()).toBeInViewport();
-      const start = await outage(page, relay);
+      const [start] = await outage([page], relay);
       expect.soft(start.moved, "at the start").toEqual([]);
       expect.soft(start.under, "the first message").toEqual([]);
 
+      // The other pages share an outage, each in a browser of its own, as if it were the only one.
+      const paths = ["/agents", "/apps", "/models", "/settings/general"];
+      const storageState = await page.context().storageState();
+      const open = await Promise.all(
+        paths.map(async () => {
+          const context = await browser.newContext({
+            storageState,
+            viewport: { width, height: 760 },
+          });
+          return context.newPage();
+        }),
+      );
       // With the notice about the first password under the top row, and without it.
-      const pages = ["/agents", "/apps", "/models", "/settings/general"];
-      for (const [at, dismissed] of pages.flatMap((path) => [
-        [path, false],
-        [path, true],
-      ])) {
+      for (const dismissed of [false, true]) {
         await setAccountPrefs(page.request, { initialPasswordBannerDismissed: dismissed });
-        await page.goto(`${relay.origin}${at}`);
-        const header = page.locator(
-          'main :is([data-slot="page-header"], [data-slot="settings-hero"])',
+        const headers = open.map((one) =>
+          one.locator('main :is([data-slot="page-header"], [data-slot="settings-hero"])'),
         );
-        await expect(header).toBeVisible();
-        await expect(page.locator("[data-banner]")).toHaveCount(dismissed ? 0 : 1);
-        const other = await outage(page, relay);
-        const where = `${at}${dismissed ? "" : ", under a notice"}`;
-        expect.soft(other.moved, where).toEqual([]);
-        expect.soft(other.under, where).toEqual([]);
-        const [, top, , bottom] = other.strip;
-        expect.soft(bottom - top, where).toBeLessThanOrEqual(28);
-        expect.soft(top, where).toBeGreaterThanOrEqual(Math.round((await box(header)).top) + 20);
+        await Promise.all(
+          open.map(async (one, i) => {
+            await one.goto(`${relay.origin}${paths[i]}`);
+            await expect(headers[i]).toBeVisible();
+            await expect(one.locator("[data-banner]")).toHaveCount(dismissed ? 0 : 1);
+          }),
+        );
+        for (const [i, other] of (await outage(open, relay)).entries()) {
+          const where = `${paths[i]}${dismissed ? "" : ", under a notice"}`;
+          expect.soft(other.moved, where).toEqual([]);
+          expect.soft(other.under, where).toEqual([]);
+          const [, top, , bottom] = other.strip;
+          expect.soft(bottom - top, where).toBeLessThanOrEqual(28);
+          expect
+            .soft(top, where)
+            .toBeGreaterThanOrEqual(Math.round((await box(headers[i])).top) + 20);
+        }
       }
+      await Promise.all(open.map((one) => one.context().close()));
     } finally {
       await relay.shut();
     }

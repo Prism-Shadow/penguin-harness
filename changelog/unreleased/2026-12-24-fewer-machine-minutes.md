@@ -15,3 +15,4 @@ A job no longer builds the packages or the Web App when an earlier run has alrea
 ## Details
 
 - Of the two jobs "What the owner sees", only one with a spec that starts WebKit installs it.
+- The browser test of a server that is away looks at four pages during one outage instead of taking the server away for each, with every case it had. It also fails now when a page isn't painted while it looks.
