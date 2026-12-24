@@ -380,7 +380,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                                   addComposerReference={addComposerReference}
                                   outline={outline}
                                   railFit={railFit}
-                                  question={questionVisit(location)}
+                                  question={liveReady ? questionVisit(location) : null}
                                 />
                               </ConversationCitedFiles>
                             </PathCapsulesProvider>
