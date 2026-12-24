@@ -19,7 +19,12 @@
  */
 
 // Top-of-file leaf bindings read at module evaluation time by moved session modules:
+export * from "./lib/account-sync/box-draft";
 export * from "./lib/account-sync/cache";
+export { joinText, type Place } from "./lib/account-sync/join-text";
+export { versionsOf, type Versions } from "./lib/account-sync/versions";
+export { watchDraft, type DraftChange } from "./lib/account-sync/sync";
+export { useOutsideWords, type OutsideWords } from "./lib/use-outside-words";
 export { documentGrammar, renderDocumentFence } from "./lib/document-grammar";
 export { AppCrashBoundary } from "./lib/app-crash-boundary";
 export {
@@ -407,7 +412,7 @@ export {
 export type { SessionOrderStorage, SessionSortMode } from "./lib/session-order";
 export { closeSessionResources, listSessionResourceCounts } from "./lib/session-resource-counts";
 export * from "./lib/session-row-contributions";
-export { forgetSession, noteSessionSeen, useSessionSeen } from "./lib/session-seen";
+export { forgetSession, noteSessionSeen, useSessionSeen, watchSession } from "./lib/session-seen";
 export * from "./lib/session-source-mark";
 export * from "./lib/session-workbenches";
 export { useEscapeLeaves } from "./lib/escape-leaves";
@@ -487,6 +492,9 @@ export * from "./lib/shortcuts/store";
 export * from "./lib/usage-controls";
 export * from "./state/background";
 export * from "./state/theme-entries";
+export * from "./lib/own-theme";
+export { anchorSave } from "./lib/downloads/download-sinks";
+export { readBaseLook, readablePaint } from "./lib/own-theme-paint";
 export * from "./state/theme-prefs";
 // Additional leaf bindings consumed by library/{machine,sandbox,terminal,workspace}:
 export * from "./api/workspace-files";

@@ -286,7 +286,7 @@ export function TerminalView({
   // remounted: the xterm instance, its scrollback and its WebSocket all outlive a switch
   // (the view pool exists to keep exactly those alive). The ref is what lets the
   // once-per-mount effect below read the current appearance without depending on it.
-  const { terminalDark, fontMono, ownFonts } = useTheme();
+  const { terminalDark, shownFonts } = useTheme();
   const { user, sessionVia } = useAuth();
   const userId = user?.userId ?? "";
   const darkRef = useRef(terminalDark);
@@ -325,7 +325,7 @@ export function TerminalView({
   useEffect(() => {
     const id = requestAnimationFrame(() => void setFace.current?.());
     return () => cancelAnimationFrame(id);
-  }, [fontMono, ownFonts.mono]);
+  }, [shownFonts.mono]);
   const shownRef = useRef(shown);
   const comeBack = useRef<() => void>(() => {});
   /** In the frame a kept view comes back in, a size that changed meanwhile is fitted at once. */

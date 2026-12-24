@@ -93,6 +93,8 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     unanswered: lostMessage,
     isOpen: isDraftOpen,
     typed,
+    boxText,
+    outside: outsideWords,
     keep,
     ...takingBack
     // A conversation that has gone keeps its draft: its page offers what was typed in it.
@@ -235,6 +237,13 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     fate === null &&
     (unanswered.to !== undefined || unanswered.body !== undefined || isUnderWay(unanswered));
   const sendWaiting = asking || lookingBack;
+  /** The last message did not arrive, by all that can be known: its text is a draft again. */
+  const isUnsent =
+    unanswered !== null &&
+    alreadySent === null &&
+    handedOn === null &&
+    !sendWaiting &&
+    (fate === "not-taken" || (fate === "unknown" && !stream.loading && older.error === null));
   /** What Send waits for then: whether the last message arrived, not for that one to go. */
   const sendChecking = sendWaiting && !isUnderWay(unanswered);
   // `loading` and the items too: a history just read, and older turns that join, are there before
@@ -316,6 +325,8 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     offlineHistory,
     stream,
     sessionDraft,
+    boxText,
+    outsideWords,
     onDraftTextChange,
     onDraftHandoffChange,
     onDraftPendingModelChange,
@@ -337,6 +348,7 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     handedOn,
     sendWaiting,
     sendChecking,
+    isUnsent,
     allItems,
     inputHistory,
     outline,

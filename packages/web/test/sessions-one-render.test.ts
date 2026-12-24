@@ -10,6 +10,9 @@
  * - A page that follows one conversation (useSessionRows, useSessionsBase) is drawn when that one
  *   changes, when the list is first there or a machine is lost, and not for another conversation,
  *   nor for a list read again that says the same.
+ * - A run that ends in a conversation on screen is one render, with the new state and the reply
+ *   read; the page that then marks it read draws nothing more. In one that is not on screen the
+ *   same render has it unread.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Fragment, createElement as h } from "react";
@@ -24,6 +27,14 @@ import {
   useSessionsBase,
 } from "../src/state/sessions";
 import { useCompletionNotifications } from "../src/state/use-completion-notifications";
+import { sessionRowActivity } from "../src/lib/session-activity";
+import {
+  noteSessionSeen,
+  resetSessionSeenCache,
+  sessionSeenKey,
+  useSessionSeen,
+  watchSession,
+} from "../src/lib/session-seen";
 import { writeNotificationsEnabled } from "../src/lib/notification-pref";
 import { ADMIN_ME } from "./helpers/admin-settings";
 import { button, click, mount, run, settle, unmountAll, waitFor } from "./helpers/dom";
@@ -94,6 +105,16 @@ function Page() {
     h("p", null, sessions.length),
   );
 }
+/** The list's marks, as the sidebar works them out: each draw's mark of "a", and of "b". */
+let marks: string[];
+function Marks() {
+  const { sessions } = useSessions();
+  const seen = useSessionSeen(P);
+  const of = (id: string) => sessions.find((s) => s.sessionId === id);
+  const mark = (id: string) => of(id) && (sessionRowActivity(of(id)!, seen, null) ?? "read");
+  marks.push(`${mark("a")} ${mark("b")}`);
+  return null;
+}
 /** A page that shows the conversation "a", and what each of its renders held. */
 let shown: { row: SessionInfo | undefined; loading: boolean }[];
 function OnePage() {
@@ -118,7 +139,14 @@ async function open() {
         h(
           ProjectProvider,
           null,
-          h(SessionsProvider, { userEvents: [], children: null }, h(Page), h(OnePage), h(Notices)),
+          h(
+            SessionsProvider,
+            { userEvents: [], children: null },
+            h(Page),
+            h(OnePage),
+            h(Marks),
+            h(Notices),
+          ),
         ),
       ),
     ),
@@ -128,6 +156,7 @@ async function open() {
   await frame();
   renders.length = 0;
   shown.length = 0;
+  marks.length = 0;
 }
 
 beforeEach(() => {
@@ -136,6 +165,7 @@ beforeEach(() => {
   finished = [];
   renders = [];
   shown = [];
+  marks = [];
   localStorage.clear();
   localStorage.setItem("penguin.lastProjectId", P);
   let id = 0;
@@ -205,6 +235,45 @@ describe("a finished run", () => {
     expect(finished[0]).toMatchObject({ sessionId: "b", body: expect.stringContaining("Named") });
     await frame();
     expect(finished).toHaveLength(1);
+  });
+});
+
+describe("a run that ends", () => {
+  beforeEach(() => {
+    resetSessionSeenCache();
+    // This browser first saw the Project before any of these runs.
+    const seededAt = Date.parse("2026-12-23T09:30:00.000Z");
+    localStorage.setItem(sessionSeenKey(P), JSON.stringify({ seededAt, seen: {} }));
+  });
+
+  it("on screen brings its state and the read mark in one render", async () => {
+    await open();
+    const leave = watchSession(P, "a");
+    await says(state("a", "running", 1));
+    await frame();
+    marks.length = 0;
+    await says(state("a", "idle", 2));
+    expect(marks).toEqual([]);
+    await frame();
+    expect(marks).toEqual(["read read"]);
+    // The page's own effect, one tick later: it is read already, and nothing is drawn.
+    await run(() => noteSessionSeen(P, "a", "2026-12-23T10:02:00.000Z"));
+    await frame();
+    expect(marks).toHaveLength(1);
+    leave();
+  });
+
+  it("out of sight is unread in that same render, and so is one that was left before", async () => {
+    await open();
+    watchSession(P, "a")();
+    await says(state("a", "running", 1));
+    await says(state("b", "running", 1));
+    await frame();
+    marks.length = 0;
+    await says(state("a", "idle", 2));
+    await says(state("b", "idle", 2));
+    await frame();
+    expect(marks).toEqual(["completedUnread completedUnread"]);
   });
 });
 

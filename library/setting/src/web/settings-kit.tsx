@@ -1462,7 +1462,11 @@ export function SettingsRow({
         )}
         {shown(status) && <ItemDescription id={ids.status}>{status}</ItemDescription>}
         {shown(error) && (
-          <p id={ids.error} role="alert" className="text-xs text-destructive break-keep">
+          <p
+            id={ids.error}
+            role="alert"
+            className="text-xs text-balance text-destructive break-keep"
+          >
             {error}
           </p>
         )}

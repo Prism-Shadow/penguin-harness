@@ -96,6 +96,7 @@ const COMMANDS = [
   "terminal.close",
   "editor.save",
   "settings.open",
+  "appearance.reset",
 ] as const;
 
 /** What else a command is called. */
@@ -256,6 +257,12 @@ export const SEARCH_ROWS: readonly SearchRow[] = [
     category: "appearance",
     label: (d) => d.settings.theme,
     also: ["主题", "皮肤", "theme", "skin"],
+  },
+  {
+    id: "customize",
+    category: "appearance",
+    label: (d) => d.settings.customize.title,
+    also: ["自定义", "主题", "颜色", "圆角", "间距", "custom theme", "colors", "spacing"],
   },
   {
     id: "color-mode",
