@@ -3,7 +3,6 @@
  * the same one. A member's page is named by what it holds for them (no users, no backup).
  */
 import {
-  NEW_SETTINGS,
   isSettingsPage,
   type SettingsCategoryKey,
   type SettingsPageKey,
@@ -17,13 +16,11 @@ export function oldTitle(d: Strings, category: SettingsCategoryKey): string | nu
 }
 
 export function pageTitle(d: Strings, category: SettingsCategoryKey, isAdmin: boolean): string {
-  if (NEW_SETTINGS || oldTitle(d, category) === null) {
-    if (isSettingsPage(category)) {
-      const member: Partial<Record<SettingsPageKey, string>> = d.settingsPage.memberPages;
-      return (isAdmin ? undefined : member[category]) ?? d.settingsPage.pages[category];
-    }
-    // A plugin's options are a page of their own under the App Center.
-    if (category === "plugins") return d.nav.plugins;
+  if (isSettingsPage(category)) {
+    const member: Partial<Record<SettingsPageKey, string>> = d.settingsPage.memberPages;
+    return (isAdmin ? undefined : member[category]) ?? d.settingsPage.pages[category];
   }
+  // A plugin's options are a page of their own under the App Center.
+  if (category === "plugins") return d.nav.plugins;
   return oldTitle(d, category) ?? category;
 }

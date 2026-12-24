@@ -1,5 +1,5 @@
 /**
- * Settings › Users & organization, the company-mode card (admin only, server-global): one switch that applies the moment it is flipped —
+ * The company-mode card of Account & users (admin only, server-global): one switch that applies the moment it is flipped —
  * a single PUT to /api/admin/settings, no Save button, and so no draft state to lose. The switch
  * is off on a server nobody has turned it on, which is why the pre-hydration state below is off
  * rather than on; it stays disabled until the stored value arrives and again while a write is in
@@ -16,10 +16,31 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Alert, AlertDescription } from "@prismshadow/penguin-kit";
 import * as api from "@prismshadow/penguin-web/internal";
-import { S, useAuth, toastApiError, failureNode } from "@prismshadow/penguin-web/internal";
+import {
+  S,
+  useAuth,
+  useCompany,
+  toastApiError,
+  failureNode,
+} from "@prismshadow/penguin-web/internal";
 import { writeCompanyMode } from "./company-mode-write";
 import { BuildingIcon } from "kubai-icons-react/line";
 import { ConfirmDialog, SettingsCard, SettingsSwitchRow } from "./settings-kit";
+
+/** The person's own switch: whether company mode is in their Project menu. */
+export function CompanyPersonalRow({ label, description }: { label: string; description: string }) {
+  const { personalEnabled, setPersonalEnabled } = useCompany();
+  return (
+    <SettingsSwitchRow
+      anchor="company-mode"
+      icon={BuildingIcon}
+      label={label}
+      description={description}
+      checked={personalEnabled}
+      onChange={setPersonalEnabled}
+    />
+  );
+}
 
 export function CompanySection({
   label = S.settings.companyModeServer,
@@ -84,13 +105,7 @@ export function CompanySection({
   const hydrated = stored !== null;
   return (
     <>
-      <SettingsCard
-        title={S.settings.companyModeTitle}
-        {...(personal === undefined && {
-          description: S.settingsPage.scopeServer,
-          footnote: S.settingsPage.companyPersonalNote,
-        })}
-      >
+      <SettingsCard title={S.settings.companyModeTitle}>
         {/* The mode is a beta, and this switch signs a whole server up for it: the caution
             stands under its description unconditionally, as its status line. */}
         <SettingsSwitchRow

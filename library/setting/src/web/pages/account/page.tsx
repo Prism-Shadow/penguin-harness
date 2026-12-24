@@ -7,8 +7,7 @@
 import { AdminUsersSection } from "@prismshadow/penguin-web/internal-hub";
 import { S, useCompany } from "@prismshadow/penguin-web/internal";
 import { AccountPage as AccountCards } from "../../account-page";
-import { CompanySection } from "../../company-section";
-import { CompanyPersonalRow } from "../../general-page";
+import { CompanyPersonalRow, CompanySection } from "../../company-section";
 import { SettingsCard } from "../../settings-kit";
 import type { PageProps } from "../page";
 import { T } from "./strings";

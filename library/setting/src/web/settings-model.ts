@@ -8,11 +8,10 @@ import {
   useAuth,
   useModuleGates,
   visibleSettingsGroups,
-  NEW_SETTINGS,
   oldPageOpen,
   pageOfPart,
   type SettingsCategoryKey,
-  type SettingsContributions,
+  type SettingsPageKey,
   type SettingsViewer,
 } from "@prismshadow/penguin-web/internal";
 import { shownSections, type ContributedSection } from "./contributed-sections";
@@ -21,9 +20,9 @@ export interface SettingsModel {
   viewer: SettingsViewer;
   /** The contributed pages drawn now (their module's server half runs). */
   contributed: readonly ContributedSection[];
-  /** This viewer's categories in sidebar groups, and flat. */
+  /** This viewer's pages in sidebar groups, and flat. */
   groups: ReturnType<typeof visibleSettingsGroups>;
-  categories: readonly SettingsCategoryKey[];
+  categories: readonly SettingsPageKey[];
   /** The categories contributed pages ask to join: an old name finds its page while one is there. */
   brought: ReadonlySet<string>;
 }
@@ -33,27 +32,24 @@ export function contributedVisible(section: ContributedSection, viewer: Settings
   const { visibility, category } = section.data;
   if (visibility === "admin" && !viewer.isAdmin) return false;
   // On an old page that was not this viewer's, it was not theirs either.
-  return !NEW_SETTINGS || category === undefined || oldPageOpen(category, viewer);
+  return category === undefined || oldPageOpen(category, viewer);
 }
 
-/** What the contributions bring to the category rule, for this viewer. */
-export function contributionsOf(
+/** The categories the pages contributed for this viewer ask to join. */
+export function broughtBy(
   sections: readonly ContributedSection[],
   viewer: SettingsViewer,
-): SettingsContributions {
-  const mine = sections.filter((s) => contributedVisible(s, viewer));
-  return {
-    categories: new Set(
-      mine.flatMap((s) => (s.data.category === undefined ? [] : [s.data.category])),
+): ReadonlySet<string> {
+  return new Set(
+    sections.flatMap((s) =>
+      s.data.category === undefined || !contributedVisible(s, viewer) ? [] : [s.data.category],
     ),
-    // A page with no category lands in Settings › Plugins: a plugin page's part, or a page of its own.
-    personalPluginParts: mine.some((s) => s.data.category === undefined),
-  };
+  );
 }
 
 /** Whether a contributed page is on `category`'s, by the category it asked for (an old name). */
 function joins({ data }: ContributedSection, category: string): boolean {
-  if (data.category === undefined || !NEW_SETTINGS) return data.category === category;
+  if (data.category === undefined) return false;
   return pageOfPart(data.category as SettingsCategoryKey, data.key) === category;
 }
 
@@ -76,14 +72,13 @@ export function useSettingsModel(): SettingsModel {
   const contributed = shownSections();
   return useMemo(() => {
     const viewer: SettingsViewer = { isAdmin, sessionVia };
-    const brings = contributionsOf(contributed, viewer);
-    const groups = visibleSettingsGroups(viewer, brings);
+    const groups = visibleSettingsGroups(viewer);
     return {
       viewer,
       contributed,
       groups,
       categories: groups.flatMap((g) => g.categories),
-      brought: brings.categories,
+      brought: broughtBy(contributed, viewer),
     };
   }, [isAdmin, sessionVia, contributed]);
 }

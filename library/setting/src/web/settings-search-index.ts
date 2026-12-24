@@ -12,7 +12,6 @@ import type {
   PluginConfigField,
 } from "@prismshadow/penguin-library-plugin/types";
 import {
-  NEW_SETTINGS,
   en,
   newPlace,
   pageOfPart,
@@ -45,7 +44,7 @@ import {
 
 /** The address of a plugin's page: a sandbox backend's is under the sandbox. */
 const pluginPlace = (pkg: string): { category: SettingsCategoryKey; sub: readonly string[] } => ({
-  category: isSandboxBackend(pkg) ? "sandbox" : "plugins",
+  category: isSandboxBackend(pkg) ? "access" : "plugins",
   sub: [pkg],
 });
 
@@ -95,7 +94,7 @@ export function contributedRows(
         }
         const old = data.category as SettingsCategoryKey;
         // Its old page left Settings, the part did not: the row is where the part stands now.
-        const left = NEW_SETTINGS && "outside" in newPlace({ category: old });
+        const left = "outside" in newPlace({ category: old });
         const category = left ? (pageOfPart(old, data.key) as SettingsCategoryKey) : old;
         return entry.page === undefined
           ? { ...named, category, anchor }

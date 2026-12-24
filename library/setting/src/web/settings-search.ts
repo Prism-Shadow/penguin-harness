@@ -13,7 +13,6 @@
  * whose own rule says no (the password where none can be changed), is never matched.
  */
 import {
-  NEW_SETTINGS,
   S,
   SETTINGS_PAGES,
   isDesktopShellWindow,
@@ -24,6 +23,7 @@ import {
   settingsPath,
   type PluginIconSource,
   type SettingsCategoryKey,
+  type SettingsPageKey,
   type SettingsPlace,
   type SettingsViewer,
   type Strings,
@@ -52,10 +52,10 @@ import { ROWS as KEYBOARD } from "./pages/keyboard/search";
 import { ROWS as SERVER } from "./pages/server/search";
 import { ROWS as STORAGE } from "./pages/storage/search";
 
-/** Who is searching: the viewer, the categories they have, and what decides a row on its page. */
+/** Who is searching: the viewer, the pages they have, and what decides a row on its page. */
 export interface SearchContext {
   viewer: SettingsViewer;
-  categories: readonly SettingsCategoryKey[];
+  categories: readonly SettingsPageKey[];
   /** The server has company mode on, so General offers it. */
   companyMode?: boolean;
   /** The macOS material lies behind the sidebar, so Appearance has its slider. */
@@ -179,28 +179,26 @@ const OLD_CATEGORY_ROWS: readonly SearchRow[] = (
  * The eight pages, then every old page whose name is no page's now: someone who knows it by that
  * name finds it, and lands where its settings are.
  */
-const CATEGORY_ROWS: readonly SearchRow[] = NEW_SETTINGS
-  ? [
-      // A page a member has under another name is a row for each of the two.
-      ...SETTINGS_PAGES.flatMap((page): SearchRow[] => {
-        const row = { category: page, anchor: null, also: CATEGORY_WORDS[page] ?? [] };
-        const named = (isAdmin: boolean) => (d: Strings) => pageTitle(d, page, isAdmin);
-        if (named(true)(en) === named(false)(en)) {
-          return [{ ...row, id: `category-${page}`, label: named(true) }];
-        }
-        return [
-          { ...row, id: `category-${page}`, label: named(true), when: admin },
-          { ...row, id: `category-${page}-member`, label: named(false), when: (c) => !admin(c) },
-        ];
-      }),
-      ...OLD_CATEGORY_ROWS.filter((row) => !isSettingsPage(row.category)).map((row) => ({
-        ...row,
-        ...(row.category === "backup"
-          ? { when: (c: SearchContext) => c.brought?.has("backup") === true }
-          : {}),
-      })),
-    ]
-  : OLD_CATEGORY_ROWS;
+const CATEGORY_ROWS: readonly SearchRow[] = [
+  // A page a member has under another name is a row for each of the two.
+  ...SETTINGS_PAGES.flatMap((page): SearchRow[] => {
+    const row = { category: page, anchor: null, also: CATEGORY_WORDS[page] ?? [] };
+    const named = (isAdmin: boolean) => (d: Strings) => pageTitle(d, page, isAdmin);
+    if (named(true)(en) === named(false)(en)) {
+      return [{ ...row, id: `category-${page}`, label: named(true) }];
+    }
+    return [
+      { ...row, id: `category-${page}`, label: named(true), when: admin },
+      { ...row, id: `category-${page}-member`, label: named(false), when: (c) => !admin(c) },
+    ];
+  }),
+  ...OLD_CATEGORY_ROWS.filter((row) => !isSettingsPage(row.category)).map((row) => ({
+    ...row,
+    ...(row.category === "backup"
+      ? { when: (c: SearchContext) => c.brought?.has("backup") === true }
+      : {}),
+  })),
+];
 
 /** What the system's permission to notify is looked for by. */
 const PERMISSION_WORDS: readonly string[] = ["权限", "允许", "allow", "permission", "blocked"];
@@ -414,22 +412,10 @@ const COMMON_ROWS: readonly SearchRow[] = [
     label: (d) => d.settings.notifications,
     also: [
       ...["提醒", "弹窗", "通知", "alert", "notify"],
-      ...(NEW_SETTINGS
-        ? [zh.settingsPage.permission, en.settingsPage.permission, ...PERMISSION_WORDS]
-        : []),
+      ...[zh.settingsPage.permission, en.settingsPage.permission],
+      ...PERMISSION_WORDS,
     ],
   },
-  // On the eight pages the notification's own row says what the system allows.
-  ...(NEW_SETTINGS
-    ? []
-    : [
-        {
-          id: "notification-permission",
-          category: "notifications" as const,
-          label: (d: Strings) => d.settingsPage.permission,
-          also: PERMISSION_WORDS,
-        },
-      ]),
   // Keyboard
   ...COMMANDS.map((id): SearchRow => ({
     id: `shortcut-${id}`,
@@ -672,9 +658,16 @@ const COMMON_ROWS: readonly SearchRow[] = [
   },
 ];
 
-const PAGE_ROWS: readonly SearchRow[] = NEW_SETTINGS
-  ? [APPEARANCE, CHAT, KEYBOARD, ACCOUNT, ACCESS, STORAGE, SERVER, GENERAL].flat()
-  : [];
+const PAGE_ROWS: readonly SearchRow[] = [
+  APPEARANCE,
+  CHAT,
+  KEYBOARD,
+  ACCOUNT,
+  ACCESS,
+  STORAGE,
+  SERVER,
+  GENERAL,
+].flat();
 
 /** The app's own rows; a page's row with the id of a common one is that row, said better. */
 export const SEARCH_ROWS: readonly SearchRow[] = [
@@ -822,7 +815,6 @@ export function searchSettings(
  * found too, that one says it all.
  */
 function withoutOldNames<T extends { row: SearchRow }>(found: T[]): T[] {
-  if (!NEW_SETTINGS) return found;
   const pages = new Set(
     found
       .filter(({ row }) => isPageRow(row) && isSettingsPage(row.category))
@@ -848,11 +840,14 @@ export function iconOf(row: SearchRow): string {
 /** Whether this viewer has the page a row is on. */
 function opens(row: SearchRow, { viewer, categories }: SearchContext): boolean {
   if (row.outside !== undefined) return true;
-  if (!NEW_SETTINGS) return categories.includes(row.category);
   if (!oldPageOpen(row.category, viewer)) return false;
   const place = placeOf(row);
   // A plugin's own page is in no list of pages: whoever its row is for may open it.
-  return "outside" in place || place.category === "plugins" || categories.includes(place.category);
+  return (
+    "outside" in place ||
+    place.category === "plugins" ||
+    categories.some((page) => page === place.category)
+  );
 }
 
 /** Where the row is, as the result's second line says it. */
@@ -887,5 +882,5 @@ function targetOf(row: SearchRow) {
 
 /** Where the row is now. */
 function placeOf(row: SearchRow): SettingsPlace {
-  return NEW_SETTINGS ? newPlace(targetOf(row)) : targetOf(row);
+  return newPlace(targetOf(row));
 }

@@ -4,7 +4,7 @@
  * import of a conversation, and what each Project and folder takes, folded. The archived chats are a
  * sub-page; the storage plugin's reviews are its own sub-pages (`storage/storage/<review>`).
  */
-import { ArchivedCard } from "../../conversations-page";
+import { ArchivedCard } from "../../archived-card";
 import { contributedVisible } from "../../settings-model";
 import { TraceImportCard } from "../../trace-import-row";
 import { ContributedPart } from "../contributed";

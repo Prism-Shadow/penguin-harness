@@ -1,7 +1,7 @@
 /**
  * Settings as a route: `/settings/<category>[/<sub-page>…][#<row>]`, rendered in the window's
  * content area while the sidebar lists the categories. This module is the route's pure half — which
- * categories a viewer has, in what order and grouping, how a path reads, and where every old
+ * pages a viewer has, in what order and grouping, how a path reads, and where every old
  * Settings page key now lives — so the sidebar, the page, search and their tests apply one rule.
  *
  * A category the viewer may not open is left out entirely, never drawn disabled, and a request for
@@ -14,13 +14,12 @@
  * page a plugin contributed; the page resolves those once the contributions are known, so this
  * module sends them to `/settings?section=<key>`.
  *
- * With `NEW_SETTINGS` (settings-map.ts) the categories a viewer has are the eight pages, and every
- * address this module writes goes through the table of what moved. The old categories stay names
- * an address, a plugin or a search row may use.
+ * The pages a viewer has are the eight of settings-map.ts, and every address this module writes goes
+ * through the table there of what moved. The categories of before stay names that an address, a
+ * plugin or a search row may use.
  */
 import { isDesktopShellWindow, type AccountMenuSession } from "./account-menu";
 import {
-  NEW_SETTINGS,
   PAGE_GROUPS,
   isSettingsPage,
   newPlace,
@@ -28,7 +27,7 @@ import {
   type SettingsPageKey,
 } from "./settings-map";
 
-/** The categories, in sidebar order. */
+/** The categories Settings had before its eight pages: names an address may still use. */
 export const SETTINGS_CATEGORIES = [
   "account",
   "usage",
@@ -50,118 +49,41 @@ export const SETTINGS_CATEGORIES = [
 /** A page an address may name: one of these, or one of the eight (settings-map.ts). */
 export type SettingsCategoryKey = (typeof SETTINGS_CATEGORIES)[number] | SettingsPageKey;
 
-/** A group of the sidebar, under its muted heading. */
-export type SettingsGroupKey =
-  | "account"
-  | "app"
-  | "admin"
-  | "extend"
-  | "about"
-  // The eight pages' groups; the last has no heading.
-  | "personal"
-  | "agent"
-  | "server"
-  | "rest";
-
-/**
- * The sidebar's groups, each under a muted heading (the reference's 账户偏好 / 管理 / 扩展管理): you
- * and your data; this app and this device; the server's own settings, an admin's; plugins and
- * developer; About, whose one row needs no heading of its own.
- */
-const GROUPS: ReadonlyArray<{ key: SettingsGroupKey; categories: readonly SettingsCategoryKey[] }> =
-  [
-    { key: "account", categories: ["account", "usage", "conversations"] },
-    {
-      key: "app",
-      categories: ["general", "appearance", "notifications", "keyboard", "device"],
-    },
-    { key: "admin", categories: ["users", "sandbox", "network", "backup"] },
-    { key: "extend", categories: ["plugins", "developer"] },
-    { key: "about", categories: ["about"] },
-  ];
+/** A group of the sidebar, under its muted heading; the last has none. */
+export type SettingsGroupKey = "personal" | "agent" | "server" | "rest";
 
 /** Who is looking, and from where. */
 export interface SettingsViewer extends AccountMenuSession {
   readonly isAdmin: boolean;
 }
 
-/** What the installed modules and plugins bring, which some categories depend on. */
-export interface SettingsContributions {
-  /** Categories a contributed page asks to join (`SettingsSectionData.category`), for this viewer. */
-  readonly categories: ReadonlySet<string>;
-  /** Whether a plugin has a part every viewer may see (a personal part of a plugin page). */
-  readonly personalPluginParts: boolean;
-}
-
-const NO_CONTRIBUTIONS: SettingsContributions = {
-  categories: new Set(),
-  personalPluginParts: false,
-};
-
-/** Whether `viewer` has `category` at all. */
-export function categoryVisible(
-  category: SettingsCategoryKey,
-  viewer: SettingsViewer,
-  contributions: SettingsContributions = NO_CONTRIBUTIONS,
-): boolean {
-  if (NEW_SETTINGS) return isSettingsPage(category) && pageVisible(category, viewer);
-  switch (category) {
-    // The desktop app's own window: the tray, the `penguin` command and the Agents' browser.
-    case "device":
-      return isDesktopShellWindow(viewer);
-    case "users":
-    case "sandbox":
-    case "network":
-    case "developer":
-      return viewer.isAdmin;
-    // The backup plugin's page; absent without the plugin.
-    case "backup":
-      return viewer.isAdmin && contributions.categories.has("backup");
-    // A directory of plugin sources, module requests and plugin pages: an admin's, or a member's
-    // when a plugin has a part for every viewer.
-    case "plugins":
-      return viewer.isAdmin || contributions.personalPluginParts;
-    default:
-      return true;
-  }
-}
-
-/** The groups this viewer has, in sidebar order, each holding at least one category. */
+/** The groups this viewer has, in sidebar order, each holding at least one page. */
 export function visibleSettingsGroups(
   viewer: SettingsViewer,
-  contributions: SettingsContributions = NO_CONTRIBUTIONS,
-): ReadonlyArray<{ key: SettingsGroupKey; categories: readonly SettingsCategoryKey[] }> {
-  return (NEW_SETTINGS ? PAGE_GROUPS : GROUPS)
-    .map((group) => ({
-      key: group.key,
-      categories: group.categories.filter((c) => categoryVisible(c, viewer, contributions)),
-    }))
-    .filter((group) => group.categories.length > 0);
+): ReadonlyArray<{ key: SettingsGroupKey; categories: readonly SettingsPageKey[] }> {
+  return PAGE_GROUPS.map((group) => ({
+    key: group.key,
+    categories: group.categories.filter((page) => pageVisible(page, viewer)),
+  })).filter((group) => group.categories.length > 0);
 }
 
-export function visibleSettingsCategories(
-  viewer: SettingsViewer,
-  contributions: SettingsContributions = NO_CONTRIBUTIONS,
-): readonly SettingsCategoryKey[] {
-  return visibleSettingsGroups(viewer, contributions).flatMap((group) => group.categories);
+export function visibleSettingsCategories(viewer: SettingsViewer): readonly SettingsPageKey[] {
+  return visibleSettingsGroups(viewer).flatMap((group) => group.categories);
 }
 
 export function isSettingsCategory(raw: string | null | undefined): raw is SettingsCategoryKey {
-  return (
-    (SETTINGS_CATEGORIES as readonly string[]).includes(raw ?? "") ||
-    (NEW_SETTINGS && isSettingsPage(raw))
-  );
+  return (SETTINGS_CATEGORIES as readonly string[]).includes(raw ?? "") || isSettingsPage(raw);
 }
 
 /**
- * Requested category -> the one to render: the request when the viewer has it, else their first
- * (the account, which everyone has). An unknown and a forbidden request resolve the same way.
+ * Requested page -> the one to render: the request when the viewer has it, else their first. An
+ * unknown and a forbidden request resolve the same way.
  */
 export function resolveSettingsCategory(
   raw: string | null | undefined,
-  visible: readonly SettingsCategoryKey[],
-): SettingsCategoryKey {
-  return visible.find((c) => c === raw) ?? visible[0] ?? "account";
+  visible: readonly SettingsPageKey[],
+): SettingsPageKey {
+  return visible.find((page) => page === raw) ?? visible[0] ?? "appearance";
 }
 
 /** A place in Settings: a category, an optional sub-page under it, a row to scroll to. */
@@ -175,7 +97,7 @@ export interface SettingsTarget {
 
 /** The address of a target: where it is now, when it moved, and maybe outside Settings. */
 export function settingsPath(to: SettingsTarget, query?: Record<string, string>): string {
-  const target = NEW_SETTINGS ? newPlace(to) : to;
+  const target = newPlace(to);
   if ("outside" in target) {
     const [path, own = ""] = target.outside.split("?");
     const search = new URLSearchParams([

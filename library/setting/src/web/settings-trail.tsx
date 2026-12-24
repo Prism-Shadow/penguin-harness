@@ -2,9 +2,9 @@
  * Where a sub-page is, in the pane's top bar: its category, a link back to it, and its own name.
  * The sub-page's top (settings-heroes.tsx) says its name, which only the page knows (a plugin's
  * comes with the plugin library), and it is drawn in the bar the route keeps for it; so the page's
- * own top is the same height on every page, with or without a trail. A plugin's options that the
- * plugin market opened lead back to the market instead, as it was left; in the new Settings every
- * plugin's do, which has no page of its own for the plugins.
+ * own top is the same height on every page, with or without a trail. A plugin's options lead
+ * back to the App Center instead, as it was left: Settings has no page of its own for the plugins.
+ * So do a sandbox backend's when the App Center opened them.
  *
  * What acts on a whole page (Appearance's way back) stands at the other end of that bar.
  */
@@ -19,7 +19,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@prismshadow/penguin-kit";
-import { NEW_SETTINGS, S, settingsPath, useAuth } from "@prismshadow/penguin-web/internal";
+import { S, settingsPath, useAuth } from "@prismshadow/penguin-web/internal";
 import { pageTitle } from "./page-title";
 import { useSettingsNavigation } from "./settings-navigation";
 import { settingsVisit } from "./settings-visit";
@@ -38,7 +38,7 @@ const MARKET = "/plugins";
 function useMarketPlace(category: string | undefined): string | null {
   const { state } = useLocation();
   const opened = (state as Partial<typeof FROM_MARKET> | null)?.fromMarket === true;
-  if (!opened && !(NEW_SETTINGS && category === "plugins")) return null;
+  if (!opened && category !== "plugins") return null;
   const left = settingsVisit.returnPath();
   return left === MARKET || left.startsWith(`${MARKET}?`) ? left : MARKET;
 }

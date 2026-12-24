@@ -8,8 +8,8 @@ import { useState } from "react";
 import { S, useSessionsIfAny } from "@prismshadow/penguin-web/internal";
 import {
   SandboxBackends,
+  SandboxBackendPage,
   SandboxGroup,
-  SandboxPages,
   sandboxBackends,
   usePluginPages,
 } from "../../plugins-pages";
@@ -97,7 +97,7 @@ function MemberAccess({ model }: PageProps) {
 export function AccessSubPage({ sub, machine, model }: PageProps) {
   return (
     <PermissionGuard>
-      <SandboxPages sub={sub} machine={machine} model={model} hero={null} />
+      <SandboxBackendPage name={sub.join("/")} machine={machine} model={model} />
     </PermissionGuard>
   );
 }
