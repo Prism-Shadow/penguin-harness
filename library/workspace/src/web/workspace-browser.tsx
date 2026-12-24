@@ -173,7 +173,7 @@ import {
   writeTreeVisible,
   writeTreeWidth,
   fetchTextPreview,
-  fileIsGone,
+  fileState,
   onSelection,
   restoreSelection,
   setCloseGuard,
@@ -491,9 +491,9 @@ export function WorkspaceBrowser({
    *  even if path is the same as last time (clicking the same file again must still re-locate it). */
   openRequest?: { path: string } | null;
   /** Whether the panel is on screen — false for a covered tab and for a hidden dock, both of
-   *  which keep the component mounted (at width 0) with everything it holds. The tree can go
-   *  stale as the Agent writes files while it is away, so a refresh is issued right at the
-   *  moment it transitions from hidden to visible. */
+   *  which keep the component mounted (at width 0) with everything it holds. The tree
+   *  and the open file can go stale as the Agent writes files while it is away, so both are read
+   *  again right at the moment it transitions from hidden to visible. */
   active?: boolean;
   /**
    * Bumped by the parent every time a Task settles on this session: the turn that just ended
@@ -776,6 +776,8 @@ export function WorkspaceBrowser({
   editorRef.current = editor;
   const currentDirRef = useRef(currentDir);
   currentDirRef.current = currentDir;
+  /** The version a file drawn from its URL had as preview `nonce` was made: nothing reads it here. */
+  const servedVersion = useRef<{ nonce: number; version: string } | null>(null);
   const previewRef = useRef(preview);
   previewRef.current = preview;
   const selectedPathRef = useRef(selectedPath);
@@ -955,14 +957,6 @@ export function WorkspaceBrowser({
     }
   }, [loadDir]);
 
-  // Edge-triggered refresh on the panel's hidden -> visible transition (doesn't count the
-  // initial mount: mounting itself already fetches once).
-  const prevActive = useRef(active);
-  useEffect(() => {
-    if (active && !prevActive.current) refreshAll();
-    prevActive.current = active;
-  }, [active, refreshAll]);
-
   // --------------------------------------------------------------------------- preview
 
   /**
@@ -1027,9 +1021,15 @@ export function WorkspaceBrowser({
         // The browser draws a file that is gone as a broken one, so the server is asked: beside
         // the file, or before it when it was kept and may be gone for long.
         if (opts?.kept !== true) present({ path: filePath, name, kind, nonce });
-        if (!refresh && (await fileIsGone(files.fileUrl(filePath, true))))
-          present({ path: filePath, name, kind: "gone", nonce });
-        else if (opts?.kept === true) present({ path: filePath, name, kind, nonce });
+        const state = await fileState(files.fileUrl(filePath, true));
+        if (state === "gone") {
+          if (!refresh) present({ path: filePath, name, kind: "gone", nonce });
+          return;
+        }
+        if (opts?.kept === true) present({ path: filePath, name, kind, nonce });
+        // A late answer about an earlier file does not take the place of the newer one's.
+        if (state !== null && nonce > (servedVersion.current?.nonce ?? 0))
+          servedVersion.current = { nonce, version: state.version };
         return;
       }
       try {
@@ -1455,6 +1455,81 @@ export function WorkspaceBrowser({
       }
     })();
   }, [previewPath]);
+
+  /**
+   * The open file as it is on disk now, for a panel that comes back on screen. Only a file that
+   * changed is drawn again: a video goes on where it was, and the text keeps its place. One that is
+   * gone says so. A file being edited goes by what a finished turn does with it.
+   */
+  const followDisk = useCallback(async () => {
+    const shown = previewRef.current;
+    if (shown === null) return;
+    const { path, name } = shown;
+    // Another file was chosen and is still on its way: it takes this one's place.
+    if (selectedPathRef.current !== path) return;
+    if (editorRef.current?.path === path) return rereadOpen();
+    const key = scopeKeyRef.current;
+    const seq = previewSeq;
+    /** Nothing else was opened, read again or taken into the editor meanwhile. */
+    const still = () =>
+      seq === previewSeq && scopeKeyRef.current === key && editorRef.current?.path !== path;
+    const show = (next: Omit<Preview, "path" | "name" | "nonce">) => {
+      const nonce = ++previewSeq;
+      startTransition(() => setPreview({ path, name, nonce, ...next }));
+      return nonce;
+    };
+    const kind = previewKindFor(name);
+    const byUrl =
+      kind === "image" ||
+      kind === "pdf" ||
+      kind === "video" ||
+      kind === "audio" ||
+      (kind === "html" && previewIsolatedRef.current);
+    if (byUrl && reachRef.current.reading !== null) return;
+    // The version is asked for first: a file that did not change is not read.
+    const state = await fileState(files.fileUrl(path, true));
+    if (state === null || !still()) return;
+    if (state === "gone") {
+      if (shown.kind !== "gone") show({ kind: "gone" });
+      return;
+    }
+    const { version } = state;
+    if (byUrl) {
+      const drawn = servedVersion.current;
+      if (shown.kind !== "gone" && drawn?.nonce !== shown.nonce) {
+        // Not known at which version it was drawn: known from now on.
+        servedVersion.current = { nonce: shown.nonce, version };
+        return;
+      }
+      if (shown.kind !== "gone" && drawn?.version === version) return;
+      // The source of a page, once read, is read again with it.
+      const source =
+        shown.content === undefined
+          ? null
+          : await fetchTextPreview(files.fileUrl(path), false).catch(() => null);
+      if (still()) servedVersion.current = { nonce: show({ kind, ...source }), version };
+      return;
+    }
+    if (version === shown.version) return;
+    // A read that fails keeps what is on screen, as after a finished turn.
+    const text = await fetchTextPreview(files.fileUrl(path), kind === "unknown").catch(
+      () => undefined,
+    );
+    if (text === undefined || !still()) return;
+    if (text !== null) show({ kind: kind === "html" || kind === "md" ? kind : "text", ...text });
+    else if (shown.kind === "gone") show({ kind: "unsupported" });
+  }, [files, rereadOpen]);
+
+  // Edge-triggered refresh on the panel's hidden -> visible transition (doesn't count the
+  // initial mount: mounting itself already fetches once).
+  const prevActive = useRef(active);
+  useEffect(() => {
+    if (active && !prevActive.current) {
+      refreshAll();
+      void followDisk();
+    }
+    prevActive.current = active;
+  }, [active, refreshAll, followDisk]);
 
   const lastReloadSignal = useRef(reloadSignal);
   useEffect(() => {
@@ -2567,12 +2642,13 @@ export function WorkspaceBrowser({
   /** What the preview pane draws for the file on screen. */
   const previewViewOf = (p: Preview): PreviewView => {
     const truncatedNote = p.truncated === true ? S.files.previewTruncated : undefined;
+    // The browser keeps a page's pictures and recordings by their address, whatever `no-store`
+    // says: with the nonce in it, a file read again is not the bytes from before it was rewritten.
+    const src = `${files.fileUrl(p.path)}&v=${p.nonce}`;
     if (p.kind === "image") {
-      // Keyed on the nonce like the isolated HTML iframe: the src alone is unchanged when the
-      // same file is re-read, so only a remount re-requests the bytes the agent just rewrote.
       return {
         kind: "image",
-        src: files.fileUrl(p.path),
+        src,
         alt: p.name,
         reloadKey: p.nonce,
       };
@@ -2580,7 +2656,7 @@ export function WorkspaceBrowser({
     if (p.kind === "pdf") {
       return {
         kind: "pdf",
-        src: files.fileUrl(p.path),
+        src,
         title: p.name,
         reloadKey: p.nonce,
       };
@@ -2589,7 +2665,7 @@ export function WorkspaceBrowser({
       return {
         kind: "media",
         media: p.kind,
-        src: files.fileUrl(p.path),
+        src,
         title: p.name,
         unplayable: S.files.previewUnplayable,
         reloadKey: p.nonce,
