@@ -1,6 +1,6 @@
 /**
  * The page's side of the sidebar's fold. The fold is one number, `--fold` (window-chrome.css: 1
- * open, 0 folded), which moves the content card's edge over the sidebar's labels. Two things keep
+ * open, 0 hidden), which moves the content card's start edge over the sidebar. Two things keep
  * its frames short, whatever is on the page:
  *
  * - The press is answered by the card and the sidebar alone: the frame it lands in sets the state
@@ -19,8 +19,8 @@ import { runParts } from "./fold-parts";
 
 /** With less than this part of the edge's way left, the page takes its own time. */
 const LATE = 0.5;
-/** The foot's buttons, which stand in another place in each state. */
-const FOOT = ".sidebar-foot > [data-only], .sidebar-foot-rail";
+/** The top row's button that shows and hides the sidebar. */
+const TOGGLE = ".shell-nav-line [data-sidebar-toggle]";
 
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -35,9 +35,8 @@ class Fold {
   private before: Snapshot | null = null;
   private frame = 0;
   private task = 0;
-  /** What had the focus before the sidebar folded, and what has it since. */
+  /** What had the focus in the sidebar before it was hidden. */
   private left: HTMLElement | null = null;
-  private kept: HTMLElement | null = null;
   /** Counts the turns, so what an earlier one still waits for is known to be over. */
   private turns = 0;
 
@@ -50,16 +49,16 @@ class Fold {
     this.place();
   }
 
-  /** A full page stands beside neither the sidebar nor its rail. */
+  /** A full page has no sidebar beside it, shown or hidden. */
   setAlone(alone: boolean): void {
     this.alone = alone;
     this.place();
   }
 
-  /** Puts the page beside the sidebar or its rail, at its final width. */
+  /** Puts the page beside the sidebar or at the window's edge, at its final width. */
   private place(): void {
     if (this.alone) this.shell.removeAttribute("data-page-beside");
-    else this.shell.setAttribute("data-page-beside", this.folded ? "rail" : "sidebar");
+    else this.shell.setAttribute("data-page-beside", this.folded ? "window" : "sidebar");
   }
 
   /** The state has turned (`data-sidebar`), and the card and the sidebar with it: the page is next. */
@@ -74,7 +73,6 @@ class Fold {
       return;
     }
     this.shell.setAttribute("data-folding", "");
-    this.oneFoot(folded ? "open" : "rail");
     const edge = (this.edge = edgeOf(this.card));
     const before = this.parts;
     this.parts = edge === null ? [] : runParts(this.shell, this.card, edge);
@@ -130,54 +128,20 @@ class Fold {
   }
 
   /**
-   * The keyboard's focus is in a part that is about to be hidden. It goes on to the same control
-   * where the other state has it too (the foot's buttons). From the list, which only the open
-   * sidebar has, it waits on the row itself, if the rail keeps that, or on the rail's way back to a
-   * conversation, and returns once the sidebar is open.
+   * The keyboard's focus is in a column that is about to be hidden: it waits on the button that
+   * brings the column back, and returns with it.
    */
   private passFocus(): void {
     const at = document.activeElement as HTMLElement | null;
-    const back = this.folded ? null : this.left;
-    const waited = at !== null && at === this.kept;
-    if (!this.folded) this.left = this.kept = null;
-    // The row may have left the list by now, or stand in it as a deleted one (inert): it takes no
-    // focus then, and the search below finds a place.
-    if (back !== null && waited) {
-      back.focus({ preventScroll: true });
-      if (document.activeElement === back) return;
-    }
-    const [hides, shows] = this.folded ? ["open", "rail"] : ["rail", "open"];
-    const going = at?.closest(`.pk-sidebar-container [data-only="${hides}"]`);
-    if (!at || !going || !this.shell.contains(going)) return;
-    const others = [
-      ...this.shell.querySelectorAll<HTMLElement>(
-        `.pk-sidebar-container [data-only="${shows}"] button`,
-      ),
-    ];
-    const name = at.getAttribute("aria-label");
-    const row = at
-      .closest('[data-sidebar="menu-item"]')
-      ?.querySelector<HTMLElement>(".sidebar-row");
-    const next =
-      (row && !going.contains(row) ? row : undefined) ??
-      others.find((other) => name !== null && other.getAttribute("aria-label") === name) ??
-      others.find((other) => other.hasAttribute("data-active")) ??
-      others[0];
-    if (next === undefined) return;
-    if (this.folded) [this.left, this.kept] = [at, next];
-    next.focus({ preventScroll: true });
-  }
-
-  /**
-   * On the way the foot's buttons are seen in both their places, and either takes a press. The
-   * keyboard and a screen reader have those that stay, not those that are `going`.
-   */
-  private oneFoot(going: "open" | "rail" | null): void {
-    for (const set of this.shell.querySelectorAll<HTMLElement>(FOOT)) {
-      const goes = set.dataset.only === going;
-      if (goes) set.setAttribute("aria-hidden", "true");
-      else set.removeAttribute("aria-hidden");
-      for (const button of set.querySelectorAll("button")) button.tabIndex = goes ? -1 : 0;
+    const toggle = this.shell.querySelector<HTMLElement>(TOGGLE);
+    if (this.folded) {
+      if (at?.closest(".pk-sidebar-container") == null || !this.shell.contains(at)) return;
+      this.left = at;
+      toggle?.focus({ preventScroll: true });
+    } else {
+      // The row may have left the list by now: the button keeps the focus then.
+      if (at !== null && at === toggle) this.left?.focus({ preventScroll: true });
+      this.left = null;
     }
   }
 
@@ -185,7 +149,6 @@ class Fold {
   private rest(): void {
     this.passFocus();
     this.shell.removeAttribute("data-folding");
-    this.oneFoot(null);
     this.shell.removeAttribute("data-page-folding");
     for (const part of this.parts) part.cancel();
     this.parts = [];

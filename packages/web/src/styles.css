@@ -161,10 +161,8 @@
       [data-top-row] > * > *,
       [data-dock-content] > :not([data-slot="dock-header"]),
       [data-slot="dock-header"] > *,
-      [data-slot="sidebar-content"][data-only] > *,
-      [data-fold-rows] > *,
-      [data-only="rail"],
-      .sidebar-row-fill > *
+      [data-slot="sidebar-content"] > *,
+      .sidebar-row > *
     ) {
     --sidebar-width: initial;
   }

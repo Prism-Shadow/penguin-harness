@@ -166,7 +166,7 @@ function DockRow({
       data-dock-area
       data-dock-row
       data-right-dock-width={width}
-      className="flex min-h-0 min-w-0 flex-1"
+      className="relative flex min-h-0 min-w-0 flex-1"
     >
       {children}
     </div>
@@ -179,6 +179,7 @@ export function DockPanelArea({
   Body,
   toolbar,
   right,
+  switches,
   children,
 }: {
   mounts: DockMount[] | null;
@@ -187,6 +188,8 @@ export function DockPanelArea({
   Body: ComponentType<PanelBodyProps>;
   toolbar: ReactNode;
   right: ReactNode;
+  /** The panels' switches, at the window's end whatever the panels do. */
+  switches?: ReactNode;
   children: ReactNode;
 }) {
   const area = useRef<HTMLDivElement>(null);
@@ -277,6 +280,8 @@ export function DockPanelArea({
               {children}
             </div>
             {right}
+            {/* After the docks: a dock grown over the page, and what drags the window, are under it. */}
+            {switches}
             {[...placements.values()].map((props) => {
               const node = pool.nodes.get(props.id);
               return node ? createPortal(<Body {...props} />, node, props.id) : null;

@@ -3,15 +3,14 @@
    and over a theme's recipe for the same boxes.
 
    The window is the chrome plane, and the content card (`.shell-card`, a surface and nothing else)
-   is laid on it. Along the top runs one row: the traffic lights, the sidebar's button, back and
-   forward, then the page's title and its actions. While the sidebar is open the card reaches up
-   behind the title, so the title is the header inside the card; folding slides the card's start
-   edge over the sidebar's labels and its top edge down behind the title, which is then on the
-   chrome beside the window's buttons. Every icon both states show stays where it is: the sidebar
-   is one column with its icons on the rail's centre line, and only the card moves. */
+   is laid on it, always under one thin bar that runs over the whole window: the traffic lights, the
+   sidebar's button, back, forward and search, then the page's title and its actions, and at the end
+   the panels' tabs and their two switches. Hiding the sidebar slides the card's start edge over it
+   to the window's edge. Nothing else of the card moves, nothing goes up or down, and what stands in
+   the bar stays, but for a title, which follows the edge as far as the buttons before it. */
 
-/* The fold as one number: 1 open, 0 folded. The content card carries it on a transition, and that
-   is the fold's clock. The rules here say where every other part rests, open and folded; the way
+/* The fold as one number: 1 open, 0 hidden. The content card carries it on a transition, and that
+   is the fold's clock. The rules here say where every other part rests, open and hidden; the way
    between runs on the same clock (web-app/fold-parts.ts), so they move as one, and turning back
    halfway continues from where it is. The number does not inherit: a frame of it restyles the card
    alone, never the page.
@@ -39,36 +38,19 @@
   inherits: false;
   initial-value: 0px;
 }
-/* The length of a list's rows in the open sidebar, for what they hold once the card's edge has
-   passed over their ends. None while the edge is dragged, so they are not restyled. */
-@property --row-open {
-  syntax: "<length>";
-  inherits: true;
-  initial-value: 0px;
-}
 /* The fold's lengths in px, which the parts' ways are made of: the sidebar's width in both states,
-   where the row's buttons end, and the room beside a list's rows. */
+   and where the row's buttons end. */
 @property --fold-open {
   syntax: "<length>";
   inherits: false;
   initial-value: 0px;
 }
-@property --fold-rail {
+@property --fold-hidden {
   syntax: "<length>";
   inherits: false;
   initial-value: 0px;
 }
 @property --fold-stop {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-@property --fold-gap {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-@property --fold-foot {
   syntax: "<length>";
   inherits: false;
   initial-value: 0px;
@@ -103,9 +85,28 @@
   initial-value: 0px;
 }
 
+/* The window's top row and what stands in it, all on its middle line. A mouse needs a thin row, a
+   finger a taller one; a phone's bar has the height of every pane's header. */
+body {
+  --shell-row: calc(var(--spacing) * 12);
+  --row-control: calc(var(--spacing) * 7);
+}
+@media (width >= 48rem) {
+  body {
+    --shell-row: calc(var(--spacing) * 7);
+    --row-control: calc(var(--spacing) * 5.75);
+  }
+}
+@media (width >= 48rem) and (pointer: coarse) {
+  body {
+    --shell-row: calc(var(--spacing) * 10);
+    --row-control: calc(var(--spacing) * 8.5);
+  }
+}
+
 /* The desktop window. `data-window-controls` is set on <html> only inside the desktop shell. */
 :root[data-window-controls] body {
-  --window-top-row: calc(var(--spacing) * 10);
+  --window-top-row: var(--shell-row);
   /* What an overlay pinned to the window's top keeps clear of (the find bar, the sign-in page). */
   --window-band-height: var(--window-top-row);
   --window-controls-width: 0px;
@@ -116,12 +117,6 @@
 :root[data-window-platform="linux"] body {
   --window-controls-width: calc(var(--spacing) * 25.5);
 }
-@media (width < 48rem) {
-  :root[data-window-controls] body {
-    --window-top-row: var(--pane-header-height);
-  }
-}
-
 /* From the window's top to the line the row's buttons stand on: the traffic lights are placed on it
    by its height (`WindowChrome`), which changes with everything that moves the line. */
 .window-row-line {
@@ -137,12 +132,20 @@
   /* Where the card starts while the sidebar is hidden: the gap it keeps from every edge. */
   --sidebar-width-icon: var(--card-gap);
   /* The row's buttons: the sidebar's own over the icons of its rows, and where the last one ends. */
-  --shell-nav-start: calc(var(--spacing) * 1.75);
-  --shell-nav-end: calc(var(--shell-nav-start) + var(--spacing) * 15);
+  --shell-nav-start: calc(var(--spacing) * 5.25 - var(--row-control) / 2);
+  --shell-nav-end: calc(var(--shell-nav-start) + var(--row-control) * 2 + var(--row-gap));
+  --row-gap: calc(var(--spacing) * 0.75);
+  /* The panels' two switches at the row's other end, one where the panels are one (dock-toggles.tsx). */
+  --switches: calc(var(--row-control) * 2 + var(--row-gap));
   --card-radius: var(--radius-xl);
 }
+@media (width < 64rem) {
+  .ui-shell {
+    --switches: var(--row-control);
+  }
+}
 :root[data-window-controls] .ui-shell {
-  --shell-nav-end: calc(var(--shell-nav-start) + var(--spacing) * 31);
+  --shell-nav-end: calc(var(--shell-nav-start) + var(--row-control) * 4 + var(--row-gap) * 3);
 }
 /* The traffic lights' room, which `WindowChrome` sets and which follows the page's zoom, since the
    lights do not. Not the Window Controls Overlay's measure, which keeps the lights' default place
@@ -181,12 +184,10 @@
 }
 
 @media (width >= 48rem) {
-  /* The window's top row: little more than its buttons, which stand on its middle line. A page's own
-     header, a right dock's and every bar under them have its height. */
-  .ui-shell {
-    --pane-header-height: calc(var(--spacing) * 10);
-  }
+  /* What stands in the row: a page's header, a right dock's. A bar inside the card has the height of
+     every pane's header, as before. */
   .ui-shell :is(.pk-page-bar-row, [data-top-row], .pk-dock[data-side="right"] .pk-dock-header) {
+    --pane-header-height: var(--shell-row);
     border-block-end-width: 0;
   }
 
@@ -213,14 +214,12 @@
      image shows through. */
   .shell-card {
     --fold-open: var(--sidebar-width);
-    --fold-rail: var(--sidebar-width-icon);
+    --fold-hidden: var(--sidebar-width-icon);
     --fold-stop: var(--shell-nav-end);
-    --fold-gap: calc(var(--spacing) * 2);
-    --fold-foot: var(--rail-foot);
     display: block;
     position: absolute;
     pointer-events: none;
-    inset-block: var(--pane-header-height) var(--card-gap);
+    inset-block: var(--shell-row) var(--card-gap);
     inset-inline: var(--fold-x) var(--card-gap);
   }
   .shell-card[data-recessed] {
@@ -241,25 +240,25 @@
   }
 
   /* The sidebar starts under the row and ends where the card starts; its gap in the row of columns
-     is always the rail's, so the page's box has one start edge in both states. */
+     is always the hidden one's, so the page's box has one start edge in both states. */
   .ui-shell [data-slot="sidebar-gap"] {
     width: var(--sidebar-width-icon);
     transition: none;
   }
-  /* The page's box starts at the rail, so an open sidebar stands over the part of it that holds
+  /* The page's box starts at the window's edge, so an open sidebar stands over the part of it that holds
      nothing; under it, its rows could not be pressed. */
   .ui-shell [data-slot="sidebar"] {
     z-index: var(--layer-sticky);
   }
   .ui-shell [data-slot="sidebar-container"] {
-    inset-block-start: var(--pane-header-height);
+    inset-block-start: var(--shell-row);
     width: var(--sidebar-width);
     transition: none;
   }
   .ui-shell [data-slot="sidebar-container"] > [data-slot="sidebar-inner"] {
     background-color: transparent;
   }
-  /* Cut, not scrolled: bringing a row into view must not slide the folded column sideways. One pixel
+  /* Cut, not scrolled: bringing a row into view must not slide the column sideways. One pixel
      short of the card, whose ring it would paint over; the drag handle on the column's edge, half of
      it over the page, is beside this. */
   .ui-shell [data-slot="sidebar-inner"] > [data-sidebar-layout] {
@@ -267,7 +266,7 @@
     overflow: clip;
     clip-path: inset(0 1px);
   }
-  /* The rail has no edge to drag. */
+  /* Hidden, it has no edge to drag. */
   .ui-shell[data-sidebar="collapsed"] .pk-sidebar-resize-handle {
     display: none;
   }
@@ -298,7 +297,7 @@
     position: absolute;
     z-index: var(--layer-sticky);
     pointer-events: none;
-    inset-block: var(--pane-header-height) 0;
+    inset-block: var(--shell-row) 0;
     inset-inline-start: 0;
     width: 1px;
     background-color: var(--border);
@@ -423,7 +422,7 @@
     overflow-x: hidden;
   }
   /* Unfolding, a column starts out left of the page's new box: the scroller that would cut it there
-     reaches back to the rail, with the same room inside. */
+     reaches back to the window's edge, with the same room inside. */
   .ui-shell[data-page-folding] .pk-message-scroller {
     overflow: visible;
   }
@@ -486,13 +485,13 @@
   .ui-shell[data-page-beside="sidebar"] :is(.pk-page-bar-row, [data-top-row]) {
     margin-inline-start: calc(var(--shell-bar-start) - var(--sidebar-width));
   }
-  .ui-shell[data-page-beside="rail"] :is(.pk-page-bar-row, [data-top-row]) {
+  .ui-shell[data-page-beside="window"] :is(.pk-page-bar-row, [data-top-row]) {
     margin-inline-start: calc(var(--shell-bar-start) - var(--sidebar-width-icon));
   }
-  /* Beside the rail a conversation's title has more room: it starts at the row's buttons. The bar
+  /* With the sidebar hidden a conversation's title has more room: it starts at the row's buttons. The bar
      that is asked for its width (`@container/session-toolbar`) has that room too, so the figures of
      a run stand there as soon as they fit; what is in the bar stays where the row's rules put it. */
-  .ui-shell[data-page-beside="rail"] [data-session-toolbar] {
+  .ui-shell[data-page-beside="window"] [data-session-toolbar] {
     --title-start: max(var(--sidebar-width-icon), var(--shell-nav-end));
     --title-room: calc(var(--shell-bar-start) - var(--title-start));
     /* An open find bar's own line is on the card: it goes back to the card's inset. */
@@ -507,15 +506,14 @@
       margin-inline-end: var(--title-room);
     }
   }
-  /* That line stands under the folded card's edge as far as over the rule below, and in the same
-     place beside the open sidebar: a fold leaves the row's height. */
+  /* That line has as much room above it as below, in both states: a fold leaves the row's height. */
   .ui-shell[data-page-beside] [data-session-toolbar] {
     --find-room: calc(var(--spacing) * 2 + 1px);
   }
-  /* Beside the rail an open find bar has it (`--find-line: 1`) up to the same window as beside the
-     open sidebar, where this bar ends it at 48rem. Here the bar is wider by the title's room, of
+  /* There an open find bar has it (`--find-line: 1`) up to the same window as beside the open
+     sidebar, where this bar ends it at 48rem. Here the bar is wider by the title's room, of
      which the window's buttons take a part. */
-  .ui-shell[data-page-beside="rail"] [data-find-open] {
+  .ui-shell[data-page-beside="window"] [data-find-open] {
     &::before {
       --row-rule: var(--find-line);
     }
@@ -584,7 +582,7 @@
       max(var(--sidebar-width-icon), var(--shell-nav-end)) - var(--shell-bar-start)
     );
   }
-  /* The rule under it runs from the card's edge, and fades as the card's top comes down to it. */
+  /* The rule under an open find bar's own line, from the card's edge. */
   .ui-shell
     :is(
       [data-slot="page-bar-row"]:not(:empty),
@@ -602,8 +600,7 @@
   .ui-shell[data-sidebar="collapsed"] :is(.pk-page-bar-row, [data-top-row])::before {
     inset-inline-start: calc(var(--sidebar-width-icon) - var(--shell-bar-start));
   }
-  /* Under an open find bar with a line of its own, the rule is on the card in both states (beside the
-     rail, see `--find-line`). */
+  /* With the sidebar open. With it hidden, see `--find-line`. */
   @container session-toolbar (width < 48rem) {
     .ui-shell [data-top-row][data-find-open]::before {
       --row-rule: 1;
@@ -619,9 +616,7 @@
   /* A page that draws its own top row (a chat) covers the empty one the shell keeps for the rest,
      and the room under it for the notices, which its own row then keeps. */
   .ui-shell [data-page-top] {
-    --own-row: calc(
-      var(--pane-header-height) + var(--shell-notices, 0px) + var(--shell-strip, 0px)
-    );
+    --own-row: calc(var(--shell-row) + var(--shell-notices, 0px) + var(--shell-strip, 0px));
     height: calc(100% + var(--own-row));
     margin-block-start: calc(var(--own-row) * -1);
   }
@@ -651,7 +646,7 @@
   .ui-shell [data-shell-notices] {
     position: absolute;
     z-index: var(--layer-sticky);
-    inset-block-start: var(--pane-header-height);
+    inset-block-start: var(--shell-row);
     inset-inline: 0;
     overflow: clip;
   }
@@ -664,13 +659,10 @@
     --shell-strip: 0px;
   }
 }
-/* A row both states show (sidebar/fold-row.tsx): its icon in a square cell at its start, the rest
-   laid out at the open width, all of it cut at the row's end. The lists' rows put their icons and
-   labels on the same two lines. */
+/* A row of the sidebar (sidebar/fold-row.tsx): its icon in a square cell at its start, the rest after
+   it. The lists' rows put their icons and labels on the same two lines. */
 .sidebar-row {
   overflow: clip;
-  /* A mark on a folded row's icon (a desk that runs) hangs over its corner. */
-  overflow-clip-margin: calc(var(--spacing) * 0.5);
   padding: 0;
   /* A right-click on a Mac selects the word under it. */
   user-select: none;
@@ -694,13 +686,7 @@
 .sidebar-row-fill > .sidebar-row-icon {
   margin-inline-end: var(--spacing);
 }
-.ui-shell [data-slot="sidebar-container"] .sidebar-row-fill {
-  flex-basis: calc(var(--sidebar-width) - var(--spacing) * 4);
-}
-.ui-shell [data-slot="sidebar-container"] [data-fold-rows] .sidebar-row-fill {
-  flex-basis: max(100%, var(--row-open));
-}
-/* The account's row ends where the three buttons after it begin, and the edge passes over both. */
+/* The account's row ends where the three buttons after it begin. */
 .sidebar-foot {
   --foot-buttons: calc(var(--spacing) * 24);
   position: relative;
@@ -708,7 +694,7 @@
 .sidebar-foot > .sidebar-row {
   width: calc(100% - var(--foot-buttons));
 }
-.sidebar-foot > [data-only="open"] {
+.sidebar-foot-buttons {
   position: absolute;
   inset-block: 0;
   inset-inline-end: 0;
@@ -716,22 +702,9 @@
   gap: var(--spacing);
   align-items: center;
 }
-.ui-shell [data-slot="sidebar-container"] .sidebar-foot {
-  --foot-row: calc(var(--sidebar-width) - var(--spacing) * 4 - var(--foot-buttons));
-  > .sidebar-row {
-    width: min(100%, var(--foot-row));
-  }
-  .sidebar-row-fill {
-    flex-basis: var(--foot-row);
-  }
-  > [data-only="open"] {
-    inset-inline: calc(var(--foot-row) + var(--spacing)) auto;
-    width: auto;
-  }
-}
-/* What stands at such a row's end beside it, an action or a count, in a wrapper of its own that
-   goes when the sidebar folds: on the row's line, with the row's text kept clear of it. */
-.sidebar-row ~ [data-only="open"] > :is([data-sidebar="menu-action"], [data-sidebar="menu-badge"]) {
+/* What stands at such a row's end beside it, an action or a count: on the row's line, with the row's
+   text kept clear of it. */
+.sidebar-row ~ :is([data-sidebar="menu-action"], [data-sidebar="menu-badge"]) {
   inset-block-start: calc(var(--spacing) * 0.75);
 }
 [data-has-action] > .sidebar-row > .sidebar-row-fill {
@@ -743,14 +716,10 @@
     var(--sidebar-menu-badge-width, 0px) + var(--spacing) * 2
   );
 }
-/* A search field as such a row: the field fades as the edge comes over it, and its magnifier, in
-   the icon column, is a row's icon that stays. */
+/* A search field as such a row, its magnifier in the icon column. */
 .sidebar-search,
 .sidebar-search [data-slot="search-input"] {
   height: calc(var(--spacing) * 6.5);
-}
-.ui-shell [data-slot="sidebar-container"] .sidebar-search > [data-only="open"] {
-  width: calc(var(--sidebar-width) - var(--spacing) * 4);
 }
 .sidebar-search [data-slot="input-group-addon"]:first-child {
   display: none;
@@ -765,19 +734,13 @@
   color: var(--muted-foreground);
   pointer-events: none;
 }
-.sidebar-search > button:hover ~ .sidebar-row-icon {
-  color: inherit;
-}
 [data-sidebar-layout="expanded"] .pk-sidebar-menu-button-size-compact:not(.sidebar-row) {
   gap: calc(var(--spacing) * 4.25 - 8px);
   padding-inline-start: calc(var(--spacing) * 3.25 - 8px);
 }
 
-[data-only="rail"] {
-  display: none;
-}
 @media (width < 48rem) {
-  /* In the sheet nothing folds: the icon stands where the lists' own do. */
+  /* In the sheet the icon stands where the lists' own do. */
   .sidebar-row-icon {
     width: calc(var(--spacing) * 4 + 16px);
   }
@@ -800,15 +763,97 @@
   position: absolute;
   inset-block-start: 0;
   inset-inline: 0;
-  height: var(--pane-header-height);
+  height: var(--shell-row);
 }
 .shell-nav-line {
   position: relative;
   /* Over the sidebar's box, which is as tall as the window. */
   z-index: var(--layer-sticky-head);
+  display: flex;
+  gap: var(--row-gap);
+  align-items: center;
   width: fit-content;
-  height: var(--pane-header-height);
+  height: var(--shell-row);
   padding-inline-start: var(--shell-nav-start);
+}
+/* Every control in the row is one size, whatever size it has elsewhere. */
+@media (width >= 48rem) {
+  .ui-shell
+    :is(
+      .shell-nav-line,
+      .panel-switches,
+      .pk-page-bar-row,
+      [data-top-row],
+      .pk-dock[data-side="right"] .pk-dock-header
+    ) {
+    &
+      :is(
+        .pk-button,
+        .pk-toggle,
+        .pk-select-trigger,
+        .pk-input-group,
+        .pk-input,
+        .pk-segmented
+      ):not(.pk-input-group *, .pk-segmented *) {
+      height: var(--row-control);
+      min-height: 0;
+      padding-block: 0;
+    }
+    & :is([class*="pk-button-size-icon"], .pk-page-header-media > *) {
+      width: var(--row-control) !important;
+      height: var(--row-control) !important;
+    }
+    & .pk-dock-tab {
+      height: var(--row-control);
+    }
+  }
+}
+
+/* The panels' switches: at the window's end, whatever the panels do. A dock grown over the page
+   passes under them. */
+.panel-switches {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  z-index: calc(var(--layer-dock) + 1);
+  display: flex;
+  align-items: center;
+  height: var(--shell-row);
+  padding-inline-end: var(--controls-room, 0px);
+  & > div {
+    gap: var(--row-gap);
+  }
+  & .pk-toggle {
+    width: var(--row-control);
+    min-width: 0;
+    padding: 0;
+  }
+}
+@media (width < 48rem) {
+  .panel-switches {
+    inset-inline-end: calc(var(--spacing) * 2);
+  }
+}
+/* A conversation's row keeps their room, and a right dock's, which is then between the two. */
+.ui-shell [data-session-toolbar] {
+  padding-inline-end: calc(var(--spacing) * 2);
+}
+.ui-shell [data-session-toolbar]::after {
+  content: "";
+  flex: none;
+  width: calc(var(--controls-room, 0px) + var(--switches));
+  margin-inline-start: calc(var(--spacing) * -1);
+  transition: width var(--duration-spring-spatial-fast) var(--ease-spring-spatial-fast);
+}
+.ui-shell
+  [data-dock-row]:has(> .pk-dock[data-side="right"][data-state="open"])
+  [data-session-toolbar]::after {
+  width: 0;
+  transition-duration: var(--duration-spring-spatial-default);
+  transition-timing-function: var(--ease-spring-spatial-default);
+}
+.ui-shell .pk-dock[data-side="right"] .pk-dock-header {
+  padding-inline-end: calc(var(--controls-room, 0px) + var(--switches) + var(--spacing) * 0.75);
 }
 @media (width >= 48rem) {
   .shell-nav {
@@ -828,30 +873,9 @@
 /* A channel's row too: its container then has the width that is left. On a phone's width the window's
    buttons are on the row above. */
 @media (width >= 48rem) {
-  :root[data-window-controls] .ui-shell [data-top-row="padded"] {
+  :root[data-window-controls] .ui-shell :is([data-top-row="padded"], [data-top-row="blank"]) {
     padding-inline-end: calc(var(--controls-room) + var(--spacing) * 4);
   }
-}
-/* A chat's row gives the room up as a right dock opens beside it, and takes it back. */
-:root[data-window-controls] .ui-shell [data-top-row]:not([data-top-row="padded"])::after {
-  content: "";
-  flex: none;
-  width: var(--controls-room);
-  margin-inline-start: calc(var(--spacing) * -2);
-  transition: width var(--duration-spring-spatial-fast) var(--ease-spring-spatial-fast);
-}
-:root[data-window-controls] .ui-shell .pk-dock[data-side="right"] .pk-dock-header {
-  padding-inline-end: calc(
-    var(--controls-room) + min(var(--controls-room), var(--spacing) * 2.5) + var(--spacing) * 1.5
-  );
-}
-:root[data-window-controls]
-  .ui-shell
-  [data-dock-row]:has(> .pk-dock[data-side="right"][data-state="open"])
-  [data-top-row]::after {
-  width: 0;
-  transition-duration: var(--duration-spring-spatial-default);
-  transition-timing-function: var(--ease-spring-spatial-default);
 }
 
 /* A phone-width window: the drawer's button, the page's title and its actions are the row, after

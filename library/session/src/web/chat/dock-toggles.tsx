@@ -103,25 +103,18 @@ function PanelToggle({
 export interface DockTogglesProps {
   /** Subagents that wait for the person; null while none does. */
   agents: SubagentQuestions | null;
-  /** Without the bottom dock's own button. */
-  rightOnly?: boolean;
 }
 
-/** New chat has no bar for the buttons: the right dock's stands there while it is kept back. */
-export function KeptBackToggle() {
-  useSyncExternalStore(subscribeDock, dockVersion);
-  if (!useOwnDocks(isDockKeptBack())) return null;
+/** The switches in the window's top row, at its end on every page with panels (window-chrome.css). */
+export function PanelSwitches(props: DockTogglesProps) {
   return (
-    <div
-      data-no-drag=""
-      className="absolute end-0 top-0 z-raised flex h-(--pane-header-height) items-center pe-[calc(var(--controls-room,0px)+--spacing(4))]"
-    >
-      <DockToggles agents={null} rightOnly />
+    <div data-no-drag="" className="panel-switches">
+      <DockToggles {...props} />
     </div>
   );
 }
 
-export function DockToggles({ agents, rightOnly = false }: DockTogglesProps) {
+export function DockToggles({ agents }: DockTogglesProps) {
   useSyncExternalStore(subscribeDock, dockVersion);
   // The mark follows the agents tab's dock (a panel opened beside the conversation sits there under
   // its page's key); with the panel closed it sits on the right toggle, the edge the panel opens on.
@@ -164,17 +157,15 @@ export function DockToggles({ agents, rightOnly = false }: DockTogglesProps) {
   // holding unsaved work has nothing to lose and nothing to ask.
   return (
     <div data-testid="panels-toolbar" className="flex shrink-0 items-center gap-1">
-      {!rightOnly && (
-        <PanelToggle
-          testId="dock-toggle-bottom"
-          label={S.dock.bottomDock}
-          tooltip={bottomTitle}
-          icon={PanelBottomIcon}
-          active={bottomOpen}
-          pending={pending && agentsDock === "bottom"}
-          onToggle={press(bottomOpen, agentsDock === "bottom", () => toggleDock("bottom"))}
-        />
-      )}
+      <PanelToggle
+        testId="dock-toggle-bottom"
+        label={S.dock.bottomDock}
+        tooltip={bottomTitle}
+        icon={PanelBottomIcon}
+        active={bottomOpen}
+        pending={pending && agentsDock === "bottom"}
+        onToggle={press(bottomOpen, agentsDock === "bottom", () => toggleDock("bottom"))}
+      />
       <PanelToggle
         testId="dock-toggle-right"
         label={S.dock.rightDock}

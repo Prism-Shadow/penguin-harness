@@ -554,7 +554,7 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       if (Math.abs(over) >= STILL)
         go(el, (fold) => ({ clipPath: `inset(-100vh ${aside(over, fold)}px -100vh -100vw)` }));
     // A frame one sees starts at the card's edge all the way, not over the sidebar nor short of it:
-    // its box starts where the page does beside the rail.
+    // its box starts where the page does with the sidebar hidden.
     for (const { el, back } of found.drawn)
       go(el, (fold) => ({
         clipPath: `inset(-100vh -100vw -100vh ${Math.abs(back) * fold}px)`,

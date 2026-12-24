@@ -46,15 +46,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import {
-  Maximize2Icon,
-  Minimize2Icon,
-  PanelBottomIcon,
-  PanelRightIcon,
-  PlusIcon,
-  Volume2Icon,
-  VolumeXIcon,
-} from "lucide-react";
+import { Maximize2Icon, Minimize2Icon, PlusIcon, Volume2Icon, VolumeXIcon } from "lucide-react";
 import {
   ContextMenuTrigger,
   DockActions,
@@ -958,16 +950,6 @@ export function DockPanel({
           {strip}
           <DockActions ref={actionsRef}>
             {addMenu}
-            {!merged && !fullscreen && tabs.length > 0 && (
-              <ListIconButton
-                label={position === "right" ? S.dock.moveToBottom : S.dock.moveToRight}
-                size={headerButtonSize}
-                data-testid="dock-move"
-                onClick={() => moveDock(position, other)}
-              >
-                {position === "right" ? <PanelBottomIcon /> : <PanelRightIcon />}
-              </ListIconButton>
-            )}
             {/* Not on an empty dock's start page: with no tab there is nothing to show full
                 screen. While fullscreen it stays where it was, as the one way back — on the start
                 page its last tab left too. */}
@@ -983,19 +965,21 @@ export function DockPanel({
               </ListIconButton>
             )}
             {/* Hides the surface (the kit's DockClose, through the frame's onHide): every body
-                stays mounted at zero size. */}
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <DockClose
-                    size={headerButtonSize}
-                    aria-label={S.dock.hideDock}
-                    data-testid="dock-close"
-                  />
-                }
-              />
-              <TooltipContent>{S.dock.hideDock}</TooltipContent>
-            </Tooltip>
+                stays mounted at zero size. A right dock has its switch right beside this. */}
+            {horizontal && (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <DockClose
+                      size={headerButtonSize}
+                      aria-label={S.dock.hideDock}
+                      data-testid="dock-close"
+                    />
+                  }
+                />
+                <TooltipContent>{S.dock.hideDock}</TooltipContent>
+              </Tooltip>
+            )}
           </DockActions>
         </DockHeader>
       }

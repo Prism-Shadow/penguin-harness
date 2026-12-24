@@ -1,15 +1,15 @@
 /**
- * What the sidebar's fold moves beside the card, in the shell's own frame: the sidebar's column and
- * what only one of its states shows, and the title and the rule of the page's top row. The
- * stylesheet (window-chrome.css) says where each rests, open and folded; this is the way between.
+ * What the sidebar's fold moves beside the card, in the shell's own frame: how much of the sidebar's
+ * column is seen, and the title in the top bar. The stylesheet (window-chrome.css) says where each
+ * rests, shown and hidden; this is the way between.
  */
 import { run, type Edge, type Path } from "./fold-edge";
 
 /** The lengths the ways are made of, in px, from the card's own style. */
 interface Lengths {
-  /** The sidebar's width, open and folded. */
+  /** Where the card starts, with the sidebar shown and hidden. */
   open: number;
-  rail: number;
+  hidden: number;
   /** Where the row's own buttons end: a title goes no further. */
   stop: number;
 }
@@ -19,17 +19,17 @@ function lengthsOf(card: HTMLElement): Lengths {
   const px = (name: string) => Number.parseFloat(style.getPropertyValue(name)) || 0;
   return {
     open: px("--fold-open"),
-    rail: px("--fold-rail"),
+    hidden: px("--fold-hidden"),
     stop: px("--fold-stop"),
   };
 }
 
 /** Every kind of part, and its way in these lengths. */
-function ways({ open, rail, stop }: Lengths): [selector: string, path: Path][] {
-  const edge = (fold: number) => rail + (open - rail) * fold;
+function ways({ open, hidden, stop }: Lengths): [selector: string, path: Path][] {
+  const edge = (fold: number) => hidden + (open - hidden) * fold;
   /** The row starts at the open sidebar's edge or at its buttons' end; a title in it goes back. */
   const title = (fold: number) => `${Math.max(edge(fold), stop) - Math.max(open, stop)}px`;
-  const titleBends = [(stop - rail) / (open - rail)];
+  const titleBends = [(stop - hidden) / (open - hidden)];
   return [
     // The column is cut where the card's edge is, a pixel short of its ring.
     [

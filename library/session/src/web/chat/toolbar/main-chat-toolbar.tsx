@@ -1,7 +1,7 @@
 /**
  * The chat page's top bar over an open conversation, on the kit's ChatHeader: the Session title
  * (the page's h1) and its run state on the start side; the live statistics that open the
- * details card, the outline's menu fallback and the dock toggles on the end. An archived row shows
+ * details card and the outline's menu fallback on the end, before the panels' switches. An archived row shows
  * its title alone.
  *
  * The bar is a size container (`@container/session-toolbar`): the run state's word and the stat
@@ -15,7 +15,6 @@ import { ConversationTitle, PlainTitle } from "../../lib/conversation-title";
 import { renderMainSessionDetails } from "./main-session-details";
 import { OutlineMenuButton } from "../conversation-outline";
 import { useArrival } from "../arrival";
-import { DockToggles } from "../dock-toggles";
 import { RunStatus } from "../run-status";
 import type { MainChatView } from "../body/main-chat-view";
 
@@ -147,9 +146,6 @@ export function renderMainChatToolbar(scope: MainChatView) {
                 running={stream.taskState !== "idle"}
               />
             )}
-            {/* Panel switcher: the two dock toggles, bound to the dock store; this page only
-                feeds the mark of a subagent that waits. */}
-            <DockToggles agents={subagentQuestions} />
           </ChatHeaderActions>
         </PhoneBarHeader>
       )}

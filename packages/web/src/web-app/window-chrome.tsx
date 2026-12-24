@@ -218,6 +218,7 @@ function SidebarToggle({ note }: { note: NavNote | null }) {
           // A toggle, not an open menu: no fill at rest while the sidebar is open.
           <SidebarTrigger
             aria-label={label}
+            data-sidebar-toggle=""
             className="relative not-hover:aria-expanded:bg-transparent"
           />
         }
@@ -225,8 +226,8 @@ function SidebarToggle({ note }: { note: NavNote | null }) {
         {/* The set has the plain panel on the right only: mirrored, it is the sidebar's. */}
         <ControlIcon icon={PanelRightIcon} style={{ scale: "-1 1" }} />
         {waits !== null && (
-          // On the icon's corner, inside the button.
-          <span className="absolute inset-1">
+          // On the button's corner: over the icon it would hide what the button is.
+          <span className="absolute -inset-0.5">
             <CornerDot />
           </span>
         )}
@@ -273,7 +274,7 @@ export function WindowNav({ note }: { note: NavNote | null }) {
       className="shell-nav"
       {...(bridge === null ? {} : { "data-window-drag": "" })}
     >
-      <div className="shell-nav-line flex items-center gap-1">
+      <div className="shell-nav-line">
         <SidebarToggle note={note} />
         {bridge !== null && (
           <>
