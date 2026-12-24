@@ -39,14 +39,10 @@ import {
   type SidebarColumnProps,
 } from "@prismshadow/penguin-web/internal";
 import { PageIconMark } from "./settings-kit";
+import { pageTitle } from "./page-title";
 import { useSettingsModel } from "./settings-model";
 import { settingsReturnPath } from "./settings-runtime";
 import { useSettingsSearchField } from "./settings-search-field";
-
-/** A category's name, in the interface's language. */
-export function categoryTitle(category: SettingsCategoryKey): string {
-  return S.settingsPage.categories[category].title;
-}
 
 /** The category on screen, or null (`/settings` alone, or not Settings). */
 export function useCurrentCategory(): string | null {
@@ -88,15 +84,17 @@ export function SettingsNavList({
   /** The list is a page of its own on a phone: rows a finger can hit. */
   touch?: boolean;
 }) {
-  const { groups } = useSettingsModel();
+  const { groups, viewer } = useSettingsModel();
+  const headings: Partial<Record<string, string>> = S.settingsPage.groups;
+  const titleOf = (category: SettingsCategoryKey) => pageTitle(S, category, viewer.isAdmin);
   // One list, so the current row's fill is one pill that slides between rows, groups included.
   // Rows are the app column's own, so the density is the reference's: about 30px from row to row.
   return (
     <nav aria-label={S.settingsPage.nav}>
       <SidebarMenu indicator>
         {groups.flatMap((group, i) => [
-          group.key === "about" ? (
-            <li key="gap-about" role="none" aria-hidden className="h-3" />
+          headings[group.key] === undefined ? (
+            <li key={`gap-${group.key}`} role="none" aria-hidden className="h-3" />
           ) : (
             <li key={`group-${group.key}`} className={i > 0 ? "pt-3" : undefined}>
               {/* The heading's ink keeps 4.5:1 on every pack's sidebar, Frost's material included:
@@ -106,7 +104,7 @@ export function SettingsNavList({
                 render={<h2 />}
                 className="h-7 text-sidebar-foreground/85"
               >
-                {S.settingsPage.groups[group.key]}
+                {headings[group.key]}
               </SidebarGroupLabel>
             </li>
           ),
@@ -116,16 +114,16 @@ export function SettingsNavList({
                 variant="filled"
                 size="compact"
                 className={cn(SIDEBAR_ROW, touch && "h-11 text-base")}
-                tooltip={categoryTitle(category)}
+                tooltip={titleOf(category)}
                 isActive={current === category}
                 aria-current={current === category ? "page" : undefined}
-                {...(group.key === "about"
+                {...(headings[group.key] === undefined
                   ? {}
                   : { "aria-describedby": `settings-group-${group.key}` })}
                 render={<Link to={settingsPath({ category })} onClick={onNavigate} />}
               >
                 <RowFill icon={<PageIconMark name={category} line />}>
-                  <span>{categoryTitle(category)}</span>
+                  <span>{titleOf(category)}</span>
                 </RowFill>
               </SidebarMenuButton>
             </SidebarMenuItem>

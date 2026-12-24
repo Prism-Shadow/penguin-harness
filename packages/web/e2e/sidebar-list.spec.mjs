@@ -31,6 +31,8 @@
  *   screen; at the top, the folder that stood just under the view glides into it.
  * - A conversation that leaves from under the folder's pinned name moves nothing on screen, nor do
  *   two; what has to move, at the top or at the end of the list, glides there and nowhere else.
+ * - The row that shows the rest of a folder glides with it, fades where it stood once nothing is
+ *   left to show, and hands the keyboard's focus on to a row that stays.
  * - A conversation opened from elsewhere shows its row, as its folder opens or in one step without
  *   motion, whatever stands below that folder.
  */
@@ -1188,7 +1190,8 @@ async function filmed(page, act) {
   await page.evaluate(() => {
     const list = document.querySelector('[data-sidebar="content"]');
     const film = (window.__film = { on: true, frames: 0, parts: new Map() });
-    const parts = '[data-session-group-head], [data-testid="session-row"], [data-list-more]';
+    // The row under a list and not the list around it, which takes its place at once.
+    const parts = '[data-session-group-head], [data-testid="session-row"], [data-list-more] > li';
     // The page's last resize observer hears of each frame once the list has made up for its changes.
     const box = document.body.appendChild(document.createElement("div"));
     box.style.cssText = "position:fixed;visibility:hidden;height:1px";
@@ -1356,6 +1359,24 @@ test("what leaves from under a pinned name moves nothing on screen, and the rest
   // The pinned name comes off its line, two pixels above its own place.
   expect(Math.max(...up)).toBeLessThan(3);
 
+  // Near its end, a folder far above the view gets shorter. The browser moves the view to the new end
+  // as soon as something reads the list's size, and says so before the sizes are heard of.
+  const far = await add(top);
+  await rows(count + 1);
+  await list.evaluate((el) => {
+    window.__read = new MutationObserver(() => el.scrollHeight);
+    window.__read.observe(el, { subtree: true, childList: true, attributes: true });
+  });
+  await scrollTo(100_000);
+  await list.evaluate((el) => (el.scrollTop -= 8));
+  await page.waitForTimeout(300);
+  const above = await filmed(page, async () => {
+    await archive(far);
+    await rows(count);
+  });
+  expect(furthest(ways("far above, near the end", above, [far]))).toBeLessThan(1);
+  await page.evaluate(() => window.__read.disconnect());
+
   // At its end the list gets shorter under the view: what stands above comes down.
   await scrollTo(100_000);
   const last = await rowsOf(page).nth(-2).getAttribute("data-session-id");
@@ -1366,4 +1387,93 @@ test("what leaves from under a pinned name moves nothing on screen, and the rest
   const down = ways("at the end", end, [last]);
   expect(Math.max(...down)).toBeGreaterThan(20);
   expect(Math.min(...down)).toBeGreaterThan(-1);
+});
+
+/** The top folder of a list brought to eleven conversations: ten and the row that shows the rest. */
+async function overTheLimit(page, user) {
+  const { add, archive, top, count } = await longList(page, user);
+  const added = [];
+  for (let k = 0; k < 7; k++) added.push(await add(top));
+  await expect(rowsOf(page)).toHaveCount(count + 6);
+  const folder = sidebarOf(page).locator("[data-session-group]").first();
+  const more = folder.getByRole("button", { name: /^展开其余/ });
+  const less = folder.getByRole("button", { name: "收起" });
+  await expect(more).toHaveText("展开其余 1 个对话");
+  await page.waitForTimeout(700);
+  return { add, archive, top, folder, more, less, added };
+}
+
+test("the row that shows the rest goes with its folder, and leaves where it stood", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const { archive, top, add, more, less, added } = await overTheLimit(page, `${U}i`);
+  const label = /^(展开其余|收起)/;
+  const way = ({ parts }) => parts.filter(({ id }) => label.test(id)).map(({ seen }) => seen);
+
+  // Back at ten there is nothing more to show.
+  const gone = await filmed(page, async () => {
+    await archive(added.pop());
+    await expect(more).toHaveCount(0);
+  });
+  const [left] = way(gone);
+  const tops = left.map(([y]) => y);
+  expect(Math.max(...tops.map((y) => Math.abs(y - tops[0]))), "as it leaves").toBeLessThan(2);
+
+  added.push(await add(top));
+  await more.click();
+  await expect(less).toBeVisible();
+  // Under the pointer the list stands still.
+  await page.mouse.move(900, 300);
+  await page.waitForTimeout(700);
+  const open = await filmed(page, async () => {
+    added.push(await add(top));
+    await expect(rowsOf(page)).toHaveCount(14 * 4 + 8);
+  });
+  const down = way(open)
+    .at(-1)
+    .map(([y]) => y);
+  const steps = down.slice(1).map((y, i) => y - down[i]);
+  expect(down.at(-1) - down[0], "one row down").toBeGreaterThan(25);
+  expect(Math.min(...steps), "in one direction").toBeGreaterThan(-0.5);
+  expect(steps.filter((by) => by > 0.5).length, "over several frames").toBeGreaterThan(3);
+});
+
+test("the keyboard stays in the list when the row it is on leaves", async ({ page }) => {
+  test.setTimeout(120_000);
+  const { archive, add, top, folder, more, less, added } = await overTheLimit(page, `${U}j`);
+  const rows = folder.getByTestId("session-row");
+  // Past the last conversation and its own button.
+  const goTo = async (button) => {
+    await rows.last().focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Tab");
+    await expect(button).toBeFocused();
+  };
+  // Under the keyboard the list stands still. It catches up once the pointer moves elsewhere.
+  let x = 900;
+  const elsewhere = () => page.mouse.move(++x, 300);
+
+  // A count that changes is no other row.
+  await goTo(more);
+  added.push(await add(top));
+  await elsewhere();
+  await expect(more).toHaveText("展开其余 2 个对话");
+  await expect(more).toBeFocused();
+
+  // The rest comes where the row was, and "show less" gives its place back to it.
+  await page.keyboard.press("Enter");
+  await expect(less).toBeVisible();
+  await expect(rows).toHaveCount(12);
+  await expect(rows.nth(10)).toBeFocused();
+  await goTo(less);
+  await page.keyboard.press("Enter");
+  await expect(rows).toHaveCount(10);
+  await expect(more).toBeFocused();
+
+  await archive(added.pop());
+  await archive(added.pop());
+  await elsewhere();
+  await expect(more).toHaveCount(0);
+  await expect(rows.last()).toBeFocused();
 });
