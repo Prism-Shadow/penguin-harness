@@ -15,7 +15,7 @@
  * The plugin pages are known once this server's plugin library (and, for an admin, its plugin
  * settings) have answered; until then a page that may be one waits rather than falling back.
  */
-import { useCallback, useMemo, type ReactNode } from "react";
+import { useCallback, useMemo, type ComponentProps, type ReactNode } from "react";
 import { Navigate, useNavigate } from "react-router";
 import type { SettingsSectionCode } from "@prismshadow/penguin-web-plugin";
 import { webLocale } from "@prismshadow/penguin-web-plugin";
@@ -47,7 +47,7 @@ type Page = PluginPage<SettingsSectionCode>;
  * This viewer's plugin pages, null until the library (and an admin's plugin settings) answered; why
  * those settings could not be read (`failed`), and a way to ask for them again.
  */
-function usePluginPages(
+export function usePluginPages(
   model: SettingsModel,
   market?: MarketHoldings,
 ): {
@@ -326,7 +326,6 @@ export function SandboxPages({
   model: SettingsModel;
   hero: ReactNode;
 }) {
-  const navigate = useNavigate();
   const { pages, retry } = usePluginPages(model);
   if (sub.length > 0) {
     const pkg = sub.join("/");
@@ -335,37 +334,65 @@ export function SandboxPages({
     if (page === undefined) return <Navigate replace to={settingsPath({ category: "sandbox" })} />;
     return <PluginSubPage page={page} machine={machine} model={model} />;
   }
-  const backends = (pages ?? []).filter((p) => isSandboxBackend(p.package));
   return (
     <>
       {hero}
-      <PluginsSection
-        host="sandbox"
-        machine={machine}
-        {...(retry !== undefined ? { onRetry: retry } : {})}
-        onOpenSources={(targetMachine) =>
-          void navigate(settingsRequestPath("plugins", { machine: targetMachine }))
-        }
-        // A handoff to the AI chat leaves Settings for the page it was opened from.
-        onCloseDialog={() => {
-          void navigate(settingsReturnPath());
-          return true;
-        }}
-      />
-      {backends.length > 0 && (
-        <SettingsCard title={S.settingsPage.sandboxBackends}>
-          {backends.map((page) => (
-            <SettingsLinkRow
-              key={page.key}
-              label={page.title}
-              description={pluginLine(page)}
-              media={<PluginPageIcon page={page} size="fill" />}
-              value={pluginVersionLabel(page)}
-              to={settingsPath({ category: "sandbox", sub: [page.package] })}
-            />
-          ))}
-        </SettingsCard>
-      )}
+      <SandboxGroup machine={machine} retry={retry} />
+      <SandboxBackends pages={sandboxBackends(pages)} />
     </>
+  );
+}
+
+/** The sandbox's own settings, on the machine they are asked for. */
+export function SandboxGroup({
+  machine,
+  retry,
+  layout,
+  waiting,
+}: {
+  machine: string | null;
+  /** Reads the plugin pages again, with the settings that could not be read. */
+  retry?: (() => Promise<void>) | undefined;
+} & Pick<NonNullable<ComponentProps<typeof PluginsSection>>, "layout" | "waiting">) {
+  const navigate = useNavigate();
+  return (
+    <PluginsSection
+      host="sandbox"
+      machine={machine}
+      {...(retry !== undefined ? { onRetry: retry } : {})}
+      {...(layout !== undefined ? { layout } : {})}
+      waiting={waiting}
+      onOpenSources={(targetMachine) =>
+        void navigate(settingsRequestPath("plugins", { machine: targetMachine }))
+      }
+      // A handoff to the AI chat leaves Settings for the page it was opened from.
+      onCloseDialog={() => {
+        void navigate(settingsReturnPath());
+        return true;
+      }}
+    />
+  );
+}
+
+/** The pages of the sandbox backends, once they are known. */
+export const sandboxBackends = (pages: readonly Page[] | null): Page[] =>
+  (pages ?? []).filter((p) => isSandboxBackend(p.package));
+
+/** A row for each backend, opening its page under the sandbox's. */
+export function SandboxBackends({ pages }: { pages: readonly Page[] }) {
+  if (pages.length === 0) return null;
+  return (
+    <SettingsCard title={S.settingsPage.sandboxBackends}>
+      {pages.map((page) => (
+        <SettingsLinkRow
+          key={page.key}
+          label={page.title}
+          description={pluginLine(page)}
+          media={<PluginPageIcon page={page} size="fill" />}
+          value={pluginVersionLabel(page)}
+          to={settingsPath({ category: "sandbox", sub: [page.package] })}
+        />
+      ))}
+    </SettingsCard>
   );
 }

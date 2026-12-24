@@ -55,6 +55,7 @@ export function indexUrlsOf(doc: Record<string, unknown>): string[] {
             ],
             pattern: "^https?://\\S+$",
             patternErrorMessage: "must be an http(s) URL",
+            patternErrorCode: "invalid_http_url",
           },
         },
       },

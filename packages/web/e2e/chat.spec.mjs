@@ -289,6 +289,7 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   await expect(page.frameLocator("iframe").locator("#shim-ok")).toHaveText("1");
 
   // --- sidebar collapse / expand ---
+  // While it folds the window's row and the rail each have the button; then one is left.
   await page.getByRole("button", { name: "收起侧栏" }).click();
   await expect(page.getByRole("button", { name: "展开侧栏" })).toHaveCount(1);
   await page.getByRole("button", { name: "展开侧栏" }).click();
