@@ -84,7 +84,10 @@ const COLOR_ICON_READERS: Listed = {
   "packages/web/src/lib/workbench-shortcut.ts": "reads a workbench as a shortcut for TileIcon",
 };
 
-/** Who draws the kit's `AppIcon` directly. */
+/**
+ * Who draws the kit's `AppIcon` directly. No row among the line icons of a settings list: one list has
+ * one kind of icon, also where a row opens an app (the Cost Center; owner 2026-12-24).
+ */
 const APP_ICON_USERS: Listed = {
   "packages/web/src/components/ui/plugin-icon.tsx": "a plugin",
   "library/session/src/web/dock/tool-icon.tsx": "a dock tool",
