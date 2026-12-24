@@ -137,6 +137,7 @@ import type { StoredKeybindings } from "@prismshadow/penguin-library-setting/typ
 import type {
   BackgroundSettingsDto,
   OwnFontsDto,
+  OwnThemeDto,
 } from "@prismshadow/penguin-library-auth/account-settings";
 import type { PinnedBalance } from "@prismshadow/penguin-library-auth/me-routes";
 import type { DraftShortcut } from "@prismshadow/penguin-library-workspace/drafts";
@@ -570,6 +571,10 @@ export interface UiPrefs {
   fontMono?: string | null;
   /** The user's own fonts, which show where the choice of that kind is "own". */
   ownFonts?: OwnFontsDto | null;
+  /** The user's own themes, each a base theme and the values that differ from it. */
+  ownThemes?: OwnThemeDto[] | null;
+  /** The id of the own theme that shows; none when absent. */
+  ownTheme?: string | null;
   /** Interface language: zh / en / system. */
   lang?: string | null;
   /** Display currency for prices. */
@@ -1072,6 +1077,7 @@ export type {
   BackgroundSettingsDto,
   OwnFontDto,
   OwnFontsDto,
+  OwnThemeDto,
 } from "@prismshadow/penguin-library-auth/account-settings";
 
 export type {

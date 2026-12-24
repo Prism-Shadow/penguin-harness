@@ -41,6 +41,11 @@ export const THEME_STORAGE_KEYS = {
   fontCjk: "penguin.fontCjk",
   fontMono: "penguin.fontMono",
   ownFonts: "penguin.ownFonts",
+  /** The account's own themes, a JSON array, and the id of the one that shows. */
+  ownThemes: "penguin.ownThemes",
+  ownTheme: "penguin.ownTheme",
+  /** What that one sets, worked out by the app ({@link ThemePaint}); this browser's alone. */
+  ownThemePaint: "penguin.ownThemePaint",
   fontScale: "penguin.fontScale",
   themePacks: "penguin.themePacks",
 } as const;
@@ -194,6 +199,26 @@ export function ownFontFace(kind: OwnFontKind, font: OwnFont): string {
       ? ""
       : face("600 1000", font.file !== undefined ? file(font.bold) : `local("${font.bold}")`))
   );
+}
+
+/** What a theme of the reader's own sets on the root, by mode, and the fonts it brings. */
+export interface ThemePaint {
+  light: Readonly<Record<string, string>>;
+  dark: Readonly<Record<string, string>>;
+  fonts: OwnFonts;
+}
+const PAINT_NAME = /^--ui-[a-z0-9-]{1,40}$/;
+/** A colour or a length and nothing else: no function, no address. */
+const PAINT_VALUE = /^(?:#[0-9a-f]{6}|\d{1,3}(?:\.\d{1,4})?rem)$/;
+
+/** Sets one mode's values on the root, and takes away those of the mode or the theme before. */
+export function applyThemePaint(root: HTMLElement, values: Readonly<Record<string, string>>): void {
+  for (const name of Array.from(root.style)) {
+    if (name.startsWith("--ui-") && !(name in values)) root.style.removeProperty(name);
+  }
+  for (const [name, value] of Object.entries(values)) {
+    if (PAINT_NAME.test(name) && PAINT_VALUE.test(value)) root.style.setProperty(name, value);
+  }
 }
 
 /** Marks the `<style>` that holds them. */
@@ -653,10 +678,10 @@ function ownFonts(): string {
     `function T(p,v){return typeof v==="string"&&p.test(v)}` +
     `function U(v){return 'url("/api/me/fonts/'+v+'")'}` +
     `function A(q,f,w,v){return '@font-face{font-family:"'+q[3]+'";font-weight:'+w+';font-display:swap;size-adjust:'+f.scale+'%;unicode-range:'+q[4]+';src:'+v+'}'}` +
-    `if(O&&typeof O==="object")L.forEach(function(q){var f=O[q[0]];if(!f||typeof f!=="object")return;` +
+    `if(!O||typeof O!=="object")O={};L.forEach(function(q){var c=s.getItem(q[1]),t=(!c||c==="theme")&&V[q[0]],f=t||O[q[0]];if(!f||typeof f!=="object")return;` +
     `var x=f.file!==undefined,B=f.bold!==undefined;` +
     `if(!T(N,f.name)||typeof f.scale!=="number"||!(f.scale>=88&&f.scale<=114)||x&&!T(I,f.file)||B&&!T(x?I:N,f.bold))return;` +
-    `if(s.getItem(q[1])==="own")d.dataset[q[2]]="own";` +
+    `if(t||c==="own")d.dataset[q[2]]="own";` +
     `h+=A(q,f,f.variable===true?"1 1000":"400",x?U(f.file):'local("'+f.name+'"),local("'+f.name+' Regular")');` +
     `if(B)h+=A(q,f,"600 1000",x?U(f.bold):'local("'+f.bold+'")')});` +
     `if(h){var E=document.createElement("style");E.setAttribute(${j(OWN_FONTS_ATTR)},"");E.textContent=h;document.head.appendChild(E)}`
@@ -670,6 +695,10 @@ function prePaint(theme: string): string {
     `var d=document.documentElement,s=localStorage,m=s.getItem(${j(K.mode)});` +
     'if(m==="dark"||(m!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches))d.classList.add("dark");' +
     theme +
+    // The values of a theme of one's own in the mode just settled (applyThemePaint); an accent
+    // chosen for every theme goes before its accent.
+    `var V={};if(s.getItem(${j(K.ownTheme)}))try{var Y=JSON.parse(s.getItem(${j(K.ownThemePaint)})),X=Y[d.classList.contains("dark")?"dark":"light"];V=Y.fonts||V;` +
+    `for(var n in X)if(${PAINT_NAME.toString()}.test(n)&&${PAINT_VALUE.toString()}.test(X[n])&&!(d.dataset.accent&&n.indexOf("--ui-accent")===0))d.style.setProperty(n,X[n])}catch(e){}` +
     `var l=s.getItem(${j(K.fontLatin)});if(${j(chosenFaces(FONT_LATIN_OPTIONS))}.indexOf(l)>=0)d.dataset.fontLatin=l;` +
     `var c=s.getItem(${j(K.fontCjk)});if(${j(chosenFaces(FONT_CJK_OPTIONS))}.indexOf(c)>=0)d.dataset.fontCjk=c;` +
     ownFonts() +

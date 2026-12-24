@@ -12,6 +12,7 @@
 import { memo, type CSSProperties } from "react";
 import { cn } from "@prismshadow/penguin-kit";
 import { INITIAL_THEME_ID } from "@prismshadow/penguin-ui";
+import type { ThemePaint } from "@prismshadow/penguin-ui/boot";
 import {
   accentSwatches,
   effectiveAccent,
@@ -26,6 +27,8 @@ interface Look {
   dark: boolean;
   /** Shown where the theme lists it, and as the theme's own where it does not. */
   accent: AccentChoice;
+  /** What a theme of the reader's own changes of `theme`, by mode. */
+  own?: Pick<ThemePaint, "light" | "dark"> | undefined;
 }
 
 /** An imported pack's three colours, over Frost's values. */
@@ -50,12 +53,15 @@ function packValues({ theme, dark, accent }: Look): CSSProperties {
 function scope(look: Look) {
   const { theme, dark, accent } = look;
   const preset = effectiveAccent(theme, accent);
+  const own = look.own?.[dark ? "dark" : "light"];
   return {
     "data-theme-scope": "",
     "data-theme": theme.builtin ? theme.id : INITIAL_THEME_ID,
     ...(theme.builtin && preset !== "neutral" ? { "data-accent": preset } : {}),
     className: dark ? "dark" : "",
-    ...(theme.builtin ? {} : { style: packValues(look) }),
+    ...(theme.builtin && own === undefined
+      ? {}
+      : { style: { ...(theme.builtin ? {} : packValues(look)), ...own } as CSSProperties }),
   };
 }
 

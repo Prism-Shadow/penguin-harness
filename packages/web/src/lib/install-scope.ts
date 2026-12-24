@@ -191,6 +191,24 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "exact",
+    key: "penguin.ownThemes",
+    scope: "browser",
+    why: "The reader's own themes, a name and a few values each; pure appearance.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.ownTheme",
+    scope: "browser",
+    why: "Which of the reader's own themes shows; pure appearance.",
+  },
+  {
+    kind: "exact",
+    key: "penguin.ownThemePaint",
+    scope: "browser",
+    why: "The values the shown own theme sets, for the first frame; pure appearance.",
+  },
+  {
+    kind: "exact",
     key: "penguin.accent",
     scope: "browser",
     why: "Accent colour; pure appearance.",
