@@ -8145,7 +8145,7 @@ export const zh = {
         overdue: "没有逾期的工单",
         mine: "没有等你处理的工单",
       } as Record<string, string>,
-      waitsOn: (name: string): string => `（等 ${name}）`,
+      waitsOn: (name: string): string => `等 ${name}`,
       waitsForYou: "等你处理",
       daysLate: (n: number): string => `逾期 ${n} 天`,
       create: "新建工单",
@@ -8197,7 +8197,6 @@ export const zh = {
       addProgress: "追加进度",
       progressPlaceholder: "一句话记下进展…",
       children: "子工单",
-      childrenEmpty: "没有子工单",
       cost: "本单成本",
       rolledUpCost: "总成本",
       /** The card's muted parent line; the drawer names the parent in a labelled field instead. */

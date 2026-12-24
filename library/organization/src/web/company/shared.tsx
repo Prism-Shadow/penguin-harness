@@ -39,10 +39,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import type {
-  OrgStatus,
-  OrgTicketStatus,
-} from "@prismshadow/penguin-library-organization/types";
+import type { OrgStatus, OrgTicketStatus } from "@prismshadow/penguin-library-organization/types";
 import { S, formatPercent } from "@prismshadow/penguin-web/internal";
 import type { Currency } from "@prismshadow/penguin-web/internal";
 

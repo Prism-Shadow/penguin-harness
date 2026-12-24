@@ -56,6 +56,7 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
+  AlertTitle,
   Badge,
   Button,
   Collapsible,
@@ -131,8 +132,8 @@ import {
   ArrowLeftIcon,
   ChevronDownIcon,
   CircleAlertIcon,
+  OctagonPauseIcon,
   PencilIcon,
-  TriangleAlertIcon,
 } from "lucide-react";
 import { guardLeave, useGuardedClose, useUnsavedChanges } from "@prismshadow/penguin-ui";
 import {
@@ -171,7 +172,7 @@ import {
   ticketCreatedDate,
 } from "./ticket-board";
 import { moveTicket } from "./ticket-move";
-import { ticketHistoryRows, ticketSummaryCounts } from "./ticket-history";
+import { ticketHistoryRows } from "./ticket-history";
 import { dayKey } from "./calendar-geom";
 import { chatPath } from "./temp-session";
 
@@ -511,7 +512,6 @@ function TicketDialog({
   const blocked = detail !== null && isBlocked(detail);
   const todayKey = dayKey(Date.now());
   const created = detail === null ? null : ticketCreatedDate(detail.ticketId);
-  const counts = detail === null ? null : ticketSummaryCounts(detail);
   const history = detail === null ? [] : ticketHistoryRows(detail.history);
   /** A history line's principal: the employee's name, "you" for the reader, else the user id. */
   const historyPrincipal = (principal: string) =>
@@ -644,18 +644,44 @@ function TicketDialog({
           <SheetTitle>{detail?.title ?? S.company.tickets.detail}</SheetTitle>
           {detail !== null && (
             <>
-              <MetaLine className="text-xs text-muted-foreground">
-                <MetaLineItem>{S.company.tickets.columns[detail.status]}</MetaLineItem>
-                <MetaLineItem>{detail.priority}</MetaLineItem>
-                <MetaLineItem className="tabular-nums">
-                  {`${S.company.tickets.cost} ${formatOrgMoney(detail.cost, currency)}`}
-                </MetaLineItem>
-                {detail.rolledUpCost !== detail.cost && (
-                  <MetaLineItem className="tabular-nums">
-                    {`${S.company.tickets.rolledUpCost} ${formatOrgMoney(detail.rolledUpCost, currency)}`}
-                  </MetaLineItem>
-                )}
-              </MetaLine>
+              <div className="flex flex-wrap items-center gap-3">
+                {/* The column it stands in; another choice moves it there. */}
+                <Select
+                  items={moveItems}
+                  value={detail.status}
+                  disabled={busy}
+                  onValueChange={(v) => {
+                    const to = TICKET_COLUMNS.find((s) => s === v);
+                    if (to === undefined || to === detail.status) return;
+                    if (moveNeedsReason(to)) setRejecting(true);
+                    else move(to);
+                  }}
+                >
+                  <SelectTrigger size="sm" aria-label={S.company.tickets.columnLabel}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {moveItems.map((m) => (
+                      <SelectItem key={m.value} value={m.value}>
+                        {m.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <MetaLine className="text-xs text-muted-foreground">
+                  <MetaLineItem>{detail.priority}</MetaLineItem>
+                  {detail.cost > 0 && (
+                    <MetaLineItem className="tabular-nums">
+                      {`${S.company.tickets.cost} ${formatOrgMoney(detail.cost, currency)}`}
+                    </MetaLineItem>
+                  )}
+                  {detail.rolledUpCost !== detail.cost && (
+                    <MetaLineItem className="tabular-nums">
+                      {`${S.company.tickets.rolledUpCost} ${formatOrgMoney(detail.rolledUpCost, currency)}`}
+                    </MetaLineItem>
+                  )}
+                </MetaLine>
+              </div>
               <span className="inline-flex items-center gap-1 font-mono text-xs text-muted-foreground">
                 {detail.ticketId}
                 <CopyButton
@@ -700,20 +726,19 @@ function TicketDialog({
               )}
               {blocked && (
                 <Alert variant="warning">
-                  <TriangleAlertIcon />
-                  <AlertDescription>
-                    <DescriptionList size="sm">
-                      {row(
-                        S.company.tickets.blockedReason,
-                        <PathText text={detail.blocked ?? ""} scope={{ projectId }} />,
-                      )}
-                      {detail.blockedBy !== undefined &&
-                        row(
-                          S.company.tickets.blockedBy,
-                          <PrincipalChip principal={detail.blockedBy} names={names} />,
-                        )}
-                    </DescriptionList>
-                  </AlertDescription>
+                  <OctagonPauseIcon />
+                  <AlertTitle>
+                    <PathText text={detail.blocked ?? ""} scope={{ projectId }} />
+                  </AlertTitle>
+                  {detail.blockedBy !== undefined && (
+                    <AlertDescription>
+                      {detail.blockedBy === `user:${me}`
+                        ? S.company.tickets.waitsForYou
+                        : S.company.tickets.waitsOn(
+                            titles.get(detail.blockedBy) ?? principalLabel(detail.blockedBy, names),
+                          )}
+                    </AlertDescription>
+                  )}
                 </Alert>
               )}
 
@@ -810,45 +835,36 @@ function TicketDialog({
                       S.company.tickets.owner,
                       <PrincipalChip principal={detail.owner} names={names} />,
                     )}
-                    {row(
-                      S.company.tickets.parent,
-                      detail.parent !== undefined ? (
+                    {detail.parent !== undefined &&
+                      row(
+                        S.company.tickets.parent,
                         <TitleButton
                           hint={titledHint(titles.get(detail.parent), detail.parent)}
                           className="truncate"
                           onClick={() => openTicket(detail.parent!)}
                         >
                           {titles.get(detail.parent) ?? detail.parent}
-                        </TitleButton>
-                      ) : (
-                        <span className="text-muted-foreground">{S.company.tickets.noParent}</span>
-                      ),
-                    )}
-                    {row(
-                      S.company.tickets.notify,
-                      detail.notify.length === 0 ? (
-                        <span className="text-muted-foreground">{S.company.tickets.noneValue}</span>
-                      ) : (
+                        </TitleButton>,
+                      )}
+                    {detail.notify.length > 0 &&
+                      row(
+                        S.company.tickets.notify,
                         <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                           {detail.notify.map((p) => (
                             <PrincipalChip key={p} principal={p} names={names} />
                           ))}
-                        </span>
-                      ),
-                    )}
-                    {row(
-                      S.company.tickets.due,
-                      detail.due !== undefined ? (
+                        </span>,
+                      )}
+                    {detail.due !== undefined &&
+                      row(
+                        S.company.tickets.due,
                         <span className="inline-flex flex-wrap items-center gap-1.5">
                           <span className="font-mono tabular-nums">{detail.due}</span>
                           {overdue && (
                             <Badge variant="destructive">{S.company.tickets.overdue}</Badge>
                           )}
-                        </span>
-                      ) : (
-                        <span className="text-muted-foreground">{S.company.tickets.noDue}</span>
-                      ),
-                    )}
+                        </span>,
+                      )}
                     {created !== null &&
                       row(
                         S.common.created,
@@ -922,17 +938,11 @@ function TicketDialog({
               {/* What hangs off the ticket, folded on every visit: each fold's label says how
                   much is inside, so a reader decides from the closed row whether to open it. */}
               <>
-                <TicketFold
-                  title={S.company.tickets.children}
-                  summary={
-                    counts === null || counts.childrenEmpty
-                      ? S.company.tickets.noneValue
-                      : `${counts.children}, ${S.company.tickets.rolledUpCost} ${formatOrgMoney(detail.rolledUpCost, currency)}`
-                  }
-                >
-                  {children.length === 0 ? (
-                    <QuietLine>{S.company.tickets.childrenEmpty}</QuietLine>
-                  ) : (
+                {children.length > 0 && (
+                  <TicketFold
+                    title={S.company.tickets.children}
+                    summary={`${children.length}, ${S.company.tickets.rolledUpCost} ${formatOrgMoney(detail.rolledUpCost, currency)}`}
+                  >
                     <ItemGroup>
                       {children.map((c) => (
                         <Item key={c.ticketId} size="sm">
@@ -970,23 +980,17 @@ function TicketDialog({
                         </Item>
                       ))}
                     </ItemGroup>
-                  )}
-                </TicketFold>
+                  </TicketFold>
+                )}
 
                 {/* The sessions this ticket was worked in, each opened by clicking its title.
                     They are opened from here and nowhere else: starting one and attaching one
                     belong to the owner's desk and to the CLI, not to a reader of the board. */}
-                <TicketFold
-                  title={S.company.tickets.sessions}
-                  summary={
-                    counts === null || counts.sessionsEmpty
-                      ? S.company.tickets.noneValue
-                      : S.company.tickets.sessionsCount(counts.sessions)
-                  }
-                >
-                  {detail.sessionItems.length === 0 ? (
-                    <QuietLine>{S.company.tickets.noneValue}</QuietLine>
-                  ) : (
+                {detail.sessionItems.length > 0 && (
+                  <TicketFold
+                    title={S.company.tickets.sessions}
+                    summary={S.company.tickets.sessionsCount(detail.sessionItems.length)}
+                  >
                     <ItemGroup>
                       {detail.sessionItems.map((s) => (
                         <Item key={s.sessionId} size="sm">
@@ -1039,8 +1043,8 @@ function TicketDialog({
                         </Item>
                       ))}
                     </ItemGroup>
-                  )}
-                </TicketFold>
+                  </TicketFold>
+                )}
 
                 {/* Every write the ticket file recorded, newest first. */}
                 <TicketFold
@@ -1112,29 +1116,6 @@ function TicketDialog({
                 {S.company.tickets.block}
               </Button>
             )}
-            {/* The column it stands in; another choice moves it there. */}
-            <Select
-              items={moveItems}
-              value={detail.status}
-              disabled={busy}
-              onValueChange={(v) => {
-                const to = TICKET_COLUMNS.find((s) => s === v);
-                if (to === undefined || to === detail.status) return;
-                if (moveNeedsReason(to)) setRejecting(true);
-                else move(to);
-              }}
-            >
-              <SelectTrigger className="ms-auto" aria-label={S.company.tickets.columnLabel}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {moveItems.map((m) => (
-                  <SelectItem key={m.value} value={m.value}>
-                    {m.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
           </SheetFooter>
         )}
 

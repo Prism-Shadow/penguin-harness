@@ -47,6 +47,7 @@ export async function moveTicket({
   const back = moveNeedsReason(ticket.status)
     ? null
     : offerUndo(said, async () => {
+        draw?.(ticket.status);
         await written;
         // The board is read again either way, so a refused undo shows the ticket where it is.
         await put(ticket.status).catch((e: unknown) => {

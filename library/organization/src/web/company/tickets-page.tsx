@@ -31,7 +31,6 @@ import {
 } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 import { useSwapFade } from "@prismshadow/penguin-library-workspace/web/motion";
 
-import { createPortal } from "react-dom";
 import { useLocation, useSearchParams } from "react-router";
 import type {
   OrgChartResponse,
@@ -84,11 +83,10 @@ import {
   SegmentedItem,
   Skeleton,
   Spinner,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
   cn,
   toast,
+  useDrag,
+  type DragOver,
 } from "@prismshadow/penguin-kit";
 import { CircleAlertIcon, OctagonPauseIcon, PlusIcon } from "lucide-react";
 import { discardUnsaved, useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
@@ -117,6 +115,7 @@ import {
   isBlocked,
   isOpen,
   isTicketSlug,
+  isTicketStatus,
   moveNeedsReason,
   shortDay,
   showCounts,
@@ -136,7 +135,6 @@ import {
 import { agentPrincipal, splitPrincipalList } from "./principals";
 import { dayKey } from "./calendar-geom";
 import { moveTicket, withMoved } from "./ticket-move";
-import { TICKET_COLUMN_ATTR, useTicketBoardDrag } from "./ticket-drag";
 
 export function TicketsPage() {
   const { projectId, orgId, org } = useOrg();
@@ -274,14 +272,44 @@ export function TicketsPage() {
       void load();
     }
   };
+  /** The ticket a card on the page stands for. */
+  const ticketOf = (card: Element | null | undefined): OrgTicketItem | undefined => {
+    const id = card?.getAttribute("data-ticket-card");
+    return board === null ? undefined : allTickets(board).find((t) => t.ticketId === id);
+  };
   /** A refusal asks for its reason first; every other move happens and can be undone. */
   const askMove = (ticket: OrgTicketItem, to: OrgTicketStatus) =>
     moveNeedsReason(to) ? setMove({ ticket, to }) : void moveNow(ticket, to);
-  const drag = useTicketBoardDrag({
-    onOpen: (ticket) => openTicket(ticket.ticketId),
-    onDrop: askMove,
+  const [lifted, setLifted] = useState<OrgTicketItem | null>(null);
+  const [dropOver, setDropOver] = useState<OrgTicketStatus | null>(null);
+  /** The column under the pointer, when the ticket may go there. */
+  const columnFor = ({ item, target }: DragOver<OrgTicketItem>): OrgTicketStatus | null => {
+    const status = target?.closest("[data-ticket-column]")?.getAttribute("data-ticket-column");
+    return isTicketStatus(status) && canMove(item.status, status) ? status : null;
+  };
+  const drag = useDrag<OrgTicketItem>({
+    touch: true,
+    sourceAt: (target) => {
+      const element = target.closest<HTMLElement>("[data-ticket-card]");
+      const item = ticketOf(element);
+      return element === null || item === undefined ? null : { element, item };
+    },
+    onStart: ({ item }) => setLifted(item),
+    onMove: (over) => setDropOver(columnFor(over)),
+    onDrop: (over) => {
+      const to = columnFor(over);
+      if (to === null) return;
+      askMove(over.item, to);
+      return () =>
+        document.querySelector<HTMLElement>(
+          `[data-ticket-card="${CSS.escape(over.item.ticketId)}"]`,
+        );
+    },
+    onEnd: () => {
+      setLifted(null);
+      setDropOver(null);
+    },
   });
-  const { lifted, dropOver } = drag;
 
   /** A ticket's face: what holds it up, its title, where it hangs, then whose it is and by when. */
   const ticketFace = (t: OrgTicketItem) => {
@@ -297,7 +325,11 @@ export function TicketsPage() {
               <span className="sr-only">{`${S.company.tickets.blocked}: `}</span>
               {t.blocked}
               {t.blockedBy !== undefined && t.blockedBy !== me && (
-                <>{` ${S.company.tickets.waitsOn(titles.get(t.blockedBy) ?? principalLabel(t.blockedBy, names))}`}</>
+                <span className="ms-1.5 text-muted-foreground">
+                  {S.company.tickets.waitsOn(
+                    titles.get(t.blockedBy) ?? principalLabel(t.blockedBy, names),
+                  )}
+                </span>
               )}
             </span>
           </BoardCardNotice>
@@ -339,8 +371,7 @@ export function TicketsPage() {
     <BoardCard
       key={t.ticketId}
       data-ticket-card={t.ticketId}
-      data-lifted={lifted?.ticket.ticketId === t.ticketId ? "" : undefined}
-      {...drag.cardProps(t)}
+      onClick={() => openTicket(t.ticketId)}
     >
       {ticketFace(t)}
     </BoardCard>
@@ -467,7 +498,8 @@ export function TicketsPage() {
 
         {/* The board scrolls sideways out to the page's edges, and each column by itself. */}
         <PageFrameBleed
-          ref={drag.boardRef}
+          ref={drag.areaRef}
+          {...drag.props}
           aria-label={S.company.tickets.boardLabel}
           className={cn("min-h-0 flex-1", (noneMatch || none) && "hidden")}
         >
@@ -477,11 +509,7 @@ export function TicketsPage() {
               // One menu for the board, about the card it was asked on; none off a card. A finger's
               // long press lifts the card, so the menu does not listen for it.
               onContextMenuCapture={(e) => {
-                const id = (e.target as Element)
-                  .closest("[data-ticket-card]")
-                  ?.getAttribute("data-ticket-card");
-                const at =
-                  board === null ? undefined : allTickets(board).find((t) => t.ticketId === id);
+                const at = ticketOf((e.target as Element).closest("[data-ticket-card]"));
                 if (at === undefined || lifted !== null) e.stopPropagation();
                 else setMenuOf(at);
               }}
@@ -497,7 +525,7 @@ export function TicketsPage() {
                       ? column.tickets
                       : firstOf(column);
                 const label = S.company.tickets.columns[status] ?? status;
-                const can = lifted !== null && canMove(lifted.ticket.status, status);
+                const can = lifted !== null && canMove(lifted.status, status);
                 return (
                   <BoardColumn
                     key={status}
@@ -505,7 +533,7 @@ export function TicketsPage() {
                     aria-busy={tickets === undefined}
                     empty={tickets?.length === 0}
                     {...(can ? { drop: dropOver === status ? "over" : "can" } : {})}
-                    {...{ [TICKET_COLUMN_ATTR]: status }}
+                    data-ticket-column={status}
                   >
                     <BoardColumnHeader>
                       <BoardColumnTitle>{label}</BoardColumnTitle>
@@ -599,22 +627,6 @@ export function TicketsPage() {
           </Alert>
         )}
       </div>
-
-      {/* The lifted ticket's ghost: its own face at its own width, following the pointer above
-          everything else and never under it — the column hit test reads through it. The
-          pointer's moves write its position straight to the element. */}
-      {lifted !== null &&
-        createPortal(
-          <div
-            ref={drag.ghostRef}
-            aria-hidden
-            style={{ width: lifted.width, transform: drag.ghostTransform() }}
-            className="pointer-events-none fixed top-0 left-0 z-drag-preview"
-          >
-            <BoardCard render={<div />}>{ticketFace(lifted.ticket)}</BoardCard>
-          </div>,
-          document.body,
-        )}
 
       {/* The one move that asks something: a refusal carries its reason. */}
       <RejectTicketDialog
