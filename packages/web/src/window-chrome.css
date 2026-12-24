@@ -46,6 +46,12 @@
   inherits: true;
   initial-value: 0px;
 }
+/* -1 where a company's folded column is too low for its lists and the foot's icons. */
+@property --column-room {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1;
+}
 /* The room at the end of a page that scrolls to the window's edge. Not inherited, so the sidebar's
    state styles the page's last part and not all it holds. */
 @property --page-foot {
@@ -1001,11 +1007,12 @@ body {
     width: calc(var(--sidebar-width-icon) - var(--spacing) * 4);
   }
   /* In a low window a company's channels and desks need the room of the three icons, which the
-     account's menu has as well. In `rem`, so it follows the text's size. */
-  .pk-sidebar-container [data-company-column] {
-    container: company-column / size;
+     account's menu has as well. Below 32rem of column, so it follows the text's size, and asked as
+     a number: a query of the column's own height costs layout in every frame of the slide. */
+  .ui-shell [data-company-column] {
+    --column-room: sign(100dvh - var(--shell-row) - 32rem);
   }
-  @container company-column (height < 32rem) {
+  @container style(--column-room: -1) {
     .ui-shell .pk-sidebar-container .sidebar-foot-rail {
       display: none;
     }
