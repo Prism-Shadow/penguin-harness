@@ -706,6 +706,20 @@ export const en: Strings = {
     noMatches: "No archived chats match.",
     loadFailed: (reason: string): string => `Could not read the archived chats: ${reason}`,
     actionFailed: (reason: string): string => `That did not finish: ${reason}`,
+    deleteStopsRun: " It is running and will be stopped first.",
+    deleteUnanswered: (reason: string): string =>
+      `No answer came for the delete. Some chats may be gone, and it may still be going on: ${reason}`,
+    stayed: (kept: number, failed: number): string =>
+      [
+        kept > 0
+          ? `${kept} ${kept === 1 ? "chat" : "chats"} stayed: changed since ${kept === 1 ? "it was" : "they were"} listed, or in use`
+          : "",
+        failed > 0
+          ? `${failed} ${failed === 1 ? "chat" : "chats"} could not be deleted and ${failed === 1 ? "is" : "are"} still there`
+          : "",
+      ]
+        .filter((part) => part !== "")
+        .join(". "),
     deleteTitle: (n: number): string => (n === 1 ? "Delete chat" : `Delete ${n} chats`),
     deleteConfirm: (n: number): string =>
       n === 1
@@ -779,8 +793,6 @@ export const en: Strings = {
       taskAlerts: "Task alerts",
       costs: "Costs",
       conversations: "Conversations",
-      text: "Text",
-      terminal: "Terminal",
       profile: "Profile",
       signIn: "Sign-in",
       agentApi: "Agent API",
@@ -837,7 +849,7 @@ export const en: Strings = {
     agentApiPerAgent: "Each Agent’s own API is turned on in that Agent’s settings, under API.",
     sandboxBackends: "Sandbox backends",
     companyPersonalNote:
-      "Once it is open, each person decides under General whether their account menu offers company mode.",
+      "Once it is open, each person decides under General whether their Project menu offers company mode.",
     categories: {
       account: {
         title: "Account",
@@ -855,7 +867,7 @@ export const en: Strings = {
       general: {
         title: "General",
         description:
-          "The app’s language, how chats show their work, and whether your account menu offers company mode.",
+          "The app’s language, how chats show their work, and whether your Project menu offers company mode.",
       },
       appearance: {
         title: "Appearance",
@@ -975,6 +987,9 @@ export const en: Strings = {
     /** The shared explicit proxy address (empty = follow the proxy environment variables). */
     proxyAddress: "Proxy address",
     proxyAddressPlaceholder: "System proxy",
+    /** Under the address box: Save has sent nothing, as the password would become another part of it. */
+    proxyLoginMisplaced:
+      "The password goes between “:” and “@”. Neither it nor the user name can contain / ? # or \\.",
     /** Under the two switches while the address has unsaved edits: they act on the saved address. */
     saveProxyAddressFirst: "Save the proxy address first",
     /** Reachability test: the block's heading, and its button at rest and while probing. */
@@ -1236,8 +1251,8 @@ export const en: Strings = {
     customize: {
       title: "Custom theme",
       info: "Only what you change is saved. The rest follows the theme.",
-      start: "Customize",
-      startInfo: "Start from this theme and change its colors, fonts, corners and spacing.",
+      tile: "Make or import",
+      start: "Customize this theme",
       mine: (base: string) => `Yours, based on ${base}`,
       row: (count: number, base: string) =>
         `${count} ${count === 1 ? "change" : "changes"}. The rest follows ${base}.`,
@@ -1249,8 +1264,7 @@ export const en: Strings = {
       removeInfo: (base: string) =>
         `The app goes back to ${base}. You can undo this until you leave Appearance.`,
       exportTheme: "Export",
-      importTheme: "Import theme",
-      importInfo: "A small file with colors, sizes and font names. It holds no code.",
+      importTheme: "Import a theme file…",
       imported: (name: string) => `Imported “${name}”`,
       importedPartly: (name: string, count: number, parts: string) =>
         `Imported “${name}”. ${count === 1 ? "1 part was" : `${count} parts were`} left out: ${parts}`,
@@ -1305,8 +1319,6 @@ export const en: Strings = {
     },
     themePacks: {
       title: "Theme packs",
-      manage: "Import, export and remove",
-      view: "View and export",
       versionLabel: (version: string) => `v${version}`,
       base: { root: "Base", modern: "On Frost", foundation: "Standalone" },
       baseHint: {
@@ -1365,6 +1377,7 @@ export const en: Strings = {
     ownFont: {
       choose: "Other font",
       missing: "Not on this device",
+      lacking: (names: string) => `Not on this device: ${names}`,
       title: {
         latin: "Choose a Latin font",
         cjk: "Choose a Chinese font",
@@ -1459,7 +1472,7 @@ export const en: Strings = {
     companyModeTitle: "Company mode",
     companyModePersonal: "Company mode",
     companyModePersonalInfo:
-      "Adds Company to Work mode in your account menu; organizations keep running when it is off. An admin opens company mode to the whole server under Users & organization.",
+      "Adds Company to Work mode in the Project menu at the top of the sidebar; organizations keep running when it is off. An admin opens company mode to the whole server under Users & organization.",
     companyModeServer: "Enable company mode",
     /** Asked before the master switch goes off (turning it on does not ask). */
     companyModeOffTitle: "Turn off company mode",
@@ -7489,7 +7502,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       employeesCount: (n: number): string => `${n} employee${n === 1 ? "" : "s"}`,
       period: (period: string): string => `Period ${period}`,
       openCeoDesk: "Open the CEO's desk",
-      refreshFailed: "The refresh failed; this is the last data read",
       /** The hero's mission, clamped to one line until the toggle opens it. */
       mission: "Mission",
       expand: "Expand",
@@ -7636,7 +7648,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       legend: "State legend",
       employeeCount: (n: number): string => `${n} employee${n === 1 ? "" : "s"}`,
       spend: "This period's spend",
-      refreshFailed: (error: string): string => `Refresh failed: ${error}`,
       detached: "Manager not in the chart",
       detachedNotice: (n: number): string =>
         `${n} employee${n === 1 ? "" : "s"} cannot reach the CEO along the reporting line: the manager left the organization, or the line loops. Use "Change reporting line" to reattach them.`,
@@ -7745,7 +7756,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       legendEmpty: "No events yet",
       legendFilter: (name: string): string => `Show only ${name}'s events`,
       createAt: (label: string): string => `New event at ${label}`,
-      loadFailed: (error: string): string => `Could not load the calendar: ${error}`,
       /** The "×" that puts the empty-calendar note away for good (the same sentence stays in the page's "?"). */
       dismissHint: "Got it",
       /** Behind the start time's "?": why two employees should not share one minute. */
@@ -7873,7 +7883,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       move: "Move",
       copyId: "Copy ticket id",
       invalidTickets: "Invalid tickets",
-      loadFailed: (error: string): string => `Could not load the board: ${error}`,
     },
     finance: {
       /** The page title's "?": the one fact the page does not show. */
@@ -7946,7 +7955,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       warnedAt: (at: string): string => `reached the warning ratio at ${at}`,
       pausedAt: (at: string): string => `reached the pause ratio at ${at}`,
       /** A refetch failed while the last good data is still on screen. */
-      refreshFailed: "Refresh failed; showing the last loaded data",
     },
     channels: {
       listTitle: "Channels",
@@ -7996,7 +8004,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
       unarchived: "Channel unarchived",
       archivedNotice: "This channel is archived and read-only. Unarchive it to post again.",
       notMemberNotice: "You are not in this channel yet. Join it to post.",
-      channelLoadFailed: "Could not load the channel",
       allHandsInfo: "Everyone in the organization is in it; it can’t be left or archived.",
       channelInfo:
         "Invitation-only: an employee joins when a member invites it. People can join and read any channel.",
@@ -8122,6 +8129,28 @@ Example: Optimize the current app's interface so complete beginners with no tech
     projects: "Couldn’t load your Projects",
     agents: "Couldn’t load the Agents",
     chats: "Couldn’t load the chats",
+  },
+  /** A part of a page could not be read: the alert's title, in the part's place (ReadFailed). */
+  readFailed: {
+    /** A later read failed: what the last one brought is still on screen. */
+    stale: "The refresh failed; this is the last data read",
+    usage: "Couldn't load the costs",
+    machines: "Couldn't load the machines",
+    dictation: "Couldn't load the dictation settings",
+    vault: "Couldn't load the vault",
+    memory: "Couldn't load the memory",
+    memoryScope: "Couldn't load this group of memories",
+    schedules: "Couldn't load the scheduled tasks",
+    agentApi: "Couldn't load the API settings",
+    agentPlugins: "Couldn't load this Agent's plugins",
+    orgFinance: "Couldn't load the finances",
+    orgChart: "Couldn't load the org chart",
+    orgBoard: "Couldn't load the ticket board",
+    orgCalendar: "Couldn't load the calendar",
+    orgEmployees: "Couldn't load the employees",
+    orgTicket: "Couldn't load this ticket",
+    channelMessages: "Couldn't load this channel's messages",
+    channel: "Couldn't load this channel's details",
   },
   /** The banner while the page cannot reach the server it came from. */
   serverAway: {

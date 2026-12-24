@@ -6,15 +6,15 @@
  * menu's App info row, the post-update notice and the update button all open this page
  * (use-update-flow.ts), at its top, its release notes or its update card.
  *
- * - Identity: the logo, the product name, the running version with its build date.
- * - Software Update, in every session, for both backends (see `updateModeFor`): the server
- *   release, and the desktop shell's own updater in its window. It walks the flow the way an app
- *   updater does: a release offered with its notes and a confirmation before anything is fetched,
- *   a progress bar while it downloads (leaving the page never cancels; the update button beside
- *   the account keeps reporting), then the restart step once the release is ready. Opening the
- *   page checks nothing — the card shows what is already known, and "check for updates" asks
- *   again. Failures show the backend's own text and offer a retry; an install form that cannot
- *   update itself says why.
+ * - Software Update: a card with the logo, the product name and the running version with its build
+ *   date, and under it one for the update (two, as the rows of one list have one kind of icon), in
+ *   every session and for both backends (see `updateModeFor`): the server release, and the desktop
+ *   shell's own updater in its window. It walks the flow the way an app updater does: a release
+ *   offered with its notes and a confirmation before anything is fetched, a progress bar while it
+ *   downloads (leaving the page never cancels; the update button beside the account keeps
+ *   reporting), then the restart step once the release is ready. Opening the page checks nothing:
+ *   the card shows what is already known, and "check for updates" asks again. Failures show the
+ *   backend's own text and offer a retry; an install form that cannot update itself says why.
  * - Links: the homepage and the GitHub repository, each a row showing the address it opens.
  * - What's new: the bundled release notes, newest first, the running version marked; the earlier
  *   versions behind a fold that starts closed.
@@ -146,6 +146,7 @@ export function AppInfoBody(props: AppInfoBodyProps) {
   return (
     <>
       <InsetGroup>
+        <InsetGroupLabel>{S.update.title}</InsetGroupLabel>
         <InsetGroupContent data-settings-anchor="version">
           <Item size="sm">
             <ItemMedia>
@@ -165,9 +166,6 @@ export function AppInfoBody(props: AppInfoBodyProps) {
             </ItemContent>
           </Item>
         </InsetGroupContent>
-      </InsetGroup>
-      <InsetGroup>
-        <InsetGroupLabel>{S.update.title}</InsetGroupLabel>
         <InsetGroupContent data-settings-anchor="updates">
           <Item size="sm">
             <RowIcon icon={RotateCwIcon} />

@@ -115,18 +115,16 @@ import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import {
   api,
   S,
-  apiErrorText,
   formatDateTime,
   useDocumentTitle,
   useAuth,
   toastApiError,
-  failureNode,
+  ReadFailed,
 } from "@prismshadow/penguin-web/internal";
 
 import { useCompany } from "./company-state";
 import { EmployeeAvatar } from "./employee-avatar";
 import { OrgPage, useOrg } from "./org-layout";
-import { ErrorLine } from "./shared";
 import {
   cadenceOf,
   chipLanes,
@@ -289,7 +287,7 @@ export function CalendarPage() {
     Array<{ agentId: string; name: string; error: string }>
   >([]);
   const [chart, setChart] = useState<OrgChartResponse | null>(null);
-  const [error, setError] = useState<ReactNode>(null);
+  const [failed, setFailed] = useState<{ cause: unknown } | null>(null);
   // A phone opens on the day: the month's seven columns do not fit its width (they scroll
   // sideways and cut every event to its first letters); the switch still offers the month.
   const [view, setView] = useState<CalendarView>(() =>
@@ -315,23 +313,18 @@ export function CalendarPage() {
   }, [emptyHintKey]);
 
   const load = useCallback(async () => {
-    try {
-      const [cal, ch] = await Promise.all([
-        api.listOrgCalendar(projectId, orgId),
-        api.getOrgChart(projectId, orgId),
-      ]);
-      setEvents(cal.events);
-      setInvalidFiles(cal.invalidFiles);
-      setChart(ch);
-      setError(null);
-    } catch (e) {
-      setError(
-        failureNode(e, {
-          text: S.company.calendar.loadFailed(apiErrorText(e)),
-          what: "an organization's calendar could not be loaded",
-        }),
-      );
+    // Each half stands without the other: the events by id, the employees for a new event.
+    const [cal, ch] = await Promise.allSettled([
+      api.listOrgCalendar(projectId, orgId),
+      api.getOrgChart(projectId, orgId),
+    ]);
+    if (cal.status === "fulfilled") {
+      setEvents(cal.value.events);
+      setInvalidFiles(cal.value.invalidFiles);
     }
+    if (ch.status === "fulfilled") setChart(ch.value);
+    const refused = [cal, ch].find((half) => half.status === "rejected");
+    setFailed(refused === undefined ? null : { cause: refused.reason });
   }, [projectId, orgId]);
   // A fired slot arrives as an org_run event; a budget pause flips `paused` on every event of that employee.
   const { runs, budget } = company.versions;
@@ -1063,11 +1056,14 @@ export function CalendarPage() {
                       <span className={`min-w-0 shrink truncate ${struck ? "" : "font-medium"}`}>
                         {e.name}
                       </span>
-                      <span className="min-w-0 truncate text-muted-foreground">
-                        {cadences.length === 0
-                          ? S.company.calendar.legendEmpty
-                          : `${shown.join(S.company.calendar.legendSeparator)}${rest > 0 ? ` +${rest}` : ""}`}
-                      </span>
+                      {/* Nobody is said to have no events before the events have come. */}
+                      {events !== null && (
+                        <span className="min-w-0 truncate text-muted-foreground">
+                          {cadences.length === 0
+                            ? S.company.calendar.legendEmpty
+                            : `${shown.join(S.company.calendar.legendSeparator)}${rest > 0 ? ` +${rest}` : ""}`}
+                        </span>
+                      )}
                     </Toggle>
                   }
                 />
@@ -1087,8 +1083,20 @@ export function CalendarPage() {
         </PageFrameBleed>
       )}
 
-      {error !== null && (
-        <ErrorLine className="mb-4 shrink-0" message={error} onRetry={() => void load()} />
+      {failed !== null && (
+        <ReadFailed
+          className="mb-4 shrink-0"
+          title={
+            events === null
+              ? S.readFailed.orgCalendar
+              : chart === null
+                ? S.readFailed.orgEmployees
+                : S.readFailed.stale
+          }
+          cause={failed.cause}
+          context={{ what: "an organization's calendar could not be loaded" }}
+          onRetry={load}
+        />
       )}
 
       {events !== null && events.length === 0 && invalidFiles.length === 0 && !hintDismissed && (
@@ -1141,7 +1149,8 @@ export function CalendarPage() {
       {/* Not a clip: the week grid bleeds over the gutters (min-h-64 already stops the flex
           item growing to its content). */}
       <div ref={gridBox} className="min-h-64 flex-1">
-        {events === null && error === null ? <CalendarSkeleton view={view} /> : grid}
+        {/* Without the events, empty days would say that nothing is planned. */}
+        {events !== null ? grid : failed === null && <CalendarSkeleton view={view} />}
       </div>
 
       {/* The event editor: the scheduled-task form minus its target, beside the calendar. */}

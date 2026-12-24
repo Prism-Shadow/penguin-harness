@@ -11,10 +11,12 @@
  *   on the page with that row on screen.
  * - Given a storage cleanup, it has an address of its own: a link opens it, back returns to the
  *   Storage part where it was scrolled, and forward to the choice as it was made.
+ * - Given any page, no list has a coloured drawing beside line icons in grey tiles.
  * - Given Settings reloaded, Esc still returns to the page it was opened from.
  */
 import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login } from "./auth.mjs";
+import { mixedIconLists } from "./one-icon-kind.mjs";
 
 const BASE = process.env.BASE_URL;
 const BROWSER = "@penguinharness/browser-automation";
@@ -29,7 +31,6 @@ const PAGES = [
   "conversations/storage/all-chats",
   "general",
   "appearance",
-  "appearance/theme-packs",
   "notifications",
   "keyboard",
   "users",
@@ -176,6 +177,12 @@ test("what search finds is on screen once opened", async ({ page }) => {
     ["允许 Chrome 扩展连接", "chrome-extension"],
     ["插件镜像", "field:plugin-mirrors.mirrors"],
     ["存储空间", "storage"],
+    ["自定义主题", "customize"],
+    // Behind a fold, which opens for it.
+    ["中文字体", "cjk-font"],
+    ["代码字体", "code-font"],
+    ["终端主题", "terminal-theme"],
+    ["主题包", "theme-packs"],
   ]) {
     await field.fill(word);
     await expect(
@@ -223,4 +230,25 @@ test("Esc returns to where Settings was opened from, also after a reload", async
   await titleOf(page).click();
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/\/models$/);
+});
+
+test("every list has one kind of icon", async ({ page }) => {
+  test.setTimeout(180_000);
+  // To come: the providers under the proxy test's own row.
+  const WAITING = ["network"];
+  await page.goto(`${BASE}/settings/account`);
+  let last = "";
+  let marks = 0;
+  for (const path of PAGES.filter((p) => !WAITING.includes(p))) {
+    await go(page, `/settings/${path}`);
+    if (last !== "") await expect(titleOf(page)).not.toHaveText(last);
+    last = await titleOf(page).innerText();
+    // Lists read from the server come after the page; a new account has nothing in some of them.
+    await expect(frameOf(page).locator('[data-slot="skeleton"]')).toHaveCount(0);
+    await page.waitForTimeout(600);
+    expect(await page.evaluate(mixedIconLists), path).toEqual([]);
+    marks += await frameOf(page).locator('[data-slot="item-media"]').count();
+  }
+  // The pages were drawn when they were looked at.
+  expect(marks).toBeGreaterThan(30);
 });

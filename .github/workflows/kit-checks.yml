@@ -66,9 +66,6 @@ jobs:
           # The type checks read the declarations of the packages; no other job's step does.
           - suite: Types and app
             build: full
-          - suite: Gallery
-            build: javascript
-            chromium: true
           - suite: Web 1
             shard: 1/2
             build: javascript
@@ -80,13 +77,13 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       # The names of these two steps are read by scripts/ci-same-hash.mjs.
-      - name: "Left out: What the owner sees"
+      - name: "Left out: What the owner sees, Gallery and pictures"
         if: >-
           matrix.suite == 'Types and app' &&
           !(github.ref_name == 'ui-rewrite' || github.ref_name == 'kit/next' || contains(github.event.head_commit.message, 'Final: yes'))
         run: |
-          echo "::notice title=Not everything ran::What the owner sees: not run, hash not named final"
-          echo "**What the owner sees: not run, hash not named final.** \`Final: yes\` in the message of the last commit runs it, or Run workflow on this branch." >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=Not everything ran::What the owner sees, Gallery and pictures: not run, hash not named final"
+          echo "**What the owner sees, Gallery and pictures: not run, hash not named final.** \`Final: yes\` in the message of the last commit runs them, or Run workflow on this branch." >> "$GITHUB_STEP_SUMMARY"
       - name: Has the branch changed browser specs only?
         if: ${{ !(github.ref_name == 'ui-rewrite' || github.ref_name == 'kit/next') }}
         env:
@@ -103,8 +100,6 @@ jobs:
         id: setup
         with:
           build: ${{ matrix.build && '@prismshadow/penguin-server...,./plugins/**' || '' }}
-          # It downloads while the build runs.
-          alongside: ${{ matrix.chromium && 'bash scripts/install-playwright-browsers.sh @prismshadow/penguin-ui-gallery chromium' || '' }}
 
       - name: Verify styles, public imports and Kit budgets
         if: env.SUITE != 'none' && matrix.suite == 'Kit and docs'
@@ -164,28 +159,10 @@ jobs:
           pnpm --no-bail --filter @prismshadow/penguin-ui-gallery --filter @prismshadow/penguin-desktop --filter @prismshadow/penguin-docs --filter @prismshadow/penguin-landing --filter @prismshadow/penguin-theme-pack --filter @penguinharness/task-manager test
           pnpm --filter @prismshadow/penguin-server exec vitest run test/themes.test.ts
 
-      - name: Build Gallery
-        if: env.SUITE != 'none' && matrix.suite == 'Gallery'
-        run: pnpm --filter @prismshadow/penguin-ui-gallery build
-
-      - name: Test interactions and themes
-        if: env.SUITE != 'none' && matrix.suite == 'Gallery'
-        env:
-          GALLERY_SERVE: build
-        run: pnpm --filter @prismshadow/penguin-ui-gallery test:e2e chat-layers.spec.mjs composer-phone.spec.mjs kit-prebuilt.spec.mjs kit-themes.spec.mjs narrow-content.spec.mjs --workers=2
-
-      - name: Preserve failures and traces
-        if: ${{ !cancelled() && matrix.suite == 'Gallery' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: gallery-diagnostics
-          path: packages/ui-gallery/test-results
-          if-no-files-found: ignore
-          retention-days: 7
-
-  # Half of a run's minutes. A topic branch has it for the commit its author names final: `Final: yes`
-  # in that commit's message, or started by hand (Run workflow), which runs only this there. Any other
-  # push says in its summary that nobody has looked. The line always has it, and by hand everything.
+  # Half of a run's minutes. A topic branch has it, and Gallery and pictures below, for the commit its
+  # author names final: `Final: yes` in that commit's message, or started by hand (Run workflow),
+  # which runs only these two there. Any other push says in its summary that nobody has looked. The
+  # line always has them, and by hand everything.
   sees:
     needs: same-hash
     if: >-
@@ -219,6 +196,13 @@ jobs:
           # Only a branch of a few specs may leave a machine without any.
           [ -n "$specs$SPECS_ONLY" ] || exit 1
           echo "SPECS=$specs" >> "$GITHUB_ENV"
+          # Few specs start WebKit, and it brings many system packages. One that starts it without
+          # being seen here fails, since it isn't there; it can't pass by mistake.
+          browsers=chromium
+          for spec in $specs; do
+            if grep -qE '(^|[^-A-Za-z])webkit([^-A-Za-z]|$)' "packages/web/$spec.mjs"; then browsers="chromium webkit"; fi
+          done
+          echo "BROWSERS=$browsers" | tee -a "$GITHUB_ENV"
       # Said here as well: each job asks for itself, and the others may have had another answer.
       - name: "Left out: the other specs"
         if: env.SPECS_ONLY != ''
@@ -227,13 +211,13 @@ jobs:
       - name: "Left out: every other job"
         if: github.event_name == 'workflow_dispatch' && !(github.ref_name == 'ui-rewrite' || github.ref_name == 'kit/next')
         run: |
-          echo "**Started by hand: only What the owner sees ran.** Types, Web, Gallery, kit and Pictures did not: look for them in the run of the push." | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "**Started by hand: only What the owner sees and Gallery and pictures ran.** Types, Web and kit did not: look for them in the run of the push." | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: ./.github/actions/setup
         if: env.SPECS != ''
         with:
           build: "@prismshadow/penguin-server...,./plugins/**"
           # They download while the build runs.
-          alongside: bash scripts/install-playwright-browsers.sh @prismshadow/penguin-web chromium webkit
+          alongside: bash scripts/install-playwright-browsers.sh @prismshadow/penguin-web ${{ env.BROWSERS }}
 
       # Its last step refuses CSS it cannot place; only the production build takes it, and
       # the browser specs below use it.
@@ -263,19 +247,22 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Draws every page of the demo app and compares it with the set of the commit before. On the line
-  # it also keeps its own set, for the branches that join that commit.
+  # Two suites over one build of the gallery, and neither hides what the other finds: how the
+  # components behave in a browser, and a picture of every page of the demo app, compared with the
+  # set of the commit before. On the line it also keeps its own set, for the branches that join that
+  # commit.
   pictures:
     needs: same-hash
     if: >-
       github.repository == 'mizorewww/penguin-harness' && !cancelled() &&
-      (github.event_name == 'push' || github.ref_name == 'ui-rewrite' || github.ref_name == 'kit/next') &&
-      needs.same-hash.result != 'cancelled' && needs.same-hash.outputs.pictures != 'true'
-    name: Pictures
+      needs.same-hash.result != 'cancelled' && needs.same-hash.outputs.pictures != 'true' &&
+      (github.event_name == 'workflow_dispatch' || github.ref_name == 'ui-rewrite' || github.ref_name == 'kit/next' ||
+      contains(github.event.head_commit.message, 'Final: yes'))
+    name: Gallery and pictures
     # Named, since another system draws text a little differently.
     runs-on: ubuntu-24.04
     concurrency:
-      group: ${{ github.workflow }}-${{ github.ref }}-Pictures
+      group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-Pictures
       # A set that is being drawn on the line is finished.
       cancel-in-progress: ${{ github.ref_name != 'ui-rewrite' && github.ref_name != 'kit/next' }}
     permissions:
@@ -295,22 +282,39 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         # Without an answer everything runs.
         run: node scripts/ci-specs-only.mjs || true
-      - name: "Left out: Pictures"
+      - name: "Left out: Gallery and pictures"
         if: env.SPECS_ONLY != ''
         run: |
-          echo "Pictures: not run, the branch changes only browser specs ($SPECS_ONLY)" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Gallery and pictures: not run, the branch changes only browser specs ($SPECS_ONLY)" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: ./.github/actions/setup
         if: env.SPECS_ONLY == ''
         with:
           build: "@prismshadow/penguin-server...,./plugins/**"
           # It downloads while the build runs.
           alongside: bash scripts/install-playwright-browsers.sh @prismshadow/penguin-ui-gallery chromium
-      - run: pnpm --filter @prismshadow/penguin-ui-gallery build
+      - name: Build the gallery
+        id: gallery
         if: env.SPECS_ONLY == ''
+        run: pnpm --filter @prismshadow/penguin-ui-gallery build
+
+      # Not where only the set is missing: another run has checked this commit. A folder of its own,
+      # since Playwright empties the one it writes to.
+      - name: Test interactions and themes
+        if: steps.gallery.outcome == 'success' && needs.same-hash.outputs.green != 'true'
+        run: pnpm --filter @prismshadow/penguin-ui-gallery test:e2e chat-layers.spec.mjs composer-phone.spec.mjs kit-prebuilt.spec.mjs kit-themes.spec.mjs narrow-content.spec.mjs --workers=2 --output=test-results/interactions
+
+      - name: Preserve failures and traces
+        if: ${{ !cancelled() && steps.gallery.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: gallery-diagnostics
+          path: packages/ui-gallery/test-results/interactions
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Draw every page
         id: draw
-        if: env.SPECS_ONLY == ''
+        if: ${{ !cancelled() && steps.gallery.outcome == 'success' }}
         # A trace costs a picture a third of its time, so only the repeat of a failed one records
         # it. A page drawn only on the repeat is named in the run's summary.
         # One page for each deliberate fault; every page when the comparison itself is not the

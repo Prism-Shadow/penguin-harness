@@ -52,7 +52,7 @@ function useFocusAfterLanguage(): void {
 }
 
 /** The interface's language. */
-export function LanguageCard() {
+export function LanguageRow() {
   const { lang, locale, setLang } = useLocale();
   const changeLang = (next: LangPref) => {
     const shown = next === "system" ? resolveSystemLocale(navigator.language) : next;
@@ -65,20 +65,26 @@ export function LanguageCard() {
   };
   useFocusAfterLanguage();
   return (
+    <SettingsSelectRow<LangPref>
+      anchor="language"
+      icon={LanguagesIcon}
+      label={S.settings.language}
+      description={S.settingsPage.hints.language}
+      value={lang}
+      options={[
+        { value: "zh", label: S.settings.langZh },
+        { value: "en", label: S.settings.langEn },
+        { value: "system", label: S.settings.followSystem },
+      ]}
+      onChange={changeLang}
+    />
+  );
+}
+
+export function LanguageCard() {
+  return (
     <SettingsCard title={S.settingsPage.sections.interface}>
-      <SettingsSelectRow<LangPref>
-        anchor="language"
-        icon={LanguagesIcon}
-        label={S.settings.language}
-        description={S.settingsPage.hints.language}
-        value={lang}
-        options={[
-          { value: "zh", label: S.settings.langZh },
-          { value: "en", label: S.settings.langEn },
-          { value: "system", label: S.settings.followSystem },
-        ]}
-        onChange={changeLang}
-      />
+      <LanguageRow />
     </SettingsCard>
   );
 }
@@ -137,20 +143,34 @@ export function ChatCard() {
   );
 }
 
-/** Whether company mode is in this person's account menu; only while the server allows it. */
+/** The person's own switch: whether company mode is in their Project menu. */
+export function CompanyPersonalRow({
+  label = S.settings.companyModePersonal,
+  description = S.settings.companyModePersonalInfo,
+}: {
+  label?: string;
+  description?: string;
+}) {
+  const { personalEnabled, setPersonalEnabled } = useCompany();
+  return (
+    <SettingsSwitchRow
+      anchor="company-mode"
+      icon={BuildingIcon}
+      label={label}
+      description={description}
+      checked={personalEnabled}
+      onChange={setPersonalEnabled}
+    />
+  );
+}
+
+/** Whether company mode is in this person's Project menu; only while the server allows it. */
 export function CompanyPersonalCard() {
-  const { serverEnabled, personalEnabled, setPersonalEnabled } = useCompany();
+  const { serverEnabled } = useCompany();
   if (!serverEnabled) return null;
   return (
     <SettingsCard title={S.settings.companyModeTitle}>
-      <SettingsSwitchRow
-        anchor="company-mode"
-        icon={BuildingIcon}
-        label={S.settings.companyModePersonal}
-        description={S.settings.companyModePersonalInfo}
-        checked={personalEnabled}
-        onChange={setPersonalEnabled}
-      />
+      <CompanyPersonalRow />
     </SettingsCard>
   );
 }
