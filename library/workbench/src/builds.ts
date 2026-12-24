@@ -233,6 +233,7 @@ export class WorkbenchBuilds {
       this.host.compiler?.() ?? compilerIdentity(this.host.assets()).id,
       nodeTypesIdentity(nodeTypes),
       tableIdentity(this.host.platform()),
+      this.host.keys,
       folder.revision,
       JSON.stringify(questions),
       hasTsxPages(folder.files) ? await uiRuntimeIdentity(web) : "",

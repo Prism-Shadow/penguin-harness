@@ -16,7 +16,11 @@ import { S } from "@prismshadow/penguin-web/internal";
 const MARK_MS = 1000;
 const WORDS_MS = 3000;
 
-export function AppOpening({ children }: { /** A line under the state. */ children?: ReactNode }) {
+export function AppOpening({
+  children,
+}: {
+  /** A line under the state, there with the mark. */ children?: ReactNode;
+}) {
   const [wait, setWait] = useState<"short" | "mark" | "words">("short");
   useEffect(() => {
     const mark = setTimeout(() => setWait("mark"), MARK_MS);
@@ -37,7 +41,11 @@ export function AppOpening({ children }: { /** A line under the state. */ childr
           {S.workbenches.preparingPage}
         </EmptyDescription>
       </EmptyHeader>
-      {children && <EmptyContent>{children}</EmptyContent>}
+      {children && (
+        <EmptyContent className={wait === "short" ? "invisible" : undefined}>
+          {children}
+        </EmptyContent>
+      )}
     </Empty>
   );
 }
