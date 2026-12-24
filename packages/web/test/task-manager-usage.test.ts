@@ -20,7 +20,7 @@ import type { TaskSystemUsage, TaskTreeResponse } from "../../../plugins/task-ma
 import { TaskManagerPage } from "../../../plugins/task-manager/src/web/task-manager-page";
 import { LocaleProvider } from "../src/state/locale";
 import { ThemeProvider } from "../src/state/theme";
-import { click, mount, unmountAll, waitFor } from "./helpers/dom";
+import { click, mount, run, unmountAll, waitFor } from "./helpers/dom";
 import { apiError, json, stubFetch } from "./helpers/fetch";
 
 const NO_TOKENS = { cacheRead: 0, cacheWrite: 0, output: 0, total: 0, requests: 0, cost: null };
@@ -111,6 +111,15 @@ it("takes the focus when the address names it", async () => {
   await unmountAll();
   const on = await open({ collecting: true, canChange: true });
   expect(document.activeElement).toBe(more(on));
+  window.history.replaceState(null, "", "/tasks");
+});
+
+it("takes the focus when the address comes to name it on the page itself", async () => {
+  const page = await open({ collecting: false, canChange: true });
+  expect(document.activeElement).not.toBe(toggle(page));
+  window.history.replaceState(null, "", "/tasks#collect");
+  await run(() => window.dispatchEvent(new HashChangeEvent("hashchange")));
+  expect(document.activeElement).toBe(toggle(page));
   window.history.replaceState(null, "", "/tasks");
 });
 
