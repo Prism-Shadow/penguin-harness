@@ -1,4 +1,5 @@
 /** What the page draws small: the three displays, and the key that sends as key caps. */
+import { memo } from "react";
 import { Kbd, KbdGroup, cn } from "@prismshadow/penguin-kit";
 import {
   currentPlatform,
@@ -21,7 +22,7 @@ export function SendKeys({ value }: { value: SendShortcut }) {
 }
 
 /** One run in each display: the line it is at, its steps, or its steps with what they hold. */
-export function ProcessPicture({ value }: { value: Process }) {
+export const ProcessPicture = memo(function ProcessPicture({ value }: { value: Process }) {
   const line = "h-1 rounded-full bg-foreground/30";
   const step = (width: string) => (
     <span className="flex items-center gap-1.5">
@@ -43,4 +44,4 @@ export function ProcessPicture({ value }: { value: Process }) {
       )}
     </span>
   );
-}
+});
