@@ -212,6 +212,8 @@ function FloatingLauncher({
   // The menu opens from the ball's own click, which the kit's ball drops after a drag; the menu's
   // press-to-open on the trigger would open it under every drag.
   const [open, setOpen] = useState(false);
+  // Opened with a key it stands on its first entry, which the menu itself knows only of its own press.
+  const [byKey, setByKey] = useState(false);
   // The ball's name shows as a hint on hover and focus, but not over its own menu, nor while a
   // press may be dragging the ball.
   const [pressed, setPressed] = useState(false);
@@ -260,7 +262,10 @@ function FloatingLauncher({
                       aria-label={label}
                       data-testid="dock-launcher-ball"
                       className="relative"
-                      onClick={() => setOpen((was) => !was)}
+                      onClick={({ detail }) => {
+                        setByKey(detail === 0);
+                        setOpen((was) => !was);
+                      }}
                       onPointerDown={() => {
                         setPressed(true);
                         window.addEventListener("pointerup", () => setPressed(false), {
@@ -279,6 +284,7 @@ function FloatingLauncher({
           </Tooltip>
           <DropdownMenuContent
             data-testid="dock-launcher-fan"
+            fromKey={byKey}
             aria-label={S.dock.launcherPanels}
             side={ball.side === "right" ? "left" : "right"}
             align="center"

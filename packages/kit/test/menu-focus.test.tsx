@@ -10,6 +10,8 @@
  *   before the menu has faded out.
  * - An entry that puts the focus somewhere itself keeps it there.
  * - The rest of a held key is not typed into the field.
+ * - A key that opened a menu, or a submenu, and is held (Enter, Space, an arrow) only opens it; the
+ *   next press is the menu's again.
  * - A second menu that opens while the first still fades out keeps the focus, and its keys work.
  * - An entry of a submenu gives the focus back to the field too, and an open submenu leaves the
  *   keys to its menu while the focus is there.
@@ -202,6 +204,41 @@ describe.each(Object.entries(KINDS))("focus around a %s", (_name, kit) => {
     await fire(by("message"), held)
     await fire(by("message"), next)
     expect([held, next].map((event) => event.defaultPrevented)).toEqual([true, false])
+  })
+
+  it.each([
+    ["Enter", "Enter"],
+    [" ", "Space"],
+    ["ArrowDown", "ArrowDown"],
+  ])("does nothing more for a held %j that opened it", async (name, code) => {
+    const entry = document.querySelector<HTMLElement>('[data-hotkey="r"]')!
+    await React.act(async () => entry.focus())
+    for (let i = 0; i < 2; i++) await fire(entry, key({ key: name, code, repeat: true }))
+    expect(document.activeElement).toBe(entry)
+    await fire(entry, new KeyboardEvent("keyup", { key: name, code, bubbles: true }))
+    await fire(entry, key({ key: name, code }))
+    await fire(entry, new KeyboardEvent("keyup", { key: name, code, bubbles: true }))
+    const next = document.querySelector('[role="menuitem"][aria-haspopup="menu"]')
+    expect(document.activeElement).toBe(name === "ArrowDown" ? next : by("other"))
+  })
+
+  it.each([
+    ["Enter", "Enter"],
+    [" ", "Space"],
+    ["ArrowRight", "ArrowRight"],
+  ])("does nothing more for a held %j that opened its submenu", async (name, code) => {
+    const trigger = document.querySelector<HTMLElement>('[role="menuitem"][aria-haspopup="menu"]')!
+    await React.act(async () => trigger.focus())
+    await fire(trigger, key({ key: name, code }))
+    if (name === " ") await fire(trigger, new KeyboardEvent("keyup", { key: name, code, bubbles: true }))
+    const entry = document.querySelector<HTMLElement>('[data-hotkey="h"]')!
+    entry.addEventListener("click", () => (by("second").dataset.moved = ""))
+    await React.act(async () => entry.focus())
+    for (let i = 0; i < 2; i++) await fire(entry, key({ key: name, code, repeat: true }))
+    expect(by("second").dataset.moved).toBeUndefined()
+    expect(document.activeElement).toBe(entry)
+    await fire(entry, key({ key: "Enter", code: "Enter" }))
+    expect(by("second").dataset.moved).toBe("")
   })
 
   it("holds a right-click on the open menu", async () => {
