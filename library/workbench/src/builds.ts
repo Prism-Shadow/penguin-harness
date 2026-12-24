@@ -199,24 +199,27 @@ export class WorkbenchBuilds {
   }
 
   /**
-   * Gets the compiler ready when one of these workbenches has no output of this server, as after
-   * an install or an update: opening it is about to need it. Never on the server's own thread.
+   * Gets the compiler ready when opening one of these workbenches is about to need it: one that
+   * was built, but by another version of the server, or any of them while none ever was. One
+   * never opened beside others that were is not waited for. Never on the server's own thread.
    */
   async warm(workbenches: readonly { agentDir: string; id: string }[]): Promise<void> {
     if (this.closed || this.here) return;
     const code = await this.code;
-    for (const { agentDir, id } of workbenches) {
-      const record = await fs
-        .readFile(recordFile(agentDir, id), "utf8")
-        .then((text) => JSON.parse(text) as Partial<BuildRecord> | null)
-        .catch(() => null);
-      if (record?.code === code) continue;
-      try {
-        this.compiler()?.warm(nodeTypesRoot(this.host.assets()));
-      } catch {
-        // No compiler here: the load that needs one says so.
-      }
-      return;
+    const records = await Promise.all(
+      workbenches.map(({ agentDir, id }) =>
+        fs.readFile(recordFile(agentDir, id), "utf8").then(
+          (text) => (JSON.parse(text) as Partial<BuildRecord>).code ?? null,
+          () => undefined,
+        ),
+      ),
+    ).catch(() => []);
+    const built = records.filter((by) => by !== undefined);
+    if (records.length === 0 || (built.length > 0 && built.every((by) => by === code))) return;
+    try {
+      this.compiler()?.warm(nodeTypesRoot(this.host.assets()));
+    } catch {
+      // No compiler here: the load that needs one says so.
     }
   }
 

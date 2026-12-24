@@ -995,20 +995,19 @@ export class WorkbenchService implements Workbenches {
         out.push(plugin === undefined ? shortcut : { ...shortcut, plugin });
       }
     }
-    // The Web App asks once its first window is up and idle, and when the App Center opens: what
-    // the first of these apps to be opened would wait for can be got ready now.
-    if (!hidden) {
-      const unopened = out.filter(
-        (app) => !this.loaded.has(key(projectId, app.agentId, app.workbenchId)),
-      );
-      void this.builds.warm(
-        unopened.map((app) => ({
+    return out;
+  }
+
+  /** What the first of these to be opened would wait for, started while the viewer looks at them. */
+  expectOpening(projectId: string, apps: readonly AppCenterShortcut[]): void {
+    void this.builds.warm(
+      apps
+        .filter((app) => !this.loaded.has(key(projectId, app.agentId, app.workbenchId)))
+        .map((app) => ({
           agentDir: agentDir(this.paths.root, projectId, app.agentId),
           id: app.workbenchId,
         })),
-      );
-    }
-    return out;
+    );
   }
 
   async appCenterIcon(

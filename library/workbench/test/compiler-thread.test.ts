@@ -136,10 +136,20 @@ await import("./${COMPILE_WORKER_FILE}");
     // Another server with the same code: what the first one built is there.
     const again = new WorkbenchBuilds(hostFor(first.root, { thread: () => file }));
     await again.warm(it);
+    // One never opened beside one that was is not waited for.
+    await again.warm([...it, { agentDir: first.root, id: "other" }]);
     const none = new WorkbenchBuilds(hostFor(first.root, { thread: () => null }));
     await none.warm([{ agentDir: first.root, id: "other" }]);
     await new Promise((resolve) => setTimeout(resolve, 1_000));
     expect(await started()).toBe("s");
+
+    // An update: the same workbench, built by other code.
+    const updated = new WorkbenchBuilds(
+      hostFor(first.root, { thread: () => file, codeFile: file }),
+    );
+    open.push(updated);
+    await updated.warm(it);
+    await vi.waitFor(async () => expect(await started()).toBe("ss"), 30_000);
   });
 
   it("fails the load a dying thread was at, and starts another for the next", async () => {
