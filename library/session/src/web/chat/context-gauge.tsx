@@ -538,10 +538,10 @@ function ContextPanel({
                   }}
                   onBlur={() => setHovered(null)}
                   // Lit from the bar too: hovering a piece lights its row.
+                  data-highlighted={lit === r.key ? "" : undefined}
                   className={cn(
                     ROW,
                     "h-auto min-h-0 w-[calc(100%+--spacing(3))] justify-start text-xs font-normal whitespace-normal",
-                    lit === r.key && "bg-muted",
                   )}
                 >
                   <span aria-hidden className={cn("size-3 shrink-0 rounded-xs", r.fill)} />

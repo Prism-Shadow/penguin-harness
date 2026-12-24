@@ -160,7 +160,6 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
-  CoveredPane,
   DropdownMenuCheckboxItem,
   DropdownMenuItem,
   DropdownMenuRadioGroup,
@@ -187,6 +186,7 @@ import {
   PromptInputActionMenuContent,
   PromptInputActionMenuTrigger,
   PromptInputBody,
+  PromptInputCover,
   PromptInputButton,
   PromptInputDetails,
   PromptInputExpand,
@@ -4527,11 +4527,9 @@ export function ChatInput({
           size under a cover; the editor stays mounted (laid out, not drawn, inert), keeping what
           was typed, staged or picked. */}
       <div className="@container/composer">
-        <CoveredPane
+        <PromptInputCover
           data-slot="composer"
-          variant="fit"
           cover={coverNode}
-          coverClassName="rounded-3xl bg-muted px-4 py-3"
           returnFocus={() => textareaRef.current}
         >
           <div ref={editorRef}>
@@ -4609,7 +4607,7 @@ export function ChatInput({
               {footerNode}
             </PromptInput>
           </div>
-        </CoveredPane>
+        </PromptInputCover>
         {detailsNode}
       </div>
       {skillPickerNode}

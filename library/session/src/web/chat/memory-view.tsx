@@ -337,17 +337,23 @@ export function ChatMemoryView({
                         <li key={file.path}>
                           <Item
                             size="xs"
-                            className="-mx-2.5 flex-nowrap gap-3 text-start hover:bg-muted"
+                            className="-mx-2.5 flex-nowrap gap-3"
                             render={
                               <button
                                 type="button"
                                 onClick={() =>
-                                  setMode({ kind: "detail", target: { ...target, file: file.path } })
+                                  setMode({
+                                    kind: "detail",
+                                    target: { ...target, file: file.path },
+                                  })
                                 }
                               />
                             }
                           >
-                            <Truncate position="middle" className="min-w-0 flex-1 font-mono text-xs">
+                            <Truncate
+                              position="middle"
+                              className="min-w-0 flex-1 font-mono text-xs"
+                            >
                               {file.path}
                             </Truncate>
                             <span className="flex shrink-0 gap-2 text-xs text-muted-foreground">
@@ -375,8 +381,10 @@ export function ChatMemoryView({
         size="xs"
         // Rows run the dock's full width (their hover fill reaches both edges) and keep their
         // words on its gutter; a kept file indents one icon step past it.
-        className={`flex-nowrap gap-3 rounded-none border-x-0 px-(--dock-gutter) text-start hover:bg-muted ${indent ? "ps-[calc(var(--dock-gutter)+var(--spacing)*4)]" : ""}`}
-        render={<button type="button" onClick={() => setMode({ kind: "detail", target: row.target })} />}
+        className={`flex-nowrap gap-3 rounded-none border-x-0 px-(--dock-gutter) ${indent ? "ps-[calc(var(--dock-gutter)+var(--spacing)*4)]" : ""}`}
+        render={
+          <button type="button" onClick={() => setMode({ kind: "detail", target: row.target })} />
+        }
       >
         <div className="min-w-0 flex-1">
           <p
@@ -448,7 +456,9 @@ export function ChatMemoryView({
             <Waiting />
           </div>
         ) : listPhase === "empty" ? (
-          <p className="px-(--dock-gutter) py-2 text-xs text-muted-foreground">{S.chat.memoryEmptyAll}</p>
+          <p className="px-(--dock-gutter) py-2 text-xs text-muted-foreground">
+            {S.chat.memoryEmptyAll}
+          </p>
         ) : (
           groups.map((group) =>
             group.rows.length === 0 && group.orphanRows.length === 0 ? null : (
