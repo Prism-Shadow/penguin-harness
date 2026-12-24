@@ -52,7 +52,9 @@ for (const [lang, play, stop] of [
       name: lang === "en" ? "Connect a model provider first" : "先连接一个模型供应商",
     });
     const passwordNotice = frame.getByText(
-      lang === "en" ? /this account is using its initial password/i : /当前账号正在使用初始密码/,
+      lang === "en"
+        ? /this account is using its initial password/i
+        : /当前账[号户]正在使用初始密码/,
     );
     await expect(frame.locator(composer)).not.toHaveValue("");
     await expect(guide).toHaveCount(0);
