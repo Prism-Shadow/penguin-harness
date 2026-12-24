@@ -152,6 +152,8 @@ import { useProject, type ListFailure } from "./project";
 /** A reload this server answered nothing to is tried again after this, doubling up to the ceiling. */
 const RELOAD_RETRY_MIN_MS = 2_000;
 const RELOAD_RETRY_MAX_MS = 30_000;
+/** The same while there is no list at all: the page says so, and waits for nothing else. */
+const RELOAD_MISSING_MAX_MS = 10_000;
 /**
  * A machine that answered none of a reload's questions rests this long, doubling up to the
  * ceiling (the reload retry's shape); then ONE question probes it (see `resting`).
@@ -1617,7 +1619,8 @@ export function createSessionsStore() {
             // Said out loud, and asked again on a timer: a page that opened during a swap or
             // a hiccup used to sit on the skeleton until some event happened to fire.
             const reasons = [...unanswered].map((agentId) => `${agentId}: no answer`);
-            const delay = Math.min(RELOAD_RETRY_MAX_MS, RELOAD_RETRY_MIN_MS * 2 ** retries);
+            const most = get().loading ? RELOAD_MISSING_MAX_MS : RELOAD_RETRY_MAX_MS;
+            const delay = Math.min(most, RELOAD_RETRY_MIN_MS * 2 ** retries);
             retries += 1;
             console.warn(
               `[sessions] this server answered for none of the Agents (${reasons.join("; ")}); ` +
