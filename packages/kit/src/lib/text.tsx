@@ -16,12 +16,14 @@ function TruncatedText({
   className,
   children,
   titled,
+  lines,
 }: {
   className: string
   children: string
   titled: boolean
+  lines: boolean
 }) {
-  const ref = useOverflowTitle<HTMLSpanElement>({ enabled: titled })
+  const ref = useOverflowTitle<HTMLSpanElement>({ enabled: titled, lines })
   return (
     <span ref={ref} className={className}>
       {children}
@@ -32,11 +34,11 @@ function TruncatedText({
 // Wraps each run of text children in a truncating span that, while the run is cut, carries it as
 // its `title`, so a label that ends in an ellipsis still exposes its full text (api-spec 7.2).
 // Elements pass through. Pass `titled: false` when the part already has a caller's `title`: the
-// inner span's would hide it.
+// inner span's would hide it; `lines: true` when `className` cuts after some lines, not after one.
 export function truncateText(
   children: React.ReactNode,
   className = "min-w-0 truncate",
-  { titled = true }: { titled?: boolean } = {}
+  { titled = true, lines = false }: { titled?: boolean; lines?: boolean } = {}
 ) {
   const out: React.ReactNode[] = []
   let run: (string | number)[] = []
@@ -45,7 +47,7 @@ export function truncateText(
     run = []
     if (text.trim() === "") return
     out.push(
-      <TruncatedText key={`text-${out.length}`} className={className} titled={titled}>
+      <TruncatedText key={`text-${out.length}`} className={className} titled={titled} lines={lines}>
         {text}
       </TruncatedText>
     )
