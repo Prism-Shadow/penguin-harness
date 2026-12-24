@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:5398ad9db3ec */}
+{/* en: sha256:62d9fbf6d022 */}
 
 <ComponentPreview
   name="app-title-row-demo"
@@ -69,5 +69,6 @@ import { AppTitleRow } from "@prismshadow/penguin-kit"
 | `menu` | `{ id, label, onPress, shortcut?, disabled? }[][]` | 菜单项，按组排列 |
 | `icon` | `"panel" \| "play"` | |
 | `primary` | `boolean` | 页面唯一的主要操作 |
-| `pressed` | `boolean` | 对应内容打开时保持按下 |
+| `pressed` | `boolean` | 使按钮成为开关，对应内容打开时保持按下 |
+| `hint` | `string` | 提示文字，用于按钮名称不足以说明点击效果时 |
 | `disabled` | `boolean` | |
