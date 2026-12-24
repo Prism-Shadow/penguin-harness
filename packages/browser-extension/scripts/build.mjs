@@ -66,7 +66,12 @@ for (const [file, output] of Object.entries(pages.metafile.outputs))
 const files = pages.outputFiles.filter((file) => reached.has(path.relative(root, file.path)));
 for (const file of files) writeFileSync(file.path, file.contents);
 
-const scripts = files.map((file) => file.text).join("\n");
+const htmlFiles = ["pair.html", "popup.html", "consent.html"].map((name) => ({
+  name,
+  text: readFileSync(path.join(root, "pages", name), "utf8"),
+}));
+// The html files too: they carry the class that every rule of the kit starts from.
+const scripts = [...files, ...htmlFiles].map((file) => file.text).join("\n");
 const words = new Set(scripts.match(/[^\s"'`<>\\]+/g));
 writeFileSync(
   path.join(dist, "pages", "pages.css"),
@@ -87,9 +92,7 @@ manifest.version = numeric;
 if (numeric !== version) manifest.version_name = version;
 writeFileSync(path.join(dist, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`);
 
-for (const file of ["pair.html", "popup.html", "consent.html"]) {
-  writeFileSync(path.join(dist, "pages", file), readFileSync(path.join(root, "pages", file)));
-}
+for (const { name, text } of htmlFiles) writeFileSync(path.join(dist, "pages", name), text);
 cpSync(path.join(root, "_locales"), path.join(dist, "_locales"), { recursive: true });
 
 cpSync(path.join(root, "icons", "penguin-logo.svg"), path.join(dist, "icons", "penguin-logo.svg"));
