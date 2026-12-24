@@ -130,6 +130,11 @@ describe("the market's sub-pages", () => {
     expect(marketShown()).toBe(false);
     await unmountAll();
 
+    // One option named by the address has the focus.
+    await open("/plugins?view=sources#field:plugin-sources.mirror");
+    await waitFor(() => document.activeElement?.tagName === "INPUT", 40);
+    await unmountAll();
+
     const router = await open("/plugins?view=requests");
     await waitFor(() => document.body.textContent!.includes("Mia"), 40);
     expect(title()).toBe(en.settings.moduleRequests.title);

@@ -3,7 +3,8 @@
  * The sub-page's top (settings-heroes.tsx) says its name, which only the page knows (a plugin's
  * comes with the plugin library), and it is drawn in the bar the route keeps for it; so the page's
  * own top is the same height on every page, with or without a trail. A plugin's options that the
- * plugin market opened lead back to the market instead, as it was left.
+ * plugin market opened lead back to the market instead, as it was left; in the new Settings every
+ * plugin's do, which has no page of its own for the plugins.
  *
  * What acts on a whole page (Appearance's way back) stands at the other end of that bar.
  */
@@ -18,7 +19,7 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@prismshadow/penguin-kit";
-import { S, settingsPath, useAuth } from "@prismshadow/penguin-web/internal";
+import { NEW_SETTINGS, S, settingsPath, useAuth } from "@prismshadow/penguin-web/internal";
 import { pageTitle } from "./page-title";
 import { useSettingsNavigation } from "./settings-navigation";
 import { settingsVisit } from "./settings-visit";
@@ -33,10 +34,11 @@ const UNDER_ACTIONS = "group-has-[[data-page-actions]:not(:empty)]/bar:@max-[28r
 export const FROM_MARKET = { fromMarket: true } as const;
 const MARKET = "/plugins";
 
-/** Where the market stood when it opened this page (its detail still open); null when it did not. */
-function useMarketPlace(): string | null {
+/** The market as it was left (its detail still open), for a page it opened or holds; else null. */
+function useMarketPlace(category: string | undefined): string | null {
   const { state } = useLocation();
-  if ((state as Partial<typeof FROM_MARKET> | null)?.fromMarket !== true) return null;
+  const opened = (state as Partial<typeof FROM_MARKET> | null)?.fromMarket === true;
+  if (!opened && !(NEW_SETTINGS && category === "plugins")) return null;
   const left = settingsVisit.returnPath();
   return left === MARKET || left.startsWith(`${MARKET}?`) ? left : MARKET;
 }
@@ -45,7 +47,7 @@ function useMarketPlace(): string | null {
 export function SettingsTrail({ title }: { title: ReactNode }) {
   const at = useSettingsNavigation()?.trail;
   const isAdmin = useAuth().user?.isAdmin === true;
-  const market = useMarketPlace();
+  const market = useMarketPlace(at?.category);
   if (at === undefined || at.slot === null) return null;
   return createPortal(
     // Beside actions in the narrowest bar nothing of it fits whole: the arrows lead back.

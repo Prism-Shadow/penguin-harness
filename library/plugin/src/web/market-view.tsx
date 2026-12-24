@@ -7,7 +7,8 @@
  *
  * What a sub-page holds is Settings' own part, so a source is added with the same warnings and the
  * same Save wherever it is reached from, and unsaved edits are asked about on every way out (the
- * address changes, lib/unsaved/navigation-guard.tsx).
+ * address changes, lib/unsaved/navigation-guard.tsx). An address may name one option of the sources
+ * (`#field:<group>.<name>`): the page lands on it as Settings does.
  */
 import { useCallback } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
@@ -24,6 +25,7 @@ import {
   TooltipTrigger,
 } from "@prismshadow/penguin-kit";
 import { ArrowLeftIcon } from "lucide-react";
+import { useSettingsAnchor } from "@prismshadow/penguin-library-setting/web/settings-anchor";
 import { ModuleRequestsPage } from "@prismshadow/penguin-library-setting/web/module-requests-page";
 import { PluginsSection } from "@prismshadow/penguin-library-setting/web/plugins-section";
 import { S, useDocumentTitle, useEscapeLeaves } from "@prismshadow/penguin-web/internal";
@@ -65,6 +67,7 @@ export function MarketViewPage({ view, machine }: { view: MarketView; machine: s
     else void navigate(MARKET, { replace: true });
   };
   useEscapeLeaves(back);
+  const root = useSettingsAnchor(location.hash.slice(1), location.key);
   const { title, info } =
     view === "sources"
       ? { title: S.settings.pluginsTitle, info: S.settings.pluginsInfo }
@@ -95,11 +98,13 @@ export function MarketViewPage({ view, machine }: { view: MarketView; machine: s
           <PageHeaderDescription>{info}</PageHeaderDescription>
         </PageHeaderContent>
       </PageHeader>
-      {view === "sources" ? (
-        <PluginsSection host="sources" machine={machine} />
-      ) : (
-        <ModuleRequestsPage />
-      )}
+      <div ref={root} className="flex flex-col gap-6">
+        {view === "sources" ? (
+          <PluginsSection host="sources" machine={machine} />
+        ) : (
+          <ModuleRequestsPage />
+        )}
+      </div>
     </PageFrame>
   );
 }
