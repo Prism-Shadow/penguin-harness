@@ -4,6 +4,7 @@
  * Chrome extension, the admin's switch over every user's Chrome (chrome-extension-section.tsx).
  */
 import type { SettingsSectionCode } from "@prismshadow/penguin-web-plugin";
+import { BrowserLinksSection } from "./browser-links-section";
 import { BrowserSection } from "./browser-section";
 import { ChromeExtensionSection } from "./chrome-extension-section";
 import { browserState } from "./browser-store";
@@ -43,6 +44,21 @@ export const chromeExtensionSettingsPage: SettingsSectionCode = {
       label: bilingual((d) => d.browserSettings.allow),
       anchor: "chrome-extension",
       also: ["chrome", "extension", "扩展"],
+    },
+  ],
+};
+
+/** Settings › Chats & notifications: where a conversation's web links open (the desktop app only). */
+export const browserLinksSettingsPage: SettingsSectionCode = {
+  label: () => S.browserSettings.links,
+  Body: BrowserLinksSection,
+  search: [
+    {
+      label: bilingual((d) => d.browserSettings.links),
+      anchor: "browser-links",
+      also: ["link", "open", "链接", "打开"],
+      // On the page only where this window shows the built-in browser and the user drives it.
+      shown: () => browserState().supported && browserState().backend === "builtin",
     },
   ],
 };
