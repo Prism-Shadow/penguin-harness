@@ -406,19 +406,23 @@ export function OverviewPage() {
             {mission}
             <StatGroup columns={4}>
               {[
-                S.company.overview.employees,
-                S.company.overview.board,
-                S.company.overview.today,
-                S.company.overview.spend,
-              ].map((label) => (
+                // With the captions of an organization that just started, for the lines they take.
+                [
+                  S.company.overview.employees,
+                  S.company.overview.employeesLine(known?.employeeCount ?? 1, 0),
+                ],
+                [S.company.overview.board, S.company.overview.reviewCount(0)],
+                [S.company.overview.today, S.company.overview.todayEmpty],
+                [S.company.overview.spend, S.company.overview.budgetLeft("$100.00")],
+              ].map(([label, caption]) => (
                 <Skeleton key={label} className="rounded-xl">
                   <Stat variant="outline">
                     <StatLabel>{label}</StatLabel>
                     <StatAction>
-                      <JumpButton label={label} onClick={() => undefined} />
+                      <JumpButton label={label ?? ""} onClick={() => undefined} />
                     </StatAction>
                     <StatValue className="tabular-nums">0</StatValue>
-                    <StatDescription className={CAPTION_ROW}>0</StatDescription>
+                    <StatDescription className={CAPTION_ROW}>{caption}</StatDescription>
                   </Stat>
                 </Skeleton>
               ))}
