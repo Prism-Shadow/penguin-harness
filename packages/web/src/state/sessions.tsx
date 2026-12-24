@@ -858,6 +858,9 @@ export function createSessionsStore() {
   /** Listing changes gathered for the next flush, by Session id: the last word on an id wins. */
   const pendingListing = new Map<string, ListingChange>();
   let listingTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Conversations said to be created, gathered for the next flush, with the machine that said so. */
+  const created = new Map<string, { session: SessionInfo; source: string | null }>();
+  let createdTimer: ReturnType<typeof setTimeout> | null = null;
   /** Reloads started and not yet settled: a flush that invalidates one asks again. */
   let reloadsInFlight = 0;
   /** Consecutive reloads this server answered nothing to (the retry backs off on it). */
@@ -986,6 +989,63 @@ export function createSessionsStore() {
         workspaceLatestByAgent: stamped(get().workspaceLatestByAgent),
         workspaceLatestActiveByAgent: stamped(get().workspaceLatestActiveByAgent),
       });
+    };
+
+    /** Puts one conversation in the list that a notice said was created (addCreated). */
+    const joinCreated = (given: SessionInfo, source: string | null) => {
+      const { sessionId, agentId } = given;
+      const { projectId, agentIds, agentIdsByMachine, deletedSessionIds } = get();
+      // The row is as it was at its creation: whatever was heard of it is newer, also what
+      // came before this notice.
+      const session = withNews(given, { asked: 0, sets: [] });
+      if (!ofProject(session, projectId) || !isSidebarRow(session)) return;
+      if (
+        putAway.has(sessionId) ||
+        deletedSessionIds.has(sessionId) ||
+        pendingListing.get(sessionId)?.kind === "deleted"
+      )
+        return;
+      // An Agent no page of this list is asked about has no group to show it in.
+      const listed =
+        agentIds.includes(agentId) ||
+        (source !== null && (agentIdsByMachine[source] ?? []).includes(agentId));
+      if (!listed) return;
+      // One on its way may have been read before this: read again.
+      if (reloadsInFlight > 0) void get().reload();
+      if (get().loading) return;
+      rememberSessionMachine(sessionId, source);
+      declined.delete(sessionId);
+      // A row held already is this window's own, or this notice came before.
+      if (!get().sessions.some((s) => s.sessionId === sessionId)) {
+        insert(session);
+        if (source !== null && projectId !== null) {
+          const known = cachedMachineSessions(projectId, source);
+          rememberMachineSessions(projectId, source, [
+            session,
+            ...known.filter((s) => s.sessionId !== sessionId),
+          ]);
+        }
+      }
+      // Below what its stream was read to, the answer that was read had it, and counted it.
+      const read = get().pageState.get(pageKey(agentId, "", source));
+      if (uncounted.delete(sessionId) && read !== undefined) {
+        if (read.cursor === null || compareActivityDesc(given, read.cursor) < 0)
+          adjustCount(session, "active", 1);
+      }
+      stampGroup(session);
+    };
+
+    /**
+     * The conversations created since the last flush join the list, in one draw. A chat mostly
+     * starts as it is made: its state comes right behind, and brings the flush with it
+     * (adoptLiveSession), so its row is drawn once and is running from the start.
+     */
+    const flushCreated = () => {
+      if (createdTimer !== null) clearTimeout(createdTimer);
+      createdTimer = null;
+      const joining = [...created.values()];
+      created.clear();
+      for (const { session, source } of joining) joinCreated(session, source);
     };
 
     /** Remembers an id as not this list's (DECLINED_IDS_MAX bounds the set, oldest out first). */
@@ -1861,50 +1921,19 @@ export function createSessionsStore() {
         if (reloadsInFlight > 0) void get().reload();
       },
 
-      addCreated: (given, source) => {
-        const { sessionId, agentId } = given;
-        const { projectId, agentIds, agentIdsByMachine, deletedSessionIds } = get();
-        // The row is as it was at its creation: whatever was heard of it is newer, also what
-        // came before this notice.
-        const session = withNews(given, { asked: 0, sets: [] });
-        if (!ofProject(session, projectId) || !isSidebarRow(session)) return;
-        if (
-          putAway.has(sessionId) ||
-          deletedSessionIds.has(sessionId) ||
-          pendingListing.get(sessionId)?.kind === "deleted"
-        )
+      addCreated: (session, source) => {
+        // No list yet: the one on its way may have been read before this.
+        if (get().loading) {
+          void get().reload();
           return;
-        // An Agent no page of this list is asked about has no group to show it in.
-        const listed =
-          agentIds.includes(agentId) ||
-          (source !== null && (agentIdsByMachine[source] ?? []).includes(agentId));
-        if (!listed) return;
-        // No list yet, or one on its way that may have been read before this: read (again).
-        if (get().loading || reloadsInFlight > 0) void get().reload();
-        if (get().loading) return;
-        rememberSessionMachine(sessionId, source);
-        declined.delete(sessionId);
-        // A row held already is this window's own, or this notice came before.
-        if (!get().sessions.some((s) => s.sessionId === sessionId)) {
-          insert(session);
-          if (source !== null && projectId !== null) {
-            const known = cachedMachineSessions(projectId, source);
-            rememberMachineSessions(projectId, source, [
-              session,
-              ...known.filter((s) => s.sessionId !== sessionId),
-            ]);
-          }
         }
-        // Below what its stream was read to, the answer that was read had it, and counted it.
-        const read = get().pageState.get(pageKey(agentId, "", source));
-        if (uncounted.delete(sessionId) && read !== undefined) {
-          if (read.cursor === null || compareActivityDesc(given, read.cursor) < 0)
-            adjustCount(session, "active", 1);
-        }
-        stampGroup(session);
+        created.set(session.sessionId, { session, source });
+        createdTimer ??= setTimeout(flushCreated, LISTING_CHANGE_DELAY_MS);
       },
 
       adoptLiveSession: (sessionId, source, status, row) => {
+        // Its row is here already, and knows the flip (withNews).
+        if (created.has(sessionId)) flushCreated();
         const running = adopting.get(sessionId);
         if (running !== undefined) {
           running.latest = { status, row };

@@ -2273,6 +2273,8 @@ describe("a conversation created elsewhere", () => {
     source: row.source ?? "user",
     session: row,
   });
+  /** The list gathers such notices for a moment. */
+  const joined = () => new Promise((resolve) => setTimeout(resolve, LISTING_CHANGE_DELAY_MS + 10));
   /** `count` older conversations of the server, the newest first. */
   const older = (count: number, over: Partial<SessionInfo> = {}) =>
     Array.from({ length: count }, (_, i) =>
@@ -2310,6 +2312,7 @@ describe("a conversation created elsewhere", () => {
     const store = await open(rows);
     rows.push(made("new", { workspace: "/another" }));
     says(store, notice(rows.at(-1)!));
+    await joined();
     expect(ids(store)).toContain("new");
     expect(fetch.requests).toEqual([]);
     expect(store.getState().countsByAgent.get("a1")?.active).toBe(count + 1);
@@ -2326,8 +2329,12 @@ describe("a conversation created elsewhere", () => {
       rows.push(made());
       says(store, notice(made()));
       says(store, notice(made()));
+      await joined();
+      says(store, notice(made()));
+      await joined();
       await asRead(store);
       says(store, notice(made()));
+      await joined();
       await asRead(store);
     },
   );
@@ -2341,11 +2348,34 @@ describe("a conversation created elsewhere", () => {
       store.getState().add(made("one"));
       says(store, notice(made("one")));
       says(store, notice(made("two")));
+      await joined();
       store.getState().add(made("two"));
       expect(fetch.requests).toEqual([]);
       await asRead(store);
     },
   );
+
+  it("that starts at once comes when its state does, running, in one step and without a request", async () => {
+    const store = await open(older(2));
+    const came: (string | undefined)[] = [];
+    const stop = store.subscribe(({ sessions }, { sessions: before }) => {
+      if (sessions !== before) came.push(sessions.find((s) => s.sessionId === "new")?.status);
+    });
+    says(store, notice(made()));
+    says(store, {
+      type: "session_state",
+      sessionId: "new",
+      projectId: "p",
+      state: "running",
+      lastActiveAt: "2026-09-17T09:00:01.000Z",
+      hasTrace: true,
+    });
+    expect(came).toEqual(["running"]);
+    await joined();
+    stop();
+    expect(came).toEqual(["running"]);
+    expect(fetch.requests).toEqual([]);
+  });
 
   it("keeps what was heard of it before the notice", async () => {
     const store = await open(older(2));
@@ -2353,6 +2383,7 @@ describe("a conversation created elsewhere", () => {
     says(store, { type: "session_title", sessionId: "new", title: "Named" });
     store.getState().setStatus("new", "running", { lastActiveAt: later, hasTrace: true });
     says(store, notice(made()));
+    await joined();
     expect(store.getState().sessions.find((s) => s.sessionId === "new")).toMatchObject({
       title: "Named",
       status: "running",
@@ -2368,15 +2399,27 @@ describe("a conversation created elsewhere", () => {
       const change = { sessionId: "new", projectId: "p", agentId: "a1" };
       says(store, { type: "session_deleted", sessionId: "new", projectId: "p" });
       says(store, notice(made()));
-      expect(ids(store)).not.toContain("new");
       await vi.advanceTimersByTimeAsync(LISTING_CHANGE_DELAY_MS + 5);
-      says(store, notice(made()));
       expect(ids(store)).not.toContain("new");
+      says(store, notice(made()));
+      await vi.advanceTimersByTimeAsync(LISTING_CHANGE_DELAY_MS + 5);
+      expect(ids(store)).not.toContain("new");
+
+      // Deleted while its notice was being gathered.
+      says(store, notice(made("brief")));
+      await vi.advanceTimersByTimeAsync(LISTING_CHANGE_DELAY_MS / 2);
+      says(store, { type: "session_deleted", sessionId: "brief", projectId: "p" });
+      const seen: string[] = [];
+      const stop = store.subscribe((state) => seen.push(...state.sessions.map((s) => s.sessionId)));
+      await vi.advanceTimersByTimeAsync(2 * LISTING_CHANGE_DELAY_MS);
+      stop();
+      expect(seen).not.toContain("brief");
 
       served.get(key(null, "a1"))!.push(made("gone", { archived: true }));
       says(store, { ...change, type: "session_archived", sessionId: "gone", archived: true });
       await vi.advanceTimersByTimeAsync(LISTING_CHANGE_DELAY_MS + 5);
       says(store, notice(made("gone")));
+      await vi.advanceTimersByTimeAsync(LISTING_CHANGE_DELAY_MS + 5);
       expect(ids(store)).not.toContain("gone");
       await asRead(store);
     } finally {
@@ -2390,17 +2433,30 @@ describe("a conversation created elsewhere", () => {
     const store = await open(rows);
     expect(ids(store)).not.toContain("new");
     says(store, notice(made()));
+    await joined();
+    expect(ids(store)).toContain("new");
     expect(store.getState().countsByAgent.get("a1")?.active).toBe(SIDEBAR_PAGE_SIZE + 6);
   });
 
   it("has the list read once more when a read of it is under way", async () => {
     const rows = older(SIDEBAR_PAGE_SIZE + 5);
     const store = await open(rows);
-    // Read before the conversation was there: its answer lacks it.
+    // Read before the conversation was there, and still on its way as it joins.
+    let answer = () => {};
+    const late = new Promise<void>((resolve) => (answer = resolve));
+    fetch.answer(async (request) => {
+      const read = await serve(request);
+      await late;
+      return read;
+    });
     const before = store.getState().reload();
+    await vi.waitFor(() => expect(fetch.requests).toHaveLength(1));
+    fetch.answer(serve);
     rows.push(made());
     says(store, notice(made()));
+    await joined();
     expect(ids(store)).toContain("new");
+    answer();
     await before;
     await vi.waitFor(() => expect(fetch.requests).toHaveLength(2));
     await vi.waitFor(() => expect(store.getState().listRound).toBeGreaterThan(1));
@@ -2436,6 +2492,7 @@ describe("a conversation created elsewhere", () => {
     const store = await open([], ["M1"]);
     served.get(key("M1", "a1"))!.push(made("there", { workspace: "/there" }));
     says(store, notice(made("there", { workspace: "/there" })), "M1");
+    await joined();
     expect(fetch.requests).toEqual([]);
     expect(machineForSession("there")).toBe("M1");
     expect(cachedMachineSessions("p", "M1").map((s) => s.sessionId)).toContain("there");
@@ -2446,6 +2503,7 @@ describe("a conversation created elsewhere", () => {
     const store = await open(older(1));
     says(store, notice(made("other", { projectId: "q" })));
     says(store, notice(made("stranger", { agentId: "a9" })));
+    await joined();
     expect(ids(store)).toEqual(["s-001"]);
     expect(fetch.requests).toEqual([]);
   });
