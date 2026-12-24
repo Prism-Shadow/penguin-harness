@@ -46,6 +46,8 @@ const TITLES = "[data-fold-title]";
 const ROW = "[data-top-row]";
 const TRANSCRIPT = '[data-slot="message-scroller-content"]';
 const TRANSCRIPT_SCROLLER = '[data-slot="message-scroller-viewport"]';
+/** Goes to its end with every line that comes in (message-stream.tsx). */
+const FOLLOWS = "[data-following]";
 /** A conversation, and its right dock beside it. */
 const COLUMN = "[data-session-column]";
 const DOCK = '.pk-dock[data-side="right"]';
@@ -133,16 +135,19 @@ function* partsOf(el: HTMLElement): Generator<HTMLElement> {
         if (!child.matches(OWN)) yield child as HTMLElement;
 }
 
+/** A line that has just come in may not be scrolled to yet: its reader is at the end all the same. */
+const atEnd = (el: HTMLElement) =>
+  el.scrollHeight - el.scrollTop - el.clientHeight <= 1 || el.matches(FOLLOWS);
+
 /** Keeps the reader's place in the transcripts over a change of width: call the answer after it. */
 export function holdReading(shell: HTMLElement, shown: (el: HTMLElement) => boolean): () => void {
-  const atEnd: HTMLElement[] = [];
+  const ended: HTMLElement[] = [];
   const between: HTMLElement[] = [];
   for (const el of shell.querySelectorAll<HTMLElement>(TRANSCRIPT_SCROLLER))
-    if (shown(el) && el.querySelector(HELD) === null)
-      (el.scrollHeight - el.scrollTop - el.clientHeight <= 1 ? atEnd : between).push(el);
+    if (shown(el) && el.querySelector(HELD) === null) (atEnd(el) ? ended : between).push(el);
   const lines = holdLines(between);
   return () => {
-    for (const el of atEnd) el.scrollTop = el.scrollHeight;
+    for (const el of ended) el.scrollTop = el.scrollHeight;
     lines();
   };
 }
@@ -164,6 +169,9 @@ export function snapshot(shell: HTMLElement): Snapshot {
   const pages = [...shell.querySelectorAll<HTMLElement>(PAGE)].filter((page) =>
     page.checkVisibility({ visibilityProperty: true }),
   );
+  for (const page of pages)
+    for (const el of page.querySelectorAll<HTMLElement>(TRANSCRIPT_SCROLLER))
+      if (el.matches(FOLLOWS) && el.querySelector(HELD) === null) el.scrollTop = el.scrollHeight;
   for (const page of pages) read(page);
   for (const el of shell.querySelectorAll<HTMLElement>(TITLES))
     if (el.checkVisibility()) places.titles.set(el, roomEnd(el));
@@ -222,6 +230,24 @@ interface Resize {
   was: Place;
   now: Place;
 }
+/** How a transcript goes, for what joins it on the way. */
+interface Going {
+  transcript: HTMLElement;
+  /** Its parts on their way, in tree order, and how far from their final places they began. */
+  parts: { el: HTMLElement; x: number; y: number; more?: number }[];
+  /** Its column now, and how far from there its two sides began: not as far at both if it got wider
+   * or narrower. */
+  column: { left: number; right: number };
+  start: number;
+  end: number;
+}
+
+/** The way an element is moved by its own style. */
+function ownWay(el: HTMLElement): readonly [string, string] {
+  const { translate } = getComputedStyle(el);
+  const [x = "0px", y = "0px"] = translate === "none" ? [] : translate.split(" ");
+  return [x, y];
+}
 
 const painted = (style: CSSStyleDeclaration) =>
   !/(, 0|\/ 0)\)$/.test(style.backgroundColor) ||
@@ -247,6 +273,8 @@ function compare(
   const spills: HTMLElement[] = [];
   const cutters: Frame[] = [];
   const drawn: Frame[] = [];
+  /** What came to a transcript since the press. */
+  const joined: HTMLElement[] = [];
   const above = (el: Element, all: Set<Element>) => {
     for (let at: Element | null = el; at !== null && !all.has(at); at = at.parentElement)
       all.add(at);
@@ -373,6 +401,9 @@ function compare(
           last = part;
           ends = { first: ends?.first ?? found.first, last: found.last };
         } else if (before.away.has(part)) away.push(part);
+        else if (!live || el.matches(TRANSCRIPT)) {
+          if (el.closest(TRANSCRIPT) !== null) joined.push(part);
+        }
       }
       if (ends !== null) bring(away, last, ends.last.x - x, ends.last.y - y, false, within);
     }
@@ -391,7 +422,35 @@ function compare(
       [startWas, startNow] = [before.get(root)!.x, root.getBoundingClientRect().x];
     visit(root, 0, 0, true);
   }
-  return { moves, resizes, spills, cutters, drawn };
+  return { moves, resizes, spills, cutters, drawn, joined };
+}
+
+/** How the transcripts in `roots` go, by the parts of them that are carried. */
+function goingOf(before: Snapshot, roots: HTMLElement[], moves: readonly Move[]): Going[] {
+  const own = new Map(moves.map((move) => [move.el, move]));
+  return roots
+    .flatMap((root) => [...root.querySelectorAll<HTMLElement>(TRANSCRIPT)])
+    .flatMap((transcript) => {
+      const parts = moves
+        .filter(({ el }) => transcript.contains(el))
+        .map(({ el, more }) => {
+          let [x, y] = [0, 0];
+          for (let at = el; at !== transcript; at = at.parentElement!) {
+            x += own.get(at)?.x ?? 0;
+            y += own.get(at)?.y ?? 0;
+          }
+          return { el, x, y, more };
+        });
+      // The turns are as wide as the column. One that is there says where it was and is.
+      const turn = [...transcript.children].findLast(
+        (el): el is HTMLElement => el instanceof HTMLElement && before.has(el),
+      );
+      if (turn === undefined || parts.length === 0) return [];
+      const [was, now] = [before.get(turn)!, turn.getBoundingClientRect()];
+      const lead = parts.findLast(({ el }) => el.getBoundingClientRect().x - now.x < 1);
+      const start = lead?.x ?? was.x - now.x;
+      return [{ transcript, parts, column: now, start, end: start + was.width - now.width }];
+    });
 }
 
 /** A part on its way. */
@@ -420,11 +479,18 @@ export interface Carried {
 export function carry(before: Snapshot, edge: Edge): Carried {
   const { to: rest, now } = edge;
   let parts: Part[] = [];
-  const go = (el: HTMLElement, at: Path["at"], where?: Pick<Path, "bends" | "jumps">) =>
-    parts.push({ el, path: { at, ...where }, running: run(el, { at, ...where }, edge) });
+  /** The card's fold as it runs now: it may have turned. */
+  let under = edge;
+  let held = false;
+  const go = (el: HTMLElement, at: Path["at"], where?: Pick<Path, "bends" | "jumps">) => {
+    const running = run(el, { at, ...where }, under);
+    if (held) running.effect!.updateTiming({ fill: "forwards" });
+    parts.push({ el, path: { at, ...where }, running });
+  };
   const reaching = new Set<HTMLElement>();
   const grids: HTMLElement[] = [];
   const copies: HTMLElement[] = [];
+  let goings: Going[] = [];
   /** With other columns than before, which have no room in the old width: such a table is laid out
    * once, with all its cells, and they are moved. */
   const tables = new Set<Element>();
@@ -439,6 +505,53 @@ export function carry(before: Snapshot, edge: Edge): Carried {
     const bends = [begin, end].map((left) => rest + (now - rest) * left);
     go(el, at, { bends });
   };
+  const slide =
+    (x: number, y: number, [ownX, ownY]: readonly [string, string]) =>
+    (fold: number) => ({
+      translate: `calc(${ownX} + ${aside(x, fold)}px) calc(${ownY} + ${aside(y, fold)}px)`,
+    });
+  /** Takes along what has come to a transcript since: a paragraph being written, a tool's row, a new
+   * turn. It goes with the part before it, at the side of the column it stands at. */
+  const join = (els: Iterable<HTMLElement>) => {
+    const ways: { el: HTMLElement; x: number; y: number }[] = [];
+    const visit = (el: HTMLElement, going: Going) => {
+      const { parts, column, start, end } = going;
+      const { left, right, width, height } = el.getBoundingClientRect();
+      if (width === 0 || height === 0) return;
+      const inside = [...partsOf(el)];
+      const whole = left - column.left < 1 && column.right - right < 1;
+      if (inside.length > 0 && !ownText(el))
+        if (height > innerHeight * TALL || (whole && Math.abs(start - end) >= STILL)) {
+          for (const part of inside) visit(part, going);
+          return;
+        }
+      const before = parts.findLast(
+        (part) => part.el.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+      const x = !whole && column.right - right < 1 ? end : start;
+      // One that is taller now shows only the lines it had room for: this stands under those.
+      const y = before === undefined ? parts[0]!.y : before.y - Math.max(0, before.more ?? 0);
+      ways.push({ el, x, y });
+    };
+    for (const el of els) {
+      const going = goings.find(({ transcript }) => transcript.contains(el));
+      if (going === undefined) continue;
+      // What a part on its way holds goes with it.
+      const goes = [...going.parts, ...ways].some((part) => part.el.contains(el));
+      if (!goes) visit(el, going);
+    }
+    for (const { el, x, y } of ways)
+      if (Math.abs(x) >= STILL || Math.abs(y) >= STILL) go(el, slide(x, y, ownWay(el)));
+    for (const going of goings)
+      for (const way of ways) if (going.transcript.contains(way.el)) going.parts.push(way);
+  };
+  const joins = new MutationObserver((records) =>
+    join(
+      records
+        .flatMap(({ addedNodes }) => [...addedNodes])
+        .filter((el): el is HTMLElement => el instanceof HTMLElement && el.isConnected),
+    ),
+  );
   const apply = (roots: HTMLElement[]) => {
     // Not from the rows' own observers, which have their turn after this: the page, or a dock beside
     // it, has just taken its width.
@@ -547,14 +660,15 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       return { inset: paddingInlineStart, margin: marginInlineStart, over: `${-margins}px` };
     });
     const own = found.moves.map(({ el, more = 0, round }) => ({
-      translate: getComputedStyle(el).translate,
+      way: ownWay(el),
       cuts: more >= STILL && round === undefined ? [0, ...lineEnds(el)] : [],
     }));
+    const going = goingOf(before, roots, found.moves);
     // All has been read: from here on the page is only written to.
     lay();
     found.moves.forEach(({ el, x, y, more = 0, round }, i) => {
-      const { translate, cuts } = own[i]!;
-      const [ownX = "0px", ownY = "0px"] = translate === "none" ? [] : translate.split(" ");
+      const { way, cuts } = own[i]!;
+      const to = slide(x, y, way);
       // What is taller than before shows as far as what is under it has made room: a ground bit by
       // bit, its lines each as a whole.
       const clip = (lacks: number) => {
@@ -566,7 +680,7 @@ export function carry(before: Snapshot, edge: Edge): Carried {
         return `inset(-4px -100vw ${cut}px)`;
       };
       const at = (fold: number) => ({
-        translate: `calc(${ownX} + ${aside(x, fold)}px) calc(${ownY} + ${aside(y, fold)}px)`,
+        ...to(fold),
         ...(more >= STILL && { clipPath: clip(aside(more, fold)) }),
       });
       // Turned back, the fold can go on past where this one began.
@@ -609,6 +723,12 @@ export function carry(before: Snapshot, edge: Edge): Carried {
       el.setAttribute("data-fold-reach", "");
       reaching.add(el);
     });
+    if (going.length > 0) {
+      goings = [...goings, ...going];
+      join(found.joined);
+      for (const { transcript } of going)
+        joins.observe(transcript, { childList: true, subtree: true });
+    }
     return found.moves.length + resized.size > 0;
   };
   const roots = [...before.keys()].filter((el) => !before.has(el.parentElement!));
@@ -677,15 +797,18 @@ export function carry(before: Snapshot, edge: Edge): Carried {
   return {
     turn(back) {
       stop();
+      under = back;
       const turned = parts.map((part) => ({ ...part, running: run(part.el, part.path, back) }));
       for (const { running } of parts) running.cancel();
       parts = turned;
     },
     hold() {
+      held = true;
       for (const { running } of parts) running.effect!.updateTiming({ fill: "forwards" });
     },
     end() {
       stop();
+      joins.disconnect();
       for (const { running } of parts) running.cancel();
       letGo(grids, copies);
       for (const el of reaching) {

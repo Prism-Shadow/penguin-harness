@@ -109,6 +109,59 @@ test("long shortcut names fit the keyboard-accessible row on a desktop", async (
   expect(starts.y + starts.height).toBeLessThanOrEqual(box.y);
 });
 
+/** The start page's buttons and brand that stand half in the room they have, and how many are whole. */
+const inRoom = (page) =>
+  page.evaluate(() => {
+    const row = document.querySelector('[data-slot="examples"]');
+    const [room, box] = [row.parentElement, row].map((el) => el.getBoundingClientRect());
+    const half = [];
+    let whole = 0;
+    if (getComputedStyle(row).visibility !== "hidden")
+      for (const button of row.querySelectorAll("button")) {
+        const { top, bottom, height } = button.getBoundingClientRect();
+        const seen = Math.min(bottom, box.bottom, room.bottom) - Math.max(top, box.top, room.top);
+        if (seen > height - 1) whole += 1;
+        else if (seen > 1) half.push(button.textContent);
+      }
+    const brand = document.querySelector('[data-slot="brand"]').getBoundingClientRect();
+    if (brand.right > room.left + 1 && (brand.top < room.top - 1 || brand.bottom > box.top + 1))
+      half.push("brand");
+    return { half, whole };
+  });
+
+test("while a text grows in a low window, what is left of the page is whole", async ({ page }) => {
+  await provisionAndLogin(page.request, "lowstart", "password123");
+  await setAccountPrefs(page.request, {
+    lang: "en",
+    draftShortcuts: ["Weekly report", "Reading notes"].map((title, i) => ({
+      id: `low-${i}`,
+      title,
+      prompt: "Write it.",
+    })),
+  });
+  await page.goto("/chat/new");
+  await page.getByRole("dialog").getByRole("button", { name: "Later" }).click();
+  const text = page.locator('[data-slot="composer"] textarea').first();
+  const buttons = page.locator('[data-slot="examples"]').getByRole("button");
+  await expect(buttons).toHaveCount(6);
+  for (const [width, height] of [
+    [1024, 560],
+    [768, 620],
+    [390, 780],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await text.fill("");
+    for (let lines = 1; lines < 16; lines += 1) {
+      await expect
+        .poll(() => inRoom(page).then(({ half }) => half), `${lines} lines at ${width} px`)
+        .toEqual([]);
+      await text.press("Shift+Enter");
+    }
+    // The text leaves room for two rows, of two buttons at the least.
+    expect((await inRoom(page)).whole, `buttons at ${width} px`).toBeGreaterThanOrEqual(4);
+  }
+});
+
 for (const lang of ["zh", "en"]) {
   test(`examples stay inside each ancestor at page and pane widths in ${lang}`, async ({
     page,
