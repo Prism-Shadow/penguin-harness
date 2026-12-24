@@ -106,7 +106,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { lockfileImporters } from "../ci-lockfile.mjs";
-import { planCI } from "../ci-plan.mjs";
+import { planCI as planOf } from "../ci-plan.mjs";
 
 // Git reads GIT_DIR and its like before the directory it runs in, and sets them for a hook: with
 // them, the fixture's `git init`, `config` and `reset --hard` reach the caller's repository.
@@ -114,6 +114,56 @@ const repositoryVariables = execFileSync("git", ["rev-parse", "--local-env-vars"
   encoding: "utf8",
 });
 for (const variable of repositoryVariables.trim().split("\n")) delete process.env[variable];
+
+/**
+ * What pnpm says of a workspace, asked once for the same manifests and one filter at a time: a start
+ * of pnpm costs most of a second of CPU, which is ten seconds on a machine at work, and the plans
+ * below ask 200 times. Several filters select what each of them does.
+ */
+const answers = new Map();
+let starts = 0;
+function pnpm(args, cwd) {
+  const manifests = ["packages", "plugins", "library"].flatMap((root) =>
+    existsSync(join(cwd, root))
+      ? readdirSync(join(cwd, root)).map((dir) => join(root, dir, "package.json"))
+      : [],
+  );
+  const state = ["package.json", "pnpm-workspace.yaml", ...manifests.sort()].map((file) =>
+    existsSync(join(cwd, file)) ? [file, readFileSync(join(cwd, file), "utf8")] : [file],
+  );
+  const ask = (own) => {
+    const key = JSON.stringify([own, cwd, state]);
+    if (!answers.has(key)) {
+      starts++;
+      // Its own clock: a call that never returns names itself instead of standing there.
+      const options = { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] };
+      answers.set(key, execFileSync("pnpm", own, { ...options, timeout: 180_000 }));
+    }
+    return answers.get(key);
+  };
+  const from = args.indexOf("list");
+  const filters = args.slice(0, from).filter((arg) => arg !== "--filter");
+  const rest = args.slice(from);
+  // One that takes something out again depends on the others.
+  if (filters.length < 2 || filters.some((filter) => filter.startsWith("!"))) return ask(args);
+  const chosen = new Set(
+    filters.flatMap((one) => JSON.parse(ask(["--filter", one, ...rest])).map((p) => p.name)),
+  );
+  return JSON.stringify(JSON.parse(ask(rest)).filter((project) => chosen.has(project.name)));
+}
+const planCI = (options) => planOf({ ...options, pnpm });
+
+/** A suite prints nothing until it ends, so a slow run says every half minute that it is alive. */
+const started = Date.now();
+let said = started;
+let tests = 0;
+function sayIfSlow() {
+  tests++;
+  if (Date.now() - said < 30_000) return;
+  said = Date.now();
+  const seconds = Math.round((said - started) / 1000);
+  process.stderr.write(`ci-plan: test ${tests} after ${seconds} s, ${starts} starts of pnpm\n`);
+}
 
 const name = (short) => `@prismshadow/penguin-${short}`;
 /**
@@ -290,8 +340,7 @@ describe("affected CI", { concurrency: false }, () => {
   const built = (filters) =>
     new Set(
       JSON.parse(
-        execFileSync(
-          "pnpm",
+        pnpm(
           [
             ...filters.split(",").flatMap((filter) => ["--filter", filter]),
             "list",
@@ -300,7 +349,7 @@ describe("affected CI", { concurrency: false }, () => {
             "-1",
             "--json",
           ],
-          { cwd, encoding: "utf8" },
+          cwd,
         ),
       ).map((project) => project.name),
     );
@@ -417,6 +466,7 @@ describe("affected CI", { concurrency: false }, () => {
   });
 
   beforeEach(() => {
+    sayIfSlow();
     // This history belongs only to the disposable fixture. Every changed file is committed.
     git("reset", "--hard", "--quiet", base);
   });

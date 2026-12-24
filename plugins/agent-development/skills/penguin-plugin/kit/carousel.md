@@ -7,8 +7,8 @@ Import from `@prismshadow/penguin-kit`: `Carousel`, `CarouselContent`, `Carousel
 ## Props
 
 - **Carousel** `opts?: Partial<OptionsType>`, `plugins?: CreatePluginType<LoosePluginType, {}>[]`, `orientation?: "horizontal" | "vertical"`, `setApi?: (api: EmblaCarouselType | undefined) => void`
-- **CarouselPrevious** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`
-- **CarouselNext** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`
+- **CarouselPrevious** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `unchanged?: boolean`
+- **CarouselNext** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `unchanged?: boolean`
 
 ## Usage
 

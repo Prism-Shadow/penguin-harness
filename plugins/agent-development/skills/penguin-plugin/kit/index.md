@@ -15,6 +15,7 @@ and copy `../starts/<start>/` for a whole page.
 **Things people enter**
 
 - any form: labels, hints, errors: field, input, textarea, label; flow `forms`
+- typed words that would be lost on leaving: unsaved-changes
 - a number, an amount, a count: number-input
 - a day, a span of days, a time: date-picker, calendar
 - one of 2 to 5, in sight: segmented, radio-group

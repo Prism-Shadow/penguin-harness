@@ -1,7 +1,7 @@
 ---
 name: penguin-plugin
 description: Use whenever the user wants an app, tool, page or other UI inside PenguinHarness, the web-design Skill's Workbench answer included — by default built as a plugin package with a workbench (the tabs and pages beside the chat, with server code behind them), installed on an Agent and shown on the App Center — and to change it, show it as the whole app, restore an earlier version, or remove it when the user wants it gone. Also covers what a plugin package is and how to build, test, share and submit one, and a bare workbench kept in one Agent's State when the user asks for only that.
-version: 2026.12.25.4
+version: 2026.12.25.5
 ---
 
 # Penguin Plugins
@@ -94,6 +94,7 @@ The server sets up stylesheet, fonts, theme, language, tooltips and the place fo
 **Things people enter**
 
 - any form: labels, hints, errors: field, input, textarea, label; flow `forms`
+- typed words that would be lost on leaving: unsaved-changes
 - a number, an amount, a count: number-input
 - a day, a span of days, a time: date-picker, calendar
 - one of 2 to 5, in sight: segmented, radio-group

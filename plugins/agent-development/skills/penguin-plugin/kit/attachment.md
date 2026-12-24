@@ -9,7 +9,7 @@ Import from `@prismshadow/penguin-kit`: `Attachment`, `AttachmentGroup`, `Attach
 - **Attachment** `size?: "default" | "sm" | "xs"`, `orientation?: "horizontal" | "vertical"`, `state?: "done" | "error" | "idle" | "processing" | "uploading"`
 - **AttachmentGroup** `showNewest?: boolean`
 - **AttachmentMedia** `variant?: "icon" | "image"`
-- **AttachmentAction** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `corner?: boolean`
+- **AttachmentAction** `focusableWhenDisabled?: boolean`, `variant?: "default" | "destructive" | "field" | "ghost" | "link" | "outline" | "secondary"`, `size?: "default" | "icon" | "icon-lg" | "icon-sm" | "icon-xs" | "lg" | "sm" | "xs"`, `unchanged?: boolean`, `corner?: boolean`
 
 ## Usage
 

@@ -6,7 +6,7 @@ Import from `@prismshadow/penguin-kit`: `CreateMenu`.
 
 ## Props
 
-- **CreateMenu** `focusableWhenDisabled?: boolean`, `label: string`, `ways: readonly CreateWay[]`, `variant?: "default" | "outline"`, `size?: "default" | "sm"`, `align?: "center" | "end" | "start"`
+- **CreateMenu** `focusableWhenDisabled?: boolean`, `unchanged?: boolean`, `label: string`, `ways: readonly CreateWay[]`, `variant?: "default" | "outline"`, `size?: "default" | "sm"`, `align?: "center" | "end" | "start"`
 
 ## Usage
 
