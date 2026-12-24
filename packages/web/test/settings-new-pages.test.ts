@@ -1,0 +1,98 @@
+// @vitest-environment jsdom
+/**
+ * The new Settings drawn (settings-map.ts turned on), each page in its folder
+ * (library/setting/src/web/pages), against the fetch fake.
+ *
+ * - Given an administrator, each of the eight pages is drawn under its own name, and the sidebar's
+ *   list has the eight.
+ * - Given a member, the server's page is not there: its address opens their first page.
+ * - Given an old address in the bar, the page that has the setting now opens, at its row.
+ * - Given an address of a row in a fold, the fold opens; the address of the page alone leaves it
+ *   folded, and its toggle says what is inside.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.hoisted(() => vi.stubEnv("VITE_NEW_SETTINGS", "1"));
+
+import { createElement as h } from "react";
+import { RouterProvider, createMemoryRouter, type DataRouter } from "react-router";
+import type { MeResponse } from "@prismshadow/penguin-server/api";
+import { SETTINGS_PAGES } from "../src/lib/settings-map";
+import { setActiveStrings } from "../src/lib/strings";
+import { en } from "../src/lib/strings-en";
+import { ADMIN_ME, adminSettingsServer } from "./helpers/admin-settings";
+import { apiError, json, stubFetch } from "./helpers/fetch";
+import { mount, run, settle, unmountAll, waitFor } from "./helpers/dom";
+import { settingsTree, stubMatchMedia } from "./helpers/settings-tree";
+
+const MEMBER_ME: MeResponse = {
+  ...ADMIN_ME,
+  user: { ...ADMIN_ME.user, userId: "mia", isAdmin: false },
+};
+
+let router: DataRouter;
+
+async function open(path: string, me: MeResponse = ADMIN_ME) {
+  if (me === ADMIN_ME) adminSettingsServer();
+  else stubFetch(({ path: p }) => (p === "/api/me" ? json(me) : apiError(404, "not_found")));
+  router = createMemoryRouter([{ path: "*", element: settingsTree() }], {
+    initialEntries: ["/chat/abc"],
+  });
+  await mount(h(RouterProvider, { router }));
+  await settle();
+  await run(() => void router.navigate(path));
+  await settle();
+}
+const here = () => `${router.state.location.pathname}${router.state.location.hash}`;
+const title = () => document.querySelector("h1")?.textContent ?? "";
+const toggle = () => document.querySelector<HTMLElement>('[data-slot="fold-trigger"]');
+
+beforeEach(() => {
+  setActiveStrings(en);
+  stubMatchMedia();
+});
+afterEach(async () => {
+  await unmountAll();
+  vi.unstubAllGlobals();
+});
+
+describe("the eight pages", () => {
+  for (const page of SETTINGS_PAGES) {
+    it(`draws ${page} under its name`, async () => {
+      await open(`/settings/${page}`);
+      await waitFor(() => title() === en.settingsPage.pages[page]);
+      expect(here()).toBe(`/settings/${page}`);
+      // The sandbox's card waits for the plugin library, which this server does not have.
+      if (page !== "access") {
+        expect(document.querySelector('[data-slot="inset-group-content"]')).not.toBeNull();
+      }
+    });
+  }
+
+  it("has no server page for a member, whose pages are named by what they hold", async () => {
+    await open("/settings/server", MEMBER_ME);
+    await waitFor(() => here() === "/settings/appearance");
+    await run(() => void router.navigate("/settings/storage"));
+    await waitFor(() => title() === "Storage");
+  });
+});
+
+describe("an old address", () => {
+  it("opens the page that has the setting now, at its row", async () => {
+    await open("/settings/general#send-shortcut");
+    await waitFor(() => here() === "/settings/chat#send-shortcut");
+    expect(document.querySelector('[data-settings-anchor="send-shortcut"]')).not.toBeNull();
+  });
+});
+
+describe("a fold", () => {
+  it("stays folded and says what is inside, and opens for a row in it", async () => {
+    await open("/settings/server");
+    await waitFor(() => toggle() !== null);
+    expect(toggle()!.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle()!.textContent).toContain("Attachment sizes");
+    await run(() => void router.navigate("/settings/network#upload-max"));
+    await waitFor(() => toggle()?.getAttribute("aria-expanded") === "true");
+    expect(here()).toBe("/settings/server#upload-max");
+  });
+});

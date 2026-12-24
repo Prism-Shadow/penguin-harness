@@ -13,8 +13,20 @@
  * through LEGACY_SETTINGS_KEYS. A key that is neither a category nor a legacy key may still be a
  * page a plugin contributed; the page resolves those once the contributions are known, so this
  * module sends them to `/settings?section=<key>`.
+ *
+ * With `NEW_SETTINGS` (settings-map.ts) the categories a viewer has are the eight pages, and every
+ * address this module writes goes through the table of what moved. The old categories stay names
+ * an address, a plugin or a search row may use.
  */
 import { isDesktopShellWindow, type AccountMenuSession } from "./account-menu";
+import {
+  NEW_SETTINGS,
+  PAGE_GROUPS,
+  isSettingsPage,
+  newPlace,
+  pageVisible,
+  type SettingsPageKey,
+} from "./settings-map";
 
 /** The categories, in sidebar order. */
 export const SETTINGS_CATEGORIES = [
@@ -35,10 +47,21 @@ export const SETTINGS_CATEGORIES = [
   "about",
 ] as const;
 
-export type SettingsCategoryKey = (typeof SETTINGS_CATEGORIES)[number];
+/** A page an address may name: one of these, or one of the eight (settings-map.ts). */
+export type SettingsCategoryKey = (typeof SETTINGS_CATEGORIES)[number] | SettingsPageKey;
 
 /** A group of the sidebar, under its muted heading. */
-export type SettingsGroupKey = "account" | "app" | "admin" | "extend" | "about";
+export type SettingsGroupKey =
+  | "account"
+  | "app"
+  | "admin"
+  | "extend"
+  | "about"
+  // The eight pages' groups; the last has no heading.
+  | "personal"
+  | "agent"
+  | "server"
+  | "rest";
 
 /**
  * The sidebar's groups, each under a muted heading (the reference's 账户偏好 / 管理 / 扩展管理): you
@@ -81,6 +104,7 @@ export function categoryVisible(
   viewer: SettingsViewer,
   contributions: SettingsContributions = NO_CONTRIBUTIONS,
 ): boolean {
+  if (NEW_SETTINGS) return isSettingsPage(category) && pageVisible(category, viewer);
   switch (category) {
     // The desktop app's own window: the tray, the `penguin` command and the Agents' browser.
     case "device":
@@ -107,10 +131,12 @@ export function visibleSettingsGroups(
   viewer: SettingsViewer,
   contributions: SettingsContributions = NO_CONTRIBUTIONS,
 ): ReadonlyArray<{ key: SettingsGroupKey; categories: readonly SettingsCategoryKey[] }> {
-  return GROUPS.map((group) => ({
-    key: group.key,
-    categories: group.categories.filter((c) => categoryVisible(c, viewer, contributions)),
-  })).filter((group) => group.categories.length > 0);
+  return (NEW_SETTINGS ? PAGE_GROUPS : GROUPS)
+    .map((group) => ({
+      key: group.key,
+      categories: group.categories.filter((c) => categoryVisible(c, viewer, contributions)),
+    }))
+    .filter((group) => group.categories.length > 0);
 }
 
 export function visibleSettingsCategories(
@@ -121,7 +147,10 @@ export function visibleSettingsCategories(
 }
 
 export function isSettingsCategory(raw: string | null | undefined): raw is SettingsCategoryKey {
-  return (SETTINGS_CATEGORIES as readonly string[]).includes(raw ?? "");
+  return (
+    (SETTINGS_CATEGORIES as readonly string[]).includes(raw ?? "") ||
+    (NEW_SETTINGS && isSettingsPage(raw))
+  );
 }
 
 /**
@@ -144,8 +173,17 @@ export interface SettingsTarget {
   anchor?: string;
 }
 
-/** The address of a target. */
-export function settingsPath(target: SettingsTarget, query?: Record<string, string>): string {
+/** The address of a target: where it is now, when it moved, and maybe outside Settings. */
+export function settingsPath(to: SettingsTarget, query?: Record<string, string>): string {
+  const target = NEW_SETTINGS ? newPlace(to) : to;
+  if ("outside" in target) {
+    const [path, own = ""] = target.outside.split("?");
+    const search = new URLSearchParams([
+      ...new URLSearchParams(own),
+      ...Object.entries(query ?? {}),
+    ]).toString();
+    return `${path}${search === "" ? "" : `?${search}`}${target.anchor === undefined ? "" : `#${target.anchor}`}`;
+  }
   // A package keeps its `@scope/name` readable; anything a path segment cannot hold is escaped.
   const sub = (target.sub ?? []).map((s) =>
     s.replace(/[^\w@.~!$&'()*+,;=:/-]/g, (c) => encodeURIComponent(c)),

@@ -17,7 +17,8 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "@prismshadow/penguin-kit";
-import { S, settingsPath } from "@prismshadow/penguin-web/internal";
+import { S, settingsPath, useAuth } from "@prismshadow/penguin-web/internal";
+import { pageTitle } from "./page-title";
 import { useSettingsNavigation } from "./settings-navigation";
 
 /**
@@ -29,6 +30,7 @@ const UNDER_ACTIONS = "group-has-[[data-page-actions]:not(:empty)]/bar:@max-[28r
 /** The trail of the sub-page named `title`; nothing outside the Settings route. */
 export function SettingsTrail({ title }: { title: ReactNode }) {
   const at = useSettingsNavigation()?.trail;
+  const isAdmin = useAuth().user?.isAdmin === true;
   if (at === undefined || at.slot === null) return null;
   return createPortal(
     // Beside actions in the narrowest bar nothing of it fits whole: the arrows lead back.
@@ -36,7 +38,7 @@ export function SettingsTrail({ title }: { title: ReactNode }) {
       <BreadcrumbList>
         <BreadcrumbItem>
           <BreadcrumbLink render={<Link to={settingsPath({ category: at.category })} />}>
-            {S.settingsPage.categories[at.category].title}
+            {pageTitle(S, at.category, isAdmin)}
           </BreadcrumbLink>
         </BreadcrumbItem>
         <BreadcrumbSeparator className={UNDER_ACTIONS} />

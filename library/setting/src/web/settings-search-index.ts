@@ -156,7 +156,12 @@ export function useSettingsSearch(active: boolean): (query: string) => SearchRes
     (query) =>
       searchSettings(
         query,
-        { viewer: model.viewer, categories: model.categories, companyMode: serverEnabled },
+        {
+          viewer: model.viewer,
+          categories: model.categories,
+          companyMode: serverEnabled,
+          brought: model.brought,
+        },
         rows,
         settingsReturnPath(),
       ),

@@ -891,7 +891,26 @@ export const zh = {
       app: "应用",
       admin: "管理",
       extend: "扩展与开发",
+      // The eight pages' (settings-map.ts); General & updates stands alone under none.
+      personal: "个人",
+      agent: "Agent 与数据",
+      server: "管理",
     },
+    /** The eight pages, by purpose; a member's page is named by what it holds for them. */
+    pages: {
+      appearance: "外观",
+      chat: "对话与通知",
+      keyboard: "快捷键",
+      account: "账户与用户",
+      access: "Agent 权限",
+      storage: "存储与备份",
+      server: "服务端",
+      general: "通用与更新",
+    },
+    memberPages: { account: "账户", storage: "存储" },
+    /** A page's fold: what more of the same is under, and what is for experts. */
+    more: "更多",
+    advanced: "高级",
     /** A row's button to its sub-page. */
     configure: "设置",
     back: "后退",

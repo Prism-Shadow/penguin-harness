@@ -11,10 +11,10 @@ import {
   SettingsHeroMedia,
   SettingsHeroTitle,
 } from "@prismshadow/penguin-kit";
-import type { SettingsCategoryKey } from "@prismshadow/penguin-web/internal";
+import { S, useAuth, type SettingsCategoryKey } from "@prismshadow/penguin-web/internal";
 import { PageIconEntrance, PageIconHero } from "./settings-kit";
 import { pageEntry } from "./settings-runtime";
-import { categoryTitle } from "./settings-sidebar";
+import { pageTitle } from "./page-title";
 import { SettingsTrail } from "./settings-trail";
 
 /** The top of a category's own page: its icon and its name. */
@@ -27,13 +27,14 @@ export function CategoryHero({
   children?: ReactNode;
 }) {
   const { key, pathname } = useLocation();
+  const isAdmin = useAuth().user?.isAdmin === true;
   // pb-1: the title sits about 54px over the first section's heading, as in the reference.
   return (
     <SettingsHero className="pb-1">
       <SettingsHeroMedia>
         <PageIconHero name={category} entry={pageEntry(pathname, key)} />
       </SettingsHeroMedia>
-      <SettingsHeroTitle>{categoryTitle(category)}</SettingsHeroTitle>
+      <SettingsHeroTitle>{pageTitle(S, category, isAdmin)}</SettingsHeroTitle>
       {children !== undefined && <div className="pt-2">{children}</div>}
     </SettingsHero>
   );
