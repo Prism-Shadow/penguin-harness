@@ -6,15 +6,9 @@
  * the route), so nobody who sends an old address has to know the new one. The most specific entry
  * wins: a row on a sub-page, the sub-page, a row, the page; what an entry does not name (the row,
  * a sub-page) goes along. A setting that left Settings lands on the screen that has it now.
- *
- * `NEW_SETTINGS` is off until every page is there: nobody sees half of it, and nobody is offered
- * a choice. A dev server or a test turns it on with `VITE_NEW_SETTINGS=1` in its environment.
  */
 import { isDesktopShellWindow } from "./account-menu";
 import type { SettingsGroupKey, SettingsTarget, SettingsViewer } from "./settings-categories";
-
-/** Whether the eight pages are the Settings the app draws. */
-export const NEW_SETTINGS: boolean = import.meta.env.VITE_NEW_SETTINGS === "1";
 
 /** The pages, in sidebar order: what people change most stands first. */
 export const SETTINGS_PAGES = [

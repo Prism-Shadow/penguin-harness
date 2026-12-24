@@ -7,7 +7,7 @@ description: >
   screens to start from, and the rules for each flow (deletes, forms, status, search, approvals,
   empty and loading states, which surface opens). Also for porting shadcn/ui or Radix code to the
   kit, and for a shadcn snippet that fails to type-check against it (asChild, delayDuration,
-  type="single"). Not for a Workbench page, which can't import the kit: use penguin-plugin.
+  type="single"). Not for a Workbench page: penguin-plugin holds what its page needs of the kit.
 ---
 
 # Penguin Kit
@@ -38,7 +38,7 @@ Full steps: [references/installation.md](references/installation.md). In short, 
 
 Applications that do not run Tailwind can build the kit first and import `@prismshadow/penguin-kit/prebuilt.css` instead of the Tailwind and Kit CSS entries. Both setups include the kit’s layout utilities.
 
-A plugin's screen in this repo (`plugins/*/src/web`) is built with the Web App and uses the kit like any other screen. A Workbench page, or a web plugin installed at run time, can't import the kit: the server gives them React and `@prismshadow/penguin-ui`, and refuses other packages by name. Write those with the `penguin-plugin` skill. Never import Base UI or a file inside the kit from outside it.
+A plugin's screen in this repo (`plugins/*/src/web`) is built with the Web App and uses the kit like any other screen. A Workbench page imports it too, and the server sets up the styles and the providers: write one with the `penguin-plugin` skill. A web plugin installed at run time can't import the kit: it gets React and `@prismshadow/penguin-ui`, and other packages are refused by name. Never import Base UI or a file inside the kit from outside it.
 
 Put `class="style-penguin"` on `<body>` (or any ancestor of the kit). Without it every component renders unstyled and nothing reports an error. Dark mode is a `dark` class on an ancestor, usually `<html>`.
 

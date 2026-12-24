@@ -37,7 +37,7 @@
         "\"theme-packs\": page(PackageIcon, Line.PackageIcon, \"#EC4899\"),",
         "about: page(InfoIcon, Line.InfoIcon, \"#64748B\"),",
         "access: page(ShieldIcon, Line.ShieldIcon, \"#22C55E\"),",
-        "account: page(UserIcon, Line.UserIcon, \"#0EA5E9\"),",
+        "account: page(UserIcon, Line.UserIcon, \"#F59E0B\"),",
         "agentApi: page(CodeIcon, Line.CodeIcon, \"#8B5CF6\"),",
         "appWindow: page(AppWindowIcon, Line.AppWindowIcon, \"#6366F1\"),",
         "appearance: page(PaletteIcon, Line.PaletteIcon, \"#EC4899\"),",

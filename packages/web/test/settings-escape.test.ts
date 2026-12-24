@@ -95,20 +95,20 @@ describe("Escape in Settings", () => {
   });
 
   it("leaves with nothing focused", async () => {
-    await open("/settings/users");
+    await open("/settings/account");
     await escape();
     expect(here()).toBe("/chat/abc");
   });
 
   it("leaves with the focus on a category of the sidebar", async () => {
-    await open("/settings/users");
+    await open("/settings/account");
     await focus(document.querySelector<HTMLElement>('nav a[aria-current="page"]')!);
     await escape();
     expect(here()).toBe("/chat/abc");
   });
 
   it("leaves with the focus on a switch", async () => {
-    await open("/settings/network");
+    await open("/settings/server");
     await waitFor(() => document.querySelector('[role="switch"]') !== null);
     await focus(document.querySelector<HTMLElement>('[role="switch"]')!);
     expect(document.activeElement?.getAttribute("role")).toBe("switch");
@@ -130,40 +130,40 @@ describe("Escape in Settings", () => {
   });
 
   it("leaves with the focus on a select whose list is closed", async () => {
-    await open("/settings/users");
+    await open("/settings/account");
     await focus(named("List"));
     await escape();
     expect(here()).toBe("/chat/abc");
   });
 
   it("leaves from the empty search field", async () => {
-    await open("/settings/users");
+    await open("/settings/account");
     await focus(field(en.settingsPage.searchLabel));
     await escape();
     expect(here()).toBe("/chat/abc");
   });
 
   it("clears the filled search field first, and leaves on the next press", async () => {
-    await open("/settings/users");
+    await open("/settings/account");
     const search = field(en.settingsPage.searchLabel);
     await focus(search);
     await type(search, "proxy");
     await escape();
-    expect(here()).toBe("/settings/users");
+    expect(here()).toBe("/settings/account");
     expect(search.value).toBe("");
     await escape();
     expect(here()).toBe("/chat/abc");
   });
 
   it("leaves a setting's filled field first, its text kept, and Settings on the next press", async () => {
-    await open("/settings/network");
+    await open("/settings/server");
     await waitFor(() => document.querySelector("input:enabled") !== null);
     const proxy = () => field(en.settings.proxyAddress);
     await waitFor(() => proxy().value !== "");
     const text = proxy().value;
     await focus(proxy());
     await escape();
-    expect(here()).toBe("/settings/network");
+    expect(here()).toBe("/settings/server");
     expect(proxy().value).toBe(text);
     expect(document.activeElement).toBe(document.body);
     await escape();
@@ -171,7 +171,7 @@ describe("Escape in Settings", () => {
   });
 
   it("leaves from a setting's empty field", async () => {
-    await open("/settings/network");
+    await open("/settings/server");
     await waitFor(() => field(en.settings.proxyAddress).value !== "");
     await focus(field(en.settings.proxyAddress));
     await type(field(en.settings.proxyAddress), "");
@@ -181,7 +181,7 @@ describe("Escape in Settings", () => {
 
   it.each([
     ["a card's button", "/settings/account#password", "button", 1],
-    ["a card's filled field", "/settings/network#upload-max", "input", 2],
+    ["a card's filled field", "/settings/server#upload-max", "input", 2],
   ])("leaves after a link that focused %s", async (_, link, tag, presses) => {
     await open(link);
     await waitFor(() => document.activeElement?.matches(tag) === true);
@@ -192,7 +192,7 @@ describe("Escape in Settings", () => {
   it.each(["List", "Menu"])(
     "closes an open %s first, and leaves on the next press",
     async (name) => {
-      await open("/settings/users");
+      await open("/settings/account");
       const trigger = named(name);
       await focus(trigger);
       await act(async () => {
@@ -204,7 +204,7 @@ describe("Escape in Settings", () => {
       // What the app's own shortcuts ask too: none runs behind an open list or menu.
       expect(kitLayerOpen()).toBe(true);
       await escape();
-      expect(here()).toBe("/settings/users");
+      expect(here()).toBe("/settings/account");
       await waitFor(() => trigger.getAttribute("aria-expanded") === "false");
       await focus(trigger);
       await escape();
@@ -213,12 +213,12 @@ describe("Escape in Settings", () => {
   );
 
   it("stays while an input method is composing, and where the page answered the key", async () => {
-    await open("/settings/users");
+    await open("/settings/account");
     await focus(field(en.settingsPage.searchLabel));
     await escape({ isComposing: true });
-    expect(here()).toBe("/settings/users");
+    expect(here()).toBe("/settings/account");
     await focus(named("Answers"));
     await escape();
-    expect(here()).toBe("/settings/users");
+    expect(here()).toBe("/settings/account");
   });
 });

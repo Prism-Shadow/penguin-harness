@@ -10,7 +10,7 @@
  *   server, the create still goes out, naming the pin.
  * - Given a draft that moved from a machine to this server while the machine's defaults were
  *   still on their way, the machine's late answer changes neither the button nor the create.
- * - Given a draft on a machine, the permission menu's More… opens Settings › Agent sandbox on that
+ * - Given a draft on a machine, the permission menu's More… opens Settings › Agent access on that
  *   machine.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -149,6 +149,6 @@ describe("a new conversation's approval mode", () => {
     await click(permission());
     await click(menuItem(S.chat.permission.more));
     stop();
-    expect(requested).toEqual([`/settings/sandbox?machine=${MACHINE}`]);
+    expect(requested).toEqual([`/settings/access?machine=${MACHINE}`]);
   });
 });

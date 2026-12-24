@@ -6,7 +6,7 @@
 
 [中文版](2026-12-23-archived-names-beside-sidebar.zh.md)
 
-In Settings › Conversations & storage, an archived chat's two buttons move into one menu when the list is narrow, also beside the sidebar and with large text. Before, only a phone did this, and short names were cut.
+In Settings › Storage & backup, an archived chat's two buttons move into one menu when the list is narrow, also beside the sidebar and with large text. Before, only a phone did this, and short names were cut.
 
 ## Details
 

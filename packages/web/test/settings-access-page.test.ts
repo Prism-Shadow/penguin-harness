@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * The card on Settings › Agent permissions (library/setting/src/web/pages/access/start-card.tsx).
+ * The card on Settings › Agent access (library/setting/src/web/pages/access/start-card.tsx).
  *
  * - Given a default that lets more through than the one in use, it is stored only after a yes, and
  *   the question says what it adds.
@@ -12,6 +12,8 @@
  *   asked about.
  * - Given a default no backend here holds, the warning stands above the list with the way out, the
  *   cells still say what the permission means, and the recommended one says what it waits for.
+ * - Given the list of Projects still being read, the card waits: only an empty list means there is no
+ *   Project. A list that can't be read says why, and Try again reads it.
  * - Given someone who can't change it, there is one column, no control, and who decides.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -26,6 +28,7 @@ import {
   StartCard,
   type StartEditing,
 } from "../../../library/setting/src/web/pages/access/start-card";
+import { useStart } from "../../../library/setting/src/web/pages/access/use-start";
 import { AccessSettings } from "../../../library/setting/src/web/pages/access/settings";
 import { PermissionGuard } from "../../../library/setting/src/web/pages/access/permission-guard";
 import { PluginCard } from "../../../library/setting/src/web/plugin-config-card";
@@ -39,9 +42,10 @@ import { stubMatchMedia } from "./helpers/settings-tree";
 /** The Project whose defaults the page reads. */
 vi.mock("../src/state/project", async (original) => ({
   ...(await original<typeof import("../src/state/project")>()),
-  useProjectIfAny: () => PROJECT,
+  useProjectIfAny: () => projects,
 }));
 const PROJECT = { currentProject: { projectId: "harbour", name: "Harbour" } };
+let projects: object = PROJECT;
 
 const ABLE: SessionSandbox = {
   mode: "danger-full-access",
@@ -94,6 +98,7 @@ const answers = (column: number) =>
 vi.setConfig({ testTimeout: 60_000 });
 
 beforeEach(() => {
+  projects = PROJECT;
   setActiveStrings(en);
   localStorage.setItem("penguin.locale", "en");
   stubMatchMedia();
@@ -248,6 +253,7 @@ describe("the page's own settings", () => {
             group: { ...group, machine: null, installBackend: undefined },
             fold,
             onNamed: () => {},
+            onWait: () => undefined,
           }),
       }),
       h("div", { ref: setFold }),
@@ -565,4 +571,40 @@ it("shows someone who can't change it the one column that holds, and who decides
   expect(document.body.textContent).toContain(
     "The default permission is “Always ask”. An administrator decides it.",
   );
+});
+
+describe("without a Project on screen", () => {
+  let start: ReturnType<typeof useStart>;
+  const Read = () => {
+    start = useStart(null);
+    return null;
+  };
+  const reloadProjects = vi.fn(async () => undefined);
+  const list = { currentProject: null, projectsLoading: false, projectsFailure: null };
+
+  it("waits while the list of Projects is read, and only an empty one means there is none", async () => {
+    projects = { ...list, projectsLoading: true, reloadProjects };
+    await mount(h(Read));
+    await settle();
+    expect(start.read).toEqual({ state: "reading" });
+    await unmountAll();
+    projects = { ...list, reloadProjects };
+    await mount(h(Read));
+    await settle();
+    expect(start.read).toEqual({ state: "none" });
+  });
+
+  it("says why the list can't be read, and reads it again", async () => {
+    projects = {
+      ...list,
+      projectsFailure: { cause: new Error("the disk is full") },
+      reloadProjects,
+    };
+    await mount(h(Read));
+    await settle();
+    expect(start.read).toMatchObject({ state: "failed" });
+    expect(reloadProjects).not.toHaveBeenCalled();
+    await run(() => start.reload());
+    expect(reloadProjects).toHaveBeenCalledTimes(1);
+  });
 });

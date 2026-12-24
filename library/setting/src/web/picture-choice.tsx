@@ -6,7 +6,7 @@
  */
 import { useId, type ComponentProps, type ReactNode } from "react";
 import { PlusIcon } from "lucide-react";
-import { Button, RadioGroup, RadioGroupItem, cn } from "@prismshadow/penguin-kit";
+import { Button, RadioGroup, RadioGroupItem, Spinner, cn } from "@prismshadow/penguin-kit";
 
 export function PictureChoices<T extends string>({
   value,
@@ -93,12 +93,15 @@ export function PictureChoice({
 /** After the last choice, the way to one that is not among them: a button drawn as an empty picture. */
 export function PlusTile({
   picture,
+  busy = false,
   className,
   children,
   ...props
 }: ComponentProps<typeof Button> & {
   /** The picture's size. */
   picture: string;
+  /** What it asked for is on its way. */
+  busy?: boolean;
 }) {
   return (
     <Button
@@ -115,7 +118,7 @@ export function PlusTile({
           picture,
         )}
       >
-        <PlusIcon aria-hidden className="size-5" />
+        {busy ? <Spinner /> : <PlusIcon aria-hidden className="size-5" />}
       </span>
       {children}
     </Button>
