@@ -55,6 +55,7 @@ import {
   PopoverHeader,
   PopoverTitle,
   PopoverTrigger,
+  Skeleton,
   StatusIcon,
   cn,
 } from "@prismshadow/penguin-kit";
@@ -215,12 +216,13 @@ function TileMarks({ kind, running }: { kind: TileBadgeKind | null; running: boo
 export function TilePlaceholder() {
   return (
     <DestinationItem>
-      <DestinationCard
-        render={<div data-slot="skeleton" />}
-        className="pointer-events-none animate-pulse"
-      >
-        <DestinationCardTitle />
-        <DestinationCardIcon className="h-[2.5rem]" />
+      <DestinationCard render={<div />} className="pointer-events-none">
+        <DestinationCardTitle>
+          <Skeleton className="mt-0.5 h-4 w-2/3" />
+        </DestinationCardTitle>
+        <DestinationCardIcon>
+          <Skeleton className="size-[2.5rem] rounded-xl" />
+        </DestinationCardIcon>
       </DestinationCard>
     </DestinationItem>
   );
