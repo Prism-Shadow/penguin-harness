@@ -260,10 +260,11 @@ function FaceRow<T extends string>({
 const FaceChoices = memo(FaceRow) as typeof FaceRow;
 
 /**
- * The text size as a slider with a step for each size. While it is dragged only the preview is
- * drawn at the new size; letting go, or an arrow key, sets it. Esc lets go of the knob with nothing
- * changed, and so does a finger whose press turns out to scroll the page. The page grows or shrinks
- * under the hand then, so the slider's knob is kept where the hand left it.
+ * The text size as a slider with a step for each size. While it is dragged only the preview, and
+ * the size's name beside the slider, are drawn at the new size; letting go, or an arrow key, sets
+ * it. Esc lets go of the knob with nothing changed, and so does a finger whose press turns out to
+ * scroll the page. The page grows or shrinks under the hand then, so the slider's knob is kept
+ * where the hand left it.
  */
 const TextSizeRow = memo(function TextSizeRow({
   value,
@@ -365,9 +366,13 @@ const TextSizeRow = memo(function TextSizeRow({
         <span aria-hidden className="text-xl leading-none max-xl:hidden">
           A
         </span>
+        {/* Written in the size it names, held or not: the preview may be out of view by here. In
+            pixels, so letting go, when the page takes the size over, changes nothing in it. */}
         <span
           aria-hidden
-          className="w-[40px] shrink-0 text-end text-sm whitespace-nowrap text-muted-foreground"
+          data-slot="size-sample"
+          className="h-[20px] w-[40px] shrink-0 text-end leading-[20px] whitespace-nowrap"
+          style={{ fontSize: TEXT_SIZE_PX[shown] }}
         >
           {S.settings.textSizeNames[shown]}
         </span>

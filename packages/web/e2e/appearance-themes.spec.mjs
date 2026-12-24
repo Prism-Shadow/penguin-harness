@@ -139,6 +139,10 @@ test("corners held under the pointer show in the preview, then everywhere", asyn
   const box = await slider.boundingBox();
   const before = await value(page, "--ui-radius-md");
   const y = box.y + box.height / 2;
+  // The preview is out of view by here: the corner in the row is as round as the number says.
+  const sample = page.locator("[data-slot=corner-sample]");
+  const place = await sample.boundingBox();
+  const seen = [];
   await page.mouse.move(box.x + 8, y);
   await page.mouse.down();
   // Slower than a drag's own pace: each step alone is a single change.
@@ -146,7 +150,14 @@ test("corners held under the pointer show in the preview, then everywhere", asyn
     await page.mouse.move(box.x + box.width * part, y);
     await page.waitForTimeout(300);
     expect(await value(page, "--ui-radius-md")).toBe(before);
+    seen.push(await sample.evaluate((el) => getComputedStyle(el).borderStartStartRadius));
+    await expect(sample.locator("xpath=following-sibling::*[1]")).toHaveText(
+      seen.at(-1).replace("px", " px"),
+    );
+    expect(await sample.boundingBox()).toEqual(place);
+    expect(await slider.boundingBox()).toEqual(box);
   }
+  expect(new Set(seen).size).toBe(3);
   await page.mouse.up();
   await expect.poll(() => value(page, "--ui-radius-md")).not.toBe(before);
 });
