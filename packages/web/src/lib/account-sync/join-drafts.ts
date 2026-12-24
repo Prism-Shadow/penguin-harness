@@ -3,6 +3,9 @@
  * account keeps: the words by what each side wrote and took away, everything else by who changed
  * it, this side first.
  *
+ * Known and accepted: when both sides write and empty the draft at the same moment, a word that one
+ * of them removed can come back. No word that nobody removed is ever lost for it.
+ *
  * Two kinds are not joined, and the last save wins as before: the create-organization form and a
  * reply's form answers. Their fields are values, and two halves of a value make none.
  */
