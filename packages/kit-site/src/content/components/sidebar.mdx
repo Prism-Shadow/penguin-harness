@@ -364,7 +364,7 @@ The list of items inside a group.
 
 The clickable row of a menu item. It renders a button; pass a `Link` or an `a` through `render` to navigate, and set `isActive` on the current page's item.
 
-The current item lights up: it is lighter than the sidebar in light and in dark, and hover is a weaker step the same way. Give its `SidebarMenu` `indicator` and the fill slides between rows. For a dense list, `size="compact"` keeps the body text on 26px rows.
+The current item is darker than the sidebar in light and lighter in dark, and hover is a weaker step the same way. Give its `SidebarMenu` `indicator` and the fill slides between rows. For a dense list, `size="compact"` keeps the body text on 26px rows.
 
 On a touch screen, every row and its action grow to a size a finger can hit.
 
@@ -537,7 +537,7 @@ export function AppSidebar() {
 
 ## Theming
 
-The sidebar reads these variables, and most default to a base token. Override one to change the sidebar alone. `--sidebar-accent` is the light of the current row: keep it lighter than `--sidebar`.
+The sidebar reads these variables, and most default to a base token. Override one to change the sidebar alone. `--sidebar-accent` is the fill of the current row: a see-through part of the ink, so that it reads on any `--sidebar`.
 
 ```css
 :root {
@@ -545,7 +545,7 @@ The sidebar reads these variables, and most default to a base token. Override on
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: oklch(1 0 0 / 0.9);
+  --sidebar-accent: oklch(0 0 0 / 0.088);
   --sidebar-accent-foreground: var(--accent-foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
@@ -553,7 +553,7 @@ The sidebar reads these variables, and most default to a base token. Override on
 
 .dark {
   --sidebar: oklch(0.205 0 0);
-  --sidebar-accent: oklch(1 0 0 / 0.14);
+  --sidebar-accent: oklch(1 0 0 / 0.1);
 }
 ```
 
