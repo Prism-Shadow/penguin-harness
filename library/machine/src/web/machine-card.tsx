@@ -461,7 +461,7 @@ export function MachineRow({
       <ItemMedia variant="icon">
         <ServerIcon />
       </ItemMedia>
-      <ItemContent className="min-w-48">
+      <ItemContent className="min-w-40">
         <ItemTitle className="flex-wrap">
           <span className="break-all">{machineName(machine)}</span>
           {/* One order on every row: the name, the state, then what else is true of it. */}
