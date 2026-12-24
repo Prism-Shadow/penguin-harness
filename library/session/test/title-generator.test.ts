@@ -274,24 +274,26 @@ describe("title-generator", () => {
     });
 
     it("cuts long English input at a word boundary", () => {
-      expect(fallbackTitle("Please fix the database connection timeout problem")).toBe(
-        "Please fix the database",
-      );
+      expect(
+        fallbackTitle("Please fix the database connection timeout problem before the release"),
+      ).toBe("Please fix the database connection timeout problem before");
     });
 
-    it("cuts long CJK input at the character cap (every character is a word)", () => {
+    it("cuts long CJK input at thirty characters, each two columns wide (every character is a word)", () => {
       const long = "帮我修复数据库连接超时的问题然后写一个测试用例覆盖它再检查一下配置文件";
       expect(fallbackTitle(long)).toBe(long.slice(0, 30));
     });
 
     it("hard-cuts a single overlong word (no space to back up to)", () => {
-      expect(fallbackTitle("a".repeat(40))).toBe("a".repeat(30));
+      expect(fallbackTitle("a".repeat(80))).toBe("a".repeat(60));
     });
 
     it("spends the length budget on words, not leading punctuation", () => {
-      expect(fallbackTitle("！！！Please fix the database connection timeout")).toBe(
-        "Please fix the database",
-      );
+      expect(
+        fallbackTitle(
+          "！！！Please fix the database connection timeout problem before the release",
+        ),
+      ).toBe("Please fix the database connection timeout problem before");
     });
 
     it("keeps a Title: line the user wrote themselves", () => {
@@ -302,10 +304,10 @@ describe("title-generator", () => {
     });
 
     it("never cuts between the halves of a surrogate pair", () => {
-      // The emoji straddles the 30-char boundary: a plain slice would leave its high half
+      // The emoji straddles the 60-column boundary: a plain slice would leave its high half
       // alone, which SQLite and the SSE frame both render as U+FFFD.
-      const title = fallbackTitle(`${"a".repeat(29)}🎉 and more text`)!;
-      expect(title).toBe("a".repeat(29));
+      const title = fallbackTitle(`${"a".repeat(59)}🎉 and more text`)!;
+      expect(title).toBe("a".repeat(59));
       expect(/[\uD800-\uDFFF]/.test(title)).toBe(false);
     });
   });
