@@ -70,6 +70,16 @@ describe("the compile thread", { timeout: 120_000 }, () => {
     expect(lines).toEqual([]);
   });
 
+  it.runIf(process.platform === "darwin")("gives the same as a process", async () => {
+    const lines: string[] = [];
+    const host = { thread: worker, apart: true, log: (line: string) => lines.push(line) };
+    expect(await outcome(index("apart"), host)).toBe("apart");
+    expect(await outcome(`${index("wrong")}export const n: number = "";\n`, host)).toMatch(
+      /index\.ts:\d+/,
+    );
+    expect(lines).toEqual([]);
+  });
+
   it("leaves the thread that asked to its other work", async () => {
     const { build } = await bench(index("busy"), { thread: worker });
     let turns = 0;
@@ -121,18 +131,24 @@ else {
   });
 });
 
-describe("the compile thread's jobs", { timeout: 120_000 }, () => {
+/** As a thread, and as the process the desktop app on macOS makes of it. */
+const forms = process.platform === "darwin" ? [false, true] : [false];
+
+describe.each(forms)("the compiler's jobs, as a process: %s", { timeout: 120_000 }, (apart) => {
   let dir = "";
   let threads: CompilerThread[] = [];
 
   /** Stands for the compiler: a job's name says what becomes of it, the answer who did it. */
   const FAKE = `import { parentPort, threadId } from "node:worker_threads";
-parentPort.on("message", ({ id, job }) => {
+const answer = (m) => (parentPort ? parentPort.postMessage(m) : process.send(m));
+const who = parentPort ? threadId : process.pid;
+(parentPort ?? process).on("message", ({ id, job }) => {
+  if (!job) return;
   if (job.folder === "dies") process.exit(3);
   if (job.folder === "hangs") for (;;);
-  parentPort.postMessage({ id, output: { name: job.folder, threadId } });
+  answer({ id, output: { name: job.folder, threadId: who } });
 });
-parentPort.postMessage({ ready: true });
+answer({ ready: true });
 `;
 
   beforeAll(async () => {
@@ -145,9 +161,9 @@ parentPort.postMessage({ ready: true });
   });
   afterAll(() => fs.rm(dir, { recursive: true, force: true }));
 
-  function compiler(idleMs?: number, limitMs?: number) {
+  function compiler(options: { idleMs?: number; limitMs?: number } = {}) {
     const data = () => ({ compiler: "", platform: {}, keys: [] }) as never;
-    const thread = new CompilerThread(path.join(dir, "fake.mjs"), data, idleMs, limitMs);
+    const thread = new CompilerThread(path.join(dir, "fake.mjs"), data, { ...options, apart });
     threads.push(thread);
     const order: string[] = [];
     const run = async (name: string) => {
@@ -175,7 +191,7 @@ parentPort.postMessage({ ready: true });
   });
 
   it("gives up only the job that never ends", async () => {
-    const { run, order } = compiler(undefined, 5_000);
+    const { run, order } = compiler({ limitMs: 5_000 });
     const [hangs, b, c] = await Promise.all(["hangs", "b", "c"].map(run));
     expect(hangs).toMatch(/^compiling took longer than .* and was stopped; reload to try again$/);
     expect([b, c]).toMatchObject([{ name: "b" }, { name: "c" }]);
@@ -183,7 +199,7 @@ parentPort.postMessage({ ready: true });
   });
 
   it("ends after a while without work", async () => {
-    const { run } = compiler(300);
+    const { run } = compiler({ idleMs: 300 });
     const [a, b] = await Promise.all(["a", "b"].map(run));
     await new Promise((resolve) => setTimeout(resolve, 1_500));
     const c = await run("c");

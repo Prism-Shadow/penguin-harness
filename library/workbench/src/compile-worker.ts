@@ -3,20 +3,29 @@
  * (./compiler-thread.ts starts it and speaks to it). A file of its own beside the server's bundle:
  * scripts/workbench-compiler.mjs builds it for every form the server ships in.
  *
- * It keeps the compiler and the declarations it parsed between jobs, and ends with the thread.
+ * It keeps the compiler and the declarations it parsed between jobs, and ends with the thread. The
+ * desktop app on macOS runs it as a process, which speaks the same over its channel and ends with
+ * the server.
  */
-import { parentPort, workerData } from "node:worker_threads";
+import { parentPort } from "node:worker_threads";
 import { pathToFileURL } from "node:url";
 import type { TypeScript } from "@prismshadow/penguin-library-http/typescript";
 import { buildWorkbench } from "./build.js";
-import type { ThreadAnswer, ThreadData, ThreadJob } from "./compiler-thread.js";
+import type { ThreadAnswer, ThreadData, ThreadOrder } from "./compiler-thread.js";
 
-const { compiler, platform, keys } = workerData as ThreadData;
+let data: ThreadData | null = null;
 let ts: Promise<TypeScript> | null = null;
 
-const answer = (message: ThreadAnswer) => parentPort!.postMessage(message);
+const answer = (message: ThreadAnswer) =>
+  parentPort === null ? process.send!(message) : parentPort.postMessage(message);
 
-parentPort!.on("message", ({ id, job }: { id: number; job: ThreadJob }) => {
+const onOrder = (order: ThreadOrder) => {
+  if ("data" in order) {
+    data = order.data;
+    return;
+  }
+  const { id, job } = order;
+  const { compiler, platform, keys } = data!;
   ts ??= import(pathToFileURL(compiler).href).then(
     (mod: { default?: TypeScript } & TypeScript) => mod.default ?? mod,
   );
@@ -30,5 +39,9 @@ parentPort!.on("message", ({ id, job }: { id: number; job: ThreadJob }) => {
   }).catch((err: unknown) => {
     answer({ id, error: err instanceof Error ? err.message : String(err) });
   });
-});
+};
+if (parentPort === null) {
+  process.on("message", (order) => onOrder(order as ThreadOrder));
+  process.on("disconnect", () => process.exit(0));
+} else parentPort.on("message", onOrder);
 answer({ ready: true });

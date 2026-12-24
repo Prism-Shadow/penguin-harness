@@ -91,6 +91,8 @@ export interface BuildsHost {
   codeFile?: string;
   /** The compile thread's file, or null to compile here; by default the one this server ships. */
   thread?(): string | null;
+  /** Whether that file runs as a process rather than a thread; by default as ./compiler-thread.ts says. */
+  apart?: boolean;
 }
 
 /** Stands for code run from its sources: there is no one file, so it holds for this process only. */
@@ -202,11 +204,12 @@ export class WorkbenchBuilds {
     if (this.closed) throw new Error("the server is stopping");
     const file = this.here ? null : (this.host.thread ?? shippedThread)(this.host.assets());
     if (file !== null) {
-      this.thread ??= new CompilerThread(file, () => ({
+      const data = () => ({
         compiler: compilerIdentity(this.host.assets()).file,
         platform: this.host.platform(),
         keys: this.host.keys,
-      }));
+      });
+      this.thread ??= new CompilerThread(file, data, { apart: this.host.apart });
       try {
         return await this.thread.run(job);
       } catch (err) {
