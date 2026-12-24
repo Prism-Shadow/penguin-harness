@@ -93,7 +93,8 @@ test("company mode: create the organization, meet the CEO, see the board and the
   await page.getByRole("textbox", { name: /^显示名/ }).fill("Plugin Marketplace");
   await page.getByRole("textbox", { name: /^使命/ }).fill(MISSION);
   // The CEO's budget is the whole company's, and the dialog offers the default it would send.
-  await expect(page.getByRole("textbox", { name: /^CEO 预算/ })).toHaveValue("100");
+  // $100, which a Chinese page counts in ¥.
+  await expect(page.getByRole("textbox", { name: /^CEO 预算/ })).toHaveValue("700");
   await page.getByRole("button", { name: "创建", exact: true }).click();
 
   // Creation opens the CEO's desk conversation: an ordinary chat page that renders while the
