@@ -9,14 +9,14 @@
  */
 import { apiFetch } from "@prismshadow/penguin-web-plugin";
 import { backupPath, restoreApi } from "../restore-api";
-import type { BackupScope } from "../types";
+import { choiceName, type BackupPart } from "../types";
 
 const api = restoreApi(<T>(method: "POST", path: string, body: unknown) =>
   apiFetch<T>(path, { method, body, server: null }),
 );
 
-/** Where a part's backup (or all four's) downloads from, through the app's downloader (backup-downloads.ts). */
-export const backupDownloadUrl = (scope: BackupScope) => backupPath(scope);
+/** Where a backup of these parts downloads from, through the app's downloader (backup-downloads.ts). */
+export const backupDownloadUrl = (parts: readonly BackupPart[]) => backupPath(choiceName(parts));
 
 /** What each item of a backup file would do here. */
 export const planRestore = api.plan;
