@@ -13,6 +13,9 @@
  * - Given a subagent sent on after an earlier Trace file was summed up, then the sum follows it.
  * - Given a subagent a server exit cut short before any request ended, then its time ends with
  *   its last message, not where the next server wrote the Task's end.
+ * - Given work stopped in the middle of a command, the conversation's or a subagent's, then its
+ *   time runs up to the stop, so it does not fall back to the request that asked for the command.
+ * - Given a stopped Task that is retried later, then the time between the two is not counted.
  * - Given Traces without Task records (older versions), then the time is the same, and nothing
  *   is still running.
  */
@@ -29,6 +32,8 @@ import {
   taskEnd,
   thinkingMessage,
   tokenUsage,
+  toolCall,
+  toolCallOutput,
   userText,
 } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
@@ -76,6 +81,18 @@ function task(from: number, to: number | null, inside: AmspRecord[] = [], reply 
           at(to, tokenUsage(count(10), count(10))),
           at(to + 0.1, taskEnd()),
         ]),
+  ];
+}
+
+/** A Task from `from`, stopped at `stop` in the middle of the command its request asked for by `asked`. */
+function cutShort(from: number, asked: number, stop: number): AmspRecord[] {
+  return [
+    ...task(from, null),
+    at(asked, toolCall({ name: "exec_command", arguments: "{}", toolCallId: `call-${from}` })),
+    at(asked, requestEnd("completed")),
+    at(stop, toolCallOutput({ output: "line 1", toolCallId: `call-${from}`, status: "aborted" })),
+    at(stop, abortEvent("user_abort")),
+    at(stop + 0.1, taskEnd()),
   ];
 }
 
@@ -271,6 +288,38 @@ describe("the chat header's elapsed time across history windows", () => {
 
     for (const tasks of [1, 4]) {
       expect(timeOf(await reload(tasks, 99_000), 99_000).total, `${tasks} Tasks`).toBe(125);
+    }
+  });
+
+  it("counts work stopped in the middle of a command up to the stop", async () => {
+    const traces = conversation();
+    traces[MAIN]![1]!.push(...cutShort(420, 421, 450), ...task(470, 475));
+    traces[SECOND]![0]!.push(...cutShort(500, 501, 540));
+    await write(traces);
+
+    expect(timeOf(live(traces, 449), 449).total).toBe(115 + 29);
+    expect(timeOf(live(traces, 451), 460).total).toBe(115 + 30);
+    expect(timeOf(live(traces, 539), 539).total).toBe(115 + 30 + 5 + 39);
+    expect(timeOf(live(traces, 600), 600).total).toBe(115 + 30 + 5 + 40);
+    for (const tasks of [1, 2, 3, 6]) {
+      const page = await reload(tasks, 600);
+      expect(sessionWorking(page)).toBe(false);
+      expect(timeOf(page, 600).total, `${tasks} Tasks`).toBe(115 + 30 + 5 + 40);
+    }
+  });
+
+  it("leaves out the time between a stop and the Retry", async () => {
+    const traces = conversation();
+    const retry = task(480, 485).filter(
+      (msg) => (msg.payload as { role?: string }).role !== "user",
+    );
+    traces[MAIN]![1]!.push(...cutShort(420, 421, 450), ...retry, ...task(500, 505));
+    await write(traces);
+
+    const total = 115 + 30 + 4.5 + 5;
+    expect(timeOf(live(traces, 600), 600).total).toBe(total);
+    for (const tasks of [1, 2, 3, 6]) {
+      expect(timeOf(await reload(tasks, 600), 600).total, `${tasks} Tasks`).toBe(total);
     }
   });
 
