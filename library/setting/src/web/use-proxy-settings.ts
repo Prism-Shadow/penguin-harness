@@ -9,8 +9,8 @@
  * address, so while it has unsaved edits they are held (`held`, `heldHint`). Save is pressable
  * whenever there are edits; an address that cannot be one is said under the box and sends nothing.
  *
- * The box never holds a password in clear: `address.text` is the typed address with a mask in place
- * of it (proxy-address.ts), and what is saved is the address itself.
+ * The box never holds a saved password: `address.text` has a mask in its place, and the password is
+ * kept beside it (proxy-address.ts) until Save joins the two.
  *
  * The probe measures the SAVED configuration as this server uses it, so a write that changes that
  * path (the address, the app's switch) clears its results, and an answer still on its way from
@@ -35,7 +35,7 @@ import {
   useInstantSetting,
 } from "@prismshadow/penguin-web/internal";
 import { SETTINGS_SCOPE } from "./lib/unsaved/scopes";
-import { maskedAddress, proxyAddressShape, unmaskedAddress } from "./proxy-address";
+import { proxyAddressShape, typedAddress, wholeAddress } from "./proxy-address";
 
 export type ProxySettingsState = ReturnType<typeof useProxySettings>;
 
@@ -43,9 +43,9 @@ export function useProxySettings() {
   /** Stored settings as hydrated on mount (null until then): what the switches show, the address's baseline. */
   const [settings, setSettings] = useState<ServerSettings | null>(null);
   /** The address form. Trimmed before comparing: Save sends it trimmed. */
-  const address = useFormDraft(settings?.proxyUrl ?? "", {
+  const address = useFormDraft(typedAddress(settings?.proxyUrl ?? ""), {
     scope: SETTINGS_SCOPE,
-    normalize: (value) => value.trim(),
+    normalize: ({ text, password }) => ({ text: text.trim(), password }),
   });
   /** Inline error under the address input (the server's invalid_proxy_url rejection). */
   const [addressError, setAddressError] = useState<string | null>(null);
@@ -117,7 +117,8 @@ export function useProxySettings() {
   /** Writes the address alone; the stored (normalized) form comes back as the new baseline. */
   const save = async () => {
     if (settings === null || busy || !address.dirty) return;
-    if (!proxyAddressShape(address.draft)) {
+    const proxyUrl = wholeAddress(address.draft);
+    if (proxyUrl === null || !proxyAddressShape(proxyUrl)) {
       setAddressError(S.errors.byCode.invalid_proxy_url);
       document.getElementById(addressId)?.focus();
       return;
@@ -125,9 +126,9 @@ export function useProxySettings() {
     setBusy(true);
     setAddressError(null);
     try {
-      const res = await api.adminPutSettings({ proxyUrl: address.draft });
+      const res = await api.adminPutSettings({ proxyUrl });
       adopt(res.settings);
-      address.adopt(res.settings.proxyUrl ?? "");
+      address.adopt(typedAddress(res.settings.proxyUrl ?? ""));
       toastSuccess(S.common.saved);
     } catch (e) {
       // The address is the only validated field: its rejection renders inline;
@@ -186,12 +187,12 @@ export function useProxySettings() {
     heldHint: address.dirty ? S.settings.saveProxyAddressFirst : undefined,
     address: {
       id: addressId,
-      text: maskedAddress(address.draft),
+      text: address.draft.text,
       dirty: address.dirty,
       busy,
       error: addressError ?? undefined,
       type: (text: string) => {
-        address.setDraft(unmaskedAddress(text, address.draft));
+        address.setDraft((held) => typedAddress(text, held.password));
         if (addressError !== null) setAddressError(null);
       },
       reset: () => {

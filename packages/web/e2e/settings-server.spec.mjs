@@ -6,7 +6,8 @@
  * - Given the page, nobody has been asked for anything and no provider is listed; the test asks
  *   each provider once, its list opens under the button, and no result moves anything.
  * - Given an address with a password, typed key by key, the box masks it as soon as the address is
- *   one with a password, goes on taking keys where the caret is, and the page never shows it.
+ *   one with a password, goes on taking keys where the caret is, and the page never shows it, not
+ *   when what stands around the mask is deleted either.
  * - Given any width from 1440 to 320 px and either language, no provider's name or result is cut
  *   or touches the other.
  *
@@ -113,6 +114,18 @@ test("a typed password is masked, and never on the page", async ({ page }) => {
   await expect.poll(() => api.sent("PUT", /^\/api\/admin\/settings$/).length).toBe(1);
   const saved = api.sent("PUT", /^\/api\/admin\/settings$/).map((call) => call.body);
   expect(saved).toEqual([{ proxyUrl: "http://me:anders@127.0.0.1:7890" }]);
+  expect(await page.content()).not.toMatch(/geheim|anders/);
+  // One Backspace too many, back with undo or by hand: the mask stays one.
+  await box.evaluate((el) => (el.focus(), el.setSelectionRange(17, 17)));
+  await page.keyboard.press("Backspace");
+  await expect(box).toHaveValue("http://me:••••••127.0.0.1:7890");
+  await page.keyboard.press("ControlOrMeta+z");
+  expect(await box.inputValue()).not.toMatch(/geheim|anders/);
+  await box.fill("http://me:••••••@127.0.0.1:7891");
+  await page.locator('[data-slot="inset-group-footer"]:not([hidden]) button').last().click();
+  await expect.poll(() => api.sent("PUT", /^\/api\/admin\/settings$/).length).toBe(2);
+  const [, second] = api.sent("PUT", /^\/api\/admin\/settings$/).map((call) => call.body);
+  expect(second).toEqual({ proxyUrl: "http://me:anders@127.0.0.1:7891" });
   expect(await page.content()).not.toMatch(/geheim|anders/);
 });
 
