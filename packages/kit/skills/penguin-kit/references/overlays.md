@@ -761,13 +761,13 @@ Command
 
 The look and roles of a list that one search box drives.
 
-- Exports: `Listbox`, `ListboxOption`, `ListboxLabel`
+- Exports: `Listbox`, `listboxField`, `ListboxOption`, `ListboxLabel`
 - Full page, every example's source inline: `/docs/components/listbox.md` on the kit site
 
 ### Usage
 
 ```tsx
-import { Listbox, ListboxLabel, ListboxOption } from "@prismshadow/penguin-kit"
+import { Listbox, listboxField, ListboxLabel, ListboxOption } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx

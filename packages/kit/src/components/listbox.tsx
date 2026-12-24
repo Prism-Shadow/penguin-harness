@@ -29,6 +29,20 @@ function Listbox({ empty, className, ...props }: React.ComponentProps<"div"> & {
 }
 
 /**
+ * What a search field says of its Listbox, for any of the kit's fields:
+ * `<Input {...listboxField("files", "files-3")} />`. `list` is the Listbox's id, `active` the id of
+ * the highlighted line.
+ */
+const listboxField = (list: string, active?: string) =>
+  ({
+    role: "combobox",
+    "aria-expanded": true,
+    "aria-autocomplete": "list",
+    "aria-controls": list,
+    "aria-activedescendant": active,
+  }) as const
+
+/**
  * One line to choose. `place` and `of` say which it is among them all, since the others may not be
  * on the page. The highlight is `highlighted`, or `selected` in a list where the two are one.
  */
@@ -81,4 +95,4 @@ function ListboxLabel({ top, height, className, style, ...props }: React.Compone
   )
 }
 
-export { Listbox, ListboxOption, ListboxLabel }
+export { Listbox, listboxField, ListboxOption, ListboxLabel }

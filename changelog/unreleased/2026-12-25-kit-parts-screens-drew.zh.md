@@ -10,7 +10,7 @@
 
 ## 细节
 
-- 新组件：`MatchText`、`CornerCount`、`CornerDot`、`CornerMark`、`Listbox`、`DocumentFrame`、`IconText`、`CoveredPane`、`KeepRoom`、`CreateMenu`、`ConfirmDialog`、`SortableDropLine`、`CodeBlockMark`、`ChatHeaderStats` 和 `ChatHeaderFind`。
+- 新组件：`MatchText`、`CornerCount`、`CornerDot`、`CornerMark`、`Listbox`（含 `listboxField`）、`DocumentFrame`、`IconText`、`CoveredPane`、`KeepRoom`、`CreateMenu`、`ConfirmDialog`、`SortableDropLine`、`CodeBlockMark`、`ChatHeaderStats` 和 `ChatHeaderFind`。
 - `FindBarRow`、`FindBarAction` 和 `FindBarExtra`：查找栏所在的行较短时，把多出的控件收进菜单。
 - 新外观：`ItemGroup` 和 `Empty` 的 `variant="outline"`、`Card` 的 `variant="floating"`、`Command` 的 `variant="plain"`。
 - 新属性：`ResizablePanel` 的 `sizing`、`Image` 的 `fit`、选择框触发器的 `wrap`、`ItemActions` 的 `beside`、`Toggle` 的 `filled`、`TableRow` 的 `drop`、`TreeItemLabel` 的 `marked`。

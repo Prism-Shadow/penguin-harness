@@ -1,6 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { expect, it } from "vitest"
-import { Listbox, ListboxLabel, ListboxOption } from "../src/components/listbox"
+import { Input } from "../src/components/input"
+import { Listbox, listboxField, ListboxLabel, ListboxOption } from "../src/components/listbox"
 
 it("a line says which it is of how many, though the others are not on the page", () => {
   const html = renderToStaticMarkup(
@@ -27,4 +28,11 @@ it("a highlight of its own leaves the choice unlit", () => {
   const html = renderToStaticMarkup(<ListboxOption place={1} of={1} selected highlighted={false} />)
   expect(html).not.toContain("data-highlighted=")
   expect(html).not.toContain("aria-selected:bg-highlight")
+})
+
+it("a field says which list it drives and which line is lit", () => {
+  const html = renderToStaticMarkup(<Input {...listboxField("models", "models-3")} />)
+  expect(html).toMatch(/role="combobox"/)
+  expect(html).toMatch(/aria-controls="models"/)
+  expect(html).toMatch(/aria-activedescendant="models-3"/)
 })

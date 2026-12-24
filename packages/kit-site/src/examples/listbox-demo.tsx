@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Input, Listbox, ListboxOption } from "@prismshadow/penguin-kit"
+import { Input, Listbox, listboxField, ListboxOption } from "@prismshadow/penguin-kit"
 
 const files = Array.from({ length: 2000 }, (_, i) => `src/generated/part-${i + 1}.ts`)
 const ROW = 2
@@ -22,11 +22,8 @@ export function ListboxDemo() {
   return (
     <div className="flex w-full max-w-sm flex-col gap-2">
       <Input
-        role="combobox"
-        aria-expanded
+        {...listboxField("listbox-demo", `listbox-demo-${at}`)}
         aria-label="File"
-        aria-controls="listbox-demo"
-        aria-activedescendant={`listbox-demo-${at}`}
         placeholder="Use the arrow keys"
         onKeyDown={(event) => {
           const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8 }[event.key]
