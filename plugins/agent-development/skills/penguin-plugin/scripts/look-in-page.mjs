@@ -605,11 +605,18 @@ export function inPage() {
       const number = el.type === "number" || /decimal|numeric/.test(el.inputMode);
       el.focus();
       if (document.activeElement !== el) return "";
-      field = { el, before: said(el), value: el.value };
+      const typing = { el, before: said(el), value: el.value, landed: false };
+      document.addEventListener("beforeinput", () => (typing.landed = true), {
+        capture: true,
+        once: true,
+      });
+      field = typing;
       // Into a field that holds something, or without a limit, one character: the page must stand it.
       if (el.value || (!number && !(max > 0 && max <= 500))) return number ? "1" : "a";
       return number ? "-5" : "a".repeat(max + 10);
     },
+    /** Whether the key reached a field at all. */
+    landed: () => field.landed,
     /**
      * Whether typing has taken all of the page away. A list that its search has emptied is none of
      * that: the field still stands, and nothing was thrown.

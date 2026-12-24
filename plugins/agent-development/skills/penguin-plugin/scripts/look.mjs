@@ -437,6 +437,8 @@ async function open(trial = false) {
       source: "if (window === top) delete window.WebSocket;",
     });
   if (trial) {
+    // It opens behind the first page, and keys go only where the focus is.
+    await page("Emulation.setFocusEmulationEnabled", { enabled: true });
     await page("Page.addScriptToEvaluateOnNewDocument", { source: DEAF });
     await page("Network.setBypassServiceWorker", { bypass: true });
   }
@@ -739,15 +741,17 @@ async function tryTyping(opener) {
       held = trial.heldBack();
       thrown = errors.length;
       who = field.who;
+      // The app keeps the keys until its frame has the focus.
+      if (!plainUrl) await trial.evaluate('document.querySelector("iframe").focus()');
       const typed = await inFrame(`__look.typeInto(${field.n})`);
       if (typed) {
         await page("Input.insertText", { text: typed });
         await wait(200);
-        typing.tried++;
+        if (await inFrame("__look.landed()")) typing.tried++;
         if (await emptied()) return blame(who);
         const problem = await inFrame(`__look.typed(${JSON.stringify(typed)})`);
         if (problem) add("typing", problem.key, problem.text);
-      } else typing.tried++;
+      }
       last = [...last.slice(-1), who];
     }
     // A page may fall a moment after the key.
