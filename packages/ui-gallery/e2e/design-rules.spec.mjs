@@ -6,9 +6,9 @@
  *
  * design-rules.json holds what is there today, by surface, and only gets shorter: what isn't in it
  * fails here, with the element and what to do, and so does an entry nothing matches any more. A
- * surface that can't be judged says so and fails too, unless "not-judged" stands in its list. Now in
- * it: the Benchmark page, whose source is another repository's. `DESIGN_RULES=write` writes the file
- * anew; a reviewer reads what came in.
+ * surface that can't be judged says so and fails too, unless "not-judged" stands in its list, and so
+ * does a button that opens nothing. Now in it: the Benchmark page, whose source is another
+ * repository's. `DESIGN_RULES=write` writes the file anew; a reviewer reads what came in.
  */
 import { test as base, expect } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
@@ -97,23 +97,32 @@ const layers = (page) =>
       .map((el, n) => (el.id ||= `opened-${Date.now()}-${n}`));
   });
 
+/** How long a press may take to open or close something: only a fault, or a busy machine, needs it. */
+const PRESS_MS = 10_000;
+
 /** Presses each once, judges what opens, and closes it again. */
 async function judgeOpened(page, surface, found) {
   const { press, never } = await openers(page, surface);
   const judged = [];
-  const not = never.map((name) => `${name} (never pressed)`);
+  const untouched = never.map((name) => `${name} (never pressed)`);
+  /** What could not be judged fails the surface: a menu that no longer opens is no silent one. */
+  const not = [];
+  const failed = (name, why) => {
+    not.push(`${name} (${why})`);
+    found.set(`opened “${name}”: not-judged`, `What “${name}” opens was not judged: ${why}.`);
+  };
   const before = await layers(page);
   const opened = async () => (await layers(page)).filter((id) => !before.includes(id));
   /** Waits until something is open, or until nothing is any more. */
   const comes = (some) =>
     expect
-      .poll(async () => (await opened()).length > 0, { timeout: 3000 })
+      .poll(async () => (await opened()).length > 0, { timeout: PRESS_MS })
       .toBe(some)
       .then(() => true)
       .catch(() => false);
   for (const [n, name] of press.entries()) {
     try {
-      await page.locator(`[data-to-press="${n}"]`).click({ timeout: 3000 });
+      await page.locator(`[data-to-press="${n}"]`).click({ timeout: PRESS_MS });
       if (!(await comes(true))) throw new Error("nothing opened");
       await settled(page, { quiet: 500, patience: 10_000 });
       const [id] = (await opened()).slice(-1);
@@ -123,15 +132,16 @@ async function judgeOpened(page, surface, found) {
       judged.push(`${name}: ${seen.found.length || "nothing"} found, ${seen.looked}`);
       for (const { key, text } of seen.found) found.set(`opened “${name}”: ${key}`, text);
     } catch (e) {
-      not.push(`${name} (${e.message.split("\n")[0].slice(0, 100)})`);
+      failed(name, e.message.split("\n")[0].slice(0, 100));
     }
     await page.keyboard.press("Escape");
     if (await comes(false)) continue;
-    not.push(...press.slice(n + 1).map((left) => `${left} (“${name}” stayed open before it)`));
+    for (const left of press.slice(n + 1)) failed(left, `“${name}” stayed open before it`);
     break;
   }
   if (judged.length) console.log(`${surface.id}, opened:\n  ${judged.join("\n  ")}`);
-  if (not.length) console.log(`${surface.id}, NOT JUDGED when opened: ${not.join(" | ")}`);
+  if (untouched.length + not.length > 0)
+    console.log(`${surface.id}, NOT JUDGED when opened: ${[...untouched, ...not].join(" | ")}`);
 }
 
 /** Everything found on a surface: in dark, in light, and in what opens from it in light. */
