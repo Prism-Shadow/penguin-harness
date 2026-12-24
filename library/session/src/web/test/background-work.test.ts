@@ -5,10 +5,11 @@
  * - A subagent the runtime calls running and lists with a handle shows under the description its
  *   call gave it; one still inside its call's window (no handle) does not.
  * - Given a call without a description, the row has none: the prompt never stands in for it.
- * - It is at the last step it finished asking for, and its time counts from the message that sent
- *   it to work, not from a notice it answered later.
- * - Given its Task closed while its round lasts, it waits; given its own subagent works meanwhile,
- *   it is still at work, and that subagent gets no row of its own.
+ * - It is at the last step it finished asking for, and its time is the time it was at work: a wait
+ *   in between adds nothing.
+ * - Given its Task closed while its round lasts, it waits and its time stands still; given its own
+ *   subagent works meanwhile, it is still at work, and that subagent gets no row of its own.
+ * - No row, and not the subagents taken together, read more than the conversation's own time.
  * - Given others still run, one that ended keeps its row with how it ended and how long it took,
  *   unless it was over before the oldest of them began; given none runs, nothing shows.
  * - Given its records are not on the page, a running one shows all the same.
@@ -28,10 +29,11 @@ import {
 } from "@prismshadow/amsp";
 import type { AmspRecord } from "@prismshadow/amsp";
 import { buildBackgroundTaskDoneMessage } from "@prismshadow/amsp/markers";
-import { createStreamModel, pushMessage } from "@prismshadow/penguin-web/internal";
+import { createStreamModel, pushMessage, sessionWork } from "@prismshadow/penguin-web/internal";
 import type { StreamModel } from "@prismshadow/penguin-web/internal";
 import type { SubagentRuntimeInfo } from "@prismshadow/penguin-server/api";
 import { backgroundWork } from "@prismshadow/penguin-library-session/web/chat/background-work/background-work";
+import { workTime } from "@prismshadow/penguin-library-session/web/chat/background-work/work-time";
 
 const T0 = Date.parse("2026-12-23T10:00:00.000Z");
 const at = <M extends AmspRecord>(record: M, second: number): M => ({
@@ -91,7 +93,8 @@ const runs = (sessionId: string): SubagentRuntimeInfo => ({
   running: true,
 });
 const idle = (sessionId: string) => ({ ...runs(sessionId), running: false });
-const show = (model: StreamModel, list: SubagentRuntimeInfo[]) => backgroundWork(model, list);
+const show = (model: StreamModel, list: SubagentRuntimeInfo[], second = 70) =>
+  backgroundWork(model, list, T0 + second * 1000);
 
 describe("backgroundWork", () => {
   it("shows a background subagent under its description, and none its call still waits for", () => {
@@ -111,7 +114,7 @@ describe("backgroundWork", () => {
     expect(JSON.stringify(row)).not.toContain("the new answer");
   });
 
-  it("is at its last complete call, counting from the message that sent it to work", () => {
+  it("is at its last complete call, and counts the time it worked without the wait between", () => {
     const c = conversation();
     c.spawn("one", { description: "d", prompt: "p" }, 5);
     c.push(
@@ -126,7 +129,9 @@ describe("backgroundWork", () => {
     );
     c.task(60, notice, "one");
     const [row] = show(c.model, [runs("one")]);
-    expect(row).toMatchObject({ state: "running", sinceMs: T0 + 5000 });
+    // At work from 5 to 8 (its last record of that Task) and again from 60: 13 s by second 70.
+    expect(row).toMatchObject({ state: "running", sinceMs: T0 + 57_000 });
+    expect(sessionWork(c.model, T0 + 70_000).totalMs).toBeGreaterThanOrEqual(13_000);
     expect(row!.step?.name).toBe("exec_command");
   });
 
@@ -135,11 +140,35 @@ describe("backgroundWork", () => {
     c.spawn("one", { description: "d", prompt: "p" }, 5);
     c.spawn("inner", { description: "i", prompt: "p" }, 6, "one");
     c.push(taskEnd(), 10, "one");
-    expect(show(c.model, [runs("one"), idle("inner")])).toMatchObject([
-      { sessionId: "one", state: "queued", idleSinceMs: T0 + 10_000 },
-    ]);
     const working = show(c.model, [runs("one"), runs("inner")]);
     expect(working.map((r) => [r.sessionId, r.state])).toEqual([["one", "running"]]);
+    c.push(assistantText("done"), 40, "one", "inner");
+    c.push(taskEnd(), 40, "one", "inner");
+    const waiting = { sessionId: "one", state: "queued", pausedMs: 35_000 };
+    expect(show(c.model, [runs("one"), idle("inner")], 60)).toMatchObject([waiting]);
+    expect(show(c.model, [runs("one"), idle("inner")], 600)).toMatchObject([waiting]);
+  });
+
+  it("reads no more than the conversation's own time, alone or together", () => {
+    const c = conversation();
+    c.spawn("one", { description: "one", prompt: "p" }, 5);
+    c.spawn("two", { description: "two", prompt: "p" }, 10);
+    c.push(assistantText("over to the other"), 30, "one");
+    c.push(taskEnd(), 30, "one");
+    const now = T0 + 100_000;
+    const rows = show(c.model, [runs("one"), runs("two")], 100);
+    const timeOf = (row: { sinceMs?: number; pausedMs?: number }) =>
+      row.pausedMs ?? now - row.sinceMs!;
+    expect(rows.map(timeOf)).toEqual([25_000, 90_000]);
+    const together = timeOf(
+      workTime(
+        c.model,
+        rows.map((row) => row.model!),
+        now,
+      ),
+    );
+    expect(together).toBe(95_000);
+    expect(sessionWork(c.model, now).totalMs).toBeGreaterThanOrEqual(together);
   });
 
   it("keeps the ones that ended beside those still at work, each with how it ended", () => {

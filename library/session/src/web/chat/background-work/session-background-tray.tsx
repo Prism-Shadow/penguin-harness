@@ -26,6 +26,7 @@ import { toolHeaderDetails } from "../tool-call-card";
 import { backgroundWork } from "./background-work";
 import type { BackgroundChild } from "./background-work";
 import { useSettledWaits } from "./use-settled-waits";
+import { workTime } from "./work-time";
 
 /** Conversations whose tray stands unfolded, until the page is reloaded. */
 const unfolded = new Set<string>();
@@ -60,7 +61,7 @@ export function SessionBackgroundTray({
   const [open, setOpen] = useState(() => unfolded.has(sessionId));
   const [stopping, setStopping] = useState<ReadonlySet<string>>(() => new Set());
   const [asking, setAsking] = useState(false);
-  const children = useSettledWaits(backgroundWork(model, subagents));
+  const children = useSettledWaits(backgroundWork(model, subagents, Date.now()));
 
   const live = children.filter((c) => c.state === "running" || c.state === "queued");
   const nothingLeft = live.length === 0;
@@ -105,6 +106,7 @@ export function SessionBackgroundTray({
       title: <Truncated text={titleOf(child)} />,
       detail: state === "running" ? stepWords(child.step, toolAliases) : words,
       ...(child.sinceMs !== undefined ? { sinceMs: child.sinceMs } : {}),
+      ...(child.pausedMs !== undefined ? { pausedMs: child.pausedMs } : {}),
       ...(ended ? { durationMs: child.durationMs } : { onStop: () => stop([child.sessionId]) }),
       stopLabel: S.chat.stop,
       stopping: stopping.has(child.sessionId),
@@ -118,7 +120,7 @@ export function SessionBackgroundTray({
     const words = S.chat.backgroundTray;
     const waiting = working.length > 0 ? live.length - working.length : 0;
     const titles = [...new Set((working.length > 0 ? working : live).map(titleOf))];
-    const starts = live.flatMap((c) => (c.sinceMs !== undefined ? [c.sinceMs] : []));
+    const known = children.flatMap((c) => (c.model ? [c.model] : []));
     return {
       state,
       stateLabel: words.state[state],
@@ -132,7 +134,7 @@ export function SessionBackgroundTray({
             {words.titles(titles)}
           </>
         ),
-      ...(starts.length > 0 ? { sinceMs: Math.min(...starts) } : {}),
+      ...(known.length > 0 ? workTime(model, known, Date.now()) : {}),
       onStop: () => setAsking(true),
       stopLabel: words.stopAll,
       stopping: live.every((c) => stopping.has(c.sessionId)),

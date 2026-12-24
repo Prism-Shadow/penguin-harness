@@ -5,6 +5,7 @@
  * - Given one task, the tray is its row: the state named, the title, what it is doing, Stop.
  * - Given several, they fold into one line that says whether it is open; the rows show only then.
  * - Given a task that is over, its row has its settled time and nothing to stop.
+ * - Given a task that waits, its time so far stands in whole seconds, none if it has not begun, and Stop stays.
  * - Given a stop that has been asked for, Stop waits.
  * - Given no task, nothing is drawn.
  */
@@ -63,6 +64,13 @@ describe("BackgroundTray", () => {
     const html = tray([over]);
     expect(html).toContain("1m5s");
     expect(stops(html)).toHaveLength(0);
+  });
+
+  it("stands a waiting task's time still, in whole seconds, and still offers Stop", () => {
+    const html = tray([row("a", { state: "queued", pausedMs: 12_700 })]);
+    expect(html).toContain(">12s<");
+    expect(tray([row("a", { state: "queued", pausedMs: 80 })])).not.toContain(">0s<");
+    expect(stops(html)).toHaveLength(1);
   });
 
   it("holds Stop while a stop is under way", () => {

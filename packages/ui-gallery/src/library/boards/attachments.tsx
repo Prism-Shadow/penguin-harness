@@ -115,7 +115,7 @@ function BackgroundSamples() {
     stateLabel: t.backgroundState[state],
     title: t.backgroundTitles[at]!,
     detail: state === "running" ? t.backgroundStep : t.backgroundState[state],
-    sinceMs: start - (at + 1) * 97_000,
+    ...(state === "queued" ? { pausedMs: 58_000 } : { sinceMs: start - (at + 1) * 97_000 }),
     onOpen: none,
     onStop: none,
     stopLabel: t.backgroundStop,

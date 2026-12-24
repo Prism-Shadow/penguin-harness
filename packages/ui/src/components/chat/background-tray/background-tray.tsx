@@ -3,10 +3,10 @@
  * a tray on the composer's top edge: it stays in view while the transcript scrolls, it moves no
  * message, and it leaves when the work is over.
  *
- * - One task is one row: its state, its title, what it is doing, how long it has been going, and
- *   Stop. Pressing the row opens the task.
- * - Several are one summary line (`summary`): how many, their titles, the longest time and Stop
- *   for all of them. Pressing it unfolds the rows, at most five in view; the rest scroll.
+ * - One task is one row: its state, its title, what it is doing, how long it has been at work,
+ *   and Stop. Pressing the row opens the task.
+ * - Several are one summary line (`summary`): how many, their titles, the time any of them was
+ *   at work and Stop for all of them. Pressing it unfolds the rows, at most five in view; the rest scroll.
  *
  * Every line has the same height, and a settled row keeps the place Stop had, so nothing moves
  * when a task ends. The title gives way last: what a task is doing is cut first, then its title;
@@ -14,7 +14,11 @@
  */
 import type { ReactNode } from "react";
 import { InlineIconButton } from "../../actions/button/inline-icon-button";
-import { DurationSlot } from "../../feedback/duration-slot/duration-slot";
+import {
+  DURATION_TEXT_CLASS,
+  DurationSlot,
+  formatDurationLive,
+} from "../../feedback/duration-slot/duration-slot";
 import { Chevron } from "../../icons/chevron/chevron";
 import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 import { ICONS } from "../../icons/icons";
@@ -33,8 +37,10 @@ export interface BackgroundTaskLine {
   title: ReactNode;
   /** What is going on, in the quieter ink: the first thing to be cut. */
   detail?: ReactNode;
-  /** When the work started, on this machine's clock: the live time counts from it. */
+  /** While it works: the moment, on this machine's clock, from which the live time counts. */
   sinceMs?: number;
+  /** While it waits: the time so far, which stands still in the live time's form; none below a second. */
+  pausedMs?: number;
   /** The settled time of work that is over. */
   durationMs?: number;
   /** Left out: there is nothing to stop, and Stop's place stays empty. */
@@ -79,7 +85,8 @@ function Line({
   /** The summary line's: whether its rows show. */
   open?: boolean;
 }) {
-  const { state, stateLabel, title, detail, sinceMs, durationMs, onStop, stopLabel } = line;
+  const { state, stateLabel, title, detail, sinceMs, pausedMs, durationMs, onStop, stopLabel } =
+    line;
   return (
     <div className="flex h-8 min-w-0 items-center gap-1 px-3 text-sm">
       <button
@@ -105,11 +112,19 @@ function Line({
             {detail}
           </span>
         </span>
-        <DurationSlot
-          running={durationMs === undefined}
-          {...(sinceMs !== undefined ? { sinceMs } : {})}
-          {...(durationMs !== undefined ? { durationMs } : {})}
-        />
+        {pausedMs !== undefined ? (
+          pausedMs >= 1000 && (
+            <span className={`shrink-0 ${DURATION_TEXT_CLASS}`}>
+              {formatDurationLive(pausedMs)}
+            </span>
+          )
+        ) : (
+          <DurationSlot
+            running={durationMs === undefined}
+            {...(sinceMs !== undefined ? { sinceMs } : {})}
+            {...(durationMs !== undefined ? { durationMs } : {})}
+          />
+        )}
       </button>
       {onStop ? (
         <InlineIconButton label={stopLabel} disabled={line.stopping === true} onClick={onStop}>

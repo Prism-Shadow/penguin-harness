@@ -184,7 +184,12 @@ export {
   sessionElapsedBreakdown,
 } from "./lib/amsp/task-stats";
 export type { BucketPricing, TaskStats, TaskStatsTracker } from "./lib/amsp/task-stats";
-export { sessionWork, sessionWorking } from "./lib/amsp/session-work";
+export {
+  sessionWork,
+  sessionWorking,
+  subagentsWorking,
+  subagentsWorkMs,
+} from "./lib/amsp/session-work";
 export {
   attachedFileUrl,
   attachmentFileName,

@@ -7,8 +7,12 @@
  *   its turn to wait for its own background work is still at its round, and only the runtime
  *   says so. The list comes with every `task_state`, a reconnect's snapshot included, so a
  *   restarted server leaves nothing behind that seems to run for ever.
- * - RUNNING OR QUEUED: while its round lasts, a child whose last Task has closed works at
- *   nothing: it waits for something. Its records say so.
+ * - RUNNING OR QUEUED: while its round lasts, a child with no Task going on, its own or one under
+ *   it, works at nothing: it waits for something. The records say so, by the reading the
+ *   conversation's elapsed time goes by (session-work.ts).
+ * - HOW LONG: the time it was at work, not the time since it was started, by the same spans as
+ *   the conversation's figure in the header: a wait adds to neither, and no row reads more than
+ *   the whole.
  * - ENDED: a child whose round ended while the oldest one still at work was already going keeps
  *   its row, settled, until none runs. No state is kept for it, so a reload shows the same.
  *
@@ -16,7 +20,7 @@
  * for the child, and may hold what the person should not read as a status.
  */
 import { taskRunState } from "@prismshadow/amsp/records";
-import { sessionRunning } from "@prismshadow/penguin-web/internal";
+import { subagentsWorking } from "@prismshadow/penguin-web/internal";
 import type { StreamModel, ToolCallItem } from "@prismshadow/penguin-web/internal";
 import type { SubagentRuntimeInfo } from "@prismshadow/penguin-server/api";
 
@@ -24,9 +28,13 @@ import { parseBackgroundTaskDoneMessage } from "../agent-handoff";
 import { agentIdFromRunSubagentArgs, descriptionFromRunSubagentArgs } from "../agent-topology";
 import { subagentEnd } from "./subagent-end";
 import type { SubagentEnd } from "./subagent-end";
+import { workTime } from "./work-time";
+import type { WorkTime } from "./work-time";
 
-export interface BackgroundChild {
+export interface BackgroundChild extends WorkTime {
   sessionId: string;
+  /** Its records, when any of them is on the page. */
+  model: StreamModel | null;
   /** Ends with the child's own id: where its approvals and its panel entry are found. */
   origin: string[];
   agentId: string | null;
@@ -34,11 +42,9 @@ export interface BackgroundChild {
   state: "running" | "queued" | SubagentEnd;
   /** The step it is at, or was at last; null before its first tool call. */
   step: ToolCallItem | null;
-  /** When its round began, on this machine's clock; undefined when no loaded record says so. */
-  sinceMs?: number;
   /** `queued` only: when its last Task closed, on this machine's clock. */
   idleSinceMs?: number;
-  /** How long its round took, once it is over. */
+  /** How long it was at work, once its round is over. */
   durationMs?: number;
 }
 
@@ -94,6 +100,7 @@ function lastStep(model: StreamModel): ToolCallItem | null {
 export function backgroundWork(
   model: StreamModel,
   subagents: readonly SubagentRuntimeInfo[],
+  nowMs: number,
 ): BackgroundChild[] {
   const background = new Map(
     subagents.filter((s) => s.subagentId !== null).map((s) => [s.sessionId, s.running]),
@@ -101,7 +108,6 @@ export function backgroundWork(
   const live = new Set(subagents.filter((s) => s.running).map((s) => s.sessionId));
   if (![...background.values()].includes(true)) return [];
 
-  const offsetMs = model.workClock.offsetMs ?? 0;
   const found = childrenOf(model, [], []);
   const known = new Set(found.map((f) => f.sessionId));
   // Running, and none of its records are on this page: it started before the loaded history.
@@ -110,7 +116,7 @@ export function backgroundWork(
       found.unshift({ sessionId, origin: [sessionId], model: null, argumentsText: null });
   }
 
-  const rows: (BackgroundChild & { endedMs?: number })[] = [];
+  const rows: (BackgroundChild & { startedMs?: number; endedMs?: number })[] = [];
   for (const { sessionId, origin, model: child, argumentsText } of found) {
     const running = background.get(sessionId);
     if (running === undefined) continue;
@@ -119,41 +125,40 @@ export function backgroundWork(
     const row = {
       sessionId,
       origin,
+      model: child,
       agentId:
         child?.meta?.agentId ?? (argumentsText ? agentIdFromRunSubagentArgs(argumentsText) : null),
       description: argumentsText ? descriptionFromRunSubagentArgs(argumentsText) : null,
       step: child ? lastStep(child) : null,
     };
-    const start = child ? roundStartMs(child) : undefined;
+    const startedMs = child ? roundStartMs(child) : undefined;
+    const started = startedMs !== undefined ? { startedMs } : {};
     const ended = child ? Date.parse(taskRunState(child.taskRecords).lastTaskEnd ?? "") : NaN;
+    const time = child ? workTime(model, [child], nowMs) : {};
     if (running) {
-      const nestedAtWork = found.some(
-        (f) =>
-          f.origin.length > origin.length && f.origin.includes(sessionId) && live.has(f.sessionId),
-      );
-      const waits =
-        child !== null && !Number.isNaN(ended) && !sessionRunning(child) && !nestedAtWork;
+      const waits = child !== null && !Number.isNaN(ended) && !subagentsWorking([child]);
       rows.push({
         ...row,
+        ...time,
+        ...started,
         state: waits ? "queued" : "running",
-        ...(start !== undefined ? { sinceMs: start + offsetMs } : {}),
-        ...(waits ? { idleSinceMs: ended + offsetMs } : {}),
+        ...(waits ? { idleSinceMs: ended + (model.workClock.offsetMs ?? 0) } : {}),
       });
       continue;
     }
-    if (child === null || start === undefined || Number.isNaN(ended)) continue;
+    if (child === null || startedMs === undefined || Number.isNaN(ended)) continue;
     rows.push({
       ...row,
+      startedMs,
       state: subagentEnd(child),
-      sinceMs: start + offsetMs,
-      durationMs: Math.max(0, ended - start),
-      endedMs: ended + offsetMs,
+      durationMs: time.pausedMs ?? 0,
+      endedMs: ended,
     });
   }
   const oldest = Math.min(
-    ...rows.map((r) => (r.endedMs === undefined ? (r.sinceMs ?? Infinity) : Infinity)),
+    ...rows.map((r) => (r.endedMs === undefined ? (r.startedMs ?? Infinity) : Infinity)),
   );
   return rows
     .filter((r) => r.endedMs === undefined || r.endedMs > oldest)
-    .map(({ endedMs: _endedMs, ...row }) => row);
+    .map(({ startedMs: _startedMs, endedMs: _endedMs, ...row }) => row);
 }
