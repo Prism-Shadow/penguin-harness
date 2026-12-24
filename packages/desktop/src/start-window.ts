@@ -54,9 +54,11 @@ export interface StartWindowOptions {
 }
 
 const STARTING_SIZE = { width: 460, height: 320 };
-/** The failure has output to read: larger, and resizable down to the minimum. */
+/** A failure with log lines to read is larger, and resizable down to the minimum. */
 const FAILED_SIZE = { width: 680, height: 540 };
 const FAILED_MIN = { width: 520, height: 400 };
+/** Without them there is a sentence or two: no larger than those and the buttons. */
+const FAILED_BARE_SIZE = { width: 520, height: 260 };
 
 function iconDataUrl(iconPath: string | null): string | null {
   if (iconPath === null) return null;
@@ -163,8 +165,11 @@ export function openStartWindow(opts: StartWindowOptions): StartWindow {
       });
       if (!win.isDestroyed()) {
         win.setResizable(true);
-        win.setMinimumSize(FAILED_MIN.width, FAILED_MIN.height);
-        win.setSize(FAILED_SIZE.width, FAILED_SIZE.height);
+        const bare = view.output.length === 0;
+        const min = bare ? FAILED_BARE_SIZE : FAILED_MIN;
+        const size = bare ? FAILED_BARE_SIZE : FAILED_SIZE;
+        win.setMinimumSize(min.width, min.height);
+        win.setSize(size.width, size.height);
         win.center();
       }
       render();
