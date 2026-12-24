@@ -34,7 +34,7 @@ Design rules the package holds:
 - **Complete matrices only.** `evaluate` runs every case `runs_per_case` times. Any missing
   cell voids the record: `metrics` and `evaluation_id` come back `null` with a `failure_code`,
   never a partial average (PRFC-0019). An integer-valued `runs_per_case` such as `2.0`
-  normalizes to `2` in both SDKs (the evaluation ID spells it `2`); boolean, fractional and
+  normalizes to `2` in both SDKs (the evaluation ID spells it `2`); explicit null, boolean, fractional and
   non-finite values are rejected.
 - **Versions are never reused.** The candidate tree hands out monotonic versions; a rejected
   or rolled-back version stays in the tree and its number is never issued again.
@@ -63,6 +63,20 @@ Design rules the package holds:
   without affecting the loop. The bank identities a lesson on `text`, `agent_state_version`
   and `benchmark_id` alone, so re-appending a full entry (which carries an `id`) deduplicates.
 
+## Reusing port results
+
+At entry, `sample` copies the history and gives each proposal its own copy. It saves
+each file map as soon as the proposal returns. Before calling the judge, `evaluate`
+captures the output, cost, duration and both token counts for that run. Sequential calls
+can reuse buffers, including the nested `tokens` object. Keep concurrent results separate
+until the SDK has read each one.
+
+TypeScript snapshots both records, benchmark, policy, runtime and override before the first await.
+`update` compares against the supplied baseline, which may differ from the active version.
+Protect stored records and their association with the original file sets. The v1 evaluation
+ID and proof omit the file hash. Malformed evidence leaves the tree unchanged. A sealed
+proof owns its metrics, runtime, override and regressions.
+
 ## Finding the trace for a run
 
 The primitives never copy a Trace into the evaluation record. The `RolloutPort` drives the
@@ -78,7 +92,7 @@ end (a complete matrix, a failed run, concurrent and duplicate calls); after
 Session traces the same way.
 
 Evaluation records, metrics and proofs use the field names and canonical-hash formulas of
-PRFC-0028 (UEP): RFC 8785 JCS, domain-separated SHA-256 (`rsi-eval-v1`, `rsi-proof-v1`, plus
+the PRFC-0028 draft (UEP): RFC 8785 JCS, domain-separated SHA-256 (`rsi-eval-v1`, `rsi-proof-v1`, plus
 `rsi-benchmark-cases-v1`, `rsi-state-v1`, `rsi-experience-v1`). `rsi-benchmark-cases-v1` is
 deliberately distinct from PRFC-0028's `rsi-benchmark-v1`, which hashes a benchmark file
 tree; this package hashes the JCS of `{id, cases}`, and one domain must never name two

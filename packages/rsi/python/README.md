@@ -44,7 +44,21 @@ runtime that fails canonicalization throws without moving `current`/`effective`/
 the approval stays retryable. The bank identities a lesson on `text`, `agent_state_version` and
 `benchmark_id` alone, so re-appending a full entry (which carries an `id`) deduplicates. An
 integer-valued `runs_per_case` such as `2.0` normalizes to `2` (the evaluation ID spells it `2`,
-matching the TypeScript SDK); boolean, fractional and non-finite values are rejected.
+matching the TypeScript SDK); explicit null, boolean, fractional and non-finite values are rejected.
+
+## Reusing port results
+
+At entry, `sample` copies the history and gives each proposal its own copy. It saves
+each file map as soon as the proposal returns. Before calling the judge, `evaluate`
+captures the output, cost, duration and both token counts for that run. Sequential calls
+can reuse buffers, including the nested `tokens` object. Keep concurrent results separate
+until the SDK has read each one.
+
+Python takes the entry snapshot when the coroutine starts running.
+`update` compares against the supplied baseline, which may differ from the active version.
+Protect stored records and their association with the original file sets. The v1 evaluation
+ID and proof omit the file hash. Malformed evidence leaves the tree unchanged. A sealed
+proof owns its metrics, runtime, override and regressions.
 
 ## Finding the trace for a run
 

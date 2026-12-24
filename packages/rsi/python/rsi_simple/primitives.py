@@ -6,6 +6,7 @@ evaluation, and the deterministic gate with its reason strings.
 
 import asyncio
 import math
+from copy import deepcopy
 
 from .canonical import benchmark_content_sha256, evaluation_id, proof_sha256, state_sha256
 from .copy import copy_metrics
@@ -44,10 +45,17 @@ async def sample(
     rng = mulberry32(seed)
     seeds = [int(rng() * 4294967296) for _ in range(count)]
     lessons = bank.list()
-    history = list(history) if history is not None else []
+    # Project before any port runs, then give each proposal its own copy.
+    history = [
+        {
+            "agent_state_version": h["agent_state_version"],
+            "metrics": copy_metrics(h["metrics"]) if h["metrics"] is not None else None,
+        }
+        for h in (history if history is not None else [])
+    ]
 
     async def propose(draw):
-        return await mutation.propose(
+        files = await mutation.propose(
             {
                 "parent": {
                     "agent_state_version": parent["agent_state_version"],
@@ -57,20 +65,12 @@ async def sample(
                 # Copies per proposal, so an in-place edit — even one followed by a throw —
                 # cannot rewrite the bank's entries for later proposals or readers.
                 "lessons": [dict(entry) for entry in lessons],
-                # Each proposal gets its own version and deep-copied metrics; diagnostics such
-                # as failed_runs never cross into the mutation port, and an in-place edit by
-                # one proposal cannot reach the caller's baseline or a sibling proposal.
-                "history": [
-                    {
-                        "agent_state_version": h["agent_state_version"],
-                        "metrics": copy_metrics(h["metrics"]) if h["metrics"] is not None else None,
-                    }
-                    for h in history
-                ],
+                "history": deepcopy(history),
                 "seed": draw,
                 "round": round,
             }
         )
+        return dict(files)
 
     proposals = await run_pool([lambda d=d: propose(d) for d in seeds], concurrency)
     return [tree.commit(parent["version"], files, "round %d" % round) for files in proposals]
@@ -161,11 +161,18 @@ async def evaluate(
                     "run_index": run_index,
                 }
             )
+            # The port may reuse both dictionaries as soon as this cell starts review.
+            output = result["output"]
+            usage = {
+                "cost_usd": result["cost_usd"],
+                "duration_ms": result["duration_ms"],
+                "tokens": {"input": result["tokens"]["input"], "output": result["tokens"]["output"]},
+            }
             judged = await evaluator.judge(
                 {
                     "case_id": case["id"],
                     "prompt": case["prompt"],
-                    "output": result["output"],
+                    "output": output,
                     "run_index": run_index,
                 }
             )
@@ -175,7 +182,7 @@ async def evaluate(
                 raise ValueError("judge score out of range: %s" % ("true" if score else "false"))
             if not math.isfinite(score) or score < 0 or score > 100:
                 raise ValueError("judge score out of range: %s" % score)
-            return {"kind": "scored", "case_id": case["id"], "run_index": run_index, "score": score, "rollout": result}
+            return {"kind": "scored", "case_id": case["id"], "run_index": run_index, "score": score, "rollout": usage}
         except Exception as error:  # noqa: BLE001 - a failed cell voids the matrix, never raises
             return {
                 "kind": "failed",
@@ -227,11 +234,10 @@ async def evaluate(
 
 def _complete_override(override) -> bool:
     return bool(
-        override
-        and override.get("approved_by")
-        and override.get("approved_at")
-        and override.get("reason")
+        isinstance(override, dict)
+        and all(isinstance(override.get(k), str) and override[k] for k in ("approved_by", "approved_at", "reason"))
         and isinstance(override.get("acknowledged_regressions"), list)
+        and all(isinstance(key, str) for key in override["acknowledged_regressions"])
     )
 
 
@@ -241,9 +247,21 @@ def _record_version(agent_state_version):
     if not agent_state_version.startswith("v"):
         return None
     digits = agent_state_version[1:]
-    if not digits or not digits.isascii() or not digits.isdigit():
+    if not digits or digits.startswith("0") or not digits.isascii() or not digits.isdigit():
         return None
     return int(digits)
+
+
+def _finite(value):
+    return type(value) in (float, int) and math.isfinite(value)
+
+
+def _complete_metrics(metrics):
+    if not isinstance(metrics, dict) or not isinstance(metrics.get("tokens"), dict):
+        return False
+    return all(_finite(metrics.get(k)) for k in ("score", "cost_usd", "duration_ms")) and all(
+        _finite(metrics["tokens"].get(k)) for k in ("input", "output")
+    )
 
 
 async def update(
@@ -255,23 +273,44 @@ async def update(
     gate_policy: str = "score_strict",
     override=None,
 ) -> dict:
-    challenger_version = _record_version(challenger["agent_state_version"])
+    def invalid(reason):
+        return {"approved": False, "proof": None, "regressions": [], "reasons": [reason]}
+
+    challenger_version = _record_version(challenger.get("agent_state_version")) if isinstance(challenger, dict) else None
     if challenger_version is None or not tree.has(challenger_version):
-        return {"approved": False, "proof": None, "regressions": [], "reasons": ["unknown_version"]}
+        return invalid("unknown_version")
     if tree.get(challenger_version)["status"] == "rejected":
-        return {"approved": False, "proof": None, "regressions": [], "reasons": ["version_rejected"]}
+        return invalid("version_rejected")
+
+    if (
+        gate_policy not in ("score_strict", "pareto")
+        or not isinstance(runtime, dict)
+        or not all(isinstance(runtime.get(k), str) for k in ("provider", "model_id"))
+    ):
+        return invalid("invalid_request")
+    if (
+        not isinstance(benchmark, dict)
+        or not isinstance(benchmark.get("id"), str)
+        or not isinstance(benchmark.get("cases"), list)
+        or not benchmark["cases"]
+        or not all(
+            isinstance(c, dict) and all(isinstance(c.get(k), str) and c[k] for k in ("id", "prompt"))
+            for c in benchmark["cases"]
+        )
+    ):
+        return invalid("benchmark_mismatch")
 
     # A record must describe this tree's candidate, not a same-numbered version elsewhere:
     # the state hash binds it to the exact file snapshot the tree holds. A foreign record
     # is refused without touching the tree — the candidate itself is not implicated.
     for record in (baseline, challenger):
-        version = _record_version(record["agent_state_version"])
+        version = _record_version(record.get("agent_state_version")) if isinstance(record, dict) else None
         if (
             version is None
             or not tree.has(version)
             or record.get("agent_state_sha256") != state_sha256(tree.get(version)["files"])
         ):
-            return {"approved": False, "proof": None, "regressions": [], "reasons": ["candidate_mismatch"]}
+            return invalid("candidate_mismatch")
 
     def refuse(reasons, regressions=None):
         # The root is never rejected: it is the fallback every retreat depends on.
@@ -279,31 +318,40 @@ async def update(
             tree.reject(challenger_version, "; ".join(reasons))
         return {"approved": False, "proof": None, "regressions": regressions or [], "reasons": reasons}
 
-    reasons = []
-    # A record that declares a failed evaluation or carries failed runs is void, even if
-    # someone attached metrics to it: the matrix was never complete.
-    if any(
-        not record["metrics"]
-        or record.get("failure_code") is not None
-        or not isinstance(record.get("failed_runs"), list)
-        or bool(record["failed_runs"])
-        for record in (baseline, challenger)
-    ):
-        reasons.append("incomplete_matrix")
-    if baseline["benchmark_content_sha256"] != challenger["benchmark_content_sha256"]:
-        reasons.append("benchmark_mismatch")
-    if benchmark["status"] != "published":
-        reasons.append("benchmark_not_published")
-    if benchmark_content_sha256(benchmark) != baseline["benchmark_content_sha256"]:
-        reasons.append("benchmark_mismatch")
-    if (
-        baseline["runs_per_case"] != challenger["runs_per_case"]
-        or baseline["runs_per_case"] < 2
-        or challenger["runs_per_case"] < 2
-    ):
-        reasons.append("runs_asymmetry")
-    if reasons:
-        return refuse(reasons)
+    failed = False
+    # Malformed replays do not consume the version. An actual failed evaluation does.
+    for record in (baseline, challenger):
+        if (
+            record.get("benchmark_id") != benchmark["id"]
+            or record.get("benchmark_content_sha256") != baseline.get("benchmark_content_sha256")
+        ):
+            return invalid("benchmark_mismatch")
+        runs = record.get("runs_per_case")
+        if not _finite(runs) or int(runs) != runs or runs < 2 or runs != baseline["runs_per_case"]:
+            return invalid("runs_asymmetry")
+        if not isinstance(record.get("failed_runs"), list) or "failure_code" not in record:
+            return invalid("incomplete_matrix")
+        if record["failure_code"] is not None or record["failed_runs"]:
+            if (
+                record.get("metrics", False) is not None
+                or record.get("evaluation_id", False) is not None
+                or record["failure_code"] not in ("invalid_request", "benchmark_invalid", "version_changed", "evaluation_failed")
+                or record.get("per_case") != []
+                or not isinstance(record.get("bundle_sha256"), str)
+            ):
+                return invalid("incomplete_matrix")
+            failed = True
+            continue
+        if not _complete_metrics(record.get("metrics")):
+            return invalid("incomplete_matrix")
+        if not isinstance(record.get("bundle_sha256"), str) or not isinstance(record.get("evaluation_id"), str):
+            return invalid("evaluation_id_mismatch")
+    if benchmark_content_sha256(benchmark) != baseline.get("benchmark_content_sha256"):
+        return invalid("benchmark_mismatch")
+    if benchmark.get("status") != "published":
+        return invalid("benchmark_not_published")
+    if failed:
+        return refuse(["incomplete_matrix"])
 
     b = baseline["metrics"]
     c = challenger["metrics"]
@@ -316,14 +364,17 @@ async def update(
             record["metrics"],
         )
         if recomputed != record["evaluation_id"]:
-            reasons.append("evaluation_id_mismatch")
-    if reasons:
-        return refuse(reasons)
+            return invalid("evaluation_id_mismatch")
 
     # The evaluation ID seals the metrics, not the per-case evidence: a record with
     # intact metrics but missing, duplicated or short per_case entries must not pass.
     expected_ids = [c["id"] for c in benchmark["cases"]]
     for record in (baseline, challenger):
+        if not isinstance(record.get("per_case"), list) or any(
+            not isinstance(entry, dict) or not isinstance(entry.get("case_id"), str)
+            for entry in record["per_case"]
+        ):
+            return invalid("incomplete_evidence")
         ids = [entry["case_id"] for entry in record["per_case"]]
         if (
             len(ids) != len(expected_ids)
@@ -332,10 +383,11 @@ async def update(
             or any(
                 not isinstance(entry.get("scores"), list)
                 or len(entry["scores"]) != record["runs_per_case"]
+                or not all(_finite(entry.get(k)) for k in ("min", "max", "stddev"))
                 for entry in record["per_case"]
             )
         ):
-            return refuse(["incomplete_evidence"])
+            return invalid("incomplete_evidence")
 
     # Every individual run must be a finite score in 0–100 before its mean is trusted:
     # a record with an out-of-range score is void whatever its means say.
@@ -349,7 +401,7 @@ async def update(
                 or not math.isfinite(score)
                 for score in entry["scores"]
             ):
-                return refuse(["invalid_score"])
+                return invalid("invalid_score")
 
     # Nor may the evidence contradict the metrics: every per-case mean and the overall
     # score are recomputed from the individual runs, in benchmark order, left to right.
@@ -357,11 +409,11 @@ async def update(
         by_id = {entry["case_id"]: entry for entry in record["per_case"]}
         for entry in record["per_case"]:
             mean = _sum(entry["scores"]) / len(entry["scores"])
-            if mean != entry["mean"]:
-                return refuse(["inconsistent_evidence"])
+            if not _finite(entry.get("mean")) or mean != entry["mean"]:
+                return invalid("inconsistent_evidence")
         score = _sum(by_id[case_id]["mean"] for case_id in expected_ids) / len(expected_ids)
         if score != record["metrics"]["score"]:
-            return refuse(["inconsistent_evidence"])
+            return invalid("inconsistent_evidence")
 
     challenger_cases = {entry["case_id"]: entry for entry in challenger["per_case"]}
     regressions = []
@@ -386,9 +438,10 @@ async def update(
     metric_improves = delta["score"] > 0 or delta["cost_usd"] < 0 or delta["duration_ms"] < 0 or tokens_improve
     pareto_improved = not metric_regresses and metric_improves
 
+    reasons = []
     if override is not None:
         if not _complete_override(override):
-            return refuse(["override_incomplete"], regressions)
+            return {**invalid("override_incomplete"), "regressions": regressions}
         # An override speaks for the regressions it acknowledges; unlisted ones are not waived.
         acknowledged = set(override["acknowledged_regressions"])
         if any(r["case_id"] not in acknowledged for r in regressions):
@@ -435,7 +488,10 @@ async def update(
         "gate_decision": decision,
         "override": override if decision == "override_by_user" else None,
     }
-    proof = {**unsigned, "proof_sha256": proof_sha256(unsigned)}
+    # Own the nested metrics, runtime, override and regressions independently of
+    # the input records and the regressions returned alongside the proof.
+    proof = deepcopy(unsigned)
+    proof["proof_sha256"] = proof_sha256(proof)
     # Promotion happens only after the proof is fully constructed and serialized: a runtime
     # that fails JCS throws here, leaving current/effective/evaluations/rollback untouched and
     # the approval retryable.

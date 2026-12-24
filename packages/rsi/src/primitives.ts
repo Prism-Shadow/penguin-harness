@@ -64,37 +64,34 @@ export interface SampleOptions {
  * order, so the same seed names the same versions regardless of how the pool interleaves.
  */
 export async function sample(options: SampleOptions): Promise<Candidate[]> {
-  const parent = options.tree.get(options.parent_version ?? options.tree.current().version);
+  const { tree, mutation, round } = options;
+  const parent = tree.get(options.parent_version ?? tree.current().version);
   const count = Math.max(1, Math.floor(options.count ?? 1));
   const rng = mulberry32(options.seed);
   const seeds = Array.from({ length: count }, () => Math.floor(rng() * 4294967296));
   const lessons = options.bank.list();
-  const history = options.history ?? [];
+  // Project once before any port runs. Each proposal receives its own copy below.
+  const history = (options.history ?? []).map(({ agent_state_version, metrics }) => ({
+    agent_state_version,
+    metrics: metrics === null ? null : copyMetrics(metrics),
+  }));
   const proposals = await runPool(
-    seeds.map(
-      (seed) => async () =>
-        options.mutation.propose({
-          // A copy, so an in-place edit by the mutation port cannot corrupt the parent.
-          parent: { agent_state_version: parent.agent_state_version, files: { ...parent.files } },
-          // Copies per proposal, so an in-place edit — even one followed by a throw —
-          // cannot rewrite the bank's entries for later proposals or readers.
-          lessons: lessons.map((entry) => ({ ...entry })),
-          // Each proposal gets its own version and deep-copied metrics; diagnostics such as
-          // failed_runs never cross into the mutation port, and an in-place edit by one
-          // proposal cannot reach the caller's baseline or a sibling proposal.
-          history: history.map((entry) => ({
-            agent_state_version: entry.agent_state_version,
-            metrics: entry.metrics === null ? null : copyMetrics(entry.metrics),
-          })),
-          seed,
-          round: options.round,
-        }),
-    ),
+    seeds.map((seed) => async () => {
+      const files = await mutation.propose({
+        // A copy, so an in-place edit by the mutation port cannot corrupt the parent.
+        parent: { agent_state_version: parent.agent_state_version, files: { ...parent.files } },
+        // Copies per proposal, so an in-place edit — even one followed by a throw —
+        // cannot rewrite the bank's entries for later proposals or readers.
+        lessons: lessons.map((entry) => ({ ...entry })),
+        history: structuredClone(history),
+        seed,
+        round,
+      });
+      return { ...files };
+    }),
     options.concurrency,
   );
-  return proposals.map((files) =>
-    options.tree.commit(parent.version, files, `round ${options.round}`),
-  );
+  return proposals.map((files) => tree.commit(parent.version, files, `round ${round}`));
 }
 
 export interface EvaluateOptions {
@@ -117,7 +114,7 @@ function stddev(values: readonly number[], mean: number): number {
  * come back null with a failure_code, never a partial average (PRFC-0019).
  */
 export async function evaluate(options: EvaluateOptions): Promise<EvaluationRecord> {
-  const runs = options.runs_per_case ?? 2;
+  const { runs_per_case: runs = 2, rollout, evaluator, concurrency, bundle_sha256 } = options;
   // Capture the candidate once at entry: every cell evaluates this same snapshot, so a
   // caller editing its candidate after the first run cannot mix scoring or seal a stale hash.
   const agentStateVersion = options.candidate.agent_state_version;
@@ -140,7 +137,7 @@ export async function evaluate(options: EvaluateOptions): Promise<EvaluationReco
     benchmark_content_sha256: benchmarkSha,
     agent_state_version: agentStateVersion,
     agent_state_sha256: stateSha,
-    bundle_sha256: options.bundle_sha256 ?? "absent",
+    bundle_sha256: bundle_sha256 ?? "absent",
     runs_per_case: runs,
     metrics: null,
     per_case: [],
@@ -175,7 +172,12 @@ export async function evaluate(options: EvaluateOptions): Promise<EvaluationReco
   const outcomes = await runPool<Outcome>(
     cells.map(({ case_, run_index }) => async () => {
       try {
-        const rollout = await options.rollout.run({
+        const {
+          output,
+          cost_usd,
+          duration_ms,
+          tokens: { input, output: outputTokens },
+        } = await rollout.run({
           // A copy per cell, so an in-place edit by the rollout port — even one that
           // throws — cannot change the candidate snapshot the tree holds.
           files: { ...files },
@@ -185,16 +187,22 @@ export async function evaluate(options: EvaluateOptions): Promise<EvaluationReco
           case: { id: case_.id, prompt: case_.prompt },
           run_index,
         });
-        const { score } = await options.evaluator.judge({
+        const { score } = await evaluator.judge({
           case_id: case_.id,
           prompt: case_.prompt,
-          output: rollout.output,
+          output,
           run_index,
         });
         if (!Number.isFinite(score) || score < 0 || score > 100) {
           throw new Error(`judge score out of range: ${score}`);
         }
-        return { kind: "scored", case_id: case_.id, run_index, score, rollout };
+        return {
+          kind: "scored",
+          case_id: case_.id,
+          run_index,
+          score,
+          rollout: { cost_usd, duration_ms, tokens: { input, output: outputTokens } },
+        };
       } catch (error) {
         const failed: FailedRun = {
           case_id: case_.id,
@@ -205,7 +213,7 @@ export async function evaluate(options: EvaluateOptions): Promise<EvaluationReco
         return { kind: "failed", failed };
       }
     }),
-    options.concurrency,
+    concurrency,
   );
 
   const failedRuns = outcomes.flatMap((o) => (o.kind === "failed" ? [o.failed] : []));
@@ -260,16 +268,18 @@ export interface UpdateOptions {
 function completeOverride(override: GateOverride | null | undefined): override is GateOverride {
   return (
     !!override &&
-    !!override.approved_by &&
-    !!override.approved_at &&
-    !!override.reason &&
-    Array.isArray(override.acknowledged_regressions)
+    [override.approved_by, override.approved_at, override.reason].every(
+      (value) => typeof value === "string" && value.length > 0,
+    ) &&
+    Array.isArray(override.acknowledged_regressions) &&
+    Array.from(override.acknowledged_regressions).every((id) => typeof id === "string")
   );
 }
 
 /** The version a record's agent_state_version names, or null when it names none. */
 function recordVersion(agentStateVersion: string): number | null {
-  const match = /^v(\d+)$/.exec(agentStateVersion);
+  if (typeof agentStateVersion !== "string") return null;
+  const match = /^v([1-9]\d*)$/.exec(agentStateVersion);
   return match ? Number(match[1]) : null;
 }
 
@@ -279,32 +289,54 @@ function recordVersion(agentStateVersion: string): number | null {
  * benchmark on both sides, symmetric runs_per_case >= 2, intact evaluation IDs, complete
  * per-case evidence whose means and overall score agree with the individual runs, then
  * score_strict / pareto / a complete user override. Approval rolls the tree to the
- * challenger and seals a proof; refusal rejects the challenger's version, which is never
- * reused.
+ * challenger and seals a proof. Malformed input leaves the tree unchanged.
  */
 export async function update(options: UpdateOptions): Promise<UpdateResult> {
-  const { tree, benchmark, baseline, challenger } = options;
-  const policy = options.gate_policy ?? "score_strict";
-  const challengerVersion = recordVersion(challenger.agent_state_version);
-  if (challengerVersion === null || !tree.has(challengerVersion)) {
-    return { approved: false, proof: null, regressions: [], reasons: ["unknown_version"] };
-  }
-  if (tree.get(challengerVersion).status === "rejected") {
-    return { approved: false, proof: null, regressions: [], reasons: ["version_rejected"] };
-  }
-  // A record must describe this tree's candidate, not a same-numbered version elsewhere:
-  // the state hash binds it to the exact file snapshot the tree holds. A foreign record
-  // is refused without touching the tree — the candidate itself is not implicated.
-  for (const record of [baseline, challenger]) {
-    const version = recordVersion(record.agent_state_version);
-    if (
-      version === null ||
-      !tree.has(version) ||
-      record.agent_state_sha256 !== (await stateSha256(tree.get(version).files))
-    ) {
-      return { approved: false, proof: null, regressions: [], reasons: ["candidate_mismatch"] };
-    }
-  }
+  // Keep the live tree, but own every value read across digest awaits.
+  const { tree } = options;
+  const baseline = structuredClone(options.baseline);
+  const challenger = structuredClone(options.challenger);
+  const benchmark = structuredClone(options.benchmark);
+  const runtime = structuredClone(options.runtime);
+  const override = structuredClone(options.override);
+  const { gate_policy: policy = "score_strict" } = options;
+  const challengerVersion = recordVersion(challenger?.agent_state_version);
+  const invalid = (reason: string): UpdateResult => ({
+    approved: false,
+    proof: null,
+    regressions: [],
+    reasons: [reason],
+  });
+  if (challengerVersion === null || !tree.has(challengerVersion)) return invalid("unknown_version");
+  if (tree.get(challengerVersion).status === "rejected") return invalid("version_rejected");
+
+  if (
+    (policy !== "score_strict" && policy !== "pareto") ||
+    typeof runtime?.provider !== "string" ||
+    typeof runtime?.model_id !== "string"
+  )
+    return invalid("invalid_request");
+  if (
+    typeof benchmark?.id !== "string" ||
+    !Array.isArray(benchmark.cases) ||
+    !benchmark.cases.length ||
+    Array.from(benchmark.cases).some(
+      (c) => typeof c?.id !== "string" || !c.id || typeof c.prompt !== "string" || !c.prompt,
+    )
+  )
+    return invalid("benchmark_mismatch");
+
+  // Resolve both versions before yielding. An unrelated commit must not turn an
+  // unknown version into a match halfway through validation.
+  const baselineVersion = recordVersion(baseline?.agent_state_version);
+  if (baselineVersion === null || !tree.has(baselineVersion)) return invalid("candidate_mismatch");
+  const [baseHash, candidateHash] = await Promise.all([
+    stateSha256(tree.get(baselineVersion).files),
+    stateSha256(tree.get(challengerVersion).files),
+  ]);
+  if (baseline.agent_state_sha256 !== baseHash || challenger.agent_state_sha256 !== candidateHash)
+    return invalid("candidate_mismatch");
+
   const refuse = (reasons: string[], regressions: Regression[] = []): UpdateResult => {
     // The root is never rejected: it is the fallback every retreat depends on.
     if (challengerVersion !== 1 && tree.get(challengerVersion).status !== "rejected") {
@@ -313,35 +345,53 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
     return { approved: false, proof: null, regressions, reasons };
   };
 
-  const reasons: string[] = [];
-  // A record that declares a failed evaluation or carries failed runs is void, even if
-  // someone attached metrics to it: the matrix was never complete.
-  if (
-    [baseline, challenger].some(
-      (record) =>
-        !record.metrics ||
-        record.failure_code !== null ||
-        !Array.isArray(record.failed_runs) ||
-        record.failed_runs.length > 0,
+  let failed = false;
+  // A malformed replay says nothing about the candidate. Only an actual
+  // failed evaluation or a policy refusal consumes its version.
+  for (const record of [baseline, challenger]) {
+    if (
+      record.benchmark_id !== benchmark.id ||
+      record.benchmark_content_sha256 !== baseline.benchmark_content_sha256
     )
-  ) {
-    reasons.push("incomplete_matrix");
+      return invalid("benchmark_mismatch");
+    if (
+      !Number.isInteger(record.runs_per_case) ||
+      record.runs_per_case < 2 ||
+      record.runs_per_case !== baseline.runs_per_case
+    )
+      return invalid("runs_asymmetry");
+    if (!Array.isArray(record.failed_runs) || typeof record.failure_code === "undefined")
+      return invalid("incomplete_matrix");
+    if (record.failure_code !== null || record.failed_runs.length) {
+      if (
+        record.metrics !== null ||
+        record.evaluation_id !== null ||
+        !["invalid_request", "benchmark_invalid", "version_changed", "evaluation_failed"].includes(
+          record.failure_code ?? "",
+        ) ||
+        !Array.isArray(record.per_case) ||
+        record.per_case.length !== 0 ||
+        typeof record.bundle_sha256 !== "string"
+      )
+        return invalid("incomplete_matrix");
+      failed = true;
+      continue;
+    }
+    const m = record.metrics;
+    if (
+      !m ||
+      ![m.score, m.cost_usd, m.duration_ms, m.tokens?.input, m.tokens?.output].every(
+        Number.isFinite,
+      )
+    )
+      return invalid("incomplete_matrix");
+    if (typeof record.bundle_sha256 !== "string" || typeof record.evaluation_id !== "string")
+      return invalid("evaluation_id_mismatch");
   }
-  if (baseline.benchmark_content_sha256 !== challenger.benchmark_content_sha256) {
-    reasons.push("benchmark_mismatch");
-  }
-  if (benchmark.status !== "published") reasons.push("benchmark_not_published");
-  if ((await benchmarkContentSha256(benchmark)) !== baseline.benchmark_content_sha256) {
-    reasons.push("benchmark_mismatch");
-  }
-  if (
-    baseline.runs_per_case !== challenger.runs_per_case ||
-    baseline.runs_per_case < 2 ||
-    challenger.runs_per_case < 2
-  ) {
-    reasons.push("runs_asymmetry");
-  }
-  if (reasons.length > 0) return refuse(reasons);
+  if ((await benchmarkContentSha256(benchmark)) !== baseline.benchmark_content_sha256)
+    return invalid("benchmark_mismatch");
+  if (benchmark.status !== "published") return invalid("benchmark_not_published");
+  if (failed) return refuse(["incomplete_matrix"]);
 
   const b = baseline.metrics!;
   const c = challenger.metrics!;
@@ -353,24 +403,27 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
       runs_per_case: record.runs_per_case,
       metrics: record.metrics!,
     });
-    if (recomputed !== record.evaluation_id) reasons.push("evaluation_id_mismatch");
+    if (recomputed !== record.evaluation_id) return invalid("evaluation_id_mismatch");
   }
-  if (reasons.length > 0) return refuse(reasons);
 
   // The evaluation ID seals the metrics, not the per-case evidence: a record with
   // intact metrics but missing, duplicated or short per_case entries must not pass.
   const expectedIds = benchmark.cases.map((c) => c.id);
   for (const record of [baseline, challenger]) {
-    const ids = record.per_case.map((entry) => entry.case_id);
+    if (!Array.isArray(record.per_case)) return invalid("incomplete_evidence");
+    const ids = Array.from(record.per_case, (entry) => entry?.case_id);
     if (
       ids.length !== expectedIds.length ||
       new Set(ids).size !== ids.length ||
       expectedIds.some((id) => !ids.includes(id)) ||
       record.per_case.some(
-        (entry) => !Array.isArray(entry.scores) || entry.scores.length !== record.runs_per_case,
+        (entry) =>
+          !Array.isArray(entry.scores) ||
+          entry.scores.length !== record.runs_per_case ||
+          ![entry.min, entry.max, entry.stddev].every(Number.isFinite),
       )
     ) {
-      return refuse(["incomplete_evidence"]);
+      return invalid("incomplete_evidence");
     }
   }
 
@@ -378,8 +431,9 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
   // a record with an out-of-range score is void whatever its means say.
   for (const record of [baseline, challenger]) {
     for (const entry of record.per_case) {
-      if (entry.scores.some((s) => !Number.isFinite(s) || s < 0 || s > 100)) {
-        return refuse(["invalid_score"]);
+      // Array iterators visit holes as undefined, unlike some() and reduce().
+      for (const s of entry.scores) {
+        if (!Number.isFinite(s) || s < 0 || s > 100) return invalid("invalid_score");
       }
     }
   }
@@ -390,10 +444,10 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
     const byId = new Map(record.per_case.map((entry) => [entry.case_id, entry]));
     for (const entry of record.per_case) {
       const mean = entry.scores.reduce((sum, s) => sum + s, 0) / entry.scores.length;
-      if (mean !== entry.mean) return refuse(["inconsistent_evidence"]);
+      if (mean !== entry.mean) return invalid("inconsistent_evidence");
     }
     const score = expectedIds.reduce((sum, id) => sum + byId.get(id)!.mean, 0) / expectedIds.length;
-    if (score !== record.metrics!.score) return refuse(["inconsistent_evidence"]);
+    if (score !== record.metrics!.score) return invalid("inconsistent_evidence");
   }
 
   const challengerCases = new Map(challenger.per_case.map((entry) => [entry.case_id, entry]));
@@ -416,11 +470,12 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
     delta.score > 0 || delta.cost_usd < 0 || delta.duration_ms < 0 || tokensImprove;
   const paretoImproved = !metricRegresses && metricImproves;
 
+  const reasons: string[] = [];
   let decision: VerificationProof["gate_decision"];
-  if (options.override) {
-    if (!completeOverride(options.override)) return refuse(["override_incomplete"], regressions);
+  if (override != null) {
+    if (!completeOverride(override)) return { ...invalid("override_incomplete"), regressions };
     // An override speaks for the regressions it acknowledges; unlisted ones are not waived.
-    const acknowledged = new Set(options.override.acknowledged_regressions);
+    const acknowledged = new Set(override.acknowledged_regressions);
     if (regressions.some((r) => !acknowledged.has(r.case_id))) {
       return refuse(["override_unacknowledged"], regressions);
     }
@@ -450,20 +505,23 @@ export async function update(options: UpdateOptions): Promise<UpdateResult> {
     benchmark_content_sha256: baseline.benchmark_content_sha256,
     benchmark_status: "published",
     comparison_basis: "same_model_same_runs",
-    runtime: options.runtime,
+    runtime,
     baseline: side(baseline),
     candidate: side(challenger),
     delta,
     gate_policy: policy,
     pareto_improved: paretoImproved,
-    regressions,
+    regressions: structuredClone(regressions),
     gate_decision: decision,
-    override: decision === "override_by_user" ? (options.override ?? null) : null,
+    override: decision === "override_by_user" ? (override ?? null) : null,
   };
   const proof: VerificationProof = { ...unsigned, proof_sha256: await proofSha256(unsigned) };
   // Promotion happens only after the proof is fully constructed and serialized: a runtime
   // that fails JCS throws here, leaving current/effective/evaluations/rollback untouched and
   // the approval retryable.
+  // Versions and their files are immutable, but a host can withdraw a version
+  // while the gate is hashing. Check again without yielding before promotion.
+  if (tree.get(challengerVersion).status === "rejected") return invalid("version_rejected");
   promoteApproved(tree, challengerVersion);
   return { approved: true, proof, regressions, reasons: [] };
 }
