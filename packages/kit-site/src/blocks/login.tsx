@@ -81,7 +81,7 @@ export default function LoginBlock() {
                     {t.github}
                   </Button>
                 </Field>
-                <FieldSeparator className="*:data-[slot=field-separator-content]:bg-card">{t.or}</FieldSeparator>
+                <FieldSeparator>{t.or}</FieldSeparator>
                 <Field>
                   <FieldLabel htmlFor="login-email">{t.email}</FieldLabel>
                   <Input id="login-email" type="email" placeholder="you@example.com" required />
