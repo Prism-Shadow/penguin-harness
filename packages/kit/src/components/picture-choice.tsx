@@ -127,7 +127,7 @@ function PictureChoiceAdd({
         variant="ghost"
         data-slot="picture-choice-add"
         className={cn(
-          "group/picture h-auto w-full min-w-0 flex-col self-start border-0 p-0 font-normal whitespace-normal text-muted-foreground outline-none hover:bg-transparent aria-expanded:bg-transparent",
+          "group/picture h-auto w-full min-w-0 flex-col gap-2 self-start border-0 p-0 font-normal whitespace-normal text-muted-foreground outline-none hover:bg-transparent aria-expanded:bg-transparent",
           className
         )}
         {...props}
