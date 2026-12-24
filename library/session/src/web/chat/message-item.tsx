@@ -70,6 +70,7 @@ import {
   parseScheduledMessage,
 } from "./agent-handoff";
 
+import { itemState, sameList } from "./item-state";
 import { TaskStatsLine } from "./task-stats-line";
 import type { StreamRenderContext } from "./message-stream";
 import {
@@ -499,40 +500,47 @@ export function SentMessage({
   );
 }
 
-export const MessageItem = memo(
-  function MessageItem({
+interface MessageItemProps {
+  item: ChatItem;
+  ctx: StreamRenderContext;
+  /**
+   * Whether this is the stream's last item (only the ended Task's stats row may follow it): the
+   * line a run ended on offers Retry only then.
+   */
+  last?: boolean;
+  /**
+   * On the stream's last stop marker: the message its stopped run holds, which the marker
+   * offers to put back in the composer (stopped-turn.ts). Absent when there is none to edit.
+   */
+  stopped?: StoppedMessage;
+  /**
+   * On the stream's last item: the model the conversation has gone on to since, so a request that
+   * failed on another one is ready to be sent again.
+   */
+  switchedTo?: ModelRefDto;
+  /**
+   * A prompt's images that arrived as image items right behind it (`user_text` / `user_image`):
+   * drawn with it, in one row above its text. The live stream's link or a windowed history page's
+   * reference to the Trace record, fetched from the machine the Session lives on; inline bytes
+   * otherwise.
+   */
+  images?: readonly string[];
+}
+
+/** One item of the transcript. Drawn again only when what it holds, or what it is given, changes. */
+export function MessageItem(props: MessageItemProps) {
+  return <DrawnItem {...props} state={itemState(props.item)} />;
+}
+
+const DrawnItem = memo(
+  function DrawnItem({
     item,
     ctx,
     last = false,
     stopped,
     switchedTo,
     images: followingImages = [],
-  }: {
-    item: ChatItem;
-    ctx: StreamRenderContext;
-    /**
-     * Whether this is the stream's last item (only the ended Task's stats row may follow it): the
-     * line a run ended on offers Retry only then.
-     */
-    last?: boolean;
-    /**
-     * On the stream's last stop marker: the message its stopped run holds, which the marker
-     * offers to put back in the composer (stopped-turn.ts). Absent when there is none to edit.
-     */
-    stopped?: StoppedMessage;
-    /**
-     * On the stream's last item: the model the conversation has gone on to since, so a request that
-     * failed on another one is ready to be sent again.
-     */
-    switchedTo?: ModelRefDto;
-    /**
-     * A prompt's images that arrived as image items right behind it (`user_text` / `user_image`):
-     * drawn with it, in one row above its text. The live stream's link or a windowed history page's
-     * reference to the Trace record, fetched from the machine the Session lives on; inline bytes
-     * otherwise.
-     */
-    images?: readonly string[];
-  }) {
+  }: MessageItemProps & { state: ChatItem }) {
     switch (item.kind) {
       case "user_text": {
         // Harness-injected completion notice of a run_in_background task: collapsed into a
@@ -792,31 +800,12 @@ export const MessageItem = memo(
         );
     }
   },
-  (prev, next) => {
-    if (
-      prev.item !== next.item ||
-      prev.ctx !== next.ctx ||
-      prev.last !== next.last ||
-      prev.switchedTo !== next.switchedTo ||
-      prev.images !== next.images
-    ) {
-      return false;
-    }
-    const it = next.item;
-    // StreamModel mutates active/unfolding items in place: never memo-skip those.
-    if (it.kind === "assistant_text") return !it.streaming;
-    if (it.kind === "thinking") return !it.streaming && !it.elided && !it.bodyLoad;
-    if (it.kind === "tool_call") {
-      return (
-        !it.callStreaming &&
-        !it.outputStreaming &&
-        it.outputComplete &&
-        !it.elidedCall &&
-        !it.elidedOutput &&
-        !it.bodyLoad
-      );
-    }
-    if (it.kind === "subagent" || it.kind === "reconnect" || it.kind === "compaction") return false;
-    return true;
-  },
+  (prev, next) =>
+    prev.item === next.item &&
+    prev.state === next.state &&
+    prev.ctx === next.ctx &&
+    prev.last === next.last &&
+    prev.stopped === next.stopped &&
+    prev.switchedTo === next.switchedTo &&
+    sameList(prev.images, next.images),
 );
