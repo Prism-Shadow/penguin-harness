@@ -191,8 +191,10 @@ test("The model library displays chat audio support without an editable switch",
   await expect(row.getByText("Audio", { exact: true })).toBeVisible();
   await row.getByRole("button", { name: "Gemini 4 Argon", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Gemini 4 Argon", exact: true });
-  await expect(dialog.getByText("Vision", { exact: true })).toBeVisible();
-  await expect(dialog.getByText("Audio", { exact: true })).toBeVisible();
+  // Its facts under the name; the folded details have a price for audio, too.
+  const facts = dialog.locator('[data-slot="meta-line-item"]');
+  await expect(facts.filter({ hasText: /^Vision$/ })).toBeVisible();
+  await expect(facts.filter({ hasText: /^Audio$/ })).toBeVisible();
   await dialog.getByRole("button", { name: "Details" }).click();
   await expect(dialog.getByText("Max output tokens", { exact: true })).toBeVisible();
   await expect(dialog.getByRole("switch", { name: "Audio input" })).toHaveCount(0);
@@ -278,7 +280,7 @@ test("A recording can be heard, cancelled and kept, and only the chosen clips ar
   await record.click();
   await page.getByRole("meter").first().waitFor();
   await page.waitForTimeout(300);
-  await page.getByRole("link", { name: "Models", exact: true }).first().click();
+  await page.getByRole("link", { name: "App Center" }).first().click();
   await expect(composer).toHaveCount(0);
   await page.goBack();
   await expect(composer.locator("audio")).toHaveCount(3);

@@ -29,7 +29,7 @@ test.afterAll(async () => {
 });
 
 const entry = (page, id) => page.locator(`[data-group="${id}"] button`);
-const pane = (page, id) => page.locator(`[data-provider="${id}"]`);
+const pane = (page, id) => page.locator(`section[data-provider="${id}"]`);
 const part = (page, name) => page.getByRole("region", { name, exact: true });
 
 test("a provider is connected by its key, and stays open after a reload", async ({ page }) => {
@@ -52,6 +52,10 @@ test("a provider is connected by its key, and stays open after a reload", async 
   await entry(page, "deepseek").click();
   await expect(key).toHaveValue("made-up-key-0000");
   await key.press("Enter");
+  // The first connection leads on to the defaults, which it can now serve.
+  const defaults = page.getByRole("dialog", { name: "Default model settings" });
+  await defaults.getByRole("button", { name: "Done" }).click();
+  await expect(defaults).toBeHidden();
   await expect(part(page, "Ready to use").locator('[data-group="deepseek"]')).toBeVisible();
   await expect(key).toHaveCount(0);
 
@@ -91,7 +95,7 @@ test("a narrow page has the list, then the provider with the way back", async ({
   await setAccountPrefs(page.request, { lang: "en", initialPasswordBannerDismissed: true });
   await page.goto("/models");
   await expect(entry(page, "deepseek")).toBeVisible();
-  await expect(page.locator("[data-provider]")).toBeHidden();
+  await expect(page.locator("section[data-provider]")).toBeHidden();
   await entry(page, "deepseek").focus();
   await page.keyboard.press("Enter");
   await expect(pane(page, "deepseek")).toBeVisible();

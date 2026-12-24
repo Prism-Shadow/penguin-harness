@@ -21,7 +21,7 @@ const BASE = process.env.BASE_URL;
 
 /** The name of every row on screen, and whether its price reads Free, in the order shown. */
 const models = (page) =>
-  page.locator("[data-provider]").evaluate((el) =>
+  page.locator("section[data-provider]").evaluate((el) =>
     [...el.querySelectorAll("[data-model]")].map((row) => ({
       name: row.querySelector('[data-slot="table-row-button"]').textContent.trim(),
       free: row.lastElementChild.textContent.trim() === "Free",
@@ -36,7 +36,7 @@ test("models: a provider's menu sorts its models and opens its settings", async 
   /** Opens a provider from the list, and reads its models. */
   const open = async (id) => {
     await page.locator(`[data-group="${id}"] button`).click();
-    await expect(page.locator(`[data-provider="${id}"] [data-model]`).first()).toBeVisible();
+    await expect(page.locator(`section[data-provider="${id}"] [data-model]`).first()).toBeVisible();
     return models(page);
   };
   const tokenDanceByPrice = await open("tokendance");
