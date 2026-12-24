@@ -1,12 +1,14 @@
 // How a program gets better. The result is run, so nobody has to think which version is ahead:
-// some first versions are made side by side, the open trials choose the best of them, others look
-// for more that it gets wrong, and one subagent improves it with all of that before his eyes. Whether the outcome is a gain is
-// decided on sealed trials, which have neither chosen nor shaped it (tally.mjs), and by two fresh
+// some first versions are made side by side, the open trials choose the best of them, and one
+// subagent mends that one, step by step, on what it fails and on the inputs where the versions do
+// not print the same (apart.mjs). Whether the outcome is a gain is decided on sealed trials, which have neither chosen nor shaped it (tally.mjs), and by two fresh
 // judges for everything a trial does not show. A set that was used is open from then on, so
 // another round needs new ones; they are written while it is worked on.
 import path from "node:path";
-import { countBrief, METHODS } from "./briefs.mjs";
-import { guarded, openSets, openTrials, ruled, sealed, shown, textOf, unseal } from "./cases.mjs";
+import { found, inputs } from "./apart.mjs";
+import { countBrief } from "./briefs.mjs";
+import { guarded, openSets, openTrials, ruled, sealed, textOf, unseal } from "./cases.mjs";
+import { bestOf } from "./compare.mjs";
 import { confirm, usedUp } from "./confirm.mjs";
 import { lengthOf, writeJson } from "./files.mjs";
 import { copyWork, roomFor } from "./jobs.mjs";
@@ -33,26 +35,28 @@ export function makeOthers(run, c) {
   return steps.every((step) => doneJob(run, step) || givenUp(run, step));
 }
 
+/** Those who made them write inputs, too, on which the versions are compared. */
+export const askInputs = (run, c) => inputs(run, c, others(c).length);
+
 /**
  * The first version to go on from; null while one of them is still being made or counted. Somebody
- * runs the open trials on all of them with his check command. The baseline comes first, so that it
+ * runs the open trials and the inputs on all of them with his check command. The baseline comes first, so that it
  * stays where none is ahead.
  */
 function chooseFirst(run, c) {
   if (c.chosen) return c.chosen.step;
-  if (!makeOthers(run, c)) return null;
+  // Both are asked for at once.
+  if ([makeOthers(run, c), askInputs(run, c)].includes(false)) return null;
   const each = [c.base, ...others(c).filter((step) => doneJob(run, step))];
   const pick = `${c.at}pick-1`;
-  const spec = { trials: `${c.at}trials`, each };
+  const spec = { trials: `${c.at}trials`, each, inputs: c.inputs.set };
   const known = want(run, pick, "count", spec, (dir, check) =>
     countBrief({ check, lang: run.language }),
   );
   if (pending(run, pick)) return null;
   // Without the count nobody knows of a better one, so the round begins with what the user has.
   const { passed } = known ? resultOf(run, pick) : { passed: { [c.base]: [] } };
-  const step = Object.keys(passed).reduce((best, one) =>
-    passed[one].length > passed[best].length ? one : best,
-  );
+  const step = bestOf(passed);
   c.chosen = {
     step,
     of: openTrials(run, c).filter((t) => t.expect).length,
@@ -88,11 +92,10 @@ export function improveProgram(run, c, atLimit) {
     const from = c.next ?? chooseFirst(run, c);
     if (!from) return false;
     // A later round has the trials the one before it was held against, and what those showed.
-    if (c.chosen && !shown(run, c, from, c.chosen.of - Math.max(...c.chosen.passed))) return false;
+    if (!found(run, c, resultOf(run, `${c.at}pick-1`))) return false;
     if (!guard) return false;
     const n = c.rounds.length + 1;
-    const method = METHODS[Math.min(n - 1, METHODS.length - 1)];
-    c.rounds.push({ n, step: `${c.at}round-${n}`, method: method.id, from });
+    c.rounds.push({ n, step: `${c.at}round-${n}`, from });
   }
 }
 

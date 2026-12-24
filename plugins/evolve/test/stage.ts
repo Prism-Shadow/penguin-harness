@@ -63,7 +63,8 @@ export interface Job {
     | "lesson"
     | "judge"
     | "count"
-    | "break";
+    | "inputs"
+    | "decide";
   /** What the subagent was told. */
   brief: string;
   /** The lesson a worker was given; null for the current version. */
@@ -99,8 +100,8 @@ export interface Script {
   trials?: Trial[][];
   /** What the authors of the set nobody is shown write; without it they write the same as the rest. */
   guard?: Trial[][];
-  /** What those who break a program hand in, one after the other; nothing found when absent. */
-  breaks?: Trial[][];
+  /** The lines the versions of a program are compared on, by who writes them; plain ones when absent. */
+  inputs?: string[][];
   /** What an optimiser says is wrong with trials that fail, by their inputs and his values. */
   objects?: { stdin: string; right: string[] | null }[];
   /** What somebody else works out for an input; null when the words do not decide it. */
@@ -190,7 +191,7 @@ export class Stage {
     cases: 0,
     confirms: 0,
     authors: 0,
-    breaks: 0,
+    inputs: 0,
     key: 0,
     checkKey: 0,
     written: 0,
@@ -317,10 +318,23 @@ export class Stage {
           })),
         }),
       );
-    } else if (kind === "break") {
-      const trials = script.breaks?.[this.counts.breaks++ % script.breaks.length] ?? [];
-      const tried = "sixty numbers, small and large";
-      write(path.join(dir, "trials.json"), JSON.stringify({ trials, tried }));
+    } else if (kind === "inputs") {
+      const nth = this.counts.inputs++;
+      const some = script.inputs?.[nth % script.inputs.length] ?? [];
+      // Put so much alike that the script keeps one of them.
+      const more = Array.from({ length: 36 }, (_, i) => `tell me what comes out for ${i}`);
+      const inputs = [...some, ...more].map((n) => ({ command: "node calc.mjs", stdin: [n] }));
+      write(path.join(dir, "inputs.json"), JSON.stringify({ inputs }));
+    } else if (kind === "decide") {
+      const file = path.join(dir, "decided.json");
+      const sheet = JSON.parse(fs.readFileSync(file, "utf8"));
+      for (const row of Object.values<any>(sheet)) {
+        const value = script.solve!(row.stdin, undefined);
+        if (value === null) row.undecided = true;
+        else if (value === "NaN") row.same = true;
+        else Object.assign(row, { expect: [{ what: "the result", value }], because: "the rule" });
+      }
+      write(file, JSON.stringify(sheet));
     } else if (kind === "count") {
       // Its command does all of it.
     } else if (kind === "trials") {

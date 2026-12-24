@@ -4,14 +4,13 @@
 // Every task has its standard, its key conclusion or trials settled and frozen by hash before
 // anybody attempts it (for the user's own: before anybody opens a result).
 import path from "node:path";
-import { agreeBrief, breakBrief, caseBrief, keyBrief, solveBrief, trialsBrief } from "./briefs.mjs";
-import { BROKEN } from "./broken.mjs";
+import { agreeBrief, caseBrief, keyBrief, solveBrief, trialsBrief } from "./briefs.mjs";
 import { readJson, visiblePath, writeJson } from "./files.mjs";
-import { copyWork, holdStandard, solveSpec } from "./jobs.mjs";
+import { holdStandard, solveSpec } from "./jobs.mjs";
 import { differ, hideKey, withKey } from "./key.mjs";
 import { FOUND } from "./open.mjs";
 import { withTop } from "./score.mjs";
-import { frozenWork, hashOf, pending, resultOf, runDir, want } from "./steps.mjs";
+import { hashOf, pending, resultOf, runDir, want } from "./steps.mjs";
 import { LEAST_SEALED } from "./tally.mjs";
 import {
   agrees,
@@ -19,7 +18,6 @@ import {
   AUTHORS,
   LEAST_AGREED,
   numbered,
-  once,
   settled,
   trialsFile,
   valued,
@@ -35,7 +33,7 @@ export const ownCase = (run) => ({
   criteria: run.rubric.criteria,
 });
 
-const briefOf = (run, c) => ({
+export const briefOf = (run, c) => ({
   workspace: visiblePath(run.workspace),
   task: c.task,
   lang: run.language,
@@ -106,7 +104,7 @@ function settle(run, c) {
 const lostTrials = (c) => c.tested.some((k) => k.run && !k.trials);
 
 /** Freezes a file of the run by its hash; `advance` looks at all of them before every step. */
-function freeze(run, name, value) {
+export function freeze(run, name, value) {
   const file = trialsFile(runDir(run), name);
   writeJson(file, value);
   (run.frozen ??= {})[name] = hashOf(file);
@@ -291,8 +289,7 @@ export function guarded(run, c) {
   if (c.guard) return true;
   const made = batch(run, c, 1, AUTHORS.guard, `${c.at}${GUARD}`);
   if (!made) return false;
-  const sealedNow = c.held.set ? trialsNamed(run, `${c.at}${c.held.set}`) : [];
-  const known = [...everOpen(run, c), ...sealedNow];
+  const known = everSeen(run, c);
   const trials = distinct(numbered(valued(made.trials), known), known);
   if (trials.length < LEAST_AGREED) return Boolean((c.guard = { kept: 0 }));
   const set = `${c.at}guard`;
@@ -312,48 +309,16 @@ export const openSets = (c) => c.opened.map((set) => `${c.at}${set}`);
 const everOpen = (run, c) => openSets(c).flatMap((name) => trialsNamed(run, name));
 export const openTrials = (run, c) => asRuled(everOpen(run, c), c.ruled);
 
-/** With so many faults before him, whoever improves a program has enough to go by. */
-const ENOUGH_FAULTS = 10;
-/** How many people try to break a program, and how many inputs it fails each is asked for. */
-const BREAKERS = 2;
-const ASKED = 12;
-
-/**
- * Whether the open trials show enough of what a program gets wrong; null while more is looked for.
- * It has passed most of them, so others try to break it, and what they find joins the open trials
- * once somebody who has not seen the program has worked out what must come out. The authors of the
- * sealed trials hear nothing of it.
- */
-export function shown(run, c, step, failing) {
-  if (c.found) return true;
-  if (failing >= ENOUGH_FAULTS) return Boolean((c.found = { handed: 0, kept: 0 }));
-  const { criteria } = c;
-  const steps = Array.from({ length: BREAKERS }, (_, i) => `${c.at}break-${i + 1}`);
-  steps.forEach((name, i) =>
-    want(run, name, "break", { criteria, asked: ASKED }, (dir, check, real) => {
-      copyWork(frozenWork(run, step), path.join(real, BROKEN));
-      return breakBrief({ dir, check, criteria, author: i + 1, asked: ASKED, ...briefOf(run, c) });
-    }),
-  );
-  if (steps.some((name) => pending(run, name))) return null;
-  const handed = distinct(once(steps.flatMap((name) => resultOf(run, name)?.trials ?? [])));
-  const [prove, settle] = [`${c.at}prove-1`, `${c.at}prove-2`];
-  if (handed.length > 0) wantSolve(run, prove, c, { trials: handed });
-  if (pending(run, prove)) return null;
-  const solved = resultOf(run, prove)?.solved ?? [];
-  const pairs = solved.map((s, i) => ({ trial: handed[i], solved: s }));
-  const disputes = pairs.filter((p) => !agrees(p.trial, p.solved));
-  if (disputes.length > 0) wantSolve(run, settle, c, { disputes });
-  if (pending(run, settle)) return null;
-  const kept = agreed(pairs, disputes, resultOf(run, settle)?.solved);
-  // A sealed trial that one of these nearly repeats would not be unseen any more.
-  const known = [...everOpen(run, c), ...trialsNamed(run, `${c.at}${c.held.set}`)];
-  const trials = distinct(numbered(kept, known), known);
-  c.found = { handed: handed.length, disputed: disputes.length, kept: trials.length };
-  if (trials.length === 0) return true;
+/** What stands in any set there is so far, sealed ones included: nothing new may repeat it. */
+export const everSeen = (run, c) => [
+  ...everOpen(run, c),
+  ...(c.held.set ? trialsNamed(run, `${c.at}${c.held.set}`) : []),
+  ...guards(run, c),
+];
+/** Adds to the open trials what was found where the versions part. */
+export function addOpen(run, c, trials) {
   freeze(run, `${c.at}${FOUND}1`, { trials });
   c.opened.push(`${FOUND}1`);
-  return true;
 }
 
 /**

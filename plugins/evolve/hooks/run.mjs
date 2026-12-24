@@ -31,7 +31,7 @@ import { caseOf, frozenTrials, guarded, isMeasured, ownCase, untouched } from ".
 import { follow, letGo, nobodyWaits, observe, rest } from "./crew.mjs";
 import { listFiles, randomId, readJson, readText, sha256, writeJson } from "./files.mjs";
 import { improve, review, searchOn } from "./rounds.mjs";
-import { improveProgram, makeOthers } from "./programs.mjs";
+import { askInputs, improveProgram, makeOthers } from "./programs.mjs";
 import { evolutionOf, firstFiles, partsOf, reportText, stoppedByUser } from "./report.mjs";
 import { figures, FULL, LITTLE, readCriteria, withTop } from "./score.mjs";
 import {
@@ -48,6 +48,7 @@ import {
 import { lastWrite, readSession, saidIn, userTexts } from "./trace.mjs";
 import {
   candidateFile,
+  lengthsOf,
   lessonOf,
   skillPath,
   trialCase,
@@ -304,7 +305,7 @@ function step(run) {
   wantWork(run, own.base, own.task);
   const runs = own.criteria.some((k) => k.run);
   // The user does not wait for these: his first result is scored without them.
-  if (runs) makeOthers(run, own);
+  if (runs) for (const ask of [makeOthers, askInputs]) ask(run, own);
   // Both are needed whatever comes of the first result, so nobody waits for the other.
   const settled = caseOf(run, 0);
   // Nobody waits for these either until somebody improves the result.
@@ -389,11 +390,22 @@ function ahead(run, c) {
   }
 }
 
+/** What a lesson has led to so far, itself included. */
+const ofLesson = (c) => (step) =>
+  step === `${c.at}lesson` || /(^|-)with-\d$/.test(step) || step.startsWith("kept-");
+
+/** Has a lesson that only made the answers longer written once more, before anybody judges them. */
+function shorten(run, c, lesson, { from, to }) {
+  run.longer = { from, to, text: lesson.text };
+  letGo(run, setAside(run, ofLesson(c), "long"));
+  delete run.lesson;
+  delete run.tried_on;
+  learn(run, c);
+}
+
 /** The gain was refused, so what was learned from it counts for nothing. */
 function throwAway(run, c) {
-  const belongs = (step) =>
-    step === `${c.at}lesson` || /(^|-)with-\d$/.test(step) || step.startsWith("kept-");
-  letGo(run, setAside(run, belongs, c.refuted.length));
+  letGo(run, setAside(run, ofLesson(c), c.refuted.length));
   delete run.lesson;
   delete run.tried_on;
   c.thrown = c.refuted.length;
@@ -404,8 +416,9 @@ function upgrade(run, c) {
   run.phase = "lesson";
   const lesson = learn(run, c);
   if (!lesson) return;
-  run.better = lesson.better;
-  c.causes = lesson.causes;
+  // The user has read these; a second text about the same result changes nothing about them.
+  if (!run.longer) Object.assign(run, { better: lesson.better });
+  if (!run.longer) c.causes = lesson.causes;
   // Better work on a harder task is nothing the user has asked for.
   if (ending && c === run.cases[0] && !run.handover) {
     run.best = c.gain.step;
@@ -415,6 +428,9 @@ function upgrade(run, c) {
   run.phase = "try";
   const other = tryLesson(run, lesson, c);
   if (!other) return;
+  const length = lengthsOf(run, lesson, other);
+  if (!length) return;
+  if (length.over && !run.longer) return shorten(run, c, lesson, length);
   run.check ??= tryOut(run, lesson, other) ?? undefined;
   if (!run.check) return;
   if (!run.check.harmless) return finish(run, "rolled_back");

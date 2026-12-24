@@ -239,42 +239,60 @@ export const countBrief = ({ check, lang }) => `# Run the tests
 Run \`${check}\` once. It runs a set of tests on several results and keeps the outcome where it belongs; there is nothing to look at and nothing to write. It can take a few minutes. When it has printed OK, stop. Your final message is one short sentence. ${languageRule(lang)}
 `;
 
-/** Where each of those who break a program starts from, so that they do not find the same things. */
-const WAYS = [
-  "Start from the program. Read it, and list in {plan} what it takes for granted about its input: what it looks for and in which words, what it assumes is there, what it does when something is missing, stands twice or stands elsewhere, and what it keeps from one input to the next. Every entry is a place where real input can go wrong.",
-  "Start from the people. Do not read the program at first. List in {plan} the different situations in which somebody would use it and what each of them would really put in, from the first word to the last. Run those, and read the program only to understand what went wrong.",
-];
-
-/** Look for ordinary input that a good program still gets wrong. */
-export function breakBrief({ dir, check, workspace, task, criteria, lang, author, asked }) {
-  return `# Find what this program gets wrong
-Somebody did the task below. The result can be run, and it passes nearly all the tests it has had. Real people are going to use it. Find what they would put in that it still gets wrong, so that it can be mended before they do.
+/** Write input for a program nobody shows its author; what must come out is not asked for. */
+export function inputsBrief({ dir, check, workspace, task, lang, author, asked }) {
+  return `# Write inputs
+Several people do the task below, each on his own, and what they hand in can be run. Write down what real people would put in. A script runs all of the results on your inputs and looks where they do not agree, so an input is worth something when a good result gets it right and a careless one does not. What must come out is not asked of you.
 
 ${taskSection(task)}
-## What it is tested for
-${runnable(criteria)}
-
-## What you have
-- ${dir}/work/: the result, \`answer.md\` and its files. Run it as often as you like, in a copy if it writes anything.
-
-## How to work
-1. ${WAYS[(author - 1) % WAYS.length].replace("{plan}", `${dir}/plan.md`)}
-2. Run many inputs, sixty or more, as different from one another as people are: in what they want, how much they say at once, the order they say it in, and how they write numbers and words. For each, work out from the task what must come out BEFORE you look at what the program prints.
-3. Where the two differ, first doubt yourself: read the rule again, word for word, and work the value out once more with a command. Then make the input as short and as ordinary as it can be and still go wrong, and write that one down.
-4. Go on to another weakness. Two trials that one repair would mend are one; at most two may share a cause.
-A trial is worth something only if somebody would really put that in. No broken text, no riddles, nothing made up to confuse. The input states everything the outcome depends on: where somebody careful would ask back, or could read it in two ways, it is no trial, and neither is the question whether the program should ask back.
+## What to write
+${asked} inputs. ${START[(author + 1) % START.length]}
+Write a third of them as each of these three would: ${[0, 1, 2].map((k) => fromOf(((author - 1 + k) % 4) + 1)).join("; ")}. Let it show: it decides how long a sentence is, what comes first and which words are used. Where the input is data and not words, take it for what such a person typed or exported.
+Nearly all of them are ordinary, the way input really arrives. No broken text, no riddles, nothing made up to confuse. At least half of them hold more than the plainest case: several things in one go that differ from one another, something said before that is corrected, completed or taken back, a limit just reached or just missed, two rules that act on one another.
+Each states everything its outcome depends on. Where somebody careful would have to ask back, or could read it in two ways, put the missing word in or drop it.
+No two for the same thing, no two in the same form, and none in the wording in which the task states its rules. Nothing in them may depend on today's date, the clock or chance.
 
 ## How to hand it in
-Write ${dir}/trials.json with ${asked} trials that the program fails, and no fewer than ${least(asked)}:
-${trialFormat}
-- Every trial here has \`expect\`, none a \`statement\`, and \`hard\` is not needed.
-- The check runs them on the program and sends back those it passes. Never bend an expected value to make a trial fail: somebody else works every value out again, and a wrong one is thrown away.
-- If you have run many inputs and find fewer that fail, hand in the ones you have, and say beside \`trials\` what you ran: \`"tried": "how many, and of which kinds"\`. That is an honest answer.
+Write ${dir}/inputs.json:
+\`\`\`json
+{ "inputs": [{ "command": "python3 convert.py --to km", "stdin": ["26.2 miles"] }] }
+\`\`\`
+- \`command\` is run by a shell in a fresh folder that holds the result's files and nothing else, without a network. Everything in it (file, function, arguments) must be fixed by the task, so that it works on ANY correct result. For a function: a one-line program that calls it and prints what comes back.
+- \`stdin\`: the lines typed in, if the result reads any.
+If you made something for this task before, do not run it on these and do not fit them to it.
 The user's Workspace, if you need it: ${workspace}
 ${languageRule(lang)}
 ${RULES}
 
-${closing(check, "that every trial is complete and that the program fails it")}`;
+${closing(check, "the file")}`;
+}
+
+/** Work out what is right where several programs do not print the same. */
+export function decideBrief({ dir, check, task, criteria, lang }) {
+  return `# Work out what is right
+Several people did the task below, each on his own, and each result can be run. On the inputs in ${dir}/decided.json they did not print the same. Work out from the words of the task what is right for each.
+
+${taskSection(task)}
+## What it is about
+${runnable(criteria)}
+
+## How to work
+For every input, in this order:
+1. Cover \`printed\`. Read the input and the rules it touches, word for word, watch whether a limit is included, and work out with a command what a correct result prints.
+2. Only then read \`printed\`: what the results printed, each once, in an order that says nothing. How many printed it is not told, and none of them need be right. Where one contradicts you, read the rule once more, and keep to what the words say.
+
+## How to hand it in
+Fill in ${dir}/decided.json. For every input:
+- \`expect\`: the value or values on which the results part, with \`what\` it is and the right \`value\`, a number as a plain number, a text only where the task fixes its spelling. Each is looked for in the output word for word, so leave out what a correct result could also put into other words. Not every value, only those that tell right from wrong here.
+- \`because\`: the words of the task that decide it.
+- \`last_line_only\`, where there are several lines: true when the program answers line by line and the values belong to its answer to the last one, false when they may stand anywhere.
+- Set \`same\` to true, and leave the rest, when they all say the same in other words, or part only in something the task leaves open.
+- Set \`undecided\` to true when the task's words or the input leave more than one reading, or when somebody careful would first ask back for something the outcome depends on. That is an honest answer: such an input is thrown away.
+Do not write the program the task asks for and copy what it prints; a mistake in it would become the standard.
+${languageRule(lang)}
+${RULES}
+
+${closing(check, "that every input is decided")}`;
 }
 
 /** Work out what must come out of trials somebody else wrote, or settle the ones two disagree on. */
@@ -560,7 +578,7 @@ ${closing(check, "that every point is decided")}`;
 }
 
 /** Put into words what made the better result better, for the next task of the kind. */
-export function lessonBrief({ dir, check, task, lang, own }) {
+export function lessonBrief({ dir, check, task, lang, own, length, longer }) {
   const existing =
     own.length === 0
       ? ""
@@ -569,6 +587,12 @@ export function lessonBrief({ dir, check, task, lang, own }) {
 ${own.map((s) => `- \`${s.name}\`: ${s.description} (${dir}/own/${s.name}/SKILL.md)`).join("\n")}
 If the lesson belongs to one of them, use its name and write its complete new text, keeping what still holds.
 `;
+  const again = longer
+    ? `
+## This is the second text
+The first one lies in ${dir}/text-before.md. With it the answers to another task of this kind had ${longer.to} characters, without it ${longer.from}. Whoever reads them pays for that with his time. Find what in the text made them grow: every part, list or point it asks for, every "also", every "for each". Take it out, or tie it to what decides the case. Keep what makes the result right. If the answers grow like that again, nothing of the lesson is kept.
+`
+    : "";
   return `# Write down what worked
 An Agent did the task below. Then its result was worked over until it was clearly better. Write down the method, so that the Agent gets there at its first attempt, on ANY task of this kind. It will get your text before it starts, and nothing else from this case.
 
@@ -577,12 +601,12 @@ ${taskSection(task)}
 - ${dir}/before/: the first result. ${dir}/after/: the better one. Compare them piece by piece; what you write down has to come from this difference.
 - ${dir}/gained.json: where the first one lost points and what the better one gained.
 - ${dir}/rounds/: which faults were found, by which check, and what was changed.
-${existing}
+${existing}${again}
 ## What a good lesson is
 - The steps in the order they are done, each a thing to do, and why it is easily left out. First the checks that found the faults, as something to do before answering: what to look up and where, what to work out twice, which cases to try. Then what the better result has that the first one lacked, and how to tell whether the next user needs it, too.
 - What nobody carried out here has no place in it, however good it sounds.
 - General. A reader who never saw this case must be able to use it on another one. Rules of law, tariffs or formats may be named with where to verify them and from which date they hold; figures, names and results of this case may not.
-- In proportion: a step says when it does not apply. The next user should get a better result, not a longer one. So no list of sections or points that every answer has to contain: it would fill the next answer whether they matter there or not. Say how to find the one or two things that decide the case, where they go in the answer, and what to leave out.
+- In proportion: a step says when it does not apply. The next user should get a better result, not a longer one. So no list of sections or points that every answer has to contain: it would fill the next answer whether they matter there or not. Say how to find the one or two things that decide the case, where they go in the answer, and what to leave out. The better result here has ${length.better} characters, the first one ${length.first}. A script compares how long the answers to another task get with your text and without it, and one that makes them much longer is not kept.
 - Short: at most one page. It says how to work, not what gets scored.
 
 ## How to hand it in

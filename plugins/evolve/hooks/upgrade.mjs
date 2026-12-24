@@ -5,10 +5,10 @@ import fs from "node:fs";
 import { isOwnSkill, lastRunOfSkill, stateDir } from "./agent-state.mjs";
 import { lessonBrief, workBrief } from "./briefs.mjs";
 import { isMeasured, textOf, thawTrials } from "./cases.mjs";
-import { readText, visiblePath, writeJson, writeText } from "./files.mjs";
-import { copyWork } from "./jobs.mjs";
+import { lengthOf, readText, visiblePath, writeJson, writeText } from "./files.mjs";
+import { copyWork, roomFor } from "./jobs.mjs";
 import { skillFile } from "./lesson.mjs";
-import { judge } from "./judges.mjs";
+import { answerOf, judge } from "./judges.mjs";
 import { harmless } from "./score.mjs";
 import { doneJob, frozenWork, need, resultOf, wantTask } from "./steps.mjs";
 
@@ -66,9 +66,16 @@ export function lessonOf(run, c) {
       writeJson(path.join(real, "rounds", `round-${r.n}.json`), resultOf(run, r.step));
     for (const name of own)
       writeText(path.join(real, "own", name, "SKILL.md"), skillText(run, name));
+    const { longer } = run;
+    if (longer) writeText(path.join(real, "text-before.md"), `${longer.text}\n`);
     return lessonBrief({
       dir,
       check,
+      longer,
+      length: {
+        first: lengthOf(answerOf(run, c.base)),
+        better: lengthOf(answerOf(run, gain.step)),
+      },
       task: c.task,
       lang: run.language,
       own: own.map((name) => ({ name, description: descriptionOf(skillText(run, name)) })),
@@ -99,6 +106,19 @@ export function withLesson(run, lesson, c) {
   return steps;
 }
 
+/**
+ * How long the answers of the two tries are with a lesson and without it, and whether that is more
+ * than an improved answer may grow: a lesson that only makes answers longer teaches padding. Null
+ * until all four are there.
+ */
+export function lengthsOf(run, lesson, c) {
+  const of = (steps) =>
+    steps.every((s) => doneJob(run, s)) &&
+    Math.round(steps.reduce((n, s) => n + lengthOf(answerOf(run, s)), 0) / steps.length);
+  const [from, to] = [of(withoutLesson(run, c)), of(withLesson(run, lesson, c))];
+  return from === false || to === false ? null : { from, to, over: to > roomFor(from) };
+}
+
 /** Tries a lesson out; null until it is known, else `{ harmless, from, to, name, kind }`. */
 export function tryOut(run, lesson, c) {
   const without = withoutLesson(run, c);
@@ -110,9 +130,13 @@ export function tryOut(run, lesson, c) {
   const sheets = judge(run, c, `${c.at}try`, steps, { count, lesson });
   if (!sheets) return null;
   const of = (list) => (s) => list.map((step) => s.scores[step]);
+  const { over, ...length } = lengthsOf(run, lesson, c);
   const judges = sheets.map((s) => ({ without: of(without)(s), with: of(with_)(s) }));
   return {
     ...harmless(judges),
+    // It was sent back once for that and did not get better.
+    ...(over ? { harmless: false, longer: true } : {}),
+    length,
     kind: c.retest ? "retest" : "sibling",
     ...(c.title && !c.retest ? { name: c.title } : {}),
     ...(c.kept_from ? { kept_from: c.kept_from } : {}),

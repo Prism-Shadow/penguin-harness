@@ -11,6 +11,8 @@ import { asRuled, runTrials, trialsFile, valued } from "./trials.mjs";
 export const FAILING = "failing.json";
 /** How many of the inputs he is never shown come out right, with his files and with what he began with. */
 export const COUNT = "guard.json";
+/** His program as it was when a check last found that nothing was lost. */
+export const LAST_GOOD = "last-good";
 /** The trials as he reads them. */
 export const layOpen = (dir, trials) =>
   writeJson(
@@ -54,6 +56,18 @@ export async function tryOpen(dir, runDir, job) {
     if (name === "first" || guard.length === 0) continue;
     const more = await runTrials(at, guard, path.join(dir, `.trials-${name}`));
     kept[name].guard = guard.filter((t) => more[t.id].pass).length;
+  }
+  const { now, best, first } = kept;
+  const lost = first.passed.some((id) => !now.passed.includes(id));
+  if (
+    !lost &&
+    !(now.guard < best.guard) &&
+    now.passed.length >= (kept.good ?? best.passed.length)
+  ) {
+    kept.good = now.passed.length;
+    fs.rmSync(path.join(dir, LAST_GOOD), { recursive: true, force: true });
+    if (fs.existsSync(files.now))
+      fs.cpSync(files.now, path.join(dir, LAST_GOOD), { recursive: true });
   }
   writeJson(keptIn(runDir, job), kept);
   if (guard.length > 0)
@@ -142,9 +156,9 @@ export function openRun(dir, runDir, job, { ended = false } = {}) {
   const fewer = guard > 0 && now.guard < best.guard;
   if (fewer)
     errors.push(
-      `of ${guard} more inputs that nobody shows you, yours gets ${now.guard} right and the one you started from ${best.guard}, so a change has broken something that worked. Take back what you changed last, or make the same change in a smaller way, and run this again. Do not look for these inputs`,
+      `of ${guard} more inputs that nobody shows you, yours gets ${now.guard} right and the one you started from ${best.guard}, so a change has broken something that worked. Your files as they were before it lie in ${LAST_GOOD}/. Take back what you changed last, or make the same change in a smaller way, and run this again. Do not look for these inputs`,
     );
-  // The ones found by breaking the program say nothing about how it does on others.
+  // The ones picked because the versions part on them say nothing about how it does on others.
   const counted = new Set(
     job.open.filter((name) => !name.includes(FOUND)).flatMap((name) => idsIn(runDir, name)),
   );
@@ -164,6 +178,6 @@ export function openRun(dir, runDir, job, { ended = false } = {}) {
   };
 }
 
-/** Marks the name of a set that was found by breaking the program. */
+/** Marks the name of a set that was found where the first versions part. */
 export const FOUND = "found-";
 const idsIn = (runDir, name) => readJson(trialsFile(runDir, name)).trials.map((t) => t.id);

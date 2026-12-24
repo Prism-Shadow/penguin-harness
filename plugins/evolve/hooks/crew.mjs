@@ -78,7 +78,8 @@ function past(run, name) {
   if (kind === "dispute") return (c.batches ?? 0) >= Number(n);
   if (kind === "more") return false;
   if (kind === "pick") return Boolean(c.chosen);
-  if (kind === "break" || kind === "prove") return Boolean(c.found);
+  if (kind === "inputs") return Boolean(c.inputs);
+  if (kind === "decide") return Boolean(c.found);
   if (kind === "key" || kind === "agree") return Boolean(c.standard);
   if (kind === "review" || kind === "settle") return Boolean(c.first);
   if (kind === "round" || kind === "score" || kind === "rule") return scored();
@@ -164,7 +165,8 @@ function wanted(run) {
     else main.push(steps(`case-${k}`), steps(`${p}without-1`), steps(`${p}without-2`));
     for (const n of [1, 2]) main.push([...both(p, n), [`${p}review-${n}`]]);
     main.push([...settles(p), [`${p}settle`]]);
-    if (runs && k === 0) side.push(...[1, 2, 3].map((n) => steps(`more-${n}`)));
+    // Whoever has made another version writes inputs on which they are compared.
+    if (runs && k === 0) side.push(...[1, 2, 3].map((n) => steps(`more-${n}`, `inputs-${n}`)));
   } else {
     const newest = c.rounds?.at(-1);
     const n = newest && !newest.scored ? newest.n : (newest?.n ?? 0) + 1;
@@ -174,23 +176,23 @@ function wanted(run) {
     const sealing = measured && !c.gain && c.held.trials.length < LEAST_SEALED;
     const confirming = measured || run.jobs.some((j) => j.step === `${p}confirm-${m}-1`);
     // While sealed trials are written there is no room for an author of the lesson beside the rest.
-    // Whoever improves a program first tries to break it, and somebody else does so beside him.
-    const breaking = measured && !c.gain && !c.found;
-    const before = breaking ? [`${p}pick-1`, `${p}break-1`] : [];
+    // Whoever improves a program has the first versions compared, which shows him nothing of them.
+    const comparing = measured && !c.gain && !c.found;
+    const before = comparing ? [`${p}pick-1`] : [];
     if (!c.gain) main.push(steps(...before, `${p}round-${n}`, ...(sealing ? [`${p}lesson`] : [])));
-    if (breaking) main.push(steps(`${p}break-2`));
     if (!c.gain && !measured) main.push(steps(`${p}score-${n}-1`));
     if (confirming)
       // What the two say decides what comes: what the lesson is worth, or one more round.
       main.push(
-        // Neither has seen the program, so they work out what must come out where it fails.
+        // Neither has seen the program, so they work out what is right where the versions part.
         steps(
-          ...(breaking ? [`${p}prove-1`] : []),
+          ...(comparing && k > 0 ? [`${p}inputs-1`] : []),
+          ...(comparing ? [`${p}decide-1`] : []),
           `${p}confirm-${m}-1`,
           ...(k > 0 ? ["*try-1"] : []),
         ),
         steps(
-          ...(breaking ? [`${p}prove-2`] : []),
+          ...(comparing ? [`${p}decide-2`] : []),
           ...(sealing ? [`${p}dispute-${c.batches + 1}`] : []),
           `${p}confirm-${m}-2`,
           ...(k > 0 && !measured ? ["*try-2"] : []),

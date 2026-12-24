@@ -1,0 +1,219 @@
+import fs from "node:fs";
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { BETTER, SKILL, SLOW, TASK, above, onStage, prop, row, stage } from "./play";
+import { factual, skillLesson, type Script } from "./stage";
+
+vi.setConfig(SLOW);
+onStage();
+
+describe("a lesson", () => {
+  it("that does worse on another task is not kept, and the user still gets the better result", () => {
+    const before = stage.bytes();
+    const report = stage.session().evolve(TASK, { ...BETTER, with: 4 });
+    expect(report).toContain("quality 12 improved");
+    expect(report).toContain("Your result went from 67 to 83 of 100 points");
+    expect(report).toContain("You keep the better result above.");
+    expect(prop(report, "check")).toMatchObject({
+      name: "Another refund 1",
+      from: 67,
+      to: 50,
+      kind: "sibling",
+    });
+    expect(report).not.toContain("saved");
+    expect(stage.bytes()).toEqual(before);
+  });
+
+  it("is written and tried while the gain is being confirmed, and thrown away with a refused one", () => {
+    const seen: string[] = [];
+    const given: Record<string, string> = {};
+    let judged = 0;
+    const chat = stage.session();
+    const { meta, text } = skillLesson();
+    const report = chat.evolve(TASK, {
+      ...BETTER,
+      rounds: [12, 14],
+      confirms: [0, -10, 0, 0],
+      act: ({ kind, dir, lesson, task }) => {
+        if (kind === "judge" && task === 0) judged += 1;
+        if (kind === "lesson") {
+          const nth = seen.push(fs.readFileSync(path.join(dir, "after", "answer.md"), "utf8"));
+          fs.writeFileSync(path.join(dir, "lesson.json"), JSON.stringify(meta));
+          fs.writeFileSync(path.join(dir, "lesson.md"), `${text} Lesson number ${nth}.`);
+          expect(stage.check(dir).text).toContain("OK");
+          return true;
+        }
+        if (kind === "work" && lesson)
+          seen.push((given[path.basename(dir)] = /Lesson number \d/.exec(lesson)![0]));
+      },
+    });
+    expect(prop(report, "outcome")).toBe("improved");
+    expect(judged).toBe(6);
+    expect(seen.filter((x) => x.includes("quality"))).toEqual([
+      expect.stringContaining("quality 12"),
+      expect.stringContaining("quality 14"),
+    ]);
+    expect(stage.read(SKILL)).toContain("Lesson number 2.");
+    const { check, jobs } = chat.current();
+    expect(check.harmless).toBe(true);
+    // The tries that count were made with the lesson that counts.
+    const tries = jobs.filter(
+      (j: { step: string }) => /with-\d$/.test(j.step) && j.step.includes("-with-"),
+    );
+    expect(tries).toHaveLength(2);
+    for (const { id } of tries) expect(given[`task-${id}`]).toBe("Lesson number 2");
+  });
+
+  describe("that makes the answers to another task much longer", () => {
+    /** With the first text its worker writes three times as much; the second text is `better` or not. */
+    const play = (better: boolean) => {
+      const briefs: string[] = [];
+      const chat = stage.session();
+      const report = chat.evolve(TASK, {
+        ...BETTER,
+        act: ({ kind, brief, lesson }, cast) => {
+          if (kind === "lesson") briefs.push(brief);
+          if (kind !== "work" || !lesson || (better && briefs.length > 1)) return;
+          cast.answer = `The answer, quality 14.\n${"One more thing to think of. ".repeat(40)}`;
+          return true;
+        },
+      });
+      return { chat, report, briefs };
+    };
+
+    it("is written once more, and its author hears how much longer they got", () => {
+      const { chat, report, briefs } = play(true);
+      expect(briefs).toHaveLength(2);
+      expect(briefs[0]).not.toContain("the second text");
+      expect(briefs[1]).toMatch(/had \d{3} characters, without it \d\d/);
+      expect(prop(report, "outcome")).toBe("improved");
+      // Nobody has judged the long ones.
+      expect(chat.current().jobs.filter((j: { step: string }) => /try-/.test(j.step))).toHaveLength(
+        2,
+      );
+    });
+
+    it("is not kept when that happens again, even if judges like them better", () => {
+      const before = stage.bytes();
+      const { report, briefs } = play(false);
+      expect(briefs).toHaveLength(2);
+      expect(prop(report, "outcome")).toBe("rolled_back");
+      expect(report).toMatch(/only got longer \(\d\d → \d{3,4} characters\)/);
+      expect(report).toContain("you keep the better result above");
+      expect(stage.bytes()).toEqual(before);
+    });
+  });
+
+  it("is tried on the task itself where there is no other of its kind", () => {
+    const report = stage.session().evolve(TASK, { ...BETTER, alone: true });
+    expect(prop(report, "check")).toMatchObject({ kind: "retest", from: 67, to: 83 });
+    expect(stage.version()).toBe(5);
+  });
+
+  it.each(["Learned to check dates with a command.", "学会了用命令核对日期。"])(
+    "that is summed up as news about the Agent and not as an instruction is sent back: %s",
+    (summary) => {
+      const { told, report } = handedIn({ meta: { summary } });
+      expect(told).toContain("must be an instruction");
+      expect(report).toContain(skillLesson().meta.summary);
+      expect(report).not.toContain(summary);
+    },
+  );
+
+  it("that repeats this case's figures is sent back to its author", () => {
+    const { told } = handedIn({ more: " The result is 1234.5." }, `${TASK} It says 1,234.50.`);
+    expect(told).toContain("repeats figures of this one case");
+    expect(stage.read(SKILL)).not.toContain("1234.5");
+  });
+
+  it("that names more causes than the card has room for is sent back", () => {
+    const causes = ["One.", "Two.", "Three.", "Four.", "Five."];
+    const { told, report } = handedIn({ meta: { causes } });
+    expect(told).toContain("needs 1 to 4");
+    expect(prop(report, "causes")).toEqual(skillLesson().meta.causes);
+  });
+
+  /** A run whose author first hands in a lesson that is wrong somewhere. */
+  function handedIn(wrong: { meta?: object; more?: string }, task = TASK) {
+    let told = "";
+    const report = stage.session().evolve(task, {
+      ...BETTER,
+      act: ({ kind, dir }) => {
+        if (kind !== "lesson" || told) return;
+        const { meta, text } = skillLesson();
+        const lesson = JSON.stringify({ ...meta, ...wrong.meta });
+        fs.writeFileSync(path.join(dir, "lesson.json"), lesson);
+        fs.writeFileSync(path.join(dir, "lesson.md"), `${text}${wrong.more ?? ""}`);
+        told = stage.check(dir).text;
+      },
+    });
+    return { told, report };
+  }
+});
+
+describe("who gets to see what", () => {
+  it("the first result is asked for in the user's words, without a hint at scores or the mode", () => {
+    let brief = "";
+    stage.session().evolve(TASK, {
+      ...BETTER,
+      act: (job) => {
+        if (job.kind === "work" && job.task === 0) brief ||= job.brief;
+      },
+    });
+    expect(brief).toContain(TASK);
+    expect(brief).not.toMatch(/the amount is right|points|score|evolution|judge/i);
+  });
+
+  it("a judge can tell neither the version, the round, the lesson's name nor the order", () => {
+    const seen: string[] = [];
+    const orders: string[] = [];
+    stage.session().evolve(TASK, {
+      ...BETTER,
+      act: ({ kind, dir, brief }) => {
+        if (kind !== "judge") return;
+        const texts = ["A", "B"].map((l) =>
+          fs.readFileSync(path.join(dir, l, "answer.md"), "utf8"),
+        );
+        orders.push(texts.join());
+        seen.push(brief);
+      },
+    });
+    expect(seen.join()).not.toMatch(/refund-dates|round-\d|base-|version 4|with(out)?-\d/);
+    // The two who confirm the gain read the results in opposite orders.
+    expect(orders[1]).not.toBe(orders[2]);
+  });
+
+  it("a subagent that does two jobs in a row has seen nothing in the first that could sway the second", () => {
+    const found = [{ words: "What do we refund", what: "the refund", value: "60" }];
+    const chat = stage.session();
+    chat.evolve(
+      TASK,
+      {
+        ...{ ...BETTER, rounds: [12, 14], confirms: [0, -10, 0, 0] },
+        ...{ key: [found, found], checkKey: [found, found], concludes: () => "60" },
+      },
+      { context: "", criteria: factual },
+    );
+    const did: Record<string, string[]> = {};
+    for (const { worker, step } of chat.current().jobs) (did[worker] ??= []).push(step);
+    const several = Object.values(did).filter((steps) => steps.length > 1);
+    expect(several.length).toBeGreaterThan(0);
+    // Nobody who made something does anything else, and nobody judges the same results twice.
+    expect(several.flat().filter((s) => /base|round|lesson|with/.test(s))).toEqual([]);
+    for (const steps of several)
+      expect(steps.filter((s) => /^(review|settle|score|confirm)/.test(s))).toHaveLength(1);
+  });
+
+  it("a reviewer gets the answer only after writing down what is correct", () => {
+    const seen: [string, string[]][] = [];
+    const opens: Script["opens"] = (dir, kind) => {
+      if (kind === "review") seen.push([stage.check(dir).text, fs.readdirSync(dir)]);
+    };
+    stage.session().evolve(TASK, { ...BETTER, opens }, { context: "", criteria: factual });
+    expect(seen.length).toBeGreaterThan(0);
+    for (const [refused, files] of seen) {
+      expect(refused).toContain("expected is empty");
+      expect(files).not.toContain("work");
+    }
+  });
+});

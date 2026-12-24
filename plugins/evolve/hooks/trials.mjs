@@ -18,6 +18,8 @@ export const AUTHORS = {
   sealed: { count: 4, asked: 16 },
   guard: { count: 3, asked: 17 },
   other: { count: 2, asked: 16 },
+  /** Inputs alone, on which the first versions of a program are compared. */
+  inputs: { asked: 40 },
 };
 /** An author may hand in a quarter less or half as many again. */
 export const least = (asked) => Math.ceil(asked * 0.75);
@@ -42,9 +44,11 @@ const isValue = (v) => isText(v) || (typeof v === "number" && Number.isFinite(v)
 const DESCRIBES =
   /^(\((empty|blank|nothing|none|null|missing)\)|empty|blank|nothing|no output|空|空白|为空|（空）|无输出)$/i;
 const plain = (text) => String(text).normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
+/** A text without its spaces and signs. */
+export const wordsOnly = (text) => plain(text).replace(/[^\p{L}\p{N}]+/gu, "");
 
 const NUMBER = /\d{1,3}(?:,\d{3})+(?:\.\d+)?(?!\d)|\d+(?:\.\d+)?/g;
-const numbersIn = (text) =>
+export const numbersIn = (text) =>
   (plain(text).match(NUMBER) ?? []).map((raw) => Number(raw.replaceAll(",", "")));
 
 /** A value as a number when it is one, whatever currency or unit stands beside it; else null. */
@@ -149,6 +153,24 @@ export function readTrials(
       `at most one trial in ${ONE_STATEMENT_IN} may have a \`statement\`; give the others values`,
     );
   return errors.length > 0 ? { errors } : { trials };
+}
+
+/** Reads inputs that nobody has said the outcome of. */
+export function readInputs({ inputs: list }, asked) {
+  if (!Array.isArray(list)) return { errors: ["`inputs` must be a list"] };
+  const errors = [];
+  const inputs = list.map((e, i) => {
+    const stdin = typeof e?.stdin === "string" ? e.stdin.split("\n") : (e?.stdin ?? []);
+    const lines = Array.isArray(stdin) && stdin.every((l) => typeof l === "string");
+    if (!isText(e?.command)) errors.push(`inputs[${i}].command is missing`);
+    if (!lines) errors.push(`inputs[${i}].stdin must be a list of lines`);
+    return { command: String(e?.command ?? "").trim(), stdin: lines ? stdin : [] };
+  });
+  if (errors.length === 0 && (once(inputs).length < least(asked) || list.length > most(asked)))
+    errors.push(
+      `\`inputs\` needs ${least(asked)} to ${most(asked)} different entries, found ${once(inputs).length}`,
+    );
+  return errors.length > 0 ? { errors } : { inputs: once(inputs) };
 }
 
 /** The sheet of somebody who works the trials out again: the inputs, without what the author expects. */
@@ -324,6 +346,8 @@ async function runOne(files, trial, scratch) {
   ];
   return {
     output: [said.trim().slice(0, 1200) || "(nothing printed)", ...beside].join("\n"),
+    said: said.trim().slice(0, 1200),
+    failed: status !== 0,
     ...(trial.expect ? { pass: trial.expect.every(({ value }) => says(said, value)) } : {}),
   };
 }

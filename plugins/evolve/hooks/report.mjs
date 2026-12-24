@@ -56,6 +56,8 @@ const TEXT = {
     placed: (files) => `In your Workspace now: ${files.join(", ")}.`,
     /** Above the second card, which itself says that the version stays and what the check gave. */
     keeps: () => "You keep the better result above.",
+    keepsLonger: (l) =>
+      `With what was learned here, answers to another task only got longer (${l.from} → ${l.to} characters), so the version stays; you keep the better result above.`,
     keepsAfterConflict: () =>
       "The Agent's files were changed during the run and not overwritten; you keep the better result above.",
     keepsAfterStop: () => "You stopped the run; you keep the better result above.",
@@ -69,6 +71,8 @@ const TEXT = {
       `You stopped the run, so this is the best result so far (${to} points, the first one had ${from}; the gain is not confirmed), and the Agent stays at version ${v}.`,
     harm: (c) =>
       `what worked here did not help ${c.kind === "retest" ? "when the task was done again from nothing" : "on another task of this kind"} (${c.from} → ${c.to})`,
+    longer: (l) =>
+      `with what worked here, answers to another task only got longer (${l.from} → ${l.to} characters)`,
     conflict: () => "its files were changed during the run, and nothing was overwritten",
     cut: (byUser) =>
       byUser
@@ -101,8 +105,8 @@ const TEXT = {
       "Too few tests could be agreed on to tell a gain from chance, so none is claimed.",
     chosen: (r) =>
       `The task was done ${r.passed.length} times at once, each on its own. Of ${r.of} tests the first result passed ${r.passed[0]}, the others ${r.passed.slice(1).join(", ")}; the improvement began with ${r.first ? "the first" : "the best of them"}.`,
-    broken: (n) =>
-      `Others then tried to break that version and found ${n} more ${n === 1 ? "test" : "tests"} it failed. It was improved on ${n === 1 ? "that one" : "those"}, too; ${n === 1 ? "it does" : "they do"} not count in the scores.`,
+    apart: (r) =>
+      `All versions also ran on ${r.of} more inputs. Where they did not print the same, somebody else worked out what is right, without knowing which version had printed what. That gave ${r.kept} more ${r.kept === 1 ? "test" : "tests"}, ${r.wrong} of which the chosen version failed; it was improved on them, too, and they do not count in the scores.`,
     measured: (names) =>
       `The result was run on test inputs written for this run, by others than those it was improved on. These points are the share of them it got right, no promise for every other input: ${names.join(", ")}.`,
     others: (some) =>
@@ -178,6 +182,8 @@ const TEXT = {
     handover: (r) => `**你的结果从 ${r.from} 分提高到 ${r.to} 分（满分 ${FULL}）${r.counted}**。`,
     placed: (files) => `已放进你的 Workspace：${files.join("、")}。`,
     keeps: () => "上面更好的结果归你使用。",
+    keepsLonger: (l) =>
+      `用上这次学到的做法，另一道题的答案只是变长了（${l.from} → ${l.to} 字），所以版本不变；上面更好的结果归你使用。`,
     keepsAfterConflict: () => "智能体的文件在运行期间被改动过，没有覆盖；上面更好的结果归你使用。",
     keepsAfterStop: () => "你停止了这次运行，上面更好的结果归你使用。",
     stoppedEarly: (v) => `你在得出结果之前停止了这次运行，智能体保持版本 ${v}。`,
@@ -186,6 +192,7 @@ const TEXT = {
       `你停止了这次运行，这是目前最好的一版（通过 ${n.of} 道测试中的 ${n.now} 道，初版 ${n.first} 道，提高还没有得到确认），智能体保持版本 ${v}。`,
     stoppedBetter: (v, from, to) =>
       `你停止了这次运行，这是到目前为止最好的结果（${to} 分，第一版 ${from} 分，提高还没有得到确认），智能体保持版本 ${v}。`,
+    longer: (l) => `用上这次的做法，另一道题的答案只是变长了（${l.from} → ${l.to} 字）`,
     harm: (c) =>
       `这次有效的做法${c.kind === "retest" ? "从头重做一遍时" : "放到另一道同类题上"}没有帮助（${c.from} → ${c.to}）`,
     conflict: () => "它的文件在运行期间被改动过，没有覆盖任何内容",
@@ -211,8 +218,8 @@ const TEXT = {
     tooFew: () => "各方都认可的测试太少，分不清是提高还是碰巧，所以不算提高。",
     chosen: (r) =>
       `同一个任务同时独立做了 ${r.passed.length} 遍。${r.of} 道测试里，第一版通过 ${r.passed[0]} 道，其他几版通过 ${r.passed.slice(1).join("、")} 道；改进从${r.first ? "第一版" : "其中最好的一版"}开始。`,
-    broken: (n) =>
-      `另有子智能体专门找这一版的错处，又找到 ${n} 道它做错的测试，用来改进，不计入得分。`,
+    apart: (r) =>
+      `各版还在另外 ${r.of} 份输入上运行过。凡是输出不同的，由别人算出哪种是对的，他们不知道哪一版输出了什么。由此多了 ${r.kept} 道测试，其中 ${r.wrong} 道选中的那版做错了；它们也用来改进，不计入得分。`,
     measured: (names) =>
       `结果在为这次运行新写的测试输入上实际运行过，出题的人与改进时所用测试的不同。以下得分只是这些测试里答对的比例，不保证其他输入：${names.join("、")}。`,
     others: (some) => `${some ? "其余的" : ""}得分是评委的看法，他们不知道自己读的是哪一版。`,
@@ -546,7 +553,7 @@ function detailsOf(run, c, t, part) {
     changed.length > 0 && t.changed(changed),
     settled.length > 0 && placedText(run, t),
     c.chosen?.passed.length > 1 && t.chosen({ ...c.chosen, first: c.chosen.step === c.base }),
-    c.found?.kept > 0 && t.broken(c.found.kept),
+    c.found?.kept > 0 && t.apart(c.found),
     c.short && !c.gain && t.tooFew(),
     ran.length > 0 && t.measured(ran),
     ran.length < criteria.length && t.others(ran.length + settled.length > 0),
@@ -588,7 +595,8 @@ export const stoppedByUser = (run) => /^the user/.test(run.cut?.reason ?? run.re
 /** Why the version stays although a gain was confirmed. */
 function whyStays(run, t) {
   if (run.conflict) return t.conflict();
-  return run.cut ? t.cut(stoppedByUser(run)) : t.harm(run.check);
+  if (run.cut) return t.cut(stoppedByUser(run));
+  return run.check.longer ? t.longer(run.check.length) : t.harm(run.check);
 }
 
 function headline(run, c, t, part) {
@@ -614,7 +622,8 @@ function headline(run, c, t, part) {
 function besideCard(run, t) {
   if (run.outcome === "improved") return t.effect();
   if (run.conflict) return t.keepsAfterConflict();
-  return stoppedByUser(run) ? t.keepsAfterStop() : t.keeps();
+  if (stoppedByUser(run)) return t.keepsAfterStop();
+  return run.check?.longer ? t.keepsLonger(run.check.length) : t.keeps();
 }
 
 /**

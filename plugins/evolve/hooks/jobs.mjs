@@ -15,7 +15,7 @@ import {
   writeText,
 } from "./files.mjs";
 import { readLesson } from "./lesson.mjs";
-import { readBroken, tryBreak } from "./broken.mjs";
+import { apart, bestOf, readApart } from "./compare.mjs";
 import { FAILING, openRun, tryOpen } from "./open.mjs";
 import { addedErrors, asksForFigure, differing, strayDates, UNSUPPORTED } from "./claims.mjs";
 import { READBACK, readBack } from "./readback.mjs";
@@ -25,6 +25,7 @@ import { alikeIn } from "./variety.mjs";
 import {
   disputeSheet,
   leaked,
+  readInputs,
   readSolved,
   readTrials,
   runTrials,
@@ -462,17 +463,40 @@ async function openAnswers(dir, job) {
   ];
 }
 
-/** Which first version passes which open trial. */
+/** So long the versions run on inputs nobody has worked out; what they have not come to is left. */
+const INPUTS_MS = 60_000;
+const INPUTS_AT_ONCE = 20;
+/** What every version prints on each of those inputs: `{ [step]: { [id]: { said, failed } } }`. */
+async function printEach(dir, job, filesOf) {
+  const list = readJson(trialsFile(inRun(dir), job.inputs)).trials;
+  const printed = Object.fromEntries(job.each.map((step) => [step, {}]));
+  const until = Date.now() + INPUTS_MS;
+  for (let i = 0; i < list.length && Date.now() < until; i += INPUTS_AT_ONCE) {
+    const some = list.slice(i, i + INPUTS_AT_ONCE);
+    for (const step of job.each) {
+      const results = await runTrials(filesOf(step), some, path.join(dir, `.inputs-${step}`));
+      for (const [id, { said, failed }] of Object.entries(results))
+        printed[step][id] = { said, failed };
+    }
+  }
+  return { list, printed };
+}
+
+/** Which first version passes which open trial, and where they part on other inputs. */
 const countFile = (dir, job) => inRun(dir, "counts", `${job.id}.json`);
 async function countEach(dir, job) {
   const trials = valued(trialsOf(dir, job));
   const passed = {};
+  const filesOf = (step) => path.join(inRun(dir), "frozen", step, "files");
   for (const step of job.each) {
-    const files = path.join(inRun(dir), "frozen", step, "files");
-    const results = await runTrials(files, trials, path.join(dir, `.trials-${step}`));
+    const results = await runTrials(filesOf(step), trials, path.join(dir, `.trials-${step}`));
     passed[step] = trials.flatMap((t) => (results[t.id].pass ? [t.id] : []));
   }
-  writeJson(countFile(dir, job), passed);
+  const { list, printed } = job.inputs ? await printEach(dir, job, filesOf) : {};
+  writeJson(countFile(dir, job), {
+    passed,
+    ...(list ? { apart: apart(list, printed, bestOf(passed)) } : {}),
+  });
 }
 
 /** The verdicts of a filled-in sheet, the script's own on the trials that have a value included. */
@@ -559,10 +583,19 @@ const readers = {
     return text.length < 2 ? { errors: ["answer.md is missing or empty"] } : { result: {} };
   },
   count(dir, job) {
-    const passed = readJson(countFile(dir, job));
-    return passed ? { result: { passed } } : { errors: ["the command has not run yet"] };
+    const result = readJson(countFile(dir, job));
+    return result ? { result } : { errors: ["the command has not run yet"] };
   },
-  break: (dir, job, ended) => readBroken(dir, inRun(dir), job, ended),
+  inputs(dir, job) {
+    const value = readJson(path.join(dir, "inputs.json"));
+    if (!value) return { errors: ["inputs.json is missing or is not valid JSON"] };
+    const { inputs, errors } = readInputs(value, job.asked);
+    return errors ? { errors } : { result: { inputs } };
+  },
+  decide(dir, job) {
+    const { decided, errors } = readApart(readJson(path.join(dir, "decided.json")), job.sheet);
+    return errors ? { errors } : { result: { decided } };
+  },
   optimize(dir, job, ended) {
     const { errors = [] } = readers.work(dir);
     const { faults, added } = readJson(path.join(dir, "log.json")) ?? {};
@@ -789,7 +822,6 @@ export async function checkJob(dir) {
     return pass(dir) && next;
   }
   if (job.open) await tryOpen(dir, inRun(dir), job);
-  if (job.kind === "break") await tryBreak(dir, inRun(dir), job);
   if (job.kind === "count") await countEach(dir, job);
   return (job.kind === "trials" && sendBack(dir)) || pass(dir);
 }
