@@ -548,6 +548,10 @@
      CardStrokeColorDefault, black 6%; white 7% in dark). */
   --edge: oklch(0 0 0 / 0.1);
   --edge-soft: oklch(0 0 0 / 0.06);
+  /* A destination card: a step lighter than a card, in every theme and mode. */
+  --tile: oklch(from var(--card) calc(l + 0.08) calc(c * min(1, 2 - 2 * l)) h);
+  /* The light behind an icon on it; an icon whose colour is known sets its own (app-icon.tsx). */
+  --icon-light: rgb(128 128 128 / 0.5);
 
   /* The brand: the logo, and at most one primary call to action per view (DESIGN.md §Principles). */
   --brand: oklch(0.815 0.155 82);
@@ -677,6 +681,7 @@
   --ring: oklch(0.7 0.13 248);
   --edge: oklch(1 0 0 / 0.1);
   --edge-soft: oklch(1 0 0 / 0.07);
+  --tile: oklch(from var(--card) calc(l + 0.12) calc(c * min(1, 2 - 2 * l)) h);
 
   --brand: oklch(0.83 0.15 84);
   --brand-foreground: oklch(0.205 0 0);
