@@ -151,7 +151,11 @@ Put badges, a version or a help [Popover](/docs/components/popover) trigger insi
 
 ### PageHeaderDescription
 
-One line under the title, such as a status or an id.
+One line under the title, such as a status or an id. It renders a `<p>`; while it loads, put a `Skeleton` in it with `render={<div />}`.
+
+| Prop     | Type                 | Default |
+| -------- | -------------------- | ------- |
+| `render` | `React.ReactElement` | `<p />` |
 
 ### PageHeaderActions
 

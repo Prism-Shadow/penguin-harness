@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef } from "react";
-import type { SessionInfo } from "@prismshadow/penguin-server/api";
+import type { LaidOutSession } from "@prismshadow/penguin-web/internal";
 
 import type { useMainSidebarSearchOpen } from "./main-sidebar-search-open";
 import { NONE_GONE, broughtHere, heldRows } from "./held-list";
@@ -98,6 +98,6 @@ export function useMainSidebarSettledRows(scope: ReturnType<typeof useMainSideba
     if (behind.current && hand.current?.on !== true) catchUp();
   });
 
-  const placeOf = (s: SessionInfo) => places.get(s.sessionId) ?? s.lastActiveAt;
+  const placeOf = (s: LaidOutSession) => places.get(s.sessionId) ?? s.lastActiveAt;
   return { ...scope, ...list, ...current, placeOf, askedRef, mineRef, heldRef };
 }

@@ -285,7 +285,8 @@ export function StorageCleanupReview({ openSubPage, kept, foot }: SettingsPagePr
         listed ? (
           <ReviewFoot
             count={count}
-            bytes={bytes}
+            status={S.storage.selected(count, formatSize(bytes))}
+            label={S.storage.delete}
             busy={state.busy}
             onDelete={() => setConfirming(true)}
           />
@@ -295,6 +296,7 @@ export function StorageCleanupReview({ openSubPage, kept, foot }: SettingsPagePr
         open={confirming}
         title={S.storage.temp.confirmTitle(count)}
         body={S.storage.temp.confirmBody(count, formatSize(bytes))}
+        label={S.storage.delete}
         busy={state.busy}
         onClose={() => setConfirming(false)}
         onConfirm={() => void remove()}

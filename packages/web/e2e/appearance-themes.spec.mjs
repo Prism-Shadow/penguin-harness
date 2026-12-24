@@ -49,7 +49,12 @@ async function open(page, prefs = {}) {
 // The other specs use the same account.
 test.afterEach(async ({ page }) => {
   await page.goto("about:blank");
-  await setAccountPrefs(page.request, { themeId: "modern", ownThemes: null, ownTheme: null });
+  await setAccountPrefs(page.request, {
+    themeId: "modern",
+    textSize: "m",
+    ownThemes: null,
+    ownTheme: null,
+  });
 });
 const themes = (page) => page.getByRole("radiogroup", { name: "Theme", exact: true });
 const value = (page, name) =>
@@ -139,6 +144,10 @@ test("corners held under the pointer show in the preview, then everywhere", asyn
   const box = await slider.boundingBox();
   const before = await value(page, "--ui-radius-md");
   const y = box.y + box.height / 2;
+  // The preview is out of view by here: the corner in the row is as round as the number says.
+  const sample = page.locator("[data-slot=corner-sample]");
+  const place = await sample.boundingBox();
+  const seen = [];
   await page.mouse.move(box.x + 8, y);
   await page.mouse.down();
   // Slower than a drag's own pace: each step alone is a single change.
@@ -146,10 +155,68 @@ test("corners held under the pointer show in the preview, then everywhere", asyn
     await page.mouse.move(box.x + box.width * part, y);
     await page.waitForTimeout(300);
     expect(await value(page, "--ui-radius-md")).toBe(before);
+    seen.push(await sample.evaluate((el) => getComputedStyle(el).borderStartStartRadius));
+    await expect(sample.locator("xpath=following-sibling::*[1]")).toHaveText(
+      seen.at(-1).replace("px", " px"),
+    );
+    expect(await sample.boundingBox()).toEqual(place);
+    expect(await slider.boundingBox()).toEqual(box);
   }
+  expect(new Set(seen).size).toBe(3);
   await page.mouse.up();
   await expect.poll(() => value(page, "--ui-radius-md")).not.toBe(before);
 });
+
+test("Esc lets go of held corners with nothing changed", async ({ page }) => {
+  await open(page);
+  await customize(page);
+  const slider = page
+    .locator("[data-slot=slider]")
+    .filter({ has: page.getByRole("slider", { name: "Corners" }) });
+  const preview = page.locator("[data-slot=appearance-preview] > [inert]");
+  await slider.scrollIntoViewIfNeeded();
+  const box = await slider.boundingBox();
+  const before = await preview.getAttribute("style");
+  await page.mouse.move(box.x + 8, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.8, box.y + box.height / 2, { steps: 4 });
+  await expect.poll(() => preview.getAttribute("style")).not.toBe(before);
+  await page.keyboard.press("Escape");
+  const rests = async () => {
+    await expect.poll(() => preview.getAttribute("style")).toBe(before);
+    await expect(page.locator("[data-slot=corner-sample] + span")).toHaveText("Theme");
+    await expect(page).toHaveURL(/\/appearance\/customize$/);
+  };
+  await rests();
+  await page.mouse.move(box.x + box.width * 0.4, box.y + box.height / 2);
+  await page.mouse.up();
+  await rests();
+});
+
+for (const textSize of ["m", "xl"])
+  test(`the corners' slider is long enough to aim with in every window at ${textSize}`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await open(page, { textSize });
+    await customize(page);
+    const input = page.getByRole("slider", { name: "Corners" });
+    const slider = page.locator("[data-slot=slider]").filter({ has: input });
+    const short = [];
+    for (const changed of [false, true]) {
+      if (changed) {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await input.press("ArrowRight");
+      }
+      for (let width = 1440; width >= 390; width -= 14) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
+        const long = (await slider.boundingBox()).width;
+        if (long < 110) short.push([changed, width, Math.round(long)]);
+      }
+    }
+    expect(short).toEqual([]);
+  });
 
 test("text nobody could read stays in the preview", async ({ page }) => {
   await open(page);
@@ -387,7 +454,12 @@ async function importPack(page) {
   });
   expect(imported.status()).toBe(201);
   return async () => {
-    await setAccountPrefs(page.request, { themeId: "modern", ownThemes: null, ownTheme: null });
+    await setAccountPrefs(page.request, {
+      themeId: "modern",
+      textSize: "m",
+      ownThemes: null,
+      ownTheme: null,
+    });
     await page.request.delete(`${BASE}/api/themes/e2e-pack`);
   };
 }
