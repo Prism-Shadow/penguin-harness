@@ -109,7 +109,6 @@ export const WindowPicture = memo(function WindowPicture({
         />
         {!small && (
           // One line high: where there is no room for the second character, it wraps out of sight.
-          // ui-allow hand-size: by the letters' own size, less the room over and under them
           <span className="-my-[0.25em] flex h-[1.5em] shrink-0 flex-wrap gap-x-1 overflow-hidden text-lg leading-normal">
             <span>Aa</span>
             <span>永</span>

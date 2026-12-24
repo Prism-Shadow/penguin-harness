@@ -91,7 +91,6 @@ function refusalPlace(details: Partial<ThemeInvalidDetails>): string {
  * A pack's colours in the mode on screen, as the row's tile: two lines of its ink and a mark of
  * its accent on its page. Decoration beside its name.
  */
-// ui-allow hand-twin: what stands in a row's tile, not a tile of its own
 function PackTile({ entry, inDark }: { entry: ThemeEntry; inDark: boolean }) {
   const { canvas, ink, accent } = inDark ? entry.swatches.dark : entry.swatches.light;
   return (
