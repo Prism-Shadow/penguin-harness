@@ -133,8 +133,10 @@ const press = async (target: Element) => {
 };
 const panelOf = (position: string) =>
   document.querySelector(`[data-testid="dock"][data-position="${position}"]`)!;
-const move = async (position: string) =>
-  click(panelOf(position).querySelector('[data-testid="dock-move"]')!);
+const move = async (position: string) => {
+  await click(panelOf(position).querySelector('[data-testid="dock-add"]')!);
+  await click(await find('[data-testid="dock-move"]'));
+};
 
 beforeEach(() => {
   // jsdom runs no animation: whatever leaves or grows is there at once.

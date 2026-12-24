@@ -10,7 +10,7 @@ The 36 px band across the top of the desktop window, which held the traffic ligh
 
 ## Details
 
-- The toggle, back and forward stay in place when the sidebar folds to its rail; the content header then starts after them.
+- The toggle, back and forward stay in place when the sidebar is hidden; the content header then starts after them.
 - On macOS the traffic lights are centred on the top row, which follows the theme pack's spacing, the text size and the page's zoom. They keep their own size and room at every zoom.
 - On Windows and Linux, minimize, maximize and close sit at the right end of the top row.
 - A page's own header (Agents, App Center, Models) drags the window too and moves clear of the controls when the sidebar is folded.

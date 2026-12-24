@@ -2,7 +2,7 @@
  * Channels as the sidebar and the dialogs need them (pure, unit tested): the all-hands
  * channel pinned above the channels the caller is in, the channels it is not in and the
  * archived ones folded away; the id a new channel may take; who is left to invite; and the
- * two numbers the sidebar's and the rail's badges sum.
+ * two numbers the sidebar's badges sum.
  *
  * The all-hands channel is `default_channel` — created with the organization, holding every
  * employee and every Project member implicitly. Its stored name is never displayed: the list,

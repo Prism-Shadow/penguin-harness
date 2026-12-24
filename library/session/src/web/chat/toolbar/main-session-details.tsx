@@ -174,7 +174,7 @@ export function renderMainSessionDetails(scope: MainChatView) {
             // outline's button comes in beside them with it.
             data-reading={!historyRead || undefined}
             // Narrow, a square that clips the chips fading out over the info icon to its icon's box.
-            className="relative shrink-0 px-1.5 text-muted-foreground data-reading:invisible aria-expanded:bg-accent @max-lg/session-toolbar:overflow-clip @max-lg/session-toolbar:[overflow-clip-margin:content-box]"
+            className="relative shrink-0 px-1.5 text-muted-foreground data-reading:invisible aria-expanded:bg-accent @max-[36rem]/session-toolbar:overflow-clip @max-[36rem]/session-toolbar:[overflow-clip-margin:content-box]"
           />
         }
       >
@@ -184,7 +184,7 @@ export function renderMainSessionDetails(scope: MainChatView) {
             the row and fades out over the one coming in (`motion-fit`), so the first chip's
             icon and the info icon cross-fade in one cell. While the sidebar folds, the one leaving
             is carried from where it stood, so the one coming in waits until it has faded. */}
-        <span className="flex items-center gap-3 whitespace-nowrap px-0.5 text-xs motion-fit @lg/session-toolbar:in-data-page-folding:[transition-delay:var(--duration-spring-effects-fast),0s] @max-lg/session-toolbar:absolute @max-lg/session-toolbar:start-1 @max-lg/session-toolbar:hidden @max-lg/session-toolbar:opacity-0">
+        <span className="flex items-center gap-3 whitespace-nowrap px-0.5 text-xs motion-fit @min-[36rem]/session-toolbar:in-data-page-folding:[transition-delay:var(--duration-spring-effects-fast),0s] @max-[36rem]/session-toolbar:absolute @max-[36rem]/session-toolbar:start-1 @max-[36rem]/session-toolbar:hidden @max-[36rem]/session-toolbar:opacity-0">
           {/* A chip that arrives on its own (background work starting, the cost, which is read
               after the history) fades in where it sits, and fades out when it goes. Those two
               stand first: the row grows towards the title, so nothing beside them moves. */}
@@ -227,7 +227,7 @@ export function renderMainSessionDetails(scope: MainChatView) {
         <Tooltip>
           <TooltipTrigger
             render={
-              <span className="flex motion-fit @max-lg/session-toolbar:in-data-page-folding:[transition-delay:var(--duration-spring-effects-fast),0s] @lg/session-toolbar:absolute @lg/session-toolbar:start-2 @lg/session-toolbar:hidden @lg/session-toolbar:opacity-0" />
+              <span className="flex motion-fit @max-[36rem]/session-toolbar:in-data-page-folding:[transition-delay:var(--duration-spring-effects-fast),0s] @min-[36rem]/session-toolbar:absolute @min-[36rem]/session-toolbar:start-2 @min-[36rem]/session-toolbar:hidden @min-[36rem]/session-toolbar:opacity-0" />
             }
           >
             <InfoIcon aria-hidden />

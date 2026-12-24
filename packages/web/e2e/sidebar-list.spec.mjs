@@ -629,7 +629,11 @@ test("a conversation found by the search shows its row as its folder opens", asy
   await folder.click();
   await expect(rowsOf(page)).toHaveCount(6);
 
-  await sidebarOf(page).getByRole("button", { name: "搜索", exact: true }).click();
+  // In the window's top bar, beside the sidebar's own button.
+  await page
+    .locator('[data-slot="window-nav"]')
+    .getByRole("button", { name: "搜索", exact: true })
+    .click();
   const palette = page.getByRole("dialog");
   await palette.getByRole("combobox").pressSequentially(OLDEST);
   const found = palette.getByRole("option", { name: OLDEST }).first();

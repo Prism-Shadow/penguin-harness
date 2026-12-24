@@ -508,7 +508,9 @@ export function ChannelHeader({
           data-fold-title=""
           className={`h-4 shrink-0 text-muted-foreground ${MARK}`}
         />
-        <ChatHeaderContent>
+        {/* One line in the window's thin bar, the topic after the name and the first to give way; a
+            phone's bar has room for two. */}
+        <ChatHeaderContent className="flex-row items-center gap-2 max-md:pointer-coarse:flex-col max-md:pointer-coarse:items-start max-md:pointer-coarse:gap-0">
           {/* The page's one heading, at a header row's size; the bar's title truncates and
               carries the whole name in its tooltip (the server caps a name at 100 characters). */}
           <div className="flex min-w-0 items-center gap-1.5">
@@ -518,7 +520,11 @@ export function ChannelHeader({
               {allHands ? S.company.channels.allHandsInfo : S.company.channels.channelInfo}
             </InfoPopover>
           </div>
-          {purpose !== null && <ChatHeaderDescription>{purpose}</ChatHeaderDescription>}
+          {purpose !== null && (
+            <ChatHeaderDescription className="min-w-0 shrink-[9999] max-md:pointer-coarse:max-w-full pointer-fine:@max-[30rem]/channel:hidden">
+              {purpose}
+            </ChatHeaderDescription>
+          )}
         </ChatHeaderContent>
         <ChatHeaderActions className="gap-1.5">
           <MemberPopover

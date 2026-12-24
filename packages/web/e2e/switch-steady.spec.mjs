@@ -46,6 +46,7 @@
 import { test, expect } from "@playwright/test";
 import { watchSocket } from "./api-socket.mjs";
 import { provisionAndLogin } from "./auth.mjs";
+import { moveDock } from "./move-dock.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
@@ -350,7 +351,7 @@ for (const [width, height, panels] of [
       const pane = page.locator("[data-pane]");
       await pane.getByTestId("dock-toggle-bottom").click();
       await pane.getByTestId("dock-pick-workspace").click();
-      await pane.getByTestId("dock-move").click();
+      await moveDock(pane);
       await expect(pane.locator('[data-dock-panel="workspace"]')).toBeVisible();
       await page.goto(`${BASE}/chat/${sessions.long}`);
       await pane.getByTestId("dock-toggle-right").click();
@@ -804,7 +805,8 @@ for (const width of [1080, 480]) {
       const tick = () => {
         const at = {};
         let said = "";
-        for (const el of document.querySelectorAll("[data-pane] [data-session-toolbar] button")) {
+        const buttons = "[data-pane] :is([data-session-toolbar], [data-panel-switches]) button";
+        for (const el of document.querySelectorAll(buttons)) {
           const { left, right } = el.getBoundingClientRect();
           if (left === right) continue;
           const name = el.getAttribute("aria-label");
