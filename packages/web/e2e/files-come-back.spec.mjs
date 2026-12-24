@@ -4,7 +4,8 @@
  * The panel beside a conversation, left for a conversation of its own panel and come back to while
  * the server takes its time to answer:
  * - The folders are unfolded, the list stands at its place, the chosen file is open with its text,
- *   and the search has its words and its hits. Nothing is grey, turning or half clear on the way.
+ *   and the search has its words and its hits. Nothing is grey, turning or half clear on the way;
+ *   "Loading…" stands under the list once the answer takes its time, and moves nothing.
  * - Text typed into a file and not saved is in the editor from the first frame, and nothing is said.
  * - The other conversation's panel never shows a file of the one left, nor the other way round.
  * - What changed on the disk meanwhile follows without a word: a new file is there, a deleted one is
@@ -12,8 +13,8 @@
  * The same when one was at the App Center in between, where the conversation is kept.
  *
  * The page of a tool (/session-tools/workspace), which lists the conversations it opens beside:
- * - It comes back with its search, its rows and its place, and says no "Loading…". A conversation
- *   deleted meanwhile leaves the list once the server has answered.
+ * - It comes back with its search, its rows and its place, and says "Loading…" only below them, once
+ *   the answer takes its time. A conversation deleted meanwhile leaves the list with the answer.
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
@@ -97,6 +98,7 @@ const watchPanels = (page) =>
           editing: panel.querySelector("textarea")?.value ?? null,
           busy: panel.querySelectorAll('[data-slot="skeleton"], [data-slot="spinner"], [aria-busy]')
             .length,
+          said: list.nextElementSibling?.textContent ?? null,
           clear: Math.round(clear * 100) / 100,
         };
       }
@@ -112,6 +114,17 @@ async function statesOf(page, id) {
   const frames = await page.evaluate(() => window.__frames());
   const states = frames.flatMap((frame) => (frame[id] ? [JSON.stringify(frame[id])] : []));
   return states.filter((state, i) => state !== states[i - 1]).map((state) => JSON.parse(state));
+}
+
+/** Whole from the first frame; under the list, once the answer takes its time, "Loading…". */
+async function expectBack(page, id, left, how) {
+  const states = await statesOf(page, id);
+  expect(states[0], how).toEqual(left);
+  expect(states.at(-1).said, how).toMatch(/^Loading/);
+  expect(
+    states.map((state) => ({ ...state, said: null })),
+    how,
+  ).toEqual(states.map(() => left));
 }
 
 /** Both conversations with files of their own, the panel of the first arranged. */
@@ -176,7 +189,7 @@ test("the Files panel is as it was left when one comes back to its conversation"
     await expect(row(page, other, "elsewhere.txt")).toBeVisible();
   };
   await backFrom(page, toOther, slow);
-  expect(await statesOf(page, files), "from another conversation").toEqual([left]);
+  await expectBack(page, files, left, "from another conversation");
   slow(false);
   await page.waitForTimeout(LATE + 500);
   expect(await state(), "and it stays so").toEqual(left);
@@ -186,7 +199,7 @@ test("the Files panel is as it was left when one comes back to its conversation"
     await expect(page).toHaveURL(/\/apps$/);
   };
   await backFrom(page, toApps, slow);
-  expect(await statesOf(page, files), "from the App Center").toEqual([left]);
+  await expectBack(page, files, left, "from the App Center");
   slow(false);
   await page.waitForTimeout(LATE + 500);
 
@@ -198,7 +211,7 @@ test("the Files panel is as it was left when one comes back to its conversation"
   const searched = await state();
   expect(searched.search).toBe("part-3");
   await backFrom(page, toOther, slow);
-  expect(await statesOf(page, files), "with a search").toEqual([searched]);
+  await expectBack(page, files, searched, "with a search");
 });
 
 test("text that is not saved is still in the editor", async ({ page }) => {
@@ -212,7 +225,7 @@ test("text that is not saved is still in the editor", async ({ page }) => {
   await expect(editor).toHaveValue("my own words\n");
   await expect(page.locator("[data-slot=toast]")).toHaveCount(0);
   // Nothing of the way back stood without it.
-  expect((await statesOf(page, files)).map(({ editing }) => editing)).toEqual(["my own words\n"]);
+  for (const { editing } of await statesOf(page, files)) expect(editing).toBe("my own words\n");
 });
 
 test("what happened to the files meanwhile follows without a word", async ({ page }) => {
@@ -312,7 +325,11 @@ test("the page that lists the conversations for Files is as it was left", async 
   await watch();
   await page.goBack();
   await page.waitForTimeout(LATE - 400);
-  expect(await page.evaluate(() => window.__states())).toEqual([left]);
+  // Under it, once the answer takes its time, "Loading…"; what stood there stays where it is.
+  const back = await page.evaluate(() => window.__states());
+  expect(back[0]).toEqual(left);
+  expect(back.at(-1).loading).toBeGreaterThan(0);
+  expect(back.map((state) => ({ ...state, loading: 0 }))).toEqual(back.map(() => left));
   await expect(title("boat 20")).toHaveCount(0);
   await expect(title("boat 21")).toBeAttached();
 });

@@ -127,3 +127,4 @@ export {
   writeLauncherHidden,
 } from "./dock";
 export type { DockPanelBodyProps, PanelId } from "./dock";
+export { QUIET_MS } from "./quiet-time";

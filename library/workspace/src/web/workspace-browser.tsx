@@ -187,6 +187,7 @@ import {
   startDownload,
 } from "@prismshadow/penguin-web/internal";
 import {
+  QUIET_MS,
   MachineCover,
   currentDockScope,
   tabKey,
@@ -986,13 +987,25 @@ export function WorkspaceBrowser({
     [scopeKey, files, waitForMountPaint],
   );
 
-  useEffect(() => {
-    const token = openRequestRef.current;
-    void loadDir("", { dedupe: true, prefetchToken: token, quiet: true });
-    for (const dir of expandedRef.current) {
-      if (dir !== "") void loadDir(dir, { dedupe: true, prefetchToken: token, quiet: true });
-    }
-  }, [loadDir]);
+  /** The list on screen is being read again, and the answer takes its time. */
+  const [rereading, setRereading] = useState(false);
+  /** Reads the root and the open folders though nobody asked: what stands there stays meanwhile. */
+  const reread = useCallback(
+    (opts?: { dedupe: boolean; prefetchToken: object | null }) => {
+      const slow = listingsRef.current.has("")
+        ? setTimeout(() => setRereading(true), QUIET_MS)
+        : undefined;
+      const over = () => {
+        clearTimeout(slow);
+        setRereading(false);
+      };
+      const dirs = new Set(["", ...expandedRef.current]);
+      void Promise.all([...dirs].map((dir) => loadDir(dir, { ...opts, quiet: true }))).then(over);
+      return over;
+    },
+    [loadDir],
+  );
+  useEffect(() => reread({ dedupe: true, prefetchToken: openRequestRef.current }), [reread]);
 
   /** Re-reads everything on screen: the root and every open directory that has a listing. */
   const refreshAll = useCallback(() => {
@@ -1573,11 +1586,11 @@ export function WorkspaceBrowser({
   const prevActive = useRef(active);
   useEffect(() => {
     if (active && !prevActive.current) {
-      refreshAll();
+      reread();
       void followDisk();
     }
     prevActive.current = active;
-  }, [active, refreshAll, followDisk]);
+  }, [active, reread, followDisk]);
 
   const lastReloadSignal = useRef(reloadSignal);
   useEffect(() => {
@@ -2507,7 +2520,9 @@ export function WorkspaceBrowser({
         note={
           searchResult?.truncated === true
             ? S.files.searchTruncated(searchResult.hits.length)
-            : null
+            : rereading
+              ? S.common.loading
+              : null
         }
         empty={rows.length === 0}
         wrapBody={(body) => (
