@@ -3,6 +3,7 @@
 - **Date:** 2026-12-25
 - **Type:** fix
 - **Scope:** `web`
+- **PR:** [#2489](https://github.com/Prism-Shadow/penguin-harness/pull/2489)
 
 [中文版](2026-12-25-mcp-server-kept.zh.md)
 
