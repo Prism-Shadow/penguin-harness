@@ -20,7 +20,9 @@ function when(created: string): string {
   const today = at.toDateString() === new Date().toDateString();
   return new Intl.DateTimeFormat(
     lang === "zh" ? "zh-CN" : "en",
-    today ? { hour: "2-digit", minute: "2-digit" } : { month: "short", day: "numeric" },
+    today
+      ? { hour: lang === "zh" ? "2-digit" : "numeric", minute: "2-digit" }
+      : { month: "short", day: "numeric" },
   ).format(at);
 }
 

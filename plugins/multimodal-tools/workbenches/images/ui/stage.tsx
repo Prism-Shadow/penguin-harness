@@ -105,12 +105,14 @@ function Actions({
   onGoOn: ((picture: Picture) => void) | null;
   variant: "secondary" | "ghost";
 }) {
+  // Over a small picture on a phone the words would hide it: there the icons stand alone.
+  const word = variant === "secondary" ? "max-md:sr-only" : undefined;
   return (
     <>
       {onGoOn && (
         <Button variant={variant} size="sm" onClick={() => onGoOn(picture)}>
           <ImagePlusIcon />
-          {S.goOn}
+          <span className={word}>{S.goOn}</span>
         </Button>
       )}
       <Button
@@ -121,7 +123,7 @@ function Actions({
         render={<a href={picture.url} download={picture.name} />}
       >
         <DownloadIcon />
-        {S.download}
+        <span className={word}>{S.download}</span>
       </Button>
     </>
   );
