@@ -10,6 +10,7 @@ export {
   ifaceQuestions,
   packageOf,
   renderDts,
+  sameDeclarations,
   IfaceRenderError,
 } from "@prismshadow/penguin-library-http/iface-check";
 export type {

@@ -14,7 +14,6 @@
  * The session lands in `<root>/cli-session.json` (0600) rather than a shell's history.
  * Docs: /docs/cli § "penguin auth".
  */
-import { mintApiTokenOnceSeeded } from "@prismshadow/penguin-server/auth-token";
 import { liveServerLock } from "@prismshadow/penguin-server/lock";
 import type { Command } from "commander";
 import type { Messages } from "@prismshadow/penguin-server/cli";
@@ -30,7 +29,7 @@ import {
   writeSession,
   resolveRootOption,
 } from "@prismshadow/penguin-server/cli";
-import { Bind, Component } from "@prismshadow/penguin-core/kernel";
+import { Bind, Component } from "@prismshadow/penguin-core/plugin";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 
 /**
@@ -245,6 +244,7 @@ export function registerAuthCommand(auth: Command, t: Messages): void {
       // its accounts: a controller sends this the moment that machine's port answers, which
       // is before the admin exists. PENGUIN_WEB_DB honored as everywhere else, or the token
       // would be minted into a file the live server never reads.
+      const { mintApiTokenOnceSeeded } = await import("@prismshadow/penguin-server/auth-token");
       const result = await mintApiTokenOnceSeeded(root, {
         userId: opts.userId,
         ...(process.env.PENGUIN_WEB_DB ? { dbPath: process.env.PENGUIN_WEB_DB } : {}),

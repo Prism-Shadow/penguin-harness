@@ -5,19 +5,12 @@
  * `CompanyCommandsModule` owns the slot and collects them — other packages can contribute
  * their own commands to the same slot the same way.
  *
- * The host boots this module once per invocation with its generated interface table, turns
- * each key into its command node, writes the summary as the node's description, then calls
- * the bound register with that node. A register never names its own path.
+ * The host takes the commands from {@link companyCommands}, turns each key into its command node,
+ * writes the summary as the node's description, then calls the bound register with that node. A
+ * register never names its own path. {@link bootCompanyCommands} collects the same commands in a
+ * module tree, which checks the classes against the host's generated table.
  */
-import {
-  Bind,
-  Component,
-  Interface,
-  Module,
-  Provide,
-  bootModules,
-  moduleDefOf,
-} from "@prismshadow/penguin-core/kernel";
+import { Bind, Component, Interface, Module, Provide } from "@prismshadow/penguin-core/plugin";
 import type {
   ClassCtx,
   IfaceTable,
@@ -25,6 +18,7 @@ import type {
   Resources,
   Slot,
 } from "@prismshadow/penguin-core/kernel";
+import { contributedCommands } from "@prismshadow/penguin-core/cli";
 import type {
   CliCommandCode,
   CliCommandData,
@@ -102,6 +96,11 @@ export class CompanyCommandsModule {
   }
 }
 
+/** The package's commands, read off their classes in the order help lists them in. */
+export function companyCommands(): Promise<readonly CompanyCommand[]> {
+  return contributedCommands<OrgMessages>([OrgCommand], "CompanyCommandsModule.commands");
+}
+
 /** The commands hold no live resources, so the registry holds nothing. */
 const noResources: Resources = {
   register: () => () => {},
@@ -109,14 +108,15 @@ const noResources: Resources = {
 };
 
 /**
- * Boots `CompanyCommandsModule` against the host's generated interface table and returns what
- * it collected. `table` is the host's `gen:ifaces` JSON (the manifest table it was generated
- * with carries this module's children); the kernel checks the entries against the slot's data
- * type at boot.
+ * Boots `CompanyCommandsModule` against the host's generated interface table and returns what it
+ * collected. `table` is the host's `gen:ifaces` JSON (the manifest table it was generated with
+ * carries this module's children); the kernel, loaded for this alone, checks the entries against
+ * the slot's data type at boot.
  */
 export async function bootCompanyCommands(
   ifaces: IfaceTable & { modules: ManifestTable },
 ): Promise<readonly CompanyCommand[]> {
+  const { bootModules, moduleDefOf } = await import("@prismshadow/penguin-core/kernel");
   const root = moduleDefOf(CompanyCommandsModule, { manifests: ifaces.modules });
   const tree = await bootModules(root, { ifaces, resources: noResources });
   try {

@@ -15,8 +15,6 @@
  * asked for.
  */
 import fs from "node:fs";
-import http from "node:http";
-import https from "node:https";
 import path from "node:path";
 import { sessionFile, type StoredSession } from "@prismshadow/penguin-library-cli/stored-sign-in";
 import { writeSecretFile } from "./secret-file.js";
@@ -55,26 +53,27 @@ export interface HttpAnswer {
  * One request with the Host header set to the target's canonical app host (see module doc).
  * Both schemes: a login target may be a TLS deployment as easily as a loopback port. Loopback
  * connects by address (`localhost` may resolve to ::1 where the server bound 127.0.0.1 only)
- * while the header keeps the name — the spelling the API accepts.
+ * while the header keeps the name — the spelling the API accepts. The HTTP module is loaded for
+ * the request: every `penguin` command reaches this file, and only a sign-in talks this way.
  */
-export function call(
+export async function call(
   url: string,
   options: { method: string; path: string; cookie?: string },
   body?: unknown,
 ): Promise<HttpAnswer> {
-  return new Promise((resolve, reject) => {
-    let target: URL;
-    try {
-      target = new URL(url);
-    } catch {
-      reject(new Error(`not a URL: ${url}`));
-      return;
-    }
-    const secure = target.protocol === "https:";
+  let target: URL;
+  try {
+    target = new URL(url);
+  } catch {
+    throw new Error(`not a URL: ${url}`);
+  }
+  const secure = target.protocol === "https:";
+  const { request } = secure ? await import("node:https") : await import("node:http");
+  return await new Promise((resolve, reject) => {
     const payload = body === undefined ? null : Buffer.from(JSON.stringify(body));
     const port = target.port !== "" ? Number(target.port) : secure ? 443 : 80;
     const host = target.hostname === "localhost" ? "127.0.0.1" : target.hostname;
-    const req = (secure ? https : http).request(
+    const req = request(
       {
         host,
         port,

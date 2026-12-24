@@ -24,7 +24,7 @@ import type { PluginCliCommandInfo } from "@prismshadow/penguin-library-plugin/t
 import type { Language, Messages } from "@prismshadow/penguin-server/cli";
 import { renderTable } from "@prismshadow/penguin-server/cli";
 import { runPluginCommand, serverPluginCommands } from "../plugin-cli-commands.js";
-import { Bind, Component } from "@prismshadow/penguin-core/kernel";
+import { Bind, Component } from "@prismshadow/penguin-core/plugin";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 
 /**

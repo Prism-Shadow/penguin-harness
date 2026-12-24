@@ -36,7 +36,7 @@ import {
 import { liveServerLock } from "@prismshadow/penguin-server/lock";
 import type { Command } from "commander";
 import type { CliMessages, WebProbeFailureKind } from "../messages/index.js";
-import { Bind, Component } from "@prismshadow/penguin-core/kernel";
+import { Bind, Component } from "@prismshadow/penguin-core/plugin";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 import { registerResetPasswordCommand } from "./reset-password.js";
 
@@ -153,6 +153,18 @@ export function supervisorDecision(
 }
 
 /**
+ * Node's own arguments for the service child: a young generation of at most 2 x 16 MB. Left to
+ * itself V8 grows it to 2 x 64 MB while the server starts and keeps it for as long as the server
+ * lives; the smaller one costs a streamed delta no more CPU. A size the user gave in NODE_OPTIONS
+ * stands (an argument would win over it). Exported for unit tests.
+ */
+export function serviceNodeArgs(nodeOptions: string | undefined): string[] {
+  return /--max[-_]semi[-_]space[-_]size/.test(nodeOptions ?? "")
+    ? []
+    : ["--max-semi-space-size=16"];
+}
+
+/**
  * Runs the service as a child of this process and keeps it running across restart
  * requests. Returns once the first child is spawned; the process then lives as long as
  * the child does (the handle keeps the event loop alive) and takes its exit code.
@@ -161,10 +173,22 @@ function supervise(cliEntry: string, host: string, port: number, t: CliMessages)
   let stopping = false;
   let child: ChildProcess | null = null;
   const spawnChild = (): void => {
-    child = spawn(process.execPath, [cliEntry, "server", "--port", String(port), "--host", host], {
-      stdio: "inherit",
-      env: { ...process.env, [SERVE_CHILD_ENV]: "1", PENGUIN_SUPERVISED: "1" },
-    });
+    child = spawn(
+      process.execPath,
+      [
+        ...serviceNodeArgs(process.env.NODE_OPTIONS),
+        cliEntry,
+        "server",
+        "--port",
+        String(port),
+        "--host",
+        host,
+      ],
+      {
+        stdio: "inherit",
+        env: { ...process.env, [SERVE_CHILD_ENV]: "1", PENGUIN_SUPERVISED: "1" },
+      },
+    );
     child.on("exit", (code, signal) => {
       const decision = supervisorDecision({ code, signal }, stopping);
       if (decision.action === "respawn") {

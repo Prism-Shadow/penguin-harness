@@ -1,15 +1,16 @@
 /**
  * A shipped plugin's CLI module: what a plugin package's `./cli` subpath default-exports when
  * its commands run in the CLI's own process. The CLI's build lists every plugin dependency of
- * the CLI package (`@penguinharness/*`) that exports `./cli`; at startup the CLI boots each
- * listed module in a tree of its own and adds its commands after the CLI's own.
+ * the CLI package (`@penguinharness/*`) that exports `./cli`. For an invocation that names none
+ * of its own commands, the CLI reads each listed module's commands off its classes and adds them
+ * after its own.
  *
  * The command classes are written like any other command: a `@Component` whose `contributes`
  * entry under `ShippedCommandsModule.commands` (the CLI's slot for these) is the data half — a
- * `CliCommandData` — and whose `@Bind(entry.id)` field is the `CliCommandCode`. The host pairs
- * each class with its manifest from the module's own table, so a module carries the table its
- * build generated over its CLI sources; and the register receives the host's bundle with the
- * module's own message groups added, in the locale the host resolved.
+ * `CliCommandData` — and whose `@Bind(entry.id)` field is the `CliCommandCode`. A module carries
+ * the table its build generated over its CLI sources, and the CLI's tests check the classes
+ * against it. The register receives the host's bundle with the module's own message groups added,
+ * in the locale the host resolved.
  *
  * This is the build-time path, fixed by the CLI's build. A plugin installed on a server later
  * contributes commands to the server instead (`PluginCliCommandsProvider.commands`), which the
@@ -17,7 +18,7 @@
  */
 import type { ModuleClass } from "../kernel/decorators.js";
 
-/** The generated table a module's classes are booted against: its interfaces, types and manifests. */
+/** The generated table a module's classes are checked against: its interfaces, types and manifests. */
 export interface CliModuleTable {
   readonly ifaces: object;
   readonly types: object;

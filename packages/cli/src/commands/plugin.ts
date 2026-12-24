@@ -58,15 +58,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Command } from "commander";
 import type { PluginMcpServer } from "@prismshadow/penguin-core";
-import {
-  IFACES_FILE,
-  libraryParts,
-  readLibraryPackage,
-  readPackageJson,
-  readPluginTable,
-  resolveMCPServer,
-} from "@prismshadow/penguin-core";
-
 import type {
   InstalledPlugin,
   InstalledPluginsResponse,
@@ -83,9 +74,15 @@ import {
   TarballError,
   zipFolder,
 } from "@prismshadow/penguin-server/cli";
-import { Bind, Component } from "@prismshadow/penguin-core/kernel";
+import { Bind, Component } from "@prismshadow/penguin-core/plugin";
 import { cancellableInstall, newRunId } from "./plugin-install-cancel.js";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
+
+/**
+ * Core's plugin library readers, loaded by the actions that read a package here: registering this
+ * command, which every help page does, loads none of the SDK.
+ */
+const pluginLibrary = () => import("@prismshadow/penguin-core");
 
 const installedPath = (projectId: string) =>
   `/api/projects/${encodeURIComponent(projectId)}/plugins/installed`;
@@ -141,20 +138,14 @@ export function penguinKitScript(from: string = fileURLToPath(import.meta.url)):
 }
 
 /**
- * Runs `penguin-kit build` over the package at `dir`, its stdout and stderr on this process's
- * stderr. Under the desktop app this process is Electron's, which runs a script only as Node.
+ * Runs `penguin-kit build` over the package at `dir` into `out`, its stdout and stderr on this
+ * process's stderr. Under the desktop app this process is Electron's, which runs a script only as
+ * Node.
  */
-function runPenguinKitBuild(script: string, dir: string): boolean {
+function runPenguinKitBuild(script: string, dir: string, out: string): boolean {
   const result = spawnSync(
     process.execPath,
-    [
-      script,
-      "build",
-      "--project",
-      path.join(dir, "tsconfig.json"),
-      "--out",
-      path.join(dir, IFACES_FILE),
-    ],
+    [script, "build", "--project", path.join(dir, "tsconfig.json"), "--out", out],
     {
       cwd: dir,
       stdio: ["ignore", 2, 2],
@@ -165,7 +156,8 @@ function runPenguinKitBuild(script: string, dir: string): boolean {
 }
 
 /** What a built package carries, one item per part, in the CLI's words. */
-function carriedItems(t: Messages, dir: string): string[] {
+async function carriedItems(t: Messages, dir: string): Promise<string[]> {
+  const { libraryParts, readLibraryPackage } = await pluginLibrary();
   const parts = libraryParts(dir);
   const items: string[] = [];
   if (parts.skills || parts.hooks || parts.mcp || parts.workbenches) {
@@ -249,7 +241,8 @@ async function withUnpackedTarball<T>(
 }
 
 /** An MCP server's line after an install: its name, its transport and what it reaches — a URL, or the command it runs. */
-function mcpServerLine(t: Messages, server: PluginMcpServer): string {
+async function mcpServerLine(t: Messages, server: PluginMcpServer): Promise<string> {
+  const { resolveMCPServer } = await pluginLibrary();
   // The library's reader resolved every server it lists, so this does not throw.
   const transport = resolveMCPServer({ name: server.name, config: server.config }).transport;
   const target =
@@ -274,6 +267,8 @@ async function uploadDirectory(
   /** What a refusal names: the directory, or the tarball it was unpacked from. */
   shown: string = dir,
 ): Promise<{ res: InstalledPluginsResponse; mcpServers: PluginMcpServer[] }> {
+  const { libraryParts, readLibraryPackage, readPackageJson, readPluginTable } =
+    await pluginLibrary();
   let name: string;
   let pluginName: string;
   let version: string;
@@ -320,30 +315,30 @@ export function registerPluginCommand(plugin: Command, t: Messages): void {
   plugin
     .command("build [directory]")
     .description(t.plugin.buildDesc)
-    .action((directory: string | undefined) => {
+    .action(async (directory: string | undefined) => {
+      const { IFACES_FILE, readPackageJson, readPluginTable } = await pluginLibrary();
       const dir = path.resolve(directory ?? ".");
       if (!fs.existsSync(path.join(dir, "tsconfig.json"))) {
         throw new Error(t.plugin.buildNoTsconfig(dir));
       }
       const script = penguinKitScript();
       if (script === null) throw new Error(t.plugin.buildNoGenerator());
-      if (!runPenguinKitBuild(script, dir)) throw new Error(t.plugin.buildFailed(dir));
+      const table = path.join(dir, IFACES_FILE);
+      if (!runPenguinKitBuild(script, dir, table)) throw new Error(t.plugin.buildFailed(dir));
       // Read back as every reader will: a table that will not read, or a library package the
       // library would refuse, fails here rather than at the upload.
       let items: string[];
       try {
         readPackageJson(dir);
         readPluginTable(dir);
-        items = carriedItems(t, dir);
+        items = await carriedItems(t, dir);
       } catch (err) {
         throw new Error(
           t.plugin.buildRefused(dir, err instanceof Error ? err.message : String(err)),
         );
       }
       if (items.length === 0) throw new Error(t.plugin.buildCarriesNothing(dir));
-      process.stdout.write(
-        `${t.plugin.built(path.join(dir, IFACES_FILE))}\n${t.plugin.builtCarries(items)}\n`,
-      );
+      process.stdout.write(`${t.plugin.built(table)}\n${t.plugin.builtCarries(items)}\n`);
     });
 
   plugin
@@ -437,7 +432,7 @@ export function registerPluginCommand(plugin: Command, t: Messages): void {
           : t.plugin.installed(done.name, done.version),
       ];
       if (done.library) lines.push(t.plugin.libraryNext(done.name));
-      for (const server of mcpServers) lines.push(mcpServerLine(t, server));
+      for (const server of mcpServers) lines.push(await mcpServerLine(t, server));
       if (done.modules && done.unchanged !== true) {
         lines.push(res.restartPending ? t.plugin.restartNext() : t.plugin.modulesLoaded(projectId));
       }
@@ -453,6 +448,8 @@ export function registerPluginCommand(plugin: Command, t: Messages): void {
     .option("--json", t.common.json)
     .option("--server <url>", t.common.server)
     .action(async (directory: string, opts) => {
+      const { libraryParts, readLibraryPackage, readPackageJson, readPluginTable } =
+        await pluginLibrary();
       const client = new ServerClient(await resolveConnection({ server: opts.server }, t), t);
       const projectId = resolveProjectId(opts.projectId);
       // The directory is read here first, with the plugin library's own reader — the same

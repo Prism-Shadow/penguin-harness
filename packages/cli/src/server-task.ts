@@ -15,7 +15,8 @@
  * notice — the messages endpoint still holds the full history for `penguin session log`.
  */
 import type { ApprovalDecision, AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
-import { isHookContinue, isHookInput, isModelMessage } from "@prismshadow/penguin-core";
+import { isHookContinue, isHookInput } from "@prismshadow/amsp/markers";
+import { isModelMessage } from "@prismshadow/amsp/records";
 
 import type { GoalServerEvent, SseFrame, Messages } from "@prismshadow/penguin-server/cli";
 import { ServerClient, humanizeTokens } from "@prismshadow/penguin-server/cli";

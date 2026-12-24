@@ -29,10 +29,10 @@
  * the replaced tree: every module it needs is statically imported at the top of the bundle and
  * therefore fully loaded before any action runs, every message it will print is resolved up front,
  * and after the child exits it only removes its own temp directory, writes already-computed
- * strings and sets an exit code. It never `import()`s anything (the CLI's only dynamic import is
- * `@prismshadow/penguin-server`, reachable solely from the serve commands), and never re-reads a
- * file. On POSIX an unlinked file stays valid for whoever has it open, so the running process is
- * unaffected.
+ * strings and sets an exit code. It never `import()`s anything — the commands that load code when
+ * they run (`config`, `plugin`, the serve commands) do it for themselves, and nothing this file
+ * reaches does — and never re-reads a file. On POSIX an unlinked file stays valid for whoever has
+ * it open, so the running process is unaffected.
  *
  * Where the installer script is written, and why it matters: `tmpdir()` is world-writable and
  * shared, so a fixed or guessable name there is a local privilege-escalation primitive — another
@@ -60,11 +60,16 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync, realpathSync } from "no
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { VERSION, compareVersions, normalizeVersion, userAgent } from "@prismshadow/penguin-core";
+import {
+  VERSION,
+  compareVersions,
+  normalizeVersion,
+  userAgent,
+} from "@prismshadow/penguin-core/version";
 import type { Command } from "commander";
 import type { CliMessages, InstallerSource } from "../messages/index.js";
 import { terminalInput } from "@prismshadow/penguin-server/cli";
-import { Bind, Component } from "@prismshadow/penguin-core/kernel";
+import { Bind, Component } from "@prismshadow/penguin-core/plugin";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 
 // The version helpers live in core (internal/version.ts) so the server's update-check

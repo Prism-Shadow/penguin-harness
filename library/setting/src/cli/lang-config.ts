@@ -11,7 +11,7 @@
 import { spawn } from "node:child_process";
 import { mkdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { atomicWriteFile } from "@prismshadow/penguin-core";
+import { atomicWriteFile } from "@prismshadow/penguin-core/atomic-write";
 
 /** The UI language the CLI persists into the shell (`PENGUIN_LANG`; the CLI i18n's vocabulary). */
 export type Language = "en" | "zh";

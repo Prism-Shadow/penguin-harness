@@ -16,7 +16,7 @@ import { liveServerLock, readServerLock } from "@prismshadow/penguin-server/lock
 import type { Command } from "commander";
 import type { Messages } from "@prismshadow/penguin-server/cli";
 import { resolveRootOption } from "@prismshadow/penguin-server/cli";
-import { Bind, Component } from "@prismshadow/penguin-core/kernel";
+import { Bind, Component } from "@prismshadow/penguin-core/plugin";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 
 /** How long a server that was signalled gets to let go of its lock. */

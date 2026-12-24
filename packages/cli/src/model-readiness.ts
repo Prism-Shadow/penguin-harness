@@ -10,7 +10,7 @@
  * a row is ready when a key reaches it from the row, its group or the server's environment, or
  * when its client calls its endpoint without one (an open MMSP or vLLM server).
  */
-import { DEFAULT_PROJECT_ID } from "@prismshadow/penguin-core";
+import { DEFAULT_PROJECT_ID } from "@prismshadow/penguin-core/runtime-env";
 import type { Messages, ModelsResponse } from "@prismshadow/penguin-server/cli";
 import { modelCalledKeyless } from "@prismshadow/penguin-server/model-catalog";
 import { formatModelLabel } from "./switch-model-command.js";

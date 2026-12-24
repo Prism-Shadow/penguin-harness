@@ -15,30 +15,21 @@
  * (cli-modules.ts, its own slot and table), and a plugin installed on a server contributes
  * them to the server's tree, which lists and runs them (plugin-cli-commands.ts).
  *
- * The host boots this module once per invocation, turns each key into its command node,
- * writes the summary as the node's description, then calls the bound register with that
- * node. A register never names its own path.
+ * The host reads the commands off the classes (core's `contributedCommands`), turns each key into
+ * its command node, writes the summary as the node's description, then calls the bound register
+ * with that node. A register never names its own path. No module tree boots for it: the CLI starts
+ * once per command, and a tree first loads the schema checker and this package's interface table.
+ * The tree is the build's check: test/command-trees.test.ts boots the same classes under
+ * `CliCommandsModule` against the generated table and expects the same commands.
  */
-import {
-  Bind,
-  bootModules,
-  Component,
-  Interface,
-  moduleDefOf,
-  Module,
-  Provide,
-} from "@prismshadow/penguin-core/kernel";
-import type {
-  ClassCtx,
-  IfaceTable,
-  ManifestTable,
-  Resources,
-  Slot,
-} from "@prismshadow/penguin-core/kernel";
+import { Interface, Module, Provide } from "@prismshadow/penguin-core/plugin";
+import type { ClassCtx, Slot } from "@prismshadow/penguin-core/plugin";
+import { contributedCommands } from "@prismshadow/penguin-core/cli";
 import type {
   CliCommandCode,
   CliCommandData,
   CliCommandSummary,
+  ContributedCommand,
 } from "@prismshadow/penguin-core/cli";
 import type { CliMessages } from "./messages/index.js";
 /**
@@ -46,15 +37,9 @@ import type { CliMessages } from "./messages/index.js";
  * five resource commands contributed by the server package (through its `cli` subpath).
  */
 import { cliCommandComponents } from "./cli-commands.gen.js";
-import table from "./ifaces.json" with { type: "json" };
 
 /** One collected command: its data half and the code half its class bound. */
-export interface BuiltinCommand {
-  readonly id: string;
-  readonly key: string;
-  readonly summary: CliCommandSummary;
-  readonly code: CliCommandCode<CliMessages>;
-}
+export type BuiltinCommand = ContributedCommand<CliMessages>;
 
 /** The collector's face: the CLI's commands, in contribution order (the order help lists them in). */
 @Interface()
@@ -67,7 +52,10 @@ export interface CliCommandsSlots {
   commands: Slot<CliCommandData, CliCommandCode<CliMessages>>;
 }
 
-/** Owns the `commands` slot; its contributors are the command classes of the generated table. */
+/**
+ * Owns the `commands` slot; its contributors are the command classes of the generated table.
+ * For the interface generator and the tests: a start asks {@link builtinCommands}.
+ */
 @Module()
 export class CliCommandsModule {
   @Provide() cliCommands!: CliCommands;
@@ -84,23 +72,7 @@ export class CliCommandsModule {
   }
 }
 
-/** The commands hold no live resources, so the registry holds nothing. */
-const noResources: Resources = {
-  register: () => () => {},
-  claim: () => undefined,
-};
-
-/** Boots `CliCommandsModule` against this package's generated table and returns what it collected. */
-export async function bootBuiltinCommands(): Promise<readonly BuiltinCommand[]> {
-  const ifaces = table as unknown as IfaceTable & { modules: ManifestTable };
-  const root = moduleDefOf(CliCommandsModule, {
-    manifests: ifaces.modules,
-    extra: cliCommandComponents.map((c) => moduleDefOf(c, { manifests: ifaces.modules })),
-  });
-  const tree = await bootModules(root, { ifaces, resources: noResources });
-  try {
-    return tree.api<CliCommands>("CliCommandsModule", "cliCommands").list();
-  } finally {
-    tree.dispose();
-  }
+/** The CLI's own commands, in the order help lists them in. */
+export function builtinCommands(): Promise<readonly BuiltinCommand[]> {
+  return contributedCommands<CliMessages>(cliCommandComponents, "CliCommandsModule.commands");
 }

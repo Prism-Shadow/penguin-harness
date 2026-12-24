@@ -11,9 +11,9 @@
  * does for an editor's projects.
  *
  * A kept tree is handed out only when it is the same file read the same way:
- * - the same path, by the same compiler version, under the same source-affecting compiler
- *   settings (the registry's own key) and the same parse options (target, module format, JSDoc
- *   mode);
+ * - the same path, by the same compiler (a process can hold two of one version, ./typescript.ts),
+ *   under the same source-affecting compiler settings (the registry's own key) and the same parse
+ *   options (target, module format, JSDoc mode);
  * - its size, inode and modification and change times unchanged since it was parsed, so a
  *   declaration rewritten on disk (a workbench's harness types after an update) is parsed anew;
  *   and a file modified in the last two seconds is not kept at all, since a second write in the
@@ -32,6 +32,8 @@ type SourceFile = import("typescript").SourceFile;
 interface Kept {
   stamp: string;
   file: SourceFile;
+  /** The compiler that parsed it: the ids it gave the tree's nodes mean others to another one. */
+  by: TypeScript;
 }
 
 const kept = new Map<string, Kept>();
@@ -90,10 +92,11 @@ export function keepDeclarationFiles(
     const key = `${ts.version}\0${settings}\0${parse}\0${fileName}`;
     const stamp = stampOf(fileName);
     const last = kept.get(key);
-    if (stamp !== null && last !== undefined && last.stamp === stamp.stamp) return last.file;
+    if (stamp !== null && last !== undefined && last.stamp === stamp.stamp && last.by === ts)
+      return last.file;
     const file = fresh();
     if (file !== undefined && stamp !== null && stamp.settled) {
-      kept.set(key, { stamp: stamp.stamp, file });
+      kept.set(key, { stamp: stamp.stamp, file, by: ts });
     } else kept.delete(key);
     return file;
   };
