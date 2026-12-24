@@ -9,7 +9,7 @@ Plugins by category (`PLUGIN_CATEGORIES` in `packages/core/src/plugin/categories
 | Category | Plugins |
 | --- | --- |
 | Agent Self-Evolution | `rsi-workbench`, `default-rsi-toolkit`, `opro-rsi-toolkit`, `ape-rsi-toolkit`, `ace-rsi-toolkit`, `awm-rsi-toolkit`, `skilladam-rsi-toolkit`, `skillopt-rsi-toolkit`, `openskill-rsi-toolkit`, `trace-rsi-toolkit`, `rrsi-rsi-toolkit` |
-| Office Productivity | `a2ui`, `data-analysis`, `use-firecrawl`, `browser-automation`, `storage`, `backup`, `use-bento-slides`, `goal`, `plan`, `trace-lookup`, `agent-company`, `penguin-support`, `multimodal-tools` |
+| Office Productivity | `a2ui`, `data-analysis`, `use-firecrawl`, `browser-automation`, `storage`, `backup`, `use-bento-slides`, `goal`, `plan`, `trace-lookup`, `agent-company`, `penguin-support`, `multimodal-tools`, `computer-use`, `use-dsh-cua` |
 | Software Development | `software-development` |
 | AI App Development | `agent-development`, `model-development`, `skill-porting` |
 
@@ -22,6 +22,8 @@ The host pins the A2UI, External Plugin Porting and Firecrawl packages from [Pen
 The four `sandbox-*` packages are not library content but server modules: Agent Sandbox backends that confine every command an Agent runs (`sandbox-bwrap` on Linux, `sandbox-seatbelt` on macOS, `sandbox-wsl` on Windows, `sandbox-dsh` on all three, file writes only). Each declares a card beside its `SandboxModule.providers` contribution (descriptions and the `sandbox` category; no skills or hooks) and carries an `icon.svg` for its card on the Plugins page, where an admin installs it on the server.
 
 `computer-use` ships both a server module and an Agent Skill. An administrator enables the bundled module for the current Project from the plugin market. It contributes the `penguin computer` command, a settings card on the Plugins page and the `computer-use` Skill, and downloads and verifies its own native program, [agent-desktop](https://github.com/vercel-labs/agent-desktop), on the machine that runs it.
+
+`use-dsh-cua` installs the `dsh-computer-use` Skill and the `dsh_cua` stdio MCP server on a chosen Agent. It uses [DeepSeek Harness](https://deepseek-harness.github.io/deepseek-harness/guide/computer-use-mcp) on macOS and Windows. See [setup and app permissions](use-dsh-cua/README.md).
 
 `agent-state-gix` is a server module too: it contributes an in-process gitoxide engine to `AgentStateHistoryModule.engines`, declaring its per-target native backing packages via PRFC-0027 `PluginLibraryModule.deps` (`byFeature: ["target"]`). `agent-state-gitcl` contributes an optional pure-plumbing host Git CLI engine with byte-identical commits. Their cards have no category (Other).
 

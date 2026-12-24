@@ -1476,6 +1476,9 @@ importers:
       '@penguinharness/use-bento-slides':
         specifier: workspace:*
         version: link:../../plugins/use-bento-slides
+      '@penguinharness/use-dsh-cua':
+        specifier: workspace:*
+        version: link:../../plugins/use-dsh-cua
       '@prismshadow/a2ui':
         specifier: workspace:*
         version: link:../a2ui
@@ -1679,6 +1682,9 @@ importers:
       '@penguinharness/use-bento-slides':
         specifier: workspace:*
         version: link:../../plugins/use-bento-slides
+      '@penguinharness/use-dsh-cua':
+        specifier: workspace:*
+        version: link:../../plugins/use-dsh-cua
       fs-native-extensions:
         specifier: 1.6.0
         version: 1.6.0(bare-url@2.5.8)
@@ -1968,6 +1974,9 @@ importers:
       '@penguinharness/use-bento-slides':
         specifier: workspace:*
         version: link:../../plugins/use-bento-slides
+      '@penguinharness/use-dsh-cua':
+        specifier: workspace:*
+        version: link:../../plugins/use-dsh-cua
       '@penguinharness/use-firecrawl':
         specifier: https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.28/use-firecrawl-0.2.20.tgz
         version: https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.28/use-firecrawl-0.2.20.tgz
@@ -2070,6 +2079,9 @@ importers:
       '@penguinharness/use-bento-slides':
         specifier: workspace:*
         version: link:../../plugins/use-bento-slides
+      '@penguinharness/use-dsh-cua':
+        specifier: workspace:*
+        version: link:../../plugins/use-dsh-cua
       '@prismshadow/a2ui':
         specifier: workspace:*
         version: link:../a2ui
@@ -3248,6 +3260,18 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@types/node@24.13.3)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.2(@noble/hashes@1.8.0))(vite@7.3.7(@types/node@24.13.3)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.4)(yaml@2.9.0))
 
+  plugins/use-dsh-cua:
+    devDependencies:
+      '@prismshadow/penguin-core':
+        specifier: workspace:*
+        version: file:packages/core(ws@8.23.1)
+      '@prismshadow/skills':
+        specifier: workspace:*
+        version: link:../../packages/skills
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@types/node@24.13.3)(@vitest/coverage-v8@4.1.12)(jsdom@30.1.2(@noble/hashes@1.8.0))(vite@7.3.7(@types/node@24.13.3)(jiti@2.7.0)(lightningcss@1.32.0)(tsx@4.22.4)(yaml@2.9.0))
+
 packages:
 
   '@antfu/install-pkg@2.1.0':
@@ -4329,6 +4353,9 @@ packages:
 
   '@penguinharness/use-bento-slides@file:plugins/use-bento-slides':
     resolution: {directory: plugins/use-bento-slides, type: directory}
+
+  '@penguinharness/use-dsh-cua@file:plugins/use-dsh-cua':
+    resolution: {directory: plugins/use-dsh-cua, type: directory}
 
   '@penguinharness/use-claude-code@https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.23-rc.6/use-claude-code-0.2.19-rc.1.tgz':
     resolution: {integrity: sha512-hOiy0gRywIBCZxWXMsh5fHJJYt45ofKJ/F9VsaVdxeFEIN9t22lvNo1bBj8oRVY/bLW3PpnhI/0qX/jmhS0aFg==, tarball: https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.23-rc.6/use-claude-code-0.2.19-rc.1.tgz}
@@ -9320,6 +9347,8 @@ snapshots:
 
   '@penguinharness/use-bento-slides@file:plugins/use-bento-slides': {}
 
+  '@penguinharness/use-dsh-cua@file:plugins/use-dsh-cua': {}
+
   '@penguinharness/use-claude-code@https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.23-rc.6/use-claude-code-0.2.19-rc.1.tgz': {}
 
   '@penguinharness/use-firecrawl@https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.28/use-firecrawl-0.2.20.tgz': {}
@@ -9398,6 +9427,7 @@ snapshots:
       '@penguinharness/task-manager': file:plugins/task-manager
       '@penguinharness/trace-lookup': file:plugins/trace-lookup
       '@penguinharness/use-bento-slides': file:plugins/use-bento-slides
+      '@penguinharness/use-dsh-cua': file:plugins/use-dsh-cua
       '@prismshadow/a2ui': file:packages/a2ui
       '@prismshadow/mmsp': 0.6.1(ws@8.23.1)
       '@prismshadow/penguin-core': file:packages/core(ws@8.23.1)
@@ -9443,6 +9473,7 @@ snapshots:
       '@penguinharness/task-manager': file:plugins/task-manager
       '@penguinharness/trace-lookup': file:plugins/trace-lookup
       '@penguinharness/use-bento-slides': file:plugins/use-bento-slides
+      '@penguinharness/use-dsh-cua': file:plugins/use-dsh-cua
       '@prismshadow/a2ui': file:packages/a2ui
       '@prismshadow/mmsp': 0.6.1(supports-color@10.2.2)(ws@8.23.1)
       '@prismshadow/penguin-core': file:packages/core(supports-color@10.2.2)(ws@8.23.1)
@@ -12706,6 +12737,7 @@ snapshots:
       '@penguinharness/task-manager': file:plugins/task-manager
       '@penguinharness/trace-lookup': file:plugins/trace-lookup
       '@penguinharness/use-bento-slides': file:plugins/use-bento-slides
+      '@penguinharness/use-dsh-cua': file:plugins/use-dsh-cua
       '@prismshadow/a2ui': file:packages/a2ui
       '@prismshadow/amsp': file:packages/amsp
       '@prismshadow/mmsp': 0.6.1(ws@8.23.1)
@@ -12772,6 +12804,7 @@ snapshots:
       '@penguinharness/task-manager': file:plugins/task-manager
       '@penguinharness/trace-lookup': file:plugins/trace-lookup
       '@penguinharness/use-bento-slides': file:plugins/use-bento-slides
+      '@penguinharness/use-dsh-cua': file:plugins/use-dsh-cua
       '@prismshadow/a2ui': file:packages/a2ui
       '@prismshadow/amsp': file:packages/amsp
       '@prismshadow/mmsp': 0.6.1(supports-color@10.2.2)(ws@8.23.1)
@@ -12838,6 +12871,7 @@ snapshots:
       '@penguinharness/task-manager': file:plugins/task-manager
       '@penguinharness/trace-lookup': file:plugins/trace-lookup
       '@penguinharness/use-bento-slides': file:plugins/use-bento-slides
+      '@penguinharness/use-dsh-cua': file:plugins/use-dsh-cua
       '@prismshadow/a2ui': file:packages/a2ui
       '@prismshadow/amsp': file:packages/amsp
       '@prismshadow/mmsp': 0.6.1(supports-color@10.2.2)(ws@8.23.1)(zod@4.6.7)

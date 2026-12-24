@@ -97,6 +97,7 @@ Agent 工作台的页面沿用同样的地址、消息与上下文，在它的�
 | Bento 幻灯片 | `@penguinharness/use-bento-slides` | 是 |
 | 持续学习 | `@penguinharness/continual-learning` | 否 |
 | PenguinHarness 问答助手 | `@penguinharness/penguin-support` | 否 |
+| DSH 电脑操作 | `@penguinharness/use-dsh-cua` | 否 |
 | Firecrawl 搜索 | `@penguinharness/use-firecrawl` | 否 |
 
 - `default_agent` 只在创建时装一次插件，之后升级 PenguinHarness 不会给它增删插件。多模态工具从 0.2.19 起才有，在那之前创建的 `default_agent` 没有它，请在**插件**页安装。不再预装的插件（例如 Firecrawl 搜索）会一直留在已有的 `default_agent` 上，直到你卸载它。

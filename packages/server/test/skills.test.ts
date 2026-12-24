@@ -4,6 +4,7 @@
  *
  * - Any signed-in user reads the catalogue (categories with plugin metadata, skills and hook
  *   points, no bodies) and what a plugin ships, keyed by path.
+ * - Installing DSH twice still gives one MCP entry. Removing it keeps the original Computer Use.
  * - Members install and uninstall; installs land verbatim, the directory goes on uninstall, and
  *   a reinstall restores hand-edited content. An unknown skill is a 404 with nothing half
  *   installed, a malformed body a 400; outsiders and a missing Agent get 404.
@@ -290,6 +291,44 @@ describe("skills api", () => {
     }
 
     expect((await member.get("/api/plugins/no-such-plugin/files")).status).toBe(404);
+  });
+
+  it("installs the DSH bridge and Skill together and leaves Computer Use intact on removal", async () => {
+    projectId = await newProject();
+    const agent = "default_agent";
+    const list = async () => {
+      const config = parseDocument(
+        await fs.readFile(systemConfigPath(t.root, projectId, agent), "utf8"),
+      );
+      const servers = config.toJS().tools.mcpServers as {
+        name: string;
+        plugin?: string;
+        config: { command: string; args: string[]; cwd: string };
+      }[];
+      const skills = await fs.readdir(skillsDir(t.root, projectId, agent));
+      return {
+        original: skills.includes("computer-use"),
+        dsh: skills.includes("dsh-computer-use"),
+        servers: servers.filter((server) => server.name === "dsh_cua"),
+      };
+    };
+    const before = await list();
+    expect(before).toEqual({ original: true, dsh: false, servers: [] });
+    for (let i = 0; i < 2; i++) {
+      expect((await owner.post(plugins(agent), { names: ["use-dsh-cua"] })).status).toBe(201);
+    }
+    const installed = await list();
+    expect(installed).toMatchObject({
+      original: true,
+      dsh: true,
+      servers: [{ plugin: "use-dsh-cua", config: { command: "node", permission: "rw" } }],
+    });
+    const { cwd, args } = installed.servers[0]!.config;
+    expect(path.isAbsolute(cwd)).toBe(true);
+    expect(args.map((file) => path.normalize(file))).toEqual([path.join(cwd, "mcp", "bridge.mjs")]);
+    await fs.access(args[0]!);
+    expect((await owner.delete(`${plugins(agent)}/use-dsh-cua`)).status).toBe(200);
+    expect(await list()).toEqual(before);
   });
 
   it("members can install and uninstall; installs land verbatim on disk, the directory disappears after uninstall", async () => {
