@@ -1723,6 +1723,29 @@ export function ChatInput({
     goalBudget !== null && goalBudget !== UNLIMITED_BUDGET
       ? S.chat.goalBudgetValue(humanizeTokens(goalBudget))
       : S.chat.goalBudgetUnlimited;
+  /**
+   * What the budget's button reads during a press that began with its field open. The press saves
+   * the field as it goes down: a new text at once would move the x, and the other chips after it,
+   * from under the pointer before the button is up.
+   */
+  const [heldBudgetSummary, setHeldBudgetSummary] = useState<string | null>(null);
+  useEffect(() => {
+    if (!goalBudgetOpen) return undefined;
+    const hold = ({ pointerType }: PointerEvent) => {
+      setHeldBudgetSummary(goalBudgetSummary);
+      const press = new AbortController();
+      const release = () => {
+        press.abort();
+        // The click follows the release at once, and a finger's a moment later.
+        window.setTimeout(() => setHeldBudgetSummary(null), pointerType === "touch" ? 350 : 0);
+      };
+      const once = { capture: true, signal: press.signal };
+      window.addEventListener("pointerup", release, once);
+      window.addEventListener("pointercancel", release, once);
+    };
+    window.addEventListener("pointerdown", hold, true);
+    return () => window.removeEventListener("pointerdown", hold, true);
+  }, [goalBudgetOpen, goalBudgetSummary]);
   const goalGate = useGoalPluginGate(goalPlugin, goalOn);
   /** The switches on, as their chips show them; none while a goal is engaged, which takes none. */
   const switchesOn =
@@ -3443,7 +3466,7 @@ export function ChatInput({
           />
         }
       >
-        <span className="truncate">{goalBudgetSummary}</span>
+        <span className="truncate">{heldBudgetSummary ?? goalBudgetSummary}</span>
         <ChevronDownIcon className="size-3" />
       </PopoverTrigger>
       <PopoverContent side="top" align="start" className="w-64">

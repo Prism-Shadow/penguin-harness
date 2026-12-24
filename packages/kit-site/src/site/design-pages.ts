@@ -43,7 +43,7 @@ export const designPages: DesignPage[] = [
   page("menus", "Menus", "菜单", "One menu per thing: words, groups and a key for every action.", "每个对象一份菜单：文字、分组，每个操作一个键。", ["Menus"]),
   page("motion", "Motion", "动效", "Quick and quiet. What moves runs on a spring.", "快而安静。会移动的东西都用弹簧。", ["Motion"]),
   page("iconography", "Iconography", "图标", "Lucide for components, Kubai for PenguinHarness’s sidebar, Simple Icons for brand marks.", "组件用 Lucide，PenguinHarness 的侧边栏用 Kubai，品牌标志用 Simple Icons。", ["Iconography"]),
-  page("app-icons", "App icons", "应用图标", "Our apps wear crafted full-colour icons; any other app names a Lucide icon in its manifest.", "我们的应用用精心绘制的全彩图标；其他应用在清单里声明一个 Lucide 图标。"),
+  page("app-icons", "App icons", "应用图标", "Our apps wear their own full-colour drawings; any other app names a Lucide icon in its manifest.", "我们的应用用自己的全彩图形；其他应用在清单里声明一个 Lucide 图标。"),
   { ...page("tokens", "Tokens", "设计 Token", "Copy the class for each type style, radius and shadow.", "每种字号、圆角和阴影的类名，点击即可复制。"), custom: true },
   page("writing", "Writing", "文案", "Plain words. Every line earns its place.", "用朴素的词。每一行都要有用。", ["Voice"]),
   page("terminology", "Terminology", "术语", "One word for one thing, in English and Chinese.", "一个概念一个词，中英文都是。"),

@@ -217,8 +217,8 @@ function AppPickList({
                 aria-checked={on}
                 onSelect={() => onPick(app)}
               >
-                {/* One drawing for every row: the app's own icon on its tile, or the seeded
-                    default tile (D2), as the sidebar and the App Center draw it. */}
+                {/* One drawing for every row: the app's own icon, or the
+                    default one, as the sidebar and the App Center draw it. */}
                 <span aria-hidden className="flex size-4 shrink-0">
                   <TileIcon shortcut={app} size={16} />
                 </span>

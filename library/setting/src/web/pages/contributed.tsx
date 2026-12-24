@@ -1,7 +1,7 @@
 /**
  * What a module or a plugin contributes to a page (`SettingsModule.sections`). A page places a part
  * where it belongs, by the part's key, and lists that key in its `PLACES`; a part its page does not
- * place stands after the page's own cards (pages/index.tsx), so none is lost.
+ * place stands after the page's own cards (pages/body.tsx), so none is lost.
  */
 import { cn } from "@prismshadow/penguin-kit";
 import type { SettingsCategoryKey } from "@prismshadow/penguin-web/internal";
@@ -22,7 +22,7 @@ function ContributedCards({
   return (
     <div
       data-settings-anchor={data.key}
-      className={cn("flex scroll-mt-6 flex-col gap-6", LIT_ROWS)}
+      className={cn("flex scroll-mt-6 flex-col gap-6 empty:hidden", LIT_ROWS)}
     >
       <code.Body {...props} />
     </div>
