@@ -72,8 +72,8 @@ const OPENING = 1.25;
 /** What a step may take, its style and layout included, and the characters it starts with. */
 const STEP_MS = 4;
 /** The same where somebody is waiting for the whole text, and the fewest characters it draws then. */
-const WAITED_STEP_MS = 12;
-const WAITED_CHARS = 1200;
+const WAITED_STEP_MS = 8;
+const WAITED_CHARS = 600;
 const STEP_CHARS = 400;
 /** How long after a move of more than half a screen nothing is drawn ahead. */
 const RUSH_MS = 100;

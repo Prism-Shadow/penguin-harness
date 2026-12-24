@@ -181,6 +181,9 @@ test("the line is kept when find is opened or closed meanwhile", async ({ page }
   const closed = await lineNow();
   await leave(page, other);
   await page.keyboard.press("ControlOrMeta+f");
+  // A word makes the bar open what it searches.
+  await page.keyboard.type("two of part");
+  await page.waitForTimeout(500);
   await row(page, id).click();
   await expect(page.locator(SPACER)).toHaveCount(0);
   expect.soft(await lineNow(), "left with find closed, back with it open").toBe(closed);
@@ -221,11 +224,12 @@ test("Home, End and the scrollbar find the text of a reply drawn in part", async
     const read = await frames();
     expect(read.at(-1).empty, `${name}, at rest`).toBe(0);
     expect(longestEmpty(read), name).toBeLessThanOrEqual(2);
-    // The new parts' own rooms were guesses, up to a quarter off. What a frame adds or takes beside the new parts, each of them up to 160px tall.
+    // What a frame adds or takes beside the new parts, each of them up to 160px tall. A part can take
+    // its room a frame before its number can be read.
     const steps = read.slice(1).map((frame, i) => {
       const parts = Math.max(0, frame.last - read[i].last) || 0;
       const by = frame.tall - read[i].tall;
-      return by < 0 ? by : Math.max(0, by - 160 * parts);
+      return by < 0 ? by : Math.max(0, by - 160 * (parts + 1));
     });
     expect(Math.min(...steps), `${name}: the transcript gets shorter`).toBeGreaterThan(-28);
     expect(Math.max(...steps), `${name}: the transcript gets taller`).toBeLessThan(80);
@@ -235,11 +239,11 @@ test("Home, End and the scrollbar find the text of a reply drawn in part", async
 test("a block that grows under the reader's line does not move it", async ({ page }) => {
   test.setTimeout(240_000);
   const { id, other } = await setUp(page);
-  await page.locator(VIEW).hover();
   for (let round = 0; round < 6; round += 1) {
     await leave(page, other);
     await row(page, id).click();
     await expect(page.locator(SPACER)).not.toHaveCount(0);
+    await page.locator(VIEW).hover();
     await page.waitForTimeout(300);
     for (let i = 0; i < 5; i += 1) {
       await page.mouse.wheel(0, -500);
@@ -261,7 +265,6 @@ test("a block that grows under the reader's line does not move it", async ({ pag
     await page.locator(VIEW).focus();
     await page.keyboard.press("End");
     await page.waitForTimeout(300);
-    await page.locator(VIEW).hover();
   }
 });
 
@@ -303,6 +306,9 @@ test("select all, find and the button in the gap reach the whole reply", async (
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const { id, other } = await setUp(page);
   const back = async () => {
+    await page.locator(VIEW).focus();
+    await page.keyboard.press("End");
+    await page.waitForTimeout(300);
     await leave(page, other);
     await row(page, id).click();
     await expect(page.locator(SPACER)).toHaveCount(1);
