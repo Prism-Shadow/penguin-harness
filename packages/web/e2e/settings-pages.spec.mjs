@@ -307,6 +307,7 @@ for (const late of ["nothing", "the list of Projects"])
     for (const path of PAGES) await open(path);
     await page.addInitScript(watchRows);
     const faults = [];
+    let judged = 0;
     for (const path of PAGES) {
       if (late !== "nothing") held = new Promise((resolve) => (release = resolve));
       await open(path);
@@ -314,8 +315,10 @@ for (const late of ["nothing", "the list of Projects"])
       release();
       await page.waitForTimeout(700);
       const rows = await page.evaluate(() => window.__rows);
-      expect(rows.seen, path).toBeGreaterThan(0);
+      judged += rows.seen;
       faults.push(...rows.faults.map((fault) => `${path}: ${fault}`));
     }
     expect(faults).toEqual([]);
+    // Some pages have no row here (no archived chats); the others have many.
+    expect(judged).toBeGreaterThan(PAGES.length * 3);
   });
