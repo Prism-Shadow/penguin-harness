@@ -4,9 +4,16 @@
  * UI package's runtime (packages/ui/scripts/build-dist.mjs, which brings React). A page is served
  * without a bundler, so this is the kit for a browser:
  *
- *   manifest.json        { imports, stylesheet, types, classes, hash }
- *   penguin-kit.js       the kit; lucide-react.js and recharts.js are the packages a kit page draws
- *                        its icons and charts with, sharing the kit's chunks, so there is one copy
+ *   manifest.json        { imports, parts, icons, stylesheet, types, classes, hash }
+ *   penguin-kit.js       the whole kit; lucide-react.js and recharts.js are the packages a kit page
+ *                        draws its icons and charts with, sharing the kit's chunks, so there is one
+ *                        copy
+ *   kit-parts/           the same kit, apart: core.js with most of it, and a file for each component
+ *                        that needs a large package of its own (Chart, DatePicker, Markdown). `parts`
+ *                        says which file has a name, and the server points a page's import there
+ *                        (library/workbench/src/page-imports.ts), so a page without a chart loads no
+ *                        chart library. `icons` does the same for lucide: the page gets the drawings
+ *                        it names, made by its file `make`, out of kit-classes/icons.json
  *   page-root.js         react-dom/client for these pages (src/workbench/page-root.tsx)
  *   penguin-kit.css      the kit's sheet (src/workbench/page.css); assets/ has KaTeX's and the
  *                        app icons
@@ -29,7 +36,7 @@ import {
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { compile, Polyfills } from "@tailwindcss/node";
 import { build as esbuild } from "esbuild";
 import { rollup } from "rollup";
@@ -51,6 +58,10 @@ const require = createRequire(path.join(KIT, "package.json"));
 const ts = require("typescript");
 
 const KIT_NAME = "@prismshadow/penguin-kit";
+/** Packages that only some components need, and that are too much for a page without them. */
+const LARGE =
+  /node_modules[\\/](?:recharts|react-day-picker|motion|framer-motion|react-resizable-panels|embla-carousel-react|cmdk|input-otp|frimousse|uqr|react-markdown|@tanstack[\\/]react-virtual|@shadcn[\\/]react)[\\/]/;
+
 const IMPORTS = {
   [KIT_NAME]: "penguin-kit.js",
   "lucide-react": "lucide-react.js",
@@ -96,8 +107,31 @@ const stylesheetAsLink = {
   },
 };
 
-/** Where the runtime's files lie, seen from a module of it: beside an entry, above a chunk. */
-const RUNTIME = 'new URL(import.meta.url.includes("/kit-chunks/") ? "../" : "./", import.meta.url)';
+/** Where the runtime's files lie, seen from a module of it: beside an entry, above the others. */
+const RUNTIME =
+  'new URL(/\\/kit-(chunks|parts)\\/[^/]*$/.test(import.meta.url) ? "../" : "./", import.meta.url)';
+
+/** Gives a page's icon its component. */
+const MAKE_ICON = "kit-parts/make-icon.js";
+
+/**
+ * A page's import map names page-root.js for `react-dom/client`, so there React's own goes by its
+ * file, and the kit by its sources, to share the page's chunks.
+ */
+const reactOfPageRoot = {
+  name: "react-of-page-root",
+  setup(build) {
+    build.onResolve({ filter: /^react-dom\/client$/ }, (args) =>
+      /page-root\.tsx$/.test(args.importer)
+        ? { path: "./react-dom-client.js", external: true }
+        : undefined,
+    );
+    build.onResolve({ filter: /^@prismshadow\/penguin-kit$/ }, () => ({
+      path: "core",
+      namespace: "virtual",
+    }));
+  },
+};
 
 /** The two places where the kit asks Vite for a file, answered with one of the runtime. */
 const filesOfTheRuntime = {
@@ -141,38 +175,85 @@ const BROWSER = {
   logLevel: "warning",
 };
 
+/** Modules made here, by name: the entries of kit-parts/. */
+const virtual = (modules) => ({
+  name: "virtual",
+  setup(build) {
+    build.onResolve({ filter: /^virtual:/ }, (args) => ({
+      path: args.path.slice("virtual:".length),
+      namespace: "virtual",
+    }));
+    build.onLoad({ filter: /.*/, namespace: "virtual" }, (args) => ({
+      contents: modules[args.path],
+      loader: "ts",
+      resolveDir: path.join(KIT, "src"),
+    }));
+  },
+});
+
+/** Every statement of the kit's index, by the part it goes to: `core`, or a component's own. */
+async function partsOfTheKit() {
+  const { metafile } = await esbuild({
+    ...BROWSER,
+    entryPoints: ["src/index.ts"],
+    plugins: [reactFromImportMap, stylesheetAsLink, filesOfTheRuntime],
+    metafile: true,
+    write: false,
+    splitting: true,
+  });
+  const needsLarge = (entry) => {
+    const seen = new Set([entry]);
+    for (const file of seen) {
+      if (LARGE.test(file)) return true;
+      for (const { path: next, kind } of metafile.inputs[file]?.imports ?? [])
+        if (kind === "import-statement") seen.add(next);
+    }
+    return false;
+  };
+  const parts = { core: "" };
+  const statements = read(path.join(KIT, "src/index.ts")).matchAll(/^export .* from "\.\/(.*)"$/gm);
+  for (const [statement, from] of statements) {
+    if (statement.startsWith("export type")) continue;
+    const file = Object.keys(metafile.inputs).find((f) => f.replace(/\.tsx?$/, "") === `src/${from}`);
+    if (file === undefined) throw new Error(`the kit's index names ${from}, which is not in it`);
+    const part = needsLarge(file) ? path.basename(from) : "core";
+    parts[part] = `${parts[part] ?? ""}${statement}\n`;
+  }
+  return parts;
+}
+
+/** Builds the browser modules and returns `parts` of the manifest: exported name to file. */
 async function buildModules() {
-  await esbuild({
+  const parts = await partsOfTheKit();
+  const { metafile } = await esbuild({
     ...BROWSER,
     entryPoints: {
       "penguin-kit": "src/index.ts",
+      "page-root": "src/workbench/page-root.tsx",
       "lucide-react": "lucide-react",
       recharts: "recharts",
+      ...Object.fromEntries(
+        Object.keys(parts).map((part) => [`kit-parts/${part}`, `virtual:${part}`]),
+      ),
+      [MAKE_ICON.replace(/\.js$/, "")]: "virtual:make-icon",
     },
     splitting: true,
+    metafile: true,
     chunkNames: "kit-chunks/[name]-[hash]",
-    plugins: [reactFromImportMap, stylesheetAsLink, filesOfTheRuntime],
-  });
-  await esbuild({
-    ...BROWSER,
-    entryPoints: { "page-root": "src/workbench/page-root.tsx" },
     plugins: [
-      {
-        name: "page-imports",
-        setup(build) {
-          // The page's import map names this module for it, so React's own goes by its file.
-          build.onResolve({ filter: /^react-dom\/client$/ }, () => ({
-            path: "./react-dom-client.js",
-            external: true,
-          }));
-          build.onResolve({ filter: /^(react|@prismshadow\/)/ }, (args) => ({
-            path: args.path,
-            external: true,
-          }));
-        },
-      },
+      reactOfPageRoot,
+      virtual({ ...parts, "make-icon": 'export { createLucideIcon } from "lucide-react";' }),
+      reactFromImportMap,
+      stylesheetAsLink,
+      filesOfTheRuntime,
     ],
   });
+  const names = {};
+  for (const [file, { exports, entryPoint }] of Object.entries(metafile.outputs)) {
+    const part = /kit-parts\/(.*)\.js$/.exec(file)?.[1];
+    if (part === undefined || entryPoint === "virtual:make-icon") continue;
+    for (const name of exports) names[name] ??= `kit-parts/${part}.js`;
+  }
   await esbuild({
     ...BROWSER,
     entryPoints: { "kit-highlight-worker": "src/lib/highlight.worker.ts" },
@@ -192,6 +273,7 @@ async function buildModules() {
     if (font.endsWith(".woff2"))
       cpSync(path.join(katex, "fonts", font), path.join(OUT, "assets/fonts", font));
   }
+  return names;
 }
 
 async function buildStylesheet() {
@@ -210,6 +292,26 @@ async function buildStylesheet() {
     dropDeadDeclarations(optimizeBlinkSelectors(minified).code).code,
   );
   writeFileSync(path.join(OUT, "penguin-kit.css"), code);
+}
+
+/** Lucide's icons: `drawings`, and under `names` each name a page may import one by. */
+async function buildIcons() {
+  const dir = path.join(packageDir("lucide-react"), "dist/esm");
+  const load = (file) => import(pathToFileURL(path.join(dir, file)).href);
+  const drawings = new Map();
+  for (const file of readdirSync(path.join(dir, "icons")).filter((f) => f.endsWith(".mjs"))) {
+    const { default: icon, __iconData } = await load(`icons/${file}`);
+    if (__iconData !== undefined) drawings.set(icon, __iconData);
+  }
+  const names = {};
+  for (const [name, icon] of Object.entries(await load("lucide-react.mjs"))) {
+    if (drawings.has(icon)) names[name] = drawings.get(icon).name;
+  }
+  if (names.PlusIcon === undefined) throw new Error("lucide's icons are not where they were");
+  writeFileSync(path.join(OUT, CLASSES, "icons.json"), JSON.stringify({
+      names,
+      drawings: Object.fromEntries([...drawings.values()].map((data) => [data.name, data])),
+    }));
 }
 
 /** What the server compiles a page's own classes with (library/workbench/src/page-classes.ts). */
@@ -297,13 +399,16 @@ function hashOf(dirs) {
 const started = Date.now();
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
-await Promise.all([buildModules(), buildStylesheet(), buildTypes()]);
+const [parts] = await Promise.all([buildModules(), buildStylesheet(), buildTypes()]);
 buildClassSources();
+await buildIcons();
 writeFileSync(
   path.join(OUT, "manifest.json"),
   `${JSON.stringify(
     {
       imports: IMPORTS,
+      parts,
+      icons: MAKE_ICON,
       stylesheet: "penguin-kit.css",
       types: TYPES_DIR,
       classes: CLASSES,
