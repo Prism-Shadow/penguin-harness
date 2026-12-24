@@ -520,6 +520,20 @@ const chartConfig = {
 
 This will use `This machine` and `build-box-02` for the legend names.
 
+### Outside the Plot
+
+`ChartKey` is the legend as a list of its own. Use it for a chart that isn’t Recharts’, and where the entries may wrap: it takes the room it needs, and none of the plot’s.
+
+<ComponentPreview name="chart-key" />
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `items` | `{ key, label, color, shape? }[]` | - | The entries. `shape: "dash"` stands for a dashed line. |
+| `activeKey` | `string \| null` | - | The lit entry; the others fade. |
+| `onItemEnter`, `onItemLeave` | `(key: string) => void` | - | Called on hover and focus. |
+
+`ChartSwatch` is its mark alone, for a row of a tooltip you write yourself.
+
 ## Sparklines
 
 A [sparkline](/charts/sparkline) is a small `LineChart` or `AreaChart` beside a number, with no axes, grid or tooltip. Give the `ChartContainer` `aspect-auto`, a fixed height and `aria-hidden`. Set the hidden `YAxis` domain to `["dataMin", "dataMax"]` to fit the line to its range, or `[0, "dataMax"]` to start a count at zero.
