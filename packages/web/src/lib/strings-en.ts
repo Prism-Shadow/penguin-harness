@@ -1215,7 +1215,7 @@ export const en: Strings = {
     customize: {
       title: "Custom theme",
       info: "Only what you change is saved. The rest follows the theme.",
-      tile: "Customize or import",
+      tile: "Make or import",
       start: "Customize this theme",
       mine: (base: string) => `Yours, based on ${base}`,
       row: (count: number, base: string) =>

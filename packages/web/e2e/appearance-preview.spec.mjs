@@ -267,3 +267,17 @@ test("by the keyboard every control stops whole inside the page, and arrows choo
   expect(seen.length).toBeGreaterThan(12);
   expect(seen.filter((at) => at.inside || at.above > 0 || at.past > 0)).toEqual([]);
 });
+
+test("what is folded opens for a link to it, and the packs' old address leads there", async ({
+  page,
+}) => {
+  await open(page);
+  await expect(page.getByRole("radiogroup", { name: "Code font" })).toBeHidden();
+  await expect(page.getByRole("radiogroup", { name: "Terminal theme" })).toBeHidden();
+  await page.goto(`${BASE}/settings/appearance#code-font`);
+  await expect(page.getByRole("radiogroup", { name: "Code font" })).toBeInViewport();
+  await page.goto(`${BASE}/settings/account`);
+  await page.goto(`${BASE}/settings/appearance/theme-packs`);
+  await expect(page).toHaveURL(/\/settings\/appearance#theme-packs$/);
+  await expect(page.locator("[data-pack-id]").first()).toBeInViewport();
+});

@@ -56,7 +56,7 @@ const value = (page, name) =>
   page.evaluate((n) => document.documentElement.style.getPropertyValue(n), name);
 /** The tile after the last theme, and one of the two ways it offers. */
 async function fromTile(page, way) {
-  await page.getByRole("button", { name: "Customize or import", exact: true }).click();
+  await page.getByRole("button", { name: "Make or import", exact: true }).click();
   await page.getByRole("menuitem", { name: way }).click();
 }
 const customize = (page) => fromTile(page, "Customize this theme");

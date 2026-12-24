@@ -104,7 +104,7 @@ export function PlusTile({
     <Button
       variant="ghost"
       className={cn(
-        "group/plus flex h-auto min-w-0 flex-col items-center gap-2 self-start border-0 p-0 font-normal whitespace-normal text-muted-foreground outline-none hover:bg-transparent",
+        "group/plus flex h-auto w-full min-w-0 flex-col items-center gap-2 self-start border-0 p-0 font-normal whitespace-normal text-muted-foreground outline-none hover:bg-transparent",
         className,
       )}
       {...props}

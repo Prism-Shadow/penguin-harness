@@ -5,7 +5,7 @@
  * the browser's own find does too.
  */
 import type { ReactNode } from "react";
-import { Fold, FoldContent, FoldTrigger } from "@prismshadow/penguin-kit";
+import { Fold, FoldContent, FoldTrigger, InsetGroupContent } from "@prismshadow/penguin-kit";
 import { SettingsRow, type RowIcon } from "./settings-kit";
 
 export function SettingsOpenRow({
@@ -26,7 +26,7 @@ export function SettingsOpenRow({
   now?: ReactNode;
   /** What is wrong with it, or why it is held. */
   status?: ReactNode;
-  /** A small picture of what is chosen, which says nothing `now` does not; left out on a phone. */
+  /** A small picture of what is chosen, which says nothing `now` does not; left out in a narrow card. */
   sample?: ReactNode;
   /** The button's word ("Change"). */
   open: string;
@@ -39,14 +39,21 @@ export function SettingsOpenRow({
     <Fold>
       <SettingsRow anchor={anchor} icon={icon} label={label} description={now} status={status}>
         {sample !== undefined && (
-          <span aria-hidden className="max-sm:hidden">
+          <span aria-hidden className="@max-md:hidden">
             {sample}
           </span>
         )}
         <FoldTrigger aria-label={openLabel}>{open}</FoldTrigger>
       </SettingsRow>
-      <FoldContent hiddenUntilFound keepMounted>
-        {children}
+      <FoldContent
+        hiddenUntilFound
+        keepMounted
+        className="relative before:absolute before:inset-x-4 before:top-0 before:h-px before:bg-border"
+      >
+        {/* The card goes on in it: its rows' measures and the lines between them, no second card. */}
+        <InsetGroupContent className="rounded-none bg-transparent shadow-none">
+          {children}
+        </InsetGroupContent>
       </FoldContent>
     </Fold>
   );

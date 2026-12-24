@@ -665,6 +665,7 @@ function FontsRow({
 
 const Preview = memo(AppearancePreview);
 const Background = memo(BackgroundControls);
+const ThemePacks = memo(ThemePacksSection);
 
 /** Each row takes only what it shows and is a `memo`: a choice draws its own row, not the page. */
 export function AppearancePage() {
@@ -770,7 +771,7 @@ export function AppearancePage() {
       />
       <SettingsCard title={<span id="appearance-theme">{S.settings.theme}</span>}>
         <SettingsBlock anchor="theme" className="py-4">
-          <div className="grid grid-cols-2 gap-3 @[24rem]:grid-cols-3 @[34rem]:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 @[18rem]:grid-cols-3 @[34rem]:grid-cols-5">
             <ThemeChoices
               entries={offered}
               owns={owns}
@@ -887,7 +888,7 @@ export function AppearancePage() {
         <SettingsCard>
           <TerminalRow value={look.terminalMode} dark={dark} onChange={set.terminalMode} />
         </SettingsCard>
-        <ThemePacksSection />
+        <ThemePacks />
       </SettingsFold>
     </>
   );

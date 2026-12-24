@@ -140,7 +140,7 @@ export function BackgroundControls({
         <SettingsBlock anchor="background" className="py-4">
           <div
             ref={tiles}
-            className="grid grid-cols-[repeat(auto-fill,minmax(min(6.5rem,40%),1fr))] gap-3"
+            className="grid grid-cols-[repeat(auto-fill,minmax(min(5.5rem,40%),1fr))] gap-3"
           >
             <PictureChoices<BackgroundPicture>
               value={next ?? shown}
