@@ -76,9 +76,8 @@ import {
   deleteEntry,
   editEntry,
 } from "@prismshadow/penguin-web/internal";
-import { AiCreateButtons } from "@prismshadow/penguin-library-agent/web/ai-create";
-import { describeSchedule } from "./schedule-describe";
 import { ScheduleAiModal } from "./schedule-ai-modal";
+import { ScheduleCreate } from "./schedule-create";
 import { ScheduleFormModal } from "./schedule-form-modal";
 import {
   SCHEDULE_FILTERS,
@@ -92,93 +91,12 @@ import {
 } from "./schedule-panel-state";
 
 import { refreshSchedules, useProjectSchedules } from "./schedule-store";
+import { ScheduleRow } from "./schedule-row";
 import { ScheduleSuggestions } from "./schedule-suggestions";
-import { toggleBody } from "./schedule-upsert";
+import { taskTitle, toggleBody } from "./schedule-upsert";
 
 /** How often the list refetches while on screen — about the server's own re-read cadence for the schedule directory. */
 const REFRESH_MS = 30_000;
-
-/** One task: its name, when it runs, and at the end its switch and menu. */
-function TaskRow({
-  item,
-  here,
-  owner,
-  busy,
-  onToggle,
-  onEdit,
-  onDelete,
-}: {
-  item: ProjectScheduleItem;
-  /** Whether it is bound to the conversation on screen. */
-  here: boolean;
-  owner: boolean;
-  busy: boolean;
-  onToggle: () => void;
-  onEdit: () => void;
-  onDelete: () => void;
-}) {
-  const { locale } = useLocale();
-  const navigate = useNavigate();
-  const elsewhere = here ? undefined : item.sessionId;
-  const chat = useSessionTitle(elsewhere, useProject().currentProject?.projectId ?? null);
-  const target = chat === null ? S.schedule.targetOther : S.schedule.targetFact(chat);
-  const getItems = () => [
-    ...(elsewhere === undefined
-      ? []
-      : [
-          {
-            id: "open",
-            label: S.schedule.openChat,
-            icon: <MessageSquareIcon aria-hidden />,
-            group: "open" as const,
-            hotkey: MENU_KEY.open,
-            onSelect: () => void navigate(`/chat/${elsewhere}`),
-          },
-        ]),
-    ...(owner ? [editEntry(onEdit), deleteEntry(onDelete)] : []),
-  ];
-  return (
-    <ThingMenu getItems={getItems} render={<Item />}>
-      <ItemContent>
-        <ItemTitle className="w-full min-w-0">
-          {/* The prompt is not on screen, nor where an unbound task goes. */}
-          <Tooltip>
-            <TooltipTrigger render={<span className="truncate" />}>{item.name}</TooltipTrigger>
-            <TooltipContent className="max-w-80 whitespace-pre-line">
-              {[item.name, item.prompt, item.sessionId === undefined ? S.schedule.targetNew : ""]
-                .filter((line) => line !== "")
-                .join("\n")}
-            </TooltipContent>
-          </Tooltip>
-          {item.queued && <Badge variant="secondary">{S.schedule.queued}</Badge>}
-        </ItemTitle>
-        <span className="flex flex-wrap items-center gap-x-2">
-          {/* A task that runs as set needs nothing from anyone: only another state is named. */}
-          {item.status !== "active" && (
-            <Status status={scheduleTone(item.status)}>
-              {S.schedule.statusNames[item.status] ?? item.status}
-            </Status>
-          )}
-          <ItemDescription>{item.invalidReason ?? describeSchedule(item, locale)}</ItemDescription>
-        </span>
-        {elsewhere !== undefined && <ItemDescription>{target}</ItemDescription>}
-      </ItemContent>
-      {(owner || elsewhere !== undefined) && (
-        <ItemActions>
-          {owner && (
-            <Switch
-              checked={item.enabled}
-              disabled={busy}
-              aria-label={S.agent.scheduleSwitch(item.name)}
-              onCheckedChange={onToggle}
-            />
-          )}
-          <ThingMenuButton label={S.agent.scheduleRowActions(item.name)} />
-        </ItemActions>
-      )}
-    </ThingMenu>
-  );
-}
 
 /**
  * The tasks in the order they stand in: the next to run first, settled as the panel comes to the
@@ -232,9 +150,8 @@ export function SchedulePanel({
   const [busy, setBusy] = useState(false);
   // Form dialog: non-null means open (editing a row, or null for a new task pinned to this Session).
   const [form, setForm] = useState<{ editing: ProjectScheduleItem | null } | null>(null);
-  // The task pending deletion confirmation, named by its file: the agent whose directory holds it
-  // and the file name, which is what the delete call takes.
-  const [deleting, setDeleting] = useState<{ agentId: string; name: string } | null>(null);
+  // The task pending deletion confirmation.
+  const [deleting, setDeleting] = useState<ProjectScheduleItem | null>(null);
   // AI dialog: non-null means open, seeded with a suggestion's prompt or nothing.
   const [ai, setAi] = useState<{ initial: string } | null>(null);
 
@@ -316,7 +233,8 @@ export function SchedulePanel({
   // Asking the agent is a message, open to every member; the form writes files and stays with
   // the owner.
   const create = (
-    <AiCreateButtons
+    <ScheduleCreate
+      variant="outline"
       onAi={() => openAi("")}
       {...(isOwner ? { onManual: () => setForm({ editing: null }) } : {})}
     />
@@ -324,7 +242,7 @@ export function SchedulePanel({
   const rows = (tasks: readonly ProjectScheduleItem[], areHere: boolean) => (
     <InsetGroupContent>
       {tasks.map((item) => (
-        <TaskRow
+        <ScheduleRow
           key={`${item.agentId}/${item.name}`}
           item={item}
           here={areHere}
@@ -332,7 +250,7 @@ export function SchedulePanel({
           busy={busy}
           onToggle={() => void toggle(item)}
           onEdit={() => setForm({ editing: item })}
-          onDelete={() => setDeleting({ agentId: item.agentId, name: item.name })}
+          onDelete={() => setDeleting(item)}
         />
       ))}
     </InsetGroupContent>
@@ -473,7 +391,9 @@ export function SchedulePanel({
         <AlertDialogContent size="sm">
           <AlertDialogHeader>
             <AlertDialogTitle>
-              {deleting !== null ? S.schedule.deleteConfirm(deleting.name) : S.schedule.deleteTitle}
+              {deleting !== null
+                ? S.schedule.deleteConfirm(taskTitle(deleting))
+                : S.schedule.deleteTitle}
             </AlertDialogTitle>
             <AlertDialogDescription>{S.schedule.deleteBody}</AlertDialogDescription>
           </AlertDialogHeader>

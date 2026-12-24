@@ -37,3 +37,29 @@ export function toggleBody(item: ScheduleItem, enabled: boolean): ScheduleUpsert
     ...(model ? { modelId: model.modelId, provider: model.provider } : {}),
   };
 }
+
+/**
+ * A file name for a new task: the first Latin words of what it does (`check-the-nightly-build`),
+ * else its first run (`task-1225-0900`), with a number after it where that name is
+ * taken. Only the file and the CLI use it; a list shows `taskTitle`.
+ */
+export function taskFileName(prompt: string, startAt: string, taken: readonly string[]): string {
+  const words = prompt.toLowerCase().match(/[a-z][a-z0-9]*/g) ?? [];
+  const slug = words.slice(0, 4).join("-").slice(0, 40);
+  const [, month = "", day = "", hour = "", minute = ""] =
+    /^\d{4}-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(startAt) ?? [];
+  const stem = words.length >= 2 ? slug : `task-${month}${day}-${hour}${minute}`;
+  let name = stem;
+  for (let n = 2; taken.includes(name); n++) name = `${stem}-${n}`;
+  return name;
+}
+
+/** What a list calls a task: the first line of what it does; its file's name for an empty prompt. */
+export function taskTitle(item: Pick<ScheduleItem, "name" | "prompt">): string {
+  return (
+    item.prompt
+      .split("\n")
+      .find((line) => line.trim() !== "")
+      ?.trim() ?? item.name
+  );
+}
