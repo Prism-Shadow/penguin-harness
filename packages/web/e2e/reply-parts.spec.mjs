@@ -12,7 +12,8 @@
  * - Select all takes the whole reply, though its rest is drawn in steps after it, and a copy pressed
  *   at once after it has the whole text. Find counts every hit in it.
  * - The browser's own find has the text that is left out, unseen, and a hit in it draws the rest.
- * - A button in the gap draws the rest, and the keyboard goes on where the gap began.
+ * - A button in the gap is reached by Tab and stays in view. It draws the rest, and the keyboard goes
+ *   on where the gap began.
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
@@ -237,8 +238,16 @@ test("select all, find and the button in the gap reach the whole reply", async (
   await page.keyboard.press("Escape");
 
   await back();
-  const rest = page.locator(SPACER).getByRole("button");
-  await rest.press("Enter");
+  const rest = page.locator(SPACER).getByRole("button", { includeHidden: false });
+  await page.locator(VIEW).focus();
+  for (let i = 0; i < 4 && !(await rest.evaluate((el) => el === document.activeElement)); i += 1)
+    await page.keyboard.press("Tab");
+  await page.waitForTimeout(500);
+  await expect(rest, "it is where the keyboard is").toBeFocused();
+  await expect(rest).toBeInViewport({ ratio: 1 });
+  const { height } = await rest.boundingBox();
+  expect(height, "and can be seen").toBeGreaterThan(20);
+  await page.keyboard.press("Enter");
   await expect(page.locator(SPACER)).toHaveCount(0);
   const on = await page.evaluate(() => document.activeElement?.textContent);
   expect(on).toBe(

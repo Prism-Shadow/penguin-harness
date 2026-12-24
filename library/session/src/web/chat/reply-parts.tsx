@@ -196,11 +196,12 @@ export function useReplyParts({
               text={textRef.current.slice(blocks[gap.from]![0], blocks[gap.to - 1]![1])}
               onFound={() => drawAllRef.current()}
             />
-            {/* Out of sight until the keyboard is on it, beside the text it goes on from. */}
+            {/* Out of sight until the keyboard is on it, but always beside the text it goes on from:
+                the browser scrolls to where it is before it shows. */}
             <Button
               variant="outline"
               size="sm"
-              className={`sr-only focus-visible:not-sr-only focus-visible:absolute ${gap.from === 0 ? "bottom-2" : "top-2"}`}
+              className={`sr-only focus-visible:not-sr-only ${gap.from === 0 ? "bottom-2" : "top-2"} focus-visible:absolute`}
               onClick={() => showRef.current(gap)}
             >
               {gap.from === 0 ? S.chat.replyShowEarlier : S.chat.replyShowLater}
@@ -283,10 +284,16 @@ export function useReplyParts({
       if (screen.height === 0) return false;
       const spacers = el.querySelectorAll<HTMLElement>(`:scope > ${SPACER}`);
       const boxes = list.map((_, i) => spacers[i]?.getBoundingClientRect());
+      // The button the keyboard is on stays: the strip of the gap it stands in is left as it is.
+      const strips = list.map((_, i) => {
+        const on = document.activeElement;
+        return on && spacers[i]?.contains(on) ? on.getBoundingClientRect().height + 16 : 0;
+      });
       const near = (px: number) =>
-        boxes.findIndex(
-          (box) => box && box.bottom > screen.top - px + 1 && box.top < screen.bottom + px - 1,
-        );
+        boxes.findIndex((box, i) => {
+          const over = strips[i]! > 0 && px < Infinity ? -strips[i]! : px - 1;
+          return box && box.bottom > screen.top - over && box.top < screen.bottom + over;
+        });
       let index = near(0);
       const isInView = index >= 0;
       if (!isInView) index = near(reach);
@@ -360,6 +367,7 @@ export function useReplyParts({
       look();
     };
     scroller.addEventListener("scroll", onScroll, { passive: true });
+    scroller.addEventListener("focusout", look);
     const wait = () => {
       isWaited.current = true;
       look();
@@ -388,6 +396,7 @@ export function useReplyParts({
     sized.observe(scroller);
     return () => {
       scroller.removeEventListener("scroll", onScroll);
+      scroller.removeEventListener("focusout", look);
       sized.disconnect();
       document.removeEventListener("keydown", onKey, true);
       document.removeEventListener("selectionchange", onPicked);
