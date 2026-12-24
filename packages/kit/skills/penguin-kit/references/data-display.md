@@ -459,8 +459,8 @@ import { Skeleton } from "@prismshadow/penguin-kit"
 
 Charts built on Recharts, styled by the kit.
 
-- Exports: `ChartContainer`, `ChartTooltip`, `ChartTooltipContent`, `ChartLegend`, `ChartLegendContent`, `ChartStyle`, `useChartTween`
-- Types: `ChartConfig`
+- Exports: `ChartContainer`, `ChartTooltip`, `ChartTooltipContent`, `ChartLegend`, `ChartLegendContent`, `ChartKey`, `ChartSwatch`, `ChartStyle`, `useChartTween`
+- Types: `ChartConfig`, `ChartKeyItem`
 - Full page, every example's source inline: `/docs/components/chart.md` on the kit site
 
 ### Component
@@ -737,7 +737,7 @@ import { Icon } from "@prismshadow/penguin-kit"
 
 An app’s or a plugin’s full-colour icon, the same in every theme.
 
-- Exports: `AppIcon`, `APP_ICON_FILES`
+- Exports: `AppIcon`, `AppIconOwned`, `APP_ICON_FILES`
 - Types: `AppIconHue`
 - Full page, every example's source inline: `/docs/components/app-icon.md` on the kit site
 

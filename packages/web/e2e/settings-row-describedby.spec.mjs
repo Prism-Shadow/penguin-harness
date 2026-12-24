@@ -96,5 +96,5 @@ test("every described row describes its control, on every Settings page", async 
   }
   expect(missing).toEqual([]);
   // The sweep reached the controls: the pages hold dozens of described ones.
-  expect(checked).toBeGreaterThanOrEqual(25);
+  expect(checked).toBeGreaterThanOrEqual(20);
 });

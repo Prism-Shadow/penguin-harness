@@ -122,18 +122,21 @@ const SendRow = memo(function SendRow() {
       labelId="chat-send"
       description={S.settings.sendShortcutInfo(sendShortcutLabel("mod-enter"))}
     >
-      <Segmented
-        size="sm"
-        aria-labelledby="chat-send"
-        value={sendsWith}
-        onValueChange={(next) => setSendShortcut(next as SendShortcut)}
-      >
-        {SEND.map((value) => (
-          <SegmentedItem key={value} value={value}>
-            {sendShortcutLabel(value)}
-          </SegmentedItem>
-        ))}
-      </Segmented>
+      {(describedBy) => (
+        <Segmented
+          size="sm"
+          aria-labelledby="chat-send"
+          {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
+          value={sendsWith}
+          onValueChange={(next) => setSendShortcut(next as SendShortcut)}
+        >
+          {SEND.map((value) => (
+            <SegmentedItem key={value} value={value}>
+              {sendShortcutLabel(value)}
+            </SegmentedItem>
+          ))}
+        </Segmented>
+      )}
     </SettingsRow>
   );
 });

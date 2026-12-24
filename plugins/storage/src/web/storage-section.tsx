@@ -183,11 +183,11 @@ function FreeUp({
           icon={MessageSquareTextIcon}
           title={S.storage.manageSessions}
           hint={S.storage.manageSessionsHint}
-          // Without an old chat the button's own count says it.
           amount={
             <Amount
-              bytes={freeable?.oldChats.bytes || undefined}
-              waiting={waiting && freeable === null}
+              bytes={freeable?.oldChats.bytes}
+              waiting={waiting}
+              nothing={S.storage.free.noOldChats}
             />
           }
         >
@@ -256,24 +256,35 @@ function FreeRow({
 const WIDEST = 888.8 * 1024 ** 2;
 
 /**
- * What a row can give back. Its room is kept from the start, so the row's text stays where it is
- * when the amount arrives; once it is known that there is none to say, a row whose buttons stand
- * under its text keeps no empty line over them.
+ * What a row can give back. Its room is kept from the start, so nothing moves when
+ * the amount arrives, and it always ends in words, also when there is none or it could not be read.
  */
-function Amount({ bytes, waiting }: { bytes: number | undefined; waiting: boolean }) {
+function Amount({
+  bytes,
+  waiting,
+  nothing = S.storage.free.nothing,
+}: {
+  bytes: number | undefined;
+  waiting: boolean;
+  /** Said of 0 bytes. */
+  nothing?: string;
+}) {
   const f = S.storage.free;
-  if (bytes === undefined && !waiting) return null;
   return (
     <KeepRoom
       room={f.amount(formatSize(WIDEST))}
       className="items-center text-sm whitespace-nowrap text-muted-foreground tabular-nums @md:justify-items-end"
     >
-      {bytes === undefined ? (
+      {bytes !== undefined ? (
+        bytes > 0 ? (
+          f.amount(formatSize(bytes))
+        ) : (
+          nothing
+        )
+      ) : waiting ? (
         <Skeleton aria-hidden className="h-4 w-24" />
-      ) : bytes > 0 ? (
-        f.amount(formatSize(bytes))
       ) : (
-        f.nothing
+        f.unknown
       )}
     </KeepRoom>
   );

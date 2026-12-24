@@ -647,21 +647,24 @@ export function OwnThemePage() {
           labelId="customize-spacing"
           description={words.spacingInfo}
         >
-          <Segmented
-            aria-labelledby="customize-spacing"
-            value={draft.spacing ?? "standard"}
-            onValueChange={(next) =>
-              change(
-                next === "standard"
-                  ? without(draft, "spacing")
-                  : { ...draft, spacing: next as OwnThemeSpacing },
-              )
-            }
-          >
-            <SegmentedItem value="compact">{words.compact}</SegmentedItem>
-            <SegmentedItem value="standard">{words.standard}</SegmentedItem>
-            <SegmentedItem value="roomy">{words.roomy}</SegmentedItem>
-          </Segmented>
+          {(describedBy) => (
+            <Segmented
+              aria-labelledby="customize-spacing"
+              {...(describedBy !== undefined ? { "aria-describedby": describedBy } : {})}
+              value={draft.spacing ?? "standard"}
+              onValueChange={(next) =>
+                change(
+                  next === "standard"
+                    ? without(draft, "spacing")
+                    : { ...draft, spacing: next as OwnThemeSpacing },
+                )
+              }
+            >
+              <SegmentedItem value="compact">{words.compact}</SegmentedItem>
+              <SegmentedItem value="standard">{words.standard}</SegmentedItem>
+              <SegmentedItem value="roomy">{words.roomy}</SegmentedItem>
+            </Segmented>
+          )}
         </SettingsRow>
       </SettingsCard>
       <DialogPresence when={naming}>

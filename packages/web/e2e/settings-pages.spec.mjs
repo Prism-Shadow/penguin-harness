@@ -72,7 +72,7 @@ for (const width of [320, 1280])
   test(`every page has the same top at ${width}`, async ({ page }) => {
     test.setTimeout(180_000);
     await page.setViewportSize({ width, height: 720 });
-    await page.goto(`${BASE}/settings/account`);
+    await page.goto(`${BASE}/settings/${PAGES[0]}`);
     const tops = new Map();
     let last = "";
     for (const path of PAGES) {

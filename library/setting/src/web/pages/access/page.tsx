@@ -4,7 +4,7 @@
  * everyone else reads what holds for them, and keeps what is theirs (their browser, their paired
  * Chromes). A sandbox backend's options are a sub-page (`access/<package>`).
  */
-import { useLayoutEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { cn } from "@prismshadow/penguin-kit";
 import { S, useSessionsIfAny } from "@prismshadow/penguin-web/internal";
 import {
@@ -36,15 +36,6 @@ export function AccessPage(props: PageProps) {
   return props.model.viewer.isAdmin ? <AdminAccess {...props} /> : <MemberAccess {...props} />;
 }
 
-/** The first card's place while it is read, which tells the page so. */
-function Waiting({ onWait }: { onWait: (waits: boolean) => void }) {
-  useLayoutEffect(() => {
-    onWait(true);
-    return () => onWait(false);
-  }, [onWait]);
-  return <StartWaiting />;
-}
-
 /**
  * What follows the first card. Only the answer says how tall that card is (its notes, its columns),
  * so the rest shows once it is there: nothing under it moves away from a pointer. A link to one of
@@ -70,8 +61,10 @@ function AdminAccess({ machine, model }: PageProps) {
       <SandboxGroup
         machine={machine}
         retry={retry}
-        waiting={<Waiting onWait={setWaits} />}
-        layout={(group) => <AccessSettings group={group} fold={fold} onNamed={setNamed} />}
+        waiting={<StartWaiting onWait={setWaits} />}
+        layout={(group) => (
+          <AccessSettings group={group} fold={fold} onNamed={setNamed} onWait={setWaits} />
+        )}
       />
       <AfterStart waits={waits}>
         <ContributedPart page="access" name="browserAccess" model={model} />
@@ -93,6 +86,7 @@ function MemberAccess({ model }: PageProps) {
   const nameOf = (id: string) => sessions?.machineLabels.get(id) ?? id;
   const [machine, setMachine] = useState<string | null>(null);
   const { read, project, reload } = useStart(machine);
+  const [waits, setWaits] = useState(false);
   return (
     <>
       {machineIds.length > 0 && (
@@ -104,7 +98,7 @@ function MemberAccess({ model }: PageProps) {
           onPick={setMachine}
         />
       )}
-      {read.state === "reading" && <StartWaiting />}
+      {read.state === "reading" && <StartWaiting onWait={setWaits} />}
       {read.state === "failed" && (
         <SettingsUnread
           name={machine === null ? S.plugins.thisServer : nameOf(machine)}
@@ -115,7 +109,7 @@ function MemberAccess({ model }: PageProps) {
       {read.state === "ready" && (
         <StartCard defaults={read.defaults} projectName={project?.name ?? ""} editing={null} />
       )}
-      <AfterStart waits={read.state === "reading"}>
+      <AfterStart waits={waits}>
         <ContributedPart page="access" name="browserAccess" model={model} />
       </AfterStart>
     </>
