@@ -5,6 +5,7 @@
  * the chosen item.
  */
 import type { ReactNode } from "react";
+import type { Chord } from "../shortcuts/types";
 
 /** The filter tabs along the panel's foot, in order. `all` mixes every source. */
 export const PALETTE_TABS = [
@@ -77,8 +78,8 @@ export interface PaletteItem {
   place?: string;
   /** Words that find the item beyond its title and detail. */
   keywords?: readonly string[];
-  /** A chord that runs the same command, as the platform writes it. */
-  shortcut?: string | null;
+  /** A chord that runs the same command. */
+  shortcut?: Chord | null;
   run: () => void;
   secondary?: PaletteSecondary;
   /**
