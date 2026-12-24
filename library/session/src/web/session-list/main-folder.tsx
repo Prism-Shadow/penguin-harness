@@ -129,7 +129,8 @@ function workspaceEntries(scope: Scope, key: string, contributed: RowExtensions)
     // search-filtered rows.
     onDelete: () => {
       if (fullPath === null) return;
-      const going = group.sessions.flatMap((s) => sessionWork(s)?.kind ?? []);
+      // The list stands still while a mark changes: what goes on is asked for now.
+      const going = group.sessions.flatMap((s) => sessionWork(scope.rowNow(s))?.kind ?? []);
       const waiting = going.filter((kind) => kind === "approvals").length;
       const active = scope.workspaceGroupCounts.get(key)?.totals.active ?? 0;
       scope.setDeletingWorkspace({

@@ -358,7 +358,7 @@ import {
 
 import { GroupBalance } from "./group-balance";
 import { DisconnectConfirm, GroupConfirm, GroupConnection } from "./group-connection";
-import { ProviderMark } from "../brand-mark";
+import { ModelMark, ProviderMark } from "../brand-mark";
 import {
   DetailsFold,
   MODEL_DIALOG_SLOTS,
@@ -3280,6 +3280,12 @@ export function ModelCard({
     >
       <EntityCardContent className="gap-1 self-stretch">
         <div className="flex min-w-0 items-baseline gap-2">
+          <ModelMark
+            provider={row.provider}
+            modelId={row.modelId}
+            name={modelLabelOf(row.displayName, row.modelId)}
+            className="self-center"
+          />
           <EntityCardTitle
             className="min-w-0 flex-1 text-left"
             render={<button ref={titleRef} type="button" onClick={onOpen} />}
@@ -4875,16 +4881,13 @@ function ModelDialog({
         >
           <DialogBody>
             <FieldGroup>
-              {/* A saved model's identity as an Item: its group's mark, its name, its upstream id
+              {/* A saved model's identity as an Item: its maker's mark, its name, its upstream id
                 (when a display name stands above it) and its marks — the same ones its card
                 wears — with the model's page as the row's action. */}
               {!isNew && (
                 <Item variant="muted" size="sm">
                   <ItemMedia>
-                    <ProviderMark
-                      id={form.provider}
-                      label={dialogProvider?.label ?? form.provider}
-                    />
+                    <ModelMark provider={form.provider} modelId={form.modelId} name={modelLabel} />
                   </ItemMedia>
                   <ItemContent className="min-w-0">
                     <ItemTitle>{modelLabel}</ItemTitle>

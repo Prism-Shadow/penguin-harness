@@ -13,14 +13,20 @@
  * What an entry the drawings do not cover wears, first that applies (main's order, with the
  * manifest's Lucide icon that this branch added):
  * - a third party's full-colour icon (`colorIcon`), filling the tile;
- * - its manifest's Lucide icon (`lucide`), in white on a saturated tile: the hue it names, else
- *   one its id picks by a stable hash (main's `markTileOf`, web's `markHueOf`), so neighbours
- *   usually differ;
+ * - its manifest's Lucide icon (`lucide`, an id Lucide has), in white on a saturated tile: the hue
+ *   it names, else one its id picks by a stable hash (main's `markTileOf`, web's `markHueOf`), so
+ *   neighbours usually differ;
  * - its monochrome SVG icon (`icon` with `tint`), the same way;
  * - for a system page a server module contributes, its registry glyph, the same way;
  * - else the default app icon. Never a letter.
  */
-import { Suspense, type ComponentProps, type ComponentType } from "react";
+import {
+  Suspense,
+  useEffect,
+  useSyncExternalStore,
+  type ComponentProps,
+  type ComponentType,
+} from "react";
 import type { AppIconHue } from "@prismshadow/penguin-kit";
 import {
   AlarmClockIcon,
@@ -47,7 +53,6 @@ import {
   SquareTerminalIcon,
   UsersIcon,
   ActivityIcon,
-  AppWindowIcon,
 } from "lucide-react";
 import type { AppIconHue as ManifestHue } from "@prismshadow/penguin-library-workbench";
 import { LucideByName, markHueOf } from "@prismshadow/penguin-web/internal";
@@ -123,17 +128,37 @@ export function systemGlyphOf(name: string | undefined): Glyph | null {
 
 const lucideMarks = new Map<string, Glyph>();
 
+/** The ids found not to be Lucide's, and who draws by them. */
+const unknownIds = new Set<string>();
+const watchers = new Set<() => void>();
+function watch(told: () => void): () => void {
+  watchers.add(told);
+  return () => watchers.delete(told);
+}
+
 /**
  * A manifest's Lucide id as a glyph, loaded on demand (the drawing is fetched per icon); one
- * glyph component per id, so a re-render never remounts it. An id Lucide does not have draws an
- * app's window, the default app icon's glyph.
+ * glyph component per id, so a re-render never remounts it. Undefined without an id, and for one
+ * Lucide does not have, known once its table is there, so the caller draws what it draws without.
  */
-export function lucideMark(name: string): Glyph {
+export function useLucideMark(name: string | undefined): Glyph | undefined {
+  const unknown = useSyncExternalStore(watch, () => name !== undefined && unknownIds.has(name));
+  return name === undefined || unknown ? undefined : lucideMark(name);
+}
+
+function lucideMark(name: string): Glyph {
   let mark = lucideMarks.get(name);
   if (mark === undefined) {
+    const Unknown = () => {
+      useEffect(() => {
+        unknownIds.add(name);
+        for (const told of watchers) told();
+      }, []);
+      return null;
+    };
     mark = (props) => (
       <Suspense fallback={null}>
-        <LucideByName name={name} fallback={AppWindowIcon} {...props} />
+        <LucideByName name={name} fallback={Unknown} {...props} />
       </Suspense>
     );
     lucideMarks.set(name, mark);

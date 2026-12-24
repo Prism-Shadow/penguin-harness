@@ -38,7 +38,8 @@ vi.mock("../src/state/project", () => {
   };
 });
 vi.mock("../src/state/sessions", () => ({
-  useSessions: () => ({
+  useSessionRowNow: () => (row: unknown) => row,
+  useSessionList: () => ({
     sessions: fixture.empty,
     byAgent: fixture.map,
     countsByAgent: fixture.map,

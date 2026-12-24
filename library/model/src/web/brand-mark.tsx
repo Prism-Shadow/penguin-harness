@@ -270,3 +270,26 @@ export function ModelMark({
     </ModelSelectorLogo>
   );
 }
+
+/**
+ * A model named in a line of facts: its mark in the ink of the text, then its name, or `children`
+ * where the line says more than the name (its group, its id). The mark is read from the name alone.
+ */
+export function ModelName({
+  children,
+  ...model
+}: {
+  provider: string;
+  modelId: string;
+  name: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <>
+      <span className="me-1.5 inline-flex align-[-0.15em]">
+        <ModelMark ink {...model} />
+      </span>
+      {children ?? model.name}
+    </>
+  );
+}

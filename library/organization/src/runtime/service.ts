@@ -372,6 +372,7 @@ export class OrganizationService {
       openTickets: tickets.filter((t) => t.column !== "done" && t.column !== "rejected").length,
       blockedTickets: tickets.filter((t) => t.doc.blocked !== undefined && t.doc.blocked !== "")
         .length,
+      ticketCount: tickets.length,
       createdBy: org.config.createdBy,
       spend: {
         period: spend.period,

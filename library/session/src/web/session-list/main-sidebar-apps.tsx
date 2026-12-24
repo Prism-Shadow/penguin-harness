@@ -76,6 +76,7 @@ import type { AppAudioState, RowActionItem } from "@prismshadow/penguin-web/inte
 import { TileIcon } from "@prismshadow/penguin-web/internal-hub";
 
 import { FadeMark } from "./list-motion";
+import { ICON_BOX } from "./list-parts";
 import { useSidebarApps, type SidebarAppRow } from "./use-sidebar-apps";
 
 /** The app tile's size on a row: the sidebar's icon box. */
@@ -414,7 +415,11 @@ function AppMenuRow({
       }}
       onClick={onOpen}
     >
-      <span aria-hidden className="relative flex size-4 shrink-0 items-center justify-center">
+      <span
+        aria-hidden
+        className="relative flex h-4 shrink-0 items-center justify-center"
+        style={ICON_BOX}
+      >
         <span
           className={cn(
             "flex size-full items-center justify-center transition-opacity duration-(--duration-spring-effects-fast) ease-(--ease-spring-effects-fast)",

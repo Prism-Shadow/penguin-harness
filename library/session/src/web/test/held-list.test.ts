@@ -24,7 +24,7 @@ const list = (...sessions: SessionInfo[]) => ({
   workspaceCountsByAgent: new Map([["a1", { "/w": counted(12), "/other": counted(8) }]]),
 });
 const NOBODY: ReadonlySet<string> = new Set();
-const ids = (rows: readonly SessionInfo[]) => rows.map((s) => s.sessionId);
+const ids = (rows: readonly { sessionId: string }[]) => rows.map((s) => s.sessionId);
 const held = list(chat("a"), chat("b"), chat("c"));
 const never = () => false;
 

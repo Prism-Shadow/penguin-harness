@@ -26,6 +26,7 @@ import {
   Segmented,
   SegmentedItem,
   Slider,
+  cn,
 } from "@prismshadow/penguin-kit";
 import {
   confirmDiscard,
@@ -80,6 +81,7 @@ import { Undo2Icon } from "lucide-react";
 import { DialogPresence } from "@prismshadow/penguin-library-workspace/web/dialog-presence";
 import { AppearancePreview } from "./appearance-preview";
 import { FontDialog } from "./font-dialog";
+import { useLetGo } from "./lib/let-go";
 import { newThemeId, wearOwnTheme } from "./lib/own-theme-names";
 import { IconAction, SettingsCard, SettingsRow, type RowIcon } from "./settings-kit";
 import { SettingsActions } from "./settings-trail";
@@ -170,6 +172,90 @@ function Reset({ name, onClick }: { name: string; onClick: () => void }) {
     <IconAction label={S.settings.customize.reset(name)} onClick={onClick}>
       <Undo2Icon />
     </IconAction>
+  );
+}
+
+/**
+ * The corners' size. While the slider is held only this row and the preview follow it; letting go,
+ * or an arrow key, sets it, and Esc lets go of it with nothing changed. The slider is never shorter
+ * than is good to aim with: where the group is short, it takes a line of its own.
+ */
+function RadiusRow({
+  value,
+  themes,
+  onHold,
+  onDrop,
+  onChange,
+  onReset,
+}: {
+  value: number | undefined;
+  /** The base theme's own size. */
+  themes: number;
+  onHold: (radius: number) => void;
+  /** It was let go of with nothing changed. */
+  onDrop: () => void;
+  onChange: (radius: number) => void;
+  onReset: () => void;
+}) {
+  const words = S.settings.customize;
+  const [held, setHeld] = useState<number | null>(null);
+  const group = useRef<HTMLDivElement>(null);
+  const { dropped, holding } = useLetGo(() => {
+    setHeld(null);
+    onDrop();
+  });
+  const own = held ?? value;
+  const radius = own ?? themes;
+  const sizeOf = (next: number | readonly number[]) =>
+    typeof next === "number" ? next : (next[0] ?? radius);
+  return (
+    <SettingsRow icon={SquareIcon} label={words.radius} labelId="customize-radius">
+      <div
+        ref={group}
+        className="@container/corners flex w-80 max-w-full min-w-0 flex-wrap items-center gap-3 @max-md:w-full"
+        {...holding}
+      >
+        {/* Its room is kept, so the slider stays as long when the first change brings it. */}
+        <span className={cn("flex", value === undefined && "invisible")}>
+          <Reset
+            name={words.radius}
+            onClick={() => {
+              onReset();
+              // The button goes with the change: the keyboard's place stays in the row.
+              group.current?.querySelector<HTMLElement>("input[type=range]")?.focus();
+            }}
+          />
+        </span>
+        <Slider
+          className="min-w-0 flex-1 @max-[17rem]/corners:order-first @max-[17rem]/corners:basis-full"
+          min={0}
+          max={OWN_RADIUS_MAX}
+          step={1}
+          value={[radius]}
+          aria-label={words.radius}
+          onValueChange={(next) => {
+            if (dropped.current) return;
+            setHeld(sizeOf(next));
+            onHold(sizeOf(next));
+          }}
+          onValueCommitted={(next) => {
+            if (dropped.current) return;
+            setHeld(null);
+            onChange(sizeOf(next));
+          }}
+        />
+        {/* The corner itself, as round as the app draws it: the preview is out of view by here. */}
+        <span
+          aria-hidden
+          data-slot="corner-sample"
+          className="ms-auto size-[28px] shrink-0 border-s-2 border-t-2 border-foreground/60 bg-foreground/5"
+          style={{ borderStartStartRadius: `${radius / 16}rem` }}
+        />
+        <span className="w-12 shrink-0 text-end text-sm text-muted-foreground tabular-nums">
+          {own === undefined ? words.asTheme : `${own} px`}
+        </span>
+      </div>
+    </SettingsRow>
   );
 }
 
@@ -372,6 +458,28 @@ export function OwnThemePage() {
     cjk: S.settings.fontCjk,
     mono: S.settings.fontMono,
   };
+  /** Corners still held go straight to the preview: nothing else on the page is drawn for them. */
+  const card = useRef<HTMLDivElement>(null);
+  /** What the held corners have written on the preview. */
+  const heldKeys = useRef(new Set<string>());
+  const showRadius = (radius: number) => {
+    if (baseLook === null || card.current === null) return;
+    const { id, name, base } = draft;
+    const held = ownThemeValues({ id, name, base, light: {}, dark: {}, radius }, mode, baseLook);
+    // Only some of the sizes say anything about these two.
+    for (const key of ["--ui-radius-control", "--ui-radius-pill"])
+      if (held[key] === undefined) card.current.style.removeProperty(key);
+    for (const [key, value] of Object.entries(held)) {
+      heldKeys.current.add(key);
+      card.current.style.setProperty(key, value);
+    }
+  };
+  /** The preview as it was before. */
+  const dropRadius = () => {
+    for (const key of [...heldKeys.current, "--ui-radius-control", "--ui-radius-pill"])
+      card.current?.style.setProperty(key, values?.[key] ?? "");
+    heldKeys.current.clear();
+  };
   const baseName = themeName(baseTheme, locale);
   const full = start.name === "" && ownThemes.length >= OWN_THEMES_MAX;
 
@@ -406,7 +514,12 @@ export function OwnThemePage() {
         </div>
       </SettingsActions>
       {/* Colours nobody could read show here alone; the window keeps the base's. */}
-      <AppearancePreview label={words.preview(baseName)} stage={NO_STAGE} values={values} />
+      <AppearancePreview
+        label={words.preview(baseName)}
+        stage={NO_STAGE}
+        card={card}
+        values={values}
+      />
       {full && (
         <p role="status" className="text-sm text-muted-foreground">
           {words.full(OWN_THEMES_MAX)}
@@ -519,28 +632,14 @@ export function OwnThemePage() {
         })}
       </SettingsCard>
       <SettingsCard title={words.shape}>
-        <SettingsRow icon={SquareIcon} label={words.radius} labelId="customize-radius">
-          <div className="flex w-64 max-w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-1 @max-md:w-full">
-            {draft.radius !== undefined && (
-              <Reset name={words.radius} onClick={() => change(without(draft, "radius"))} />
-            )}
-            <Slider
-              className="min-w-0 flex-1 @max-[15rem]:order-first @max-[15rem]:basis-full"
-              min={0}
-              max={OWN_RADIUS_MAX}
-              step={1}
-              value={[draft.radius ?? Math.min(OWN_RADIUS_MAX, Math.round(baseLook?.radius ?? 0))]}
-              aria-label={words.radius}
-              onValueChange={(value) => {
-                const at = Array.isArray(value) ? value[0] : value;
-                if (typeof at === "number") change({ ...draft, radius: at });
-              }}
-            />
-            <span className="ms-auto w-12 shrink-0 text-end text-sm text-muted-foreground tabular-nums">
-              {draft.radius === undefined ? words.asTheme : `${draft.radius} px`}
-            </span>
-          </div>
-        </SettingsRow>
+        <RadiusRow
+          value={draft.radius}
+          themes={Math.min(OWN_RADIUS_MAX, Math.round(baseLook?.radius ?? 0))}
+          onHold={showRadius}
+          onDrop={dropRadius}
+          onChange={(radius) => change({ ...draft, radius })}
+          onReset={() => change(without(draft, "radius"))}
+        />
         <SettingsRow
           icon={RulerIcon}
           label={words.spacing}

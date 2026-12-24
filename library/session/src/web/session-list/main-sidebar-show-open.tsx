@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
-import type { SessionInfo } from "@prismshadow/penguin-server/api";
+import type { LaidOutSession } from "@prismshadow/penguin-web/internal";
 import {
   groupSessionsByTime,
   machineForSession,
@@ -100,9 +100,9 @@ export function useMainSidebarShowOpen(scope: ReturnType<typeof useMainSidebarOp
 
 /** The key of the group a conversation stands in. */
 function groupKeyOf(
-  session: SessionInfo,
+  session: LaidOutSession,
   mode: "workspace" | "agent" | "time",
-  usedAt: (s: SessionInfo) => string,
+  usedAt: (s: LaidOutSession) => string,
 ): string {
   if (mode === "agent") return session.agentId;
   if (mode === "time") return groupSessionsByTime([session], Date.now(), usedAt)[0]!.key;
