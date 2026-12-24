@@ -286,14 +286,16 @@ function useFullscreenPhase(
  * The size a right dock's content is laid out at: the settled one while the dock stands. Where a
  * sidebar opens in its place, the row is narrower before the dock is gone, and as the sidebar
  * leaves, not yet wide again while the dock comes. So the content goes and comes at the size it
- * last stood at, and is not laid out anew under the reader's eyes.
+ * last stood at, and is not laid out anew under the reader's eyes. A dock the person closes has
+ * nothing to wait for: the row it comes back to is as wide as it will be.
  */
-function useSizeKept(keeps: boolean, open: boolean, size: number): number {
+function useSizeKept(keptBack: boolean, open: boolean, size: number): number {
   const kept = useRef({ size, window: window.innerWidth, coming: false });
   const [, settle] = useState(0);
   const last = kept.current;
-  if (keeps && !open) last.coming = true;
-  else if (!keeps || !last.coming || size >= last.size || last.window !== window.innerWidth)
+  if (!open && keptBack) last.coming = true;
+  // In a narrower window there is no room for the size it stood at.
+  else if (!open || !last.coming || size >= last.size || window.innerWidth < last.window)
     kept.current = { size, window: window.innerWidth, coming: false };
   useEffect(() => {
     if (!open || !kept.current.coming) return;
@@ -319,6 +321,8 @@ export interface DockFrameProps {
   size: string;
   /** The settled size the content lays out at (px), whatever the box is passing through. */
   contentSize: number;
+  /** Not open because it makes room for the sidebar: it comes back once that is put away. */
+  keptBack?: boolean;
   /** Whether a change of `size` — and a fullscreen flip — animates. */
   animate: boolean;
   /** Whether initial mount expands from 0 via `@starting-style` rather than landing at full size. */
@@ -356,6 +360,7 @@ export function DockFrame({
   open,
   size,
   contentSize,
+  keptBack = false,
   animate,
   animateEntrance = false,
   value,
@@ -390,7 +395,7 @@ export function DockFrame({
     onFullscreenPhase,
   );
   const lifted = phase !== "docked";
-  const laidOutAt = useSizeKept(position === "right", open, contentSize);
+  const laidOutAt = useSizeKept(keptBack, open, contentSize);
   useSwapFade(boxRef, swapKey);
   // Drop `@starting-style` once the initial mount entrance finishes (or if entrance motion is
   // off) so hiding and revealing the enclosing `<Activity>` never re-expands the dock from 0.
