@@ -109,10 +109,10 @@ export interface PendingApproval {
   outside?: OutsidePath[];
 }
 
-/** Buffered stream event; `id` is the SSE event id (`<epoch>-<seq>`, null when unknown); `seeded` marks a live-tail fragment injected at replay time (never carried over into a later round's buffer — the new round refetches fresh fragments); `shown`: the transcript on screen has it, and the queued rows and the page have heard of it. */
+/** Buffered stream event; `id` is the SSE event id (`<epoch>-<seq>`, null when unknown); `seeded` marks a live-tail fragment injected at replay time (never carried over into a later round's buffer — the new round refetches fresh fragments); `into`: the model that took it before its replay, a subagent's own for a subagent's record; the queued rows and the page have heard of it then. */
 type BufferedEvent =
-  | { kind: "record"; msg: AmspRecord; id: string | null; seeded?: boolean; shown?: boolean }
-  | { kind: "server"; ev: ServerEvent; id: string | null; shown?: boolean };
+  | { kind: "record"; msg: AmspRecord; id: string | null; seeded?: boolean; into?: StreamModel }
+  | { kind: "server"; ev: ServerEvent; id: string | null; into?: StreamModel };
 
 /** Parse a channel event id (`<epoch>-<seq>`); null when malformed (same split rule as the server's Channel.replayAfter). */
 function parseEventId(id: string): { epoch: string; seq: number } | null {
@@ -773,7 +773,9 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       model.subagents.set(sid, child);
       const held = records.filter((m) => m.origin?.[0] === sid).map(forChild);
       const dedup = buildDedupIndex(held, held.length);
-      for (const msg of log.map(forChild)) {
+      // What the buffer holds comes with its replay.
+      const waiting = new Set(buffer.map((e) => (e.kind === "record" ? e.msg : null)));
+      for (const msg of log.filter((m) => !waiting.has(m)).map(forChild)) {
         if (!isPartialPayload(msg.payload) && isDuplicate(dedup, msg)) {
           discardFragmentFor(child, msg);
           continue;
@@ -844,14 +846,14 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
   };
 
   /**
-   * Feeds a record to the model on screen. `shown`: an earlier transcript had it already, so the
+   * Feeds a record to the model on screen. `told`: an earlier transcript had it already, so the
    * queued rows have given way to it.
    */
-  const feedRecord = (msg: AmspRecord, dedup: Set<string> | null, shown = false): void => {
+  const feedRecord = (msg: AmspRecord, dedup: Set<string> | null, told = false): void => {
     // Before the dedup below: a delivery already in the history window still settles the
     // queued row it replaces, it just draws nothing new.
-    const replacing = !shown && steering.record(isDeliveredSteering(msg));
-    const started = !shown && isConversation(msg) && followUps.record();
+    const replacing = !told && steering.record(isDeliveredSteering(msg));
+    const started = !told && isConversation(msg) && followUps.record();
     adoptEarlierChild(msg.origin);
     if (dedup && !isPartialPayload(msg.payload) && isDuplicate(dedup, msg)) {
       // Overlap dedup: when a complete message matches, also discard the corresponding in-flight fragment.
@@ -867,8 +869,8 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     releaseIfNew(msg);
   };
 
-  /** A server event's part in the model on screen, and in what the page was told (`shown`: it was). */
-  const handleServer = (ev: ServerEvent, shown = false): void => {
+  /** A server event's part in the model on screen, and in what the page is told (`told`: it was). */
+  const handleServer = (ev: ServerEvent, told = false): void => {
     switch (ev.type) {
       case "approval_request": {
         const toolCallId = ev.toolCall.payload.tool_call_id;
@@ -900,7 +902,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         return;
       }
       case "task_state": {
-        if (!shown) {
+        if (!told) {
           // The in-stream task_state is the authoritative running state (the
           // server sends the current snapshot as soon as it subscribes; the list's snapshot is only a first-frame placeholder).
           streamStatus = ev.state;
@@ -938,16 +940,44 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
     }
   };
 
+  /** Whether the transcript on screen has gone on with what the buffer holds. */
+  const shownAhead = (): boolean => buffer.some((e) => e.into !== undefined);
+
   /**
-   * Shows in the transcript on screen what is kept for the next one, which can't be read now.
+   * The model on screen that takes a buffered event: a subagent's own for a subagent's record. A
+   * fragment is left to the replay (see showBuffered), so it never counts as the subagent's.
+   */
+  const takerOf = (e: BufferedEvent): StreamModel => {
+    if (e.kind === "server" || isPartialPayload(e.msg.payload)) return model;
+    const head = e.msg.origin?.[0];
+    if (head === undefined) return model;
+    adoptEarlierChild([head]);
+    return model.subagents.get(head) ?? model;
+  };
+
+  /**
+   * Shows in the transcript on screen what is kept for the next one, in the order it came.
    * Fragments are left out: what they go on from can lie in the gap, and the whole message follows.
    */
-  const showBuffered = (e: BufferedEvent): void => {
-    if (e.shown === true) return;
-    if (e.kind === "server") {
-      if (e.ev.type !== "resync_required") handleServer(e.ev);
-    } else if (!isPartialPayload(e.msg.payload)) feedRecord(e.msg, overlapOf(e.msg));
-    e.shown = true;
+  const showBuffered = (): void => {
+    for (const e of buffer) {
+      if (e.into === takerOf(e)) continue;
+      const told = e.into !== undefined;
+      if (e.kind === "server") {
+        if (e.ev.type !== "resync_required") handleServer(e.ev, told);
+      } else if (!isPartialPayload(e.msg.payload)) feedRecord(e.msg, overlapOf(e.msg), told);
+      e.into = takerOf(e);
+    }
+    deps.onModelChange();
+  };
+
+  /**
+   * An open question keeps its card, also when the history read lacks its call: a full disk can
+   * have left that record out, and the server says no question again for it.
+   */
+  const showQuestions = (): void => {
+    for (const entry of pending.values())
+      handleServer({ type: "approval_request", ...entry }, true);
   };
 
   /**
@@ -1161,7 +1191,8 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       }
       /** The transcript on screen, where another takes its place as a whole or it has gone on since. */
       const shown =
-        opts.covers === true && ((!continuous && bridged === null) || unread !== null)
+        opts.covers === true &&
+        ((!continuous && bridged === null) || unread !== null || shownAhead())
           ? {
               items: [...prefixItems, ...model.items],
               subagents: new Map([...prefixSubagents, ...model.subagents]),
@@ -1217,14 +1248,23 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
         older.rereads += 1;
       }
       const dedup = buildDedupIndex(messages, OVERLAP_RECORDS);
+      overlap = {
+        index: dedup,
+        until: messages
+          .slice(-OVERLAP_RECORDS)
+          .reduce((newest, { timestamp }) => (timestamp > newest ? timestamp : newest), ""),
+      };
       // Replay the buffer (events that arrived while fetching history), with dedup; while a
       // Task runs, the live tail is woven in so the in-progress message is seeded too.
       const replay = live !== undefined ? weaveLiveTail(buffer, live) : buffer;
       buffer = [];
       for (let i = 0; i < replay.length; i += 1) {
         const e = replay[i]!;
-        if (e.kind === "record") feedRecord(e.msg, dedup, e.shown);
-        else handleServer(e.ev, e.shown);
+        // A subagent of an earlier window that stayed has taken it already.
+        if (e.into !== undefined && e.into === takerOf(e)) continue;
+        const told = e.into !== undefined;
+        if (e.kind === "record") feedRecord(e.msg, dedup, told);
+        else handleServer(e.ev, told);
         if (disposed) return;
         if (currentEpoch !== epoch) {
           // A rebuild was triggered mid-replay (e.g. resync_required): this
@@ -1233,16 +1273,17 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
           // fed to the new model. Seeded fragments are snapshot-bound to THIS round and
           // are dropped instead of carried over (the new round refetches fresh ones).
           buffer.push(...replay.slice(i + 1).filter((r) => r.kind !== "record" || !r.seeded));
+          // This round's transcript is on screen until the next one is read: it goes on as the one
+          // before it did.
+          if (loaded) {
+            if (unread !== null || shownAhead()) showBuffered();
+            showQuestions();
+          }
           return;
         }
       }
+      showQuestions();
       phase = "live";
-      overlap = {
-        index: dedup,
-        until: messages
-          .slice(-OVERLAP_RECORDS)
-          .reduce((newest, { timestamp }) => (timestamp > newest ? timestamp : newest), ""),
-      };
       // Values fetched before a rebuild go back into the items it built folded again.
       putHeldBodies();
       // History finalization trusts only the in-stream authoritative state:
@@ -1271,8 +1312,7 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       if (opts.covers === true && loaded && !given && !away) {
         failed = true;
         unread = { error, cause: e, asking: false };
-        buffer.forEach(showBuffered);
-        deps.onModelChange();
+        showBuffered();
         if (REFUSED.includes(status)) return;
         askTimer = setTimeout(
           () => void reread(),
@@ -1594,11 +1634,8 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
       if (eventId !== null) lastEventId = eventId;
       noteDecision(msg);
       if (phase === "buffering") {
-        const e: BufferedEvent = { kind: "record", msg, id: eventId };
-        buffer.push(e);
-        if (unread === null) return;
-        showBuffered(e);
-        deps.onModelChange();
+        buffer.push({ kind: "record", msg, id: eventId });
+        if (unread !== null) showBuffered();
         return;
       }
       feedRecord(msg, overlapOf(msg));
@@ -1634,10 +1671,10 @@ export function createStreamController(deps: StreamControllerDeps): StreamContro
           deps.onReturnedSteering?.(ev.returnedSteering ?? []);
           if (followUps.mirror(ev.pendingFollowUps ?? [], ev.state)) deps.onModelChange();
         }
-        const e: BufferedEvent = { kind: "server", ev, id: eventId };
-        buffer.push(e);
-        // A question can be answered while the transcript is read again: its call shows at once.
-        if (unread !== null || (loaded && ev.type === "approval_request")) showBuffered(e);
+        buffer.push({ kind: "server", ev, id: eventId });
+        // A question can be answered while the transcript is read again: it shows at once, after
+        // what came before it.
+        if (unread !== null || (loaded && ev.type === "approval_request")) showBuffered();
         return;
       }
       handleServer(ev);
