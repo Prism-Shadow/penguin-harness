@@ -11,24 +11,16 @@
 /** Narrowest the column may be dragged: the menu rows and a conversation title still read. */
 export const NAV_MIN_WIDTH = 240;
 
-/** Widest the column may be dragged on any window. */
-export const NAV_MAX_WIDTH = 480;
+/** Reserve space for the page, up to half of a narrow shell. */
+const PAGE_RESERVE = 480;
 
-/** The share of the window the column may take at most, so the page beside it keeps its room. */
-const NAV_MAX_SHARE = 0.4;
-
-/**
- * The widest the column may be on a window this wide: the hard ceiling, or the window's share
- * when that is less, never under the minimum. An unknown window (0, no window to measure) takes
- * the hard ceiling.
- */
-export function navMaxWidth(windowWidth: number): number {
-  if (windowWidth <= 0) return NAV_MAX_WIDTH;
-  return Math.max(NAV_MIN_WIDTH, Math.min(NAV_MAX_WIDTH, Math.round(windowWidth * NAV_MAX_SHARE)));
+export function navMaxWidth(shellWidth: number): number {
+  const reserved = Math.min(PAGE_RESERVE, Math.ceil(shellWidth / 2));
+  return Math.max(NAV_MIN_WIDTH, shellWidth - reserved);
 }
 
-/** A width brought within the bounds of a window this wide, in whole pixels. */
-export function clampNavWidth(width: number, windowWidth: number): number {
+/** A width brought within the bounds of the shell, in whole pixels. */
+export function clampNavWidth(width: number, shellWidth: number): number {
   const asked = Number.isFinite(width) ? Math.round(width) : NAV_MIN_WIDTH;
-  return Math.min(navMaxWidth(windowWidth), Math.max(NAV_MIN_WIDTH, asked));
+  return Math.min(navMaxWidth(shellWidth), Math.max(NAV_MIN_WIDTH, asked));
 }

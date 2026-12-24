@@ -8,14 +8,19 @@
  *
  * - Given the theme's width, a drag on the handle follows the pointer with the layout motion off,
  *   and the release hands the caller the width once and turns the motion back on.
- * - Given a drag past either bound, the column stops at the bound, and that is what is kept.
- * - Given a narrow window, the ceiling is the window's share: a stored width past it is drawn at
- *   the ceiling without being handed back, and comes back whole once the window widens.
+ * - Given a wide window, the column can grow past half the window while leaving room for the page.
+ *   A drag past either bound stops there, and a release keeps the width shown.
+ * - Given a shell inside a wider window, a drag leaves room for the page inside that shell.
+ * - Given a window that narrows mid-drag, the column fits the smaller space immediately and
+ *   the release keeps the new width.
+ * - Given a narrow window, a stored width past half the window is drawn at half without
+ *   being handed back, and comes back whole once the window widens.
  * - Given a press that never moves, nothing is handed back; given a double click, null is: the
  *   theme's width again.
  * - Given a drag the browser cancels, the column goes back to where it was and nothing is kept.
  * - Given the handle focused, an arrow key steps the width from the one shown, the theme's
  *   measured width included, hands each step to the caller and reports the new value.
+ * - Given a wide column near its limit, a step stops at the same width as a drag.
  * - Given a fold mid-drag, the drag is dropped: the rail has no handle, the fold keeps its motion,
  *   and the column unfolds at the width it had before the drag.
  * - Given no `navResize`, there is no handle and the column keeps the theme's width.
@@ -82,7 +87,10 @@ async function key(name: string) {
   await fire(handle()!, new KeyboardEvent("keydown", { key: name, bubbles: true }));
 }
 
+let shellWidth: number;
+
 beforeEach(async () => {
+  shellWidth = 0;
   await setWindowWidth(1440);
   // The layout jsdom does not do: the column at the window's left edge, a box as wide as its
   // inline width, and the theme's classes as wide as the theme's width.
@@ -90,11 +98,13 @@ beforeEach(async () => {
     this: HTMLElement,
   ) {
     const inline = Number.parseFloat(this.style.width);
-    const width = Number.isFinite(inline)
-      ? inline
-      : this.classList.contains("w-64")
-        ? THEME_WIDTH
-        : 0;
+    const width = this.classList.contains("ui-shell")
+      ? shellWidth
+      : Number.isFinite(inline)
+        ? inline
+        : this.classList.contains("w-64")
+          ? THEME_WIDTH
+          : 0;
     return {
       x: 0,
       y: 0,
@@ -135,28 +145,53 @@ describe("dragging the navigation column's edge", () => {
     expect(handle()!.getAttribute("aria-valuenow")).toBe("360");
   });
 
-  it("stops at either bound, and keeps the bound", async () => {
+  it("grows past half the window and stops where the page still fits", async () => {
     const { stored } = await setUp();
     await press();
     await moveTo(40);
     expect(drawn()).toBe("240px");
+    await moveTo(800);
+    expect(drawn()).toBe("800px");
     await moveTo(1200);
-    expect(drawn()).toBe("480px");
+    expect(drawn()).toBe("960px");
     await release(1200);
-    expect(stored).toEqual([480]);
-    expect(handle()!.getAttribute("aria-valuemax")).toBe("480");
+    expect(stored).toEqual([960]);
+    expect(handle()!.getAttribute("aria-valuemax")).toBe("960");
     expect(handle()!.getAttribute("aria-valuemin")).toBe("240");
   });
 
+  it("sizes the sidebar inside a shell narrower than the window", async () => {
+    shellWidth = 1080;
+    const { stored } = await setUp();
+    await press();
+    await moveTo(900);
+    await release(900);
+    expect(drawn()).toBe("600px");
+    expect(stored).toEqual([600]);
+    expect(handle()!.getAttribute("aria-valuemax")).toBe("600");
+  });
+
+  it("fits a window that narrows mid-drag and keeps the visible width on release", async () => {
+    const { stored } = await setUp();
+    await press();
+    await moveTo(800);
+    await setWindowWidth(1024);
+    expect(drawn()).toBe("544px");
+    expect(handle()!.getAttribute("aria-valuenow")).toBe("544");
+    expect(stored).toEqual([]);
+
+    await release(800);
+    expect(stored).toEqual([544]);
+  });
+
   it("draws a stored width at a narrow window's ceiling without rewriting it, and widens back", async () => {
-    await setWindowWidth(900);
-    const { stored } = await setUp(450);
-    // 40% of the window.
-    expect(drawn()).toBe("360px");
-    expect(handle()!.getAttribute("aria-valuemax")).toBe("360");
+    await setWindowWidth(768);
+    const { stored } = await setUp(800);
+    expect(drawn()).toBe("384px");
+    expect(handle()!.getAttribute("aria-valuemax")).toBe("384");
 
     await setWindowWidth(1440);
-    expect(drawn()).toBe("450px");
+    expect(drawn()).toBe("800px");
     expect(stored).toEqual([]);
   });
 
@@ -186,6 +221,13 @@ describe("dragging the navigation column's edge", () => {
 });
 
 describe("the handle from the keyboard", () => {
+  it("stops at the same width as a drag when the last step would run past it", async () => {
+    const { stored } = await setUp(950);
+    await key("ArrowRight");
+    expect(drawn()).toBe("960px");
+    expect(stored).toEqual([960]);
+  });
+
   it("is a focusable separator whose arrow keys step the width shown, the theme's included", async () => {
     const { stored } = await setUp();
     expect(handle()!.tabIndex).toBe(0);

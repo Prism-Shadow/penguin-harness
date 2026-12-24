@@ -862,18 +862,19 @@ export function AgentsPage() {
     <PageFrame>
       {/* The title row and the notice under it share one header block, so the gap below it (to
           the list) is the same whether or not the notice is showing — the models page's header
-          has the same shape. Search plus the create pair sit at the end of the title row: on a
-          narrow screen they wrap onto their own line and the box shrinks with it, fixed width
-          from sm up. Both controls take the form rung — CreateButtons defaults to it — so the
+          has the same shape. Search plus the create pair sit at the end of the title row: in a
+          narrow pane they wrap onto their own line and the box shrinks with it.
+          Both controls take the form rung — CreateButtons defaults to it — so the
           buttons read at the size of the box beside them. */}
       <PageHeader
         title={S.agent.listTitle}
         actions={
           <>
-            {/* The search box and the grouping select share a line on a phone, the box taking
-                what the select leaves; the Plugins page header has the same pair. */}
+            {/* A wide sidebar can leave the header narrower than the viewport breakpoint.
+                Let search give up space before the grouping select runs off the page. */}
             <div className="flex min-w-0 basis-full items-center gap-2 sm:basis-auto">
               <PageSearch
+                widthClassName="flex-1 sm:w-56 sm:flex-initial [&_input:placeholder-shown]:text-ellipsis"
                 value={query}
                 onChange={setQuery}
                 placeholder={S.agent.searchPlaceholder}

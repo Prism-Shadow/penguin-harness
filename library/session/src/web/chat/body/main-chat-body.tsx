@@ -197,8 +197,8 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           {showCopy && copy.length === 0 ? (
                             <OfflineHistoryNote copy={{ items: copy }} />
                           ) : emptyChat ? (
-                            <div className="flex h-full items-center justify-center px-4">
-                              <p className="text-lg font-medium text-gray-400 dark:text-gray-500">
+                            <div className="flex h-full items-center justify-center px-4 sm:px-[max(1rem,var(--launcher-gutter,0px))]">
+                              <p className="text-center text-lg font-medium text-balance text-gray-400 dark:text-gray-500">
                                 {S.chat.emptyGreeting}
                               </p>
                             </div>
