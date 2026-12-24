@@ -1594,18 +1594,15 @@ export class Session {
   }
 
   /**
-   * Stops the named background work from reporting (see EnvironmentInterface.silenceBackgroundWork),
-   * and drops the reports from it already queued for delivery, so none reaches a later Task. The
-   * work keeps running and stays listed.
+   * Takes back the completion reports `which` picks by since when they have been owed (see
+   * EnvironmentInterface.silenceBackgroundWork), those already queued for delivery included, so
+   * none of them reaches a later Task. The work keeps running and stays listed.
    */
-  silenceBackgroundWork(refs: readonly BackgroundWorkRef[]): void {
-    if (refs.length === 0) return;
-    this.environment.silenceBackgroundWork?.(refs);
-    const named = new Set(refs.map((ref) => `${ref.kind}:${ref.id}`));
-    for (let i = this.pendingNotices.length - 1; i >= 0; i--) {
-      const event = this.pendingNotices[i]!;
-      if (named.has(`${event.kind}:${event.id}`)) this.pendingNotices.splice(i, 1);
-    }
+  silenceBackgroundWork(which: (owedSince: number) => boolean): void {
+    this.environment.silenceBackgroundWork?.(which);
+    this.pendingNotices = this.pendingNotices.filter(
+      ({ owedSince }) => owedSince === undefined || !which(owedSince),
+    );
   }
 
   /**

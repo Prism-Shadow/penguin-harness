@@ -70,30 +70,51 @@ export interface GoalHost {
 async function writeEnding(scratchpadDir: string, goal: PersistentGoalState): Promise<void> {
   const file = path.join(scratchpadDir, RECORD_FILE);
   const record = JSON.parse(await fs.readFile(file, "utf8")) as Record<string, unknown>;
-  const { status, endedAt } = goal;
-  const text = JSON.stringify({ ...record, status, ended: true, ended_at: endedAt }, null, 2);
+  const { status, tokensUsed, endedAt } = goal;
+  const ending = { status, tokens_used: tokensUsed, ended: true, ended_at: endedAt };
+  const text = JSON.stringify({ ...record, ...ending }, null, 2);
   await fs.writeFile(`${file}.tmp`, text);
   await fs.rename(`${file}.tmp`, file);
+}
+
+const instant = (v: unknown): string | null =>
+  typeof v === "string" && Number.isFinite(Date.parse(v)) ? v : null;
+
+/** Stretches of time in the record, as epoch ms; one that is still open lasts `until` then. */
+function timesOf(value: unknown, until = Infinity): Array<{ from: number; to: number }> {
+  return (Array.isArray(value) ? value : []).flatMap((span: unknown) => {
+    const { from, to } = (span ?? {}) as Record<string, unknown>;
+    const [began, ended] = [instant(from), instant(to)];
+    return began === null
+      ? []
+      : [{ from: Date.parse(began), to: ended === null ? until : Date.parse(ended) }];
+  });
+}
+
+/** What the goal plugin's record file holds; null when there is none that parses. */
+async function readRecordFile(scratchpadDir: string): Promise<Record<string, unknown> | null> {
+  try {
+    const raw = await fs.readFile(path.join(scratchpadDir, RECORD_FILE), "utf8");
+    const parsed: unknown = JSON.parse(raw);
+    return parsed !== null && typeof parsed === "object"
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Reads the record of a Session's persistent goal, live or ended; null when it has none that parses. Agents can write in that directory, so every field is checked. */
 export async function readPersistentGoal(
   scratchpadDir: string,
 ): Promise<PersistentGoalState | null> {
-  let r: Record<string, unknown>;
-  try {
-    const raw = await fs.readFile(path.join(scratchpadDir, RECORD_FILE), "utf8");
-    const parsed: unknown = JSON.parse(raw);
-    if (parsed === null || typeof parsed !== "object") return null;
-    r = parsed as Record<string, unknown>;
-  } catch {
-    return null;
-  }
-  if (r.persistent !== true) return null;
+  const r = await readRecordFile(scratchpadDir);
+  if (r?.persistent !== true) return null;
   const num = (v: unknown, d: number): number =>
     typeof v === "number" && Number.isFinite(v) ? v : d;
-  const instant = (v: unknown): string | null =>
-    typeof v === "string" && Number.isFinite(Date.parse(v)) ? v : null;
+  const startedAt = instant(r.started_at) ?? "";
+  const endedAt = instant(r.ended_at);
+  const own = timesOf(r.own, endedAt === null ? Infinity : Date.parse(endedAt));
   return {
     objective: typeof r.objective === "string" ? r.objective : "",
     status: typeof r.status === "string" ? r.status : "",
@@ -101,9 +122,12 @@ export async function readPersistentGoal(
     budget: num(r.budget, -1),
     round: num(r.round, 0),
     tokensUsed: num(r.tokens_used, 0),
-    startedAt: instant(r.started_at) ?? "",
+    startedAt,
     deadline: instant(r.deadline),
-    endedAt: instant(r.ended_at),
+    endedAt,
+    own: own.length > 0 ? own : [{ from: Date.parse(startedAt) || 0, to: Infinity }],
+    unheard:
+      r.ended === true && r.told !== true && (r.status === "cancelled" || r.status === "aborted"),
     wrapUp: r.wrap_up === "time" || r.wrap_up === "budget" ? r.wrap_up : null,
     awaiting: (Array.isArray(r.awaiting) ? r.awaiting : []).flatMap((w: unknown) => {
       if (w === null || typeof w !== "object") return [];
@@ -120,7 +144,7 @@ export async function readPersistentGoal(
   };
 }
 
-/** The user's message in a Task's input, as the goal keeps it: their own texts with marker blocks stripped, and a word for each image and clip, which only the conversation holds. */
+/** The user's message in a Task's input, as the goal keeps it: their own texts with marker blocks stripped (one that is nothing else stays as it is), and a word for each image and clip, which only the conversation holds. */
 function userWordsOf(input: readonly AmspRecord[]): string {
   const words: string[] = [];
   for (const msg of input) {
@@ -129,11 +153,18 @@ function userWordsOf(input: readonly AmspRecord[]): string {
     if (p.type === "image_url") words.push("[attached image]");
     else if (p.type === "inline_data") words.push("[attached audio]");
     else if (p.type === "text" && p.role === "user" && (p.sender ?? "user") === "user") {
-      words.push(stripLeadingMarkerBlocks(p.text ?? "").trim());
+      const text = p.text ?? "";
+      words.push(stripLeadingMarkerBlocks(text).trim() || text.trim());
     }
   }
   return words.filter(Boolean).join("\n");
 }
+
+/** Whether a report has been owed since one of these stretches of time: a goal's own work is told by when it was started. */
+const owedIn =
+  (times: PersistentGoalState["own"]) =>
+  (owedSince: number): boolean =>
+    times.some(({ from, to }) => owedSince >= from && owedSince <= to);
 
 const deadlinePassed = (goal: PersistentGoalState): boolean =>
   goal.deadline !== null && Date.now() >= Date.parse(goal.deadline);
@@ -153,6 +184,19 @@ function limitOf(entry: RuntimeEntry): "time" | "budget" | null {
 /** Whether a report can still reach the Session by itself: one is queued, or work that reports runs. */
 const owesReport = (entry: RuntimeEntry): boolean =>
   entry.session.hasOutstandingBackgroundWork?.() ?? false;
+
+/** Whether some of the work a resting goal waits for is gone, with no report queued that could be its: the user stopped the subagent, for example. */
+function hasLostWork(entry: RuntimeEntry): boolean {
+  if (!owesReport(entry)) return true;
+  if (entry.session.hasPendingBackgroundNotices?.()) return false;
+  const work = entry.session.listBackgroundWork?.();
+  return (
+    work !== undefined &&
+    (entry.goal?.awaiting ?? []).some(
+      ({ kind, id }) => !work.some((w) => w.kind === kind && w.id === id && w.reports),
+    )
+  );
+}
 
 const now = (): string => new Date().toISOString();
 
@@ -191,9 +235,9 @@ export class PersistentGoals {
 
   constructor(private readonly host: GoalHost) {}
 
-  /** Takes over the goals an earlier generation left live: their deadline timers were its own. */
+  /** Takes over the goals an earlier generation left live: their deadline timers were its own, and one may have run out since. */
   adopt(entries: Iterable<RuntimeEntry>): void {
-    for (const entry of entries) this.arm(entry);
+    for (const entry of entries) this.arm(entry, true);
   }
 
   /** Stops this generation's timers; what it knew of the goals stays on the entries. */
@@ -217,12 +261,13 @@ export class PersistentGoals {
     let goal = dir === null ? null : await readPersistentGoal(dir);
     if (goal === null && known) goal = { ...known, status: "blocked", ended: true, endedAt: now() };
     entry.goal = goal === null || goal.ended ? null : goal;
+    entry.goalUnheard = goal?.unheard ?? false;
     this.arm(entry);
     return goal;
   }
 
   /** The live goal by its record, read again; null when there is none. One this process knew that turns out to be over is let go of here. */
-  private async current(entry: RuntimeEntry): Promise<PersistentGoalState | null> {
+  async current(entry: RuntimeEntry): Promise<PersistentGoalState | null> {
     const known = entry.goal;
     if (known === null) return null;
     const goal = await this.read(entry);
@@ -233,19 +278,19 @@ export class PersistentGoals {
   /**
    * Before a Task starts on an idle Session: when a persistent goal rests there, the plugin is
    * told why and answers with the goal's message, which rides behind the input that caused the
-   * wake. Returns the Task's input, unchanged when no goal is live. A goal that cannot go on ends
-   * here, and the input runs as an ordinary Task: a rest nothing can end any more (the server
-   * restarted), or a round whose run is gone (it crashed). So does one whose deadline or lost work
-   * should have woken it when the plugin cannot be asked: nothing else would. Caller holds the
+   * wake. Returns the Task's input, unchanged when there is no goal to speak of. A goal that cannot
+   * go on ends here, and the input runs as an ordinary Task: a rest nothing can end any more (the
+   * server restarted), or a round whose run is gone (it crashed). So does one whose deadline or lost
+   * work should have woken it when the plugin cannot be asked: nothing else would. Caller holds the
    * Session's lock.
    */
   async reenter(entry: RuntimeEntry, cause: WakeCause, input: AmspRecord[]): Promise<AmspRecord[]> {
     const known = Boolean(entry.goal);
     const goal = await this.current(entry);
-    if (goal === null) return input;
+    if (goal === null) return this.withEnding(entry, input);
     if (goal.status !== "resting") {
       await this.end(entry, "abandon");
-      return input;
+      return this.withEnding(entry, input);
     }
     const { session } = entry;
     const message = await this.ask(
@@ -253,7 +298,7 @@ export class PersistentGoals {
       "wake",
       {
         // The user can be quicker than the wake that the loss of the awaited work is about to cause.
-        cause: cause === "user" && known && !owesReport(entry) ? "lost" : cause,
+        cause: cause === "user" && known && hasLostWork(entry) ? "lost" : cause,
         background_work: JSON.stringify(session.listBackgroundWork?.() ?? []),
         reports_pending: session.hasPendingBackgroundNotices?.() ?? false,
       },
@@ -264,18 +309,40 @@ export class PersistentGoals {
     else if (message === null && (cause === "deadline" || cause === "lost")) {
       await this.finish(entry, cause === "deadline" ? "time_limited" : "aborted");
     }
+    return message ? [...input, userText(message, "harness")] : this.withEnding(entry, input);
+  }
+
+  /**
+   * Before an unfinished turn is sent again, as it was: a goal whose run is gone, or whose rest
+   * nothing can end any more, ends here and does not come back with it. Caller holds the
+   * Session's lock.
+   */
+  async retried(entry: RuntimeEntry): Promise<void> {
+    const goal = await this.current(entry);
+    if (goal && !(goal.status === "resting" && owesReport(entry))) await this.end(entry, "abandon");
+  }
+
+  /**
+   * The input of an ordinary Task, and behind it, once, that the goal has ended when the model
+   * does not know: the Task may be a report from before the goal, with nobody there to say so.
+   */
+  private async withEnding(entry: RuntimeEntry, input: AmspRecord[]): Promise<AmspRecord[]> {
+    const starts = input.length > 0 || (entry.session.hasPendingBackgroundNotices?.() ?? false);
+    if (!entry.goalUnheard || !starts) return input;
+    const message = await this.ask(entry, "ended");
+    entry.goalUnheard = false;
     return message ? [...input, userText(message, "harness")] : input;
   }
 
   /**
    * What a goal at rest on an idle Session calls for with no report queued and nobody writing: a
-   * wake when its deadline has passed, or when nothing that runs will report any more (the user
-   * stopped the awaited subagent). Null = nothing; its deadline is armed then.
+   * wake when its deadline has passed, or when some of the work it waits for is gone (the user
+   * stopped the subagent). Null = nothing; its deadline is armed then.
    */
   due(entry: RuntimeEntry): "deadline" | "lost" | null {
     if (entry.goal?.status !== "resting") return null;
     if (deadlinePassed(entry.goal)) return "deadline";
-    if (!owesReport(entry)) return "lost";
+    if (hasLostWork(entry)) return "lost";
     this.arm(entry);
     return null;
   }
@@ -286,9 +353,8 @@ export class PersistentGoals {
   }
 
   /**
-   * Ends the goal that is live between runs, without a model request: the user's stop of a rest,
-   * or another goal taking its place. False when no goal rests there. Caller holds the Session's
-   * lock.
+   * Ends the goal that is live between runs, without a model request: the user's stop of a rest.
+   * False when no goal rests there. Caller holds the Session's lock.
    */
   async cancel(entry: RuntimeEntry): Promise<boolean> {
     const known = Boolean(entry.goal);
@@ -297,6 +363,25 @@ export class PersistentGoals {
     const resting = goal.status === "resting";
     await this.end(entry, resting ? "cancel" : "abandon");
     return resting;
+  }
+
+  /**
+   * Another goal has started in place of the one that was live here, whose record it has taken
+   * over: that one has ended, as `cancel` would have ended it.
+   */
+  replaced(entry: RuntimeEntry, goal: PersistentGoalState): void {
+    const status = goal.status === "resting" ? "cancelled" : "aborted";
+    entry.goal = null;
+    this.arm(entry);
+    this.settle(entry, { ...goal, status, ended: true, endedAt: now() });
+  }
+
+  /** Ends the live goal a copy of a Session was made with, as `aborted`: the goal goes on in the Session it was started in, and there alone. */
+  async endCopy(sessionId: string): Promise<void> {
+    const dir = this.host.scratchpadOf(sessionId);
+    const goal = dir === null ? null : await readPersistentGoal(dir);
+    if (dir === null || goal === null || goal.ended) return;
+    await writeEnding(dir, { ...goal, status: "aborted", endedAt: now() });
   }
 
   /** The Session's most recent persistent goal as a page shows it; null when it never had one. */
@@ -308,13 +393,28 @@ export class PersistentGoals {
     return goal && viewOf(goal, entry);
   }
 
+  /**
+   * Since when a subagent's report that a restarted server rebuilds from Traces has been owed: the
+   * first time the model was promised it that still stands. An ended goal, the last one or one
+   * before it, has taken back those made for its own work (see settle), which the Trace does not
+   * say: null when none is left.
+   */
+  async promises(sessionId: string): Promise<(promisedAt: readonly string[]) => number | null> {
+    const dir = this.host.scratchpadOf(sessionId);
+    const goal = dir === null ? null : await readPersistentGoal(dir);
+    const record = dir === null ? null : await readRecordFile(dir);
+    const silent = owedIn([...timesOf(record?.silent), ...(goal?.ended ? goal.own : [])]);
+    return (promisedAt) => promisedAt.map((at) => Date.parse(at)).find((at) => !silent(at)) ?? null;
+  }
+
   // -- While a run carries the goal -------------------------------------------
 
   /**
    * Follows a run that carries the goal, record by record: tells its Task of a limit it reached
    * and of the goal again after a compaction, hands it the messages that arrived between two
    * Tasks, and publishes the goal's state as the plugin's stop hook moves it. A run that ends
-   * without that hook having rested or ended the goal closes it.
+   * without that hook having rested or ended the goal closes it, and so does the user's stop that
+   * came too late to interrupt the Task: the goal was just coming to rest.
    */
   async *follow(entry: RuntimeEntry, run: AsyncGenerator<AmspRecord>): AsyncGenerator<AmspRecord> {
     entry.goalRun = { used: 0 };
@@ -326,19 +426,17 @@ export class PersistentGoals {
           const progress = goalProgressOf(msg);
           if (progress) {
             // The stop hook decided: the run goes on with another Task, or the goal is at rest or over.
-            if (progress.decision === "continue") entry.goalRun = { used: 0 };
-            else delete entry.goalRun;
-            await this.follows(entry);
+            await this.follows(entry, progress.decision === "continue" ? { used: 0 } : null);
             task = newTask(entry.goal);
           } else if (entry.goalRun) await this.observe(entry, task, msg);
         }
         yield msg;
       }
     } finally {
-      if (entry.goalRun) {
+      const signal = entry.abort?.signal;
+      const stopped = signal?.aborted === true && !isServerShutdownAbort(signal.reason);
+      if (entry.goalRun || (stopped && entry.goal)) {
         delete entry.goalRun;
-        const signal = entry.abort?.signal;
-        const stopped = signal?.aborted === true && !isServerShutdownAbort(signal.reason);
         await this.end(entry, stopped ? "cancel" : "abandon");
       }
     }
@@ -436,39 +534,43 @@ export class PersistentGoals {
     if (message) task.queued = entry.session.steer([userText(message, "harness")]);
   }
 
-  /** Stops a Task that goes on past its wrap-up. The record learns first that it was the limit, not the user. */
+  /** Stops a Task that goes on past its wrap-up. The record learns first that it was the limit, not the user: from the plugin, or as the ending when it cannot be asked. */
   private async cutOff(entry: RuntimeEntry, { limit }: TaskWatch): Promise<void> {
-    await this.ask(entry, "cut_off", limit === null ? {} : { limit });
+    const told = await this.ask(entry, "cut_off", limit === null ? {} : { limit });
+    if (told === null) {
+      await this.finish(entry, limit === "budget" ? "budget_limited" : "time_limited");
+    }
     entry.approvals.denyMain();
     entry.abort?.abort();
   }
 
   // -- What the plugin decided ------------------------------------------------
 
-  /** The plugin has written the record while a run carries the goal: the entry and the channel follow it. */
-  private async follows(entry: RuntimeEntry): Promise<void> {
+  /**
+   * The plugin has written the record while a run carries the goal: the entry and the channel
+   * follow it. `run` is what carries the goal from here on, null for nothing. It changes in the
+   * same tick as the state, so that a stop finds either a run to interrupt or a goal at rest.
+   */
+  private async follows(entry: RuntimeEntry, run = entry.goalRun ?? null): Promise<void> {
     const goal = await this.read(entry);
+    if (run && !goal?.ended) entry.goalRun = run;
+    else delete entry.goalRun;
     if (goal === null) return;
-    if (goal.ended) {
-      delete entry.goalRun;
-      return this.settle(entry, goal);
-    }
+    if (goal.ended) return this.settle(entry, goal);
     // A command that outlived its foreground window ends in silence unless it is asked to report.
     if (goal.status === "resting") entry.session.reportBackgroundWork?.(goal.awaiting);
     this.publish(entry);
   }
 
   /**
-   * A goal that has ended leaves nothing behind that could start a Task: the work it was waiting
-   * for keeps running but no longer reports, and every report already queued is dropped, also one
-   * from work that has just ended and so is no longer listed.
+   * A goal that has ended leaves nothing of its own behind that could start a Task: the work
+   * started since it began, and the commands it only made report, keep running but no longer
+   * report, and reports already queued from them are dropped. What was to report before the goal
+   * began, or was started for somebody else's message meanwhile, is not the goal's and still
+   * does. (A record without a start silences everything.)
    */
   private settle(entry: RuntimeEntry, goal: PersistentGoalState): void {
-    const { session } = entry;
-    session.silenceBackgroundWork?.(
-      (session.listBackgroundWork?.() ?? []).filter((w) => w.reports),
-    );
-    session.takeBackgroundNotices?.();
+    entry.session.silenceBackgroundWork?.(owedIn(goal.own));
     this.host.publish(entry, viewOf(goal, entry));
   }
 
@@ -486,10 +588,12 @@ export class PersistentGoals {
 
   private async finish(entry: RuntimeEntry, status: string): Promise<void> {
     if (!entry.goal) return;
-    const goal = { ...entry.goal, status, ended: true, endedAt: now() };
+    const tokensUsed = usedBy(entry.goal, entry);
+    const goal = { ...entry.goal, status, tokensUsed, ended: true, endedAt: now() };
     const dir = this.host.scratchpadOf(entry.sessionId);
     if (dir !== null) await writeEnding(dir, goal).catch((err) => this.failed(status, err));
     entry.goal = null;
+    delete entry.goalRun;
     this.arm(entry);
     this.settle(entry, goal);
   }
@@ -528,12 +632,12 @@ export class PersistentGoals {
     this.host.log(`[goal] ${action} failed: ${err instanceof Error ? err.message : String(err)}`);
   }
 
-  /** Arms the timer of the goal's deadline, in place of any earlier one; none without a deadline ahead. */
-  private arm({ sessionId, goal }: RuntimeEntry): void {
+  /** Arms the timer of the goal's deadline, in place of any earlier one; none without a deadline ahead, unless one that has passed is still to be met. */
+  private arm({ sessionId, goal }: RuntimeEntry, overdue = false): void {
     clearTimeout(this.timers.get(sessionId));
     this.timers.delete(sessionId);
-    if (this.disposed || !goal?.deadline || deadlinePassed(goal)) return;
-    const left = Date.parse(goal.deadline) - Date.now();
+    if (this.disposed || !goal?.deadline || (deadlinePassed(goal) && !overdue)) return;
+    const left = Math.max(0, Date.parse(goal.deadline) - Date.now());
     const timer = setTimeout(() => this.onDeadline(sessionId), Math.min(left, MAX_TIMER_MS));
     timer.unref?.();
     this.timers.set(sessionId, timer);

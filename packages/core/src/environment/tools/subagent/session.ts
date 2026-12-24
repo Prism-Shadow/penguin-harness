@@ -67,6 +67,8 @@ export interface SubagentExit {
  */
 export class SubagentRound {
   running = true;
+  /** Since when its end is owed to the parent (epoch ms): its start, or the later moment the parent claimed it (see claimRoundReport). */
+  owedSince = Date.now();
   /** Its terminal state; null while it runs. */
   exit: SubagentExit | null = null;
   /** The child's most recent complete assistant text in it; null before it says anything (see the pump). */
@@ -255,7 +257,10 @@ export class ManagedSubagentSession {
    * result will arrive on its own. No-op when idle; an abort later still silences it.
    */
   claimRoundReport(): void {
-    if (this.round?.running) this.round.reports = true;
+    const { round } = this;
+    if (!round?.running || round.reports) return;
+    round.reports = true;
+    round.owedSince = Date.now();
   }
 
   /** Resolves once the current round has finished writing, its release after a kill included. */

@@ -16,16 +16,24 @@
  * - Given a resting goal the user stops, it ends as `cancelled` without a model request, and the
  *   evaluation finishing later starts nothing, also when the user had just stopped the
  *   evaluation as well.
+ * - Given a command launched before the goal, its report wakes the goal's rest like any other.
+ *   Once the user has stopped the goal it still arrives, and starts an ordinary Task that is told
+ *   the goal has ended; the goal's own evaluation starts nothing.
+ * - Given a schedule's prompt that arrives during the rest and starts a command, the command still
+ *   reports once the user has stopped the goal.
  * - Given a resting goal whose evaluation did not survive a restart, the user's next message
- *   ends it as `aborted` and runs as an ordinary Task, and the message after that does not
- *   revive it.
+ *   ends it as `aborted` and runs as an ordinary Task that is told so, and the message after
+ *   that does not revive it.
  * - Given a Session that asks before every tool call, a persistent goal's tool call waits for
  *   the person like any other, and a denied one does not run.
  * - Given a background command the model polls until it exits, its outcome reaches the model
  *   once: no report follows the poll's result.
  */
+import fs from "node:fs/promises";
+import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { waitFor } from "./helpers.js";
+import { userText } from "@prismshadow/penguin-core";
 import { EVALUATION, GoalSession, REVIEW, call, command } from "./goal-session.js";
 
 describe("persistent goals between runs", { timeout: 30_000 }, () => {
@@ -136,6 +144,78 @@ describe("persistent goals between runs", { timeout: 30_000 }, () => {
     await expect(goal.manager.stopGoal(goal.row.sessionId)).resolves.toEqual({ stopped: false });
   });
 
+  /** An ordinary Task that leaves a background command running, for a goal to start beside. */
+  async function earlierCommand(): Promise<void> {
+    const wait = "until [ -f earlier ]; do sleep 0.02; done; echo earlier work is done";
+    goal.script.push(
+      { reply: command(wait, { run_in_background: true }) },
+      { reply: "Running; I will hear of it." },
+    );
+    await goal.say("Run the earlier work in the background.");
+    await goal.idle();
+    expect(goal.requests).toHaveLength(2);
+  }
+  const earlierCommandEnds = () => fs.writeFile(path.join(goal.workspace, "earlier"), "");
+
+  it("a command from before the goal still reports after the user's stop, and does not bring the goal back", async () => {
+    await earlierCommand();
+    await goal.rest();
+    expect(goal.states.at(-1)?.persistent?.awaiting).toHaveLength(2);
+    await goal.manager.stopGoal(goal.row.sessionId);
+    // The goal's own evaluation ends first, and starts nothing.
+    await goal.release();
+    await waitFor(() => processes().filter((p) => p.running).length === 1, 20_000);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(goal.requests).toHaveLength(4);
+
+    await earlierCommandEnds();
+    await waitFor(() => goal.requests.length === 5, 20_000);
+    await goal.idle();
+    expect(goal.requests[4]).toMatch(
+      /\[background_task_done\][\s\S]*earlier work is done[\s\S]*the user stopped it\./,
+    );
+    expect(goal.requests[4]!.match(/Background command finished/g)).toHaveLength(1);
+    expect(await goal.record()).toMatchObject({ status: "cancelled", round: 1 });
+  });
+
+  it("a command from before the goal wakes its rest like any other", async () => {
+    await earlierCommand();
+    await goal.rest();
+    goal.script.push({ reply: "That is all I needed.", status: "complete" });
+    await earlierCommandEnds();
+    await goal.ended();
+    expect(goal.requests).toHaveLength(5);
+    expect(goal.requests[4]).toMatch(/earlier work is done[\s\S]*has reported/);
+    await goal.release();
+    await evaluationOver();
+    await new Promise((r) => setTimeout(r, 200));
+    await goal.idle();
+    expect(goal.requests).toHaveLength(5);
+    expect(await goal.record()).toMatchObject({ status: "complete", round: 2 });
+  });
+
+  it("a command a schedule's prompt started during the rest still reports after the user's stop", async () => {
+    await goal.rest();
+    const wait = "until [ -f earlier ]; do sleep 0.02; done; echo the refresh is done";
+    goal.script.push(
+      { reply: command(wait, { run_in_background: true }) },
+      { reply: "Refreshing.", status: "resting" },
+    );
+    await goal.manager.startTask(goal.row.sessionId, [userText("Refresh the data.", "server")]);
+    await goal.idle();
+    expect(goal.states.at(-1)).toMatchObject({ status: "resting", rounds: 1 });
+    await goal.manager.stopGoal(goal.row.sessionId);
+    const before = goal.requests.length;
+    await goal.release();
+    await waitFor(() => processes().filter((p) => p.running).length === 1, 20_000);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(goal.requests).toHaveLength(before);
+    await earlierCommandEnds();
+    await waitFor(() => goal.requests.length === before + 1, 20_000);
+    await goal.idle();
+    expect(goal.requests.at(-1)).toContain("the refresh is done");
+  });
+
   it("a stop of the goal right after its evaluation's holds too, though that one is still ending", async () => {
     await goal.rest(
       command("trap '' TERM; while :; do sleep 0.05; done", { run_in_background: true }),
@@ -166,14 +246,15 @@ describe("persistent goals between runs", { timeout: 30_000 }, () => {
     await goal.say("hello");
     await goal.ended();
     expect(goal.states.at(-1)).toMatchObject({ status: "aborted", rounds: 1 });
-    // The goal's own message is behind the objective and the first round only.
+    // Two messages of the goal's in the conversation: the first round's, and that it is over.
     const told = (text: string) => text.split("sent automatically by goal mode").length - 1;
-    expect(told(goal.requests[2]!)).toBe(1);
+    expect(told(goal.requests[2]!)).toBe(2);
+    expect(goal.requests[2]).toContain("its run was cut off.");
 
     await goal.say("are you there?");
     await goal.idle();
     expect(goal.requests).toHaveLength(4);
-    expect(told(goal.requests[3]!)).toBe(1);
+    expect(told(goal.requests[3]!)).toBe(2);
     expect(await goal.record()).toMatchObject({ status: "aborted", round: 1 });
   });
 

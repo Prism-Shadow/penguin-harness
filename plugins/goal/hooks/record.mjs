@@ -20,9 +20,14 @@ export const RECORD_FILE = "GOAL.record.json";
 const str = (v, d = null) => (typeof v === "string" ? v : d);
 const num = (v, d) => (Number.isFinite(v) ? v : d);
 const list = (v) => (Array.isArray(v) ? v : []);
+/** Stretches of time; one that is still open has no `to`. */
+const times = (v) =>
+  list(v)
+    .filter((span) => span && typeof span.from === "string")
+    .map((span) => ({ from: span.from, to: str(span.to) }));
 
-/** A new persistent goal's record; `timeLimitS` > 0 fixes the deadline now. */
-export function newRecord({ objective, budget, timeLimitS, now }) {
+/** A new persistent goal's record; `timeLimitS` > 0 fixes the deadline now, and `silent` is what silentTimes says. */
+export function newRecord({ objective, budget, timeLimitS, now, silent }) {
   return {
     persistent: true,
     objective,
@@ -34,6 +39,8 @@ export function newRecord({ objective, budget, timeLimitS, now }) {
     deadline: timeLimitS > 0 ? new Date(now.getTime() + timeLimitS * 1000).toISOString() : null,
     updates: [],
     awaiting: [],
+    own: [{ from: now.toISOString(), to: null }],
+    silent,
     idle_rounds: 0,
   };
 }
@@ -45,9 +52,9 @@ function namesLiveGoal(scratchpadDir) {
 }
 
 /**
- * Reads a Session's record: null when it holds none, `"broken"` when it does not parse — or is
- * gone from under a goal whose GOAL.json is still there. Neither can go on: the objective and
- * the updates are only in the record.
+ * Reads a Session's record: null when it holds none of a persistent goal's, `"broken"` when it
+ * does not parse — or is gone from under a goal whose GOAL.json is still there. Neither can go
+ * on: the objective and the updates are only in the record.
  */
 export function readRecord(scratchpadDir) {
   let raw;
@@ -62,7 +69,9 @@ export function readRecord(scratchpadDir) {
   } catch {
     return "broken";
   }
+  if (r?.persistent === false) return null;
   if (r === null || typeof r !== "object" || r.persistent !== true) return "broken";
+  const own = times(r.own);
   return {
     persistent: true,
     objective: str(r.objective, ""),
@@ -82,10 +91,16 @@ export function readRecord(scratchpadDir) {
         id: w.id,
         label: str(w.label, w.id),
       })),
+    // When the background work that is the goal's own was started: since it began, but not while
+    // the Session was answering somebody else's message, such as a schedule's prompt.
+    own: own.length > 0 ? own : [{ from: str(r.started_at, ""), to: str(r.ended_at) }],
+    // The same of the goals before it (see silentTimes).
+    silent: times(r.silent),
     idle_rounds: num(r.idle_rounds, 0),
     ...(r.wrap_up === "time" || r.wrap_up === "budget" ? { wrap_up: r.wrap_up } : {}),
     ...(r.cut_off === true ? { cut_off: true } : {}),
     ...(r.ended === true ? { ended: true, ended_at: str(r.ended_at, "") } : {}),
+    ...(r.told === true ? { told: true } : {}),
   };
 }
 
@@ -128,9 +143,31 @@ export function saveBetweenTasks(scratchpadDir, record) {
   writeGoal(path.join(scratchpadDir, GOAL_FILE), modelView(record));
 }
 
-/** Drops the record of an earlier persistent goal: a goal that is not persistent starts here. */
-export function dropRecord(scratchpadDir) {
-  fs.rmSync(path.join(scratchpadDir, RECORD_FILE), { force: true });
+/**
+ * When the work was started that has fallen silent with the goals before the one that starts now,
+ * the live one it takes the place of included. Kept from record to record: a server that restarts
+ * would bring back the report of a subagent among it, and nothing else says that it must not.
+ */
+export function silentTimes(scratchpadDir, now) {
+  let r;
+  try {
+    r = JSON.parse(fs.readFileSync(path.join(scratchpadDir, RECORD_FILE), "utf8"));
+  } catch {
+    return [];
+  }
+  const until = str(r?.ended_at) ?? now.toISOString();
+  const own = r?.persistent === true ? times(r.own) : [];
+  return [...times(r?.silent), ...own].map(({ from, to }) => ({
+    from,
+    to: to ?? until,
+  }));
+}
+
+/** Drops the record of an earlier persistent goal, all but what silentTimes says: a goal that is not persistent starts here. */
+export function dropRecord(scratchpadDir, silent) {
+  const file = path.join(scratchpadDir, RECORD_FILE);
+  if (silent.length > 0) writeGoal(file, { persistent: false, silent });
+  else fs.rmSync(file, { force: true });
 }
 
 /** Closes a goal whose record is broken: the record is moved aside, as stop.mjs does a broken GOAL.json, and the model's file says the goal has ended. */

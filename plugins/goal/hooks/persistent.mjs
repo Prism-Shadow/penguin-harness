@@ -13,8 +13,8 @@ import {
   wrapUpMessage,
 } from "./persistent-messages.mjs";
 
-/** What the model may leave in `status` while the goal goes on; `wrapping_up` is what it was shown in a wrap-up. */
-const LIVE = new Set(["active", "resting", "wrapping_up"]);
+/** What the model may leave in `status` while the goal goes on. */
+const LIVE = new Set(["active", "resting"]);
 
 /** The endings the model may claim. */
 const VERDICTS = new Set(["complete", "blocked"]);
@@ -79,14 +79,15 @@ export const readTaskRecords = (file, sessionId, records) =>
     (r) => isMainRecord(r) && r.type === "event_msg" && r.payload?.type === "task_begin",
   );
 
-/** Leading `[tag]…[/tag]` marker blocks stripped, as the goal start strips the objective's. */
-function stripLeadingBlocks(text) {
-  let rest = text.trimStart();
-  for (;;) {
-    const m = /^\[([a-z_]+)\][\s\S]*?\[\/\1\]\s*/.exec(rest);
-    if (!m) return rest;
-    rest = rest.slice(m[0].length);
-  }
+/** The blocks the product puts in front of a user's message, as the host strips them off the objective (core's stripLeadingMarkerBlocks). Any other is the user's own. */
+const MARKER_BLOCK =
+  /^\[(use_skills|handoff_from|scheduled_task|org_trigger|model_switch_from|background_task_done)\][\s\S]*?\[\/\1\]\s*/;
+
+/** The user's own words in a message; one that is nothing but marker blocks is kept as it is. */
+function wordsOf(text) {
+  let rest = text;
+  for (let m; (m = MARKER_BLOCK.exec(rest));) rest = rest.slice(m[0].length);
+  return rest.trim() || text.trim();
 }
 
 const STEERING_RE = /^\[user_steering\]\n([\s\S]*?)\n\[\/user_steering\]\s*$/;
@@ -101,15 +102,22 @@ const STEERING_RE = /^\[user_steering\]\n([\s\S]*?)\n\[\/user_steering\]\s*$/;
  */
 export function recordUpdates(goal, taskRecords) {
   const announced = taskRecords.some((r) => isRoundInput(r) && isGoalMessage(r.payload.text));
+  const sent = [];
   for (const r of taskRecords) {
-    if (!isMainRecord(r) || r.type !== "model_msg") continue;
+    if (!isMainRecord(r) || r.type !== "model_msg" || r.payload?.role !== "user") continue;
     const p = r.payload;
-    if (!p || p.type !== "text" || p.role !== "user" || typeof p.text !== "string") continue;
-    if (p.sender !== undefined && p.sender !== "user") continue;
-    const words = STEERING_RE.exec(p.text)?.[1] ?? (announced ? "" : p.text);
-    const text = stripLeadingBlocks(words).trim();
-    if (!text) continue;
-    const at = typeof r.timestamp === "string" ? r.timestamp : "";
+    if (p.type === "text" && typeof p.text === "string") {
+      const words = STEERING_RE.exec(p.text)?.[1] ?? (announced ? null : p.text);
+      const theirs = words !== null && (p.sender === undefined || p.sender === "user");
+      const at = typeof r.timestamp === "string" ? r.timestamp : "";
+      sent.push(theirs ? { at, text: wordsOf(words) } : null);
+    } else if (p.type === "inline_data" && sent.at(-1)) {
+      // A clip follows the text it came with. An image is in that text already, as a path line.
+      const last = sent.at(-1);
+      last.text = [last.text, "[attached audio]"].filter(Boolean).join("\n");
+    }
+  }
+  for (const { at, text } of sent.filter((u) => u?.text)) {
     if (at && goal.updates.some((u) => u.at === at && u.text === text)) continue;
     goal.updates.push({ at, text });
   }
@@ -134,11 +142,22 @@ const acted = (taskRecords) =>
     (r) => isMainRecord(r) && r.type === "model_msg" && r.payload?.type === "tool_call",
   );
 
+/** When a Task that began with somebody else's message turned to the goal as well: a report reached it, or the user wrote into it. Undefined when neither did. */
+const turnedToGoal = (taskRecords) =>
+  taskRecords.find((r) => {
+    if (!isMainRecord(r) || r.type !== "model_msg" || r.payload?.type !== "text") return false;
+    const { role, sender, text } = r.payload;
+    return sender === "harness"
+      ? /^\[background_task_done\]/.test(text)
+      : role === "user" && (sender ?? "user") === "user" && STEERING_RE.test(text);
+  })?.timestamp;
+
 /** Ends the goal. Its record keeps when, so a page opened later can say how long it ran. */
 export function endGoal(goal, outcome, now) {
   goal.status = outcome;
   goal.ended = true;
   goal.ended_at = now.toISOString();
+  goal.own.at(-1).to ??= goal.ended_at;
   goal.awaiting = [];
 }
 
@@ -199,6 +218,9 @@ function roundNote(goal, asked, running) {
  */
 export function decide(goal, goalFile, now, { asked, taskRecords, work }) {
   recordUpdates(goal, taskRecords);
+  // The Task that answered somebody else's message is over: what starts from here on is the goal's.
+  if (goal.own.at(-1).to !== null)
+    goal.own.push({ from: turnedToGoal(taskRecords) ?? now.toISOString(), to: null });
   const end = (outcome) => {
     endGoal(goal, outcome, now);
     const rounds = `${goal.round} round${goal.round === 1 ? "" : "s"}`;
@@ -250,17 +272,25 @@ export function decide(goal, goalFile, now, { asked, taskRecords, work }) {
  * - `report` → a new round. Every report is a new outcome: the Session's report queue delivers
  *   each one once, and one piece of work can report more than once (a subagent sent a
  *   follow-up reports again under the same id).
- * - `lost` → a new round too: the awaited work ended and no report of it will come. The user's
- *   message may have been what found it so: it is an update, and the round answers it.
- * - `user` → the message is an update; the goal stays resting and answers it. When nothing it
- *   waits for is left and no report is pending (the server restarted), the rest cannot end: the
- *   goal ends as `aborted` and the user's message runs as an ordinary Task.
+ * - `lost` → a new round too: some of the awaited work ended and no report of it will come. The
+ *   user's message may have been what found it so: it is an update, and the round answers it.
+ * - `user` → the message is an update, unless it is somebody else's (no `text`: a schedule's
+ *   prompt, whose Task starts no work of the goal's); the goal stays resting and answers it. When
+ *   nothing it waits for is left and no report is pending (the server restarted), the rest
+ *   cannot end: the goal ends as `aborted` and the message runs as an ordinary Task.
  */
 export function wake(goal, goalFile, now, { cause, text, work, reportsPending }) {
   if (text) goal.updates.push({ at: now.toISOString(), text });
+  const live = awaitable(work);
+  const keys = new Set(live.map(workKey));
+  const waiting = goal.awaiting.filter((w) => keys.has(workKey(w)));
+  // Before any limit: the page has shown this goal as over since the server came back.
+  if (cause === "user" && waiting.length === 0 && !reportsPending) {
+    endGoal(goal, "aborted", now);
+    return null;
+  }
   const limit = cause === "deadline" ? "time" : limitReached(goal, now);
   if (limit) return wrapUpRound(goal, goalFile, now, limit);
-  const live = awaitable(work);
   if (cause === "report" || cause === "lost") {
     const note = wakeNote({
       cause,
@@ -272,21 +302,21 @@ export function wake(goal, goalFile, now, { cause, text, work, reportsPending })
     goal.idle_rounds = 0;
     return nextRound(goal, goalFile, now, note);
   }
-  const keys = new Set(live.map(workKey));
-  const waiting = goal.awaiting.filter((w) => keys.has(workKey(w)));
-  if (waiting.length === 0 && !reportsPending) {
-    endGoal(goal, "aborted", now);
-    return null;
-  }
+  if (!text) goal.own.at(-1).to = now.toISOString();
   // With none left running, a report of what ended is on its way into this Task.
-  return interjectionMessage(goal, goalFile, now, waiting.length > 0 ? waiting : goal.awaiting);
+  return interjectionMessage(goal, goalFile, now, {
+    waiting: waiting.length > 0 ? waiting : goal.awaiting,
+    about: text ? "update" : "other",
+  });
 }
 
 /** What a running Task is told. `used` is what the goal has used by now: the record counts a Task's Tokens when it ends. */
 function taskMessage(goal, goalFile, now, used) {
   const current = { ...goal, tokens_used: used };
-  return goal.wrap_up
-    ? wrapUpMessage(current, goalFile, now, { duringTask: true })
+  if (goal.wrap_up) return wrapUpMessage(current, goalFile, now, { duringTask: true });
+  // At rest the Task answers a message, and is no round.
+  return goal.status === "resting"
+    ? interjectionMessage(current, goalFile, now, { waiting: goal.awaiting, about: "compacted" })
     : roundMessage(current, goalFile, now, { note: NOTES.compacted });
 }
 

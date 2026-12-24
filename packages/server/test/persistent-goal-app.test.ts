@@ -9,10 +9,17 @@
  * - Given a goal resting on a background command, when the server restarts, the command is
  *   gone: the goal reads `aborted`, and the user's next message ends it and runs as an ordinary
  *   Task.
+ * - Given a goal the user stopped with a subagent of its own at work, and another from before it
+ *   that the goal has polled and sent a message, when the server restarts, only the earlier one's
+ *   report is recovered, also when another goal has started since, or the model has polled the
+ *   goal's own one. Both are when it has sent that one a message, and was promised its report.
+ * - Given a fork of a Session whose goal rests, the goal stays in the source: it reads `aborted`
+ *   in the copy, whose next Task is told so, and rests on in the source.
  * - Given a hot update in the middle of a round, the goal comes to rest under the new
  *   generation; a message then is answered as the goal's and kept, and the stop ends the goal.
  * - Given a time limit without a persistent goal, or one that is no positive whole number of
- *   seconds, the start is refused with 400; given no goal, the goal stop is 409 `no_goal`.
+ *   seconds or reaches past the last date there is, the start is refused with 400; given no
+ *   goal, the goal stop is 409 `no_goal`.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -35,6 +42,13 @@ const REVIEW = "REVIEW-CANDIDATE";
 
 const command = (cmd: string, input: Record<string, unknown> = {}): MockReply => ({
   toolUse: { id: `toolu_${cmd.length}`, name: "exec_command", input: { cmd, ...input } },
+});
+const review = (what: string): MockReply => ({
+  toolUse: {
+    id: `toolu_${what.length}`,
+    name: "run_subagent",
+    input: { prompt: `${REVIEW}: ${what}`, run_in_background: true },
+  },
 });
 
 /** Polls an async condition until it holds. */
@@ -62,7 +76,7 @@ afterEach(async () => {
  * The scripted model: the subagent's requests hang until the server stops them; the goal
  * Session's n-th request answers `script[n]` and writes its `status` to the goal file.
  */
-async function setup(script: Array<{ reply: MockReply; status?: string }>) {
+async function setup(script: Array<{ reply: MockReply | (() => MockReply); status?: string }>) {
   let main = 0;
   let goalFile = "";
   const served = new Map<number, { status?: string; child?: boolean }>();
@@ -77,7 +91,7 @@ async function setup(script: Array<{ reply: MockReply; status?: string }>) {
       }
       const step = script[main++];
       served.set(n, step?.status ? { status: step.status } : {});
-      return step?.reply ?? `reply ${n}`;
+      return (typeof step?.reply === "function" ? step.reply() : step?.reply) ?? `reply ${n}`;
     },
     (n) => {
       const { status, child } = served.get(n) ?? {};
@@ -133,13 +147,17 @@ const statusOf = async (client: Client, sessionId: string) =>
     }
   ).session.status;
 
-async function startPersistentGoal(client: Client, sessionId: string): Promise<void> {
+async function startPersistentGoal(
+  client: Client,
+  sessionId: string,
+  comesTo = "resting",
+): Promise<void> {
   const res = await client.post(`/api/sessions/${sessionId}/tasks`, {
     input: [{ type: "text", text: "Improve validation accuracy." }],
     goal: { budget: -1, persistent: true, timeLimit: 3600 },
   });
   expect(res.status, await res.clone().text()).toBeLessThan(300);
-  await until(async () => (await goalOf(client, sessionId)).status === "resting");
+  await until(async () => (await goalOf(client, sessionId)).status === comesTo);
 }
 
 async function restart(): Promise<Client> {
@@ -152,15 +170,7 @@ it(
   { timeout: 60_000 },
   async () => {
     const { client, sessionId, record } = await setup([
-      {
-        reply: {
-          toolUse: {
-            id: "toolu_review",
-            name: "run_subagent",
-            input: { prompt: `${REVIEW}: review candidate A`, run_in_background: true },
-          },
-        },
-      },
+      { reply: review("candidate A") },
       { reply: "Waiting for the review.", status: "resting" },
       // After the restart: the user's message, answered with the recovered outcome in view.
       { reply: "The review was cut off by a restart; I will rerun it." },
@@ -205,6 +215,93 @@ it(
     expect(sent.status, await sent.clone().text()).toBeLessThan(300);
     await until(async () => (await statusOf(after, sessionId)) === "idle");
     expect(await record()).toMatchObject({ status: "aborted", ended: true, round: 1 });
+  },
+);
+
+it.each([
+  ["", null],
+  [", also when another goal has started since", "goal"],
+  [", also when the model has polled it since", "poll"],
+  [", unless the model has written to it since", "message"],
+])(
+  "after a restart, a subagent from before a stopped goal still reports, and the goal's own does not%s",
+  { timeout: 60_000 },
+  async (_case, since) => {
+    // A call of input_subagent on the n-th subagent, whose handle is known once it has been launched.
+    const ask = (n: number, prompt: string) => () => {
+      const named = JSON.stringify(mock!.requests).matchAll(/with subagent_id ([\w-]+)/g);
+      const subagent_id = [...new Set([...named].map((m) => m[1]))][n];
+      const input = { subagent_id, prompt, ...(prompt ? {} : { yield_time_ms: 250 }) };
+      return { toolUse: { id: `toolu_ask_${n}`, name: "input_subagent", input } };
+    };
+    const { client, sessionId } = await setup([
+      { reply: review("the earlier draft") },
+      { reply: "Reviewing it in the background." },
+      { reply: review("candidate A") },
+      { reply: ask(0, "") },
+      { reply: ask(0, "Mind the tone.") },
+      { reply: "Waiting for the review.", status: "resting" },
+      ...(since === "goal" ? [{ reply: "Nothing to do.", status: "complete" }] : []),
+      ...(since === "poll" ? [{ reply: ask(1, "") }, { reply: "Still at it." }] : []),
+      ...(since === "message" ? [{ reply: ask(1, "Mind the margins.") }, { reply: "Asked." }] : []),
+      { reply: "Hello." },
+    ]);
+    const say = (via: Client, text: string) =>
+      via.post(`/api/sessions/${sessionId}/tasks`, { input: [{ type: "text", text }] });
+    const idle = (via: Client) => until(async () => (await statusOf(via, sessionId)) === "idle");
+    await say(client, "Review the draft.");
+    await until(async () => mock!.requests.length === 3);
+    await idle(client);
+    await startPersistentGoal(client, sessionId);
+    expect((await client.post(`/api/sessions/${sessionId}/goal/stop`, {})).status).toBe(204);
+    if (since === "goal") await startPersistentGoal(client, sessionId, "complete");
+    if (since === "poll" || since === "message") await say(client, "How is candidate A?");
+    await idle(client);
+
+    const after = await restart();
+    await say(after, "hello");
+    await until(async () => mock!.requests.some((r) => requestText(r).includes("hello")));
+    await idle(after);
+    const said = mock!.requests.map((r) => requestText(r)).join("\n");
+    const failed = `Background subagent failed: \`${REVIEW}:`;
+    expect(said).toContain(`${failed} the earlier draft\``);
+    expect(said.includes(`${failed} candidate A\``)).toBe(since === "message");
+    // The last goal's ending is what is told: the user's stop, or nothing after the model's own.
+    expect(said.includes("the user stopped it.")).toBe(since !== "goal");
+  },
+);
+
+it(
+  "a fork of a Session whose goal rests leaves the goal to the source",
+  { timeout: 60_000 },
+  async () => {
+    const { client, sessionId } = await setup([
+      { reply: review("candidate A") },
+      { reply: "Waiting for the review.", status: "resting" },
+      { reply: "4." },
+    ]);
+    await startPersistentGoal(client, sessionId);
+    const url = `/api/sessions/${sessionId}`;
+    // The subagent's own request among them.
+    await until(async () => mock!.requests.length === 3);
+    await until(async () => (await statusOf(client, sessionId)) === "idle");
+    const { messages } = (await (await client.get(`${url}/messages`)).json()) as {
+      messages: Array<{ payload: { role?: string; text?: string }; tracePosition?: unknown }>;
+    };
+    const reply = messages.findLast((m) => m.payload.role === "assistant" && m.payload.text);
+    const forked = await client.post(`${url}/fork`, { position: reply!.tracePosition });
+    expect(forked.status, await forked.clone().text()).toBe(201);
+    const copy = ((await forked.json()) as { session: { sessionId: string } }).session.sessionId;
+    expect((await goalOf(client, copy)).status).toBe("aborted");
+
+    await client.post(`/api/sessions/${copy}/tasks`, {
+      input: [{ type: "text", text: "Something else: what is 2 + 2?" }],
+    });
+    await until(async () => mock!.requests.length === 4);
+    await until(async () => (await statusOf(client, copy)) === "idle");
+    expect(requestText(mock!.requests[3]!)).toContain("The persistent goal has ended as");
+    expect(mock!.requests).toHaveLength(4);
+    expect((await goalOf(client, sessionId)).status).toBe("resting");
   },
 );
 
@@ -261,6 +358,7 @@ it(
     expect(await start({ timeLimit: 60 })).toBe(400);
     expect(await start({ persistent: true, timeLimit: 0 })).toBe(400);
     expect(await start({ persistent: true, timeLimit: 1.5 })).toBe(400);
+    expect(await start({ persistent: true, timeLimit: Number.MAX_SAFE_INTEGER })).toBe(400);
     expect(await start({ persistent: "yes" })).toBe(400);
     expect(mock!.requests).toEqual([]);
     const stopped = await client.post(`/api/sessions/${sessionId}/goal/stop`, {});

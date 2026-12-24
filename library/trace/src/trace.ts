@@ -1000,6 +1000,8 @@ export interface UnsettledSubagent extends SubagentRoundOutcome {
   agentId: string | null;
   /** The handle the parent's latest note names: what the model holds as `subagent_id`. */
   handle: string;
+  /** Since when the parent has been waiting to hear of its completion, and each time it was promised it since (ISO; see promisesOf). */
+  promisedAt: string[];
 }
 
 /** Traces: the mechanism TraceService implements. */

@@ -595,6 +595,9 @@ function parseGoalField(
   ) {
     throw badRequest("goal.timeLimit must be a positive integer number of seconds.");
   }
+  if (timeLimit !== undefined && Number.isNaN(new Date(Date.now() + timeLimit * 1000).getTime())) {
+    throw badRequest("goal.timeLimit is too long: its deadline is past the last date there is.");
+  }
   if (timeLimit !== undefined && g.persistent !== true) {
     throw badRequest("goal.timeLimit requires goal.persistent.");
   }
@@ -1131,6 +1134,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     };
     try {
       const insertedForkRow = deps.sessionsRepo.insertFork(row.sessionId, forkRow);
+      await deps.manager.endCopiedGoal(fork.sessionId);
       // A fork is a person's conversation, as its Trace head records.
       deps.sessionSources.set(fork.sessionId, "user");
       return c.json(

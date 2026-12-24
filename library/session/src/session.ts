@@ -339,6 +339,10 @@ export interface PersistentGoalState {
   wrapUp: "time" | "budget" | null;
   /** The background work a rest waits for. */
   awaiting: Array<BackgroundWorkRef & { label: string }>;
+  /** When the background work that is its own was started (epoch ms; `to` Infinity while it goes on): since it began, but not by a Task that answered somebody else's message, such as a schedule's prompt. */
+  own: Array<{ from: number; to: number }>;
+  /** It ended without the model's doing (the user stopped it, or it broke off), and no Task has been told. */
+  unheard: boolean;
 }
 
 /** One undelivered steering entry: the display info broadcast on task_state, plus what a recall needs — the exact input list core queued (its unsteer handle) and the original content. */
@@ -604,8 +608,8 @@ export interface RuntimeSession {
   listBackgroundWork?(): BackgroundWorkInfo[];
   /** Makes the named commands report their end (core `Session.reportBackgroundWork`). Optional, like listBackgroundCommands. */
   reportBackgroundWork?(refs: readonly BackgroundWorkRef[]): void;
-  /** Stops the named background work from reporting and drops its queued reports (core `Session.silenceBackgroundWork`). Optional, like listBackgroundCommands. */
-  silenceBackgroundWork?(refs: readonly BackgroundWorkRef[]): void;
+  /** Takes back the background reports `which` picks by since when they have been owed (epoch ms), queued ones included (core `Session.silenceBackgroundWork`). Optional, like listBackgroundCommands. */
+  silenceBackgroundWork?(which: (owedSince: number) => boolean): void;
   /** Hands one EXECUTING tool call back as a background task (core `Session.detachToolCall`). Optional: test fakes may omit it, reading as "not_running". */
   detachToolCall?(toolCallId: string): ToolDetachResult;
   /** The tool calls the Session is executing right now (core `Session.listToolCalls`), for a task monitor. Optional: test fakes may omit it, reading as none. */
@@ -794,6 +798,8 @@ export interface RuntimeEntry {
    * round leaves none with a view of its own.
    */
   goal?: PersistentGoalState | null;
+  /** The last persistent goal has ended and the next Task has to be told (PersistentGoalState.unheard). */
+  goalUnheard?: boolean;
   /**
    * Set while the run in progress carries a goal at work, persistent or not: what `POST
    * /goal/stop` may interrupt. `used` counts the Tokens of a persistent goal's Task in progress.

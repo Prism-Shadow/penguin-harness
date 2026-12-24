@@ -78,7 +78,7 @@ A goal's state lives in a file at `<agent_dir>/scratchpad/<session_id>/GOAL.json
 | `tokens_used` | The hook, every round | Uncached input plus output Tokens the main Session has used so far, read from the Trace. |
 | `ended` | The hook, at the end | `true` once the hook has acted on a terminal status. This tells a goal that this run just ended apart from one an earlier run ended; the hook stays silent about the latter. |
 
-The file always holds the goal's current state, and the Web server restores the chat page's goal banner straight from it.
+The file always holds the goal's current state, and the Web server restores the chat page's goal banner straight from it. For a persistent goal, both are true of its record instead.
 
 A [persistent goal](#persistent-goals) keeps two files. `GOAL.record.json` is the harness's own record: the objective, the `updates` you sent, `started_at` and `deadline`, the counts, and the background work a rest is `awaiting`. `GOAL.json` shows the model the goal's state, and `status` is the only thing read back from it: besides `complete` and `blocked` the model may write `resting`, or `active` to withdraw a rest. If the model breaks or rewrites `GOAL.json`, the goal loses nothing: the file is restored before the next round, which says so if the status could not be read.
 
@@ -156,11 +156,11 @@ A persistent goal is for an objective whose time is mostly spent waiting: a trai
 
 The time limit fixes a deadline when the goal starts. Time spent resting counts, and sending a message does not move it.
 
-Persistent goals need version `2026.12.22.1` or later of the goal plugin's hook package. On an agent with an older one, starting a persistent goal is refused with `409 goal_plugin_outdated`: update the plugin first.
+Persistent goals need version `2026.12.24.1` or later of the goal plugin's hook package. On an agent with an older one, starting a persistent goal is refused with `409 goal_plugin_outdated`: update the plugin first.
 
 ### Resting
 
-When all that is left is to wait for background work, the model sets the goal file's `status` to `resting` and ends its turn. The goal rests if a command or a subagent of the Session is still running. A command that merely outlived its foreground window counts too: it would normally end in silence, so the harness makes it report once a goal rests on it. If nothing is running, the rest is refused and the next round says why. If work is running and the model did not ask to rest, the next round lists that work, and after three rounds in a row without a tool call the goal rests by itself.
+When all that is left is to wait for background work, the model sets the goal file's `status` to `resting` and ends its turn. The goal rests if a command of the Session is still running, or a subagent whose round reports its end. A command that merely outlived its foreground window counts too: it would normally end in silence, so the harness makes it report once a goal rests on it. If there is neither, the rest is refused and the next round says why. If there is such work and the model did not ask to rest, the next round lists it, and after three rounds in a row without a tool call the goal rests by itself.
 
 While the goal rests, the goal line above the composer reads **resting**, names the work it is waiting for, and shows the time used against the limit. A page reload shows the same.
 
@@ -168,18 +168,18 @@ Four things wake a resting goal:
 
 - **Some of the work reports its end.** The report starts a new round, with a message that restates the objective, your updates, the time and the Tokens used, and names the work that is still running.
 - **The work ends without a report,** for example because you stopped the subagent. A new round starts, and the goal is told that the outcome is unknown.
-- **You write.** A Task answers your message. If the work is still running when it ends, the goal rests again, and no round is counted. A scheduled prompt is answered the same way.
+- **You write.** A Task answers your message. If the work is still running when it ends, the goal rests again unless the model decides otherwise, and no round is counted. A scheduled prompt is answered the same way, but is not kept as an [update](#your-messages).
 - **The deadline arrives.** One wrap-up round runs.
 
 ### Your messages
 
-Every message you send while the goal is live is kept word for word as an **update**, whether it arrives during a round, between two rounds or during a rest. Every later round restates all updates in order. When the context is compacted in the middle of a round, the running Task is told the objective and the updates again, so a requirement you add is not lost with the context. A later update overrides an earlier one where they conflict. An attached image or audio clip is only noted in the update, not repeated.
+Every message you send while the goal is live is kept word for word as an **update**, whether it arrives during a round, between two rounds or during a rest. One you [queue](/chat#steer-queue-or-interrupt), or send from a connected chat app, waits as usual until the run has ended: by then the goal rests or is over. Every later round restates all updates in order. When the context is compacted in the middle of a round, the running Task is told the objective and the updates again, so a requirement you add is not lost with the context. A later update overrides an earlier one where they conflict. An attached image or audio clip is only noted in the update, not repeated.
 
 ### Limits
 
 A limit takes effect at the next step, not at the end of the round. When the deadline passes or the Token budget is used up while a Task runs, the request in progress and the tool calls it made still finish. Before the next request the model is told to stop starting work and to sum up: the evidence so far, what remains, and why the goal is stopping. If it goes on regardless, the Task is cut off after ten more requests. When a limit is reached between Tasks, one wrap-up round runs under the same rule.
 
-A tool call that is waiting for your approval when the deadline passes is denied, a subagent's included, and no further approval is asked for. A goal left alone overnight therefore still ends at its deadline.
+If the deadline passes while a Task runs, every tool call that is waiting for your approval is denied, a subagent's included, and no further approval is asked for. A goal left alone overnight therefore still ends at its deadline, as long as the server keeps running.
 
 ### How a persistent goal ends
 
@@ -190,16 +190,20 @@ A tool call that is waiting for your approval when the deadline passes is denied
 | `budget_limited` | The Token budget was used up. |
 | `time_limited` | The deadline passed. |
 | `cancelled` | You stopped the goal. |
-| `aborted` | A request failed for good, a cap was hit, or the server went down while the goal was at work or resting on a command. |
+| `aborted` | A request failed for good, the round cap or a Task's turn cap was hit, or the server went down while the goal was at work or resting on commands alone. |
 
 The goal line then shows the ending and how long the goal ran. It stays there, after a page reload too, until you send the next message.
 
-To stop a persistent goal, use the stop button on the goal line. It works while the goal rests too, and makes no model request. The composer's regular stop interrupts a running round, and the goal ends as `cancelled` as well. Starting another goal on the Session stops a persistent goal that is resting there, also as `cancelled`.
+To stop a persistent goal, use the stop button on the goal line. It works while the goal rests too, and makes no model request. The composer's regular stop interrupts a running round, and the goal ends as `cancelled` as well. So does [**Interrupt**](/chat#steer-queue-or-interrupt): your message then runs as an ordinary Task. Starting another goal on the Session stops a persistent goal that is resting there, also as `cancelled`.
 
-When a persistent goal ends, in any of these ways, the background work it was waiting for keeps running but no longer reports, and reports already queued are dropped, so nothing it leaves behind can start a Task. Read its output, or stop it, from the background work list.
+When a persistent goal ends, in any of these ways, the background work it started keeps running but no longer reports, and its reports already queued are dropped, so nothing the goal leaves behind can start a Task. Read the output, or stop the work, from the background work list.
+
+Work that was already in the background when the goal started is not the goal's, and neither is work that a scheduled task's prompt starts while the goal rests, up to where a report or a message of yours reaches the same Task. Its report wakes a resting goal like any other, and still arrives once the goal has ended, starting an ordinary Task. If you stopped the goal, or it ended as `aborted`, the next message or report also tells the model that the goal is over, so it does not go on with it unless you ask.
+
+A [fork](/chat#fork-a-conversation) of the chat does not take the goal along. The goal goes on in the chat it was started in, and reads `aborted` in the copy.
 
 > [!NOTE]
-> A rest on a background command does not survive a server restart: the command ends with the server, the goal ends as `aborted` the next time the Session is used, and that message runs as an ordinary Task. A rest on a subagent does: when the Session next loads, the subagent's outcome is recovered from its Trace (its last answer, or that the restart cut it off) and reaches the goal like any other report.
+> A rest on background commands alone does not survive a server restart: the commands end with the server, the goal reads `aborted`, and your next message runs as an ordinary Task. A rest on a subagent does: when the Session next loads, the subagent's outcome is recovered from its Trace (its last answer, or that the restart cut it off) and reaches the goal like any other report. A deadline that passes before that is met then.
 
 A change of the Project's models or credentials, or of the agent's plugins, does not disturb a resting goal. It reaches the Session once the goal has ended, so to use new credentials sooner, stop the goal and start it again.
 
@@ -212,7 +216,7 @@ Goal mode is not built into the core. The `goal` plugin is a [hook package](/ski
 - `start.mjs` is its host-triggered [`user_prompt` hook](/agent-loop#user-prompt-hooks), marked `"trigger": "host"`: it runs when a goal starts, never on an ordinary prompt. It writes the goal file and answers with round 1's protocol message as its expansion `context`.
 - `stop.mjs` is a [stop hook](/agent-loop#stop-hooks). After every Task it reads the Session's Trace and answers `continue` with the next round's message, or `stop`.
 
-For a persistent goal, the stop hook also reads the Session's live background work from its input (`background_work`) to decide whether a rest can be granted, and its `stop` answer for a rest carries `status: resting`, which is not an ending. Everything the server has to ask the plugin outside the stop hook goes through the same host-triggered `user_prompt` command that starts a goal, with an `action` beside the prompt: `wake`, `cancel` and `abandon` (the run that carried the goal is gone) between Tasks, and `limit`, `cut_off` and `restate` (the context was compacted) while a Task runs. What the plugin answers during a Task reaches the model as a `[user_steering]` message stamped `sender: "harness"`.
+For a persistent goal, the stop hook also reads the Session's live background work from its input (`background_work`) to decide whether a rest can be granted, and its `stop` answer for a rest carries `status: resting`, which is not an ending. Everything the server has to ask the plugin outside the stop hook goes through the same host-triggered `user_prompt` command that starts a goal, with an `action` beside the prompt: `wake`, `cancel` and `abandon` (the run that carried the goal is gone) between Tasks, `ended` before the next Task after a goal that was stopped or broke off, and `limit`, `cut_off` and `restate` (the context was compacted) while a Task runs. What the plugin answers during a Task reaches the model as a `[user_steering]` message stamped `sender: "harness"`.
 
 Nothing in the core SDK knows what a goal is. The loop that consults hooks is generic.
 
@@ -226,10 +230,10 @@ The prompt that starts a goal is still a prompt you submitted, so other packages
 
 ### Counting and recording
 
-For each round, the hook adds `request.total − cache_read` from every `token_usage` record since the round's harness-injected input.
+For each round, the hook adds `request.total − cache_read` from every `token_usage` record since the round's harness-injected input, or, for a persistent goal, since the Task began.
 
 Every answer the stop hook gives is recorded as a `hook` event (`name: goal`) on the stream and in the Trace. Its `output` carries the file's state: `status`, `round`, `tokens_used` and `budget`. Terminal statuses are written to the file as well, so the file and the last event agree.
 
 ### Server state
 
-The Web server keeps no goal table. The goal endpoint reads the Session's `GOAL.json` directly. The SSE events are derived from the stream: the round inputs and the goal hook's events. For a persistent goal the server remembers what the record last said, and keeps a timer for the deadline. Both can be rebuilt from the record: after a hot update the new version sets the timer again, and after a restart it is set when the goal is next woken.
+The Web server keeps no goal table. The goal endpoint reads the Session's `GOAL.json` directly, or a persistent goal's record. The SSE events are derived from the stream: the round inputs and the goal hook's events. For a persistent goal the server remembers what the record last said, and keeps a timer for the deadline. Both can be rebuilt from the record: after a hot update the new version sets the timer again, and after a restart it is set when the goal is next woken.

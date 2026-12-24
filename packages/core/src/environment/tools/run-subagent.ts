@@ -335,6 +335,7 @@ export function armSubagentDoneReport(
       status: round.exit?.status ?? "completed",
       detail: round.exit?.note ?? "",
       output: tailForReport(round.answer ?? ""),
+      owedSince: round.owedSince,
     };
     notify(round.report);
   });

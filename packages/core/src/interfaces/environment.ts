@@ -310,6 +310,11 @@ export interface BackgroundTaskDoneEvent {
   detail: string;
   /** Tail of the yet-undelivered output at settle time (capped by the producer); empty when nothing was pending. */
   output: string;
+  /**
+   * Since when the parent has been owed this report (epoch milliseconds): the launch, or the later
+   * moment the work was first made to report. What a host silences reports by; absent = not known.
+   */
+  owedSince?: number;
 }
 
 /** Docs: /docs/interfaces § "ToolExecutionRequest and EnvironmentConfig". */
@@ -610,17 +615,17 @@ export interface EnvironmentInterface {
    * Makes the named commands report their end, as a `run_in_background` launch does. A command
    * that merely outlived its foreground window otherwise ends in silence, which a host that
    * waits for it would never hear. One that has ended since it was listed reports at once.
-   * Commands that report already are left alone, and so are subagents, which report on their
-   * own. Unknown names are ignored. Optional, like listBackgroundCommands.
+   * Commands that report already, or have done so, are left alone, and so are subagents, which
+   * report on their own. Unknown names are ignored. Optional, like listBackgroundCommands.
    */
   reportBackgroundWork?(refs: readonly BackgroundWorkRef[]): void;
   /**
-   * Stops the named background work from reporting: its end produces no completion report,
-   * as a kill through `input_command` produces none. Nothing is stopped — the work keeps
-   * running and stays listed, so it can still be polled or ended. Unknown names are ignored.
-   * Optional, like listBackgroundCommands.
+   * Takes back the completion reports that `which` picks by since when they have been owed
+   * (BackgroundTaskDoneEvent.owedSince): the end of that work produces none, as a kill through
+   * `input_command` produces none. Nothing is stopped — the work keeps running and stays
+   * listed, so it can still be polled or ended. Optional, like listBackgroundCommands.
    */
-  silenceBackgroundWork?(refs: readonly BackgroundWorkRef[]): void;
+  silenceBackgroundWork?(which: (owedSince: number) => boolean): void;
   /**
    * Asks one EXECUTING tool call to hand its work back as a background task, so the turn can
    * close and the conversation carry on (the Web App's per-card button). Addressed by

@@ -7,14 +7,15 @@
  * - Given a background subagent round, it is listed as reporting under the prompt's first line.
  * - Given a Task that ends while background work runs, the stop hook is told that work.
  * - Given a command that outlived its window, once a host asks for its report its end is
- *   reported, once, also when it ended before the host asked; one that reports already is not
- *   reported twice.
+ *   reported, once, also when it ended before the host asked; one that reports already, or has
+ *   reported, is not reported twice.
  * - Given a reporting command somebody stops, it stays listed and its report stays owed until its
  *   process is gone, and it can still be silenced; one the model stops itself reports nothing
  *   and leaves the list at once.
- * - Given silenced work, its end produces no report, it keeps running and stays listed (no
- *   longer reporting), and a report from it already queued on the Session is dropped while
- *   other reports stay queued.
+ * - Given reports silenced from a moment on, work that was to report before then still does. Work
+ *   started later, a command only made to report later, and a subagent's later round keep
+ *   running and stay listed, and their ends are not reported; a report of theirs already queued
+ *   on the Session is dropped while earlier ones stay queued.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -54,16 +55,18 @@ function toolConfig(): ToolConfig {
     maxOutputLength: 16000,
   });
   return {
-    customTools: [def("exec_command"), def("input_command"), def("run_subagent")],
+    customTools: ["exec_command", "input_command", "run_subagent", "input_subagent"].map(def),
     mcpServers: [],
   };
 }
+
+const CHILD = "session-child-0000beef";
 
 /** A runner whose rounds wait on a gate per prompt, so a test decides when a round settles. */
 function gatedRunner(gates: Map<string, () => void>): SubagentRunner {
   return {
     async spawn() {
-      const hop = "session-child-0000beef";
+      const hop = CHILD;
       return {
         sessionId: hop,
         async *run({ messages }): AsyncGenerator<AmspRecord, null> {
@@ -72,6 +75,7 @@ function gatedRunner(gates: Map<string, () => void>): SubagentRunner {
           yield { ...assistantText(`answer to: ${prompt}`), origin: [hop] };
           return null;
         },
+        steer: () => true,
         dispose() {},
       };
     },
@@ -204,6 +208,20 @@ describe("asking for a command's report", () => {
     await waitFor(() => events.length === 1);
     expect(events[0]).toMatchObject({ kind: "command", id, status: "completed" });
   });
+
+  it("a command that ended before the host asked, and has reported it, is not reported again", async () => {
+    const env = await makeEnv();
+    const events: BackgroundTaskDoneEvent[] = [];
+    env.setBackgroundTaskListener((e) => events.push(e));
+    const id = idOf(
+      await runTool(env, "exec_command", { cmd: "echo done", run_in_background: true }),
+      "process_id",
+    );
+    await waitFor(() => events.length === 1);
+    env.reportBackgroundWork([{ kind: "command", id }]);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(events).toHaveLength(1);
+  });
 });
 
 describe("a command that is being stopped", () => {
@@ -245,7 +263,7 @@ describe("a command that is being stopped", () => {
   it("silenced meanwhile, it ends without a report", async () => {
     const { env, events, id, gone } = await stubborn();
     env.killBackgroundCommand(id);
-    env.silenceBackgroundWork(env.listBackgroundWork());
+    env.silenceBackgroundWork(() => true);
     expect(env.hasReportingBackgroundWork()).toBe(false);
     await gone();
     await new Promise((r) => setTimeout(r, 100));
@@ -263,38 +281,78 @@ describe("a command that is being stopped", () => {
 });
 
 describe("silencing background work", () => {
-  it("a silenced command keeps running and listed, and its exit is not reported", async () => {
-    const env = await makeEnv();
+  it("takes back the reports owed since then, and leaves the ones owed before", async () => {
+    const gates = new Map<string, () => void>();
+    const env = await makeEnv(gates);
     const events: BackgroundTaskDoneEvent[] = [];
     env.setBackgroundTaskListener((e) => events.push(e));
-    const id = idOf(
-      await runTool(env, "exec_command", { cmd: "sleep 0.3", run_in_background: true }),
+    const cmd = "until [ -e go ]; do sleep 0.02; done";
+    const launch = async () =>
+      idOf(await runTool(env, "exec_command", { cmd, run_in_background: true }), "process_id");
+    const earlier = await launch();
+    const polled = idOf(
+      await runTool(env, "exec_command", { cmd, yield_time_ms: 250 }),
       "process_id",
     );
-    env.silenceBackgroundWork([{ kind: "command", id }]);
-    expect(env.listBackgroundWork()).toEqual([
-      { kind: "command", id, label: "sleep 0.3", reports: false },
-    ]);
+    await new Promise((r) => setTimeout(r, 5));
+    const since = Date.now();
+    const later = await launch();
+    env.reportBackgroundWork([{ kind: "command", id: polled }]);
+    const subagent = idOf(
+      await runTool(env, "run_subagent", { prompt: "evaluate", run_in_background: true }),
+      "subagent_id",
+    );
+
+    env.silenceBackgroundWork((owedSince) => owedSince >= since);
+    // All of it keeps running and stays listed; the polled command is what it was before.
+    expect(new Map(env.listBackgroundWork().map((w) => [w.id, w.reports]))).toEqual(
+      new Map([
+        [earlier, true],
+        [polled, false],
+        [later, false],
+        [subagent, false],
+      ]),
+    );
+    await runTool(env, "exec_command", { cmd: "touch go" });
+    await waitFor(() => gates.has("evaluate"));
+    gates.get("evaluate")!();
     await waitFor(() => env.listBackgroundWork().length === 0);
     await new Promise((r) => setTimeout(r, 100));
-    expect(events).toEqual([]);
+    expect(events.map((e) => e.id)).toEqual([earlier]);
   });
 
-  it("a silenced subagent's round is not reported", async () => {
+  it("goes by a subagent's round: one begun before still reports, the next one does not", async () => {
     const gates = new Map<string, () => void>();
     const env = await makeEnv(gates);
     const events: BackgroundTaskDoneEvent[] = [];
     env.setBackgroundTaskListener((e) => events.push(e));
     const id = idOf(
-      await runTool(env, "run_subagent", { prompt: "evaluate", run_in_background: true }),
+      await runTool(env, "run_subagent", { prompt: "first", run_in_background: true }),
       "subagent_id",
     );
-    env.silenceBackgroundWork([{ kind: "subagent", id }]);
-    await waitFor(() => gates.size === 1);
-    gates.get("evaluate")!();
-    await waitFor(() => env.listBackgroundWork().length === 0);
-    await new Promise((r) => setTimeout(r, 50));
-    expect(events).toEqual([]);
+    const end = async (prompt: string) => {
+      await waitFor(() => gates.has(prompt));
+      gates.get(prompt)!();
+      await waitFor(() => env.listBackgroundWork().length === 0);
+      await new Promise((r) => setTimeout(r, 20));
+    };
+    await new Promise((r) => setTimeout(r, 5));
+    const since = Date.now();
+    env.silenceBackgroundWork((owedSince) => owedSince >= since);
+    await end("first");
+    await runTool(env, "input_subagent", { subagent_id: id, prompt: "second" });
+    env.silenceBackgroundWork((owedSince) => owedSince >= since);
+    await end("second");
+    // A round of the user's own is owed to the parent from the moment the model steers it.
+    await env.sendToBackgroundSubagent(CHILD, [userText("the user's own")]);
+    await new Promise((r) => setTimeout(r, 5));
+    const steered = Date.now();
+    await runTool(env, "input_subagent", { subagent_id: id, prompt: "mind the tests" });
+    expect(env.listBackgroundWork()).toMatchObject([{ id, reports: true }]);
+    env.silenceBackgroundWork((owedSince) => owedSince >= steered);
+    expect(env.listBackgroundWork()).toMatchObject([{ id, reports: false }]);
+    await end("the user's own");
+    expect(events.map((e) => e.label)).toEqual(["first"]);
   });
 });
 
@@ -324,10 +382,10 @@ class ReplyLLM implements LLMInterface {
 function fixedEnvironment(work: BackgroundWorkInfo[]): {
   environment: EnvironmentInterface;
   fire: (e: BackgroundTaskDoneEvent) => void;
-  silenced: string[];
+  silenced: Array<(owedSince: number) => boolean>;
 } {
   let listener: ((e: BackgroundTaskDoneEvent) => void) | null = null;
-  const silenced: string[] = [];
+  const silenced: Array<(owedSince: number) => boolean> = [];
   return {
     environment: {
       listTools: async () => [],
@@ -336,7 +394,7 @@ function fixedEnvironment(work: BackgroundWorkInfo[]): {
       },
       toolPermission: () => undefined,
       listBackgroundWork: () => work,
-      silenceBackgroundWork: (refs) => silenced.push(...refs.map((r) => `${r.kind}:${r.id}`)),
+      silenceBackgroundWork: (which) => void silenced.push(which),
       setBackgroundTaskListener: (l) => (listener = l),
     },
     fire: (e) => listener?.(e),
@@ -344,13 +402,14 @@ function fixedEnvironment(work: BackgroundWorkInfo[]): {
   };
 }
 
-const done = (id: string): BackgroundTaskDoneEvent => ({
+const done = (id: string, owedSince?: number): BackgroundTaskDoneEvent => ({
   kind: "command",
   id,
   label: "sleep",
   status: "completed",
   detail: "exit code 0",
   output: "",
+  ...(owedSince !== undefined ? { owedSince } : {}),
 });
 
 describe("the Session's background work", () => {
@@ -373,7 +432,7 @@ describe("the Session's background work", () => {
     expect(seen).toEqual([work]);
   });
 
-  it("silencing drops a queued report from that work and keeps the others", async () => {
+  it("silencing drops the queued reports owed since then and keeps the others", async () => {
     const { environment, fire, silenced } = fixedEnvironment([]);
     const session = new Session({
       meta: META,
@@ -381,12 +440,16 @@ describe("the Session's background work", () => {
       bootstrap: async () => ({ llm: new ReplyLLM() }),
       environment,
     });
-    fire(done("proc-1"));
-    fire(done("proc-2"));
-    session.silenceBackgroundWork([{ kind: "command", id: "proc-1" }]);
-    expect(silenced).toEqual(["command:proc-1"]);
-    const left = session.takeBackgroundNotices();
-    expect(left).toHaveLength(1);
-    expect((left[0]!.payload as { text: string }).text).toContain("id: proc-2");
+    fire(done("proc-later", 100));
+    fire(done("proc-earlier", 99));
+    fire(done("proc-undated"));
+    const which = (owedSince: number) => owedSince >= 100;
+    session.silenceBackgroundWork(which);
+    expect(silenced).toEqual([which]);
+    const left = session.takeBackgroundNotices().map((m) => (m.payload as { text: string }).text);
+    expect(left).toEqual([
+      expect.stringContaining("id: proc-earlier"),
+      expect.stringContaining("id: proc-undated"),
+    ]);
   });
 });

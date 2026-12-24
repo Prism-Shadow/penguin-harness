@@ -999,7 +999,7 @@ Benchmark 接口属于[自进化工作台](/self-evolution-workbench)，由它�
 - `GET /trace-body?ref=` 以流的形式取回历史窗口折叠掉的一个值（超过 16 KiB 的工具输出、图片、工具调用参数中的长字符串或思考文本，由 `elided` 条目的 `ref` 指明），事件为 `progress`、`part`（`{windowId, offset, text, last}`）与 `done`。ref 本身不授权任何读取：只有其 Agent 与 Session 都是合法 id，且其 Session 就是该 Session 或其历史展开所及的子 Agent 会话时才应答，行从该 Session 自身索引定位到的文件中读取；其余一律 404 `trace_body_not_found`。
 - `GET /context` 返回当前模型上下文的各个组成部分，外加 `compactionThreshold`：上下文达到多大（以 Token 计）时，Session 的下一个请求会开始压缩。这个阈值就是 Agent 的 `compaction.max_context_length`，上限不超过模型上下文窗口的剩余空间。压缩未启用、读不到 Agent 配置，或阈值不低于窗口时，这个值是 `null`。这条路由每次调用都读取最新的 Trace 文件，所以数值是快照，不是实时计数器。
 - `GET /goal` 返回 `{goal}`：Session 从未跑过目标时为 `null`，否则为 `{objective, status, budget, used, rounds, persistent?}`。`status` 取值为 `active`、`complete`、`blocked`、`budget_limited` 或 `aborted`，`budget` 为 -1 表示不限制。目标只存活在它的运行期间，所以 Session 已停止运行、目标却仍是 active 时，会报告为 `aborted`。[持续目标](/goal-mode#持续目标)的状态还可能是 `resting`、`time_limited` 或 `cancelled`，它的 `used` 包含正在运行的 Task，并且带有 `persistent: {startedAt, deadline, endedAt, wrapUp, awaiting}`：前三项是 ISO 时间（没有时长上限时 `deadline` 为 `null`，目标仍有效时 `endedAt` 为 `null`），`wrapUp` 是触及的上限（`time`、`budget` 或 `null`），`awaiting` 是休眠时等待的工作的标签。没能撑过重启的休眠读作 `aborted`。见[目标模式](/goal-mode)。
-- `POST /goal/stop` 停止当前 Session 的目标。Task 正在运行的目标，按 `POST /abort` 的方式停止。休眠中的持续目标没有 Task 可停：它以 `cancelled` 结束，不发任何模型请求；它等待的后台工作继续运行，但不再回报。没有进行中的目标时返回 409 `no_goal`，即使有普通 Task 在运行，也不会去动它。
+- `POST /goal/stop` 停止当前 Session 的目标。Task 正在运行的目标，按 `POST /abort` 的方式停止。休眠中的持续目标没有 Task 可停：它以 `cancelled` 结束，不发任何模型请求；它启动的后台工作继续运行，但不再回报。没有进行中的目标时返回 409 `no_goal`，即使有普通 Task 在运行，也不会去动它。
 - `GET /amsp` 为登录用户或本机 API token 提供 Agent API 的 Session 流，与 `GET /api/amsp/v1/sessions/:sessionId/stream` 是同一个处理器：每条记录带其 `id:`，`event: ping` 立即发出、此后每 20 秒一次。续传所用的 `Last-Event-ID`（或 `lastEventId`）已被挤出缓冲时，不开流，直接以 `409` `resync_required` 作答。它不写任何 `server_event`，没有初始的 `task_state` 快照，也不补发 `approval_request`。见 [Session 流](/amsp#session-流)。
 - `GET /approvals` 是 Agent API 的待决审批资源，与 `GET /api/amsp/v1/sessions/:sessionId/approvals` 是同一个处理器：列出每次调用的 `tool_call` 载荷，子 Agent 的调用另带 `origin`。带 `wait=<秒数>`（限制在 1–60 之间）时，列表为空就挂起，直到有调用进入等待或时间用完；`wait` 不是整数时返回 400。回答经 `POST /approvals/:toolCallId`。见[审批](/amsp#审批)。
 
@@ -1052,7 +1052,7 @@ interface RunFormLive {
 
 `tracePosition` 是历史响应的元数据，不属于持久化的记录信封。Web App 把这条回复最后一条助手记录的不可变位置发给 `/fork`，服务器检查这条记录确实结束了一个已完成的 Task。
 
-分叉会克隆保留的 Trace 文件，并把源暂存区按新 Session id 拍快照，同时改写系统生成的本地附件标记，因此以后无论删除哪个 Session，分叉都能继续工作。从同一个源 Session 的任意回复创建的分叉，共用一套与界面语言无关的持久标题序号（`Source title (1)`、`Source title (2)`）；删除较早的分叉也不会释放它的序号。源 Session 正在运行或压缩时返回 409。
+分叉会克隆保留的 Trace 文件，并把源暂存区按新 Session id 拍快照，同时改写系统生成的本地附件标记，因此以后无论删除哪个 Session，分叉都能继续工作。活着的[持续目标](/goal-mode#持续目标)只在源 Session 里继续，在分叉里读作 `aborted`。从同一个源 Session 的任意回复创建的分叉，共用一套与界面语言无关的持久标题序号（`Source title (1)`、`Source title (2)`）；删除较早的分叉也不会释放它的序号。源 Session 正在运行或压缩时返回 409。
 
 ### Task 与插话
 

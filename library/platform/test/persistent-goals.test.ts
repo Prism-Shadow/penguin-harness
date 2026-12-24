@@ -12,20 +12,23 @@
  *   end of the goal silences the work it waited for.
  * - Given a report, the plugin decides while the report is still queued; the Task starts with the
  *   report and the goal's message behind it.
- * - Given the awaited work ends without a report, the goal wakes and the plugin is told so, also
- *   when the user's message is quicker than that wake.
+ * - Given the awaited work ends without a report, or one piece of it while another still runs, the
+ *   goal wakes and the plugin is told so, also when the user's message is quicker than that wake.
+ *   Work whose report is queued is not lost, whoever comes first.
  * - Given the plugin cannot be asked at the deadline, the goal ends as `time_limited` all the
  *   same, without a wrap-up.
+ * - Given the user's message, the plugin is told their own words, without the product's marker
+ *   blocks and with a word for an image; a schedule's prompt has none of theirs.
  * - Given a change of the Project's models during the rest, the user's message is answered on the
  *   runtime the awaited work runs on; the Session moves to a new one once the goal has ended.
  * - Given a hot update in the middle of a round, the rest that follows is the new generation's to
- *   end: it wakes the goal at the deadline, once.
+ *   end: it wakes the goal at the deadline, once, also when that passed between the two.
  *
  * While a Task runs:
  * - Given a limit reached with another request to come, the Task is told once, before that
  *   request; a Task that ends there by itself is told nothing.
  * - Given a Task that goes on regardless, it is cut off after ten more requests, and the plugin
- *   learns first that it was the limit.
+ *   learns first that it was the limit; when it cannot be told, the goal ends by the limit anyway.
  * - Given a deadline that passes while a call waits for an approval, the call is denied and later
  *   ones are not asked about.
  * - Given a compaction inside a Task, the Task is told the goal again, also when a refused
@@ -36,14 +39,22 @@
  * Ending:
  * - Given the user's stop between two Tasks, the goal ends as `cancelled`; a run that breaks off
  *   there ends it as `aborted`.
+ * - Given either of the user's stops as the goal comes to rest, while the stop hook decides or
+ *   before the run has ended, the goal ends as `cancelled`.
  * - Given a report queued just as the user stops the rest, it starts no Task; neither does one
  *   that the goal's last round left unread.
+ * - Given a report owed since before the goal, it starts an ordinary Task once the goal is over.
+ * - Given a goal the user stopped, the next Task is told, once, that it is over, also when the
+ *   Session has moved to a new runtime since; one the model ended itself is not told again.
  * - Given a plugin that cannot be asked, the user's stop still ends the goal.
  * - Given a record that is deleted during a rest, the goal ends as `blocked` and the work it
  *   waited for starts nothing.
- * - Given a resting goal, starting another goal stops it first.
+ * - Given a resting goal, another one that starts ends it; one that is refused leaves it be.
+ * - Given a schedule's prompt answered during the rest, what it started reports as usual once the
+ *   goal is over, and what the goal starts after it does not.
  * - Given a round whose run is gone (the server crashed), the next message ends the goal as
- *   `aborted` and runs as an ordinary Task.
+ *   `aborted` and runs as an ordinary Task; a report of the goal's own ends it and starts none; the
+ *   unfinished turn sent again ends it too, and goes on with a goal at rest that a report can wake.
  * - Given an ordinary Task and no goal, the goal stop leaves the Task alone.
  * - Given an Agent whose goal package predates persistent goals, starting one is a 409
  *   `goal_plugin_outdated`, and an ordinary goal still starts.
@@ -59,6 +70,7 @@ import {
   emptyTokenCounts,
   hookEvent,
   hooksDir,
+  imageUrlMessage,
   requestBegin,
   requestEnd,
   sessionScratchpadDir,
@@ -125,16 +137,23 @@ describe("persistent goals in the session manager", () => {
   /** Every question the plugin was asked, and the ones whose script fails. */
   let asked: Array<Record<string, unknown>>;
   let failing: Set<string>;
+  /** The user's words the plugin was given with each message to a goal at rest. */
+  let written: string[];
   /** How often a runtime was loaded for the Session. */
   let loads: number;
   /** The plugin takes this long to answer a wake. */
   let deciding: Promise<void> | null;
   let working: boolean;
+  /** Work that runs besides the evaluation. */
+  let others: Array<{ kind: "command" | "subagent"; id: string; label: string }>;
+  /** Whether a turn waits to be sent again. */
+  let unfinished: boolean;
   let notices: AmspRecord[];
   let onNotice: () => void;
   let onState: () => void;
   let reportsAskedOf: string[];
-  let silenced: string[];
+  /** What each silencing picked: whether a report owed since then is taken back. */
+  let silenced: Array<(owedSince: number) => boolean>;
 
   const readRecord = async (): Promise<Record<string, unknown>> =>
     JSON.parse(await fs.readFile(recordFile, "utf8")) as Record<string, unknown>;
@@ -147,6 +166,7 @@ describe("persistent goals in the session manager", () => {
   async function plugin(prompt: string, extras: Record<string, unknown>) {
     const { action = "start", cause, limit } = extras;
     asked.push({ action, ...(cause ? { cause } : {}), ...(limit ? { limit } : {}) });
+    if (cause === "user") written.push(prompt);
     if (failing.has(String(action))) throw new Error("the script failed");
     const now = Date.now();
     switch (action) {
@@ -164,11 +184,17 @@ describe("persistent goals in the session manager", () => {
               ? new Date(now + extras.time_limit * 1000).toISOString()
               : null,
           awaiting: [],
+          own: [{ from: new Date(now).toISOString(), to: null }],
         });
         return { context: "round 1" };
       case "wake":
         await deciding;
-        if (cause === "user") return { context: "answer the user" };
+        if (cause === "user") {
+          // Somebody else's message has no words of the user's (persistent.mjs, wake).
+          const { own } = (await readRecord()) as { own: Array<{ to: string | null }> };
+          if (!prompt) await write({ own: [{ ...own[0], to: new Date(now).toISOString() }] });
+          return { context: "answer the user" };
+        }
         await write(
           cause === "deadline"
             ? { status: "wrapping_up", wrap_up: "time", round: 2, awaiting: [] }
@@ -188,6 +214,9 @@ describe("persistent goals in the session manager", () => {
           ended_at: new Date(now).toISOString(),
         });
         return {};
+      case "ended":
+        await write({ told: true });
+        return { context: "the goal is over" };
       default:
         return {};
     }
@@ -199,6 +228,9 @@ describe("persistent goals in the session manager", () => {
     patch: Record<string, unknown>,
   ): AsyncGenerator<AmspRecord> {
     taskOpen = false;
+    const { own } = (await readRecord()) as { own: Array<{ from: string; to: string | null }> };
+    if (own.at(-1)!.to !== null)
+      patch = { ...patch, own: [...own, { from: new Date(Date.now()).toISOString(), to: null }] };
     await write(patch);
     const { status, round, tokens_used, budget } = await readRecord();
     const output = { status, round, tokens_used, budget } as Record<string, string | number>;
@@ -213,7 +245,7 @@ describe("persistent goals in the session manager", () => {
     root = await makeTempRoot();
     sessionId = uniqueSessionId();
     const row = sessionRow(sessionId, { projectId: "p1", agentId: "a1" });
-    await installGoalPackage("2026.12.22.1");
+    await installGoalPackage("2026.12.24.1");
     recordFile = path.join(sessionScratchpadDir(root, "p1", "a1", sessionId), "GOAL.record.json");
     await fs.mkdir(path.dirname(recordFile), { recursive: true });
     db = openDatabase(":memory:");
@@ -221,7 +253,8 @@ describe("persistent goals in the session manager", () => {
     sessions.insert(row);
     channels = new ChannelHub();
     state = new AgentStateStore();
-    [runs, inputs, steered, asked, notices, reportsAskedOf, silenced] = [
+    [runs, inputs, steered, asked, written, notices, reportsAskedOf, silenced] = [
+      [],
       [],
       [],
       [],
@@ -231,6 +264,7 @@ describe("persistent goals in the session manager", () => {
       [],
     ];
     [taskOpen, working, deciding, failing, loads] = [false, true, null, new Set(), 0];
+    [others, unfinished] = [[], false];
     const session = fakeSession(sessionId, {
       runUserPromptHook: async (_name, prompt, extras) => plugin(prompt, extras ?? {}),
       async *run(input, opts) {
@@ -247,10 +281,15 @@ describe("persistent goals in the session manager", () => {
         if (taskOpen) steered.push(...input.map(textOf));
         return taskOpen;
       },
-      listBackgroundWork: () => (working ? [{ ...EVAL, reports: true }] : []),
+      listBackgroundWork: () =>
+        [...(working ? [EVAL] : []), ...others].map((w) => ({ ...w, reports: true })),
+      hasPendingInput: () => unfinished,
       hasOutstandingBackgroundWork: () => working || notices.length > 0,
       reportBackgroundWork: (refs) => void reportsAskedOf.push(...refs.map((ref) => ref.id)),
-      silenceBackgroundWork: (refs) => void silenced.push(...refs.map((ref) => ref.id)),
+      silenceBackgroundWork: (which) => {
+        silenced.push(which);
+        notices = notices.filter((notice) => !which(Date.parse(notice.timestamp)));
+      },
       onBackgroundNotice: (listener) => void (onNotice = listener),
       onBackgroundState: (listener) => void (onState = listener),
       takeBackgroundNotices: () => notices.splice(0),
@@ -299,6 +338,13 @@ describe("persistent goals in the session manager", () => {
       .filter((e) => e.type === "goal_state")
       .map((e) => e.goal);
   const actions = () => asked.map((question) => question.action);
+  const goalStart = async () => Date.parse(String((await readRecord()).started_at));
+  /** One silencing happened, of what is owed since a time from the goal's start to its end, and nothing before. */
+  function expectOwnWorkSilenced(start: number): void {
+    const end = Date.parse(states().at(-1)!.persistent!.endedAt!);
+    expect(silenced).toHaveLength(1);
+    expect([start - 1, start, end].map(silenced[0]!)).toEqual([false, true, true]);
+  }
 
   /** Lets the manager's promises, the file reads and the clock move until `cond` holds. */
   async function until(cond: () => boolean): Promise<void> {
@@ -369,7 +415,7 @@ describe("persistent goals in the session manager", () => {
         { status: "active", persistent: { wrapUp: "time" } },
         { status: "time_limited", rounds: 2, persistent: { endedAt: expect.any(String) } },
       ]);
-      expect(silenced).toEqual(["proc-a"]);
+      expectOwnWorkSilenced(await goalStart());
     });
 
     it("a report wakes it, still queued while the plugin decides", async () => {
@@ -402,6 +448,21 @@ describe("persistent goals in the session manager", () => {
       await idle();
     });
 
+    it("one piece of it that ends without a report wakes it, though another still runs", async () => {
+      const review = { kind: "subagent" as const, id: "sub-1", label: "review candidate A" };
+      others = [review];
+      runs.push(() => decides("stop", { status: "resting", awaiting: [review, EVAL] }));
+      runs.push(() => ends("complete"));
+      await start();
+      await quiet();
+      expect(inputs).toHaveLength(1);
+      others = [];
+      onState();
+      await until(() => inputs.length === 2);
+      expect(inputs[1]).toEqual(["woken: lost"]);
+      await idle();
+    });
+
     it("a message quicker than that wake is answered in the new round", async () => {
       await restingGoal();
       runs.push(() => ends("complete"));
@@ -409,6 +470,23 @@ describe("persistent goals in the session manager", () => {
       await manager.startTask(sessionId, [userText("use the other dataset")]);
       await idle();
       expect(inputs[1]).toEqual(["use the other dataset", "woken: lost"]);
+    });
+
+    it("a message quicker than a report that is queued finds no work lost", async () => {
+      const server = { kind: "command" as const, id: "proc-dev", label: "npm run dev" };
+      others = [server];
+      runs.push(() => decides("stop", { status: "resting", awaiting: [EVAL, server] }));
+      runs.push(async function* () {
+        notices.splice(0);
+        yield* decides("stop", { status: "resting", awaiting: [server] });
+      });
+      await start();
+      await quiet();
+      working = false;
+      notices.push(report());
+      await manager.startTask(sessionId, [userText("how is it going?")]);
+      await quiet();
+      expect(inputs.slice(1)).toEqual([["how is it going?", "answer the user"]]);
     });
 
     it("a deadline the plugin cannot be asked about still ends the goal, and nothing starts", async () => {
@@ -419,8 +497,25 @@ describe("persistent goals in the session manager", () => {
       await vi.advanceTimersByTimeAsync(HOUR);
       await quiet();
       expect(inputs).toHaveLength(1);
-      expect(silenced).toEqual(["proc-a"]);
+      expectOwnWorkSilenced(await goalStart());
       expect(await readRecord()).toMatchObject({ status: "time_limited", ended: true });
+    });
+
+    it("the plugin is told the user's own words, and none for a schedule's prompt", async () => {
+      await restingGoal();
+      const skills = "[use_skills]\nskills: evals\n[/use_skills]";
+      const quoted = "[code]\nmax_tokens = 1000\n[/code]\nis the baseline's setting";
+      for (const input of [
+        [userText(`${skills}\n\nuse fewer tokens`), imageUrlMessage("data:image/png;base64,aGk=")],
+        [userText(quoted)],
+        [userText(skills)],
+        [userText("the morning report", "server")],
+      ]) {
+        runs.push(() => rests());
+        await manager.startTask(sessionId, input);
+        await idle();
+      }
+      expect(written).toEqual(["use fewer tokens\n[attached image]", quoted, skills, ""]);
     });
 
     it("a change of the Project's models waits until the goal has ended", async () => {
@@ -435,6 +530,20 @@ describe("persistent goals in the session manager", () => {
       await manager.startTask(sessionId, [userText("hello")]);
       await idle();
       expect(loads).toBe(1);
+      expect(inputs[2]).toEqual(["hello", "the goal is over"]);
+    });
+
+    it("a deadline that passes between two generations is met by the new one", async () => {
+      await restingGoal();
+      runs.push(() => ends("time_limited"));
+      manager.detach();
+      await vi.advanceTimersByTimeAsync(HOUR + 1000);
+      expect(inputs).toHaveLength(1);
+      manager = newGeneration();
+      await until(() => inputs.length === 2);
+      await idle();
+      expect(inputs[1]).toEqual(["woken: deadline"]);
+      expect(states().at(-1)).toMatchObject({ status: "time_limited" });
     });
 
     it("after a hot update in the middle of the round, the new generation ends the rest, once", async () => {
@@ -499,6 +608,19 @@ describe("persistent goals in the session manager", () => {
       // Two requests reached the budget; ten more were its allowance.
       expect(made).toBe(12);
       expect(stoppedAt).toEqual(["start", "limit", "cut_off"]);
+    });
+
+    it("a Task cut off without the plugin ends the goal by the limit all the same", async () => {
+      failing.add("cut_off");
+      runs.push(async function* ({ signal }) {
+        while (!signal.aborted) yield* request(1, 60);
+      });
+      await start({ budget: 100 });
+      await idle();
+      const { tokens_used } = await readRecord();
+      expect(await readRecord()).toMatchObject({ status: "budget_limited", ended: true });
+      expect(states().at(-1)).toMatchObject({ status: "budget_limited", used: tokens_used });
+      expect(tokens_used).toBeGreaterThan(100);
     });
 
     it.each([
@@ -606,6 +728,31 @@ describe("persistent goals in the session manager", () => {
       expect(states().at(-1)).toMatchObject({ status: ending, rounds: 2 });
     });
 
+    describe.each([
+      ["the goal's stop", async () => (await manager.stopGoal(sessionId)).stopped],
+      ["the composer's stop", async () => manager.abortTask(sessionId)],
+    ])("%s as the goal comes to rest", (_which, stop) => {
+      it.each([
+        ["while the stop hook decides", true],
+        ["before the run has ended", false],
+      ])("%s ends it as cancelled", async (_when, deciding) => {
+        const last = gate();
+        runs.push(async function* () {
+          if (deciding) await last.opened;
+          yield* rests();
+          if (!deciding) await last.opened;
+        });
+        await start();
+        await until(last.reached);
+        expect(await stop()).toBe(true);
+        last.open();
+        await quiet();
+        expect(await readRecord()).toMatchObject({ status: "cancelled", ended: true });
+        expect(states().at(-1)).toMatchObject({ status: "cancelled" });
+        expect(inputs).toHaveLength(1);
+      });
+    });
+
     it("a report queued just as the user stops the rest starts no Task", async () => {
       await restingGoal();
       notices.push(report());
@@ -630,13 +777,77 @@ describe("persistent goals in the session manager", () => {
       expect(notices).toEqual([]);
     });
 
+    it.each([
+      ["as the user stops the rest", async () => {}],
+      ["after the user stopped it", quiet],
+    ])("a report owed since before the goal starts an ordinary Task, %s", async (_case, wait) => {
+      const earlier = report();
+      await vi.advanceTimersByTimeAsync(1000);
+      await restingGoal();
+      const stopping = manager.stopGoal(sessionId);
+      await wait();
+      notices.push(earlier);
+      onNotice();
+      expect(await stopping).toEqual({ stopped: true });
+      await until(() => inputs.length === 2);
+      await quiet();
+      expect(inputs.slice(1)).toEqual([
+        [expect.stringContaining("[background_task_done]"), "the goal is over"],
+      ]);
+      expect(actions()).toEqual(["start", "cancel", "ended"]);
+      expect(await readRecord()).toMatchObject({ status: "cancelled", round: 1 });
+    });
+
+    it("a report owed since before the goal starts a Task after an ending the model gave it, and says no more", async () => {
+      const earlier = report();
+      await vi.advanceTimersByTimeAsync(1000);
+      runs.push(async function* () {
+        notices.push(earlier);
+        yield* ends("complete");
+      });
+      await start();
+      await until(() => inputs.length === 2);
+      await quiet();
+      expect(inputs[1]).toEqual([expect.stringContaining("[background_task_done]")]);
+      expect(actions()).toEqual(["start"]);
+    });
+
+    it("what a schedule's prompt started during the rest still reports once the goal is over", async () => {
+      await restingGoal();
+      const started: AmspRecord[] = [];
+      runs.push(async function* () {
+        await vi.advanceTimersByTimeAsync(1000);
+        started.push(report());
+        yield* request(0);
+        yield* rests();
+      });
+      await manager.startTask(sessionId, [userText("the morning report", "server")]);
+      await idle();
+      await vi.advanceTimersByTimeAsync(1000);
+      // The user's own message is the goal's, and so is what it starts.
+      runs.push(async function* () {
+        await vi.advanceTimersByTimeAsync(1000);
+        started.push(report());
+        yield* request(0);
+        yield* rests();
+      });
+      await manager.startTask(sessionId, [userText("how is it going?")]);
+      await idle();
+      expect(started).toHaveLength(2);
+      await manager.stopGoal(sessionId);
+      expect(started.map((notice) => silenced[0]!(Date.parse(notice.timestamp)))).toEqual([
+        false,
+        true,
+      ]);
+    });
+
     it("the user's stop holds when the plugin cannot be asked", async () => {
       await restingGoal();
       failing.add("cancel");
       expect(await manager.stopGoal(sessionId)).toEqual({ stopped: true });
       expect(await readRecord()).toMatchObject({ status: "cancelled", ended: true });
       expect(states().at(-1)).toMatchObject({ status: "cancelled" });
-      expect(silenced).toEqual(["proc-a"]);
+      expectOwnWorkSilenced(await goalStart());
     });
 
     it.each([
@@ -646,18 +857,20 @@ describe("persistent goals in the session manager", () => {
       "a record deleted during the rest ends the goal at %s, and the awaited work starts nothing",
       async (_case, act) => {
         await restingGoal();
+        const since = await goalStart();
         await fs.rm(recordFile);
         notices.push(report());
         await act();
         await until(() => states().at(-1)?.status === "blocked");
         await quiet();
         expect(inputs).toHaveLength(1);
-        expect(silenced).toEqual(["proc-a"]);
+        expectOwnWorkSilenced(since);
       },
     );
 
-    it("another goal stops the resting one first", async () => {
+    it("another goal takes the resting one's place", async () => {
       await restingGoal();
+      const since = await goalStart();
       const objective = "write the report";
       await manager.startGoal(sessionId, {
         messages: [userText(objective)],
@@ -665,9 +878,23 @@ describe("persistent goals in the session manager", () => {
         budget: -1,
       });
       await idle();
-      expect(actions()).toEqual(["start", "cancel", "start"]);
-      expect(states().at(-1)).toMatchObject({ status: "cancelled" });
-      expect(silenced).toEqual(["proc-a"]);
+      expect(actions()).toEqual(["start", "start"]);
+      expect(states().at(-1)).toMatchObject({ status: "cancelled", objective: "improve accuracy" });
+      expectOwnWorkSilenced(since);
+    });
+
+    it("a start that is refused leaves the resting goal as it was", async () => {
+      await restingGoal();
+      failing.add("start");
+      await expect(start()).rejects.toMatchObject({ status: 409, code: "goal_start_failed" });
+      expect(await manager.persistentGoal(sessionId)).toMatchObject({ status: "resting" });
+      expect(silenced).toEqual([]);
+      // Its deadline still ends it.
+      runs.push(() => ends("time_limited"));
+      await vi.advanceTimersByTimeAsync(HOUR);
+      await until(() => inputs.length === 2);
+      await idle();
+      expect(states().at(-1)).toMatchObject({ status: "time_limited" });
     });
 
     it("a round whose run is gone ends as aborted at the next message, which runs as an ordinary Task", async () => {
@@ -675,11 +902,47 @@ describe("persistent goals in the session manager", () => {
       expect(await manager.persistentGoal(sessionId)).toMatchObject({ status: "aborted" });
       await manager.startTask(sessionId, [userText("hello")]);
       await idle();
-      expect(inputs).toEqual([["hello"]]);
+      expect(inputs).toEqual([["hello", "the goal is over"]]);
       expect(await readRecord()).toMatchObject({ status: "aborted", ended: true });
       await manager.startTask(sessionId, [userText("and again")]);
       await idle();
+      expect(inputs[1]).toEqual(["and again"]);
+      expect(actions()).toEqual(["start", "abandon", "ended"]);
+    });
+
+    it("the unfinished turn of a round whose run is gone, sent again, does not bring the goal back", async () => {
+      await plugin("improve accuracy", { persistent: true, budget: -1 });
+      unfinished = true;
+      await manager.retryTask(sessionId);
+      await idle();
+      expect(inputs).toEqual([[]]);
+      expect(await readRecord()).toMatchObject({ status: "aborted", ended: true });
       expect(actions()).toEqual(["start", "abandon"]);
+    });
+
+    it("an unfinished turn sent again goes on with a goal at rest that a report can still wake", async () => {
+      await plugin("improve accuracy", { persistent: true, budget: -1 });
+      await write({ status: "resting", awaiting: [EVAL] });
+      unfinished = true;
+      runs.push(() => rests());
+      await manager.retryTask(sessionId);
+      await idle();
+      expect(inputs).toEqual([[]]);
+      expect(actions()).toEqual(["start"]);
+      expect(await manager.persistentGoal(sessionId)).toMatchObject({ status: "resting" });
+    });
+
+    it("a round whose run is gone, found by a report of the goal's own, ends as aborted and starts no Task", async () => {
+      await plugin("improve accuracy", { persistent: true, budget: -1 });
+      notices.push(report());
+      onNotice();
+      await until(() => states().at(-1)?.status === "aborted");
+      await quiet();
+      expect(inputs).toEqual([]);
+      // The word that it is over keeps for the next Task.
+      await manager.startTask(sessionId, [userText("hello")]);
+      await idle();
+      expect(inputs).toEqual([["hello", "the goal is over"]]);
     });
 
     it("the goal stop leaves an ordinary Task alone", async () => {

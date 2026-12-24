@@ -48,13 +48,17 @@
  *   message of the user's that found it so is an update, and the round is told to answer it.
  * - A user message is recorded as an update; the goal stays resting, the round does not move,
  *   and the Task that answers it rests again.
+ * - Somebody else's message, such as a schedule's prompt, is no update, and what its Task starts
+ *   is not the goal's: the record keeps when the goal's own work was started, and that of the
+ *   goals before it.
  * - A user message to a rest whose work is gone with no report pending ends the goal as
  *   `aborted`; with a report pending it is answered like any other.
  * - The deadline starts the wrap-up round.
  * - A Task that began without the goal's message (the script failed then) still has the user's
  *   message recorded when it ends, also with another plugin's context behind it, and only its
  *   own usage is counted.
- * - A cancelled goal, and one whose run is gone, stay ended: nothing wakes them.
+ * - A cancelled goal, and one whose run is gone, stay ended: nothing wakes them. The model learns
+ *   of it once, from the next Task; an ending of its own is not told.
  *
  * Goals that are not persistent:
  * - `resting` stays outside their protocol and ends them as `blocked`, as any unknown status does,
@@ -348,6 +352,7 @@ describe("the file the model edits", () => {
     ["emptied", () => "", "restored it"],
     ["no longer JSON", () => '{"status": "resting" "round": 1}', "restored it"],
     ["given a status that is the system's", () => '{"status":"time_limited"}', "restored it"],
+    ["given the wrap-up's status", () => '{"status":"wrapping_up"}', "restored it"],
   ])("%s, it costs the goal nothing", async (_case, content, told) => {
     const { context } = start({ time_limit: 3600 });
     const deadline = (await readGoal()).deadline;
@@ -381,14 +386,30 @@ describe("updates", () => {
   it("a message sent into a Task is kept verbatim and restated in later rounds", async () => {
     start();
     const constraint = "the candidate must use no more tokens than the baseline";
+    const skills = "[use_skills]\nx\n[/use_skills]";
+    // A bracketed block of the user's own is their words, not the product's marker.
+    const quoted = "[code]\nmax_tokens = 1000\n[/code]\nis the baseline's setting";
+    const clip = { type: "model_msg", payload: { type: "inline_data", role: "user" } };
     await task([
       usage(10),
-      steering(`[use_skills]\nx\n[/use_skills]\n${constraint}`),
+      steering(`${skills}\n${constraint}`),
+      steering(quoted, "2026-12-19T10:00:01.000Z"),
+      steering(skills, "2026-12-19T10:00:02.000Z"),
+      steering("as I say here", "2026-12-19T10:00:03.000Z"),
+      clip,
+      steering("", "2026-12-19T10:00:04.000Z"),
+      clip,
       toolCall(),
       requestEnd(),
     ]);
     stop();
-    expect((await readGoal()).updates).toMatchObject([{ text: constraint }]);
+    expect((await readGoal()).updates).toMatchObject([
+      { text: constraint },
+      { text: quoted },
+      { text: skills },
+      { text: "as I say here\n[attached audio]" },
+      { text: "[attached audio]" },
+    ]);
     await task([usage(10), toolCall(), requestEnd()]);
     const answer = stop();
     expect(answer.input).toContain(`1. ${constraint}`);
@@ -448,6 +469,17 @@ describe("while a Task runs", () => {
       { text: "and finish today" },
     ]);
     expect((await readGoal()).tokens_used).toBe(20);
+  });
+
+  it("after a compaction in an answer at rest the Task is told of the rest, not of a round", async () => {
+    await restingOnA();
+    wake({ cause: "user", prompt: "how is it going?", background_work: JSON.stringify([evalA]) });
+    await task([usage(10)]);
+    const { context } = tell("restate");
+    expect(context).toContain("The persistent goal is resting");
+    expect(context).toContain("The context was just compacted");
+    expect(context).toContain("1. how is it going?");
+    expect(context).not.toContain("work toward the objective until it");
   });
 
   it("after a compaction behind a limit the Task is told to wrap up again", async () => {
@@ -580,8 +612,9 @@ describe("re-entry of a resting goal", () => {
     expect((await readGoal()).tokens_used).toBe(140);
   });
 
-  it("a user message to a rest whose work is gone ends the goal as aborted", async () => {
+  it("a user message to a rest whose work is gone ends the goal as aborted, also past its deadline", async () => {
     await restingOnA();
+    await patchGoal({ deadline: "2026-12-19T00:00:00.000Z" });
     expect(wake({ cause: "user", prompt: "hello" })).toEqual({});
     expect(await readGoal()).toMatchObject({ status: "aborted", ended: true });
     expect(wake({ cause: "report" })).toEqual({});
@@ -593,6 +626,60 @@ describe("re-entry of a resting goal", () => {
     const answer = wake({ cause: "user", prompt: "hello", reports_pending: true });
     expect(answer.context).toContain("The persistent goal is resting");
     expect(await readGoal()).toMatchObject({ status: "resting" });
+  });
+
+  it("work started for somebody else's message is not the goal's; for the user's it is", async () => {
+    await restingOnA();
+    const own = async () => (await readGoal()).own as Array<{ from: string; to: string | null }>;
+    const [first] = await own();
+    expect(first).toEqual({ from: (await readGoal()).started_at, to: null });
+    wake({ cause: "user", prompt: "how is it going?", background_work: JSON.stringify([evalA]) });
+    expect(await own()).toEqual([first]);
+    const asked = Date.now();
+    const answer = wake({ cause: "user", background_work: JSON.stringify([evalA]) });
+    expect(answer.context).toContain("not from the user and changes nothing about the goal");
+    expect(answer.context).not.toContain("recorded as an update");
+    const to = (await own())[0]!.to!;
+    expect(Date.parse(to)).toBeGreaterThanOrEqual(asked);
+    await task([usage(10), requestEnd()]);
+    stop([evalA]);
+    const [, next] = await own();
+    expect(await own()).toEqual([{ ...first, to }, next]);
+    expect(Date.parse(next!.from)).toBeGreaterThanOrEqual(Date.parse(to));
+    expect(next!.to).toBeNull();
+    // Once a report has reached such a Task, or the user has written into it, it works for the goal too.
+    for (const turn of [report(evalA), steering("use the held-out set")]) {
+      wake({ cause: "user", background_work: JSON.stringify([evalA]) });
+      const timestamp = new Date(Date.now() + 1000).toISOString();
+      await task([usage(10), { ...turn, timestamp }, toolCall(), requestEnd()]);
+      stop([evalA]);
+      expect((await own()).at(-1)).toEqual({ from: timestamp, to: null });
+    }
+    // The next Task is the goal's again, and the goal's end closes the time.
+    await task([usage(10), requestEnd()]);
+    stop([evalA]);
+    expect(await own()).toHaveLength(4);
+    tell("cancel");
+    expect((await own())[3]!.to).toBe((await readGoal()).ended_at);
+  });
+
+  it("the times of a goal's own work outlast it, whatever goal starts next", async () => {
+    await restingOnA();
+    tell("cancel");
+    const before = (await readGoal()).own;
+    start();
+    expect(await readGoal()).toMatchObject({ silent: before, own: [{ to: null }] });
+    // One that is live gives way: its time ends now. A goal that is not persistent keeps them too.
+    const [{ from }] = (await readGoal()).own as [{ from: string }];
+    start({ persistent: false });
+    const kept = await readGoal();
+    expect(kept).toEqual({
+      persistent: false,
+      silent: [...(before as []), { from, to: expect.any(String) }],
+    });
+    expect(stop()).toMatchObject({ output: { status: "active" } });
+    start();
+    expect((await readGoal()).silent).toEqual(kept.silent);
   });
 
   it("the deadline starts the wrap-up round", async () => {
@@ -613,6 +700,17 @@ describe("re-entry of a resting goal", () => {
     await task([usage(10), requestEnd()]);
     expect(stop([evalA])).toEqual({});
     expect(await readGoal()).toMatchObject({ status: ending, round: 1 });
+    expect(tell("ended").context).toContain(`has ended as\n\`${ending}\``);
+    expect(tell("ended")).toEqual({});
+  });
+
+  it("an ending the model gave the goal is not told", async () => {
+    start();
+    await ask("complete");
+    await task([usage(10), requestEnd()]);
+    stop();
+    expect(await readGoal()).toMatchObject({ status: "complete", ended: true });
+    expect(tell("ended")).toEqual({});
   });
 });
 

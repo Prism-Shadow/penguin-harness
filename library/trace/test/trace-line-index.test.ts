@@ -21,8 +21,8 @@
  *   approval hint, user detaches, and foreground-idle completions, `childContext` records each
  *   call's handle alias.
  * - Given subagent tool notes, a `[background_task_done]` notice and a note-like text in a
- *   non-subagent tool's output, `subagentNotes` keeps each handle's run-state word in order,
- *   the last note of an output winning, and ignores the other tool.
+ *   non-subagent tool's output, `subagentNotes` keeps each handle's run-state word in order and
+ *   when it was written, the last note of an output winning, and ignores the other tool.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -344,10 +344,11 @@ describe("trace line index", () => {
       }),
     ];
     await fs.writeFile(file, records.map(line).join(""));
+    const at = (ordinal: number) => ({ ordinal, at: records[ordinal]!.timestamp });
     expect((await index.ensure(file)).subagentNotes).toEqual([
-      { ordinal: 1, handle: "1111aaaa", state: "running" },
-      { ordinal: 2, handle: "1111aaaa", state: "done" },
-      { ordinal: 4, handle: "1111aaaa", state: "running" },
+      { ...at(1), handle: "1111aaaa", state: "running" },
+      { ...at(2), handle: "1111aaaa", state: "done" },
+      { ...at(4), handle: "1111aaaa", state: "running", promised: true },
     ]);
   });
 });

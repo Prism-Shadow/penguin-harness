@@ -472,25 +472,24 @@ export class Environment implements EnvironmentInterface {
     return work;
   }
 
-  /** Arms the completion reports of the named commands that have none (see EnvironmentInterface.reportBackgroundWork). */
+  /** Arms the completion reports of the named commands that have none and have sent none (see EnvironmentInterface.reportBackgroundWork). */
   reportBackgroundWork(refs: readonly BackgroundWorkRef[]): void {
     for (const ref of refs) {
       if (ref.kind !== "command") continue;
       const session = this.commandSessions.find(ref.id);
-      if (session && !session.hasExitReport) armCommandDoneReport(session, ref.id, this.services);
+      if (session && !session.hasExitReport && session.report === null)
+        armCommandDoneReport(session, ref.id, this.services);
     }
   }
 
-  /** Disarms the completion reports of the named work, leaving it running (see EnvironmentInterface.silenceBackgroundWork). */
-  silenceBackgroundWork(refs: readonly BackgroundWorkRef[]): void {
-    const subagents = new Map(
-      this.subagentSessions
-        .listRegistered()
-        .map(({ subagentId, session }) => [subagentId, session]),
-    );
-    for (const ref of refs) {
-      if (ref.kind === "command") this.commandSessions.find(ref.id)?.clearExitWatchers();
-      else subagents.get(ref.id)?.clearSettleWatcher();
+  /** Disarms the completion reports `which` picks, leaving the work running (see EnvironmentInterface.silenceBackgroundWork). */
+  silenceBackgroundWork(which: (owedSince: number) => boolean): void {
+    for (const { session } of this.commandSessions.listAlive()) {
+      if (session.owedSince !== null && which(session.owedSince)) session.clearExitWatchers();
+    }
+    for (const { session } of this.subagentSessions.listRegistered()) {
+      const { round } = session;
+      if (round?.running && which(round.owedSince)) round.reports = false;
     }
   }
 

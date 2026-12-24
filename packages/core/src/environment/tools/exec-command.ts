@@ -217,6 +217,8 @@ export function armCommandDoneReport(
 ): void {
   const notify = services?.backgroundDone;
   if (!notify) return;
+  const owedSince = Date.now();
+  session.owedSince = owedSince;
   session.onceExited(() => {
     session.report = {
       kind: "command",
@@ -224,6 +226,7 @@ export function armCommandDoneReport(
       label: reportLabel(session.cmd),
       ...endOfCommand(session),
       output: tailForReport(session.drainPending()),
+      owedSince,
     };
     notify(session.report);
   });

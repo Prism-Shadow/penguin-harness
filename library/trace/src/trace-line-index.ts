@@ -30,7 +30,7 @@ import {
   SUBAGENT_NOTE_TOOLS,
   subagentNoteOfNotice,
   subagentNoteOfOutput,
-  type SubagentNote,
+  type DatedSubagentNote,
 } from "./subagent-notes.js";
 
 /**
@@ -64,8 +64,8 @@ export interface TraceLineIndexEntry {
     alias?: string;
   }>;
   pointers: Array<{ ordinal: number; sessionId: string; timestamp: string }>;
-  /** The harness's run-state words about subagent handles, in file order (see subagent-notes.ts). */
-  subagentNotes: Array<{ ordinal: number } & SubagentNote>;
+  /** The harness's run-state words about subagent handles, in file order, and when each was written (see subagent-notes.ts). */
+  subagentNotes: Array<{ ordinal: number } & DatedSubagentNote>;
   /** Ids of the run_subagent / input_subagent calls seen so far, so a later output can be matched to its tool. */
   subagentCalls: Set<string>;
   /** The Session's own Task-boundary records (`task_begin`, `task_end`, `abort`), in file order: all `taskRunState` reads. */
@@ -292,7 +292,7 @@ export class TraceLineIndex {
             entry.subagentCalls.has(payload.tool_call_id)
           ) {
             const note = subagentNoteOfOutput(payload.output);
-            if (note) entry.subagentNotes.push({ ordinal, ...note });
+            if (note) entry.subagentNotes.push({ ordinal, at: rec.timestamp ?? "", ...note });
           }
         }
         if (
@@ -302,7 +302,7 @@ export class TraceLineIndex {
           typeof payload.text === "string"
         ) {
           const note = subagentNoteOfNotice(payload.text);
-          if (note) entry.subagentNotes.push({ ordinal, ...note });
+          if (note) entry.subagentNotes.push({ ordinal, at: rec.timestamp ?? "", ...note });
         }
         if (rec.type === "event_msg" && payload?.type === "task_begin")
           entry.childContext.push({ ordinal, kind: "task", id: "" });

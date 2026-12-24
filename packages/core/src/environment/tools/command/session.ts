@@ -276,6 +276,8 @@ export class ManagedSession {
   private exitListener: (() => void) | null = null;
   /** The completion report sent for the exit, if one was (see armCommandDoneReport): a call that returns the exit itself withdraws it. */
   report: BackgroundTaskDoneEvent | null = null;
+  /** Since when a completion report has been armed for the exit (epoch ms; see armCommandDoneReport); null before one ever was. */
+  owedSince: number | null = null;
   /** Callers waiting on the process itself (see holdExitWatchers): while there is one, an exit leaves the one-shot watchers armed. */
   private exitHolds = 0;
   private fireExitWatchers(): void {

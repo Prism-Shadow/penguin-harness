@@ -18,19 +18,21 @@
 // later round.
 //
 // The same flow carries what the host has to tell a persistent goal between its Tasks and
-// during them, told apart by `action` (absent = start). None does anything to a Session
-// without a live persistent goal.
+// during them, told apart by `action` (absent = start). None but "ended" does anything to a
+// Session without a live persistent goal.
 //
-// Between Tasks, on a resting goal:
-//   "wake"    — a Task is about to start. `cause` says why (`report`, `lost`, `user`,
-//               `deadline`), `prompt` is the text of the user's message if one is what starts
-//               it, `background_work` is the
-//               Session's live background work (JSON) and `reports_pending` whether reports are
-//               queued. The answer's `context` is the goal's message for that Task; none = the
-//               goal ended and the Task runs as an ordinary one.
+// Between Tasks:
+//   "wake"    — a Task is about to start on a resting goal. `cause` says why (`report`, `lost`,
+//               `user`, `deadline`), `prompt` is the text of the user's message if one is what
+//               starts it, `background_work` is the Session's live background work (JSON) and
+//               `reports_pending` whether reports are queued. The answer's `context` is the
+//               goal's message for that Task; none = the goal ended and the Task runs as an
+//               ordinary one.
 //   "cancel"  — the user stopped the goal: it ends as `cancelled`; no context.
 //   "abandon" — the run that carried the goal is gone without a word (the server crashed): it
 //               ends as `aborted`; no context.
+//   "ended"   — a Task is about to start after the goal has ended. `context` says so, once, when
+//               the user stopped the goal or it broke off; none = the model knows.
 // While its Task runs (the record alone is written — GOAL.json may be under the model's hands):
 //   "limit"   — a limit was reached: `limit` is `time` or `budget`. `context` tells the Task to
 //               wrap up; none = the model has already ended the goal.
@@ -55,7 +57,7 @@ import {
   restate,
   wake,
 } from "./persistent.mjs";
-import { roundMessage } from "./persistent-messages.mjs";
+import { endedMessage, roundMessage } from "./persistent-messages.mjs";
 import {
   dropRecord,
   newRecord,
@@ -63,6 +65,7 @@ import {
   readRecord,
   saveBetweenTasks,
   saveRecord,
+  silentTimes,
 } from "./record.mjs";
 
 const input = readInput();
@@ -79,22 +82,32 @@ const answer = (context) => process.stdout.write(`${JSON.stringify(context ? { c
 
 if (action === "start") {
   const budget = Number.isFinite(input.budget) && input.budget > 0 ? Math.round(input.budget) : -1;
+  const silent = silentTimes(scratchpadDir, now);
   if (input.persistent === true) {
     const timeLimitS =
       Number.isFinite(input.time_limit) && input.time_limit > 0 ? Math.round(input.time_limit) : 0;
-    const goal = newRecord({ objective, budget, timeLimitS, now });
+    const goal = newRecord({ objective, budget, timeLimitS, now, silent });
     saveBetweenTasks(scratchpadDir, goal);
     answer(roundMessage(goal, goalFile, now, { firstRound: true }));
   } else {
-    dropRecord(scratchpadDir);
+    dropRecord(scratchpadDir, silent);
     const goal = { objective, status: "active", budget, round: 1, tokens_used: 0 };
     writeGoal(goalFile, goal);
     answer(goalRoundMessage(goal, goalFile, { firstRound: true }));
   }
 } else {
   const goal = readRecord(scratchpadDir);
-  if (goal === null || goal === "broken" || goal.ended) answer("");
+  if (goal === null || goal === "broken") answer("");
+  else if (goal.ended) answer(action === "ended" ? tellEnding(goal) : "");
   else answer(tell(goal));
+}
+
+/** The word that a goal has ended without the model's doing; null when there is none to give, or it was given. */
+function tellEnding(goal) {
+  if (goal.told || (goal.status !== "cancelled" && goal.status !== "aborted")) return null;
+  goal.told = true;
+  saveRecord(scratchpadDir, goal);
+  return endedMessage(goal);
 }
 
 /** Does what `action` says to a live persistent goal and returns the message for the model, if any. */

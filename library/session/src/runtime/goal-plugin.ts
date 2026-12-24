@@ -13,7 +13,7 @@ import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { GOAL_HOOK_NAME } from "./goal-events.js";
 
 /** The first version of the plugin's hook package that runs persistent goals (PRFC-0032). */
-const PERSISTENT_GOALS_SINCE = "2026.12.22.1";
+const PERSISTENT_GOALS_SINCE = "2026.12.24.1";
 
 const manifestFile = (root: string, projectId: string, agentId: string): string =>
   path.join(hooksDir(root, projectId, agentId), GOAL_HOOK_NAME, "hooks.json");

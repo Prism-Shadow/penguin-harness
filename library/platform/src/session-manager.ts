@@ -1848,6 +1848,7 @@ export class SessionManager {
           "There is nothing to retry: the unfinished turn's input has already been sent.",
         );
       }
+      await this.goals.retried(entry);
       this.launchTask(entry, [], driver ?? null);
       return { sessionId: entry.sessionId };
     });
@@ -1888,9 +1889,8 @@ export class SessionManager {
       let entry = await this.ensureEntry(sessionId);
       assertNotStranded(entry);
       this.assertIdle(entry);
-      // A persistent goal at rest here gives way to the new one, and lets go of its runtime.
-      if (await this.goals.cancel(entry)) entry = await this.ensureEntry(sessionId);
       const objective = args.objective;
+      const before = await this.goals.current(entry);
       // A start hook that fails (its script errs or times out, or the sandbox refuses to run
       // it) is a refusal naming its reason, with no Task submitted — not an internal error.
       const started = await entry.session
@@ -1915,6 +1915,12 @@ export class SessionManager {
           "goal_start_failed",
           "The goal plugin's user_prompt hook gave no round-1 context.",
         );
+      }
+      // A persistent goal that was live here gives way now that the new one has started, not
+      // before: a start that is refused leaves it as it was. Its runtime is let go of with it.
+      if (before) {
+        this.goals.replaced(entry, before);
+        entry = await this.ensureEntry(sessionId);
       }
       if (persistent) await this.goals.read(entry);
       // Round 1 is the user's own message(s) followed by the hook's expansion context stamped
@@ -2049,6 +2055,10 @@ export class SessionManager {
    */
   persistentGoal(sessionId: string): Promise<GoalStateView | null> {
     return this.goals.view(sessionId);
+  }
+
+  endCopiedGoal(sessionId: string): Promise<void> {
+    return this.goals.endCopy(sessionId);
   }
 
   async stopGoal(sessionId: string): Promise<{ stopped: boolean }> {
@@ -3317,8 +3327,10 @@ export class SessionManager {
     const entry: RuntimeEntry = {
       sessionId: currentId,
       ...(retired.size ? { retired } : {}),
-      // The goal is the Session's, whichever runtime serves it.
-      ...(existing?.goal !== undefined ? { goal: existing.goal } : {}),
+      // The goal is the Session's, whichever runtime serves it, and so is the word that it is over.
+      ...(existing?.goal !== undefined
+        ? { goal: existing.goal, goalUnheard: existing.goalUnheard ?? false }
+        : {}),
       projectId: row.projectId,
       agentId: row.agentId,
       provider: row.provider,
@@ -3395,9 +3407,13 @@ export class SessionManager {
     for (const old of entry.retired?.keys() ?? []) {
       for (const child of old.listBackgroundSubagents?.() ?? []) live.add(child.sessionId);
     }
+    const owedSince = await this.goals.promises(entry.sessionId);
     const events = unsettled
       .filter(
-        (child) => !live.has(child.sessionId) && this.entryStatusOf(child.sessionId) === "idle",
+        (child) =>
+          !live.has(child.sessionId) &&
+          this.entryStatusOf(child.sessionId) === "idle" &&
+          owedSince(child.promisedAt) !== null,
       )
       .map((child) => ({
         kind: "subagent" as const,
@@ -3406,6 +3422,7 @@ export class SessionManager {
         status: child.status,
         detail: child.detail,
         output: child.lastText,
+        owedSince: owedSince(child.promisedAt)!,
       }));
     entry.session.recoverBackgroundNotices(events);
   }
@@ -4346,11 +4363,13 @@ export abstract class Sessions {
   abstract persistentGoal(sessionId: string): Promise<GoalStateView | null>;
   /**
    * Stops the Session's goal (`POST /goal/stop`): one at work the way the abort endpoint stops its
-   * Task, a persistent one at rest by ending it as `cancelled` without a model request, its
-   * awaited work no longer reporting. `stopped: false` when there is no goal to stop; a Task that
+   * Task, a persistent one at rest by ending it as `cancelled` without a model request, the
+   * work it started no longer reporting. `stopped: false` when there is no goal to stop; a Task that
    * is no goal's is left alone.
    */
   abstract stopGoal(sessionId: string): Promise<{ stopped: boolean }>;
+  /** Ends the live persistent goal a fork was copied with: it goes on in the source Session alone. */
+  abstract endCopiedGoal(sessionId: string): Promise<void>;
   /** Manually compact the context: 409 if already running; compaction output also flows into the SSE channel. */
   abstract startCompact(sessionId: string): Promise<{ sessionId: string }>;
   /**
