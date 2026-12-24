@@ -23,6 +23,7 @@ import {
   offlineItems,
 } from "../offline-session-history";
 import { HistoryLoadFailed } from "../history-load-failed";
+import { HistoryUnread } from "../history-unread";
 import { PanelSwitches } from "../dock-toggles";
 import { HistoryBars, HistoryLoading } from "../history-loading";
 import { RequestFailureDialog } from "../request-failure-dialog";
@@ -379,6 +380,11 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                               </ConversationCitedFiles>
                             </PathCapsulesProvider>
                           )}
+                          {/* Not under a copy, whose own cover says where the machine stands. */}
+                          <HistoryUnread
+                            unread={showCopy ? null : stream.unread}
+                            onRetry={stream.retry}
+                          />
                           {/* The right dock's floating launcher: rides this body's right edge
                               while that dock is hidden, and opens its panels in one click. */}
                           <DockLauncher agents={subagentQuestions} active={scope.paneFocused} />

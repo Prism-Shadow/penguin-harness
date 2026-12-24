@@ -37,6 +37,17 @@ import { LineAction, PaneState, ReportAction } from "./body/transcript-parts";
 /** How long a press is still seen after its answer: the same refusal is back within a frame or two. */
 const PRESS_SEEN_MS = 400;
 
+/** Whether Retry shows a read: the one a press asked for, never the page's own tries. */
+export function usePressSeen(asking: boolean): [pressed: boolean, press: () => void] {
+  const [pressed, setPressed] = useState(false);
+  useEffect(() => {
+    if (!pressed || asking) return;
+    const timer = setTimeout(() => setPressed(false), PRESS_SEEN_MS);
+    return () => clearTimeout(timer);
+  }, [pressed, asking]);
+  return [pressed, () => setPressed(true)];
+}
+
 export function HistoryLoadFailed({
   projectId,
   sessionId,
@@ -82,13 +93,7 @@ export function HistoryLoadFailed({
   // The messages take Retry away with the focus on it.
   const presses = useRef<HTMLDivElement>(null);
   useFocusAround(presses);
-  // Retry shows the read a press asked for, never the page's own tries.
-  const [pressed, setPressed] = useState(false);
-  useEffect(() => {
-    if (!pressed || asking) return;
-    const timer = setTimeout(() => setPressed(false), PRESS_SEEN_MS);
-    return () => clearTimeout(timer);
-  }, [pressed, asking]);
+  const [pressed, press] = usePressSeen(asking);
 
   if (away === null) {
     return (
@@ -101,7 +106,7 @@ export function HistoryLoadFailed({
           <LineAction
             busy={pressed}
             onClick={() => {
-              setPressed(true);
+              press();
               onRetry();
             }}
           >

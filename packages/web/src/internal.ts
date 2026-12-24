@@ -174,6 +174,7 @@ export type {
   OlderHistoryState,
   PendingApproval,
   StreamController,
+  UnreadHistory,
 } from "./lib/amsp/stream-controller";
 export {
   approvalKey,

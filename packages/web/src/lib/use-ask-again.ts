@@ -8,7 +8,7 @@ import { ApiError } from "../api/client";
 import { onServerBack } from "./read-until-listed";
 
 /** The waits between the asks, in order; the last one repeats. */
-const ASK_AGAIN_MS: readonly number[] = [5_000, 10_000, 30_000, 60_000];
+export const ASK_AGAIN_MS: readonly number[] = [5_000, 10_000, 30_000, 60_000];
 
 /** Whether asking again may bring another answer: the server's trouble may, a refusal stays one. */
 export function mayPass(cause: unknown): boolean {

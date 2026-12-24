@@ -67,13 +67,15 @@
  * - Given a backfill window in flight, it is closed and nothing it sends lands; the backfill goes
  *   on behind the kept windows, and the newest read alone drives the older row.
  *
+ * Resync whose read fails: the transcript stays, `unread` says why, and it is asked for again.
+ *
  * Memory updates when session_meta falls before the window:
  * - Given a completed tail, loading it shows one update per topic, excluding the index.
  * - Given a running tail, edits received live show the same updates when the Task finishes.
  * - Given an older page, loading it adds that page's updates without mixing them into the tail.
  * - Given a reconnect, rebuilding the tail preserves its updates without duplicating them.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isReportable } from "@prismshadow/penguin-ui";
 import {
   approvalDecision,
@@ -2284,8 +2286,10 @@ describe("history load failure and retry (#6)", () => {
     h.controller.handleServer({ type: "resync_required" });
     h.rejectLoad(new Error("network error"));
     await flush();
-    expect(h.errors[h.errors.length - 1]).toBe("network error");
-    // The old transcript is retained (not blanked) while the error/Retry state is shown.
+    expect(h.controller.unread?.error).toBe("network error");
+    // The old transcript is retained and stays the page: no failure and no loading is told.
+    expect(h.errors.at(-1)).toBeNull();
+    expect(h.loadings.at(-1)).toBe(false);
     expect(h.controller.model.items.map((i) => i.kind)).toEqual(["user_text", "assistant_text"]);
 
     // Retry succeeds: the identical history must land in a fresh model, not be appended onto the retained one.
@@ -2297,6 +2301,112 @@ describe("history load failure and retry (#6)", () => {
     await retryP;
     expect(h.controller.model.items.map((i) => i.kind)).toEqual(["user_text", "assistant_text"]);
     expect(h.controller.model.items.filter((i) => i.kind === "user_text")).toHaveLength(1);
+  });
+});
+
+describe("a transcript on screen that can't be read again", () => {
+  const code = (status: number) => ({ code: "internal", message: "no", status });
+  /** The newest read of the window is answered with this status, before its stream began. */
+  const refuse = async (h: ReturnType<typeof createHarness>, status = 500) => {
+    const read = h.stream.next(isWindowRead);
+    read.answered = true;
+    read.handlers.onError(code(status));
+    await settle();
+  };
+  const shown = async () => {
+    const h = createHarness();
+    const p = h.controller.load();
+    h.controller.handleServer({ type: "task_state", state: "running" });
+    h.resolveLoad(HISTORY_TASK);
+    await p;
+    return h;
+  };
+  const texts = (h: ReturnType<typeof createHarness>) =>
+    h.controller.model.items.flatMap((item) => ("text" in item ? [item.text as string] : []));
+
+  /** `flush` under the timers of a test. */
+  const settle = () => vi.advanceTimersByTimeAsync(0);
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("stays, is asked for again at a growing distance, and has what came meanwhile once", async () => {
+    const h = await shown();
+    h.controller.handleRecord(partialText("start", "Hel"), "e1-4");
+    h.controller.handleServer({ type: "resync_required" });
+    const asked = h.loadCalls();
+    await refuse(h);
+    expect(h.controller.unread).toMatchObject({ asking: false });
+    // The reply goes on; the server says a waiting approval once, after the resync alone.
+    h.controller.handleRecord(partialText("delta", "lo"), "e1-5");
+    const tc = toolCall({ name: "x", arguments: "{}", toolCallId: "t1" });
+    h.controller.handleServer({ type: "approval_request", toolCall: tc });
+    for (const wait of [5_000, 10_000]) {
+      await vi.advanceTimersByTimeAsync(wait);
+      expect(h.controller.unread).toMatchObject({ asking: true });
+      await refuse(h);
+    }
+    expect(h.loadCalls()).toBe(asked + 2);
+    expect(texts(h)).toEqual(["question", "answer", "Hel"]);
+    expect(h.errors.filter((error) => error !== null)).toEqual([]);
+    expect(h.loadings.at(-1)).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    const whole = at(assistantText("Hello"), LATER);
+    h.resolveLoad([...HISTORY_TASK, whole]);
+    await settle();
+    h.controller.handleRecord(whole, "e1-6");
+    expect(h.controller.unread).toBeNull();
+    expect(texts(h)).toEqual(["question", "answer", "Hello"]);
+    expect(h.controller.pendingApprovals.size).toBe(1);
+    const settled = h.loadCalls();
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(h.loadCalls()).toBe(settled);
+  });
+
+  it("is asked for at once by Retry, and not twice", async () => {
+    const h = await shown();
+    h.controller.handleServer({ type: "resync_required" });
+    await refuse(h);
+    const asked = h.loadCalls();
+    void h.controller.retry();
+    void h.controller.retry();
+    expect(h.loadCalls()).toBe(asked + 1);
+    expect(h.loadings.at(-1)).toBe(false);
+    h.resolveLoad(HISTORY_TASK);
+    await settle();
+    expect(h.controller.unread).toBeNull();
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(h.loadCalls()).toBe(asked + 1);
+  });
+
+  it("stays after a refusal too, which is not asked about again by itself", async () => {
+    const h = await shown();
+    h.controller.handleServer({ type: "resync_required" });
+    await refuse(h, 404);
+    const asked = h.loadCalls();
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(h.loadCalls()).toBe(asked);
+    expect(h.controller.unread).not.toBeNull();
+    expect(texts(h)).toEqual(["question", "answer"]);
+  });
+
+  it("asks no more once the conversation is left", async () => {
+    const h = await shown();
+    h.controller.handleServer({ type: "resync_required" });
+    await refuse(h);
+    const asked = h.loadCalls();
+    h.controller.dispose();
+    await vi.advanceTimersByTimeAsync(600_000);
+    expect(h.loadCalls()).toBe(asked);
+  });
+
+  it("tells the page of a machine out of reach, which shows the copy read-only", async () => {
+    const h = await shown();
+    h.controller.handleServer({ type: "resync_required" });
+    h.stream.fail(h.stream.next(isWindowRead), "gone", "machine_unreachable");
+    await settle();
+    expect(h.controller.unread).toBeNull();
+    expect(h.errors.at(-1)).not.toBeNull();
   });
 });
 
