@@ -668,7 +668,7 @@ describe("the archive page", () => {
         : serve(request),
     );
     expect(await store.getState().remove({ kind: "selection" })).toBe(false);
-    expect(broke).toEqual([{ mayGoOn: true, done: 20, left: 25 }]);
+    expect(broke).toEqual([{ action: "delete", mayGoOn: true, done: 20, left: 25 }]);
     expect(selectedCount(store.getState())).toBe(25);
     // The rest goes by the time of the first press, whatever was read since.
     fetch = stubFetch(serve);

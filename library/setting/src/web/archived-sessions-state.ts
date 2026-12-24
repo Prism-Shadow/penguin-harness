@@ -312,6 +312,7 @@ export interface ActionLeft {
 
 /** How far an action came that did not finish. */
 export interface ActionBroke {
+  action: "unarchive" | "delete";
   /** A delete whose answer never came: it may still be under way. */
   mayGoOn: boolean;
   /** Acted on before that, and what is left of what was asked. */
@@ -673,6 +674,7 @@ export function createArchiveStore(
         const refused = err instanceof ApiError && err.status >= 400 && err.status < 500;
         const mayGoOn = action === "delete" && !refused;
         onError(apiErrorText(err), err, {
+          action,
           mayGoOn,
           done,
           left: Math.max(0, asked - done - kept - failed),

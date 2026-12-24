@@ -139,7 +139,8 @@ export function ArchivedSessionsSection() {
       (reason, err, how) => {
         const words = S.archivedSessions;
         const why = how?.mayGoOn ? words.deleteUnanswered(reason) : words.actionFailed(reason);
-        const before = how !== undefined && how.done > 0 ? words.cameTo(how.done, how.left) : "";
+        const before =
+          how?.action === "delete" && how.done > 0 ? words.cameTo(how.done, how.left) : "";
         toastApiError(err, { text: `${before}${why}` });
       },
       ({ kept, failed, stopped }) => {

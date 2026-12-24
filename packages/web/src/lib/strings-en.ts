@@ -709,8 +709,7 @@ export const en: Strings = {
     stop: "Stop",
     deleting: (done: number, of: number): string => `Deleting ${done} of ${of}`,
     stopping: (done: number, of: number): string => `Stopping at ${done} of ${of}`,
-    cameTo: (done: number, left: number): string =>
-      `${done} ${done === 1 ? "chat is" : "chats are"} done, ${left} ${left === 1 ? "is" : "are"} left. `,
+    cameTo: (done: number, left: number): string => `Deleted ${done}, ${left} left. `,
     deleteUnanswered: (reason: string): string =>
       `No answer came for the delete. Some chats may be gone, and it may still be going on: ${reason}`,
     stayed: (kept: number, failed: number): string =>

@@ -827,8 +827,8 @@ export const zh = {
     stop: "停止",
     deleting: (done: number, of: number): string => `正在删除 ${done} / ${of}`,
     stopping: (done: number, of: number): string => `正在停止 ${done} / ${of}`,
-    /** Before the reason, when an action stopped on the way: how far it came. */
-    cameTo: (done: number, left: number): string => `已处理 ${done} 个对话，还剩 ${left} 个。`,
+    /** Before the reason, when a delete stopped on the way: how far it came. Short: a message shows three lines. */
+    cameTo: (done: number, left: number): string => `已删除 ${done} 个，还剩 ${left} 个。`,
     /** A delete nobody answered: how far it came is not known, and it may still be under way. */
     deleteUnanswered: (reason: string): string =>
       `没有等到删除的结果，可能已经删掉一部分，也可能还在删除：${reason}`,
