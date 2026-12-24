@@ -55,7 +55,6 @@ const copy = {
   },
 }
 
-
 export default function LoginBlock() {
   const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
   return (
@@ -65,8 +64,7 @@ export default function LoginBlock() {
           <img src="/penguin-logo.svg" alt="" className="size-6 rounded-md" />
           PenguinHarness
         </a>
-        {/* login-03 spaces its one card at 24px, a step above the kit card default. */}
-        <Card className="[--card-spacing:--spacing(6)]">
+        <Card>
           <CardHeader className="text-center">
             <CardTitle className="text-xl font-semibold">
               <h1>{t.title}</h1>

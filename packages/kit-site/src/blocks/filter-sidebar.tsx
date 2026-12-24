@@ -1,22 +1,16 @@
 import * as React from "react"
-import { BrainIcon, EyeIcon, LayersIcon, ListFilterIcon, MonitorIcon, SearchIcon } from "lucide-react"
+import { BrainIcon, EyeIcon, LayersIcon, ListFilterIcon, MonitorIcon } from "lucide-react"
 
 import {
-  Badge,
   Button,
   Checkbox,
   Empty,
-  EmptyDescription,
+  EmptyContent,
   EmptyHeader,
   EmptyTitle,
   Field,
   FieldGroup,
   FieldLabel,
-  FieldLegend,
-  FieldSet,
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
   Item,
   ItemContent,
   ItemDescription,
@@ -24,14 +18,29 @@ import {
   ItemMedia,
   ItemSeparator,
   ItemTitle,
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
+  MetaLine,
+  MetaLineItem,
   ModelSelectorLogo,
-  cn,
+  PageFrame,
+  PageHeader,
+  PageHeaderActions,
+  PageHeaderContent,
+  PageHeaderDescription,
+  PageHeaderTitle,
+  SearchInput,
+  Sidebar,
+  SidebarContent,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuBadge,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
   useKitLocale,
+  useSidebar,
 } from "@prismshadow/penguin-kit"
 
 import { brandMark } from "../site/brand-mark"
@@ -82,10 +91,10 @@ const copy = {
     capability: "Can use",
     caps: { vision: "Images", tools: "Tools", reasoning: "Reasoning" } as Record<Capability, string>,
     context: (k: number) => (k >= 1000 ? `${k / 1000}M context` : `${k}k context`),
+    comma: ", ",
     count: (n: number, of: number) => (n === of ? `${of} models` : `${n} of ${of} models`),
-    clear: "Clear filters",
-    none: "No models match",
-    noneHint: "Clear a filter or search for another name.",
+    clear: "Show all models",
+    none: (query: string) => (query ? `No models match “${query}” with these filters` : "No models match these filters"),
   },
   zh: {
     title: "模型",
@@ -98,10 +107,10 @@ const copy = {
     capability: "能力",
     caps: { vision: "图像", tools: "工具", reasoning: "推理" } as Record<Capability, string>,
     context: (k: number) => (k >= 1000 ? `${k / 1000}M 上下文` : `${k}k 上下文`),
+    comma: "、",
     count: (n: number, of: number) => (n === of ? `共 ${of} 个模型` : `${of} 个模型中的 ${n} 个`),
-    clear: "清除筛选",
-    none: "没有匹配的模型",
-    noneHint: "清除一个筛选条件，或搜索其他名称。",
+    clear: "显示全部模型",
+    none: (query: string) => (query ? `没有模型同时匹配「${query}」和这些筛选条件` : "没有模型匹配这些筛选条件"),
   },
 }
 
@@ -116,14 +125,14 @@ interface Filters {
   caps: Capability[]
 }
 
-function apply(f: Filters, except?: "kind" | "providers" | "caps") {
+function apply(f: Filters) {
   const q = f.query.trim().toLowerCase()
   return catalogue.filter(
     (m) =>
       (!q || m.name.toLowerCase().includes(q) || m.provider.toLowerCase().includes(q)) &&
-      (except === "kind" || f.kind === "all" || m.caps.includes(f.kind)) &&
-      (except === "providers" || f.providers.length === 0 || f.providers.includes(m.provider)) &&
-      (except === "caps" || f.caps.every((c) => m.caps.includes(c)))
+      (f.kind === "all" || m.caps.includes(f.kind)) &&
+      (f.providers.length === 0 || f.providers.includes(m.provider)) &&
+      f.caps.every((c) => m.caps.includes(c))
   )
 }
 
@@ -131,167 +140,178 @@ function toggle<T>(list: T[], item: T) {
   return list.includes(item) ? list.filter((x) => x !== item) : [...list, item]
 }
 
-/** The rail's content, drawn in the sidebar on a wide screen and in a sheet on a phone. */
-function FilterPanel({ f, set, t, idPrefix }: { f: Filters; set: (f: Filters) => void; t: (typeof copy)["en"]; idPrefix: string }) {
-  return (
-    <div className="flex flex-col gap-6">
-      <InputGroup>
-        <InputGroupAddon>
-          <SearchIcon />
-        </InputGroupAddon>
-        <InputGroupInput value={f.query} onChange={(e) => set({ ...f, query: e.target.value })} placeholder={t.search} aria-label={t.search} />
-      </InputGroup>
-
-      {/* One-of options: buttons that hold their pressed state, each with its count. */}
-      <div role="group" aria-label={t.kind} className="flex flex-col gap-0.5">
-        {(Object.keys(t.kinds) as Kind[]).map((k) => {
-          const Icon = kindIcons[k]
-          // Every count is against the whole catalogue, so the rows agree with each other (All
-          // models is 7, as the providers add up to) and the header says how many are shown.
-          const n = k === "all" ? catalogue.length : catalogue.filter((m) => m.caps.includes(k)).length
-          const on = f.kind === k
-          return (
-            <button
-              key={k}
-              type="button"
-              aria-pressed={on}
-              onClick={() => set({ ...f, kind: k })}
-              className={cn(
-                "flex h-8 items-center gap-2 rounded-md px-2 text-sm transition-colors [&_svg]:size-4 [&_svg]:shrink-0",
-                "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
-                on ? "bg-accent text-foreground font-medium" : "text-muted-foreground hover:bg-muted hover:text-foreground"
-              )}
-            >
-              <Icon />
-              <span className="min-w-0 flex-1 truncate text-start">{t.kinds[k]}</span>
-              <span className="text-muted-foreground text-xs tabular-nums">{n}</span>
-            </button>
-          )
-        })}
-      </div>
-
-      <FieldSet className="px-2">
-        <FieldLegend variant="label">{t.provider}</FieldLegend>
-        <FieldGroup className="gap-2.5">
-          {providers.map((p) => {
-            const id = `${idPrefix}-provider-${p}`
-            return (
-              <Field key={p} orientation="horizontal">
-                <Checkbox id={id} checked={f.providers.includes(p)} onCheckedChange={() => set({ ...f, providers: toggle(f.providers, p) })} />
-                <FieldLabel htmlFor={id} className="flex-1 font-normal">
-                  {t.providerName(p)}
-                </FieldLabel>
-                <span className="text-muted-foreground text-xs tabular-nums">{catalogue.filter((m) => m.provider === p).length}</span>
-              </Field>
-            )
-          })}
-        </FieldGroup>
-      </FieldSet>
-
-      <FieldSet className="px-2">
-        <FieldLegend variant="label">{t.capability}</FieldLegend>
-        <FieldGroup className="gap-2.5">
-          {(Object.keys(t.caps) as Capability[]).map((c) => {
-            const id = `${idPrefix}-cap-${c}`
-            return (
-              <Field key={c} orientation="horizontal">
-                <Checkbox id={id} checked={f.caps.includes(c)} onCheckedChange={() => set({ ...f, caps: toggle(f.caps, c) })} />
-                <FieldLabel htmlFor={id} className="flex-1 font-normal">
-                  {t.caps[c]}
-                </FieldLabel>
-                <span className="text-muted-foreground text-xs tabular-nums">{catalogue.filter((m) => m.caps.includes(c)).length}</span>
-              </Field>
-            )
-          })}
-        </FieldGroup>
-      </FieldSet>
-    </div>
-  )
-}
-
-const empty: Filters = { query: "", kind: "all", providers: [], caps: [] }
+const all: Filters = { query: "", kind: "all", providers: [], caps: [] }
 
 export default function FilterSidebarBlock() {
   const lang = useKitLocale() === "zh" ? "zh" : "en"
   const t = copy[lang]
-  const [f, setF] = React.useState<Filters>({ ...empty, providers: ["Anthropic", "OpenAI", "Local"] })
-  const results = apply(f)
-  const active = f.kind !== "all" || f.providers.length > 0 || f.caps.length > 0 || f.query !== ""
+  const [filters, setFilters] = React.useState<Filters>({ ...all, providers: ["Anthropic", "OpenAI", "Local"] })
+  const results = apply(filters)
 
   return (
-    <div className="flex min-h-svh">
-      <aside aria-label={t.filters} className="bg-sidebar sticky top-0 h-svh w-64 shrink-0 overflow-y-auto border-e p-3 max-md:hidden">
-        <FilterPanel f={f} set={setF} t={t} idPrefix="rail" />
-      </aside>
-      <main className="flex min-w-0 flex-1 flex-col gap-4 p-4 sm:p-6">
-        <header className="flex flex-wrap items-center gap-2">
-          <h1 className="font-heading text-xl font-semibold tracking-tight">{t.title}</h1>
-          <span className="text-muted-foreground text-sm tabular-nums">{t.count(results.length, catalogue.length)}</span>
-          <div className="ms-auto flex items-center gap-2">
-            {active ? (
-              <Button variant="ghost" size="sm" onClick={() => setF(empty)}>
-                {t.clear}
-              </Button>
-            ) : null}
-            <Sheet>
-              <SheetTrigger render={<Button variant="outline" size="sm" className="md:hidden" />}>
-                <ListFilterIcon />
-                {t.filters}
-              </SheetTrigger>
-              <SheetContent side="bottom" className="max-h-[85svh]">
-                <SheetHeader>
-                  <SheetTitle>{t.filters}</SheetTitle>
-                </SheetHeader>
-                <div className="overflow-y-auto px-4 pb-6">
-                  <FilterPanel f={f} set={setF} t={t} idPrefix="sheet" />
-                </div>
-              </SheetContent>
-            </Sheet>
-          </div>
-        </header>
+    <SidebarProvider>
+      <FilterSidebar filters={filters} onChange={setFilters} />
+      <SidebarInset>
+        <PageFrame>
+          <PageHeader>
+            <PageHeaderContent>
+              <PageHeaderTitle>{t.title}</PageHeaderTitle>
+              <PageHeaderDescription>{t.count(results.length, catalogue.length)}</PageHeaderDescription>
+            </PageHeaderContent>
+            <PageHeaderActions>
+              <SearchInput
+                value={filters.query}
+                onValueChange={(query) => setFilters({ ...filters, query })}
+                placeholder={t.search}
+                aria-label={t.search}
+              />
+              <FiltersButton />
+            </PageHeaderActions>
+          </PageHeader>
 
-        {results.length === 0 ? (
-          <Empty className="flex-none border">
-            <EmptyHeader>
-              <EmptyTitle>{t.none}</EmptyTitle>
-              <EmptyDescription>{t.noneHint}</EmptyDescription>
-            </EmptyHeader>
-            <Button variant="outline" size="sm" onClick={() => setF(empty)}>
-              {t.clear}
-            </Button>
-          </Empty>
-        ) : (
-          <ItemGroup className="rounded-xl border">
-            {results.map((m, i) => (
-              <React.Fragment key={m.id}>
-                {i > 0 ? <ItemSeparator /> : null}
-                <Item>
-                  {/* The provider's Simple Icons mark, the kit's provider glyph when there is none; a
-                      computer for a model that runs on this machine. Never a letter. */}
-                  <ItemMedia>
-                    <ModelSelectorLogo provider={m.provider} className="size-8 rounded-md [&_svg]:size-4">
-                      {m.provider === "Local" ? <MonitorIcon /> : brandMark(m.provider)}
-                    </ModelSelectorLogo>
-                  </ItemMedia>
-                  <ItemContent>
-                    <ItemTitle>{m.name}</ItemTitle>
-                    <ItemDescription>{m.note[lang]}</ItemDescription>
-                    <div className="flex flex-wrap gap-1.5 pt-1">
-                      <Badge variant="outline">{t.providerName(m.provider)}</Badge>
-                      <Badge variant="outline">{t.context(m.context)}</Badge>
-                      {m.caps.map((c) => (
-                        <Badge key={c} variant="outline">
-                          {t.caps[c]}
-                        </Badge>
-                      ))}
-                    </div>
-                  </ItemContent>
-                </Item>
-              </React.Fragment>
-            ))}
-          </ItemGroup>
-        )}
-      </main>
-    </div>
+          {results.length === 0 ? (
+            <Empty>
+              <EmptyHeader>
+                <EmptyTitle>{t.none(filters.query.trim())}</EmptyTitle>
+              </EmptyHeader>
+              <EmptyContent>
+                <Button variant="outline" onClick={() => setFilters(all)}>
+                  {t.clear}
+                </Button>
+              </EmptyContent>
+            </Empty>
+          ) : (
+            // Out by a row's own padding, so that names stand under the title.
+            <div className="-mx-3">
+              <ItemGroup>
+                {results.map((m, i) => (
+                  <React.Fragment key={m.id}>
+                    {i > 0 ? <ItemSeparator /> : null}
+                    <Item>
+                      <ItemMedia>
+                        <ModelSelectorLogo provider={m.provider}>
+                          {m.provider === "Local" ? <MonitorIcon /> : brandMark(m.provider)}
+                        </ModelSelectorLogo>
+                      </ItemMedia>
+                      <ItemContent>
+                        <ItemTitle>{m.name}</ItemTitle>
+                        <ItemDescription>{m.note[lang]}</ItemDescription>
+                        <MetaLine>
+                          <MetaLineItem>{t.providerName(m.provider)}</MetaLineItem>
+                          <MetaLineItem>{t.context(m.context)}</MetaLineItem>
+                          <MetaLineItem>{m.caps.map((c) => t.caps[c]).join(t.comma)}</MetaLineItem>
+                        </MetaLine>
+                      </ItemContent>
+                    </Item>
+                  </React.Fragment>
+                ))}
+              </ItemGroup>
+            </div>
+          )}
+        </PageFrame>
+      </SidebarInset>
+    </SidebarProvider>
+  )
+}
+
+/** On a phone the sidebar is a sheet, and this opens it. */
+function FiltersButton() {
+  const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
+  const { isMobile, toggleSidebar } = useSidebar()
+  if (!isMobile) return null
+  return (
+    <Button variant="outline" onClick={toggleSidebar}>
+      <ListFilterIcon />
+      {t.filters}
+    </Button>
+  )
+}
+
+/** Every count is of the whole catalogue, so the numbers stand still while filters change. */
+function FilterSidebar({ filters, onChange }: { filters: Filters; onChange: (filters: Filters) => void }) {
+  const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
+  return (
+    <Sidebar aria-label={t.filters}>
+      <SidebarContent>
+        <SidebarGroup>
+          <SidebarGroupLabel>{t.kind}</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              {(Object.keys(t.kinds) as Kind[]).map((kind) => {
+                const Icon = kindIcons[kind]
+                const on = filters.kind === kind
+                return (
+                  <SidebarMenuItem key={kind}>
+                    <SidebarMenuButton isActive={on} aria-pressed={on} onClick={() => onChange({ ...filters, kind })}>
+                      <Icon />
+                      <span>{t.kinds[kind]}</span>
+                    </SidebarMenuButton>
+                    <SidebarMenuBadge>
+                      {kind === "all" ? catalogue.length : catalogue.filter((m) => m.caps.includes(kind)).length}
+                    </SidebarMenuBadge>
+                  </SidebarMenuItem>
+                )
+              })}
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+        <Checks
+          title={t.provider}
+          options={providers.map((p) => ({
+            value: p,
+            label: t.providerName(p),
+            count: catalogue.filter((m) => m.provider === p).length,
+          }))}
+          value={filters.providers}
+          onToggle={(p) => onChange({ ...filters, providers: toggle(filters.providers, p) })}
+        />
+        <Checks
+          title={t.capability}
+          options={(Object.keys(t.caps) as Capability[]).map((c) => ({
+            value: c,
+            label: t.caps[c],
+            count: catalogue.filter((m) => m.caps.includes(c)).length,
+          }))}
+          value={filters.caps}
+          onToggle={(c) => onChange({ ...filters, caps: toggle(filters.caps, c as Capability) })}
+        />
+      </SidebarContent>
+    </Sidebar>
+  )
+}
+
+function Checks({
+  title,
+  options,
+  value,
+  onToggle,
+}: {
+  title: string
+  options: { value: string; label: string; count: number }[]
+  value: string[]
+  onToggle: (value: string) => void
+}) {
+  const id = React.useId()
+  return (
+    <SidebarGroup role="group" aria-labelledby={id}>
+      <SidebarGroupLabel id={id}>{title}</SidebarGroupLabel>
+      <SidebarGroupContent className="px-2">
+        <FieldGroup className="gap-3">
+          {options.map((option) => (
+            <Field key={option.value} orientation="horizontal">
+              <Checkbox
+                id={`${id}-${option.value}`}
+                checked={value.includes(option.value)}
+                onCheckedChange={() => onToggle(option.value)}
+              />
+              <FieldLabel htmlFor={`${id}-${option.value}`} className="flex-1 font-normal">
+                {option.label}
+              </FieldLabel>
+              <span className="text-xs text-muted-foreground tabular-nums">{option.count}</span>
+            </Field>
+          ))}
+        </FieldGroup>
+      </SidebarGroupContent>
+    </SidebarGroup>
   )
 }
