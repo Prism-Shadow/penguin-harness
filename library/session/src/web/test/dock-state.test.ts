@@ -1395,6 +1395,24 @@ describe("a right dock with no room beside the sidebar", () => {
     expect(seen()).toEqual([false, false, false]);
   });
 
+  it("comes as the sidebar goes by hand too when it was kept back on the way to its conversation", () => {
+    const owner = `kept-for-sidebar-${scopeSeq}`;
+    const room = { folds: true, fits: false };
+    const end = dock.keepDockBack(() => room);
+    try {
+      dock.setDockScope(owner);
+      dock.openPanel("memory", "right");
+      dock.setDockScope(`${owner}-other`);
+      dock.leaveStart();
+      dock.setDockScope(owner);
+      expect(dock.isDockKeptBack()).toBe(true);
+      dock.sidebarPutAway();
+      expect(dock.isDockVisible("right")).toBe(true);
+    } finally {
+      end();
+    }
+  });
+
   it("stays away for that sidebar over a reload, until the window has room or the sidebar is gone", async () => {
     const owner = `sidebar-first-reload-${scopeSeq}`;
     dock.setDockScope(owner);

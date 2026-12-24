@@ -673,9 +673,9 @@ export function giveSidebarRoom(): void {
   notify();
 }
 
-/** The person put the sidebar away: the dock that went for it comes back. */
+/** The person put the sidebar away: a dock that is kept back for it, however it came to be, comes. */
 export function sidebarPutAway(): void {
-  if (layout.sidebarFirst) bring();
+  if (isDockKeptBack()) bring();
 }
 
 /** The person went to another page (DockScope). */
