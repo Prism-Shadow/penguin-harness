@@ -203,12 +203,11 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   await expect(main.getByText("模型回复").first()).toBeVisible();
   // Per-task label.
   await expect(main.getByText("第 1 轮").first()).toBeVisible();
-  // Global summary is grouped (counts / tokens / time-cost-TPS). The old "Request 耗时" item is
-  // gone — its label said "duration" while it actually rendered a count.
-  await expect(main.getByText("全局统计")).toBeVisible();
-  await expect(main.getByText("Request 耗时")).toHaveCount(0);
-  for (const label of ["轮次", "工具调用", "每轮平均工具调用", "输入 Token", "输出 TPS"]) {
-    await expect(main.locator('[data-slot="stat"]').getByText(label).first()).toBeVisible();
+  // The file's one turn holds the numbers, each once and by name; a summary would only repeat them.
+  await expect(main.getByText("全局统计")).toHaveCount(0);
+  const stats = main.locator('[data-slot="stat"]');
+  for (const label of ["用时", "成本", "工具调用", "输入 Token", "输出 Token", "上下文占用"]) {
+    await expect(stats.getByText(label, { exact: true })).toHaveCount(1);
   }
   const zoom = main.getByRole("group", { name: "缩放" });
   const ratio = zoom.getByRole("button", { name: "显示整轮" });
@@ -228,7 +227,23 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
     .toBeLessThanOrEqual(1);
   const seg = main.getByRole("img", { name: /exec_command · 工具调用执行/ });
   await seg.hover();
-  await expect(main.locator("[data-trace-row] [data-matched]").first()).toBeVisible();
+  // The bar of a tool's run lights its row, and that row holds the call, the decision and the output.
+  const lit = main.locator("[data-trace-row]").filter({ has: page.locator("[data-matched]") });
+  await expect(lit).toHaveCount(1);
+  await expect(lit).toContainText("执行命令");
+  // Rows speak in words; the name the file gives the records is in the opened row.
+  await expect(main.getByText("tool_call")).toHaveCount(0);
+  const call = main.locator("[data-trace-row]").filter({ hasText: "执行命令" }).first();
+  await call.getByRole("button").first().click();
+  await expect(call).toContainText("tool_call, approval_decision, tool_call_output");
+  await expect(call).toContainText("已批准");
+  // The other way round: the row lights its bar and no other.
+  await call.getByRole("button").first().hover();
+  await expect(seg).not.toHaveCSS("opacity", "0.15");
+  await expect(main.getByRole("img", { name: /^模型回复 · / }).first()).toHaveCSS(
+    "opacity",
+    "0.15",
+  );
   // Put the dock away: the files block below opens the right dock from a closed state.
   await page.getByTestId("dock-toggle-bottom").click();
 

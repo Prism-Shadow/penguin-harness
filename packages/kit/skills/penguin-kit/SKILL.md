@@ -215,7 +215,7 @@ Whole screens built from the kit, each in one file: `packages/kit-site/src/block
 <!-- generated:blocks -->
 - `chat`: Chat screen with tool calls
 - `cleanup-review`: Cleanup review before anything is deleted
-- `dashboard`: Usage console with charts
+- `dashboard`: One figure, its chart and where it went
 - `delete-impact`: Delete confirmation that lists what it affects
 - `dock-start-page`: Start page of an empty Dock
 - `file-browser`: File tree with a preview
@@ -226,8 +226,8 @@ Whole screens built from the kit, each in one file: `packages/kit-site/src/block
 - `landing-logo-wall`: Logo wall of the teams who use it
 - `login`: Sign-in page
 - `session-list`: Chat list grouped by last activity
-- `settings-dialog`: Settings dialog with a fixed save row
-- `settings-page`: Settings page with a section list
+- `settings-dialog`: Dialog that edits one thing, with a save row
+- `settings-page`: Settings with one page for each purpose
 - `status-page`: Status page with sub-pages
 - `sub-page-bar`: Sub-page switch with the page’s own controls
 - `system-check`: System check with a fix on each row

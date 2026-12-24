@@ -10,5 +10,5 @@ Task Manager offered to turn on the collection of CPU and memory, but turning it
 
 ## Details
 
-- While collection is off, an administrator has a switch with its explanation. While it is on, stopping it is in the More menu. Both apply to everyone on the server. While collection is off, a member reads who can turn it on.
-- If the server refuses the change, the switch goes back and the reason is shown.
+- An administrator turns collection on and off in the More menu. It applies to everyone on the server. While collection is off, the question mark beside the title tells a member who can turn it on.
+- If the server refuses the change, nothing changes and the reason is shown.
