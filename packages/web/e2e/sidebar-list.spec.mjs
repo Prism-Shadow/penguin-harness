@@ -1359,30 +1359,29 @@ test("what leaves from under a pinned name moves nothing on screen, and the rest
   // The pinned name comes off its line, two pixels above its own place.
   expect(Math.max(...up)).toBeLessThan(3);
 
-  // Near its end, a folder far above the view gets shorter. The browser moves the view to the new end
-  // as soon as something reads the list's size, and says so before the sizes are heard of.
-  const far = await add(top);
-  await rows(count + 1);
-  await list.evaluate((el) => {
-    window.__read = new MutationObserver(() => el.scrollHeight);
-    window.__read.observe(el, { subtree: true, childList: true, attributes: true });
-  });
-  await scrollTo(100_000);
-  await list.evaluate((el) => (el.scrollTop -= 8));
-  await page.waitForTimeout(300);
-  const above = await filmed(page, async () => {
-    await archive(far);
-    await rows(count);
-  });
-  expect(furthest(ways("far above, near the end", above, [far]))).toBeLessThan(1);
-  await page.evaluate(() => window.__read.disconnect());
+  // At its end too, where the browser moves the view to the new end by itself: the folder just above
+  // the view gets shorter.
+  for (let left = count - 1; left > count - 4; left--) {
+    await scrollTo(100_000);
+    const above = await list.evaluate((el) => {
+      const view = el.getBoundingClientRect().top;
+      const folders = [...el.querySelectorAll("[data-session-group]")];
+      const near = folders.filter((folder) => folder.getBoundingClientRect().bottom < view).at(-1);
+      return near.querySelector("[data-session-id]").dataset.sessionId;
+    });
+    const still = await filmed(page, async () => {
+      await archive(above);
+      await rows(left);
+    });
+    expect(furthest(ways("just above, at the end", still, [above]))).toBeLessThan(1);
+  }
 
   // At its end the list gets shorter under the view: what stands above comes down.
   await scrollTo(100_000);
   const last = await rowsOf(page).nth(-2).getAttribute("data-session-id");
   const end = await filmed(page, async () => {
     await archive(last);
-    await rows(count - 1);
+    await rows(count - 4);
   });
   const down = ways("at the end", end, [last]);
   expect(Math.max(...down)).toBeGreaterThan(20);
@@ -1391,7 +1390,8 @@ test("what leaves from under a pinned name moves nothing on screen, and the rest
 
 /** The top folder of a list brought to eleven conversations: ten and the row that shows the rest. */
 async function overTheLimit(page, user) {
-  const { add, archive, top, count } = await longList(page, user);
+  const { add, archive, top, list, count } = await longList(page, user);
+  await page.setViewportSize({ width: 1280, height: 900 });
   const added = [];
   for (let k = 0; k < 7; k++) added.push(await add(top));
   await expect(rowsOf(page)).toHaveCount(count + 6);
@@ -1400,24 +1400,22 @@ async function overTheLimit(page, user) {
   const less = folder.getByRole("button", { name: "收起" });
   await expect(more).toHaveText("展开其余 1 个对话");
   await page.waitForTimeout(700);
-  return { add, archive, top, folder, more, less, added };
+  return { add, archive, top, list, folder, more, less, added };
 }
 
 test("the row that shows the rest goes with its folder, and leaves where it stood", async ({
   page,
 }) => {
   test.setTimeout(120_000);
-  const { archive, top, add, more, less, added } = await overTheLimit(page, `${U}i`);
-  const label = /^(展开其余|收起)/;
-  const way = ({ parts }) => parts.filter(({ id }) => label.test(id)).map(({ seen }) => seen);
+  const { archive, top, add, list, more, less, added } = await overTheLimit(page, `${U}i`);
+  const way = ({ parts }, label) => parts.find(({ id }) => id.startsWith(label)).seen;
 
   // Back at ten there is nothing more to show.
   const gone = await filmed(page, async () => {
     await archive(added.pop());
     await expect(more).toHaveCount(0);
   });
-  const [left] = way(gone);
-  const tops = left.map(([y]) => y);
+  const tops = way(gone, "展开其余").map(([y]) => y);
   expect(Math.max(...tops.map((y) => Math.abs(y - tops[0]))), "as it leaves").toBeLessThan(2);
 
   added.push(await add(top));
@@ -1425,14 +1423,14 @@ test("the row that shows the rest goes with its folder, and leaves where it stoo
   await expect(less).toBeVisible();
   // Under the pointer the list stands still.
   await page.mouse.move(900, 300);
+  // And scrolled, by the click or by hand, it makes up for what comes on top.
+  await list.evaluate((el) => (el.scrollTop = 0));
   await page.waitForTimeout(700);
   const open = await filmed(page, async () => {
     added.push(await add(top));
     await expect(rowsOf(page)).toHaveCount(14 * 4 + 8);
   });
-  const down = way(open)
-    .at(-1)
-    .map(([y]) => y);
+  const down = way(open, "收起").map(([y]) => y);
   const steps = down.slice(1).map((y, i) => y - down[i]);
   expect(down.at(-1) - down[0], "one row down").toBeGreaterThan(25);
   expect(Math.min(...steps), "in one direction").toBeGreaterThan(-0.5);
