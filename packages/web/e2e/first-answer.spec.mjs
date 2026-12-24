@@ -4,10 +4,16 @@
  * - Given a company's overview whose details are late, when they come, then the heading and the scroller are the
  *   ones that stood there, and the tiles come where their places were.
  *   What stood there already doesn't fade. After Retry from the keyboard the page has the focus.
+ * - Given a company's overview opened by its address, before the list of organizations is read, then its name, line and
+ *   button are only kept places, and the mission comes where the first place under them stood.
+ * - Given an organization at work, when its details come, then nothing above or among the tiles moves, at any width.
  * - Given an Agent before the list and the config say who it is, then its title and tabs are only kept places.
  * - Given Terminals before the Project is known, then the page says it is loading, not that the tool is missing,
  *   and the heading, the search field and what was typed into it stay as the Project comes.
  * - Given an Agent's settings whose config is late, then the Agent's name and the tabs stand already, and stay.
+ * - Given an Agent whose config fails before the list is read, then the title is a kept place, then the Agent's name,
+ *   and the way back and the lines beside it stay. An Agent that doesn't exist isn't called by its id twice.
+ * - Given no Project at all, then an Agent's address says so instead of loading for good.
  * - Given the Task Manager on a second visit, before its first answer, at every width and text size, in both
  *   languages, then the list begins where its place was: nothing above it changes its height.
  * - Given its first read failed, when Retry is pressed from the keyboard, then the button keeps the focus while
@@ -90,6 +96,72 @@ test("a company's overview keeps its heading and scroller as its details come", 
   expect(await page.evaluate(() => window.faintest)).toBe(1);
   expect(await kept(page)).toEqual(["heading", "scroller"]);
   expect(await tiles()).toEqual(places);
+});
+
+/** The tops of what stands on the overview, at a wide and a phone's width. */
+async function overviewTops(page) {
+  const out = {};
+  for (const width of [1440, 768, 440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.waitForTimeout(500);
+    out[width] = await page
+      .locator('[data-slot="page-frame"]')
+      .filter({ visible: true })
+      .evaluate((frame) => {
+        const top = (el) => (el ? Math.round(el.getBoundingClientRect().top) : null);
+        return {
+          line: top(frame.querySelector('[data-slot="page-header-description"]')),
+          under: top(frame.querySelector(".\\@container > :first-child")),
+          tiles: top(frame.querySelector('[data-slot="stat-group"]')),
+        };
+      });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  return out;
+}
+
+test("an organization at work stands still from the first frame to its details", async ({
+  page,
+}) => {
+  const entry = await pageCalled(page, "first_at_work", "company overview");
+  const organization = entry.path.match(/\/org\/([^/]+)\/([^/]+)/);
+  const filed = await page.request.post(
+    `/api/projects/${organization[1]}/organizations/${organization[2]}/tickets`,
+    { data: { title: "Fold ten boats", goal: "Ten boats stand on the quay." } },
+  );
+  expect(filed.ok(), await filed.text()).toBe(true);
+  const list = Promise.withResolvers();
+  const details = Promise.withResolvers();
+  const socket = await watchSocket(page);
+  socket.answerLate(
+    ({ method, path }) => method === "GET" && /\/organizations$/.test(path),
+    () => list.promise,
+  );
+  socket.answerLate(
+    ({ path }) => /\/organizations\/[^/]+(\/chart)?$/.test(path),
+    () => details.promise,
+  );
+  await page.goto(entry.path);
+  const heading = page.locator("h1").filter({ visible: true });
+  await expect(heading).toContainText("加载中");
+  await expect(heading).not.toContainText("概览");
+  const places = await overviewTops(page);
+  list.resolve();
+  await expect(heading).toContainText("Folding");
+  const known = await overviewTops(page);
+  for (const width of Object.keys(places)) {
+    expect(places[width].tiles, "no tile stands where the mission will be").toBe(null);
+    expect([known[width].line, known[width].under], width).toEqual([
+      places[width].line,
+      places[width].under,
+    ]);
+  }
+  // The button works before the details are there.
+  await expect(page.getByRole("button", { name: "打开 CEO 工位" })).toBeEnabled();
+  details.resolve();
+  await expect(page.locator('[data-slot="skeleton"]')).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(await overviewTops(page)).toEqual(known);
 });
 
 test("the overview's Retry hands the focus to the page that comes", async ({ page }) => {
@@ -184,6 +256,50 @@ test("an Agent's settings have their heading and tabs before the config", async 
   expect(await kept(page)).toEqual(["heading", "tabs"]);
   await expect(heading).toHaveText(name);
   expect(await at()).toBe(stood);
+});
+
+test("an Agent whose settings can't be read keeps its header", async ({ page }) => {
+  await pageCalled(page, "first_agent_fails", "agent");
+  const heading = page.locator("h1").filter({ visible: true });
+  const idLine = page.locator('[data-slot="page-header-description"]').filter({ visible: true });
+  await page.goto("/agents/default_agent");
+  await expect(heading).toHaveText("General Agent");
+  const stood = (await idLine.boundingBox()).y;
+
+  const list = Promise.withResolvers();
+  const socket = await watchSocket(page);
+  socket.answerLate(
+    ({ path }) => /\/agents(\?.*)?$/.test(path),
+    () => list.promise,
+  );
+  socket.answer("GET", /\/agents\/default_agent\/config$/, {
+    status: 500,
+    body: { error: { code: "internal", message: "out of order" } },
+  });
+  await page.reload();
+  await expect(page.getByText("无法打开这个 Agent")).toBeVisible();
+  await expect(heading).toContainText("加载中");
+  await expect(heading).not.toContainText("default_agent");
+  await expect(page.getByRole("button", { name: "返回 Agent 列表" })).toHaveCount(1);
+  expect((await idLine.boundingBox()).y).toBe(stood);
+  list.resolve();
+  await expect(heading).toHaveText("General Agent");
+  expect((await idLine.boundingBox()).y).toBe(stood);
+
+  // One that doesn't exist: its id is on the line under the title, not in it.
+  await page.goto("/agents/nobody");
+  await expect(page.getByText("找不到这个 Agent")).toBeVisible();
+  await expect(heading).toHaveText("Agent 设置");
+  await expect(idLine).toHaveText("nobody");
+});
+
+test("without a Project, an Agent's address says so", async ({ page }) => {
+  await pageCalled(page, "first_no_project", "agent");
+  const socket = await watchSocket(page);
+  socket.answer("GET", "/api/projects", { status: 200, body: { projects: [] } });
+  await page.goto("/agents/default_agent");
+  await expect(page.getByRole("button", { name: "新建 Project" }).last()).toBeVisible();
+  await expect(page.locator('[data-slot="skeleton"]').filter({ visible: true })).toHaveCount(0);
 });
 
 for (const [lang, textSize] of [
