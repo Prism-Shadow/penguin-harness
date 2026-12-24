@@ -44,14 +44,14 @@ describe("titleBarWindowOptions", () => {
     const options = titleBarWindowOptions("darwin");
     expect(options.titleBarStyle).toBe("hiddenInset");
     if (options.titleBarStyle !== "hiddenInset") return;
-    // The row beside an open sidebar (window-chrome.css), in spacing units.
+    // The window's top bar (window-chrome.css), in spacing units.
     const css = (file: string) =>
       fs.readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
     const unit =
       16 *
       Number(/--ui-space-unit: ([\d.]+)rem;/.exec(css("ui/src/themes/modern/tokens.css"))?.[1]);
     const row = Number(
-      /@media \(width >= 48rem\) \{\s*body \{\s*--shell-row: calc\(var\(--spacing\) \* (\d+)\)/.exec(
+      /--shell-row: max\(var\(--spacing\) \* (\d+), var\(--window-lights-room/.exec(
         css("web/src/window-chrome.css"),
       )?.[1],
     );

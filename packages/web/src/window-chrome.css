@@ -1028,6 +1028,28 @@ body {
     & .pk-dock-tab {
       height: var(--row-control);
     }
+    /* Nothing in the row is taller than it: what hangs under it goes by what its head holds
+       (page-strip.tsx). */
+    & .pk-page-header-actions {
+      min-height: 0;
+    }
+    & .pk-input-group:not(.pk-find-bar) > .pk-input-group-addon {
+      padding-block: 0;
+    }
+  }
+}
+
+/* A find bar whose buttons go to a second line (find-bar.tsx) is as tall as its two lines. */
+@container find-row (width < 26rem) {
+  .ui-shell .pk-find-bar {
+    --row-field: auto;
+  }
+}
+@media (pointer: coarse) {
+  @container find-row (width < 28rem) {
+    .ui-shell .pk-find-bar {
+      --row-field: auto;
+    }
   }
 }
 
