@@ -27,7 +27,7 @@ export const userDraftStates: Migration = {
         mark       TEXT NOT NULL,                   -- a digest of the stored value, '' for an emptied draft: another build has written since when it does not fit
         words      TEXT NOT NULL,                   -- a digest of the last words it had
         over       TEXT,                            -- the chain whose words were written over by a page that did not know them
-        tries_json TEXT NOT NULL,                   -- { browser: [try, number] }: the last save of each browser that was taken
+        tries_json TEXT NOT NULL,                   -- { browser: { name, number, messages } }: its last save that was taken, and the messages it sent
         updated_at TEXT NOT NULL,
         PRIMARY KEY (user_id, draft_key)
       );
