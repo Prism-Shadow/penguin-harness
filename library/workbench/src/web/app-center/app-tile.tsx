@@ -218,10 +218,10 @@ export function TilePlaceholder() {
     <DestinationItem>
       <DestinationCard render={<div />} className="pointer-events-none">
         <DestinationCardTitle>
-          <Skeleton className="mt-0.5 h-4 w-2/3" />
+          <Skeleton className="mt-0.5 h-4 w-2/3 bg-foreground/7" />
         </DestinationCardTitle>
         <DestinationCardIcon>
-          <Skeleton className="size-[2.5rem] rounded-xl" />
+          <Skeleton className="size-[2.5rem] rounded-xl bg-foreground/7" />
         </DestinationCardIcon>
       </DestinationCard>
     </DestinationItem>
