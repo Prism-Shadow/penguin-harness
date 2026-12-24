@@ -5162,7 +5162,7 @@
     }
 
     [data-page-folding] .pk-chat-header-stats-icon {
-      transition-delay: var(--duration-spring-effects-fast), 0s;
+      transition-delay: var(--duration-spring-effects-fast), calc(0 * var(--duration-spring-effects-fast));
     }
   }
 
@@ -5172,7 +5172,7 @@
     }
 
     [data-page-folding] .pk-chat-header-stats-row {
-      transition-delay: var(--duration-spring-effects-fast), 0s;
+      transition-delay: var(--duration-spring-effects-fast), calc(0 * var(--duration-spring-effects-fast));
     }
   }
 }
