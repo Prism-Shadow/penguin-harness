@@ -25,6 +25,7 @@ import {
   ItemContent,
   ItemDescription,
   ItemMedia,
+  ItemNext,
   ItemTitle,
   Button,
   ItemFooter,
@@ -62,6 +63,7 @@ ItemGroup
     │   ├── ItemTitle
     │   └── ItemDescription
     ├── ItemActions
+    ├── ItemNext
     └── ItemFooter
 ```
 
@@ -232,6 +234,19 @@ Container for action buttons or other interactive elements. When the actions wra
 <ItemActions>
   <Button>Action</Button>
 </ItemActions>
+```
+
+### ItemNext
+
+The end of a row that only leads somewhere: an arrow, with a count or a date before it. The whole Item is the link, so the row has no button.
+
+```tsx
+<Item render={<a href="/memory" />}>
+  <ItemContent>
+    <ItemTitle>Memory</ItemTitle>
+  </ItemContent>
+  <ItemNext>4</ItemNext>
+</Item>
 ```
 
 ### ItemHeader

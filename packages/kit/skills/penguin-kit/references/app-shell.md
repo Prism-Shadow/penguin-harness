@@ -273,7 +273,7 @@ InsetGroup
 
 The top of a settings page, its large icon beside the page title.
 
-- Exports: `SettingsHero`, `SettingsHeroMedia`, `SettingsHeroTitle`, `SettingsHeroDescription`
+- Exports: `SettingsHero`, `SettingsHeroMedia`, `SettingsHeroTitle`, `SettingsHeroDescription`, `SettingsHeroActions`
 - Full page, every example's source inline: `/docs/components/settings-hero.md` on the kit site
 
 ### Usage
@@ -304,7 +304,8 @@ import {
 SettingsHero
 ├── SettingsHeroMedia
 ├── SettingsHeroTitle
-└── SettingsHeroDescription
+├── SettingsHeroDescription
+└── SettingsHeroActions
 ```
 
 ## Dock

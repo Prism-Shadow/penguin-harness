@@ -1693,6 +1693,10 @@
     @apply size-10 overflow-hidden rounded-sm group-data-[size=sm]/item:size-8 group-data-[size=xs]/item:size-6 [&_img]:size-full [&_img]:object-cover;
   }
 
+  .pk-item-next {
+    @apply ms-auto flex max-w-1/2 items-center gap-1 text-end text-sm text-muted-foreground tabular-nums [&>svg]:size-4 [&>svg]:shrink-0;
+  }
+
   .pk-item-content {
     @apply gap-1 group-data-[size=xs]/item:gap-0;
   }
@@ -1809,6 +1813,10 @@
     font-size: var(--text-xs);
     text-wrap: balance;
     overflow-wrap: break-word;
+  }
+
+  .pk-inset-group-content .pk-item-next {
+    margin-inline-end: calc(var(--spacing) * -0.5);
   }
 
   .pk-inset-group-content .pk-item-actions {
@@ -5620,6 +5628,10 @@
 
   .pk-settings-hero > :not(.pk-settings-hero-media) {
     grid-column: 2;
+  }
+
+  .pk-settings-hero-actions {
+    @apply mt-3 flex flex-wrap gap-2;
   }
 
   /* MARK: Section */

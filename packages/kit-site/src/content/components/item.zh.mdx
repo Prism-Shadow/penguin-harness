@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:01ed2792cb21 */}
+{/* en: sha256:527b23ee67e4 */}
 
 <ComponentPreview name="item-demo" />
 
@@ -27,6 +27,7 @@ import {
   ItemContent,
   ItemDescription,
   ItemMedia,
+  ItemNext,
   ItemTitle,
   Button,
   ItemFooter,
@@ -64,6 +65,7 @@ ItemGroup
     │   ├── ItemTitle
     │   └── ItemDescription
     ├── ItemActions
+    ├── ItemNext
     └── ItemFooter
 ```
 
@@ -234,6 +236,19 @@ ItemGroup
 <ItemActions>
   <Button>Action</Button>
 </ItemActions>
+```
+
+### ItemNext
+
+只负责跳转的行的末端：一个箭头，箭头前可放数量或日期。整个 Item 就是链接，行里不再放按钮。
+
+```tsx
+<Item render={<a href="/memory" />}>
+  <ItemContent>
+    <ItemTitle>Memory</ItemTitle>
+  </ItemContent>
+  <ItemNext>4</ItemNext>
+</Item>
 ```
 
 ### ItemHeader

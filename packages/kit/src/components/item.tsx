@@ -2,6 +2,7 @@ import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
+import { ChevronRightIcon } from "lucide-react"
 import { hasChildElement, useAncestorFlag } from "../lib/dom-flag"
 import { textOf, truncateText, useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -219,6 +220,19 @@ function ItemDescription({ className, ref, ...props }: React.ComponentProps<"p">
 
 const ItemActions = part("div", "pk-item-actions", "flex items-center")
 
+/**
+ * The end of a row that only leads somewhere (the whole Item is the link): the count or the date
+ * given as children, then an arrow. It stays beside the text at every width.
+ */
+function ItemNext({ className, children, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div data-slot="item-next" className={cn("pk-item-next", className)} {...props}>
+      {children}
+      <ChevronRightIcon aria-hidden className="rtl:-scale-x-100" />
+    </div>
+  )
+}
+
 const ItemHeader = part("div", "pk-item-header", "flex basis-full items-center justify-between")
 
 const ItemFooter = part("div", "pk-item-footer", "flex basis-full items-center justify-between")
@@ -228,6 +242,7 @@ export {
   ItemMedia,
   ItemContent,
   ItemActions,
+  ItemNext,
   ItemGroup,
   ItemSeparator,
   ItemTitle,

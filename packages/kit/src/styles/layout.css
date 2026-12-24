@@ -711,6 +711,7 @@
 @source inline("row-start-1");
 @source inline("rtl:**:[.rdp-button\_next>svg]:rotate-180");
 @source inline("rtl:**:[.rdp-button\_previous>svg]:rotate-180");
+@source inline("rtl:-scale-x-100");
 @source inline("rtl:-translate-x-1/2");
 @source inline("rtl:origin-right");
 @source inline("rtl:translate-x-(--progress-offset)");
